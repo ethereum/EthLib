@@ -194,7 +194,7 @@ Before Pectra they are empty.
 
 The check is that of [`engine_newPayloadV4`][v4] and its later versions.
 
-[v4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/prague.md#engine_newpayloadv4 -/
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/prague.md#engine_newpayloadv4 -/
 theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
     {env : BlockEnvironment fork} {body body' : BodyState} {logs : List Log}
     {requests : List ByteArray}

@@ -304,9 +304,9 @@ theorem selfdestructStateGas_le (fork : Fork) (cold createsAccount : Bool) :
   split
   · rename_i hc
     have ht : fork ≥ .tangerineWhistle := Nat.le_trans (by decide) hc.1
-    simp only [selfdestructCost, gasSchedule, ht, ↓reduceIte, NEW_ACCOUNT_STATE_GAS, CPSB,
-      STATE_BYTES_PER_NEW_ACCOUNT]
-    split <;> split <;> omega
+    simp only [selfdestructCost, selfdestructBaseCost, selfdestructNewAccountCost, ht, hc.1,
+      ↓reduceIte, NEW_ACCOUNT_STATE_GAS, CPSB, STATE_BYTES_PER_NEW_ACCOUNT, ACCOUNT_WRITE]
+    split <;> (try split) <;> omega
   · exact Nat.zero_le _
 
 /-- SELFDESTRUCT pays for the state gas of a new account with its execution gas. -/
@@ -408,7 +408,8 @@ theorem stateRel_approveStep {evm after : Evm fork FrameGasMeter} (he : evm.erro
     have hres : GasMeter.reservoir e4.gas = e4.gas.pool := rfl
     rw [hres] at hap q5
     obtain ⟨r, m, p, q, b, g⟩ := pre
-    rcases attemptApproval_pool hap with ⟨-, hpool, hst⟩ | ⟨-, -, -, hle, hpool, -, -, hnone, hsome⟩
+    rcases attemptApproval_pool hap with
+      ⟨-, hpool, hst⟩ | ⟨-, -, -, hle, hpool, -, -, hnone, hsome, -⟩
     · -- An approval that sets no payer draws nothing.
       refine StateRel.of_paid (s := 0) (c := 0) ?_ ?_ ?_ ?_ ?_ ?_ (Nat.le_refl _)
       all_goals (try dsimp only)
@@ -475,33 +476,21 @@ theorem stateRel_instruction {op : Op}
     (hA : NoncesPaid allowance evm.message.txEnv)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) :
     StateRel allowance evm after := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact stateRel_of_gasSpent (gasSpent_stackOnlyStep hf h) he
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact stateRel_of_gasSpent (gasSpent_controlFlowStep hf h) he
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact stateRel_of_gasSpent (gasSpent_memoryDataStep hf h) he
-  rcases orElse_eq_some hrun with hf | hrun
+  refine instruction_cases hrun (fun hf => stateRel_of_gasSpent (gasSpent_stackOnlyStep hf h) he)
+    (fun hf => stateRel_of_gasSpent (gasSpent_controlFlowStep hf h) he)
+    (fun hf => stateRel_of_gasSpent (gasSpent_memoryDataStep hf h) he) (fun hf => ?_)
+    (fun hf => stateRel_of_gasSpent (gasSpent_environmentStep hf h) he)
+    (fun hf => stateRel_of_gasSpent (gasSpent_accountStep hf h) he)
+    (fun hf => stateRel_storageStep he hf h)
+    (fun hf => stateRel_of_gasSpent (gasSpent_transientStorageStep hf h) he)
+    (fun hf => stateRel_of_gasSpent (gasSpent_logOpStep hf h) he) (fun hf => ?_)
+    (fun hf => stateRel_frameStep he hA hf h) (fun hf => ?_)
   · rcases gasSpent_returnOpStep hf h with r | ⟨mid, r, stops, rfl⟩
     · exact stateRel_of_gasSpent r he
     · exact stateRel_revert r stops he
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact stateRel_of_gasSpent (gasSpent_environmentStep hf h) he
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact stateRel_of_gasSpent (gasSpent_accountStep hf h) he
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact stateRel_storageStep he hf h
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact stateRel_of_gasSpent (gasSpent_transientStorageStep hf h) he
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact stateRel_of_gasSpent (gasSpent_logOpStep hf h) he
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact stateRel_selfdestructStep he h
-  rcases orElse_eq_some hrun with hf | hf
-  · exact stateRel_frameStep he hA hf h
   · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact stateRel_setselfdelegateStep he h

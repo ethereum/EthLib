@@ -26,7 +26,7 @@ The proofs about transactions use them for the sender, which has a nonce once it
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork U256)
-open EthLib.Execution.State (EMPTY_CODE_HASH TransactionState)
+open EthLib.Execution.State (EMPTY_CODE_HASH MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -200,7 +200,10 @@ theorem CreatesFresh.trans {allowed allowed' : Address → Prop} {a b c : Transa
       · -- An account without code in the middle state had none in the first, unless allowed.
         by_cases ha : allowed address
         · exact .inr ha
-        · exact .inl ⟨Nat.le_zero.mp (h.1 ▸ hab.nonce address), hab.kept address ha h.2⟩
+        · exact .inl ⟨Classical.byContradiction fun ne =>
+            UInt64.pos_iff_ne_zero.mp (UInt64.lt_of_lt_of_le (UInt64.pos_iff_ne_zero.mpr ne)
+              (hab.nonce address)) h.1,
+            hab.kept address ha h.2⟩
       · exact hallowed address h
   code address hc h :=
     hbc.code address hc (hab.code address (fun hb => hc (hbc.created address hb)) h)
@@ -380,12 +383,15 @@ theorem mem_createdAccounts_prepareCreation {state prepared : TransactionState}
 
 It changes no other account. -/
 theorem createsFresh_prepareCreation {state prepared : TransactionState} {address : Address}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount address).nonce ≠ MAX_NONCE)
     (hp : prepareCreation fork state address = .ok prepared) :
     CreatesFresh (· = address) state prepared ∧
       ∀ other, other ≠ address → prepared.getAccount other = state.getAccount other := by
   obtain ⟨hc, hother⟩ := prepareCreation_eq hp
-  refine ⟨⟨nonceLe_prepareCreation hp, blockState_prepareCreation hp, createdLe_prepareCreation hp,
-    fun x hx hnot => ?_, fun x hx hcode => ?_, fun x hx hcode => ?_⟩, hother⟩
+  refine ⟨⟨nonceLe_prepareCreation guard hp, blockState_prepareCreation hp,
+    createdLe_prepareCreation hp, fun x hx hnot => ?_, fun x hx hcode => ?_,
+    fun x hx hcode => ?_⟩, hother⟩
   · rw [hc, Std.ExtTreeSet.mem_insert] at hx
     rcases hx with hx | hx
     · exact .inr (Std.LawfulEqCmp.eq_of_compare hx).symm
@@ -405,13 +411,15 @@ The init code runs at the address of the creation.
 That holds after its deposit of code, whether or not it ends with an error. -/
 theorem createsFresh_depositCode {state prepared : TransactionState} {address : Address}
     {evm after : Evm fork Meter}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount address).nonce ≠ MAX_NONCE)
     (hp : prepareCreation fork state address = .ok prepared)
     (hm : CreatesFresh (fun _ => False) prepared evm.state)
     (htarget : evm.message.currentTarget = address)
     (hd : depositCode fork state evm = .ok after) :
     CreatesFresh (· = address) state after.state := by
-  have h := (createsFresh_prepareCreation hp).1.trans hm fun _ h => h.elim
-  obtain ⟨hn, hpar⟩ := nonceLe_prepareCreation_depositCode hp ⟨hm.nonce, hm.blockState⟩ hd
+  have h := (createsFresh_prepareCreation guard hp).1.trans hm fun _ h => h.elim
+  obtain ⟨hn, hpar⟩ := nonceLe_prepareCreation_depositCode guard hp ⟨hm.nonce, hm.blockState⟩ hd
   have hc := (createdAccounts_depositCode hd).1
   refine ⟨hn, hpar, fun x hx => hc ▸ h.created x hx, fun x hx hnot => h.fresh x (hc ▸ hx) hnot,
     fun x hx hcode => ?_, fun x hx hcode => ?_⟩
@@ -568,6 +576,8 @@ theorem createsFresh_processMessage_induction [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation runs and ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The nonce of its new address is not the greatest nonce of EIP-2681.
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
         -- The creation creates only fresh accounts and its own address.
         CreatesFresh (· = message.currentTarget) state ended.val.state) := by
   -- The proof is by strong induction on the gas of the message, for calls and creations together.
@@ -626,7 +636,7 @@ theorem createsFresh_processMessage_induction [LawfulGasMeter Meter]
       obtain ⟨hf, hm, hcode⟩ :=
         createsFresh_messageCode_resume h hres ⟨hcf, r.1.2.1, r.1.2.2⟩ hchild
       exact ⟨hm, hcode, fun _ => hf⟩
-  have both := processMessage_rel_byKind (fork := fork) (Meter := Meter) (R := R)
+  have both := processMessage_rel_guarded_byKind (fork := fork) (Meter := Meter) (R := R)
     (Inv := CodeAtCodeOrCreated) (Mcall := Mcall) (Mcreate := Mcreate)
     (fun evm => ofStatic (.refl evm))
     (fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1, fun ha =>
@@ -642,10 +652,10 @@ theorem createsFresh_processMessage_induction [LawfulGasMeter Meter]
       have hr := hrun hstart
       exact ⟨createsFresh_rollbackOnError hentry (hr.2.2 hstart),
         (message_rollbackOnError state ended).trans hr.1⟩)
-    (fun hp hm hd => by
+    (fun guard hp hm hd => by
       -- Init code runs at the address of the creation, which the preparation created.
       have hm := hm fun _ => .inr (mem_createdAccounts_prepareCreation hp)
-      exact createsFresh_depositCode hp hm.1 (congrArg (·.currentTarget) hm.2) hd)
+      exact createsFresh_depositCode guard hp hm.1 (congrArg (·.currentTarget) hm.2) hd)
     n
   exact both
 
@@ -671,13 +681,17 @@ It gives code to no account without code that it does not create.
 
 It takes code from no account but its own address.
 
+The nonce of its new address must not be the greatest.
+
 That holds at every fork, whether or not the creation ends with an error. -/
 theorem createsFresh_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     CreatesFresh (· = message.currentTarget) state ended.val.state :=
   (createsFresh_processMessage_induction message.gas).2 message state substate meter held rfl
-    ended h
+    ended h guard
 
 end EthLib.Execution.Evm

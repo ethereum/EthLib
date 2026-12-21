@@ -13,8 +13,8 @@ The [block endpoint] and the [envelope endpoint] give the levels and the three a
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[block endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/blocks/blocks.v2.yaml
-[envelope endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/execution_payload/envelope_post.yaml
+[block endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/blocks/blocks.v2.yaml
+[envelope endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/execution_payload/envelope_post.yaml
 -/
 
 @[expose] public section
@@ -47,7 +47,12 @@ inductive PublishOutcome where
   | refused (reason : String)
   deriving DecidableEq, Repr
 
-/-- The status code of an answer. -/
+/-- The status code of an answer.
+
+The responses of the [block endpoint][block] and the [envelope endpoint][envelope] give them.
+
+[block]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/blocks/blocks.v2.yaml#L84-L90
+[envelope]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/execution_payload/envelope_post.yaml#L79-L84 -/
 def PublishOutcome.status : PublishOutcome → Nat
   -- The source: validated, broadcast and integrated.
   | .integrated => 200

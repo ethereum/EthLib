@@ -207,7 +207,7 @@ theorem processTransaction_stateGas_le_of_glamsterdam {env : BlockEnvironment fo
     ∃ target bought message output,
       -- The message goes to `target`.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧

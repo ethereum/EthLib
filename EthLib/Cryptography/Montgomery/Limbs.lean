@@ -56,13 +56,6 @@ def val (a : T n) : Nat := num n (get a) 0
 /-- Stored limbs fit. -/
 theorem fits (a : T n) (k : Nat) : Fits n (get a) k := fits_of_lt fun _ _ => get_lt a _
 
-/-- Limbs with the same integer are equal. -/
-theorem val_injective : Function.Injective (val : T n → Nat) := by
-  intro a b h
-  apply ext
-  intro k hk
-  simpa using eq_of_num_eq (fits a 0) (fits b 0) h k hk
-
 /-- The limbs of fitting words write their integer. -/
 theorem val_pack {t : Words.W n} (h : Fits n (Words.word t) 0) :
     val (pack (n := n) t) = num n (Words.word t) 0 := by

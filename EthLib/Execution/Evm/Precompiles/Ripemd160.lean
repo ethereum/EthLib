@@ -24,10 +24,10 @@ namespace EthLib.Execution.Evm.Precompiles.Ripemd160
 
 open EthLib.Execution.Evm (wordPrice)
 
-/-- The size of the output in bytes. -/
+/-- The size of the output in bytes: `o[0..11]`, then `o[12..31]`, of `Xi_RIP160` in Appendix E. -/
 def OUTPUT_BYTES : Nat := 32
 
-/-- The size of the RIPEMD-160 digest in bytes. -/
+/-- The size of the RIPEMD-160 digest in bytes: `o[12..31]` of `Xi_RIP160` in Appendix E. -/
 def DIGEST_BYTES : Nat := 20
 
 /-- The output on the call data: the digest, left-padded with zero bytes to 32 bytes. -/
@@ -36,10 +36,10 @@ def output (data : ByteArray) : ByteArray :=
   ⟨Array.replicate (OUTPUT_BYTES - DIGEST_BYTES) 0⟩ ++
     Base.bytesOfVector (Cryptography.Hash.ripemd160 data)
 
-/-- The price of every call, from Appendix E of the Yellow Paper. -/
+/-- The price of every call: the 600 of `g_r` of `Xi_RIP160` in Appendix E of the Yellow Paper. -/
 def GAS_BASE : Nat := 600
 
-/-- The price of each word of call data, from Appendix E of the Yellow Paper. -/
+/-- The price of each word of call data: the 120 of `g_r` of `Xi_RIP160` in Appendix E. -/
 def GAS_PER_WORD : Nat := 120
 
 /-- The gas a call with `size` bytes of call data is charged. -/

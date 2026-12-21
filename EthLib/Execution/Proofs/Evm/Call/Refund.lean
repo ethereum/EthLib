@@ -23,7 +23,7 @@ Source: [EIP-2200][eip2200], the refunds of net gas metering.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -49,12 +49,12 @@ It gains the refund of a clear when it clears a slot whose word before the trans
 
 It loses it at most when it fills such a slot again. -/
 theorem clear_le_sstoreRefund (original current new : U256) :
-    ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) *
+    (storageClearRefund fork : Int) *
         ((if original ≠ 0 ∧ current ≠ 0 ∧ new = 0 then 1 else 0) -
           (if original ≠ 0 ∧ current = 0 ∧ new ≠ 0 then 1 else 0)) ≤
       sstoreRefund fork original current new := by
   obtain ⟨hset, hreset⟩ := sstoreReadCost_le fork
-  have hclear : (0 : Int) ≤ (gasSchedule fork).REFUND_STORAGE_CLEAR := Int.natCast_nonneg _
+  have hclear : (0 : Int) ≤ storageClearRefund fork := Int.natCast_nonneg _
   rw [sstoreRefund_eq]
   by_cases ho : original = 0 <;> by_cases hc : current = 0 <;> by_cases hn : new = 0 <;>
     by_cases hcn : current = new <;> by_cases hon : original = new <;>
@@ -66,7 +66,7 @@ theorem clear_le_sstoreRefund (original current new : U256) :
 
 /-- The refund of each slot that the state leaves cleared, at an account with a nonce or code. -/
 def clearedRefund (fork : Fork) (state : TransactionState) : Int :=
-  (gasSchedule fork).REFUND_STORAGE_CLEAR * (nonceOrCodeClearedSlots state).card
+  storageClearRefund fork * (nonceOrCodeClearedSlots state).card
 
 /-- The refund counter of a frame beyond the refund of the slots that its state leaves cleared. -/
 def clearedSurplus (evm : Evm fork Meter) : Int :=
@@ -147,7 +147,7 @@ theorem frameStepRules_refundKept :
   incrementNonce evm state hn h :=
     .of_keepsPlain (stepRules_keepsPlain.incrementNonce evm state hn h) fun hc => by
       unfold clearedSurplus clearedRefund nonceOrCodeClearedSlots
-      rw [nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hc h]
+      rw [nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hc hn h]
   selfDelegate hf evm delegate code hc hd hz :=
     -- A pending indicator changes no account, slot or refund.
     .of_eq (stepRules_keepsPlain.selfDelegate hf evm delegate code hc hd hz) rfl
@@ -196,7 +196,7 @@ noncomputable def stuckSlots (fork : Fork) (txEnv : TransactionEnvironment fork)
 noncomputable def fillableRefund (fork : Fork) (txEnv : TransactionEnvironment fork)
     (state : TransactionState) : Int :=
   clearedRefund fork state -
-    (gasSchedule fork).REFUND_STORAGE_CLEAR * (stuckSlots fork txEnv state).card
+    (storageClearRefund fork) * (stuckSlots fork txEnv state).card
 
 /-- A message of no frame transaction has no stuck slot. -/
 theorem stuckSlots_of_none {txEnv : TransactionEnvironment fork} (plain : txEnv.frame = none)
@@ -267,9 +267,9 @@ theorem PlainAccount.keeps {allowed : Address → Prop} {address : Address}
   rcases hk.1 with hs | ⟨-, he⟩
   · exact hs
   · -- An empty account has nonce 0, and a plain one does not.
-    have := plain.1
-    have := he.1
-    omega
+    have one := plain.1
+    rw [he.1] at one
+    exact absurd one (by decide)
 
 /-- A later state keeps the stuck slots, when it keeps the sender plain with the same storage. -/
 theorem stuckSlots_subset_of {txEnv : TransactionEnvironment fork} {tx tx' : TransactionState}
@@ -394,7 +394,7 @@ theorem nonceOrCodeClearedSlots_approveStep_subset (hfork : .hegota ≤ fork)
   rcases (approveStep_writes_view h).2 with hs | ⟨view, pool, scope, pool', hv, happ⟩
   · rw [hs]
     exact Finset.subset_union_left
-  rcases attemptApproval_approved happ with hs | ⟨mid, target, value, hc, hb, -, -⟩
+  rcases attemptApproval_approved happ with hs | ⟨mid, target, value, hc, hb, -, below⟩
   · rw [hs]
     exact Finset.subset_union_left
   -- The new balance keeps every nonce and code, so it counts the same slots.
@@ -405,7 +405,7 @@ theorem nonceOrCodeClearedSlots_approveStep_subset (hfork : .hegota ≤ fork)
   -- The nonce of the sender rises.
   by_cases hnc : HasNonceOrCode evm.state view.env.tx.sender
   · rw [hbal, show nonceOrCodeClearedSlots mid = nonceOrCodeClearedSlots evm.state from
-      nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hnc hc]
+      nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hnc (UInt64.ne_of_lt below) hc]
     exact Finset.subset_union_left
   intro ⟨other, key⟩ hmem
   rw [Finset.mem_union]
@@ -462,7 +462,7 @@ theorem refundSurplus_le {a b : Evm fork Meter} (hm : b.message = a.message)
     (hs : stuckSlots fork a.message.txEnv a.state ⊆ stuckSlots fork a.message.txEnv b.state) :
     refundSurplus a ≤ refundSurplus b := by
   have hcard := Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Finset.card_le_card hs))
-    (Int.natCast_nonneg (gasSchedule fork).REFUND_STORAGE_CLEAR)
+    (Int.natCast_nonneg (storageClearRefund fork))
   unfold refundSurplus fillableRefund
   unfold clearedSurplus at hk
   rw [hm]
@@ -789,8 +789,10 @@ theorem fillableRefund_entered_le {txEnv : TransactionEnvironment fork} {message
     (stuckSlots_subset_of_createsFresh (createsFresh_entered h) fun _ _ _ plain =>
       ⟨id, keptOrWipedEmpty_entered h fun _ _ _ => ?_⟩)
   -- A plain sender has a nonce, so a move of value from it leaves it with one.
-  have := plain.1
-  omega
+  have one := plain.1
+  intro h0
+  rw [h0] at one
+  exact absurd one (by decide)
 
 /-- The start of a creation at an address with no nonce or code adds no fillable refund. -/
 theorem fillableRefund_prepareCreation_le {txEnv : TransactionEnvironment fork}
@@ -801,7 +803,8 @@ theorem fillableRefund_prepareCreation_le {txEnv : TransactionEnvironment fork}
   refine fillableRefund_le
     ((Finset.subset_of_eq (nonceOrCodeSlots_prepareCreation slotsOf_clearedSlots
       (fun h => h.1 rfl) hnc hp)).trans Finset.subset_union_left)
-    (stuckSlots_subset_of_createsFresh (createsFresh_prepareCreation hp).1
+    (stuckSlots_subset_of_createsFresh (createsFresh_prepareCreation
+      (by rw [(not_hasNonceOrCode_iff.mp hnc).1]; decide) hp).1
       fun _ _ _ plain => ?_)
   -- A plain sender has a nonce, so it is not the address of the creation.
   have hne : _ ≠ address := fun heq => hnc (heq ▸ .inl plain.1)
@@ -917,16 +920,20 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
     (hd : depositCode fork state evm = .ok after) :
     CreateRefund message state substate meter after := by
   intro hnc
+  -- An address with no nonce or code has nonce 0, so it is below the greatest nonce.
+  have guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE := by
+    rw [(not_hasNonceOrCode_iff.mp hnc).1]
+    decide
   -- The start of the creation gives the address a nonce, and records it as created.
-  have hnonce := nonce_prepareCreation hfork hp
+  have hnonce := nonce_prepareCreation hfork guard hp
   have hcreated := mem_createdAccounts_prepareCreation hp
   obtain ⟨kcall, hc, hfresh, hends⟩ := hm (fun _ => .inl hnonce) (fun _ _ => .inr hcreated)
-  have kcreate := keepsNonceOrCodeCreate_depositCode hfork hp kcall hd
+  have kcreate := keepsNonceOrCodeCreate_depositCode hfork guard hp kcall hd
   have hfresh' : .hegota ≤ fork →
       CreatesFresh (· = message.currentTarget) state after.state := fun hf =>
-    createsFresh_depositCode hp (hfresh hf) (congrArg (·.currentTarget) kcall.2) hd
+    createsFresh_depositCode guard hp (hfresh hf) (congrArg (·.currentTarget) kcall.2) hd
   obtain ⟨⟨hk, hpar⟩, hmsg⟩ := kcall
-  have kprep := keepsNonceOrCode_prepareCreation hp
+  have kprep := keepsNonceOrCode_prepareCreation guard hp
   have cevm : CreatesPlain state evm.state :=
     CreatesPlain.trans kprep (createsPlain_prepareCreation hnc hp) hc
   have pevm : evm.state.blockState = state.blockState := hpar.trans (blockState_prepareCreation hp)

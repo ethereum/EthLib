@@ -34,7 +34,15 @@ open EthLib.Execution.Fees.BlobBaseFee (accum partialSum fakeExponential partial
 
 /-! ## The fee -/
 
-/-- The excess that blocks any request before the first system call, `2^256 - 1`. -/
+/-- The excess that blocks any request before the first system call, `2^256 - 1`.
+
+It is `EXCESS_INHIBITOR` of [EIP-7002][eip-7002] and of [EIP-7251][eip-7251].
+
+[EIP-8282][eip-8282] calls the same value `INHIBITOR`.
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def EXCESS_INHIBITOR : U256 := BitVec.allOnes 256
 
 /-- The fee to add a request at the excess `excess`, or none while the inhibitor holds.
@@ -264,6 +272,31 @@ theorem getElem_of_holdsExcept {n len o number width : Nat} {skip : List Nat}
   · exact he
 
 end Blocks
+
+/-! ## A tactic for the records of a code -/
+
+section RecordFields
+
+open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
+
+/-- Proves every open field of a record of facts about a code `c` stored as one number.
+
+The caller first proves each fact about all the bytes of a range, and proves or opens inner records.
+
+A goal that no branch proves fails, with the error of `bytes`. -/
+scoped syntax "queue_fields " ident " (" tacticSeq ")" " (" tacticSeq ")" : tactic
+
+macro_rules
+  | `(tactic| queue_fields $c ($bytes) ($dest)) => `(tactic| all_goals first
+      -- A bound with `<` or `≤` follows from the size of `c`, or by `decide`.
+      | ((first | show _ < _ | show _ ≤ _)
+         first | (simp [$c:ident, NatCode.size_ofNat]; done) | decide)
+      -- A jump destination goes to `dest`.
+      | (with_reducible show isValidJumpDest _ _ = true; ($dest))
+      -- Every other goal, such as a byte or a PUSH, goes to `bytes`.
+      | ($bytes))
+
+end RecordFields
 
 /-! ## The caller check in the code -/
 

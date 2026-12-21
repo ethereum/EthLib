@@ -129,6 +129,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     -- Before PQ, which has no sync committee, a sync committee is not empty.
     (members : fork < .pq → preset.SYNC_COMMITTEE_SIZE ≠ 0)
     -- From Gloas, the shuffle has at most 256 rounds.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : .glamsterdam ≤ fork → preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)

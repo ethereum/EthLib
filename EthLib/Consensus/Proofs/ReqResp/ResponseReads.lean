@@ -46,7 +46,7 @@ theorem ResponseBlock.ancestryLinked_iff (blocks : List ResponseBlock) :
     ResponseBlock.ancestryLinked blocks = true ↔
       ∀ i (inside : i + 1 < blocks.length), blocks[i + 1].slot < blocks[i].slot ∧
         blocks[i].parentRoot = blocks[i + 1].root := by
-  simp [ResponseBlock.ancestryLinked, Proofs.ReqResp.Validity.allAdjacent_iff]
+  simp [ResponseBlock.ancestryLinked, isChain_eq_true_iff_getElem]
 
 /-- What a check reads from a blob sidecar is computed exactly when the root of its header is.
 
@@ -99,7 +99,9 @@ theorem ResponseEnvelope.ofSigned_eq (gloas : .glamsterdam ≤ fork)
 
 /-- Version 1 of the status protocol carries the status of Phase 0, and version 2 that of Fulu.
 
-No other version carries one. -/
+No other version carries one.
+
+The Phase 0 and Fulu networking specifications define them, §Status v1 and §Status v2. -/
 theorem statusForkOfVersion_eq_some_iff {version : Nat} {statusOf : Fork} :
     statusForkOfVersion version = some statusOf ↔
       (version = 1 ∧ statusOf = .phase0) ∨ (version = 2 ∧ statusOf = .fusaka) := by

@@ -84,7 +84,11 @@ structure BlockStep.Covers (preset : Preset) (step : BlockStep) (limits : BlockL
   -- The rise of the slashed balances, plus the potential, stays within the top of the potential.
   --
   -- So 511 times the whistleblower rewards is at most that top.
-  /-- The whistleblower quotient is at least 512 at every fork. -/
+  /-- The whistleblower quotient is at least 512 at every fork.
+
+  The Phase 0 beacon chain specification sets 512, §Presets, Rewards and penalties.
+
+  The Electra beacon chain specification sets 4096 in the same section. -/
   quotient : ∀ fork, 512 ≤ (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat
   /-- 511 times the whistle bound covers the top of the potential and what one block can slash. -/
   whistle : start.potentialTop preset step budget epochs +
@@ -101,6 +105,10 @@ structure BlockStep.Covers (preset : Preset) (step : BlockStep) (limits : BlockL
   -- In an epoch, the blocks pay at most the weight of the flags over 448 for attestations.
   --
   -- That weight is at most a bound for the active validators, plus a share for each that leaves.
+  --
+  -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
   /-- The rewards step covers the bound on the weight of the flags of active validators, over 448.
   -/
   rewards : attestationWeightBound preset budget ≤ 448 * step.rewards
@@ -139,7 +147,9 @@ theorem BlockStep.Covers.spend {step : BlockStep} {limits : BlockLimits} {start 
     slashed := by rw [RunStart.potentialTop_spend start preset step budget epochs within]
                   exact covers.slashed }
 
-/-- Times 512, the whistleblower rewards for a rise of the slashed balances are at most the rise. -/
+/-- Times 512, the whistleblower rewards for a rise of the slashed balances are at most the rise.
+
+The Phase 0 beacon chain specification sets 512, §Presets, Rewards and penalties. -/
 private theorem BlockStep.Covers.whistle_le {step : BlockStep} {limits : BlockLimits}
     {start : RunStart} {budget epochs : Nat}
     (covers : step.Covers preset limits start budget epochs) (fork : Fork) (rise : Nat) :
@@ -539,6 +549,10 @@ private theorem ChainCharge.of_processBlock
   have perIncrement := processBlock_blockPerIncrement computed
   have mono := processBlock_slashedBalanceSum_mono computed
   -- Beyond deposits, whistleblower and sync rewards, it pays at most the flag weight rise over 448.
+  --
+  -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
   have supplied := processBlock_supply_le computed
   have potential := processBlock_supplyPotential_le shaped.balancesMatch shaped.capped caps exiting
     withdrawable computed
@@ -579,6 +593,8 @@ private theorem ChainCharge.of_processBlock
       flagRewardWeight preset (blockPerIncrement preset state) after :=
     Nat.min_eq_left (by omega)
   -- A slashing pays at most the rise of the slashed balances over 512.
+  --
+  -- The 512: Phase 0 beacon chain specification, §Presets, Rewards and penalties.
   have whistle := covers.whistle_le fork (slashedBalanceSum after - slashedBalanceSum state)
   have supplyBefore := charge.supply
   have potentialBefore := charge.potential
@@ -1107,6 +1123,8 @@ private theorem slashingTurn_balanceRoom
     have weight : PROPOSER_WEIGHT.toNat = 8 := rfl
     rw [weight]
     -- The reward is at most the effective balance over 512, within the budget.
+    --
+    -- The 512: Phase 0 beacon chain specification, §Presets, Rewards and penalties.
     have divLe := covers.whistle_le fork validator.effectiveBalance.toNat
     omega
   · -- Each balance is at most their sum, within the budget.

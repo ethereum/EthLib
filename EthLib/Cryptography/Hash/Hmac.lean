@@ -34,7 +34,9 @@ structure HashFunction where
   /-- A block followed by an output is an input that the hash admits. -/
   admitsPads : blockSize + digestSize < inputBound
 
-/-- SHA-256, FIPS 180-4 §1: blocks of 64 bytes, outputs of 32 bytes, inputs below 2^61 bytes. -/
+/-- SHA-256: blocks of 64 bytes, outputs of 32 bytes, inputs below 2^61 bytes.
+
+The sizes are those of FIPS 180-4 §1, Figure 1. -/
 def SHA256 : HashFunction :=
   { blockSize := Sha256.BLOCK_SIZE_BYTES
     digestSize := Sha256.DIGEST_SIZE_BYTES
@@ -43,7 +45,9 @@ def SHA256 : HashFunction :=
     fits := by decide
     admitsPads := by decide }
 
-/-- SHA-512, FIPS 180-4 §1: blocks of 128 bytes, outputs of 64 bytes, inputs below 2^125 bytes. -/
+/-- SHA-512: blocks of 128 bytes, outputs of 64 bytes, inputs below 2^125 bytes.
+
+The sizes are those of FIPS 180-4 §1, Figure 1. -/
 def SHA512 : HashFunction :=
   { blockSize := Sha512.BLOCK_SIZE_BYTES
     digestSize := Sha512.DIGEST_SIZE_BYTES
@@ -52,10 +56,10 @@ def SHA512 : HashFunction :=
     fits := by decide
     admitsPads := by decide }
 
-/-- The inner pad byte `ipad`. -/
+/-- The inner pad byte: `ipad` is the byte 0x36 repeated `B` times, RFC 2104 §2. -/
 def IPAD : UInt8 := 0x36
 
-/-- The outer pad byte `opad`. -/
+/-- The outer pad byte: `opad` is the byte 0x5C repeated `B` times, RFC 2104 §2. -/
 def OPAD : UInt8 := 0x5c
 
 /-- The key as one block of `B` bytes. -/

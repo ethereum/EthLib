@@ -431,15 +431,16 @@ private theorem Run.last_mem {first last : ForkedBeaconState preset}
   | nil => exact List.mem_singleton_self _
   | snoc pre _ => exact List.mem_append_right _ (List.mem_singleton_self _)
 
-/-- A step keeps the slot or moves it on by one. -/
-private theorem Step.slot_cases {middle last : ForkedBeaconState preset}
-    (step : Step config checks middle last) :
-    last.state.slot.toNat = middle.state.slot.toNat + 1 ∨ last.state.slot = middle.state.slot := by
-  cases step with
-  | slot computed => exact .inl (advanceSlotAcross_cases computed).1
-  | block engine signed due applied =>
-    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
-    exact .inr (processBlock_slot blockRun.processedOk)
+/-- The state before a step of a run is one of the states of the run. -/
+theorem Run.mem_states_of_contains {first last before after : ForkedBeaconState preset}
+    {run : Run config checks first last} {step : Step config checks before after}
+    -- The run contains the step.
+    (contains : run.Contains step) :
+    -- The state before the step is in the states of the run.
+    before ∈ run.states := by
+  induction contains with
+  | last pre _ => exact List.mem_append_left _ pre.last_mem
+  | earlier _ _ ih => exact List.mem_append_left _ ih
 
 /-- Each state of a run is at or below the slot of the last state. -/
 private theorem Run.slot_le_last {first last : ForkedBeaconState preset}
@@ -453,11 +454,7 @@ private theorem Run.slot_le_last {first last : ForkedBeaconState preset}
   | snoc pre step ih =>
     intro forked mem
     rcases List.mem_append.mp mem with mem | mem
-    · have := ih forked mem
-      rcases step.slot_cases with succ | same
-      · omega
-      · rw [same]
-        exact this
+    · exact Nat.le_trans (ih forked mem) step.chainStep.slot_le
     · rw [List.mem_singleton.mp mem]
 
 /-- A root that a step makes readable was readable before it, or sits at the slot before it.
@@ -498,6 +495,48 @@ private theorem Run.records_snoc {first middle last : ForkedBeaconState preset}
     rcases step.read_cases got with ⟨-, old⟩ | ⟨same, succ⟩
     · exact .inl ⟨middle, pre.last_mem, old⟩
     · exact .inr ⟨same, got, succ⟩
+
+/-- A root that a run records sits at a slot below the slot of its last state. -/
+private theorem Run.records_lt_last {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) {slot : Slot} {root : Root}
+    (read : run.Records slot root) : slot.toNat < last.state.slot.toNat := by
+  obtain ⟨forked, mem, got⟩ := read
+  have := UInt64.lt_iff_toNat_lt.mp (getBlockRootAtSlot_read got).1
+  have := run.slot_le_last forked mem
+  omega
+
+/-- Two states of a run that read a block root at one slot read the same root. -/
+theorem Run.records_unique {first last : ForkedBeaconState preset}
+    -- A run of states.
+    (run : Run config checks first last) {slot : Slot} {root other : Root}
+    -- One state of the run reads a root at the slot.
+    (firstRead : run.Records slot root)
+    -- A state of the run, maybe the same one, reads a root at the same slot.
+    (secondRead : run.Records slot other) :
+    -- Both states read the same root.
+    root = other := by
+  induction run with
+  | nil =>
+    obtain ⟨forked, mem, firstGot⟩ := firstRead
+    obtain ⟨forked', mem', secondGot⟩ := secondRead
+    rw [Run.states, List.mem_singleton] at mem mem'
+    subst mem
+    subst mem'
+    rw [firstGot] at secondGot
+    exact Except.ok.inj secondGot
+  -- A root new at the last step sits at the slot before it, above every earlier record.
+  | @snoc middle last pre step ih =>
+    rcases pre.records_snoc step firstRead with firstPre | ⟨firstSame, firstGot, -⟩ <;>
+      rcases pre.records_snoc step secondRead with secondPre | ⟨secondSame, secondGot, -⟩
+    · exact ih firstPre secondPre
+    · have := pre.records_lt_last firstPre
+      have := congrArg UInt64.toNat secondSame
+      omega
+    · have := pre.records_lt_last secondPre
+      have := congrArg UInt64.toNat firstSame
+      omega
+    · rw [firstGot] at secondGot
+      exact Except.ok.inj secondGot
 
 /-- A genesis state built from deposits holds the invariant of the transition. -/
 theorem Genesis.invariant {g : ForkedBeaconState preset} (genesis : Genesis config checks g) :
@@ -612,20 +651,12 @@ theorem Run.le_of_records {β : Type*} [Preorder β] {block : Root → β}
   | @snoc middle last pre step ih =>
     have preLinks : ∀ forked ∈ pre.states, ∀ link ∈ rootLinks forked.state,
         block link.1 ≤ block link.2 := fun forked mem => links forked (List.mem_append_left _ mem)
-    have bounded := pre.slot_le_last
-    -- A root that the run before records is below the slot of the middle state.
-    have early : ∀ {slot : Slot} {root : Root}, pre.Records slot root →
-        slot.toNat < middle.state.slot.toNat := by
-      rintro slot root ⟨forked, mem, read⟩
-      have := UInt64.lt_iff_toNat_lt.mp (getBlockRootAtSlot_read read).1
-      have := bounded forked mem
-      omega
     have olderLe := UInt64.le_iff_toNat_le.mp le
     rcases pre.records_snoc step olderRead with olderPre | ⟨olderSame, olderLast, succ⟩ <;>
       rcases pre.records_snoc step newerRead with newerPre | ⟨newerSame, newerLast, newerSucc⟩
     · exact ih preLinks above le olderPre newerPre
     · -- The newer root is the new root of the slot step.
-      have below := early olderPre
+      have below := pre.records_lt_last olderPre
       have positiveSlot : 1 ≤ middle.state.slot := UInt64.le_iff_toNat_le.mpr (by simp; omega)
       have previous : (middle.state.slot - 1).toNat = middle.state.slot.toNat - 1 := by
         rw [UInt64.toNat_sub_of_le _ _ positiveSlot]
@@ -646,7 +677,7 @@ theorem Run.le_of_records {β : Type*} [Preorder β] {block : Root → β}
         (root, newerRoot) (.inl ⟨middle.state.slot - 1, read, ?_⟩))
       rw [UInt64.sub_add_cancel, ← newerSame]
       exact newerLast
-    · have := early newerPre
+    · have := pre.records_lt_last newerPre
       have := congrArg UInt64.toNat olderSame
       omega
     · rw [olderSame, ← newerSame, newerLast] at olderLast
@@ -804,7 +835,7 @@ theorem Run.block_slot_lt {fork₁ fork₂ : Fork}
     signed₁.message.slot.toNat < signed₂.message.slot.toNat :=
   block_slot_lt_of_chainSteps first between.chainSteps second
 
-/-- Two block steps of a run start at one state with one signed block, or come in order. -/
+/-- Two block steps of a run share their states and signed block, or come in order. -/
 theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
     -- These are the fork, the states, the engine and the signed block of a first block step.
@@ -827,6 +858,8 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     (contained' : run.Contains (Step.block engine' signed' due' ok')) :
     -- The two steps start at one state.
     ((⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+        -- The two steps end at one state.
+        (⟨fork, after⟩ : ForkedBeaconState preset) = ⟨fork', after'⟩ ∧
         -- The two steps carry one signed block.
         (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩) ∨
       -- Or a run leads from `after` to `before'`.
@@ -842,7 +875,7 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
   · cases starts
     cases ends
     cases steps
-    exact .inl ⟨rfl, rfl⟩
+    exact .inl ⟨rfl, rfl, rfl⟩
   · exact .inr (.inl ⟨between, Run.block_slot_lt ok between.some ok'⟩)
   · exact .inr (.inr ⟨between, Run.block_slot_lt ok' between.some ok⟩)
 
@@ -871,6 +904,8 @@ theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
     (sameSlot : signed.message.slot = signed'.message.slot) :
     -- The two steps start at one state.
     (⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+      -- They end at one state.
+      (⟨fork, after⟩ : ForkedBeaconState preset) = ⟨fork', after'⟩ ∧
       -- They carry one signed block.
       (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
   rcases Run.block_same_or_slot_lt contained contained' with same | lower | higher

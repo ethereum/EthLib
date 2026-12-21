@@ -21,15 +21,23 @@ open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.Transactions (startAccessedAddressesOf)
 
-/-- The gas that a system call starts with, beside its reservoir of state gas. -/
+/-- The gas that a system call starts with, beside its reservoir of state gas.
+
+It is the gas limit, 30,000,000, of the block processing of [EIP-4788][eip-4788].
+
+[eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-processing -/
 def SYSTEM_TRANSACTION_GAS : Nat :=
   -- EIP-4788, EIP-2935, EIP-7002, EIP-7251, EIP-8282: each calls its contract with 30_000_000 gas.
   30000000
 
 /-- The state gas reservoir of a system call at `fork`. -/
 def systemReservoir (fork : Fork) : Nat :=
-  -- EIP-8037: from Glamsterdam, `64 * 1530 * 16 = 1566720`, state gas for 16 new slots; 0 before.
-  (gasSchedule fork).SYSTEM_RESERVOIR
+  -- From Glamsterdam, the state gas of 16 new slots, `64 * 1530 * 16 = 1566720`.
+  --
+  -- EIP-8037 sets it in System contracts and system transactions.
+  if fork ≥ .glamsterdam then GasCosts.STORAGE_SET_STATE_GAS * GasCosts.SYSTEM_MAX_SSTORES_PER_CALL
+  -- Before Glamsterdam, no reservoir.
+  else 0
 
 /-- The message of a system call to `target` with `calldata`. -/
 def systemMessage {fork : Fork} (blockEnv : BlockEnvironment fork) (target : Address)

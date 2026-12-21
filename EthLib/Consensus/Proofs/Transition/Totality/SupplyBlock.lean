@@ -38,6 +38,10 @@ A block raises it in four ways:
 Every other step of a block moves balances out of the supply, or within it.
 
 With the effective balances within a budget, the cap on the rewards reads only the budget.
+
+The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights.
 -/
 
 @[expose] public section
@@ -145,6 +149,10 @@ def blockRewardCap (preset : Preset) (state : BeaconState preset fork) : Nat :=
   -- The weights of the three flags add up to 54.
   --
   -- The proposer share divides their sum by 448.
+  --
+  -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
   2 * (effectiveBalanceSum state / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
       blockPerIncrement preset state * 54 / 448 +
     -- The sync aggregate adds its own bound.
@@ -1023,7 +1031,9 @@ private theorem flagValue_addFlag {flags : ParticipationFlags}
   unfold flagValue
   exact key
 
-/-- The flags of one validator weigh at most 54 base rewards. -/
+/-- The flags of one validator weigh at most 54 base rewards.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 theorem flagValue_le (flags : ParticipationFlags) (base : Nat) :
     flagValue flags base ≤ base * 54 := by
   unfold flagValue
@@ -1214,7 +1224,9 @@ def recentFlagSum (s : BeaconState preset fork) (altair : .altair ≤ fork) (bas
   flagSumOf base count (s.previousEpochParticipation altair) +
     flagSumOf base count (s.currentEpochParticipation altair)
 
-/-- The flags of one epoch weigh at most 54 base rewards at each position. -/
+/-- The flags of one epoch weigh at most 54 base rewards at each position.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 theorem flagSumOf_le (base : Nat → Nat) (count : Nat)
     (participation : EpochParticipation preset fork) :
     flagSumOf base count participation ≤ ((List.range count).map base).sum * 54 := by
@@ -1237,7 +1249,11 @@ private theorem potential_eq (altair : .altair ≤ fork) (first : BeaconState pr
       flagSum first perIncrement (s.previousEpochParticipation altair) +
         flagSum first perIncrement (s.currentEpochParticipation altair) := rfl
 
-/-- From Altair, an attestation pays its proposer at most the rise of the flag sums over 448. -/
+/-- From Altair, an attestation pays its proposer at most the rise of the flag sums over 448.
+
+The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 private theorem rise_attestation
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
@@ -1309,7 +1325,9 @@ private theorem rise_attestation
       potential altair first perIncrement s by omega)
   omega
 
-/-- The flags of one epoch weigh at most 54 base rewards per increment of the registry. -/
+/-- The flags of one epoch weigh at most 54 base rewards per increment of the registry.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 private theorem flagSum_le (first : BeaconState preset fork) (perIncrement : Nat)
     (participation : EpochParticipation preset fork) :
     flagSum first perIncrement participation ≤
@@ -1326,7 +1344,9 @@ private theorem flagSum_le (first : BeaconState preset fork) (perIncrement : Nat
   exact sum_map_div_le (fun j => effectiveAt ⟨fork, first⟩ j)
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat _
 
-/-- The flags of both recent epochs weigh at most twice 54 base rewards per increment. -/
+/-- The flags of both recent epochs weigh at most twice 54 base rewards per increment.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 private theorem potential_le (altair : .altair ≤ fork) (first : BeaconState preset fork)
     (perIncrement : Nat) (s : BeaconState preset fork) :
     potential altair first perIncrement s ≤
@@ -1540,7 +1560,11 @@ private theorem rise_operations
 
 /-- Along the attestations, the registry and the slot stay, and the flag sums only grow.
 
-The supply rises by at most the rise of the flag sums over 448. -/
+The supply rises by at most the rise of the flag sums over 448.
+
+The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 private def VotesKept (altair : .altair ≤ fork) (first : BeaconState preset fork)
     (perIncrement : Nat) (b : BeaconState preset fork) : Prop :=
   b.validators = first.validators ∧ b.slot = first.slot ∧
@@ -1582,6 +1606,10 @@ private theorem rise_attestations
       potential altair first perIncrement first ≤
         potential altair first perIncrement attested ∧
       -- A rise of at most their rise over 448: the supply grows by that, beyond the slashing share.
+      --
+      -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+      --
+      -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
       Rise ((potential altair first perIncrement attested -
         potential altair first perIncrement first) / 448) first attested := by
   -- Along the attestations, the registry and the slot stay, and the flag sums only grow.
@@ -1804,7 +1832,9 @@ private theorem potential_le_of_tail (altair : .altair ≤ fork) (perIncrement :
 
 end Weight
 
-/-- The weight of the flags is at most twice 54 base rewards per increment of the registry. -/
+/-- The weight of the flags is at most twice 54 base rewards per increment of the registry.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 theorem flagRewardWeight_le (perIncrement : Nat) (state : BeaconState preset fork) :
     flagRewardWeight preset perIncrement state ≤
       2 * (effectiveBalanceSum state / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
@@ -1844,6 +1874,10 @@ private theorem attestation_weights
       potential altair first perIncrement attested ≤
         flagRewardWeight preset perIncrement after ∧
       -- A rise of at most their rise over 448: the supply grows by that, beyond the slashing share.
+      --
+      -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+      --
+      -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
       Rise ((potential altair first perIncrement attested -
         potential altair first perIncrement first) / 448) first attested := by
   obtain ⟨validators, grown, votes⟩ := rise_attestations altair
@@ -1949,6 +1983,10 @@ theorem attestations_supply_le
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok attested) :
     -- They raise the supply by at most the rise of the flag weight over the block, over 448.
+    --
+    -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+    --
+    -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
     balanceSum attested + pendingDepositSum attested ≤
       balanceSum first + pendingDepositSum first +
         (flagRewardWeight preset (blockPerIncrement preset state) after -
@@ -2003,9 +2041,13 @@ private theorem processBlock_rise
       -- The weight after the block is at least `high`.
       low ≤ high ∧ high ≤ flagRewardWeight preset (blockPerIncrement preset state) after ∧
       -- `high` is at most twice 54 base rewards per increment of the registry.
+      --
+      -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
       high ≤ 2 * (effectiveBalanceSum state / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
         blockPerIncrement preset state * 54 ∧
       -- A rise of at most the deposits, `high - low` over 448 and the bound of the sync aggregate.
+      --
+      -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
       Rise (blockDepositAmount block.body + (high - low) / 448 + syncRewardCap preset state)
         state after := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
@@ -2081,6 +2123,10 @@ theorem processBlock_supply_le
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         -- From Altair, the rise of the flag weight at the base reward of `state`, over 448.
+        --
+        -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+        --
+        -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
         (flagRewardWeight preset (blockPerIncrement preset state) after -
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
         -- The bound on what the sync aggregate pays.
@@ -2396,7 +2442,9 @@ It takes the largest base reward of one increment.
 
 The factor 2 counts the previous and the current epoch.
 
-The factor 54 is the sum of the weights of the three flags. -/
+The factor 54 is the sum of the weights of the three flags.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 def flagWeightBound (preset : Preset) (budget : Nat) : Nat :=
   2 * (budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) * preset.largestPerIncrement * 54
 
@@ -2501,7 +2549,11 @@ theorem syncRewardCap_le {state : BeaconState preset fork} {budget : Nat}
 
 The flags count over 448, the proposer share.
 
-The sum of the effective balances must be within the budget, which must cover one increment. -/
+The sum of the effective balances must be within the budget, which must cover one increment.
+
+The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 theorem blockRewardCap_le {state : BeaconState preset fork} {budget : Nat}
     (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget) :
     blockRewardCap preset state ≤

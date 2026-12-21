@@ -235,23 +235,23 @@ def shake256(data: bytes, length: int, /) -> bytes:
     ...
 
 def ethash_cache_size(block_number: int, /) -> int:
-    """The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2."""
+    """The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.3."""
     ...
 
 def ethash_dataset_size(block_number: int, /) -> int:
-    """The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.2."""
+    """The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.3."""
     ...
 
 def ethash_seed(block_number: int, /) -> bytes:
-    """The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.3.1."""
+    """The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.4.1."""
     ...
 
 def ethash_cache(block_number: int, /) -> bytes:
-    """The cache of the epoch of a block: `c` of the Yellow Paper, J.3.2."""
+    """The cache of the epoch of a block: `c` of the Yellow Paper, J.4.2."""
     ...
 
 def ethash_dataset_item(cache: bytes, index: int, /) -> bytes:
-    """The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.3.3."""
+    """The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.4.3."""
     ...
 
 def ethash_hashimoto_light(dataset_size: int, cache: bytes, header_hash: bytes, nonce: bytes, /) -> tuple[bytes, bytes]:

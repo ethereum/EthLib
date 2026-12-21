@@ -27,7 +27,7 @@ Source: [EIP-8037][eip8037], its reservoir model and its accounting for halts an
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork)
-open EthLib.Execution.State (EMPTY_CODE_HASH TransactionState)
+open EthLib.Execution.State (EMPTY_CODE_HASH MAX_NONCE TransactionState)
 open EthLib.Execution.State.TransactionState (KeptOrWipedEmpty)
 
 variable {fork : Fork}
@@ -36,34 +36,10 @@ variable {fork : Fork}
 private abbrev MeterKept (a b : StateGasMeter) : Prop :=
   b.grant = a.grant ∧ b.committed = a.committed ∧ b.baseline = a.baseline
 
-/-- Each operation that a frame applies keeps the starting reservoir, the spill and the baseline.
-
-Only a commit changes the baseline, and no frame applies one. -/
-private theorem meterRules_kept : MeterRules MeterKept where
-  refl _ := ⟨rfl, rfl, rfl⟩
-  trans hab hbc := ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1, hbc.2.2.trans hab.2.2⟩
-  charge {meter after amount} h := by
-    simp only [GasMeter.charge, StateGasMeter.charge] at h
-    split at h
-    · cases h
-    · cases h
-      exact ⟨rfl, rfl, rfl⟩
-  chargeState {meter after amount} h := by
-    simp only [GasMeter.chargeState, StateGasMeter.chargeState] at h
-    split at h
-    · cases h
-      exact ⟨rfl, rfl, rfl⟩
-    · split at h
-      · cases h
-        exact ⟨rfl, rfl, rfl⟩
-      · cases h
-  refill _ _ := ⟨rfl, rfl, rfl⟩
-  exhaust _ := ⟨rfl, rfl, rfl⟩
-  rollback _ := ⟨rfl, rfl, rfl⟩
-  drain _ := ⟨rfl, rfl, rfl⟩
-  credit _ _ _ := ⟨rfl, rfl, rfl⟩
-  absorb _ _ succeeded := by
-    cases succeeded <;> exact ⟨rfl, rfl, rfl⟩
+/-- Each operation of a frame keeps the starting reservoir, the committed spill and the baseline. -/
+private theorem meterRules_kept : MeterRules MeterKept := by
+  simpa only [MeterKept, and_assoc] using
+    StateGasMeter.meterRules.and StateGasMeter.baselineRules
 
 /-! ## The sender of a frame transaction -/
 
@@ -143,8 +119,8 @@ private theorem keepsStuck_touchAccount (tx : TransactionState) (address other :
   refine ⟨hacc ▸ hn, hacc ▸ hc, fun key => ?_, fun key => ?_⟩
   · rcases hk.1 with hs | ⟨-, he⟩
     · exact congrFun hs key
-    · have := he.1
-      omega
+    · rw [he.1] at hn
+      exact absurd hn (by decide)
   · unfold TransactionState.touchAccount
     split <;> rfl
 
@@ -216,12 +192,13 @@ private theorem keepsStuck_prepareCreation {state prepared : TransactionState} {
     rw [hso.1]
   refine ⟨hacc ▸ hn, hacc ▸ hc, hso.2.1, fun key => ?_⟩
   -- The start creates only its target.
-  have hcr := (createsFresh_prepareCreation hp).1
+  have hcr := (createsFresh_prepareCreation
+    (by rw [(not_hasNonceOrCode_iff.mp hnc).1]; decide) hp).1
   have hiff : address ∈ prepared.createdAccounts ↔ address ∈ state.createdAccounts := by
     refine ⟨fun hx => Classical.byContradiction fun hs => ?_, hcr.created _⟩
     rcases hcr.fresh _ hx hs with h0 | h0
-    · have := h0.1
-      omega
+    · rw [h0.1] at hn
+      exact absurd hn (by decide)
     · exact hne h0
   simp only [TransactionState.getStorageOriginal, hiff, hcr.blockState]
 
@@ -283,8 +260,8 @@ private theorem held_of {a b : Evm fork StateGasMeter} (hm : b.message = a.messa
     · -- An empty account has nonce 0, and the sender has a nonce.
       rcases (hw _ hne).1 with hs | ⟨-, he⟩
       · exact congrFun hs key
-      · have := he.1
-        omega
+      · rw [he.1] at hn0
+        exact absurd hn0 (by decide)
     · simp only [TransactionState.getStorageOriginal, hc.1, hp]
 
 /-- Each write of a frame keeps the relation. -/
@@ -331,12 +308,13 @@ private theorem held_approveStep {evm after : Evm fork StateGasMeter}
   rcases approveStep_state h with hs | ⟨view', pool, scope, pool', st, hv', happ⟩
   · rw [hs]
     exact .refl _ _
-  rcases attemptApproval_approved happ with hs | ⟨mid, target, value, hc, hb, -, -⟩
+  rcases attemptApproval_approved happ with hs | ⟨mid, target, value, hc, hb, -, below⟩
   · rw [hs]
     exact .refl _ _
   rw [hv] at hv'
   cases hv'
-  exact (keepsStuck_incrementNonce hc _).trans (keepsStuck_setAccountBalance hb _)
+  exact (keepsStuck_incrementNonce (UInt64.ne_of_lt below) hc _).trans
+    (keepsStuck_setAccountBalance hb _)
 
 /-- Each step of a frame keeps the relation, but the frame that resumes after a message. -/
 private theorem held_step {evm : Evm fork StateGasMeter} {result : StepResult fork StateGasMeter}
@@ -468,7 +446,7 @@ private theorem child_pays {evm caller child : Evm fork StateGasMeter} {message 
       have hdep := (accountDeployable_of_create_step hcur h ht).1
       obtain ⟨hn0, hc0⟩ := TransactionState.accountDeployable_eq_true_iff.mp hdep
       obtain ⟨⟨hk, hc⟩, hp, hcode, hs⟩ := hchild (fun hnc =>
-        hnc.elim (fun hn => by omega) (fun hc => hc hc0))
+        hnc.elim (fun hn => absurd (hn0 ▸ hn) (by decide)) (fun hc => hc hc0))
       refine ⟨⟨hk, hc, hp⟩, fun address ha => hcode address (ha.resolve_right (by simp)),
         fun _ => step_eq_child_deployable h ht, ?_⟩
       rw [← henv]
@@ -818,26 +796,30 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
     (hd : depositCode fork state evm = .ok after) :
     CreatePays message state substate meter after := by
   intro hnc
+  -- An address with no nonce or code has nonce 0, so it is below the greatest nonce.
+  have guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE := by
+    rw [(not_hasNonceOrCode_iff.mp hnc).1]
+    decide
   -- The start of the creation gives the address a nonce.
   have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
   have hnonce : 1 ≤ (prepared.getAccount message.currentTarget).nonce :=
-    nonce_prepareCreation hsd hp
+    nonce_prepareCreation hsd guard hp
   obtain ⟨kcall, hc, hbase, herr, ⟨hgrant, hcomm, hfloor⟩, hcodeM, hsenderM⟩ :=
     hm (fun _ => .inl hnonce)
   -- The creation keeps each nonce or code and the block, as every creation does.
-  have kcreate := keepsNonceOrCodeCreate_depositCode hsd hp kcall hd
+  have kcreate := keepsNonceOrCodeCreate_depositCode hsd guard hp kcall hd
   obtain ⟨⟨hk, hpar⟩, hmsg⟩ := kcall
-  have kprep := keepsNonceOrCode_prepareCreation hp
+  have kprep := keepsNonceOrCode_prepareCreation guard hp
   have cevm : CreatesPlain state evm.state :=
     CreatesPlain.trans kprep (createsPlain_prepareCreation hnc hp) hc
   have pevm : evm.state.blockState = state.blockState := hpar.trans (blockState_prepareCreation hp)
   have hmeter := meterRules_kept.depositCode hd
   have hnonce_evm : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce := by
     rw [hmsg]
-    exact Nat.le_trans hnonce (hk.1 message.currentTarget)
+    exact UInt64.le_trans hnonce (hk.1 message.currentTarget)
   -- The start of the creation keeps every account with a nonce, so the stuck slots too.
   have hstuckP := keepsStuck_prepareCreation hnc hp
-  have hother := (createsFresh_prepareCreation hp).2
+  have hother := (createsFresh_prepareCreation guard hp).2
   have hprep := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
     (here' := message.currentTarget) (nonceOrCodeFreshSlots_prepareCreation hnc hp)
     (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, hstuckP _⟩)

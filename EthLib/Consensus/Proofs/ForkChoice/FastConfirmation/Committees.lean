@@ -250,6 +250,8 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     -- Assume that each effective balance of the source is a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
+    --
+    -- The Phase 0 beacon chain specification sets the increment, §Presets, Gwei values.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- Assume that no known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)

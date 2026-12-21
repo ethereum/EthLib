@@ -546,7 +546,11 @@ theorem validateBlsToExecutionChange_recordBlsToExecutionChange :
       .ok (.ignore "already seen BLS to execution change for this validator") :=
   validateBlsToExecutionChange_of_seen (by simp [Seen.recordBlsToExecutionChange])
 
-/-- Once its inputs are computed, the outcome of a change of credentials is its chain of checks. -/
+/-- Once its inputs are computed, the outcome of a change of credentials is its chain of checks.
+
+The check compares the last 31 bytes of the credentials with the hash of the key.
+
+The Capella networking specification sets it, §New `bls_to_execution_change`. -/
 theorem validateBlsToExecutionChange_eq
     -- The clock gives `early`: whether the Capella fork epoch is in the future.
     (clock : store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs = .ok early)
@@ -600,7 +604,11 @@ theorem validateBlsToExecutionChange_ignored
   repeat' split
   all_goals simp_all [seenKeys_contains_eq_false]
 
-/-- Once its inputs are computed, a change of credentials is valid exactly when all checks pass. -/
+/-- Once its inputs are computed, a change of credentials is valid exactly when all checks pass.
+
+The check compares the last 31 bytes of the credentials with the hash of the key.
+
+The Capella networking specification sets it, §New `bls_to_execution_change`. -/
 theorem validateBlsToExecutionChange_eq_accept
     -- The clock gives `early`: whether the Capella fork epoch is in the future.
     (clock : store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs = .ok early)

@@ -538,9 +538,8 @@ theorem attemptApproval_eq_approved_of_payment {fork : Fork}
     · simp [hpayer] at hsome
     · exact hno horder
     · omega
-  have hnonceBad : ¬(MAX_NONCE ≤ (state.getAccount view.env.tx.sender).nonce) := by
-    intro hge
-    omega
+  have hnonceBad : ¬(MAX_NONCE ≤ (state.getAccount view.env.tx.sender).nonce) :=
+    UInt64.not_le.mpr hnonce
   have hpoolBad : ¬pool < nonceStateGas state view.env.tx := Nat.not_lt.mpr hpool
   rw [ite_eq_right hscope, ite_eq_right hexecBad, ite_eq_right hpayBad, ite_eq_left hpay,
     ite_eq_right hnonceBad, ite_eq_right hpoolBad, hincrement]
@@ -599,7 +598,7 @@ theorem attemptApproval_withMaxCost_of_le {fork : Fork} {state state1 : Transact
       st.senderApproved = false ∧ view.env.tx.resolveTarget frame = view.env.tx.sender :=
     fun e => ⟨(hexec e).1, (hexec e).2.1, (hexec e).2.2.1⟩
   have hnonce : (state.getAccount view.env.tx.sender).nonce < MAX_NONCE :=
-    Nat.lt_of_not_ge nonce
+    UInt64.not_le.mp nonce
   -- The escrow is collected by a balance write, which always succeeds.
   obtain ⟨paid, hpaid⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := incremented)
     (address := view.env.tx.resolveTarget frame)

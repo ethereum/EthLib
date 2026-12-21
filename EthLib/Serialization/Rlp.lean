@@ -5,6 +5,7 @@ public import EthLib.Serialization.Rlp.Encode
 public import EthLib.Serialization.Rlp.Decode
 public import EthLib.Serialization.Rlp.Scalar
 public import EthLib.Serialization.Rlp.Codec
+public import EthLib.Serialization.Rlp.FieldTuple
 
 /-!
 # `EthLib.Serialization.Rlp`
@@ -18,6 +19,7 @@ Source: Appendix B of the Yellow Paper, Shanghai version, in [`Paper.tex` at `ef
 - `Rlp/Decode` holds the strict decoding.
 - `Rlp/Scalar` holds the strict decoding of a scalar.
 - `Rlp/Codec` holds the RLP form of typed values.
+- `Rlp/FieldTuple` holds the codec of a structure written as the list of its fields.
 
 The proofs about them mirror this layout under `EthLib.Serialization.Proofs.Rlp`.
 

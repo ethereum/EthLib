@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Proofs.ListChain
 public import EthLib.Consensus.Proofs.ForkDigest
 public import EthLib.Consensus.ReqResp.Validity
 import Mathlib.Data.List.SplitBy
@@ -14,65 +15,26 @@ What the validity of a response says about its blocks or sidecars.
 
 namespace EthLib.Consensus.Proofs.ReqResp.Validity
 
-open EthLib.Consensus
-
-/-- A relation holds between each item and the next exactly when the check passes. -/
-theorem allAdjacent_iff {α : Type} (r : α → α → Bool) (items : List α) :
-    allAdjacent r items = true ↔
-      ∀ i (h : i + 1 < items.length), r items[i] items[i + 1] = true := by
-  induction items with
-  | nil => simp [allAdjacent]
-  | cons a rest ih =>
-    cases rest with
-    | nil => simp [allAdjacent]
-    | cons b rest =>
-      simp only [allAdjacent, Bool.and_eq_true, ih]
-      constructor
-      · rintro ⟨first, next⟩ i h
-        cases i with
-        | zero => simpa using first
-        | succ i => exact next i (by simp at h ⊢; omega)
-      · intro all
-        exact ⟨by simpa using all 0 (by simp),
-          fun i h => all (i + 1) (by simp at h ⊢; omega)⟩
-
-/-- When a check passes on each item and the next, a transitive relation it implies holds pairwise.
--/
-theorem pairwise_of_allAdjacent {α : Type} {r : α → α → Bool} {s : α → α → Prop}
-    (step : ∀ a b, r a b = true → s a b) (trans : ∀ a b c, s a b → s b c → s a c)
-    {items : List α} (adjacent : allAdjacent r items = true) : items.Pairwise s := by
-  induction items with
-  | nil => exact List.Pairwise.nil
-  | cons a rest ih =>
-    cases rest with
-    | nil => exact List.pairwise_singleton _ _
-    | cons b rest =>
-      simp only [allAdjacent, Bool.and_eq_true] at adjacent
-      have tail := ih adjacent.2
-      refine List.Pairwise.cons ?_ tail
-      intro c mem
-      rcases List.mem_cons.mp mem with rfl | mem
-      · exact step _ _ adjacent.1
-      · exact trans _ _ _ (step _ _ adjacent.1) (List.rel_of_pairwise_cons tail mem)
+open EthLib.Base EthLib.Consensus
 
 /-- The slots of a list increase from each block to the next exactly when the check passes. -/
 theorem slotsAscending_iff (blocks : List ResponseBlock) :
     ResponseBlock.slotsAscending blocks = true ↔
       ∀ i (h : i + 1 < blocks.length), blocks[i].slot < blocks[i + 1].slot := by
-  simp [ResponseBlock.slotsAscending, allAdjacent_iff]
+  simp [ResponseBlock.slotsAscending, isChain_eq_true_iff_getElem]
 
 /-- Each block of a list names the one before it as its parent exactly when the check passes. -/
 theorem parentsLinked_iff (blocks : List ResponseBlock) :
     ResponseBlock.parentsLinked blocks = true ↔
       ∀ i (h : i + 1 < blocks.length), blocks[i + 1].parentRoot = blocks[i].root := by
-  simp [ResponseBlock.parentsLinked, allAdjacent_iff]
+  simp [ResponseBlock.parentsLinked, isChain_eq_true_iff_getElem]
 
 /-- When the slots increase from each block to the next, they increase along the whole list. -/
 theorem pairwise_of_slotsAscending {blocks : List ResponseBlock}
     (ascending : ResponseBlock.slotsAscending blocks = true) :
     blocks.Pairwise (fun a b => a.slot < b.slot) := by
   unfold ResponseBlock.slotsAscending at ascending
-  exact pairwise_of_allAdjacent (s := fun (a b : ResponseBlock) => a.slot < b.slot)
+  exact pairwise_of_isChain (s := fun (a b : ResponseBlock) => a.slot < b.slot)
     (fun _ _ h => of_decide_eq_true h) (fun _ _ _ => UInt64.lt_trans) ascending
 
 /-- The rules that a valid response to a request for blocks by range meets, and no others. -/
@@ -146,7 +108,7 @@ theorem isValidBlocksByHeadResponse_iff (config : Config) (request : BeaconBlock
           -- Each block after the first is the parent of the one before it.
           blocks[i].parentRoot = blocks[i + 1].root) := by
   simp only [isValidBlocksByHeadResponse, ResponseBlock.ancestryLinked, Bool.and_eq_true,
-    decide_eq_true_eq, allAdjacent_iff, beq_iff_eq, and_assoc]
+    decide_eq_true_eq, isChain_eq_true_iff_getElem, beq_iff_eq, and_assoc]
   cases blocks with
   | nil => simp
   | cons first rest => simp
@@ -159,7 +121,7 @@ theorem pairwise_of_isValidBlocksByHeadResponse {config : Config}
     (valid : isValidBlocksByHeadResponse config request blocks = true) :
     blocks.Pairwise (fun a b => b.slot < a.slot) := by
   simp only [isValidBlocksByHeadResponse, ResponseBlock.ancestryLinked, Bool.and_eq_true] at valid
-  exact pairwise_of_allAdjacent (s := fun (a b : ResponseBlock) => b.slot < a.slot)
+  exact pairwise_of_isChain (s := fun (a b : ResponseBlock) => b.slot < a.slot)
     (fun _ _ h => of_decide_eq_true (Bool.and_eq_true _ _ ▸ h).1)
     (fun _ _ _ ab bc => UInt64.lt_trans bc ab) valid.2
 
@@ -173,6 +135,8 @@ theorem isValidLightClientUpdatesByRangeResponse_iff (preset : Preset) (config :
       -- The response has at most the count of updates.
       updates.length ≤ request.count.toNat ∧
       -- The response has at most 128 updates.
+      --
+      -- The Altair light client networking specification sets 128, §Configs.
       updates.length ≤ 128 ∧
       -- The period of the attested header of each update lies in the requested periods.
       (∀ update ∈ updates,
@@ -193,7 +157,7 @@ theorem isValidLightClientUpdatesByRangeResponse_iff (preset : Preset) (config :
   have limit : MAX_REQUEST_LIGHT_CLIENT_UPDATES.toNat = 128 := rfl
   simp only [isValidLightClientUpdatesByRangeResponse, ResponseUpdate.digestMatches,
     lightClientDigestMatches, Base.toOption_eq_some_iff, lightClientUpdatesLimit, Bool.and_eq_true,
-    decide_eq_true_eq, List.all_eq_true, allAdjacent_iff, beq_iff_eq, Nat.le_min]
+    decide_eq_true_eq, List.all_eq_true, isChain_eq_true_iff_getElem, beq_iff_eq, Nat.le_min]
   simp only [ResponseUpdate.period, InCountRange, limit, and_assoc]
   constructor <;> exact fun h => ⟨h.2.1, h.1, h.2.2.1, h.2.2.2⟩
 
@@ -235,6 +199,8 @@ theorem isValidLightClientUpdatesByRangeResponse_iff_without_count (preset : Pre
     isValidLightClientUpdatesByRangeResponse preset config genesisValidatorsRoot request updates =
         true ↔
       -- The response has at most 128 updates.
+      --
+      -- The Altair light client networking specification sets 128, §Configs.
       updates.length ≤ 128 ∧
       -- The period of the attested header of each update lies in the requested periods.
       (∀ update ∈ updates,
@@ -273,7 +239,7 @@ theorem pairwise_of_isValidLightClientUpdatesByRangeResponse {preset : Preset} {
     updates.Pairwise (fun a b => computeSyncCommitteePeriodAtSlot preset a.attestedSlot <
       computeSyncCommitteePeriodAtSlot preset b.attestedSlot) := by
   simp only [isValidLightClientUpdatesByRangeResponse, Bool.and_eq_true] at valid
-  exact pairwise_of_allAdjacent (s := fun (a b : ResponseUpdate) =>
+  exact pairwise_of_isChain (s := fun (a b : ResponseUpdate) =>
       computeSyncCommitteePeriodAtSlot preset a.attestedSlot <
         computeSyncCommitteePeriodAtSlot preset b.attestedSlot)
     (fun _ _ h => UInt64.lt_iff_toNat_lt.mpr (by
@@ -421,7 +387,7 @@ theorem isValidBlobSidecarsByRangeResponse_iff (config : Config) (fork : Base.Fo
         -- Or else the next sidecar is at a later slot and has index 0.
         (sidecars[i].slot < sidecars[i + 1].slot ∧ sidecars[i + 1].index = 0)) := by
   simp only [isValidBlobSidecarsByRangeResponse, Bool.and_eq_true, decide_eq_true_eq,
-    List.all_eq_true, allAdjacent_iff, nextBlob_iff, and_assoc]
+    List.all_eq_true, isChain_eq_true_iff_getElem, nextBlob_iff, and_assoc]
   unfold computeMaxRequestBlobSidecars
   simp only [InCountRange, and_assoc]
   cases sidecars with
@@ -436,7 +402,7 @@ theorem pairwise_of_isValidBlobSidecarsByRangeResponse {config : Config} {fork :
     (valid : isValidBlobSidecarsByRangeResponse config fork request sidecars = true) :
     sidecars.Pairwise ResponseSidecar.Before := by
   simp only [isValidBlobSidecarsByRangeResponse, Bool.and_eq_true] at valid
-  refine pairwise_of_allAdjacent (fun a b next => ?_) ResponseSidecar.Before.trans valid.2
+  refine pairwise_of_isChain (fun a b next => ?_) ResponseSidecar.Before.trans valid.2
   rcases (nextBlob_iff a b).mp next with ⟨slot, root, index⟩ | ⟨slot, -⟩
   · refine Or.inr ⟨slot, root.symm, ?_⟩
     rw [UInt64.lt_iff_toNat_lt]
@@ -470,7 +436,7 @@ theorem isValidDataColumnSidecarsByRangeResponse_iff (preset : Preset) (config :
       (∀ block ∈ ResponseSidecar.groupBySlot sidecars, ∀ column ∈ request.columns.data,
         ∃ sidecar ∈ block, sidecar.index = column) := by
   simp only [isValidDataColumnSidecarsByRangeResponse, Bool.and_eq_true, decide_eq_true_eq,
-    List.all_eq_true, allAdjacent_iff, nextColumn_iff, Array.contains_iff_mem,
+    List.all_eq_true, isChain_eq_true_iff_getElem, nextColumn_iff, Array.contains_iff_mem,
     Array.all_eq_true', List.any_eq_true, beq_iff_eq, and_assoc]
   unfold computeMaxRequestDataColumnSidecars
   simp only [InCountRange, and_assoc]
@@ -483,7 +449,7 @@ theorem pairwise_of_isValidDataColumnSidecarsByRangeResponse {preset : Preset} {
     (valid : isValidDataColumnSidecarsByRangeResponse preset config request sidecars = true) :
     sidecars.Pairwise ResponseSidecar.Before := by
   simp only [isValidDataColumnSidecarsByRangeResponse, Bool.and_eq_true] at valid
-  refine pairwise_of_allAdjacent (fun a b next => ?_) ResponseSidecar.Before.trans valid.1.2
+  refine pairwise_of_isChain (fun a b next => ?_) ResponseSidecar.Before.trans valid.1.2
   rcases (nextColumn_iff a b).mp next with ⟨slot, root, index⟩ | slot
   · exact Or.inr ⟨slot, root.symm, index⟩
   · exact Or.inl slot
@@ -588,7 +554,8 @@ theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff (config : Config) (f
           -- Each payload names the one before it as its parent.
           envelopes[i + 1].parentHash = envelopes[i].blockHash) := by
   simp only [isValidExecutionPayloadEnvelopesByRangeResponse, Bool.and_eq_true,
-    decide_eq_true_eq, List.all_eq_true, allAdjacent_iff, envelopeMayFollow_iff, and_assoc]
+    decide_eq_true_eq, List.all_eq_true, isChain_eq_true_iff_getElem, envelopeMayFollow_iff,
+    and_assoc]
   simp only [InCountRange]
 
 /-- In a valid response for payload envelopes by range, slots increase along the whole list. -/
@@ -598,7 +565,7 @@ theorem pairwise_of_isValidExecutionPayloadEnvelopesByRangeResponse {config : Co
     (valid : isValidExecutionPayloadEnvelopesByRangeResponse config fork request envelopes = true) :
     envelopes.Pairwise (fun a b => a.slot < b.slot) := by
   simp only [isValidExecutionPayloadEnvelopesByRangeResponse, Bool.and_eq_true] at valid
-  exact pairwise_of_allAdjacent (s := fun (a b : ResponseEnvelope) => a.slot < b.slot)
+  exact pairwise_of_isChain (s := fun (a b : ResponseEnvelope) => a.slot < b.slot)
     (fun a b next => ((envelopeMayFollow_iff a b).mp next).1)
     (fun _ _ _ => UInt64.lt_trans) valid.2
 

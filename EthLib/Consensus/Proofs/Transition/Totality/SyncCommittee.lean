@@ -58,6 +58,8 @@ private theorem balanceWeightedSearch_ok_of_next
     {indices : Array ValidatorIndex}
     {balances : Array Gwei} {order : Nat → Nat} {seed : Bytes32} {size : Nat}
     -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- Each balance that the order reads is at most the cap of the draw.
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
@@ -126,6 +128,8 @@ theorem balanceWeightedSearch_ok
     -- The next draw number is `i`, and `random` is its hash.
     {i : Nat} {random : { random // random = drawHash fork seed i }}
     -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- Each balance that the order reads is at most the cap, so that no draw fails.
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
@@ -168,6 +172,8 @@ theorem computeBalanceWeightedSelection_ok
     {state : BeaconState preset fork}
     {indices : Array ValidatorIndex} {seed : Bytes32} {size : UInt64} {shuffleIndices : Bool}
     -- The draw bounds hold; their bound of 256 rounds is asked even without a shuffle.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- Each candidate names a validator whose effective balance is at most the cap.
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
@@ -385,6 +391,8 @@ theorem SyncDrawEnds.of_atCap
     -- A state and an epoch.
     {state : BeaconState preset fork} {epoch : Epoch}
     -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- No effective balance is above the cap.
     (capped : ∀ validator ∈ state.validators.data,

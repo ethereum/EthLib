@@ -276,7 +276,11 @@ namespace PartialDataColumnGroupID
 
 variable {fork : Fork}
 
-/-- A group has a fixed SSZ width of 32 bytes before Gloas and 40 bytes from Gloas. -/
+/-- A group has a fixed SSZ width of 32 bytes before Gloas and 40 bytes from Gloas.
+
+It is a root, and from Gloas also an 8-byte slot.
+
+The Fulu and Gloas partial columns networking specifications give the fields, §Containers. -/
 theorem desc_fixedSize :
     (SszType.desc (PartialDataColumnGroupID fork)).fixedSize =
       some (if fork < .glamsterdam then 32 else 40) := by
@@ -298,7 +302,9 @@ theorem exists_toGroupId_eq_ok (group : PartialDataColumnGroupID fork) :
   exact ⟨ByteArray.mk #[version fork] ++ data,
     by simp only [toGroupId, wrote, bind, Except.bind, pure, Except.pure]⟩
 
-/-- A minted group ID has 33 bytes before Gloas and 41 bytes from Gloas. -/
+/-- A minted group ID has 33 bytes before Gloas and 41 bytes from Gloas.
+
+The Fulu and Gloas partial columns networking specifications add a version byte, §Blob subnets. -/
 theorem size_of_toGroupId_eq_ok {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
     (minted : group.toGroupId = .ok bytes) :
     bytes.size = (if fork < .glamsterdam then 33 else 41) := by
@@ -344,7 +350,9 @@ theorem toGroupId_injective : Function.Injective (toGroupId (fork := fork)) := b
   exact Option.some.inj
     ((ofGroupId_toGroupId minted).symm.trans (ofGroupId_toGroupId (same ▸ minted)))
 
-/-- An accepted group ID has 33 bytes before Gloas and 41 bytes from Gloas. -/
+/-- An accepted group ID has 33 bytes before Gloas and 41 bytes from Gloas.
+
+The Fulu and Gloas partial columns networking specifications add a version byte, §Blob subnets. -/
 theorem size_of_ofGroupId_eq_some {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
     (named : ofGroupId fork bytes = some group) :
     bytes.size = (if fork < .glamsterdam then 33 else 41) :=
@@ -1046,7 +1054,9 @@ section Matrix
 
 open Cryptography.Kzg Cryptography.Kzg.Constants
 
-/-- A computed blob gives the cells and proofs of a polynomial of 4096 coefficients. -/
+/-- A computed blob gives the cells and proofs of a polynomial of 4096 coefficients.
+
+The Deneb beacon chain specification sets 4096, §Presets, Blob. -/
 theorem computeCellsAndKzgProofs_ok_fk20 {setup : TrustedSetup} {blob : Blob}
     {result : Array Cell × Array KZGProof}
     (computed : computeCellsAndKzgProofs setup blob = .ok result) :
@@ -1063,7 +1073,9 @@ theorem computeCellsAndKzgProofs_ok_fk20 {setup : TrustedSetup} {blob : Blob}
       (Except.ok.inj computed).symm⟩
     rw [size_polynomialEvalToCoeff, size_blobToPolynomial blob poly decoded]
 
-/-- A computed row has the 128 cells and the 128 proofs of an extended blob. -/
+/-- A computed row has the 128 cells and the 128 proofs of an extended blob.
+
+The Fulu data availability sampling core specification gives 128, §Size parameters. -/
 theorem size_computeCellsAndKzgProofs {setup : TrustedSetup} {blob : Blob}
     {row : Array Cell × Array KZGProof}
     (computed : computeCellsAndKzgProofs setup blob = .ok row) :
@@ -1101,7 +1113,9 @@ theorem ascending_check_false {indices : List Nat} (sorted : indices.Pairwise (�
   rw [getElem!_pos _ i (by simp; omega), getElem!_pos _ (i + 1) (by simp; omega)]
   simpa using hlt
 
-/-- The entries of a row of 128 cells and 128 proofs: one for each column, in order. -/
+/-- The entries of a row of 128 cells and 128 proofs: one for each column, in order.
+
+The Fulu data availability sampling core specification gives 128, §Size parameters. -/
 theorem matrixRowOfCells_eq_finRange (row : RowIndex) {cells : Array Cell} {proofs : Array KZGProof}
     -- The row has 128 cells.
     (cellsSize : cells.size = CELLS_PER_EXT_BLOB)
@@ -1122,7 +1136,9 @@ theorem matrixRowOfCells_eq_finRange (row : RowIndex) {cells : Array Cell} {proo
 
 /-- The entries of a row that a filter of columns keeps: one for each kept column, in order.
 
-The row has 128 cells and 128 proofs. -/
+The row has 128 cells and 128 proofs.
+
+The Fulu data availability sampling core specification gives 128, §Size parameters. -/
 theorem filter_matrixRowOfCells (keep : DataAvailability.ColumnIndex → Bool) (row : RowIndex)
     {cells : Array Cell} {proofs : Array KZGProof}
     -- The row has 128 cells.
@@ -1183,6 +1199,8 @@ private theorem filter_matrixRowOfCells_fk20
     -- A row index, a trusted setup and a polynomial.
     (row : RowIndex) (setup : TrustedSetup) {p : PolynomialCoeff}
     -- The polynomial has the 4096 coefficients of a blob.
+    --
+    -- The Deneb beacon chain specification sets 4096, §Presets, Blob.
     (hp : p.size = FIELD_ELEMENTS_PER_BLOB) :
     -- The kept entries of the row of the cells and proofs that FK20 computes for the polynomial.
     (matrixRowOfCells row (fk20CellsAndProofs setup p).1 (fk20CellsAndProofs setup p).2).filter
@@ -1227,7 +1245,11 @@ theorem recoverMatrix_eq (setup : TrustedSetup) (partialMatrix : List MatrixEntr
         (List.range count.toNat).mapM (recoverMatrixRow setup partialMatrix) := by
   rw [recoverMatrix, recoverMatrix_rows_eq, List.range_eq_range']
 
-/-- Recovering the matrix of some blobs from the columns that a filter keeps gives the matrix. -/
+/-- Recovering the matrix of some blobs from the columns that a filter keeps gives the matrix.
+
+A row has 128 columns: Fulu data availability sampling core specification, §Size parameters.
+
+It recovers the matrix from at least half of them, §Reconstruction and cross-seeding. -/
 theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     -- The matrix of the blobs is computed.
     {matrix : List MatrixEntry} (computed : computeMatrix setup blobs = .ok matrix)
@@ -1243,6 +1265,8 @@ theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
       .ok matrix := by
   obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
   -- Each row of the matrix holds the cells and proofs of a polynomial of 4096 coefficients.
+  --
+  -- A blob has 4096 coefficients: Deneb beacon chain specification, §Presets, Blob.
   have hlen : rows.length = blobs.length := by
     have := Base.mapM_ok_length computedRows
     simp only [List.length_zipIdx] at this
@@ -1453,7 +1477,9 @@ theorem getDataColumnSidecars_exists_ok {preset : Preset} {fork : Fork}
       rw [dite_eq_left cellsBound, dite_eq_left proofsBound] at failed
       cases failed
 
-/-- The column builder succeeds on the rows of blobs, under a preset of at most 128 columns. -/
+/-- The column builder succeeds on the rows of blobs, under a preset of at most 128 columns.
+
+The Fulu data availability sampling core specification gives 128, §Size parameters. -/
 theorem getDataColumnSidecars_exists_ok_of_computed {preset : Preset} {fork : Fork}
     {setup : TrustedSetup}
     {header : Until .glamsterdam fork (SignedBeaconBlockHeader fork)}
@@ -1545,6 +1571,8 @@ theorem verifyDataColumnSidecarKzgProofs_of_getDataColumnSidecars {preset : Pres
     · rw [h] at cellK; cases cellK
     · exact (Array.getElem?_eq_some_iff.mp h).1
   -- A computed row has the 128 cells and proofs of an extended blob.
+  --
+  -- The Fulu data availability sampling core specification gives 128, §Size parameters.
   have sizes := size_computeCellsAndKzgProofs rowOk
   -- Index `i` fits in 64 bits, since it is below the 128 cells of a row.
   have small : (i.toUInt64).toNat = i := Uint64.toNat_toUInt64 (by

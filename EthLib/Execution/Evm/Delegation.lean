@@ -34,16 +34,27 @@ open EthLib.Base
 /-- The zero address: twenty zero bytes.
 
 An authorization to it clears the code of its authority, and SETSELFDELEGATE to it halts.
--/
+
+Step 8 of the behavior of [EIP-7702][eip-7702] writes no delegation indicator for it.
+
+[eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 def NULL_ADDRESS : Address := Vector.replicate 20 0
 
-/-- The three bytes that start a delegation indicator. -/
+/-- The three bytes that start a delegation indicator.
+
+They are the `0xef0100` of `0xef0100 || address` in step 8 of [EIP-7702][eip-7702].
+
+[eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 def DELEGATION_MARKER : ByteArray := ⟨#[0xef, 0x01, 0x00]⟩
 
 /-- The three bytes that start an indicator whose account no ECDSA key may sign for, by EIP-7851. -/
 def ECDSA_DISABLED_MARKER : ByteArray := ⟨#[0xef, 0x01, 0x01]⟩
 
-/-- The size of a delegation indicator: the marker and an address. -/
+/-- The size of a delegation indicator: the 3 bytes of the marker and the 20 of an address.
+
+It is the length of `0xef0100 || address` in [EIP-7702][eip-7702].
+
+[eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 def DELEGATION_SIZE : Nat := 23
 
 /-- The delegation indicator of an address: the marker, then the address.

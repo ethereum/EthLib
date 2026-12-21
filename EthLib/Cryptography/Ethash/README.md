@@ -26,7 +26,7 @@ That check is in `EthLib/Execution/Blocks/ProofOfWork.lean`.
 
 ## Sources
 
-Appendix J of the Yellow Paper, Berlin version, at commit `beacfbd`, defines Ethash.
+Appendix J of the Yellow Paper, Shanghai version, at commit `efc5f9a`, defines Ethash.
 In four places it reads differently from every client and from the tests:
 
 - it writes the FNV function as `a · (p ⊕ b)`, where clients compute `(a · p) ⊕ b`;

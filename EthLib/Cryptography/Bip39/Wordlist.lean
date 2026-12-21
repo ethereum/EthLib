@@ -16,7 +16,7 @@ BIP-39 states that it falls under the MIT License.
 
 namespace EthLib.Cryptography.Bip39.Wordlist
 
-/-- Words 0 to 63 of the English list. -/
+/-- Words 0 to 63 of the BIP-39 list `english.txt`. -/
 def english0 : List String := [
   "abandon", "ability", "able", "about", "above", "absent", "absorb", "abstract",
   "absurd", "abuse", "access", "accident", "account", "accuse", "achieve", "acid",
@@ -27,7 +27,7 @@ def english0 : List String := [
   "alcohol", "alert", "alien", "all", "alley", "allow", "almost", "alone",
   "alpha", "already", "also", "alter", "always", "amateur", "amazing", "among"]
 
-/-- Words 64 to 127 of the English list. -/
+/-- Words 64 to 127 of the BIP-39 list `english.txt`. -/
 def english1 : List String := [
   "amount", "amused", "analyst", "anchor", "ancient", "anger", "angle", "angry",
   "animal", "ankle", "announce", "annual", "another", "answer", "antenna", "antique",
@@ -38,7 +38,7 @@ def english1 : List String := [
   "asthma", "athlete", "atom", "attack", "attend", "attitude", "attract", "auction",
   "audit", "august", "aunt", "author", "auto", "autumn", "average", "avocado"]
 
-/-- Words 128 to 191 of the English list. -/
+/-- Words 128 to 191 of the BIP-39 list `english.txt`. -/
 def english2 : List String := [
   "avoid", "awake", "aware", "away", "awesome", "awful", "awkward", "axis",
   "baby", "bachelor", "bacon", "badge", "bag", "balance", "balcony", "ball",
@@ -49,7 +49,7 @@ def english2 : List String := [
   "bid", "bike", "bind", "biology", "bird", "birth", "bitter", "black",
   "blade", "blame", "blanket", "blast", "bleak", "bless", "blind", "blood"]
 
-/-- Words 192 to 255 of the English list. -/
+/-- Words 192 to 255 of the BIP-39 list `english.txt`. -/
 def english3 : List String := [
   "blossom", "blouse", "blue", "blur", "blush", "board", "boat", "body",
   "boil", "bomb", "bone", "bonus", "book", "boost", "border", "boring",
@@ -60,7 +60,7 @@ def english3 : List String := [
   "bulk", "bullet", "bundle", "bunker", "burden", "burger", "burst", "bus",
   "business", "busy", "butter", "buyer", "buzz", "cabbage", "cabin", "cable"]
 
-/-- Words 256 to 319 of the English list. -/
+/-- Words 256 to 319 of the BIP-39 list `english.txt`. -/
 def english4 : List String := [
   "cactus", "cage", "cake", "call", "calm", "camera", "camp", "can",
   "canal", "cancel", "candy", "cannon", "canoe", "canvas", "canyon", "capable",
@@ -71,7 +71,7 @@ def english4 : List String := [
   "champion", "change", "chaos", "chapter", "charge", "chase", "chat", "cheap",
   "check", "cheese", "chef", "cherry", "chest", "chicken", "chief", "child"]
 
-/-- Words 320 to 383 of the English list. -/
+/-- Words 320 to 383 of the BIP-39 list `english.txt`. -/
 def english5 : List String := [
   "chimney", "choice", "choose", "chronic", "chuckle", "chunk", "churn", "cigar",
   "cinnamon", "circle", "citizen", "city", "civil", "claim", "clap", "clarify",
@@ -82,7 +82,7 @@ def english5 : List String := [
   "come", "comfort", "comic", "common", "company", "concert", "conduct", "confirm",
   "congress", "connect", "consider", "control", "convince", "cook", "cool", "copper"]
 
-/-- Words 384 to 447 of the English list. -/
+/-- Words 384 to 447 of the BIP-39 list `english.txt`. -/
 def english6 : List String := [
   "copy", "coral", "core", "corn", "correct", "cost", "cotton", "couch",
   "country", "couple", "course", "cousin", "cover", "coyote", "crack", "cradle",
@@ -93,7 +93,7 @@ def english6 : List String := [
   "current", "curtain", "curve", "cushion", "custom", "cute", "cycle", "dad",
   "damage", "damp", "dance", "danger", "daring", "dash", "daughter", "dawn"]
 
-/-- Words 448 to 511 of the English list. -/
+/-- Words 448 to 511 of the BIP-39 list `english.txt`. -/
 def english7 : List String := [
   "day", "deal", "debate", "debris", "decade", "december", "decide", "decline",
   "decorate", "decrease", "deer", "defense", "define", "defy", "degree", "delay",
@@ -104,7 +104,7 @@ def english7 : List String := [
   "dignity", "dilemma", "dinner", "dinosaur", "direct", "dirt", "disagree", "discover",
   "disease", "dish", "dismiss", "disorder", "display", "distance", "divert", "divide"]
 
-/-- Words 512 to 575 of the English list. -/
+/-- Words 512 to 575 of the BIP-39 list `english.txt`. -/
 def english8 : List String := [
   "divorce", "dizzy", "doctor", "document", "dog", "doll", "dolphin", "domain",
   "donate", "donkey", "donor", "door", "dose", "double", "dove", "draft",
@@ -115,7 +115,7 @@ def english8 : List String := [
   "ecology", "economy", "edge", "edit", "educate", "effort", "egg", "eight",
   "either", "elbow", "elder", "electric", "elegant", "element", "elephant", "elevator"]
 
-/-- Words 576 to 639 of the English list. -/
+/-- Words 576 to 639 of the BIP-39 list `english.txt`. -/
 def english9 : List String := [
   "elite", "else", "embark", "embody", "embrace", "emerge", "emotion", "employ",
   "empower", "empty", "enable", "enact", "end", "endless", "endorse", "enemy",
@@ -126,7 +126,7 @@ def english9 : List String := [
   "evoke", "evolve", "exact", "example", "excess", "exchange", "excite", "exclude",
   "excuse", "execute", "exercise", "exhaust", "exhibit", "exile", "exist", "exit"]
 
-/-- Words 640 to 703 of the English list. -/
+/-- Words 640 to 703 of the BIP-39 list `english.txt`. -/
 def english10 : List String := [
   "exotic", "expand", "expect", "expire", "explain", "expose", "express", "extend",
   "extra", "eye", "eyebrow", "fabric", "face", "faculty", "fade", "faint",
@@ -137,7 +137,7 @@ def english10 : List String := [
   "figure", "file", "film", "filter", "final", "find", "fine", "finger",
   "finish", "fire", "firm", "first", "fiscal", "fish", "fit", "fitness"]
 
-/-- Words 704 to 767 of the English list. -/
+/-- Words 704 to 767 of the BIP-39 list `english.txt`. -/
 def english11 : List String := [
   "fix", "flag", "flame", "flash", "flat", "flavor", "flee", "flight",
   "flip", "float", "flock", "floor", "flower", "fluid", "flush", "fly",
@@ -148,7 +148,7 @@ def english11 : List String := [
   "fun", "funny", "furnace", "fury", "future", "gadget", "gain", "galaxy",
   "gallery", "game", "gap", "garage", "garbage", "garden", "garlic", "garment"]
 
-/-- Words 768 to 831 of the English list. -/
+/-- Words 768 to 831 of the BIP-39 list `english.txt`. -/
 def english12 : List String := [
   "gas", "gasp", "gate", "gather", "gauge", "gaze", "general", "genius",
   "genre", "gentle", "genuine", "gesture", "ghost", "giant", "gift", "giggle",
@@ -159,7 +159,7 @@ def english12 : List String := [
   "gravity", "great", "green", "grid", "grief", "grit", "grocery", "group",
   "grow", "grunt", "guard", "guess", "guide", "guilt", "guitar", "gun"]
 
-/-- Words 832 to 895 of the English list. -/
+/-- Words 832 to 895 of the BIP-39 list `english.txt`. -/
 def english13 : List String := [
   "gym", "habit", "hair", "half", "hammer", "hamster", "hand", "happy",
   "harbor", "hard", "harsh", "harvest", "hat", "have", "hawk", "hazard",
@@ -170,7 +170,7 @@ def english13 : List String := [
   "host", "hotel", "hour", "hover", "hub", "huge", "human", "humble",
   "humor", "hundred", "hungry", "hunt", "hurdle", "hurry", "hurt", "husband"]
 
-/-- Words 896 to 959 of the English list. -/
+/-- Words 896 to 959 of the BIP-39 list `english.txt`. -/
 def english14 : List String := [
   "hybrid", "ice", "icon", "idea", "identify", "idle", "ignore", "ill",
   "illegal", "illness", "image", "imitate", "immense", "immune", "impact", "impose",
@@ -181,7 +181,7 @@ def english14 : List String := [
   "invite", "involve", "iron", "island", "isolate", "issue", "item", "ivory",
   "jacket", "jaguar", "jar", "jazz", "jealous", "jeans", "jelly", "jewel"]
 
-/-- Words 960 to 1023 of the English list. -/
+/-- Words 960 to 1023 of the BIP-39 list `english.txt`. -/
 def english15 : List String := [
   "job", "join", "joke", "journey", "joy", "judge", "juice", "jump",
   "jungle", "junior", "junk", "just", "kangaroo", "keen", "keep", "ketchup",
@@ -192,7 +192,7 @@ def english15 : List String := [
   "lawn", "lawsuit", "layer", "lazy", "leader", "leaf", "learn", "leave",
   "lecture", "left", "leg", "legal", "legend", "leisure", "lemon", "lend"]
 
-/-- Words 1024 to 1087 of the English list. -/
+/-- Words 1024 to 1087 of the BIP-39 list `english.txt`. -/
 def english16 : List String := [
   "length", "lens", "leopard", "lesson", "letter", "level", "liar", "liberty",
   "library", "license", "life", "lift", "light", "like", "limb", "limit",
@@ -203,7 +203,7 @@ def english16 : List String := [
   "maid", "mail", "main", "major", "make", "mammal", "man", "manage",
   "mandate", "mango", "mansion", "manual", "maple", "marble", "march", "margin"]
 
-/-- Words 1088 to 1151 of the English list. -/
+/-- Words 1088 to 1151 of the BIP-39 list `english.txt`. -/
 def english17 : List String := [
   "marine", "market", "marriage", "mask", "mass", "master", "match", "material",
   "math", "matrix", "matter", "maximum", "maze", "meadow", "mean", "measure",
@@ -214,7 +214,7 @@ def english17 : List String := [
   "mix", "mixed", "mixture", "mobile", "model", "modify", "mom", "moment",
   "monitor", "monkey", "monster", "month", "moon", "moral", "more", "morning"]
 
-/-- Words 1152 to 1215 of the English list. -/
+/-- Words 1152 to 1215 of the BIP-39 list `english.txt`. -/
 def english18 : List String := [
   "mosquito", "mother", "motion", "motor", "mountain", "mouse", "move", "movie",
   "much", "muffin", "mule", "multiply", "muscle", "museum", "mushroom", "music",
@@ -225,7 +225,7 @@ def english18 : List String := [
   "noodle", "normal", "north", "nose", "notable", "note", "nothing", "notice",
   "novel", "now", "nuclear", "number", "nurse", "nut", "oak", "obey"]
 
-/-- Words 1216 to 1279 of the English list. -/
+/-- Words 1216 to 1279 of the BIP-39 list `english.txt`. -/
 def english19 : List String := [
   "object", "oblige", "obscure", "observe", "obtain", "obvious", "occur", "ocean",
   "october", "odor", "off", "offer", "office", "often", "oil", "okay",
@@ -236,7 +236,7 @@ def english19 : List String := [
   "own", "owner", "oxygen", "oyster", "ozone", "pact", "paddle", "page",
   "pair", "palace", "palm", "panda", "panel", "panic", "panther", "paper"]
 
-/-- Words 1280 to 1343 of the English list. -/
+/-- Words 1280 to 1343 of the BIP-39 list `english.txt`. -/
 def english20 : List String := [
   "parade", "parent", "park", "parrot", "party", "pass", "patch", "path",
   "patient", "patrol", "pattern", "pause", "pave", "payment", "peace", "peanut",
@@ -247,7 +247,7 @@ def english20 : List String := [
   "plastic", "plate", "play", "please", "pledge", "pluck", "plug", "plunge",
   "poem", "poet", "point", "polar", "pole", "police", "pond", "pony"]
 
-/-- Words 1344 to 1407 of the English list. -/
+/-- Words 1344 to 1407 of the BIP-39 list `english.txt`. -/
 def english21 : List String := [
   "pool", "popular", "portion", "position", "possible", "post", "potato", "pottery",
   "poverty", "powder", "power", "practice", "praise", "predict", "prefer", "prepare",
@@ -258,7 +258,7 @@ def english21 : List String := [
   "puppy", "purchase", "purity", "purpose", "purse", "push", "put", "puzzle",
   "pyramid", "quality", "quantum", "quarter", "question", "quick", "quit", "quiz"]
 
-/-- Words 1408 to 1471 of the English list. -/
+/-- Words 1408 to 1471 of the BIP-39 list `english.txt`. -/
 def english22 : List String := [
   "quote", "rabbit", "raccoon", "race", "rack", "radar", "radio", "rail",
   "rain", "raise", "rally", "ramp", "ranch", "random", "range", "rapid",
@@ -269,7 +269,7 @@ def english22 : List String := [
   "render", "renew", "rent", "reopen", "repair", "repeat", "replace", "report",
   "require", "rescue", "resemble", "resist", "resource", "response", "result", "retire"]
 
-/-- Words 1472 to 1535 of the English list. -/
+/-- Words 1472 to 1535 of the BIP-39 list `english.txt`. -/
 def english23 : List String := [
   "retreat", "return", "reunion", "reveal", "review", "reward", "rhythm", "rib",
   "ribbon", "rice", "rich", "ride", "ridge", "rifle", "right", "rigid",
@@ -280,7 +280,7 @@ def english23 : List String := [
   "safe", "sail", "salad", "salmon", "salon", "salt", "salute", "same",
   "sample", "sand", "satisfy", "satoshi", "sauce", "sausage", "save", "say"]
 
-/-- Words 1536 to 1599 of the English list. -/
+/-- Words 1536 to 1599 of the BIP-39 list `english.txt`. -/
 def english24 : List String := [
   "scale", "scan", "scare", "scatter", "scene", "scheme", "school", "science",
   "scissors", "scorpion", "scout", "scrap", "screen", "script", "scrub", "sea",
@@ -291,7 +291,7 @@ def english24 : List String := [
   "ship", "shiver", "shock", "shoe", "shoot", "shop", "short", "shoulder",
   "shove", "shrimp", "shrug", "shuffle", "shy", "sibling", "sick", "side"]
 
-/-- Words 1600 to 1663 of the English list. -/
+/-- Words 1600 to 1663 of the BIP-39 list `english.txt`. -/
 def english25 : List String := [
   "siege", "sight", "sign", "silent", "silk", "silly", "silver", "similar",
   "simple", "since", "sing", "siren", "sister", "situate", "six", "size",
@@ -302,7 +302,7 @@ def english25 : List String := [
   "sock", "soda", "soft", "solar", "soldier", "solid", "solution", "solve",
   "someone", "song", "soon", "sorry", "sort", "soul", "sound", "soup"]
 
-/-- Words 1664 to 1727 of the English list. -/
+/-- Words 1664 to 1727 of the BIP-39 list `english.txt`. -/
 def english26 : List String := [
   "source", "south", "space", "spare", "spatial", "spawn", "speak", "special",
   "speed", "spell", "spend", "sphere", "spice", "spider", "spike", "spin",
@@ -313,7 +313,7 @@ def english26 : List String := [
   "stock", "stomach", "stone", "stool", "story", "stove", "strategy", "street",
   "strike", "strong", "struggle", "student", "stuff", "stumble", "style", "subject"]
 
-/-- Words 1728 to 1791 of the English list. -/
+/-- Words 1728 to 1791 of the BIP-39 list `english.txt`. -/
 def english27 : List String := [
   "submit", "subway", "success", "such", "sudden", "suffer", "sugar", "suggest",
   "suit", "summer", "sun", "sunny", "sunset", "super", "supply", "supreme",
@@ -324,7 +324,7 @@ def english27 : List String := [
   "task", "taste", "tattoo", "taxi", "teach", "team", "tell", "ten",
   "tenant", "tennis", "tent", "term", "test", "text", "thank", "that"]
 
-/-- Words 1792 to 1855 of the English list. -/
+/-- Words 1792 to 1855 of the BIP-39 list `english.txt`. -/
 def english28 : List String := [
   "theme", "then", "theory", "there", "they", "thing", "this", "thought",
   "three", "thrive", "throw", "thumb", "thunder", "ticket", "tide", "tiger",
@@ -335,7 +335,7 @@ def english28 : List String := [
   "toward", "tower", "town", "toy", "track", "trade", "traffic", "tragic",
   "train", "transfer", "trap", "trash", "travel", "tray", "treat", "tree"]
 
-/-- Words 1856 to 1919 of the English list. -/
+/-- Words 1856 to 1919 of the BIP-39 list `english.txt`. -/
 def english29 : List String := [
   "trend", "trial", "tribe", "trick", "trigger", "trim", "trip", "trophy",
   "trouble", "truck", "true", "truly", "trumpet", "trust", "truth", "try",
@@ -346,7 +346,7 @@ def english29 : List String := [
   "unlock", "until", "unusual", "unveil", "update", "upgrade", "uphold", "upon",
   "upper", "upset", "urban", "urge", "usage", "use", "used", "useful"]
 
-/-- Words 1920 to 1983 of the English list. -/
+/-- Words 1920 to 1983 of the BIP-39 list `english.txt`. -/
 def english30 : List String := [
   "useless", "usual", "utility", "vacant", "vacuum", "vague", "valid", "valley",
   "valve", "van", "vanish", "vapor", "various", "vast", "vault", "vehicle",
@@ -357,7 +357,7 @@ def english30 : List String := [
   "voyage", "wage", "wagon", "wait", "walk", "wall", "walnut", "want",
   "warfare", "warm", "warrior", "wash", "wasp", "waste", "water", "wave"]
 
-/-- Words 1984 to 2047 of the English list. -/
+/-- Words 1984 to 2047 of the BIP-39 list `english.txt`. -/
 def english31 : List String := [
   "way", "wealth", "weapon", "wear", "weasel", "weather", "web", "wedding",
   "weekend", "weird", "welcome", "west", "wet", "whale", "what", "wheat",
@@ -368,7 +368,7 @@ def english31 : List String := [
   "wrap", "wreck", "wrestle", "wrist", "write", "wrong", "yard", "year",
   "yellow", "you", "young", "youth", "zebra", "zero", "zone", "zoo"]
 
-/-- The 2048 words of the English list, word `i` at index `i`. -/
+/-- The 2048 words of the BIP-39 list `english.txt`, word `i` at index `i`. -/
 def english : Array String :=
   (english0
     ++ english1

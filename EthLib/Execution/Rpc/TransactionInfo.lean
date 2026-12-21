@@ -12,11 +12,11 @@ A transaction of a block that the node holds, as the methods that look one up re
 
 Sources:
 
-- [`transaction.yaml`][tx], at commit `32fae20` of execution-apis: the fields of `TransactionInfo`
+- [`transaction.yaml`][tx], at commit `074c220` of execution-apis: the fields of `TransactionInfo`
 - [`eth_getTransactionByHash`][canonical], at the same commit: canonical blocks, then the pool
 
-[tx]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/transaction.yaml
-[canonical]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/eth/transaction.yaml#L1-L21
+[tx]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/transaction.yaml
+[canonical]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/transaction.yaml#L1-L21
 -/
 
 @[expose] public section

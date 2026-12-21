@@ -25,7 +25,9 @@ namespace EthLib.Networking.Gossip
 /-- The ID of a node on the discovery network, a number below 2^256. -/
 abbrev NodeID := Base.U256
 
-/-- The number of bits of a node ID. -/
+/-- The number of bits of a node ID.
+
+§Constants of the Phase 0 networking specification sets it, under the same name. -/
 def NODE_ID_BITS : Nat := 256
 
 /-- Every way the choice of subnets can fail.

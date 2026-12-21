@@ -10,9 +10,9 @@ public import EthLib.Execution.Transactions.Network
 
 The method `eth_sendRawTransaction`, which submits a signed transaction.
 
-Source: [`submit.yaml`][submit], at commit `1ca0818` of execution-apis: the method and its errors.
+Source: [`submit.yaml`][submit], at commit `074c220` of execution-apis: the method and its errors.
 
-[submit]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/submit.yaml
+[submit]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/submit.yaml
 -/
 
 @[expose] public section
@@ -156,15 +156,19 @@ def networkErrorText : NetworkError → String
 
 /-- A state in which the sender has the nonce of a transaction, when that nonce is the higher.
 
-The other fields of the account are those of the state. -/
+The other fields of the account are those of the state.
+
+The nonce of the transaction must also be below `2^64 - 1`, else the state is left as it is. -/
 def withFutureNonce (state : TransactionState) (sender : Address) (tx : Transaction) :
     TransactionState :=
   let account := state.getAccount sender
   -- A nonce above that of the sender raises it, so that a future transaction passes.
   --
   -- A nonce below it is left, and still fails.
-  if account.nonce < tx.nonce.toNat then
-    state.setAccount sender (some { account with nonce := tx.nonce.toNat })
+  --
+  -- A nonce of `2^64 - 1` or more is left too, and its own check fails on it, by EIP-2681.
+  if account.nonce.toNat < tx.nonce.toNat ∧ tx.nonce.toNat < State.MAX_NONCE.toNat then
+    state.setAccount sender (some { account with nonce := tx.nonce.toNat.toUInt64 })
   else state
 
 namespace ChainView

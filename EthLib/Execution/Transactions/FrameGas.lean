@@ -109,6 +109,6 @@ def frameIntrinsicGas (fork : Fork) (tx : FrameTransaction) :
   return { execution := frameBaseGas tx + TX_DATA_TOKEN_STANDARD * standardTokens
            -- The call data floor: the base alone, then the floor price of the fork per floor token.
            calldataFloor :=
-             FRAME_TX_INTRINSIC_COST + (gasSchedule fork).TX_DATA_TOKEN_FLOOR * floorTokens }
+             FRAME_TX_INTRINSIC_COST + txDataTokenFloor fork * floorTokens }
 
 end EthLib.Execution.Transactions

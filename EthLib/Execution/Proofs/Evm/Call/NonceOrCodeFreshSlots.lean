@@ -18,7 +18,7 @@ Source: [EIP-8037][eip8037], the state gas of a new slot and its refill.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256)
-open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT StateError TransactionState)
+open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT MAX_NONCE StateError TransactionState)
 open GasCosts
 
 variable {fork : Fork}
@@ -207,6 +207,8 @@ theorem nonceOrCodeSlots_selfdestructTransfer (hs : SlotsOf slots P) {tx tx' : T
 /-- The rise of the nonce of an account with a nonce or code counts the same slots. -/
 theorem nonceOrCodeSlots_incrementNonce (hs : SlotsOf slots P) {tx tx' : TransactionState}
     {address : Address} (hcode : HasNonceOrCode tx address)
+    -- The nonce of the account is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
     (h : tx.incrementNonce fork address = .ok tx') :
     nonceOrCodeSlots slots tx' = nonceOrCodeSlots slots tx := by
   obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce h
@@ -214,7 +216,8 @@ theorem nonceOrCodeSlots_incrementNonce (hs : SlotsOf slots P) {tx tx' : Transac
   by_cases ho : other = address
   · -- The account keeps a nonce.
     subst ho
-    exact iff_of_true (Or.inl (by rw [hself]; exact Nat.le_add_left 1 _)) hcode
+    exact iff_of_true (Or.inl (by
+      rw [hself]; exact UInt64.pos_iff_ne_zero.mpr (State.nonce_add_one_ne_zero guard))) hcode
   · exact HasNonceOrCode.congr (by simp only [TransactionState.getAccount, hother other ho])
 
 /-- New code at an account with a nonce counts the same slots. -/
@@ -315,7 +318,11 @@ theorem nonceOrCodeSlots_prepareCreation (hs : SlotsOf slots P) (hP : ¬P 0 0)
       -- The account gets a nonce, so the change keeps every word.
       have hkeep : prepared.getAccount address ≠ EMPTY_ACCOUNT := fun he => by
         have hn := congrArg Account.nonce (hself.symm.trans he)
-        simp [EMPTY_ACCOUNT] at hn
+        have guard : (state.getAccount address).nonce ≠ MAX_NONCE := by
+          rw [(not_hasNonceOrCode_iff.mp hcode).1]
+          decide
+        simp only [EMPTY_ACCOUNT] at hn
+        exact State.nonce_add_one_ne_zero guard hn
       refine ⟨fun key => ⟨?_, ?_⟩, fun other ho => ⟨?_, fun key => ?_⟩⟩
       · rw [TransactionState.getStorage_modifyState_self h1 (Or.inr hkeep)]
         exact TransactionState.getStorage_destroyStorage state address key
@@ -491,9 +498,12 @@ theorem nonceOrCodeFreshSlots_selfdestructTransfer {tx tx' : TransactionState}
 
 /-- The rise of the nonce of an account with a nonce or code counts the same slots. -/
 theorem nonceOrCodeFreshSlots_incrementNonce {tx tx' : TransactionState} {address : Address}
-    (hcode : HasNonceOrCode tx address) (h : tx.incrementNonce fork address = .ok tx') :
+    (hcode : HasNonceOrCode tx address)
+    -- The nonce of the account is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
+    (h : tx.incrementNonce fork address = .ok tx') :
     nonceOrCodeFreshSlots tx' = nonceOrCodeFreshSlots tx :=
-  nonceOrCodeSlots_incrementNonce slotsOf_freshSlots hcode h
+  nonceOrCodeSlots_incrementNonce slotsOf_freshSlots hcode guard h
 
 /-- New code at an account with a nonce counts the same slots. -/
 theorem nonceOrCodeFreshSlots_setCode {tx tx' : TransactionState} {address : Address}

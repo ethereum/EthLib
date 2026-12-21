@@ -18,10 +18,10 @@ The bound on the streams that the peer opens follows the section ACK backlog of 
 
 The cases that the source leaves open, and the choices made for them, are listed in SOUNDNESS.md.
 
-[ids]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#streamid-field
-[flow]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#message-flow
-[window]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#flow-control
-[backlog]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#ack-backlog--backpressure
+[ids]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/yamux/README.md#streamid-field
+[flow]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/yamux/README.md#message-flow
+[window]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/yamux/README.md#flow-control
+[backlog]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/yamux/README.md#ack-backlog--backpressure
 -/
 
 @[expose] public section
@@ -102,7 +102,11 @@ structure Session where
 def Session.find? (session : Session) (id : UInt32) : Option Stream :=
   session.streams[id]?
 
-/-- The most streams that the peer may have opened and this side not yet answered. -/
+/-- The most streams that the peer may have opened and this side not yet answered.
+
+It is the ACK backlog of 256 streams of [§ACK backlog & backpressure][backlog].
+
+[backlog]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/yamux/README.md#ack-backlog--backpressure -/
 def maxAckBacklog : Nat := 256
 
 /-- Whether the peer opened the stream, and this side has answered it with neither ACK nor RST.

@@ -658,6 +658,10 @@ theorem sum_keyCredit_le_creditLimit (S : Finset ValidatorIndex) (e : BalanceEve
 
 The rewards of the epoch are at most `54 / 448` of the rate on each active set.
 
+The ratio `54 / 448` comes from the weights 8, 14, 26 and 14 of 64.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights.
+
 Each active set is at most the total, which is within three halves of the pulled total. -/
 private theorem propN_arith {inc c pi pq a b total T : ℕ} (incPos : 0 < inc)
     (credits : c * 448 ≤ 54 * pi * (a + b)) (prev : pi * a ≤ pq * (total / inc))
@@ -756,7 +760,11 @@ private theorem start_rates
       exact second
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The proposer credits of a set of keys over a run inside one epoch of C's branch are bounded. -/
+/-- The proposer credits of a set of keys over a run inside one epoch of C's branch are bounded.
+
+The ratio `54 / 448` comes from the weights 8, 14, 26 and 14 of 64.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights. -/
 private theorem propN_epoch_le
     -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)

@@ -79,9 +79,10 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : B
       hc.2.1.trans valid.2.1, (hc.1.keepsNonceOrCode hc.2.1).2 address valid.2.2⟩
   approve _ valid h := by
     -- An approval raises a nonce and sets a balance.
-    have keeps : KeepsAt address _ _ := rel_of_approved (P := KeepsAt address)
+    have keeps : KeepsAt address _ _ := rel_of_approved_guarded (P := KeepsAt address)
       (KeepsAt.refl address) (fun hab hbc => hab.trans hbc)
-      (fun h => ⟨pendingCodesValid_modifyState h, (keepsNonceOrCode_incrementNonce h).2 address,
+      (fun guard h => ⟨pendingCodesValid_modifyState h,
+        (keepsNonceOrCode_incrementNonce guard h).2 address,
         TransactionState.blockState_incrementNonce h⟩)
       (fun h => ⟨pendingCodesValid_modifyState h, (keepsNonceOrCode_setAccountBalance h).2 address,
         TransactionState.blockState_setAccountBalance h⟩)
@@ -156,7 +157,8 @@ theorem frameSteps_hasNonceOrCode_fresh (hfork : .spuriousDragon ≤ fork) (pare
         .inl (codeHash_prepareFirstFrame rfl hprep hs)
       rcases fr.fresh address hm fresh1 with h0 | h0
       · rcases hnc with hn | hc
-        · omega
+        · rw [h0.1] at hn
+          exact absurd hn (by decide)
         · exact hc h0.2
       · exact h0.elim
     writePending valid hprep hrun hnone vrun :=

@@ -7,6 +7,8 @@ The KZG trusted setup, as compressed points.
 
 The points come from a JSON setup file for 4096 field elements per blob.
 
+The test suite pins that file in `tests/sources.toml`.
+
 That file takes them from the final output of the KZG ceremony.
 
 The file has SHA-256 `f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f`.
@@ -33,7 +35,7 @@ set_option maxHeartbeats 4000000
 
 namespace EthLib.Cryptography.Kzg.TrustedSetupData
 
-/-- Lagrange-basis G1 setup (4096 compressed points). -/
+/-- Lagrange-basis G1 setup (4096 compressed points), the file's `g1_lagrange` list. -/
 def g1LagrangeHex : Array String := #[
     "a0413c0dcafec6dbc9f47d66785cf1e8c981044f7d13cfe3e4fcbb71b5408dfde6312493cb3c1d30516cb3ca88c03654",
     "8b997fb25730d661918371bb41f2a6e899cac23f04fc5365800b75433c0a953250e15e7a98fb5ca5cc56a8cd34c20c57",
@@ -4133,7 +4135,7 @@ def g1LagrangeHex : Array String := #[
     "825a6f586726c68d45f00ad0f5a4436523317939a47713f78fd4fe81cd74236fdac1b04ecd97c2d0267d6f4981d7beb1"
   ]
 
-/-- Monomial-basis G1 setup (4096 compressed points). -/
+/-- Monomial-basis G1 setup (4096 compressed points), the file's `g1_monomial` list. -/
 def g1MonomialHex : Array String := #[
     "97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb",
     "ad3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
@@ -8233,7 +8235,7 @@ def g1MonomialHex : Array String := #[
     "b0bfaf56a5aa59b48960aa7c1617e832e65c823523fb2a5cd44ba606800501cf873e8db1d0dda64065285743dc40786e"
   ]
 
-/-- Monomial-basis G2 setup (65 compressed points). -/
+/-- Monomial-basis G2 setup (65 compressed points), the file's `g2_monomial` list. -/
 def g2MonomialHex : Array String := #[
     "93e02b6052719f607dacd3a088274f65596bd0d09920b61ab5da61bbdc7f5049334cf11213945d57e5ac7d055d042b7e024aa2b2f08f0a91260805272dc51051c6e47ad4fa403b02b4510b647ae3d1770bac0326a805bbefd48056c8c121bdb8",
     "b5bfd7dd8cdeb128843bc287230af38926187075cbfbefa81009a2ce615ac53d2914e5870cb452d2afaaab24f3499f72185cbfee53492714734429b7b38608e23926c911cceceac9a36851477ba4c60b087041de621000edc98edada20c1def2",

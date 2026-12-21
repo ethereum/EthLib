@@ -58,9 +58,9 @@ theorem callStep_child_depth {kind : CallKind} {evm caller : Evm fork Meter}
 
 omit [LawfulGasMeter Meter] in
 /-- A creation that sends a message sends it one level below its caller. -/
-theorem createStep_child_depth {create2 : Bool} {evm caller : Evm fork Meter}
+theorem createStep_child_depth {kind : CreateKind} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : createStep create2 evm = .ok (.child caller message resume)) :
+    (h : createStep kind evm = .ok (.child caller message resume)) :
     message.depth = caller.message.depth + 1 := by
   obtain ⟨_, h⟩ := createStepUsing_run h
   unfold launchCreateUsing at h
@@ -166,9 +166,7 @@ private theorem callExtraGas_ge (hfork : .tangerineWhistle ≤ fork) {kind : Cal
     by_cases berlin : .berlin ≤ fork
     · simp only [ge_iff_le, berlin, ite_true]
       split
-      · dsimp only [gasSchedule]
-        repeat' split
-        all_goals decide
+      · split <;> decide
       · decide
     · -- Before Berlin, the fork is Tangerine Whistle or later, so the base price is 700.
       simp only [ge_iff_le, berlin, hfork, ite_true, ite_false]
@@ -236,21 +234,19 @@ private theorem callStep_child_gas
 /-- From Tangerine Whistle, a creation that sends a message holds at least 100 gas.
 
 Its message gets at most all but one 64th of that gas, less 100. -/
-private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {create2 : Bool}
+private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {kind : CreateKind}
     {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : createStep create2 evm = .ok (.child caller message resume)) :
+    (h : createStep kind evm = .ok (.child caller message resume)) :
     100 ≤ GasMeter.gasHeld evm.gas ∧
       message.gas ≤ maxMessageCallGas (GasMeter.gasHeld evm.gas - 100) := by
   obtain ⟨_, _, _, _, _, _, _, _, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have paid := (((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
-    (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)).mono (m := createBaseCost fork)
+    (popScheme_pays h4)).trans (chargeGasAndMemory_pays h5)).mono (m := createBaseCost fork)
     (by omega)
   have base : 100 ≤ createBaseCost fork := by
     unfold createBaseCost
-    dsimp only [gasSchedule]
-    repeat' split
-    all_goals decide
+    split <;> decide
   replace h := (genericCreateUsing_eq_ok h).2.2
   unfold launchCreateUsing at h
   dsimp only at h

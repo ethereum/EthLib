@@ -222,11 +222,7 @@ private theorem storeTargetCheckpointState_boost {checks : SignatureChecks} {tar
     {after : Store preset}
     (stored : store.storeTargetCheckpointState config checks target = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  unfold storeTargetCheckpointState at stored
-  split at stored
-  · simp only [pure, Except.pure, Except.ok.injEq] at stored; subst stored; rfl
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at stored
-    obtain ⟨_, _, rfl⟩ := stored; rfl
+  rcases storeTargetCheckpointState_eq_ok_iff.mp stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩ <;> rfl
 
 /-- An attestation keeps the boost. -/
 theorem onAttestation_boost {checks : SignatureChecks}
@@ -253,27 +249,16 @@ theorem onAttesterSlashing_boost {checks : SignatureChecks}
 theorem recordBlockTimeliness_boost {root : Root} {after : Store preset}
     (recorded : store.recordBlockTimeliness config fork root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
-  split at recorded
-  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
-    obtain ⟨_, _, rfl⟩ := recorded
-    rfl
-  · cases recorded
-    rfl
+  obtain ⟨_, _, _, _, -, -, -, -, _, -, -, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp recorded
+  rfl
 
 private theorem updateProposerBoostRoot_boost {head root : Root} {after : Store preset}
     (updated : store.updateProposerBoostRoot config fork head root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot ∨ after.proposerBoostRoot = root := by
-  unfold updateProposerBoostRoot at updated
-  split at updated
-  rotate_left
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
-  simp only [bind_ok_iff, pure_bind] at updated
-  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
-  split at updated <;> simp only [pure, Except.pure, Except.ok.injEq] at updated <;>
-    subst updated <;> simp
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp updated
+  split
+  · exact .inr rfl
+  · exact .inl rfl
 
 /-- Pulling up the checkpoints of a block keeps the boost. -/
 theorem computePulledUpTip_boost {root : Root} {after : Store preset}

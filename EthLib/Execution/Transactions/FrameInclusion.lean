@@ -44,7 +44,7 @@ def frameReservations (validation : FrameValidation) (tx : FrameTransaction) : N
 /-- Check that the sender holds the nonce of a frame transaction. -/
 def checkFrameNonce (state : TransactionState) (tx : FrameTransaction) : Except NonceError Unit :=
   -- EIP-8141, Behavior: the nonce of the transaction equals the nonce of the sender.
-  let current := (state.getAccount tx.sender).nonce
+  let current := (state.getAccount tx.sender).nonce.toNat
   if tx.nonce.toNat < current then .error (.tooLow current tx.nonce.toNat)
   else if current < tx.nonce.toNat then .error (.tooHigh current tx.nonce.toNat)
   else .ok ()

@@ -39,26 +39,48 @@ open EthLib.Execution.Fees.BlobBaseFee (fakeExponential)
 
 /-! ## The contract -/
 
-/-- The most requests that a block takes from the queue, 2, by EIP-7251. -/
+/-- The most requests that a block takes from the queue, 2.
+
+It is `MAX_CONSOLIDATION_REQUESTS_PER_BLOCK` of the constants of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def MAX_CONSOLIDATION_REQUESTS_PER_BLOCK : Nat := 2
 
-/-- The requests per block that keep the fee where it is, 1, by EIP-7251. -/
+/-- The requests per block that keep the fee where it is, 1.
+
+It is `TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK` of the constants of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK : Nat := 1
 
-/-- The fee at an excess of 0, 1 wei, by EIP-7251. -/
+/-- The fee at an excess of 0, 1 wei.
+
+It is `MIN_CONSOLIDATION_REQUEST_FEE` of the constants of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def MIN_CONSOLIDATION_REQUEST_FEE : Nat := 1
 
-/-- The divisor of the excess in the exponent of the fee, 17, by EIP-7251. -/
+/-- The divisor of the excess in the exponent of the fee, 17.
+
+It is `CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION` of the constants of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION : Nat := 17
 
-/-- The slots of each request in the queue: the caller, then the 96 bytes of input in three. -/
+/-- The slots of each request in the queue: the caller, then the 96 bytes of input in three.
+
+The [EIP-7251][eip-7251] request queue stores request `i` from slot `4 + 4 i`.
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#add-consolidation-request -/
 def SLOTS_PER_REQUEST : Nat := 4
 
 /-- The code of the contract as one number: its 414 bytes, the first byte highest.
 
-The input of the deployment transaction of EIP-7251 is 45 bytes of constructor, then these bytes.
+The [deployment][eip-7251] input is 45 bytes of constructor, then these bytes.
 
-Here they come in ten runs of 40 bytes, then a run of 14 bytes. -/
+Here they come in ten runs of 40 bytes, then a run of 14 bytes.
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#deployment -/
 def CODE_NUMBER : Nat :=
   0x3373fffffffffffffffffffffffffffffffffffffffe1460d35760115f54807fffffffffffffffff * 256 ^ 374 +
   0xffffffffffffffffffffffffffffffffffffffffffffffff1461019a57600182026001905f5b5f82 * 256 ^ 334 +
@@ -72,7 +94,9 @@ def CODE_NUMBER : Nat :=
   0xffffff141561017357505f5b6001546001828201116101885750505f61018e565b01600190035b5f * 256 ^ 14 +
   0x555f6001556074025ff35b5f5ffd
 
-/-- The code of the consolidation request contract, 414 bytes, by EIP-7251. -/
+/-- The code of the consolidation request contract, 414 bytes, the bytecode of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#bytecode -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 414
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/
@@ -167,86 +191,32 @@ theorem feeLoopCode_CODE : FeeLoopCode CODE 0 :=
 
 /-- The code runs the path of a call from another address, with the constants of EIP-7251. -/
 theorem feePathCode_CODE :
-    FeePathCode CODE 0xd3 CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION 410 96 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  byte := FeePathCode.byte_ofNat (by decide +kernel)
-  push1 := by evm_code [CODE, CODE_NUMBER_eq]
-  push31 := by evm_code [CODE, CODE_NUMBER_eq]
-  push117 := by evm_code [CODE, CODE_NUMBER_eq]
-  push132 := by evm_code [CODE, CODE_NUMBER_eq]
-  push23 := by evm_code [CODE, CODE_NUMBER_eq]
-  push26 := by evm_code [CODE, CODE_NUMBER_eq, CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION]
-  push65 := by evm_code [CODE, CODE_NUMBER_eq]
-  push114 := by evm_code [CODE, CODE_NUMBER_eq]
-  system_lt := by decide
-  fraction_lt := by decide
-  size_lt := by decide
-  dest_system := by evm_dest [CODE, CODE_NUMBER_eq]
-  push121 := by evm_code [CODE, CODE_NUMBER_eq]
-  push126 := by evm_code [CODE, CODE_NUMBER_eq]
-  push139 := by evm_code [CODE, CODE_NUMBER_eq]
-  loop := feeLoopCode_CODE
-  dest136 := by evm_dest [CODE, CODE_NUMBER_eq]
-  rev := {
-    lt := by decide
-    end_lt := by simp [CODE, NatCode.size_ofNat]
-    dest := by evm_dest [CODE, CODE_NUMBER_eq]
-    byte0 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte1 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte2 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte3 := by evm_code [CODE, CODE_NUMBER_eq] }
+    FeePathCode CODE 0xd3 CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION 410 96 := by
+  constructor
+  case byte => exact FeePathCode.byte_ofNat (by decide +kernel)
+  case loop => exact feeLoopCode_CODE
+  case' rev => constructor
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq, CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION])
+    (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- The code starts its system call from byte 211, for at most 2 requests. -/
 theorem dequeueStartCode_CODE :
-    DequeueStartCode CODE 0xd3 1 MAX_CONSOLIDATION_REQUESTS_PER_BLOCK where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  width_pos := by decide
-  width_le := by decide
-  max_lt := by decide
-  dest_lt := by decide
-  before := DequeueStartCode.before_ofNat (by decide +kernel)
-  pushOp := by evm_code [CODE, CODE_NUMBER_eq]
-  after := DequeueStartCode.after_ofNat (by decide +kernel)
-  push1 := by evm_code [CODE, CODE_NUMBER_eq]
-  push4 := by evm_code [CODE, CODE_NUMBER_eq]
-  pushMax := by evm_code [CODE, CODE_NUMBER_eq, MAX_CONSOLIDATION_REQUESTS_PER_BLOCK]
-  pushDest := by evm_code [CODE, CODE_NUMBER_eq]
-  pushMax' := by evm_code [CODE, CODE_NUMBER_eq, MAX_CONSOLIDATION_REQUESTS_PER_BLOCK]
-  dest := by evm_dest [CODE, CODE_NUMBER_eq]
+    DequeueStartCode CODE 0xd3 1 MAX_CONSOLIDATION_REQUESTS_PER_BLOCK := by
+  constructor
+  case before => exact DequeueStartCode.before_ofNat (by decide +kernel)
+  case after => exact DequeueStartCode.after_ofNat (by decide +kernel)
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq, MAX_CONSOLIDATION_REQUESTS_PER_BLOCK])
+    (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- The code ends its system call from byte 297, for a target of 1 and records of 116 bytes. -/
-theorem dequeueTailCode_CODE : DequeueTailCode CODE 297 1 116 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  end_lt := by decide
-  byte := DequeueTailCode.byte_ofNat (by decide +kernel)
-  head := {
-    size_le := by simp [CODE, NatCode.size_ofNat]
-    end_lt := by decide
-    byte := DequeueHeadCode.byte_ofNat (by decide +kernel)
-    push11 := by evm_code [CODE, CODE_NUMBER_eq]
-    push22 := by evm_code [CODE, CODE_NUMBER_eq]
-    push26 := by evm_code [CODE, CODE_NUMBER_eq]
-    push6 := by evm_code [CODE, CODE_NUMBER_eq]
-    push14 := by evm_code [CODE, CODE_NUMBER_eq]
-    dest18 := by evm_dest [CODE, CODE_NUMBER_eq]
-    dest29 := by evm_dest [CODE, CODE_NUMBER_eq] }
-  finish := {
-    size_le := by simp [CODE, NatCode.size_ofNat]
-    byte := DequeueEndCode.byte_ofNat (by decide +kernel)
-    push4 := by evm_code [CODE, CODE_NUMBER_eq]
-    push7 := by evm_code [CODE, CODE_NUMBER_eq] }
-  push33 := by evm_code [CODE, CODE_NUMBER_eq]
-  push75 := by evm_code [CODE, CODE_NUMBER_eq]
-  push68 := by evm_code [CODE, CODE_NUMBER_eq]
-  push84 := by evm_code [CODE, CODE_NUMBER_eq]
-  push91 := by evm_code [CODE, CODE_NUMBER_eq]
-  dest74 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest95 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest101 := by evm_dest [CODE, CODE_NUMBER_eq]
-  push78 := by evm_code [CODE, CODE_NUMBER_eq]
-  push97 := by evm_code [CODE, CODE_NUMBER_eq]
-  target_lt := by decide
-  size_lt := by decide
+theorem dequeueTailCode_CODE : DequeueTailCode CODE 297 1 116 := by
+  constructor
+  case byte => exact DequeueTailCode.byte_ofNat (by decide +kernel)
+  case' head => constructor
+  case' finish => constructor
+  case head.byte => exact DequeueHeadCode.byte_ofNat (by decide +kernel)
+  case finish.byte => exact DequeueEndCode.byte_ofNat (by decide +kernel)
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq]) (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- From byte 143, the code adds a request of 3 input words, 96 bytes long. -/
 theorem addPathCode_CODE : AddPathCode CODE 0 3 96 where

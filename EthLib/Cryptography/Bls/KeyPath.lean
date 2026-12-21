@@ -64,7 +64,7 @@ def KeyPathError.message : KeyPathError → String
   | .tooShort count => s!"ERC-2334 path needs at least four indices, got {count}"
   | .invalidPurpose value => s!"invalid path purpose: {value.toNat}"
 
-/-- The fixed purpose of ERC-2334, Purpose. -/
+/-- The fixed purpose `12381` of ERC-2334 §Purpose, the name of the curve BLS12-381. -/
 def PURPOSE : UInt32 := 12381
 
 /-- The fields after purpose, including any deeper indices, ERC-2334, Path. -/

@@ -68,7 +68,7 @@ theorem keptOrWipedEmpty_attemptApproval {state state' : TransactionState} {view
     | (simp only [pure, ApprovalOutcome.approved.injEq] at h
        obtain ⟨rfl, -, -⟩ := h
        -- The escrow comes from the payer, the resolved target of the frame.
-       exact (keptOrWipedEmpty_incrementNonce ‹_›).trans
+       exact (keptOrWipedEmpty_incrementNonce (UInt64.ne_of_lt (UInt64.not_le.mp ‹_›)) ‹_›).trans
          (.of_sameOutside (sameOutside_setAccountBalance ‹_›)
            (by simpa using (payer _ ‹_›).symm)))
 
@@ -193,7 +193,7 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
   tstore _ _ _ := ⟨rfl, fun _ => .of_eq rfl fun _ => rfl⟩
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, keptOrWipedEmpty_finishSelfdestruct h⟩
-  incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWipedEmpty_incrementNonce h⟩
+  incrementNonce _ _ hn h := ⟨rfl, fun _ => keptOrWipedEmpty_incrementNonce hn h⟩
   selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]

@@ -4,6 +4,7 @@ public import EthLib.Base.Address
 public import EthLib.Base.Except
 public import EthLib.Base.Fork
 public import EthLib.Base.Hash32
+public import EthLib.Base.ListChain
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Serialization.Rlp.Codec
 
@@ -328,62 +329,61 @@ def Error.code : Error → UInt32
   | .codeChangesNotAscending _ => 409
   | .tooManyItems .. => 410
 
-/-- Whether each number of a list is below the next one. -/
-def ascending : List Nat → Bool
-  | a :: b :: rest => a < b && ascending (b :: rest)
-  | _ => true
-
-/-- An address as a number, so that numbers order addresses as their bytes do. -/
-def addressKey (address : Address) : Nat := ByteOrder.ofBE address.toList
-
 /-- Check the order and the uniqueness rules of one account. -/
 def checkAccount (a : AccountChanges) : Except Error Unit := do
   let address := a.address
   let slots := a.storageChanges.map (·.slot.toNat)
-  -- The storage changes come by ascending storage key.
+  -- EIP-7928: the storage changes come by ascending storage key.
   --
   -- The order is strict, so each storage key appears at most once among them.
-  ensure (ascending slots) (.slotsNotAscending address)
+  ensure (isChain (· < ·) slots) (.slotsNotAscending address)
   a.storageChanges.forM fun s => do
     -- The changes of each slot hold at least one change.
     ensure (!s.changes.isEmpty) (.slotWithoutChange address s.slot)
-    -- Within each slot, the changes come by strictly ascending block access index.
-    ensure (ascending (s.changes.map (·.blockAccessIndex.toNat)))
+    -- EIP-7928: within each slot, the changes come by strictly ascending block access index.
+    ensure (isChain (· < ·) (s.changes.map (·.blockAccessIndex.toNat)))
       (.storageChangesNotAscending address s.slot)
-  -- The storage reads come by strictly ascending storage key.
-  ensure (ascending (a.storageReads.map (·.toNat))) (.readsNotAscending address)
+  -- EIP-7928: the storage reads come by strictly ascending storage key.
+  ensure (isChain (· < ·) (a.storageReads.map (·.toNat))) (.readsNotAscending address)
   -- A storage key never appears both among the storage changes and among the storage reads.
   a.storageReads.forM fun r => ensure (!slots.contains r.toNat) (.readAndWritten address r)
-  -- The balance, nonce and code changes come by strictly ascending block access index.
+  -- EIP-7928: the balance, nonce and code changes come by strictly ascending block access index.
   --
   -- So each block access index appears at most once in each list of changes.
-  ensure (ascending (a.balanceChanges.map (·.blockAccessIndex.toNat)))
+  ensure (isChain (· < ·) (a.balanceChanges.map (·.blockAccessIndex.toNat)))
     (.balanceChangesNotAscending address)
-  ensure (ascending (a.nonceChanges.map (·.blockAccessIndex.toNat)))
+  ensure (isChain (· < ·) (a.nonceChanges.map (·.blockAccessIndex.toNat)))
     (.nonceChangesNotAscending address)
-  ensure (ascending (a.codeChanges.map (·.blockAccessIndex.toNat)))
+  ensure (isChain (· < ·) (a.codeChanges.map (·.blockAccessIndex.toNat)))
     (.codeChangesNotAscending address)
 
 /-- Check that each account comes after the one before it, by address.
 
 The error names the first account that does not. -/
-def checkAddresses : BlockAccessList → Except Error Unit
-  -- The accounts come in strict lexicographic order of address.
+def checkAddresses (bal : BlockAccessList) : Except Error Unit :=
+  -- EIP-7928: the accounts come in lexicographic order of address, each exactly once.
   --
-  -- So each address appears at most once.
+  -- This check asks for strict order, so each address appears at most once.
   --
   -- EIP-7928 asks exactly once, and this check gives at most once.
-  | a :: b :: rest =>
-    if addressKey a.address < addressKey b.address then checkAddresses (b :: rest)
-    else .error (.accountsNotAscending b.address)
-  | _ => pure ()
+  --
+  -- Big-endian numbers order addresses as the lexicographic order of their bytes.
+  match findChainBreak? (fun a b => a.address.toNat < b.address.toNat) bal with
+  -- The error names the second account of the first pair out of order.
+  | some (_, _, next) => .error (.accountsNotAscending next.address)
+  -- No pair is out of order, so the accounts pass.
+  | none => pure ()
 
-/-- The gas per item in the [EIP-7928 size limit][size].
+/-- The gas per item in the [EIP-7928 size limit][size], 2000.
 
 The items are the accounts, and the distinct storage keys of each account.
 
 [size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
-def ITEM_COST : Nat := 2000
+def ITEM_COST : Nat :=
+  -- Below 2100, the cold storage read of EIP-2929 that is the cheapest item.
+  --
+  -- The EIP leaves this margin for the items of system calls and withdrawals, which use no gas.
+  2000
 
 /-- The extra items per block that [EIP-8483][size] allows for system calls and withdrawals.
 

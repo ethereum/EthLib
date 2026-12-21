@@ -517,7 +517,7 @@ def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasM
   let state := TransactionState.ofBlock block
   let sender := included.sender
   -- The target, whose address for a creation uses the nonce of the sender before the transaction.
-  let target ← liftExcept (messageTarget sender (state.getAccount sender).nonce tx)
+  let target ← liftExcept (messageTarget sender (state.getAccount sender).nonce.toNat tx)
   -- The nonce of the sender grows by one, and the sender buys the gas.
   let state ← liftExcept ((buyGas env state sender tx lifted).mapError EvmError.state)
   -- Each call runs the precompile that the given map assigns to its code address.
@@ -589,16 +589,11 @@ def processTransactionWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExc
     (included : Included) (tx : Transaction) (precompiles : Address → Option Address := some)
     (lifted : LiftedRules := {}) (onAuthorizationRefund : Nat → M Unit := fun _ => pure ()) :
     M TransactionOutput :=
-  -- The gas meter of EIP-8037, with state gas, from Glamsterdam.
-  --
-  -- Up to BPO5, the meter is one counter of the gas left.
+  -- The gas meter of the fork: from Glamsterdam, the meter of EIP-8037, with state gas.
   --
   -- `onAuthorizationRefund` sees the refund of the authorizations before the first frame runs.
-  if fork ≥ .glamsterdam then
-    runTransactionWith StateGasMeter observe env block included tx precompiles lifted
-      onAuthorizationRefund
-  else
-    runTransactionWith Nat observe env block included tx precompiles lifted onAuthorizationRefund
+  withForkMeter fork fun Meter =>
+    runTransactionWith Meter observe env block included tx precompiles lifted onAuthorizationRefund
 
 /-- Run a transaction that may enter its block, on the block state `block` at `fork`.
 

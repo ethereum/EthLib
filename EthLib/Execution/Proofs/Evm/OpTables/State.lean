@@ -102,7 +102,7 @@ theorem accountStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Evm
 theorem constantGas_sstore_le (fork : Fork) (original current new : U256) (cold : Bool) :
     Op.constantGas fork .sstore ≤ sstoreCost fork original current new cold := by
   unfold Op.constantGas sstoreCost sstoreCase sstoreReadCost sstoreResetCost
-  dsimp only [gasSchedule, sloadCost]
+  dsimp only [sloadCost]
   cases fork <;> simp (config := { decide := true }) only [ite_true, ite_false]
   all_goals repeat' split
   -- Before Istanbul, a write is a set or a reset, never an unchanged or a dirty slot.
@@ -225,7 +225,7 @@ theorem selfdestructStep_follows {evm after : Evm fork Meter}
     -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
     (plain : evm.message.txEnv.frame = none)
     (h : selfdestructStep fork evm = .ok after) :
-    FollowsTables 1 0 (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE evm after := by
+    FollowsTables 1 0 (selfdestructBaseCost fork) evm after := by
   unfold selfdestructStep at h
   simp only [plain, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
@@ -243,7 +243,7 @@ theorem selfdestructStep_follows {evm after : Evm fork Meter}
     -- The end of SELFDESTRUCT returns a run, whose result keeps the stack, gas, code and jumps.
     obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
     exact ((((m.trans (chargeGas_moves h2)).trans (chargeStateGas_moves h3)).weaken (t' := 1)
-      (l' := 0) (p' := (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE)
+      (l' := 0) (p' := selfdestructBaseCost fork)
       (hp := by simp only [selfdestructCost]; omega)).follows rfl rfl rfl rfl)
   · exact .halt m (Nat.le_refl _) he
 

@@ -139,7 +139,9 @@ def names (fork : Fork) : List String :=
   sinceNames .dencun fork ["blob_gas_used", "excess_blob_gas"] ++
   sinceNames .glamsterdam fork ["block_access_list", "slot_number"]
 
-/-- From Gloas: the layout of a payload, its nineteen fields in their order. -/
+/-- From Gloas: the layout of a payload, its nineteen fields in their order.
+
+The Gloas beacon chain specification gives this layout, §ExecutionPayload. -/
 def activeFields : List Bool := List.replicate 19 true
 
 instance : SszType (ExecutionPayload preset fork) :=

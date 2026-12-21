@@ -56,6 +56,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.Identifiers
 public import EthLib.Consensus.Proofs.BeaconApi.LightClient
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrap
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrapReachable
+public import EthLib.Consensus.Proofs.BeaconApi.LightClientRun
 public import EthLib.Consensus.Proofs.BeaconApi.ObjectEvents
 public import EthLib.Consensus.Proofs.BeaconApi.Outcome
 public import EthLib.Consensus.Proofs.BeaconApi.Pool
@@ -67,6 +68,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.RandaoKept
 public import EthLib.Consensus.Proofs.BeaconApi.Registries
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
 public import EthLib.Consensus.Proofs.BeaconApi.Rewards
+public import EthLib.Consensus.Proofs.BeaconApi.RewardsReachable
 public import EthLib.Consensus.Proofs.BeaconApi.StateForkReachable
 public import EthLib.Consensus.Proofs.BeaconApi.StateQueries
 public import EthLib.Consensus.Proofs.BeaconApi.Submit
@@ -225,6 +227,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
 public import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
 public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
 public import EthLib.Consensus.Proofs.ForkChoice.CommitteeAgreement
+public import EthLib.Consensus.Proofs.ForkChoice.ConsecutiveConfirmations
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation
 public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
 public import EthLib.Consensus.Proofs.ForkChoice.Ghost
@@ -239,6 +242,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.HonestProposal
 public import EthLib.Consensus.Proofs.ForkChoice.HonestProposalHead
 public import EthLib.Consensus.Proofs.ForkChoice.HonestSigner
 public import EthLib.Consensus.Proofs.ForkChoice.HonestVoteAllowed
+public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
 public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
 public import EthLib.Consensus.Proofs.ForkChoice.Network
 public import EthLib.Consensus.Proofs.ForkChoice.Optimistic
@@ -359,6 +363,8 @@ public import EthLib.Consensus.Proofs.Shuffle
 public import EthLib.Consensus.Proofs.Slasher
 public import EthLib.Consensus.Proofs.SlashingProtection
 public import EthLib.Consensus.Proofs.SlashingProtectionCollision
+public import EthLib.Consensus.Proofs.SlashingProtectionLimits
+public import EthLib.Consensus.Proofs.SlashingProtectionConvergence
 public import EthLib.Consensus.Proofs.ShufflePermutation
 public import EthLib.Consensus.Proofs.SignatureChecks
 public import EthLib.Consensus.Proofs.Signing
@@ -436,6 +442,7 @@ public import EthLib.Consensus.Proofs.Transition.FfgVotes
 public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.Genesis
+public import EthLib.Consensus.Proofs.Transition.HistoryRun
 public import EthLib.Consensus.Proofs.Transition.InactivityLeak
 public import EthLib.Consensus.Proofs.Transition.InactivityLeakBetween
 public import EthLib.Consensus.Proofs.Transition.InactivityLeakBound
@@ -487,6 +494,7 @@ public import EthLib.Consensus.Proofs.Transition.RequestKeys
 public import EthLib.Consensus.Proofs.Transition.ProposerBalance
 public import EthLib.Consensus.Proofs.Transition.ProposerLookahead
 public import EthLib.Consensus.Proofs.Transition.PtcKept
+public import EthLib.Consensus.Proofs.Transition.RandaoRun
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 public import EthLib.Consensus.Proofs.Transition.RegistryOutcomes
@@ -599,7 +607,9 @@ public import EthLib.Consensus.Proofs.Transition.ValidatorStep
 public import EthLib.Consensus.Proofs.Transition.WeakSubjectivityCheckpoint
 public import EthLib.Consensus.Proofs.Transition.WeakSubjectivitySafety
 public import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
+public import EthLib.Consensus.Proofs.Transition.WithdrawalCredentials
 public import EthLib.Consensus.Proofs.Transition.WithdrawalReplay
+public import EthLib.Consensus.Proofs.Transition.WithdrawalRun
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Proofs.Transition.WithdrawalsPass
 public import EthLib.Consensus.Proofs.Transition.WithoutPq

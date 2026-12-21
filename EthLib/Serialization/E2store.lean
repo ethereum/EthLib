@@ -30,7 +30,11 @@ structure Record where
   /-- The data, which must have fewer than `2^32` bytes to be written. -/
   data : ByteArray
 
-/-- The type of the Version record, `e2` in ASCII. -/
+/-- The type of the Version record, `e2` in ASCII.
+
+The [Version type][version] gives it: `[0x65, 0x32]`.
+
+[version]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6532.md -/
 def VERSION : UInt16 := 0x6532
 
 /-- Why bytes are not an e2store file, or records cannot be written. -/

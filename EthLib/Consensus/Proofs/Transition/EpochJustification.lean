@@ -213,7 +213,9 @@ theorem finalizes_eq_true {justified : Bool} {source gap currentEpoch : Epoch}
 
 The bits are those of the state after the step.
 
-The epoch and the justified checkpoints are those of the state before the step. -/
+The epoch and the justified checkpoints are those of the state before the step.
+
+The rules: Phase 0 beacon chain specification, §Epoch processing, Justification and finalization. -/
 def FinalizationStepRule (state after : BeaconState preset fork) (checkpoint : Checkpoint) :
     Prop :=
   let bits := after.justificationBits.bits
@@ -489,6 +491,15 @@ theorem processJustificationAndFinalization_ok
     ⟨-, -, -, total, previous, current, -, -, -, -, -, weighed⟩
   · exact .inl same
   · exact .inr ⟨total, previous, current, weighed⟩
+
+/-- Justification and finalization keep the finalized checkpoint, or finalize one by a rule. -/
+theorem processJustificationAndFinalization_finalized
+    (computed : processJustificationAndFinalization config state = .ok after) :
+    after.finalizedCheckpoint = state.finalizedCheckpoint ∨
+      FinalizationStepRule state after after.finalizedCheckpoint := by
+  rcases processJustificationAndFinalization_ok computed with same | ⟨_, _, _, weighed⟩
+  · exact .inl (congrArg BeaconState.finalizedCheckpoint same)
+  · exact weighJustificationAndFinalization_finalized weighed
 
 /-- Justification and finalization change only the checkpoints and their bits. -/
 theorem processJustificationAndFinalization_eq

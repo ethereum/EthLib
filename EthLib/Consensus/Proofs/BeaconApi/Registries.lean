@@ -463,7 +463,13 @@ theorem StatusName.parse_group_name (group : CoarseStatus) :
     StatusName.parse group.name = .ok (.group group) := by
   cases group <;> rfl
 
-/-- More than 64 identifiers in a query string give the error with code 414. -/
+/-- More than 64 identifiers in a query string give the error with code 414.
+
+The [validators endpoint] allows 64 identifiers, and [answers 414] for too many.
+
+[validators endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states/validators.yaml?plain=1#L23
+[answers 414]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states/validators.yaml?plain=1#L76
+-/
 theorem readValidatorIds_too_many {texts : List String} (long : texts.length > MAX_QUERY_IDS) :
     readValidatorIds fork true texts =
       .error { code := 414, message := "Too many validator IDs in request" } := by

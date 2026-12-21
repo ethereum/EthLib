@@ -334,7 +334,8 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
     (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s target,
       -- The target comes from the sender's nonce before the transaction increments it.
       messageTarget included.sender
-        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat
+          tx = .ok target →
       -- If the start addresses are warm at that frame, the step keeps the invariant.
       (∀ a ∈ startAccessedAddresses fork env.coinbase included.sender target tx,
         (accessAddress evm a).1 = false) → inv s → inv (f (.step evm result) s))

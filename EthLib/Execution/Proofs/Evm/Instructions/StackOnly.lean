@@ -134,7 +134,7 @@ theorem expStep_of_cons {fork : Fork} {evm : Evm fork Meter} {base exponent : U2
     (h : evm.stack.val = base :: exponent :: rest) :
     -- The step charges the base price and the price per byte of the exponent of the fork.
     expStep fork evm = (GasMeter.charge evm.gas
-      (OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE * exponentBytes exponent)).map
+      (OPCODE_EXP_BASE + expPerByteCost fork * exponentBytes exponent)).map
         fun gas =>
       { evm with
         -- The two operands are replaced by the base raised to the exponent.
@@ -151,7 +151,7 @@ theorem expStep_of_cons {fork : Fork} {evm : Evm fork Meter} {base exponent : U2
     omega
   simp only [expStep, popWord, chargeGas, pushWord, advance, hstack, Stack.pop, Stack.push]
   rcases hc : GasMeter.charge evm.gas
-      (OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE * exponentBytes exponent) with
+      (OPCODE_EXP_BASE + expPerByteCost fork * exponentBytes exponent) with
     _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, room]
 
@@ -163,9 +163,9 @@ theorem expStep_cons {fork : Fork} (hfork : fork ≥ .spuriousDragon) {evm : Evm
         stack := ⟨exp base exponent :: rest,
           length_cons_le (dropped := [base, exponent]) h (by simp)⟩,
         gas, pc := evm.pc + 1 } := by
-  have price : OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE * exponentBytes exponent =
+  have price : OPCODE_EXP_BASE + expPerByteCost fork * exponentBytes exponent =
       10 + 50 * exponentBytes exponent := by
-    simp [OPCODE_EXP_BASE, gasSchedule, hfork]
+    simp [OPCODE_EXP_BASE, expPerByteCost, hfork]
   rw [expStep_of_cons h, price]
 
 /-- KECCAK256 pays its price on the hashed bytes, plus the growth of memory to hold them. -/

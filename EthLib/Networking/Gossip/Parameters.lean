@@ -16,15 +16,33 @@ namespace EthLib.Networking.Gossip
 
 /-- The parameters of the attestation subnets that a node subscribes to and announces.
 
-They come from a configuration of the consensus layer, and each has its name there. -/
+They come from a configuration of the consensus layer, and each has its name there.
+
+The names are those of §Configs of the Phase 0 networking specification. -/
 structure SubnetParameters where
-  /-- The number of epochs that a subscription to a subnet lasts. -/
+  /-- The number of epochs that a subscription to a subnet lasts.
+
+  The Phase 0 networking specification sets it to `2^8`.
+
+  See §Consensus-layer network interaction domains, Configs. -/
   EPOCHS_PER_SUBNET_SUBSCRIPTION : UInt64
-  /-- The number of long-lived subnets that a node subscribes to. -/
+  /-- The number of long-lived subnets that a node subscribes to.
+
+  The Phase 0 networking specification sets it to `2`.
+
+  See §Consensus-layer network interaction domains, Configs. -/
   SUBNETS_PER_NODE : UInt64
-  /-- The number of attestation subnets. -/
+  /-- The number of attestation subnets.
+
+  The Phase 0 networking specification sets it to `2^6`.
+
+  See §Consensus-layer network interaction domains, Configs. -/
   ATTESTATION_SUBNET_COUNT : UInt64
-  /-- The number of extra bits of a node ID that choose its subnets. -/
+  /-- The number of extra bits of a node ID that choose its subnets.
+
+  The Phase 0 networking specification sets it to `0`.
+
+  See §Consensus-layer network interaction domains, Configs. -/
   ATTESTATION_SUBNET_EXTRA_BITS : UInt64
   deriving DecidableEq, Repr
 
@@ -54,9 +72,11 @@ structure GossipsubParameters where
 The gossipsub parameters, given the slot duration in milliseconds and the slots per epoch.
 
 Their names are those of the Parameters section of gossipsub v1.0, with the heartbeat in ms:
-<https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#parameters>
+<https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.0.md#parameters>
 
-The values are those the consensus layer sets, and some differ from the defaults there.
+The Phase 0 networking specification sets the values, and some differ from the defaults there.
+
+See §The gossip domain: gossipsub, Gossipsub Parameters.
 -/
 def gossipsubParameters (slotDurationMs slotsPerEpoch : UInt64) :
     Except Base.ArithError GossipsubParameters := do
@@ -72,6 +92,8 @@ def gossipsubParameters (slotDurationMs slotsPerEpoch : UInt64) :
   let epochMs ← Base.Uint64.mulChecked slotDurationMs slotsPerEpoch
   let twoEpochsMs ← Base.Uint64.mulChecked epochMs 2
   return {
+    -- Each value below is the one that the Phase 0 networking specification lists.
+    --
     -- The mesh degree: a target of 8 peers per topic, kept between 6 and 12.
     D := 8
     D_low := 6

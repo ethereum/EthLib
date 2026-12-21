@@ -49,7 +49,7 @@ def admitToPool (fork : Fork) (chainId : UInt64) (state : TransactionState)
   -- The devp2p rules leave nonce gaps to the node.
   --
   -- The devp2p rules list the balance first, but the order only selects the error.
-  failIf (tx.nonce.toNat < account.nonce) (.nonceTooLow account.nonce tx.nonce.toNat)
+  failIf (tx.nonce.toNat < account.nonce.toNat) (.nonceTooLow account.nonce.toNat tx.nonce.toNat)
   -- For a legacy transaction the balance covers `gas-limit * gas-price + value`.
   --
   -- For later types the price is the most fee per gas, and the most fee of the blobs adds to it.

@@ -103,7 +103,11 @@ theorem keptOrWiped_deleteAccounts {state state' : State.TransactionState} {outp
 The sender ends with a nonce, and the account at `address` keeps its code. -/
 theorem keptOrWipedEmpty_buyGas {env : BlockEnvironment fork}
     {state bought : State.TransactionState} {sender : Address} {tx : Transaction}
-    {lifted : LiftedRules} (h : buyGas env state sender tx lifted = .ok bought) :
+    {lifted : LiftedRules}
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount sender).nonce ≠ State.MAX_NONCE)
+    -- The sender buys the gas, which gives the state `bought`.
+    (h : buyGas env state sender tx lifted = .ok bought) :
     KeptOrWipedEmpty address state bought ∧ (bought.getAccount sender).nonce ≠ 0 ∧
       (bought.getAccount address).codeHash = (state.getAccount address).codeHash := by
   unfold buyGas at h
@@ -111,7 +115,7 @@ theorem keptOrWipedEmpty_buyGas {env : BlockEnvironment fork}
   -- The rise of the nonce leaves the sender with a nonce.
   have hmid : mid.getAccount sender =
       { state.getAccount sender with nonce := (state.getAccount sender).nonce + 1 } :=
-    getAccount_modifyState_of_nonce h1 rfl (by simp)
+    getAccount_modifyState_of_nonce h1 rfl (State.nonce_add_one_ne_zero guard)
   -- The fee keeps that nonce.
   obtain ⟨account, hf, -⟩ := modifyState_eq_ok_iff.mp h2
   have hfee : account.nonce = (mid.getAccount sender).nonce ∧
@@ -122,9 +126,9 @@ theorem keptOrWipedEmpty_buyGas {env : BlockEnvironment fork}
     · cases hf
   have hn : account.nonce ≠ 0 := by
     rw [hfee.1, hmid]
-    simp
+    exact State.nonce_add_one_ne_zero guard
   have hbought := getAccount_modifyState_of_nonce h2 hf hn
-  refine ⟨(keptOrWipedEmpty_incrementNonce h1).trans
+  refine ⟨(keptOrWipedEmpty_incrementNonce guard h1).trans
     (keptOrWipedEmpty_modifyState h2 fun hs account' hf' hn' _ _ => ?_), ?_, ?_⟩
   · subst hs
     rw [hf] at hf'
@@ -209,13 +213,18 @@ At `address`, the account must hold no code while its nonce is 0. -/
 theorem keptOrWipedEmpty_delegate {state state' : State.TransactionState} {refund : Nat}
     {authority : Address} {auth : Authorization}
     (h : delegate fork state authority auth = .ok (state', refund))
+    -- The nonce of the authority is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount authority).nonce ≠ State.MAX_NONCE)
     (keeps : authority = address → (state.getAccount address).nonce = 0 →
       (state.getAccount address).codeHash = State.EMPTY_CODE_HASH) :
     KeptOrWipedEmpty address state state' := by
   obtain ⟨coded, hcode, h⟩ := bind_ok_iff.mp h
   obtain ⟨bumped, hnonce, h⟩ := bind_ok_iff.mp h
   cases h
-  exact (keptOrWipedEmpty_setCode hcode keeps).trans (keptOrWipedEmpty_incrementNonce hnonce)
+  have guard' : (coded.getAccount authority).nonce ≠ State.MAX_NONCE := by
+    rw [(getAccount_setCode hcode).1]
+    exact guard
+  exact (keptOrWipedEmpty_setCode hcode keeps).trans (keptOrWipedEmpty_incrementNonce guard' hnonce)
 
 /-- An authorization keeps the storage of `address`, or wipes an empty account. -/
 theorem keptOrWipedEmpty_applyAuthorization {chainId : Nat} {start : State.TransactionState}
@@ -234,7 +243,7 @@ theorem keptOrWipedEmpty_applyAuthorization {chainId : Nat} {start : State.Trans
       -- The account at `address` stays as in `start`, or with a nonce other than 0.
       (done'.state.getAccount address = start.getAccount address ∨
         (done'.state.getAccount address).nonce ≠ 0) := by
-  rcases applyAuthorization_cases h with rfl | ⟨authority, -, hrec, ⟨-, rfl⟩ |
+  rcases applyAuthorization_cases h with rfl | ⟨authority, hscope, hrec, ⟨-, rfl⟩ |
     ⟨hacc, paid, state, refund, hpay, hdelegate, rfl⟩⟩
   · exact ⟨.refl _ _, same⟩
   · exact ⟨.of_eq rfl fun _ => rfl, same⟩
@@ -243,18 +252,24 @@ theorem keptOrWipedEmpty_applyAuthorization {chainId : Nat} {start : State.Trans
     dsimp only at hdelegate
     obtain ⟨-, hself, hother⟩ := delegate_eq_ok hdelegate
     have hn := nonce_of_authorityAccepts hacc
+    -- The nonce of the authority is that of the authorization, below the greatest nonce.
+    have guard : (done.state.getAccount authority).nonce ≠ State.MAX_NONCE := by
+      rw [hn]
+      exact UInt64.ne_of_lt (nonce_lt_of_authorizationInScope hscope)
+    have guardR : ((done.state.recordAccountRead authority).getAccount authority).nonce ≠
+        State.MAX_NONCE := by
+      rw [getAccount_recordAccountRead]
+      exact guard
     have read : KeptOrWipedEmpty address done.state (done.state.recordAccountRead authority) :=
       .of_eq (getAccount_recordAccountRead _ _ _) fun _ => rfl
     refine ⟨read.trans
-      (keptOrWipedEmpty_delegate hdelegate fun ha h0 => ?_), ?_⟩
+      (keptOrWipedEmpty_delegate hdelegate guardR fun ha h0 => ?_), ?_⟩
     · -- An authority at nonce 0 is still as in `start`, which holds no code there.
       subst ha
       rw [getAccount_recordAccountRead] at h0 ⊢
       rcases same with hs | hs
       · rw [hs]
-        refine codeless hrec (UInt64.toNat_inj.mp ?_)
-        rw [← hn, h0]
-        rfl
+        exact codeless hrec (hn.symm.trans h0)
       · exact absurd h0 hs
     · -- The authority ends with a nonce, and every other account stays.
       by_cases ha : authority = address
@@ -262,7 +277,7 @@ theorem keptOrWipedEmpty_applyAuthorization {chainId : Nat} {start : State.Trans
         right
         dsimp only
         rw [hself]
-        simp
+        exact State.nonce_add_one_ne_zero guardR
       · dsimp only
         have hacc' : state.getAccount address = done.state.getAccount address := by
           unfold State.TransactionState.getAccount
@@ -559,6 +574,9 @@ It runs with the gas meter `Meter`. -/
 theorem keptOrWipedEmpty_runTransaction_of_away {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     (away : TransactionAway Meter address env block included tx out)
     (codeless : CodelessAtZero address (.ofBlock block) tx.authorizations)
     (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) :
@@ -566,7 +584,7 @@ theorem keptOrWipedEmpty_runTransaction_of_away {env : BlockEnvironment fork}
   obtain ⟨target, bought, message, output, settled, run⟩ := runTransaction_eq_ok h
   have far := away run
   obtain ⟨-, hbought, hmessage, houtput, -, hsettle, hdelete⟩ := run
-  obtain ⟨kb, hnonce, hcode⟩ := keptOrWipedEmpty_buyGas hbought
+  obtain ⟨kb, hnonce, hcode⟩ := keptOrWipedEmpty_buyGas guard hbought
   -- The message comes from the sender, which has a nonce once it pays for gas.
   have hfunded : SenderHasNonce address
       { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
@@ -591,6 +609,9 @@ theorem keptOrWipedEmpty_processTransaction_of_away {env : BlockEnvironment fork
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     -- The transaction runs to the output `out`.
     (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- Before Glamsterdam, with the plain gas meter, no frame of its message runs at `address`.
     (away : fork < .glamsterdam → TransactionAway Nat address env block included tx out)
     -- From Glamsterdam, with the state gas meter, no frame of its message is at `address`.
@@ -603,9 +624,9 @@ theorem keptOrWipedEmpty_processTransaction_of_away {env : BlockEnvironment fork
     KeptOrWipedEmpty address (.ofBlock block) out.state := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam ] at h
-    exact keptOrWipedEmpty_runTransaction_of_away h (awayState hglam) codeless nonempty
+    exact keptOrWipedEmpty_runTransaction_of_away h guard (awayState hglam) codeless nonempty
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
-    exact keptOrWipedEmpty_runTransaction_of_away h (away (Nat.lt_of_not_le hglam)) codeless
+    exact keptOrWipedEmpty_runTransaction_of_away h guard (away (Nat.lt_of_not_le hglam)) codeless
       nonempty
 
 end EthLib.Execution.Transactions

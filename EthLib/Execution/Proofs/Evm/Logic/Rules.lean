@@ -2417,7 +2417,7 @@ These are the prices of EIP-2929; from Glamsterdam, EIP-8038 changes them. -/
 theorem externalBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
     (cold : Bool) : externalBaseCost fork cold = if cold then 2600 else 100 := by
   have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
-  simp [externalBaseCost, hfork, hng, accountAccessCost, gasSchedule, WARM_ACCESS]
+  simp [externalBaseCost, hfork, hng, accountAccessCost, WARM_ACCESS]
 
 /-- From Berlin, EXTCODESIZE pushes the size of the code of an account. -/
 theorem extcodesize_of_berlin_leG

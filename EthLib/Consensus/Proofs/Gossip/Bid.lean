@@ -31,7 +31,9 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- A compatible gas limit is within the bounds that the parent's limit sets.
 
-The bounds are the parent's limit minus and plus a 1024th of it, less one. -/
+The bounds are the parent's limit minus and plus a 1024th of it, less one.
+
+The Gloas networking specification sets the 1024th, §Helpers, `is_gas_limit_target_compatible`. -/
 theorem isGasLimitTargetCompatible_bounds {parent gasLimit target : UInt64}
     (compatible : isGasLimitTargetCompatible parent gasLimit target = .ok true) :
     parent.toNat - (parent.toNat / 1024 - 1) ≤ gasLimit.toNat ∧
@@ -45,7 +47,8 @@ theorem isGasLimitTargetCompatible_bounds {parent gasLimit target : UInt64}
     exact gasLimitToward_bounds parent.toNat target.toNat
 
 /-- A compatible gas limit differs from a parent's limit of at least 1024 by less than its 1024th.
--/
+
+The Gloas networking specification sets the 1024th, §Helpers, `is_gas_limit_target_compatible`. -/
 theorem isGasLimitTargetCompatible_close {parent gasLimit target : UInt64}
     (large : 1024 ≤ parent.toNat)
     (compatible : isGasLimitTargetCompatible parent gasLimit target = .ok true) :

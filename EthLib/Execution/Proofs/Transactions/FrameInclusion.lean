@@ -96,7 +96,8 @@ theorem checkGasCapacity_of_le {fork : Fork} {env : BlockEnvironment fork}
 
 /-- The nonce check passes exactly when the sender holds the nonce of the transaction. -/
 theorem checkFrameNonce_eq_ok_iff (state : TransactionState) (tx : FrameTransaction) :
-    checkFrameNonce state tx = .ok () ↔ (state.getAccount tx.sender).nonce = tx.nonce.toNat := by
+    checkFrameNonce state tx = .ok () ↔
+      (state.getAccount tx.sender).nonce.toNat = tx.nonce.toNat := by
   unfold checkFrameNonce
   dsimp only
   split
@@ -113,12 +114,13 @@ theorem checkFrameNonce_eq_ok_iff (state : TransactionState) (tx : FrameTransact
 The sender then holds the next nonce, so the transaction cannot run twice. -/
 theorem checkFrameNonce_incrementNonce {fork : Fork} {state state' : TransactionState}
     {tx : FrameTransaction} (passed : checkFrameNonce state tx = .ok ())
+    (guard : (state.getAccount tx.sender).nonce ≠ State.MAX_NONCE)
     (incremented : state.incrementNonce fork tx.sender = .ok state') :
     checkFrameNonce state' tx = .error (.tooLow (tx.nonce.toNat + 1) tx.nonce.toNat) := by
   have held := (checkFrameNonce_eq_ok_iff state tx).mp passed
+  have risen := State.TransactionState.nonce_incrementNonce guard incremented
   unfold checkFrameNonce
-  rw [(State.TransactionState.getAccount_incrementNonce incremented).1]
-  simp [held]
+  simp only [risen, held, Nat.lt_add_one, ↓reduceIte]
 
 /-! ## Passing inclusion -/
 

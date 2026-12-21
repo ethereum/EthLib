@@ -124,7 +124,11 @@ theorem RewardsFit.of_scoreBound {preset : Preset} {config : Config}
 
 /-- On mainnet, from scores of zero, the horizon is at least `2.25 * 10^6` epochs.
 
-An epoch of mainnet lasts 6.4 minutes, so that is about 27 years. -/
+An epoch of mainnet lasts 6.4 minutes, so that is about 27 years.
+
+It is 32 slots of 12 seconds, from the Phase 0 beacon chain specification.
+
+The 32 slots are in §Presets, Time parameters, and the 12 seconds in §Configs, Time parameters. -/
 theorem Preset.horizon_mainnet : 2250000 ≤ Preset.mainnet.horizon Config.mainnet 0 := by
   decide
 

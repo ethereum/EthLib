@@ -23,7 +23,9 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (U256)
 
-/-- The most words that the stack holds. -/
+/-- The most words that the stack holds.
+
+It is the 1024 of the function `Z` in §9.4.2 Exceptional Halting of the Yellow Paper. -/
 def STACK_LIMIT : Nat := 1024
 
 /-- A stack of words, with the top first. -/

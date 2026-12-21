@@ -27,10 +27,8 @@ open Base Models
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- From Altair, the slot step of the last slot of an epoch runs justification inside it. -/
-private theorem advanceSlotAcross_justification {forked after : ForkedBeaconState preset}
-    -- The state before the step is at Altair or later.
-    (altair : .altair ≤ forked.fork)
+/-- The slot step of the last slot of an epoch runs justification inside it. -/
+theorem advanceSlotAcross_justification {forked after : ForkedBeaconState preset}
     -- The slot step takes `forked` to `after`.
     (advanced : advanceSlotAcross config checks forked = .ok after)
     -- The slot of `forked` is the last slot of an epoch.
@@ -45,13 +43,15 @@ private theorem advanceSlotAcross_justification {forked after : ForkedBeaconStat
       getActiveValidatorIndices cached = getActiveValidatorIndices forked.state ∧
       -- It has the same effective balances.
       balanceAt cached = balanceAt forked.state ∧
-      targetIndices config cached = targetIndices config forked.state ∧
+      -- From Altair, it has the same target votes at each epoch.
+      (.altair ≤ forked.fork → targetIndices config cached = targetIndices config forked.state) ∧
       -- It reads the root of the epoch that the state before the step reads.
       getBlockRoot cached (getCurrentEpoch forked.state) =
         getBlockRoot forked.state (getCurrentEpoch forked.state) ∧
-      -- It also has its current justified checkpoint and its bits of justification.
+      -- It also has its current justified checkpoint, its bits and its finalized checkpoint.
       cached.currentJustifiedCheckpoint = forked.state.currentJustifiedCheckpoint ∧
       cached.justificationBits = forked.state.justificationBits ∧
+      cached.finalizedCheckpoint = forked.state.finalizedCheckpoint ∧
       -- The state after the step keeps the checkpoints and the bits that justification left.
       after.state.currentJustifiedCheckpoint = justified.currentJustifiedCheckpoint ∧
       after.state.justificationBits = justified.justificationBits ∧
@@ -78,7 +78,8 @@ private theorem advanceSlotAcross_justification {forked after : ForkedBeaconStat
   have bits := processUpgrades_justificationBits upgraded
   have finalized := processUpgrades_finalized upgraded
   -- From Altair the target votes are flags, which caching the roots keeps.
-  have targets : targetIndices config (writes.apply state) = targetIndices config state := by
+  have targets (altair : .altair ≤ fork) :
+      targetIndices config (writes.apply state) = targetIndices config state := by
     funext epoch
     unfold targetIndices
     simp only [altair, ↓reduceDIte]
@@ -86,7 +87,7 @@ private theorem advanceSlotAcross_justification {forked after : ForkedBeaconStat
   -- Caching the roots changes neither the registry, nor the flags, nor the slot.
   --
   -- So the stake and the target votes that justification reads are those of the state of the run.
-  exact ⟨_, justified, justifiedOk, rfl, rfl, rfl, targets, kept, rfl, rfl,
+  exact ⟨_, justified, justifiedOk, rfl, rfl, rfl, targets, kept, rfl, rfl, rfl,
     current.trans frame.currentJustified, bits.trans frame.justificationBits,
     finalized.trans frame.finalized⟩
 
@@ -115,11 +116,11 @@ theorem advanceSlotAcross_justifiesCurrent {forked after : ForkedBeaconState pre
       -- The root of the new checkpoint is the root that the state before the step reads.
       getBlockRoot forked.state (getCurrentEpoch forked.state) =
         .ok after.state.currentJustifiedCheckpoint.root := by
-  obtain ⟨cached, justified, justifiedOk, epoch, active, balances, targets, cachedRoot, -, -,
-    current, bits, -⟩ := advanceSlotAcross_justification altair advanced lastSlot
+  obtain ⟨cached, justified, justifiedOk, epoch, active, balances, targets, cachedRoot, -, -, -,
+    current, bits, -⟩ := advanceSlotAcross_justification advanced lastSlot
   -- Justification reads the epoch, the stake and the votes of the state before the step.
   have passed := processJustificationAndFinalization_justifiesCurrent justifiedOk
-    (by rw [epoch]; exact late) (by rw [epoch, targets]; exact counted)
+    (by rw [epoch]; exact late) (by rw [epoch, targets altair]; exact counted)
     (by rw [epoch, active, balances]; exact quorum)
   rw [current, bits, ← cachedRoot, ← epoch]
   exact passed
@@ -172,18 +173,19 @@ theorem advanceSlotAcross_finalizesTwoEpochs
       -- The current justified checkpoint after the second step is that of the second epoch.
       secondAfter.state.currentJustifiedCheckpoint.epoch = getCurrentEpoch second.state := by
   obtain ⟨firstCached, firstJustified, firstOk, firstEpoch, firstActive, firstBalances,
-    firstTargets, -, -, -, firstCurrent, firstBits, -⟩ :=
-    advanceSlotAcross_justification firstAltair firstAdvanced firstLast
+    firstTargets, -, -, -, -, firstCurrent, firstBits, -⟩ :=
+    advanceSlotAcross_justification firstAdvanced firstLast
   obtain ⟨secondCached, secondJustified, secondOk, secondEpoch, secondActive, secondBalances,
-    secondTargets, -, secondKeptCurrent, secondKeptBits, secondCurrent, -, secondFinalized⟩ :=
-    advanceSlotAcross_justification secondAltair secondAdvanced secondLast
+    secondTargets, -, secondKeptCurrent, secondKeptBits, -, secondCurrent, -, secondFinalized⟩ :=
+    advanceSlotAcross_justification secondAdvanced secondLast
   -- The state inside the second step keeps the checkpoint and the bits that the first step left.
   have finalized := processJustificationAndFinalization_finalizesTwoEpochs firstOk
-    (by rw [firstEpoch]; exact late) (by rw [firstEpoch, firstTargets]; exact firstCounted)
+    (by rw [firstEpoch]; exact late)
+    (by rw [firstEpoch, firstTargets firstAltair]; exact firstCounted)
     (by rw [firstEpoch, firstActive, firstBalances]; exact firstQuorum)
     (by rw [secondKeptCurrent, justifiedKept, firstCurrent])
     (by rw [secondKeptBits, bitsKept, firstBits]) (by rw [firstEpoch, secondEpoch]; exact next)
-    secondOk (by rw [secondEpoch, secondTargets]; exact secondCounted)
+    secondOk (by rw [secondEpoch, secondTargets secondAltair]; exact secondCounted)
     (by rw [secondEpoch, secondActive, secondBalances]; exact secondQuorum)
   rw [secondFinalized, secondCurrent, firstCurrent, ← firstEpoch, ← secondEpoch]
   exact finalized

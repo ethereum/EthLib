@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.State.Account
-public import EthLib.Serialization.Proofs.Rlp.Codec
+public import EthLib.Serialization.Proofs.Rlp.FieldTuple
 
 /-!
 # Proofs: the RLP form of an account
@@ -18,34 +18,20 @@ namespace EthLib.Execution.State
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
+/-- The RLP codec of an account with its storage root is lawful. -/
+theorem Account.lawfulCodec : @LawfulCodec _ Account.codec :=
+  -- The pair and its tuple of four fields each rebuild the other.
+  LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
+
 /-- Reading the item of an account gives the account and its storage root. -/
 theorem Account.ofItem_toItem (account : Account) (storageRoot : Hash32) :
-    Account.ofItem (account.toItem storageRoot) = .ok (account, storageRoot) := by
-  simp [Account.ofItem, Account.toItem, Item.fields, Item.toItems, LawfulCodec.ofItem_toItem, bind,
-    Except.bind, pure, Except.pure]
+    Account.ofItem (account.toItem storageRoot) = .ok (account, storageRoot) :=
+  Account.lawfulCodec.ofItem_toItem _
 
 /-- An item that holds an account and a storage root is the item of the two. -/
 theorem Account.toItem_of_ofItem {item : Item} {account : Account} {storageRoot : Hash32}
-    (h : Account.ofItem item = .ok (account, storageRoot)) : account.toItem storageRoot = item := by
-  unfold Account.ofItem at h
-  cases hFields : item.fields 4 with
-  | error e => simp [hFields, bind, Except.bind] at h
-  | ok items =>
-    obtain ⟨rfl, hLength⟩ := Item.fields_eq_ok.mp hFields
-    simp only [hFields, bind, Except.bind] at h
-    -- The four items each hold the value of their field.
-    match items, hLength with
-    | [nonce, balance, root, codeHash], _ =>
-      simp only at h
-      cases hn : (Codec.ofItem nonce : Except RlpError Nat) <;>
-        cases hb : (Codec.ofItem balance : Except RlpError U256) <;>
-        cases hc : (Codec.ofItem codeHash : Except RlpError Hash32) <;>
-        cases hr : (Codec.ofItem root : Except RlpError Hash32) <;>
-        simp only [hn, hb, hc, hr, pure, Except.pure, reduceCtorEq, Except.ok.injEq,
-          Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      simp [Account.toItem, LawfulCodec.toItem_of_ofItem hn, LawfulCodec.toItem_of_ofItem hb,
-        LawfulCodec.toItem_of_ofItem hc, LawfulCodec.toItem_of_ofItem hr]
+    (h : Account.ofItem item = .ok (account, storageRoot)) : account.toItem storageRoot = item :=
+  Account.lawfulCodec.toItem_of_ofItem h
 
 /-- Decoding the encoding of an account gives the account and its storage root. -/
 theorem decodeAccount_encodeAccount {account : Account} {storageRoot : Hash32} {b : ByteArray}

@@ -178,6 +178,8 @@ theorem computeProposerIndex_eq_evalWithAnswerFn
     -- There are at most `2^40` candidates.
     (few : indices.size ≤ 2 ^ 40)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- Each candidate names a validator, and its balance is that validator's effective balance.
     (weights : ∀ k (lt : k < indices.size), ∃ validator,
@@ -205,6 +207,8 @@ theorem computeProposerIndex_eq_evalWithAnswerFn
 /-- The proposer search fails with probability at most `(1 - 2^-b)^(2^64 - 1)`. -/
 theorem prEvent_queryProposerSearch_fails_le (preset : Preset) (fork : Base.Fork)
     -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds, unused here.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- The cap must be positive.
     (positive : 0 < drawCap preset fork)

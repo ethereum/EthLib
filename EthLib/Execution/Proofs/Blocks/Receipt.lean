@@ -4,6 +4,7 @@ public import EthLib.Execution.Blocks.Receipt
 public import EthLib.Execution.Proofs.Blocks.Bloom
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Serialization.Proofs.Rlp.Scalar
+public import EthLib.Serialization.Proofs.Rlp.FieldTuple
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -24,17 +25,8 @@ open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Transactions
 
--- The RLP codec of a log is lawful.
-instance : LawfulCodec Log where
-  ofItem_toItem _ := Item.fields_bind_eq_ok.mpr
-    ⟨_, rfl, rfl, by simp [Item.field_toItem, bind, Except.bind, pure, Except.pure]⟩
-  toItem_of_ofItem h := by
-    obtain ⟨items, rfl, hLen, h⟩ := Item.fields_bind_eq_ok.mp h
-    match items, hLen, h with
-    | [x0, x1, x2], _, h =>
-      simp only [Item.field_bind_eq_ok, pure, Except.pure, Except.ok.injEq] at h
-      obtain ⟨y0, rfl, y1, rfl, y2, rfl, rfl⟩ := h
-      rfl
+-- The RLP codec of a log is lawful: a log and its tuple `O` each rebuild the other.
+instance : LawfulCodec Log := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
 variable {fork : Fork}
 

@@ -556,7 +556,7 @@ theorem runTransaction_deletes_created {Meter : Type} [GasMeter Meter] [LawfulGa
       (output : CallOutput) (settled : State.TransactionState),
       -- The target of the message, found from the sender and its nonce, is `target`.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The purchase of gas succeeds with `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
@@ -851,26 +851,34 @@ Its run names the same target, state after the purchase of gas, message and sett
 
 That is the rule of a frame transaction too, so both kinds delete their marks the same way. -/
 theorem runTransaction_deleteMarkedAccounts {Meter : Type} [GasMeter Meter]
+    -- The fork is Cancun or later.
     [LawfulGasMeter Meter] (hfork : .dencun ≤ fork) {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
+    -- The transaction runs to the output `out`.
     (h : runTransaction Meter env block included tx = .ok out) :
     ∃ (target : Address) (bought : State.TransactionState) (message : Message fork)
       (output : CallOutput) (settled : State.TransactionState),
+      -- The message goes to `target`.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
+      -- The purchase of gas gives `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
+      -- The message of the transaction is `message`.
       transactionMessage env
           { origin := included.sender, gasPrice := included.gasPrice,
             blobVersionedHashes := fun _ => tx.blobHashes }
           included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
         .ok message ∧
+      -- The message call gives `output`.
       processMessageCall (Meter := Meter) env.chainId.toNat
           { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
           (paidWrites included.sender target tx) = .ok output ∧
+      -- The settlement of the gas gives `settled`.
       settleGas env output.state included.sender tx (output.gasLeft + output.reservoir)
           output.refund = .ok (settled, out.gasUsed) ∧
+      -- The deletion of the marked accounts alone gives the state of `out`.
       deleteMarkedAccounts fork settled output.accountsToDelete = .ok out.state := by
   obtain ⟨target, bought, message, output, settled, ht, hb, hm, hcall, hs, hd, -⟩ :=
     runTransaction_deletes_created hfork h
@@ -939,7 +947,8 @@ theorem runTransaction_removes_marked {Meter : Type} [GasMeter Meter] [LawfulGas
     {first : FirstFrame fork Meter} {start inner : Evm fork Meter}
     -- The target of the message, found from the sender and its nonce, is `target`.
     (htarget : messageTarget included.sender
-        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target)
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat
+          tx = .ok target)
     -- The purchase of gas succeeds with `bought`.
     (hbought : buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought)
     -- The message of the transaction is `message`.
@@ -1007,7 +1016,8 @@ theorem runTransaction_removes_selfdestructed {Meter : Type} [GasMeter Meter]
     {refund : Nat}
     -- The target of the message, found from the sender and its nonce, is `target`.
     (htarget : messageTarget included.sender
-        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target)
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat
+          tx = .ok target)
     -- The purchase of gas succeeds with `bought`.
     (hbought : buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought)
     -- The message of the transaction is `message`.

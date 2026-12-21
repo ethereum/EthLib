@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.Failures
-public import EthLib.Execution.Proofs.Blocks.NoncesFit
 public import EthLib.Execution.Proofs.Transactions.StateAborts
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
@@ -47,22 +46,21 @@ private theorem wordsFit_systemMessage {env : BlockEnvironment fork} (target : A
   · exact hwords.2.2.2.1 _
   · exact Nat.two_pow_pos 256
 
-/-- A system call on a block within the bound aborts only with an error of the state. -/
+/-- A system call aborts only with an error of the state. -/
 private theorem systemCall_eq_error {env : BlockEnvironment fork} {block : BlockState}
-    {target : Address} {data : ByteArray} {e : EvmError} (hfit : block.NoncesFit)
-    (hwords : env.WordsFit)
+    {target : Address} {data : ByteArray} {e : EvmError} (hwords : env.WordsFit)
     (h : systemCall env block target data = .error e) : ∃ error, e = .state error := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-    · exact Transactions.processMessageCall_eq_error hfit (wordsFit_systemMessage _ _ hwords) h
+    · exact Transactions.processMessageCall_eq_error (wordsFit_systemMessage _ _ hwords) h
     · cases h
 
-/-- A system call that joins a body within the bound aborts only with an error of the state. -/
+/-- A system call that joins a body aborts only with an error of the state. -/
 private theorem systemCall_joinCall_eq_error {env : BlockEnvironment fork} {body : BodyState}
     {target : Address} {data : ByteArray} {e : EvmError}
-    -- The nonces of the body fit, and so do the words of the block environment.
-    (hfit : body.blockState.NoncesFit) (hwords : env.WordsFit)
+    -- The words of the block environment fit.
+    (hwords : env.WordsFit)
     -- The call to `target`, then the join of its state to the body, fails with `e`.
     (h : (do
       let out ← systemCall env body.blockState target data
@@ -71,115 +69,96 @@ private theorem systemCall_joinCall_eq_error {env : BlockEnvironment fork} {body
     -- The error is one of the state.
     ∃ error, e = .state error := by
   rcases Base.bind_eq_error h with h | ⟨out, -, h⟩
-  · exact systemCall_eq_error hfit hwords h
+  · exact systemCall_eq_error hwords h
   · cases hj : body.joinCall out.postState with
     | error e' => rw [hj] at h; cases h; exact ⟨e', rfl⟩
     | ok _ => rw [hj] at h; cases h
 
 /-- The system calls at the start of a block abort only with an error of the state. -/
 private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body : BodyState} {e : EvmError} (hfit : body.blockState.NoncesFit) (hwords : env.WordsFit)
+    {body : BodyState} {e : EvmError} (hwords : env.WordsFit)
     (h : startSystemCalls env parentHash body = .error e) : ∃ error, e = .state error := by
-  have second : ∀ mid : BodyState, mid.blockState.NoncesFit →
+  have second : ∀ mid : BodyState,
       (if Fork.pectra ≤ fork then do
         let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
         Except.mapError EvmError.state (mid.joinCall out.postState)
       else pure mid) = .error e → ∃ error, e = .state error := by
-    intro mid fit h
+    intro mid h
     split at h
-    · exact systemCall_joinCall_eq_error fit hwords h
+    · exact systemCall_joinCall_eq_error hwords h
     · cases h
   rw [startSystemCalls_unfold] at h
   dsimp only at h
   split at h
-  · rcases Base.bind_eq_error h with h | ⟨out, hout, h⟩
-    · exact systemCall_eq_error hfit hwords h
+  · rcases Base.bind_eq_error h with h | ⟨out, -, h⟩
+    · exact systemCall_eq_error hwords h
     · rcases Base.bind_eq_error h with h | ⟨mid, hmid, h⟩
       · cases hj : body.joinCall out.postState with
         | error e' => rw [hj] at h; cases h; exact ⟨e', rfl⟩
         | ok _ => rw [hj] at h; cases h
-      · exact second mid (BodyState.noncesFit_joinCall (mapError_ok_iff.mp hmid)
-          (systemCall_noncesFit hfit hout)) h
+      · exact second mid h
   · rcases Base.bind_eq_error h with h | ⟨mid, hmid, h⟩
     · cases h
     · cases hmid
-      exact second _ hfit h
+      exact second _ h
 
 /-! ## The body of a block -/
 
-/-- The leaves of a block body within the bound abort only with errors of the state.
+/-- The leaves of a block body abort only with errors of the state.
 
 The numbers that the block pushes as words must fit them. -/
 private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) (hwords : env.WordsFit) :
-    -- Each step of the body keeps the bound, so each of them runs on a block state within it.
-    BodyLeaves config env block StateAbort BlockState.NoncesFit BlockState.NoncesFit
-      (fun _ => True) where
+    BodyLeaves config env block StateAbort (fun _ => True) (fun _ => True) (fun _ => True) where
   plain _ ha _ _ _ x hx := absurd hx (ha x)
   dao _ _ _ _ _ h := by cases h
-  dao_inv _ _ fit h := daoTransfer_noncesFit fit h
-  start _ fit _ h := stateAbort_aborted (startSystemCalls_eq_error fit hwords h)
-  start_inv _ _ fit h := startSystemCalls_noncesFit fit h
+  start _ _ _ h := stateAbort_aborted (startSystemCalls_eq_error hwords h)
   inclusion _ _ _ _ _ _ _ h := by cases h
-  -- A transaction on a block state within the bound aborts only with an error of the state.
+  -- A transaction that passes its inclusion check aborts only with an error of the state.
   frameRejected _ _ h := by cases h
-  process _ _ _ fit included _ h :=
-    stateAbort_aborted (Transactions.processTransaction_eq_error fit hwords included h)
-  transaction_inv _ _ _ _ fit h := applyTransaction_noncesFit fit h
+  process _ _ _ _ included _ h :=
+    stateAbort_aborted (Transactions.processTransaction_eq_error hwords included h)
   joinCall _ _ _ _ _ _ h := by cases h
   withdraw _ _ _ _ _ _ h := by cases h
-  withdraw_inv _ _ _ _ fit withdrawn joined := fun address => by
-    rw [BodyState.getAccount_joinCall joined,
-      (TransactionState.getAccount_foldlM_createEther _ _ _ withdrawn address).2.1]
-    exact fit address
-  skip_inv _ _ fit := fit
   code _ _ _ _ h := stateAbort_aborted <| by
     obtain ⟨e, -, rfl⟩ := mapError_eq_error h
     exact ⟨e, rfl⟩
-  -- A call on a block state within the bound aborts only with an error of the state.
-  call _ _ _ fit _ h := stateAbort_aborted (systemCall_eq_error fit hwords h)
+  -- A call to a request contract aborts only with an error of the state.
+  call _ _ _ _ _ h := stateAbort_aborted (systemCall_eq_error hwords h)
   call_failed _ _ _ _ _ _ _ _ _ h := by cases h
-  call_inv _ _ _ _ _ fit called joined :=
-    BodyState.noncesFit_joinCall joined (systemCall_noncesFit fit called)
   rewards _ _ _ _ _ h := by cases h
 
-/-- The frame transactions of a block body within the bound abort only with errors of the state.
+/-- The frame transactions of a block body abort only with errors of the state.
 
 The numbers that the block pushes as words must fit them. -/
 private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Transaction)
     (hwords : env.WordsFit) :
-    FrameLeaves env block StateAbort BlockState.NoncesFit (fun _ => True) where
+    FrameLeaves env block StateAbort (fun _ => True) (fun _ => True) where
   inclusion _ _ _ _ _ _ _ _ _ h := by cases h
   invalid _ _ _ _ _ _ _ _ _ _ _ h := by cases h
-  aborted _ _ _ _ _ fit hcheck _ he :=
-    stateAbort_aborted (Transactions.processFrameTransaction_eq_error fit hwords hcheck he)
+  aborted _ _ _ _ _ _ hcheck _ he :=
+    stateAbort_aborted (Transactions.processFrameTransaction_eq_error hwords hcheck he)
   out _ _ _ _ _ _ _ _ _ := trivial
-  inv _ _ _ _ _ _ fit h := applyFrameTransaction_noncesFit fit h
+  inv _ _ _ _ _ _ _ _ := trivial
 
 /-! ## The body and the transition -/
 
 /-- The body of a block aborts only with an error of the state.
 
-Every nonce of the block state that it starts from must be at most `2^64 - 1`.
-
 The numbers that the block pushes as words must fit them. -/
 theorem applyBody_aborted {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {e : EvmError}
-    (hfit : start.NoncesFit) (hwords : env.WordsFit)
+    (hwords : env.WordsFit)
     (h : applyBody config env block start = .error (.aborted e)) :
     ∃ error, e = .state error :=
   (leaves config env block hwords).errorsMeet_applyBody
-    (frameLeaves env block hwords) hfit _ h e rfl
+    (frameLeaves env block hwords) trivial _ h e rfl
 
 /-- The transition of a block aborts only with an error of the state.
 
-Every nonce of the state before the block must be at most `2^64 - 1`.
-
 The numbers of the header that the block pushes as words must fit them. -/
 theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transaction}
-    -- Every nonce of the state before the block is at most `2^64 - 1`, the bound of EIP-2681.
     {checkSeal : Bool} {e : EvmError}
-    (hfit : chain.state.NoncesFit)
     (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header
         none chain.verifiers).WordsFit)
     (h : stateTransition chain block checkSeal = .error (.aborted e)) :
@@ -187,8 +166,7 @@ theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transac
   have meets : ErrorsMeet StateAbort (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha _ x hx => absurd hx (ha x))
       fun hashes => (leaves _ _ _ (hwords hashes)).errorsMeet_applyBody
-        (frameLeaves _ _ (hwords hashes))
-        ((State.BlockState.noncesFit_ofState_iff _).mpr hfit)
+        (frameLeaves _ _ (hwords hashes)) trivial
   exact meets _ h e rfl
 
 end EthLib.Execution.Blocks

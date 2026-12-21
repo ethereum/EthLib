@@ -39,7 +39,7 @@ variable {fork : Fork}
 
 /-- At `fork`, an account has a nonce above `n`, and before Cancun it has no code. -/
 def NonceAbove (fork : Fork) (n : Nat) (account : Account) : Prop :=
-  n < account.nonce ∧ (fork < .dencun → account.codeHash = EMPTY_CODE_HASH)
+  n < account.nonce.toNat ∧ (fork < .dencun → account.codeHash = EMPTY_CODE_HASH)
 
 /-- An account above a nonce at a fork is above it at every later fork. -/
 theorem NonceAbove.mono {fork fork' : Fork} {n : Nat} {account : Account} (h : fork ≤ fork')
@@ -69,13 +69,17 @@ theorem processTransaction_nonceAbove {env : BlockEnvironment fork} {block : Blo
     {tx : Transaction} {included : Included} {out : TransactionOutput} {address : Address}
     {n : Nat} (hfork : tx.type.since ≤ fork)
     (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     (above : NonceAbove fork n ((TransactionState.ofBlock block).getAccount address)) :
     NonceAbove fork n (out.state.getAccount address) :=
   -- The other transactions never lower a nonce that is above 0.
-  ⟨Nat.lt_of_lt_of_le above.1 (processTransaction_nonce_le hfork h above.2),
+  ⟨Nat.lt_of_lt_of_le above.1
+      (UInt64.le_iff_toNat_le.mp (processTransaction_nonce_le hfork h guard above.2)),
     -- Before Cancun, that needs an account without code, and the sender keeps none.
-    fun hd => processTransaction_codeHash_of_lt_dencun hd hfork h (.inl (by have := above.1; omega))
-      (above.2 hd)⟩
+    fun hd => processTransaction_codeHash_of_lt_dencun hd hfork h
+      (.inl (UInt64.le_iff_toNat_le.mpr (by have := above.1; simp; omega))) (above.2 hd) guard⟩
 
 /-- A transaction that runs leaves its sender above the nonce of the transaction.
 
@@ -90,7 +94,7 @@ theorem processTransaction_sender_nonceAbove {env : BlockEnvironment fork} {bloc
   refine ⟨processTransaction_nonce_lt hcheck h, fun hd => ?_⟩
   obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
   refine processTransaction_codeHash_of_lt_dencun hd (checkInclusion_type_since_le hcheck) h
-    (.inr rfl) ?_
+    (.inr rfl) ?_ (checkInclusion_sender_nonce_ne hcheck)
   rcases run.eoaOk with hempty | ⟨hp, -⟩
   · exact hempty
   · exact absurd hp (Nat.not_le.mpr (Nat.lt_of_lt_of_le hd (by decide)))
@@ -105,7 +109,7 @@ theorem applyTransaction_keepsNonces {env : BlockEnvironment fork} {index : Nat}
   show NonceAbove fork n ((TransactionState.ofBlock txRun.body.blockState).getAccount address)
   rw [BodyState.getAccount_joinCall txRun.bodyOk]
   exact processTransaction_nonceAbove (checkInclusion_type_since_le txRun.includedOk) txRun.outOk
-    above
+    (checkInclusion_sender_nonce_ne txRun.includedOk) above
 
 /-- A frame transaction that enters the body keeps every account above a nonce. -/
 theorem applyFrameTransaction_keepsNonces {env : BlockEnvironment fork} {index : Nat}
@@ -235,10 +239,12 @@ theorem systemCall_nonceAbove {env : BlockEnvironment fork} {block : BlockState}
       NonceAbove fork n (call.state.getAccount address) := by
     intro Meter _ _ call hcall
     have := processMessageCall_keeps (address := address) hcall
-      (fun t ht => Option.some.inj ht) (by have := above.1; omega)
+      (fun t ht => Option.some.inj ht)
+      (UInt64.le_iff_toNat_le.mpr (by have := above.1; simp; omega))
       (by simp [TransactionState.ofBlock]) (by simp [systemSubstate, Substate.empty])
       (fun hlt => (before hlt).elim)
-    exact ⟨Nat.lt_of_lt_of_le above.1 this.1, fun hlt => (before hlt).elim⟩
+    exact ⟨Nat.lt_of_lt_of_le above.1 (UInt64.le_iff_toNat_le.mp this.1),
+        fun hlt => (before hlt).elim⟩
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h

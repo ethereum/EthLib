@@ -13,6 +13,8 @@ The chunks it reads form a stream on their own, and that stream decodes to its o
 When those chunks hold the bytes it needs, bytes after them are left unread.
 
 The encoders write a stream that the reader reads whole, with no bytes left after it.
+
+It reads valid chunks after the identifier until their output completes its need, or to the end.
 -/
 
 @[expose] public section
@@ -492,5 +494,107 @@ theorem readFrames_encodeFrames (d : ByteArray) :
   rw [hs]
   exact readFrames_streamIdentifier_encodeChunks
     (fun _ h => Proofs.Snappy.FrameEncode.dataChunk_spec h) _ (Nat.le_of_eq hs.symm)
+
+/-! ## Valid chunks after the stream identifier -/
+
+/-- With fuel left, the reader reads a chunk that decodes, then stops or goes on after it. -/
+private theorem readChunks_of_readChunk {need : Nat} {bs out rest : List UInt8}
+    (h : readChunk bs = .ok (out, rest)) (fuel : Nat) :
+    readChunks need bs (fuel + 1) =
+      if need ≤ out.length then .ok (⟨out.toArray⟩, rest)
+      else (readChunks (need - out.length) rest fuel).map
+        fun read => (⟨out.toArray⟩ ++ read.1, read.2) := by
+  cases bs with
+  | nil => simp [readChunk] at h
+  | cons b l => rw [readChunks_cons_succ, h]
+
+/-- Valid chunks whose output stays below the need are read, then the reader goes on after them. -/
+private theorem readChunks_of_chunks_short
+    -- The chunks, each with its wire bytes and the bytes it decodes to, then any bytes after them.
+    (pre : List (List UInt8 × List UInt8)) (rest : List UInt8) (need fuel : Nat)
+    -- Each chunk decodes on its own to its paired bytes, with no bytes left over.
+    (valid : ∀ entry ∈ pre, readChunk entry.1 = .ok (entry.2, []))
+    -- The chunks decode to fewer bytes than needed.
+    (short : (pre.flatMap Prod.snd).length < need) :
+    -- With one unit of fuel per chunk, the reader puts their bytes before what it reads after.
+    readChunks need (pre.flatMap Prod.fst ++ rest) (fuel + pre.length) =
+      (readChunks (need - (pre.flatMap Prod.snd).length) rest fuel).map
+        fun read => (⟨(pre.flatMap Prod.snd).toArray⟩ ++ read.1, read.2) := by
+  induction pre generalizing need with
+  | nil =>
+    simp only [List.flatMap_nil, List.nil_append, List.length_nil, Nat.add_zero, Nat.sub_zero]
+    rcases readChunks need rest fuel with _ | ⟨bytes, tail⟩ <;>
+      simp [Except.map, ByteArray.ext_iff, ByteArray.data_append]
+  | cons entry more ih =>
+    simp only [List.flatMap_cons, List.length_append] at short
+    have first := readChunk_append (more.flatMap Prod.fst ++ rest) (valid entry List.mem_cons_self)
+    rw [List.nil_append] at first
+    rw [List.length_cons, ← Nat.add_assoc, List.flatMap_cons, List.append_assoc,
+      readChunks_of_readChunk first, ite_eq_right (by omega : ¬ need ≤ entry.2.length),
+      ih (need - entry.2.length) (fun e m => valid e (List.mem_cons_of_mem _ m)) (by omega),
+      List.flatMap_cons, List.length_append, Nat.sub_sub]
+    rcases readChunks (need - (entry.2.length + (more.flatMap Prod.snd).length)) rest fuel
+      with _ | ⟨bytes, tail⟩ <;>
+      simp [Except.map, ByteArray.ext_iff, ByteArray.data_append, ← Array.append_assoc]
+
+/-- For a positive need, reading past the stream identifier enters the chunk loop on the rest. -/
+private theorem readFrames_streamIdentifier_append {need : Nat} (rest : List UInt8)
+    (needPos : 0 < need) :
+    readFrames need (streamIdentifier ++ rest) = readChunks need rest (rest.length + 9) := by
+  have idOk : readChunk (streamIdentifier ++ rest) = .ok ([], rest) := by
+    simpa using readChunk_append rest (show readChunk streamIdentifier = .ok ([], []) from rfl)
+  have start : readFrames need (streamIdentifier ++ rest) =
+      readChunks need (streamIdentifier ++ rest) (rest.length + 9 + 1) := by
+    simp [readFrames, streamIdentifier, streamIdentifierType]
+  rw [start, readChunks_of_readChunk idOk]
+  simp only [List.length_nil, Nat.le_zero, Nat.ne_of_gt needPos, ite_false, Nat.sub_zero]
+  rcases readChunks need rest (rest.length + 9) with _ | ⟨bytes, tail⟩ <;>
+    simp [Except.map, ByteArray.ext_iff, ByteArray.data_append]
+
+/-- After the identifier, the reader stops at the valid chunk whose output first reaches the need.
+
+The bytes after that chunk are left unread. -/
+theorem readFrames_of_chunks_reaching {need : Nat}
+    -- The chunks before the stopping chunk, the stopping chunk, and any bytes after it.
+    (pre : List (List UInt8 × List UInt8)) (last : List UInt8 × List UInt8) (tail : List UInt8)
+    -- Each chunk decodes on its own to its paired bytes, with no bytes left over.
+    (valid : ∀ entry ∈ pre ++ [last], readChunk entry.1 = .ok (entry.2, []))
+    -- The chunks before the stopping chunk decode to fewer bytes than needed.
+    (short : (pre.flatMap Prod.snd).length < need)
+    -- With the stopping chunk, they decode to at least the bytes needed.
+    (reaches : need ≤ (pre.flatMap Prod.snd).length + last.2.length) :
+    -- The reader returns the decoded bytes through the stopping chunk, and leaves the tail unread.
+    readFrames need (streamIdentifier ++ (pre ++ [last]).flatMap Prod.fst ++ tail) =
+      .ok (⟨((pre ++ [last]).flatMap Prod.snd).toArray⟩, tail) := by
+  simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  rw [List.append_assoc, List.append_assoc, readFrames_streamIdentifier_append _ (by omega)]
+  have lastOk := readChunk_append tail (valid last (by simp))
+  rw [List.nil_append] at lastOk
+  have run := readChunks_of_chunks_short pre (last.1 ++ tail) need 1
+    (fun e m => valid e (List.mem_append_left _ m)) short
+  have stops : need - (pre.flatMap Prod.snd).length ≤ last.2.length := by omega
+  rw [readChunks_of_readChunk lastOk] at run
+  simp only [stops, ite_true] at run
+  -- The stream after the identifier gives the reader at least one unit of fuel per byte.
+  refine readChunks_of_length_le (run.trans ?_) (by simp only [List.length_append]; omega)
+  simp [Except.map, ByteArray.ext_iff, ByteArray.data_append]
+
+/-- After the identifier, the reader reads all valid chunks when their total output is too short. -/
+theorem readFrames_of_chunks_lt {need : Nat}
+    -- The chunks after the stream identifier.
+    (entries : List (List UInt8 × List UInt8))
+    -- Each chunk decodes on its own to its paired bytes, with no bytes left over.
+    (valid : ∀ entry ∈ entries, readChunk entry.1 = .ok (entry.2, []))
+    -- The chunks decode to fewer bytes than needed.
+    (short : (entries.flatMap Prod.snd).length < need) :
+    -- The reader returns the decoded bytes of all chunks, with no bytes left.
+    readFrames need (streamIdentifier ++ entries.flatMap Prod.fst) =
+      .ok (⟨(entries.flatMap Prod.snd).toArray⟩, []) := by
+  rw [readFrames_streamIdentifier_append _ (by omega)]
+  have run := readChunks_of_chunks_short entries [] need 0 valid short
+  rw [List.append_nil, readChunks_nil] at run
+  -- The stream after the identifier gives the reader at least one unit of fuel per byte.
+  refine readChunks_of_length_le (run.trans ?_) (Nat.le_add_right _ _)
+  simp [Except.map, ByteArray.append_empty]
 
 end EthLib.Networking.Proofs.Snappy.Read

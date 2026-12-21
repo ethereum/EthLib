@@ -17,6 +17,10 @@ With two thirds of the active stake, the slot step that ends the epoch justifies
 Other blocks of the epoch, honest or not, keep those flags.
 
 Two such epochs in a row finalize the first.
+
+Conversely, finalizing the previous epoch at epoch end needs it as the current justified checkpoint.
+
+So votes for it that blocks of the epoch include cannot by themselves finalize it at epoch end.
 -/
 
 @[expose] public section
@@ -501,5 +505,42 @@ theorem Run.finalized_of_included
     (Run.counted_of_included apart nextRun nextAltair nextSame nextRootOk nextIncluded
       nextUnslashed) nextQuorum
   exact finalized.trans firstJustified
+
+/-! ## Finalizing the previous epoch needs a prior justified checkpoint -/
+
+/-- A step that finalizes the previous epoch at epoch end finalizes the current justified one. -/
+theorem Run.finalized_previous_eq_currentJustified
+    -- The first state of the run, its last state, and the state after the slot step.
+    {first last after : ForkedBeaconState preset}
+    -- A run of slots and blocks takes the first state to the last state.
+    (run : Run config checks first last)
+    -- The run stays inside one epoch.
+    (sameEpoch : getCurrentEpoch last.state = getCurrentEpoch first.state)
+    -- The slot step takes the last state of the run to the next state.
+    (advanced : advanceSlotAcross config checks last = .ok after)
+    -- The last state of the run is at the last slot of its epoch.
+    (lastSlot : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The step moves the finalized checkpoint.
+    (moved : after.state.finalizedCheckpoint ≠ last.state.finalizedCheckpoint)
+    -- The epoch of the new finalized checkpoint is one before the epoch of the run.
+    (previous : after.state.finalizedCheckpoint.epoch.toNat + 1 =
+      (getCurrentEpoch first.state).toNat) :
+    -- That checkpoint is the current justified checkpoint of the first state of the run.
+    after.state.finalizedCheckpoint = first.state.currentJustifiedCheckpoint := by
+  obtain ⟨cached, justified, justifiedOk, epoch, -, -, -, -, current, -, finalized, -, -,
+    afterFinalized⟩ := advanceSlotAcross_justification advanced lastSlot
+  -- The run keeps the current justified checkpoint of its first state.
+  obtain ⟨justifiedKept, -⟩ := run.justification_of_same_epoch sameEpoch
+  have epochs := congrArg UInt64.toNat (epoch.trans sameEpoch)
+  rw [afterFinalized] at moved previous ⊢
+  rcases processJustificationAndFinalization_finalized justifiedOk with kept | rule
+  · exact absurd (kept.trans finalized) moved
+  · simp only [FinalizationStepRule] at rule
+    -- The three rules that reach further back need a gap of two or three epochs.
+    rcases rule with ⟨-, ⟨-, -, -, gap⟩ | ⟨-, -, gap⟩⟩ | ⟨same, ⟨-, -, -, gap⟩ | ⟨-, -, gap⟩⟩
+    · omega
+    · omega
+    · omega
+    · rw [same, current, justifiedKept]
 
 end EthLib.Consensus

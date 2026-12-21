@@ -294,7 +294,7 @@ def stateEntry (state : State.State) (address : Address) (account : State.Accoun
     Except State.StateError StateEntry := do
   -- The state's own read: a code hash other than that of the empty code must have its code.
   let code ← state.getCode account.codeHash
-  return (address, account.nonce, account.balance, code,
+  return (address, account.nonce.toNat, account.balance, code,
     ((state.storage[address]?).getD ∅).toList)
 
 /-- An account of a state as an item, or the error of a missing code. -/

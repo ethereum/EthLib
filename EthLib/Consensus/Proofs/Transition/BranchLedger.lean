@@ -597,7 +597,11 @@ private theorem Tally.block {a s t : BeaconState preset fork} {engine : Executio
     · obtain ⟨total, totalOk⟩ := totalB (by omega)
       exact ⟨total, tally.within.total.symm.trans totalOk⟩
 
-/-- The flag potential is at most `108` times the sum of the weights it reads. -/
+/-- The flag potential is at most `108` times the sum of the weights it reads.
+
+Each of its two epochs weighs at most `14 + 26 + 14 = 54` per base reward.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 private theorem recentFlagSum_le (s : BeaconState preset fork) (altair : .altair ≤ fork)
     (base : ℕ → ℕ) (count : ℕ) :
     recentFlagSum s altair base count ≤ 108 * ∑ i ∈ Finset.range count, base i := by

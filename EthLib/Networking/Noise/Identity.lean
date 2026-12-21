@@ -19,7 +19,7 @@ That is the rule of the section libp2p Data in Handshake Messages of noise-libp2
 
 Protobuf fields follow the [wire format][protobuf].
 
-[libp2p]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md#the-noise-handshake
+[libp2p]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/noise/README.md#the-noise-handshake
 [protobuf]: https://protobuf.dev/programming-guides/encoding/
 -/
 
@@ -37,7 +37,9 @@ structure Payload where
 
 /-- The bytes that the identity key signs: a domain prefix, then the Noise static public key.
 
-The rule is in the section The libp2p Handshake Payload of noise-libp2p. -/
+The rule is in [§The libp2p Handshake Payload][payload] of noise-libp2p.
+
+[payload]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/noise/README.md#the-libp2p-handshake-payload -/
 def signedStatic (staticKey : Key) : ByteArray :=
   -- The UTF-8 string `noise-libp2p-static-key:`, then the static public key.
   --

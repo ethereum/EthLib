@@ -29,6 +29,13 @@ open Internal
 
 variable {n : Nat} [Words n] [Limbs n] {M : Modulus n}
 
+/-- The limbs of the modulus fit. -/
+theorem Modulus.fits (M : Modulus n) : Fits n (Limbs.get M.pLimbs) 0 :=
+  Limbs.fits M.pLimbs 0
+
+/-- The limbs of the modulus write it. -/
+theorem Modulus.num_eq (M : Modulus n) : num n (Limbs.get M.pLimbs) 0 = M.p := M.pLimbs_spec
+
 /-- The modulus is below the radix `2 ^ (32 n)`. -/
 theorem Modulus.lt_radix (M : Modulus n) : M.p < 2 ^ (32 * n) :=
   M.num_eq ▸ num_lt M.fits

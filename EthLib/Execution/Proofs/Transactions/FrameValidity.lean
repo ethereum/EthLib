@@ -123,7 +123,7 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
     -- One to 64 frames.
     1 ≤ tx.frames.length ∧ tx.frames.length ≤ MAX_FRAMES ∧
       -- No nonce key, and a nonce below `2^64 - 1`.
-      tx.nonceKeys = [] ∧ tx.nonce.toNat < Evm.MAX_NONCE ∧
+      tx.nonceKeys = [] ∧ tx.nonce.toNat < State.MAX_NONCE.toNat ∧
       -- Fees below `2^256`, and at most 6 blobs.
       tx.fees.maxFee < 2 ^ 256 ∧ tx.fees.maxPriorityFeePerGas < 2 ^ 256 ∧
       tx.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION ∧
@@ -315,7 +315,7 @@ theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransactio
 /-- In a frame transaction that passes the static rules, the nonce stays below `2^64 - 1`. -/
 theorem validateFrameTransaction_nonce_lt {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
-    tx.nonce.toNat < Evm.MAX_NONCE :=
+    tx.nonce.toNat < State.MAX_NONCE.toNat :=
   (validateFrameTransaction_ok h).2.2.2.1
 
 /-! ## The blob versioned hashes -/

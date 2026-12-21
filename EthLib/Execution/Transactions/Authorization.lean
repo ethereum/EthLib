@@ -30,10 +30,14 @@ open EthLib.Base
 open EthLib.Cryptography.Secp256k1
 open EthLib.Execution.Evm (EvmError GasMeter NULL_ADDRESS delegationIndicator isValidDelegation)
 open EthLib.Execution.Evm.GasCosts
-open EthLib.Execution.State (StateError TransactionState)
+open EthLib.Execution.State (MAX_NONCE StateError TransactionState)
 open EthLib.Serialization.Rlp
 
-/-- The byte before the encoding of an authorization in the hash that its authority signs. -/
+/-- The byte before the encoding of an authorization in the hash that its authority signs.
+
+It is `MAGIC` of [EIP-7702][eip-7702].
+
+[eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#parameters -/
 def SET_CODE_TX_MAGIC : UInt8 := 0x05
 
 /-- The hash that the authority of an authorization signs, to agree to run the code of an address.
@@ -70,7 +74,7 @@ def authorizationInScope (chainId : Nat) (auth : Authorization) : Bool :=
   -- Step 1: the chain ID is 0 or the ID of the current chain.
   --
   -- Step 2: the nonce is below `2^64 - 1`.
-  (auth.chainId.toNat = 0 || auth.chainId.toNat = chainId) && auth.nonce.toNat < 2 ^ 64 - 1
+  (auth.chainId.toNat = 0 || auth.chainId.toNat = chainId) && auth.nonce < MAX_NONCE
 
 /-- Whether the authority may take an authorization: its code and its nonce allow it.
 
@@ -82,7 +86,7 @@ def authorityAccepts (state : TransactionState) (authority : Address) (auth : Au
   -- Step 5: the code of the authority is empty or already delegated.
   --
   -- Step 6: the nonce of the authority equals the nonce of the authorization.
-  return (code.size = 0 || isValidDelegation code) && account.nonce = auth.nonce.toNat
+  return (code.size = 0 || isValidDelegation code) && account.nonce = auth.nonce
 
 /-- The code that an authorization sets.
 

@@ -22,6 +22,7 @@ public import EthLib.Execution.Proofs.Blocks.ChainRunInvariants
 public import EthLib.Execution.Proofs.Blocks.CodeRules
 public import EthLib.Execution.Proofs.Blocks.Codes
 public import EthLib.Execution.Proofs.Blocks.DaoFork
+public import EthLib.Execution.Proofs.Blocks.EmptyStorage
 public import EthLib.Execution.Proofs.Blocks.Difficulty
 public import EthLib.Execution.Proofs.Blocks.Errors
 public import EthLib.Execution.Proofs.Blocks.Failures
@@ -35,7 +36,6 @@ public import EthLib.Execution.Proofs.Blocks.IndicatorsKept
 public import EthLib.Execution.Proofs.Blocks.KeepsNonceOrCode
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 public import EthLib.Execution.Proofs.Blocks.NoAccount
-public import EthLib.Execution.Proofs.Blocks.NoncesFit
 public import EthLib.Execution.Proofs.Blocks.Overflow
 public import EthLib.Execution.Proofs.Blocks.ProofOfWork
 public import EthLib.Execution.Proofs.Blocks.Header

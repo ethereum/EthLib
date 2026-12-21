@@ -180,9 +180,9 @@ private theorem shortCaller_callStep {kind : CallKind} {evm : Evm fork Meter}
 
 /-- A launch of a creation sends its message from a frame with the stack it starts from. -/
 private theorem shortCaller_launchCreate {evm before : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
     (hlt : evm.stack.val.length < before.stack.val.length)
-    (h : launchCreate evm value initCode salt = .ok result) : ShortCaller before result := by
+    (h : launchCreate evm value initCode scheme = .ok result) : ShortCaller before result := by
   unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
@@ -206,11 +206,11 @@ private theorem shortCaller_launchCreate {evm before : Evm fork Meter} {value : 
   · trivial
 
 /-- CREATE and CREATE2 send their message from a frame that holds fewer words. -/
-private theorem shortCaller_createStep {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
+private theorem shortCaller_createStep {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
     ShortCaller evm result := by
   obtain ⟨_, _, _, _, _, _, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
-  obtain ⟨⟨word, -, s4⟩, -, -⟩ := popSalt_eq_ok h4
+  obtain ⟨⟨-, s4⟩, -, -⟩ := popScheme_eq_ok h4
   obtain ⟨-, -, hlaunch⟩ := genericCreateUsing_eq_ok h
   refine shortCaller_launchCreate ?_ hlaunch
   have s5 : paid.stack = e4.stack := by
@@ -798,26 +798,13 @@ private theorem exists_bind_ok {α β : Type} {x : Except EvmError α} {a : α}
   rw [hx]
   exact hk
 
-/-- A rollback leaves at most the gas of the message. -/
-private theorem gasHeld_rollbackOnError_le [LawfulGasMeter Meter] {message : Message fork}
-    (state : TransactionState)
-    (ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }) :
-    GasMeter.gasHeld (rollbackOnError state ended.val).gas ≤ message.gas := by
-  unfold rollbackOnError
-  split
-  · dsimp only
-    split
-    · exact Nat.le_trans (LawfulGasMeter.gasHeld_rollback _) ended.property
-    · exact ended.property
-  · exact ended.property
-
 /-- A call enters its state, runs its body, and rolls back on an error. -/
 private theorem processMessage_eq [LawfulGasMeter Meter] (message : Message fork)
     (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) :
     processMessage fork message state substate meter held =
       Except.map (fun ended => ⟨rollbackOnError state ended.val,
-        gasHeld_rollbackOnError_le state ended⟩)
+        Nat.le_trans gasHeld_rollbackOnError_le ended.property⟩)
         (enterState fork message state >>= runBody fork message substate meter held) := by
   rw [processMessage_unfold]
   unfold enterState runBody enterSubstate

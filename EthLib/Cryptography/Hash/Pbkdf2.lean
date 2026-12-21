@@ -24,13 +24,15 @@ namespace EthLib.Cryptography.Hash.Pbkdf2
 
 open Hmac (HashFunction)
 
-/-- The output size `hLen` of HMAC-SHA-256, in bytes. -/
+/-- The output size `hLen` of RFC 8018 §2 for HMAC-SHA-256, in bytes.
+
+It is the 256-bit digest of SHA-256, FIPS 180-4 §1, Figure 1. -/
 def HASH_LEN : Nat := Sha256.DIGEST_SIZE_BYTES
 
-/-- The largest output admitted by RFC 8018 §5.2, for a pseudorandom function of `hLen` bytes. -/
+/-- The largest output for a function of `hLen` bytes: `(2^32 - 1) * hLen`, RFC 8018 §5.2 step 1. -/
 def maxLength (hLen : Nat) : Nat := (2 ^ 32 - 1) * hLen
 
-/-- The largest output of PBKDF2-HMAC-SHA-256 admitted by RFC 8018 §5.2. -/
+/-- The largest output of PBKDF2-HMAC-SHA-256, `(2^32 - 1) * hLen` of RFC 8018 §5.2 step 1. -/
 def MAX_LENGTH : Nat := maxLength HASH_LEN
 
 /-- Every way PBKDF2 can reject its input, RFC 8018 §5.2. -/

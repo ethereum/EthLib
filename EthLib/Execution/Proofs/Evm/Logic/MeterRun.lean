@@ -168,20 +168,18 @@ theorem callStep_child_lt {kind : CallKind} {evm caller : Evm fork Meter} {messa
   exact ⟨by omega, resumes⟩
 
 /-- A creation that sends a message sends it from a frame that has paid more than its gas. -/
-private theorem createStep_child_pays {create2 : Bool} {evm caller : Evm fork Meter}
+private theorem createStep_child_pays {kind : CreateKind} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : createStep create2 evm = .ok (.child caller message resume)) :
+    (h : createStep kind evm = .ok (.child caller message resume)) :
     Pays (message.gas + 1) evm caller ∧
       ∃ newAccount address, resume = resumeCreate fork caller newAccount address := by
   obtain ⟨_, _, _, _, _, _, _, _, paid, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have charged := ((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
-    (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)
+    (popScheme_pays h4)).trans (chargeGasAndMemory_pays h5)
   -- The base price of a creation is positive at every fork.
   have pos : 0 < createBaseCost fork := by
     unfold createBaseCost
-    dsimp only [gasSchedule]
-    repeat' split
-    all_goals decide
+    split <;> decide
   have h := (genericCreateUsing_eq_ok h).2.2
   unfold launchCreateUsing at h
   dsimp only at h
@@ -212,9 +210,9 @@ private theorem createStep_child_pays {create2 : Bool} {evm caller : Evm fork Me
 /-- A creation that sends a message resumes its caller as a creation.
 
 The caller and the message hold less gas than the frame. -/
-theorem createStep_child_lt {create2 : Bool} {evm caller : Evm fork Meter}
+theorem createStep_child_lt {kind : CreateKind} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : createStep create2 evm = .ok (.child caller message resume)) :
+    (h : createStep kind evm = .ok (.child caller message resume)) :
     GasMeter.gasHeld caller.gas + message.gas < GasMeter.gasHeld evm.gas ∧
       ∃ newAccount address, resume = resumeCreate fork caller newAccount address := by
   obtain ⟨paid, resumes⟩ := createStep_child_pays h

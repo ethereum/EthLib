@@ -100,7 +100,16 @@ def readKeys (staticKey ephemeralKey nonce : ByteArray) : Result Keys := do
 def readSealing (r iv padding : ByteArray) : Result Sealing := do
   return { r := ← readPrivateKey r, iv := ← readIv iv, padding }
 
-/-- The bytes of the secrets: the AES secret, the MAC secret and two MAC digests, 32 bytes each. -/
+/-- The bytes of the secrets: the AES secret, the MAC secret and two MAC digests, 32 bytes each.
+
+The layout is EthLib's export format.
+
+The two secrets are defined in [§Initial Handshake][handshake], the two MAC states in [§MAC][mac].
+
+Each digest is the Keccak-256 digest of a MAC state after it absorbs the probe of the caller.
+
+[handshake]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#initial-handshake
+[mac]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#mac -/
 def SECRETS_SIZE : Nat := 4 * 32
 
 /-- The number of bytes of the secrets that the handshake exports return. -/

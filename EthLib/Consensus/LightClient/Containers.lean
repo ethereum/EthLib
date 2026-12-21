@@ -53,30 +53,47 @@ def stateGindex (preset : Preset) (fork : Fork) (field : String) (below : List P
 
 The index is that of Altair, of Electra from Electra, and of Gloas from Gloas. -/
 def finalizedRootGindex (fork : Fork) : Nat :=
+  -- Gloas 735 and Electra 169: their light client sync protocols, §Constants, New constants.
+  --
+  -- Altair 105: the Altair light client sync protocol, §Constants.
   if .glamsterdam ≤ fork then 735 else if .pectra ≤ fork then 169 else 105
 
 /-- The generalized index of the current sync committee, in a state from Altair.
 
 The index is that of Altair, of Electra from Electra, and of Gloas from Gloas. -/
 def currentSyncCommitteeGindex (fork : Fork) : Nat :=
+  -- Gloas 2945 and Electra 86: their light client sync protocols, §Constants, New constants.
+  --
+  -- Altair 54: the Altair light client sync protocol, §Constants.
   if .glamsterdam ≤ fork then 2945 else if .pectra ≤ fork then 86 else 54
 
 /-- The generalized index of the next sync committee, in a state from Altair.
 
 The index is that of Altair, of Electra from Electra, and of Gloas from Gloas. -/
 def nextSyncCommitteeGindex (fork : Fork) : Nat :=
+  -- Gloas 2946 and Electra 87: their light client sync protocols, §Constants, New constants.
+  --
+  -- Altair 55: the Altair light client sync protocol, §Constants.
   if .glamsterdam ≤ fork then 2946 else if .pectra ≤ fork then 87 else 55
 
-/-- From Capella to Fulu: the generalized index of the execution payload, in a block body. -/
+/-- From Capella to Fulu: the generalized index of the execution payload, in a block body.
+
+The Capella light client sync protocol sets it, §Constants. -/
 def EXECUTION_PAYLOAD_GINDEX : Nat := 25
 
-/-- The generalized index of the block hash, in the execution payload of a Capella body. -/
+/-- The generalized index of the block hash, in the execution payload of a Capella body.
+
+The Gloas light client sync protocol sets it, §Constants, New constants. -/
 def EXECUTION_BLOCK_HASH_GINDEX : Nat := 412
 
-/-- The generalized index of the block hash, in the execution payload of a Deneb body. -/
+/-- The generalized index of the block hash, in the execution payload of a Deneb body.
+
+The Gloas light client sync protocol sets it, §Constants, New constants. -/
 def EXECUTION_BLOCK_HASH_GINDEX_DENEB : Nat := 812
 
-/-- The generalized index of the parent block hash, in the bid of a Gloas body. -/
+/-- The generalized index of the parent block hash, in the bid of a Gloas body.
+
+The Gloas light client sync protocol sets it, §Constants, New constants. -/
 def EXECUTION_BLOCK_HASH_GINDEX_GLOAS : Nat := 2856
 
 /-- The generalized index that the execution branch of a header proves, in a block body.
@@ -87,8 +104,16 @@ def executionBranchGindex (fork : Fork) : Nat :=
 
 /-- The generalized index of the block hash, in an execution payload header from Capella.
 
-Deneb adds two fields to the header, so its tree is one level deeper. -/
-def payloadHeaderBlockHashGindex (fork : Fork) : Nat := if .dencun ≤ fork then 44 else 28
+No constant holds it: the light client protocol computes it from the fields of the header. -/
+def payloadHeaderBlockHashGindex (fork : Fork) : Nat :=
+  -- Gloas Light Client -- Sync Protocol computes this index for the execution root of a header.
+  --
+  -- The block hash is field 12, from 0, of §ExecutionPayloadHeader in Capella and in Deneb.
+  --
+  -- From Deneb on the header has 17 fields, so 32 leaves and the index `32 + 12`.
+  --
+  -- In Capella it has 15 fields, so 16 leaves and the index `16 + 12`.
+  if .dencun ≤ fork then 44 else 28
 
 /-- A block header, as a light client sees it.
 

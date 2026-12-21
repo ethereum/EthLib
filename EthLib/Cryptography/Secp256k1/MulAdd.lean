@@ -31,7 +31,11 @@ open Jacobian
 
 namespace MulAdd
 
-/-- A primitive cube root of unity, `2^((p - 1) / 3) mod p`. -/
+/-- A primitive cube root of unity, `2^((p - 1) / 3) mod p`.
+
+It is derived from `p` of SEC 2 v2 §2.4.1, not stated by any standard.
+
+The proofs check that its cube is 1. -/
 def beta : Fp := 0x7ae96a2b657c07106e64479eac3434e99cf0497512f58995c1396c28719501ee
 
 /-- Jacobian coordinates in the Montgomery form of the base field. -/

@@ -1881,7 +1881,7 @@
    "docstring":
    "SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2.\n\nThe output has `d = 8 * length` bits, and `SHAKE256(M, d) = KECCAK[512](M || 1111, d)`.\n\nSo the capacity is `c = 512` bits and the rate is `r = 1088` bits, as for Keccak-256."},
   {"summary":
-   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2.",
+   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.3.",
    "signature": "(block_number: int) -> int",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.cacheSize",
@@ -1889,9 +1889,9 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2.\n\nThe search for a prime count of items starts one hash, 64 bytes, below the linear size."},
+   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.3.\n\nThe search for a prime count of items starts one hash, 64 bytes, below the linear size."},
   {"summary":
-   "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.2.",
+   "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.3.",
    "signature": "(block_number: int) -> int",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.datasetSize",
@@ -1899,9 +1899,9 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.2.\n\nThe search for a prime count of items starts one mix, 128 bytes, below the linear size."},
+   "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.3.\n\nThe search for a prime count of items starts one mix, 128 bytes, below the linear size."},
   {"summary":
-   "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.3.1.",
+   "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.4.1.",
    "signature": "(block_number: int) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.seed",
@@ -1909,9 +1909,9 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.3.1.\n\nIt is 32 zero bytes at epoch 0, and the Keccak-256 digest of the previous seed after."},
+   "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.4.1.\n\nIt is 32 zero bytes at epoch 0, and the Keccak-256 digest of the previous seed after."},
   {"summary":
-   "The cache of the epoch of a block: `c` of the Yellow Paper, J.3.2.",
+   "The cache of the epoch of a block: `c` of the Yellow Paper, J.4.2.",
    "signature": "(block_number: int) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.cache",
@@ -1919,9 +1919,9 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The cache of the epoch of a block: `c` of the Yellow Paper, J.3.2.\n\nIt has one item per 64 bytes of the cache size, after three rounds over the initial cache."},
+   "The cache of the epoch of a block: `c` of the Yellow Paper, J.4.2.\n\nIt has one item per 64 bytes of the cache size, after three rounds over the initial cache."},
   {"summary":
-   "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.3.3.",
+   "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.4.3.",
    "signature": "(cache: bytes, index: int) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.datasetItem",
@@ -1929,7 +1929,7 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.3.3.\n\nThe mix starts as the Keccak-512 digest of a cache item whose first word is XORed with the index.\n\nEach of 256 parents is a cache item that the index and the mix choose, and FNV folds it in.\n\nThe item is the Keccak-512 digest of the last mix.\n\nThe appendix reads the cache by its size in bytes, and the specification by its count of items.\n\nThe definition follows the Ethash specification of the Ethereum Foundation.\n\nThe index is below `2^32` while the dataset has fewer than `2^32` items."},
+   "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.4.3.\n\nThe mix starts as the Keccak-512 digest of a cache item whose first word is XORed with the index.\n\nEach of 256 parents is a cache item that the index and the mix choose, and FNV folds it in.\n\nThe item is the Keccak-512 digest of the last mix.\n\nThe appendix reads the cache by its size in bytes, and the specification by its count of items.\n\nThe definition follows the Ethash specification of the Ethereum Foundation.\n\nThe index is below `2^32` while the dataset has fewer than `2^32` items."},
   {"summary":
    "The 32-byte mix digest and the 32-byte result of the proof-of-work function, from a cache.",
    "signature":
@@ -13044,7 +13044,7 @@
       {"constructor": "unexpectedRequestBytes", "code": 11}]}],
    "error_class": "ReqRespError",
    "docstring":
-   "The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.\n\nIt is the worst-case size of a Snappy block of `n` bytes, from `snappy.cc` of `google/snappy`:\n<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224>\n\nThe sum is a 64-bit integer, so a value of 2^64 or more is an error."},
+   "The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.\n\nIt is `max_compressed_len` of §Maximum message sizes of the Phase 0 networking specification.\n\nThat is the worst-case size of a Snappy block of `n` bytes, from [`snappy.cc`][snappy].\n\nThe sum is a 64-bit integer, so a value of 2^64 or more is an error.\n\n[snappy]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224"},
   {"summary":
    "The SSZ bytes of a payload, given the payload cap and the encoding bounds of its SSZ type.",
    "signature":
@@ -13226,7 +13226,7 @@
    "errors": [],
    "error_class": "BlockError",
    "docstring":
-   "The difficulty of a block at a fork: `D(H)` of the Yellow Paper, 4.3.4, before Paris.\n\nIt is `D(H) = max(D_min, P_d + ⌊P_d / 2048⌋ · factor + ε)`.\n\n`P_d` is the parent's difficulty, and `ε` is the bomb.\n\nThe factor is the one of the time since the parent.\n\nFrom Paris on, [EIP-3675] sets it to 0.\n\nThe genesis block has no parent, and its difficulty is part of the chain's configuration.\n\n[EIP-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#block-structure"},
+   "The difficulty of a block at a fork: `D(H)` of the Yellow Paper, 4.3.4, before Paris.\n\nIt is `D(H) = max(D_min, P_d + ⌊P_d / 2048⌋ · factor + ε)`.\n\n`P_d` is the parent's difficulty, and `ε` is the bomb.\n\nThe factor is the one of the time since the parent.\n\nFrom Paris on, [EIP-3675] sets it to 0.\n\nThe genesis block has no parent, and its difficulty is part of the chain's configuration.\n\n[EIP-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#block-structure"},
   {"summary":
    "The RLP form of the forks of a chain, each with its first block.",
    "signature":
@@ -13616,7 +13616,7 @@
       {"constructor": "excessBlobGasOverflow", "code": 257}]}],
    "error_class": "BlockError",
    "docstring":
-   "Check the RLP size of a block, decoded at the fork: from Fusaka, at most 8 MiB."},
+   "Check the RLP size of a block, decoded at the fork: from Fusaka, at most 8 MiB.\n\nThe bound is `MAX_RLP_BLOCK_SIZE` of [EIP-7934][eip-7934], 10 MiB less a margin of 2 MiB.\n\n[eip-7934]: https://eips.ethereum.org/EIPS/eip-7934#block-size-cap"},
   {"summary":
    "The base fee per gas of a block, from its parent's gas limit, gas used and base fee.",
    "signature":
@@ -15229,7 +15229,7 @@
       {"constructor": "localIncompatibleOrStale", "code": 2}]}],
    "error_class": "ForkIdError",
    "docstring":
-   "Whether a node at a head accepts the fork identifier of a peer, by the rules of EIP-2124.\n\nThey are the validation rules of [EIP-2124][eip-2124].\n\n[EIP-6122][eip-6122] checks the forks by block before the forks by time, as the order of forks does.\n\n[eip-2124]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-2124.md#validation-rules\n[eip-6122]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6122.md#additional-rules"},
+   "Whether a node at a head accepts the fork identifier of a peer, by the rules of EIP-2124.\n\nThey are the validation rules of [EIP-2124][eip-2124].\n\n[EIP-6122][eip-6122] checks the forks by block before the forks by time, as the order of forks does.\n\n[eip-2124]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2124.md#validation-rules\n[eip-6122]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6122.md#additional-rules"},
   {"summary":
    "The canonical data of the message with the ID `id` and the data `data`, on a version.",
    "signature": "(version: int, id: int, data: bytes) -> bytes",
@@ -17259,7 +17259,7 @@
    "errors": [],
    "error_class": "GossipError",
    "docstring":
-   "The gossipsub parameters, given the slot duration in milliseconds and the slots per epoch.\n\nTheir names are those of the Parameters section of gossipsub v1.0, with the heartbeat in ms:\n<https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#parameters>\n\nThe values are those the consensus layer sets, and some differ from the defaults there."},
+   "The gossipsub parameters, given the slot duration in milliseconds and the slots per epoch.\n\nTheir names are those of the Parameters section of gossipsub v1.0, with the heartbeat in ms:\n<https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.0.md#parameters>\n\nThe Phase 0 networking specification sets the values, and some differ from the defaults there.\n\nSee §The gossip domain: gossipsub, Gossipsub Parameters."},
   {"summary":
    "What the router does with one RPC, with its client choices given as tables.",
    "signature":

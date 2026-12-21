@@ -17,14 +17,6 @@ theorem extract_join (data : Bytes) {start middle stop : Nat}
   -- The two intervals share exactly one boundary, so they merge into one interval.
   rw [ByteArray.extract_append_extract, Nat.min_eq_left ordered, Nat.max_eq_right onward]
 
-/-- Concatenating two lists of parts concatenates their byte representations. -/
-theorem concatParts_append (left right : List Bytes) :
-    concatParts (left ++ right) = concatParts left ++ concatParts right := by
-  -- Byte concatenation associates in the same way as concatenating the lists of parts.
-  induction left with
-  | nil => simp [concatParts]
-  | cons head tail ih => simp [concatParts, ih, ByteArray.append_assoc]
-
 /-- Equal-width slices cover precisely the byte interval occupied by their elements. -/
 theorem concat_fixed_slices (data : Bytes) (width count : Nat)
     (bounded : width * count ≤ data.size) :

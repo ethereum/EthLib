@@ -102,6 +102,10 @@ theorem BuilderConfigSetting.resolve_eq_ok
 /-- Whether a resolved entry is within the bounds of the schema.
 
 Its URL has 1 to 2048 bytes, its authentication data 1 to 4096 bytes, and it has at most 64 keys.
+
+The [builder entry schema] sets these bounds.
+
+[builder entry schema]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml?plain=1#L54
 -/
 def ResolvedBuilderEntry.WithinBounds (entry : ResolvedBuilderEntry) : Prop :=
   1 ≤ entry.url.utf8ByteSize ∧ entry.url.utf8ByteSize ≤ MAX_BUILDER_URL_SIZE ∧
@@ -141,7 +145,12 @@ private theorem readBuilderEntrySetting_resolvedBuilderEntryJson (path : String)
         liftProtectionError,
     bind, Except.bind, pure, Except.pure, ResolvedBuilderEntry.toSetting]
 
-/-- At most 64 resolved entries within the bounds of the schema read back in their stored form. -/
+/-- At most 64 resolved entries within the bounds of the schema read back in their stored form.
+
+The [builder configuration schema] allows at most 64 entries.
+
+[builder configuration schema]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml?plain=1#L45
+-/
 private theorem readBuilderEntries_arr (path : String) (entries : List ResolvedBuilderEntry)
     (few : entries.length ≤ MAX_BUILDER_ENTRIES)
     (bounded : ∀ entry ∈ entries, entry.WithinBounds) :
@@ -164,7 +173,12 @@ private theorem readBuilderEntries_arr (path : String) (entries : List ResolvedB
 
 /-- The reader of a configuration reads a resolved one back, as its stored form.
 
-Each entry must be within the bounds of the schema, and there are at most 64 of them. -/
+Each entry must be within the bounds of the schema, and there are at most 64 of them.
+
+The [builder configuration schema] allows at most 64 entries.
+
+[builder configuration schema]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml?plain=1#L45
+-/
 theorem readBuilderConfigSetting_resolvedBuilderConfigJson (config : ResolvedBuilderConfig)
     (few : config.builders.length ≤ MAX_BUILDER_ENTRIES)
     (bounded : ∀ entry ∈ config.builders, entry.WithinBounds) :

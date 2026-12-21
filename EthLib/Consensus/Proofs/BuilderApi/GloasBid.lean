@@ -501,6 +501,8 @@ theorem validateBid_not_selfBuild {config : Config} {checks : SignatureChecks}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork}
     -- The registry of builders is shorter than the self-build index, 2 ^ 64 - 1.
+    --
+    -- The Gloas beacon chain specification sets that index, §Constants, Misc.
     (short : (state.builders gloas).data.size < 2 ^ 64 - 1)
     -- The bid names the self-build index as its builder.
     (self : signed.message.builderIndex = BUILDER_INDEX_SELF_BUILD) :

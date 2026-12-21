@@ -118,8 +118,8 @@ theorem frameBaseGas_bounds (tx : FrameTransaction) :
 
 /-- At every fork, the floor token price is at least the standard token price. -/
 theorem TX_DATA_TOKEN_STANDARD_le_floor (fork : Fork) :
-    TX_DATA_TOKEN_STANDARD ≤ (gasSchedule fork).TX_DATA_TOKEN_FLOOR := by
-  simp only [gasSchedule, TX_DATA_TOKEN_STANDARD]
+    TX_DATA_TOKEN_STANDARD ≤ txDataTokenFloor fork := by
+  simp only [txDataTokenFloor, TX_DATA_TOKEN_STANDARD]
   split <;> omega
 
 /-! ## The encoded frames -/
@@ -198,7 +198,7 @@ theorem frameIntrinsicGas_ok {fork : Fork} {tx : FrameTransaction} {g : FrameInt
       g.execution =
         frameBaseGas tx + TX_DATA_TOKEN_STANDARD * (tx.frames.map frameDataTokens).sum ∧
       g.calldataFloor = FRAME_TX_INTRINSIC_COST +
-        (gasSchedule fork).TX_DATA_TOKEN_FLOOR * (TX_DATA_TOKEN_STANDARD * contentBytes) := by
+        txDataTokenFloor fork * (TX_DATA_TOKEN_STANDARD * contentBytes) := by
   unfold frameIntrinsicGas at h
   cases hc : frameContentBytes tx.frames with
   | error e => simp [hc, bind, Except.bind] at h
@@ -212,7 +212,7 @@ theorem frameIntrinsicGas_ok {fork : Fork} {tx : FrameTransaction} {g : FrameInt
 Each frame adds 4 floor tokens more, since it encodes to at least one byte more than its data. -/
 theorem frameIntrinsicGas_calldataFloor_ge {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} (h : frameIntrinsicGas fork tx = .ok g) :
-    FRAME_TX_INTRINSIC_COST + (gasSchedule fork).TX_DATA_TOKEN_FLOOR *
+    FRAME_TX_INTRINSIC_COST + txDataTokenFloor fork *
         (TX_DATA_TOKEN_STANDARD * (tx.frames.map fun f => f.data.size + 1).sum) ≤
       g.calldataFloor := by
   obtain ⟨c, hc, -, hfloor⟩ := frameIntrinsicGas_ok h
@@ -233,7 +233,7 @@ theorem frameIntrinsicGas_execution_eq {fork1 fork2 : Fork} {tx : FrameTransacti
 theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTransaction}
     {g1 g2 : FrameIntrinsicGas}
     (h1 : frameIntrinsicGas fork1 tx = .ok g1) (h2 : frameIntrinsicGas fork2 tx = .ok g2)
-    (hle : (gasSchedule fork1).TX_DATA_TOKEN_FLOOR ≤ (gasSchedule fork2).TX_DATA_TOKEN_FLOOR) :
+    (hle : txDataTokenFloor fork1 ≤ txDataTokenFloor fork2) :
     g1.calldataFloor ≤ g2.calldataFloor := by
   obtain ⟨c1, hc1, -, hf1⟩ := frameIntrinsicGas_ok h1
   obtain ⟨c2, hc2, -, hf2⟩ := frameIntrinsicGas_ok h2
@@ -248,14 +248,17 @@ The floor rises by 4 floor tokens per encoded byte of the new frames.
 The base price stays the same. -/
 theorem frameIntrinsicGas_append_frames {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} (more : List Frame) {moreBytes : Nat}
+    -- The new frames encode to `moreBytes` bytes.
     (hmore : frameContentBytes more = .ok moreBytes)
+    -- The intrinsic gas of the transaction is `g`.
     (h : frameIntrinsicGas fork tx = .ok g) :
+    -- With the new frames, each part of `g` rises by their price.
     frameIntrinsicGas fork { tx with frames := tx.frames ++ more } = .ok
       { execution := g.execution + FRAME_TX_PER_FRAME_COST * more.length
           + TX_VALUE_COST * (more.filter (paysTransfer tx)).length
           + TX_DATA_TOKEN_STANDARD * (more.map frameDataTokens).sum
         calldataFloor := g.calldataFloor +
-          (gasSchedule fork).TX_DATA_TOKEN_FLOOR * (TX_DATA_TOKEN_STANDARD * moreBytes) } := by
+          txDataTokenFloor fork * (TX_DATA_TOKEN_STANDARD * moreBytes) } := by
   have hp : paysTransfer { tx with frames := tx.frames ++ more } = paysTransfer tx := rfl
   obtain ⟨c, hc, hexec, hfloor⟩ := frameIntrinsicGas_ok h
   have hcm : frameContentBytes (tx.frames ++ more) = .ok (c + moreBytes) := by

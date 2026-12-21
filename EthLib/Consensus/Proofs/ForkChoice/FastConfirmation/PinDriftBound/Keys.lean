@@ -673,7 +673,11 @@ private theorem flagReward_le {f : Fork}
         (P * (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) :=
         Nat.mul_le_mul_left _ bound
 
-/-- The three flags pay a key, in a rewards replay of a state, at most its stake times `P`. -/
+/-- The three flags pay a key, in a rewards replay of a state, at most its stake times `P`.
+
+The source, target and head weights, 14, 26 and 14 of 64, sum to 54.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights. -/
 private theorem replayRewards_credit_le {f : Fork}
     -- The fork is Altair or later.
     (altair : .altair ≤ f)
@@ -1497,7 +1501,11 @@ theorem passPenaltyRate_le_leak (z : ForkedBeaconState preset) (v : ℕ) (pulled
   have perOne : 1 ≤ X / quarter.sqrt := (Nat.le_div_iff_mul_le quarterPositive).mpr (by omega)
   -- The flag term is `40 / 64` of a base reward per increment for each increment.
   --
-  -- It fits in `2 * (increments * perIncrement)`.
+  -- The source and target weights are 14 and 26 of 64.
+  --
+  -- The Altair beacon chain specification sets them, §Constants, Incentivization weights.
+  --
+  -- The flag term fits in `2 * (increments * perIncrement)`.
   --
   -- The floor of a quotient that is at least one is at least half of it.
   have rewardRate : 40 * preset.BASE_REWARD_FACTOR.toNat * effectiveAt z v / (64 * total.sqrt) ≤

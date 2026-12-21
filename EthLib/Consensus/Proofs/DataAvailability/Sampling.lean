@@ -16,6 +16,8 @@ A node samples the sampling size's worth of columns, all distinct.
 
 On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 columns.
 
+The Fulu data availability sampling core specification sets 4 and 8, §Configs, Custody setting.
+
 On mainnet, a node that custodies every group samples every column, whatever its ID and its fuel.
 -/
 
@@ -98,12 +100,16 @@ theorem getSamplingColumns_nodup {preset : Preset} {nodeId : NodeID}
     sampled.Nodup :=
   getCustodyColumns_nodup sampling
 
-/-- On mainnet, a node with the minimum custody of 4 groups samples 8 groups. -/
+/-- On mainnet, a node with the minimum custody of 4 groups samples 8 groups.
+
+The Fulu data availability sampling core specification sets 4 and 8, §Configs, Custody setting. -/
 theorem samplingSize_mainnet_custodyRequirement :
     samplingSize Config.mainnet Config.mainnet.CUSTODY_REQUIREMENT = 8 := by
   decide
 
-/-- On mainnet, a node with the minimum custody of 4 groups samples 8 columns. -/
+/-- On mainnet, a node with the minimum custody of 4 groups samples 8 columns.
+
+The Fulu data availability sampling core specification sets 4 and 8, §Configs, Custody setting. -/
 theorem getSamplingColumns_mainnet_length {nodeId : NodeID} {fuel : Nat}
     {sampled : List ColumnIndex}
     (sampling : getSamplingColumns Config.mainnet Preset.mainnet nodeId
@@ -113,7 +119,11 @@ theorem getSamplingColumns_mainnet_length {nodeId : NodeID} {fuel : Nat}
 
 /-- On mainnet, a node that custodies all 128 groups samples every column.
 
-It needs no hash for that, so the sampling succeeds whatever its ID and its fuel. -/
+It needs no hash for that, so the sampling succeeds whatever its ID and its fuel.
+
+The Fulu data availability sampling core specification sets 128 groups.
+
+It sets them in §Configs, Custody setting. -/
 theorem getSamplingColumns_mainnet_all (nodeId : NodeID) (fuel : Nat) :
     ∃ sampled, getSamplingColumns Config.mainnet Preset.mainnet nodeId 128 fuel = .ok sampled ∧
       ∀ column : ColumnIndex, column ∈ sampled ↔ column.toNat < 128 := by

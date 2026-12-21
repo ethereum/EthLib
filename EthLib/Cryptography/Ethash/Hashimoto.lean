@@ -7,7 +7,7 @@ public import EthLib.Cryptography.Ethash.Cache
 
 The proof-of-work function of Ethash, from a cache: the hashimoto loop.
 
-Source: Appendix J.4 of the Yellow Paper, Berlin version: [`Paper.tex`][yp].
+Source: Appendix J.5 of the Yellow Paper, Shanghai version: [`Paper.tex`][yp].
 
 Its compression formula reads its indices differently from every client and from the tests.
 
@@ -15,7 +15,7 @@ There the definition follows the Ethash specification of the Ethereum Foundation
 
 The definition says so.
 
-[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [ethash]: https://github.com/ethereum/ethereum-org-website/blob/f4c156194260dc4c7cf5545a7bde16e99e9701d4/public/content/developers/docs/consensus-mechanisms/pow/mining/mining-algorithms/ethash/index.md
 -/
 
@@ -40,7 +40,7 @@ def compress (mix : Vector UInt32 32) : Vector UInt32 8 :=
   Vector.ofFn fun k : Fin 8 =>
     fnv (fnv (fnv mix[4 * k.val] mix[4 * k.val + 1]) mix[4 * k.val + 2]) mix[4 * k.val + 3]
 
-/-- The proof-of-work function from a cache: `PoW` of the Yellow Paper, J.4. -/
+/-- The proof-of-work function from a cache: `PoW` of the Yellow Paper, J.5. -/
 def hashimotoLight (datasetSize : Nat) (cache : Array Item) (headerHash nonce : ByteArray) :
     PowOutput :=
   -- The header hash is the Keccak-256 hash of the header without its mix digest and nonce.

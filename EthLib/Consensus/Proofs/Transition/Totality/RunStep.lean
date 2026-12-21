@@ -142,7 +142,9 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
       config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   /-- The committee counts of the configuration are valid. -/
   valid : config.CommitteeCountsValid preset
-  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte.
+
+  The Phase 0 beacon chain specification encodes a round number in one byte, §Helpers, Misc. -/
   rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-! ## The facts that the conditions and the bounds give on a state of the run -/

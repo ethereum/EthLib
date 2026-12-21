@@ -178,7 +178,7 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   -- The access, the value, a new account, a delegate and the gas passed on are dynamic.
   | .call | .callcode | .delegatecall | .staticcall => callBaseCost fork false
   -- A cold or a new beneficiary is dynamic.
-  | .selfdestruct => (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE
+  | .selfdestruct => selfdestructBaseCost fork
   -- EIP-8141: APPROVE pays only for the growth of memory, as RETURN does.
   | .approve => 0
   | .txparam => OPCODE_TXPARAM

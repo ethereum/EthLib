@@ -132,19 +132,19 @@
   "SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2."
 
 #define DOC_ethash_cache_size \
-  "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2."
+  "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.3."
 
 #define DOC_ethash_dataset_size \
-  "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.2."
+  "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.3."
 
 #define DOC_ethash_seed \
-  "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.3.1."
+  "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.4.1."
 
 #define DOC_ethash_cache \
-  "The cache of the epoch of a block: `c` of the Yellow Paper, J.3.2."
+  "The cache of the epoch of a block: `c` of the Yellow Paper, J.4.2."
 
 #define DOC_ethash_dataset_item \
-  "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.3.3."
+  "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.4.3."
 
 #define DOC_ethash_hashimoto_light \
   "The 32-byte mix digest and the 32-byte result of the proof-of-work function, from a cache."

@@ -581,18 +581,9 @@ theorem recordBlockTimeliness_blockTimeliness {root : Root} {after : Store prese
       store.getCurrentSlot config = .ok current ∧ store.getTimeIntoSlotMs config = .ok time ∧
       getAttestationDueMs config fork = .ok due ∧
       after.blockTimeliness[root]? = some (decide (current = block.slot ∧ time < due)) := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨block, found, time, timeOk, due, dueOk, current, currentOk, recorded⟩ := recorded
-  refine ⟨block, current, time, due, block_ok_iff.mp found, currentOk, timeOk,
-    mapError_ok_iff.mp dueOk, ?_⟩
-  -- From Gloas the step also records the timeliness for the payload committee, which is apart.
-  split at recorded
-  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
-    obtain ⟨_, _, rfl⟩ := recorded
-    simp
-  · cases recorded
-    simp
+  obtain ⟨block, current, time, due, found, currentOk, timeOk, dueOk, _, -, -, rfl⟩ :=
+    recordBlockTimeliness_eq_ok_iff.mp recorded
+  exact ⟨block, current, time, due, found, currentOk, timeOk, dueOk, by simp⟩
 
 /-- A new block gets its timeliness from the clock of the store.
 

@@ -11,6 +11,9 @@ import EthLib.Base.Proofs.CodeInjective
 - A Data frame with FIN, or with ACK and FIN, takes its data, then closes the peer's direction.
 - Along accepted frames from an empty session, every stream has a nonzero ID of its opener's parity.
 - The data that a side sends on a stream stays within the first window and the deltas it received.
+- Data frames without flags from this side spend their total from the send window, if it fits.
+- Two sides on one stream both accept a causal log iff each writer stays within its window.
+- Their windows count the frames in flight; once both receive those, in any order, they mirror.
 - A stream is closed once each side sent FIN on it, or once a frame on it carried RST.
 - A nonzero ID is closed iff it is out of the table and a SYN of its parity reached it.
 - The backlog counts the streams that the peer opened and that wait for an answer.
@@ -1251,5 +1254,713 @@ theorem step_ack_fin
   have hw : ¬ s.recvWindow < frame.length.toNat := Nat.not_lt.2 hlen
   simp [step, hk, hz, hs, hsyn, Stream.apply, hack, hfin, hrst, hacked, hlocal, hopen, hw, bind,
     Except.bind, pure, Except.pure]
+
+/-- A Data frame without flags from this side takes its length from the stream's send window.
+
+The stream is one that this side opened, or that is acknowledged, and this side has not sent FIN.
+
+The stream leaves the table if a side had reset it.
+
+When the length exceeds the send window, the step fails with a window-exceeded error. -/
+theorem step_send_data
+    -- The session, the stream ID, the stream `s` and the outgoing frame are any.
+    {session : Session} {id : UInt32} {s : Stream} {frame : Frame}
+    -- The table holds `s` at `id`.
+    (live : session.find? id = some s)
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The stream is acknowledged, or this side opened it and may send before the ACK.
+    (mayWrite : s.acked = true ∨ s.localOpened = true)
+    -- This side has not closed its write direction.
+    (openWrite : s.localClosed = false)
+    -- The frame is a Data frame.
+    (isData : frame.kind = .data)
+    -- The frame carries no flags.
+    (noFlags : frame.flags = 0)
+    -- The frame addresses stream `id`.
+    (onStream : frame.streamId = id) :
+    -- The step deducts the frame's length when it fits the send window, else fails.
+    step false session frame =
+      if frame.length.toNat ≤ s.sendWindow then
+        .ok (session.put id (some s)
+          { s with sendWindow := s.sendWindow - frame.length.toNat })
+      else .error (.windowExceeded id frame.length.toNat s.sendWindow) := by
+  have notSyn : frame.hasFlag syn = false := by simp [Frame.hasFlag, noFlags]
+  have notAck : frame.hasFlag ack = false := by simp [Frame.hasFlag, noFlags]
+  have notFin : frame.hasFlag fin = false := by simp [Frame.hasFlag, noFlags]
+  have notRst : frame.hasFlag rst = false := by simp [Frame.hasFlag, noFlags]
+  by_cases enough : frame.length.toNat ≤ s.sendWindow
+  · rcases mayWrite with mayWrite | mayWrite <;>
+      simp [step, Stream.apply, live, nonzero, mayWrite, openWrite, isData, onStream, notSyn,
+        notAck, notFin, notRst, enough, Nat.not_lt.mpr enough, bind, Except.bind, pure,
+        Except.pure]
+  · have beyond : s.sendWindow < frame.length.toNat := by omega
+    rcases mayWrite with mayWrite | mayWrite <;>
+      simp [step, Stream.apply, live, nonzero, mayWrite, openWrite, isData, onStream, notSyn,
+        notAck, notRst, enough, beyond, bind, Except.bind, pure, Except.pure, throw, throwThe,
+        MonadExceptOf.throw]
+
+/-- Both outcomes of Data frames without flags that this side sends on one stream. -/
+private theorem run_send_data_outcomes
+    -- The session, the stream ID, the stream `s` and the outgoing frames are any.
+    {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
+    -- The table holds `s` at `id`.
+    (live : session.find? id = some s)
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The stream is acknowledged, or this side opened it and may send before the ACK.
+    (mayWrite : s.acked = true ∨ s.localOpened = true)
+    -- This side has not closed its write direction.
+    (openWrite : s.localClosed = false)
+    -- No side has reset the stream, so it stays in the table.
+    (unfinished : s.finished = false)
+    -- Every frame is a Data frame without flags on stream `id`.
+    (plain : ∀ f ∈ frames, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id) :
+    -- If the total length fits in the send window, the run succeeds.
+    ((frames.map (·.length.toNat)).sum ≤ s.sendWindow →
+      ∃ final, run session (frames.map (false, ·)) = .ok final ∧
+        -- Stream `id` keeps the send window minus the total length.
+        final.find? id = some { s with
+          sendWindow := s.sendWindow - (frames.map (·.length.toNat)).sum } ∧
+        -- Every other stream entry is unchanged.
+        (∀ other, other ≠ id → final.find? other = session.find? other) ∧
+        -- The side, the backlog, the two high marks and the Go Away mark are unchanged.
+        final.isClient = session.isClient ∧ final.backlog = session.backlog ∧
+        final.localMax = session.localMax ∧ final.remoteMax = session.remoteMax ∧
+        final.goneAway = session.goneAway) ∧
+    -- If the total length exceeds the send window, the run fails on a frame `f`.
+    (s.sendWindow < (frames.map (·.length.toNat)).sum →
+      ∃ before f after, frames = before ++ f :: after ∧
+        -- The frames before `f` fit in the send window.
+        (before.map (·.length.toNat)).sum ≤ s.sendWindow ∧
+        -- The frame `f` is longer than the window that they leave.
+        s.sendWindow - (before.map (·.length.toNat)).sum < f.length.toNat ∧
+        -- The error names the stream, the length of `f` and that window.
+        run session (frames.map (false, ·)) = .error (.windowExceeded id f.length.toNat
+          (s.sendWindow - (before.map (·.length.toNat)).sum))) := by
+  induction frames generalizing session s with
+  | nil =>
+    refine ⟨fun _ => ⟨session, rfl, by simpa using live, fun _ _ => rfl, rfl, rfl, rfl, rfl,
+      rfl⟩, fun beyond => ?_⟩
+    simp at beyond
+  | cons head tail ih =>
+    obtain ⟨isData, noFlags, onStream⟩ := plain head (by simp)
+    have tailPlain : ∀ f ∈ tail, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id :=
+      fun f hf => plain f (List.mem_cons_of_mem _ hf)
+    have stepHead := step_send_data live nonzero mayWrite openWrite isData noFlags onStream
+    simp only [List.map_cons, List.sum_cons]
+    by_cases enough : head.length.toNat ≤ s.sendWindow
+    · let remaining := { s with sendWindow := s.sendWindow - head.length.toNat }
+      let intermediate := session.put id (some s) remaining
+      have stillLive : intermediate.find? id = some remaining := by
+        rw [find?_put_self, show remaining.finished = s.finished from rfl, unfinished]
+        rfl
+      have stillOther (other : UInt32) (ne : other ≠ id) :
+          intermediate.find? other = session.find? other :=
+        find?_put_of_ne session (some s) remaining ne
+      -- The stream waits for no answer, so the backlog does not move.
+      have notPending : s.pending = false := by
+        rcases mayWrite with mayWrite | mayWrite <;> simp [Stream.pending, mayWrite]
+      have counters : intermediate.isClient = session.isClient ∧
+          intermediate.backlog = session.backlog ∧
+          intermediate.localMax = session.localMax ∧
+          intermediate.remoteMax = session.remoteMax ∧
+          intermediate.goneAway = session.goneAway := by
+        have : remaining.pending = false := notPending
+        have : remaining.finished = false := unfinished
+        simp_all [intermediate, Session.put]
+      obtain ⟨fits, exceeds⟩ := ih stillLive mayWrite openWrite unfinished tailPlain
+      have go :
+          run session ((false, head) :: tail.map (false, ·)) =
+            run intermediate (tail.map (false, ·)) := by
+        simp [run, List.foldlM_cons, stepHead, enough, intermediate, remaining, bind, Except.bind]
+      rw [go]
+      constructor
+      · intro total
+        obtain ⟨final, ran, result, others, isClient, backlog, localMax, remoteMax, goneAway⟩ :=
+          fits (by dsimp [remaining]; omega)
+        have subtract :
+            s.sendWindow - (head.length.toNat + (tail.map (·.length.toNat)).sum) =
+              remaining.sendWindow - (tail.map (·.length.toNat)).sum := by
+          dsimp [remaining]
+          omega
+        exact ⟨final, ran, by simpa [remaining, subtract] using result,
+          fun other ne => (others other ne).trans (stillOther other ne),
+          isClient.trans counters.1, backlog.trans counters.2.1, localMax.trans counters.2.2.1,
+          remoteMax.trans counters.2.2.2.1, goneAway.trans counters.2.2.2.2⟩
+      · intro total
+        obtain ⟨before, f, after, split, fit, over, failed⟩ :=
+          exceeds (by dsimp [remaining]; omega)
+        have left : remaining.sendWindow - (before.map (·.length.toNat)).sum =
+            s.sendWindow - (head.length.toNat + (before.map (·.length.toNat)).sum) := by
+          dsimp [remaining]
+          omega
+        refine ⟨head :: before, f, after, by simp [split], ?_, ?_, ?_⟩
+        · simp only [List.map_cons, List.sum_cons]
+          dsimp [remaining] at fit
+          omega
+        · simp only [List.map_cons, List.sum_cons]
+          omega
+        · simpa only [List.map_cons, List.sum_cons, left] using failed
+    · refine ⟨fun total => absurd (by omega) enough, fun _ => ?_⟩
+      refine ⟨[], head, tail, rfl, by simp, by simpa using Nat.lt_of_not_le enough, ?_⟩
+      simp [run, List.foldlM_cons, stepHead, enough, bind, Except.bind]
+
+/-- Data frames without flags that this side sends on one stream spend their total from its window.
+
+When their total length fits, the run succeeds and keeps the rest of the session. -/
+theorem run_send_data_ok
+    -- The session, the stream ID, the stream `s` and the outgoing frames are any.
+    {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
+    -- The table holds `s` at `id`.
+    (live : session.find? id = some s)
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The stream is acknowledged, or this side opened it and may send before the ACK.
+    (mayWrite : s.acked = true ∨ s.localOpened = true)
+    -- This side has not closed its write direction.
+    (openWrite : s.localClosed = false)
+    -- No side has reset the stream, so it stays in the table.
+    (unfinished : s.finished = false)
+    -- Every frame is a Data frame without flags on stream `id`.
+    (plain : ∀ f ∈ frames, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id)
+    -- The total length fits in the send window.
+    (fits : (frames.map (·.length.toNat)).sum ≤ s.sendWindow) :
+    -- The run succeeds.
+      ∃ final, run session (frames.map (false, ·)) = .ok final ∧
+        -- Stream `id` keeps the send window minus the total length.
+        final.find? id = some { s with
+          sendWindow := s.sendWindow - (frames.map (·.length.toNat)).sum } ∧
+        -- Every other stream entry is unchanged.
+        (∀ other, other ≠ id → final.find? other = session.find? other) ∧
+        -- The side, the backlog, the two high marks and the Go Away mark are unchanged.
+        final.isClient = session.isClient ∧ final.backlog = session.backlog ∧
+        final.localMax = session.localMax ∧ final.remoteMax = session.remoteMax ∧
+        final.goneAway = session.goneAway :=
+  (run_send_data_outcomes live nonzero mayWrite openWrite unfinished plain).1 fits
+
+/-- Data frames without flags that this side sends on one stream, past its window, fail.
+
+The run fails on the first frame longer than the window left before it. -/
+theorem run_send_data_error
+    -- The session, the stream ID, the stream `s` and the outgoing frames are any.
+    {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
+    -- The table holds `s` at `id`.
+    (live : session.find? id = some s)
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The stream is acknowledged, or this side opened it and may send before the ACK.
+    (mayWrite : s.acked = true ∨ s.localOpened = true)
+    -- This side has not closed its write direction.
+    (openWrite : s.localClosed = false)
+    -- No side has reset the stream, so it stays in the table.
+    (unfinished : s.finished = false)
+    -- Every frame is a Data frame without flags on stream `id`.
+    (plain : ∀ f ∈ frames, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id)
+    -- The total length exceeds the send window.
+    (exceeds : s.sendWindow < (frames.map (·.length.toNat)).sum) :
+    -- The run fails on a frame `f`.
+      ∃ before f after, frames = before ++ f :: after ∧
+        -- The frames before `f` fit in the send window.
+        (before.map (·.length.toNat)).sum ≤ s.sendWindow ∧
+        -- The frame `f` is longer than the window that they leave.
+        s.sendWindow - (before.map (·.length.toNat)).sum < f.length.toNat ∧
+        -- The error names the stream, the length of `f` and that window.
+        run session (frames.map (false, ·)) = .error (.windowExceeded id f.length.toNat
+          (s.sendWindow - (before.map (·.length.toNat)).sum)) :=
+  (run_send_data_outcomes live nonzero mayWrite openWrite unfinished plain).2 exceeds
+
+/-- The local events of one side in a joint two-sided log of `(side, received, frame)` entries. -/
+def sideEvents (side : Bool) (log : List (Bool × Bool × Frame)) : List (Bool × Frame) :=
+  (log.filter fun entry => entry.1 == side).map Prod.snd
+
+/-- The frames received (`true`) or sent (`false`) among the events of one side. -/
+def eventFrames (received : Bool) (events : List (Bool × Frame)) : List Frame :=
+  (events.filter fun event => event.1 == received).map Prod.snd
+
+/-- The frames sent (`false`) or received (`true`) by one side in a joint log. -/
+def sideFrames (received side : Bool) (log : List (Bool × Bool × Frame)) : List Frame :=
+  eventFrames received (sideEvents side log)
+
+/-- The sum of the length fields of the frames of one kind in a list.
+
+It counts bytes for Data, and the window increase for Window Update. -/
+def kindBytes (kind : Kind) (frames : List Frame) : Nat :=
+  (frames.map fun frame => if frame.kind = kind then frame.length.toNat else 0).sum
+
+/-- The frames written by one side that its peer has not yet received.
+
+It drops as many frames as the peer received, so it means this only on a causal log. -/
+def inFlight (side : Bool) (log : List (Bool × Bool × Frame)) : List Frame :=
+  (sideFrames false side log).drop (sideFrames true (!side) log).length
+
+/-- The send window left for one side after the Window Updates it received and the data it sent.
+
+The subtraction stops at zero, so it is exact only when the side stayed within its window. -/
+def remainingSendWindow (window : Bool → Nat) (side : Bool)
+    (log : List (Bool × Bool × Frame)) : Nat :=
+  window side + kindBytes .windowUpdate (sideFrames true side log) -
+    kindBytes .data (sideFrames false side log)
+
+/-- At every prefix of a joint log, each side receives a prefix of its peer's writes. -/
+def CausalLog (log : List (Bool × Bool × Frame)) : Prop :=
+  ∀ prefixLog, prefixLog <+: log →
+    ∀ side, sideFrames true side prefixLog <+: sideFrames false (!side) prefixLog
+
+/-- At every prefix of a joint log, each side's sent data fits its window plus received updates. -/
+def WithinSendWindow (window : Bool → Nat) (log : List (Bool × Bool × Frame)) : Prop :=
+  ∀ prefixLog, prefixLog <+: log → ∀ side,
+    kindBytes .data (sideFrames false side prefixLog) ≤
+      window side + kindBytes .windowUpdate (sideFrames true side prefixLog)
+
+-- The window at `false` is the send window, and the one at `true` the receive window.
+private def openStream (localOpened : Bool) (windows : Bool → Nat) : Stream :=
+  { localOpened := localOpened
+    acked := true
+    sendWindow := windows false
+    recvWindow := windows true }
+
+private def traceDebit (dir : Bool) (events : List (Bool × Frame)) : Nat :=
+  kindBytes .data (eventFrames dir events)
+
+private def traceGrant (dir : Bool) (events : List (Bool × Frame)) : Nat :=
+  kindBytes .windowUpdate (eventFrames (!dir) events)
+
+private def traceFits (windows : Bool → Nat) (events : List (Bool × Frame)) : Prop :=
+  ∀ dir, traceDebit dir events ≤ windows dir + traceGrant dir events
+
+private def traceSafe (windows : Bool → Nat) (events : List (Bool × Frame)) : Prop :=
+  ∀ prefixEvents, prefixEvents <+: events → traceFits windows prefixEvents
+
+private def traceWindows (windows : Bool → Nat) (events : List (Bool × Frame)) : Bool → Nat :=
+  fun dir => windows dir + traceGrant dir events - traceDebit dir events
+
+private theorem eventFrames_append (received : Bool) (left right : List (Bool × Frame)) :
+    eventFrames received (left ++ right) =
+      eventFrames received left ++ eventFrames received right := by
+  simp [eventFrames]
+
+private theorem kindBytes_append (kind : Kind) (left right : List Frame) :
+    kindBytes kind (left ++ right) = kindBytes kind left + kindBytes kind right := by
+  simp [kindBytes]
+
+private theorem traceDebit_cons (dir : Bool) (event : Bool × Frame)
+    (events : List (Bool × Frame)) :
+    traceDebit dir (event :: events) = traceDebit dir [event] + traceDebit dir events := by
+  change traceDebit dir ([event] ++ events) = _
+  rw [traceDebit, eventFrames_append, kindBytes_append]
+  rfl
+
+private theorem traceGrant_cons (dir : Bool) (event : Bool × Frame)
+    (events : List (Bool × Frame)) :
+    traceGrant dir (event :: events) = traceGrant dir [event] + traceGrant dir events := by
+  change traceGrant dir ([event] ++ events) = _
+  rw [traceGrant, eventFrames_append, kindBytes_append]
+  rfl
+
+private theorem traceWindows_cons {windows : Bool → Nat} {event : Bool × Frame}
+    (fits : traceFits windows [event]) (events : List (Bool × Frame)) :
+    traceWindows windows (event :: events) =
+      traceWindows (traceWindows windows [event]) events := by
+  funext dir
+  have hdir := fits dir
+  unfold traceWindows
+  rw [traceDebit_cons, traceGrant_cons]
+  omega
+
+private theorem traceSafe_cons (windows : Bool → Nat) (event : Bool × Frame)
+    (events : List (Bool × Frame)) :
+    traceSafe windows (event :: events) ↔
+      traceFits windows [event] ∧ traceSafe (traceWindows windows [event]) events := by
+  have shift (fits : traceFits windows [event]) (prefixEvents : List (Bool × Frame)) :
+      traceFits windows (event :: prefixEvents) ↔
+        traceFits (traceWindows windows [event]) prefixEvents := by
+    apply forall_congr'
+    intro dir
+    have hdir := fits dir
+    unfold traceWindows
+    rw [traceDebit_cons, traceGrant_cons]
+    omega
+  constructor
+  · intro ok
+    have headFits : traceFits windows [event] := ok [event] ⟨events, rfl⟩
+    refine ⟨headFits, ?_⟩
+    rintro prefixEvents ⟨tail, rfl⟩
+    exact (shift headFits prefixEvents).mp (ok (event :: prefixEvents) ⟨tail, rfl⟩)
+  · rintro ⟨headFits, tailSafe⟩ prefixEvents ⟨tail, eq⟩
+    cases prefixEvents with
+    | nil => simp [traceFits, traceDebit, traceGrant, eventFrames, kindBytes]
+    | cons head rest =>
+      obtain ⟨rfl, rfl⟩ := List.cons.inj eq
+      exact (shift headFits rest).mpr (tailSafe rest ⟨tail, rfl⟩)
+
+private theorem step_plainFlow {id : UInt32} (nonzero : id ≠ 0) {session : Session}
+    {localOpened : Bool} {windows : Bool → Nat}
+    -- The stream is open and acknowledged with the given windows.
+    (live : session.find? id = some (openStream localOpened windows))
+    -- The event carries a plain Data or Window Update frame on stream `id`.
+    {event : Bool × Frame} (plain : OnStream id event.2 ∧ event.2.flags = 0) :
+    -- The step succeeds exactly when the frame fits, updating the windows.
+    match step event.1 session event.2 with
+    | .ok next => traceFits windows [event] ∧
+        next.find? id = some (openStream localOpened (traceWindows windows [event]))
+    | .error _ => ¬ traceFits windows [event] := by
+  obtain ⟨received, frame⟩ := event
+  change OnStream id frame ∧ frame.flags = 0 at plain
+  obtain ⟨⟨isData | isUpdate, sameId⟩, noFlags⟩ := plain
+  · by_cases over : windows received < frame.length.toNat <;> cases received <;>
+      simp [step, Stream.apply, isData, sameId, noFlags, Frame.hasFlag, live, nonzero,
+        openStream, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
+        traceFits, traceWindows, traceDebit, traceGrant, eventFrames, kindBytes,
+        Bool.forall_bool, over, find?_put_self, Stream.finished] <;> omega
+  · cases received <;>
+      simp [step, Stream.apply, isUpdate, sameId, noFlags, Frame.hasFlag, live, nonzero,
+        openStream, bind, Except.bind, pure, Except.pure, traceFits, traceWindows, traceDebit,
+        traceGrant, eventFrames, kindBytes, find?_put_self, Stream.finished, Bool.forall_bool]
+
+private theorem run_plainFlow {id : UInt32} (nonzero : id ≠ 0) {session : Session}
+    {localOpened : Bool} {windows : Bool → Nat}
+    -- The stream is open and acknowledged with the given windows.
+    (live : session.find? id = some (openStream localOpened windows))
+    -- The trace of local events is any.
+    (events : List (Bool × Frame))
+    -- Every event in the trace carries a plain Data or Window Update frame on stream `id`.
+    (plain : ∀ event ∈ events, OnStream id event.2 ∧ event.2.flags = 0) :
+    -- The run succeeds exactly when every prefix fits, updating the windows.
+    match run session events with
+    | .ok last => traceSafe windows events ∧
+        last.find? id = some (openStream localOpened (traceWindows windows events))
+    | .error _ => ¬ traceSafe windows events := by
+  induction events generalizing session windows with
+  | nil =>
+    rw [run_nil]
+    change traceSafe windows [] ∧
+      session.find? id = some (openStream localOpened (traceWindows windows []))
+    constructor
+    · rintro prefixEvents ⟨tail, eq⟩
+      have isNil := (List.append_eq_nil_iff.mp eq).1
+      simp [isNil, traceFits, traceDebit, traceGrant, eventFrames, kindBytes]
+    · have unchanged : traceWindows windows [] = windows := by
+        funext dir
+        simp [traceWindows, traceDebit, traceGrant, eventFrames, kindBytes]
+      rwa [unchanged]
+  | cons event rest ih =>
+    have first := step_plainFlow nonzero live (plain event (by simp))
+    have stepRun : run session (event :: rest) = (step event.1 session event.2 >>= fun next =>
+        run next rest) := by
+      cases event
+      rfl
+    rw [stepRun]
+    cases hstep : step event.1 session event.2 with
+    | error err =>
+      rw [hstep] at first
+      exact fun ok => first ((traceSafe_cons windows event rest).mp ok).1
+    | ok next =>
+      rw [hstep] at first
+      obtain ⟨fits, nextLive⟩ := first
+      have tailRes := ih nextLive (fun item hmem => plain item (List.mem_cons_of_mem _ hmem))
+      simp only [bind, Except.bind]
+      cases hrest : run next rest with
+      | error err =>
+        rw [hrest] at tailRes
+        exact fun ok => tailRes ((traceSafe_cons windows event rest).mp ok).2
+      | ok last =>
+        rw [hrest] at tailRes
+        exact ⟨(traceSafe_cons windows event rest).mpr ⟨fits, tailRes.1⟩,
+          (traceWindows_cons fits rest).symm ▸ tailRes.2⟩
+
+private theorem run_plainFlow_ok {id : UInt32} (nonzero : id ≠ 0) {session : Session}
+    {localOpened : Bool} {windows : Bool → Nat}
+    -- The stream is open and acknowledged with the given windows.
+    (live : session.find? id = some (openStream localOpened windows))
+    {events : List (Bool × Frame)}
+    -- Every event in the trace carries a plain Data or Window Update frame on stream `id`.
+    (plain : ∀ event ∈ events, OnStream id event.2 ∧ event.2.flags = 0)
+    -- Every prefix of the trace fits its windows.
+    (safe : traceSafe windows events) :
+    -- The run succeeds and leaves the windows of the whole trace.
+    ∃ last, run session events = .ok last ∧
+      last.find? id = some (openStream localOpened (traceWindows windows events)) := by
+  have outcome := run_plainFlow nonzero live events plain
+  cases hrun : run session events with
+  | error _ =>
+    rw [hrun] at outcome
+    exact False.elim (outcome safe)
+  | ok last =>
+    rw [hrun] at outcome
+    exact ⟨last, rfl, outcome.2⟩
+
+private theorem traceSafe_of_run_ok {id : UInt32} (nonzero : id ≠ 0) {session : Session}
+    {localOpened : Bool} {windows : Bool → Nat}
+    (live : session.find? id = some (openStream localOpened windows))
+    {events : List (Bool × Frame)}
+    (plain : ∀ event ∈ events, OnStream id event.2 ∧ event.2.flags = 0)
+    {last : Session} (ok : run session events = .ok last) :
+    traceSafe windows events := by
+  have outcome := run_plainFlow nonzero live events plain
+  rw [ok] at outcome
+  exact outcome.1
+
+private theorem kindBytes_mono {xs ys : List Frame} (pref : xs <+: ys) (kind : Kind) :
+    kindBytes kind xs ≤ kindBytes kind ys := by
+  obtain ⟨tail, rfl⟩ := pref
+  rw [kindBytes_append]
+  omega
+
+private theorem kindBytes_perm {xs ys : List Frame} (perm : xs.Perm ys) (kind : Kind) :
+    kindBytes kind xs = kindBytes kind ys :=
+  (perm.map _).sum_nat
+
+private theorem sideEvents_prefix {xs ys : List (Bool × Bool × Frame)} (pref : xs <+: ys)
+    (side : Bool) : sideEvents side xs <+: sideEvents side ys :=
+  (pref.filter _).map _
+
+private theorem sideEvents_plain {id : UInt32} {log : List (Bool × Bool × Frame)}
+    (plain : ∀ entry ∈ log, OnStream id entry.2.2 ∧ entry.2.2.flags = 0) (side : Bool) :
+    ∀ event ∈ sideEvents side log, OnStream id event.2 ∧ event.2.flags = 0 := by
+  intro event hmem
+  obtain ⟨entry, hentry, rfl⟩ := List.mem_map.mp hmem
+  exact plain entry (List.mem_filter.mp hentry).1
+
+private theorem exists_prefix_sideEvents {side : Bool} {log : List (Bool × Bool × Frame)}
+    {prefixEvents : List (Bool × Frame)} (pref : prefixEvents <+: sideEvents side log) :
+    ∃ prefixLog, prefixLog <+: log ∧ sideEvents side prefixLog = prefixEvents := by
+  obtain ⟨sideLog, sidePref, rfl⟩ := List.prefix_map_iff.mp pref
+  obtain ⟨prefixLog, prefLog, rfl⟩ := List.prefix_filter_iff.mp sidePref
+  exact ⟨prefixLog, prefLog, rfl⟩
+
+-- One side's send window and its peer's, as its send (`false`) and receive (`true`) windows.
+private def mirrorWindows (window : Bool → Nat) (side : Bool) : Bool → Nat :=
+  fun dir => if dir then window (!side) else window side
+
+private theorem local_traceSafe {log : List (Bool × Bool × Frame)} {window : Bool → Nat}
+    (causal : CausalLog log) (within : WithinSendWindow window log) (side : Bool) :
+    traceSafe (mirrorWindows window side) (sideEvents side log) := by
+  intro prefixEvents pref dir
+  obtain ⟨prefixLog, prefLog, rfl⟩ := exists_prefix_sideEvents pref
+  cases dir with
+  | false => exact within prefixLog prefLog side
+  | true =>
+    have dataLe := kindBytes_mono (causal prefixLog prefLog side) .data
+    have grantLe := kindBytes_mono (causal prefixLog prefLog (!side)) .windowUpdate
+    rw [Bool.not_not] at grantLe
+    exact Nat.le_trans dataLe
+      (Nat.le_trans (within prefixLog prefLog (!side)) (Nat.add_le_add_left grantLe _))
+
+private theorem sideFrames_sent_split {log : List (Bool × Bool × Frame)} (causal : CausalLog log)
+    (side : Bool) :
+    sideFrames false side log = sideFrames true (!side) log ++ inFlight side log := by
+  have pref := causal log List.prefix_rfl (!side)
+  rw [Bool.not_not] at pref
+  have takeEq := List.prefix_iff_eq_take.mp pref
+  unfold inFlight
+  conv => rhs; lhs; rw [takeEq]
+  exact (List.take_append_drop _ _).symm
+
+private theorem inFlight_plain {log : List (Bool × Bool × Frame)} {id : UInt32}
+    (causal : CausalLog log) (plain : ∀ entry ∈ log, OnStream id entry.2.2 ∧ entry.2.2.flags = 0)
+    (side : Bool) :
+    ∀ frame ∈ inFlight side log, OnStream id frame ∧ frame.flags = 0 := by
+  intro frame hmem
+  have inSent : frame ∈ sideFrames false side log := by
+    rw [sideFrames_sent_split causal]
+    exact List.mem_append_right _ hmem
+  obtain ⟨event, hevent, rfl⟩ := List.mem_map.mp inSent
+  exact sideEvents_plain plain side event (List.mem_filter.mp hevent).1
+
+private def activeWindows (window : Bool → Nat) (log : List (Bool × Bool × Frame))
+    (side : Bool) : Bool → Nat :=
+  fun dir => if dir then
+    remainingSendWindow window (!side) log + kindBytes .data (inFlight (!side) log) +
+      kindBytes .windowUpdate (inFlight side log)
+  else
+    remainingSendWindow window side log
+
+private theorem traceWindows_eq_active {log : List (Bool × Bool × Frame)} {window : Bool → Nat}
+    (causal : CausalLog log) (within : WithinSendWindow window log) (side : Bool) :
+    traceWindows (mirrorWindows window side) (sideEvents side log) =
+      activeWindows window log side := by
+  funext dir
+  cases dir with
+  | false => rfl
+  | true =>
+    have peerWithin := within log List.prefix_rfl (!side)
+    rw [sideFrames_sent_split causal (!side), Bool.not_not, kindBytes_append] at peerWithin
+    change window (!side) + kindBytes .windowUpdate (sideFrames false side log) -
+      kindBytes .data (sideFrames true side log) =
+      window (!side) + kindBytes .windowUpdate (sideFrames true (!side) log) -
+        kindBytes .data (sideFrames false (!side) log) +
+        kindBytes .data (inFlight (!side) log) + kindBytes .windowUpdate (inFlight side log)
+    rw [sideFrames_sent_split causal side, sideFrames_sent_split causal (!side), Bool.not_not,
+      kindBytes_append, kindBytes_append]
+    omega
+
+private theorem eventFrames_receiveAll (frames : List Frame) :
+    eventFrames false (frames.map (true, ·)) = [] ∧
+      eventFrames true (frames.map (true, ·)) = frames := by
+  induction frames with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons frame rest ih =>
+    change eventFrames false ((true, frame) :: rest.map (true, ·)) = [] ∧
+      eventFrames true ((true, frame) :: rest.map (true, ·)) = frame :: rest
+    exact ⟨ih.1, congrArg (List.cons frame) ih.2⟩
+
+private theorem traceSafe_receiveAll {frames : List Frame} {windows : Bool → Nat}
+    (fits : kindBytes .data frames ≤ windows true) :
+    traceSafe windows (frames.map (true, ·)) := by
+  intro prefixEvents pref dir
+  have framePref : eventFrames dir prefixEvents <+: eventFrames dir (frames.map (true, ·)) :=
+    (pref.filter _).map _
+  have dataLe := kindBytes_mono framePref .data
+  unfold traceDebit
+  cases dir with
+  | false =>
+    rw [(eventFrames_receiveAll frames).1, show kindBytes .data [] = 0 from rfl] at dataLe
+    omega
+  | true =>
+    rw [(eventFrames_receiveAll frames).2] at dataLe
+    omega
+
+private def settledWindow (window : Bool → Nat) (log : List (Bool × Bool × Frame))
+    (side : Bool) : Nat :=
+  remainingSendWindow window side log + kindBytes .windowUpdate (inFlight (!side) log)
+
+private theorem traceWindows_drain {frames : List Frame} {log : List (Bool × Bool × Frame)}
+    {side : Bool} (perm : frames.Perm (inFlight (!side) log)) (window : Bool → Nat) :
+    traceWindows (activeWindows window log side) (frames.map (true, ·)) =
+      mirrorWindows (settledWindow window log) side := by
+  funext dir
+  unfold traceWindows traceDebit traceGrant
+  cases dir <;> simp [(eventFrames_receiveAll frames).1, (eventFrames_receiveAll frames).2,
+    kindBytes_perm perm, activeWindows, settledWindow, mirrorWindows,
+    show ∀ k, kindBytes k [] = 0 from fun _ => rfl] <;> omega
+
+/-- Both sides' runs of a causal joint log succeed exactly when each stays within its send window.
+
+Each side starts with mirrored send and receive windows on one acknowledged stream. -/
+theorem run_both_ok_iff {id : UInt32} {opener : Bool} {initial : Bool → Session}
+    {window : Bool → Nat}
+    {log : List (Bool × Bool × Frame)}
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The side `opener` opened the acknowledged stream; each receive window is the peer's send one.
+    (initialStreams : ∀ side, (initial side).find? id = some
+      { localOpened := side == opener
+        acked := true
+        sendWindow := window side
+        recvWindow := window (!side) })
+    -- Every frame is a Data or Window Update frame without flags on stream `id`.
+    (plainFrames : ∀ entry ∈ log, OnStream id entry.2.2 ∧ entry.2.2.flags = 0)
+    -- At every prefix, each side has received only a prefix of what its peer wrote.
+    (causal : CausalLog log) :
+    -- Both runs succeed exactly when every writer stays within its send window at every prefix.
+    (∀ side, ∃ last, run (initial side) (sideEvents side log) = .ok last) ↔
+      WithinSendWindow window log := by
+  have live : ∀ side, (initial side).find? id =
+      some (openStream (side == opener) (mirrorWindows window side)) := initialStreams
+  constructor
+  · intro accepted prefixLog prefLog side
+    obtain ⟨last, ok⟩ := accepted side
+    have safe := traceSafe_of_run_ok nonzero (live side) (sideEvents_plain plainFrames side) ok
+    exact safe _ (sideEvents_prefix prefLog side) false
+  · intro within side
+    obtain ⟨last, ok, _⟩ := run_plainFlow_ok nonzero (live side)
+      (sideEvents_plain plainFrames side) (local_traceSafe causal within side)
+    exact ⟨last, ok⟩
+
+/-- When each side stays within its send window, the run of one side leaves exact windows.
+
+Its send window is its first window plus the updates it received, minus the data it sent.
+
+Its receive window is the peer's remaining send window plus the peer's in-flight Data.
+
+It also counts the Window Updates that this side sent and the peer has not received. -/
+theorem run_sideEvents_windows {id : UInt32} {opener : Bool} {initial : Bool → Session}
+    {window : Bool → Nat}
+    {log : List (Bool × Bool × Frame)}
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The side `opener` opened the acknowledged stream; each receive window is the peer's send one.
+    (initialStreams : ∀ side, (initial side).find? id = some
+      { localOpened := side == opener
+        acked := true
+        sendWindow := window side
+        recvWindow := window (!side) })
+    -- Every frame is a Data or Window Update frame without flags on stream `id`.
+    (plainFrames : ∀ entry ∈ log, OnStream id entry.2.2 ∧ entry.2.2.flags = 0)
+    -- At every prefix, each side has received only a prefix of what its peer wrote.
+    (causal : CausalLog log)
+    -- Every writer stays within its send window at every prefix.
+    (within : WithinSendWindow window log)
+    -- The side whose run is inspected.
+    (side : Bool) :
+    -- That side's run succeeds and leaves exact send and receive windows.
+    ∃ last, run (initial side) (sideEvents side log) = .ok last ∧
+      last.find? id = some
+        { localOpened := side == opener
+          acked := true
+          sendWindow := remainingSendWindow window side log
+          recvWindow := remainingSendWindow window (!side) log +
+            kindBytes .data (inFlight (!side) log) +
+            kindBytes .windowUpdate (inFlight side log) } := by
+  have live : (initial side).find? id =
+      some (openStream (side == opener) (mirrorWindows window side)) := initialStreams side
+  obtain ⟨last, ok, state⟩ := run_plainFlow_ok nonzero live
+    (sideEvents_plain plainFrames side) (local_traceSafe causal within side)
+  rw [traceWindows_eq_active causal within] at state
+  exact ⟨last, ok, state⟩
+
+/-- Receiving the peer's in-flight frames in any order succeeds.
+
+The windows that it gives mirror the peer's, once the peer has drained in turn. -/
+theorem run_drain_inFlight {id : UInt32} {opener : Bool} {initial : Bool → Session}
+    {window : Bool → Nat}
+    {log : List (Bool × Bool × Frame)} {last : Session} {frames : List Frame}
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The side `opener` opened the acknowledged stream; each receive window is the peer's send one.
+    (initialStreams : ∀ side, (initial side).find? id = some
+      { localOpened := side == opener
+        acked := true
+        sendWindow := window side
+        recvWindow := window (!side) })
+    -- Every frame is a Data or Window Update frame without flags on stream `id`.
+    (plainFrames : ∀ entry ∈ log, OnStream id entry.2.2 ∧ entry.2.2.flags = 0)
+    -- At every prefix, each side has received only a prefix of what its peer wrote.
+    (causal : CausalLog log)
+    -- Every writer stays within its send window at every prefix.
+    (within : WithinSendWindow window log)
+    -- The side receiving its peer's in-flight frames.
+    (side : Bool)
+    -- That side has already run its local events of the joint log.
+    (ran : run (initial side) (sideEvents side log) = .ok last)
+    -- The frames to deliver are any permutation of the peer's in-flight writes.
+    (perm : frames.Perm (inFlight (!side) log)) :
+    -- It succeeds; the send window gains the in-flight updates, the receive one spends the Data.
+    ∃ final, run last (frames.map (true, ·)) = .ok final ∧
+      final.find? id = some
+        { localOpened := side == opener
+          acked := true
+          sendWindow := remainingSendWindow window side log +
+            kindBytes .windowUpdate (inFlight (!side) log)
+          recvWindow := remainingSendWindow window (!side) log +
+            kindBytes .windowUpdate (inFlight side log) } := by
+  obtain ⟨last', ok', state⟩ :=
+    run_sideEvents_windows nonzero initialStreams plainFrames causal within side
+  rw [ran, Except.ok.injEq] at ok'
+  subst ok'
+  have plainIn : ∀ event ∈ frames.map (true, ·), OnStream id event.2 ∧ event.2.flags = 0 := by
+    intro event hmem
+    obtain ⟨frame, hframe, rfl⟩ := List.mem_map.mp hmem
+    exact inFlight_plain causal plainFrames (!side) frame (perm.mem_iff.mp hframe)
+  have fits : kindBytes .data frames ≤ activeWindows window log side true := by
+    rw [kindBytes_perm perm]
+    simp only [activeWindows, ↓reduceIte]
+    omega
+  obtain ⟨final, hfinal, hstate⟩ :=
+    run_plainFlow_ok nonzero state plainIn (traceSafe_receiveAll fits)
+  rw [traceWindows_drain perm] at hstate
+  simp only [openStream, mirrorWindows, settledWindow, Bool.not_not] at hstate
+  exact ⟨final, hfinal, hstate⟩
 
 end EthLib.Networking.Proofs.Libp2p.YamuxSession

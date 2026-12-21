@@ -9,6 +9,8 @@ public import EthLib.Networking.Proofs.Quic.Packet
 The wire readers recover frame fields without consuming the following frame.
 
 An ACK frame is well formed exactly when no packet number it acknowledges is negative.
+
+Equivalently, its total descent is at most Largest Acknowledged.
 -/
 
 @[expose] public section
@@ -196,6 +198,27 @@ private theorem ackRangesValid_iff (previous : Nat) (ranges : List AckRange) :
       · intro h
         omega
 
+/-- Additional ACK ranges are valid exactly when their descent is at most the number before them.
+
+That number is the smallest packet number acknowledged before these ranges.
+
+Each range descends by its gap, plus two, plus its length, RFC 9000 §19.3.1.
+-/
+theorem ackRangesValid_iff_sum_le
+    -- Let `previous` be the smallest packet number acknowledged before these ranges.
+    (previous : Nat)
+    -- Let `ranges` be the additional ACK ranges.
+    (ranges : List AckRange) :
+    -- The additional ranges are valid from `previous`.
+    ackRangesValid previous ranges ↔
+      -- Their total descent is at most `previous`.
+      (ranges.map fun range => range.1.val + 2 + range.2.val).sum ≤ previous := by
+  induction ranges generalizing previous with
+  | nil => simp [ackRangesValid]
+  | cons head rest ih =>
+    simp only [ackRangesValid, List.map_cons, List.sum_cons, ih]
+    omega
+
 /-- Each additional range lowers the packet number by at least two. -/
 private theorem two_mul_length_le_of_ackRangesValid (previous : Nat) (ranges : List AckRange)
     (h : ackRangesValid previous ranges) : 2 * ranges.length ≤ previous := by
@@ -230,6 +253,30 @@ theorem valid_ack_iff (a : Ack) :
       omega
     · intro h
       omega
+
+/-- An ACK frame is well formed exactly when its total descent is at most Largest Acknowledged.
+
+The descent is First ACK Range plus, for each further range, its gap, two and its length.
+
+The bound also keeps the range count a QUIC integer.
+-/
+theorem valid_ack_iff_sum_le
+    -- Let `a` be the fields of an ACK frame.
+    (a : Ack) :
+    -- The ACK frame is well formed.
+    (Frame.ack a).Valid ↔
+      -- First ACK Range and the descent of the further ranges sum to at most Largest Acknowledged.
+      a.firstRange.val + (a.ranges.map fun range => range.1.val + 2 + range.2.val).sum ≤
+        a.largest.val := by
+  simp only [Frame.Valid, ackRangesValid_iff_sum_le]
+  constructor
+  · intro valid
+    omega
+  · intro fits
+    have twice := two_mul_length_le_of_ackRangesValid _ _
+      ((ackRangesValid_iff_sum_le (a.largest.val - a.firstRange.val) a.ranges).mpr (by omega))
+    have bound := a.largest.isLt
+    omega
 
 /-- A decoded ACK frame acknowledges no negative packet number, RFC 9000 §19.3.1. -/
 theorem ackedRanges_nonneg_of_decodeList {packet : Packet.PacketType} {input rest : List UInt8}

@@ -431,6 +431,14 @@ def setAccountBalance (fork : Fork) (tx : TransactionState) (address : Address) 
 def incrementNonce (fork : Fork) (tx : TransactionState) (address : Address) :
     Except StateError TransactionState :=
   -- `sigma'[a]_n = sigma[a]_n + 1`.
+  --
+  -- The 64-bit sum wraps to 0 at `2^64 - 1`.
+  --
+  -- Each caller checks the bound first: EIP-2681 for a sender, a creator and an authority.
+  --
+  -- A new account starts at nonce 0 or 1, by EIP-684 and EIP-161.
+  --
+  -- Each theorem about this rise takes the hypothesis that the nonce is not `2^64 - 1`.
   tx.modifyState fork address fun account => .ok { account with nonce := account.nonce + 1 }
 
 /-- Keep some code under its Keccak-256 hash, with no account pointed to it yet. -/

@@ -67,13 +67,19 @@ theorem Block.toItem_of_ofItem {forkOf : Nat → Fork} {item : Item} {b : Block 
     (hDecode : Block.ofItem forkOf item = .ok b) : b.toItem = item := by
   unfold Block.ofItem at hDecode
   dsimp only at hDecode
-  peel_decode_fields hDecode 3 with hItem hDecode
+  -- The item is a list, and each part takes its items from the front of the rest, in order.
+  obtain ⟨items, hFields, hDecode⟩ := bind_ok_iff.mp hDecode
+  obtain ⟨⟨_, afterHeader⟩, hHeader, hDecode⟩ := bind_ok_iff.mp hDecode
+  obtain ⟨⟨_, afterTransactions⟩, hTransactions, hDecode⟩ := bind_ok_iff.mp hDecode
+  obtain ⟨⟨_, afterOmmers⟩, hOmmerItems, hDecode⟩ := bind_ok_iff.mp hDecode
   obtain ⟨ommers, hOmmers, hDecode⟩ := bind_ok_iff.mp hDecode
-  obtain ⟨⟨_, rest⟩, hRead, hDecode⟩ := bind_ok_iff.mp hDecode
-  have := Item.eq_of_readSince hRead
+  obtain ⟨⟨_, rest⟩, hWithdrawals, hDecode⟩ := bind_ok_iff.mp hDecode
   obtain rfl := Except.ok.inj hDecode
-  obtain ⟨rfl, hLen⟩ := hItem
-  subst_vars
+  obtain ⟨rfl, hLen⟩ := Item.fields_eq_ok.mp hFields
+  obtain rfl := Item.eq_of_readField hHeader
+  obtain rfl := Item.eq_of_readField hTransactions
+  obtain rfl := Item.eq_of_readField hOmmerItems
+  obtain rfl := Item.eq_of_readSince hWithdrawals
   -- The parts fill the whole count, so no item is left after the withdrawals.
   simp only [List.length_append, List.length_cons, Item.length_ofSince] at hLen
   obtain rfl : rest = [] := List.eq_nil_of_length_eq_zero (by omega)

@@ -100,7 +100,7 @@ theorem calldataFloor_ge_frames {fork : Fork} {tx : FrameTransaction} {v : Frame
       v.intrinsic.calldataFloor := by
   obtain ⟨-, -, -, -, -, -, -, -, -, hgas, -⟩ := validateFrameTransaction_ok valid
   have hfl := frameIntrinsicGas_calldataFloor_ge hgas
-  rw [TX_DATA_TOKEN_FLOOR_of_glamsterdam_le glamsterdam] at hfl
+  rw [txDataTokenFloor_of_glamsterdam_le glamsterdam] at hfl
   have hk := filter_length_mul_le LEANSPHINCS_INPUT_LENGTH tx.frames
   have h6854 : LEANSPHINCS_INPUT_LENGTH = 6854 := rfl
   have h4 : TX_DATA_TOKEN_STANDARD = 4 := rfl

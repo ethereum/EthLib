@@ -347,7 +347,7 @@ theorem uintDecimal_uintDecimalJson (what : String) (n : Nat) :
       simp [h0])
 
 /-- The two hex digits of each byte, read as one number, give the number that the bytes write. -/
-private theorem foldl_byteHexDigits (data : List UInt8) (acc : Nat) :
+theorem foldl_byteHexDigits (data : List UInt8) (acc : Nat) :
     ((data.flatMap byteHexDigits).map fun c => c.val.toUInt8).foldl
         (fun a c => 16 * a + ((asciiHexValue false c).getD 0).toNat) acc =
       data.foldl (fun a b => 256 * a + b.toNat) acc := by

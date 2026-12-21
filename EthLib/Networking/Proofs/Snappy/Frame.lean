@@ -549,4 +549,62 @@ theorem _root_.EthLib.Networking.Snappy.FrameError.code_ne_block
 
 end
 
+/-! ## The size -/
+
+/-- An uncompressed chunk adds eight bytes to its data: type, length and checksum (§1, §3, §4.3). -/
+theorem length_uncompressedChunk (data : List UInt8) :
+    (uncompressedChunk data).length = 8 + data.length := by
+  simp only [uncompressedChunk, List.length_append, List.length_cons, Vector.length_toList]
+
+/-- Uncompressed chunks add eight bytes to each piece of up to 65536 bytes (§4.3). -/
+theorem length_encodeChunks_uncompressedChunk {data : List UInt8} {fuel : Nat}
+    -- The fuel is at least the data length, so every piece is written.
+    (hfuel : data.length ≤ fuel) :
+    -- The chunks hold the data and eight more bytes for each piece.
+    (encodeChunks uncompressedChunk data fuel).length =
+      data.length + 8 * ((data.length + 65535) / 65536) := by
+  induction fuel generalizing data with
+  | zero => simp [List.length_eq_zero_iff.mp (Nat.le_zero.mp hfuel), encodeChunks]
+  | succ fuel ih =>
+    cases data with
+    | nil => simp [encodeChunks]
+    | cons b bs =>
+      have hrest := ih (data := (b :: bs).drop maxChunkLength)
+        (by simp only [List.length_drop, List.length_cons, maxChunkLength] at hfuel ⊢; omega)
+      simp only [encodeChunks, length_uncompressedChunk, List.length_append, List.length_cons,
+        List.length_take, List.length_drop, maxChunkLength] at hrest hfuel ⊢
+      omega
+
+/-- Chunks of at least 8 bytes give at least 8 bytes per piece of up to 65536 bytes (§4.2). -/
+theorem le_length_encodeChunks
+    -- The function that writes one piece of the data as a chunk.
+    {chunk : List UInt8 → List UInt8}
+    -- Each chunk has at least eight bytes.
+    (hchunk : ∀ piece : List UInt8, 8 ≤ (chunk piece).length)
+    -- The fuel is at least the data length, so every piece is written.
+    {data : List UInt8} {fuel : Nat} (hfuel : data.length ≤ fuel) :
+    -- The chunks give at least eight bytes for each piece of up to 65536 bytes.
+    8 * ((data.length + 65535) / 65536) ≤ (encodeChunks chunk data fuel).length := by
+  induction fuel generalizing data with
+  | zero => simp [List.length_eq_zero_iff.mp (Nat.le_zero.mp hfuel)]
+  | succ fuel ih =>
+    cases data with
+    | nil => simp
+    | cons b bs =>
+      have hrest := ih (data := (b :: bs).drop maxChunkLength)
+        (by simp only [List.length_drop, List.length_cons, maxChunkLength] at hfuel ⊢; omega)
+      have hpiece := hchunk ((b :: bs).take maxChunkLength)
+      simp only [encodeChunks, List.length_append, List.length_cons, List.length_drop,
+        maxChunkLength] at hrest hpiece hfuel ⊢
+      omega
+
+/-- An uncompressed stream of `n` bytes has size `10 + n + 8 * ceil(n / 65536)` (§4.1, §4.3). -/
+theorem size_encodeFramesUncompressed (d : ByteArray) :
+    (encodeFramesUncompressed d).size = 10 + d.size + 8 * ((d.size + 65535) / 65536) := by
+  have := length_encodeChunks_uncompressedChunk (Nat.le_of_eq (Array.length_toList (xs := d.data)))
+  simp only [Array.length_toList] at this
+  simp only [encodeFramesUncompressed, ByteArray.size, List.size_toArray, List.length_append,
+    streamIdentifier, List.length_cons, List.length_nil, this]
+  omega
+
 end EthLib.Networking.Proofs.Snappy.Frame

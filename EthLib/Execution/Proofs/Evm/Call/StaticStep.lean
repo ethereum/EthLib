@@ -168,9 +168,9 @@ theorem getAccount_of_staticStep {a b : Evm fork Meter} (h : StaticStep a b)
   simp [State.TransactionState.getAccount, this]
 
 /-- A creation never completes in a static frame. -/
-theorem createStep_ne_ok_of_isStatic {create2 : Bool} {evm : Evm fork Meter}
+theorem createStep_ne_ok_of_isStatic {kind : CreateKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (static : evm.message.isStatic = true) :
-    createStep create2 evm ≠ .ok result := fun h => by
+    createStep kind evm ≠ .ok result := fun h => by
   obtain ⟨run, -⟩ := createStepUsing_run h
   exact absurd run.dynamicOk (by simp [static])
 

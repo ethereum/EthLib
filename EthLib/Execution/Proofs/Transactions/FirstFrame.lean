@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Proofs.MapM
+public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Transactions.Process
 
 /-!
@@ -105,6 +106,14 @@ theorem prepareFirstFrame_create_steps (htarget : message.target = none)
     cases h
     exact ⟨⟨htarget, deployable, meter, meterOk⟩, rfl⟩
   · cases h
+
+/-- The first frame of a creation runs at an address with nonce 0, by EIP-684. -/
+theorem prepareFirstFrame_create_nonce (htarget : message.target = none)
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    (first.state.getAccount first.message.currentTarget).nonce = 0 := by
+  obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
+  exact State.TransactionState.nonce_eq_zero_of_accountDeployable run.deployable
 
 /-- Given a run, the preparation of the creation succeeds and returns its result. -/
 theorem prepareFirstFrame_create_eq_result

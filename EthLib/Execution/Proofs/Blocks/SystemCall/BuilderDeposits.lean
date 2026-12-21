@@ -37,19 +37,39 @@ open EthLib.Execution.Blocks.BuilderQueue
 
 /-! ## The contract -/
 
-/-- The most requests that a block takes from the queue, 64, by EIP-8282. -/
+/-- The most requests that a block takes from the queue, 64.
+
+It is `MAX_DEPOSIT_REQUESTS_PER_BLOCK` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def MAX_DEPOSIT_REQUESTS_PER_BLOCK : Nat := 64
 
-/-- The requests per block above which the fee rises, 8, by EIP-8282. -/
+/-- The requests per block above which the fee rises, 8.
+
+It is `TARGET_DEPOSIT_REQUESTS_PER_BLOCK` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def TARGET_DEPOSIT_REQUESTS_PER_BLOCK : Nat := 8
 
-/-- The least stake that a deposit credits, 1 ETH in wei, by EIP-8282. -/
+/-- The least stake that a deposit credits, 1 ETH in wei.
+
+It is `BUILDER_MIN_DEPOSIT` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def BUILDER_MIN_DEPOSIT : Nat := 10 ^ 18
 
-/-- The size of the input of a deposit, and of its record, 184 bytes. -/
+/-- The size of the input of a deposit, and of its record, 184 bytes.
+
+The deposit requests of [EIP-8282][eip-8282] take exactly 184 bytes and queue them unchanged.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#deposit-requests -/
 def INPUT_SIZE : Nat := 184
 
-/-- The slots of each request in the queue: the 184 bytes of the input, in six words. -/
+/-- The slots of each request in the queue: the 184 bytes of the input, in six words.
+
+[EIP-8282][eip-8282] does not fix the slots of a record; the reference that it cites uses six.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation -/
 def SLOTS_PER_REQUEST : Nat := 6
 
 /-- The code of the contract as one number: its 628 bytes, the first byte highest. -/
@@ -71,7 +91,11 @@ def CODE_NUMBER : Nat :=
   0x3057600882820111610238575b50505f610264565b0160089003610264565b7fffffffffffffffff * 256 ^ 40 +
   0xffffffffffffffffffffffffffffffffffffffffffffffff5b5f555f60015560b8025ff35b5f5ffd
 
-/-- The code of the builder deposit contract, 628 bytes, built from the reference of EIP-8282. -/
+/-- The code of the builder deposit contract, 628 bytes, built from the reference of EIP-8282.
+
+The [reference implementation][eip-8282] section of EIP-8282 names that reference.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 628
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/
@@ -219,19 +243,9 @@ local macro "code_step" : tactic => `(tactic| evm_step [getElem_CODE, pushData_C
 /-- The code starts with the check of its caller, and jumps to byte 284 for the system address.
 
 Its PUSH of the jump destination has two bytes. -/
-theorem systemJumpCode_CODE : SystemJumpCode CODE 2 284 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  width_pos := by decide
-  width_le := by decide
-  system_lt := by decide
-  byte0 := by code_fact
-  byte1 := by code_fact
-  push1 := by code_fact
-  byte22 := by code_fact
-  byte23 := by code_fact
-  push23 := by code_fact
-  jumpi := by code_fact
-  dest_system := by code_dest
+theorem systemJumpCode_CODE : SystemJumpCode CODE 2 284 := by
+  constructor
+  queue_fields CODE (code_fact) (code_dest)
 
 /-- The code runs the loop of the fee from byte 92, 23 bytes after that of EIP-7002. -/
 theorem feeLoopCode_CODE : FeeLoopCode CODE 23 :=
@@ -243,94 +257,31 @@ theorem feeLoopCode_CODE : FeeLoopCode CODE 23 :=
 /-- The code runs the path of a call from another address from byte 27, for inputs of 184 bytes.
 
 The target is 8. -/
-theorem builderFeeCode_CODE : BuilderFeeCode CODE 1 TARGET_DEPOSIT_REQUESTS_PER_BLOCK 624 184 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  dest_lt := by decide
-  byte := BuilderFeeCode.byte_ofNat (by decide +kernel)
-  push29 := by code_fact
-  push67 := by code_fact
-  push88 := by code_fact
-  push154 := by code_fact
-  push70 := by code_fact [TARGET_DEPOSIT_REQUESTS_PER_BLOCK]
-  push82 := by code_fact [TARGET_DEPOSIT_REQUESTS_PER_BLOCK]
-  push136 := by code_fact
-  target_lt := by decide
-  size_lt := by decide
-  push74 := by code_fact
-  push78 := by code_fact
-  push139 := by code_fact
-  dest81 := by code_dest
-  dest87 := by code_dest
-  dest158 := by code_dest
-  loop := feeLoopCode_CODE
-  push63 := by code_fact
-  push143 := by code_fact
-  push148 := by code_fact
-  rev := {
-    lt := by decide
-    end_lt := by simp [CODE, NatCode.size_ofNat]
-    dest := by code_dest
-    byte0 := by code_fact
-    byte1 := by code_fact
-    byte2 := by code_fact
-    byte3 := by code_fact }
+theorem builderFeeCode_CODE : BuilderFeeCode CODE 1 TARGET_DEPOSIT_REQUESTS_PER_BLOCK 624 184 := by
+  constructor
+  case byte => exact BuilderFeeCode.byte_ofNat (by decide +kernel)
+  case loop => exact feeLoopCode_CODE
+  case' rev => constructor
+  queue_fields CODE (code_fact [TARGET_DEPOSIT_REQUESTS_PER_BLOCK]) (code_dest)
 
 /-- The code starts its system call from byte 284, for at most 64 requests.
 
 Its PUSH of the jump destination has two bytes. -/
-theorem dequeueStartCode_CODE : DequeueStartCode CODE 284 2 MAX_DEPOSIT_REQUESTS_PER_BLOCK where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  width_pos := by decide
-  width_le := by decide
-  max_lt := by decide
-  dest_lt := by decide
-  before := DequeueStartCode.before_ofNat (by decide +kernel)
-  pushOp := by code_fact
-  after := DequeueStartCode.after_ofNat (by decide +kernel)
-  push1 := by code_fact
-  push4 := by code_fact
-  pushMax := by code_fact [MAX_DEPOSIT_REQUESTS_PER_BLOCK]
-  pushDest := by code_fact
-  pushMax' := by code_fact [MAX_DEPOSIT_REQUESTS_PER_BLOCK]
-  dest := by code_dest
+theorem dequeueStartCode_CODE : DequeueStartCode CODE 284 2 MAX_DEPOSIT_REQUESTS_PER_BLOCK := by
+  constructor
+  case before => exact DequeueStartCode.before_ofNat (by decide +kernel)
+  case after => exact DequeueStartCode.after_ofNat (by decide +kernel)
+  queue_fields CODE (code_fact [MAX_DEPOSIT_REQUESTS_PER_BLOCK]) (code_dest)
 
 /-- The code ends its system call from byte 471, for a target of 8 and records of 184 bytes. -/
-theorem builderTailCode_CODE : BuilderTailCode CODE 471 TARGET_DEPOSIT_REQUESTS_PER_BLOCK 184 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  end_lt := by decide
-  byte := BuilderTailCode.byte_ofNat (by decide +kernel)
-  head := {
-    size_le := by simp [CODE, NatCode.size_ofNat]
-    end_lt := by decide
-    byte := DequeueHeadCode.byte_ofNat (by decide +kernel)
-    push11 := by code_fact
-    push22 := by code_fact
-    push26 := by code_fact
-    push6 := by code_fact
-    push14 := by code_fact
-    dest18 := by code_dest
-    dest29 := by code_dest }
-  finish := {
-    size_le := by simp [CODE, NatCode.size_ofNat]
-    byte := DequeueEndCode.byte_ofNat (by decide +kernel)
-    push4 := by code_fact
-    push7 := by code_fact }
-  push37 := by code_fact
-  push41 := by code_fact
-  push108 := by code_fact
-  push31 := by code_fact
-  push75 := by code_fact
-  push85 := by code_fact
-  push93 := by code_fact
-  push103 := by code_fact
-  dest89 := by code_dest
-  dest97 := by code_dest
-  dest107 := by code_dest
-  dest141 := by code_dest
-  push79 := by code_fact [TARGET_DEPOSIT_REQUESTS_PER_BLOCK]
-  push99 := by code_fact [TARGET_DEPOSIT_REQUESTS_PER_BLOCK]
-  target_lt := by decide
-  size_lt := by decide
+theorem builderTailCode_CODE : BuilderTailCode CODE 471 TARGET_DEPOSIT_REQUESTS_PER_BLOCK 184 := by
+  constructor
+  case byte => exact BuilderTailCode.byte_ofNat (by decide +kernel)
+  case' head => constructor
+  case' finish => constructor
+  case head.byte => exact DequeueHeadCode.byte_ofNat (by decide +kernel)
+  case finish.byte => exact DequeueEndCode.byte_ofNat (by decide +kernel)
+  queue_fields CODE (code_fact [TARGET_DEPOSIT_REQUESTS_PER_BLOCK]) (code_dest)
 
 /-- The code writes the amount of a record little-endian from byte 370. -/
 theorem amountBytesCode_CODE : AmountBytesCode CODE 370 where

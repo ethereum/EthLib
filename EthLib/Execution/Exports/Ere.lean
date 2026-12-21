@@ -72,6 +72,37 @@ A file that is not a valid ere file has the code of its fault. -/
 def decodeEreExport (args : PyValue) : Result PyValue :=
   pyExport decodeEreOf args
 
+/-- One block of the ere writer, from its plain values, or why they make no block.
+
+It is the block at index `i` of a file that starts at block `startingNumber`. -/
+def ereBlockOfArgs (startingNumber i : Nat)
+    (args : ByteArray × ByteArray × Option ByteArray × Option Nat ×
+      Option (Option Nat × ByteArray)) : Result EreBlock := do
+  let (header, body, receipts, td, proof) := args
+  let totalDifficulty ← td.mapM fun td => match U256.ofNat? td with
+    | some td => pure td
+    -- A total difficulty of at least `2^256` has code 0.
+    | none => rejectArgument none s!"a total difficulty of {td}, not below 2^256"
+  -- The reader keeps the Proof record of block 0 unread in a file that starts at 0.
+  let genesis := startingNumber + i = 0
+  let proof ← proof.mapM fun
+    -- A proof without a type is that record, written back as it was read.
+    | (none, data) =>
+      if genesis then pure (EreProof.genesis data)
+      -- Elsewhere the reader reads a proof with its type, so one without a type has code 0.
+      else rejectArgument none
+        s!"a proof without a type at block {i}, not block 0 of a file that starts at 0"
+    | (some type, object) =>
+      -- There a typed proof would read back as its record, so it has code 0.
+      if genesis then
+        rejectArgument none "a proof with a type at block 0 of a file that starts at 0"
+      else match ProofType.ofNat? type with
+        | some proofType => pure (EreProof.typed proofType object)
+        -- A proof type outside 0 to 4 has code 0.
+        | none => rejectArgument none s!"a proof type of {type}, not 0 to 4"
+  -- The writer does not read the difficulty, which the header holds.
+  return ({ header, body, receipts, totalDifficulty, proof, difficulty := 0 } : EreBlock)
+
 /-- The bytes of an ere file with the given contents, or why they make no file.
 
 The arguments are the reader's, without the list of the parts and the difficulty of each block.
@@ -85,30 +116,7 @@ def encodeEreOf
   -- A first number of at least `2^64` has code 0, since the index holds it in 8 bytes.
   unless startingNumber < 2 ^ 64 do
     rejectArgument none s!"a starting number of {startingNumber}, not below 2^64"
-  let blocks ← blocks.mapIdxM fun i (header, body, receipts, td, proof) => do
-    let totalDifficulty ← td.mapM fun td => match U256.ofNat? td with
-      | some td => pure td
-      -- A total difficulty of at least `2^256` has code 0.
-      | none => rejectArgument none s!"a total difficulty of {td}, not below 2^256"
-    -- The reader keeps the Proof record of block 0 unread in a file that starts at 0.
-    let genesis := startingNumber + i = 0
-    let proof ← proof.mapM fun
-      -- A proof without a type is that record, written back as it was read.
-      | (none, data) =>
-        if genesis then pure (EreProof.genesis data)
-        -- Elsewhere the reader reads a proof with its type, so one without a type has code 0.
-        else rejectArgument none
-          s!"a proof without a type at block {i}, not block 0 of a file that starts at 0"
-      | (some type, object) =>
-        -- There a typed proof would read back as its record, so it has code 0.
-        if genesis then
-          rejectArgument none "a proof with a type at block 0 of a file that starts at 0"
-        else match ProofType.ofNat? type with
-          | some proofType => pure (EreProof.typed proofType object)
-          -- A proof type outside 0 to 4 has code 0.
-          | none => rejectArgument none s!"a proof type of {type}, not 0 to 4"
-    -- The writer does not read the difficulty, which the header holds.
-    return ({ header, body, receipts, totalDifficulty, proof, difficulty := 0 } : EreBlock)
+  let blocks ← blocks.mapIdxM (ereBlockOfArgs startingNumber)
   -- The index has one column for each part, so blocks that hold different parts have code 0.
   let parts (block : EreBlock) :=
     (block.receipts.isSome, block.totalDifficulty.isSome, block.proof.isSome)

@@ -26,7 +26,11 @@ One epoch keeps four bounds:
 
 After one epoch, the effective balances sum to at most 4/3 of the balances on mainnet.
 
-That needs a state that keeps the invariant.
+The ratio is `Q / (Q - D)` for the hysteresis quotient `Q = 4` and downward multiplier `D = 1`.
+
+The Phase 0 beacon chain specification sets both on mainnet, §Presets, Misc.
+
+The bound needs a state that keeps the invariant.
 
 Only the pending deposits grow the registry, by at most their cap at each epoch start.
 -/
@@ -380,6 +384,8 @@ theorem processEpoch_effectiveBalanceSum_le
     -- The epoch processing takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
     -- The effective balances sum to at most a factor of the balances, 4/3 on mainnet.
+    --
+    -- Quotient 4, multiplier 1 on mainnet: Phase 0 beacon chain specification, §Presets, Misc.
     effectiveBalanceSum after *
         -- The factor is Q / (Q - D) for the quotient Q and the downward multiplier D, if D < Q.
         (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤

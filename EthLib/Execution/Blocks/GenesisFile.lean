@@ -159,7 +159,8 @@ def readAccount (key : String) (account : Json) : Except Error AllocEntry := do
   let field (name : String) := s!"alloc.{key}.{name}"
   let address ← readAddress s!"alloc.{key}" key
   let balance ← (optional account "balance").elim (pure 0) (readWord (field "balance"))
-  let nonce ← (optional account "nonce").elim (pure 0) (readBounded (field "nonce") 64)
+  let nonce ← (optional account "nonce").elim (pure 0) fun j => do
+    return (← readBounded (field "nonce") 64 j).toUInt64
   let code ← (optional account "code").elim (pure .empty) (readBytes (field "code"))
   -- Each slot is two strings in hex: its key, then its word.
   let storage ← match optional account "storage" with

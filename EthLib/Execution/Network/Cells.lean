@@ -25,16 +25,26 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- The message ID of GetCells. -/
+/-- The message ID of GetCells, from the heading [§GetCells (0x14)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getcells-0x14 -/
 def GET_CELLS_ID : Nat := 0x14
 
-/-- The message ID of Cells. -/
+/-- The message ID of Cells, from the heading [§Cells (0x15)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15 -/
 def CELLS_ID : Nat := 0x15
 
-/-- The size of a cell in bytes, 2 KiB. -/
+/-- The size of a cell in bytes, 2 KiB: each cell is a `B_2048` in [§Cells (0x15)][cells].
+
+[cells]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15 -/
 def BYTES_PER_CELL : Nat := 2048
 
-/-- The number of cell indices of a bitmap, 128. -/
+/-- The number of cell indices of a bitmap, 128.
+
+It is the 128 bits of `cells: B_16` in [§GetCells (0x14)][getcells].
+
+[getcells]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getcells-0x14 -/
 def CELL_INDICES : Nat :=
   -- A cell index refers to the cell at that index in every blob of a transaction.
   128

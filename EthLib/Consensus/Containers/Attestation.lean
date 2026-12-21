@@ -79,7 +79,9 @@ def names (fork : Fork) : List String :=
 
 /-- From Gloas: the layout of an attestation, four places in their order.
 
-From PQ the place of the signature stays empty. -/
+From PQ the place of the signature stays empty.
+
+The Gloas beacon chain specification gives the layout before PQ, §Attestation. -/
 def activeFields (fork : Fork) : List Bool :=
   if .pq ≤ fork then [true, true, false, true] else [true, true, true, true]
 
@@ -120,7 +122,9 @@ def names (fork : Fork) : List String :=
 
 /-- From Gloas: the layout of an indexed attestation.
 
-Before PQ it has three places, and from PQ four, the third of them empty. -/
+Before PQ it has three places, and from PQ four, the third of them empty.
+
+The Gloas beacon chain specification gives the layout before PQ, §IndexedAttestation. -/
 def activeFields (fork : Fork) : List Bool :=
   if .pq ≤ fork then [true, true, false, true] else [true, true, true]
 

@@ -22,7 +22,7 @@ These are local steps toward the coverage of [EIP-7928, Scope and Inclusion][bal
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Hash32)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Base.Fork} {Meter : Type} [GasMeter Meter]
 
@@ -747,7 +747,7 @@ private def createRest (value : Base.U256) (initCode : ByteArray) (current addre
     return .next (advance evm)
 
 /-- A creation once it has read its sender: check, derive the address, read it, go on. -/
-private def launchFrom (value : Base.U256) (initCode : ByteArray) (salt : Option Base.U256)
+private def launchFrom (value : Base.U256) (initCode : ByteArray) (scheme : CreateScheme)
     (evm : Evm fork Meter) : Except EvmError (StepResult fork Meter) :=
   let current := evm.message.currentTarget
   let sender := evm.state.getAccount current
@@ -755,14 +755,14 @@ private def launchFrom (value : Base.U256) (initCode : ByteArray) (salt : Option
       evm.message.depth + 1 > STACK_DEPTH_LIMIT then
     .next <$> skipCall evm 0 0
   else do
-    let address ← creationAddress current sender.nonce salt initCode
+    let address ← scheme.address current sender.nonce.toNat initCode
     let evm := recordAccountRead (accessAddress evm address).2 address
     keepReads evm .next (createRest value initCode current address evm)
 
 /-- A creation reads its sender, then goes on from that frame. -/
 private theorem launchCreate_eq (evm : Evm fork Meter) (value : Base.U256)
-    (initCode : ByteArray) (salt : Option Base.U256) : launchCreate evm value initCode salt =
-    launchFrom value initCode salt
+    (initCode : ByteArray) (scheme : CreateScheme) : launchCreate evm value initCode scheme =
+    launchFrom value initCode scheme
       (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) :=
   rfl
 
@@ -823,7 +823,7 @@ private theorem createRest_reads {value : Base.U256} {initCode : ByteArray}
   have hs2 : m2.state = g.state :=
     (chargeGas_sameContext h2).state.trans (chargeStateGas_sameContext h1).state
   have hst : a ∈ st.accountReads := by
-    rw [(State.TransactionState.reads_incrementNonce (Base.mapError_ok_iff.mp h3)).1]
+    rw [(State.TransactionState.reads_modifyState_eq_insert (Base.mapError_ok_iff.mp h3)).1]
     rw [hs2]
     simp [Std.ExtTreeSet.mem_insert, hmem]
   dsimp only at h
@@ -840,9 +840,9 @@ private theorem createRest_reads {value : Base.U256} {initCode : ByteArray}
 private theorem launchFrom_sim {g1 g2 : Evm fork Meter}
     (hrel : FrameAgrees account slot code g1 g2)
     (hcurrent : account g1.message.currentTarget)
-    (value : Base.U256) (initCode : ByteArray) (salt : Option Base.U256) :
-    Sim account slot code (launchFrom value initCode salt g1)
-      (launchFrom value initCode salt g2) := by
+    (value : Base.U256) (initCode : ByteArray) (scheme : CreateScheme) :
+    Sim account slot code (launchFrom value initCode scheme g1)
+      (launchFrom value initCode scheme g2) := by
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
   have hsender : s.getAccount g1.message.currentTarget =
       g1.state.getAccount g1.message.currentTarget := hrel.state.getAccount_eq (.inr hcurrent)
@@ -855,8 +855,8 @@ private theorem launchFrom_sim {g1 g2 : Evm fork Meter}
   · simp only [ite_eq_left_of_eq_true _ _ (eq_true fails)]
     exact Sim.of_rel (skipCall_rel hrel 0 0)
   simp only [ite_eq_right_of_eq_false _ _ (eq_false fails)]
-  cases creationAddress g1.message.currentTarget
-    (g1.state.getAccount g1.message.currentTarget).nonce salt initCode with
+  cases scheme.address g1.message.currentTarget
+    (g1.state.getAccount g1.message.currentTarget).nonce.toNat initCode with
   | error e => exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
   | ok address =>
     rw [Base.ok_bind, Base.ok_bind, accessAddress_withState g1 s address]
@@ -885,24 +885,24 @@ private theorem launchFrom_sim {g1 g2 : Evm fork Meter}
 private theorem launchCreate_sim {g1 g2 : Evm fork Meter}
     (hrel : FrameAgrees account slot code g1 g2)
     (hcurrent : account g1.message.currentTarget)
-    (value : Base.U256) (initCode : ByteArray) (salt : Option Base.U256) :
-    Sim account slot code (launchCreate g1 value initCode salt)
-      (launchCreate g2 value initCode salt) := by
+    (value : Base.U256) (initCode : ByteArray) (scheme : CreateScheme) :
+    Sim account slot code (launchCreate g1 value initCode scheme)
+      (launchCreate g2 value initCode scheme) := by
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
   rw [launchCreate_eq, launchCreate_eq]
   exact launchFrom_sim (g1 := recordAccountRead { g1 with returnData := .empty }
       g1.message.currentTarget)
     (g2 := recordAccountRead { g1 with state := s, returnData := .empty }
       g1.message.currentTarget)
-    ⟨rfl, hrel.state.recordAccountRead _⟩ hcurrent value initCode salt
+    ⟨rfl, hrel.state.recordAccountRead _⟩ hcurrent value initCode scheme
 
 /-- A creation that has paid checks its frame, then gives agreeing runs. -/
 private theorem genericCreate_sim {g1 g2 : Evm fork Meter}
     (hrel : FrameAgrees account slot code g1 g2)
     (hcurrent : account g1.message.currentTarget)
-    (value : Base.U256) (initCode : ByteArray) (salt : Option Base.U256) :
-    Sim account slot code (genericCreate g1 value initCode salt)
-      (genericCreate g2 value initCode salt) := by
+    (value : Base.U256) (initCode : ByteArray) (scheme : CreateScheme) :
+    Sim account slot code (genericCreate g1 value initCode scheme)
+      (genericCreate g2 value initCode scheme) := by
   have hm : g2.message = g1.message := by rw [hrel.rest]
   unfold genericCreate genericCreateUsing
   rw [hm]
@@ -910,27 +910,27 @@ private theorem genericCreate_sim {g1 g2 : Evm fork Meter}
   · exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
   split
   · exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
-  exact launchCreate_sim hrel hcurrent value initCode salt
+  exact launchCreate_sim hrel hcurrent value initCode scheme
 
 /-- The part of a creation before its checks.
 
 It refuses a static frame, pops the operands, pays, and reads the init code. -/
-private def createPay (create2 : Bool) (evm : Evm fork Meter) :
-    Except EvmError ((Base.U256 × ByteArray × Option Base.U256) × Evm fork Meter) := do
+private def createPay (kind : CreateKind) (evm : Evm fork Meter) :
+    Except EvmError ((Base.U256 × ByteArray × CreateScheme) × Evm fork Meter) := do
   if fork ≥ .glamsterdam ∧ evm.message.isStatic then throw .writeInStaticContext
   let (value, evm) ← popWord evm
   let (start, evm) ← popWord evm
   let (size, evm) ← popWord evm
-  let (salt, evm) ← popSalt create2 evm
-  let hashCost := if create2 then GasCosts.OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0
+  let (scheme, evm) ← kind.popScheme evm
+  let hashCost := kind.hashCost size.toNat
   let initCost := if fork ≥ .shapella then initCodeCost size.toNat else 0
   let evm ← chargeGasAndMemory evm (createBaseCost fork + hashCost + initCost) [(start, size)]
-  return ((value, memoryReadBytes evm.memory start.toNat size.toNat, salt), evm)
+  return ((value, memoryReadBytes evm.memory start.toNat size.toNat, scheme), evm)
 
 /-- A creation pays, then checks and launches. -/
-private theorem createStep_eq (create2 : Bool) (evm : Evm fork Meter) :
-    createStep create2 evm =
-      createPay create2 evm >>= fun x => genericCreate x.2 x.1.1 x.1.2.1 x.1.2.2 := by
+private theorem createStep_eq (kind : CreateKind) (evm : Evm fork Meter) :
+    createStep kind evm =
+      createPay kind evm >>= fun x => genericCreate x.2 x.1.1 x.1.2.1 x.1.2.2 := by
   unfold createStep createStepUsing createPay
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [ite_eq_left_of_eq_true _ _ (eq_true hs)]
@@ -938,31 +938,31 @@ private theorem createStep_eq (create2 : Bool) (evm : Evm fork Meter) :
   · simp only [ite_eq_right_of_eq_false _ _ (eq_false hs), bind_assoc, pure_bind, genericCreate]
 
 omit [GasMeter Meter] in
-/-- The pop of a salt moves a replaced state through unchanged. -/
-private theorem popSalt_withState (create2 : Bool) (evm : Evm fork Meter)
+/-- The pop of a scheme moves a replaced state through unchanged. -/
+private theorem popScheme_withState (kind : CreateKind) (evm : Evm fork Meter)
     (other : TransactionState) :
-    popSalt create2 { evm with state := other } =
-      (fun p => (p.1, { p.2 with state := other })) <$> popSalt create2 evm := by
-  cases create2 <;>
-    simp only [popSalt, Bool.false_eq_true, ↓reduceIte, popWord_withState, bind_map_left,
+    kind.popScheme { evm with state := other } =
+      (fun p => (p.1, { p.2 with state := other })) <$> kind.popScheme evm := by
+  cases kind <;>
+    simp only [CreateKind.popScheme, popWord_withState, bind_map_left,
       map_bind, map_pure] <;> rfl
 
 /-- The payment of a creation moves a replaced state through unchanged. -/
-private theorem createPay_withState (create2 : Bool) (evm : Evm fork Meter)
+private theorem createPay_withState (kind : CreateKind) (evm : Evm fork Meter)
     (other : TransactionState) :
-    createPay create2 { evm with state := other } =
-      (fun x => (x.1, { x.2 with state := other })) <$> createPay create2 evm := by
+    createPay kind { evm with state := other } =
+      (fun x => (x.1, { x.2 with state := other })) <$> createPay kind evm := by
   unfold createPay
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [ite_eq_left_of_eq_true _ _ (eq_true hs)]
     rfl
-  · simp only [ite_eq_right_of_eq_false _ _ (eq_false hs), popWord_withState, popSalt_withState,
+  · simp only [ite_eq_right_of_eq_false _ _ (eq_false hs), popWord_withState, popScheme_withState,
       chargeGasAndMemory_withState, bind_map_left, map_bind, map_pure]
 
 /-- The payment of a creation keeps the context of the frame. -/
-private theorem createPay_sameContext {create2 : Bool} {evm : Evm fork Meter}
-    {x : (Base.U256 × ByteArray × Option Base.U256) × Evm fork Meter}
-    (h : createPay create2 evm = .ok x) : SameContext evm x.2 := by
+private theorem createPay_sameContext {kind : CreateKind} {evm : Evm fork Meter}
+    {x : (Base.U256 × ByteArray × CreateScheme) × Evm fork Meter}
+    (h : createPay kind evm = .ok x) : SameContext evm x.2 := by
   unfold createPay at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
@@ -975,18 +975,18 @@ private theorem createPay_sameContext {create2 : Bool} {evm : Evm fork Meter}
   obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-    (popWord_sameContext h3)).trans (popSalt_eq_ok h4).2.1).trans
+    (popWord_sameContext h3)).trans (popScheme_eq_ok h4).2.1).trans
     (chargeGasAndMemory_sameContext h5)
 
 /-- A creation gives agreeing runs from agreeing frames. -/
 private theorem createStep_sim {e1 e2 : Evm fork Meter}
     (hrel : FrameAgrees account slot code e1 e2)
     (hcurrent : account e1.message.currentTarget)
-    (create2 : Bool) :
-    Sim account slot code (createStep create2 e1) (createStep create2 e2) := by
+    (kind : CreateKind) :
+    Sim account slot code (createStep kind e1) (createStep kind e2) := by
   obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
-  rw [createStep_eq, createStep_eq, createPay_withState create2 e1 s]
-  cases hp : createPay create2 e1 with
+  rw [createStep_eq, createStep_eq, createPay_withState kind e1 s]
+  cases hp : createPay kind e1 with
   | error e => exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
   | ok x =>
     have sc := createPay_sameContext hp

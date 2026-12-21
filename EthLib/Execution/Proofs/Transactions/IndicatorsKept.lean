@@ -247,7 +247,9 @@ private theorem holdsIndicator_processMessageCall {Meter : Type} [GasMeter Meter
     have hne : first.message.currentTarget ≠ address := by
       rintro rfl
       exact target holds1
-    have fr := createsFresh_processCreateMessage hrun
+    -- The first frame of a creation starts at an address with nonce 0.
+    have fr := createsFresh_processCreateMessage
+      (by rw [prepareFirstFrame_create_nonce hnone hfirst]; decide) hrun
     refine ⟨keepsIndicators_ofFrame
       (keepsIndicators_processCreateMessage nonempty target hrun)
       (pendingCodesValid_processCreateMessage hrun valid1) address holds1, fun mem => ?_⟩

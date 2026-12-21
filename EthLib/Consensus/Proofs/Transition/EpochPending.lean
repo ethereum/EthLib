@@ -192,7 +192,9 @@ It exits when its exit epoch is below `2^64 - 1`, the far future.
 
 It is withdrawn when its withdrawable epoch is below the next epoch.
 
-A key that no validator has gives two false tests. -/
+A key that no validator has gives two false tests.
+
+The Phase 0 beacon chain specification sets the far future epoch, §Constants, Misc. -/
 theorem depositTargetStatus_eq {state : BeaconState preset fork} {nextEpoch : Epoch}
     {pubkey : Cryptography.Bls.BLSPubkey} (small : state.validators.data.size < 2 ^ 64) :
     depositTargetStatus state nextEpoch pubkey =
@@ -218,7 +220,9 @@ It exits when its exit epoch is below `2^64 - 1`, the far future.
 
 It is withdrawn when its withdrawable epoch is below the next epoch.
 
-A key that no validator has gives two false tests. -/
+A key that no validator has gives two false tests.
+
+The Phase 0 beacon chain specification sets the far future epoch, §Constants, Misc. -/
 theorem depositTargetStatus_of_ok {state : BeaconState preset fork} {nextEpoch : Epoch}
     {pubkey : Cryptography.Bls.BLSPubkey} {status : Bool × Bool}
     (ok : depositTargetStatus state nextEpoch pubkey = .ok status) :
@@ -1084,6 +1088,8 @@ theorem processPendingDeposits_postponed_epochs
           -- The validator of a deposit is the first with its key in the state before.
           (state.validators.data.find? (·.pubkey == deposit.pubkey)).any fun validator =>
             -- That validator has an exit epoch below `2^64 - 1`, the far future.
+            --
+            -- The far future: Phase 0 beacon chain specification, §Constants, Misc.
             validator.exitEpoch.toNat < 2 ^ 64 - 1 &&
               -- That validator also has a withdrawable epoch above the current epoch.
               (getCurrentEpoch state).toNat < validator.withdrawableEpoch.toNat) ∧

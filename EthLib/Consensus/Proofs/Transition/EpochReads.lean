@@ -258,6 +258,8 @@ private theorem processRewardsAndPenalties_balance_le_of_altair
     -- The score is the inactivity score of `j`, or zero past the scores.
     let score := (((state.inactivityScores altair).data[j]?).map (·.toNat)).getD 0
     -- The balance gains at most its base reward times 54/64, scaled by the ratio of two balances.
+    --
+    -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
     ((after.balances.data[j]?).map (·.toNat)).getD 0 ≤
         ((state.balances.data[j]?).map (·.toNat)).getD 0 +
           base * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum * num /
@@ -457,6 +459,8 @@ theorem processRewardsAndPenalties_balance_le_of_inactivityUpdates
     -- The score is the inactivity score of `j` before the update, or zero past the scores.
     let score := (((state.inactivityScores altair).data[j]?).map (·.toNat)).getD 0
     -- The balance gains at most its base reward times 54/64, scaled by the ratio of two balances.
+    --
+    -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
     ((after.balances.data[j]?).map (·.toNat)).getD 0 ≤
         ((state.balances.data[j]?).map (·.toNat)).getD 0 +
           base * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum * num /

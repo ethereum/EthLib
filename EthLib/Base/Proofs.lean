@@ -27,6 +27,7 @@ public import EthLib.Base.Proofs.Hex
 public import EthLib.Base.Proofs.HexDigits
 public import EthLib.Base.Proofs.Json
 public import EthLib.Base.Proofs.List
+public import EthLib.Base.Proofs.ListChain
 public import EthLib.Base.Proofs.ListFind
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Nat

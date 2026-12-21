@@ -415,4 +415,127 @@ theorem processSyncAggregate_replay {altair : .altair ≤ fork ∧ fork < .pq}
     liftSsz_ok.mpr run.signingRootOk, run.verified, run.rewardOk, run.proposerRewardOk,
     run.membersOk, ensure, ↓reduceIte, bind, Except.bind]
 
+/-- Looking up a key that a validator of the registry holds does not fail for an unknown member. -/
+private theorem validatorIndexOfPubkey_ne_unknown {key other : BLSPubkey}
+    (held : ∃ validator ∈ state.validators.data, validator.pubkey = key) :
+    validatorIndexOfPubkey state key ≠ .error (.unknownSyncCommitteeMember other) := by
+  obtain ⟨validator, listed, rfl⟩ := held
+  have located : (state.validators.data.findIdx? (·.pubkey == validator.pubkey)).isSome := by
+    rw [Array.findIdx?_isSome, Array.any_eq_true']
+    exact ⟨validator, listed, by simp⟩
+  obtain ⟨_, located⟩ := Option.isSome_iff_exists.mp located
+  unfold validatorIndexOfPubkey
+  rw [located]
+  intro failed
+  obtain ⟨_, _, wrong⟩ := mapError_eq_error failed
+  cases wrong
+
+/-- A lifted accessor error is never an unknown sync committee member error. -/
+private theorem liftAccessor_ne_unknown {α : Type} {result : Except AccessorError α}
+    {error : TransitionError} (failed : liftAccessor result = .error error)
+    (key : BLSPubkey) : error ≠ .unknownSyncCommitteeMember key := by
+  obtain ⟨_, _, rfl⟩ := mapError_eq_error failed
+  exact nofun
+
+/-- The sync participant reward fails only with an accessor error. -/
+private theorem syncParticipantReward_ne_unknown {error : TransitionError}
+    (failed : syncParticipantReward state = .error error) (key : BLSPubkey) :
+    error ≠ .unknownSyncCommitteeMember key := by
+  unfold syncParticipantReward at failed
+  rcases bind_eq_error failed with total | ⟨_, -, failed⟩
+  · exact liftAccessor_ne_unknown total key
+  rcases bind_eq_error failed with perIncrement | ⟨_, -, failed⟩
+  · exact liftAccessor_ne_unknown perIncrement key
+  · exact liftAccessor_ne_unknown failed key
+
+/-- One member reward step fails only with an accessor error. -/
+private theorem applySyncReward_ne_unknown {reward proposerReward : Gwei}
+    {proposer : Except AccessorError ValidatorIndex} {member : ValidatorIndex × Bool}
+    {error : TransitionError}
+    (failed : applySyncReward reward proposerReward proposer state member = .error error)
+    (key : BLSPubkey) : error ≠ .unknownSyncCommitteeMember key := by
+  unfold applySyncReward at failed
+  split at failed
+  · rcases bind_eq_error failed with raised | ⟨_, -, failed⟩
+    · exact liftAccessor_ne_unknown raised key
+    rcases bind_eq_error failed with read | ⟨_, -, failed⟩
+    · exact liftAccessor_ne_unknown read key
+    · exact liftAccessor_ne_unknown failed key
+  · exact liftAccessor_ne_unknown failed key
+
+/-- Selecting participant keys fails only with an invalid key error. -/
+private theorem syncParticipantPubkeys_ne_unknown {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat}
+    {error : TransitionError}
+    (failed : syncParticipantPubkeys committee bits = .error error) (key : BLSPubkey) :
+    error ≠ .unknownSyncCommitteeMember key := by
+  unfold syncParticipantPubkeys at failed
+  dsimp only at failed
+  split at failed
+  · cases failed
+  split at failed
+  · rcases bind_eq_error failed with absent | ⟨_, -, failed⟩
+    · obtain ⟨cause, -, rfl⟩ := mapError_eq_error absent
+      cases cause <;> first
+        | (intro same; cases same)
+        | (rename_i position; cases position <;> (intro same; cases same))
+    rcases bind_eq_error failed with total | ⟨_, -, failed⟩
+    · obtain ⟨_, _, rfl⟩ := mapError_eq_error total
+      exact nofun
+    rcases bind_eq_error failed with point | ⟨_, -, failed⟩
+    · obtain ⟨_, _, rfl⟩ := mapError_eq_error point
+      exact nofun
+    · cases failed
+  · cases failed
+
+/-- On a state whose registry holds every current committee key, the step finds every member.
+
+No other part of the sync aggregate step returns the unknown member error. -/
+theorem processSyncAggregate_ne_unknownSyncCommitteeMember
+    -- The fork is Altair or later, before PQ.
+    {altair : .altair ≤ fork ∧ fork < .pq}
+    {aggregate : SyncAggregate preset}
+    -- A validator of the registry holds every key of the current sync committee.
+    (held : ∀ key ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
+      ∃ validator ∈ state.validators.data, validator.pubkey = key)
+    {error : TransitionError}
+    -- The sync aggregate step fails with `error`.
+    (failed : processSyncAggregate config checks state altair aggregate = .error error)
+    (key : BLSPubkey) :
+    -- The failure is not an unknown sync committee member.
+    error ≠ .unknownSyncCommitteeMember key := by
+  unfold processSyncAggregate at failed
+  dsimp only at failed
+  rcases bind_eq_error failed with pubkeys | ⟨_, -, failed⟩
+  · exact syncParticipantPubkeys_ne_unknown pubkeys key
+  rcases bind_eq_error failed with domain | ⟨_, -, failed⟩
+  · exact liftAccessor_ne_unknown domain key
+  rcases bind_eq_error failed with root | ⟨_, -, failed⟩
+  · exact liftAccessor_ne_unknown root key
+  rcases bind_eq_error failed with signing | ⟨_, -, failed⟩
+  · obtain ⟨_, _, rfl⟩ := mapError_eq_error signing
+    exact nofun
+  rcases bind_eq_error failed with check | ⟨_, -, failed⟩
+  · rw [(ensure_eq_error_iff.mp check).2]
+    exact nofun
+  rcases bind_eq_error failed with reward | ⟨_, -, failed⟩
+  · exact syncParticipantReward_ne_unknown reward key
+  rcases bind_eq_error failed with share | ⟨_, -, failed⟩
+  · exact liftAccessor_ne_unknown share key
+  rcases bind_eq_error failed with lookup | ⟨_, -, failed⟩
+  · -- The lookup fails on a key of the current committee, which a validator of the registry holds.
+    have onList : (state.currentSyncCommittee altair).value.pubkeys.toArray.toList.mapM
+        (validatorIndexOfPubkey state) = .error error := by
+      rw [← Array.toList_mapM, lookup]
+      rfl
+    obtain ⟨member, listed, bad⟩ := exists_mem_of_mapM_error onList
+    intro same
+    subst same
+    exact validatorIndexOfPubkey_ne_unknown (held member (by simpa using listed)) bad
+  · -- Each reward step updates balances through accessors only.
+    rw [← Array.foldlM_toList] at failed
+    exact foldlM_error_of_step (fun _ => True)
+      (fun cause => cause ≠ .unknownSyncCommitteeMember key) (fun _ _ _ _ _ => trivial)
+      (fun _ _ _ _ step => applySyncReward_ne_unknown step key) trivial failed
+
 end EthLib.Consensus

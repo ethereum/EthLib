@@ -1,10 +1,10 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.AccessListRebuild
-public import EthLib.Execution.Proofs.Blocks.NoncesFit
 public import EthLib.Execution.Proofs.Blocks.SystemCallFollow
 public import EthLib.Execution.Proofs.Blocks.WithdrawalFollow
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
+public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.Rebuild
 
 /-!
@@ -98,9 +98,10 @@ theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork)
   · intro block target data out ready h
     have valid := systemCall_rebuildState hsd ready.code ready.delegations nonempty h
     exact ⟨valid.blockState, valid.rebuildReady ready, valid.followable ready.plain⟩
-  · intro gas block tx included out ready apart _ h
+  · intro gas block tx included out ready apart hcheck h
     have valid :=
       processTransaction_rebuildEnd hfork apart nonempty ready.code ready.delegations h
+        (checkInclusion_sender_nonce_ne hcheck)
     exact ⟨valid.blockState, valid.rebuildReady ready, valid.followable ready.plain⟩
   · intro gas block frame included out ready _ hincluded h
     have valid := processFrameTransaction_rebuildState hsd
@@ -163,10 +164,10 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
           output.body.accessListBuilder.build.balanceAfter address
             ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
-        -- The nonce is in 64 bits, as the list holds it.
-        UInt64.ofNat ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
+        -- The nonce after the block is its last change in the list, or else its nonce before.
+        ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
           output.body.accessListBuilder.build.nonceAfter address
-            (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
+            (((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
         -- The code hash after is that of its last code change in the list, or else its hash before.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
           output.body.accessListBuilder.build.codeHashAfter address
@@ -251,11 +252,10 @@ theorem stateTransition_rebuild_upTo_of_wipeAllowed
           ((mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
             (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).balanceAfter address
               ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
-          -- The 64-bit nonce in `mid` is its last change up to `i`, or else its nonce before.
-          UInt64.ofNat ((mid.block.applyChanges.getAccountOptional address).getD
-              EMPTY_ACCOUNT).nonce =
+          -- The nonce in `mid` is its last change up to `i`, or else its nonce before.
+          ((mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
             (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).nonceAfter address
-              (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
+              (((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
           -- The code hash in `mid` is that of its last code change up to `i`, or else as before.
           ((mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
             (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).codeHashAfter address
@@ -270,59 +270,5 @@ theorem stateTransition_rebuild_upTo_of_wipeAllowed
       nonempty)
     apart.meet
     (RebuildReady.start hcode hdelegations) hwipes h
-
-/-- From Glamsterdam, the list that the header commits to gives each nonce after the block.
-
-The hypotheses are those of the rebuild of the state after the block.
-
-The state before the block must also hold every nonce at most 2^64 - 1.
-
-From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
-theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : BlockChain}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    -- The fork is Glamsterdam or later.
-    (hFork : .glamsterdam ≤ fork)
-    -- From Hegotá, no code that a transaction finds collides with an indicator it lists.
-    (apart : IndicatorsApartIn chain block)
-    -- From Hegotá, no indicator of EIP-7851 has the hash of the empty code.
-    (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
-    -- Each code read in the state before the block has its hash.
-    (hcode : ∀ hash code,
-      (TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).getCode hash = .ok code →
-        keccak256 code = hash)
-    -- No account with nonce 0 there has the code hash of a delegation indicator.
-    (hdelegations : DelegationsHaveNonce fork (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
-    -- Each account whose storage the body wipes had a nonce or code, or no storage, before it.
-    (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
-      applyBody chain.config (blockEnvironment chain.config hashes block.header
-          none chain.verifiers) block
-        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
-      ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
-    -- Every nonce of the state before the block is at most 2^64 - 1.
-    (hfit : chain.state.NoncesFit)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
-    (h : stateTransition chain block checkSeal = .ok post) :
-    -- The transition reads the recent hashes `hashes`, and the body gives `output`.
-    ∃ hashes output,
-      -- The hashes `hashes` come from the recent blocks of the chain.
-      recentHashes chain.recent = .ok hashes ∧
-      -- The body runs on the state of the chain, in the environment of the header.
-      applyBody chain.config (blockEnvironment chain.config hashes block.header
-          none chain.verifiers) block
-        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-      -- The hash in the header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.accessListBuilder.build =
-        .ok (block.header.blockAccessListHash hFork) ∧
-      -- Take each account after the block, read as the empty account when it is missing.
-      ∀ address,
-        -- Its nonce is its last nonce change in the list, or else its nonce before in 64 bits.
-        ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
-          UInt64.toNat (output.body.accessListBuilder.build.nonceAfter address
-            (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
-  stateTransition_rebuild_nonce hFork
-    (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _
-      nonempty)
-    apart.meet
-    (RebuildReady.start hcode hdelegations) hwipes hfit h
 
 end EthLib.Execution.Blocks

@@ -2048,7 +2048,569 @@ theorem AncestorClosed.onInvalidatedPayload_removeFullDescendants
     linked.removeFullDescendants gloas removed, below.removeFullDescendants gloas removed,
     contains_of_removeFullDescendants gloas closed linked tracked invalidated removed⟩
 
+/-! ## Runs of invalid payloads -/
+
+/-- The chain of a block reads only the blocks of the store. -/
+private theorem chain_congr {left right : OptimisticStore preset fork}
+    (same : left.blocks = right.blocks) (root : Root) : left.chain root = right.chain root := by
+  induction root using OptimisticStore.chain.induct left with
+  | case1 root unknown =>
+    rw [chain_of_unknown left unknown, chain_of_unknown right (same ▸ unknown)]
+  | case2 root block found parentUnknown =>
+    rw [chain_of_parent_unknown left found parentUnknown,
+      chain_of_parent_unknown right (same ▸ found) (same ▸ parentUnknown)]
+  | case3 root block found parent parentFound lower ih =>
+    rw [chain_of_lower left found parentFound lower,
+      chain_of_lower right (same ▸ found) (same ▸ parentFound) lower, ih]
+  | case4 root block found parent parentFound notLower =>
+    rw [chain_of_not_lower left found parentFound notLower,
+      chain_of_not_lower right (same ▸ found) (same ▸ parentFound) notLower]
+
+/-- The payload chain of a block reads only the blocks of the store. -/
+private theorem payloadChain_congr {left right : OptimisticStore preset fork}
+    (same : left.blocks = right.blocks) (root : Root) :
+    left.payloadChain root = right.payloadChain root := by
+  have filtered : ∀ (gloas : .glamsterdam ≤ fork) (roots : List Root) (expected : Option Hash32),
+      left.payloadsOnChain gloas expected roots = right.payloadsOnChain gloas expected roots := by
+    intro gloas roots
+    induction roots with
+    | nil => intro _; rfl
+    | cons root rest ih =>
+      intro expected
+      simp only [OptimisticStore.payloadsOnChain, same, ih]
+  unfold OptimisticStore.payloadChain
+  simp only [chain_congr same, filtered]
+
+/-- Whether the payload chain of a root does not hold a block, or cannot be read. -/
+private def avoidsFirst (optimistic : OptimisticStore preset fork) (root first : Root) : Bool :=
+  match optimistic.payloadChain root with
+  | .ok chain => !chain.contains first
+  | .error _ => true
+
+/-- Two stores with the same blocks agree on which payload chains avoid a block. -/
+private theorem avoidsFirst_congr {left right : OptimisticStore preset fork}
+    (same : left.blocks = right.blocks) : avoidsFirst left = avoidsFirst right := by
+  funext root first
+  simp only [avoidsFirst, payloadChain_congr same]
+
+variable {store} in
+/-- An invalidation that succeeds keeps the optimistic roots whose payload chain avoids it. -/
+private theorem onInvalidatedPayload_eq_filter {first : Root} {kept : OptimisticStore preset fork}
+    (invalidated : store.onInvalidatedPayload first = .ok kept) :
+    kept = { store with
+      optimisticRoots := store.optimisticRoots.filter (avoidsFirst store · first) } := by
+  simp only [onInvalidatedPayload, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at invalidated
+  obtain ⟨roots, rootsOk, rfl⟩ := invalidated
+  rw [eq_filterMap_of_filterMapM_ok (g := Option.guard (avoidsFirst store · first))
+    (fun root _ answer read => ?_) rootsOk, List.filterMap_eq_filter]
+  cases chained : store.payloadChain root <;>
+    simp_all [avoidsFirst, bind, Except.bind, Option.guard]
+
+variable {store} in
+/-- An invalidation succeeds when the payload chain of each optimistic root can be read. -/
+private theorem onInvalidatedPayload_eq_ok
+    (chains : ∀ root ∈ store.optimisticRoots, ∃ chain, store.payloadChain root = .ok chain)
+    (first : Root) :
+    store.onInvalidatedPayload first = .ok { store with
+      optimisticRoots := store.optimisticRoots.filter (avoidsFirst store · first) } := by
+  have each : ∀ root ∈ store.optimisticRoots, ∃ answer, (do
+      return if (← store.payloadChain root).contains first then none else some root :
+        Except ForkChoiceError (Option Root)) = .ok answer := fun root member => by
+    obtain ⟨chain, read⟩ := chains root member
+    exact ⟨_, by rw [read]; rfl⟩
+  obtain ⟨roots, rootsOk⟩ := filterMapM_ok_of_forall each
+  have done : store.onInvalidatedPayload first = .ok { store with optimisticRoots := roots } := by
+    unfold onInvalidatedPayload
+    rw [rootsOk]
+    rfl
+  rw [done, ← onInvalidatedPayload_eq_filter done]
+
+variable {store} in
+/-- An invalidation that fails gives the same error for every first invalid block. -/
+private theorem onInvalidatedPayload_error {first : Root} {error : ForkChoiceError}
+    (failed : store.onInvalidatedPayload first = .error error) (other : Root) :
+    store.onInvalidatedPayload other = .error error := by
+  -- The filter fails at the first root whose payload chain fails, whatever block it tests.
+  have each : ∀ roots : List Root,
+      (roots.filterMapM fun root => do
+        return if (← store.payloadChain root).contains first then none else some root :
+          Except ForkChoiceError (List Root)) = .error error →
+      (roots.filterMapM fun root => do
+        return if (← store.payloadChain root).contains other then none else some root :
+          Except ForkChoiceError (List Root)) = .error error := by
+    intro roots
+    induction roots with
+    | nil => simp [pure, Except.pure]
+    | cons root rest ih =>
+      rw [List.filterMapM_cons, List.filterMapM_cons]
+      cases read : store.payloadChain root with
+      | error => simp [bind, Except.bind]
+      | ok chain =>
+        intro failedHere
+        cases restRead : (rest.filterMapM fun root => do
+            return if (← store.payloadChain root).contains first then none else some root :
+              Except ForkChoiceError (List Root)) with
+        | ok kept =>
+          rw [restRead] at failedHere
+          by_cases holds : first ∈ chain <;>
+            simp [holds, bind, Except.bind, pure, Except.pure] at failedHere
+        | error restError =>
+          rw [restRead] at failedHere
+          have same : restError = error := by
+            by_cases holds : first ∈ chain <;>
+              simpa [holds, bind, Except.bind, pure, Except.pure] using failedHere
+          subst same
+          rw [ih restRead]
+          by_cases holds : other ∈ chain <;> simp [holds, bind, Except.bind, pure, Except.pure]
+  unfold onInvalidatedPayload at failed ⊢
+  cases filtered : (store.optimisticRoots.filterMapM fun root => do
+      return if (← store.payloadChain root).contains first then none else some root :
+        Except ForkChoiceError (List Root)) with
+  | ok kept =>
+    rw [filtered] at failed
+    cases failed
+  | error =>
+    rw [filtered] at failed
+    simp only [bind, Except.bind, Except.error.injEq] at failed
+    subst failed
+    rw [each _ filtered]
+    rfl
+
+/-- A run of invalidations, when every optimistic root has a payload chain, is one filter. -/
+private theorem foldlM_onInvalidatedPayload_eq_filter (firsts : List Root)
+    {optimistic : OptimisticStore preset fork}
+    -- The payload chain of each optimistic root can be read.
+    (chains : ∀ root ∈ optimistic.optimisticRoots,
+      ∃ chain, optimistic.payloadChain root = .ok chain) :
+    -- The run keeps the roots whose payload chain avoids every first invalid block.
+    firsts.foldlM onInvalidatedPayload optimistic = .ok { optimistic with
+      optimisticRoots := optimistic.optimisticRoots.filter
+        fun root => firsts.all (avoidsFirst optimistic root) } := by
+  induction firsts generalizing optimistic with
+  | nil => simp [pure, Except.pure]
+  | cons first rest ih =>
+    rw [List.foldlM_cons, onInvalidatedPayload_eq_ok chains first]
+    show rest.foldlM _ _ = _
+    have same : avoidsFirst { optimistic with
+        optimisticRoots := optimistic.optimisticRoots.filter (avoidsFirst optimistic · first) } =
+          avoidsFirst optimistic := avoidsFirst_congr rfl
+    rw [ih fun root member => by
+      obtain ⟨chain, read⟩ := chains root (List.mem_filter.mp member).1
+      exact ⟨chain, by rw [← read]; exact payloadChain_congr (by rfl) root⟩, same]
+    simp only [List.filter_filter, List.all_cons, Bool.and_comm]
+
+/-- A block that a removal keeps was in the store before it. -/
+private theorem contains_of_blocks {forkChoice after : Store preset}
+    (fromBefore : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      after.blocks[root]? = some block → forkChoice.blocks[root]? = some block)
+    {root : Root} (held : after.blocks.contains root) : forkChoice.blocks.contains root := by
+  rw [Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists] at held ⊢
+  obtain ⟨block, found⟩ := held
+  exact ⟨block, fromBefore root block found⟩
+
+/-- Before Gloas, one removal keeps the premises and the blocks whose payload chain avoids it. -/
+private theorem one_removal
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    {optimistic : OptimisticStore preset fork} {forkChoice after : Store preset}
+    -- The fork choice store is ancestor closed in the optimistic store.
+    {first : Root} (closed : optimistic.AncestorClosed forkChoice)
+    -- Each known parent of the fork choice store sits below its child.
+    (below : forkChoice.ParentsBelow)
+    -- The removal of `first` and its descendants succeeds with `after`.
+    (removed : forkChoice.removeDescendants fork first = .ok after) :
+    -- The two premises hold after the removal.
+    optimistic.AncestorClosed after ∧ after.ParentsBelow ∧
+      -- A block stays exactly when it was known and its payload chain avoids `first`.
+      ∀ root, after.blocks.contains root = true ↔
+        forkChoice.blocks.contains root = true ∧ avoidsFirst optimistic root first = true := by
+  -- Each block of the fork choice store, taken as optimistic, follows the relation of removals.
+  let all : OptimisticStore preset fork :=
+    { optimistic with optimisticRoots := forkChoice.blocks.keys }
+  have closedAll : all.AncestorClosed forkChoice := ⟨closed.kept, closed.parents⟩
+  have sameAvoids : avoidsFirst all = avoidsFirst optimistic := avoidsFirst_congr rfl
+  obtain ⟨kept, done⟩ := closedAll.onInvalidatedPayload_ok below (by simp [all]) first
+  have closedAfter := closedAll.removeDescendants below done removed
+  have keptEq := onInvalidatedPayload_eq_filter done
+  subst keptEq
+  refine ⟨⟨closedAfter.kept, closedAfter.parents⟩, below.removeDescendants removed,
+    fun root => ?_⟩
+  by_cases known : forkChoice.blocks.contains root = true
+  · rw [← onInvalidatedPayload_removeDescendants_of_closed before closedAll done removed
+      (by simpa [all] using known) known, List.mem_filter, sameAvoids]
+    simp [all, known, Std.TreeMap.mem_keys, ← Std.TreeMap.contains_iff_mem]
+  · exact ⟨fun held => absurd (contains_of_blocks
+      (fun _ _ found => Store.blocks_of_removeDescendants removed found) held) known,
+      fun held => absurd held.1 known⟩
+
+/-- From Gloas, one removal keeps the premises and the first block or the blocks that avoid it. -/
+private theorem one_full_removal
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {optimistic : OptimisticStore preset fork} {forkChoice after : Store preset}
+    -- The fork choice store is ancestor closed in the optimistic store.
+    {first : Root} (closed : optimistic.AncestorClosed forkChoice)
+    -- Each known parent of the fork choice store sits below its child.
+    (below : forkChoice.ParentsBelow)
+    -- The fork choice store has linked bids.
+    (linked : forkChoice.LinkedBids fork)
+    -- The removal from the payload of `first` succeeds with `after`.
+    (removed : forkChoice.removeFullDescendants fork first = .ok after) :
+    -- The three premises hold after the removal.
+    optimistic.AncestorClosed after ∧ after.ParentsBelow ∧ after.LinkedBids fork ∧
+      -- A block stays exactly when it was known, and it is `first` or its chain avoids `first`.
+      ∀ root, after.blocks.contains root = true ↔ forkChoice.blocks.contains root = true ∧
+        (root = first ∨ avoidsFirst optimistic root first = true) := by
+  -- Each block of the fork choice store, taken as optimistic, follows the relation of removals.
+  let all : OptimisticStore preset fork :=
+    { optimistic with optimisticRoots := forkChoice.blocks.keys }
+  have closedAll : all.AncestorClosed forkChoice := ⟨closed.kept, closed.parents⟩
+  have sameAvoids : avoidsFirst all = avoidsFirst optimistic := avoidsFirst_congr rfl
+  obtain ⟨kept, done⟩ := closedAll.onInvalidatedPayload_ok below (by simp [all]) first
+  have closedAfter := closedAll.removeFullDescendants gloas below done removed
+  have keptEq := onInvalidatedPayload_eq_filter done
+  subst keptEq
+  refine ⟨⟨closedAfter.kept, closedAfter.parents⟩, below.removeFullDescendants gloas removed,
+    linked.removeFullDescendants gloas removed, fun root => ?_⟩
+  by_cases known : forkChoice.blocks.contains root = true
+  · by_cases own : root = first
+    · -- The fork choice keeps the first invalid block, without its payload.
+      subst own
+      have self := (Store.removeFullDescendants_self gloas removed known).1
+      simp only [true_or, and_true, known, iff_true]
+      rw [Std.TreeMap.contains_eq_isSome_getElem?, self, ← Std.TreeMap.contains_eq_isSome_getElem?]
+      exact known
+    · rw [← (onInvalidatedPayload_removeFullDescendants gloas closedAll linked done removed
+        (by simpa [all] using known) known).trans (and_iff_right own), List.mem_filter,
+        sameAvoids]
+      simp [all, known, own, Std.TreeMap.mem_keys, ← Std.TreeMap.contains_iff_mem]
+  · exact ⟨fun held => absurd (contains_of_blocks
+      (fun _ _ found => Store.blocks_of_removeFullDescendants gloas removed found) held) known,
+      fun held => absurd held.1 known⟩
+
+/-- Before Gloas, a run of removals keeps the premises and the blocks no first block removes. -/
+private theorem foldlM_removeDescendants_facts (before : fork < .glamsterdam)
+    {optimistic : OptimisticStore preset fork} {after : Store preset} :
+    -- For any list of first invalid blocks and starting fork choice store:
+    ∀ (firsts : List Root) (forkChoice : Store preset),
+    -- The starting store is ancestor closed and has parents below children.
+    optimistic.AncestorClosed forkChoice → forkChoice.ParentsBelow →
+    -- The run of descendant removals succeeds with `after`.
+    firsts.foldlM (fun acc first => acc.removeDescendants fork first) forkChoice = .ok after →
+    -- The two premises hold after the run.
+    optimistic.AncestorClosed after ∧ after.ParentsBelow ∧
+      -- A block stays exactly when it was known and its payload chain avoids each first block.
+      (∀ root, after.blocks.contains root = true ↔ forkChoice.blocks.contains root = true ∧
+        ∀ first ∈ firsts, avoidsFirst optimistic root first = true) ∧
+      -- Each block that stays is in the starting store, unchanged.
+      ∀ (root : Root) (block : ForkedBeaconBlock preset), after.blocks[root]? = some block →
+        forkChoice.blocks[root]? = some block := by
+  intro firsts
+  induction firsts with
+  | nil =>
+    intro forkChoice closed below done
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at done
+    subst done
+    exact ⟨closed, below, by simp, fun _ _ found => found⟩
+  | cons first rest ih =>
+    intro forkChoice closed below done
+    rw [List.foldlM_cons, bind_ok_iff] at done
+    obtain ⟨middle, removed, done⟩ := done
+    obtain ⟨closed, below, one⟩ := one_removal before closed below removed
+    obtain ⟨closed, below, more, kept⟩ := ih middle closed below done
+    refine ⟨closed, below, fun root => ?_, fun root block found =>
+      Store.blocks_of_removeDescendants removed (kept root block found)⟩
+    rw [more, one, and_assoc, List.forall_mem_cons]
+
+/-- From Gloas, a run of removals keeps the premises and the blocks no first block removes. -/
+private theorem foldlM_removeFullDescendants_facts (gloas : .glamsterdam ≤ fork)
+    {optimistic : OptimisticStore preset fork} {after : Store preset} :
+    -- For any list of first invalid blocks and starting fork choice store:
+    ∀ (firsts : List Root) (forkChoice : Store preset),
+    -- The starting store is ancestor closed, has parents below children, and has linked bids.
+    optimistic.AncestorClosed forkChoice → forkChoice.ParentsBelow → forkChoice.LinkedBids fork →
+    -- The run of full-descendant removals succeeds with `after`.
+    firsts.foldlM (fun acc first => acc.removeFullDescendants fork first) forkChoice = .ok after →
+    -- The three premises hold after the run.
+    optimistic.AncestorClosed after ∧ after.ParentsBelow ∧ after.LinkedBids fork ∧
+      -- A block stays exactly when it was known, and is each first block or avoids it.
+      (∀ root, after.blocks.contains root = true ↔ forkChoice.blocks.contains root = true ∧
+        ∀ first ∈ firsts, root = first ∨ avoidsFirst optimistic root first = true) ∧
+      -- Each block that stays is in the starting store, unchanged.
+      ∀ (root : Root) (block : ForkedBeaconBlock preset), after.blocks[root]? = some block →
+        forkChoice.blocks[root]? = some block := by
+  intro firsts
+  induction firsts with
+  | nil =>
+    intro forkChoice closed below linked done
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at done
+    subst done
+    exact ⟨closed, below, linked, by simp, fun _ _ found => found⟩
+  | cons first rest ih =>
+    intro forkChoice closed below linked done
+    rw [List.foldlM_cons, bind_ok_iff] at done
+    obtain ⟨middle, removed, done⟩ := done
+    obtain ⟨closed, below, linked, one⟩ := one_full_removal gloas closed below linked removed
+    obtain ⟨closed, below, linked, more, kept⟩ := ih middle closed below linked done
+    refine ⟨closed, below, linked, fun root => ?_, fun root block found =>
+      Store.blocks_of_removeFullDescendants gloas removed (kept root block found)⟩
+    rw [more, one, and_assoc, List.forall_mem_cons]
+
+/-- Two stores inside a third, with the same known roots, hold the same block at each root. -/
+private theorem blocks_eq_of_contains_iff {forkChoice left right : Store preset}
+    (fromLeft : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      left.blocks[root]? = some block → forkChoice.blocks[root]? = some block)
+    (fromRight : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      right.blocks[root]? = some block → forkChoice.blocks[root]? = some block)
+    (same : ∀ root, left.blocks.contains root = true ↔ right.blocks.contains root = true)
+    (root : Root) : left.blocks[root]? = right.blocks[root]? := by
+  have sameRoot := same root
+  rw [Std.TreeMap.contains_eq_isSome_getElem?, Std.TreeMap.contains_eq_isSome_getElem?] at sameRoot
+  cases foundLeft : left.blocks[root]? with
+  | none =>
+    cases foundRight : right.blocks[root]? with
+    | none => rfl
+    | some _ => simp [foundLeft, foundRight] at sameRoot
+  | some block =>
+    cases foundRight : right.blocks[root]? with
+    | none => simp [foundLeft, foundRight] at sameRoot
+    | some other =>
+      rw [← fromLeft root block foundLeft, ← fromRight root other foundRight]
+
+variable {store} in
+/-- A run of invalid payloads succeeds when each optimistic root has a payload chain. -/
+theorem foldlM_onInvalidatedPayload_ok
+    -- The payload chain of each optimistic root can be read.
+    (chains : ∀ root ∈ store.optimisticRoots, ∃ chain, store.payloadChain root = .ok chain)
+    -- Any finite list of first invalid block roots.
+    (firsts : List Root) :
+    -- The run succeeds with a store `kept`.
+    ∃ kept : OptimisticStore preset fork,
+      firsts.foldlM onInvalidatedPayload store = .ok kept ∧
+      -- The head is unchanged.
+      kept.head = store.head ∧
+      -- The known blocks are unchanged.
+      kept.blocks = store.blocks ∧
+      -- An optimistic root stays exactly when its payload chain holds no first invalid block.
+      ∀ root, root ∈ kept.optimisticRoots ↔ root ∈ store.optimisticRoots ∧
+        ∃ chain, store.payloadChain root = .ok chain ∧ ∀ first ∈ firsts, first ∉ chain := by
+  refine ⟨_, foldlM_onInvalidatedPayload_eq_filter firsts chains, rfl, rfl, fun root => ?_⟩
+  rw [List.mem_filter, List.all_eq_true]
+  constructor
+  · rintro ⟨member, avoids⟩
+    obtain ⟨chain, read⟩ := chains root member
+    exact ⟨member, chain, read, fun first inside => by
+      simpa [avoidsFirst, read] using avoids first inside⟩
+  · rintro ⟨member, chain, read, avoids⟩
+    exact ⟨member, fun first inside => by simpa [avoidsFirst, read] using avoids first inside⟩
+
+variable {store} in
+/-- Two runs of invalid payloads with the same first invalid blocks give the same answer. -/
+theorem foldlM_onInvalidatedPayload_eq_of_mem_iff
+    -- Two lists with the same first invalid block roots, in any order and with any repeats.
+    {firsts others : List Root} (same : ∀ root, root ∈ others ↔ root ∈ firsts) :
+    -- Both runs give the same store, or fail with the same error.
+    others.foldlM onInvalidatedPayload store = firsts.foldlM onInvalidatedPayload store := by
+  by_cases chains : ∀ root ∈ store.optimisticRoots, ∃ chain, store.payloadChain root = .ok chain
+  · rw [foldlM_onInvalidatedPayload_eq_filter others chains,
+      foldlM_onInvalidatedPayload_eq_filter firsts chains]
+    have allEq : ∀ root,
+        others.all (avoidsFirst store root) = firsts.all (avoidsFirst store root) := fun root => by
+      rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+      simp only [same]
+    simp only [allEq]
+  · -- A payload chain fails, so the first step of every run fails with one error.
+    obtain ⟨error, failed⟩ : ∃ error, ∀ first, store.onInvalidatedPayload first = .error error := by
+      cases invalidated : store.onInvalidatedPayload default with
+      | error error => exact ⟨error, fun first => onInvalidatedPayload_error invalidated first⟩
+      | ok _ => exact absurd (fun root member =>
+          payloadChain_of_onInvalidatedPayload invalidated member) chains
+    cases others with
+    | nil =>
+      cases firsts with
+      | nil => rfl
+      | cons first _ => exact absurd ((same first).mpr List.mem_cons_self) List.not_mem_nil
+    | cons other _ =>
+      cases firsts with
+      | nil => exact absurd ((same other).mp List.mem_cons_self) List.not_mem_nil
+      | cons first _ => simp only [List.foldlM_cons, failed]; rfl
+
+variable {store} in
+/-- Before Gloas, a run of invalid payloads on both stores keeps them aligned. -/
+theorem AncestorClosed.foldlM_onInvalidatedPayload_removeDescendants
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The fork choice store is ancestor closed in the optimistic store.
+    {forkChoice : Store preset} (closed : store.AncestorClosed forkChoice)
+    -- Each known parent of the fork choice store sits below its child.
+    (below : forkChoice.ParentsBelow)
+    -- The fork choice store knows each optimistic root.
+    (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root)
+    {firsts : List Root} {after : Store preset}
+    -- The fork choice run of descendant removals succeeds with `after`.
+    (removed : firsts.foldlM (fun acc first => acc.removeDescendants fork first) forkChoice =
+      .ok after) :
+    -- The matching optimistic run succeeds with a store `kept`.
+    ∃ kept : OptimisticStore preset fork,
+      firsts.foldlM onInvalidatedPayload store = .ok kept ∧
+      -- The fork choice store `after` stays ancestor closed in `kept`.
+      kept.AncestorClosed after ∧
+      -- Each known parent of `after` stays below its child.
+      after.ParentsBelow ∧
+      -- An optimistic root stays exactly when `after` still contains its block.
+      ∀ root, root ∈ kept.optimisticRoots ↔
+        root ∈ store.optimisticRoots ∧ after.blocks.contains root := by
+  obtain ⟨_, invalidated⟩ := closed.onInvalidatedPayload_ok below tracked default
+  obtain ⟨closedAfter, belowAfter, keeps, -⟩ :=
+    foldlM_removeDescendants_facts before firsts forkChoice closed below removed
+  refine ⟨_, foldlM_onInvalidatedPayload_eq_filter firsts
+      (fun root member => payloadChain_of_onInvalidatedPayload invalidated member),
+    ⟨closedAfter.kept, closedAfter.parents⟩, belowAfter, fun root => ?_⟩
+  rw [List.mem_filter, List.all_eq_true, keeps]
+  constructor
+  · exact fun ⟨member, avoids⟩ => ⟨member, tracked root member, avoids⟩
+  · exact fun ⟨member, _, avoids⟩ => ⟨member, avoids⟩
+
+variable {store} in
+/-- From Gloas, a run of invalid payloads on both stores keeps them aligned.
+
+Each first invalid block also leaves the optimistic roots. -/
+theorem AncestorClosed.foldlM_onInvalidatedPayload_removeFullDescendants
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The fork choice store is ancestor closed in the optimistic store.
+    {forkChoice : Store preset} (closed : store.AncestorClosed forkChoice)
+    -- Each known parent of the fork choice store sits below its child.
+    (below : forkChoice.ParentsBelow)
+    -- The fork choice store has linked bids.
+    (linked : forkChoice.LinkedBids fork)
+    -- The fork choice store knows each optimistic root.
+    (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root)
+    {firsts : List Root} {after : Store preset}
+    -- The fork choice run of full-descendant removals succeeds with `after`.
+    (removed : firsts.foldlM (fun acc first => acc.removeFullDescendants fork first) forkChoice =
+      .ok after) :
+    -- The matching optimistic run succeeds with a store `kept`.
+    ∃ kept : OptimisticStore preset fork,
+      firsts.foldlM onInvalidatedPayload store = .ok kept ∧
+      -- The fork choice store `after` stays ancestor closed in `kept`.
+      kept.AncestorClosed after ∧
+      -- Each known parent of `after` stays below its child.
+      after.ParentsBelow ∧
+      -- The fork choice store `after` keeps linked bids.
+      after.LinkedBids fork ∧
+      -- An optimistic root stays iff it is no first invalid block and `after` keeps its block.
+      ∀ root, root ∈ kept.optimisticRoots ↔
+        root ∈ store.optimisticRoots ∧ root ∉ firsts ∧ after.blocks.contains root := by
+  obtain ⟨_, invalidated⟩ := closed.onInvalidatedPayload_ok below tracked default
+  obtain ⟨closedAfter, belowAfter, linkedAfter, keeps, -⟩ :=
+    foldlM_removeFullDescendants_facts gloas firsts forkChoice closed below linked removed
+  refine ⟨_, foldlM_onInvalidatedPayload_eq_filter firsts
+      (fun root member => payloadChain_of_onInvalidatedPayload invalidated member),
+    ⟨closedAfter.kept, closedAfter.parents⟩, belowAfter, linkedAfter, fun root => ?_⟩
+  rw [List.mem_filter, List.all_eq_true, keeps]
+  constructor
+  · rintro ⟨member, avoids⟩
+    refine ⟨member, fun inside => ?_, tracked root member, fun first inside =>
+      .inr (avoids first inside)⟩
+    -- A root heads its own payload chain, so the chain of a first invalid block holds it.
+    obtain ⟨chain, read⟩ := payloadChain_of_onInvalidatedPayload invalidated member
+    have head := List.mem_of_mem_head? (OptimisticStore.payloadChain_head? store read)
+    simpa [avoidsFirst, read, head] using avoids root inside
+  · rintro ⟨member, outside, -, avoids⟩
+    refine ⟨member, fun first inside => (avoids first inside).resolve_left ?_⟩
+    rintro rfl
+    exact outside inside
+
 end OptimisticStore
+
+/-- Before Gloas, two runs of removals with the same first blocks keep the same blocks. -/
+theorem Store.foldlM_removeDescendants_blocks_eq_of_mem_iff
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    {forkChoice : Store preset}
+    -- Each block of the fork choice store is of the fork.
+    (atFork : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      forkChoice.blocks[root]? = some block → block.fork = fork)
+    -- Each known parent of the fork choice store sits below its child.
+    (below : forkChoice.ParentsBelow)
+    -- Two lists with the same first invalid block roots, in any order and with any repeats.
+    {firsts others : List Root} (same : ∀ root, root ∈ others ↔ root ∈ firsts)
+    {after other : Store preset}
+    -- The run of descendant removals over the first list succeeds with `after`.
+    (removed : firsts.foldlM (fun acc first => acc.removeDescendants fork first) forkChoice =
+      .ok after)
+    -- The run over the second list succeeds with `other`.
+    (otherRemoved : others.foldlM (fun acc first => acc.removeDescendants fork first) forkChoice =
+      .ok other)
+    -- Any block root.
+    (root : Root) :
+    -- Both runs leave the same block, or none, at the root.
+    other.blocks[root]? = after.blocks[root]? := by
+  -- An optimistic store with the same blocks, at the fork, reads the payload chains.
+  let optimistic : OptimisticStore preset fork :=
+    { optimisticRoots := [], head := default, blocks := ∅ }
+  have closed : (optimistic.atFork forkChoice).AncestorClosed forkChoice :=
+    .of_eq fun root => by
+      rw [OptimisticStore.atFork_blocks]
+      cases found : forkChoice.blocks[root]? with
+      | none => rfl
+      | some block =>
+        obtain ⟨blockFork, value⟩ := block
+        cases atFork root _ found
+        simp [Forked.get?]
+  obtain ⟨-, -, keeps, fromStore⟩ :=
+    OptimisticStore.foldlM_removeDescendants_facts before firsts forkChoice closed below removed
+  obtain ⟨-, -, otherKeeps, otherFrom⟩ := OptimisticStore.foldlM_removeDescendants_facts before
+    others forkChoice closed below otherRemoved
+  exact OptimisticStore.blocks_eq_of_contains_iff otherFrom fromStore (fun key => by
+    rw [otherKeeps, keeps]
+    simp only [same]) root
+
+/-- From Gloas, two runs of removals with the same first blocks keep the same blocks. -/
+theorem Store.foldlM_removeFullDescendants_blocks_eq_of_mem_iff
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {forkChoice : Store preset}
+    -- Each block of the fork choice store is of the fork.
+    (atFork : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      forkChoice.blocks[root]? = some block → block.fork = fork)
+    -- Each known parent of the fork choice store sits below its child.
+    (below : forkChoice.ParentsBelow)
+    -- The fork choice store has linked bids.
+    (linked : forkChoice.LinkedBids fork)
+    -- Two lists with the same first invalid block roots, in any order and with any repeats.
+    {firsts others : List Root} (same : ∀ root, root ∈ others ↔ root ∈ firsts)
+    {after other : Store preset}
+    -- The run of full-descendant removals over the first list succeeds with `after`.
+    (removed : firsts.foldlM (fun acc first => acc.removeFullDescendants fork first) forkChoice =
+      .ok after)
+    -- The run over the second list succeeds with `other`.
+    (otherRemoved : others.foldlM (fun acc first => acc.removeFullDescendants fork first)
+      forkChoice = .ok other)
+    -- Any block root.
+    (root : Root) :
+    -- Both runs leave the same block, or none, at the root.
+    other.blocks[root]? = after.blocks[root]? := by
+  -- An optimistic store with the same blocks, at the fork, reads the payload chains.
+  let optimistic : OptimisticStore preset fork :=
+    { optimisticRoots := [], head := default, blocks := ∅ }
+  have closed : (optimistic.atFork forkChoice).AncestorClosed forkChoice :=
+    .of_eq fun root => by
+      rw [OptimisticStore.atFork_blocks]
+      cases found : forkChoice.blocks[root]? with
+      | none => rfl
+      | some block =>
+        obtain ⟨blockFork, value⟩ := block
+        cases atFork root _ found
+        simp [Forked.get?]
+  obtain ⟨-, -, -, keeps, fromStore⟩ := OptimisticStore.foldlM_removeFullDescendants_facts gloas
+    firsts forkChoice closed below linked removed
+  obtain ⟨-, -, -, otherKeeps, otherFrom⟩ := OptimisticStore.foldlM_removeFullDescendants_facts
+    gloas others forkChoice closed below linked otherRemoved
+  exact OptimisticStore.blocks_eq_of_contains_iff otherFrom fromStore (fun key => by
+    rw [otherKeeps, keeps]
+    simp only [same]) root
 
 namespace Store
 

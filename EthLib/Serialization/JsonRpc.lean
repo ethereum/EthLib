@@ -12,15 +12,15 @@ The JSON form of the base types that the Engine API and the execution JSON-RPC A
 
 Sources:
 
-- [`base-types.yaml`][types], at commit `32fae20` of execution-apis: the patterns the steps quote
+- [`base-types.yaml`][types], at commit `074c220` of execution-apis: the patterns the steps quote
 - step 1 of [`engine_newPayloadV3`][v3], at the same commit: the rules of the object readers
 - section 4.2 of [JSON-RPC 2.0][params]: the parameters of a request
 - section 5.1 of [JSON-RPC 2.0][rpc]: the error object of a failed request
 
-[v3]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/engine/cancun.md#specification
+[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#specification
 [params]: https://www.jsonrpc.org/specification#parameter_structures
 [rpc]: https://www.jsonrpc.org/specification#error_object
-[types]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/base-types.yaml
+[types]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml
 -/
 
 @[expose] public section
@@ -250,7 +250,7 @@ The code and the message are those of section 5.1 of [JSON-RPC 2.0][rpc], then t
 The [error groups][groups] of the execution API allow no data that the source does not declare.
 
 [rpc]: https://www.jsonrpc.org/specification#error_object
-[groups]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/error-groups/README.md#error-data -/
+[groups]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/README.md#error-data -/
 def RpcError.invalidParams (reason : String) : RpcError :=
   { code := -32602, message := s!"Invalid params: {reason}" }
 

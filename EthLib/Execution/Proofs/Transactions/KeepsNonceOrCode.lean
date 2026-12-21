@@ -1,7 +1,8 @@
 module
 
 public import EthLib.Execution.Proofs.Transactions.Deletion
-public import EthLib.Execution.Proofs.Transactions.NoncesFit
+public import EthLib.Execution.Proofs.Transactions.Unfold
+public import EthLib.Execution.Proofs.Transactions.Replay
 public import EthLib.Execution.Proofs.Evm.Call.Codes
 public import EthLib.Execution.Proofs.Transactions.FirstFrameRel
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode
@@ -87,7 +88,12 @@ theorem processMessageCall_hasNonceOrCode {Meter : Type} [GasMeter Meter] [Lawfu
   split at h
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    refine (keepsNonceOrCode_ofFrame (keepsNonceOrCode_processCreateMessage hfork hrun)
+    -- The first frame of a creation starts at an address with nonce 0.
+    have guard : (first.state.getAccount first.message.currentTarget).nonce ≠
+        State.MAX_NONCE := by
+      rw [prepareFirstFrame_create_nonce (by assumption) hfirst]
+      decide
+    refine (keepsNonceOrCode_ofFrame (keepsNonceOrCode_processCreateMessage hfork guard hrun)
       (fun hh => pendingCodesValid_processCreateMessage hrun ?_) nonempty).2 address kept
     exact pendingCodesValid_of_pendingCode_eq_empty
       ((pendingCode_prepareFirstFrame hfirst).trans (hpending hh))
@@ -158,6 +164,9 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter] (hfork : .provisional ≤ fork) {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
@@ -178,7 +187,7 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
     · subst hs
       left
       rw [(buyGas_sender rfl hbought).2.2]
-      omega
+      exact UInt64.le_iff_toNat_le.mpr (by rw [State.nonce_add_one_toNat guard]; simp)
     · refine (HasNonceOrCode.congr ?_).mpr hnc
       unfold TransactionState.getAccount
       rw [(sameOutside_buyGas hbought address (by simpa using hs)).1]
@@ -201,16 +210,21 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
 
 That holds whether or not its message ends with an error.
 
+The nonce of its sender must be below `2^64 - 1`, as its inclusion check requires.
+
 From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem processTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {out : TransactionOutput} (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) {address : Address}
     (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
   rw [processTransaction_unfold] at h
   split at h
-  · exact hasNonceOrCode_runTransaction hfork h nonempty hnc
-  · exact hasNonceOrCode_runTransaction hfork h nonempty hnc
+  · exact hasNonceOrCode_runTransaction hfork h guard nonempty hnc
+  · exact hasNonceOrCode_runTransaction hfork h guard nonempty hnc
 
 end EthLib.Execution.Transactions

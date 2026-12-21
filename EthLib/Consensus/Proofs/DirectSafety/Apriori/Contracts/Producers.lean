@@ -1075,7 +1075,11 @@ The sync debits, times `28`, are at most the issuance envelope `BRF * (sqrt T + 
 
 With `sqrt T * sqrt L <= W` and `L <= W`, that is at most `72 * BRF * W / (64 * sqrt L)`.
 
-The rewards pass takes `40 / 64` of `BRF * W / sqrt L`, and `40 + 72 = 112 = 64 * 7 / 4`. -/
+The rewards pass takes `40 / 64` of `BRF * W / sqrt L`, and `40 + 72 = 112 = 64 * 7 / 4`.
+
+The 40 is the source and target weights, 14 and 26 of 64.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights. -/
 private theorem sync_le_penaltySlack {sync total lower weight : Nat}
     (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total)
     (roots : total.sqrt * lower.sqrt ≤ weight) (small : lower ≤ weight) (positive : 0 < lower) :
@@ -1099,7 +1103,11 @@ private theorem sync_le_penaltySlack {sync total lower weight : Nat}
       _ = 72 * factor * weight * 7 := by ring
   exact Nat.le_of_mul_le_mul_right scaled (by decide)
 
-/-- The first part of `lambda_t` holds `40 / 64` of the pass and `72 / 64` of the sync debits. -/
+/-- The first part of `lambda_t` holds `40 / 64` of the pass and `72 / 64` of the sync debits.
+
+The 40 is the source and target weights, 14 and 26 of 64.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights. -/
 private theorem penaltyParts_le {first sync factor weight root : Nat}
     (firstLe : first ≤ 40 * factor * weight / (64 * root))
     (syncLe : sync ≤ 72 * factor * weight / (64 * root)) :
@@ -1169,6 +1177,10 @@ theorem epoch_penalty_envelopeWith
     (Nat.mul_le_mul_left _ roots).trans ((Nat.sqrt_le _).trans totalLe)
   have syncFree := sync_le_penaltySlack syncLe product (floor.trans totalLe) positive
   -- The pass takes `40 / 64` of the base rewards of its eligible stake, at `sqrt L <= sqrt T`.
+  --
+  -- The 40 is the source and target weights, 14 and 26 of 64.
+  --
+  -- The Altair beacon chain specification sets them, §Constants, Incentivization weights.
   have firstLe : (TIMELY_SOURCE_WEIGHT.toNat + TIMELY_TARGET_WEIGHT.toNat) *
       preset.BASE_REWARD_FACTOR.toNat * (∑ j ∈ S, eligibleWeight state j) /
         (WEIGHT_DENOMINATOR.toNat * total.toNat.sqrt) ≤

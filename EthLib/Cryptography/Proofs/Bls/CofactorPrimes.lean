@@ -345,6 +345,11 @@ theorem prime_11953 : Nat.Prime 11953 := by norm_num
 
 theorem prime_262069 : Nat.Prime 262069 := by norm_num
 
+/-- The largest prime factor of the cofactor `h'` of `G2`.
+
+The Lucas certificate above proves it prime.
+
+A proof value with no external source: it is derived from the cofactor, not stated by a standard. -/
 def largePrime : Nat := 402096035359507321594726366720466575392706800671181159425656785868777272553337714697862511267018014931937703598282857976535744623203249
 
 theorem largePrime_prime : Nat.Prime largePrime :=

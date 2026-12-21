@@ -103,7 +103,8 @@ theorem applyTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
     HasNonceOrCode (.ofBlock after.block) address := by
   obtain ⟨run, rfl⟩ := applyTransaction_steps h
   exact hasNonceOrCode_joinCall run.bodyOk
-    (Transactions.processTransaction_hasNonceOrCode hfork run.outOk nonempty hnc)
+    (Transactions.processTransaction_hasNonceOrCode hfork run.outOk
+      (Transactions.checkInclusion_sender_nonce_ne run.includedOk) nonempty hnc)
 
 /-- A frame transaction that enters the body keeps a nonce or code.
 

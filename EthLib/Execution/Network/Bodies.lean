@@ -87,7 +87,9 @@ def transactionBytes (tx : Encoded) : Except BodyError ByteArray :=
   -- A byte string is a typed transaction, and it stands for itself.
   --
   -- `typed-tx = tx-type || tx-data`, with `tx-type` at most `0x7f` by EIP-2718; empty is refused.
-  -- https://eips.ethereum.org/EIPS/eip-2718#transactiontype-only-goes-up-to-0x7f
+  --
+  -- EIP-2718 §Transactions puts `TransactionType` between `0` and `0x7f`:
+  -- https://eips.ethereum.org/EIPS/eip-2718#transactions
   --
   -- An RLP list starts with a byte of at least `0xc0`.
   --

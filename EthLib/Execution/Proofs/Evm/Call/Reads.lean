@@ -23,7 +23,7 @@ They stay even when the call then fails its balance or depth check.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork U256)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -372,10 +372,10 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
 /-- A creation that has paid reads its sender first, before the checks on the sender and the depth.
 -/
 theorem state_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
-    -- The optional salt of CREATE2, and the result of the step.
-    {salt : Option U256} {result : StepResult fork Meter}
+    -- The scheme of the new address, and the result of the step.
+    {scheme : CreateScheme} {result : StepResult fork Meter}
     -- Launching the creation succeeds with `result`.
-    (h : launchCreate evm value initCode salt = .ok result) :
+    (h : launchCreate evm value initCode scheme = .ok result) :
     -- The current account, which is the sender.
     let current := evm.message.currentTarget
     -- The account of the sender.
@@ -394,7 +394,7 @@ theorem state_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
       -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
       -- The step derives the new address.
-      ∃ address, creationAddress current sender.nonce salt initCode = .ok address ∧
+      ∃ address, scheme.address current sender.nonce.toNat initCode = .ok address ∧
         -- The state with the reads of the sender and of the new address.
         let both := senderRead.recordAccountRead address
         match (generalizing := false) result with
@@ -464,11 +464,14 @@ theorem state_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
 
 private theorem reads_incrementNonce_recordAccountRead {tx state : State.TransactionState}
     {current address : Address}
+    -- The nonce of the current account is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount current).nonce ≠ MAX_NONCE)
     (h : ((tx.recordAccountRead current).recordAccountRead address).incrementNonce
       fork current = .ok state) :
     state.accountReads = (tx.accountReads.insert current).insert address ∧
       state.storageReads = tx.storageReads := by
-  obtain ⟨ha, hs⟩ := State.TransactionState.reads_incrementNonce h
+  obtain ⟨ha, hs⟩ := State.TransactionState.reads_incrementNonce
+    (by simpa only [State.TransactionState.getAccount_recordAccountRead] using guard) h
   refine ⟨?_, hs⟩
   rw [ha]
   ext a
@@ -476,10 +479,10 @@ private theorem reads_incrementNonce_recordAccountRead {tx state : State.Transac
 
 /-- A creation that has paid adds its sender to the account reads, and keeps the storage reads. -/
 theorem reads_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
-    -- The optional salt of CREATE2, and the result of the step.
-    {salt : Option U256} {result : StepResult fork Meter}
+    -- The scheme of the new address, and the result of the step.
+    {scheme : CreateScheme} {result : StepResult fork Meter}
     -- Launching the creation succeeds with `result`.
-    (h : launchCreate evm value initCode salt = .ok result) :
+    (h : launchCreate evm value initCode scheme = .ok result) :
     -- The current account, which is the sender.
     let current := evm.message.currentTarget
     -- The account of the sender.
@@ -500,7 +503,7 @@ theorem reads_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
       -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
       -- The step derives the new address.
-      ∃ address, creationAddress current sender.nonce salt initCode = .ok address ∧
+      ∃ address, scheme.address current sender.nonce.toNat initCode = .ok address ∧
         -- The step may halt, find a collision at the new address, or send a message.
         match (generalizing := false) result with
         | .next after | .child after _ _ =>
@@ -518,19 +521,19 @@ theorem reads_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
       rcases hres with ⟨hstate, -⟩ | ⟨-, hinc⟩
       · rw [hstate]
         exact ⟨rfl, rfl⟩
-      · exact reads_incrementNonce_recordAccountRead hinc
+      · exact reads_incrementNonce_recordAccountRead hnonce hinc
     | child caller message resume =>
       dsimp only
-      exact reads_incrementNonce_recordAccountRead hres.2
+      exact reads_incrementNonce_recordAccountRead hnonce hres.2
 
 /-- CREATE and CREATE2 read the sender first, before the checks on the sender and the depth. -/
-theorem state_createStep {create2 : Bool} {evm : Evm fork Meter} {value start size : U256}
-    -- The salt of CREATE2, the rest of the stack, and the result of the step.
-    {salt : U256} {rest : List U256} {result : StepResult fork Meter}
+theorem state_createStep {scheme : CreateScheme} {evm : Evm fork Meter} {value start size : U256}
+    -- The rest of the stack, and the result of the step.
+    {rest : List U256} {result : StepResult fork Meter}
     -- The stack holds the value, the start and size of the init code, CREATE2's salt, and `rest`.
-    (hs : evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+    (hs : evm.stack.val = value :: start :: size :: (scheme.words ++ rest))
     -- The creation step succeeds with `result`.
-    (h : createStep create2 evm = .ok result) :
+    (h : createStep scheme.kind evm = .ok result) :
     -- The current account, which is the sender.
     let current := evm.message.currentTarget
     -- The account of the sender.
@@ -541,8 +544,6 @@ theorem state_createStep {create2 : Bool} {evm : Evm fork Meter} {value start si
     let initCode := memoryReadBytes
       (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
       start.toNat size.toNat
-    -- The salt for CREATE2, and none for CREATE.
-    let saltOption := if create2 then some salt else none
     -- The value exceeds the balance, the nonce is maximal, or the child depth exceeds the limit.
     ((sender.balance < value ∨ sender.nonce = MAX_NONCE ∨
         evm.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
@@ -555,7 +556,7 @@ theorem state_createStep {create2 : Bool} {evm : Evm fork Meter} {value start si
       -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
       -- They derive the new address.
-      ∃ address, creationAddress current sender.nonce saltOption initCode = .ok address ∧
+      ∃ address, scheme.address current sender.nonce.toNat initCode = .ok address ∧
         -- The state with the reads of the sender and of the new address.
         let both := senderRead.recordAccountRead address
         match (generalizing := false) result with
@@ -576,13 +577,13 @@ theorem state_createStep {create2 : Bool} {evm : Evm fork Meter} {value start si
   simpa only [sc.state, sc.message] using hstate
 
 /-- CREATE and CREATE2 add the sender to the account reads, and keep the storage reads. -/
-theorem reads_createStep {create2 : Bool} {evm : Evm fork Meter} {value start size : U256}
-    -- The salt of CREATE2, the rest of the stack, and the result of the step.
-    {salt : U256} {rest : List U256} {result : StepResult fork Meter}
+theorem reads_createStep {scheme : CreateScheme} {evm : Evm fork Meter} {value start size : U256}
+    -- The rest of the stack, and the result of the step.
+    {rest : List U256} {result : StepResult fork Meter}
     -- The stack holds the value, the start and size of the init code, CREATE2's salt, and `rest`.
-    (hs : evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+    (hs : evm.stack.val = value :: start :: size :: (scheme.words ++ rest))
     -- The creation step succeeds with `result`.
-    (h : createStep create2 evm = .ok result) :
+    (h : createStep scheme.kind evm = .ok result) :
     -- The current account, which is the sender.
     let current := evm.message.currentTarget
     -- The account of the sender.
@@ -591,8 +592,6 @@ theorem reads_createStep {create2 : Bool} {evm : Evm fork Meter} {value start si
     let initCode := memoryReadBytes
       (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
       start.toNat size.toNat
-    -- The salt for CREATE2, and none for CREATE.
-    let saltOption := if create2 then some salt else none
     -- The value exceeds the balance, the nonce is maximal, or the child depth exceeds the limit.
     ((sender.balance < value ∨ sender.nonce = MAX_NONCE ∨
         evm.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
@@ -609,7 +608,7 @@ theorem reads_createStep {create2 : Bool} {evm : Evm fork Meter} {value start si
       -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
       -- The step derives the new address.
-      ∃ address, creationAddress current sender.nonce saltOption initCode = .ok address ∧
+      ∃ address, scheme.address current sender.nonce.toNat initCode = .ok address ∧
         -- The step may halt, find a collision at the new address, or send a message.
         match (generalizing := false) result with
         | .next after | .child after _ _ =>

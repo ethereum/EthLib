@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.Address
 public import EthLib.Base.Hash32
-public import EthLib.Serialization.Rlp.Codec
+public import EthLib.Serialization.Rlp.FieldTuple
 
 /-!
 # `Evm.Log`
@@ -32,16 +32,10 @@ structure Log where
   /-- The data of the log. -/
   data : ByteArray
 
-/-- A log is the list of its three fields, in order. -/
-instance : Codec Log where
-  toItem l := .list [Codec.toItem l.address, Codec.toItem l.topics, Codec.toItem l.data]
-  ofItem item := do
-    match ← item.fields 3 with
-    | [address, topics, data] =>
-      return {
-        address := ← Item.field 0 address
-        topics := ← Item.field 1 topics
-        data := ← Item.field 2 data }
-    | items => .error (.wrongFieldCount 3 items.length)
+/-- Yellow Paper §4.4.1: a log is the RLP list of `O = (O_a, O_t, O_d)`. -/
+instance : Codec Log := .ofFieldTuple
+  -- The 20-byte address, the list of 32-byte topics, and the data.
+  (fun l => (l.address, l.topics, l.data))
+  (fun (address, topics, data) => { address, topics, data })
 
 end EthLib.Execution.Blocks

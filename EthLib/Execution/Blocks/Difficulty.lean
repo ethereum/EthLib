@@ -27,17 +27,27 @@ namespace EthLib.Execution.Blocks
 
 open EthLib.Base
 
-/-- The least difficulty of a block before Paris: `D_min = 2^17` of the Yellow Paper, 4.3.4. -/
+/-- The least difficulty of a block before Paris.
+
+It is `D_min = 2^17` in §4.3.4 of the [Yellow Paper][yp], Berlin version.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex -/
 def MINIMUM_DIFFICULTY : Nat := 2 ^ 17
 
 /-- The parent's difficulty over this is the step by which the difficulty moves.
 
-It is the 2048 of `x = ⌊P(H)_H_d / 2048⌋` in the Yellow Paper, 4.3.4. -/
+It is the 2048 of `x = ⌊P(H)_H_d / 2048⌋` in §4.3.4 of the [Yellow Paper][yp], Berlin version.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex -/
 def DIFFICULTY_BOUND_DIVISOR : Nat := 2048
 
 /-- The blocks in one period of the bomb, whose term, once not 0, doubles each period.
 
-It is the 100000 of `ε = ⌊2^(⌊H'_i / 100000⌋ - 2)⌋` in the Yellow Paper, 4.3.4. -/
+It is the 100000 of `ε = ⌊2^(⌊H'_i / 100000⌋ - 2)⌋`.
+
+That is the bomb in §4.3.4 of the [Yellow Paper][yp], Berlin version.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex -/
 def BOMB_PERIOD : Nat := 100000
 
 /-- The blocks by which a fork delays the bomb: `κ` of the Yellow Paper, 4.3.4.
@@ -54,7 +64,20 @@ A fork keeps the delay of the last fork before it that set one.
 
 From Paris on there is no bomb, and the delay is not read. -/
 def bombDelay (fork : Fork) : Nat :=
-  (Evm.gasSchedule fork).BOMB_DELAY
+  -- No delay before Byzantium, where EIP-2 reads `H_i` itself.
+  if fork < .byzantium then 0
+  -- 3,000,000 from Byzantium (EIP-649).
+  else if fork < .constantinople then 3000000
+  -- 5,000,000 from Constantinople (EIP-1234).
+  else if fork < .muirGlacier then 5000000
+  -- 9,000,000 from Muir Glacier (EIP-2384).
+  else if fork < .london then 9000000
+  -- 9,700,000 from London (EIP-3554).
+  else if fork < .arrowGlacier then 9700000
+  -- 10,700,000 from Arrow Glacier (EIP-4345).
+  else if fork < .grayGlacier then 10700000
+  -- 11,400,000 from Gray Glacier (EIP-5133).
+  else 11400000
 
 /-- The bomb of a block: `ε = ⌊2^(⌊H'_i / 100000⌋ - 2)⌋` of the Yellow Paper, 4.3.4.
 
@@ -108,7 +131,7 @@ From Paris on, [EIP-3675] sets it to 0.
 
 The genesis block has no parent, and its difficulty is part of the chain's configuration.
 
-[EIP-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#block-structure
+[EIP-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#block-structure
 -/
 def blockDifficulty (fork : Fork) (number timestamp parentTimestamp parentDifficulty : Nat)
     (parentHasOmmers : Bool) : Nat :=

@@ -26,7 +26,7 @@ variable {fork : Fork} {Meter : Type}
 private theorem sstoreResetCost_of_lt_istanbul (h : ¬fork ≥ .istanbul) :
     sstoreResetCost fork = COLD_STORAGE_WRITE := by
   have : ¬fork ≥ .berlin := fun hb => h (Nat.le_trans (by decide) hb)
-  simp [sstoreResetCost, gasSchedule, this]
+  simp [sstoreResetCost, this]
 
 /-- From Glamsterdam, the fork is also at least Istanbul. -/
 private theorem istanbul_le_of_glamsterdam (h : fork ≥ .glamsterdam) : fork ≥ .istanbul :=
@@ -76,10 +76,10 @@ theorem sstoreRefund_eq
         if current = new then 0 else
           -- Clearing a slot with nonzero original and current values gains the refund of a clear.
           (if original ≠ 0 ∧ current ≠ 0 ∧ new = 0 then
-            ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) else 0) -
+            (storageClearRefund fork : Int) else 0) -
           -- A write into a slot now zero, with a nonzero original value, takes that refund back.
           (if original ≠ 0 ∧ current = 0 then
-            ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) else 0) +
+            (storageClearRefund fork : Int) else 0) +
           -- A write that restores the original value gets back part of the earlier price.
           (if original = new then
             -- From Glamsterdam, it gets back the price of a write.
@@ -90,7 +90,7 @@ theorem sstoreRefund_eq
             else (sstoreResetCost fork : Int) - sstoreReadCost fork
           else 0)
       -- Before Istanbul, a write of zero into a nonzero slot gains the refund of a clear.
-      else if new = 0 ∧ current ≠ 0 then ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
+      else if new = 0 ∧ current ≠ 0 then (storageClearRefund fork : Int)
       -- Before Istanbul, any other write changes no refund.
       else 0 := by
   have hg := @istanbul_le_of_glamsterdam fork
@@ -162,7 +162,7 @@ theorem sstore_restore (h : fork ≥ .istanbul) (hlt : fork < .glamsterdam) (ori
   have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
   simp only [sstoreCost_eq, sstoreRefund_eq]
   unfold sstoreResetCost sstoreReadCost
-  simp only [gasSchedule, hg, ite_false]
+  simp only [hg, ite_false]
   by_cases hb : fork ≥ .berlin <;> by_cases h0 : original = 0 <;> by_cases h1 : new = 0 <;>
     cases cold <;> simp [h, hb, h0, h1, hne, hne'] <;> simp_all <;> omega
 
@@ -174,7 +174,7 @@ theorem sstoreCost_le (h : fork ≥ .berlin) (hlt : fork < .glamsterdam)
   have hi : fork ≥ .istanbul := Nat.le_trans (by decide) h
   rw [sstoreCost_eq]
   unfold sstoreResetCost sstoreReadCost
-  simp only [gasSchedule, hg, hi, h, ite_false, ite_true]
+  simp only [hg, hi, h, ite_false, ite_true]
   cases cold <;> simp only [ite_true, Bool.false_eq_true, ite_false, COLD_STORAGE_ACCESS,
     STORAGE_SET, COLD_STORAGE_WRITE, WARM_ACCESS] <;> split <;> (try split) <;> omega
 
@@ -279,7 +279,9 @@ theorem sstoreStateRefill_ne_zero {original current new : U256}
   · assumption
   · exact absurd rfl hs
 
-/-- The state gas of a new slot: 64 bytes at 1530 gas a byte. -/
+/-- The state gas of a new slot: 64 bytes at 1530 gas a byte.
+
+It is `GAS_STORAGE_SET` of EIP-8037 §Parameter changes, `STATE_BYTES_PER_STORAGE_SET x CPSB`. -/
 theorem storageSetStateGas_eq : STORAGE_SET_STATE_GAS = 97920 := rfl
 
 /-- Before Istanbul, a write costs 20000 to fill a zero slot, and 5000 otherwise. -/

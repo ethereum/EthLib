@@ -311,6 +311,71 @@ theorem self_add_le_calculateBaseFeePerGas_iff {limit used : Nat} (fee m : Nat)
       Nat.mul_pos (Nat.mul_pos (by decide) (by omega)) ht
     omega
 
+/-- For a positive gas target, the least parent base fee whose next base fee reaches `bound`. -/
+def leastBaseFeeReaching (parentGasLimit parentGasUsed bound : Nat) : Nat :=
+  -- `t`, the gas target of the parent.
+  let parentGasTarget := parentGasLimit / ELASTICITY_MULTIPLIER
+  -- `8 * t`, the divisor of `f * |u - t|` in one change of the fee.
+  let divisor := BASE_FEE_MAX_CHANGE_DENOMINATOR * parentGasTarget
+  -- Every fee reaches 0.
+  if bound = 0 then 0
+  -- `u = t`: the fee stays.
+  else if parentGasUsed = parentGasTarget then bound
+  -- `u < t`: the next fee is below `bound` exactly when `f * (7t + u) ≤ (bound - 1) * 8t`.
+  else if parentGasUsed < parentGasTarget then
+    (bound - 1) * divisor / (divisor - (parentGasTarget - parentGasUsed)) + 1
+  -- `u > t`: the fee rises by at least 1, so a fee of `bound - 1` already reaches `bound`.
+  --
+  -- Below that, the next fee stays below `bound` exactly when `f * (7t + u) < bound * 8t`.
+  else
+    min (bound - 1)
+      ((bound * divisor - 1) / (divisor + (parentGasUsed - parentGasTarget)) + 1)
+
+/-- Take a positive gas target.
+
+The next fee is below a bound exactly when the parent fee is below the least fee reaching it. -/
+theorem calculateBaseFeePerGas_lt_iff {limit used fee bound : Nat}
+    -- The gas target of the parent is positive.
+    (ht : 0 < limit / ELASTICITY_MULTIPLIER) :
+    -- The next base fee is below `bound`.
+    calculateBaseFeePerGas limit used fee < bound ↔
+      -- The parent base fee is below the least fee that reaches `bound`.
+      fee < leastBaseFeeReaching limit used bound := by
+  rcases Nat.eq_zero_or_pos bound with rfl | hbound
+  · simp [leastBaseFeeReaching]
+  rcases Nat.lt_trichotomy used (limit / ELASTICITY_MULTIPLIER) with hlt | heq | hgt
+  · rw [calculateBaseFeePerGas_of_lt _ hlt, Nat.div_div_eq_div_mul]
+    simp only [leastBaseFeeReaching, Nat.ne_of_gt hbound, Nat.ne_of_lt hlt, hlt, ↓reduceIte]
+    unfold ELASTICITY_MULTIPLIER BASE_FEE_MAX_CHANGE_DENOMINATOR at *
+    -- Left: `(f - (bound - 1)) * 8t ≤ f * (t - u)`; right: `f * (7t + u) ≤ (bound - 1) * 8t`.
+    rw [Nat.mul_comm _ 8, Nat.lt_add_one_iff, Nat.le_div_iff_mul_le (by omega),
+      show fee - fee * (limit / 2 - used) / (8 * (limit / 2)) < bound
+          ↔ fee - (bound - 1) ≤ fee * (limit / 2 - used) / (8 * (limit / 2)) by
+        generalize fee * (limit / 2 - used) / (8 * (limit / 2)) = q; omega,
+      Nat.le_div_iff_mul_le (by omega), Nat.sub_mul]
+    have he : limit / 2 - used ≤ 8 * (limit / 2) := by omega
+    generalize limit / 2 - used = e at *
+    generalize 8 * (limit / 2) = d at *
+    have hC : fee * e ≤ fee * d := Nat.mul_le_mul_left _ he
+    rw [Nat.mul_sub]
+    omega
+  · rw [calculateBaseFeePerGas_of_eq _ heq]
+    simp only [leastBaseFeeReaching, Nat.ne_of_gt hbound, heq, ↓reduceIte]
+  · rw [calculateBaseFeePerGas_of_gt _ hgt, Nat.div_div_eq_div_mul]
+    simp only [leastBaseFeeReaching, Nat.ne_of_gt hbound, Nat.ne_of_gt hgt,
+      Nat.lt_asymm hgt, ↓reduceIte]
+    unfold ELASTICITY_MULTIPLIER BASE_FEE_MAX_CHANGE_DENOMINATOR at *
+    -- The rise is at least 1, and the fee plus an eighth of the scaled distance is below `bound`.
+    rw [Nat.mul_comm _ 8, Nat.lt_min, Nat.lt_add_one_iff, Nat.le_div_iff_mul_le (by omega),
+      show fee + max (fee * (used - limit / 2) / (8 * (limit / 2))) 1 < bound
+          ↔ fee < bound - 1 ∧ fee * (used - limit / 2) / (8 * (limit / 2)) < bound - fee by
+        generalize fee * (used - limit / 2) / (8 * (limit / 2)) = q; omega,
+      Nat.div_lt_iff_lt_mul (by omega), Nat.mul_add, Nat.sub_mul]
+    have hT : 0 < bound * (8 * (limit / 2)) := Nat.mul_pos hbound (by omega)
+    have hF : fee < bound - 1 → fee * (8 * (limit / 2)) ≤ bound * (8 * (limit / 2)) :=
+      fun h => Nat.mul_le_mul_right _ (by omega)
+    omega
+
 /-! ## Monotonicity and positivity -/
 
 /-- With the same gas limit and base fee, a parent that used more gas never gives a lower fee. -/

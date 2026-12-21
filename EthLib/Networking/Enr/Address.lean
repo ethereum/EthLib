@@ -15,7 +15,7 @@ Six keys of the key table of [EIP-778] give the addresses and ports.
 
 The consensus layer adds `quic` and `quic6`: the UDP ports of libp2p over QUIC, for IPv4 and IPv6.
 
-[EIP-778]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-778.md#L50-L67
+[EIP-778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#L50-L67
 -/
 
 @[expose] public section
@@ -24,28 +24,44 @@ namespace EthLib.Networking.Enr
 
 open EthLib.Serialization.Rlp
 
-/-- The key `ip`, in ASCII. -/
+/-- The key `ip`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
+
+[eip778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#specification -/
 def KEY_IP : ByteArray := ⟨#[0x69, 0x70]⟩
 
-/-- The key `ip6`, in ASCII. -/
+/-- The key `ip6`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
+
+[eip778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#specification -/
 def KEY_IP6 : ByteArray := ⟨#[0x69, 0x70, 0x36]⟩
 
-/-- The key `tcp`, in ASCII. -/
+/-- The key `tcp`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
+
+[eip778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#specification -/
 def KEY_TCP : ByteArray := ⟨#[0x74, 0x63, 0x70]⟩
 
-/-- The key `tcp6`, in ASCII. -/
+/-- The key `tcp6`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
+
+[eip778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#specification -/
 def KEY_TCP6 : ByteArray := ⟨#[0x74, 0x63, 0x70, 0x36]⟩
 
-/-- The key `udp`, in ASCII. -/
+/-- The key `udp`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
+
+[eip778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#specification -/
 def KEY_UDP : ByteArray := ⟨#[0x75, 0x64, 0x70]⟩
 
-/-- The key `udp6`, in ASCII. -/
+/-- The key `udp6`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
+
+[eip778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#specification -/
 def KEY_UDP6 : ByteArray := ⟨#[0x75, 0x64, 0x70, 0x36]⟩
 
-/-- The key `quic`, in ASCII. -/
+/-- The key `quic`, in ASCII.
+
+It is in §ENR structure of the Phase 0 networking specification, not in EIP-778. -/
 def KEY_QUIC : ByteArray := ⟨#[0x71, 0x75, 0x69, 0x63]⟩
 
-/-- The key `quic6`, in ASCII. -/
+/-- The key `quic6`, in ASCII.
+
+It is in §ENR structure of the Phase 0 networking specification, not in EIP-778. -/
 def KEY_QUIC6 : ByteArray := ⟨#[0x71, 0x75, 0x69, 0x63, 0x36]⟩
 
 /-- An address of `size` bytes and the ports that a node listens on there.
@@ -117,7 +133,7 @@ def Endpoint.inherit (e6 : Endpoint 16) (e4 : Option (Endpoint 4)) : Endpoint 16
 
 The source is the paragraph after the key table of [EIP-778].
 
-[EIP-778]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-778.md#L64-L66
+[EIP-778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#L64-L66
 -/
 def ipv6Port (port6 port : Option UInt16) : Option UInt16 :=
   -- Declaring the same port number in both `tcp`, `tcp6` or `udp`, `udp6` should be avoided.

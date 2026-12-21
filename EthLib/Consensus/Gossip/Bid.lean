@@ -56,6 +56,8 @@ A block may change the gas limit by less than a 1024th of the parent's limit.
 
 So the limit is the target when the target is that close, and else the nearest bound.
 
+The Gloas networking specification gives the rule, §Helpers, New `is_gas_limit_target_compatible`.
+
 An upper bound past the 64-bit range is an error. -/
 def isGasLimitTargetCompatible (parentGasLimit gasLimit targetGasLimit : UInt64) :
     Except ArithError Bool := do

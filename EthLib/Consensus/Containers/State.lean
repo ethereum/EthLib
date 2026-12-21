@@ -257,7 +257,9 @@ def names (fork : Fork) : List String :=
 
 From Heze the places of the four removed fields stay empty, and two places for PQ data follow.
 
-From PQ the places of the sync committees and of the PQ data stay empty, and one place follows. -/
+From PQ the places of the sync committees and of the PQ data stay empty, and one place follows.
+
+The Gloas beacon chain specification gives the layout before Heze, §BeaconState. -/
 def activeFields (fork : Fork) : List Bool :=
   if .pq ≤ fork then
     List.replicate 8 true ++ List.replicate 3 false ++ List.replicate 11 true ++

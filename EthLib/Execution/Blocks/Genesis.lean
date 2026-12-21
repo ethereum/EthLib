@@ -11,7 +11,7 @@ The genesis block of a chain: block 0, with no parent and an empty body.
 
 Its header commits to the state that the chain starts with, its allocation.
 
-Appendix I of the [Yellow Paper][yp], Berlin version, gives the genesis block of its first chain.
+Appendix I of the [Yellow Paper][yp], Shanghai version, gives the genesis block of its first chain.
 
 The EIPs add the fields of later forks:
 
@@ -23,12 +23,12 @@ The EIPs add the fields of later forks:
 - [EIP-7928][eip-7928]: the block access list hash
 - [EIP-7843][eip-7843]: the slot number
 
-[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
-[eip-1559]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-1559.md#specification
-[eip-4895]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-4895.md#new-field-in-the-execution-payload-header-withdrawals-root
-[eip-4844]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-4844.md#header-extension
-[eip-4788]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-4788.md#block-structure-and-validity
-[eip-7685]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7685.md#block-header
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+[eip-1559]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1559.md#specification
+[eip-4895]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-4895.md#new-field-in-the-execution-payload-header-withdrawals-root
+[eip-4844]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-4844.md#header-extension
+[eip-4788]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-4788.md#block-structure-and-validity
+[eip-7685]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7685.md#block-header
 [eip-7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-structure-modification
 [eip-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#header-extension
 -/

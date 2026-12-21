@@ -101,6 +101,17 @@ theorem bodyWidth_cons_variable (part : Bytes) (rest : List (Bool × Bytes)) :
   rw [bodyWidth, bodyWidthFrom, bodyWidthFrom_eq]
   omega
 
+/-- Joining two runs of parts adds their body widths. -/
+theorem bodyWidth_append (front back : List (Bool × Bytes)) :
+    bodyWidth (front ++ back) = bodyWidth front + bodyWidth back := by
+  -- Each part of the front adds its own body width, whatever follows it.
+  induction front with
+  | nil => simp [bodyWidth_nil]
+  | cons slot front ih =>
+    obtain ⟨isInline, part⟩ := slot
+    cases isInline <;>
+      simp [bodyWidth_cons_inline, bodyWidth_cons_variable, ih, Nat.add_assoc]
+
 /-! ## Layout -/
 
 /-- The fixed-part loop from some bytes is the loop from none, after them. -/

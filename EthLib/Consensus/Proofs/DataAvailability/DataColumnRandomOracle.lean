@@ -324,6 +324,10 @@ theorem prEvent_columnWins_le_of_adversary (preset : Preset) {fork : Fork}
 
 There a list holds at most 4096 commitments, and a proof has 4 nodes.
 
+The Deneb beacon chain specification sets 4096, §Presets, Execution.
+
+The Fulu networking specification sets 4, §Presets.
+
 It needs a fork before Gloas, and the adversary to make at most `q` oracle calls. -/
 theorem prEvent_columnWins_le_mainnet {fork : Fork} (beforeGloas : fork < .glamsterdam)
     (adversary : OracleComp (unifSpec + HashOracle)

@@ -12,9 +12,9 @@ The base types of the execution JSON-RPC API that the shared JSON-RPC readers do
 
 A fixed byte string, such as `bytes4` or `hash32`, has exactly two lowercase digits per byte.
 
-Source: [`base-types.yaml`][types], at commit `1ca0818` of execution-apis: the type patterns.
+Source: [`base-types.yaml`][types], at commit `074c220` of execution-apis: the type patterns.
 
-[types]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/base-types.yaml
+[types]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml
 -/
 
 @[expose] public section

@@ -42,26 +42,48 @@ open EthLib.Execution.Fees.BlobBaseFee (fakeExponential)
 
 /-! ## The contract -/
 
-/-- The most requests that a block takes from the queue, 16, by EIP-7002. -/
+/-- The most requests that a block takes from the queue, 16.
+
+It is `MAX_WITHDRAWAL_REQUESTS_PER_BLOCK` of the configuration of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def MAX_WITHDRAWAL_REQUESTS_PER_BLOCK : Nat := 16
 
-/-- The requests per block that keep the fee where it is, 2, by EIP-7002. -/
+/-- The requests per block that keep the fee where it is, 2.
+
+It is `TARGET_WITHDRAWAL_REQUESTS_PER_BLOCK` of the configuration of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def TARGET_WITHDRAWAL_REQUESTS_PER_BLOCK : Nat := 2
 
-/-- The fee at an excess of 0, 1 wei, by EIP-7002. -/
+/-- The fee at an excess of 0, 1 wei.
+
+It is `MIN_WITHDRAWAL_REQUEST_FEE` of the configuration of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def MIN_WITHDRAWAL_REQUEST_FEE : Nat := 1
 
-/-- The divisor of the excess in the exponent of the fee, 17, by EIP-7002. -/
+/-- The divisor of the excess in the exponent of the fee, 17.
+
+It is `WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION` of the configuration of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION : Nat := 17
 
-/-- The slots of each request in the queue: the caller, then the 56 bytes of input in two. -/
+/-- The slots of each request in the queue: the caller, then the 56 bytes of input in two.
+
+The [EIP-7002][eip-7002] request queue stores request `i` from slot `4 + 3 i`.
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#add-withdrawal-request -/
 def SLOTS_PER_REQUEST : Nat := 3
 
 /-- The code of the contract as one number: its 504 bytes, the first byte highest.
 
-The input of the deployment transaction of EIP-7002 is 45 bytes of constructor, then these bytes.
+The [deployment][eip-7002] input is 45 bytes of constructor, then these bytes.
 
-Here they come in twelve runs of 40 bytes, then a run of 24 bytes. -/
+Here they come in twelve runs of 40 bytes, then a run of 24 bytes.
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#deployment -/
 def CODE_NUMBER : Nat :=
   0x3373fffffffffffffffffffffffffffffffffffffffe1460cb5760115f54807fffffffffffffffff * 256 ^ 464 +
   0xffffffffffffffffffffffffffffffffffffffffffffffff146101f457600182026001905f5b5f82 * 256 ^ 424 +
@@ -77,7 +99,9 @@ def CODE_NUMBER : Nat :=
   0xffffffffffffffffffffffffff14156101cd57505f5b6001546002828201116101e25750505f6101 * 256 ^ 24 +
   0xe8565b01600290035b5f555f600155604c025ff35b5f5ffd
 
-/-- The code of the withdrawal request contract, 504 bytes, by EIP-7002. -/
+/-- The code of the withdrawal request contract, 504 bytes, the bytecode of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#bytecode -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 504
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/
@@ -192,85 +216,31 @@ theorem feeLoopCode_CODE : FeeLoopCode CODE 0 :=
 
 /-- The code runs the path of a call from another address, with the constants of EIP-7002. -/
 theorem feePathCode_CODE :
-    FeePathCode CODE 0xcb WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION 500 56 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  byte := FeePathCode.byte_ofNat (by decide +kernel)
-  push1 := by evm_code [CODE, CODE_NUMBER_eq]
-  push31 := by evm_code [CODE, CODE_NUMBER_eq]
-  push117 := by evm_code [CODE, CODE_NUMBER_eq]
-  push132 := by evm_code [CODE, CODE_NUMBER_eq]
-  push23 := by evm_code [CODE, CODE_NUMBER_eq]
-  push26 := by evm_code [CODE, CODE_NUMBER_eq, WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION]
-  push65 := by evm_code [CODE, CODE_NUMBER_eq]
-  push114 := by evm_code [CODE, CODE_NUMBER_eq]
-  system_lt := by decide
-  fraction_lt := by decide
-  size_lt := by decide
-  dest_system := by evm_dest [CODE, CODE_NUMBER_eq]
-  push121 := by evm_code [CODE, CODE_NUMBER_eq]
-  push126 := by evm_code [CODE, CODE_NUMBER_eq]
-  push139 := by evm_code [CODE, CODE_NUMBER_eq]
-  loop := feeLoopCode_CODE
-  dest136 := by evm_dest [CODE, CODE_NUMBER_eq]
-  rev := {
-    lt := by decide
-    end_lt := by simp [CODE, NatCode.size_ofNat]
-    dest := by evm_dest [CODE, CODE_NUMBER_eq]
-    byte0 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte1 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte2 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte3 := by evm_code [CODE, CODE_NUMBER_eq] }
+    FeePathCode CODE 0xcb WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION 500 56 := by
+  constructor
+  case byte => exact FeePathCode.byte_ofNat (by decide +kernel)
+  case loop => exact feeLoopCode_CODE
+  case' rev => constructor
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq, WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION])
+    (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- The code starts its system call from byte 203, for at most 16 requests. -/
-theorem dequeueStartCode_CODE : DequeueStartCode CODE 0xcb 1 MAX_WITHDRAWAL_REQUESTS_PER_BLOCK where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  width_pos := by decide
-  width_le := by decide
-  max_lt := by decide
-  dest_lt := by decide
-  before := DequeueStartCode.before_ofNat (by decide +kernel)
-  pushOp := by evm_code [CODE, CODE_NUMBER_eq]
-  after := DequeueStartCode.after_ofNat (by decide +kernel)
-  push1 := by evm_code [CODE, CODE_NUMBER_eq]
-  push4 := by evm_code [CODE, CODE_NUMBER_eq]
-  pushMax := by evm_code [CODE, CODE_NUMBER_eq, MAX_WITHDRAWAL_REQUESTS_PER_BLOCK]
-  pushDest := by evm_code [CODE, CODE_NUMBER_eq]
-  pushMax' := by evm_code [CODE, CODE_NUMBER_eq, MAX_WITHDRAWAL_REQUESTS_PER_BLOCK]
-  dest := by evm_dest [CODE, CODE_NUMBER_eq]
+theorem dequeueStartCode_CODE : DequeueStartCode CODE 0xcb 1 MAX_WITHDRAWAL_REQUESTS_PER_BLOCK := by
+  constructor
+  case before => exact DequeueStartCode.before_ofNat (by decide +kernel)
+  case after => exact DequeueStartCode.after_ofNat (by decide +kernel)
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq, MAX_WITHDRAWAL_REQUESTS_PER_BLOCK])
+    (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- The code ends its system call from byte 387, for a target of 2 and records of 76 bytes. -/
-theorem dequeueTailCode_CODE : DequeueTailCode CODE 387 2 76 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  end_lt := by decide
-  byte := DequeueTailCode.byte_ofNat (by decide +kernel)
-  head := {
-    size_le := by simp [CODE, NatCode.size_ofNat]
-    end_lt := by decide
-    byte := DequeueHeadCode.byte_ofNat (by decide +kernel)
-    push11 := by evm_code [CODE, CODE_NUMBER_eq]
-    push22 := by evm_code [CODE, CODE_NUMBER_eq]
-    push26 := by evm_code [CODE, CODE_NUMBER_eq]
-    push6 := by evm_code [CODE, CODE_NUMBER_eq]
-    push14 := by evm_code [CODE, CODE_NUMBER_eq]
-    dest18 := by evm_dest [CODE, CODE_NUMBER_eq]
-    dest29 := by evm_dest [CODE, CODE_NUMBER_eq] }
-  finish := {
-    size_le := by simp [CODE, NatCode.size_ofNat]
-    byte := DequeueEndCode.byte_ofNat (by decide +kernel)
-    push4 := by evm_code [CODE, CODE_NUMBER_eq]
-    push7 := by evm_code [CODE, CODE_NUMBER_eq] }
-  push33 := by evm_code [CODE, CODE_NUMBER_eq]
-  push75 := by evm_code [CODE, CODE_NUMBER_eq]
-  push68 := by evm_code [CODE, CODE_NUMBER_eq]
-  push84 := by evm_code [CODE, CODE_NUMBER_eq]
-  push91 := by evm_code [CODE, CODE_NUMBER_eq]
-  dest74 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest95 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest101 := by evm_dest [CODE, CODE_NUMBER_eq]
-  push78 := by evm_code [CODE, CODE_NUMBER_eq]
-  push97 := by evm_code [CODE, CODE_NUMBER_eq]
-  target_lt := by decide
-  size_lt := by decide
+theorem dequeueTailCode_CODE : DequeueTailCode CODE 387 2 76 := by
+  constructor
+  case byte => exact DequeueTailCode.byte_ofNat (by decide +kernel)
+  case' head => constructor
+  case' finish => constructor
+  case head.byte => exact DequeueHeadCode.byte_ofNat (by decide +kernel)
+  case finish.byte => exact DequeueEndCode.byte_ofNat (by decide +kernel)
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq]) (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- From byte 143, the code adds a request of 2 input words, 56 bytes long. -/
 theorem addPathCode_CODE : AddPathCode CODE 0 2 56 where

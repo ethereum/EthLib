@@ -61,6 +61,8 @@ It also gives the word orders `r`, `r'` and the rotations `s`, `s'`. -/
 /--
 The added constants `K(j)` of the left line, one per group of sixteen steps.
 
+They are the "added constants" of the pseudo-code, `rmd160.txt`.
+
 For the last four groups, each is `floor(2^30 * sqrt(p))` for p = 2, 3, 5, 7.
 -/
 def K : Vector UInt32 5 := #v[0x00000000, 0x5A827999, 0x6ED9EBA1, 0x8F1BBCDC, 0xA953FD4E]
@@ -68,11 +70,15 @@ def K : Vector UInt32 5 := #v[0x00000000, 0x5A827999, 0x6ED9EBA1, 0x8F1BBCDC, 0x
 /--
 The added constants `K'(j)` of the right line, one per group of sixteen steps.
 
+They are the "added constants" of the pseudo-code, `rmd160.txt`.
+
 For the first four groups, each is `floor(2^30 * cbrt(p))` for p = 2, 3, 5, 7.
 -/
 def K' : Vector UInt32 5 := #v[0x50A28BE6, 0x5C4DD124, 0x6D703EF3, 0x7A6D76E9, 0x00000000]
 
-/-- The index of the message word the left line reads at each of its eighty steps, `r(j)`. -/
+/-- The index of the message word the left line reads at each of its eighty steps, `r(j)`.
+
+It is the "selection of message word" of the pseudo-code, `rmd160.txt`. -/
 def r : Vector (Fin 16) 80 := #v[
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
   7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8,
@@ -80,7 +86,9 @@ def r : Vector (Fin 16) 80 := #v[
   1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2,
   4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13 ]
 
-/-- The index of the message word the right line reads at each of its eighty steps, `r'(j)`. -/
+/-- The index of the message word the right line reads at each of its eighty steps, `r'(j)`.
+
+It is the "selection of message word" of the pseudo-code, `rmd160.txt`. -/
 def r' : Vector (Fin 16) 80 := #v[
   5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12,
   6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2,
@@ -88,7 +96,9 @@ def r' : Vector (Fin 16) 80 := #v[
   8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14,
   12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11 ]
 
-/-- The number of bits the left line rotates by at each of its eighty steps, `s(j)`. -/
+/-- The number of bits the left line rotates by at each of its eighty steps, `s(j)`.
+
+It is the "amount for rotate left" of the pseudo-code, `rmd160.txt`. -/
 def s : Vector UInt32 80 := #v[
   11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8,
   7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12,
@@ -96,7 +106,9 @@ def s : Vector UInt32 80 := #v[
   11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12,
   9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6 ]
 
-/-- The number of bits the right line rotates by at each of its eighty steps, `s'(j)`. -/
+/-- The number of bits the right line rotates by at each of its eighty steps, `s'(j)`.
+
+It is the "amount for rotate left" of the pseudo-code, `rmd160.txt`. -/
 def s' : Vector UInt32 80 := #v[
   8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6,
   9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11,
@@ -104,7 +116,7 @@ def s' : Vector UInt32 80 := #v[
   15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8,
   8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11 ]
 
-/-- The initial value h0 to h4 of the chaining variable. -/
+/-- The initial value h0 to h4 of the chaining variable: the "initial value" of `rmd160.txt`. -/
 def IV : Vector UInt32 5 := #v[0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0]
 
 /-! ## Padding -/

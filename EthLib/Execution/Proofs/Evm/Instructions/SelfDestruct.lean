@@ -151,8 +151,8 @@ theorem finishSelfdestruct_keeps_of_provisional {beneficiary : Address} {refund 
 
 /-- From London, SELFDESTRUCT gives no refund. -/
 theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
-    (gasSchedule fork).REFUND_SELF_DESTRUCT = 0 := by
-  simp [gasSchedule, london]
+    selfdestructRefund fork = 0 := by
+  simp [selfdestructRefund, london]
 
 /-! ## The order of the errors -/
 
@@ -443,8 +443,8 @@ theorem selfdestructTransfer_self_burns (_h : fork ≥ .dencun) (hlt : fork < .g
 
 /-- From Glamsterdam, a new beneficiary costs the write of an account, 9000 execution gas. -/
 theorem selfdestructNewAccount_of_glamsterdam (h : fork ≥ .glamsterdam) :
-    (gasSchedule fork).OPCODE_SELFDESTRUCT_NEW_ACCOUNT = 9000 := by
-  simp only [gasSchedule, h, ↓reduceIte]
+    selfdestructNewAccountCost fork = 9000 := by
+  simp only [selfdestructNewAccountCost, h, ↓reduceIte]
   rfl
 
 /-- From Glamsterdam, a new beneficiary costs the state gas of a new account, 183600. -/
@@ -475,7 +475,7 @@ theorem selfdestructCost_selfdestructCreatesAccount
       -- The first term is the price without a new account.
       selfdestructCost fork cold false +
         -- Before Tangerine Whistle, there is no base price and no charge for the account.
-        if (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE = 0 then 0
+        if selfdestructBaseCost fork = 0 then 0
         -- Otherwise it pays what a CALL of the balance to the beneficiary pays for a new account.
         else callNewAccountCost fork state beneficiary
           -- EIP-150, Specification, sets 25000; EIP-161 (b) keeps it for value to a dead account.
@@ -486,7 +486,8 @@ theorem selfdestructCost_selfdestructCreatesAccount
   by_cases ht : fork ≥ .tangerineWhistle <;> by_cases hs : fork ≥ .spuriousDragon <;>
     by_cases hb : (state.getAccount originator).balance = 0 <;>
     cases state.isAccountAlive beneficiary <;> cases state.accountExists beneficiary <;>
-    simp [gasSchedule, hg, ht, hs, hb, GasCosts.NEW_ACCOUNT]
+    simp [selfdestructBaseCost, selfdestructNewAccountCost, accountAccessCost, hg, ht, hs, hb,
+      GasCosts.NEW_ACCOUNT]
 
 omit [GasMeter Meter] in
 /-- The end of SELFDESTRUCT keeps memory. -/

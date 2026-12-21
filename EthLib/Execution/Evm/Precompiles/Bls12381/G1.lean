@@ -21,7 +21,9 @@ namespace EthLib.Execution.Evm.Precompiles.Bls12381
 open EthLib.Base (ByteOrder.ofBE)
 open EthLib.Cryptography.Bls (G1)
 
-/-- The price of G1ADD, from EIP-2537, Gas schedule. -/
+/-- The price of G1ADD, by the G1 addition of the gas schedule of [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#g1-addition -/
 def GAS_G1ADD : Nat := 375
 
 /-- The sum of two G1 points, given as two encoded points.
@@ -47,15 +49,21 @@ def bls12G1Add (data : ByteArray) (gas : Nat) : Except Bls12381Error ByteArray :
   -- Output: a single G1 point, `128` bytes.
   return ⟨(padG1 (g1ToBytes sum)).toArray⟩
 
-/-- `LENGTH_PER_PAIR`: an encoded G1 point, then a 32-byte scalar. -/
+/-- `LEN_PER_PAIR` of G1 in [EIP-2537][eip-2537]: an encoded G1 point, then a 32-byte scalar.
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#gas-schedule-clarifications-for-g1g2-msm -/
 def LENGTH_PER_PAIR_G1 : Nat := 160
 
-/-- The price of one product, from EIP-2537, Gas schedule. -/
+/-- The price of one product, by the G1 multiplication of the gas schedule of [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#g1-multiplication -/
 def GAS_G1MUL : Nat := 12000
 
 /-- The discount for `k` pairs, entry `k - 1`, in thousandths.
 
-Source: the G1 discounts of EIP-2537, Gas schedule. -/
+Source: the table of G1 discounts of [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#g1-discounts -/
 def G1_K_DISCOUNT : Vector Nat 128 := #v[
   1000, 949, 848, 797, 764, 750, 738, 728, 719, 712, 705, 698, 692, 687, 682, 677,
   673, 669, 665, 661, 658, 654, 651, 648, 645, 642, 640, 637, 635, 632, 630, 627,
@@ -66,7 +74,9 @@ def G1_K_DISCOUNT : Vector Nat 128 := #v[
   543, 542, 541, 540, 540, 539, 538, 537, 536, 536, 535, 534, 533, 532, 532, 531,
   530, 529, 528, 528, 527, 526, 525, 525, 524, 523, 522, 522, 521, 520, 520, 519]
 
-/-- `G1_MAX_DISCOUNT`: the discount for more than 128 pairs. -/
+/-- The discount above 128 pairs: `max_discount` of the G1 discounts in [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#g1-discounts -/
 def G1_MAX_DISCOUNT : Nat := 519
 
 /-- The discount for `k` pairs. -/
@@ -104,7 +114,9 @@ def bls12G1Msm (data : ByteArray) (gas : Nat) : Except Bls12381Error ByteArray :
   -- Output: a single G1 point, `128` bytes.
   return ⟨(padG1 (g1ToBytes (← g1Msm pairs))).toArray⟩
 
-/-- The price of MAP_FP_TO_G1, from EIP-2537, Gas schedule. -/
+/-- The price of MAP_FP_TO_G1, by the Fp-to-G1 mapping of the gas schedule of [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#fp-to-g1-mapping-operation -/
 def GAS_G1MAP : Nat := 5500
 
 /-- The point of G1 that RFC 9380 maps a field element to. -/

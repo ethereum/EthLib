@@ -15,21 +15,21 @@ The Engine API names Shanghai, Cancun, Prague, Osaka and Amsterdam by their exec
 
 They are Shapella, Dencun, Pectra, Fusaka and Glamsterdam here.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - versions [1][v1], [2][v2], [3][v3], [4][v4], [5][v5] and [6][v6] of the method
 - the updates by [Cancun][c], [Prague][p], [Osaka][o] and [Amsterdam][a]: bounds of versions 2 to 5
 
-[v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_getpayloadv1
-[v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#engine_getpayloadv2
-[v3]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#engine_getpayloadv3
-[v4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/prague.md#engine_getpayloadv4
-[v5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#engine_getpayloadv5
-[v6]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_getpayloadv6
-[c]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#update-the-methods-of-previous-forks
-[p]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/prague.md#update-the-methods-of-previous-forks
-[o]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#update-the-methods-of-previous-forks
-[a]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#update-the-methods-of-previous-forks
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_getpayloadv1
+[v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadv2
+[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_getpayloadv3
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/prague.md#engine_getpayloadv4
+[v5]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#engine_getpayloadv5
+[v6]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getpayloadv6
+[c]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#update-the-methods-of-previous-forks
+[p]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/prague.md#update-the-methods-of-previous-forks
+[o]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#update-the-methods-of-previous-forks
+[a]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 -/
 
 @[expose] public section
@@ -142,7 +142,7 @@ def requestsFitFork (fork : Fork) (requests : List ByteArray) : Bool :=
 
 It keeps the bounds of [its type][p] in the Engine API.
 
-[p]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#executionpayloadv1 -/
+[p]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#executionpayloadv1 -/
 def payloadOfBlock {fork : Fork} (block : Block fork Transaction) :
     Option (ExecutionPayload fork) :=
   if h : .paris ≤ fork then
@@ -243,8 +243,8 @@ def BlobsBundle.proofsPerBlob (version : Nat) : Nat :=
 
 They are those of [BlobsBundleV1][v1] and [BlobsBundleV2][v2].
 
-[v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#blobsbundlev1
-[v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#blobsbundlev2 -/
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#blobsbundlev1
+[v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#blobsbundlev2 -/
 def BlobsBundle.lengthsHold (version : Nat) (b : BlobsBundle) : Bool :=
   -- `BlobsBundleV1`: the three arrays have one length.
   --
@@ -261,7 +261,12 @@ def blobsBundleJson (b : BlobsBundle) : Lean.Json :=
     ("commitments", listJson (dataJson ·.bytes.toList) b.commitments),
     ("proofs", listJson (dataJson ·.bytes.toList) b.proofs)]
 
-/-- The three fields of a blobs bundle. -/
+/-- The three fields of a blobs bundle.
+
+They are those of [`BlobsBundleV1`][b1] and of [`BlobsBundleV2`][b2].
+
+[b1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#blobsbundlev1
+[b2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#blobsbundlev2 -/
 def blobsBundleFields : List String := ["blobs", "commitments", "proofs"]
 
 /-- A blobs bundle of a version, 1 or 2, which must pass the length rules of that version. -/
@@ -376,9 +381,9 @@ The consensus layer reads it as JSON, at the fork of the payload.
 
 It reads the response of each version, as [version 1][v1], [version 4][v4] and [version 6][v6] say.
 
-[v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_getpayloadv1
-[v4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/prague.md#engine_getpayloadv4
-[v6]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_getpayloadv6 -/
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_getpayloadv1
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/prague.md#engine_getpayloadv4
+[v6]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getpayloadv6 -/
 def getPayloadResultOfJson (version : Nat) (fork : Fork) (j : Lean.Json) :
     Json.Decode (GetPayloadResult fork) := do
   -- Step 1 of versions 3 to 6, and the updates: the version serves the fork of the payload.

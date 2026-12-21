@@ -201,6 +201,8 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
       -- The rule's source, a justified checkpoint state, has it when reachable with whole maxima.
       EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
+    --
+    -- The Phase 0 beacon chain specification sets the increment, §Presets, Gwei values.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- No known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)
@@ -278,6 +280,8 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     -- Each effective balance of the source must be a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
+    --
+    -- The Phase 0 beacon chain specification sets the increment, §Presets, Gwei values.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- No known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)
@@ -344,6 +348,8 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     -- Each effective balance of the source must be a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
+    --
+    -- The Phase 0 beacon chain specification sets the increment, §Presets, Gwei values.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- No known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)
@@ -549,6 +555,8 @@ theorem le_honest_parentVotersOf_of_computeEmptySlotSupportDiscount {J : Set Val
     -- Each effective balance of the source must be a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
+    --
+    -- The Phase 0 beacon chain specification sets the increment, §Presets, Gwei values.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- No known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)

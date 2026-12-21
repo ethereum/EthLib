@@ -11,7 +11,7 @@ public import EthLib.Networking.Quic.Keys
 
 The pure steps follow [RFC 9846 §4][tls] and [RFC 9001 §4][quic].
 
-Peer authentication and ALPN follow [libp2p TLS at dbb98ec][libp2p].
+Peer authentication and ALPN follow [libp2p TLS at 5f432e1][libp2p].
 
 Every caller supplies its algorithm policy, credentials and ephemeral keys.
 
@@ -29,7 +29,7 @@ CertificateVerify signatures use the deterministic nonce of RFC 6979, so no call
 
 [tls]: https://www.rfc-editor.org/rfc/rfc9846#section-4
 [quic]: https://www.rfc-editor.org/rfc/rfc9001#section-4
-[libp2p]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/tls/tls.md
+[libp2p]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/tls/tls.md
 -/
 
 @[expose] public section
@@ -211,7 +211,9 @@ structure Step where
   output : List FlightMessage
   completion : Option Completion
 
-/-- The ALPN protocol name that the ALPN section of libp2p TLS fixes. -/
+/-- The ALPN protocol name that [§ALPN][alpn] of libp2p TLS fixes.
+
+[alpn]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/tls/tls.md#alpn -/
 def libp2pAlpn : ByteArray := "libp2p".toUTF8
 
 /-- The two implemented SHA-256 suites; other transcript hashes are unavailable. -/

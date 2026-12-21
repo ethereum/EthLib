@@ -23,7 +23,7 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (byteAtOrZero)
 
-/-- The byte of JUMPDEST. -/
+/-- The byte of JUMPDEST: `0x5b` in the instruction table of Appendix H.2 of the Yellow Paper. -/
 def JUMPDEST : UInt8 := 0x5b
 
 /-- The position of the opcode after the one at `pc`, past the data of a PUSH. -/

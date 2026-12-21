@@ -199,7 +199,11 @@ private theorem hashTreeRootM_depositData_queryBound (data : DepositData) :
 
 /-- The extraction makes at most 80 oracle calls.
 
-It makes seven calls per root of deposit data, and climbs at most 33 nodes of each proof. -/
+It makes seven calls per root of deposit data, and climbs at most 33 nodes of each proof.
+
+The Phase 0 deposit contract specification sets the depth 32, §Constants.
+
+The Phase 0 beacon chain specification adds a node for the count, §Types, DepositProof. -/
 theorem extractDeposits_queryBound (claim : DepositClaim) :
     IsQueryBoundP (extractDeposits queryHash claim) (fun _ => True) 80 := by
   unfold extractDeposits
@@ -255,6 +259,10 @@ theorem prEvent_depositWins_le_two_pow
 
 At the check depth of 33, a win has probability at most `(q + 80)^2 / 2^256`.
 
+That depth is the tree depth 32 and one node for the count.
+
+The Phase 0 beacon chain specification sets it, §Types, DepositProof.
+
 It needs the adversary to make at most `q` oracle calls. -/
 theorem prEvent_depositWins_le_of_adversary
     (adversary : OracleComp (unifSpec + HashOracle) DepositClaim) {q : Nat}
@@ -276,6 +284,8 @@ theorem extractDeposits_sha256 (claim : DepositClaim) :
           | .ok firstLeaf, .ok secondLeaf =>
             some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
               -- Each climb reads 33 nodes: 32 for the tree, then 1 for the deposit count.
+              --
+              -- Phase 0 beacon chain specification, §Types, DepositProof.
               (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
               -- Both climbs start at the claimed index.
               { index := claim.index
@@ -297,6 +307,8 @@ theorem depositWins_sha256_iff {claim : DepositClaim} :
         -- The data of the first deposit has an SSZ root `leaf`.
         (∃ leaf, SszType.hashTreeRoot claim.first.data = .ok leaf ∧
           -- Its proof of 33 nodes climbs from `leaf` at the claimed index to the claimed root.
+          --
+          -- The 33 nodes: Phase 0 beacon chain specification, §Types, DepositProof.
           isValidMerkleBranch leaf claim.first.proof.toList
             (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) claim.index claim.root = true) ∧
         -- The data of the second deposit has an SSZ root `leaf`.

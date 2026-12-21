@@ -63,10 +63,15 @@ theorem keepsStuck_modifyState {tx tx' : TransactionState} {address other : Addr
 
 /-- The rise of a nonce keeps every account. -/
 theorem keepsStuck_incrementNonce {tx tx' : TransactionState} {address : Address}
+    -- The nonce of the account is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ State.MAX_NONCE)
     (h : tx.incrementNonce fork address = .ok tx') (other : Address) : KeepsStuck other tx tx' :=
   keepsStuck_modifyState h fun _ _ hf => by
     cases hf
-    exact ⟨Nat.le_succ _, rfl⟩
+    refine ⟨UInt64.le_iff_toNat_le.mpr ?_, rfl⟩
+    dsimp only
+    rw [State.nonce_add_one_toNat guard]
+    omega
 
 /-- A new balance keeps every account. -/
 theorem keepsStuck_setAccountBalance {tx tx' : TransactionState} {address : Address}
@@ -351,7 +356,7 @@ private theorem nonceOrCodeFreshSlots_subset_of_incrementNonce (hfork : .hegota 
   obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce hc
   obtain ⟨hn0, hcode⟩ := not_hasNonceOrCode_iff.mp hnc
   -- The sender gets nonce 1 and keeps no code.
-  obtain ⟨hn', hcode', -, -⟩ := hkeep (by rw [hself]; exact Nat.le_add_left _ _)
+  obtain ⟨hn', hcode', -, -⟩ := hkeep (by rw [hself]; dsimp only; rw [hn0]; decide)
     (by rw [hself]; exact hcode)
   intro ⟨address, key⟩ hmem
   rw [Finset.mem_union]
@@ -388,7 +393,8 @@ private theorem card_approved_le (hfork : .hegota ≤ fork) {txEnv : Transaction
           (stuckFreshSlots fork txEnv here state').card) -
         (((nonceOrCodeFreshSlots state).card : Int) -
           (stuckFreshSlots fork txEnv here state).card)) ≤ ((pool - pool' : Nat) : Int) := by
-  rcases attemptApproval_pool h with ⟨rfl, rfl, -⟩ | ⟨mid, target, value, hle, rfl, hc, hb, -, -⟩
+  rcases attemptApproval_pool h with
+    ⟨rfl, rfl, -⟩ | ⟨mid, target, value, hle, rfl, hc, hb, -, -, below⟩
   · simp
   refine ⟨Nat.sub_le _ _, ?_⟩
   -- The new balance keeps every nonce and every code.
@@ -405,13 +411,13 @@ private theorem card_approved_le (hfork : .hegota ≤ fork) {txEnv : Transaction
     exact Int.le_trans (by omega) (Int.natCast_nonneg _)
   by_cases hnc : HasNonceOrCode state view.env.tx.sender
   · -- A sender with a nonce or code counts the same slots, and keeps its stuck slots.
-    have hfresh := hbal.trans (nonceOrCodeFreshSlots_incrementNonce hnc hc)
+    have hfresh := hbal.trans (nonceOrCodeFreshSlots_incrementNonce hnc (UInt64.ne_of_lt below) hc)
     have hstuck :
         stuckFreshSlots fork txEnv here state ⊆ stuckFreshSlots fork txEnv here state' :=
       stuckFreshSlots_subset_of fun _ hv' _ hne => by
         rw [hv] at hv'
         cases hv'
-        exact ⟨hne, (keepsStuck_incrementNonce hc _).trans hkeep⟩
+        exact ⟨hne, (keepsStuck_incrementNonce (UInt64.ne_of_lt below) hc _).trans hkeep⟩
     have := Finset.card_le_card hstuck
     rw [hfresh]
     omega

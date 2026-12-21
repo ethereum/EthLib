@@ -14,7 +14,7 @@ A hosted call is one that runs with code only at a settled address.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -25,14 +25,14 @@ def Hosts (fork : Fork) (message : Message fork) (state : TransactionState) : Pr
 /-! ## A run of a frame -/
 
 /-- Whether a frame with code runs at an address that is settled in its state. -/
-private def FrameHosts (evm : Evm fork Meter) : Prop :=
+def FrameHosts (evm : Evm fork Meter) : Prop :=
   evm.code.size ≠ 0 → Settled fork evm.state evm.message.currentTarget
 
 omit [GasMeter Meter] in
 /-- A frame related to one that runs at a settled address runs at a settled address too.
 
 The relation keeps the settled accounts, the message and the code. -/
-private theorem FrameHosts.of_rel {a b : Evm fork Meter} (h : FrameHosts a)
+theorem FrameHosts.of_rel {a b : Evm fork Meter} (h : FrameHosts a)
     (r : SettledLe fork a.state b.state ∧ b.message = a.message ∧ b.code = a.code) :
     FrameHosts b := fun hs => by
   rw [r.2.1]
@@ -63,7 +63,7 @@ private theorem step_ne_noAccount [LawfulGasMeter Meter] {evm : Evm fork Meter}
 /-- Each call that a step sends runs with code only at a settled address.
 
 The step must start from a frame that runs at a settled address. -/
-private theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Message fork}
+theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)} (hosts : FrameHosts evm)
     (h : step fork evm = .ok (.child caller message resume)) (call : message.target ≠ none) :
     Hosts fork message caller.state := by
@@ -98,12 +98,12 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
     MessageErrorRules fork Meter (fun e => ∀ address, e ≠ .state (.noAccount address))
       -- A call runs code only at an address settled in the state that the call starts from.
       (fun message state => Hosts fork message (startState fork message state))
-      -- A creation has no condition.
-      (fun _ _ => True)
+      -- A creation has a new address whose nonce is not the greatest nonce of EIP-2681.
+      (fun message state => (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
       -- A frame with code runs at an address settled in its state.
       (FrameHosts (fork := fork) (Meter := Meter)) where
   -- A creation runs at its new address, which has an account once the creation starts.
-  prepare {message _ prepared} _ hprep := fun _ => by
+  prepare {message _ prepared} guard hprep := fun _ => by
     rcases startState_cases message prepared with ⟨hlt, hs⟩ | ⟨hge, hs⟩ <;> rw [hs]
     -- Before Paris, the start of the creation touches it.
     · obtain ⟨account, ha⟩ := Option.isSome_iff_exists.mp
@@ -113,7 +113,7 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
     -- From Paris, the start does not touch it.
     --
     -- Its nonce is at least 1 from Spurious Dragon, so it still has an account.
-    · exact settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation hprep
+    · exact settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation guard hprep
         (Nat.le_trans (by decide) hge)))
   transfer _ _ _ hx _ he := by
     cases he
@@ -136,7 +136,8 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
     · rename_i ht
       exact fun hsize => settledLe_startState _ _ _
         (step_eq_child_hosts inv hs (by simp [ht]) hsize)
-    · trivial
+    · rename_i ht
+      exact step_eq_child_create_nonce_ne hs ht
   resumeAbort _ hs hr _ address he := by
     subst he
     exact resume_ne_state hs _ hr
@@ -148,7 +149,8 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
       simp only [processRunner] at hc
       split at hc
       · exact settledLe_processMessage hc
-      · exact settledLe_processCreateMessage hc
+      · rename_i hnone
+        exact settledLe_processCreateMessage (step_eq_child_create_nonce_ne hs hnone) hc
     · rw [(sameContext_of_step_eq_child hs hr).message, message_incorporateChild]
       exact T.1.2.1
     · rw [(sameContext_of_step_eq_child hs hr).code, code_incorporateChild]
@@ -166,12 +168,16 @@ theorem processMessage_ne_noAccount [LawfulGasMeter Meter] {message : Message fo
   fun h => (noAccountRules.errorsMeet message state substate meter held).1
     (fun hs => settledLe_startState message state _ (hosts hs)) _ h address rfl
 
-/-- No creation fails for a write of storage at an address with no account. -/
+/-- No creation fails for a write of storage at an address with no account.
+
+The nonce of its new address must not be the greatest. -/
 theorem processCreateMessage_ne_noAccount [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
-    {held : GasMeter.gasHeld meter ≤ message.gas} (address : Address) :
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE) (address : Address) :
     processCreateMessage fork message state substate meter held ≠
       .error (.state (.noAccount address)) :=
-  fun h => (noAccountRules.errorsMeet message state substate meter held).2 trivial _ h address rfl
+  fun h => (noAccountRules.errorsMeet message state substate meter held).2 guard _ h address rfl
 
 end EthLib.Execution.Evm

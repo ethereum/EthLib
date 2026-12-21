@@ -180,7 +180,11 @@ theorem computeSubnetForDataColumnSidecar_lt {config : Config} {columnIndex : UI
 
 /-- The shuffle of the preset places every index below a count of at most `2^40` below it.
 
-The preset must have at most 256 rounds. -/
+The preset must have at most 256 rounds.
+
+Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem computeShuffledIndex_bounded (preset : Preset)
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     ∀ i n (seed : Bytes32), i < n → n.toNat ≤ 2 ^ 40 → ∃ p,
@@ -208,6 +212,8 @@ theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     -- The count of subnets per node is at most 2^63.
     (perNode : (config.subnetsPerNode (config.consensusForkAtEpoch epoch)).toNat ≤ 2 ^ 63)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     -- The computation succeeds with a list `subnets`.
     ∃ subnets, computeSubscribedSubnets preset config nodeId epoch = .ok subnets ∧

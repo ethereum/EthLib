@@ -45,7 +45,11 @@ instance : Codec KZGCommitment := .wrapper KZGCommitment.mk KZGCommitment.bytes
 Source: "Networking" of [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking). -/
 instance : Codec KZGProof := .wrapper KZGProof.mk KZGProof.bytes
 
-/-- The version of the network form from Fusaka on. -/
+/-- The version of the network form from Fusaka on.
+
+It is the `wrapper_version` of the networking of [EIP-7594][eip-7594], which sets it to 1.
+
+[eip-7594]: https://eips.ethereum.org/EIPS/eip-7594#networking -/
 def WRAPPER_VERSION : Nat := 1
 
 /-- A transaction that can carry blobs: a blob transaction, or a frame transaction. -/

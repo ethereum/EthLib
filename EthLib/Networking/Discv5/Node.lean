@@ -112,8 +112,12 @@ def NodeState.empty : NodeState := { sessions := ∅, challenges := ∅, request
 
 /-- How long a challenge lasts, in milliseconds: the handshake timeout of 1 second.
 
-The theory text keeps a challenge for a short duration, and the wire text names 1 s for a handshake.
--/
+Step 2 of [§Handshake Steps][steps] keeps a challenge for a short duration, with no number.
+
+The 1 s is the timeout for the handshake in [§UDP Communication][udp].
+
+[steps]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#step-2-node-b-responds-with-challenge
+[udp]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#udp-communication -/
 def HANDSHAKE_TIMEOUT : Nat := 1000
 
 /-- The most sessions that the session cache holds, an EthLib choice.

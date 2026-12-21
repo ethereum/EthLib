@@ -135,7 +135,10 @@ theorem toString_injective {fork : Fork} {a b : ProtocolId} (left : a ∈ protoc
 /-- The metadata of a version is that of the first fork from Phase 0 whose metadata protocol has it.
 
 So version 1 carries the metadata of Phase 0, 2 that of Altair, 3 that of Fulu, and 4 that of PQ.
--/
+
+The Phase 0, Altair and Fulu networking specifications define the first three.
+
+See §GetMetaData v1, v2 and v3. -/
 theorem metadataForkOfVersion_eq_some_iff {version : Nat} {fork : Fork} :
     metadataForkOfVersion version = some fork ↔
       .phase0 ≤ fork ∧ version ∈ ReqRespProtocol.metadata.versions fork ∧

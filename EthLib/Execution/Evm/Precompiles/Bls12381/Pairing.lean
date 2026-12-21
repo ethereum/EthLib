@@ -21,13 +21,21 @@ namespace EthLib.Execution.Evm.Precompiles.Bls12381
 
 open EthLib.Cryptography.Bls (G1 G2 pairingCheck)
 
-/-- The size of one pair: an encoded G1 point, then an encoded G2 point. -/
+/-- The size of one pair: an encoded G1 point, then an encoded G2 point.
+
+It is `LEN_PER_PAIR = 384` of the pairing check of [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#gas-schedule-clarifications-for-pairing -/
 def LENGTH_PER_PAIRING_PAIR : Nat := 384
 
-/-- The price of each pair, from EIP-2537, Gas schedule. -/
+/-- The price of each pair: the 32600 of `32600*k + 37700` in [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#pairing-check-operation -/
 def GAS_PAIRING_PER_PAIR : Nat := 32600
 
-/-- The price of every call, from EIP-2537, Gas schedule. -/
+/-- The price of every call: the 37700 of `32600*k + 37700` in [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#pairing-check-operation -/
 def GAS_PAIRING_BASE : Nat := 37700
 
 /-- The price of a pairing check on `k` pairs. -/

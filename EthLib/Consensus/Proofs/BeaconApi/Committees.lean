@@ -464,6 +464,57 @@ theorem syncCommitteesResponse_error_code_of_keys {state : BeaconState preset fo
   · cases failed
     rfl
 
+/-- A current committee key outside the registry makes a request with no epoch get code 500. -/
+theorem syncCommitteesResponse_code_500_of_missing_key {state : BeaconState preset fork}
+    -- The state is from Altair to Heze.
+    (during : .altair ≤ fork ∧ fork < .pq)
+    {key : Cryptography.Bls.BLSPubkey}
+    -- The key belongs to the current sync committee.
+    (member : key ∈ (state.currentSyncCommittee during).value.pubkeys.toList)
+    -- No validator of the registry holds the key.
+    (missing : ∀ validator ∈ state.validators.data, validator.pubkey ≠ key) :
+    -- A request with no epoch, which reads the current epoch, fails with code 500.
+    ∃ error, syncCommitteesResponse state none = .error error ∧ error.code = 500 := by
+  have selected : syncCommitteeOf state during.1 (getCurrentEpoch state) =
+      .ok (state.currentSyncCommittee during).value := by
+    unfold syncCommitteeOf syncCommitteeOfPeriod
+    simp only [during.2, ↓reduceDIte, ↓reduceIte]
+  have unresolved : resolveValidatorId state (.pubkey key) = none := by
+    cases found : resolveValidatorId state (.pubkey key) with
+    | none => rfl
+    | some _ =>
+      obtain ⟨_, validator, read, keyed, -⟩ :=
+        (resolveValidatorId_pubkey (Nat.not_le_of_lt during.2)).mp found
+      exact absurd keyed (missing validator (Array.mem_of_getElem? read))
+  cases answer : epochSyncCommittees state during.1 (getCurrentEpoch state) with
+  | ok value =>
+    obtain ⟨length, seats⟩ := epochSyncCommittees_validators selected answer
+    obtain ⟨seat, inside, equal⟩ := List.getElem_of_mem member
+    have seatLt : seat < preset.SYNC_COMMITTEE_SIZE.toNat := by simpa using inside
+    have read := seats seat seatLt
+    have keyEq : (state.currentSyncCommittee during).value.pubkeys[seat] = key := by
+      simpa using equal
+    rw [keyEq, unresolved] at read
+    have present : seat < value.validators.length := by omega
+    rw [List.getElem?_eq_getElem present] at read
+    cases read
+  | error failure =>
+    have code : failure.code = 500 := by
+      unfold epochSyncCommittees at answer
+      rcases bind_eq_error answer with lookup | ⟨_, lookupOk, rest⟩
+      · rw [selected] at lookup; cases lookup
+      · rw [selected] at lookupOk; cases lookupOk
+        rcases bind_eq_error rest with mapped | ⟨_, _, done⟩
+        · obtain ⟨pubkey, _, bad⟩ := exists_mem_of_mapM_error mapped
+          cases resolved : resolveValidatorId state (.pubkey pubkey) with
+          | some _ => rw [resolved] at bad; cases bad
+          | none => rw [resolved] at bad; cases bad; rfl
+        · cases done
+    refine ⟨failure, ?_, code⟩
+    unfold syncCommitteesResponse
+    simp only [during.1, ↓reduceDIte]
+    exact bind_eq_error_iff.mpr (.inl answer)
+
 /-! ## Payload timeliness committees -/
 
 /-- The window has no position for a slot before the fork, too old, or past the lookahead. -/

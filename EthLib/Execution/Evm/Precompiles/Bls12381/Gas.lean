@@ -12,7 +12,9 @@ Source: [EIP-2537, Gas schedule](https://eips.ethereum.org/EIPS/eip-2537#gas-sch
 
 namespace EthLib.Execution.Evm.Precompiles.Bls12381
 
-/-- `MULTIPLIER`: the discounts of the multi-scalar multiplications are in thousandths. -/
+/-- The discounts are in thousandths: `multiplier = 1000` of the MSM prices of [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#g1g2-msm -/
 def MULTIPLIER : Nat := 1000
 
 /-- The discount for `k` pairs, read from the table of a group, in thousandths. -/

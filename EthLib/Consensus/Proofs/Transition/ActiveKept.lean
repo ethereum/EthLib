@@ -995,17 +995,19 @@ private theorem blockKeeps_processEffectiveBalanceUpdates
     (activeStep_processEffectiveBalanceUpdates computed),
     fun _ => ExitsStart.of_same (exitsSame_processEffectiveBalanceUpdates computed)⟩
 
-private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
-    (computed : processEpochAltair config checks state altair = .ok after) :
-    BlockKeeps state after := by
-  rw [processEpochAltair_eq_run] at computed
-  apply (EpochTrace.run_ok_iff.mp computed).transport BlockKeeps BlockKeeps.refl
-    (fun a b => a.trans b)
-  intro k _ a b ok
-  have edge := EpochStage.action_cases.mp ok
-  cases k <;> simp only [EpochStage.Edge, altair, ↓reduceDIte] at edge
+/-- Each stage before the payments keeps the slot and activity up to the fixed epoch.
+
+From Altair it also assigns exits only to validators already activated.
+
+That holds at every fork, because the stages that an earlier fork lacks keep the state. -/
+private theorem blockKeeps_prefixStage {k : EpochStage} (member : k ∈ EpochStage.prefixStages)
+    {a b : BeaconState preset fork} (edge : EpochStage.Edge config checks k a b) :
+    BlockKeeps a b := by
+  cases k <;> simp only [EpochStage.Edge] at edge
   · exact blockKeeps_processJustificationAndFinalization edge
-  · exact blockKeeps_processInactivityUpdates edge
+  · split at edge
+    · exact blockKeeps_processInactivityUpdates edge
+    · exact edge ▸ BlockKeeps.refl _
   · exact BlockKeeps.of_step (frame_processRewardsAndPenalties edge).registryGrows
       (activeStep_processRewardsAndPenalties edge)
       (congrArg (·.validators.data) (processRewardsAndPenalties_frame edge))
@@ -1028,6 +1030,22 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
         (by rw [(processPendingConsolidations_kept edge).1])
         (frame_processPendingConsolidations edge).slot
     · exact edge ▸ BlockKeeps.refl _
+  all_goals exact absurd member (by decide)
+
+private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
+    (computed : processEpochAltair config checks state altair = .ok after) :
+    BlockKeeps state after := by
+  rw [processEpochAltair_eq_run] at computed
+  apply (EpochTrace.run_ok_iff.mp computed).transport BlockKeeps BlockKeeps.refl
+    (fun a b => a.trans b)
+  intro k member a b ok
+  have edge := EpochStage.action_cases.mp ok
+  by_cases prefixed : k ∈ EpochStage.prefixStages
+  · exact blockKeeps_prefixStage prefixed edge
+  cases k
+  case justification | inactivity | rewards | registry | slashings | eth1Reset
+    | pendingDeposits | pendingConsolidations => exact absurd (by decide) prefixed
+  all_goals simp only [EpochStage.Edge, altair, ↓reduceDIte] at edge
   · split at edge
     · rw [processBuilderPendingPayments_eq edge]
       exact BlockKeeps.of_validators
@@ -1087,6 +1105,16 @@ theorem activeKept_processEpoch
   · rw [processEpoch_of_altair altair] at computed
     exact (blockKeeps_processEpochAltair computed).1.2.2
   · exact activeKept_processEpoch_of_lt_altair (Nat.lt_of_not_le altair) computed
+
+/-- The epoch stages before the payments keep the slot, and activity up to the fixed epoch.
+
+That holds at every fork. -/
+theorem activeStep_epochBeforePayments
+    (computed : epochBeforePayments config checks state = .ok after) : ActiveStep state after := by
+  rw [epochBeforePayments_eq_run] at computed
+  exact ((EpochTrace.run_ok_iff.mp computed).transport BlockKeeps BlockKeeps.refl
+    (fun a b => a.trans b) fun _ member _ _ ok =>
+      blockKeeps_prefixStage member (EpochStage.action_cases.mp ok)).1.2
 
 /-- The epoch step never shrinks the registry. -/
 private theorem processEpoch_registryGrows

@@ -29,7 +29,11 @@ namespace EthLib.Networking.Discv4
 open EthLib.Cryptography.Secp256k1
 open EthLib.Serialization.Rlp
 
-/-- How long an endpoint proof lasts, in seconds: 12 hours. -/
+/-- How long an endpoint proof lasts, in seconds: 12 hours.
+
+A Pong within the last 12 hours verifies a sender, in [§Endpoint Proof][proof].
+
+[proof]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#endpoint-proof -/
 def ENDPOINT_PROOF_SECONDS : Nat := 12 * 3600
 
 /-- Where a packet comes from: its IP address and UDP port. -/
@@ -91,9 +95,14 @@ def proven (now : Nat) (state : PeerState) (remote : Remote) : Bool :=
 
 /-- The most nodes of one Neighbors packet.
 
-Twelve IPv6 nodes, with ports of two bytes and an expiration of four, make 1201 bytes.
+It is EthLib's choice: [§Neighbors Packet][neighbors] gives no count of nodes per packet.
 
-Thirteen such nodes make 1292 bytes, more than the limit of 1280. -/
+Twelve IPv6 nodes, with ports of two bytes and an expiration of four, make a packet of 1201 bytes.
+
+Thirteen such nodes make 1292 bytes, more than the 1280 bytes of [§Wire Protocol][wire].
+
+[neighbors]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#neighbors-packet-0x04
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol -/
 def MAX_NEIGHBORS : Nat := 12
 
 /-- The Neighbors packets that carry a list of nodes, at most twelve nodes each.

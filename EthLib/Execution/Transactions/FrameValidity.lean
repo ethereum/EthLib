@@ -142,7 +142,7 @@ def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
   -- EIP-8141, Constraints: the nonce keys are reserved and empty.
   ensure (tx.nonceKeys = []) .reservedNonceKeys
   -- The nonce is below `2^64 - 1`.
-  ensure (tx.nonce.toNat < Evm.MAX_NONCE) .nonceOverflow
+  ensure (tx.nonce.toNat < State.MAX_NONCE.toNat) .nonceOverflow
   -- EIP-8141, Constraints: both fees are below `2^256`.
   ensure (tx.fees.maxFee < 2 ^ 256) (.maxFeeOverflow tx.fees.maxFee)
   ensure (tx.fees.maxPriorityFeePerGas < 2 ^ 256)

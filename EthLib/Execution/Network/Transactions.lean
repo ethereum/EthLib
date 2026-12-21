@@ -25,16 +25,32 @@ open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Transactions (TxType)
 
-/-- The message ID of Transactions, which sends whole transactions. -/
+/-- The message ID of Transactions, which sends whole transactions.
+
+It is the ID in the heading [§Transactions (0x02)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transactions-0x02 -/
 def TRANSACTIONS_ID : Nat := 0x02
 
-/-- The message ID of NewPooledTransactionHashes, which announces transactions. -/
+/-- The message ID of NewPooledTransactionHashes, which announces transactions.
+
+It is the ID in the heading [§NewPooledTransactionHashes (0x08)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#newpooledtransactionhashes-0x08 -/
 def NEW_POOLED_TRANSACTION_HASHES_ID : Nat := 0x08
 
-/-- The message ID of GetPooledTransactions, which asks for transactions by hash. -/
+/-- The message ID of GetPooledTransactions, which asks for transactions by hash.
+
+It is the ID in the heading [§GetPooledTransactions (0x09)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getpooledtransactions-0x09 -/
 def GET_POOLED_TRANSACTIONS_ID : Nat := 0x09
 
-/-- The message ID of PooledTransactions, which answers GetPooledTransactions. -/
+/-- The message ID of PooledTransactions, which answers GetPooledTransactions.
+
+It is the ID in the heading [§PooledTransactions (0x0a)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#pooledtransactions-0x0a -/
 def POOLED_TRANSACTIONS_ID : Nat := 0x0a
 
 /-- An announcement of transactions: one type, one size and one hash for each transaction. -/
@@ -90,7 +106,11 @@ def ofItem (version : EthVersion) (item : Item) : Except RlpError Announcement :
 
 end Announcement
 
-/-- The byte of the type of a blob transaction, `0x03` of EIP-4844. -/
+/-- The byte of the type of a blob transaction, `0x03`.
+
+[EIP-4844, §Parameters][eip4844] sets it to `Bytes1(0x03)`, under the same name.
+
+[eip4844]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-4844.md#parameters -/
 def BLOB_TX_TYPE : UInt8 := TxType.blob.toByte
 
 /-- The transaction type of a frame transaction, `0x06`, from EIP-8141. -/

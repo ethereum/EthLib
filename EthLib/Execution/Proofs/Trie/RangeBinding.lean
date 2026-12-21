@@ -508,14 +508,15 @@ theorem verifyProof_rangeKeyProof
   generalize hobj : List.map (fun x : Hash32 × ByteArray =>
     (bytesToNibbleList ⟨x.fst.toArray⟩, x.snd)) entries = obj at hverify
   -- The checks that come before the proof: sorted keys after the start, with values.
-  by_cases hsorted : strictlyIncreasing (obj.map Prod.fst) = true
-  · by_cases hbefore : (obj.any fun x => decide (x.fst < bytesToNibbleList ⟨start.toArray⟩)) = true
-    · simp [hsorted, hbefore, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hverify
+  by_cases hsorted : isChain (· < ·) (obj.map Prod.fst) = true
+  · have hbreak := findChainBreak?_eq_none_iff.mpr hsorted
+    by_cases hbefore : (obj.any fun x => decide (x.fst < bytesToNibbleList ⟨start.toArray⟩)) = true
+    · simp [hbreak, hbefore, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hverify
     · by_cases hzero : (obj.any fun x => decide (x.snd.size = 0)) = true
-      · simp only [hsorted, hbefore, hzero, ↓reduceIte, Bool.false_eq_true] at hverify
+      · simp only [hbreak, hbefore, hzero, ↓reduceIte, Bool.false_eq_true] at hverify
         cases hverify
-      · simp only [hsorted, hbefore, hzero, ↓reduceIte, Bool.false_eq_true] at hverify
-        have hnodup := nodup_of_strictlyIncreasing hsorted
+      · simp only [hbreak, hbefore, hzero, ↓reduceIte, Bool.false_eq_true] at hverify
+        have hnodup := nodup_of_isChain_decide hsorted (fun _ _ _ => List.lt_trans) List.lt_irrefl
         have hvalues : ∀ entry ∈ obj, entry.2.size ≠ 0 := fun entry hmem hsize =>
           hzero (List.any_eq_true.mpr ⟨entry, hmem, by simpa using hsize⟩)
         unfold rangeKeyProof
@@ -583,7 +584,8 @@ theorem verifyProof_rangeKeyProof
           simp only [Function.comp_apply, decide_eq_decide]
           exact ⟨fun h => hashBytes_injective (bytesToNibbleList_injective h),
             fun h => by rw [h]⟩
-  · simp [hsorted, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hverify
+  · obtain ⟨_, hbreak⟩ := Option.ne_none_iff_exists'.mp (mt findChainBreak?_eq_none_iff.mp hsorted)
+    simp [hbreak, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hverify
 
 /-- Soundness of a range: an accepted range gives each key between its ends the trie's value. -/
 theorem verifyRange_sound

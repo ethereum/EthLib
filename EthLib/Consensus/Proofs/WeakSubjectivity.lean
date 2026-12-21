@@ -20,6 +20,12 @@ A checkpoint within its period at some slot is within it at every earlier slot.
 On mainnet, the period is at most 3558 epochs in Electra and Fulu.
 
 From Gloas, it is at most 1658 epochs.
+
+The Phase 0 weak subjectivity guide sets the decay, §Configs.
+
+The Phase 0 beacon chain specification sets the withdrawability delay, §Configs, Time parameters.
+
+The Phase 0, Electra and Gloas beacon chain specifications set churns, §Configs, Validator cycle.
 -/
 
 @[expose] public section
@@ -105,6 +111,8 @@ theorem safetyMargin_of_balanceChurnPeriod_eq_ok
     (100 - 3 * SAFETY_DECAY.toNat) * total.toNat ≤ 300 * x := by
   have hchurn := churn_le_of_balanceChurnPeriod_eq_ok h
   -- With `SAFETY_DECAY` at 10 the margin is `7/30`, about 23.3%.
+  --
+  -- The Phase 0 weak subjectivity guide sets the decay at 10, §Configs.
   have hD : SAFETY_DECAY.toNat = 10 := rfl
   rw [hD] at hchurn ⊢
   rw [Nat.mul_left_comm (period.toNat - minDelay.toNat)] at bound
@@ -411,7 +419,9 @@ The ether moved counts `delta` validators of `T` ether in each epoch.
 
 Then the epochs of the rule move at most `N t / 20` ether.
 
-That is `SAFETY_DECAY / 200` of the balance, with `SAFETY_DECAY` at 10. -/
+That is `SAFETY_DECAY / 200` of the balance, with `SAFETY_DECAY` at 10.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs. -/
 theorem churn_le_of_phase0PeriodEpochs_eq_ok {N t T delta Delta epochs : UInt64}
     (h : phase0PeriodEpochs N t T delta Delta = .ok epochs)
     (largeBalances : 230 * T.toNat < 320 * t.toNat) (averageLe : t.toNat ≤ T.toNat) :
@@ -422,7 +432,58 @@ theorem churn_le_of_phase0PeriodEpochs_eq_ok {N t T delta Delta epochs : UInt64}
   rw [closed]
   exact churnEpochs_le largeBalances averageLe
 
-/-- Before Electra, with large balances, the churn epochs move at most a twentieth of the total. -/
+/-- Phase 0: with a slow churn, the epochs of the rule are few enough at every balance.
+
+The ether moved counts `delta` validators of `T` ether in each epoch.
+
+Take a slow churn, `3 delta T ≤ Delta (T - t)`, with `Delta` deposits per epoch.
+
+Then the epochs of the rule move at most `N t / 20` ether. -/
+theorem churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn
+    -- Validator count, average and largest balances in ether, churn, deposits, and epochs.
+    {N t T delta Delta epochs : UInt64}
+    -- The Phase 0 rule returns `epochs`.
+    (h : phase0PeriodEpochs N t T delta Delta = .ok epochs)
+    -- The churn in ether is at most a third of the top-ups that the deposits allow.
+    (slowChurn : 3 * delta.toNat * T.toNat ≤ Delta.toNat * (T.toNat - t.toNat)) :
+    -- The epochs move at most a twentieth of the total balance `N t`.
+    20 * (epochs.toNat * delta.toNat * T.toNat) ≤ N.toNat * t.toNat := by
+  by_cases large : 230 * T.toNat < 320 * t.toNat
+  · by_cases averageLe : t.toNat ≤ T.toNat
+    · -- With large balances the churn bound holds without the hypothesis.
+      exact churn_le_of_phase0PeriodEpochs_eq_ok h large averageLe
+    · -- An average above the largest balance leaves no room, so the churn moves no ether.
+      rw [Nat.sub_eq_zero_of_le (Nat.le_of_not_le averageLe), Nat.mul_zero, Nat.le_zero,
+        Nat.mul_assoc, Nat.mul_eq_zero] at slowChurn
+      rcases slowChurn with three | none
+      · exact absurd three (by decide)
+      · rw [Nat.mul_assoc, none, Nat.mul_zero, Nat.mul_zero]
+        exact Nat.zero_le _
+  · -- With small balances the rule takes its epochs for top-ups.
+    have closed := phase0PeriodEpochs_eq_ok h
+    simp only [large, ↓reduceIte] at closed
+    have quotient : epochs.toNat * (200 * Delta.toNat * (T.toNat - t.toNat)) ≤
+        30 * N.toNat * t.toNat := by
+      rw [closed]
+      exact Nat.div_mul_le_self _ _
+    -- Multiply both sides by 30.
+    refine Nat.le_of_mul_le_mul_right ?_ (by decide : 0 < 30)
+    have scale : ∀ x : Nat, 20 * x * 30 = 200 * (3 * x) := fun x => by omega
+    calc 20 * (epochs.toNat * delta.toNat * T.toNat) * 30
+        = 200 * epochs.toNat * (3 * delta.toNat * T.toNat) := by
+          rw [scale]
+          ac_rfl
+      _ ≤ 200 * epochs.toNat * (Delta.toNat * (T.toNat - t.toNat)) :=
+          Nat.mul_le_mul_left _ slowChurn
+      _ = epochs.toNat * (200 * Delta.toNat * (T.toNat - t.toNat)) := by ac_rfl
+      _ ≤ 30 * N.toNat * t.toNat := quotient
+      _ = N.toNat * t.toNat * 30 := by ac_rfl
+
+/-- Before Electra, with large balances or a slow churn, the epochs move at most a twentieth.
+
+The ether moved counts `delta` validators of the largest balance in each epoch.
+
+The twentieth is of the total active balance. -/
 theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
     -- A configuration and a state.
     {config : Config}
@@ -443,11 +504,17 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
     (totalLe : total.toNat ≤
       (getActiveValidatorIndices state (getCurrentEpoch state)).length *
         preset.MAX_EFFECTIVE_BALANCE.toNat)
-    -- Large balances, where the rule takes its epochs for churn: `230 T < 320 t`, in ether.
-    (largeBalances : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
-      320 * (total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
-        ETH_TO_GWEI.toNat)) :
-    -- The churn epochs, at `delta` validators of the largest balance each, move at most `total/20`.
+    -- Large balances, where the rule takes its epochs for churn, `230 T < 320 t` in ether,
+    (largeOrSlowChurn : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
+        320 * (total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
+          ETH_TO_GWEI.toNat) ∨
+      -- Or a slow churn, `3 delta T ≤ Delta (T - t)`, with `Delta` deposits per epoch.
+      3 * delta.toNat * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) ≤
+        preset.MAX_DEPOSITS.toNat * preset.SLOTS_PER_EPOCH.toNat *
+          (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat -
+            total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
+              ETH_TO_GWEI.toNat)) :
+    -- The epochs less the delay, at `delta` largest balances each, move at most `total/20`.
     20 * ((period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * delta.toNat *
       preset.MAX_EFFECTIVE_BALANCE.toNat) ≤ total.toNat := by
   -- Before Electra the period is the Phase 0 rule.
@@ -459,13 +526,13 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
   simp only [computeWeakSubjectivityPeriod, notGloas, notElectra, ↓reduceIte,
     computeWeakSubjectivityPeriodPhase0, bind_ok_iff, mapError_ok_iff, deltaOk,
     Except.ok.injEq, exists_eq_left'] at periodOk
-  obtain ⟨total', totalOk', average, averageOk, _, _, epochs, epochsOk, periodOk⟩ :=
-    periodOk
+  obtain ⟨total', totalOk', average, averageOk, deposits, depositsOk, epochs, epochsOk,
+    periodOk⟩ := periodOk
   rw [totalOk, Except.ok.injEq] at totalOk'
   subst totalOk'
   -- The arguments of the rule, read as natural numbers.
   generalize countEq : (getActiveValidatorIndices state (getCurrentEpoch state)).length = N
-    at totalLe largeBalances
+    at totalLe largeOrSlowChurn
   have hNat : (getActiveValidatorIndices state (getCurrentEpoch state)).length.toUInt64.toNat =
       N := countEq ▸ toNat_length_getActiveValidatorIndices within _
   obtain ⟨-, hAverage⟩ := divChecked_ok_iff.mp averageOk
@@ -481,9 +548,18 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
   have average : total.toNat / N / ETH_TO_GWEI.toNat ≤
       preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat :=
     Nat.div_le_div_right (Nat.div_le_of_le_mul totalLe)
-  have fit := churn_le_of_phase0PeriodEpochs_eq_ok epochsOk
-  rw [hNat, ht, hT] at fit
-  have fit := fit largeBalances average
+  have hDeposits : deposits.toNat = preset.MAX_DEPOSITS.toNat * preset.SLOTS_PER_EPOCH.toNat :=
+    (mulChecked_ok_iff.mp depositsOk).2
+  have fit : 20 * (epochs.toNat * delta.toNat *
+      (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat)) ≤
+      N * (total.toNat / N / ETH_TO_GWEI.toNat) := by
+    rcases largeOrSlowChurn with large | slow
+    · have fit := churn_le_of_phase0PeriodEpochs_eq_ok epochsOk
+      rw [hNat, ht, hT] at fit
+      exact fit large average
+    · have fit := churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn epochsOk
+      rw [hNat, ht, hT, hDeposits] at fit
+      exact fit slow
   -- The rule's average gives `N t` ether of stake at most.
   have averageStake : N * (total.toNat / N / ETH_TO_GWEI.toNat) * ETH_TO_GWEI.toNat ≤
       total.toNat := by
@@ -608,13 +684,67 @@ theorem computeWeakSubjectivityPeriodElectra_le
       _ = 10 * Q * (m + i) * c := by ac_rfl
   exact Nat.le_of_mul_le_mul_right hstep hpos
 
-/-- In Electra and Fulu, at the mainnet parameters, the period is at most 3558 epochs. -/
+/-- In Electra and Fulu, at the mainnet parameters, the period is at most 3558 epochs.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs.
+
+The Phase 0 beacon chain specification sets the withdrawability delay, §Configs, Time parameters.
+
+It also sets the churn quotient, §Configs, Validator cycle.
+
+The Electra beacon chain specification sets the churn floor, §Configs, Validator cycle. -/
 theorem computeWeakSubjectivityPeriodElectra_le_mainnet
     {state : BeaconState Preset.mainnet fork} {period : Epoch}
     (h : computeWeakSubjectivityPeriodElectra Config.mainnet state = .ok period) :
     period.toNat ≤ 3558 :=
   Nat.le_trans (computeWeakSubjectivityPeriodElectra_le (by decide) (by decide) (by decide) h)
     (by decide)
+
+/-- In Electra and Fulu, on mainnet, the period is at least 3532 epochs from `2^23` ether.
+
+From `2^23` ether the churn is the total over `2^16`, rounded down, not its floor of 128 ether.
+
+The Phase 0 beacon chain specification sets the quotient `2^16`, §Configs, Validator cycle.
+
+The Electra beacon chain specification sets the floor of 128 ether, §Configs, Validator cycle.
+
+The Electra weak subjectivity guide lists 3532 epochs from `2^23` to `2^25` ether.
+
+Its table is in §Weak Subjectivity Period, Calculating the Weak Subjectivity Period.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs. -/
+theorem le_computeWeakSubjectivityPeriodElectra_mainnet
+    -- A mainnet state, its total active balance and a period.
+    {state : BeaconState Preset.mainnet fork} {total : Gwei} {period : Epoch}
+    -- The total active balance of `state` is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- The total active balance is at least `2^23` ether.
+    (large : 2 ^ 23 * 10 ^ 9 ≤ total.toNat)
+    -- The rule of Electra gives the period `period` for `state`.
+    (periodOk : computeWeakSubjectivityPeriodElectra Config.mainnet state = .ok period) :
+    -- The period is at least 3532 epochs.
+    3532 ≤ period.toNat := by
+  obtain ⟨_, churn, totalPeriod, churnOk, hperiod⟩ :=
+    computeWeakSubjectivityPeriodElectra_eq_ok_iff.mp periodOk
+  cases totalOk.symm.trans totalPeriod
+  obtain ⟨_, totalChurn, -, churnValue⟩ := getBalanceChurnLimit_ok_iff.mp churnOk
+  cases totalOk.symm.trans totalChurn
+  obtain ⟨-, -, hpos, -, hvalue⟩ := balanceChurnPeriod_eq_ok_iff.mp hperiod
+  subst churnValue
+  simp only [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div] at hpos hvalue
+  have hdelay : Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = 256 := by decide
+  have hi : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
+  have hQ : Config.mainnet.CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
+  have hm : Config.mainnet.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = 128000000000 := by decide
+  simp only [hdelay, hi, hQ, hm] at hpos hvalue
+  rw [hvalue]
+  generalize total.toNat = t at *
+  -- From `2^23` ether the share `t / 2^16` reaches the floor, and rounding only lowers it.
+  have hmax : max 128000000000 (t / 65536) = t / 65536 := Nat.max_eq_right (by omega)
+  rw [hmax] at hpos ⊢
+  generalize hc : t / 65536 - t / 65536 % 1000000000 = c at hpos ⊢
+  have hdiv : 3276 ≤ 10 * t / (200 * c) := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  omega
 
 /-- From Gloas: the three churns follow from the total active balance, and bound it above. -/
 private theorem gloasWeightedChurn_bounds
@@ -773,7 +903,11 @@ Below the activation cap of 256 ether, the exit churn is below 256 ether and `t 
 
 At or above the cap, the activation third contributes 256 / 3 ether, about 85.3.
 
-The precondition `10 t < 2^64` then bounds the total `t`. -/
+The precondition `10 t < 2^64` then bounds the total `t`.
+
+The Gloas beacon chain specification sets the cap and the quotients, §Configs, Validator cycle.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs. -/
 theorem computeWeakSubjectivityPeriodGloas_le_mainnet
     {state : BeaconState Preset.mainnet fork} {period : Epoch} (gloas : .glamsterdam ≤ fork)
     (h : computeWeakSubjectivityPeriodGloas Config.mainnet state = .ok period) :

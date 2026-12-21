@@ -25,6 +25,8 @@ The rules are these:
 
 These rules hold at every fork from Altair.
 
+The Altair beacon chain specification sets 8 and 64, §Constants, Incentivization weights.
+
 From Electra the attesters may come from several committees, as [EIP-7549] specifies.
 
 From Gloas an attestation also weighs a builder payment, as [EIP-7732] specifies.
@@ -154,6 +156,8 @@ theorem syncParticipantReward_mul_lt {reward : Gwei}
     rw [perSlotOk.2]
     exact Nat.div_le_self _ _
   -- The reward of an epoch is a 64-bit product divided by the weight denominator, 64.
+  --
+  -- The denominator: Altair beacon chain specification, §Constants, Incentivization weights.
   have epoch : perEpoch.toNat = weighted.toNat / 64 := perEpochOk.2
   have wide := weighted.toNat_lt_size
   simp only [UInt64.size] at wide
@@ -172,6 +176,8 @@ theorem processSyncAggregate_balance {config : Config} {checks : SignatureChecks
       -- The proposer share is the reward times its weight, over the denominator less that weight.
       proposerReward.toNat =
         -- It rounds down, and it is the reward times 8, over 64 - 8 = 56.
+        --
+        -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
         reward.toNat * PROPOSER_WEIGHT.toNat / (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) ∧
       -- The members are the first validators that hold the keys of the committee, in its order.
       (state.currentSyncCommittee altair).value.pubkeys.toArray.mapM
@@ -620,6 +626,8 @@ theorem processAttestationAltair_balance {config : Config} {checks : SignatureCh
             -- The reward sums the weighted base reward of each earned flag that a share lacked.
             (shares.map fun share => newFlagsNumerator earned share.2.1 share.2.2).sum /
               -- The sum is divided by `(64 - 8) * 64 / 8 = 448`, rounding down.
+              --
+              -- Weights: Altair beacon chain specification, §Constants, Incentivization weights.
               ((WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) * WEIGHT_DENOMINATOR.toNat /
                 PROPOSER_WEIGHT.toNat)
           else 0 := by

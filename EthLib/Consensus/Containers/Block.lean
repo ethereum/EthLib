@@ -171,7 +171,9 @@ From PQ so do four more places.
 
 They are those of the voluntary exits, the sync aggregate, the changes of credentials and the votes.
 
-The proof of PQ takes place 13. -/
+The proof of PQ takes place 13.
+
+The Gloas beacon chain specification gives the layout before Heze, §BeaconBlockBody. -/
 def activeFields (fork : Fork) : List Bool :=
   if .pq ≤ fork then
     [true, false, true, true, true, true, false, false, false, false, true, false, true, true]

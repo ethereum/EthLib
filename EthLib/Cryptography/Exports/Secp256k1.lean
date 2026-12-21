@@ -29,7 +29,7 @@ namespace EthLib.Cryptography.Secp256k1.Exports
 open EthLib.Exports (Result ExportError toResult)
 open EthLib.Cryptography.Ecdsa (SIGNATURE_LEN)
 
-/-- The length of a hash. -/
+/-- The length of a hash: `e ∈ B_32` in ECDSASIGN and ECDSARECOVER, Yellow Paper Appendix F. -/
 def HASH_LEN : Nat := 32
 
 /-- An error reaches Python with its code and its own message. -/

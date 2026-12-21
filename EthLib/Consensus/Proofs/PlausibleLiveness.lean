@@ -121,7 +121,9 @@ structure Preset.ContinuationCommitteesFit (preset : Preset) : Prop where
     preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
   /-- The registry limit is at most `2^40`. -/
   registry : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40
-  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte.
+
+  The Phase 0 beacon chain specification encodes it so, §Helpers, Misc. -/
   rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-- The committees of mainnet fit. -/

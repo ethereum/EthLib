@@ -8,8 +8,9 @@ public import EthLib.Base.Proofs.Fork
 # Proofs: `BlobBaseFee`
 
 - The loop of `fake_exponential` stops before its bound.
-- The base fee per blob gas is monotone in the excess, and at least 1.
+- The blob base fee is monotone in the excess, and at least 1 wei per whole update fraction, plus 1.
 - Under each mainnet blob schedule, it is below `2^256` exactly below a given excess.
+- The EIP-7918 reserve holds at each lower excess, and at none iff the base fee is at most 16 wei.
 - At every fork, the excess rises by at most `GAS_PER_BLOB * (max - target)` per block.
 - Under every blob schedule, the excess grows with the blob gas of the parent.
 -/
@@ -243,6 +244,27 @@ theorem fakeExponential_mono {factor numerator numerator' denominator : Nat} {hd
     fakeExponential_eq_partialSum (accum_eq_zero_of_fuel_le h2)]
   exact Nat.div_le_div_right (partialSum_mono h _)
 
+/-- `fake_exponential` is at least its first two terms, `factor + factor * numerator / denominator`.
+
+The second accumulator is exactly `factor * numerator`, so only the final division rounds it. -/
+theorem add_mul_div_le_fakeExponential (factor numerator : Nat) {denominator : Nat}
+    (hd : 0 < denominator) :
+    factor + factor * numerator / denominator ≤
+      fakeExponential factor numerator denominator hd := by
+  have accumZero : accum factor numerator denominator
+      (fakeExponentialFuel factor numerator denominator + 1) = 0 :=
+    accum_eq_zero_of_fuel_le (by omega)
+  rw [fakeExponential_eq_partialSum accumZero]
+  -- The first two accumulators are `factor * denominator` and `factor * numerator`, exactly.
+  have twoTerms : partialSum factor numerator denominator 2 =
+      factor * denominator + factor * numerator := by
+    simp only [partialSum, accum, Nat.zero_add, Nat.mul_one]
+    rw [Nat.mul_right_comm, Nat.mul_div_cancel _ hd]
+  calc factor + factor * numerator / denominator
+      = partialSum factor numerator denominator 2 / denominator := by
+        rw [twoTerms, Nat.mul_comm factor denominator, Nat.mul_add_div hd]
+    _ ≤ _ := Nat.div_le_div_right (partialSum_le_of_le (by unfold fakeExponentialFuel; omega))
+
 /-! ## The base fee per blob gas -/
 
 /-- The base fee per blob gas is monotone in the excess blob gas. -/
@@ -262,6 +284,22 @@ theorem le_getBaseFeePerBlobGas (blobSchedule : BlobSchedule) (excessBlobGas : N
     MIN_BASE_FEE_PER_BLOB_GAS ≤ getBaseFeePerBlobGas blobSchedule excessBlobGas := by
   rw [← getBaseFeePerBlobGas_zero blobSchedule]
   exact getBaseFeePerBlobGas_mono blobSchedule (Nat.zero_le _)
+
+/-- The blob base fee is at least the minimum fee plus one wei per whole update fraction of excess.
+
+These are the first two Taylor terms of `e^(x / F)`, rounded down.
+
+Here `x` is the excess and `F` the update fraction.
+
+So the fee has no upper bound as the excess grows. -/
+theorem add_div_le_getBaseFeePerBlobGas (blobSchedule : BlobSchedule) (excessBlobGas : Nat) :
+    MIN_BASE_FEE_PER_BLOB_GAS + excessBlobGas / blobSchedule.baseFeeUpdateFraction ≤
+      getBaseFeePerBlobGas blobSchedule excessBlobGas := by
+  have twoTerms := add_mul_div_le_fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas
+    blobSchedule.baseFeeUpdateFraction_pos
+  -- The minimum fee is 1 wei (EIP-4844, Parameters), so its product with the excess is the excess.
+  rw [MIN_BASE_FEE_PER_BLOB_GAS, Nat.one_mul] at twoTerms
+  exact twoTerms
 
 /-! ## The fee within 256 bits -/
 
@@ -325,6 +363,55 @@ abbrev BelowReserve (blobSchedule : BlobSchedule) (parentExcessBlobGas parentBas
     Prop :=
   BLOB_BASE_COST * parentBaseFeePerGas >
     GAS_PER_BLOB * getBaseFeePerBlobGas blobSchedule parentExcessBlobGas
+
+/-- The reserve condition holds iff 16 times the blob base fee is below the execution base fee.
+
+The 16 is the blob gas of a blob, `2^17` ([EIP-4844][eip-4844]), over `2^13` ([EIP-7918][eip-7918]).
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
+[eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#parameters -/
+theorem belowReserve_iff (blobSchedule : BlobSchedule)
+    (parentExcessBlobGas parentBaseFeePerGas : Nat) :
+    -- The EIP-7918 reserve condition holds.
+    BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas ↔
+      -- 16 times the blob base fee is below the parent execution base fee.
+      16 * getBaseFeePerBlobGas blobSchedule parentExcessBlobGas < parentBaseFeePerGas := by
+  unfold BelowReserve BLOB_BASE_COST GAS_PER_BLOB
+  omega
+
+/-- Lowering the parent excess blob gas preserves the EIP-7918 reserve condition. -/
+theorem belowReserve_of_le {blobSchedule : BlobSchedule}
+    {excess excess' parentBaseFeePerGas : Nat}
+    -- The first excess is at most the second.
+    (excessLe : excess ≤ excess')
+    -- The reserve condition holds at the larger excess.
+    (below : BelowReserve blobSchedule excess' parentBaseFeePerGas) :
+    -- The reserve condition holds at the smaller excess.
+    BelowReserve blobSchedule excess parentBaseFeePerGas := by
+  have feeLe := getBaseFeePerBlobGas_mono blobSchedule excessLe
+  rw [belowReserve_iff] at below ⊢
+  omega
+
+/-- The reserve condition holds at no excess iff the parent execution base fee is at most 16 wei.
+
+The blob base fee is at least 1 wei ([EIP-4844][eip-4844]), its value at an excess of 0.
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters -/
+theorem forall_not_belowReserve_iff (blobSchedule : BlobSchedule) (parentBaseFeePerGas : Nat) :
+    -- The reserve condition fails at every parent excess.
+    (∀ excess, ¬ BelowReserve blobSchedule excess parentBaseFeePerGas) ↔
+      -- The parent execution base fee is at most 16 wei.
+      parentBaseFeePerGas ≤ 16 := by
+  have zeroFee := getBaseFeePerBlobGas_zero blobSchedule
+  unfold MIN_BASE_FEE_PER_BLOB_GAS at zeroFee
+  refine ⟨fun never => ?_, fun baseFeeLe excess => ?_⟩
+  · have atZero := never 0
+    rw [belowReserve_iff, zeroFee] at atZero
+    omega
+  · have minFee := le_getBaseFeePerBlobGas blobSchedule excess
+    unfold MIN_BASE_FEE_PER_BLOB_GAS at minFee
+    rw [belowReserve_iff]
+    omega
 
 variable {fork : Fork} {blobSchedule : BlobSchedule}
 

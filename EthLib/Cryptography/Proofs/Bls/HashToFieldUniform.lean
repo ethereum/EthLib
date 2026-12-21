@@ -52,7 +52,7 @@ private theorem pow_256_64 : (256 : ℕ) ^ 64 = 2 ^ 512 := by
 /-- The big-endian reading of 64 bytes, as a number below `2^512`. -/
 private def ofBE64 (b : Vector UInt8 64) : Fin (2 ^ 512) :=
   ⟨Base.ByteOrder.ofBE b.toList,
-    (Base.ByteOrder.ofBE_lt b.toList).trans_eq (by rw [Vector.length_toList, pow_256_64])⟩
+    (Base.ByteOrder.ofBE_toList_lt b).trans_eq pow_256_64⟩
 
 /-- The big-endian reading of 64 bytes is a bijection onto the numbers below `2^512`. -/
 private theorem ofBE64_bijective : Function.Bijective ofBE64 :=

@@ -139,7 +139,7 @@ theorem selfdestruct_halts_of_isStatic (hlt : pc < code.size)
   | halt => exact ⟨rfl, rfl⟩
 
 /-- In a static frame, a step at an opcode that runs a creation halts the frame with an error. -/
-private theorem halts_of_createStep_of_isStatic {create2 : Bool} {byte : UInt8}
+private theorem halts_of_createStep_of_isStatic {kind : CreateKind} {byte : UInt8}
     {op : Op}
     -- The program counter is within the code, and the byte there is `byte`.
     (hlt : pc < code.size) (hbyte : code[pc] = byte)
@@ -148,7 +148,7 @@ private theorem halts_of_createStep_of_isStatic {create2 : Bool} {byte : UInt8}
     -- The table of steps that stay in the frame has no entry for the opcode.
     (hnone : instruction (Meter := Nat) fork op = none)
     -- The table of steps that send a message runs a creation for it.
-    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep create2))
+    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep kind))
     -- The frame is static.
     (hstatic : message.isStatic = true)
     -- A pure frame admits the opcode.

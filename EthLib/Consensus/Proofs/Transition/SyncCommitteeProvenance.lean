@@ -1468,6 +1468,159 @@ theorem Run.syncCommittee_activation_assigned {g x : ForkedBeaconState preset}
     obtain ⟨i, v, found, keyed, assigned, _⟩ := next key member
     exact ⟨i, v, found, keyed, assigned⟩
 
+/-- Both sync committees hold only keys that belong to the validator registry. -/
+private def SyncCommitteeKeysHeld (state : BeaconState preset fork) : Prop :=
+  ∀ during : .altair ≤ fork ∧ fork < .pq,
+    (∀ key ∈ (state.currentSyncCommittee during).value.pubkeys.toList,
+      key ∈ validatorKeys state) ∧
+    (∀ key ∈ (state.nextSyncCommittee during).value.pubkeys.toList,
+      key ∈ validatorKeys state)
+
+/-- Every key of a drawn sync committee belongs to the validator registry. -/
+private theorem getNextSyncCommittee_keys_mem {committee : SyncCommittee preset}
+    (ok : getNextSyncCommittee state = .ok committee) :
+    ∀ key ∈ committee.pubkeys.toList, key ∈ validatorKeys state := by
+  intro key member
+  obtain ⟨_, v, found, keyed, -⟩ := getNextSyncCommittee_keys ok key member
+  exact List.mem_map.mpr ⟨v, by simpa using Array.mem_of_getElem? found, keyed⟩
+
+/-- Keeping both committees and retaining all registry keys preserves membership. -/
+private theorem SyncCommitteeKeysHeld.transfer (holds : SyncCommitteeKeysHeld state)
+    (same : KeepsCommittees state after)
+    (keys : validatorKeys state <+: validatorKeys after) :
+    SyncCommitteeKeysHeld after := by
+  intro during
+  obtain ⟨current, next⟩ := holds during
+  rw [congrFun same.1 during, congrFun same.2 during]
+  exact ⟨fun key member => keys.subset (current key member),
+    fun key member => keys.subset (next key member)⟩
+
+/-- Each stage of an epoch keeps the keys of both sync committees in the registry. -/
+private theorem syncCommitteeKeysHeld_epochStage {k : EpochStage}
+    {a b : BeaconState preset fork} (holds : SyncCommitteeKeysHeld a)
+    (edge : EpochStage.Edge config checks k a b) : SyncCommitteeKeysHeld b := by
+  by_cases altair : .altair ≤ fork
+  case neg => exact fun later => absurd later.1 altair
+  by_cases sync : k = .syncCommittees
+  · -- At a period boundary, the next committee becomes current and a new one is drawn.
+    subst sync
+    simp only [EpochStage.Edge] at edge
+    split at edge
+    · rename_i during
+      simp only [Consensus.processSyncCommitteeUpdates, bind_ok_iff, liftAccessor_ok] at edge
+      obtain ⟨_, _, edge⟩ := edge
+      split at edge
+      · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at edge
+        obtain ⟨committee, committeeOk, rfl⟩ := edge
+        intro _
+        exact ⟨(holds during).2, getNextSyncCommittee_keys_mem committeeOk⟩
+      · cases edge
+        exact holds
+    · subst edge
+      exact holds
+  -- Every other stage keeps both committees, and the registry keys only grow.
+  have keys : validatorKeys a <+: validatorKeys b := by
+    by_cases justification : k = .justification
+    · subst justification
+      simp only [EpochStage.Edge] at edge
+      simp only [validatorKeys, (processJustificationAndFinalization_keeps edge).2.2.2.2.2.1]
+      exact List.prefix_refl _
+    · exact (edge.frame justification).pubkeysPrefix
+  exact holds.transfer (SyncCommitteeKeys.stage_keeps altair sync edge) keys
+
+/-- An epoch keeps the keys of both sync committees in the validator registry. -/
+private theorem syncCommitteeKeysHeld_processEpoch (holds : SyncCommitteeKeysHeld state)
+    (ok : Consensus.processEpoch config checks state = .ok after) :
+    SyncCommitteeKeysHeld after :=
+  (processEpoch_trace ok).transport (fun a b => SyncCommitteeKeysHeld a → SyncCommitteeKeysHeld b)
+    (fun _ => id) (fun ab bc held => bc (ab held))
+    (fun _ _ _ _ computed held =>
+      syncCommitteeKeysHeld_epochStage held (EpochStage.action_cases.mp computed)) holds
+
+/-- A slot keeps the keys of both sync committees in the validator registry. -/
+private theorem syncCommitteeKeysHeld_advanceSlot (holds : SyncCommitteeKeysHeld state)
+    (ok : Consensus.advanceSlot config checks state = .ok after) :
+    SyncCommitteeKeysHeld after := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have cachedHeld : SyncCommitteeKeysHeld run.cached := by
+    rw [cachedEq]; exact holds
+  obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
+  · exact (syncCommitteeKeysHeld_processEpoch cachedHeld epochOk).transfer
+      ⟨rfl, rfl⟩ (List.prefix_refl _)
+  · rw [← same] at cachedHeld
+    exact cachedHeld.transfer ⟨rfl, rfl⟩ (List.prefix_refl _)
+
+/-- Each fork upgrade either draws both sync committees from the registry or carries them. -/
+private theorem syncCommitteeKeysHeld_upgradeNext {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (holds : SyncCommitteeKeysHeld pre.state)
+    (ok : Consensus.upgradeNext config checks pre = .ok post) :
+    SyncCommitteeKeysHeld post.val.state := by
+  have step := SyncCommitteeKeys.upgradeNextStep (P := fun _ => True) (fun _ _ _ _ => trivial) ok
+  intro during
+  by_cases before : .altair ≤ pre.fork
+  · -- From Altair, the upgrade carries the keys of both committees, and the registry keys grow.
+    have preDuring : .altair ≤ pre.fork ∧ pre.fork < .pq := ⟨before, Nat.lt_trans post.2 during.2⟩
+    have keys := (upgradeFrame_upgradeNext ok).pubkeysPrefix during.2
+    obtain ⟨current, next⟩ := holds preDuring
+    obtain ⟨currentSame, nextSame⟩ := step.2 during preDuring
+    rw [currentSame, nextSame]
+    exact ⟨fun key member => keys.subset (current key member),
+      fun key member => keys.subset (next key member)⟩
+  · -- From Phase 0, the upgrade to Altair draws both committees from the registry.
+    obtain ⟨current, next, -⟩ := step.1 (fun later => absurd later.1 before) during
+    have project (key) (found : ∃ (i : Nat) (v : Validator),
+        post.val.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+        v.activationEpoch.toNat ≤ (getCurrentEpoch post.val.state).toNat + 1) :
+        key ∈ validatorKeys post.val.state := by
+      obtain ⟨_, v, read, rfl, -⟩ := found
+      exact List.mem_map.mpr ⟨v, by simpa using Array.mem_of_getElem? read, rfl⟩
+    exact ⟨fun key member => project key (current key member),
+      fun key member => project key (next key member)⟩
+
+/-- A chain step keeps the keys of both sync committees in the validator registry. -/
+private theorem syncCommitteeKeysHeld_chainStep {first last : ForkedBeaconState preset}
+    (holds : SyncCommitteeKeysHeld first.state) (step : ChainStep config checks first last) :
+    SyncCommitteeKeysHeld last.state := by
+  cases step with
+  | slot ok =>
+    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+    exact processUpgrades_induction (property := fun post => SyncCommitteeKeysHeld post.state)
+      (forked := ⟨_, advanced⟩)
+      (fun before ok => syncCommitteeKeysHeld_upgradeNext before ok)
+      (syncCommitteeKeysHeld_advanceSlot holds slotOk) upgrades
+  | block engine signed _ ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact SyncCommitteeKeysHeld.transfer holds
+      (SameSyncCommittees.processBlock blockRun.processedOk).keeps
+      (frame_processBlock blockRun.processedOk).pubkeysPrefix
+
+/-- Along a chain from a state whose registry holds the sync committee keys, every state does.
+
+The first state may be at any fork, with no run behind it. -/
+theorem syncCommittee_keys_of_chainSteps {first last : ForkedBeaconState preset}
+    -- A chain of slot and block steps from `first` to `last`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- From Altair to Heze, the registry of `first` holds every key of both sync committees.
+    (holds : ∀ during : .altair ≤ first.fork ∧ first.fork < .pq,
+      (∀ key ∈ (first.state.currentSyncCommittee during).value.pubkeys.toList,
+        key ∈ validatorKeys first.state) ∧
+      (∀ key ∈ (first.state.nextSyncCommittee during).value.pubkeys.toList,
+        key ∈ validatorKeys first.state))
+    -- The fork of `last` is from Altair to Heze.
+    (during : .altair ≤ last.fork ∧ last.fork < .pq) :
+    -- Every key of the current sync committee of `last` belongs to its registry.
+    (∀ key ∈ (last.state.currentSyncCommittee during).value.pubkeys.toList,
+      key ∈ validatorKeys last.state) ∧
+    -- Every key of the next sync committee of `last` belongs to its registry.
+    (∀ key ∈ (last.state.nextSyncCommittee during).value.pubkeys.toList,
+      key ∈ validatorKeys last.state) := by
+  induction steps with
+  | refl => exact holds during
+  | tail _ step ih => exact syncCommitteeKeysHeld_chainStep (fun _ => ih _) step during
+
 /-- From Altair to Heze, each current and next sync committee key from genesis is registered. -/
 theorem Run.syncCommittee_keys {g x : ForkedBeaconState preset} (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -1475,15 +1628,9 @@ theorem Run.syncCommittee_keys {g x : ForkedBeaconState preset} (run : Run confi
     (∀ key ∈ (x.state.currentSyncCommittee during).value.pubkeys.toList,
       key ∈ validatorKeys x.state) ∧
     (∀ key ∈ (x.state.nextSyncCommittee during).value.pubkeys.toList,
-      key ∈ validatorKeys x.state) := by
-  have project (key) (found : ∃ (i : Nat) (v : Validator),
-      x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
-      v.activationEpoch ≠ FAR_FUTURE_EPOCH) : key ∈ validatorKeys x.state := by
-    obtain ⟨i, v, read, rfl, _⟩ := found
-    exact List.mem_map.mpr ⟨v, by simpa using Array.mem_of_getElem? read, rfl⟩
-  obtain ⟨current, next⟩ := run.syncCommittee_activation_assigned genesis during
-  exact ⟨fun key member => project key (current key member),
-    fun key member => project key (next key member)⟩
+      key ∈ validatorKeys x.state) :=
+  syncCommittee_keys_of_chainSteps run.chainSteps
+    (fun before => (Nat.not_le_of_lt genesis.before before.1).elim) during
 
 /-- The epoch of a state. -/
 private abbrev epochOf (state : ForkedBeaconState preset) : Nat :=

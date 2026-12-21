@@ -27,10 +27,16 @@ open EthLib.Cryptography
 open EthLib.Cryptography.Secp256k1
 open EthLib.Serialization.Rlp
 
-/-- The largest packet, in bytes. -/
+/-- The largest packet, in bytes: the maximum size of 1280 bytes of [§Wire Protocol][wire].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol -/
 def MAX_PACKET_SIZE : Nat := 1280
 
-/-- The size of the hash, 32 bytes, and of the signature, 65 bytes, before the packet type. -/
+/-- The size of the hash, 32 bytes, and of the signature, 65 bytes, before the packet type.
+
+The hash is a keccak256 digest and the signature has length 65, in [§Wire Protocol][wire].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol -/
 def HEADER_SIZE : Nat := 97
 
 /-- Every way a packet can be rejected. -/
@@ -154,7 +160,9 @@ deriving DecidableEq
 
 namespace Packet
 
-/-- The packet type. -/
+/-- The packet type, from the headings of the packet sections of [§Wire Protocol][wire].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol -/
 def type : Packet → UInt8
   -- `packet-type` is a single byte, the number in the heading of each packet section.
   | ping .. => 0x01

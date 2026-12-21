@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Proofs.ReqResp.Validity
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.ReqResp.Serving
+import Mathlib.Data.List.Chain
 import Mathlib.Data.List.TakeWhile
 
 /-!
@@ -11,7 +12,7 @@ import Mathlib.Data.List.TakeWhile
 
 A node never serves a block below its earliest available slot.
 
-When its blocks are in increasing order of slot, it serves the first blocks of the range it holds.
+When its blocks are in increasing order of slot, it serves those of the range, up to the limit.
 
 When they also form a chain, its answer is a valid response.
 
@@ -32,66 +33,15 @@ variable {preset : Preset} {fork : Base.Fork}
 
 /-! ## Adjacent pairs of a part of a list -/
 
-/-- The check of adjacent pairs passes on the tail of a list where it passes. -/
-theorem allAdjacent_tail {α : Type} {r : α → α → Bool} {a : α} {tail : List α}
-    (adjacent : allAdjacent r (a :: tail) = true) : allAdjacent r tail = true := by
-  cases tail with
-  | nil => simp [allAdjacent]
-  | cons b rest =>
-    simp only [allAdjacent, Bool.and_eq_true] at adjacent
-    exact adjacent.2
-
-/-- The check of adjacent pairs passes on the first part of a list where it passes. -/
-theorem allAdjacent_append_left {α : Type} {r : α → α → Bool} :
-    ∀ {first second : List α}, allAdjacent r (first ++ second) = true →
-      allAdjacent r first = true
-  | [], _, _ => by simp [allAdjacent]
-  | [_], _, _ => by simp [allAdjacent]
-  | a :: b :: rest, second, adjacent => by
-    simp only [List.cons_append, allAdjacent, Bool.and_eq_true] at adjacent ⊢
-    exact ⟨adjacent.1, allAdjacent_append_left (first := b :: rest) adjacent.2⟩
-
-/-- The check of adjacent pairs passes on the second part of a list where it passes. -/
-theorem allAdjacent_append_right {α : Type} {r : α → α → Bool} :
-    ∀ {first second : List α}, allAdjacent r (first ++ second) = true →
-      allAdjacent r second = true
-  | [], _, adjacent => adjacent
-  | _ :: rest, _, adjacent => allAdjacent_append_right (first := rest) (allAdjacent_tail adjacent)
-
-/-- The check of adjacent pairs passes on two lists joined at a shared item, when it passes on each.
-
-The item ends the first list and starts the second. -/
-theorem allAdjacent_append_cons {α : Type} {r : α → α → Bool} {x : α} :
-    ∀ {first second : List α}, allAdjacent r (first ++ [x]) = true →
-      allAdjacent r (x :: second) = true → allAdjacent r (first ++ x :: second) = true
-  | [], _, _, joined => joined
-  | [a], _, adjacent, joined => by
-    simp only [List.cons_append, List.nil_append, allAdjacent, Bool.and_eq_true] at adjacent ⊢
-    exact ⟨adjacent.1, joined⟩
-  | a :: b :: rest, _, adjacent, joined => by
-    simp only [List.cons_append, allAdjacent, Bool.and_eq_true] at adjacent ⊢
-    exact ⟨adjacent.1, allAdjacent_append_cons (first := b :: rest) adjacent.2 joined⟩
-
-/-- The check of adjacent pairs passes on a list with one more item, related to the last one. -/
-theorem allAdjacent_append_pair {α : Type} {r : α → α → Bool} {x y : α} {items : List α}
-    (adjacent : allAdjacent r (items ++ [x]) = true) (related : r x y = true) :
-    allAdjacent r (items ++ [x, y]) = true :=
-  allAdjacent_append_cons adjacent (by simp [allAdjacent, related])
-
 /-- The check of adjacent pairs passes on the served part of a list where it passes.
 
 That part is a prefix of a suffix of the list. -/
-private theorem allAdjacent_served {α : Type} {r : α → α → Bool} {items : List α}
-    {skip keep : α → Bool} {count : Nat} (adjacent : allAdjacent r items = true) :
-    allAdjacent r (((items.dropWhile skip).takeWhile keep).take count) = true := by
-  have suffix : allAdjacent r (items.dropWhile skip) = true := by
-    rw [← List.takeWhile_append_dropWhile (p := skip) (l := items)] at adjacent
-    exact allAdjacent_append_right adjacent
-  have prefixed : allAdjacent r ((items.dropWhile skip).takeWhile keep) = true := by
-    rw [← List.takeWhile_append_dropWhile (p := keep) (l := items.dropWhile skip)] at suffix
-    exact allAdjacent_append_left suffix
-  rw [← List.take_append_drop count ((items.dropWhile skip).takeWhile keep)] at prefixed
-  exact allAdjacent_append_left prefixed
+private theorem isChain_served {α : Type} {r : α → α → Bool} {items : List α}
+    {skip keep : α → Bool} {count : Nat} (adjacent : isChain r items = true) :
+    isChain r (((items.dropWhile skip).takeWhile keep).take count) = true :=
+  isChain_eq_true.mpr ((isChain_eq_true.mp adjacent).infix
+    ((List.take_prefix _ _).isInfix.trans
+      ((List.takeWhile_prefix _).isInfix.trans (List.dropWhile_suffix _).isInfix)))
 
 /-! ## Serving blocks by range -/
 
@@ -213,6 +163,185 @@ theorem head?_serveBlocksByRange {config : Config} {fork : Base.Fork}
   ⟨_, serveBlocksByRange_eq_filter ascending notBelow, by
     rw [List.head?_take, ite_eq_right (Nat.pos_iff_ne_zero.mp positive)]⟩
 
+/-- Splitting a strictly increasing list at a cut keeps its order. -/
+private theorem filter_lt_append_filter_ge {α : Type} (key : α → Nat) (cut : Nat) (xs : List α)
+    (sorted : xs.Pairwise fun a b => key a < key b) :
+    xs.filter (key · < cut) ++ xs.filter (cut ≤ key ·) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons head tail ih =>
+    obtain ⟨ltTail, tailSorted⟩ := List.pairwise_cons.mp sorted
+    by_cases first : key head < cut
+    · rw [List.filter_cons_of_pos (by simpa using first),
+        List.filter_cons_of_neg (by simpa using first), List.cons_append, ih tailSorted]
+    · -- Every later element is above the head, so it is past the cut too.
+      have past : ∀ b ∈ tail, cut ≤ key b := fun b mem =>
+        Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.not_lt.mp first) (ltTail b mem))
+      rw [List.filter_cons_of_neg (by simpa using first),
+        List.filter_cons_of_pos (by simpa using first),
+        List.filter_eq_nil_iff.mpr fun b mem => by simpa using past b mem,
+        List.filter_eq_self.mpr fun b mem => decide_eq_true (past b mem)]
+      rfl
+
+/-- A strictly increasing list in a half-open interval of naturals has at most its width. -/
+private theorem length_le_sub_of_pairwise_lt {α : Type} (key : α → Nat) (xs : List α)
+    (lo hi : Nat) (sorted : xs.Pairwise fun a b => key a < key b)
+    (within : ∀ x ∈ xs, lo ≤ key x ∧ key x < hi) :
+    xs.length ≤ hi - lo := by
+  induction xs generalizing lo with
+  | nil => exact Nat.zero_le _
+  | cons head tail ih =>
+    obtain ⟨ltTail, tailSorted⟩ := List.pairwise_cons.mp sorted
+    obtain ⟨atLeast, below⟩ := within head List.mem_cons_self
+    have bound := ih (key head + 1) tailSorted (fun elem mem =>
+      ⟨ltTail elem mem, (within elem (List.mem_cons_of_mem _ mem)).2⟩)
+    rw [List.length_cons]
+    omega
+
+/-- Cutting two lists to a length, joining them and cutting again cuts their join. -/
+private theorem take_append_take_take {α : Type} (cap : Nat) (a b : List α) :
+    (a.take cap ++ b.take cap).take cap = (a ++ b).take cap := by
+  rw [List.take_append, List.take_append, List.take_take, List.take_take]
+  by_cases short : a.length ≤ cap
+  · rw [List.length_take, Nat.min_eq_right short, List.take_of_length_le short, Nat.min_comm,
+      Nat.min_eq_left (Nat.sub_le _ _), Nat.min_self, List.take_of_length_le short]
+  · have long : cap ≤ a.length := by omega
+    rw [List.length_take, Nat.min_eq_left long, Nat.sub_self, Nat.min_self, Nat.zero_min,
+      Nat.sub_eq_zero_of_le long]
+
+/-- In a slot-ordered history, a range holds at most as many blocks as its slot count. -/
+private theorem length_filter_containsSlot_le {history : BlockHistory}
+    {request : BeaconBlocksByRangeRequest}
+    (ascending : ResponseBlock.slotsAscending history.blocks = true) :
+    (history.blocks.filter (fun block => request.containsSlot block.slot)).length ≤
+      request.count.toNat := by
+  have order := Validity.pairwise_of_slotsAscending ascending
+  have within : ∀ block ∈ history.blocks.filter (fun block => request.containsSlot block.slot),
+      request.startSlot.toNat ≤ block.slot.toNat ∧
+        block.slot.toNat < request.startSlot.toNat + request.count.toNat := by
+    intro block mem
+    have yes := (List.mem_filter.mp mem).2
+    change decide (InCountRange request.startSlot request.count block.slot) = true at yes
+    exact of_decide_eq_true yes
+  have bound := length_le_sub_of_pairwise_lt (fun block : ResponseBlock => block.slot.toNat) _
+    request.startSlot.toNat (request.startSlot.toNat + request.count.toNat)
+    ((order.filter _).imp fun h => UInt64.lt_iff_toNat_lt.mp h) within
+  omega
+
+/-- A node whose blocks are in increasing order of slot serves the range up to the request limit.
+
+The count never trims the answer, since a range holds at most one block per slot. -/
+theorem serveBlocksByRange_eq_filter_take_maxRequestBlocks {config : Config} {fork : Base.Fork}
+    {history : BlockHistory} {request : BeaconBlocksByRangeRequest}
+    -- The blocks of the history are in strictly increasing order of slot.
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    -- The request starts at or after the earliest available slot.
+    (notBelow : history.earliestAvailableSlot ≤ request.startSlot) :
+    -- The node serves the held blocks of the range, cut only to the request limit of the fork.
+    serveBlocksByRange config fork history request =
+      .blocks ((history.blocks.filter (fun block => request.containsSlot block.slot)).take
+        (config.maxRequestBlocks fork).toNat) := by
+  rw [serveBlocksByRange_eq_filter ascending notBelow, Nat.min_comm, ← List.take_take,
+    List.take_of_length_le (length_filter_containsSlot_le ascending)]
+
+/-- A range request within the request limit returns every held block in the range. -/
+theorem serveBlocksByRange_eq_filter_of_le_maxRequestBlocks {config : Config} {fork : Base.Fork}
+    {history : BlockHistory} {request : BeaconBlocksByRangeRequest}
+    -- The blocks of the history are in strictly increasing order of slot.
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    -- The request starts at or after the earliest available slot.
+    (notBelow : history.earliestAvailableSlot ≤ request.startSlot)
+    -- The requested slot count does not exceed the request limit of the fork.
+    (belowCap : request.count.toNat ≤ (config.maxRequestBlocks fork).toNat) :
+    -- The node serves every held block in the range, in slot order.
+    serveBlocksByRange config fork history request =
+      .blocks (history.blocks.filter (fun block => request.containsSlot block.slot)) := by
+  rw [serveBlocksByRange_eq_filter_take_maxRequestBlocks ascending notBelow,
+    List.take_of_length_le (Nat.le_trans (length_filter_containsSlot_le ascending) belowCap)]
+
+/-- Splitting a slot-ordered range into two adjacent ranges splits its held blocks. -/
+private theorem filter_containsSlot_append {history : BlockHistory}
+    {whole left right : BeaconBlocksByRangeRequest}
+    -- The blocks of the history are in strictly increasing order of slot.
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    -- The left range starts where the combined range starts.
+    (start : left.startSlot = whole.startSlot)
+    -- The right range starts right after the left range.
+    (boundary : right.startSlot.toNat = left.startSlot.toNat + left.count.toNat)
+    -- The combined count is the sum of the two counts.
+    (count : whole.count.toNat = left.count.toNat + right.count.toNat) :
+    -- The held blocks of the two ranges, joined, are those of the combined range.
+    history.blocks.filter (fun block => left.containsSlot block.slot) ++
+      history.blocks.filter (fun block => right.containsSlot block.slot) =
+        history.blocks.filter (fun block => whole.containsSlot block.slot) := by
+  have startNat := congrArg UInt64.toNat start
+  let full := history.blocks.filter (fun block => whole.containsSlot block.slot)
+  have order := (Validity.pairwise_of_slotsAscending ascending).filter
+    (fun block => whole.containsSlot block.slot)
+  have parts := filter_lt_append_filter_ge (fun block : ResponseBlock => block.slot.toNat)
+    right.startSlot.toNat full (order.imp fun h => UInt64.lt_iff_toNat_lt.mp h)
+  have leftFilter : full.filter (fun block => block.slot.toNat < right.startSlot.toNat) =
+      history.blocks.filter (fun block => left.containsSlot block.slot) := by
+    dsimp [full]
+    rw [List.filter_filter]
+    congr 1
+    funext block
+    change (decide (block.slot.toNat < right.startSlot.toNat) &&
+      decide (InCountRange whole.startSlot whole.count block.slot)) =
+        decide (InCountRange left.startSlot left.count block.slot)
+    rw [← Bool.decide_and, decide_eq_decide]
+    unfold InCountRange
+    omega
+  have rightFilter : full.filter (fun block => right.startSlot.toNat ≤ block.slot.toNat) =
+      history.blocks.filter (fun block => right.containsSlot block.slot) := by
+    dsimp [full]
+    rw [List.filter_filter]
+    congr 1
+    funext block
+    change (decide (right.startSlot.toNat ≤ block.slot.toNat) &&
+      decide (InCountRange whole.startSlot whole.count block.slot)) =
+        decide (InCountRange right.startSlot right.count block.slot)
+    rw [← Bool.decide_and, decide_eq_decide]
+    unfold InCountRange
+    omega
+  rwa [leftFilter, rightFilter] at parts
+
+/-- Two adjacent range requests, joined and cut to the request limit, answer the combined range. -/
+theorem serveBlocksByRange_partition {config : Config} {fork : Base.Fork}
+    {history : BlockHistory} {whole left right : BeaconBlocksByRangeRequest}
+    {leftBlocks rightBlocks : List ResponseBlock}
+    -- The blocks of the history are in strictly increasing order of slot.
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    -- The left request starts where the combined request starts.
+    (start : left.startSlot = whole.startSlot)
+    -- The right request starts right after the left request.
+    (boundary : right.startSlot.toNat = left.startSlot.toNat + left.count.toNat)
+    -- The combined count is the sum of the two counts.
+    (count : whole.count.toNat = left.count.toNat + right.count.toNat)
+    -- The node serves the left request.
+    (leftServed : serveBlocksByRange config fork history left = .blocks leftBlocks)
+    -- The node serves the right request.
+    (rightServed : serveBlocksByRange config fork history right = .blocks rightBlocks) :
+    -- The combined request returns the two answers joined, cut to the request limit.
+    serveBlocksByRange config fork history whole =
+      .blocks ((leftBlocks ++ rightBlocks).take (config.maxRequestBlocks fork).toNat) := by
+  -- A served left request starts at or after the earliest available slot.
+  have leftAt : history.earliestAvailableSlot ≤ left.startSlot := by
+    refine UInt64.not_lt.mp fun below => ?_
+    rw [← serveBlocksByRange_eq_resourceUnavailable_iff (config := config) (fork := fork)] at below
+    rw [below] at leftServed
+    cases leftServed
+  have notBelow : history.earliestAvailableSlot ≤ whole.startSlot := start ▸ leftAt
+  have rightAt : history.earliestAvailableSlot ≤ right.startSlot := by
+    rw [UInt64.le_iff_toNat_le] at leftAt ⊢
+    omega
+  rw [serveBlocksByRange_eq_filter_take_maxRequestBlocks ascending leftAt] at leftServed
+  rw [serveBlocksByRange_eq_filter_take_maxRequestBlocks ascending rightAt] at rightServed
+  cases leftServed
+  cases rightServed
+  rw [serveBlocksByRange_eq_filter_take_maxRequestBlocks ascending notBelow,
+    take_append_take_take, filter_containsSlot_append ascending start boundary count]
+
 /-- The answer of a node whose blocks form a chain in increasing order of slot is valid.
 
 It is a valid response to the request for blocks by range, at the fork. -/
@@ -231,8 +360,8 @@ theorem isValidBlocksByRangeResponse_of_serveBlocksByRange {config : Config} {fo
   simp only [isValidBlocksByRangeResponse, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.length_take, Bool.or_eq_true]
   refine ⟨⟨⟨⟨by omega, by omega⟩, inRange⟩, ?_⟩, .inr ?_⟩
-  · exact allAdjacent_served ascending
-  · exact allAdjacent_served linked
+  · exact isChain_served ascending
+  · exact isChain_served linked
 
 /-- The first slot whose block a node must serve, in closed form.
 
@@ -365,7 +494,7 @@ theorem chain_backfillBlocks {config : Config} {checks : SignatureChecks}
   | _, _, [], _, _, computed, _, _ => by
     simp only [backfillBlocks, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
-    simp [ResponseBlock.parentsLinked, ResponseBlock.slotsAscending, allAdjacent]
+    simp [ResponseBlock.parentsLinked, ResponseBlock.slotsAscending]
   | expected, childSlot, ⟨_, signed⟩ :: older, _, above, computed, named, atSlot => by
     simp only [backfillBlocks, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨newest, checked, earlier, rest, rfl⟩ := computed
@@ -375,8 +504,8 @@ theorem chain_backfillBlocks {config : Config} {checks : SignatureChecks}
     unfold ResponseBlock.parentsLinked at linked ⊢
     unfold ResponseBlock.slotsAscending at ascending ⊢
     rw [List.append_assoc, List.singleton_append]
-    exact ⟨allAdjacent_append_pair linked (by simp [named, rooted]),
-      allAdjacent_append_pair ascending (by simp [atSlot, lower])⟩
+    exact ⟨isChain_append_pair linked (by simp [named, rooted]),
+      isChain_append_pair ascending (by simp [atSlot, lower])⟩
 
 /-- The backfill below the anchor forms a chain in increasing order of slot, up to the anchor. -/
 theorem chain_backfillFromAnchor {config : Config} {checks : SignatureChecks}
@@ -422,9 +551,9 @@ theorem isValidBlocksByRangeResponse_of_backfillFromAnchor {config : Config}
   -- It shares the anchor block with the chain above, so the two join into one chain.
   refine isValidBlocksByRangeResponse_of_serveBlocksByRange ?_ ?_ served
   · rw [held]
-    exact allAdjacent_append_cons ascending aboveAscending
+    exact isChain_append_cons ascending aboveAscending
   · rw [held]
-    exact allAdjacent_append_cons linked aboveLinked
+    exact isChain_append_cons linked aboveLinked
 
 /-! ## The earliest available slot of a status -/
 

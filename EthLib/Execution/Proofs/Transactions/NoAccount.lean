@@ -85,9 +85,11 @@ theorem processMessageCall_ne_noAccount [LawfulGasMeter Meter]
   intro h
   rcases processMessageCall_error_cases h with ⟨read, hprep, _⟩ | ⟨first, hprep, hcase⟩
   · exact prepareFirstFrame_ne_state (fun _ h => by cases h) read hprep
-  rcases hcase with ⟨_, h⟩ | ⟨to, hto, h⟩
+  rcases hcase with ⟨hnone, h⟩ | ⟨to, hto, h⟩
   -- A creation needs nothing: its new address gets an account when the creation starts.
-  · exact processCreateMessage_ne_noAccount address h
+  · refine processCreateMessage_ne_noAccount ?_ address h
+    rw [prepareFirstFrame_create_nonce hnone hprep]
+    decide
   · rw [target to hto] at hto
     exact processMessage_ne_noAccount (hosts_prepareFirstFrame hto hprep) address h
 

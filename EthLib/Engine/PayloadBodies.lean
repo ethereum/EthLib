@@ -15,20 +15,20 @@ Version 2 follows version 1 with two numbered additions, as in version 2, additi
 
 The Engine API calls the execution side of Glamsterdam by the name Amsterdam.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - [`ExecutionPayloadBodyV1`][body-v1] and [`ExecutionPayloadBodyV2`][body-v2]
 - [`engine_getPayloadBodiesByHashV1`][hash-v1] and [`engine_getPayloadBodiesByRangeV1`][range-v1]
 - [`engine_getPayloadBodiesByHashV2`][hash-v2] and [`engine_getPayloadBodiesByRangeV2`][range-v2]
 - the table of [errors][errors] in `common.md`
 
-[body-v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#executionpayloadbodyv1
-[body-v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#executionpayloadbodyv2
-[hash-v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#engine_getpayloadbodiesbyhashv1
-[range-v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#engine_getpayloadbodiesbyrangev1
-[hash-v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_getpayloadbodiesbyhashv2
-[range-v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_getpayloadbodiesbyrangev2
-[errors]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/common.md#errors
+[body-v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#executionpayloadbodyv1
+[body-v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#executionpayloadbodyv2
+[hash-v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadbodiesbyhashv1
+[range-v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadbodiesbyrangev1
+[hash-v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getpayloadbodiesbyhashv2
+[range-v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getpayloadbodiesbyrangev2
+[errors]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#errors
 -/
 
 @[expose] public section
@@ -42,7 +42,14 @@ open EthLib.Engine.Json
 open EthLib.Serialization.JsonRpc
 open EthLib.Execution.Rpc (withdrawal withdrawalJson)
 
-/-- The fewest bodies that every node must take in one request. -/
+/-- The fewest bodies that every node must take in one request.
+
+Step 3 of [by hash][hash] asks for "at least 32 block hashes".
+
+Step 2 of [by range][range] asks for `count` values "of at least 32 blocks".
+
+[hash]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadbodiesbyhashv1
+[range]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadbodiesbyrangev1 -/
 def MIN_BODIES_REQUEST_LIMIT : Nat := 32
 
 /-- The body of a block that the store holds, with the fields of the block's fork. -/
@@ -242,10 +249,16 @@ def bodyV2Json (b : ExecutionPayloadBodyV2) : Json :=
     -- `blockAccessList`, `DATA|null`: the RLP form of the list of EIP-7928.
     ("blockAccessList", optionJson (dataJson ·.data.toList) b.blockAccessList)]
 
-/-- The fields of a body of version 1. -/
+/-- The fields of a body of version 1, those of [`ExecutionPayloadBodyV1`][b1].
+
+[b1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#executionpayloadbodyv1 -/
 def bodyFieldsV1 : List String := ["transactions", "withdrawals"]
 
-/-- The fields of a body of version 2: version 1 and the block access list. -/
+/-- The fields of a body of version 2: version 1 and the block access list.
+
+They are those of [`ExecutionPayloadBodyV2`][b2].
+
+[b2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#executionpayloadbodyv2 -/
 def bodyFieldsV2 : List String := bodyFieldsV1 ++ ["blockAccessList"]
 
 /-- A body of version 1: transactions, and withdrawals that may be `null` or absent.

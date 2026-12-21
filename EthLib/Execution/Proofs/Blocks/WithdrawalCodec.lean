@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Blocks.Withdrawal
-public import EthLib.Serialization.Proofs.Rlp.Codec
+public import EthLib.Serialization.Proofs.Rlp.FieldTuple
 
 /-!
 # Proofs: the codec of a withdrawal
@@ -18,13 +18,7 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-instance : LawfulCodec Withdrawal where
-  ofItem_toItem w := by
-    show Withdrawal.ofItem (Withdrawal.toItem w) = _
-    simp_record_roundtrip Withdrawal.ofItem Withdrawal.toItem
-  toItem_of_ofItem {item w} hDecode := by
-    change Withdrawal.ofItem item = .ok w at hDecode
-    unfold Withdrawal.ofItem at hDecode
-    decode_fields_toItem hDecode 4
+-- EIP-4895: a withdrawal and its tuple of four fields each rebuild the other.
+instance : LawfulCodec Withdrawal := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
 end EthLib.Execution.Blocks

@@ -37,7 +37,7 @@ From Hegotá, the sender's code must be readable and must not be an indicator of
 theorem admitToPool_eq_ok_iff {sender : Address} :
     admitToPool fork chainId state tx = .ok sender ↔
       ∃ gas, checkTransaction fork chainId tx = .ok (sender, gas) ∧
-        (state.getAccount sender).nonce ≤ tx.nonce.toNat ∧
+        (state.getAccount sender).nonce.toNat ≤ tx.nonce.toNat ∧
         tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat ∧
         (.hegota ≤ fork → ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
           Evm.isEcdsaDisabledDelegation code = false) := by
@@ -54,7 +54,7 @@ theorem admitToPool_eq_ok_iff {sender : Address} :
 The pool refuses the sender exactly when its code is an indicator of EIP-7851. -/
 theorem admitToPool_eq_of_getCode {sender : Address} {gas : Nat} {code : ByteArray}
     (hf : .hegota ≤ fork) (ht : checkTransaction fork chainId tx = .ok (sender, gas))
-    (hn : (state.getAccount sender).nonce ≤ tx.nonce.toNat)
+    (hn : (state.getAccount sender).nonce.toNat ≤ tx.nonce.toNat)
     (hb : tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat)
     (hc : state.getCode (state.getAccount sender).codeHash = .ok code) :
     admitToPool fork chainId state tx =
@@ -66,7 +66,7 @@ theorem admitToPool_eq_of_getCode {sender : Address} {gas : Nat} {code : ByteArr
 /-- From Hegotá, if the earlier checks pass, a failed code read reports the sender's code hash. -/
 theorem admitToPool_eq_missingCode {sender : Address} {gas : Nat} {error : State.StateError}
     (hf : .hegota ≤ fork) (ht : checkTransaction fork chainId tx = .ok (sender, gas))
-    (hn : (state.getAccount sender).nonce ≤ tx.nonce.toNat)
+    (hn : (state.getAccount sender).nonce.toNat ≤ tx.nonce.toNat)
     (hb : tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat)
     (hc : state.getCode (state.getAccount sender).codeHash = .error error) :
     admitToPool fork chainId state tx =
@@ -97,7 +97,7 @@ theorem admitToPool_of_checkInclusion {env : Evm.BlockEnvironment fork} {used : 
 A block needs the nonce of the sender at that state, while the pool takes any nonce from it on. -/
 theorem admitToPool_future_nonce {sender : Address}
     (h : admitToPool fork chainId state tx = .ok sender)
-    (ahead : (state.getAccount sender).nonce < tx.nonce.toNat)
+    (ahead : (state.getAccount sender).nonce.toNat < tx.nonce.toNat)
     (env : Evm.BlockEnvironment fork) (used : BlockGas) (included : Included) :
     checkInclusion chainId env used state tx ≠ .ok included := by
   intro hIncluded

@@ -77,7 +77,7 @@ theorem runTransaction_unfold
       let state := TransactionState.ofBlock block
       let sender := included.sender
       -- It finds the target, then the sender buys the gas.
-      let target ← messageTarget sender (state.getAccount sender).nonce tx
+      let target ← messageTarget sender (state.getAccount sender).nonce.toNat tx
       let state ← (buyGas env state sender tx lifted).mapError .state
       -- It builds the message of the transaction, with its execution gas.
       let txEnv : TransactionEnvironment fork :=

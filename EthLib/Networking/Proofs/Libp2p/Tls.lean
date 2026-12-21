@@ -672,7 +672,7 @@ theorem readName_eq_ok_iff {value : Der.Value} :
   constructor
   · rintro ⟨tag, found, hh, hne, hasc, hall⟩
     refine ⟨_, ⟨tag, found, hh, rfl⟩, by simpa using hne,
-      (Proofs.Der.ascending_eq_true_iff hh).mp hasc, ?_⟩
+      (Proofs.Der.isChain_encodingLe_iff_pairwise hh).mp hasc, ?_⟩
     rw [List.forall_mem_map]
     intro header hm
     obtain ⟨children, hc, h⟩ := hall header hm
@@ -684,7 +684,8 @@ theorem readName_eq_ok_iff {value : Der.Value} :
       exact ⟨oid, v, hc, ⟨o, ho⟩, hw⟩
     · simp [throw, throwThe, MonadExceptOf.throw] at h
   · rintro ⟨_, ⟨tag, found, hh, rfl⟩, hne, hpw, hall⟩
-    refine ⟨tag, found, hh, by simpa using hne, (Proofs.Der.ascending_eq_true_iff hh).mpr hpw, ?_⟩
+    refine ⟨tag, found, hh, by simpa using hne,
+      (Proofs.Der.isChain_encodingLe_iff_pairwise hh).mpr hpw, ?_⟩
     rw [List.forall_mem_map] at hall
     intro header hm
     obtain ⟨oid, v, hc, ⟨o, ho⟩, hw⟩ := hall header hm

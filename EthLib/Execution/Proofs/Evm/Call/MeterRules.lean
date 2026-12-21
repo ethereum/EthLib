@@ -7,13 +7,13 @@ public import EthLib.Execution.Proofs.Evm.Call.MeterSteps
 
 A frame changes its meter only through the operations of the meter.
 
-So a relation that each operation keeps holds across every successful message.
+So a relation that each operation keeps holds across every message that returns a frame.
 
 It relates the meter that the message starts with to the meter of the frame that ends it.
 
 It must hold for any child of an absorb, so a frame needs no fact about its messages.
 
-For the meter of [EIP-8037][eip8037], the starting reservoir and the committed spill stay the same.
+Under [EIP-8037][eip8037], the baseline, the starting reservoir and the committed spill stay fixed.
 
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
 -/
@@ -27,34 +27,12 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-namespace MeterRules
+namespace FrameMeterRules
 
 variable {Q : Meter → Meter → Prop}
 
-/-- Each step keeps the relation from the meter of its frame to the meter of each frame after it.
-
-That holds of the frame that sends a message, and of the frame that resumes from any child. -/
-theorem step (rules : MeterRules Q) {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
-    {evm : Evm fork Meter} {result : StepResult fork Meter} (h : step fork evm = .ok result) :
-    StepResult.Keeps (fun a b => Q a.gas b.gas) C evm result := by
-  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, -, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
-  · exact rules.refl _
-  · exact rules.instruction_keeps hrun hr
-  · exact rules.messageInstruction_keeps hrun h
-
-/-- A successful run of a frame keeps the relation, whatever runs its messages. -/
-theorem runFrame (rules : MeterRules Q) [LawfulGasMeter Meter] {bound : Nat}
-    {runChild : MessageRunner fork Meter bound} {evm after : Evm fork Meter}
-    {within : GasMeter.gasHeld evm.gas ≤ bound}
-    (h : runFrame (Evm.step fork) (step_decreases fork) bound runChild evm within = .ok after) :
-    Q evm.gas after.gas :=
-  rel_runFrame (R := fun a b => Q a.gas b.gas) (C := fun _ _ _ => True) (Inv := fun _ => True)
-    (fun evm => rules.refl evm.gas) rules.trans (fun _ _ => trivial)
-    (fun evm _ _ => rules.exhaust evm.gas) (fun _ _ h => rules.step h)
-    (fun _ _ _ _ _ _ => trivial) trivial h
-
 /-- A precompile keeps the relation. -/
-theorem runPrecompile (rules : MeterRules Q) {address : Nat} {evm after : Evm fork Meter}
+theorem runPrecompile (rules : FrameMeterRules Q) {address : Nat} {evm after : Evm fork Meter}
     (h : Evm.runPrecompile fork address evm = .ok (some after)) : Q evm.gas after.gas := by
   rcases runPrecompile_eq_ok h with ⟨e, rfl⟩ | ⟨gas, output, hc, rfl | ⟨signer, -, -, -, hk⟩⟩
   · exact rules.exhaust evm.gas
@@ -65,7 +43,7 @@ theorem runPrecompile (rules : MeterRules Q) {address : Nat} {evm after : Evm fo
     · exact rules.charge hc'
 
 /-- The end of a message keeps the relation, after a revert or a halt. -/
-theorem rollbackOnError (rules : MeterRules Q) (snapshot : TransactionState)
+theorem rollbackOnError (rules : FrameMeterRules Q) (snapshot : TransactionState)
     (evm : Evm fork Meter) : Q evm.gas (Evm.rollbackOnError snapshot evm).gas := by
   unfold Evm.rollbackOnError
   split
@@ -76,7 +54,7 @@ theorem rollbackOnError (rules : MeterRules Q) (snapshot : TransactionState)
   · exact rules.refl evm.gas
 
 /-- The deposit of code keeps the relation. -/
-theorem depositCode (rules : MeterRules Q) {snapshot : TransactionState}
+theorem depositCode (rules : FrameMeterRules Q) {snapshot : TransactionState}
     {evm after : Evm fork Meter} (h : Evm.depositCode fork snapshot evm = .ok after) :
     Q evm.gas after.gas := by
   unfold Evm.depositCode at h
@@ -116,6 +94,34 @@ theorem depositCode (rules : MeterRules Q) {snapshot : TransactionState}
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact deposit hc
+
+end FrameMeterRules
+
+namespace MeterRules
+
+variable {Q : Meter → Meter → Prop}
+
+/-- Each step keeps the relation from the meter of its frame to the meter of each frame after it.
+
+That holds of the frame that sends a message, and of the frame that resumes from any child. -/
+theorem step (rules : MeterRules Q) {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
+    {evm : Evm fork Meter} {result : StepResult fork Meter} (h : step fork evm = .ok result) :
+    StepResult.Keeps (fun a b => Q a.gas b.gas) C evm result := by
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, -, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  · exact rules.refl _
+  · exact rules.instruction_keeps hrun hr
+  · exact rules.messageInstruction_keeps hrun h
+
+/-- A successful run of a frame keeps the relation, whatever runs its messages. -/
+theorem runFrame (rules : MeterRules Q) [LawfulGasMeter Meter] {bound : Nat}
+    {runChild : MessageRunner fork Meter bound} {evm after : Evm fork Meter}
+    {within : GasMeter.gasHeld evm.gas ≤ bound}
+    (h : runFrame (Evm.step fork) (step_decreases fork) bound runChild evm within = .ok after) :
+    Q evm.gas after.gas :=
+  rel_runFrame (R := fun a b => Q a.gas b.gas) (C := fun _ _ _ => True) (Inv := fun _ => True)
+    (fun evm => rules.refl evm.gas) rules.trans (fun _ _ => trivial)
+    (fun evm _ _ => rules.exhaust evm.gas) (fun _ _ h => rules.step h)
+    (fun _ _ _ _ _ _ => trivial) trivial h
 
 /-- Every successful call and creation relates its starting meter to the frame that ends it. -/
 theorem processMessage_and
@@ -163,6 +169,22 @@ theorem processCreateMessage (rules : MeterRules Q) [LawfulGasMeter Meter]
     (h : Evm.processCreateMessage fork message state substate meter held = .ok ended) :
     Q meter ended.val.gas :=
   (rules.processMessage_and message.gas).2 message state substate meter held rfl ended h
+
+/-- If every meter operation keeps two relations, it keeps their conjunction. -/
+theorem and {R : Meter → Meter → Prop} (rules : MeterRules Q) (other : MeterRules R) :
+    MeterRules (fun a b => Q a b ∧ R a b) where
+  refl meter := ⟨rules.refl meter, other.refl meter⟩
+  trans hab hbc := ⟨rules.trans hab.1 hbc.1, other.trans hab.2 hbc.2⟩
+  charge h := ⟨rules.charge h, other.charge h⟩
+  chargeState h := ⟨rules.chargeState h, other.chargeState h⟩
+  refill meter amount := ⟨rules.refill meter amount, other.refill meter amount⟩
+  exhaust meter := ⟨rules.exhaust meter, other.exhaust meter⟩
+  rollback meter := ⟨rules.rollback meter, other.rollback meter⟩
+  drain meter := ⟨rules.drain meter, other.drain meter⟩
+  credit meter gas reservoir :=
+    ⟨rules.credit meter gas reservoir, other.credit meter gas reservoir⟩
+  absorb meter child succeeded :=
+    ⟨rules.absorb meter child succeeded, other.absorb meter child succeeded⟩
 
 end MeterRules
 
@@ -233,5 +255,55 @@ theorem StateGasMeter.processCreateMessage_committed
     (h : Evm.processCreateMessage fork message state substate meter held = .ok ended) :
     ended.val.gas.committed = meter.committed :=
   (StateGasMeter.meterRules.processCreateMessage h).2
+
+/-- Each operation that a frame applies keeps the baseline of the meter.
+
+Only a commit and the undo of a transaction that fails before its first frame change it.
+
+A frame applies neither. -/
+theorem StateGasMeter.baselineRules :
+    MeterRules (fun a b : StateGasMeter => b.baseline = a.baseline) where
+  refl _ := rfl
+  trans hab hbc := hbc.trans hab
+  charge {meter after amount} h := by
+    simp only [GasMeter.charge, StateGasMeter.charge] at h
+    split at h
+    · cases h
+    · cases h
+      rfl
+  chargeState {meter after amount} h := by
+    simp only [GasMeter.chargeState, StateGasMeter.chargeState] at h
+    split at h
+    · cases h
+      rfl
+    · split at h
+      · cases h
+        rfl
+      · cases h
+  refill _ _ := rfl
+  exhaust _ := rfl
+  rollback _ := rfl
+  drain _ := rfl
+  credit _ _ _ := rfl
+  absorb _ _ succeeded := by
+    cases succeeded <;> rfl
+
+/-- A call that returns a frame keeps the baseline of the meter it starts with. -/
+theorem StateGasMeter.processMessage_baseline
+    {message : Message fork} {state : TransactionState}
+    {substate : Substate} {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    (h : Evm.processMessage fork message state substate meter held = .ok ended) :
+    ended.val.gas.baseline = meter.baseline :=
+  StateGasMeter.baselineRules.processMessage h
+
+/-- A creation that returns a frame keeps the baseline of the meter it starts with. -/
+theorem StateGasMeter.processCreateMessage_baseline
+    {message : Message fork} {state : TransactionState}
+    {substate : Substate} {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    (h : Evm.processCreateMessage fork message state substate meter held = .ok ended) :
+    ended.val.gas.baseline = meter.baseline :=
+  StateGasMeter.baselineRules.processCreateMessage h
 
 end EthLib.Execution.Evm

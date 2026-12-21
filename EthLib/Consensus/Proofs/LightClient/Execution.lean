@@ -12,6 +12,8 @@ A valid header binds that data to any body whose root is its body root, or names
 
 Before Gloas the data is the payload root at node 25, and from Gloas a block hash.
 
+The Capella light client sync protocol sets node 25, §Constants.
+
 From Gloas, a valid header at a slot from Capella to Fulu rebuilds a root from its block hash.
 
 Unless the header is empty, that root is the payload header root of a body with the body root.
@@ -43,7 +45,9 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
 
-/-- From Capella to the forks before Gloas, node 25 of a body is the root of its payload. -/
+/-- From Capella to the forks before Gloas, node 25 of a body is the root of its payload.
+
+The Capella light client sync protocol sets node 25, §Constants. -/
 theorem BeaconBlockBody.nodeRoot_executionPayload (capella : .shapella ≤ fork)
     (beforeGloas : fork < .glamsterdam) (body : BeaconBlockBody preset fork) {root : Bytes32}
     (rooted : SszType.hashTreeRoot
@@ -70,7 +74,9 @@ theorem BeaconBlockBody.nodeRoot_executionPayload (capella : .shapella ≤ fork)
 
 /-- From Capella to the forks before Gloas, the block hash node of a body is the payload's hash.
 
-The node is 412 at Capella, and 812 from Deneb. -/
+The node is 412 at Capella, and 812 from Deneb.
+
+The Gloas light client sync protocol sets them, §New constants. -/
 theorem BeaconBlockBody.nodeRoot_executionBlockHash (capella : .shapella ≤ fork)
     (beforeGloas : fork < .glamsterdam) (body : BeaconBlockBody preset fork) :
     nodeRoot (SszType.desc (BeaconBlockBody preset fork)) (SszType.toValue body)
@@ -160,7 +166,9 @@ theorem isValidLightClientHeader_executionBranch {config : Config}
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
-/-- From Capella to the forks before Gloas, a valid header opens node 25 of its body. -/
+/-- From Capella to the forks before Gloas, a valid header opens node 25 of its body.
+
+The Capella light client sync protocol sets node 25, §Constants. -/
 theorem isValidLightClientHeader_executionRoot_value {config : Config}
     -- The fork of the header is Capella or later.
     (capella : .shapella ≤ fork)
@@ -1194,6 +1202,10 @@ theorem rebuildLcExecutionRoot_eq {empty : Bool} {blockHash : Hash32} {branch : 
           (SszType.hashTreeRoot (ExecutionPayloadHeader.empty preset payloadFork))
       else
         -- Otherwise a slice of the branch has 5 nodes when the fork is from Deneb, and 4 otherwise.
+        --
+        -- They are `floorlog2` of the block hash nodes 44 and 28 of the payload header.
+        --
+        -- Gloas light client sync protocol, §Modified `get_lc_execution_root`.
         let depth := if .dencun ≤ payloadFork then 5 else 4
         -- The block hash climbs as field 12, and a slice below `depth` nodes gives an error.
         LightClientError.liftRoot (computeMerkleBranchRoot blockHash
@@ -1248,7 +1260,10 @@ theorem getLcExecutionRoot_rebuild {config : Config}
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
-/-- From Gloas, the execution branch of a header has 11 nodes. -/
+/-- From Gloas, the execution branch of a header has 11 nodes.
+
+The Gloas light client sync protocol gives it `floorlog2(2856) = 11`, §Modified `ExecutionBranch`.
+-/
 private theorem executionBranch_length_of_gloas (gloas : .glamsterdam ≤ fork)
     (header : LightClientHeader preset fork) :
     (header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length = 11 := by
@@ -1261,7 +1276,11 @@ private theorem executionBranch_length_of_gloas (gloas : .glamsterdam ≤ fork)
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat] in
-/-- From Gloas, the rebuilt execution root of a valid header climbs to its body root. -/
+/-- From Gloas, the rebuilt execution root of a valid header climbs to its body root.
+
+The payload root is node 25 of the body: Capella light client sync protocol, §Constants.
+
+The branch has 11 nodes: Gloas light client sync protocol, §Modified `ExecutionBranch`. -/
 private theorem getLcExecutionRoot_climbs {config : Config}
     -- The fork of the header is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -1418,6 +1437,8 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config}
         -- They are two different messages of 64 bytes with one SHA-256 digest.
         MessageCollision a b) := by
   -- The rebuilt root climbs from node 25 to the body root.
+  --
+  -- Capella light client sync protocol, §Constants.
   obtain ⟨leaf, rebuilt, climbs⟩ := getLcExecutionRoot_climbs gloas valid earlier started full
   -- Node 25 of the body is the root of its payload, which is the root of the payload header.
   obtain ⟨payloadRoot, payloadRooted⟩ := SszType.hashTreeRoot_total

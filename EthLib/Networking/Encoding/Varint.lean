@@ -15,15 +15,21 @@ namespace EthLib.Networking.Encoding.Varint
 
 /-- The most bytes a varint may occupy.
 
-The specification sets this cap.
+A varint encodes an unsigned 64-bit integer in one to ten bytes, by [§Base 128 Varints][varints].
 
 It is also exactly what a 64-bit value needs.
 
 Ten groups of seven bits hold 70 bits, while nine hold only 63.
+
+[varints]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/encoding.md#base-128-varints-varints
 -/
 def maxLength : Nat := 10
 
-/-- The number of value bits in one varint byte. -/
+/-- The number of value bits in one varint byte.
+
+The lower 7 bits of each byte are the payload, in [§Base 128 Varints][varints].
+
+[varints]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/encoding.md#base-128-varints-varints -/
 def payloadBits : Nat := 7
 
 /-- The radix of a varint: each byte is worth 2^7 = 128 times the byte before it. -/

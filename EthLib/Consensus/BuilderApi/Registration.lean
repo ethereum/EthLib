@@ -30,7 +30,11 @@ open Base Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
-/-- How far ahead of the builder's clock a registration may be, in seconds. -/
+/-- How far ahead of the builder's clock a registration may be, in seconds.
+
+The [Bellatrix builder specification][time] sets it, §Constants, Time parameters.
+
+[time]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/bellatrix/builder.md#time-parameters -/
 def MAX_REGISTRATION_LOOKAHEAD : UInt64 := 10
 
 /-- Whether a validator is pending in an epoch: its activation comes later.

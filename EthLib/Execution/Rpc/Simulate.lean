@@ -13,13 +13,13 @@ The method runs calls in a sequence of blocks on top of a base block, `latest` b
 
 The [schemas][schema], the [notes][notes] and the fixtures fix the request and its codes.
 
-The rule of at least one block follows a later commit of the schema, `074c220`.
+The schema requires at least one block.
 
-The rule of 64 bits on a computed number or time follows [the notes][bounds] at that commit.
+The rule of 64 bits on a computed number or time follows [the notes][bounds].
 
-[method]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml
-[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
-[notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
+[method]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml
+[notes]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx
 [bounds]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L103
 -/
 
@@ -66,7 +66,7 @@ inductive StorageOverride where
 /-- The override of an account. -/
 structure AccountOverride where
   /-- The nonce of the account. -/
-  nonce : Option Nat := none
+  nonce : Option UInt64 := none
   /-- The balance of the account. -/
   balance : Option U256 := none
   /-- The code of the account. -/
@@ -96,12 +96,16 @@ structure SimulatePayload where
   /-- Whether the blocks carry full transactions rather than their hashes. -/
   returnFullTransactions : Bool := false
 
-/-- The keys of the schema of block overrides. -/
+/-- The keys of the schema of block overrides, the properties of [`BlockOverrides`][schema].
+
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L104-L137 -/
 def blockOverrideKeys : List String :=
   ["number", "prevRandao", "time", "gasLimit", "feeRecipient", "baseFeePerGas", "withdrawals",
     "blobBaseFee"]
 
-/-- The keys of the schema of an account override. -/
+/-- The keys of the schema of an account override, the properties of [`AccountOverride`][schema].
+
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L65-L96 -/
 def accountOverrideKeys : List String :=
   ["nonce", "balance", "code", "movePrecompileToAddress", "state", "stateDiff"]
 
@@ -153,7 +157,7 @@ def accountOverride (j : Json) : Read AccountOverride := do
     | none, some slots => some (StorageOverride.diff slots)
     | none, none => none
   return {
-    nonce := ← opt "nonce" fun what => quantity what 64
+    nonce := ← opt "nonce" uint64
     balance := ← opt "balance" uint256
     code := ← opt "code" bytes
     movePrecompileToAddress := ← opt "movePrecompileToAddress" address
@@ -233,7 +237,7 @@ structure SimulateChoices where
 
   The [schema of the time][time] takes the block time of the network, 12 seconds on Mainnet.
 
-  [time]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml#L116-L119
+  [time]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L118-L121
   -/
   blockTime : Nat := 12
   /-- The block time is positive, so the gap blocks have increasing times. -/

@@ -24,7 +24,7 @@ From Spurious Dragon to Paris, 0x03 stays touched when the message touched it.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork Hash32 bind_eq_error)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -133,14 +133,8 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
       -- The final frame rolls back the state on failure, and holds at most the message gas.
       let rollback (ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }) :
           { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } :=
-        ⟨rollbackOnError state ended.val, by
-          unfold rollbackOnError
-          split
-          · dsimp only
-            split
-            · exact Nat.le_trans (LawfulGasMeter.gasHeld_rollback _) ended.property
-            · exact ended.property
-          · exact ended.property⟩
+        ⟨rollbackOnError state ended.val,
+          Nat.le_trans gasHeld_rollbackOnError_le ended.property⟩
       -- The run applies that rollback to the frame that the steps below return.
       Except.map rollback do
         -- Before Paris, the start state touches the target.
@@ -472,13 +466,18 @@ theorem incrementNonce_eq_of_prepareCreation (hfork : .spuriousDragon ≤ fork)
   · exact h
   · exact absurd hfork (Nat.not_le_of_lt hlt)
 
-/-- From Spurious Dragon, the start of a creation gives its address a nonce. -/
+/-- From Spurious Dragon, the start of a creation gives its address a nonce.
+
+The address must not start with the greatest nonce, which the raise would wrap to 0. -/
 theorem nonce_prepareCreation (hfork : .spuriousDragon ≤ fork) {target : Address}
-    {state prepared : TransactionState} (hp : prepareCreation fork state target = .ok prepared) :
+    {state prepared : TransactionState}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount target).nonce ≠ MAX_NONCE)
+    (hp : prepareCreation fork state target = .ok prepared) :
     1 ≤ (prepared.getAccount target).nonce := by
   have hinc := incrementNonce_eq_of_prepareCreation hfork hp
   rw [(TransactionState.getAccount_incrementNonce hinc).1]
-  exact Nat.succ_le_of_lt (Nat.succ_pos _)
+  exact UInt64.pos_iff_ne_zero.mpr (State.nonce_add_one_ne_zero guard)
 
 /-- The start of a creation never fails: a raise of a nonce always succeeds. -/
 theorem prepareCreation_ne_error {state : TransactionState} {address : Address}

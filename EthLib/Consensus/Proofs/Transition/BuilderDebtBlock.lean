@@ -330,6 +330,8 @@ theorem BuilderDebtCovered.processBlock
   -- The withdrawals keep the form inside a block, and the bid restores the invariant.
   have withdrawnInputs := payloadInputs_processWithdrawals withdrawnOk
   -- No step shrinks a registry, and 2^40 entries make a withdrawal index name one builder.
+  --
+  -- The flag `2^40`: Gloas beacon chain specification, §Constants, Index flags.
   have paid := settled.processWithdrawals (Nat.le_trans grows validatorsFit)
     -- With two slots in an epoch, the current epoch is never the far future one.
     (by rw [size]; exact buildersFit) (getCurrentEpoch_ne_farFuture twoSlots headed) withdrawnOk

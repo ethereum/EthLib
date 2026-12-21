@@ -267,6 +267,8 @@ def getAttestationParticipationFlagIndices (state : BeaconState preset fork)
   -- The source must match.
   if data.source = justified then
     -- A timely source: an inclusion delay of at most `isqrt(SLOTS_PER_EPOCH)`.
+    --
+    -- The Altair beacon chain specification sets this bound, §Beacon state accessors.
     return (if inclusionDelay ≤ integerSquareroot preset.SLOTS_PER_EPOCH then
         [TIMELY_SOURCE_FLAG_INDEX] else []) ++
       -- A timely target: a matching target, before Deneb within `SLOTS_PER_EPOCH` of delay.

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Base64
+public import EthLib.Base.ListChain
 public import EthLib.Serialization.Rlp.Codec
 
 /-!
@@ -12,7 +13,7 @@ The sources are the sections Specification, RLP Encoding and Text Encoding of [E
 
 A record is a signed list of key and value pairs that says how to reach a node.
 
-[eip-778]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-778.md
+[eip-778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md
 -/
 
 @[expose] public section
@@ -22,7 +23,11 @@ namespace EthLib.Networking.Enr
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- The largest size of an encoded record, in bytes. -/
+/-- The largest size of an encoded record, in bytes.
+
+It is the maximum encoded size of 300 bytes of [EIP-778, §RLP Encoding][rlp].
+
+[rlp]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#rlp-encoding -/
 def MAX_RECORD_SIZE : Nat := 300
 
 /-- A node record: the signature, the sequence number and the key and value pairs.
@@ -89,7 +94,9 @@ inductive EnrError where
   | invalidPort (key : ByteArray) (value : Item)
   deriving DecidableEq
 
-/-- The key `id`, in ASCII. -/
+/-- The key `id`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
+
+[eip778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#specification -/
 def KEY_ID : ByteArray := ⟨#[0x69, 0x64]⟩
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -156,19 +163,20 @@ def readPairs : List Item → Except EnrError (List (ByteArray × Item))
   | [_] => throw .missingValue
 
 /-- Succeeds when each key comes before the next, so the keys are sorted and unique. -/
-def checkKeys : List (ByteArray × Item) → Except EnrError Unit
-  -- The key/value pairs must be sorted by key and must be unique.
+def checkKeys (pairs : List (ByteArray × Item)) : Except EnrError Unit :=
+  -- EIP-778: the key/value pairs must be sorted by key and must be unique.
   --
   -- The EIP does not name the order, so EthLib takes the lexicographic byte order.
   --
   -- Each key strictly below the next gives both rules at once.
-  | p :: q :: rest =>
-    if keyLt p.1 q.1 then checkKeys (q :: rest)
-    -- Any key may be present only once.
-    else if p.1 = q.1 then throw (.repeatedKey q.1)
+  match findChainBreak? (fun p q => keyLt p.1 q.1) pairs with
+  | some (_, p, q) =>
+    -- EIP-778: any key may be present only once.
+    if p.1 = q.1 then throw (.repeatedKey q.1)
     -- A larger key before a smaller one breaks the order.
     else throw (.unsortedKeys p.1 q.1)
-  | _ => return ()
+  -- No pair is out of order, so the keys pass.
+  | none => return ()
 
 /-- The record that `bytes` encodes.
 
@@ -211,7 +219,9 @@ def ofItem (item : Item) : Except EnrError Enr := do
   -- Not in EIP-778: EthLib encodes the item again, so every check of the decoder applies to it.
   decode (← (Serialization.Rlp.encode item).mapError .rlp)
 
-/-- The prefix of the text form, `enr:`. -/
+/-- The prefix of the text form, `enr:`, from [EIP-778, §Text Encoding][text].
+
+[text]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#text-encoding -/
 def TEXT_PREFIX : List Char := ['e', 'n', 'r', ':']
 
 /-- The text form of a record: `enr:`, then the base64 of its RLP encoding. -/

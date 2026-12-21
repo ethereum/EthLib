@@ -55,14 +55,23 @@ def ofNumber? : Nat → Option SnapVersion
 
 /-- The number of message IDs of a version: its highest message ID plus one.
 
-snap/2 keeps 0x06 and 0x07 reserved, so its count reaches BlockAccessLists (0x09). -/
+snap/2 keeps 0x06 and 0x07 reserved, so its count reaches BlockAccessLists (0x09).
+
+The IDs are the headings of [§Protocol Messages][messages].
+
+The reserved IDs are in the snap/2 entry of [§Change Log][log].
+
+[messages]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#protocol-messages
+[log]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#change-log -/
 def messageCount : SnapVersion → Nat
   | snap1 => 0x08
   | snap2 => 0x0a
 
 end SnapVersion
 
-/-- The name of the capability, `snap` in ASCII. -/
+/-- The name of the capability, `snap` in ASCII, from the first paragraph of [`snap.md`][snap].
+
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#ethereum-snapshot-protocol-snap -/
 def SNAP_NAME : ByteArray := ⟨#[0x73, 0x6e, 0x61, 0x70]⟩
 
 /-- The capability of a version, as a node lists it in Hello. -/
@@ -227,7 +236,12 @@ def SnapError.code : SnapError → UInt32
 
 namespace SnapMessage
 
-/-- The message ID. -/
+/-- The message ID, from the headings of [§Protocol Messages][messages].
+
+GetTrieNodes (0x06) and TrieNodes (0x07) are the headings of snap/1 at [`a1d196b`][snap1].
+
+[messages]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#protocol-messages
+[snap1]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06 -/
 def id : SnapMessage → Nat
   | getAccountRange .. => 0x00
   | accountRange .. => 0x01

@@ -195,19 +195,13 @@ def validatePayloadAttestationMessage (config : Config) (checks : SignatureCheck
   -- REJECT unless the block has a state, since a block without one failed validation.
   match store.blockStates[data.beaconBlockRoot]? with
   | none => return .reject "payload attestation's block failed validation"
-  | some forkedState =>
+  | some _ =>
   -- IGNORE unless the block is at the slot of the vote.
   (ignoreUnless (block.slot == data.slot)
     "payload attestation's block is not at the assigned slot").andThenM fun _ => do
-  -- The checks below read the state after the voted block, as fork choice does for this vote.
-  --
-  -- The state after a block at the slot of the vote holds the committee of that slot.
-  --
-  -- EthLib's choice: that state must be of the fork of the vote, else the vote is rejected.
-  match forkedState.get? fork with
-  | none => return .reject "payload attestation's block state is of another fork"
-  | some state =>
-  -- REJECT unless the index names a validator of the state after the block.
+  -- The Gloas networking specification reads the state after the head, §Global topics.
+  let state ← store.headState config fork checks
+  -- REJECT unless the index names a validator of the state after the head.
   match state.validators.data[index.toNat]? with
   | none => return .reject "validator index out of range"
   | some validator => do

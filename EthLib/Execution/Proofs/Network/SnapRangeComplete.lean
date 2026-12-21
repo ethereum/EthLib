@@ -108,7 +108,7 @@ theorem verifyAccountRange_complete {data sent : List AccountRangeWitness} {root
     (hroot : root keccak256 { secured := true, data := data.map AccountRangeWitness.trieEntry } =
         .ok root')
     -- The accounts are listed by strictly increasing hash of their address.
-    (hsorted : strictlyIncreasing (data.map fun a =>
+    (hsorted : isChain (· < ·) (data.map fun a =>
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩) = true)
     -- The sent accounts are the first `count` accounts whose hash is at or after the start.
     (hsent : sent = (data.filter fun a => bytesToNibbleList ⟨start.toArray⟩ ≤
@@ -172,7 +172,7 @@ theorem verifyAccountRange_complete_nil {data : List AccountRangeWitness} {root'
     (hroot : root keccak256 { secured := true, data := data.map AccountRangeWitness.trieEntry } =
         .ok root')
     -- The accounts are listed by strictly increasing hash of their address.
-    (hsorted : strictlyIncreasing (data.map fun a =>
+    (hsorted : isChain (· < ·) (data.map fun a =>
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩) = true)
     -- The trie holds no account at or after the start: every hash is less than the start.
     (hnone : ∀ a ∈ data,
@@ -219,7 +219,7 @@ theorem verifyAccountRange_whole {data : List AccountRangeWitness} {root' : Hash
     (hroot : root keccak256 { secured := true, data := data.map AccountRangeWitness.trieEntry } =
         .ok root')
     -- The accounts are listed by strictly increasing hash of their address.
-    (hsorted : strictlyIncreasing (data.map fun a =>
+    (hsorted : isChain (· < ·) (data.map fun a =>
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩) = true)
     -- Every account is at or after the start.
     (hstart : ∀ a ∈ data,
@@ -257,7 +257,7 @@ private theorem verifyRange_storage_whole {data : List (ByteArray × ByteArray)}
     -- The secured trie of the slots has the root `root'`.
     (hroot : root keccak256 { secured := true, data } = .ok root')
     -- The slots are listed by strictly increasing hash of their key.
-    (hsorted : strictlyIncreasing (data.map fun entry =>
+    (hsorted : isChain (· < ·) (data.map fun entry =>
       bytesToNibbleList ⟨(keccak256 entry.1).toArray⟩) = true)
     -- Every slot is at or after the start.
     (hstart : ∀ entry ∈ data,
@@ -336,7 +336,7 @@ private theorem verifyStorageRanges_of_secured_last
       else Vector.replicate 32 0)
     -- Each whole trie has its root and lists its slots by strictly increasing hash of the key.
     (hwhole : ∀ entry ∈ whole, root keccak256 { secured := true, data := entry.2 } = .ok entry.1 ∧
-      strictlyIncreasing (entry.2.map fun slot =>
+      isChain (· < ·) (entry.2.map fun slot =>
         bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
     -- The last range passes the range check with the sent proof and returns the flag `more`.
     (hcheck : verifyRange keccak256 root' first
@@ -383,12 +383,12 @@ theorem verifyStorageRanges_complete
       else Vector.replicate 32 0)
     -- Each whole trie has its root and lists its slots by strictly increasing hash of the key.
     (hwhole : ∀ entry ∈ whole, root keccak256 { secured := true, data := entry.2 } = .ok entry.1 ∧
-      strictlyIncreasing (entry.2.map fun slot =>
+      isChain (· < ·) (entry.2.map fun slot =>
         bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
     -- The secured trie of the last slots has the root `root'`.
     (hroot : root keccak256 { secured := true, data } = .ok root')
     -- The last slots are listed by strictly increasing hash of their key.
-    (hsorted : strictlyIncreasing (data.map fun slot =>
+    (hsorted : isChain (· < ·) (data.map fun slot =>
       bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
     -- The last range sends the first `count` slots of its trie from its start, by increasing hash.
     (hsent : sent = (data.filter fun slot => bytesToNibbleList ⟨first.toArray⟩ ≤
@@ -449,12 +449,12 @@ theorem verifyStorageRanges_complete_nil
       else Vector.replicate 32 0)
     -- Each whole trie has its root and lists its slots by strictly increasing hash of the key.
     (hwhole : ∀ entry ∈ whole, root keccak256 { secured := true, data := entry.2 } = .ok entry.1 ∧
-      strictlyIncreasing (entry.2.map fun slot =>
+      isChain (· < ·) (entry.2.map fun slot =>
         bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
     -- The secured trie of the last slots has the root `root'`.
     (hroot : root keccak256 { secured := true, data } = .ok root')
     -- The last slots are listed by strictly increasing hash of their key.
-    (hsorted : strictlyIncreasing (data.map fun slot =>
+    (hsorted : isChain (· < ·) (data.map fun slot =>
       bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
     -- The last trie has no slot at or after the range start: every hash is less than it.
     (hnone : ∀ slot ∈ data,
@@ -499,12 +499,12 @@ theorem verifyStorageRanges_whole
       else Vector.replicate 32 0)
     -- Each whole trie has its root and lists its slots by strictly increasing hash of the key.
     (hwhole : ∀ entry ∈ whole, root keccak256 { secured := true, data := entry.2 } = .ok entry.1 ∧
-      strictlyIncreasing (entry.2.map fun slot =>
+      isChain (· < ·) (entry.2.map fun slot =>
         bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
     -- The secured trie of the last slots has the root `root'`.
     (hroot : root keccak256 { secured := true, data } = .ok root')
     -- The last slots are listed by strictly increasing hash of their key.
-    (hsorted : strictlyIncreasing (data.map fun slot =>
+    (hsorted : isChain (· < ·) (data.map fun slot =>
       bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
     -- Every slot of the last trie is at or after the range start.
     (hstart : ∀ slot ∈ data,

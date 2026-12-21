@@ -3,7 +3,9 @@ module
 public import EthLib.Execution.Blocks.AccessListBuilder
 public import EthLib.Execution.Proofs.Blocks.BlockAccessList
 public import EthLib.Base.Proofs.U256
+import EthLib.Base.Proofs.Address
 import EthLib.Base.Proofs.List
+import EthLib.Base.Proofs.ListChain
 
 /-!
 # Proofs: the builder of a block access list
@@ -86,15 +88,16 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
   simp only [checkAccount, bind_unit_ok_iff, ensure_ok_iff, forM_ok_iff]
   simp only [AccountRecord.toChanges]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · refine ascending_of_pairwise (pairwise_lt_mergeSort (fun s : SlotChanges => s.slot.toNat) ?_)
+  · refine isChain_decide_of_pairwise
+      (pairwise_lt_mergeSort (fun s : SlotChanges => s.slot.toNat) ?_)
     simpa [List.map_map, Function.comp_def] using
       nodup_keys_filter r.storageChanges fun x => !x.2.isEmpty
   · intro s hs
     obtain ⟨⟨key, values⟩, hmem, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp hs)
-    refine ⟨by simpa using (List.mem_filter.mp hmem).2, ascending_of_pairwise ?_⟩
+    refine ⟨by simpa using (List.mem_filter.mp hmem).2, isChain_decide_of_pairwise ?_⟩
     simpa using pairwise_lt_positions values (fun i v => (⟨i, v⟩ : StorageChange))
       (·.blockAccessIndex) fun _ _ => rfl
-  · refine ascending_of_pairwise (pairwise_lt_mergeSort (fun k : U256 => k.toNat) ?_)
+  · refine isChain_decide_of_pairwise (pairwise_lt_mergeSort (fun k : U256 => k.toNat) ?_)
     simpa [List.map_map, Function.comp_def] using nodup_toList_filter r.storageReads _
   · intro read hread
     obtain ⟨key, hkey, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp hread)
@@ -109,12 +112,12 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
     rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some] at hmem
     simp [Std.ExtTreeMap.getD_eq_getD_getElem?, hmem] at hempty
     simp [hempty] at hne
-  · exact ascending_of_pairwise
+  · exact isChain_decide_of_pairwise
       (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : BalanceChange)) (·.blockAccessIndex)
         fun _ _ => rfl)
-  · exact ascending_of_pairwise (pairwise_lt_positions _
-      (fun i v => (⟨i, UInt64.ofNat v⟩ : NonceChange)) (·.blockAccessIndex) fun _ _ => rfl)
-  · exact ascending_of_pairwise
+  · exact isChain_decide_of_pairwise (pairwise_lt_positions _
+      (fun i v => (⟨i, v⟩ : NonceChange)) (·.blockAccessIndex) fun _ _ => rfl)
+  · exact isChain_decide_of_pairwise
       (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : CodeChange)) (·.blockAccessIndex)
         fun _ _ => rfl)
 
@@ -123,14 +126,14 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
 /-- The accounts of every built list ascend by address. -/
 theorem checkAddresses_build (b : AccessListBuilder) : checkAddresses b.build = .ok () := by
   rw [checkAddresses_eq_ok_iff]
-  refine ascending_of_pairwise ?_
-  have := pairwise_lt_mergeSort (fun x : AccountChanges => addressKey x.address)
+  refine isChain_decide_of_pairwise ?_
+  have := pairwise_lt_mergeSort (fun x : AccountChanges => x.address.toNat)
     (l := b.accounts.toList.map fun (address, r) => r.toChanges address) ?_
   · simpa [AccessListBuilder.build] using this
   have keys : (b.accounts.toList.map Prod.fst).Nodup := by
     rw [Std.ExtTreeMap.map_fst_toList_eq_keys]
     exact Std.ExtTreeMap.nodup_keys
-  have := nodup_map_of_injective addressKey_injective keys
+  have := nodup_map_of_injective Address.toNat_injective keys
   rw [List.map_map] at this
   simpa [List.map_map, Function.comp_def, AccountRecord.toChanges] using this
 

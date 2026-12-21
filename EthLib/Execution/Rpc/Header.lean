@@ -8,15 +8,15 @@ public import EthLib.Execution.Rpc.Base
 
 The header of a block as JSON: its hash and each field of the header, and no other field.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - the object `Header` of [`block.yaml`][schema]: the names and types of the fields
 - the header methods of [`block.yaml`][methods]: a field MUST be omitted before its fork
 - the [fixtures][tests] of the source: a field is present from its fork on
 
-[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml
-[methods]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/block.yaml
-[tests]: https://github.com/ethereum/execution-apis/tree/1ca0818569467cff85b7f41372f22e728d5daa14/tests/eth_getHeaderByNumber
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block.yaml
+[methods]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/block.yaml
+[tests]: https://github.com/ethereum/execution-apis/tree/074c220c6a19b89f5c75642c23a44e036c35a60c/tests/eth_getHeaderByNumber
 -/
 
 @[expose] public section

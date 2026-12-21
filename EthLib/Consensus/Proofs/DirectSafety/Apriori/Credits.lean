@@ -83,7 +83,11 @@ private theorem flagWeights_sum :
       PARTICIPATION_FLAG_WEIGHTS[(⟨2, by decide⟩ : Fin PARTICIPATION_FLAG_WEIGHTS.length)].toNat =
       54 := rfl
 
-/-- An entry weighs at most `54`, the sum of the weights. -/
+/-- An entry weighs at most `54`, the sum of the weights.
+
+The source, target and head weights are 14, 26 and 14 of 64.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights. -/
 private theorem entryWeight_le (entry : Option ParticipationFlags) : entryWeight entry ≤ 54 := by
   -- So the potential never exceeds `54` times the base rewards.
   cases entry with
@@ -179,7 +183,11 @@ private theorem participation_gain {f : Fork} {s : BeaconState preset f} {total 
           (if i ∈ attesters.toFinset then gain i else 0)) := Finset.sum_add_distrib.symm
     _ ≤ _ := Finset.sum_le_sum fun i _ => each i
 
-/-- An attestation raises the flag potential by at least `448` times its proposer credit. -/
+/-- An attestation raises the flag potential by at least `448` times its proposer credit.
+
+The 448 is `(64 - 8) * 64 / 8`, from the proposer weight 8 and the denominator 64.
+
+The Altair beacon chain specification sets both, §Constants, Incentivization weights. -/
 private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset f}
     -- The fork is Altair or later, so the attestation sets participation flags.
     (altair : .altair ≤ f)
@@ -310,6 +318,10 @@ theorem PenaltyFree.append {left right : List (BalanceEvent preset)}
 /-- The facts that a replay of a block keeps, from the start `b` of the block.
 
 The potential rises by `448` times the proposer credits.
+
+The 448 is `(64 - 8) * 64 / 8`, from the proposer weight 8 and the denominator 64.
+
+The Altair beacon chain specification sets both, §Constants, Incentivization weights.
 
 No sync credit and no sync debit is recorded yet.
 
@@ -471,7 +483,11 @@ theorem except_dite_bind {α β : Type} (p : Prop) [Decidable p]
       ((if h : p then yes h else no h) >>= next) := by
   split <;> rfl
 
-/-- Before Gloas, a block replay raises the flag potential by `448` times its proposer credits. -/
+/-- Before Gloas, a block replay raises the flag potential by `448` times its proposer credits.
+
+The 448 is `(64 - 8) * 64 / 8`, from the proposer weight 8 and the denominator 64.
+
+The Altair beacon chain specification sets both, §Constants, Incentivization weights. -/
 private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
     -- The fork is before Gloas.
     (early : f < .glamsterdam)
@@ -799,7 +815,11 @@ private theorem gloas_block_kept {f : Fork} {b t : BeaconState preset f}
     exact ten
   exact ⟨attended, chain, syncOk⟩
 
-/-- The Gloas replay of a block raises the flag potential by `448` times its proposer credits. -/
+/-- The Gloas replay of a block raises the flag potential by `448` times its proposer credits.
+
+The 448 is `(64 - 8) * 64 / 8`, from the proposer weight 8 and the denominator 64.
+
+The Altair beacon chain specification sets both, §Constants, Incentivization weights. -/
 private theorem gloas_block_credits {f : Fork} {b t : BeaconState preset f}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ f)
@@ -1047,6 +1067,10 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     (_baseEq : ∀ i, base i =
       effectiveAt r i.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat),
     -- The potential at `m`, plus `448` times the proposer credits, is at most the one at `l`.
+    --
+    -- The 448 is `(64 - 8) * 64 / 8`, from the proposer weight 8 and the denominator 64.
+    --
+    -- The Altair beacon chain specification sets both, §Constants, Incentivization weights.
     flagPotential previous current base m + 448 * sourceCredits .rewards added ≤
         flagPotential previous current base l ∧
       -- The sync debit limit of each step is at most its sync credit limit.
@@ -1207,7 +1231,11 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
       atSlot ▸ UInt64.lt_iff_toNat_lt.mp newer,
       by rw [header, afterSlot, atSlot]⟩, Step.block_balanceEvents_no_penalties addedOk⟩
 
-/-- The flag potential is at most `54` times the base rewards of the two sets of keys. -/
+/-- The flag potential is at most `54` times the base rewards of the two sets of keys.
+
+The source, target and head weights, 14, 26 and 14 of 64, sum to 54.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights. -/
 private theorem flagPotential_le (previous current : Finset ValidatorIndex)
     (base : ValidatorIndex → Nat) (u : ForkedBeaconState preset) :
     flagPotential previous current base u ≤
@@ -1268,6 +1296,10 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
       -- The base reward per increment is read from that total.
       (_per : getBaseRewardPerIncrement preset total = .ok perIncrement),
     -- The proposer credits, times `448`, are at most `54` base rewards for each increment.
+    --
+    -- The Altair weights 8, 14, 26 and 14 of 64 give 448 and 54.
+    --
+    -- The Altair beacon chain specification sets them, §Constants, Incentivization weights.
     sourceCredits .rewards events * 448 ≤ 54 * perIncrement.toNat *
       -- One term counts in increments the stake at `r` of the keys active at its previous epoch.
       ((∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
@@ -1463,6 +1495,10 @@ theorem epoch_credits_data_of_altair {r s : ForkedBeaconState preset}
     ∀ (total perIncrement : Gwei) (_totalOk : getTotalActiveBalance r.state = .ok total)
       (_per : getBaseRewardPerIncrement preset total = .ok perIncrement),
     -- The proposer credits, times `448`, are at most `54` base rewards for each increment below.
+    --
+    -- The Altair weights 8, 14, 26 and 14 of 64 give 448 and 54.
+    --
+    -- The Altair beacon chain specification sets them, §Constants, Incentivization weights.
     sourceCredits .rewards events * 448 ≤ 54 * perIncrement.toNat *
       -- The increments of the effective stake at `r` of the keys active at its previous epoch.
       ((∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
@@ -1502,6 +1538,10 @@ theorem epoch_credits_data {r s : ForkedBeaconState preset}
     ∀ (total perIncrement : Gwei) (_totalOk : getTotalActiveBalance r.state = .ok total)
       (_per : getBaseRewardPerIncrement preset total = .ok perIncrement),
     -- The proposer credits, times `448`, are at most `54` base rewards for each increment below.
+    --
+    -- The Altair weights 8, 14, 26 and 14 of 64 give 448 and 54.
+    --
+    -- The Altair beacon chain specification sets them, §Constants, Incentivization weights.
     sourceCredits .rewards events * 448 ≤ 54 * perIncrement.toNat *
       -- The increments of the effective stake at `r` of the keys active at its previous epoch.
       ((∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,

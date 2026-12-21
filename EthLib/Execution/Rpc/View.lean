@@ -11,11 +11,11 @@ The chain view of a node: the blocks that it holds when it answers a query, with
 
 Sources:
 
-- [`block.yaml`][block], at commit `1ca0818` of execution-apis: the tags that name a block
+- [`block.yaml`][block], at commit `074c220` of execution-apis: the tags that name a block
 - [EIP-1898][eip1898]: a query by hash that may require the block to be canonical
 
-[block]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml
-[eip1898]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-1898.md#specification
+[block]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block.yaml
+[eip1898]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1898.md#specification
 -/
 
 @[expose] public section

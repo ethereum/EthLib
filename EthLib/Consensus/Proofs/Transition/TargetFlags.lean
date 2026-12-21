@@ -148,6 +148,8 @@ theorem mem_getUnslashedParticipatingIndices_of_currentTargetFlag {fork : Fork}
   obtain ⟨entry, listed, step⟩ := exists_mem_of_mapM_ok entriesOk member
   simp only [ite_true, read] at step
   -- The read succeeds, so the flag index is below 8.
+  --
+  -- The flags are one byte: Altair beacon chain specification, §Types.
   split at step
   · cases step
   simp only [getValidator_eq_ok_iff.mpr found, bind, Except.bind, Except.ok.injEq] at step

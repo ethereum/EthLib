@@ -923,16 +923,13 @@ def rootValue : Option Root → ℕ
 
 /-- Two roots compare, as strings of bytes, as their big-endian numbers. -/
 theorem compare_eq_compare_rootValue (a b : Root) :
-    compare a b = compare (rootValue (some a)) (rootValue (some b)) := by
-  show Vector.compareLex compare a b = _
-  rw [Vector.compareLex_eq_compareLex_toList]
-  exact ByteOrder.compare_eq_compare_ofBE (by simp)
+    compare a b = compare (rootValue (some a)) (rootValue (some b)) :=
+  (ByteOrder.compare_ofBE_toList a b).symm
 
 /-- Two roots with one number are equal. -/
 theorem rootValue_some_injective {a b : Root} (h : rootValue (some a) = rootValue (some b)) :
-    a = b := by
-  simp only [rootValue] at h
-  rw [← ByteOrder.toBE_ofBE a, ← ByteOrder.toBE_ofBE b, h]
+    a = b :=
+  ByteOrder.ofBE_toList_injective h
 
 /-- A weighted node at least as large as another is as large by weight, root and tiebreaker. -/
 theorem toLex_le_of_compareWeighted_tiebreaker {x y : WeightedNode}

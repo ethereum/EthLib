@@ -32,29 +32,38 @@ open EthLib.Base (ArithError)
 open EthLib.Base.Uint64 (addChecked divChecked)
 open EthLib.Networking.Encoding
 
-/-- The largest error message, in bytes. -/
+/-- The largest error message, in bytes.
+
+It is the `LIMIT = 256` of `ErrorMessage`, in §Types of the Phase 0 networking specification. -/
 def MAX_ERROR_MESSAGE_SIZE : UInt64 := 256
 
 /-- The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.
 
-It is the worst-case size of a Snappy block of `n` bytes, from `snappy.cc` of `google/snappy`:
-<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224>
+It is `max_compressed_len` of §Maximum message sizes of the Phase 0 networking specification.
 
-The sum is a 64-bit integer, so a value of 2^64 or more is an error. -/
+That is the worst-case size of a Snappy block of `n` bytes, from [`snappy.cc`][snappy].
+
+The sum is a 64-bit integer, so a value of 2^64 or more is an error.
+
+[snappy]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224 -/
 def maxCompressedLen (n : UInt64) : Except ArithError UInt64 := do
   -- `32 + n + n / 6`, where each sum is a checked 64-bit addition.
   addChecked (← addChecked 32 n) (← divChecked n 6)
 
 /-- The largest gossip message a peer accepts, framing included, for the payload cap of the network.
 
-It allows 1024 bytes of overhead above the largest compressed payload, and at least 1 MiB. -/
+It allows 1024 bytes of overhead above the largest compressed payload, and at least 1 MiB.
+
+It is `max_message_size`, in §Maximum message sizes of the Phase 0 networking specification. -/
 def maxMessageSize (maxPayloadSize : UInt64) : Except ArithError UInt64 := do
   -- The compressed bound of the largest payload, plus 1024 bytes of framing and encoding.
   let framed ← addChecked (← maxCompressedLen maxPayloadSize) 1024
   -- At least 1 MiB, in case the payload cap is small.
   return max framed 1048576
 
-/-- The first byte of a response chunk. -/
+/-- The first byte of a response chunk.
+
+The codes are those of §Responding side of the Phase 0 networking specification. -/
 inductive ResponseCode where
   /-- 0: the payload is the requested message. -/
   | success

@@ -20,13 +20,13 @@ The C exports of the execution JSON-RPC API: its parameter readers and its error
 
 A chain view, built from its blocks, answers a list of requests at once.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - [`base-types.yaml`][types]: the schema names of the base types
 - [`block.yaml`][block]: the schema names of a block
 
-[types]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/base-types.yaml
-[block]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml
+[types]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml
+[block]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block.yaml
 -/
 
 @[expose] public section
@@ -221,7 +221,13 @@ Then come the head, safe and finalized hashes, the network ID and whether to che
 abbrev ViewInputs :=
   PyValue × ByteArray × List (String × ByteArray) × (Hash32 × Hash32 × Hash32) × Nat × Bool
 
-/-- An optional numeric field of the chain configuration, below 2^64 as EIP-6122 requires. -/
+/-- An optional numeric field of the chain configuration, below 2^64.
+
+The specification of [EIP-6122][eip-6122] reads fork block numbers and timestamps as `uint64`.
+
+EthLib applies the same bound to the other numeric fields, such as the genesis time.
+
+[eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#specification -/
 def configNat (j : Json) (name : String) : Result (Option Nat) := do
   match j.getObjVal? name with
   | .error _ => return none

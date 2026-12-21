@@ -430,6 +430,14 @@ def concatParts : List Bytes → Bytes
   | [] => .empty
   | part :: rest => part ++ concatParts rest
 
+/-- Concatenating two lists of parts concatenates their byte representations. -/
+theorem concatParts_append (left right : List Bytes) :
+    concatParts (left ++ right) = concatParts left ++ concatParts right := by
+  -- Byte concatenation associates in the same way as concatenating the lists of parts.
+  induction left with
+  | nil => simp [concatParts]
+  | cons head tail ih => simp [concatParts, ih, ByteArray.append_assoc]
+
 /-- Extracting past a run on the front is extracting from what follows it. -/
 theorem extract_append_shift (front back : Bytes) (start stop : Nat) :
     (front ++ back).extract (front.size + start) (front.size + stop)
@@ -549,6 +557,13 @@ abbrev offsetSlots (parts : List Bytes) : List (Bool × Bytes) :=
 theorem offsetSlots_cons (part : Bytes) (rest : List Bytes) :
     offsetSlots (part :: rest) = (false, part) :: offsetSlots rest := rfl
 
+/-- Two runs of elements put their offset slots one after the other. -/
+theorem offsetSlots_append (front back : List Bytes) :
+    offsetSlots (front ++ back) = offsetSlots front ++ offsetSlots back := by
+  induction front with
+  | nil => rfl
+  | cons part front ih => simp [offsetSlots_cons, ih]
+
 /-- Where each body of such a sequence begins. -/
 def runningOffsets (start : Nat) : List Bytes → List Nat
   | [] => []
@@ -603,6 +618,32 @@ theorem runningOffsets_length : ∀ (parts : List Bytes) (start : Nat),
   -- Advancing the byte cursor does not change the one-offset-per-element correspondence.
   intro parts start
   fun_induction runningOffsets start parts <;> simp_all
+
+/-- The offsets of two runs: the second run starts past the bodies of the first. -/
+theorem runningOffsets_append
+    -- Two runs of variable-size elements and where the first body begins.
+    (front back : List Bytes) (start : Nat) :
+    -- The offsets of the second run start after the body bytes of the first run.
+    runningOffsets start (front ++ back) =
+      runningOffsets start front ++
+        runningOffsets (start + bodyWidth (offsetSlots front)) back := by
+  induction front generalizing start with
+  | nil => simp [runningOffsets, offsetSlots, bodyWidth_nil]
+  | cons part front ih =>
+    simp [runningOffsets, ih, offsetSlots_cons, bodyWidth_cons_variable, Nat.add_assoc]
+
+/-- Moving where the first body begins moves every offset by as much. -/
+theorem runningOffsets_add
+    -- A run of variable-size elements, where its first body begins, and a shift.
+    (parts : List Bytes) (start shift : Nat) :
+    -- Every offset in the table grows by the shift.
+    runningOffsets (start + shift) parts = (runningOffsets start parts).map (· + shift) := by
+  induction parts generalizing start with
+  | nil => rfl
+  | cons part rest ih =>
+    simp only [runningOffsets, List.map_cons, List.cons.injEq, true_and]
+    -- Move the shift past the element's size, so the rest is the same table shifted.
+    rw [show start + shift + part.size = start + part.size + shift by omega, ih]
 
 /-- The table reads back the offsets the layout named. -/
 theorem readOffsets_headOf (parts : List Bytes) (start : Nat) (bodies : Bytes)
@@ -672,6 +713,128 @@ theorem offset_encoding_size (parts : List Bytes) :
       = parts.length * bytesPerOffset + bodyWidth (offsetSlots parts) := by
   -- Count the four-byte entries separately from the total payload bytes.
   rw [ByteArray.size_append, headOf_size, headWidth_offset, ← bodiesOf_size, bodiesOf_offset]
+
+/-- Variable elements encode to their table and bodies, unless four bytes cannot name the size. -/
+theorem assemble_offset_eq (parts : List Bytes) :
+    assemble (parts.map fun _ => false) parts =
+      if parts.length * bytesPerOffset + bodyWidth (offsetSlots parts) ≥ 2 ^ (8 * bytesPerOffset)
+      then .error (.offsetOverflow (parts.length * bytesPerOffset + bodyWidth (offsetSlots parts)))
+      else .ok (headOf (parts.length * bytesPerOffset) (offsetSlots parts) ++
+        concatParts parts) := by
+  have head := headWidth_offset parts
+  simp only [offsetSlots] at head
+  rw [assemble_eq]
+  -- The table is four bytes per element, so the guard and the first offset agree.
+  simp only [head]
+  split
+  · rfl
+  -- The bodies are the elements laid end to end.
+  · show Except.ok (headOf _ (offsetSlots parts) ++ bodiesOf (offsetSlots parts)) = _
+    rw [bodiesOf_offset]
+
+/-- A written sequence of variable elements has its exact size and reads back its offsets. -/
+private theorem written_offsets (parts : List Bytes) (bytes : Bytes)
+    (wrote : assemble (parts.map fun _ => false) parts = .ok bytes) :
+    bytes.size = parts.length * bytesPerOffset + bodyWidth (offsetSlots parts) ∧
+    readOffsets bytes parts.length = runningOffsets (parts.length * bytesPerOffset) parts := by
+  have named := assemble_nameable (parts.map fun _ => false) parts bytes wrote
+  rw [assemble_offset parts bytes wrote]
+  refine ⟨offset_encoding_size parts, readOffsets_headOf parts _ _ ?_⟩
+  simpa only [← headWidth_offset parts, offsetSlots] using named
+
+/-- The bytes past the table of a written sequence are its elements laid end to end. -/
+private theorem written_body (parts : List Bytes) (bytes : Bytes)
+    (wrote : assemble (parts.map fun _ => false) parts = .ok bytes) :
+    bytes.extract (parts.length * bytesPerOffset) bytes.size = concatParts parts := by
+  rw [assemble_offset parts bytes wrote]
+  apply ByteArray.extract_append_eq_right
+  · rw [headOf_size, headWidth_offset]
+  · exact ByteArray.size_append
+
+/-- The table and bodies of two joined runs are as wide as their two encodings together. -/
+private theorem joined_width_eq (left right : List Bytes) (leftBytes rightBytes : Bytes)
+    (leftWrote : assemble (left.map fun _ => false) left = .ok leftBytes)
+    (rightWrote : assemble (right.map fun _ => false) right = .ok rightBytes) :
+    (left ++ right).length * bytesPerOffset + bodyWidth (offsetSlots (left ++ right)) =
+      leftBytes.size + rightBytes.size := by
+  obtain ⟨leftSize, -⟩ := written_offsets left leftBytes leftWrote
+  obtain ⟨rightSize, -⟩ := written_offsets right rightBytes rightWrote
+  rw [offsetSlots_append, bodyWidth_append, List.length_append, Nat.add_mul, leftSize, rightSize]
+  omega
+
+/-- Two joined runs overflow exactly when their two encodings together reach `2^32` bytes. -/
+theorem assemble_offset_append
+    -- Two runs of variable-size elements.
+    (left right : List Bytes) (leftBytes rightBytes : Bytes)
+    -- The left run encodes to `leftBytes`.
+    (leftWrote : assemble (left.map fun _ => false) left = .ok leftBytes)
+    -- The right run encodes to `rightBytes`.
+    (rightWrote : assemble (right.map fun _ => false) right = .ok rightBytes) :
+    -- The joined run fails at the total size of both encodings, if four bytes cannot name it.
+    assemble ((left ++ right).map fun _ => false) (left ++ right) =
+      if leftBytes.size + rightBytes.size ≥ 2 ^ (8 * bytesPerOffset)
+      then .error (.offsetOverflow (leftBytes.size + rightBytes.size))
+      -- Otherwise it encodes to its table and its bodies.
+      else .ok (headOf ((left ++ right).length * bytesPerOffset) (offsetSlots (left ++ right)) ++
+        concatParts (left ++ right)) := by
+  rw [assemble_offset_eq, joined_width_eq left right leftBytes rightBytes leftWrote rightWrote]
+
+/-- The encoding of two joined runs is as long as their two encodings together. -/
+theorem assemble_offset_append_size
+    -- Two runs of variable-size elements, their encodings, and the encoding of the joined run.
+    (left right : List Bytes) (leftBytes rightBytes joined : Bytes)
+    -- The left run encodes to `leftBytes`.
+    (leftWrote : assemble (left.map fun _ => false) left = .ok leftBytes)
+    -- The right run encodes to `rightBytes`.
+    (rightWrote : assemble (right.map fun _ => false) right = .ok rightBytes)
+    -- The joined run encodes to `joined`.
+    (joinedWrote : assemble ((left ++ right).map fun _ => false) (left ++ right) = .ok joined) :
+    -- The joined encoding is as long as the two encodings together.
+    joined.size = leftBytes.size + rightBytes.size := by
+  obtain ⟨joinedSize, -⟩ := written_offsets (left ++ right) joined joinedWrote
+  rw [joinedSize, joined_width_eq left right leftBytes rightBytes leftWrote rightWrote]
+
+/-- Joining two runs of variable-size elements shifts the offsets of both tables. -/
+theorem readOffsets_assemble_offset_append
+    -- Two runs of variable-size elements, their encodings, and the encoding of the joined run.
+    (left right : List Bytes) (leftBytes rightBytes joined : Bytes)
+    -- The left run encodes to `leftBytes`.
+    (leftWrote : assemble (left.map fun _ => false) left = .ok leftBytes)
+    -- The right run encodes to `rightBytes`.
+    (rightWrote : assemble (right.map fun _ => false) right = .ok rightBytes)
+    -- The joined run encodes to `joined`.
+    (joinedWrote : assemble ((left ++ right).map fun _ => false) (left ++ right) = .ok joined) :
+    -- Left offsets grow by the right table width, right offsets by the whole left encoding.
+    readOffsets joined (left.length + right.length) =
+      (readOffsets leftBytes left.length).map (· + right.length * bytesPerOffset) ++
+        (readOffsets rightBytes right.length).map (· + leftBytes.size) := by
+  obtain ⟨leftSize, leftOffsets⟩ := written_offsets left leftBytes leftWrote
+  obtain ⟨-, rightOffsets⟩ := written_offsets right rightBytes rightWrote
+  obtain ⟨-, joinedOffsets⟩ := written_offsets (left ++ right) joined joinedWrote
+  -- Each run's offsets come from where its first body begins in the joined encoding.
+  rw [← List.length_append, joinedOffsets, runningOffsets_append, leftOffsets, rightOffsets,
+    List.length_append, Nat.add_mul, runningOffsets_add,
+    show left.length * bytesPerOffset + right.length * bytesPerOffset +
+      bodyWidth (offsetSlots left) = right.length * bytesPerOffset + leftBytes.size by omega,
+    runningOffsets_add]
+
+/-- The bodies of two joined runs are the bodies of the left run, then those of the right. -/
+theorem extract_assemble_offset_append
+    -- Two runs of variable-size elements, their encodings, and the encoding of the joined run.
+    (left right : List Bytes) (leftBytes rightBytes joined : Bytes)
+    -- The left run encodes to `leftBytes`.
+    (leftWrote : assemble (left.map fun _ => false) left = .ok leftBytes)
+    -- The right run encodes to `rightBytes`.
+    (rightWrote : assemble (right.map fun _ => false) right = .ok rightBytes)
+    -- The joined run encodes to `joined`.
+    (joinedWrote : assemble ((left ++ right).map fun _ => false) (left ++ right) = .ok joined) :
+    -- Past the joined table come the bytes past each table, left first.
+    joined.extract ((left.length + right.length) * bytesPerOffset) joined.size =
+      leftBytes.extract (left.length * bytesPerOffset) leftBytes.size ++
+        rightBytes.extract (right.length * bytesPerOffset) rightBytes.size := by
+  rw [← List.length_append, written_body (left ++ right) joined joinedWrote,
+    written_body left leftBytes leftWrote, written_body right rightBytes rightWrote,
+    concatParts_append]
 
 /-- The first offset names where the bodies begin. -/
 theorem runningOffsets_head (start : Nat) (part : Bytes) (rest : List Bytes) :

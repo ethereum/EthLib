@@ -23,6 +23,10 @@ The bound is then 5,488 epochs.
 
 That threshold is the ejection balance.
 
+The Phase 0 beacon chain specification sets it to 16 ETH on mainnet, §Configs, Validator cycle.
+
+The Altair beacon chain specification sets the bias 4 on mainnet, §Configs, Inactivity penalties.
+
 [Pavloff et al.][pat], Section 4.3, Figure 2, reports the ejection at epoch 4,685.
 
 With the inactivity penalty alone, the discrete rule reaches it then too.
@@ -121,6 +125,10 @@ def leakEpochs (floor bias divisor amount : Nat) : Nat :=
   -- In a leak, the slope is the threshold plus an increment, times the score bias.
   --
   -- The divisor is the score bias times the penalty quotient, `2^26` on mainnet from Bellatrix.
+  --
+  -- The bias: Altair beacon chain specification, §Configs, Inactivity penalties.
+  --
+  -- The quotient: Bellatrix beacon chain specification, §Presets, Rewards and penalties.
   Nat.sqrt (2 * divisor * amount / (floor * bias)) + 2 * divisor / (floor * bias) + 2
 
 /-- After that number of epochs the leak has taken at least the amount, from any score.
@@ -220,6 +228,10 @@ theorem effectiveBalance_le_of_leak
       -- The largest effective balance stays fixed: one fork and one kind of credentials.
       updatedEffectiveBalance preset largest (settled t) (effective t) =
         -- On mainnet, a fall needs the balance over a quarter increment below the old value.
+        --
+        -- The quarter is the downward multiplier 1 over the quotient 4.
+        --
+        -- Both values: Phase 0 beacon chain specification, §Presets, Misc.
         .ok (effective (t + 1)))
     -- The traces assume that no reward, deposit or consolidation reaches this validator.
     (between : ∀ t < epochs,
@@ -388,6 +400,10 @@ theorem effectiveBalance_le_of_leakEpochs
       -- The largest effective balance stays fixed: one fork and one kind of credentials.
       updatedEffectiveBalance preset largest (settled t) (effective t) =
         -- On mainnet, a fall needs the balance over a quarter increment below the old value.
+        --
+        -- The quarter is the downward multiplier 1 over the quotient 4.
+        --
+        -- Both values: Phase 0 beacon chain specification, §Presets, Misc.
         .ok (effective (t + 1)))
     -- The traces assume that no reward, deposit or consolidation reaches this validator.
     (between : ∀ t < epochs,

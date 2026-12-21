@@ -555,4 +555,39 @@ theorem flatMap_toBE_map_range_ofBE {w n : Nat} {bytes : List UInt8}
     rw [htake] at hfirst
     rw [ih hdrop, hfirst, List.take_append_drop]
 
+/-! ## Big-endian vectors of bytes
+
+Hashes, roots, addresses and IDs hold a fixed number of bytes as a vector.
+
+Read big-endian, a vector of `n` bytes is a number below `256 ^ n` that determines the vector.
+
+Two such numbers compare as their vectors do, byte after byte.
+-/
+
+/-- A vector of `n` bytes reads big-endian as a number below `256 ^ n`. -/
+theorem ofBE_toList_lt {n : Nat} (v : Vector UInt8 n) : ofBE v.toList < 256 ^ n := by
+  simpa using ofBE_lt v.toList
+
+/-- Two vectors of `n` bytes that read as the same big-endian number are equal. -/
+theorem ofBE_toList_injective {n : Nat} :
+    Function.Injective fun v : Vector UInt8 n => ofBE v.toList :=
+  fun _ _ same => Vector.toList_inj.mp (ofBE_inj (by simp) same)
+
+/-- Two vectors of `n` bytes read as the same big-endian number exactly when they are equal. -/
+@[simp] theorem ofBE_toList_inj {n : Nat} {a b : Vector UInt8 n} :
+    ofBE a.toList = ofBE b.toList ↔ a = b :=
+  ofBE_toList_injective.eq_iff
+
+/-- Two vectors of `n` bytes compare, byte after byte, as their big-endian numbers. -/
+theorem compare_ofBE_toList {n : Nat} (a b : Vector UInt8 n) :
+    compare (ofBE a.toList) (ofBE b.toList) = compare a b := by
+  rw [Vector.compare_eq_compare_toList, compare_eq_compare_ofBE (by simp)]
+
+/-- A vector of `n` bytes reads as the smaller big-endian number exactly when it comes first. -/
+theorem ofBE_toList_lt_ofBE_toList {n : Nat} {a b : Vector UInt8 n} :
+    ofBE a.toList < ofBE b.toList ↔ a < b := by
+  -- Both orders are the byte-after-byte comparison.
+  rw [← Nat.compare_eq_lt, compare_ofBE_toList]
+  exact Std.compare_eq_lt
+
 end EthLib.Base.ByteOrder

@@ -119,7 +119,11 @@ def receiptLogsBloomExport (fork receipt : ByteArray) : Result ByteArray := do
   let (_, r) ← decodeReceiptAt fork receipt
   return ⟨(logsBloom r.logs).toArray⟩
 
-/-- Check the RLP size of a block, decoded at the fork: from Fusaka, at most 8 MiB. -/
+/-- Check the RLP size of a block, decoded at the fork: from Fusaka, at most 8 MiB.
+
+The bound is `MAX_RLP_BLOCK_SIZE` of [EIP-7934][eip-7934], 10 MiB less a margin of 2 MiB.
+
+[eip-7934]: https://eips.ethereum.org/EIPS/eip-7934#block-size-cap -/
 @[export eth_block_validate_size]
 def validateSizeExport (fork block : ByteArray) : Result UInt8 := do
   let fork ← executionForkOfName fork

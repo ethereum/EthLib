@@ -87,13 +87,17 @@ theorem getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices
     rw [checked, getActiveValidatorIndicesChecked_ok checked]
   · cases computed
 
-/-- The index of each flag that has a weight is below 8. -/
+/-- The index of each flag that has a weight is below 8.
+
+The Altair beacon chain specification sets the indices 0 to 2, §Participation flag indices. -/
 theorem flagIndex_lt_eight (flag : Fin PARTICIPATION_FLAG_WEIGHTS.length) :
     flag.val.toUInt64 < 8 := by
   revert flag
   decide
 
-/-- At a flag index of 8 or more, a lookup succeeds only when no validator is active. -/
+/-- At a flag index of 8 or more, a lookup succeeds only when no validator is active.
+
+The Altair beacon chain specification makes the flags one byte, §Types, ParticipationFlags. -/
 theorem getActiveValidatorIndices_eq_nil_of_eight_le
     {state : BeaconState preset fork} {altair : .altair ≤ fork} {flagIndex : UInt64}
     {epoch : Epoch} {result : List ValidatorIndex} (large : 8 ≤ flagIndex)
@@ -117,7 +121,9 @@ theorem getActiveValidatorIndices_eq_nil_of_eight_le
       · cases oneOk
   · cases computed
 
-/-- At a flag index of 8 or more, a lookup of participants that succeeds returns none. -/
+/-- At a flag index of 8 or more, a lookup of participants that succeeds returns none.
+
+The Altair beacon chain specification makes the flags one byte, §Types, ParticipationFlags. -/
 theorem getUnslashedParticipatingIndices_eq_nil_of_eight_le {state : BeaconState preset fork}
     {altair : .altair ≤ fork} {flagIndex : UInt64} {epoch : Epoch} {result : List ValidatorIndex}
     (large : 8 ≤ flagIndex)

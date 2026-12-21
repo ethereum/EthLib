@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Base.Proofs.ErrorsMeet
-public import EthLib.Execution.Proofs.Evm.Call.NoncesFit
+public import EthLib.Execution.Proofs.Evm.Call.Nonce
 public import EthLib.Execution.Proofs.Evm.Interpreter
 import EthLib.Execution.Proofs.Evm.Call.ContractAddress
 import EthLib.Execution.Proofs.Evm.Instructions.Errors
@@ -15,7 +15,7 @@ The last is a value of the environment that no word can hold.
 
 No step fails for a fork whose rules are not yet specified.
 
-So a run from a state whose nonces fit aborts only with an error of the state.
+So a run aborts only with an error of the state.
 
 The numbers that its environment pushes as words must fit them.
 -/
@@ -217,33 +217,31 @@ private theorem fine_callStep [LawfulGasMeter Meter] {kind : CallKind} (evm : Ev
     genericCall, skipCall]
   fine
 
-/-- The launch of a creation from a frame whose nonces fit is fine.
+/-- The launch of a creation is fine.
 
-The nonce of the sender is below `2^256`, so its address encodes. -/
+The nonce of the sender is below `2^64`, so its address encodes. -/
 private theorem fine_launchCreate [LawfulGasMeter Meter] {evm : Evm fork Meter}
-    {value : Base.U256} {initCode : ByteArray} {salt : Option Base.U256}
-    (hfit : evm.state.NoncesFit) : Fine (launchCreate evm value initCode salt) := by
-  have read := stepRules_noncesFit.static
-    (staticStep_recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) hfit
+    {value : Base.U256} {initCode : ByteArray} {scheme : CreateScheme} :
+    Fine (launchCreate evm value initCode scheme) := by
   unfold launchCreate launchCreateUsing
   dsimp only
   split
   · fine
   refine ErrorsMeet.bind ?_ fun _ _ => ?_
   -- Only CREATE encodes, to find the address of its new account from the sender and its nonce.
-  · unfold creationAddress
+  · unfold CreateScheme.address
     split
-    · exact ErrorsMeet.ok _
     -- That encoding succeeds for every nonce below `2^256`.
     · obtain ⟨address, ha⟩ := createAddress_ok evm.message.currentTarget
-        (Nat.lt_of_le_of_lt (read evm.message.currentTarget) (by decide))
+        (Nat.lt_trans (UInt64.toNat_lt _) (by decide))
       rw [ha]
       exact ErrorsMeet.ok _
+    · exact ErrorsMeet.ok _
   · fine
 
-/-- A step of CREATE or CREATE2 from a frame whose nonces fit is fine. -/
-private theorem fine_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
-    (hfit : evm.state.NoncesFit) : Fine (createStep create2 evm) := by
+/-- A step of CREATE or CREATE2 is fine. -/
+private theorem fine_createStep [LawfulGasMeter Meter] {kind : CreateKind} {evm : Evm fork Meter} :
+    Fine (createStep kind evm) := by
   unfold createStep createStepUsing
   dsimp only
   split
@@ -251,54 +249,47 @@ private theorem fine_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : E
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e1⟩ h1 => ?_
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e2⟩ h2 => ?_
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e3⟩ h3 => ?_
-  refine ErrorsMeet.bind (by unfold popSalt; fine) fun ⟨_, e4⟩ h4 => ?_
+  refine ErrorsMeet.bind (by unfold CreateKind.popScheme; fine) fun ⟨_, e4⟩ h4 => ?_
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
     fun e5 h5 => ?_
   dsimp only at h2 h3 h4 h5
   have salted : SameContext e3 e4 := by
-    unfold popSalt at h4
+    unfold CreateKind.popScheme at h4
     split at h4
+    · cases h4
+      exact ⟨rfl, rfl, rfl, rfl⟩
     · obtain ⟨⟨_, _⟩, hp, h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       exact popWord_sameContext hp
-    · cases h4
-      exact ⟨rfl, rfl, rfl, rfl⟩
-  have fit : e5.state.NoncesFit := by
-    have same : e5.state = evm.state := (chargeGasAndMemory_sameContext h5).state.trans
-      (salted.state.trans ((popWord_sameContext h3).state.trans
-        ((popWord_sameContext h2).state.trans (popWord_sameContext h1).state)))
-    exact same ▸ hfit
   unfold genericCreateUsing
   split
   · exact ErrorsMeet.error trivial
   split
   · exact ErrorsMeet.error trivial
-  exact fine_launchCreate fit
+  exact fine_launchCreate
 
-/-- An instruction that may send a message, from a frame whose nonces fit, is fine. -/
+/-- An instruction that may send a message is fine. -/
 private theorem fine_messageInstruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
-    (hrun : messageInstruction fork op = some run) {evm : Evm fork Meter}
-    (hfit : evm.state.NoncesFit) : Fine (run evm) := by
+    (hrun : messageInstruction fork op = some run) {evm : Evm fork Meter} : Fine (run evm) := by
   rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
   · exact fine_callStep evm
-  · exact fine_createStep hfit
+  · exact fine_createStep
 
-/-- A step from a frame whose nonces fit is fine when the numbers it pushes fit a word. -/
+/-- A step is fine when the numbers it pushes fit a word. -/
 private theorem fine_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
-    (hfit : evm.state.NoncesFit) (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) :
-    Fine (step fork evm) :=
+    (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) : Fine (step fork evm) :=
   errorsMeet_step (fun _ => trivial) (fun _ => trivial)
-    (fine_instruction · evm hwords) (fine_messageInstruction · hfit)
+    (fine_instruction · evm hwords) (fine_messageInstruction ·)
 
-/-- A step from a frame whose nonces fit aborts only with an error of the state.
+/-- A step aborts only with an error of the state.
 
 The numbers that its environment pushes as words must fit them. -/
 theorem step_aborts_state [LawfulGasMeter Meter] {evm : Evm fork Meter} {e : EvmError}
-    (hfit : evm.state.NoncesFit) (hwords : WordsFit evm.message.blockEnv evm.message.txEnv)
+    (hwords : WordsFit evm.message.blockEnv evm.message.txEnv)
     (h : step fork evm = .error e) (aborts : e.aborts = true) :
     ∃ error, e = .state error :=
-  (fine_step hfit hwords e h).state aborts
+  (fine_step hwords e h).state aborts
 
 /-! ## The resume of a caller -/
 
@@ -312,13 +303,6 @@ private theorem fine_resume [LawfulGasMeter Meter] {evm caller child : Evm fork 
   · simp only [resumeCreate]
     fine
 
-/-- Every successful step keeps every nonce within the bound, APPROVE included. -/
-private theorem step_noncesFit {evm : Evm fork Meter} {result : StepResult fork Meter}
-    (h : step fork evm = .ok result) :
-    result.Keeps (fun a b : Evm fork Meter => a.state.NoncesFit → b.state.NoncesFit)
-      (fun caller _ child => caller.state.NoncesFit → child.state.NoncesFit) evm :=
-  stepRules_noncesFit.step_of_approve (fun _ ha => noncesFit_approveStep ha) h
-
 /-! ## The calls and the creations of a run -/
 
 /-- A failure of the state, as an error of the frame, is an error of the state. -/
@@ -328,106 +312,55 @@ theorem mapError_state_eq_error {α : Type} {x : Except State.StateError α}
   | error e' => rw [hx] at h; cases h; exact ⟨_, rfl⟩
   | ok a => rw [hx] at h; cases h
 
-/-- The state that a message starts its frame from keeps every nonce within the bound. -/
-private theorem noncesFit_startState {message : Message fork} {state : TransactionState}
-    (hfit : state.NoncesFit) : (startState fork message state).NoncesFit := by
-  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
-  · intro other
-    by_cases hne : other = message.currentTarget
-    · subst hne
-      rw [TransactionState.getAccount_touchAccount_self]
-      exact hfit _
-    · rw [TransactionState.getAccount_touchAccount hne]
-      exact hfit _
-  · exact hfit
-
-/-- A move of ether keeps every nonce within the bound. -/
-private theorem noncesFit_moveEther {tx tx' : TransactionState} {sender recipient : Base.Address}
-    {amount : Base.U256} (h : tx.moveEther fork sender recipient amount = .ok tx')
-    (hfit : tx.NoncesFit) : tx'.NoncesFit :=
-  fun address => (TransactionState.moveEther_nonce_codeHash h address).1 ▸ hfit address
-
 /-- The rules for every failure of a call or creation to be an error of the state. -/
 private theorem stateAbortRules [LawfulGasMeter Meter] :
     -- Each failure of a call or creation is an error of the state.
     MessageErrorRules fork Meter (fun e => ∃ error, e = .state error)
-      -- The nonces of the state fit, and the environment fits words.
-      (fun message state => state.NoncesFit ∧ WordsFit message.blockEnv message.txEnv)
-      -- That, and the address of a creation has a nonce below the bound.
-      (fun message state => state.NoncesFit ∧ WordsFit message.blockEnv message.txEnv ∧
-        (state.getAccount message.currentTarget).nonce < MAX_NONCE)
-      -- The nonces of the state of a frame fit, and its environment fits words.
-      (fun evm : Evm fork Meter =>
-        evm.state.NoncesFit ∧ WordsFit evm.message.blockEnv evm.message.txEnv) where
-  prepare {message state _} hk hprep := by
-    obtain ⟨hfit, hwords, htarget⟩ := hk
-    have marked : ((state.destroyStorage message.currentTarget).markAccountCreated
-        message.currentTarget).NoncesFit :=
-      NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) hfit
-    refine ⟨?_, hwords⟩
-    rcases prepareCreation_eq_ok hprep with ⟨-, hinc⟩ | ⟨-, rfl⟩
-    · exact noncesFit_incrementNonce marked (Nat.ne_of_lt htarget) hinc
-    · exact marked
+      -- The environment fits words.
+      (fun message _ => WordsFit message.blockEnv message.txEnv)
+      (fun message _ => WordsFit message.blockEnv message.txEnv)
+      -- The environment of a frame fits words.
+      (fun evm : Evm fork Meter => WordsFit evm.message.blockEnv evm.message.txEnv) where
+  prepare hk _ := hk
   transfer _ _ _ _ := ⟨_, rfl⟩
-  enter _ hk hentered := by
-    obtain ⟨hfit, hwords⟩ := hk
-    rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
-    · exact ⟨noncesFit_startState hfit, hwords⟩
-    · exact ⟨noncesFit_moveEther hentry (noncesFit_startState hfit), hwords⟩
-  stepAbort inv hs aborts := (fine_step inv.1 inv.2 _ hs).state aborts
+  enter _ hk _ := hk
+  stepAbort inv hs aborts := (fine_step inv _ hs).state aborts
   -- A precompile fails only for a missing code.
   precompile _ h := by
     obtain ⟨_, rfl⟩ := runPrecompile_eq_error_missingCode h
     exact ⟨_, rfl⟩
   next inv hs := by
-    refine ⟨step_noncesFit hs inv.1, ?_⟩
     rw [(StepRules.step_keepsMessageCode hs).1]
-    exact inv.2
+    exact inv
   send inv hs := by
     obtain ⟨hblock, htx⟩ := env_of_step_eq_child hs
-    split
-    · exact ⟨(step_noncesFit hs).1 inv.1, hblock ▸ htx ▸ inv.2⟩
-    · rename_i hnone
-      exact ⟨(step_noncesFit hs).1 inv.1, hblock ▸ htx ▸ inv.2,
-        Nat.lt_of_le_of_lt (step_eq_child_create_nonce_le hs hnone) (by decide)⟩
+    split <;> exact hblock ▸ htx ▸ inv
   resumeAbort inv hs hr aborts := (fine_resume hs _ hr).state aborts
-  resumeOk inv hs hc hr := by
-    have context := sameContext_of_step_eq_child hs hr
-    refine ⟨?_, ?_⟩
-    · rw [context.state, state_incorporateChild]
-      simp only [processRunner] at hc
-      split at hc
-      · exact noncesFit_processMessage ((step_noncesFit hs).1 inv.1) hc
-      · rename_i hnone
-        exact noncesFit_processCreateMessage ((step_noncesFit hs).1 inv.1)
-          (Nat.lt_of_le_of_lt (step_eq_child_create_nonce_le hs hnone) (by decide)) hc
-    · obtain ⟨kept, -⟩ := (StepRules.step_keepsMessageCode hs).1
-      rw [context.message, message_incorporateChild, kept]
-      exact inv.2
+  resumeOk inv hs _ _ := by
+    obtain ⟨kept, -⟩ := (StepRules.step_keepsMessageCode hs).1
+    rw [(sameContext_of_step_eq_child hs ‹_›).message, message_incorporateChild, kept]
+    exact inv
 
-/-- A call from a state whose nonces fit fails only with an error of the state.
+/-- A call fails only with an error of the state.
 
 The numbers that its environment pushes as words must fit them. -/
 theorem processMessage_eq_error [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
-    {held : GasMeter.gasHeld meter ≤ message.gas} {e : EvmError} (hfit : state.NoncesFit)
+    {held : GasMeter.gasHeld meter ≤ message.gas} {e : EvmError}
     (hwords : WordsFit message.blockEnv message.txEnv)
     (h : processMessage fork message state substate meter held = .error e) :
     ∃ error, e = .state error :=
-  (stateAbortRules.errorsMeet message state substate meter held).1 ⟨hfit, hwords⟩ e h
+  (stateAbortRules.errorsMeet message state substate meter held).1 hwords e h
 
-/-- A creation from a state whose nonces fit fails only with an error of the state.
-
-Its address must start with a nonce below `2^64 - 1`.
+/-- A creation fails only with an error of the state.
 
 The numbers that its environment pushes as words must fit them. -/
 theorem processCreateMessage_eq_error [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
-    {held : GasMeter.gasHeld meter ≤ message.gas} {e : EvmError} (hfit : state.NoncesFit)
+    {held : GasMeter.gasHeld meter ≤ message.gas} {e : EvmError}
     (hwords : WordsFit message.blockEnv message.txEnv)
-    (htarget : (state.getAccount message.currentTarget).nonce < MAX_NONCE)
     (h : processCreateMessage fork message state substate meter held = .error e) :
     ∃ error, e = .state error :=
-  (stateAbortRules.errorsMeet message state substate meter held).2 ⟨hfit, hwords, htarget⟩ e h
+  (stateAbortRules.errorsMeet message state substate meter held).2 hwords e h
 
 end EthLib.Execution.Evm

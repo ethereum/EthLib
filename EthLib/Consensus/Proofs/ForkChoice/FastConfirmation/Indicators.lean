@@ -961,6 +961,8 @@ theorem lt_two_mul_honest_support_of_isOneConfirmed {J : Set ValidatorIndex}
     (weighed : stake (fun v => balanceAt balanceSource v.toNat) W ≤ weight.toNat)
     -- Each effective balance in `W` is a whole number of 100 Gwei.
     -- Effective balances are whole increments, and an increment is 10^9 Gwei in the presets.
+    --
+    -- The Phase 0 beacon chain specification sets the increment, §Presets, Gwei values.
     (aligned : ∀ v ∈ W, balanceAt balanceSource v.toNat % 100 = 0)
     -- The supporters and the equivocators are apart.
     (apart : Disjoint supporters equivocators)

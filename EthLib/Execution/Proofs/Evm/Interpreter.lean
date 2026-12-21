@@ -345,16 +345,16 @@ theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
 theorem stepWithCharges_collision {evm : Evm fork Meter} {address : Base.Address} {burned : Nat}
     -- The step gives a collision at `address` that burns `burned` gas.
     (h : (stepWithCharges fork evm).2 = some (.collision address burned)) :
-    -- The counter is inside the code, and the step has an opcode, a CREATE2 flag and a result.
-    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (create2 : Bool)
+    -- The counter is inside the code, and the step has an opcode, a creation kind and a result.
+    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (kind : CreateKind)
       (result : StepResult fork Meter),
       -- The byte at the counter is that opcode at the fork.
       Op.ofByte fork evm.code[evm.pc] = some op ∧
-        -- The opcode runs the creation step, as CREATE2 when the flag is set, with charges.
+        -- The opcode runs the creation step of that kind, with charges.
         createInstructionWithCharges (Meter := Meter) fork op =
-          some (createStepWithCharges create2) ∧
+          some (createStepWithCharges kind) ∧
         -- That creation step succeeds with the result and gives the collision.
-        createStepWithCharges create2 evm = .ok (result, some (address, burned)) ∧
+        createStepWithCharges kind evm = .ok (result, some (address, burned)) ∧
         -- The step gives that result.
         (stepWithCharges fork evm).1 = .ok result := by
   obtain ⟨inCode, op, run, decoded, hm, he⟩ := stepWithCharges_of_charge h
@@ -375,13 +375,13 @@ theorem stepWithCharges_collision {evm : Evm fork Meter} {address : Base.Address
     cases hcr : createInstructionWithCharges (Meter := Meter) fork op with
     | none => simp [hc, hcr, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hm
     | some crun =>
-      obtain ⟨create2, rfl⟩ : ∃ create2, crun = createStepWithCharges create2 := by
+      obtain ⟨kind, rfl⟩ : ∃ kind, crun = createStepWithCharges kind := by
         cases op <;> simp [createInstructionWithCharges] at hcr <;>
           first | exact ⟨_, hcr.symm⟩ | exact ⟨_, hcr.2.symm⟩
       simp only [hc, hcr, Option.map_none, Option.map_some, HOrElse.hOrElse, OrElse.orElse,
         Option.orElse, Option.some.injEq] at hm
       subst hm
-      cases hr : createStepWithCharges create2 evm with
+      cases hr : createStepWithCharges kind evm with
       | error e => simp [hr] at h
       | ok p =>
         obtain ⟨result, collided⟩ := p
@@ -391,7 +391,7 @@ theorem stepWithCharges_collision {evm : Evm fork Meter} {address : Base.Address
           obtain ⟨address', burned'⟩ := collided
           simp only [hr, Option.map_some, Option.some.injEq, StepCharge.collision.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
-          exact ⟨create2, result, decoded, rfl, hr, by simp [hr]⟩
+          exact ⟨kind, result, decoded, rfl, hr, by simp [hr]⟩
 
 section Loop
 
@@ -401,6 +401,83 @@ variable {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
   {bound : Nat}
   {runChild : MessageRunner fork Meter bound}
   [LawfulGasMeter Meter]
+
+/-- Over the error monad, an observed frame run gives the same result under two gas bounds.
+
+It needs the same observer, step and frame, and runners of messages that agree below both bounds. -/
+theorem runFrameWith_bound_congr
+    -- The observer of both runs.
+    {observe : RunObserver (Except EvmError) fork Meter}
+    -- A second gas bound, with its own runner of messages.
+    {bound' : Nat} {runChild' : MessageRunner fork Meter bound'}
+    -- The two runners give the same result on each message below both bounds.
+    (sameChild : ∀ caller message (lt : message.gas < bound) (lt' : message.gas < bound'),
+      runChild' caller message lt' = runChild caller message lt)
+    -- The frame that both runs start from.
+    {evm : Evm fork Meter}
+    -- The frame holds at most `bound` gas.
+    (within : GasMeter.gasHeld evm.gas ≤ bound)
+    -- The frame holds at most `bound'` gas.
+    (within' : GasMeter.gasHeld evm.gas ≤ bound') :
+    -- Both runs return the same final frame or error.
+    Subtype.val <$> runFrameWith observe step decreases bound' runChild' evm within' =
+      Subtype.val <$> runFrameWith observe step decreases bound runChild evm within := by
+  induction h : measure evm using Nat.strongRecOn generalizing evm within within' with
+  | _ n ih =>
+    subst h
+    by_cases running : evm.running = true
+    · cases hs : step evm with
+      | error e =>
+        rw [runFrameWith, runFrameWith, dite_eq_left running, dite_eq_left running]
+        split <;> rename_i hs1 <;> (rw [hs] at hs1; cases hs1)
+        cases observe (.step evm (.error e)) with
+        | error e' => rfl
+        | ok _ =>
+          by_cases ab : e.aborts = true <;>
+            simp [ab, bind, Except.bind, Functor.map, Except.map, pure,
+              Except.pure, throw, throwThe, MonadExceptOf.throw]
+      | ok result =>
+        cases result with
+        | next after =>
+          rw [runFrameWith, runFrameWith, dite_eq_left running, dite_eq_left running]
+          split <;> rename_i hs1 <;> (rw [hs] at hs1; cases hs1)
+          cases observe (.step evm (.ok (.next after))) with
+          | error e => rfl
+          | ok _ => exact ih _ (decreases running hs) _ _ rfl
+        | child caller message resume =>
+          rw [runFrameWith, runFrameWith, dite_eq_left running, dite_eq_left running]
+          split <;> rename_i hs1 <;> (rw [hs] at hs1; cases hs1)
+          -- The second runner gives what the first gives on the message of the step.
+          have lt := Nat.lt_of_lt_of_le (decreases running hs).1 within
+          simp only [show ∀ lt', runChild' caller message lt' = runChild caller message lt from
+            fun lt' => sameChild caller message lt lt']
+          cases observe (.step evm (.ok (.child caller message resume))) with
+          | error e => rfl
+          | ok _ =>
+            dsimp only [bind, Except.bind]
+            cases runChild caller message lt with
+            | error e => rfl
+            | ok child =>
+              obtain ⟨child, used⟩ := child
+              dsimp only
+              cases observe (.ended child) with
+              | error e => rfl
+              | ok _ =>
+                dsimp only
+                have hcases : (∃ e, resume child = .error e) ∨
+                    ∃ after, resume child = .ok after := by
+                  cases h : resume child with
+                  | error e => exact Or.inl ⟨e, rfl⟩
+                  | ok after => exact Or.inr ⟨after, rfl⟩
+                rcases hcases with ⟨e, hres⟩ | ⟨after, hres⟩
+                · split <;> rename_i hres1 <;> (rw [hres] at hres1; cases hres1)
+                  by_cases ab : e.aborts = true <;>
+                    simp [ab, Functor.map, Except.map, pure, Except.pure,
+                      throw, throwThe, MonadExceptOf.throw]
+                · split <;> rename_i hres1 <;> (rw [hres] at hres1; cases hres1)
+                  exact ih _ ((decreases running hs).2 child _ used hres) _ _ rfl
+    · rw [runFrameWith, runFrameWith, dite_eq_right running, dite_eq_right running]
+      rfl
 
 /-- The loop with no observer unfolds to one step of the loop in the monad of errors. -/
 theorem runFrame_unfold

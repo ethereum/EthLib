@@ -8,9 +8,9 @@ public import EthLib.Execution.Proofs.Evm.Call.Create
 
 CREATE and CREATE2 send a message that runs init code from memory at a new address, or push 0.
 
-The rules take one counter of gas; those of a sent message hold from Berlin to before Glamsterdam.
+One counter pays all gas, with no reservoir; the rules that send a message hold from Berlin to BPO5.
 
-Out of scope: the deposit, and a creation in a static frame (see `Logic/Static.lean`).
+Out of scope: the deposit, and a creation that goes on in a static frame (see `Logic/Static.lean`).
 
 Sources: EIP-150, EIP-211, EIP-684, EIP-1014, EIP-2681, EIP-2929 and EIP-3860.
 
@@ -22,6 +22,7 @@ From Glamsterdam, the sources are also EIP-7928, EIP-8037 and EIP-8038.
 namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (Address Fork U256)
+open EthLib.Execution.State (MAX_NONCE)
 open GasCosts
 
 variable {fork : Fork}
@@ -33,22 +34,22 @@ private theorem not_lt_createMessageGas (gas : Nat) : ¬gas < createMessageGas f
   · exact Nat.not_lt.mpr (maxMessageCallGas_le gas)
   · exact Nat.lt_irrefl gas
 
-/-- The step of CREATE, or of CREATE2 with the salt `salt`, sends a message that runs init code. -/
+/-- The step of CREATE or CREATE2, by the scheme `scheme`, sends a message that runs init code. -/
 theorem createStep_child
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam, so the creation pays 32000 and no state gas.
     (hglam : fork < .glamsterdam)
-    -- Whether the step is CREATE2, and the frame, the operands and the new address.
-    {create2 : Bool}
-    {evm : Evm fork Nat} {value start size salt : U256} {rest : List U256} {address : Address}
+    -- The scheme of the new address, and the frame, the operands and the new address.
+    {scheme : CreateScheme}
+    {evm : Evm fork Nat} {value start size : U256} {rest : List U256} {address : Address}
     -- The stack holds the value, the start and the size of the init code, and the salt of CREATE2.
     (hst : evm.stack.val =
-      value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+      value :: start :: size :: (scheme.words ++ rest))
     -- The frame may change the state.
     (hstatic : evm.message.isStatic = false)
-    -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (evm.state.getAccount evm.message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -56,9 +57,8 @@ theorem createStep_child
     -- The depth of the frame leaves room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address hashes the sender and its nonce, or for CREATE2 the sender, salt and code.
-    (haddr : creationAddress evm.message.currentTarget
-      (evm.state.getAccount evm.message.currentTarget).nonce
-      (if create2 then some salt else none)
+    (haddr : scheme.address evm.message.currentTarget
+      (evm.state.getAccount evm.message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend evm.memory
         (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat) =
         .ok address)
@@ -67,14 +67,14 @@ theorem createStep_child
     -- The gas covers the base price of 32000 and the terms below.
     (hgas : createBaseCost fork +
         -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
-        (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        (scheme.kind.hashCost size.toNat) +
         -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       -- It also pays the growth of memory.
       (extendMemory evm.memory.size [(start, size)]).cost ≤ evm.gas) :
     -- The step sends a message `msg` from a frame `caller`, which resumes as creator of `address`.
     ∃ caller msg,
-      createStep create2 evm = .ok (.child caller msg (resumeCreate fork caller 0 address)) ∧
+      createStep scheme.kind evm = .ok (.child caller msg (resumeCreate fork caller 0 address)) ∧
       -- The code, its jump destinations and the message stay.
       caller.code = evm.code ∧ caller.validJumpDestinations = evm.validJumpDestinations ∧
       caller.message = evm.message ∧
@@ -87,11 +87,11 @@ theorem createStep_child
         (extendMemory evm.memory.size [(start, size)]).expandBy ∧
       -- The caller has paid the price, the growth of memory and the gas that it passes on.
       caller.gas = evm.gas - (createBaseCost fork +
-          (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+          (scheme.kind.hashCost size.toNat) +
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
         (extendMemory evm.memory.size [(start, size)]).cost) -
         createMessageGas fork (evm.gas - (createBaseCost fork +
-          (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+          (scheme.kind.hashCost size.toNat) +
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
         (extendMemory evm.memory.size [(start, size)]).cost)) ∧
       -- The caller keeps its running flag, its error and its output.
@@ -106,7 +106,7 @@ theorem createStep_child
         accessedAddresses := evm.substate.accessedAddresses.insert address } ∧
       -- The caller passes on all but one 64th of the gas left after the price, by EIP-150.
       msg.gas = createMessageGas fork (evm.gas - (createBaseCost fork +
-          (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+          (scheme.kind.hashCost size.toNat) +
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
         (extendMemory evm.memory.size [(start, size)]).cost)) ∧
       -- The message comes from the current account, and has no target, as a creation.
@@ -131,18 +131,21 @@ theorem createStep_child
     state, substate, error⟩
   simp only at hst hstatic hbal hnonce hdepth haddr hdeploy hgas hread ⊢
   subst hst
-  have hlim : ¬(Fork.shapella ≤ fork ∧ maxInitCodeSize fork < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) := by
-    rintro ⟨hs, hlt⟩
-    have := hinit hs
-    omega
+  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
+      false := by
+    revert hinit
+    cases maxInitCodeSize fork <;> simp <;> omega
   obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
     ((state.recordAccountRead message.currentTarget).recordAccountRead address)
     message.currentTarget
-  cases create2 <;>
-  simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ge_iff_le,
+  cases scheme <;>
+  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost,
+    Nat.add_zero, ge_iff_le,
     List.nil_append, List.cons_append] at haddr hgas ⊢ <;>
-  simp [createStep, createStepUsing, hng, popWord, Stack.pop, popSalt, bind, Except.bind, pure,
+  simp [createStep, createStepUsing, hng, popWord, Stack.pop,
+    CreateKind.popScheme, CreateKind.hashCost,
+    bind, Except.bind, pure,
     Except.pure, chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr hgas,
     genericCreateUsing, hlim, hstatic, launchCreateUsing, recordAccountRead, hgd,
     BitVec.not_lt.mpr hbal, hnonce,
@@ -153,16 +156,16 @@ theorem createStep_child
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- A step of CREATE or CREATE2 that the balance, the nonce or the depth stops sends no message. -/
-theorem createStep_skip {create2 : Bool}
+theorem createStep_skip {scheme : CreateScheme}
     -- The frame, the operands, and the stack below them.
-    {evm : Evm fork Nat} {value start size salt : U256} {rest : List U256}
+    {evm : Evm fork Nat} {value start size : U256} {rest : List U256}
     -- The stack holds the value, the start and the size of the init code, and the salt of CREATE2.
     (hst : evm.stack.val =
-      value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+      value :: start :: size :: (scheme.words ++ rest))
     -- The frame may change the state.
     (hstatic : evm.message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account lacks the value, its nonce is `2^64 - 1`, or the depth is at least 1024.
     (hskip : (evm.state.getAccount evm.message.currentTarget).balance < value ∨
       (evm.state.getAccount evm.message.currentTarget).nonce = MAX_NONCE ∨
@@ -170,13 +173,13 @@ theorem createStep_skip {create2 : Bool}
     -- The gas covers the base price of a creation in the fork and the terms below.
     (hgas : createBaseCost fork +
         -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
-        (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        (scheme.kind.hashCost size.toNat) +
         -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       -- It also pays the growth of memory.
       (extendMemory evm.memory.size [(start, size)]).cost ≤ evm.gas) :
     -- The step succeeds and the frame goes on with a state `after`.
-    ∃ after, createStep create2 evm = .ok (.next after) ∧
+    ∃ after, createStep scheme.kind evm = .ok (.next after) ∧
       -- The code, its jump destinations and the message stay.
       after.code = evm.code ∧
       after.validJumpDestinations = evm.validJumpDestinations ∧
@@ -190,7 +193,7 @@ theorem createStep_skip {create2 : Bool}
         (extendMemory evm.memory.size [(start, size)]).expandBy ∧
       -- It pays the price, the hash, the init code and memory, and keeps the rest of its gas.
       after.gas = evm.gas - (createBaseCost fork +
-          (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+          (scheme.kind.hashCost size.toNat) +
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
         (extendMemory evm.memory.size [(start, size)]).cost) ∧
       -- The frame keeps its running flag, its error and its output.
@@ -209,33 +212,36 @@ theorem createStep_skip {create2 : Bool}
     state, substate, error⟩
   simp only at hst hstatic hskip hgas hread ⊢
   subst hst
-  have hlim : ¬(Fork.shapella ≤ fork ∧ maxInitCodeSize fork < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) := by
-    rintro ⟨hs, hlt⟩
-    have := hinit hs
-    omega
+  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
+      false := by
+    revert hinit
+    cases maxInitCodeSize fork <;> simp <;> omega
   have hlen : rest.length ≠ STACK_LIMIT := by
-    cases create2 <;> simp at hl <;> omega
+    cases scheme <;> simp [CreateScheme.words] at hl <;> omega
   -- At every fork, the frame passes the static checks and the limit of init code, then skips.
-  cases create2 <;>
-  simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ge_iff_le,
+  cases scheme <;>
+  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost,
+    Nat.add_zero, ge_iff_le,
     List.nil_append, List.cons_append] at hgas ⊢ <;>
-  simp [createStep, createStepUsing, hstatic, popWord, Stack.pop, popSalt, bind, Except.bind, pure,
+  simp [createStep, createStepUsing, hstatic, popWord, Stack.pop,
+    CreateKind.popScheme, CreateKind.hashCost,
+    bind, Except.bind, pure,
     Except.pure, chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr hgas,
     genericCreateUsing, hlim, launchCreateUsing, recordAccountRead, hskip, skipCall,
     GasMeter.credit, pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
 
 /-- A step of CREATE or CREATE2 at an address with code or a nonce sends no message, by EIP-684. -/
-theorem createStep_collision {create2 : Bool}
+theorem createStep_collision {scheme : CreateScheme}
     -- The frame, the operands, the stack below them, and the new address.
-    {evm : Evm fork Nat} {value start size salt : U256} {rest : List U256} {address : Address}
+    {evm : Evm fork Nat} {value start size : U256} {rest : List U256} {address : Address}
     -- The stack holds the value, the start and the size of the init code, and the salt of CREATE2.
     (hst : evm.stack.val =
-      value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+      value :: start :: size :: (scheme.words ++ rest))
     -- The frame may change the state.
     (hstatic : evm.message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (evm.state.getAccount evm.message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -243,9 +249,8 @@ theorem createStep_collision {create2 : Bool}
     -- The depth of the frame leaves room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives.
-    (haddr : creationAddress evm.message.currentTarget
-      (evm.state.getAccount evm.message.currentTarget).nonce
-      (if create2 then some salt else none)
+    (haddr : scheme.address evm.message.currentTarget
+      (evm.state.getAccount evm.message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend evm.memory
         (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat) =
         .ok address)
@@ -254,13 +259,13 @@ theorem createStep_collision {create2 : Bool}
     -- The gas covers the base price of a creation in the fork and the terms below.
     (hgas : createBaseCost fork +
         -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
-        (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        (scheme.kind.hashCost size.toNat) +
         -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       -- It also pays the growth of memory.
       (extendMemory evm.memory.size [(start, size)]).cost ≤ evm.gas) :
     -- The step succeeds and the frame goes on with a state `after`.
-    ∃ after, createStep create2 evm = .ok (.next after) ∧
+    ∃ after, createStep scheme.kind evm = .ok (.next after) ∧
       -- The code, its jump destinations and the message stay.
       after.code = evm.code ∧
       after.validJumpDestinations = evm.validJumpDestinations ∧
@@ -274,11 +279,11 @@ theorem createStep_collision {create2 : Bool}
         (extendMemory evm.memory.size [(start, size)]).expandBy ∧
       -- It pays the price, the hash, the init code and memory, then the burned message gas.
       after.gas = evm.gas - (createBaseCost fork +
-          (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+          (scheme.kind.hashCost size.toNat) +
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
         (extendMemory evm.memory.size [(start, size)]).cost) -
         createMessageGas fork (evm.gas - (createBaseCost fork +
-          (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+          (scheme.kind.hashCost size.toNat) +
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
         (extendMemory evm.memory.size [(start, size)]).cost)) ∧
       -- The frame keeps its running flag, its error and its output.
@@ -302,13 +307,13 @@ theorem createStep_collision {create2 : Bool}
     state, substate, error⟩
   simp only at hst hstatic hbal hnonce hdepth haddr hclash hgas hread ⊢
   subst hst
-  have hlim : ¬(Fork.shapella ≤ fork ∧ maxInitCodeSize fork < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) := by
-    rintro ⟨hs, hlt⟩
-    have := hinit hs
-    omega
+  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
+      false := by
+    revert hinit
+    cases maxInitCodeSize fork <;> simp <;> omega
   have hlen : rest.length ≠ STACK_LIMIT := by
-    cases create2 <;> simp at hl <;> omega
+    cases scheme <;> simp [CreateScheme.words] at hl <;> omega
   -- An address with code or a nonce is alive, so the creation pays no state gas for it.
   have halive : state.isAccountAlive address = true := by
     cases h : state.isAccountAlive address
@@ -321,16 +326,132 @@ theorem createStep_collision {create2 : Bool}
     message.currentTarget
   -- Before Berlin, the access to the new address changes nothing.
   by_cases hfork : Fork.berlin ≤ fork <;>
-  cases create2 <;>
-  simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ge_iff_le,
+  cases scheme <;>
+  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost,
+    Nat.add_zero, ge_iff_le,
     List.nil_append, List.cons_append] at haddr hgas ⊢ <;>
-  simp [createStep, createStepUsing, popWord, Stack.pop, popSalt, bind, Except.bind, pure,
+  simp [createStep, createStepUsing, popWord, Stack.pop,
+    CreateKind.popScheme, CreateKind.hashCost,
+    bind, Except.bind, pure,
     Except.pure, chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr hgas,
     genericCreateUsing, hlim, hstatic, launchCreateUsing, recordAccountRead, hgd,
     BitVec.not_lt.mpr hbal, hnonce,
     Nat.not_lt.mpr hdepth, haddr, accessAddress, hfork, keepReads, createNewAccountStateGas,
     chargeStateGas, GasMeter.chargeState, hmg, hclash, halive, hinc, Except.mapError,
     GasMeter.gasLeft, refillStateGas, GasMeter.refill, pushWord, Stack.push, hlen, advance]
+
+/-- With one counter of gas, a creation short of its price before its message ends in an error. -/
+theorem createStep_eq_error_of_gas_lt
+    -- The scheme of the new address, the frame, the operands and the stack below them.
+    {scheme : CreateScheme}
+    {evm : Evm fork Nat} {value start size : U256} {rest : List U256}
+    -- The stack holds the value, the start and the size of the init code, and the salt of CREATE2.
+    (hst : evm.stack.val = value :: start :: size :: (scheme.words ++ rest))
+    -- The gas is below the base price and the terms below.
+    (hgas : evm.gas < createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
+        scheme.kind.hashCost size.toNat +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
+        (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
+      (extendMemory evm.memory.size [(start, size)]).cost) :
+    -- From Glamsterdam, a static frame fails before the pops, and otherwise the charge fails.
+    createStep scheme.kind evm = .error (if fork ≥ .glamsterdam ∧ evm.message.isStatic then
+      .writeInStaticContext else .outOfGas) := by
+  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
+    state, substate, error⟩
+  simp only at hst hgas ⊢
+  subst hst
+  by_cases hS : fork ≥ .glamsterdam ∧ message.isStatic = true
+  · rw [ite_eq_left hS]
+    simp [createStep, createStepUsing, hS]
+    rfl
+  rw [ite_eq_right hS]
+  cases scheme <;>
+  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
+    List.nil_append, List.cons_append] at hgas ⊢ <;>
+  simp [createStep, createStepUsing, hS, popWord, Stack.pop, CreateKind.popScheme,
+    CreateKind.hashCost, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas,
+    GasMeter.charge, hgas]
+
+/-- From Glamsterdam, with one counter of gas, a creation that cannot pay a new account fails. -/
+theorem createStep_fails_of_newAccount
+    -- The fork is Glamsterdam or later, so a new account costs state gas, by EIP-8037.
+    (hfork : .glamsterdam ≤ fork)
+    -- The scheme of the new address, the frame, the operands, the stack below them and the address.
+    {scheme : CreateScheme}
+    {evm : Evm fork Nat} {value start size : U256} {rest : List U256} {address : Address}
+    -- The stack holds the value, the start and the size of the init code, and the salt of CREATE2.
+    (hst : evm.stack.val = value :: start :: size :: (scheme.words ++ rest))
+    -- The current account holds the value.
+    (hbal : value ≤ (evm.state.getAccount evm.message.currentTarget).balance)
+    -- Its nonce is not `2^64 - 1`.
+    (hnonce : (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE)
+    -- The depth of the frame leaves room for one more frame.
+    (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The new address hashes the sender and its nonce, or for CREATE2 the sender, salt and code.
+    (haddr : scheme.address evm.message.currentTarget
+      (evm.state.getAccount evm.message.currentTarget).nonce.toNat
+      (memoryReadBytes (memoryExtend evm.memory
+        (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat) =
+        .ok address)
+    -- No account is alive at the new address, so the creation pays for a new one.
+    (halive : evm.state.isAccountAlive address = false)
+    -- The gas is below the price before the message and the state gas of a new account.
+    (hgas : evm.gas < createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
+        scheme.kind.hashCost size.toNat +
+        -- It also pays 2 gas a word of init code, by EIP-3860.
+        initCodeCost size.toNat +
+        -- It also pays the growth of memory.
+        (extendMemory evm.memory.size [(start, size)]).cost +
+      -- It also pays the state gas of a new account, by EIP-8037.
+      NEW_ACCOUNT_STATE_GAS) :
+    -- The step fails with an error, or halts the frame with an out-of-gas error.
+    (∃ e, createStep scheme.kind evm = .error e) ∨
+      ∃ b, createStep scheme.kind evm = .ok (.next b) ∧ b.running = false ∧
+        b.error = some .outOfGas := by
+  have hsh : Fork.shapella ≤ fork := Nat.le_trans (by decide) hfork
+  have hbe : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
+  -- Short of the price before the message, the first rule applies.
+  by_cases h1 : evm.gas < createBaseCost fork + scheme.kind.hashCost size.toNat +
+      (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      (extendMemory evm.memory.size [(start, size)]).cost
+  · exact .inl ⟨_, createStep_eq_error_of_gas_lt hst h1⟩
+  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
+    state, substate, error⟩
+  simp only [ge_iff_le, hsh, ite_true] at hst hbal hnonce hdepth haddr halive hgas h1 ⊢
+  subst hst
+  -- A static frame fails before the pops.
+  by_cases hS : message.isStatic = true
+  · left
+    exact ⟨.writeInStaticContext, by simp [createStep, createStepUsing, hfork, hS]; rfl⟩
+  have hS' : message.isStatic = false := by simpa using hS
+  -- Init code over the limit of EIP-3860 fails as out of gas.
+  by_cases hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = true
+  · left
+    cases scheme <;>
+    simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
+      List.nil_append, List.cons_append] at h1 hlim ⊢ <;>
+    exact ⟨.outOfGas, by simp [createStep, createStepUsing, hS', popWord, Stack.pop,
+      CreateKind.popScheme, CreateKind.hashCost, bind, Except.bind, pure, Except.pure,
+      chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr (Nat.le_of_not_lt h1),
+      genericCreateUsing, hsh, hlim]⟩
+  -- Otherwise the charge of the state gas of the new account fails, and the frame halts.
+  right
+  cases scheme <;>
+  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
+    List.nil_append, List.cons_append] at haddr hgas h1 hlim ⊢ <;>
+  simp [createStep, createStepUsing, hS', popWord, Stack.pop, CreateKind.popScheme,
+    CreateKind.hashCost, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas,
+    GasMeter.charge, Nat.not_lt.mpr (Nat.le_of_not_lt h1), genericCreateUsing, hsh, hlim,
+    launchCreateUsing, recordAccountRead, BitVec.not_lt.mpr hbal, hnonce,
+    Nat.not_lt.mpr hdepth, haddr, accessAddress, hbe, keepReads, createNewAccountStateGas,
+    hfork, halive, chargeStateGas, GasMeter.chargeState, GasMeter.gasLeft] <;>
+  (rw [ite_eq_left]
+   · simp [EvmError.aborts, exceptionalHalt]
+   · omega)
 
 /-- From Tangerine Whistle, a creation passes on all but one 64th of the gas left, by EIP-150. -/
 theorem createMessageGas_of_tangerineWhistle (hfork : .tangerineWhistle ≤ fork) (gas : Nat) :
@@ -386,13 +507,13 @@ theorem instruction_create2 : instruction (Meter := Nat) fork .create2 = none :=
 
 /-- CREATE runs the step of a creation. -/
 theorem messageInstruction_create :
-    messageInstruction (Meter := Nat) fork .create = some (createStep false) := by
+    messageInstruction (Meter := Nat) fork .create = some (createStep .create) := by
   simp [messageInstruction, callInstruction, callInstructionFor, createInstruction,
     HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- From Constantinople, CREATE2 runs the step of a creation with a salt. -/
 theorem messageInstruction_create2 (hfork : .constantinople ≤ fork) :
-    messageInstruction (Meter := Nat) fork .create2 = some (createStep true) := by
+    messageInstruction (Meter := Nat) fork .create2 = some (createStep .create2) := by
   simp [messageInstruction, callInstruction, callInstructionFor, createInstruction,
     HOrElse.hOrElse, OrElse.orElse, Option.orElse, hfork]
 
@@ -406,11 +527,11 @@ theorem createKindWith
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam, so the creation pays 32000 and no state gas.
     (hglam : fork < .glamsterdam)
-    -- Whether the step is CREATE2, the byte, its opcode, and the assumption on a callee.
-    {create2 : Bool}
+    -- The scheme of the new address, the byte, its opcode, and the assumption on a callee.
+    {scheme : CreateScheme}
     {byte : UInt8} {op : Op} {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- The operands, the stack below them, and the new address.
-    {value start size salt : U256} {rest : List U256} {address : Address}
+    {value start size : U256} {rest : List U256} {address : Address}
     -- The program counter is within the code.
     (hlt : pc < code.size)
     -- The byte there is `byte`.
@@ -420,11 +541,11 @@ theorem createKindWith
     -- The opcode is no instruction of the frame alone.
     (hnone : instruction (Meter := Nat) fork op = none)
     -- It runs the step of that creation.
-    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep create2))
+    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
-    -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -432,8 +553,8 @@ theorem createKindWith
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address hashes the sender and its nonce, or for CREATE2 the sender, salt and code.
-    (haddr : creationAddress message.currentTarget (state.getAccount message.currentTarget).nonce
-      (if create2 then some salt else none)
+    (haddr : scheme.address message.currentTarget
+      (state.getAccount message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
@@ -441,7 +562,7 @@ theorem createKindWith
     -- The gas covers the base price of 32000 and the terms below.
     (hgas : createBaseCost fork +
         -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
-        (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        (scheme.kind.hashCost size.toNat) +
         -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       -- It also pays the growth of memory.
@@ -449,7 +570,7 @@ theorem createKindWith
     -- The callee runs arbitrary init code, so the rule holds under an assumption on its frame.
     HoareUnder fork callee
       -- The rule starts from a frame at the opcode, with its operands on top of the stack.
-      (At code message pc (value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+      (At code message pc (value :: start :: size :: (scheme.words ++ rest))
         memory gas state substate returnData)
       -- Some frame `caller`, message `msg` and frame `child` that ends it meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
@@ -463,7 +584,7 @@ theorem createKindWith
           accessedAddresses := substate.accessedAddresses.insert address } ∧
         -- The caller passes on all but one 64th of the gas left after the price, by EIP-150.
         msg.gas = createMessageGas fork (gas - (createBaseCost fork +
-            (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+            (scheme.kind.hashCost size.toNat) +
             (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
           (extendMemory memory.size [(start, size)]).cost)) ∧
         -- The message comes from the current account, has no target, and runs at the new address.
@@ -485,11 +606,11 @@ theorem createKindWith
           (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
           -- It pays the price and the message gas, then gets back the gas that the frame leaves.
           (gas - (createBaseCost fork +
-              (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+              (scheme.kind.hashCost size.toNat) +
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
             (extendMemory memory.size [(start, size)]).cost) -
             createMessageGas fork (gas - (createBaseCost fork +
-              (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+              (scheme.kind.hashCost size.toNat) +
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
             (extendMemory memory.size [(start, size)]).cost)) + child.gas)
           -- Its state and substate are those that taking in the frame gives; the rule says no more.
@@ -515,7 +636,7 @@ theorem createKindWith
       have := evm.stack.property
       rw [hst] at this
       rw [c5]
-      cases create2 <;> simp at this <;> omega
+      cases scheme <;> simp [CreateScheme.words] at this <;> omega
     obtain ⟨after, hres, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ :=
       resumeCreate_eq (child := child) (address := address) hlen
     refine .inl ⟨after, hres, caller, msg, child, hcallee, hchild, c10, c11, m1, m2, m3, m4, m5,
@@ -539,8 +660,8 @@ theorem createWith
     (hbyte : code[pc] = 0xf0)
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
-    -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -548,8 +669,8 @@ theorem createWith
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the sender and its nonce.
-    (haddr : creationAddress message.currentTarget (state.getAccount message.currentTarget).nonce
-      none
+    (haddr : CreateScheme.create.address message.currentTarget
+      (state.getAccount message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
@@ -607,7 +728,7 @@ theorem createWith
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- The return data is empty on success, and the output of the frame otherwise.
           (if child.error.isNone then .empty else child.output) after :=
-  createKindWith (create2 := false) (salt := 0) hfork hglam hlt hbyte
+  createKindWith (scheme := .create) hfork hglam hlt hbyte
     (ofByte_of_decode (op := .create) rfl (Fork.frontier_le _)) instruction_create
     messageInstruction_create hstatic hinit hbal hnonce hdepth haddr hdeploy hgas
 
@@ -626,8 +747,8 @@ theorem create2With
     (hbyte : code[pc] = 0xf5)
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
-    -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -635,8 +756,8 @@ theorem create2With
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the sender, salt and code.
-    (haddr : creationAddress message.currentTarget (state.getAccount message.currentTarget).nonce
-      (some salt)
+    (haddr : (CreateScheme.create2 salt).address message.currentTarget
+      (state.getAccount message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
@@ -699,15 +820,15 @@ theorem create2With
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- The return data is empty on success, and the output of the frame otherwise.
           (if child.error.isNone then .empty else child.output) after :=
-  createKindWith (create2 := true) hfork hglam hlt hbyte
+  createKindWith (scheme := .create2 salt) hfork hglam hlt hbyte
     (ofByte_of_decode (op := .create2) rfl (Nat.le_trans (by decide) hfork)) instruction_create2
     (messageInstruction_create2 (Nat.le_trans (by decide) hfork)) hstatic hinit hbal hnonce hdepth
     haddr hdeploy hgas
 
 /-- CREATE, or CREATE2 from Constantinople, that the balance, nonce or depth stops pushes 0. -/
-theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
+theorem createKindSkip {scheme : CreateScheme} {byte : UInt8} {op : Op}
     -- The operands, and the stack below them.
-    {value start size salt : U256} {rest : List U256}
+    {value start size : U256} {rest : List U256}
     -- The program counter is within the code.
     (hlt : pc < code.size)
     -- The byte there is `byte`.
@@ -717,13 +838,13 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
     -- The opcode is no instruction of the frame alone.
     (hnone : instruction (Meter := Nat) fork op = none)
     -- It runs the step of that creation.
-    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep create2))
+    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
     -- A pure context admits the opcode, by EIP-8141.
     (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account lacks the value, its nonce is `2^64 - 1`, or the depth is at least 1024.
     (hskip : (state.getAccount message.currentTarget).balance < value ∨
       (state.getAccount message.currentTarget).nonce = MAX_NONCE ∨
@@ -731,7 +852,7 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
     -- The gas covers the base price of a creation in the fork and the terms below.
     (hgas : createBaseCost fork +
         -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
-        (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        (scheme.kind.hashCost size.toNat) +
         -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       -- It also pays the growth of memory.
@@ -739,7 +860,7 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
     -- From each frame of the first condition, the steps reach a frame of the second.
     Hoare fork
       -- The frame runs the creation, with its operands on the stack.
-      (At code message pc (value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+      (At code message pc (value :: start :: size :: (scheme.words ++ rest))
         memory gas state substate returnData)
       -- It goes on at the next instruction with 0 on the stack, and sends no message.
       (At code message (pc + 1) (0 :: rest)
@@ -747,7 +868,7 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
         (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         -- It pays the price, the hash, the init code and memory, and keeps the rest of its gas.
         (gas - (createBaseCost fork +
-            (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+            (scheme.kind.hashCost size.toNat) +
             (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
           (extendMemory memory.size [(start, size)]).cost))
         -- The state records a read of the current account, and the substate stays.
@@ -766,9 +887,9 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
   exact hstep
 
 /-- CREATE, or CREATE2 from Constantinople, at an address with code or a nonce pushes 0. -/
-theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
+theorem createKindCollision {scheme : CreateScheme} {byte : UInt8} {op : Op}
     -- The operands, the stack below them, and the new address.
-    {value start size salt : U256} {rest : List U256} {address : Address}
+    {value start size : U256} {rest : List U256} {address : Address}
     -- The program counter is within the code.
     (hlt : pc < code.size)
     -- The byte there is `byte`.
@@ -778,13 +899,13 @@ theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
     -- The opcode is no instruction of the frame alone.
     (hnone : instruction (Meter := Nat) fork op = none)
     -- It runs the step of that creation.
-    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep create2))
+    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
     -- A pure context admits the opcode, by EIP-8141.
     (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -792,8 +913,8 @@ theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives.
-    (haddr : creationAddress message.currentTarget (state.getAccount message.currentTarget).nonce
-      (if create2 then some salt else none)
+    (haddr : scheme.address message.currentTarget
+      (state.getAccount message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address holds code or a nonce; storage alone is no collision, as no fork has EIP-7610.
@@ -801,7 +922,7 @@ theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
     -- The gas covers the base price of a creation in the fork and the terms below.
     (hgas : createBaseCost fork +
         -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
-        (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        (scheme.kind.hashCost size.toNat) +
         -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       -- It also pays the growth of memory.
@@ -809,7 +930,7 @@ theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
     -- From each frame of the first condition, the steps reach a frame `after` of the second.
     Hoare fork
       -- The frame runs the creation, with its operands on the stack.
-      (At code message pc (value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+      (At code message pc (value :: start :: size :: (scheme.words ++ rest))
         memory gas state substate returnData)
       fun after =>
         -- The state reads both accounts, then the nonce of the current account grows.
@@ -821,11 +942,11 @@ theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
           (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
           -- It pays the price, the hash, the init code and memory, then the burned message gas.
           (gas - (createBaseCost fork +
-              (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+              (scheme.kind.hashCost size.toNat) +
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
             (extendMemory memory.size [(start, size)]).cost) -
             createMessageGas fork (gas - (createBaseCost fork +
-              (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+              (scheme.kind.hashCost size.toNat) +
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
             (extendMemory memory.size [(start, size)]).cost)))
           -- The state is that of `after`, given above.

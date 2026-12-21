@@ -44,7 +44,9 @@ theorem Fr.modulus_eq_blsX : Fr.modulus = blsX ^ 4 - blsX ^ 2 + 1 := by decide
 /-- The words write the modulus. -/
 theorem Fr.val_pLimbs : Montgomery.Limbs.val (n := 8) Fr.pLimbs = modulus := by decide
 
-/-- `-r⁻¹ mod 2 ^ 64`. -/
+/-- `-r⁻¹ mod 2 ^ 64`.
+
+No standard states it: it is derived from `r`, and a theorem below checks it. -/
 @[inline] def Fr.pinvWord : UInt64 := 0xfffffffeffffffff
 
 /-- The Montgomery product `a b 2^(-256) mod r` of `a`, below `r`, and `b`, on four words. -/
@@ -141,6 +143,7 @@ open Montgomery in
 @[inline] def Fr.params : Modulus 8 where
   p := modulus
   pLimbs := Fr.pLimbs
+  -- `2^256 mod r` and `2^512 mod r`, derived from `r`; two fields below check them.
   r1 := ⟨0x00000001fffffffe, 0x5884b7fa00034802, 0x998c4fefecbc4ff5, 0x1824b159acc5056f⟩
   r2 := ⟨0xc999e990f3f29c6d, 0x2b6cedcb87925c23, 0x05d314967254398f, 0x0748d9d99f59ff11⟩
   pLimbs_spec := Fr.val_pLimbs

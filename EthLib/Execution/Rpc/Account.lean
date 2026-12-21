@@ -41,7 +41,7 @@ The code of an account delegated by [EIP-7702][eip7702] is its delegation design
 
 A code hash with no code in the state is an internal error.
 
-[eip7702]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7702.md
+[eip7702]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md
 -/
 def code (r : BlockRecord) (a : Address) : Except RpcError ByteArray :=
   -- The code of the code hash, which is the delegation designator for an account of EIP-7702.
@@ -113,7 +113,7 @@ def balance (v : ChainView) (a : Address) (p : BlockParam) : Except RpcError U25
 
 /-- The nonce of an address after a block, as `eth_getTransactionCount` returns it. -/
 def nonce (v : ChainView) (a : Address) (p : BlockParam) : Except RpcError Nat :=
-  v.ofBlock p fun r => .ok (r.account a).nonce
+  v.ofBlock p fun r => .ok (r.account a).nonce.toNat
 
 /-- The code of an address after a block, as `eth_getCode` returns it. -/
 def code (v : ChainView) (a : Address) (p : BlockParam) : Except RpcError ByteArray :=

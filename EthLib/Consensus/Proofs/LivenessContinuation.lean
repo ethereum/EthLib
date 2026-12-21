@@ -357,8 +357,9 @@ theorem Run.Honest.block_eq_of_blockLeaf_eq {honest : Finset ValidatorIndex}
       (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
   by_cases slots : before.slot = before'.slot
   -- At one slot, the run applies one block.
-  · refine run.block_eq_of_slot_eq contained contained' ?_
-    rw [(honestRun _ contained).2.1.slot, (honestRun _ contained').2.1.slot, slots]
+  · have same := run.block_eq_of_slot_eq contained contained'
+      (by rw [(honestRun _ contained).2.1.slot, (honestRun _ contained').2.1.slot, slots])
+    exact ⟨same.1, same.2.2⟩
   -- At two slots, the signer draws two leaves.
   · exact absurd sameLeaf
       (honestRun.blockLeaf_ne signersRoom contained contained' pq pq' sameProposer slots)

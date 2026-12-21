@@ -9,15 +9,15 @@ The log filters of the execution JSON-RPC API, and the method `eth_getLogs`.
 
 The source leaves several cases open, and EthLib follows the fixtures where they decide.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - the object `Filter` of [`filter.yaml`][filter]: the fields of a filter
 - the [method][method]: bounds resolved against the head, with no clamping and no partial answer
 - [`block.yaml`][block]: the answer for a tag that names no block
 
-[filter]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/filter.yaml
-[method]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/filter.yaml
-[block]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml
+[filter]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/filter.yaml
+[method]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/filter.yaml
+[block]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block.yaml
 -/
 
 @[expose] public section
@@ -168,13 +168,13 @@ def boundNumber (v : ChainView) : Option BlockParam → Except RpcError Nat
     -- That is what `block.yaml` says, and the method defines no such answer.
     --
     -- The answer is code -32001, which `block.yaml` gives to a hash of no block:
-    -- https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml#L275
+    -- https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block.yaml#L275
     | none => throw (unknownResourceError "block")
 
 /-- The blocks that a filter reads, in order. -/
 def filterBlocks (v : ChainView) : FilterBlocks → Except RpcError (List BlockRecord)
   -- The block of the hash, else code -32001, which `block.yaml` gives to a hash of no block:
-  -- https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml#L275
+  -- https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block.yaml#L275
   --
   -- The test cases of EIP-234 use code -32000 instead:
   -- https://eips.ethereum.org/EIPS/eip-234#test-cases

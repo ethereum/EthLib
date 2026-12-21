@@ -81,6 +81,12 @@ Some structures gain fields at forks, such as the block header at London.
 A field that a fork adds has an item only from that fork on.
 So the count of items of a block header depends on the fork.
 
+The withdrawal, the log, the account and the block header each give the tuple of their fields, and their codec writes that tuple as a list.
+The Yellow Paper writes the header as `RLP(L_H(H))`, where `L_H(H)` is that tuple.
+Each field of the tuple is one item, and a field that a fork adds is one item from that fork on.
+The count of items is checked first: a list of another length fails with both counts.
+The fields are then read in order, and a field that fails names its position in the list.
+
 Each typed decoder is strict as well.
 It rejects a value too large for its type and a byte string of the wrong length.
 It also rejects a list where a byte string belongs, and the reverse.
@@ -118,6 +124,8 @@ Every scalar below `2^256` has an encoding.
 
 Each typed codec reads back every value it writes, and writes back every item it reads.
 So a typed decoder accepts a byte string for a value exactly when it encodes that value.
+
+A structure written as its tuple of fields has a lawful codec when the structure and its tuple each rebuild the other.
 
 The theorems hold for every input, so the test vectors are not part of them.
 The Python suite runs the vectors through the bindings, in `bindings/python/tests/rlp/`.

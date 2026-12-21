@@ -18,6 +18,7 @@ public import EthLib.Execution.Proofs.Evm.Call.CreatesPlain
 public import EthLib.Execution.Proofs.Evm.Call.CreatedRead
 public import EthLib.Execution.Proofs.Evm.Call.Delegation
 public import EthLib.Execution.Proofs.Evm.Call.Escrow
+public import EthLib.Execution.Proofs.Evm.Call.EmptyStorage
 public import EthLib.Execution.Proofs.Evm.Call.Fresh
 public import EthLib.Execution.Proofs.Evm.Call.Funded
 public import EthLib.Execution.Proofs.Evm.Call.Halts
@@ -42,7 +43,6 @@ public import EthLib.Execution.Proofs.Evm.Call.Nonce
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCodeFreshSlots
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCodeWrites
-public import EthLib.Execution.Proofs.Evm.Call.NoncesFit
 public import EthLib.Execution.Proofs.Evm.Call.Depth
 public import EthLib.Execution.Proofs.Evm.Call.Observe
 public import EthLib.Execution.Proofs.Evm.Call.ObserveFrames
@@ -70,6 +70,8 @@ public import EthLib.Execution.Proofs.Evm.Call.StatePaid
 public import EthLib.Execution.Proofs.Evm.Call.StatePaidCalls
 public import EthLib.Execution.Proofs.Evm.Call.StatePaidParts
 public import EthLib.Execution.Proofs.Evm.Call.StatePaidSteps
+public import EthLib.Execution.Proofs.Evm.Call.StateGasRepaid
+public import EthLib.Execution.Proofs.Evm.Call.StateGasRestore
 public import EthLib.Execution.Proofs.Evm.Call.StaticMessage
 public import EthLib.Execution.Proofs.Evm.Call.StaticStep
 public import EthLib.Execution.Proofs.Evm.Call.StepRules

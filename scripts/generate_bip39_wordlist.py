@@ -61,11 +61,12 @@ namespace EthLib.Cryptography.Bip39.Wordlist
             "  " + ", ".join(f'"{word}"' for word in part[j : j + LINE])
             for j in range(0, len(part), LINE)
         ]
-        lines.append(f"/-- Words {i * PART} to {i * PART + len(part) - 1} of the English list. -/")
+        last = i * PART + len(part) - 1
+        lines.append(f"/-- Words {i * PART} to {last} of the BIP-39 list `english.txt`. -/")
         lines.append(f"def english{i} : List String := [")
         lines.append(",\n".join(rows) + "]")
         lines.append("")
-    lines.append("/-- The 2048 words of the English list, word `i` at index `i`. -/")
+    lines.append("/-- The 2048 words of the BIP-39 list `english.txt`, word `i` at index `i`. -/")
     lines.append("def english : Array String :=")
     joined = "\n    ++ ".join(f"english{i}" for i in range(len(parts)))
     lines.append(f"  ({joined}).toArray")

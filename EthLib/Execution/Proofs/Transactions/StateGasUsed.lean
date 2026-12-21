@@ -127,7 +127,7 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
     refine ⟨subset_of_eq (freshSlots_recordAccountRead _ _), rfl, fun _ hnc => ?_, fun _ => nofun⟩
     rcases hnc with hnc | hnc
     · simp only [FirstFrame.ofMeter, TransactionState.getAccount_recordAccountRead] at hn hnc
-      omega
+      exact absurd (hn ▸ hnc) (by decide)
     · exact hnc (by simpa [FirstFrame.ofMeter] using hc)
   | some target =>
     -- The recipient holds the code of the frame, or a delegation indicator.
@@ -174,19 +174,25 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
 The authority ends with a positive nonce, whatever code it held. -/
 private theorem hasNonceOrCode_delegate {state state' : TransactionState} {authority : Address}
     {auth : Authorization} {refund : Nat}
-    (h : delegate fork state authority auth = .ok (state', refund)) (other : Address)
+    (h : delegate fork state authority auth = .ok (state', refund))
+    -- The nonce of the authority is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount authority).nonce ≠ State.MAX_NONCE) (other : Address)
     (hnc : HasNonceOrCode state other) : HasNonceOrCode state' other := by
   obtain ⟨coded, hcode, h⟩ := bind_ok_iff.mp h
   obtain ⟨bumped, hnonce, h⟩ := bind_ok_iff.mp h
   cases h
+  -- The new code keeps the nonce of the authority.
+  have guard' : (coded.getAccount authority).nonce ≠ State.MAX_NONCE := by
+    rw [(TransactionState.getAccount_setCode hcode).1]
+    exact guard
   by_cases hne : other = authority
   · subst hne
     obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hnonce
     left
     rw [hself]
-    exact Nat.succ_le_of_lt (Nat.succ_pos _)
+    exact UInt64.le_iff_toNat_le.mpr (by dsimp only; rw [State.nonce_add_one_toNat guard']; simp)
   · obtain ⟨-, hother⟩ := TransactionState.getAccount_setCode hcode
-    exact (keepsNonceOrCode_incrementNonce hnonce).2 other
+    exact (keepsNonceOrCode_incrementNonce guard' hnonce).2 other
       ((HasNonceOrCode.congr (by unfold TransactionState.getAccount; rw [hother other hne])).mpr
         hnc)
 
@@ -195,13 +201,17 @@ private theorem hasNonceOrCode_applyAuthorization {Meter : Type} [GasMeter Meter
     {done done' : Delegations Meter} {auth : Authorization}
     (h : applyAuthorization fork chainId done auth = .ok done') (other : Address)
     (hnc : HasNonceOrCode done.state other) : HasNonceOrCode done'.state other := by
-  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
-    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
+  rcases applyAuthorization_cases h with rfl | ⟨authority, hscope, -, ⟨-, rfl⟩ |
+    ⟨haccept, paid, state, refund, hpay, hdelegate, rfl⟩⟩
   · exact hnc
   · exact ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other hnc
   · obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
     rw [hstate] at hdelegate
-    exact hasNonceOrCode_delegate hdelegate other
+    -- The authority takes the authorization only at its nonce, below `2^64 - 1`.
+    have guard : (done.state.getAccount authority).nonce ≠ State.MAX_NONCE := by
+      rw [nonce_of_authorityAccepts haccept]
+      exact UInt64.ne_of_lt (nonce_lt_of_authorizationInScope hscope)
+    exact hasNonceOrCode_delegate hdelegate guard other
       (((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other hnc)
 
 /-- A list of authorizations keeps each nonce or code. -/
@@ -349,7 +359,7 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
     ∃ target bought message output,
       -- The message goes to `target`.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧

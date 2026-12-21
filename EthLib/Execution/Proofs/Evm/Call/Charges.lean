@@ -333,10 +333,10 @@ theorem callInstructionWithCharges_eq (fork : Fork) (op : Op) :
 /-- A map after a paid creation goes into its handler. -/
 private theorem map_launchCreateUsing {α β : Type} (f : α → β)
     (finish : StepResult fork Meter → Option (Address × Nat) → α) (evm : Evm fork Meter)
-    (value : U256) (initCode : ByteArray) (salt : Option U256) :
-    f <$> launchCreateUsing finish evm value initCode salt =
+    (value : U256) (initCode : ByteArray) (scheme : CreateScheme) :
+    f <$> launchCreateUsing finish evm value initCode scheme =
       launchCreateUsing (fun result collided => f (finish result collided))
-        evm value initCode salt := by
+        evm value initCode scheme := by
   unfold launchCreateUsing
   dsimp only
   split
@@ -352,23 +352,23 @@ private theorem map_launchCreateUsing {α β : Type} (f : α → β)
 /-- A map after a paid creation and its checks goes into its handler. -/
 private theorem map_genericCreateUsing {α β : Type} (f : α → β)
     (finish : StepResult fork Meter → Option (Address × Nat) → α) (evm : Evm fork Meter)
-    (value : U256) (initCode : ByteArray) (salt : Option U256) :
-    f <$> genericCreateUsing finish evm value initCode salt =
+    (value : U256) (initCode : ByteArray) (scheme : CreateScheme) :
+    f <$> genericCreateUsing finish evm value initCode scheme =
       genericCreateUsing (fun result collided => f (finish result collided))
-        evm value initCode salt := by
+        evm value initCode scheme := by
   unfold genericCreateUsing
   split
   · rfl
   · split
     · rfl
-    · exact map_launchCreateUsing f finish evm value initCode salt
+    · exact map_launchCreateUsing f finish evm value initCode scheme
 
 /-- A map after a creation goes into its handler. -/
 private theorem map_createStepUsing {α β : Type} (f : α → β)
-    (finish : StepResult fork Meter → Option (Address × Nat) → α) (create2 : Bool)
+    (finish : StepResult fork Meter → Option (Address × Nat) → α) (kind : CreateKind)
     (evm : Evm fork Meter) :
-    f <$> createStepUsing finish create2 evm =
-      createStepUsing (fun result collided => f (finish result collided)) create2 evm := by
+    f <$> createStepUsing finish kind evm =
+      createStepUsing (fun result collided => f (finish result collided)) kind evm := by
   unfold createStepUsing
   dsimp only
   split
@@ -376,13 +376,13 @@ private theorem map_createStepUsing {α β : Type} (f : α → β)
   rw [map_bind]; apply bind_congr; rintro ⟨value, evm⟩
   rw [map_bind]; apply bind_congr; rintro ⟨start, evm⟩
   rw [map_bind]; apply bind_congr; rintro ⟨size, evm⟩
-  rw [map_bind]; apply bind_congr; rintro ⟨salt, evm⟩
+  rw [map_bind]; apply bind_congr; rintro ⟨scheme, evm⟩
   rw [map_bind]; apply bind_congr; intro evm
-  exact map_genericCreateUsing f finish evm value _ salt
+  exact map_genericCreateUsing f finish evm value _ scheme
 
 /-- Erasing a creation's evidence gives the creation step. -/
-private theorem createStepWithCharges_fst (create2 : Bool) (evm : Evm fork Meter) :
-    Prod.fst <$> createStepWithCharges create2 evm = createStep create2 evm := by
+private theorem createStepWithCharges_fst (kind : CreateKind) (evm : Evm fork Meter) :
+    Prod.fst <$> createStepWithCharges kind evm = createStep kind evm := by
   unfold createStepWithCharges createStep
   rw [map_createStepUsing]
 
@@ -390,10 +390,10 @@ private theorem createStepWithCharges_fst (create2 : Bool) (evm : Evm fork Meter
 theorem createInstructionWithCharges_eq (fork : Fork) (op : Op) :
     (createInstructionWithCharges (Meter := Meter) fork op).map
       (fun run evm => (run evm).map Prod.fst) = createInstruction fork op := by
-  have equivalent (create2 : Bool) :
-      (fun evm => (createStepWithCharges create2 evm).map Prod.fst) =
-        createStep (Meter := Meter) (fork := fork) create2 :=
-    funext (createStepWithCharges_fst create2)
+  have equivalent (kind : CreateKind) :
+      (fun evm => (createStepWithCharges kind evm).map Prod.fst) =
+        createStep (Meter := Meter) (fork := fork) kind :=
+    funext (createStepWithCharges_fst kind)
   cases op <;> simp only [createInstructionWithCharges, createInstruction, Option.map_some,
     Option.map_none, equivalent]
   split <;> simp only [Option.map_some, Option.map_none, equivalent]

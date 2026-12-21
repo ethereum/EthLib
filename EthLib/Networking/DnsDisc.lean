@@ -29,16 +29,34 @@ open EthLib.Base
 open EthLib.Networking.Encoding
 open EthLib.Cryptography.Secp256k1
 
-/-- The number of bytes of the hash that names an entry. -/
+/-- The number of bytes of the hash that names an entry, an EthLib choice.
+
+[§DNS Record Structure][records] abbreviates the keccak256 hash without a length.
+
+EthLib keeps 16 bytes, the length of the hashes in the examples of that section.
+
+[records]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#dns-record-structure -/
 def HASH_SIZE : Nat := 16
 
-/-- The number of characters of a hash name: the base32 of 16 bytes. -/
+/-- The number of characters of a hash name: the base32 of 16 bytes.
+
+The hash names in the example of [§DNS Record Structure][records] have 26 characters.
+
+[records]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#dns-record-structure -/
 def HASH_TEXT_SIZE : Nat := 26
 
-/-- The number of characters of a key: the base32 of a compressed public key of 33 bytes. -/
+/-- The number of characters of a key: the base32 of a compressed public key of 33 bytes.
+
+The key is the base32 of the compressed 33-byte public key, in [§URL Scheme][url].
+
+[url]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#url-scheme -/
 def KEY_TEXT_SIZE : Nat := 53
 
-/-- The number of characters of a signature: the base64 of 65 bytes. -/
+/-- The number of characters of a signature: the base64 of 65 bytes.
+
+The signature has 65 bytes in URL-safe base64, in [§DNS Record Structure][records].
+
+[records]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#dns-record-structure -/
 def SIGNATURE_TEXT_SIZE : Nat := 87
 
 /-- Why a text is not an entry of a node list. -/
@@ -139,7 +157,9 @@ structure Root where
   signature : Vector UInt8 65
   deriving DecidableEq
 
-/-- The prefix of a root, up to its first hash. -/
+/-- The prefix of a root, up to its first hash, from [§DNS Record Structure][records].
+
+[records]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#dns-record-structure -/
 def ROOT_PREFIX : List Char := "enrtree-root:v1 e=".toList
 
 /-- The text that a root signs: everything before ` sig=`. -/
@@ -234,7 +254,9 @@ structure Url where
   domain : String
   deriving DecidableEq
 
-/-- The prefix of a URL and of a link entry. -/
+/-- The prefix of a URL and of a link entry, from [§URL Scheme][url].
+
+[url]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#url-scheme -/
 def URL_PREFIX : List Char := "enrtree://".toList
 
 /-- The text of a URL, which is also the text of a link entry. -/
@@ -255,7 +277,9 @@ def Url.parseFields (rest : List Char) : Except DnsError Url := do
 
 /-! ## Branches -/
 
-/-- The prefix of a branch. -/
+/-- The prefix of a branch, from [§DNS Record Structure][records].
+
+[records]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#dns-record-structure -/
 def BRANCH_PREFIX : List Char := "enrtree-branch:".toList
 
 /-- The hashes of a branch, separated by commas. -/

@@ -11,10 +11,10 @@ The JSON form of a signed transaction.
 
 Sources:
 
-- the schemas of [`transaction.yaml`][tx], at commit `1ca0818` of execution-apis: the fields
+- the schemas of [`transaction.yaml`][tx], at commit `074c220` of execution-apis: the fields
 - [EIP-155][eip155]: the chain of a legacy transaction, carried in `v`
 
-[tx]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/transaction.yaml
+[tx]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/transaction.yaml
 [eip155]: https://eips.ethereum.org/EIPS/eip-155#specification
 -/
 

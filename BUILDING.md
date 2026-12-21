@@ -387,7 +387,7 @@ A theorem about no such definition shows after the definitions, in the section o
 
 An instance of a class whose fields are proofs, such as `LawfulCodec`, also lists under each definition that it covers, on any page.
 It covers the types and the instances that its class is applied to, and each named function that a field of such an instance holds.
-So the instance that proves the RLP codec of a header lawful lists under `Header.toItem` and `Header.ofItem`.
+So the instance that proves the RLP codec of a receipt outcome lawful lists under `Outcome.toItem` and `Outcome.ofItem`.
 The list shows each law of the class for that instance, with the function in place of the field.
 It leaves out the definition that the instance shows under already.
 

@@ -57,6 +57,7 @@ RuleHistoryTest.Rules.cost · | late | 200
 (RuleHistoryTest.Rules.gasSchedule ·).refund | middle | 4800
 (RuleHistoryTest.Rules.gasSchedule ·).refund | late | 4800
 RuleHistoryTest.Rules.limit | - | 24576
+RuleHistoryTest.Rules.maxCount | - | 18446744073709551615
 RuleHistoryTest.Rules.target · | early | none
 RuleHistoryTest.Rules.target · | middle | none
 RuleHistoryTest.Rules.target · | late | some 6

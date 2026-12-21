@@ -28,6 +28,8 @@ Each subtraction stops at zero.
 From Altair the step raises the sum of the balances by a bounded amount.
 
 It is at most 54/64 of the base reward per increment, for each active increment.
+
+The Altair beacon chain specification sets the weights, §Constants, Incentivization weights.
 -/
 
 @[expose] public section
@@ -1325,6 +1327,8 @@ theorem getFlagIndexDeltas_rewards_le
     ((List.range state.validators.data.size).map fun index =>
         (rewards.getD index 0).toNat).sum *
         -- Both sides carry 64 per active increment, so with none the bound says nothing.
+        --
+        -- The 64: Altair beacon chain specification, §Constants, Incentivization weights.
         (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) ≤
       -- The bound is the weight of the flag times the base reward per increment.
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
@@ -1480,6 +1484,8 @@ theorem processRewardsAndPenalties_measure_le {config : Config}
     -- The scaled measure after the step is at most the scaled measure before plus the bounds.
     measure after *
         -- Both sides carry 64 per active increment, so with none the bound says nothing.
+        --
+        -- The 64: Altair beacon chain specification, §Constants, Incentivization weights.
         (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) ≤
       measure state *
           (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) +
@@ -1542,6 +1548,8 @@ theorem processRewardsAndPenalties_balanceSum_le {config : Config}
     -- The scaled balance sum after the step is at most the scaled sum before plus the bounds.
     balanceSum after *
         -- Both sides carry 64 per active increment, so with none the bound says nothing.
+        --
+        -- The 64: Altair beacon chain specification, §Constants, Incentivization weights.
         (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) ≤
       balanceSum state *
           (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) +
@@ -1555,13 +1563,17 @@ theorem processRewardsAndPenalties_balanceSum_le {config : Config}
   processRewardsAndPenalties_measure_le deltasRaise_balanceSum altair indexable computed active
     per weighed
 
-/-- The weights of the three flags add up to 54. -/
+/-- The weights of the three flags add up to 54.
+
+The Altair beacon chain specification sets the weights, §Constants, Incentivization weights. -/
 private theorem sum_flag_weights :
     ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat).sum = 54 := by
   decide
 
-/-- From Altair, the rewards pass raises a measure by at most 54/64 of the base rewards. -/
+/-- From Altair, the rewards pass raises a measure by at most 54/64 of the base rewards.
+
+The Altair beacon chain specification sets the weights, §Constants, Incentivization weights. -/
 theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Config}
     -- The deltas at one position raise `measure` by at most the reward there.
     {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
@@ -1628,7 +1640,9 @@ theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Conf
   have cancelled := Nat.le_of_mul_le_mul_right combined positive
   omega
 
-/-- From Altair, the rewards pass raises the balance sum by at most 54/64 of the base rewards. -/
+/-- From Altair, the rewards pass raises the balance sum by at most 54/64 of the base rewards.
+
+The Altair beacon chain specification sets the weights, §Constants, Incentivization weights. -/
 theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : Config}
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)

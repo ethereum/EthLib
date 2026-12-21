@@ -254,7 +254,8 @@ theorem mem_accountReads_prepareCreation {state prepared : TransactionState} {ad
   unfold prepareCreation at h
   have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hp
   simp only [ge_iff_le, hsd, ite_true] at h
-  rw [(TransactionState.reads_incrementNonce (Base.mapError_ok_iff.mp h)).1]
+  obtain ⟨_, -, read, -⟩ := TransactionState.reads_modifyState (Base.mapError_ok_iff.mp h)
+  rw [read]
   exact Std.ExtTreeSet.mem_insert_self
 
 /-- By induction on gas, calls and creations keep every write read, every read and the message.

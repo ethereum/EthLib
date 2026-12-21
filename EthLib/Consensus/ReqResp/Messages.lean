@@ -243,7 +243,9 @@ def metadataForkOfVersion : Nat → Option Fork
   | 4 => some .pq
   | _ => none
 
-/-- The reason in a goodbye message. -/
+/-- The reason in a goodbye message.
+
+The Phase 0 networking specification sets its codes, §Goodbye v1. -/
 inductive GoodbyeReason where
   /-- 1: the client shut down. -/
   | clientShutDown
@@ -254,9 +256,13 @@ inductive GoodbyeReason where
   /-- 4 to 127: reserved for later use. -/
   | reserved (code : UInt64)
   /--
-  Any other code.
+  Any other code: 0, or 128 and above.
 
-  Codes above 128 are reasons of a client; the text gives no meaning to 0 and 128.
+  A client may use a code of 128 or more for an erroneous response to a request.
+
+  The source gives no meaning to 0.
+
+  The Phase 0 networking specification of the consensus layer sets these ranges, §Goodbye v1.
   -/
   | other (code : UInt64)
   deriving DecidableEq, Repr

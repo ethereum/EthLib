@@ -316,7 +316,15 @@ theorem prEvent_syncCommitteeWins_le_of_adversary (preset : Preset) (gindex : Na
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
-/-- At mainnet, a win has probability at most `(q + 2050 + 2 * depth)^2 / 2^256`. -/
+/-- At mainnet, a win has probability at most `(q + 2050 + 2 * depth)^2 / 2^256`.
+
+The Altair, Electra and Gloas light client sync protocols set the committee nodes, §Constants.
+
+The current one is node 54, 86 or 2945, and the next one node 55, 87 or 2946.
+
+So a committee node is at depth 5, 6 or 11.
+
+The Altair beacon chain specification sets 512 members at mainnet, §Presets, Sync committee. -/
 theorem prEvent_syncCommitteeWins_le_mainnet
     -- Any index, where a committee index has depth 5 before Electra, 6 from Electra, 11 from Gloas.
     (gindex : Nat)

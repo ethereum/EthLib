@@ -193,12 +193,18 @@ That is the nonce rise and the escrow of EIP-8141.
 The nonce of the sender is then below `2 ^ 64 - 1`. -/
 theorem attemptApproval_approved {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
+    -- The approval accepts and gives the state `state'`.
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
+    -- The approval keeps the state.
     state' = state ∨ ∃ mid target value,
+      -- Or it raises the nonce of the sender, which gives `mid`.
       state.incrementNonce fork view.env.tx.sender = .ok mid ∧
+        -- Then it sets the balance of `target` to `value`.
         mid.setAccountBalance fork target value = .ok state' ∧
+        -- That value is at most the balance of `target` before.
         value.toNat ≤ (state.getAccount target).balance.toNat ∧
-        (state.getAccount view.env.tx.sender).nonce < MAX_NONCE := by
+        -- The nonce of the sender was below the greatest nonce.
+        (state.getAccount view.env.tx.sender).nonce < State.MAX_NONCE := by
   unfold attemptApproval at h
   simp only [Id.run] at h
   repeat' split at h
@@ -207,7 +213,8 @@ theorem attemptApproval_approved {state state' : TransactionState} {view : Frame
     | (left; simp only [pure, ApprovalOutcome.approved.injEq] at h; exact h.1.symm)
     | (right; simp only [pure, ApprovalOutcome.approved.injEq] at h
        obtain ⟨rfl, -, -⟩ := h
-       refine ⟨_, _, _, by assumption, by assumption, ?_, by omega⟩
+       refine ⟨_, _, _, by assumption, by assumption, ?_,
+         UInt64.not_le.mp (by assumption)⟩
        rw [BitVec.toNat_ofNat]
        exact Nat.le_trans (Nat.mod_le _ _) (Nat.sub_le _ _))
 
@@ -218,12 +225,20 @@ It pays the nonce state gas from the pool, raises the nonce of the sender and lo
 -/
 theorem attemptApproval_pool {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
+    -- The approval accepts and gives the state `state'` and the pool `pool'`.
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
+    -- The approval keeps the state, the pool and the payer.
     (state' = state ∧ pool' = pool ∧ st'.payer = st.payer) ∨ ∃ mid target value,
+      -- Or the pool holds the nonce state gas, and the approval takes it.
       nonceStateGas state view.env.tx ≤ pool ∧ pool' = pool - nonceStateGas state view.env.tx ∧
+        -- It raises the nonce of the sender, which gives `mid`.
         state.incrementNonce fork view.env.tx.sender = .ok mid ∧
+        -- Then it sets the balance of `target` to `value`.
         mid.setAccountBalance fork target value = .ok state' ∧
-        st.payer = none ∧ st'.payer.isSome := by
+        -- The payer was not set, and the approval sets it.
+        st.payer = none ∧ st'.payer.isSome ∧
+        -- The nonce of the sender was below the greatest nonce.
+        (state.getAccount view.env.tx.sender).nonce < State.MAX_NONCE := by
   unfold attemptApproval at h
   simp only [Id.run] at h
   repeat' split at h
@@ -236,8 +251,33 @@ theorem attemptApproval_pool {state state' : TransactionState} {view : FrameView
          | (refine ⟨rfl, rfl, ?_⟩; split <;> rfl))
     | (right; simp only [pure, ApprovalOutcome.approved.injEq] at h
        obtain ⟨rfl, rfl, rfl⟩ := h
-       refine ⟨_, _, _, by omega, rfl, by assumption, by assumption, ?_, rfl⟩
+       refine ⟨_, _, _, by omega, rfl, by assumption, by assumption, ?_, rfl,
+         UInt64.not_le.mp (by assumption)⟩
        simp_all)
+
+omit [GasMeter Meter] in
+/-- An approval relates the states.
+
+The relation holds for every rise of a nonce below the greatest nonce, and every new balance. -/
+theorem rel_of_approved_guarded {P : TransactionState → TransactionState → Prop}
+    -- The relation is reflexive and transitive.
+    (refl : ∀ s, P s s) (trans : ∀ {a b c}, P a b → P b c → P a c)
+    -- It holds for a rise of a nonce below the greatest nonce.
+    (nonce : ∀ {s s' : TransactionState} {address : Address},
+      (s.getAccount address).nonce ≠ State.MAX_NONCE →
+        s.incrementNonce fork address = .ok s' → P s s')
+    -- It holds for a new balance.
+    (balance : ∀ {s s' : TransactionState} {address : Address} {value : U256},
+      s.setAccountBalance fork address value = .ok s' → P s s')
+    {state state' : TransactionState} {view : FrameView} {pool pool' : Nat}
+    {st st' : FrameTxState} {scope : Nat}
+    -- The approval accepts and gives the state `state'`.
+    (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
+    -- The approval relates the states.
+    P state state' := by
+  rcases attemptApproval_approved h with rfl | ⟨mid, target, value, hn, hb, -, below⟩
+  · exact refl _
+  exact trans (nonce (UInt64.ne_of_lt below) hn) (balance hb)
 
 omit [GasMeter Meter] in
 /-- An approval relates the states.
@@ -322,6 +362,28 @@ theorem rel_approveStep {P : TransactionState → TransactionState → Prop}
     exact refl _
   · exact rel_of_approved refl trans nonce balance ha
 
+/-- APPROVE relates the states.
+
+The relation holds for every rise of a nonce below the greatest nonce, and every new balance. -/
+theorem rel_approveStep_guarded {P : TransactionState → TransactionState → Prop}
+    -- The relation is reflexive and transitive.
+    (refl : ∀ s, P s s) (trans : ∀ {a b c}, P a b → P b c → P a c)
+    -- It holds for a rise of a nonce below the greatest nonce.
+    (nonce : ∀ {s s' : TransactionState} {address : Address},
+      (s.getAccount address).nonce ≠ State.MAX_NONCE →
+        s.incrementNonce fork address = .ok s' → P s s')
+    -- It holds for a new balance.
+    (balance : ∀ {s s' : TransactionState} {address : Address} {value : U256},
+      s.setAccountBalance fork address value = .ok s' → P s s')
+    -- APPROVE succeeds from `evm` and gives `after`.
+    {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    -- It relates their states.
+    P evm.state after.state := by
+  rcases (approveStep_writes h).2 with hs | ⟨_, _, _, _, ha⟩
+  · rw [hs]
+    exact refl _
+  · exact rel_of_approved_guarded refl trans nonce balance ha
+
 /-- The frame of a view, if any, may not approve payment. -/
 def NoPaymentFrame (frame : Option FrameView) : Prop :=
   ∀ view, frame = some view → ∀ current, view.frame? = some current →
@@ -358,7 +420,7 @@ theorem attemptApproval_of_noPayment {state state' : TransactionState} {view : F
     (hp : ∀ frame, view.frame? = some frame → frame.flags.approvePayment = false)
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     state' = state ∧ pool' = pool ∧ st'.payer = st.payer := by
-  rcases attemptApproval_pool h with hk | ⟨_, _, _, -, -, -, -, hnone, hsome⟩
+  rcases attemptApproval_pool h with hk | ⟨_, _, _, -, -, -, -, hnone, hsome, -⟩
   · exact hk
   -- Only an approval with payment sets the payer, and the frame may not approve it.
   exfalso
@@ -435,7 +497,7 @@ theorem approveStep_of_payer {evm after : Evm fork Meter}
     after.state = evm.state ∧ after.substate.frame.payer = evm.substate.frame.payer ∧
       after.substate = { evm.substate with frame := after.substate.frame } :=
   approveStep_of_keeps (fun _ happ => by
-    rcases attemptApproval_pool happ with ⟨hst, -, hpay⟩ | ⟨-, -, -, -, -, -, -, hnone, -⟩
+    rcases attemptApproval_pool happ with ⟨hst, -, hpay⟩ | ⟨-, -, -, -, -, -, -, hnone, -, -⟩
     · exact ⟨hst, hpay⟩
     · rw [hnone] at hp
       cases hp) h

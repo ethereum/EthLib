@@ -467,6 +467,59 @@ theorem submitPool_singleAttestations_subnet {electra : .pectra ≤ fork}
 
 end Vote
 
+/-! ## Votes on payloads
+
+A request of votes on payloads records the key of each accepted vote once, newest first. -/
+
+/-- A run of items of one vote each leaves the keys that dispatching the votes in turn leaves. -/
+private theorem submitFrom_snd_payloadAttestations
+    -- The fork is at least Gloas.
+    (gloas : .glamsterdam ≤ fork)
+    -- Let `votes` be the votes of the items, in order, from the item at `position` on.
+    (votes : List (PayloadAttestationMessage fork)) (position : Nat) (seen : Seen) :
+    -- The keys seen after the run of the items, one vote each.
+    (submitFrom context position seen
+        (votes.map fun vote => [.payloadAttestationMessage gloas vote])).2 =
+      -- The dispatch of each vote at the store and time of the request, an error keeping the keys.
+      (votes.map fun vote => (context.store, context.currentTimeMs, vote)).foldl
+        (fun seen event =>
+          ((validateGossipMessage context.config context.checks context.setup context.blockHashOf
+            seen event.1 context.statuses event.2.1
+            (.payloadAttestationMessage gloas event.2.2)).toOption.map Prod.snd).getD seen)
+        seen := by
+  induction votes generalizing position seen with
+  | nil => rfl
+  | cons vote rest ih =>
+    simp only [List.map_cons, List.foldl_cons, submitFrom, validateItem_single]
+    rw [← ih (position + 1)]
+    congr 2
+    cases dispatched : validateGossipMessage context.config context.checks context.setup
+        context.blockHashOf seen context.store context.statuses context.currentTimeMs
+        (.payloadAttestationMessage gloas vote) <;>
+      simp [messageFailure, dispatched, Except.toOption]
+
+/-- A request of votes on payloads records the keys of the accepted votes, once each, newest first.
+
+A vote is accepted when it passes on `seen` and no earlier accepted vote has its key. -/
+theorem submitPool_payloadAttestations_snd
+    -- The fork is at least Gloas.
+    {gloas : .glamsterdam ≤ fork}
+    -- Let `votes` be the votes of the request, in order.
+    (votes : List (PayloadAttestationMessage fork)) :
+    -- The keys of the votes that pass their checks on `seen`, in request order.
+    let keys := (votes.filter fun vote =>
+      decide ((validatePayloadAttestationMessage context.config context.checks seen context.store
+        gloas vote context.currentTimeMs).toOption = some .accept)).map fun vote =>
+          (vote.data.slot, vote.validatorIndex)
+    -- The keys seen after the request are `seen`, with those keys in front, once each.
+    (submitPool context seen (.payloadAttestations gloas votes)).2 =
+      { seen with payloadAttestationValidators :=
+        keys.eraseDups.reverse ++ seen.payloadAttestationValidators } := by
+  intro keys
+  simp only [submitPool, PoolRequest.items, submitList_snd_eq,
+    submitFrom_snd_payloadAttestations, foldl_validateGossipMessage_payloadAttestationMessage]
+  simp [keys, List.filter_map, List.map_map, Function.comp_def]
+
 /-- Every item of a request has at least one message. -/
 theorem PoolRequest.ne_nil_of_mem_items {request : PoolRequest preset fork}
     {item : SubmitItem preset fork} (mem : item ∈ request.items context) : item ≠ [] := by

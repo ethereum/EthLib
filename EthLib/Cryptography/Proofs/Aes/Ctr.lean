@@ -21,15 +21,12 @@ namespace EthLib.Cryptography.Aes
 /-! ## Blocks as integers -/
 
 /-- A block is worth less than `2^128`. -/
-theorem blockToNat_lt (A : Block) : blockToNat A < 2 ^ 128 := by
-  have h := Base.ByteOrder.ofBE_lt A.toList
-  rw [Vector.length_toList] at h
-  exact lt_of_lt_of_eq h (by decide)
+theorem blockToNat_lt (A : Block) : blockToNat A < 2 ^ 128 :=
+  lt_of_lt_of_eq (Base.ByteOrder.ofBE_toList_lt A) (by decide)
 
 /-- Two blocks with the same integer are equal. -/
-theorem blockToNat_injective : Function.Injective blockToNat := by
-  intro A B h
-  exact Vector.toList_inj.mp (Base.ByteOrder.ofBE_inj (by simp) h)
+theorem blockToNat_injective : Function.Injective blockToNat :=
+  Base.ByteOrder.ofBE_toList_injective
 
 /-- An integer below `2^128` survives the round trip through a block. -/
 theorem blockToNat_blockOfNat {z : Nat} (hz : z < 2 ^ 128) : blockToNat (blockOfNat z) = z :=

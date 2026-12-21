@@ -37,22 +37,34 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- The message ID of NewBlockHashes. -/
+/-- The message ID of NewBlockHashes, from the heading [§NewBlockHashes (0x01)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#newblockhashes-0x01 -/
 def NEW_BLOCK_HASHES_ID : Nat := 0x01
 
-/-- The message ID of GetBlockHeaders. -/
+/-- The message ID of GetBlockHeaders, from the heading [§GetBlockHeaders (0x03)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getblockheaders-0x03 -/
 def GET_BLOCK_HEADERS_ID : Nat := 0x03
 
-/-- The message ID of BlockHeaders. -/
+/-- The message ID of BlockHeaders, from the heading [§BlockHeaders (0x04)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockheaders-0x04 -/
 def BLOCK_HEADERS_ID : Nat := 0x04
 
-/-- The message ID of GetBlockBodies. -/
+/-- The message ID of GetBlockBodies, from the heading [§GetBlockBodies (0x05)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getblockbodies-0x05 -/
 def GET_BLOCK_BODIES_ID : Nat := 0x05
 
-/-- The message ID of BlockBodies. -/
+/-- The message ID of BlockBodies, from the heading [§BlockBodies (0x06)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockbodies-0x06 -/
 def BLOCK_BODIES_ID : Nat := 0x06
 
-/-- The message ID of NewBlock. -/
+/-- The message ID of NewBlock, from the heading [§NewBlock (0x07)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#newblock-0x07 -/
 def NEW_BLOCK_ID : Nat := 0x07
 
 /-- The block that a request of headers starts from: its number or its hash. -/
@@ -142,7 +154,11 @@ instance : Codec BlockAnnouncement := ⟨BlockAnnouncement.toItem, BlockAnnounce
 
 /-! ## The headers that answer a request -/
 
-/-- The index of the number in a header, the ninth field at every fork. -/
+/-- The index of the number in a header, the ninth field at every fork.
+
+It is the place of `number: P` in the header of [§Block Encoding and Validity][header].
+
+[header]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#block-encoding-and-validity -/
 def HEADER_NUMBER_INDEX : Nat := 8
 
 /-- The hash of a header: the Keccak-256 hash of the bytes of its RLP encoding.
@@ -160,7 +176,11 @@ def headerNumber (header : Item) : Except RlpError Nat := do
   | some n => Codec.ofItem n
   | none => throw (.wrongFieldCount (HEADER_NUMBER_INDEX + 1) fields.length)
 
-/-- The index of the difficulty in a header, the eighth field at every fork. -/
+/-- The index of the difficulty in a header, the eighth field at every fork.
+
+It is the place of `difficulty: P` in the header of [§Block Encoding and Validity][header].
+
+[header]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#block-encoding-and-validity -/
 def HEADER_DIFFICULTY_INDEX : Nat := 7
 
 /-- The difficulty of a header, its eighth field. -/
@@ -171,7 +191,11 @@ def headerDifficulty (header : Item) : Except RlpError Nat := do
   | some d => Codec.ofItem d
   | none => throw (.wrongFieldCount (HEADER_DIFFICULTY_INDEX + 1) fields.length)
 
-/-- The index of the timestamp in a header, the twelfth field at every fork. -/
+/-- The index of the timestamp in a header, the twelfth field at every fork.
+
+It is the place of `time: P` in the header of [§Block Encoding and Validity][header].
+
+[header]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#block-encoding-and-validity -/
 def HEADER_TIMESTAMP_INDEX : Nat := 11
 
 /-- The timestamp of a header, its twelfth field. -/

@@ -16,11 +16,11 @@ No comparison of the secret or the tag claims constant time (SOUNDNESS.md A3).
 
 Sources:
 
-- [Engine authentication][engine], at commit `1ca0818` of execution-apis: the Engine profile
+- [Engine authentication][engine], at commit `074c220` of execution-apis: the Engine profile
 - RFC [7515][jws], [7518][hs256] and [7519][jwt]: the compact form, HS256 and the claims
 - RFC 7519 with its verified erratum [8060][eid8060] and its reported erratum [8225][eid8225]
 
-[engine]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/authentication.md
+[engine]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/authentication.md
 [jws]: https://www.rfc-editor.org/rfc/rfc7515
 [hs256]: https://www.rfc-editor.org/rfc/rfc7518
 [jwt]: https://www.rfc-editor.org/rfc/rfc7519

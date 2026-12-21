@@ -21,10 +21,18 @@ A varint here is read from the start of an input, and the bytes after it are ret
 
 namespace EthLib.Networking.Encoding.Uvarint
 
-/-- The most bytes an unsigned varint may hold. -/
+/-- The most bytes an unsigned varint may hold.
+
+Implementations must restrict a varint to 9 bytes, in [§Practical maximum of 9 bytes][max].
+
+[max]: https://github.com/multiformats/unsigned-varint/blob/dd184f1ce89c81808503bb719b5fcb13844d08f3/README.md#practical-maximum-of-9-bytes-for-security -/
 def maxLength : Nat := 9
 
-/-- The first value that does not fit nine bytes of seven bits. -/
+/-- The first value that does not fit nine bytes of seven bits.
+
+The 9 bytes hold 63 bits, in [§Practical maximum of 9 bytes][max].
+
+[max]: https://github.com/multiformats/unsigned-varint/blob/dd184f1ce89c81808503bb719b5fcb13844d08f3/README.md#practical-maximum-of-9-bytes-for-security -/
 def bound : Nat := 2 ^ 63
 
 /-- Why the unsigned varint at the start of an input was refused. -/

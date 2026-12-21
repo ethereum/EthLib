@@ -31,12 +31,18 @@ namespace MulAdd
 
 /-- The scalar by which the endomorphism acts on the generator.
 
-It is `3^((n - 1) / 3) mod n`, the root that pairs with `beta`. -/
+It is `3^((n - 1) / 3) mod n`, the root that pairs with `beta`.
+
+It is derived from `n` of SEC 2 v2 §2.4.1, not stated by any standard. -/
 def lambda : Fn := 0x5363ad4cc05c30e0a5261c028812645a122e22ea20816678df02967c1b23bd72
 
 /-- The first coordinate of the first vector in the scalar lattice.
 
-It is the first remainder below `sqrt(n)` in Euclid's algorithm on `n` and `lambda`. -/
+It is the first remainder below `sqrt(n)` in Euclid's algorithm on `n` and `lambda`.
+
+It is derived, not stated by any standard.
+
+A proof below checks that both basis vectors lie in the lattice. -/
 def basisA : Int := 0x3086d221a7d46bcde86c90e49284eb15
 
 /-- The coefficient of `lambda` for that remainder.
@@ -985,6 +991,7 @@ open Montgomery
 def componentValue (w : WordPair × Bool) : Int :=
   if w.2 then -(w.1.toNat : Int) else (w.1.toNat : Int)
 
+-- Proof helpers with no external source: the radix, the two-word bound, and the modulus `2^129`.
 private abbrev splitRadix : Nat := 2^64
 private abbrev splitLimit : Nat := 2^128
 private abbrev splitModulus : Nat := 2^129

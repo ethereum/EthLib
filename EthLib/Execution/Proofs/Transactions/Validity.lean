@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.Except
 public import EthLib.Execution.Transactions.Validity
 import EthLib.Execution.Proofs.Evm.Gas.Prices
+import EthLib.Execution.Proofs.State.Nonce
 
 /-!
 # Proofs: the intrinsic gas and the rules of a transaction
@@ -38,7 +39,7 @@ theorem baseCost_eq
         -- A call to the sender adds nothing.
         | some to => if to = sender then 0 else
             -- A call to another account adds a cold access, and a value price if it sends value.
-            (gasSchedule fork).COLD_ACCOUNT_ACCESS + if tx.value = 0 then 0 else TX_VALUE_COST
+            accountAccessCost fork true + if tx.value = 0 then 0 else TX_VALUE_COST
       -- Before Glamsterdam, the base is 21000.
       else TX_BASE := by
   by_cases hf : fork ≥ .glamsterdam
@@ -114,7 +115,7 @@ theorem zeroBytes_append (a b : ByteArray) : zeroBytes (a ++ b) = zeroBytes a + 
 /-- The price of call data is the sum of the prices of zero and nonzero bytes. -/
 theorem dataCost_eq (fork : Fork) (data : ByteArray) :
     dataCost fork data = TX_DATA_PER_ZERO * zeroBytes data +
-      (gasSchedule fork).TX_DATA_PER_NON_ZERO * (data.size - zeroBytes data) :=
+      txDataNonZeroCost fork * (data.size - zeroBytes data) :=
   rfl
 
 /-- The price of call data adds up over concatenation. -/
@@ -140,7 +141,7 @@ theorem dataCost_le_append (fork : Fork) (a b : ByteArray) :
 theorem dataCost_eq_calldataTokens {fork : Fork} (h : fork ≥ .istanbul) (data : ByteArray) :
     dataCost fork data = TX_DATA_TOKEN_STANDARD * calldataTokens data := by
   -- From Istanbul a zero byte costs 4 and a nonzero byte 16, one and four tokens of 4 gas.
-  simp only [dataCost_eq, calldataTokens, gasSchedule, h, ite_true, TX_DATA_PER_ZERO,
+  simp only [dataCost_eq, calldataTokens, txDataNonZeroCost, h, ite_true, TX_DATA_PER_ZERO,
     TX_DATA_TOKEN_STANDARD]
   omega
 
@@ -173,15 +174,15 @@ theorem floorTokens_append (fork : Fork) (a b : ByteArray) :
 
 /-- The creation term beyond the base combines deployment and init code prices. -/
 theorem createCost_eq (fork : Fork) (size : Nat) :
-    createCost fork size = (if fork ≥ .glamsterdam then 0 else (gasSchedule fork).TX_CREATE) +
+    createCost fork size = (if fork ≥ .glamsterdam then 0 else txCreateCost fork) +
       (if fork ≥ .shapella then initCodeCost size else 0) :=
   rfl
 
 /-- The price of an access list sums the price of each entry and its keys. -/
 theorem accessListCost_eq_sum (fork : Fork) (accessList : List Access) :
     accessListCost fork accessList =
-      (accessList.map fun a => (gasSchedule fork).TX_ACCESS_LIST_ADDRESS +
-        (gasSchedule fork).TX_ACCESS_LIST_STORAGE_KEY * a.slots.length).sum := by
+      (accessList.map fun a => accessListAddressCost fork +
+        accessListStorageKeyCost fork * a.slots.length).sum := by
   induction accessList with
   | nil => simp [accessListCost, accessListCharges]
   | cons a rest ih =>
@@ -233,7 +234,7 @@ theorem accessListDataCost_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamst
     (accessList : List Access) :
     accessListDataCost fork accessList = 64 * accessListBytes accessList := by
   -- Four floor tokens per byte, at the floor price of 16 gas from Glamsterdam.
-  simp [accessListDataCost, h, gasSchedule, TX_DATA_TOKEN_STANDARD]
+  simp [accessListDataCost, h, txDataTokenFloor, TX_DATA_TOKEN_STANDARD]
 
 /-- The least gas limit covers the intrinsic gas. -/
 theorem intrinsicGas_le_minimumGas (fork : Fork) (sender : Address) (tx : Transaction) :
@@ -266,7 +267,7 @@ theorem calldataFloor_add_of_lt_glamsterdam {fork : Fork} (hFork : fork ≥ .pec
   have istanbul : fork ≥ .istanbul := Nat.le_trans (by decide) hFork
   have early : ¬ fork ≥ .glamsterdam := Nat.not_le.mpr hBefore
   simp only [calldataFloor, floorTokens, early, ↓reduceIte,
-    TX_DATA_TOKEN_FLOOR_of_lt_glamsterdam hBefore, intrinsicGas_eq,
+    txDataTokenFloor_of_lt_glamsterdam hBefore, intrinsicGas_eq,
     dataCost_eq_calldataTokens istanbul, accessListDataCost_of_lt_glamsterdam hBefore,
     TX_DATA_TOKEN_STANDARD]
   omega
@@ -288,7 +289,7 @@ theorem calldataFloor_add_of_glamsterdam_le {fork : Fork} (hFork : fork ≥ .gla
   have zeros := zeroBytes_le_size tx.data
   -- The base and the data price of the access list occur on both sides.
   simp only [calldataFloor, floorTokens, hFork, ↓reduceIte,
-    TX_DATA_TOKEN_FLOOR_of_glamsterdam_le hFork, intrinsicGas_eq,
+    txDataTokenFloor_of_glamsterdam_le hFork, intrinsicGas_eq,
     dataCost_eq_calldataTokens istanbul, TX_DATA_TOKEN_STANDARD, calldataTokens]
   omega
 
@@ -377,9 +378,9 @@ theorem validateTransaction_eq_ok_iff
         -- Its gas limit covers the least gas limit of the fork.
         minimumGas fork sender tx ≤ tx.gas.toNat ∧
         -- Its nonce is below `2^64 - 1`.
-        tx.nonce.toNat < 2 ^ 64 - 1 ∧
+        tx.nonce.toNat < State.MAX_NONCE.toNat ∧
         -- From Shapella its init code has at most the size that the fork allows.
-        (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
+        (tx.to = none → (maxInitCodeSize fork).all (tx.data.size ≤ ·)) ∧
         -- From Fusaka to BPO5 its gas limit is at most `2^24`.
         (fork ≥ .fusaka → fork < .glamsterdam → tx.gas.toNat ≤ TX_MAX_GAS_LIMIT) ∧
         -- From Glamsterdam, three more rules hold.
@@ -435,9 +436,9 @@ theorem validateTransaction_ok
       -- Its gas limit covers the least gas limit of the fork.
       minimumGas fork sender tx ≤ tx.gas.toNat ∧
       -- Its nonce is below `2^64 - 1`.
-      tx.nonce.toNat < 2 ^ 64 - 1 ∧
+      tx.nonce.toNat < State.MAX_NONCE.toNat ∧
       -- From Shapella its init code has at most the size that the fork allows.
-      (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
+      (tx.to = none → (maxInitCodeSize fork).all (tx.data.size ≤ ·)) ∧
       -- From Fusaka to BPO5 its gas limit is at most `2^24`.
       (fork ≥ .fusaka → fork < .glamsterdam → tx.gas.toNat ≤ TX_MAX_GAS_LIMIT) ∧
       -- From Glamsterdam, two more rules hold.
@@ -448,6 +449,22 @@ theorem validateTransaction_ok
           minimumGas fork sender tx ≤ TX_MAX_GAS_LIMIT) := by
   obtain ⟨hGas, hMin, hNonce, hInit, hCap, hAfter, -⟩ := validateTransaction_eq_ok_iff.mp h
   exact ⟨hGas, hMin, hNonce, hInit, hCap, fun hg => ⟨(hAfter hg).1, (hAfter hg).2.1⟩⟩
+
+/-- A transaction that passes the rules, lifted or not, has a nonce below the greatest.
+
+No lifted rule of a simulation skips the nonce rule. -/
+theorem validateTransaction_nonce_lt {fork : Fork} {sender : Address} {tx : Transaction}
+    {lifted : LiftedRules} {gas : Nat}
+    -- The transaction passes the rules, with the rules that a simulation may lift.
+    (h : validateTransaction fork sender tx lifted = .ok gas) :
+    tx.nonce.toNat < State.MAX_NONCE.toNat := by
+  rw [State.MAX_NONCE_toNat]
+  unfold validateTransaction at h
+  by_cases hg : fork ≥ .glamsterdam
+  · by_cases a : lifted.totalGasCap <;> by_cases b : lifted.gasCap <;>
+    simp [hg, a, b, bind_unit_ok_iff, ensure_ok_iff, pure, Except.pure] at h <;> exact h.2.2.1
+  · by_cases b : lifted.gasCap <;>
+    simp [hg, b, bind_unit_ok_iff, ensure_ok_iff, pure, Except.pure] at h <;> grind
 
 /-- A transaction that passes the type, gas, nonce and fee rules has a type that the fork has. -/
 theorem validateTransaction_type_since_le {fork : Fork} {sender : Address} {tx : Transaction}

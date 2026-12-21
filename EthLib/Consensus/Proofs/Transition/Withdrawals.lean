@@ -70,9 +70,13 @@ structure BlsToExecutionChangeRun (config : Config) (checks : SignatureChecks)
   next : BeaconState preset fork
   /-- The record of the validator is read. -/
   validatorOk : getValidator state signed.message.validatorIndex = .ok validator
-  /-- The validator has BLS credentials, with the prefix `0x00`. -/
+  /-- The validator has BLS credentials, with the prefix `0x00`.
+
+  The Phase 0 beacon chain specification sets `0x00`, §Constants, Withdrawal prefixes. -/
   blsPrefix : validator.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]
-  /-- Bytes 1 to 31 of the credentials are those of the SHA-256 hash of the key of the change. -/
+  /-- Bytes 1 to 31 of the credentials are those of the SHA-256 hash of the key of the change.
+
+  The Capella beacon chain specification checks these bytes, §Block processing. -/
   keyCommitted : ∀ i : Fin 31, validator.withdrawalCredentials[i.val + 1] =
     (Cryptography.Hash.Sha256.hash32 ⟨signed.message.fromBlsPubkey.bytes.toArray⟩)[i.val + 1]
   /-- The domain is computed, under the genesis fork version and the genesis validators root. -/
@@ -1689,7 +1693,11 @@ theorem isFullyWithdrawableValidator_eq_true_iff {fork : Base.Fork} {validator :
 
 The byte `0x01` names one before and after Electra, and the byte `0x02` only from Electra.
 
-No other byte names one. -/
+No other byte names one.
+
+The Phase 0 beacon chain specification sets `0x01`, §Constants, Withdrawal prefixes.
+
+The Electra beacon chain specification sets `0x02` in the same section. -/
 theorem hasWithdrawalAddress_eq_true_iff {validator : Validator} :
     hasWithdrawalAddress fork validator = true ↔
       validator.withdrawalCredentials[0] = 0x01 ∨
@@ -1700,7 +1708,9 @@ theorem hasWithdrawalAddress_eq_true_iff {validator : Validator} :
 
 /-- Before Electra, a validator whose credentials do not start with `0x01` is not withdrawable.
 
-It is neither fully withdrawable nor partially withdrawable, whatever its balance and the epoch. -/
+It is neither fully withdrawable nor partially withdrawable, whatever its balance and the epoch.
+
+The Phase 0 beacon chain specification sets `0x01`, §Constants, Withdrawal prefixes. -/
 theorem not_withdrawable_of_lt_pectra (before : fork < .pectra) {validator : Validator}
     (other : validator.withdrawalCredentials[0] ≠ 0x01) (balance : Gwei) (epoch : Epoch) :
     isFullyWithdrawableValidator fork validator balance epoch = false ∧

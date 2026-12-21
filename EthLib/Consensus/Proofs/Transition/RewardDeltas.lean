@@ -344,7 +344,9 @@ theorem getFlagIndexDeltas_getD
 
 A reward is a 64-bit product over a nonzero multiple of the weight denominator, 64.
 
-A penalty is a 64-bit product over that denominator. -/
+A penalty is a 64-bit product over that denominator.
+
+The Altair beacon chain specification sets the denominator, §Constants, Incentivization weights. -/
 theorem addFlagDelta_getD_self_lt {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {participated : Array Bool} {total participatingIncrements activeIncrements : Gwei}
     {deltas next : RewardsAndPenalties} {index : ValidatorIndex}

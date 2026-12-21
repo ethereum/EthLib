@@ -457,27 +457,14 @@ theorem onBlock_checkpointStates_latestMessages {checks : SignatureChecks}
     have record := run.recordedOk
     rw [voted] at record
     generalize run.recorded = recorded at record ⊢
-    unfold recordBlockTimeliness at record
-    simp only [bind_ok_iff, pure, Except.pure] at record
-    obtain ⟨_, _, _, _, _, _, _, _, record⟩ := record
-    split at record
-    · simp only [bind_ok_iff, Except.ok.injEq] at record
-      obtain ⟨_, _, rfl⟩ := record
-      exact ⟨rfl, rfl⟩
-    · cases record
-      exact ⟨rfl, rfl⟩
+    obtain ⟨_, _, _, _, -, -, -, -, _, -, -, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp record
+    exact ⟨rfl, rfl⟩
   have boostedKept : run.boosted.checkpointStates = run.recorded.checkpointStates ∧
       run.boosted.latestMessages = run.recorded.latestMessages := by
     have boost := run.boostedOk
     generalize run.boosted = boosted at boost ⊢
-    unfold updateProposerBoostRoot at boost
-    split at boost
-    rotate_left
-    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at boost
-    simp only [bind_ok_iff, pure_bind] at boost
-    obtain ⟨_, _, _, _, _, _, boost⟩ := boost
-    split at boost <;> simp only [pure, Except.pure, Except.ok.injEq] at boost <;>
-      subst boost <;> exact ⟨rfl, rfl⟩
+    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp boost
+    split <;> exact ⟨rfl, rfl⟩
   have pulled := computePulledUpTip_checkpointStates_latestMessages run.pulledOk
   have updated := updateCheckpoints_checkpointStates_latestMessages
     (store := run.boosted) run.state.currentJustifiedCheckpoint run.state.finalizedCheckpoint

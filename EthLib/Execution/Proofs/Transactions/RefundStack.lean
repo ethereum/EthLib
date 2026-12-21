@@ -374,7 +374,12 @@ theorem RunStack.surplus_le (hfork : .spuriousDragon ≤ fork) {start : BurnStar
     omega
   | @create message state prepared substate meter _ _ preparation _ ih =>
     -- The account of a creation gets a nonce, and the preparation adds no fillable refund.
-    have := ih (fun _ => .inl (nonce_prepareCreation hfork preparation))
+    --
+    -- An address with no nonce or code has nonce 0, so it is below the greatest nonce.
+    have guard : (state.getAccount message.currentTarget).nonce ≠ State.MAX_NONCE := by
+      rw [(not_hasNonceOrCode_iff.mp hinv).1]
+      decide
+    have := ih (fun _ => .inl (nonce_prepareCreation hfork guard preparation))
       fun _ _ => .inr (mem_createdAccounts_prepareCreation preparation)
     have hfill := fillableRefund_prepareCreation_le (txEnv := message.txEnv) hinv preparation
     simp only [BurnStart.substate, BurnStart.state, BurnStart.message] at *
@@ -480,7 +485,7 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
     · -- A creation goes to an address with no nonce or code.
       rename_i hnone
       obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp (hdep hnone)
-      exact fun h => h.elim (fun h1 => by omega) (fun h2 => h2 hc)
+      exact fun h => h.elim (fun h1 => absurd (hn ▸ h1) (by decide)) (fun h2 => h2 hc)
     · rename_i hne
       exact hcode hne
   have hstate : (if message.target = none then
@@ -551,6 +556,8 @@ theorem TransactionRun.runStack_refundCounter_nonneg [LawfulGasMeter Meter]
     (apart : .hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock block))
     -- No account with nonce 0, no code and balance 0 holds storage there, which mainnet meets.
     (empty : EmptyAccountsHoldNoStorage block)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ State.MAX_NONCE)
     -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled)
     -- The first frame from `bought`, with the start substate and the authorizations, is `first`.
@@ -564,10 +571,10 @@ theorem TransactionRun.runStack_refundCounter_nonneg [LawfulGasMeter Meter]
       else .call first.message first.state first.substate first.meter) callers reached) :
     -- The counters of the waiting callers and of the frame that runs sum to at least 0.
     0 ≤ counterSum callers + reached.substate.refundCounter := by
-  obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations
+  obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations guard
   exact runStack_refundCounter_nonneg_of_wipesHideZeros
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
     (fun hf => (apart hf).buyGas h.2.1) vb hw hcaller htarget (Int.le_of_eq hsub.symm) hfirst
-    (h.wipesHideZeros code delegations apart empty hfirst) reach
+    (h.wipesHideZeros code delegations apart empty guard hfirst) reach
 
 end EthLib.Execution.Transactions

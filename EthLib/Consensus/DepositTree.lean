@@ -383,7 +383,11 @@ structure DepositTree where
   finalizedExecutionBlock : Option FinalizedExecutionBlock
   deriving DecidableEq, Repr
 
-/-- The most deposits that the deposit contract takes: one fewer than the leaves of its tree. -/
+/-- The most deposits that the deposit contract takes: one fewer than the leaves of its tree.
+
+The [deposit contract][contract] sets it.
+
+[contract]: https://github.com/ethereum/solidity-deposit-contract/blob/5bf2741b50c58b844225f89018041c5d54726f8e/deposit_contract.sol#L67 -/
 abbrev MAX_DEPOSIT_COUNT : Nat := 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1
 
 namespace DepositTree

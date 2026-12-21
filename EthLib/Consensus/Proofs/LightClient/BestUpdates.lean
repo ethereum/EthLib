@@ -276,19 +276,65 @@ private theorem FirstBest.rank_le {period : UInt64} {update other : AnyLightClie
   · exact List.le_refl _
   · exact later other mem counted same
 
+/-- Candidates that do not rank above the chosen update join the candidates after it. -/
+private theorem FirstBest.append_of_rank_le {period : UInt64} {update : AnyLightClientUpdate preset}
+    {seen more : List (AnyLightClientUpdate preset)} (first : FirstBest period update seen)
+    (keep : ∀ other ∈ more, other.2.isConsidered = true → other.period = period →
+      updateRank other.2 ≤ updateRank update.2) :
+    FirstBest period update (seen ++ more) := by
+  obtain ⟨counted, same, before, after, rfl, earlier, later⟩ := first
+  refine ⟨counted, same, before, after ++ more, by simp, earlier, ?_⟩
+  intro other mem
+  rcases List.mem_append.mp mem with mem | mem
+  · exact later other mem
+  · exact keep other mem
+
 /-- A new candidate that does not rank above the chosen update joins the candidates after it. -/
 private theorem FirstBest.append {period : UInt64} {update last : AnyLightClientUpdate preset}
     {seen : List (AnyLightClientUpdate preset)} (first : FirstBest period update seen)
     (keep : last.2.isConsidered = true → last.period = period →
       updateRank last.2 ≤ updateRank update.2) :
-    FirstBest period update (seen ++ [last]) := by
+    FirstBest period update (seen ++ [last]) :=
+  first.append_of_rank_le fun other mem => by
+    rw [List.mem_singleton.mp mem]
+    exact keep
+
+/-- Candidates that rank below the chosen update join the candidates before it. -/
+private theorem FirstBest.prepend_of_rank_lt {period : UInt64}
+    {update : AnyLightClientUpdate preset} {front seen : List (AnyLightClientUpdate preset)}
+    (first : FirstBest period update seen)
+    (below : ∀ other ∈ front, other.2.isConsidered = true → other.period = period →
+      updateRank other.2 < updateRank update.2) :
+    FirstBest period update (front ++ seen) := by
   obtain ⟨counted, same, before, after, rfl, earlier, later⟩ := first
-  refine ⟨counted, same, before, after ++ [last], List.append_assoc .., earlier, ?_⟩
+  refine ⟨counted, same, front ++ before, after, by simp, ?_, later⟩
   intro other mem
-  simp only [List.mem_append, List.mem_singleton] at mem
-  rcases mem with mem | rfl
-  · exact later other mem
-  · exact keep
+  rcases List.mem_append.mp mem with mem | mem
+  · exact below other mem
+  · exact earlier other mem
+
+/-- A period has at most one first counted candidate of highest rank. -/
+private theorem FirstBest.unique {period : UInt64} {one two : AnyLightClientUpdate preset}
+    {seen : List (AnyLightClientUpdate preset)} (firstOne : FirstBest period one seen)
+    (firstTwo : FirstBest period two seen) : one = two := by
+  have oneAbove := fun {other} => firstOne.rank_le (other := other)
+  have twoAbove := fun {other} => firstTwo.rank_le (other := other)
+  obtain ⟨oneCounted, oneSame, oneBefore, oneAfter, oneList, oneLower, -⟩ := firstOne
+  obtain ⟨twoCounted, twoSame, twoBefore, twoAfter, twoList, twoLower, -⟩ := firstTwo
+  have oneMem : one ∈ seen := by simp [oneList]
+  have twoMem : two ∈ seen := by simp [twoList]
+  have oneAt : seen[oneBefore.length]? = some one := by simp [oneList]
+  have twoAt : seen[twoBefore.length]? = some two := by simp [twoList]
+  -- The one read first would rank strictly below the other, yet at least as high.
+  rcases Nat.lt_trichotomy oneBefore.length twoBefore.length with lt | eq | gt
+  · rw [twoList, List.append_assoc, List.getElem?_append_left lt] at oneAt
+    exact absurd (twoLower one (List.mem_of_getElem? oneAt) oneCounted oneSame)
+      (List.not_lt.mpr (oneAbove twoMem twoCounted twoSame))
+  · rw [eq, twoAt] at oneAt
+    exact (Option.some.inj oneAt).symm
+  · rw [oneList, List.append_assoc, List.getElem?_append_left gt] at twoAt
+    exact absurd (oneLower two (List.mem_of_getElem? twoAt) twoCounted twoSame)
+      (List.not_lt.mpr (twoAbove oneMem oneCounted oneSame))
 
 /-- Each period keeps the first counted update of highest rank among the updates read.
 
@@ -543,6 +589,26 @@ theorem bestUpdatesByPeriod_isSome (ok : bestUpdatesByPeriod config candidates =
     (best[computeSyncCommitteePeriodAtSlot preset other.2.attestedHeader.beacon.slot]?).isSome :=
   (bestOf_bestUpdatesByPeriod ok).2 other mem considered
 
+/-- On success, a period has no best update exactly when no counted candidate falls in it. -/
+theorem getElem?_bestUpdatesByPeriod_eq_none_iff
+    -- The best updates of the candidates, by period, are `best`.
+    (ok : bestUpdatesByPeriod config candidates = .ok best) :
+    -- The period has no best update exactly when no counted candidate has its period.
+    best[period]? = none ↔
+      ∀ other ∈ candidates, other.2.isConsidered = true → other.period ≠ period := by
+  constructor
+  · intro empty other mem considered same
+    have filled := bestUpdatesByPeriod_isSome ok mem considered
+    change (best[other.period]?).isSome = true at filled
+    rw [same, empty] at filled
+    cases filled
+  · intro none
+    cases found : best[period]? with
+    | none => rfl
+    | some chosen =>
+      obtain ⟨considered, same, -⟩ := bestUpdatesByPeriod_first ok found
+      exact (none chosen (bestUpdatesByPeriod_mem ok found) considered same).elim
+
 /-- The best update of a period passes the fork check of the network when every candidate does.
 
 It is a corollary of the membership above: the update kept is a candidate, not its upgrade. -/
@@ -612,5 +678,123 @@ theorem bestUpdatesByPeriod_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] :
     ∃ best, bestUpdatesByPeriod config candidates = .ok best :=
   foldlM_ok (S := fun _ => True) (fun a b _ _ => isBetterAnyUpdate_ok a b) candidates ∅
     (fun _ _ => trivial) (fun _ _ _ => trivial)
+
+/-! ## Joining two batches of candidates -/
+
+/-- On success, a first counted candidate of highest rank in a period is its best update. -/
+private theorem getElem?_of_firstBest (ok : bestUpdatesByPeriod config candidates = .ok best)
+    (first : FirstBest period update candidates) : best[period]? = some update := by
+  have mem : update ∈ candidates := by
+    obtain ⟨-, -, before, after, rfl, -⟩ := first
+    simp
+  have filled := bestUpdatesByPeriod_isSome ok mem first.1
+  change (best[update.period]?).isSome = true at filled
+  rw [first.2.1] at filled
+  obtain ⟨chosen, found⟩ := Option.isSome_iff_exists.mp filled
+  rw [found, ((bestOf_bestUpdatesByPeriod ok).1 period chosen found).unique first]
+
+/-- On success, joining two batches keeps, in each period, the better of their best updates.
+
+On a rank tie, the best update of the first batch stays. -/
+theorem getElem?_bestUpdatesByPeriod_append
+    -- Two batches of candidates, the second read after the first.
+    {left right : List (AnyLightClientUpdate preset)}
+    {leftBest rightBest merged : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
+    -- The best updates of the first batch alone are `leftBest`; the joined run implies it succeeds.
+    (leftOk : bestUpdatesByPeriod config left = .ok leftBest)
+    -- The best updates of the second batch alone are `rightBest`.
+    (rightOk : bestUpdatesByPeriod config right = .ok rightBest)
+    -- The best updates of the joined batch are `merged`.
+    (mergedOk : bestUpdatesByPeriod config (left ++ right) = .ok merged)
+    -- Any sync committee period.
+    (period : UInt64) :
+    -- None in either batch gives none; one stays; of two, the second wins on a higher rank only.
+    merged[period]? =
+      Option.merge (fun leftWinner rightWinner =>
+          if updateRank leftWinner.2 < updateRank rightWinner.2 then rightWinner else leftWinner)
+        leftBest[period]? rightBest[period]? := by
+  have leftNone := (getElem?_bestUpdatesByPeriod_eq_none_iff (period := period) leftOk).mp
+  have rightNone := (getElem?_bestUpdatesByPeriod_eq_none_iff (period := period) rightOk).mp
+  cases leftFound : leftBest[period]? with
+  | none =>
+    cases rightFound : rightBest[period]? with
+    | none =>
+      refine (getElem?_bestUpdatesByPeriod_eq_none_iff mergedOk).mpr fun other mem => ?_
+      rcases List.mem_append.mp mem with mem | mem
+      · exact leftNone leftFound other mem
+      · exact rightNone rightFound other mem
+    | some rightWinner =>
+      -- No counted candidate of the first batch falls in the period.
+      exact getElem?_of_firstBest mergedOk
+        (((bestOf_bestUpdatesByPeriod rightOk).1 period _ rightFound).prepend_of_rank_lt
+          fun other mem considered same =>
+            (leftNone leftFound other mem considered same).elim)
+  | some leftWinner =>
+    have leftFirst := (bestOf_bestUpdatesByPeriod leftOk).1 period _ leftFound
+    cases rightFound : rightBest[period]? with
+    | none =>
+      -- No counted candidate of the second batch falls in the period.
+      exact getElem?_of_firstBest mergedOk (leftFirst.append_of_rank_le
+        fun other mem considered same =>
+          (rightNone rightFound other mem considered same).elim)
+    | some rightWinner =>
+      have rightFirst := (bestOf_bestUpdatesByPeriod rightOk).1 period _ rightFound
+      simp only [Option.merge]
+      by_cases better : updateRank leftWinner.2 < updateRank rightWinner.2
+      · -- The second winner ranks above every counted candidate of the first batch.
+        rw [ite_eq_left better]
+        exact getElem?_of_firstBest mergedOk (rightFirst.prepend_of_rank_lt
+          fun other mem considered same =>
+            List.lt_of_le_of_lt (leftFirst.rank_le mem considered same) better)
+      · -- The first winner ranks at least as high as every counted candidate of the second.
+        rw [ite_eq_right better]
+        exact getElem?_of_firstBest mergedOk (leftFirst.append_of_rank_le
+          fun other mem considered same =>
+            List.le_trans (rightFirst.rank_le mem considered same) (List.not_lt.mp better))
+
+/-- Two candidate lists with the same members have a best update for the same periods. -/
+theorem bestUpdatesByPeriod_isSome_eq_of_mem_iff
+    {one two : List (AnyLightClientUpdate preset)}
+    {best₁ best₂ : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
+    -- Both lists contain the same candidate updates.
+    (same : ∀ candidate, candidate ∈ one ↔ candidate ∈ two)
+    -- Selection succeeds on the first list.
+    (ok₁ : bestUpdatesByPeriod config one = .ok best₁)
+    -- Selection succeeds on the second list.
+    (ok₂ : bestUpdatesByPeriod config two = .ok best₂)
+    -- Let `period` be any sync committee period.
+    (period : UInt64) :
+    -- Both selections produce a best update for `period`, or neither does.
+    (best₁[period]?).isSome = (best₂[period]?).isSome := by
+  have noneIff : best₁[period]? = none ↔ best₂[period]? = none := by
+    rw [getElem?_bestUpdatesByPeriod_eq_none_iff ok₁, getElem?_bestUpdatesByPeriod_eq_none_iff ok₂]
+    simp only [same]
+  rw [Bool.eq_iff_iff, Option.isSome_iff_ne_none, Option.isSome_iff_ne_none, ne_eq, ne_eq, noneIff]
+
+/-- Two candidate lists with the same members pick best updates of the same rank. -/
+theorem bestUpdatesByPeriod_rank_eq_of_mem_iff
+    {one two : List (AnyLightClientUpdate preset)}
+    {best₁ best₂ : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
+    {kept₁ kept₂ : AnyLightClientUpdate preset}
+    -- Both lists contain the same candidate updates.
+    (same : ∀ candidate, candidate ∈ one ↔ candidate ∈ two)
+    -- Selection succeeds on the first list.
+    (ok₁ : bestUpdatesByPeriod config one = .ok best₁)
+    -- Selection succeeds on the second list.
+    (ok₂ : bestUpdatesByPeriod config two = .ok best₂)
+    -- The first selection keeps `kept₁` for `period`.
+    (found₁ : best₁[period]? = some kept₁)
+    -- The second selection keeps `kept₂` for `period`.
+    (found₂ : best₂[period]? = some kept₂) :
+    -- Both best updates have the same rank.
+    updateRank kept₁.2 = updateRank kept₂.2 := by
+  obtain ⟨counted₁, -⟩ := bestUpdatesByPeriod_first ok₁ found₁
+  obtain ⟨counted₂, -⟩ := bestUpdatesByPeriod_first ok₂ found₂
+  obtain ⟨period₁, -⟩ := bestUpdatesByPeriod_period ok₁ found₁
+  obtain ⟨period₂, -⟩ := bestUpdatesByPeriod_period ok₂ found₂
+  have notLower := bestUpdatesByPeriod_not_better ok₁ found₁
+    ((same kept₂).mpr (bestUpdatesByPeriod_mem ok₂ found₂)) counted₂ period₂
+  exact bestUpdatesByPeriod_rank_eq_of_not_lt ok₂ found₂
+    ((same kept₁).mp (bestUpdatesByPeriod_mem ok₁ found₁)) counted₁ period₁ notLower
 
 end EthLib.Consensus

@@ -22,7 +22,7 @@ Each message that a step sends is also within the depth limit, and its caller ho
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256 toAddressMasked)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -423,8 +423,8 @@ theorem launchCreate (rules : FrameStepRules fork R)
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
     (inc : ∀ {caller message child}, C caller message child →
       R caller (incorporateChild fork caller child)) {evm : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
-    (h : launchCreate evm value initCode salt = .ok result) :
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
+    (h : launchCreate evm value initCode scheme = .ok result) :
     result.Keeps R C evm := by
   unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
@@ -471,8 +471,8 @@ theorem launchCreate (rules : FrameStepRules fork R)
 theorem createStep (rules : FrameStepRules fork R)
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
     (inc : ∀ {caller message child}, C caller message child →
-      R caller (incorporateChild fork caller child)) {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
+      R caller (incorporateChild fork caller child)) {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
     result.Keeps R C evm := by
   obtain ⟨run, launched⟩ := createStepUsing_run h
   exact rules.lift (rules.sameContext run.sameContext) (rules.launchCreate inc launched)
@@ -891,7 +891,9 @@ private def Sends (evm : Evm fork Meter) : StepResult fork Meter → Prop
           nonce := (evm.state.getAccount evm.message.currentTarget).nonce + 1 } ∧
       -- No other account changes.
       ∀ other, other ≠ evm.message.currentTarget →
-        caller.state.getAccountOptional other = evm.state.getAccountOptional other)
+        caller.state.getAccountOptional other = evm.state.getAccountOptional other) ∧
+    -- The current target of `evm` that sends a creation has a nonce below the greatest.
+    (message.target = none → (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE)
 
 /-- A result that says what it sends from a frame says it from a frame with the same accounts.
 
@@ -901,12 +903,13 @@ private theorem Sends.lift {evm evm' : Evm fork Meter} {result : StepResult fork
   cases result with
   | next _ => trivial
   | child caller message resume =>
-    obtain ⟨r1, r2, r3, r4, r7, r5, r6, r8, r9, bounds, funded, r10⟩ := r
+    obtain ⟨r1, r2, r3, r4, r7, r5, r6, r8, r9, bounds, funded, r10, r11⟩ := r
     have hd : ∀ a, evm'.state.accountDeployable a = evm.state.accountDeployable a := by
       intro a
       exact State.TransactionState.accountDeployable_congr (getAccount_of_staticStep h a)
     refine ⟨r1, fun c => ?_, fun c => ?_, r4, fun c hne => (r7 c (h.message ▸ hne)).of_staticStep h,
-      h.message ▸ r5, h.message ▸ r6, r8, fun t => h.message ▸ r9 t, bounds, funded, fun c => ?_⟩
+      h.message ▸ r5, h.message ▸ r6, r8, fun t => h.message ▸ r9 t, bounds, funded, fun c => ?_,
+      fun c => ?_⟩
     · rw [← hd]
       exact r2 c
     · rcases r3 c with hc | hc
@@ -918,6 +921,10 @@ private theorem Sends.lift {evm evm' : Evm fork Meter} {result : StepResult fork
       rw [h.message] at k1 k2 k3
       rw [getAccount_of_staticStep h] at k2
       exact ⟨k1, k2, fun other hne => (k3 other hne).trans (h.state other (by simp)).1⟩
+    · have hg := r11 c
+      rw [h.message] at hg
+      rw [getAccount_of_staticStep h] at hg
+      exact hg
 
 /-- The successful end of a call instruction says what it sends. -/
 private theorem sends_finishCall
@@ -1029,8 +1036,8 @@ private theorem sends_callStep {kind : CallKind} {evm : Evm fork Meter}
 
 /-- A successful launch of a creation says what it sends. -/
 private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
-    (h : launchCreate evm value initCode salt = .ok result) : Sends evm result := by
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
+    (h : launchCreate evm value initCode scheme = .ok result) : Sends evm result := by
   unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
@@ -1057,7 +1064,7 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
     · rename_i hd
       cases hr
       refine ⟨.inr ⟨_, _, rfl⟩, fun _ => ?_, fun c => absurd rfl c, ?_, fun c => absurd rfl c, ?_,
-        ?_, fun _ => rfl, fun _ => rfl, ?_, ?_, fun _ => ?_⟩
+        ?_, fun _ => rfl, fun _ => rfl, ?_, ?_, fun _ => ?_, fun _ => ?_⟩
       rotate_left
       · obtain ⟨_, -, hacc, -⟩ := State.TransactionState.reads_modifyState
           (Base.mapError_ok_iff.mp hstate)
@@ -1085,6 +1092,11 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
         · dsimp only
           rw [hother other hne]
           exact (c2.state other (by simp)).1
+      · intro heq
+        refine hcheck (.inr (.inl ?_))
+        rw [← heq]
+        unfold State.TransactionState.getAccount
+        rw [(pre.state _ List.not_mem_nil).1]
       rw [← State.TransactionState.accountDeployable_congr (getAccount_of_staticStep c2 _)]
       exact hd
     · obtain ⟨e3, -, hr⟩ := Base.bind_ok_iff.mp hr
@@ -1093,8 +1105,8 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
   · trivial
 
 /-- A successful step of CREATE or CREATE2 says what it sends. -/
-private theorem sends_createStep {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
+private theorem sends_createStep {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
     Sends evm result := by
   obtain ⟨run, launched⟩ := createStepUsing_run h
   exact Sends.lift (.of_sameContext run.sameContext) (sends_launchCreate launched)
@@ -1130,7 +1142,7 @@ theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Message for
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
     (∃ kind, callStep kind evm = .ok (.child caller message resume)) ∨
-      ∃ create2, createStep create2 evm = .ok (.child caller message resume) := by
+      ∃ kind, createStep kind evm = .ok (.child caller message resume) := by
   unfold Evm.step Evm.stepWith at h
   dsimp (config := { zeta := false }) only [id] at h
   split at h
@@ -1221,7 +1233,7 @@ theorem step_eq_child_create_caller {evm caller : Evm fork Meter} {message : Mes
     -- The message creates a contract.
     (create : message.target = none) :
     message.caller = evm.message.currentTarget :=
-  ((sends_step h).2.2.2.2.2.2.2.2.2.2.2 create).1
+  ((sends_step h).2.2.2.2.2.2.2.2.2.2.2.1 create).1
 
 /-- A creation that a successful step sends raises the nonce of its creator by one.
 
@@ -1239,7 +1251,7 @@ theorem step_eq_child_create_accounts {evm caller : Evm fork Meter} {message : M
       -- Every other account, present or absent, is the same there as in `evm`.
       ∀ other, other ≠ evm.message.currentTarget →
         caller.state.getAccountOptional other = evm.state.getAccountOptional other :=
-  ((sends_step h).2.2.2.2.2.2.2.2.2.2.2 create).2
+  ((sends_step h).2.2.2.2.2.2.2.2.2.2.2.1 create).2
 
 /-- A call instruction sends only messages with a target. -/
 theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}
@@ -1642,6 +1654,333 @@ theorem processMessage [LawfulGasMeter Meter] (rules : StepRules fork R)
         message.txEnv.frame = none → M message state substate meter ended.val) :=
   rules.processMessage_of_approveOn (Q := (· = none))
     (fun hq ha => (approveStep_ne_ok_of_plain hq ha).elim) call create ends n
+
+end StepRules
+
+/-! ## The new address of a creation that a step sends -/
+
+/-- The address of a creation that a successful step sends has nonce at most 1 in its caller.
+
+The step checks that the address has nonce 0, then raises the nonce of the creator.
+
+The address may be the creator itself, so its nonce is then 1. -/
+theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
+    (caller.state.getAccount message.currentTarget).nonce ≤ 1 := by
+  obtain ⟨raised, others⟩ := step_eq_child_create_accounts h create
+  have zero := TransactionState.nonce_eq_zero_of_accountDeployable
+    (step_eq_child_deployable h create)
+  by_cases hne : message.currentTarget = evm.message.currentTarget
+  · rw [hne] at zero ⊢
+    rw [raised, zero]
+    show (0 : UInt64) + 1 ≤ 1
+    decide
+  · unfold TransactionState.getAccount at zero ⊢
+    rw [others _ hne, zero]
+    decide
+
+/-- A creation that a successful step sends comes from a current account below the greatest nonce.
+
+The step skips the creation when the nonce of its creator is the greatest, by EIP-2681. -/
+theorem step_eq_child_create_creator_nonce_ne {evm caller : Evm fork Meter}
+    {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
+    (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE :=
+  (sends_step h).2.2.2.2.2.2.2.2.2.2.2.2 create
+
+/-- A creation that a successful step sends has a nonce other than the greatest at its address.
+
+That nonce is the one in the state of the caller. -/
+theorem step_eq_child_create_nonce_ne {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
+    (caller.state.getAccount message.currentTarget).nonce ≠ MAX_NONCE := by
+  intro heq
+  have hle := step_eq_child_create_nonce_le h create
+  rw [heq] at hle
+  revert hle
+  decide
+
+/-! ## The creations that start from a nonce below the greatest -/
+
+/-- A step keeps a relation under a fact of its messages that holds of a creation it sends.
+
+The fact of each creation needs only that the nonce of its address is not the greatest.
+
+The step gives that nonce, so a creation may assume it. -/
+theorem StepResult.Keeps.guarded {R : Evm fork Meter → Evm fork Meter → Prop}
+    {Mcall Mcreate : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
+    {evm : Evm fork Meter} {result : StepResult fork Meter}
+    -- The step of the frame gives `result`.
+    (h : step fork evm = .ok result)
+    -- The result keeps the relation, with the fact `Mcreate` of each creation.
+    (r : StepResult.Keeps R (ChildRelByKind Mcall Mcreate) evm result) :
+    -- It keeps the relation with that fact only for a creation from a nonce below the greatest.
+    StepResult.Keeps R (ChildRelByKind Mcall fun message state substate meter ended =>
+      (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+        Mcreate message state substate meter ended) evm result := by
+  cases result with
+  | next after => exact r
+  | child caller message resume =>
+    refine ⟨r.1, fun child after hres hc => r.2 child after hres ?_⟩
+    unfold ChildRelByKind at hc ⊢
+    cases ht : message.target with
+    | some target => simpa only [ht] using hc
+    | none =>
+      simp only [ht] at hc ⊢
+      exact hc (step_eq_child_create_nonce_ne h ht)
+
+/-- At every fork, every successful call satisfies `Mcall`.
+
+Every creation from a nonce below the greatest satisfies `Mcreate`.
+
+A creation starts from a state where the nonce of its address is not the greatest of EIP-2681.
+
+The steps of a frame send only such creations, so `Mcreate` may assume it. -/
+theorem processMessage_rel_guarded_byKind [LawfulGasMeter Meter]
+    -- A relation `R` of frames, and an invariant `Inv` of frames.
+    {R : Evm fork Meter → Evm fork Meter → Prop} {Inv : Evm fork Meter → Prop}
+    -- The relations that each call and each creation must satisfy.
+    {Mcall Mcreate : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
+    -- The relation `R` of frames must be reflexive.
+    (refl : ∀ evm, R evm evm)
+    -- It must be transitive.
+    (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- It must keep the invariant `Inv`.
+    (keeps : ∀ {a b}, Inv a → R a b → Inv b)
+    -- It must hold of each exceptional halt, from a frame with the invariant.
+    (halt : ∀ evm error, Inv evm → R evm (exceptionalHalt evm error))
+    -- Each step from a frame with the invariant must keep `R`.
+    (steps : ∀ {evm result}, Inv evm → step fork evm = .ok result →
+      -- It may use `Mcall` for the calls it sends, and `Mcreate` for the creations.
+      StepResult.Keeps R (ChildRelByKind Mcall Mcreate) evm result)
+    -- It must hold of each stop, from a frame with the invariant.
+    (stop : ∀ evm : Evm fork Meter, Inv evm → R evm { evm with running := false })
+    -- It must hold of each precompile that runs, from a frame with the invariant.
+    (precompile : ∀ {address : Nat} {evm after : Evm fork Meter},
+      runPrecompile fork address evm = .ok (some after) → Inv evm → R evm after)
+    -- A call must satisfy `Mcall` after its rollback, when its frame ends related to its start.
+    (call : ∀ {message : Message fork} {state entry : TransactionState}
+      {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter},
+      Entered fork message state substate entry entrySubstate →
+      (Inv (startFrame message entry entrySubstate meter) →
+        R (startFrame message entry entrySubstate meter) ended) →
+      Mcall message state substate meter (rollbackOnError state ended))
+    -- A creation from a nonce below the greatest must satisfy `Mcreate` after its deposit.
+    (create : ∀ {message : Message fork} {state prepared : TransactionState}
+      {substate : Substate} {meter : Meter} {evm after : Evm fork Meter},
+      -- The nonce of the new address is not the greatest nonce of EIP-2681.
+      (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+      prepareCreation fork state message.currentTarget = .ok prepared →
+      Mcall message prepared substate meter evm → depositCode fork state evm = .ok after →
+      Mcreate message state substate meter after)
+    -- The gas `n` of the message.
+    (n : Nat) :
+    -- Every successful call with gas `n` satisfies `Mcall`.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        Mcall message state substate meter ended.val) ∧
+    -- Every successful creation with gas `n` and a new address below the greatest nonce does.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+        Mcreate message state substate meter ended.val) :=
+  processMessage_rel_byKind (Mcall := Mcall)
+    (Mcreate := fun message state substate meter ended =>
+      (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+        Mcreate message state substate meter ended)
+    refl trans keeps halt (fun hinv h => StepResult.Keeps.guarded h (steps hinv h)) stop precompile
+    call (fun hp hm hd hg => create hg hp hm hd) n
+
+namespace StepRules
+
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- Each successful call meets a relation `M` of messages if its transaction has a frame under `Q`.
+
+So does each such creation that starts from a nonce below the greatest.
+
+The rules for steps do not cover the start of a call or the deposit of code.
+
+So the relation `M` must handle both of them.
+
+By EIP-8141, a successful APPROVE writes the state.
+
+So one from a frame under `Q` must keep the relation.
+
+APPROVE is an instruction from Hegotá on, so that case may assume the fork is Hegotá or later. -/
+theorem processMessage_of_approveSinceOn_guarded [LawfulGasMeter Meter] (rules : StepRules fork R)
+    {Q : Option FrameView → Prop}
+    -- From Hegotá, a successful APPROVE from a frame under `Q` keeps `R`.
+    (approve : ∀ {evm after : Evm fork Meter}, .hegota ≤ fork → Q evm.message.txEnv.frame →
+      approveStep evm = .ok after → R evm after)
+    -- A relation `M` of a message, its start state, substate and meter, and the frame that ends it.
+    {M : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
+    -- A call must satisfy `M` after its rollback, when its frame ends related to its start frame.
+    (call : ∀ {message : Message fork} {state entry : TransactionState}
+      {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter},
+      Entered fork message state substate entry entrySubstate →
+      R (startFrame message entry entrySubstate meter) ended →
+      M message state substate meter (rollbackOnError state ended))
+    -- A creation from a nonce below the greatest must satisfy `M` when its init code's call does.
+    (create : ∀ {message : Message fork} {state prepared : TransactionState}
+      {substate : Substate} {meter : Meter} {evm after : Evm fork Meter},
+      -- The nonce of the new address is not the greatest nonce of EIP-2681.
+      (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+      prepareCreation fork state message.currentTarget = .ok prepared →
+      M message prepared substate meter evm → depositCode fork state evm = .ok after →
+      M message state substate meter after)
+    -- A message that satisfies `M` must end in a frame related to the frame that sends it.
+    (ends : ∀ {caller : Evm fork Meter} {message : Message fork} {ended : Evm fork Meter},
+      ChildRel M caller message ended → R caller ended)
+    -- The gas of the message.
+    (n : Nat) :
+    -- Every successful call with gas `n` under `Q` satisfies `M`.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, Evm.processMessage fork message state substate meter held = .ok ended →
+        Q message.txEnv.frame → M message state substate meter ended.val) ∧
+    -- So does every such creation under `Q` whose new address is below the greatest nonce.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+        Q message.txEnv.frame → M message state substate meter ended.val) := by
+  -- The relation of messages holds of each message whose transaction has a frame under `Q`.
+  let M' : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop :=
+    fun message state substate meter ended =>
+      Q message.txEnv.frame → M message state substate meter ended
+  -- The guarded induction keeps the transaction of a frame along with the relation.
+  refine processMessage_rel_guarded_byKind
+    (R := fun a b => R a b ∧ b.message.txEnv = a.message.txEnv)
+    (Inv := fun e => Q e.message.txEnv.frame) (Mcall := M') (Mcreate := M')
+    (fun e => ⟨rules.refl e, rfl⟩) (fun hab hbc => ⟨rules.trans hab.1 hbc.1, hbc.2.trans hab.2⟩)
+    (fun ha hr => hr.2 ▸ ha)
+    (fun _ _ _ => ⟨rules.static (staticStep_exceptionalHalt _ _), rfl⟩) ?_
+    (fun _ _ => ⟨rules.sameContext ⟨rfl, rfl, rfl, rfl⟩, rfl⟩)
+    (fun h _ => ⟨rules.static (staticStep_runPrecompile h),
+      by rw [(staticStep_runPrecompile h).message]⟩)
+    (fun hentry hrun hf => call hentry (hrun hf).1)
+    (fun guard hp hm hd hf => create guard hp (hm hf) hd) n
+  intro evm result hinv h
+  -- A message that a step sends has the transaction of the frame, so its frame is under `Q`.
+  have sends := sends_step h
+  have r : result.Keeps R (ChildRel M') evm := by
+    rcases rules.toFrameStepRules.step_of_approveSince
+        (C := fun caller message child => Q message.txEnv.frame ∧
+          ChildRel M caller message child)
+        (fun hc => rules.incorporate (ends hc.2)) (fun hfork _ ha => approve hfork hinv ha) h with
+      ⟨-, after, rfl, hsd⟩ | ⟨-, keeps⟩
+    · exact rules.selfdestructStep hsd
+    · cases result with
+      | next after => exact keeps
+      | child caller message resume =>
+        have hframe : Q message.txEnv.frame := by
+          rw [sends.2.2.2.2.2.2.1]
+          exact hinv
+        exact ⟨keeps.1, fun child after hres hc => keeps.2 child after hres ⟨hframe, hc hframe⟩⟩
+  rw [childRelByKind_self M']
+  exact StepRules.keeps_txEnv r (StepRules.step_keepsMessage h)
+
+/-- Every successful call satisfies a relation `M` of messages.
+
+So does each creation that starts from a nonce below the greatest.
+
+The rules for steps do not cover the start of a call or the deposit of code.
+
+So the relation `M` must handle both of them.
+
+A successful APPROVE must keep the relation: it writes the state, by EIP-8141. -/
+theorem processMessage_of_approve_guarded [LawfulGasMeter Meter] (rules : StepRules fork R)
+    -- A successful APPROVE keeps `R`.
+    (approve : ∀ {evm after : Evm fork Meter}, approveStep evm = .ok after → R evm after)
+    -- A relation `M` of a message, its start state, substate and meter, and the frame that ends it.
+    {M : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
+    -- A call must satisfy `M` after its rollback, when its frame ends related to its start frame.
+    (call : ∀ {message : Message fork} {state entry : TransactionState}
+      {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter},
+      Entered fork message state substate entry entrySubstate →
+      R (startFrame message entry entrySubstate meter) ended →
+      M message state substate meter (rollbackOnError state ended))
+    -- A creation from a nonce below the greatest must satisfy `M` when its init code's call does.
+    (create : ∀ {message : Message fork} {state prepared : TransactionState}
+      {substate : Substate} {meter : Meter} {evm after : Evm fork Meter},
+      -- The nonce of the new address is not the greatest nonce of EIP-2681.
+      (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+      prepareCreation fork state message.currentTarget = .ok prepared →
+      M message prepared substate meter evm → depositCode fork state evm = .ok after →
+      M message state substate meter after)
+    -- A message that satisfies `M` must end in a frame related to the frame that sends it.
+    (ends : ∀ {caller : Evm fork Meter} {message : Message fork} {ended : Evm fork Meter},
+      ChildRel M caller message ended → R caller ended)
+    -- The gas of the message.
+    (n : Nat) :
+    -- Every successful call with gas `n` satisfies `M`.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, Evm.processMessage fork message state substate meter held = .ok ended →
+        M message state substate meter ended.val) ∧
+    -- Every successful creation with gas `n` and a new address below the greatest nonce does.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+        M message state substate meter ended.val) :=
+  have both := rules.processMessage_of_approveSinceOn_guarded (Q := fun _ => True)
+    (fun _ _ ha => approve ha) call create ends n
+  ⟨fun message state substate meter held hn ended h =>
+      both.1 message state substate meter held hn ended h trivial,
+    fun message state substate meter held hn ended h guard =>
+      both.2 message state substate meter held hn ended h guard trivial⟩
+
+/-- Every successful call of no frame transaction satisfies a relation `M` of messages.
+
+So does each such creation that starts from a nonce below the greatest.
+
+The rules for steps do not cover the start of a call or the deposit of code.
+
+So the relation `M` must handle both of them.
+
+APPROVE writes the state in a frame transaction, by EIP-8141, so those are left out. -/
+theorem processMessage_guarded [LawfulGasMeter Meter] (rules : StepRules fork R)
+    -- A relation `M` of a message, its start state, substate and meter, and the frame that ends it.
+    {M : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
+    -- A call must satisfy `M` after its rollback, when its frame ends related to its start frame.
+    (call : ∀ {message : Message fork} {state entry : TransactionState}
+      {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter},
+      Entered fork message state substate entry entrySubstate →
+      R (startFrame message entry entrySubstate meter) ended →
+      M message state substate meter (rollbackOnError state ended))
+    -- A creation from a nonce below the greatest must satisfy `M` when its init code's call does.
+    (create : ∀ {message : Message fork} {state prepared : TransactionState}
+      {substate : Substate} {meter : Meter} {evm after : Evm fork Meter},
+      -- The nonce of the new address is not the greatest nonce of EIP-2681.
+      (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+      prepareCreation fork state message.currentTarget = .ok prepared →
+      M message prepared substate meter evm → depositCode fork state evm = .ok after →
+      M message state substate meter after)
+    -- A message that satisfies `M` must end in a frame related to the frame that sends it.
+    (ends : ∀ {caller : Evm fork Meter} {message : Message fork} {ended : Evm fork Meter},
+      ChildRel M caller message ended → R caller ended)
+    -- The gas of the message.
+    (n : Nat) :
+    -- Every successful call with gas `n`, outside a frame transaction, satisfies `M`.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, Evm.processMessage fork message state substate meter held = .ok ended →
+        message.txEnv.frame = none → M message state substate meter ended.val) ∧
+    -- So does every such creation whose new address is below the greatest nonce.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
+        message.txEnv.frame = none → M message state substate meter ended.val) :=
+  rules.processMessage_of_approveSinceOn_guarded (Q := (· = none))
+    (fun _ hq ha => (approveStep_ne_ok_of_plain hq ha).elim) call create ends n
 
 end StepRules
 

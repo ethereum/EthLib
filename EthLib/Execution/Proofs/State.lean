@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.State.Account
+public import EthLib.Execution.Proofs.State.Nonce
 public import EthLib.Execution.Proofs.State.AccountProof
 public import EthLib.Execution.Proofs.State.AccountProofOfState
 public import EthLib.Execution.Proofs.State.Alloc
@@ -15,6 +16,7 @@ public import EthLib.Execution.Proofs.State.FreshSlots
 public import EthLib.Execution.Proofs.State.Frame
 public import EthLib.Execution.Proofs.State.Supply
 public import EthLib.Execution.Proofs.State.Wiped
+public import EthLib.Execution.Proofs.State.EmptyStorage
 
 /-!
 # `EthLib.Execution.Proofs.State`

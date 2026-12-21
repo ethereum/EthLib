@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.ListChain
 public import EthLib.Execution.Rpc.Receipt
 
 /-!
@@ -9,12 +10,9 @@ The methods `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee`.
 
 The source leaves some points open, and the definitions below say how the methods decide them.
 
-Source for `eth_feeHistory` and `eth_baseFee`: [`fee_market.yaml`][fees], at commit `1ca0818`.
+Source of the three methods: [`fee_market.yaml`][fees], at commit `074c220` of execution-apis.
 
-Source for `eth_blobBaseFee`: [`fee_market.yaml`][blobfees], at commit `074c220`.
-
-[fees]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml
-[blobfees]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml
+[fees]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml
 -/
 
 @[expose] public section
@@ -73,11 +71,6 @@ def percentile : Json → Read Percentile
     else pure { num := m.toNat, exponent := e }
   | _ => reject "rewardPercentile: not a number"
 
-/-- Whether each percentile of a list is below the next one. -/
-def percentilesIncreasing : List Percentile → Bool
-  | p :: q :: rest => p.lt q && percentilesIncreasing (q :: rest)
-  | _ => true
-
 /-- The tip at a percentile of transactions sorted by tip, each with the gas that it used.
 
 It is the tip of the first transaction at which the gas used so far reaches the percentile.
@@ -93,6 +86,8 @@ def tipAt (p : Percentile) (total : Nat) : Nat → List (Nat × Nat) → Nat
   -- The first transaction at which the gas so far reaches `p / 100` of the total, compared exactly.
   --
   -- That is `p.num * total ≤ (before + gas) * 100 * 10^p.exponent`.
+  --
+  -- It differs from the source, which truncates the threshold `G * p / 100`, computed in binary64.
   | before, (tip, gas) :: rest =>
     if !scaledLt ((before + gas) * 100) p.exponent (p.num * total) 0 then tip
     else tipAt p total (before + gas) rest
@@ -258,8 +253,10 @@ def feeHistoryBlocks (v : ChainView) (count : Nat) (newest : BlockRecord) : List
 The percentiles must strictly increase, and the node must hold the newest block. -/
 def feeHistory (v : ChainView) (count : Nat) (newest : BlockParam) (ps : List Percentile) :
     Except RpcError FeeHistory := do
-  -- Each percentile above the one before, EthLib's reading of monotonically increasing: -32602.
-  unless percentilesIncreasing ps do
+  -- The source, `eth_feeHistory`: the reward percentiles are a monotonically increasing list.
+  --
+  -- EthLib reads that as each percentile above the one before, and rejects other lists: -32602.
+  unless isChain Percentile.lt ps do
     throw (RpcError.invalidParams "rewardPercentiles: not strictly increasing")
   match ← v.resolve newest with
   -- A newest block that the node does not hold: -32001.

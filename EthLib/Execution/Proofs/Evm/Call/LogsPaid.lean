@@ -193,10 +193,10 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
 
 That holds when its child has at most its gas, plus its allowance. -/
 private theorem keeps_launchCreate [LawfulGasMeter Meter] {evm e : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
     (logs : e.substate.logs = evm.substate.logs)
     (gas : GasMeter.gasHeld e.gas + createBaseCost fork ≤ GasMeter.gasHeld evm.gas)
-    (h : launchCreate e value initCode salt = .ok result) :
+    (h : launchCreate e value initCode scheme = .ok result) :
     StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
@@ -241,15 +241,15 @@ private theorem keeps_launchCreate [LawfulGasMeter Meter] {evm e : Evm fork Mete
 /-- A step of CREATE or CREATE2 raises no potential.
 
 That holds when its child has at most its gas, plus its allowance. -/
-private theorem keeps_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
+private theorem keeps_createStep [LawfulGasMeter Meter] {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
     StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
   obtain ⟨_, _, _, _, _, _, _, _, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have paid := (((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
-    (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)).gasHeld
+    (popScheme_pays h4)).trans (chargeGasAndMemory_pays h5)).gasHeld
   have l5 : e5.substate.logs = evm.substate.logs :=
     ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-      (popWord_sameContext h3)).trans ((popSalt_eq_ok h4).2.1.trans
+      (popWord_sameContext h3)).trans ((popScheme_eq_ok h4).2.1.trans
         (chargeGasAndMemory_sameContext h5))).logs
   exact keeps_launchCreate l5 (by omega) (genericCreateUsing_eq_ok h).2.2
 

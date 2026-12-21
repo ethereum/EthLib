@@ -171,12 +171,20 @@ def SignedBlindedBeaconBlock.unblind (signed : SignedBlindedBeaconBlock preset f
 
 /-- The domain type of the messages of the Builder API, an application domain.
 
-It is the single bit of the application mask, so no domain type of a fork equals it. -/
+It is the single bit of the application mask, so no domain type of a fork equals it.
+
+The [Bellatrix builder specification][domain] sets it, §Constants, Domain types.
+
+[domain]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/bellatrix/builder.md#domain-types -/
 def DOMAIN_APPLICATION_BUILDER : DomainType := #v[0x00, 0x00, 0x00, 0x01]
 
 /-- From Gloas: the application domain type of the authentication of a request to a builder.
 
-It sets the bit of the application mask, so no domain type of a fork equals it. -/
+It sets the bit of the application mask, so no domain type of a fork equals it.
+
+The [Gloas builder specification][constants] sets it, §Constants.
+
+[constants]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/builder.md#constants -/
 def DOMAIN_BUILDER_REQUEST_AUTH : DomainType := #v[0x0B, 0x00, 0x00, 0x01]
 
 /-- The domain of a type of messages of the Builder API on a chain.

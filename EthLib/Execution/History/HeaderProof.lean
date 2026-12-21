@@ -18,7 +18,7 @@ Its [later text][portal-ere] defines the five objects that ere files number 0 to
 
 [portal-e2hs]: https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header
 [portal-ere]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header
-[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md
+[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#specification
 -/
 
 @[expose] public section
@@ -30,7 +30,11 @@ open EthLib.Serialization
 
 /-! ## The accumulator of the blocks before the Merge -/
 
-/-- The most epochs that the accumulator holds. -/
+/-- The most epochs that the accumulator holds.
+
+It is `MAX_HISTORICAL_EPOCHS` of the historical hashes accumulator of [EIP-7643][eip-7643].
+
+[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#historical-hashes-accumulator -/
 def MAX_HISTORICAL_EPOCHS : Nat := 2048
 
 /-- The accumulator of the blocks before the Merge, by epochs of 8192 blocks. -/
@@ -47,7 +51,9 @@ instance : Ssz.SszType HistoricalHashesAccumulator :=
 
 /-- The root of the mainnet accumulator, frozen at the last block before the Merge.
 
-EIP-7643 gives it in its section Pre-PoS Root. -/
+[EIP-7643][eip-7643] gives it in its section Pre-PoS Root.
+
+[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#pre-pos-root -/
 def MAINNET_ACCUMULATOR_ROOT : Bytes32 :=
   #v[0xec, 0x8e, 0x04, 0x0f, 0xd6, 0xc5, 0x57, 0xb4, 0x1c, 0xa8, 0xdd, 0xd3, 0x8f, 0x7e, 0x9d,
     0x58, 0xa9, 0x28, 0x19, 0x18, 0xdc, 0x92, 0xbd, 0xb7, 0x23, 0x42, 0xa3, 0x8f, 0xb0, 0x85,
@@ -67,26 +73,50 @@ def frozenAccumulatorRoot (epochs : Array Bytes32) : Except Ssz.Err Bytes32 :=
 
 /-! ## Where each proof climbs -/
 
-/-- The slots of one period of historical roots and summaries: 8192, as the proof objects fix. -/
+/-- The slots of one period of historical roots and summaries: 8192.
+
+The [Portal history network][portal] states that the historical summaries change every 8192 slots.
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#blockproofhistoricalsummaries -/
 def SLOTS_PER_HISTORICAL_ROOT : Nat := 8192
 
-/-- The blocks of one epoch of the accumulator: 8192, as EIP-7643 sets them, as in an era1 file. -/
+/-- The blocks of one epoch of the accumulator: 8192, as in an era1 file.
+
+It is `EPOCH_SIZE` of the historical hashes accumulator of [EIP-7643][eip-7643].
+
+[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#historical-hashes-accumulator -/
 def EPOCH_SIZE : Nat := MAX_ERA1_BLOCKS
 
-/-- The depth of the hash of a header in the tree of its epoch record. -/
+/-- The depth of the hash of a header in the tree of its epoch record.
+
+It is the length of `BlockProofHistoricalHashesAccumulator` in the [Portal history network][portal].
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header -/
 def ACCUMULATOR_PROOF_DEPTH : Nat := 15
 
 /-- The index of the hash of the header at the place `i` of its epoch, at depth 15.
 
-The record list has its data at node 2 and 8192 records below, each a container of two fields. -/
+The record list has its data at node 2 and 8192 records below, each a container of two fields.
+
+That list is the `EpochRecord` of `HeaderRecord` of [EIP-7643][eip-7643], hash first.
+
+[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#historical-hashes-accumulator -/
 def accumulatorProofIndex (i : Nat) : Nat :=
   -- Generalized index `2 (2^14 + i) = 2^15 + 2 i`: the hash, first field of record `i`.
   2 * i
 
-/-- The depth of a beacon block root under its historical root, through the block roots. -/
+/-- The depth of a beacon block root under its historical root, through the block roots.
+
+It is the length of `BeaconBlockProofHistoricalRoots` in the [Portal history network][portal].
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header -/
 def HISTORICAL_ROOTS_PROOF_DEPTH : Nat := 14
 
-/-- The depth of a beacon block root under its block summary root. -/
+/-- The depth of a beacon block root under its block summary root.
+
+It is the length of `BeaconBlockProofHistoricalSummaries` in the [Portal history network][portal].
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header -/
 def HISTORICAL_SUMMARIES_PROOF_DEPTH : Nat := 13
 
 /-- The generalized index of the block hash in a beacon block, from the Merge until Deneb.
@@ -95,12 +125,20 @@ The body is node 12 of a block of five fields.
 
 The payload is field 9 of the 16 leaves of the body.
 
-The block hash is field 12 of the 16 leaves of the payload: `(12 * 16 + 9) * 16 + 12`. -/
+The block hash is field 12 of the 16 leaves of the payload: `(12 * 16 + 9) * 16 + 12`.
+
+The [Portal history network][portal] proves this path in 11 hashes, `ExecutionBlockProofBellatrix`.
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header -/
 def EXECUTION_PROOF_GINDEX : Nat := 3228
 
 /-- The generalized index of the block hash in a beacon block, from Deneb until Gloas.
 
-The payload of Deneb has 17 fields, so 32 leaves: `(12 * 16 + 9) * 32 + 12`. -/
+The payload of Deneb has 17 fields, so 32 leaves: `(12 * 16 + 9) * 32 + 12`.
+
+The [Portal history network][portal] proves this path in 12 hashes, `ExecutionBlockProofDeneb`.
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header -/
 def EXECUTION_PROOF_GINDEX_DENEB : Nat := 6444
 
 /-- The generalized index of the parent block hash of the bid, in a beacon block from Gloas.
@@ -109,7 +147,11 @@ The body and the bid message are progressive containers (EIP-7688); the body put
 
 Its message is node 714, and the parent block hash, first field of the message, node 2856.
 
-That node is at depth 11 of the body, below node 12: `12 * 2^11 + (2856 - 2^11)`. -/
+That node is at depth 11 of the body, below node 12: `12 * 2^11 + (2856 - 2^11)`.
+
+The [Portal history network][portal] proves this path in 14 hashes, `ExecutionBlockProofGloas`.
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header -/
 def EXECUTION_PROOF_GINDEX_GLOAS : Nat := 25384
 
 /-! ## The proof objects -/

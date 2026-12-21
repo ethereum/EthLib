@@ -132,7 +132,7 @@ def zeroBytes (data : ByteArray) : Nat :=
 def dataCharges (fork : Fork) (data : ByteArray) : Nat × Nat :=
   let zeros := zeroBytes data
   -- Group `sum_{i in T_i, T_d} (G_txdatazero if i = 0, G_txdatanonzero otherwise)` by byte kind.
-  (TX_DATA_PER_ZERO * zeros, (gasSchedule fork).TX_DATA_PER_NON_ZERO * (data.size - zeros))
+  (TX_DATA_PER_ZERO * zeros, txDataNonZeroCost fork * (data.size - zeros))
 
 /-- The price of call data at `fork`: 4 gas per zero byte, and a price per nonzero byte.
 
@@ -145,18 +145,19 @@ def dataCost (fork : Fork) (data : ByteArray) : Nat :=
 
 /-- The gas for the addresses and the storage keys of an access list, in that order. -/
 def accessListCharges (fork : Fork) (accessList : List Access) : Nat × Nat :=
-  let forkGas := gasSchedule fork
   -- Group `sum_j (G_accesslistaddress + ||T_A[j]_s|| G_accessliststorage)` by kind of entry.
-  (forkGas.TX_ACCESS_LIST_ADDRESS * accessList.length,
-    forkGas.TX_ACCESS_LIST_STORAGE_KEY * (accessList.map fun a => a.slots.length).sum)
+  (accessListAddressCost fork * accessList.length,
+    accessListStorageKeyCost fork * (accessList.map fun a => a.slots.length).sum)
 
 /-- The price of an access list at `fork`, per address and per storage key.
 
 [EIP-2930][eip-2930] adds it at Berlin, at 2400 and 1900 gas.
 
+They are its `ACCESS_LIST_ADDRESS_COST` and `ACCESS_LIST_STORAGE_KEY_COST`.
+
 [EIP-8038][eip-8038] raises them to 2900 and 2000 at Glamsterdam.
 
-[eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
+[eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#parameters
 [eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters -/
 def accessListCost (fork : Fork) (accessList : List Access) : Nat :=
   let (addresses, keys) := accessListCharges fork accessList
@@ -179,7 +180,7 @@ def accessListDataCost (fork : Fork) (accessList : List Access) : Nat :=
     -- The 64 is 4 floor tokens per byte, as in EIP-7976, times 16 gas per floor token.
     --
     -- The 4 per byte reuses the gas price of a token, which is also 4.
-    TX_DATA_TOKEN_STANDARD * (gasSchedule fork).TX_DATA_TOKEN_FLOOR * accessListBytes accessList
+    TX_DATA_TOKEN_STANDARD * txDataTokenFloor fork * accessListBytes accessList
   else 0
 
 /-- The rule that sets the base of the intrinsic gas. -/
@@ -223,9 +224,9 @@ def BaseCostCase.cost (baseCase : BaseCostCase) (fork : Fork) : Nat :=
   -- A call to the sender pays only for the sender, even if it sends value.
   | .selfCall => TX_BASE_COST
   -- A call to another account pays `COLD_ACCOUNT_ACCESS`, 3000 gas.
-  | .otherNoValue => TX_BASE_COST + (gasSchedule fork).COLD_ACCOUNT_ACCESS
+  | .otherNoValue => TX_BASE_COST + accountAccessCost fork true
   -- For a call to another account with nonzero value, add `TX_VALUE_COST`, 6000 gas.
-  | .otherValue => TX_BASE_COST + ((gasSchedule fork).COLD_ACCOUNT_ACCESS + TX_VALUE_COST)
+  | .otherValue => TX_BASE_COST + (accountAccessCost fork true + TX_VALUE_COST)
 
 /-- The base of the intrinsic gas of a transaction from `sender`, at `fork`.
 
@@ -241,12 +242,15 @@ def baseCost (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
 
 [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes -/
 def authorizationCost (fork : Fork) : Nat :=
-  (gasSchedule fork).TX_AUTHORIZATION
+  -- From Glamsterdam, `EXECUTION_PER_AUTH_BASE_COST`, 7816 (EIP-8037, Parameter changes).
+  if fork ≥ .glamsterdam then EXECUTION_PER_AUTH_BASE_COST
+  -- `PER_EMPTY_ACCOUNT_COST`, 25000 (EIP-7702, Parameters).
+  else AUTH_PER_EMPTY_ACCOUNT
 
 /-- The creation charge and the init code charge of a contract creation, in that order. -/
 def creationCharges (fork : Fork) (size : Nat) : Nat × Nat :=
   -- `G_txcreate` is dropped from Glamsterdam, where the base holds `CREATE_ACCESS`.
-  (if fork ≥ .glamsterdam then 0 else (gasSchedule fork).TX_CREATE,
+  (if fork ≥ .glamsterdam then 0 else txCreateCost fork,
     -- `R(x) = G_initcodeword * ceil(x / 32)`, which EIP-3860 adds at Shapella.
     --
     -- That is 2 gas per 32-byte word of init code.
@@ -258,9 +262,11 @@ It is 32000 from Homestead, by [EIP-2](https://eips.ethereum.org/EIPS/eip-2#spec
 
 From Shapella, [EIP-3860][eip-3860] adds the price of init code.
 
+It is `INITCODE_WORD_COST`, 2 gas, per 32-byte word of init code.
+
 From Glamsterdam, the base holds the price of the deployment, so only the init code remains.
 
-[eip-3860]: https://eips.ethereum.org/EIPS/eip-3860#rules -/
+[eip-3860]: https://eips.ethereum.org/EIPS/eip-3860#parameters -/
 def createCost (fork : Fork) (size : Nat) : Nat :=
   -- `G_txcreate + R(||T_i||)` if `T_t = {}`, a term of `g_0`; the caller checks `T_t = {}`.
   let (creation, initcode) := creationCharges fork size
@@ -359,7 +365,7 @@ def calldataFloor (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
   -- EIP-7623: 21000 plus the floor price per token times the tokens.
   --
   -- The base stands for 21000, and EIP-7981 adds the data price of the access list.
-  baseCost fork sender tx + (gasSchedule fork).TX_DATA_TOKEN_FLOOR * floorTokens fork tx.data +
+  baseCost fork sender tx + txDataTokenFloor fork * floorTokens fork tx.data +
     accessListDataCost fork tx.accesses
 
 /-- The least gas limit of a transaction at `fork`: its intrinsic gas, and from Pectra the floor. -/
@@ -416,7 +422,7 @@ By default every rule holds, as in a real block.
 
 [EIP-7825][eip-7825] caps the gas limit, and [EIP-8037][eip-8037] adds the two caps on the gas.
 
-[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
+[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
 [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation -/
 structure LiftedRules where
   /-- Skip the check that the nonce of the transaction is the nonce of its sender. -/
@@ -470,7 +476,7 @@ Sources: [EIP-7825][eip-7825], [EIP-8037][eip-8037], [EIP-2681][eip-2681], [EIP-
 [eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#blob-transaction
 [eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#set-code-transaction
-[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
+[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
 [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
 [eip-2681]: https://eips.ethereum.org/EIPS/eip-2681#specification
 [eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification -/
@@ -481,13 +487,11 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
   -- The gas limit covers the larger of the intrinsic gas and the floor.
   let minimum := minimumGas fork sender tx
   let coversMinimum := ensure (minimum ≤ tx.gas.toNat) (.insufficientGas minimum tx.gas.toNat)
-  -- From Shapella, the init code of a creation is at most the largest init code size of the fork.
-  --
-  -- EIP-7954 raises that bound at Glamsterdam.
-  let initCodeFits := ensure (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork)
+  -- The init code of a creation fits the bound of the fork, which exists from Shapella (EIP-3860).
+  let initCodeFits := ensure (tx.to = none → (maxInitCodeSize fork).all (tx.data.size ≤ ·))
     (.initCodeTooLarge tx.data.size)
   -- The nonce is below `2^64 - 1`.
-  let nonceFits := ensure (tx.nonce.toNat < 2 ^ 64 - 1) (.nonceOverflow tx.nonce.toNat)
+  let nonceFits := ensure (tx.nonce.toNat < State.MAX_NONCE.toNat) (.nonceOverflow tx.nonce.toNat)
   -- The priority fee per gas is at most the maximum fee per gas, for a fee market transaction.
   let feesOrdered := ensure (feesInverted tx = false)
     (.priorityFeeGreaterThanMaxFee (feeCaps tx).1 (feeCaps tx).2)

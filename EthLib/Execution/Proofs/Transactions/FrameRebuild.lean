@@ -106,9 +106,9 @@ theorem _root_.EthLib.Execution.Evm.RebuildState.attemptApproval {block : BlockS
     {st st' : FrameTxState} {scope : Nat} (valid : RebuildState fork block state)
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     RebuildState fork block state' := by
-  rcases attemptApproval_approved h with rfl | ⟨mid, target, value, hcons, hb, -, -⟩
+  rcases attemptApproval_approved h with rfl | ⟨mid, target, value, hcons, hb, -, below⟩
   · exact valid
-  exact ((valid.incrementNonce hcons).1.setAccountBalance hb).1
+  exact ((valid.incrementNonce (UInt64.ne_of_lt below) hcons).1.setAccountBalance hb).1
 
 /-- From Spurious Dragon, each step of a frame transaction keeps the rebuild property.
 

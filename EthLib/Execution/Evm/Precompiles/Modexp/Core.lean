@@ -87,7 +87,9 @@ def compute (data : ByteArray) (l : Lengths) : ByteArray :=
   let modulus := readNat data l.modulusStart l.modulus
   -- EIP-198: the output is `BASE^EXPONENT mod MODULUS`.
   --
-  -- EIP-198 leaves the modulus 0 open; the Yellow Paper, Appendix E, takes `x mod 0` to be zero.
+  -- EIP-198 leaves the modulus 0 open.
+  --
+  -- Appendix E of the Yellow Paper, Shanghai version, says `x mod 0` is zero for all `x`.
   --
   -- A zero modulus gives 0 at once and never reads the base or the exponent, whatever their size.
   --

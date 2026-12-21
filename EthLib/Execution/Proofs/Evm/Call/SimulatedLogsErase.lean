@@ -576,30 +576,30 @@ private theorem callStep_keeps (kind : CallKind) :
 
 omit [GasMeter Meter] in
 /-- The pop of the salt keeps the logs in front. -/
-private theorem popSalt_prepend (logs : Array Blocks.Log) (create2 : Bool)
+private theorem popScheme_prepend (logs : Array Blocks.Log) (kind : CreateKind)
     (evm : Evm fork Meter) :
-    popSalt create2 (evm.prependSimulatedLogs logs) =
-      (fun p => (p.1, p.2.prependSimulatedLogs logs)) <$> popSalt create2 evm := by
-  simp only [popSalt]
+    kind.popScheme (evm.prependSimulatedLogs logs) =
+      (fun p => (p.1, p.2.prependSimulatedLogs logs)) <$> kind.popScheme evm := by
+  simp only [CreateKind.popScheme]
   prepend_free
 
 /-- A creation once it has paid keeps the logs in front. -/
 private theorem launchCreate_prepend (logs : Array Blocks.Log) (evm : Evm fork Meter)
-    (value : U256) (initCode : ByteArray) (salt : Option U256) :
-    launchCreate (evm.prependSimulatedLogs logs) value initCode salt =
-      StepResult.prependSimulatedLogs logs <$> launchCreate evm value initCode salt := by
+    (value : U256) (initCode : ByteArray) (scheme : CreateScheme) :
+    launchCreate (evm.prependSimulatedLogs logs) value initCode scheme =
+      StepResult.prependSimulatedLogs logs <$> launchCreate evm value initCode scheme := by
   simp only [launchCreate, launchCreateUsing]
   prepend_free [skipCall_prepend, resumeCreate_prepend', Base.map_ok,
     StepResult.prependSimulatedLogs]
 
 /-- Each creation keeps the logs in front. -/
-private theorem createStep_keeps (create2 : Bool) :
-    StepKeeps (createStep (fork := fork) (Meter := Meter) create2) := by
+private theorem createStep_keeps (kind : CreateKind) :
+    StepKeeps (createStep (fork := fork) (Meter := Meter) kind) := by
   intro logs evm
   have launchPrepend := launchCreate_prepend (fork := fork) (Meter := Meter) logs
   simp only [launchCreate] at launchPrepend
   simp only [createStep, createStepUsing, genericCreateUsing]
-  prepend_free [popSalt_prepend, launchPrepend]
+  prepend_free [popScheme_prepend, launchPrepend]
 
 /-- Each instruction that may send a message keeps the logs in front. -/
 private theorem messageInstruction_keeps {op : Op}

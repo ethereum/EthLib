@@ -104,7 +104,9 @@ private theorem foldlM_addFlagReward_exists_ok {total base : Gwei} {earned : Lis
     rw [List.foldlM_cons, stepped]
     exact folded
 
-/-- The weights of the three flags sum to 54, at most the weight denominator 64. -/
+/-- The weights of the three flags sum to 54, at most the weight denominator 64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 private theorem flagWeights_sum_le :
     ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map
       (PARTICIPATION_FLAG_WEIGHTS[·].toNat)).sum ≤ 64 := by

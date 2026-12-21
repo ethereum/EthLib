@@ -143,7 +143,7 @@ structure AccountFact where
   /-- The address of the account. -/
   address : Address
   /-- The nonce of the account. -/
-  nonce : Nat
+  nonce : UInt64
   /-- The balance of the account. -/
   balance : U256
   /-- The code of the account. -/

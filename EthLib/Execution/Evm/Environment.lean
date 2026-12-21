@@ -66,7 +66,13 @@ def ProofVerifiers.rejectAll : ProofVerifiers where
 
 /-- The block that runs the code, at fork `fork`. -/
 structure BlockEnvironment (fork : Fork) where
-  /-- The identifier of the chain, a 64-bit number. -/
+  /-- The identifier of the chain, held in 64 bits.
+
+  The width is EthLib's bound: no EIP fixes one, and a chain ID of 2^64 or more is invalid.
+
+  [EIP-1344, §Specification][eip1344] makes the chain ID a 256-bit value.
+
+  [eip1344]: https://eips.ethereum.org/EIPS/eip-1344#specification -/
   chainId : UInt64
   /-- The address that receives the fees of the block. -/
   coinbase : Address

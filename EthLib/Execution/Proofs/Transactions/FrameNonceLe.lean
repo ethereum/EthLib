@@ -54,9 +54,10 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
     FrameNonceLe.of_getAccountOptional (hc.1.getAccountOptional hc.2.1) hc.2.1 valid
   approve _ valid h := by
     -- An approval raises a nonce and sets a balance.
-    have keeps : FrameNonceLe _ _ := rel_of_approved (P := FrameNonceLe)
+    have keeps : FrameNonceLe _ _ := rel_of_approved_guarded (P := FrameNonceLe)
       (fun _ => ⟨NonceLe.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
-      (fun h => ⟨nonceLe_incrementNonce h, TransactionState.blockState_incrementNonce h⟩)
+      (fun guard h =>
+        ⟨nonceLe_incrementNonce guard h, TransactionState.blockState_incrementNonce h⟩)
       (fun h => ⟨nonceLe_setAccountBalance h, TransactionState.blockState_setAccountBalance h⟩) h
     exact ⟨valid.1.trans keeps.1, keeps.2.trans valid.2⟩
   call valid hprep hrun := by

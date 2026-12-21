@@ -16,6 +16,8 @@ Once the computed inputs are fixed, the outcome is that chain.
 From the chain follows which messages each topic accepts and ignores.
 
 A valid message records its key, and a message with the same key is then ignored.
+
+The checks of a vote read the messages seen only at its own key.
 -/
 
 @[expose] public section
@@ -323,6 +325,22 @@ theorem validatePayloadAttestationMessage_recordPayloadAttestationMessage
   validatePayloadAttestationMessage_of_seen gloasSlot (by
     simp [Seen.recordPayloadAttestationMessage, sameSlot, sameValidator])
 
+/-- The checks of a vote read the messages seen only at the slot and the member of the vote. -/
+theorem validatePayloadAttestationMessage_congr_seen
+    -- Let `other` be a second record of the messages seen.
+    {other : Seen}
+    -- The two records agree on whether a vote of the member of the vote, at its slot, was seen.
+    (same : (message.data.slot, message.validatorIndex) ∈ seen.payloadAttestationValidators ↔
+      (message.data.slot, message.validatorIndex) ∈ other.payloadAttestationValidators) :
+    -- The checks of the vote give the same outcome on both records.
+    validatePayloadAttestationMessage config checks seen store gloas message currentTimeMs =
+      validatePayloadAttestationMessage config checks other store gloas message currentTimeMs := by
+  have contains : seen.payloadAttestationValidators.contains
+      (message.data.slot, message.validatorIndex) =
+      other.payloadAttestationValidators.contains (message.data.slot, message.validatorIndex) :=
+    Bool.eq_iff_iff.mpr (by simpa only [List.contains_iff_mem] using same)
+  simp only [validatePayloadAttestationMessage, contains]
+
 /-- Once its inputs are computed, the outcome of a vote is its chain of checks, in order. -/
 theorem validatePayloadAttestationMessage_eq
     -- The clock gives `current`: whether it is in the slot of the vote, up to the disparity.
@@ -331,8 +349,8 @@ theorem validatePayloadAttestationMessage_eq
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
     -- The store holds `blockState` as the state after that block.
     (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    -- The block state is of the fork of the vote, and `state` is the state it holds at that fork.
-    (forked : blockState.get? fork = some state)
+    -- The state after the head of the store, at the fork of the vote, is `state`.
+    (head : store.headState config fork checks = .ok state)
     -- The validator index of the vote names `validator` in `state`.
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     -- The payload timeliness committee of the slot of the vote, in `state`, is `committee`.
@@ -361,7 +379,7 @@ theorem validatePayloadAttestationMessage_eq
         -- Reject it unless the signature is valid.
         rejectUnless valid "invalid payload attestation signature") := by
   unfold validatePayloadAttestationMessage
-  simp only [clock, known, held, forked, found, seated, signature, bind, Except.bind, pure,
+  simp only [clock, known, held, head, found, seated, signature, bind, Except.bind, pure,
     Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
     rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
@@ -373,8 +391,8 @@ theorem validatePayloadAttestationMessage_ignored
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
     -- The store holds `blockState` as the state after that block.
     (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    -- The block state is of the fork of the vote, and `state` is the state it holds at that fork.
-    (forked : blockState.get? fork = some state)
+    -- The state after the head of the store, at the fork of the vote, is `state`.
+    (head : store.headState config fork checks = .ok state)
     -- The validator index of the vote names `validator` in `state`.
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     -- The payload timeliness committee of the slot of the vote, in `state`, is `committee`.
@@ -394,7 +412,7 @@ theorem validatePayloadAttestationMessage_ignored
           current = false ∨
           -- Or the block is not at the slot of the vote.
           block.slot ≠ message.data.slot) := by
-  rw [validatePayloadAttestationMessage_eq clock known held forked found seated signature]
+  rw [validatePayloadAttestationMessage_eq clock known held head found seated signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
   repeat' split
   all_goals simp_all
@@ -410,8 +428,8 @@ theorem validatePayloadAttestationMessage_eq_accept
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
     -- The store holds `blockState` as the state after that block.
     (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    -- The block state is of the fork of the vote, and `state` is the state it holds at that fork.
-    (forked : blockState.get? fork = some state)
+    -- The state after the head of the store, at the fork of the vote, is `state`.
+    (head : store.headState config fork checks = .ok state)
     -- The validator index of the vote names `validator` in `state`.
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     -- The payload timeliness committee of the slot of the vote, in `state`, is `committee`.
@@ -435,7 +453,7 @@ theorem validatePayloadAttestationMessage_eq_accept
         message.validatorIndex ∈ committee.toList ∧
         -- The signature is valid.
         valid = true := by
-  rw [validatePayloadAttestationMessage_eq clock known held forked found seated signature]
+  rw [validatePayloadAttestationMessage_eq clock known held head found seated signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
   repeat' split
   all_goals simp_all
@@ -443,12 +461,12 @@ theorem validatePayloadAttestationMessage_eq_accept
   all_goals simp_all [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
   all_goals omega
 
-/-- An accepted vote names a member of the payload timeliness committee of its slot. -/
+/-- An accepted vote names a member of the payload timeliness committee read in the head state. -/
 theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
     -- The vote is accepted.
     (accepted : validatePayloadAttestationMessage config checks seen store gloas message
       currentTimeMs = .ok accept) :
-    -- There are a block, its states, a validator and a committee with the facts below.
+    -- There are a block, two states, a validator and a committee with the facts below.
     ∃ block blockState state validator committee,
       -- The store holds `block` for the block root of the vote.
       store.blocks[message.data.beaconBlockRoot]? = some block ∧
@@ -456,8 +474,8 @@ theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
       block.slot = message.data.slot ∧
       -- The store holds `blockState` as the state after that block.
       store.blockStates[message.data.beaconBlockRoot]? = some blockState ∧
-      -- That state is of the fork of the vote, and `state` is the state it holds at that fork.
-      blockState.get? fork = some state ∧
+      -- The state after the head of the store, at the fork of the vote, is `state`.
+      store.headState config fork checks = .ok state ∧
       -- The validator index of the vote names `validator` in `state`.
       state.validators.data[message.validatorIndex.toNat]? = some validator ∧
       -- The payload timeliness committee of the slot of the vote, in `state`, is `committee`.
@@ -486,10 +504,8 @@ theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
   simp only [held] at accepted
   -- The block-slot check passed, so the block is at the vote's slot.
   obtain ⟨atSlot, accepted⟩ := andThenM_eq_ok_accept.mp accepted
-  -- A state of another fork is rejected, so the block state is of the fork of the vote.
-  obtain ⟨state, forked⟩ : ∃ state, blockState.get? fork = some state := by
-    cases h : blockState.get? fork <;> simp_all [pure, Except.pure]
-  simp only [forked] at accepted
+  -- The head state was read without error.
+  obtain ⟨state, head, accepted⟩ := bind_ok_iff.mp accepted
   -- An index out of range is rejected, so the index names a validator.
   obtain ⟨validator, found⟩ :
       ∃ validator, state.validators.data[message.validatorIndex.toNat]? = some validator := by
@@ -504,9 +520,8 @@ theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
   -- Acceptance of the last check makes the signature valid.
   obtain ⟨valid, signed, accepted⟩ := bind_ok_iff.mp accepted
   obtain rfl : valid = true := by cases valid <;> simp_all [pure, Except.pure, rejectUnless]
-  exact ⟨block, blockState, state, validator, committee, known, by simpa using atSlot, held,
-    forked, found, seated,
-    List.contains_iff_mem.mp (rejectUnless_eq_accept.mp member), signed⟩
+  exact ⟨block, blockState, state, validator, committee, known, by simpa using atSlot, held, head,
+    found, seated, List.contains_iff_mem.mp (rejectUnless_eq_accept.mp member), signed⟩
 
 end PayloadAttestation
 

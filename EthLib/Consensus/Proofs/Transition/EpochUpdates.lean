@@ -49,12 +49,16 @@ theorem updatedEffectiveBalance_cases {largest balance effectiveBalance result :
     · exact .inr (Except.ok.inj computed).symm
   · exact .inl (Except.ok.inj computed).symm
 
-/-- The downward band of hysteresis, in Gwei: a quarter of an increment on mainnet. -/
+/-- The downward band of hysteresis, in Gwei: a quarter of an increment on mainnet.
+
+The Phase 0 beacon chain specification sets the quotient 4 and multiplier 1, §Presets, Misc. -/
 abbrev Preset.downwardBand (preset : Preset) : Nat :=
   (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT).toNat *
     preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat
 
-/-- The upward band of hysteresis, in Gwei: five quarters of an increment on mainnet. -/
+/-- The upward band of hysteresis, in Gwei: five quarters of an increment on mainnet.
+
+The Phase 0 beacon chain specification sets the quotient 4 and multiplier 5, §Presets, Misc. -/
 abbrev Preset.upwardBand (preset : Preset) : Nat :=
   (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT).toNat *
     preset.HYSTERESIS_UPWARD_MULTIPLIER.toNat
@@ -817,6 +821,8 @@ theorem processRegistryUpdates_activationEpochs {config : Config}
           -- The activation epoch of the selected validator in `after` is `epoch`.
           activationEpochAt after index = .ok epoch) ∧
       -- Each selected validator had the far-future activation epoch, 2^64 - 1, before the step.
+      --
+      -- The Phase 0 beacon chain specification sets that epoch, §Constants, Misc.
       (∀ index, index ∈ selected → activationEpochAt state index = .ok FAR_FUTURE_EPOCH) := by
   obtain ⟨updated, limit, first, limitOk, last⟩ :=
     processRegistryUpdates_ok_of_lt_electra before computed

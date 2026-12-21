@@ -21,7 +21,7 @@ Source: [EIP-8037][eip8037], the state gas of a new account and its refill.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork U256)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork}
 
@@ -299,10 +299,10 @@ The frame it starts from must keep the error and the surplus of a running frame.
 
 Its current account must have a nonce or code. -/
 private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork StateGasMeter}
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork StateGasMeter}
     (running : start.running = true) (kept : SurplusKept start evm)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
-    (h : launchCreate evm value initCode salt = .ok result) :
+    (h : launchCreate evm value initCode scheme = .ok result) :
     StepResult.Keeps PaysSlots ChildPays start result := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
@@ -313,6 +313,7 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
   · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
     obtain ⟨e1, l1⟩ := skipCall_slotSurplus hs
     exact PaysSlots.of_le running (e1.trans s1.1) (by have := s1.2; omega)
+  rename_i hcheck
   obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, ha⟩ := accessAddress_snd
     (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) address
@@ -336,12 +337,21 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
       rw [HasNonceOrCode.congr (tx := evm.state)]
       · exact hcode
       · simp [recordAccountRead]
+    -- The launch checks that the nonce of the sender is not the greatest, by EIP-2681.
+    have hguard : (e2.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE := by
+      have same : e2.state.getAccount evm.message.currentTarget =
+          evm.state.getAccount evm.message.currentTarget := by
+        rw [(chargeGas_sameContext h2).state, (chargeStateGas_sameContext h1).state, hA, ha]
+        simp [recordAccountRead]
+      intro heq
+      rw [same] at heq
+      exact hcheck (.inr (.inl (by simpa [recordAccountRead] using heq)))
     -- The rise of its nonce keeps the counted slots, since it has a nonce or code.
     have hst' := Base.mapError_ok_iff.mp hst
-    have hslots := nonceOrCodeFreshSlots_incrementNonce hcode' hst'
+    have hslots := nonceOrCodeFreshSlots_incrementNonce hcode' hguard hst'
     have hstate : slotSurplus e2 ≤ slotSurplus { e2 with state } :=
       slotSurplus_le_of rfl (by dsimp only; rw [hslots])
-        (stuckFreshSlots_subset_of_keeps fun _ _ _ => keepsStuck_incrementNonce hst' _)
+        (stuckFreshSlots_subset_of_keeps fun _ _ _ => keepsStuck_incrementNonce hguard hst' _)
     have base : slotSurplus start + createNewAccountStateGas fork A.state address ≤
         slotSurplus { e2 with state } := by
       have := s2.2
@@ -379,21 +389,21 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
 /-- From Glamsterdam, the step of a creation pays for its slots, given what its message pays.
 
 The frame must run, and its current account must have a nonce or code. -/
-private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMeter}
+private theorem createStep_paysSlots {kind : CreateKind} {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (running : evm.running = true)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
-    (h : createStep create2 evm = .ok result) :
+    (h : createStep kind evm = .ok result) :
     StepResult.Keeps PaysSlots ChildPays evm result := by
   obtain ⟨_, _, _, _, _, _, e3, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   -- The pop of the salt keeps the surplus and the context.
   have m4 : SurplusKept e3 e4 ∧ SameContext e3 e4 := by
-    unfold popSalt at h4
+    unfold CreateKind.popScheme at h4
     split at h4
+    · cases h4
+      exact ⟨surplusKept_refl _, SameContext.refl _⟩
     · obtain ⟨⟨_, e⟩, he, h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       exact ⟨surplusKept_popWord he, popWord_sameContext he⟩
-    · cases h4
-      exact ⟨surplusKept_refl _, SameContext.refl _⟩
   -- The pops and the charge keep the surplus, the state and the message.
   have k5 : SurplusKept evm e5 := ((((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
     (surplusKept_popWord h3)).trans m4.1).trans (surplusKept_chargeGasAndMemory h5)

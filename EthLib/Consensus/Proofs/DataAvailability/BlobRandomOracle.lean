@@ -269,6 +269,8 @@ theorem prEvent_blobWins_le_of_adversary (preset : Preset) (fork : Fork)
 
 /-- At the mainnet depth of 17, a win has probability at most `(q + 36)^2 / 2^256`.
 
+The Deneb networking specification sets the depth 17, §Presets.
+
 It needs the adversary to make at most `q` oracle calls, and it holds for every fork. -/
 theorem prEvent_blobWins_le_mainnet (fork : Fork)
     (adversary : OracleComp (unifSpec + HashOracle)

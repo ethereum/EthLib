@@ -13,21 +13,21 @@ public import EthLib.Execution.Blocks.Withdrawal
 
 The choice of the head in `engine_forkchoiceUpdated`, versions 1 to 4, without a payload build.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - versions [1][v1], [2][v2], [3][v3] and [4][v4], and their [OpenRPC description][rpc]
 - the updates of earlier versions by [Cancun][v2-cancun], [Prague][v3-prague] and [Osaka][osaka]
 - the update of version 3 by [Amsterdam][v3-amsterdam]
 
-[v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_forkchoiceupdatedv1
-[v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#engine_forkchoiceupdatedv2
-[v3]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#engine_forkchoiceupdatedv3
-[v4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
-[v2-cancun]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#update-the-methods-of-previous-forks
-[v3-prague]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/prague.md#update-the-methods-of-previous-forks
-[osaka]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#update-the-methods-of-previous-forks
-[v3-amsterdam]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#update-the-methods-of-previous-forks
-[rpc]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/openrpc/methods/forkchoice.yaml
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1
+[v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_forkchoiceupdatedv2
+[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_forkchoiceupdatedv3
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
+[v2-cancun]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#update-the-methods-of-previous-forks
+[v3-prague]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/prague.md#update-the-methods-of-previous-forks
+[osaka]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#update-the-methods-of-previous-forks
+[v3-amsterdam]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#update-the-methods-of-previous-forks
+[rpc]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/openrpc/methods/forkchoice.yaml
 -/
 
 @[expose] public section
@@ -129,7 +129,7 @@ def latestValidOnChain (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
 
 It follows step 3 of the [payload validation][validation] of Paris.
 
-[validation]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-validation
+[validation]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation
 -/
 def latestValidHash (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
   -- Payload validation, step 3: the latest valid hash is the block hash of that ancestor.
@@ -152,7 +152,7 @@ def latestPow (tree : PayloadTree) (hash : Hash32) : Option (Nat × Nat) :=
 
 It reads the [definitions][eip3675] of EIP-3675, for a terminal block of proof of work.
 
-[eip3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#definitions
+[eip3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#definitions
 -/
 def chainPassesTerminalCheck (transition : TransitionConfiguration) (tree : PayloadTree)
     (hash : Hash32) : Bool :=
@@ -296,7 +296,7 @@ Its structure is [`ForkchoiceStateV1`][fcs].
 
 Its note allows zero safe and finalized hashes until the transition block is finalized.
 
-[fcs]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#forkchoicestatev1
+[fcs]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#forkchoicestatev1
 -/
 def forkchoiceStateOfJson (j : Json) : Decode ForkchoiceState := do
   -- Version 3, step 1: the state matches `ForkchoiceStateV1`, or `-32602`.
@@ -323,25 +323,25 @@ def forkchoiceStateJson (state : ForkchoiceState) : Json :=
 
 /-- The fields of [version 1][a1] of the payload attributes.
 
-[a1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payloadattributesv1
+[a1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadattributesv1
 -/
 def attributesFieldsV1 : List String := ["timestamp", "prevRandao", "suggestedFeeRecipient"]
 
 /-- The fields of [version 2][a2]: those of version 1, and the withdrawals.
 
-[a2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#payloadattributesv2
+[a2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#payloadattributesv2
 -/
 def attributesFieldsV2 : List String := attributesFieldsV1 ++ ["withdrawals"]
 
 /-- The fields of [version 3][a3]: those of version 2, and the root of the parent beacon block.
 
-[a3]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#payloadattributesv3
+[a3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#payloadattributesv3
 -/
 def attributesFieldsV3 : List String := attributesFieldsV2 ++ ["parentBeaconBlockRoot"]
 
 /-- The fields of [version 4][a4]: those of version 3, the slot number and the target gas limit.
 
-[a4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#payloadattributesv4
+[a4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#payloadattributesv4
 -/
 def attributesFieldsV4 : List String := attributesFieldsV3 ++ ["slotNumber", "targetGasLimit"]
 
@@ -695,7 +695,7 @@ def payloadIdInput (head : Hash32) (attributes : PayloadAttributes fork) : ByteA
 
 Step 5 of the [payload building][build] of Paris gives each new build its own ID.
 
-[build]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-building
+[build]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-building
 -/
 def payloadId (head : Hash32) (attributes : PayloadAttributes fork) : PayloadId :=
   -- Payload building, step 5: each new build has its own ID.
@@ -729,7 +729,7 @@ structure ForkchoiceUpdatedResponse where
 
 These are the answers of step 9 of [`engine_forkchoiceUpdatedV1`][fcu] that are not errors.
 
-[fcu]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_forkchoiceupdatedv1 -/
+[fcu]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1 -/
 def forkchoiceUpdatedResponse (result : ForkchoiceUpdatedAnswer) : ForkchoiceUpdatedResponse :=
   -- Step 9: the payload ID names the build once it has begun, and is `null` otherwise.
   --
@@ -743,8 +743,8 @@ def forkchoiceUpdatedResponse (result : ForkchoiceUpdatedAnswer) : ForkchoiceUpd
 
 `RestrictedPayloadStatusV1` of [`payload.yaml`][schema] and [step 9][fcu] allow only these.
 
-[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/openrpc/schemas/payload.yaml
-[fcu]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_forkchoiceupdatedv1 -/
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/openrpc/schemas/payload.yaml
+[fcu]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1 -/
 def Status.restricted : Status → Bool
   -- Response: the status is restricted to `VALID`, `INVALID` and `SYNCING`.
   | .valid | .invalid | .syncing => true

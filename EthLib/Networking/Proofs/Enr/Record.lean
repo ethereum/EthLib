@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Base64
 public import EthLib.Networking.Enr.Record
 public import EthLib.Serialization.Proofs.Rlp.Codec
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Base.Proofs.ListChain
 
 /-!
 # Proofs: the decoder of node records
@@ -38,36 +39,44 @@ theorem size_le_of_decode {bytes : ByteArray} {r : Enr} (h : decode bytes = .ok 
   rw [decode_tooLarge bytes hlt] at h
   cases h
 
-/-- Keys whose check succeeds strictly increase, each before every later one. -/
-theorem pairwise_of_checkKeys :
-    (pairs : List (ByteArray × Item)) → checkKeys pairs = .ok () →
-      pairs.Pairwise (fun p q => keyLt p.1 q.1)
-  | [], _ => .nil
-  | [_], _ => List.pairwise_singleton _ _
-  | p :: q :: rest, h => by
-    unfold checkKeys at h
+/-- The check of the keys succeeds exactly when each key comes before the next. -/
+theorem checkKeys_eq_ok_iff (pairs : List (ByteArray × Item)) :
+    checkKeys pairs = .ok () ↔ isChain (fun p q => decide (keyLt p.1 q.1)) pairs = true := by
+  rw [← findChainBreak?_eq_none_iff]
+  unfold checkKeys
+  split
+  · split <;> simp_all [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw]
+  · simp_all [pure, Except.pure]
+
+/-- The check of the keys fails exactly at the first pair out of order. -/
+theorem checkKeys_eq_error_iff (pairs : List (ByteArray × Item)) (e : EnrError) :
+    checkKeys pairs = .error e ↔ ∃ i p q,
+      -- The search finds the first pair of keys out of order.
+      findChainBreak? (fun p q => decide (keyLt p.1 q.1)) pairs = some (i, p, q) ∧
+      -- A repeated key when the two keys are equal, and the two keys out of order otherwise.
+      e = if p.1 = q.1 then .repeatedKey q.1 else .unsortedKeys p.1 q.1 := by
+  unfold checkKeys
+  constructor
+  · intro h
     split at h
-    · rename_i hpq
-      have hrest := pairwise_of_checkKeys (q :: rest) h
-      refine List.Pairwise.cons ?_ hrest
-      intro s hs
-      rcases List.mem_cons.mp hs with rfl | hs
-      · exact hpq
-      -- A later key comes after `q`, which comes after `p`.
-      · exact List.lt_trans hpq (List.rel_of_pairwise_cons hrest hs)
-    · split at h <;> cases h
+    · rename_i found
+      refine ⟨_, _, _, found, ?_⟩
+      split at h <;> rename_i same <;> cases h <;> simp [same]
+    · cases h
+  · rintro ⟨i, p, q, found, rfl⟩
+    simp only [found]
+    split <;> rfl
+
+/-- Keys whose check succeeds strictly increase, each before every later one. -/
+theorem pairwise_of_checkKeys (pairs : List (ByteArray × Item)) (h : checkKeys pairs = .ok ()) :
+    pairs.Pairwise (fun p q => keyLt p.1 q.1) :=
+  (isChain_decide_iff_pairwise (R := fun (p q : ByteArray × Item) => keyLt p.1 q.1)
+    fun _ _ _ => List.lt_trans).mp ((checkKeys_eq_ok_iff pairs).mp h)
 
 /-- Strictly increasing keys pass the check. -/
-theorem checkKeys_of_pairwise :
-    (pairs : List (ByteArray × Item)) → pairs.Pairwise (fun p q => keyLt p.1 q.1) →
-      checkKeys pairs = .ok ()
-  | [], _ => rfl
-  | [_], _ => rfl
-  | p :: q :: rest, h => by
-    have hpq : keyLt p.1 q.1 := List.rel_of_pairwise_cons h List.mem_cons_self
-    unfold checkKeys
-    rw [ite_eq_left hpq]
-    exact checkKeys_of_pairwise (q :: rest) (List.Pairwise.of_cons h)
+theorem checkKeys_of_pairwise (pairs : List (ByteArray × Item))
+    (h : pairs.Pairwise (fun p q => keyLt p.1 q.1)) : checkKeys pairs = .ok () :=
+  (checkKeys_eq_ok_iff pairs).mpr (isChain_decide_of_pairwise h)
 
 /-- A decoded record passed both checks on its pairs: the order of the keys, and the key `id`. -/
 theorem checks_of_decode {bytes : ByteArray} {r : Enr} (h : decode bytes = .ok r) :

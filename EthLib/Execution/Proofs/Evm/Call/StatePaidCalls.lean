@@ -482,10 +482,10 @@ theorem createNewAccountStateGas_le (state : TransactionState) (address : Addres
 
 That needs what its message pays. -/
 theorem pays_launchCreate {evm e : Evm fork FrameGasMeter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork FrameGasMeter}
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork FrameGasMeter}
     (pre : GasSpent evm e) (base : e.gas.gasLeft + createBaseCost fork ≤ evm.gas.gasLeft)
     (he : evm.error = none) (noncesPaid : NoncesPaid allowance evm.message.txEnv)
-    (h : launchCreate e value initCode salt = .ok result) :
+    (h : launchCreate e value initCode scheme = .ok result) :
     result.Pays allowance (ChildRel (MessageStatePaid allowance)) evm := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
@@ -553,41 +553,27 @@ theorem pays_launchCreate {evm e : Evm fork FrameGasMeter} {value : U256}
   · exact stateRel_exceptionalHalt s0 err
 
 /-- A step of CREATE or CREATE2 pays for what it drew, given what its message pays. -/
-theorem pays_createStep {create2 : Bool} {evm : Evm fork FrameGasMeter}
+theorem pays_createStep {kind : CreateKind} {evm : Evm fork FrameGasMeter}
     {result : StepResult fork FrameGasMeter} (he : evm.error = none)
     (noncesPaid : NoncesPaid allowance evm.message.txEnv)
-    (h : createStep create2 evm = .ok result) :
+    (h : createStep kind evm = .ok result) :
     result.Pays allowance (ChildRel (MessageStatePaid allowance)) evm := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp only [hs, and_self, ↓reduceIte] at h
-    cases h
-  simp only [hs, ↓reduceIte] at h
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, e3, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have m4 : GasSpent e3 e4 := by
-    unfold popSalt at h4
+    unfold CreateKind.popScheme at h4
     split at h4
+    · cases h4
+      exact gasSpent_refl _
     · obtain ⟨⟨_, e⟩, he', h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       exact gasSpent_popWord he'
-    · cases h4
-      exact gasSpent_refl _
   have pre : GasSpent evm e4 :=
     (gasSpent_popWord h1).trans ((gasSpent_popWord h2).trans ((gasSpent_popWord h3).trans m4))
   -- The charge of the creation lowers the gas left by at least its base price.
   have g6 := (chargeGasAndMemory_pays h5).gasHeld
   simp only [GasMeter.gasHeld] at g6
   have s5 : GasSpent evm e5 := pre.trans (gasSpent_chargeGasAndMemory h5)
-  unfold genericCreateUsing at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  refine pays_launchCreate s5 ?_ he noncesPaid h
+  refine pays_launchCreate s5 ?_ he noncesPaid (genericCreateUsing_eq_ok h).2.2
   have := pre.2.2.2.2.2
   omega
 
@@ -598,30 +584,9 @@ theorem pays_messageInstruction {op : Op}
     (he : evm.error = none) (noncesPaid : NoncesPaid allowance evm.message.txEnv)
     (hrun : messageInstruction fork op = some run) (h : run evm = .ok result) :
     result.Pays allowance (ChildRel (MessageStatePaid allowance)) evm := by
-  unfold messageInstruction at hrun
-  cases hc : callInstruction (Meter := FrameGasMeter) fork op with
-  | some call =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
-    subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc
-    all_goals first
-      | (subst hc; exact pays_callStep he noncesPaid h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact pays_callStep he noncesPaid h
-         · cases hc)
-  | none =>
-    simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals first
-      | (subst hrun; exact pays_createStep he noncesPaid h)
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact pays_createStep he noncesPaid h
-         · cases hrun)
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact pays_callStep he noncesPaid h
+  · exact pays_createStep he noncesPaid h
 
 /-- Each step of a running frame with no error pays for what it drew.
 

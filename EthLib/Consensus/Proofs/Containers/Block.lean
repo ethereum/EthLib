@@ -341,7 +341,9 @@ theorem BeaconBlock.sized_of_body {block : BeaconBlock preset fork}
   repeat' rcases member with rfl | member
   all_goals first | exact .byteVector _ _ | exact .uint _ _ | exact sized
 
-/-- A path in the body of a beacon block continues below node 12, where the body sits. -/
+/-- A path in the body of a beacon block continues below node 12, where the body sits.
+
+The Phase 0 beacon chain specification makes the body the last of five fields, §BeaconBlock. -/
 theorem BeaconBlock.getGeneralizedIndex_body {rest : List PathStep} {inner whole : Nat}
     (suffix : getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork)) rest = .ok inner)
     (joined : gindexConcat 12 inner = .ok whole) :

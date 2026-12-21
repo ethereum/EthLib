@@ -13,7 +13,7 @@ Each pair that decodes holds a multiple of `P1` and a multiple of `P2`.
 
 Source: [EIP-197][eip197], section Specification.
 
-[eip197]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-197.md#specification
+[eip197]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-197.md#specification
 -/
 
 @[expose] public section

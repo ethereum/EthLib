@@ -21,16 +21,32 @@ namespace EthLib.Execution.Evm.Precompiles.Bls12381
 open EthLib.Base (ByteOrder.ofBE ByteOrder.toBE)
 open EthLib.Cryptography.Bls (Fp Fp2 G1 G2 G2.zero)
 
-/-- The size of a field element without its padding. -/
+/-- The size of a field element without its padding.
+
+It is the 64 bytes of an Fp less the top 16, by the field element encoding of [EIP-2537][eip-2537].
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#field-elements-encoding -/
 def FP_BYTES : Nat := 48
 
-/-- `ZERO_PAD`: the number of zero bytes in front of each field element. -/
+/-- The number of zero bytes in front of each field element: the top 16 of its 64 bytes.
+
+The field elements encoding of [EIP-2537][eip-2537] states them.
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#field-elements-encoding -/
 def PAD_BYTES : Nat := 16
 
-/-- The size of an encoded G1 point: two padded field elements. -/
+/-- The size of an encoded G1 point, 128: two padded field elements.
+
+The encoding of points of [EIP-2537][eip-2537] states it.
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#encoding-of-points-in-g1g2 -/
 def G1_BYTES : Nat := 128
 
-/-- The size of an encoded G2 point: four padded field elements. -/
+/-- The size of an encoded G2 point, 256: four padded field elements.
+
+The encoding of points of [EIP-2537][eip-2537] states it.
+
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#encoding-of-points-in-g1g2 -/
 def G2_BYTES : Nat := 256
 
 /-- The 48 bytes of a padded field element, once its 16 leading bytes are checked to be zero. -/

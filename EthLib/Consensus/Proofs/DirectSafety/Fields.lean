@@ -900,15 +900,6 @@ private theorem quorum_source_history {g a : ForkedBeaconState preset} (run : Ru
       ⟨history.extend tail⟩
     exact .inr (Eq.mp (by rw [← same]) result)
 
-private theorem step_rule {fork : Fork} {state after : BeaconState preset fork}
-    (computed : processJustificationAndFinalization config state = .ok after) :
-    after.finalizedCheckpoint = state.finalizedCheckpoint ∨
-      FinalizationStepRule state after after.finalizedCheckpoint := by
-  rcases processJustificationAndFinalization_ok computed with same |
-    ⟨total, previous, current, ok⟩
-  · exact .inl (congrArg BeaconState.finalizedCheckpoint same)
-  · exact weighJustificationAndFinalization_finalized ok
-
 /-- The finalized field of the last state is the genesis checkpoint, or an epoch call set it.
 
 That call met a finalization rule for it.
@@ -945,7 +936,7 @@ theorem finalized_field {g a : ForkedBeaconState preset} (run : Run config check
       · subst same
         exact keep (lastEq.trans cachedFrame.finalized)
       · let call := EpochCall.ofSlot pre ok boundary cachedOk weighedOk later
-        rcases step_rule weighedOk with same | rule
+        rcases processJustificationAndFinalization_finalized weighedOk with same | rule
         · exact keep (lastEq.trans (same.trans cachedFrame.finalized))
         · exact .inr ⟨call, lastEq.symm, lastEq ▸ rule⟩
 
@@ -1398,7 +1389,7 @@ theorem view_field_crossing {g a : ForkedBeaconState preset} (run : Run config c
           exact reached
         · change test.target.epoch.toNat ≤ j.epoch.toNat
           rw [targetEq]
-    · rcases step_rule ok with same | rule
+    · rcases processJustificationAndFinalization_finalized ok with same | rule
       · exact old (.inr (.inr (finalized.trans same)))
       -- A step finalizes one of the justified checkpoints of its state.
       rw [← finalized] at rule
@@ -1514,7 +1505,7 @@ theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run confi
   | pulled after ok =>
     rcases step_reads ok with ⟨_, rfl⟩ | ⟨later, ⟨reads⟩⟩
     · exact old rfl
-    rcases step_rule ok with same | rule
+    rcases processJustificationAndFinalization_finalized ok with same | rule
     · exact old same
     -- The step finalized: its quorums are tests of the step or calls of the run.
     obtain ⟨outgoing, source, gap, middle⟩ :=

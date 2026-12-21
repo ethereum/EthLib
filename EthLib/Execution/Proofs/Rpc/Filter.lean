@@ -583,6 +583,101 @@ theorem Valid.not_selects_of_bloom {v : ChainView} {checkSeal : Bool}
       exact absurd this (by simp)
     simp [Filter.selects, hall]
 
+/-- Two views that read the same blocks give the same answer.
+
+This holds for both log lists and errors. -/
+theorem getLogs_eq_of_filterBlocks_eq {old new : ChainView} {f : Filter}
+    -- Both views read the same blocks, or fail with the same error.
+    (sameBlocks : old.filterBlocks f.blocks = new.filterBlocks f.blocks) :
+    -- Both views return the exact same log result.
+    old.getLogs f = new.getLogs f := by
+  simp [getLogs, sameBlocks]
+
+/-- Two views sharing a canonical prefix give the same answer on a range bounded by that prefix.
+
+The bounds resolve to the same numbers in both views.
+
+A bound at the head, omitted or `latest`, then holds only when both chains are the shared prefix.
+
+This holds for both log lists and receipt errors. -/
+theorem getLogs_range_eq_of_common_prefix
+    -- Two views, a range filter, its resolved bounds, the shared prefix and the two tails.
+    {old new : ChainView} {f : Filter} {fromBlock toBlock : Option BlockParam} {first last : Nat}
+    {common before after : List BlockRecord}
+    -- The filter selects a range of blocks.
+    (mode : f.blocks = .range fromBlock toBlock)
+    -- The first view's canonical chain is `common ++ before`.
+    (oldChain : old.canonical = common ++ before)
+    -- The second view's canonical chain is `common ++ after`.
+    (newChain : new.canonical = common ++ after)
+    -- The first bound resolves to `first` in the first view.
+    (oldFirst : old.boundNumber fromBlock = .ok first)
+    -- The last bound resolves to `last` in the first view.
+    (oldLast : old.boundNumber toBlock = .ok last)
+    -- The first bound resolves to `first` in the second view.
+    (newFirst : new.boundNumber fromBlock = .ok first)
+    -- The last bound resolves to `last` in the second view.
+    (newLast : new.boundNumber toBlock = .ok last)
+    -- The first bound is at or above the lowest block of the first view.
+    (held : old.lowest.block.header.number ≤ first)
+    -- The bounds are in order.
+    (ordered : first ≤ last)
+    -- The last bound is at most the head of the first view.
+    (oldHead : last ≤ old.head.block.header.number)
+    -- The last bound is at most the head of the second view.
+    (newHead : last ≤ new.head.block.header.number)
+    -- Every block after the shared prefix lies strictly past `last`.
+    (beyond : ∀ r ∈ before ++ after, last < r.block.header.number) :
+    -- Both views return the exact same log result.
+    old.getLogs f = new.getLogs f := by
+  -- A tail past `last` holds no block of the range.
+  have empty (tail : List BlockRecord) (h : ∀ r ∈ tail, last < r.block.header.number) :
+      tail.filter (fun r => first ≤ r.block.header.number && r.block.header.number ≤ last) =
+        [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro r hr
+    simp [Nat.not_le.mpr (h r hr)]
+  -- The prefix is not empty, since the lowest block of the first view is at or below `first`.
+  obtain ⟨c, rest, rfl⟩ : ∃ c rest, common = c :: rest := by
+    cases common with
+    | cons c rest => exact ⟨c, rest, rfl⟩
+    | nil =>
+      have hmem : old.lowest ∈ before := by
+        simp [lowest, oldChain]
+      have := beyond _ (List.mem_append_left _ hmem)
+      omega
+  -- So both views have the same lowest block.
+  have lowestOf (v : ChainView) (tail : List BlockRecord) (h : v.canonical = c :: tail) :
+      v.lowest = c := by
+    unfold lowest
+    generalize v.nonempty = nonempty
+    revert nonempty
+    rw [h]
+    intro _
+    rfl
+  have newHeld : new.lowest.block.header.number ≤ first := by
+    rwa [lowestOf new _ newChain, ← lowestOf old _ oldChain]
+  apply getLogs_eq_of_filterBlocks_eq
+  rw [mode, filterBlocks_range_eq_ok_iff.mpr ⟨first, last, oldFirst, oldLast, held, ordered,
+      oldHead, rfl⟩, filterBlocks_range_eq_ok_iff.mpr ⟨first, last, newFirst, newLast, newHeld,
+      ordered, newHead, rfl⟩, oldChain, newChain, List.filter_append, List.filter_append,
+    empty before (fun r hr => beyond r (List.mem_append_left _ hr)),
+    empty after (fun r hr => beyond r (List.mem_append_right _ hr))]
+
+/-- Two views that find the same block for a hash, or none, give the same answer for it.
+
+This holds even if the block moves between the canonical chain and the side chain. -/
+theorem getLogs_hash_eq_of_byHash_eq
+    -- Two views, a filter and a block hash.
+    {old new : ChainView} {f : Filter} {hash : Hash32}
+    -- The filter reads the block of `hash`.
+    (mode : f.blocks = .hash hash)
+    -- Both views find the same block for `hash`, or both find none.
+    (sameBlock : old.byHash hash = new.byHash hash) :
+    -- Both views return the exact same log result for that hash.
+    old.getLogs f = new.getLogs f :=
+  getLogs_eq_of_filterBlocks_eq (by simp [mode, filterBlocks, sameBlock])
+
 end ChainView
 
 end EthLib.Execution.Rpc

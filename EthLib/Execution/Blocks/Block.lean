@@ -38,7 +38,7 @@ structure Block (fork : Fork) (Tx : Type) : Type where
 
   [EIP-3675][eip-3675] fixes the ommers to the empty list from Paris.
 
-  [eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#block-structure
+  [eip-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#block-structure
   -/
   ommers : List ((f : Fork) × Header f)
   /-- The withdrawals, which [EIP-4895][eip-4895] appends at Shapella.

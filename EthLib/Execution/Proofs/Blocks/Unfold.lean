@@ -40,8 +40,9 @@ theorem systemCall_unfold {fork : Fork}
           processMessageCall (Meter := StateGasMeter) env.chainId.toNat message state substate
         else processMessageCall (Meter := Nat) env.chainId.toNat message state substate
       -- The output keeps the state, the returned data and the error of the message.
-      return ⟨out.state, out.output, out.error⟩) :=
-  rfl
+      return ⟨out.state, out.output, out.error⟩) := by
+  rw [systemCall, systemCallWith, withForkMeter]
+  split <;> rfl
 
 /-- A checked system call with no observer unfolds to its checks around the system call. -/
 theorem checkedSystemCall_unfold {fork : Fork}

@@ -263,7 +263,15 @@ def decodePayload (type : TxType) (payload : ByteArray) :
   -- EIP-2718: a legacy transaction starts with an RLP list, never with the type byte 0.
   | .legacy => .error (.unsupportedType 0)
 
-/-- The transaction that some bytes encode at a fork: legacy, or an EIP-2718 envelope. -/
+/-- The transaction that some bytes encode at a fork: legacy, or an EIP-2718 envelope.
+
+The first byte decides, by the backwards compatibility of [EIP-2718][eip-2718].
+
+A byte in `[0, 0x7f]` is a type, one in `[0xc0, 0xfe]` starts a legacy transaction.
+
+The byte `0xff` is reserved.
+
+[eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#backwards-compatibility -/
 def decodeTransaction (fork : Fork) (bytes : ByteArray) : Except TransactionError Transaction :=
   if h : 0 < bytes.size then
     let first := bytes[0]

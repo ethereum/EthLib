@@ -13,7 +13,7 @@ A relation of two meters may hold of each operation that a frame applies to its 
 
 Then it holds from the meter of a frame before each successful instruction to the meter after it.
 
-A pop, a push, an access and a record of a read keep the meter.
+A relation that a credit or an absorb may break still holds across each instruction with no message.
 
 The instructions that charge only execution gas follow from the rules for such charges.
 
@@ -31,12 +31,12 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- The rules for a relation `Q` of two meters to hold from a frame to every frame after it.
+/-- The rules for a relation `Q` of two meters to hold across the operations of one frame.
 
 It must be reflexive and transitive.
 
-It must hold of each operation that a frame applies to its meter. -/
-structure MeterRules (Q : Meter → Meter → Prop) : Prop where
+It must hold of each operation that a frame applies to its own meter, apart from its messages. -/
+structure FrameMeterRules (Q : Meter → Meter → Prop) : Prop where
   /-- Every meter is related to itself. -/
   refl : ∀ meter, Q meter meter
   /-- The relation is transitive. -/
@@ -54,11 +54,17 @@ structure MeterRules (Q : Meter → Meter → Prop) : Prop where
   exhaust : ∀ meter : Meter, Q meter (GasMeter.exhaust meter)
   /-- A revert keeps the relation. -/
   rollback : ∀ meter : Meter, Q meter (GasMeter.rollback meter)
-  -- A call or a creation drains the reservoir and credits back a message that never ran.
-  --
-  -- It also absorbs the meter of a message.
+  -- A call or a creation drains the reservoir before it sends its message.
   /-- Passing on the reservoir keeps the relation. -/
   drain : ∀ meter : Meter, Q meter (GasMeter.drain meter)
+
+/-- The rules for a relation `Q` of two meters to hold from a frame to every frame after it.
+
+It must hold across the operations of one frame.
+
+It must also hold when the frame takes back a message, whether that message ran or not. -/
+structure MeterRules (Q : Meter → Meter → Prop) : Prop extends FrameMeterRules Q where
+  -- A call or a creation credits back a message that never ran, and absorbs one that ran.
   /-- Taking back a message that never ran keeps the relation. -/
   credit : ∀ (meter : Meter) (gas reservoir : Nat), Q meter (GasMeter.credit meter gas reservoir)
   -- The child of an absorb may be any meter.
@@ -66,12 +72,12 @@ structure MeterRules (Q : Meter → Meter → Prop) : Prop where
   absorb : ∀ (meter child : Meter) (succeeded : Bool),
     Q meter (GasMeter.absorb meter child succeeded)
 
-namespace MeterRules
+namespace FrameMeterRules
 
 variable {Q : Meter → Meter → Prop}
 
 /-- The meter rules, read on the meters of two frames, give the rules of execution gas. -/
-theorem toChargeRules (rules : MeterRules Q) :
+theorem toChargeRules (rules : FrameMeterRules Q) :
     ChargeRules (fork := fork) (fun a b : Evm fork Meter => Q a.gas b.gas) where
   trans := rules.trans
   static _ gas _ _ := gas ▸ rules.refl _
@@ -83,38 +89,41 @@ theorem toChargeRules (rules : MeterRules Q) :
   tstore _ _ _ _ := rules.refl _
   log _ _ := rules.refl _
 
-/-! ## The parts of an instruction -/
+/-! ## The parts of an instruction
+
+A pop, a push, an access and a record of a read keep the meter. -/
 
 /-- A pop keeps the meter. -/
-theorem popWord_keeps (rules : MeterRules Q) {evm after : Evm fork Meter} {x : U256}
+theorem popWord_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter} {x : U256}
     (h : popWord evm = .ok (x, after)) : Q evm.gas after.gas :=
   rules.toChargeRules.popWord_keeps h
 
 /-- A push keeps the meter. -/
-theorem pushWord_keeps (rules : MeterRules Q) {evm after : Evm fork Meter} {x : U256}
+theorem pushWord_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter} {x : U256}
     (h : pushWord evm x = .ok after) : Q evm.gas after.gas :=
   rules.toChargeRules.pushWord_keeps h
 
 /-- A charge of execution gas keeps the relation. -/
-theorem chargeGas_keeps (rules : MeterRules Q) {evm after : Evm fork Meter} {amount : Nat}
+theorem chargeGas_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter} {amount : Nat}
     (h : chargeGas evm amount = .ok after) : Q evm.gas after.gas :=
   rules.toChargeRules.chargeGas_keeps h
 
 /-- A charge of state gas keeps the relation. -/
-theorem chargeStateGas_keeps (rules : MeterRules Q) {evm after : Evm fork Meter} {amount : Nat}
+theorem chargeStateGas_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter} {amount : Nat}
     (h : chargeStateGas evm amount = .ok after) : Q evm.gas after.gas := by
   obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact rules.chargeState hc
 
 /-- A refill of state gas keeps the relation. -/
-theorem refillStateGas_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (amount : Nat) :
+theorem refillStateGas_keeps (rules : FrameMeterRules Q) (evm : Evm fork Meter) (amount : Nat) :
     Q evm.gas (refillStateGas evm amount).gas :=
   rules.refill _ _
 
 /-- A refill of the state gas of a slot keeps the relation. -/
-theorem refillSlotStateGas_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (address : Address)
-    (key : Bytes32) (amount : Nat) : Q evm.gas (refillSlotStateGas evm address key amount).gas := by
+theorem refillSlotStateGas_keeps (rules : FrameMeterRules Q) (evm : Evm fork Meter)
+    (address : Address) (key : Bytes32) (amount : Nat) :
+    Q evm.gas (refillSlotStateGas evm address key amount).gas := by
   unfold refillSlotStateGas
   split
   · exact rules.refill _ _
@@ -126,37 +135,37 @@ theorem refillSlotStateGas_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (
       · exact rules.refl _
 
 /-- A charge of the state gas of a slot keeps the relation. -/
-theorem chargeSlotStateGas_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
+theorem chargeSlotStateGas_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter}
     {address : Address} {key : Bytes32} {amount : Nat}
     (h : chargeSlotStateGas evm address key amount = .ok after) : Q evm.gas after.gas := by
   obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h
   exact (rules.chargeStateGas_keeps hc :)
 
 /-- A charge of a price and of the growth of memory keeps the relation. -/
-theorem chargeGasAndMemory_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
+theorem chargeGasAndMemory_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter}
     {cost : Nat} {ranges : List (U256 × U256)}
     (h : chargeGasAndMemory evm cost ranges = .ok after) : Q evm.gas after.gas :=
   rules.toChargeRules.chargeGasAndMemory_keeps h
 
 /-- An access to an address keeps the meter. -/
-theorem accessAddress_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (address : Address) :
+theorem accessAddress_keeps (rules : FrameMeterRules Q) (evm : Evm fork Meter) (address : Address) :
     Q evm.gas (accessAddress evm address).2.gas :=
   rules.toChargeRules.accessAddress_keeps evm address
 
 /-- An access to a slot keeps the meter. -/
-theorem accessStorageKey_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (address : Address)
-    (key : Bytes32) : Q evm.gas (accessStorageKey evm address key).2.gas :=
+theorem accessStorageKey_keeps (rules : FrameMeterRules Q) (evm : Evm fork Meter)
+    (address : Address) (key : Bytes32) : Q evm.gas (accessStorageKey evm address key).2.gas :=
   rules.toChargeRules.accessStorageKey_keeps evm address key
 
 /-- An exceptional halt keeps the relation. -/
-theorem exceptionalHalt_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (e : EvmError) :
+theorem exceptionalHalt_keeps (rules : FrameMeterRules Q) (evm : Evm fork Meter) (e : EvmError) :
     Q evm.gas (exceptionalHalt evm e).gas :=
   rules.exhaust _
 
 /-! ## SSTORE -/
 
 /-- SSTORE keeps the relation, when it pays and when it halts once it has read the slot. -/
-theorem sstoreStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
+theorem sstoreStep_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter}
     (h : sstoreStep evm = .ok after) : Q evm.gas after.gas := by
   obtain ⟨-, word, _, new, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   have pre := rules.trans (rules.trans (rules.popWord_keeps h1) (rules.popWord_keeps h2))
@@ -175,7 +184,7 @@ theorem sstoreStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
   · exact (rules.trans pre (rules.exhaust _) :)
 
 /-- SLOAD and SSTORE keep the relation. -/
-theorem storageStep_keeps (rules : MeterRules Q) {op : Op}
+theorem storageStep_keeps (rules : FrameMeterRules Q) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : storageStep op = some f) (h : f evm = .ok after) : Q evm.gas after.gas := by
   cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
@@ -185,7 +194,7 @@ theorem storageStep_keeps (rules : MeterRules Q) {op : Op}
 /-! ## SELFDESTRUCT and SETSELFDELEGATE -/
 
 /-- SELFDESTRUCT keeps the relation. -/
-theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
+theorem selfdestructOpStep_keeps (rules : FrameMeterRules Q) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : selfdestructOpStep fork op = some f) (h : f evm = .ok after) :
     Q evm.gas after.gas := by
@@ -217,7 +226,7 @@ theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
   · exact (rules.trans pre (rules.exhaust _) :)
 
 /-- SETSELFDELEGATE keeps the relation. -/
-theorem setselfdelegateOpStep_keeps (rules : MeterRules Q) {op : Op}
+theorem setselfdelegateOpStep_keeps (rules : FrameMeterRules Q) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : setselfdelegateOpStep fork op = some f) (h : f evm = .ok after) :
     Q evm.gas after.gas := by
@@ -230,7 +239,7 @@ theorem setselfdelegateOpStep_keeps (rules : MeterRules Q) {op : Op}
 /-! ## The instructions of a frame transaction -/
 
 /-- APPROVE keeps the relation, whether it approves or reverts. -/
-theorem approveStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
+theorem approveStep_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter}
     (h : approveStep evm = .ok after) : Q evm.gas after.gas := by
   obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -258,7 +267,7 @@ theorem approveStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
     exact (rules.trans pre r5 :)
 
 /-- Each instruction of a frame transaction keeps the relation. -/
-theorem frameStep_keeps (rules : MeterRules Q) {op : Op}
+theorem frameStep_keeps (rules : FrameMeterRules Q) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : frameStep fork op = some f) (h : f evm = .ok after) : Q evm.gas after.gas := by
   by_cases hop : op = .approve
@@ -272,7 +281,7 @@ theorem frameStep_keeps (rules : MeterRules Q) {op : Op}
   · exact rules.toChargeRules.frameStep_keeps_of_ne_approve hf hop h
 
 /-- Each instruction that gives the next frame keeps the relation. -/
-theorem instruction_keeps (rules : MeterRules Q) {op : Op}
+theorem instruction_keeps (rules : FrameMeterRules Q) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : Q evm.gas after.gas := by
   apply instruction_cases hrun <;> intro hf
@@ -289,6 +298,39 @@ theorem instruction_keeps (rules : MeterRules Q) {op : Op}
   · exact rules.selfdestructOpStep_keeps hf h
   · exact rules.frameStep_keeps hf h
   · exact rules.setselfdelegateOpStep_keeps hf h
+
+/-! ## The operands and the payment of a call -/
+
+/-- The pops of the operands of a call keep the meter. -/
+theorem popCallOperands_keeps (rules : FrameMeterRules Q) {kind : CallKind}
+    {evm after : Evm fork Meter} {call : CallOperands}
+    (h : popCallOperands kind evm = .ok (call, after)) : Q evm.gas after.gas := by
+  rw [popCallOperands_eq_ok h]
+  exact rules.refl _
+
+/-- The access to a delegate keeps the meter. -/
+theorem accessDelegation_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter}
+    {address : Address} {known : Nat} {callee : Callee}
+    (h : accessDelegation evm address known = .ok (callee, after)) : Q evm.gas after.gas := by
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · exact rules.refl _
+  · exact (rules.accessAddress_keeps _ _ :)
+
+/-- The payment of a call keeps the relation. -/
+theorem payCall_keeps (rules : FrameMeterRules Q) {kind : CallKind} {call : CallOperands}
+    {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
+    (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
+    Q evm.gas after.gas := by
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · exact rules.trans (rules.chargeGas_keeps h1)
+      (rules.trans (rules.chargeStateGas_keeps h2) (rules.chargeGas_keeps h3))
+  · exact rules.chargeGas_keeps h1
+
+end FrameMeterRules
+
+namespace MeterRules
+
+variable {Q : Meter → Meter → Prop}
 
 /-! ## The calls and the creations -/
 
@@ -369,31 +411,6 @@ theorem finishCall_keeps (rules : MeterRules Q)
     exact (rules.trans pre (rules.trans (rules.refill _ newAccount) (rules.skipCall_keeps hs :)) :)
   · exact rules.lift (rules.genericCall_keeps h) pre
 
-/-- The pops of the operands of a call keep the meter. -/
-theorem popCallOperands_keeps (rules : MeterRules Q) {kind : CallKind}
-    {evm after : Evm fork Meter} {call : CallOperands}
-    (h : popCallOperands kind evm = .ok (call, after)) : Q evm.gas after.gas := by
-  rw [popCallOperands_eq_ok h]
-  exact rules.refl _
-
-/-- The access to a delegate keeps the meter. -/
-theorem accessDelegation_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
-    {address : Address} {known : Nat} {callee : Callee}
-    (h : accessDelegation evm address known = .ok (callee, after)) : Q evm.gas after.gas := by
-  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
-  · exact rules.refl _
-  · exact (rules.accessAddress_keeps _ _ :)
-
-/-- The payment of a call keeps the relation. -/
-theorem payCall_keeps (rules : MeterRules Q) {kind : CallKind} {call : CallOperands}
-    {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
-    (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
-    Q evm.gas after.gas := by
-  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
-  · exact rules.trans (rules.chargeGas_keeps h1)
-      (rules.trans (rules.chargeStateGas_keeps h2) (rules.chargeGas_keeps h3))
-  · exact rules.chargeGas_keeps h1
-
 /-- A successful step of a call instruction keeps the relation. -/
 theorem callStep_keeps (rules : MeterRules Q)
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop} {kind : CallKind}
@@ -426,8 +443,8 @@ theorem callStep_keeps (rules : MeterRules Q)
 /-- A successful launch of a creation keeps the relation. -/
 theorem launchCreate_keeps (rules : MeterRules Q)
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop} {evm : Evm fork Meter}
-    {value : U256} {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
-    (h : launchCreate evm value initCode salt = .ok result) :
+    {value : U256} {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
+    (h : launchCreate evm value initCode scheme = .ok result) :
     result.Keeps (fun a b => Q a.gas b.gas) C evm := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
@@ -449,25 +466,25 @@ theorem launchCreate_keeps (rules : MeterRules Q)
       exact ⟨md, fun _ _ hres _ => rules.trans md (rules.resumeCreate_keeps hres)⟩
     · obtain ⟨e3, h3, hr⟩ := Base.bind_ok_iff.mp hr
       cases hr
-      exact (rules.trans ms (rules.trans (refillStateGas_keeps rules _ _ :)
+      exact (rules.trans ms (rules.trans (rules.refillStateGas_keeps _ _ :)
         (rules.pushWord_keeps h3 :)) :)
   · exact (rules.trans access (rules.exhaust _) :)
 
 /-- A successful step of CREATE or CREATE2 keeps the relation. -/
 theorem createStep_keeps (rules : MeterRules Q)
-    {C : Evm fork Meter → Message fork → Evm fork Meter → Prop} {create2 : Bool}
+    {C : Evm fork Meter → Message fork → Evm fork Meter → Prop} {kind : CreateKind}
     {evm : Evm fork Meter} {result : StepResult fork Meter}
-    (h : createStep create2 evm = .ok result) :
+    (h : createStep kind evm = .ok result) :
     result.Keeps (fun a b => Q a.gas b.gas) C evm := by
   obtain ⟨_, _, _, _, _, _, e3, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have m4 : Q e3.gas e4.gas := by
-    unfold popSalt at h4
+    unfold CreateKind.popScheme at h4
     split at h4
+    · cases h4
+      exact rules.refl _
     · obtain ⟨⟨_, e⟩, he, h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       exact rules.popWord_keeps he
-    · cases h4
-      exact rules.refl _
   have m5 : Q evm.gas e5.gas := rules.trans (rules.popWord_keeps h1)
     (rules.trans (rules.popWord_keeps h2) (rules.trans (rules.popWord_keeps h3)
       (rules.trans m4 (rules.chargeGasAndMemory_keeps h5))))

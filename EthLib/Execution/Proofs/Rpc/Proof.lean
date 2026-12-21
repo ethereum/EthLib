@@ -44,12 +44,8 @@ private theorem hexDigits_quantityJson (what : String) (n : Nat) :
 /-- The reader of slots reads back the key that the writer writes as a quantity. -/
 theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
     bytesMax32 what (quantityJson (ByteOrder.ofBE key.toList)) = .ok key := by
-  have hv : (ByteOrder.toBE 32 (ByteOrder.ofBE key.toList)).toList = key.toList :=
-    ByteOrder.toList_toBE_ofBE_of_length (by simp)
-  have hlt : ByteOrder.ofBE key.toList < 16 ^ 64 := by
-    have h2 := ByteOrder.ofBE_lt key.toList
-    rw [Vector.length_toList] at h2
-    exact lt_of_lt_of_eq h2 (by decide)
+  have hlt : ByteOrder.ofBE key.toList < 16 ^ 64 :=
+    lt_of_lt_of_eq (ByteOrder.ofBE_toList_lt key) (by decide)
   obtain ⟨hall, hval, -⟩ := toDigits_hex (ByteOrder.ofBE key.toList)
   simp only [digitValue] at hval
   have hlen := (Nat.length_toDigits_le_iff (by decide : 1 < 16) (by decide : 0 < 64)).mpr hlt
@@ -64,7 +60,7 @@ theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
       List.map (fun c => c.val.toUInt8) (Nat.toDigits 16 (ByteOrder.ofBE key.toList)) := by simp
   rw [hdata, forIn_hex, hval]
   · simp only [pure, Except.pure, Except.ok.injEq]
-    exact Vector.toList_inj.mp hv
+    exact ByteOrder.toBE_ofBE key
   · intro c hc s
     obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
     obtain ⟨d, hd, rfl⟩ := hall c' hc'
@@ -148,24 +144,24 @@ private theorem array_storageProofOfJson (what : String) {l : List StorageProof}
     array what storageProofOfJson (listJson storageProofJson l) = .ok l :=
   array_listJson_of_mem what fun s hs => storageProofOfJson_storageProofJson (hkeys s hs)
 
-/-- The reader of answers reads back what the writer writes, for a nonce below `2^64`.
+/-- The reader of answers reads back what the writer writes.
 
 Each key written as a number must also be below `16^63`. -/
-theorem accountProofOfJson_accountProofJson {p : AccountProof} (hnonce : p.nonce < 2 ^ 64)
+theorem accountProofOfJson_accountProofJson {p : AccountProof}
     (hkeys : ∀ s ∈ p.storageProof,
       s.key.asBytes = true ∨ ByteOrder.ofBE s.key.slot.toList < 16 ^ 63) :
     accountProofOfJson (accountProofJson p) = .ok p := by
   obtain ⟨fs, hfs, hl⟩ := lookup_fields_mkObj "answer" (pairs := [
     ("address", dataJson p.address.toList), ("accountProof", proofNodesJson p.accountProof),
     ("balance", quantityJson p.balance.toNat), ("codeHash", dataJson p.codeHash.toList),
-    ("nonce", quantityJson p.nonce), ("storageHash", dataJson p.storageHash.toList),
+    ("nonce", quantityJson p.nonce.toNat), ("storageHash", dataJson p.storageHash.toList),
     ("storageProof", listJson storageProofJson p.storageProof)]) (by simp)
     (by simp [Base.Toolchain.Json.isNull_eq, quantityJson, proofNodesJson, listJson, dataJson])
   -- The writer writes the seven properties of the schema, and no other.
   have honly : onlyKeys "answer" accountProofKeys (Lean.Json.mkObj [
         ("address", dataJson p.address.toList), ("accountProof", proofNodesJson p.accountProof),
         ("balance", quantityJson p.balance.toNat), ("codeHash", dataJson p.codeHash.toList),
-        ("nonce", quantityJson p.nonce), ("storageHash", dataJson p.storageHash.toList),
+        ("nonce", quantityJson p.nonce.toNat), ("storageHash", dataJson p.storageHash.toList),
         ("storageProof", listJson storageProofJson p.storageProof)]) = .ok () :=
     onlyKeys_mkObj "answer" (by simp) (by simp [accountProofKeys])
   have f1 : field "answer" fs "address" = .ok (dataJson p.address.toList) :=
@@ -176,7 +172,7 @@ theorem accountProofOfJson_accountProofJson {p : AccountProof} (hnonce : p.nonce
     field_eq_ok_iff.mpr (hl "balance" _ (by simp))
   have f4 : field "answer" fs "codeHash" = .ok (dataJson p.codeHash.toList) :=
     field_eq_ok_iff.mpr (hl "codeHash" _ (by simp))
-  have f5 : field "answer" fs "nonce" = .ok (quantityJson p.nonce) :=
+  have f5 : field "answer" fs "nonce" = .ok (quantityJson p.nonce.toNat) :=
     field_eq_ok_iff.mpr (hl "nonce" _ (by simp))
   have f6 : field "answer" fs "storageHash" = .ok (dataJson p.storageHash.toList) :=
     field_eq_ok_iff.mpr (hl "storageHash" _ (by simp))
@@ -185,7 +181,7 @@ theorem accountProofOfJson_accountProofJson {p : AccountProof} (hnonce : p.nonce
   unfold accountProofOfJson
   rw [accountProofJson, hfs]
   simp only [bind, Except.bind, honly, f1, f2, f3, f4, f5, f6, f7, proofNodes_proofNodesJson,
-    array_storageProofOfJson _ hkeys, quantity_toDigits _ hnonce,
+    array_storageProofOfJson _ hkeys, uint64_toDigits _ p.nonce,
     quantity_toDigits _ (bits := 256) (by simpa using p.balance.isLt)]
   unfold dataJson
   simp only [fixedBytes_hexString, address]
@@ -363,7 +359,7 @@ theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey
     -- The proof query answers `answer` at the block that `p` names.
     (h : v.accountProof a keys p = .ok answer) :
     -- Its balance and nonce are the answers of the balance and nonce queries.
-    v.balance a p = .ok answer.balance ∧ v.nonce a p = .ok answer.nonce ∧
+    v.balance a p = .ok answer.balance ∧ v.nonce a p = .ok answer.nonce.toNat ∧
       -- It echoes the address and the keys, in order.
       answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
       -- The parameter resolves to a block record `r`.
