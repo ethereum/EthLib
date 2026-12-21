@@ -10,10 +10,11 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the Euclidean and divsteps modular inverses are Mathlib's inverse in `ZMod m` for every nonzero modulus, not only a prime one ([#6949](https://github.com/ethereum/EthLib/pull/6949)).
-  That inverse times `a` is `1` only when `a` is coprime to `m`.
+  That inverse times `a` is `1` exactly when `a` is coprime to `m`.
   `euclid_eq_gcdA` (new, `Cryptography/Proofs/Inverse.lean`) shows that the Euclidean coefficient is Mathlib's `Nat.gcdA`.
+  `Fin.inverse_val`, `Fin.inverse_map`, `SafeGcd.checkedInverse_eq`, `SafeGcd.inverseFin_eq` (changed, same file) and `Jacobian.toZ_inverse` (changed, `Cryptography/Proofs/Jacobian.lean`) drop their prime hypothesis.
+  `Fin.inverse_eq_zero_iff` and `Fin.inverse_inverse_of_coprime` (new, same file) show that the inverse is zero exactly at zero and that inverting a coprime input twice gives it back.
   `Fin.inverse_val`, `Fin.inverse_map`, `SafeGcd.checkedInverse_eq` and `SafeGcd.inverseFin_eq` (changed, same file) drop their prime hypothesis.
-  `Fin.inverse_eq_zero_iff` and `Fin.inverse_inverse_of_coprime` (new, same file) show that the inverse is zero only at zero and that inverting a coprime input twice gives it back.
 - In Lean, the Euclidean and divsteps modular inverses are characterized for every nonzero modulus, dropping the prime hypothesis on `SafeGcd`.
   `Fin.mul_inverse_val`, `Fin.inverse_eq_zero_iff` and `Fin.inverse_involutive` (new, `Cryptography/Proofs/Inverse.lean`) give the gcd product, zero classification and unit involution.
   `SafeGcd.checkedInverse_eq` and `SafeGcd.inverseFin_eq` (strengthened, same file) now hold for every nonzero modulus.

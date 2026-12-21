@@ -131,7 +131,7 @@ theorem Fin.inverse_inverse_of_coprime {m : Nat} [NeZero m] {a : Fin m}
   rw [Fin.inverse_val, Fin.inverse_val]
   exact ZMod.inv_eq_of_mul_eq_one m _ _ (ZMod.inv_mul_of_unit _ unit)
 
-/-- For every modulus, the checked candidate is the Euclidean inverse. -/
+/-- For every modulus and every candidate, the checked result is the Euclidean inverse. -/
 theorem SafeGcd.checkedInverse_eq {m : Nat} [NeZero m] (c : Option Nat) (a : Fin m) :
     -- Checking any candidate returns the Euclidean inverse of `a`.
     SafeGcd.checkedInverse c a = Fin.inverse a := by

@@ -66,7 +66,7 @@ theorem toZ_injective : Function.Injective (toZ (m := m)) := by
   rw [toZ, toZ, ZMod.natCast_eq_natCast_iff'] at h
   exact Fin.ext (by rwa [Nat.mod_eq_of_lt x.isLt, Nat.mod_eq_of_lt y.isLt] at h)
 
-@[simp] theorem toZ_inverse [NeZero m] [Fact m.Prime] (x : Fin m) :
+@[simp] theorem toZ_inverse [NeZero m] (x : Fin m) :
     toZ (Fin.inverse x) = (toZ x)⁻¹ :=
   Fin.inverse_val x
 
@@ -920,7 +920,7 @@ theorem ofJacobian_spec (hf : Embedding f A B) (hz : ∀ x, toZ x = f x) {p : Ja
 variable {G : Type} [OfNat G 0] [OfNat G 1] [Add G] [Sub G] [Mul G] [DecidableEq G]
   {encode : Fin m → G} {inverse : G → G} {read : G → Fin m} {a : G}
 
-omit [Params (Fin m)] [DecidableEq G] in
+omit [Fact m.Prime] [Params (Fin m)] [DecidableEq G] in
 /-- In a representation of `Fin m`, the inverse reads as the inverse of `ZMod m`. -/
 private theorem read_inverse_field (hz : ∀ x, toZ x = f x)
     (hr : Representation encode inverse read) (x : G) :
