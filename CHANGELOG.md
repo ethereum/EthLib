@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, RLP bytes decode to a list of items exactly when `listEncodings` splits them into slices that decode, in order, to those items ([#7002](https://github.com/ethereum/EthLib/pull/7002)).
+  So a decoder that splits a list first, then decodes each slice, agrees with the whole decoder.
+  `decode_eq_ok_list_iff` (new, `Serialization/Proofs/Rlp/Encodings.lean`) proves this.
 - In Lean, once `listEncodings` splits a list into raw child slices, decoding the whole list succeeds with a list of items exactly when decoding each slice succeeds with those items.
   `decode_list_eq_ok_iff_of_listEncodings` (new, `Serialization/Proofs/Rlp/Encodings.lean`) proves this.
 - In Lean, in a reachable store, the voting source of the head is at most the source of the honest vote, outside the case where the head state is the anchor state after genesis ([#7000](https://github.com/ethereum/EthLib/pull/7000)).
