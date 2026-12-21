@@ -10,7 +10,7 @@ CREATE and CREATE2 send a message that runs init code from memory at a new addre
 
 The rules take one counter of gas; those of a sent message hold from Berlin to before Glamsterdam.
 
-Out of scope: the deposit, and a creation in a static frame (see `Logic/Static.lean`).
+Out of scope: the deposit, and the rules for a creation in a static frame (see `Logic/Static.lean`).
 
 Sources: EIP-150, EIP-211, EIP-684, EIP-1014, EIP-2681, EIP-2929 and EIP-3860.
 
@@ -340,8 +340,8 @@ theorem createStep_collision {scheme : CreateScheme}
     chargeStateGas, GasMeter.chargeState, hmg, hclash, halive, hinc, Except.mapError,
     GasMeter.gasLeft, refillStateGas, GasMeter.refill, pushWord, Stack.push, hlen, advance]
 
-/-- A step of CREATE or CREATE2 with less gas than its price before the message fails. -/
-theorem createStep_fails_of_lt
+/-- A creation does not succeed when its gas is below what it pays before its message. -/
+theorem createStep_fails_of_gas_lt
     -- The scheme of the new address, the frame, the operands and the stack below them.
     {scheme : CreateScheme}
     {evm : Evm fork Nat} {value start size : U256} {rest : List U256}
@@ -364,16 +364,16 @@ theorem createStep_fails_of_lt
   -- From Glamsterdam, a static frame fails before the pops.
   by_cases hS : fork ≥ .glamsterdam ∧ message.isStatic = true
   · left
-    exact ⟨_, by simp [createStep, createStepUsing, hS]; rfl⟩
+    exact ⟨.writeInStaticContext, by simp [createStep, createStepUsing, hS]; rfl⟩
   left
   cases scheme <;>
   simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
     List.nil_append, List.cons_append] at hgas ⊢ <;>
-  exact ⟨_, by simp [createStep, createStepUsing, hS, popWord, Stack.pop, CreateKind.popScheme,
-    CreateKind.hashCost, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas,
-    GasMeter.charge, hgas]; rfl⟩
+  exact ⟨.outOfGas, by simp [createStep, createStepUsing, hS, popWord, Stack.pop,
+    CreateKind.popScheme, CreateKind.hashCost, bind, Except.bind, pure, Except.pure,
+    chargeGasAndMemory, chargeGas, GasMeter.charge, hgas]⟩
 
-/-- From Glamsterdam, a creation whose gas cannot also pay for a new account fails. -/
+/-- From Glamsterdam, with one counter of gas, a creation that cannot pay a new account fails. -/
 theorem createStep_fails_of_newAccount
     -- The fork is Glamsterdam or later, so a new account costs state gas, by EIP-8037.
     (hfork : .glamsterdam ≤ fork)
@@ -414,7 +414,7 @@ theorem createStep_fails_of_newAccount
   by_cases h1 : evm.gas < createBaseCost fork + scheme.kind.hashCost size.toNat +
       (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       (extendMemory evm.memory.size [(start, size)]).cost
-  · exact createStep_fails_of_lt hst h1
+  · exact createStep_fails_of_gas_lt hst h1
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
     state, substate, error⟩
   simp only [ge_iff_le, hsh, ite_true] at hst hbal hnonce hdepth haddr halive hgas h1 ⊢
@@ -422,7 +422,7 @@ theorem createStep_fails_of_newAccount
   -- A static frame fails before the pops.
   by_cases hS : message.isStatic = true
   · left
-    exact ⟨_, by simp [createStep, createStepUsing, hfork, hS]; rfl⟩
+    exact ⟨.writeInStaticContext, by simp [createStep, createStepUsing, hfork, hS]; rfl⟩
   have hS' : message.isStatic = false := by simpa using hS
   -- Init code over the limit of EIP-3860 fails as out of gas.
   by_cases hlim : maxInitCodeSize fork < (memoryReadBytes (memoryExtend memory
@@ -431,10 +431,10 @@ theorem createStep_fails_of_newAccount
     cases scheme <;>
     simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
       List.nil_append, List.cons_append] at h1 hlim ⊢ <;>
-    exact ⟨_, by simp [createStep, createStepUsing, hS', popWord, Stack.pop,
+    exact ⟨.outOfGas, by simp [createStep, createStepUsing, hS', popWord, Stack.pop,
       CreateKind.popScheme, CreateKind.hashCost, bind, Except.bind, pure, Except.pure,
       chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr (Nat.le_of_not_lt h1),
-      genericCreateUsing, hsh, hlim]; rfl⟩
+      genericCreateUsing, hsh, hlim]⟩
   -- Otherwise the charge of the state gas of the new account fails, and the frame halts.
   right
   cases scheme <;>
