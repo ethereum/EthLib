@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Rpc.Fees
 public import EthLib.Execution.Proofs.Rpc.View
 import EthLib.Base.Proofs.ListChain
+import EthLib.Execution.Proofs.Rpc.Receipt
 
 /-!
 # Proofs: the fee history
@@ -385,6 +386,98 @@ theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {ps : List Percentil
   exact ⟨i, hi, by simpa [rewards] using htip, by simpa using hreach,
     fun j hj => by simpa using hearlier j hj⟩
 
+/-- Tips paired with gas deltas computed from running cumulative gas. -/
+private def tipsFrom (r : BlockRecord) :
+    Nat → List (Transactions.Transaction × Receipt r.fork) → List (Nat × Nat)
+  | _, [] => []
+  | before, (tx, receipt) :: rest =>
+    let used := receipt.cumulativeGasUsed - before
+    (effectiveGasPrice r.baseFee tx - r.baseFee, used) ::
+      tipsFrom r receipt.cumulativeGasUsed rest
+
+/-- Pairing transactions with receipt info gas deltas matches the running cumulative gas deltas. -/
+private theorem zipWith_receiptInfosFrom (r : BlockRecord) (config : ChainConfig)
+    (entries : List (Transactions.Transaction × Receipt r.fork)) (infos : List ReceiptInfo)
+    (i before logs : Nat) (h : r.receiptInfosFrom config i before logs entries = .ok infos) :
+    List.zipWith (fun tx info => (effectiveGasPrice r.baseFee tx - r.baseFee, info.gasUsed))
+      (entries.map Prod.fst) infos = tipsFrom r before entries := by
+  induction entries generalizing infos i before logs with
+  | nil => rfl
+  | cons entry entries ih =>
+    rcases entry with ⟨tx, receipt⟩
+    simp only [BlockRecord.receiptInfosFrom] at h
+    obtain ⟨first, firstOk, h⟩ := bind_ok_iff.mp h
+    obtain ⟨tail, tailOk, h⟩ := bind_ok_iff.mp h
+    cases h
+    have used := (BlockRecord.receiptInfo_eq_ok firstOk).2.2.2.1
+    simp [tipsFrom, used, ih _ _ _ _ tailOk]
+
+/-- Expanding the running cumulative gas deltas into a zip of effective tips and gas deltas. -/
+private theorem tipsFrom_zip (r : BlockRecord) (txs : List Transactions.Transaction)
+    (rs : List (Receipt r.fork)) (before : Nat) :
+    tipsFrom r before (txs.zip rs) =
+      (txs.map fun tx => effectiveGasPrice r.baseFee tx - r.baseFee).zip
+        (List.zipWith (· - ·) (rs.map (·.cumulativeGasUsed))
+          (before :: rs.map (·.cumulativeGasUsed))) := by
+  induction txs generalizing rs before with
+  | nil => simp [tipsFrom]
+  | cons tx txs ih => cases rs <;> simp [tipsFrom, ih]
+
+/-- The tips and gas used of a block match its transactions paired with its receipt gas deltas. -/
+theorem tips_eq_of_receiptInfos {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo}
+    -- The receipt infos of the block succeed with `infos`.
+    (receiptsOk : r.receiptInfos config = .ok infos) :
+    -- The tips match the transactions paired with the gas used in each receipt.
+    r.tips = List.zipWith
+      (fun tx info => (effectiveGasPrice r.baseFee tx - r.baseFee, info.gasUsed))
+      r.block.transactions infos := by
+  unfold BlockRecord.receiptInfos at receiptsOk
+  split at receiptsOk
+  · next lengths =>
+    have expanded := zipWith_receiptInfosFrom r config _ infos 0 0 0 receiptsOk
+    rw [List.map_fst_zip (Nat.le_of_eq (by simpa using lengths)), tipsFrom_zip] at expanded
+    simpa [BlockRecord.tips, BlockRecord.gasUsedList, List.map_map, Function.comp_def]
+      using expanded.symm
+  · cases receiptsOk
+
 end BlockRecord
+
+namespace ChainView
+
+/-- A fee-history reward row matches the rewards built from the transactions and receipts. -/
+theorem feeHistory_reward_of_blockReceipts {v : ChainView} {count i : Nat}
+    {newest receiptParam : BlockParam} {ps : List Percentile} {history : FeeHistory}
+    {last r : BlockRecord} {infos : List ReceiptInfo}
+    -- At least one reward percentile is requested.
+    (nonempty : ps.isEmpty = false)
+    -- The newest block parameter resolves to `last`.
+    (resolved : v.resolve newest = .ok (some last))
+    -- Block `r` is at position `i` of the fee-history range.
+    (row : (v.feeHistoryBlocks count last)[i]? = some r)
+    -- The fee-history call succeeds with `history`.
+    (historyOk : v.feeHistory count newest ps = .ok history)
+    -- The receipt block parameter resolves to the same block `r`.
+    (receiptResolved : v.resolve receiptParam = .ok (some r))
+    -- The block-receipts call succeeds with `infos`.
+    (receiptsOk : v.blockReceipts receiptParam = .ok (some infos)) :
+    -- The `i`-th reward row is computed from the transactions and receipt gas deltas of `r`.
+    history.reward.bind (fun rows => rows[i]?) = some
+      (let tips := (List.zipWith
+          (fun tx info => (effectiveGasPrice r.baseFee tx - r.baseFee, info.gasUsed))
+          r.block.transactions infos).mergeSort (fun a b => decide (a.1 ≤ b.1))
+       ps.map (fun p => tipAt p (tips.map Prod.snd).sum 0 tips)) := by
+  rw [blockReceipts_of_resolve receiptResolved] at receiptsOk
+  obtain ⟨_, infosOk, hsome⟩ := map_ok_iff.mp receiptsOk
+  cases hsome
+  obtain ⟨-, last', hlast', rfl⟩ := feeHistory_eq_ok.mp historyOk
+  have hlast : last' = last := Option.some.inj (Except.ok.inj (hlast'.symm.trans resolved))
+  subst hlast
+  simp only [nonempty, Bool.false_eq_true, ↓reduceIte, Option.bind_some, List.getElem?_map, row,
+    Option.map_some, Option.some.injEq]
+  unfold BlockRecord.rewards BlockRecord.sortedTips
+  rw [BlockRecord.tips_eq_of_receiptInfos infosOk]
+
+end ChainView
 
 end EthLib.Execution.Rpc

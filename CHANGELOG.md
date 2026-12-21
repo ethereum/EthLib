@@ -27,6 +27,9 @@ Not yet released.
   `runTransaction_eq_ok_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it for any lawful gas meter, any precompiles and any lifted rules.
   `runTransaction_eq_ok` keeps its statement.
 
+- In Lean, each reward row of `eth_feeHistory` matches the rewards computed from the block's transactions and the gas deltas returned by `eth_getBlockReceipts`.
+  `BlockRecord.tips_eq_of_receiptInfos` (new, `Execution/Proofs/Rpc/Fees.lean`) pairs each transaction's effective tip with its receipt gas delta, and `ChainView.feeHistory_reward_of_blockReceipts` (new) reconstructs the reward row at any position in the history.
+
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
 
