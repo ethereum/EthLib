@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic covers CALL and CALLCODE with a value to a delegate of EIP-7702 whose code the state cannot give.
+  It holds from Pectra, with the one-counter gas meter.
+  `callStep_value_fails_of_missing` (new, `Execution/Proofs/Evm/Logic/CallSteps.lean`) states that the step fails, or halts the frame with an error, for any value, 0 included.
+  From Glamsterdam, the check of gas of EIP-7928 or, for CALL with a nonzero value, a static frame (EIP-214) may stop the step first.
+  `callStep_fails_of_missing` keeps its statement and still covers every kind of call at value 0.
+
 - In Lean, no check of the export of the ere writer rejects the values of a file that the reader decodes, so the export gives the result of the internal writer ([#6980](https://github.com/ethereum/EthLib/pull/6980)).
   When the written file has fewer than `2^63` bytes, the exports of the reader and of the file name answer on it as on the original file.
   `ereBlockOfArgs` (new, `Execution/Exports/Ere.lean`) is the step of the writer that builds one block; the writer now calls it, with no change in behaviour.

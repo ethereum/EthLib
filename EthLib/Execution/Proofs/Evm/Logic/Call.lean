@@ -19,7 +19,7 @@ The rules under a specification of the callee code carry, with the gas of the ca
 
 Sources: EIP-150, EIP-161, EIP-2929, EIP-7702, EIP-8037 and EIP-8038.
 
-Out of scope: CREATE, and a call with value to a delegate whose code the state cannot give.
+Out of scope: CREATE.
 -/
 
 @[expose] public section
