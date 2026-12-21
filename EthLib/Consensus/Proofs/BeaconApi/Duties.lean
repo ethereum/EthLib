@@ -233,22 +233,52 @@ private theorem getCommitteeAssignment_of_epochCommittees {state : BeaconState p
     simpa [h, shuffleOk, Except.mapError, bind, Except.bind] using
       findCommitteeOf_eq_find? _ _ _ index positions rows mapped
 
-/-- A validator has one attester duty if requested and in a listed committee, else none. -/
+/-- A validator with a committee assignment has one attester duty per time it is requested. -/
+private theorem attesterDuties_count_of_assigned {state : BeaconState preset fork}
+    {epoch : Epoch} {index : ValidatorIndex} {assignment : CommitteeAssignment}
+    -- The validator `index` has a committee assignment in the epoch.
+    (assigned : getCommitteeAssignment state epoch index = .ok (some assignment))
+    {indices : List ValidatorIndex} {found : List (Option AttesterDuty)}
+    -- The duty of each requested validator, or none, succeeds with `found`.
+    (mapped : indices.mapM (attesterDuty state epoch) = .ok found) :
+    -- The duties that name the validator are as many as its copies in the request.
+    ((found.filterMap id).filter (·.validatorIndex = index)).length = indices.count index := by
+  induction indices generalizing found with
+  | nil =>
+    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at mapped
+    simp [← mapped]
+  | cons first rest ih =>
+    obtain ⟨head, tail, headOk, tailOk, rfl⟩ := mapM_cons_ok.mp mapped
+    by_cases same : first = index
+    · subst same
+      -- Each copy of the validator in the request gives it one duty.
+      obtain ⟨validator, -, headOk⟩ := bind_ok_iff.mp headOk
+      rw [assigned] at headOk
+      simp only [Except.mapError, bind, Except.bind, pure, Except.pure,
+        Except.ok.injEq] at headOk
+      subst headOk
+      rw [List.filterMap_cons_some (f := id) rfl, List.filter_cons_of_pos (by simp),
+        List.length_cons, ih tailOk, List.count_cons_self]
+    · cases head with
+      | none => simpa [List.count_cons, same] using ih tailOk
+      | some duty =>
+        obtain ⟨_, -, named, -⟩ := attesterDuty_some headOk
+        simpa [named, same, List.count_cons] using ih tailOk
+
+/-- A validator of the unfiltered committees has one attester duty per request, others none. -/
 theorem attesterDuties_count_of_epochCommittees {state : BeaconState preset fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {rows : List Committee}
     {duties : List AttesterDuty}
-    -- The request does not repeat an index.
-    (distinct : indices.Nodup)
     -- The unfiltered committee answer succeeds with `rows`.
     (committeesOk : epochCommittees state epoch none none = .ok rows)
     -- The attester duties answer succeeds with `duties`.
     (dutiesOk : attesterDuties state epoch indices = .ok duties)
     -- Any validator index.
     (index : ValidatorIndex) :
-    -- One duty names it when it is requested and sits in a listed committee, and none otherwise.
+    -- One duty names it per request of it when it sits in a row of `rows`, and none otherwise.
     (duties.filter (·.validatorIndex = index)).length =
-      if index ∈ indices ∧ ∃ row ∈ rows, index ∈ row.validators then 1 else 0 := by
-  obtain ⟨checked, found, mapped, -⟩ := attesterDuties_ok dutiesOk
+      if ∃ row ∈ rows, index ∈ row.validators then indices.count index else 0 := by
+  obtain ⟨checked, found, mapped, listed⟩ := attesterDuties_ok dutiesOk
   by_cases requested : index ∈ indices
   · -- The duty of a requested validator succeeds, so the next epoch fits in 64 bits.
     obtain ⟨answer, -, made⟩ := exists_mem_of_mapM_ok mapped requested
@@ -267,11 +297,12 @@ theorem attesterDuties_count_of_epochCommittees {state : BeaconState preset fork
         ∃ row ∈ rows, index ∈ row.validators := by
       simp [List.find?_isSome]
     by_cases seated : ∃ row ∈ rows, index ∈ row.validators
-    · rw [ite_eq_left ⟨requested, seated⟩]
+    · rw [ite_eq_left seated]
       obtain ⟨row, foundRow⟩ := Option.isSome_iff_exists.mp (memIff.mpr seated)
       rw [foundRow] at assigned
-      exact attesterDuties_complete dutiesOk distinct requested assigned
-    · rw [ite_eq_right fun both => seated both.2]
+      rw [listed]
+      exact attesterDuties_count_of_assigned assigned mapped
+    · rw [ite_eq_right seated]
       have noneFound : rows.find? (fun row => index ∈ row.validators) = none :=
         Option.eq_none_iff_forall_ne_some.mpr fun row eq => seated (memIff.mp (by simp [eq]))
       rw [noneFound] at assigned
@@ -284,7 +315,8 @@ theorem attesterDuties_count_of_epochCommittees {state : BeaconState preset fork
         rw [assigned] at otherAssigned
         cases otherAssigned
       simp [empty]
-  · rw [ite_eq_right fun both => requested both.1]
+  · have unrequested : indices.count index = 0 := List.count_eq_zero_of_not_mem requested
+    rw [unrequested, ite_self]
     have empty : duties.filter (·.validatorIndex = index) = [] := by
       refine List.filter_eq_nil_iff.mpr fun duty mem named => ?_
       obtain ⟨other, otherMem, otherMade⟩ := attesterDuties_mem dutiesOk mem
