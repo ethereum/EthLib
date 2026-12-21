@@ -11245,7 +11245,15 @@ The last two fields of the rank break the remaining ties in favour of the earlie
 `bestUpdatesByPeriod_rank_eq_of_not_lt` shows that a counted candidate that does not rank below the update kept for its period has the rank of that update.
 `bestUpdatesByPeriod_slots_eq_of_not_lt` shows that such a candidate has the same attested and signature slots.
 If both pass `checkUpdateFork`, the attested slot also fixes their fork.
-On one chain, the same signature slot means the same signature block, from which a full node derives one update; no theorem states that.
+Two candidate lists with the same members select best updates for the same periods, of the same rank (`bestUpdatesByPeriod_isSome_eq_of_mem_iff`, `bestUpdatesByPeriod_rank_eq_of_mem_iff`).
+By `LightClientUpdate.slots_eq_of_updateRank_eq`, those best updates have the same attested and signature slots.
+On one run, two updates derived from block steps with the same signature and attested slots yield the same optimistic update (`createLightClientOptimisticUpdate_eq_of_run`, `Consensus/Proofs/BeaconApi/LightClientRun.lean`).
+Given the same finalized block, or none, they are the same update (`createLightClientUpdate_eq_of_run`).
+The attested slot is a premise because the signature block names its attested block only by root.
+Two bootstraps derived from block steps of one run at the same header slot are the same bootstrap (`createLightClientBootstrap_eq_of_run`).
+No theorem combines these facts into one best update per period for the candidates of one run.
+Such a theorem needs the finalized block that a node passes to depend only on the attested state.
+It also needs the attested block to be a block step of the run, not its start.
 `bestUpdatesByPeriod_first` holds without assuming that two updates of equal rank are equal.
 
 The source asks for the best update at least for the periods of the epochs that a node keeps blocks for; the caller gives candidates that cover them.
