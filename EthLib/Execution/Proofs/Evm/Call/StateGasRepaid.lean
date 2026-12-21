@@ -289,6 +289,20 @@ theorem StateGasMeter.reservoir_of_step_eq_child {evm caller : Evm fork StateGas
   rw [drained]
   rfl
 
+/-- A message that a repaid frame sends carries no reservoir, or leaves its caller no spill.
+
+So the meter of the caller, with the reservoir of the message back, is repaid. -/
+theorem StateGasMeter.reservoir_eq_zero_or_spill_eq_zero_of_step_eq_child
+    {evm caller : Evm fork StateGasMeter} {message : Message fork}
+    {resume : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
+    (h : step fork evm = .ok (.child caller message resume)) (repaid : evm.gas.Repaid) :
+    message.reservoir = 0 ∨ caller.gas.spill = 0 := by
+  -- The caller holds the drained meter of a repaid sender, whose reservoir the message carries.
+  obtain ⟨⟨sender, drained, carried, sent⟩, -⟩ := repaidStep_step h
+  -- A drain keeps the spill.
+  rw [drained, ← carried]
+  exact sent repaid
+
 /-- A frame that resumes after its message is repaid, if a failed message gives back its reservoir.
 
 A failed message must end with no spill, and with the reservoir that it carried. -/
