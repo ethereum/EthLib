@@ -273,29 +273,36 @@ theorem getElem_of_holdsExcept {n len o number width : Nat} {skip : List Nat}
 
 end Blocks
 
+/-! ## A tactic for the records of a code -/
+
+section RecordFields
+
+open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
+
+/-- Proves every open field of a record of facts about a code `c` stored as one number.
+
+The caller first proves each fact about all the bytes of a range, and proves or opens inner records.
+
+A goal that no branch proves fails, with the error of `bytes`. -/
+scoped syntax "queue_fields " ident " (" tacticSeq ")" " (" tacticSeq ")" : tactic
+
+macro_rules
+  | `(tactic| queue_fields $c ($bytes) ($dest)) => `(tactic| all_goals first
+      -- A bound with `<` or `≤` follows from the size of `c`, or by `decide`.
+      | ((first | show _ < _ | show _ ≤ _)
+         first | (simp [$c:ident, NatCode.size_ofNat]; done) | decide)
+      -- A jump destination goes to `dest`.
+      | (with_reducible show isValidJumpDest _ _ = true; ($dest))
+      -- Every other goal, such as a byte or a PUSH, goes to `bytes`.
+      | ($bytes))
+
+end RecordFields
+
 /-! ## The caller check in the code -/
 
 section SystemJump
 
 open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
-
-/-- Proves each open field of a record of facts about a code `c` stored as one number.
-
-A bound with `<` or `≤` is proved by the size of `c` or by `decide`.
-
-A jump destination is proved by `dest`, and a fact about a byte or a PUSH by `bytes`.
-
-Any other goal goes to `bytes` too, and fails unless `bytes` proves it.
-
-The caller proves a byte range first, and proves an inner record or opens it by `constructor`. -/
-syntax "queue_fields " ident " (" tacticSeq ")" " (" tacticSeq ")" : tactic
-
-macro_rules
-  | `(tactic| queue_fields $c ($bytes) ($dest)) => `(tactic| all_goals first
-      | ((first | show _ < _ | show _ ≤ _)
-         first | (simp [$c:ident, NatCode.size_ofNat]; done) | decide)
-      | (with_reducible show isValidJumpDest _ _ = true; ($dest))
-      | ($bytes))
 
 /-- A code starts with the check of its caller, and jumps to `system` for the system address.
 
