@@ -991,10 +991,13 @@ theorem Reaches.cons {lookup : String → Option String} {domain : String} {top 
   | top => exact .branch .top hl hp hn
   | branch _ hl2 hp2 hn2 ih => exact .branch ih hl2 hp2 hn2
 
-/-- Each node record that a walk adds verifies under its v4 key.
+/-- Each node record that a walk adds verifies under its own v4 key.
 
-It sits at a hash reached from a hash of node records still to read, and its text has that hash. -/
+It sits at a hash reached from a hash of node records still to read.
+
+That hash is the hash of its text. -/
 theorem mem_records_of_walk {lookup : String → Option String} {domain : String} :
+    -- Take any budget, hashes still to read and already read, and what is found so far.
     (budget : Nat) → (pending visited : List (Subtree × Hash)) → (found : Found) →
       {outcome : Found} →
       -- The walk succeeds.
@@ -1003,7 +1006,7 @@ theorem mem_records_of_walk {lookup : String → Option String} {domain : String
       ∀ record ∈ outcome.records,
         -- it was already found,
         record ∈ found.records ∨
-          -- or it verifies under its v4 key,
+          -- or it verifies under its own v4 key,
           Enr.verifyV4 record = true ∧
             -- and a hash of node records still to read reaches a hash whose name serves a text,
             ∃ start hash text, (.records, start) ∈ pending ∧
@@ -1083,14 +1086,14 @@ theorem mem_records_of_walk {lookup : String → Option String} {domain : String
       | records => simp [throw, throwThe, MonadExceptOf.throw] at h
       | links => exact later (fun _ m => List.mem_cons_of_mem _ m) (ih _ _ _ h record mem)
 
-/-- Every node record of a resolved list verifies under its v4 key. -/
+/-- Every node record of a resolved list verifies under its own v4 key. -/
 theorem verifyV4_of_mem_resolve {lookup : String → Option String} {key : Vector UInt8 33}
     {seenSeq : Nat} {domain : String} {budget : Nat} {list : Nat × Found}
     -- Resolving the domain returns the list,
     (h : resolve lookup key seenSeq domain budget = .ok list)
     -- and the record is one of its node records.
     {record : Enr.Enr} (mem : record ∈ list.2.records) :
-    -- Then the record verifies under its v4 key.
+    -- Then the record verifies under its own v4 key.
     Enr.verifyV4 record = true := by
   obtain ⟨_, _, found, -, -, -, -, hw, rfl⟩ := resolve_ok h
   rcases mem_records_of_walk _ _ _ _ hw record mem with old | ⟨hr, -⟩
