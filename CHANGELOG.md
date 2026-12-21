@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, pending IWANT promises and the behaviour penalty of each peer across a scored-router trace with reconnect gaps match a pure fold over the emitted log.
+  `PromiseAction`, `PromiseGap`, `PromiseInterval`, `PromiseLogRow`, `PromiseReport`, `isPromiseDelivery`, `isImmediatePenalty`, `isPromiseExpired`, `promiseStatus`, `openedPromises`, `taggedOpenedPromises`, `trackPromiseReport`, `applyPromiseAction`, `runPromiseActions` and `runPromiseIntervals` (new, `Networking/Proofs/Gossip/Promises.lean`) define the traced intervals and log fold.
+  `scoredRouter_promises_of_trace` and `scoredRouter_behaviourPenalty_of_trace` (new) equate the pending promises and behaviour penalty after the trace with that log fold.
+
 - In Lean, the authorizations of a set code transaction add at most 12500 gas each to the refund up to BPO5, and none from Glamsterdam ([#7026](https://github.com/ethereum/EthLib/pull/7026)).
   `refund_applyAuthorization_le` and `refund_applyAuthorizations_le` (new, `Execution/Proofs/Transactions/Authorization.lean`) bound one authorization and the whole list.
 

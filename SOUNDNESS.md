@@ -4717,6 +4717,7 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
   This holds for the events of an RPC (`afterStep_receiveRpc_graft_penalty`), and for the scored router with a sender at or above the graylist threshold (`scored_receiveRpc_graft_penalty`).
 - A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
 - Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_firstDelivery_promises`).
+- Across a trace of scored-router calls and reconnect gaps, `scoredRouter_promises_of_trace` and `scoredRouter_behaviourPenalty_of_trace` (`Networking/Proofs/Gossip/Promises.lean`) equate the pending IWANT promises and the behaviour penalty of each peer with a pure fold over the emitted log.
   The scored heartbeat breaks them after its events (`scored_heartbeat_eq`).
 - `P₆` counts the connected peers of the table on the IP address of the peer (`countersWithColocation_ipColocated`).
 - A peer that reconnects within `RetainScore` of its disconnection gets its counters back (`connect_disconnect`, `connect_retained`), and one after it starts from the default counters (`connect_expired`).
