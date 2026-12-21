@@ -5786,6 +5786,7 @@ Not yet released.
   The check compares the same adjacent pairs, so every accepted input and every error is unchanged.
   `ascending_eq_true_iff` (`Serialization/Proofs/Der.lean`) is renamed `isChain_encodingLe_iff_pairwise`, with `isChain (Header.encodingLe input)` in place of `ascending input`.
   `isChain_congr` (new, `Base/Proofs/ListChain.lean`) shows that two relations that agree on the elements of a list give the same check of it.
+
 - In Lean, three termination lemmas of the creations are now private to `Execution/Evm/Call/Create.lean` ([#6937](https://github.com/ethereum/EthLib/pull/6937)).
   `child_decreases`, `launchCreate_decreases` and `genericCreate_decreases` each had one user, a lemma of the same file, and none elsewhere in EthLib, its tests or its scripts.
   The termination proof of the interpreter's step reads `messageInstruction_decreases`, which reads `createStep_decreases`.
