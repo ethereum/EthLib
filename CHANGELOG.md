@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the authorizations of a set code transaction add at most 12500 gas each to the refund up to BPO5, and none from Glamsterdam ([#7026](https://github.com/ethereum/EthLib/pull/7026)).
+  `refund_applyAuthorization_le` and `refund_applyAuthorizations_le` (new, `Execution/Proofs/Transactions/Authorization.lean`) bound one authorization and the whole list.
+
 - In Lean, a new code, the purchase of gas and the first frame of a message keep every word of storage before the transaction, the original value of EIP-2200 ([#7025](https://github.com/ethereum/EthLib/pull/7025)).
   `TransactionState.getStorageOriginal_setCode` (new, `Execution/Proofs/State/Tracker.lean`) states it for a new code.
   `getStorageOriginal_prepareFirstFrame` and `getStorageOriginal_buyGas` (new, `Execution/Proofs/Transactions/StorageAt.lean`) state it for the first frame and for the purchase of gas.
