@@ -29,13 +29,6 @@ Not yet released.
   `digestsIdentify_eq_false_iff` (new, same file) characterizes its failure by such a pair of epochs.
   `digestsIdentify_eq_true_iff_fork_eq` (new, same file) shows that it passes exactly when any two epochs with the same digest have the same fork.
 
-- In Lean, a decoder of the fields of an RLP structure states how many items it takes, and its count adds up along the fields ([#6919](https://github.com/ethereum/EthLib/pull/6919)).
-  `FieldsDecoder` (new, `Serialization/Rlp/Fields.lean`) is a lawful applicative with an exact runner, `Item.decodeFields`, and an at-least runner for EIP-8, `Item.decodeLeadingFields`.
-  `presentIf`, `since` and `bindExcept` (new, same file) read a field from a fork or a version on, and a fallible step after the fields.
-  `Serialization/Proofs/Rlp/Fields.lean` (new) gives the laws, the count, the read and the success of each decoder as simp lemmas.
-  It also shows that items after the fields do not change what the at-least runner reads.
-  The decoders of `Withdrawal`, `Log` and `Account` use it, and they accept the same inputs and return the same errors as before.
-
 - In Lean, a vector of `n` bytes read big-endian is a number below `256^n` that determines the vector and orders vectors byte after byte ([#6916](https://github.com/ethereum/EthLib/pull/6916)).
   `ofBE_toList_lt`, `ofBE_toList_injective`, `ofBE_toList_inj`, `compare_ofBE_toList` and `ofBE_toList_lt_ofBE_toList` (new, `Base/Proofs/ByteOrder.lean`) state the bound, injectivity and order for `Vector UInt8 n`.
   The address, fork choice, discv5, AES-CTR, U256, KZG, hash-to-field and RPC proof modules now take these facts from there instead of proving them locally.
@@ -5788,6 +5781,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the RLP codec of a structure comes from the tuple of its fields, and one theorem proves it lawful ([#6947](https://github.com/ethereum/EthLib/pull/6947)).
+  `FieldTuple` and `Codec.ofFieldTuple` (new, `Serialization/Rlp/FieldTuple.lean`) replace the decoder of fields, `FieldsDecoder` and `Item.decodeFields`, which are removed with the rest of `Serialization/Rlp/Fields.lean` and its proofs.
+  `LawfulFieldTuple`, `LawfulCodec.ofFieldTuple` and `Codec.ofFieldTuple_wrongFieldCount` (new, `Serialization/Proofs/Rlp/FieldTuple.lean`) prove the codec lawful when the structure and its tuple each rebuild the other, and give its error on a list of another count.
+  The codecs of `Withdrawal`, `Log`, `Header` and an account with its storage root (`Account.codec`, new) use it; their encodings and accepted inputs are unchanged.
+  `Header.toItem`, `Header.ofItem`, `Withdrawal.toItem` and `Withdrawal.ofItem` are removed: use `Codec.toItem` and `Codec.ofItem`.
+  An account now reads its fields in list order, and the error of a field is wrapped in `inField` with its position; the errors of the other three are unchanged.
 - In Lean, the DER reader checks the order of the components of a SET OF with the chain check of Base ([#6931](https://github.com/ethereum/EthLib/pull/6931)).
   `Der.ascending` is removed; `components` and the name reader of libp2p TLS check `isChain (Header.encodingLe input)` instead.
   `Header.encodingLe` (new, `Serialization/Der.lean`) applies `Der.encodingLe` to the encodings of two siblings.

@@ -81,16 +81,11 @@ Some structures gain fields at forks, such as the block header at London.
 A field that a fork adds has an item only from that fork on.
 So the count of items of a block header depends on the fork.
 
-The withdrawal, the log and the account are decoded by a decoder of their fields, one by one.
-Each decoder states how many items it takes before it reads any.
-So the count never depends on a value read.
-The count is checked first: a list of another length fails with the expected and the actual count.
-A field read with its position names that position when it fails.
-The account keeps its errors without a position.
-A second decoder reads at least its fields and ignores the items after them.
-It follows [EIP-8][eip8], which asks this of network messages that may gain fields.
-
-[eip8]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8.md
+The withdrawal, the log, the account and the block header each give the tuple of their fields, and their codec writes that tuple as a list.
+The Yellow Paper writes the header as `RLP(L_H(H))`, where `L_H(H)` is that tuple.
+Each field of the tuple is one item, and a field that a fork adds is one item from that fork on.
+The count of items is checked first: a list of another length fails with both counts.
+The fields are then read in order, and a field that fails names its position in the list.
 
 Each typed decoder is strict as well.
 It rejects a value too large for its type and a byte string of the wrong length.
@@ -130,9 +125,7 @@ Every scalar below `2^256` has an encoding.
 Each typed codec reads back every value it writes, and writes back every item it reads.
 So a typed decoder accepts a byte string for a value exactly when it encodes that value.
 
-The decoders of fields obey the laws of an applicative functor, and their counts add up.
-A read that succeeds takes exactly as many items as its decoder counts, and sees no item after them.
-So the decoder of at least its fields gives the same result whatever items follow the fields.
+A structure written as its tuple of fields has a lawful codec when the structure and its tuple each rebuild the other.
 
 The theorems hold for every input, so the test vectors are not part of them.
 The Python suite runs the vectors through the bindings, in `bindings/python/tests/rlp/`.

@@ -3,7 +3,7 @@ module
 public import EthLib.Base.Address
 public import EthLib.Base.Ether
 public import EthLib.Execution.State.Tracker
-public import EthLib.Serialization.Rlp.Fields
+public import EthLib.Serialization.Rlp.FieldTuple
 
 /-!
 # `Blocks.Withdrawal`
@@ -38,39 +38,11 @@ structure Withdrawal where
   amount : UInt64
   deriving DecidableEq, Repr
 
-namespace Withdrawal
-
-/-- The item of a withdrawal: the list of its four fields, in order. -/
-def toItem (w : Withdrawal) : Item :=
-  -- EIP-4895: an RLP list of the index, the validator index, the address and the amount.
-  .list [
-    -- The index, a `uint64`.
-    Codec.toItem w.index,
-    -- The validator index, a `uint64`.
-    Codec.toItem w.validatorIndex,
-    -- The address, 20 bytes.
-    Codec.toItem w.address,
-    -- The amount, in Gwei, a `uint64`.
-    Codec.toItem w.amount]
-
-/-- The withdrawal that an item holds: a list of exactly its four fields, in order.
-
-A byte string, a list of another length or a field that its codec rejects fails. -/
-def ofItem : Item → Except RlpError Withdrawal :=
-  -- EIP-4895: an RLP list of the index, the validator index, the address and the amount.
-  Item.decodeFields <| Withdrawal.mk
-    -- The index, a `uint64`.
-    <$> .field
-    -- The validator index, a `uint64`.
-    <*> .field
-    -- The address, 20 bytes.
-    <*> .field
-    -- The amount, in Gwei, a `uint64`.
-    <*> .field
-
-end Withdrawal
-
-instance : Codec Withdrawal := ⟨Withdrawal.toItem, Withdrawal.ofItem⟩
+/-- EIP-4895: a withdrawal is the RLP list `[index, validator_index, address, amount]`. -/
+instance : Codec Withdrawal := .ofFieldTuple
+  -- The index and the validator index as `uint64`, the 20-byte address, the amount in Gwei.
+  (fun w => (w.index, w.validatorIndex, w.address, w.amount))
+  (fun (index, validatorIndex, address, amount) => { index, validatorIndex, address, amount })
 
 open EthLib.Execution.State
 

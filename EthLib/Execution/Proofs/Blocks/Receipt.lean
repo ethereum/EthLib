@@ -3,7 +3,7 @@ module
 public import EthLib.Execution.Blocks.Receipt
 public import EthLib.Execution.Proofs.Blocks.Bloom
 public import EthLib.Execution.Proofs.Transactions.Envelope
-public import EthLib.Serialization.Proofs.Rlp.Fields
+public import EthLib.Serialization.Proofs.Rlp.FieldTuple
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -24,26 +24,8 @@ open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Transactions
 
--- The RLP codec of a log is lawful.
-instance : LawfulCodec Log where
-  ofItem_toItem l := by
-    -- The item is a list of three items, one per field.
-    rw [show Codec.ofItem (Codec.toItem l) = Item.decodeFields _ (.list _) from rfl,
-      Item.decodeFields_list, FieldsDecoder.decodeItems_of_length_eq _ _ rfl]
-    -- Each field reads back its value from its own item.
-    simp
-    -- The success of the decoded fields is the success of the log.
-    rfl
-  toItem_of_ofItem h := by
-    -- The item is a list of three items that the fields read completely.
-    obtain ⟨items, rfl, -, hRun⟩ := Item.decodeFields_eq_ok_iff.mp h
-    -- Each field took the item of its value, in order, so no item is left after the third.
-    simp only [FieldsDecoder.run_seq_eq_ok_iff, FieldsDecoder.run_map_eq_ok_iff,
-      FieldsDecoder.run_field_eq_ok_iff] at hRun
-    obtain ⟨_, _, _, ⟨_, _, _, ⟨_, ⟨_, hItems⟩, rfl⟩, ⟨_, rfl⟩, rfl⟩, ⟨_, rfl⟩, rfl⟩ := hRun
-    -- So the list is the list of the items of the three fields.
-    rw [FieldsDecoder.eq_map_fst_of_zipIdx_eq hItems]
-    rfl
+-- The RLP codec of a log is lawful: a log and its tuple `O` each rebuild the other.
+instance : LawfulCodec Log := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
 variable {fork : Fork}
 
