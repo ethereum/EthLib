@@ -3111,7 +3111,7 @@ theorem blockRewards_overflow_of_reachable {config : Config} {anchorState : Beac
     {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
     -- That block is not the anchor block.
     (imported : block ≠ anchorBlock) :
-    -- The parent state, the checks, the engine, the advanced state, the block state and the block.
+    -- The parent state, checks, engine, advanced state, block state and signed block.
     ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
       -- The signed block carries the block.
       signed.message = block ∧

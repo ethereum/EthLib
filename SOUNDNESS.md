@@ -11461,7 +11461,7 @@ No theorem bounds the balances of the states that a reachable store holds, so th
 The rewards use the state of the parent advanced to the slot of the block.
 The theorem names the checks and execution engine of the transition that gave the state of the block.
 `blockRewards_error_of_reachable` covers a reachable store, and `blockRewards_error_of_forwardReachableWith` a store built with one setting of the checks.
-When the anchor state has one balance for each validator (`BalancesMatch`), `Store.Reachable.blockState_balancesMatch` (`Consensus/Proofs/ForkChoice/BlockStates.lean`) carries that property to every block state of the store.
+When the anchor state has one balance for each validator (`BalancesMatch`), `Store.Reachable.blockState_balancesMatch` (`Consensus/Proofs/ForkChoice/BlockStates.lean`) carries that property to every block state of a reachable store.
 `blockRewards_overflow_of_processBlock` shows that a block that applies to such a state has rewards that fail only by overflow.
 `blockRewards_overflow_of_reachable` and `blockRewards_overflow_of_forwardReachableWith` then exclude a missing proposer balance for each imported block, leaving only overflow.
 The export checks no signature and accepts every payload, and no theorem carries the result to that setting.
