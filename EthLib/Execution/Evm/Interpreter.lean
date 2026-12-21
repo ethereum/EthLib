@@ -63,24 +63,25 @@ theorem instruction_cases {op : Op} {run : Evm fork Meter → Except EvmError (E
     (selfdestructOp : selfdestructOpStep fork op = some run → goal) :
     -- Then the goal holds.
     goal := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  -- Lean core reads `a <|> b = some run` as `a = some run`, or `a = none` and `b = some run`.
+  simp only [instruction, Option.orElse_eq_orElse, Option.orElse_eq_or] at hrun
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hrun⟩
   · exact stackOnly hf
-  rcases orElse_eq_some hrun with hf | hrun
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hrun⟩
   · exact controlFlow hf
-  rcases orElse_eq_some hrun with hf | hrun
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hrun⟩
   · exact memoryData hf
-  rcases orElse_eq_some hrun with hf | hrun
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hrun⟩
   · exact returnOp hf
-  rcases orElse_eq_some hrun with hf | hrun
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hrun⟩
   · exact environment hf
-  rcases orElse_eq_some hrun with hf | hrun
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hrun⟩
   · exact account hf
-  rcases orElse_eq_some hrun with hf | hrun
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hrun⟩
   · exact storage hf
-  rcases orElse_eq_some hrun with hf | hrun
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hrun⟩
   · exact transientStorage hf
-  rcases orElse_eq_some hrun with hf | hf
+  rcases Option.or_eq_some_iff.mp hrun with hf | ⟨-, hf⟩
   · exact logOp hf
   · exact selfdestructOp hf
 

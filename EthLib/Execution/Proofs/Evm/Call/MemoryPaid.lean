@@ -270,8 +270,8 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
 
 That holds when its child ends with a potential of at most the gas of its message. -/
 private theorem keeps_launchCreate [LawfulGasMeter Meter] {e : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
-    (hmod : e.memory.size % 32 = 0) (h : launchCreate e value initCode salt = .ok result) :
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
+    (hmod : e.memory.size % 32 = 0) (h : launchCreate e value initCode scheme = .ok result) :
     StepResult.Keeps PotentialKept ChildPotential e result := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
@@ -322,16 +322,16 @@ private theorem keeps_launchCreate [LawfulGasMeter Meter] {e : Evm fork Meter} {
 /-- A step of CREATE or CREATE2 keeps the potential of a frame with aligned memory.
 
 That holds when its child ends with a potential of at most the gas of its message. -/
-private theorem keeps_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
+private theorem keeps_createStep [LawfulGasMeter Meter] {kind : CreateKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
-    (h : createStep create2 evm = .ok result) :
+    (h : createStep kind evm = .ok result) :
     StepResult.Keeps PotentialKept ChildPotential evm result := by
   obtain ⟨_, _, _, _, _, _, _, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have m4 : e4.memory = evm.memory := by
-    rw [(popSalt_eq_ok h4).2.2, (popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1,
+    rw [(popScheme_eq_ok h4).2.2, (popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1,
       (popWord_eq_ok h1).2.1]
   have g4 := ((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
-    (popSalt_pays h4)).gasHeld
+    (popScheme_pays h4)).gasHeld
   -- The creation pays its price and the growth of memory for its init code first.
   have paid : PotentialKept evm e5 := (potentialKept_of_memory m4 (by omega)).trans
     (potentialKept_chargeRules.chargeMemory h5)

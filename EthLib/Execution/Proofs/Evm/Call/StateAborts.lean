@@ -177,8 +177,8 @@ private theorem fine_callStep [LawfulGasMeter Meter] {kind : CallKind} (evm : Ev
 
 The nonce of the sender is below `2^256`, so its address encodes. -/
 private theorem fine_launchCreate [LawfulGasMeter Meter] {evm : Evm fork Meter}
-    {value : Base.U256} {initCode : ByteArray} {salt : Option Base.U256}
-    (hfit : evm.state.NoncesFit) : Fine (launchCreate evm value initCode salt) := by
+    {value : Base.U256} {initCode : ByteArray} {scheme : CreateScheme}
+    (hfit : evm.state.NoncesFit) : Fine (launchCreate evm value initCode scheme) := by
   have read := stepRules_noncesFit.static
     (staticStep_recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) hfit
   unfold launchCreate launchCreateUsing
@@ -187,19 +187,19 @@ private theorem fine_launchCreate [LawfulGasMeter Meter] {evm : Evm fork Meter}
   · fine
   refine ErrorsMeet.bind ?_ fun _ _ => ?_
   -- Only CREATE encodes, to find the address of its new account from the sender and its nonce.
-  · unfold creationAddress
+  · unfold CreateScheme.address
     split
-    · exact ErrorsMeet.ok _
     -- That encoding succeeds for every nonce below `2^256`.
     · obtain ⟨address, ha⟩ := createAddress_ok evm.message.currentTarget
         (Nat.lt_of_le_of_lt (read evm.message.currentTarget) (by decide))
       rw [ha]
       exact ErrorsMeet.ok _
+    · exact ErrorsMeet.ok _
   · fine
 
 /-- A step of CREATE or CREATE2 from a frame whose nonces fit is fine. -/
-private theorem fine_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
-    (hfit : evm.state.NoncesFit) : Fine (createStep create2 evm) := by
+private theorem fine_createStep [LawfulGasMeter Meter] {kind : CreateKind} {evm : Evm fork Meter}
+    (hfit : evm.state.NoncesFit) : Fine (createStep kind evm) := by
   unfold createStep createStepUsing
   dsimp only
   split
@@ -207,18 +207,18 @@ private theorem fine_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : E
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e1⟩ h1 => ?_
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e2⟩ h2 => ?_
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e3⟩ h3 => ?_
-  refine ErrorsMeet.bind (by unfold popSalt; fine) fun ⟨_, e4⟩ h4 => ?_
+  refine ErrorsMeet.bind (by unfold CreateKind.popScheme; fine) fun ⟨_, e4⟩ h4 => ?_
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
     fun e5 h5 => ?_
   dsimp only at h2 h3 h4 h5
   have salted : SameContext e3 e4 := by
-    unfold popSalt at h4
+    unfold CreateKind.popScheme at h4
     split at h4
+    · cases h4
+      exact ⟨rfl, rfl, rfl, rfl⟩
     · obtain ⟨⟨_, _⟩, hp, h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       exact popWord_sameContext hp
-    · cases h4
-      exact ⟨rfl, rfl, rfl, rfl⟩
   have fit : e5.state.NoncesFit := by
     have same : e5.state = evm.state := (chargeGasAndMemory_sameContext h5).state.trans
       (salted.state.trans ((popWord_sameContext h3).state.trans

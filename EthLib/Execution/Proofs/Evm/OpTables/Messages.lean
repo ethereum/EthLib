@@ -251,12 +251,12 @@ theorem callStep_follows {kind : CallKind} {evm : Evm fork Meter}
 /-! ## The creations -/
 
 omit [LawfulGasMeter Meter] in
-/-- The pop of the salt takes one word for CREATE2, and none for CREATE. -/
-theorem popSalt_moves {create2 : Bool} {evm after : Evm fork Meter} {salt : Option U256}
-    (h : popSalt create2 evm = .ok (salt, after)) :
-    Moves (if create2 then 1 else 0) 0 0 evm after := by
-  unfold popSalt at h
-  cases create2
+/-- The pop of the scheme takes one word for CREATE2, and none for CREATE. -/
+theorem popScheme_moves {kind : CreateKind} {evm after : Evm fork Meter} {scheme : CreateScheme}
+    (h : kind.popScheme evm = .ok (scheme, after)) :
+    Moves (if kind = .create2 then 1 else 0) 0 0 evm after := by
+  unfold CreateKind.popScheme at h
+  cases kind
   · cases h
     exact .refl _
   · obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -265,9 +265,9 @@ theorem popSalt_moves {create2 : Bool} {evm after : Evm fork Meter} {salt : Opti
 
 /-- The launch of a creation that has taken its words and paid follows the tables. -/
 theorem launchCreate_follows {before evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
-    {salt : Option U256} {takes price : Nat} {result : StepResult fork Meter}
+    {scheme : CreateScheme} {takes price : Nat} {result : StepResult fork Meter}
     (paid : Moves takes 0 price before evm) (pos : 1 ≤ takes)
-    (h : launchCreate evm value initCode salt = .ok result) :
+    (h : launchCreate evm value initCode scheme = .ok result) :
     result.FollowsTables takes 1 price before := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
@@ -298,13 +298,13 @@ theorem launchCreate_follows {before evm : Evm fork Meter} {value : U256} {initC
   · exact FollowsTables.halt c0 (by omega) he
 
 /-- A creation takes its words and pays at least its price, or halts once it has read the state. -/
-theorem createStep_follows {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
-    result.FollowsTables (if create2 then 4 else 3) 1 (createBaseCost fork) evm := by
+theorem createStep_follows {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
+    result.FollowsTables (if kind = .create2 then 4 else 3) 1 (createBaseCost fork) evm := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have m := (((((popWord_moves h1).trans (popWord_moves h2)).trans (popWord_moves h3)).trans
-    (popSalt_moves h4)).trans (chargeGasAndMemory_moves h5)).weaken
-    (t' := if create2 then 4 else 3) (l' := 0) (p' := createBaseCost fork)
+    (popScheme_moves h4)).trans (chargeGasAndMemory_moves h5)).weaken
+    (t' := if kind = .create2 then 4 else 3) (l' := 0) (p' := createBaseCost fork)
     (ht := by split <;> simp_all) (hl := by split <;> simp_all)
   exact launchCreate_follows m (by split <;> omega) (genericCreateUsing_eq_ok h).2.2
 

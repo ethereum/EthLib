@@ -176,9 +176,9 @@ private theorem shortCaller_callStep {kind : CallKind} {evm : Evm fork Meter}
 
 /-- A launch of a creation sends its message from a frame with the stack it starts from. -/
 private theorem shortCaller_launchCreate {evm before : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
     (hlt : evm.stack.val.length < before.stack.val.length)
-    (h : launchCreate evm value initCode salt = .ok result) : ShortCaller before result := by
+    (h : launchCreate evm value initCode scheme = .ok result) : ShortCaller before result := by
   unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
@@ -202,11 +202,11 @@ private theorem shortCaller_launchCreate {evm before : Evm fork Meter} {value : 
   · trivial
 
 /-- CREATE and CREATE2 send their message from a frame that holds fewer words. -/
-private theorem shortCaller_createStep {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
+private theorem shortCaller_createStep {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
     ShortCaller evm result := by
   obtain ⟨_, _, _, _, _, _, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
-  obtain ⟨⟨word, -, s4⟩, -, -⟩ := popSalt_eq_ok h4
+  obtain ⟨⟨-, s4⟩, -, -⟩ := popScheme_eq_ok h4
   obtain ⟨-, -, hlaunch⟩ := genericCreateUsing_eq_ok h
   refine shortCaller_launchCreate ?_ hlaunch
   have s5 : paid.stack = e4.stack := by

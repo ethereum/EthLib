@@ -62,15 +62,15 @@ theorem createNewAccountStateGas_of_glamsterdam (h : fork ≥ .glamsterdam)
 
 /-- A creation that fails its first checks runs no message and pushes 0. -/
 theorem launchCreate_of_preflight
-    -- The frame, the value, the init code, the optional salt and the result of the launch.
+    -- The frame, the value, the init code, the scheme of the address and the result of the launch.
     {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
-    {salt : Option U256} {result : StepResult fork Meter}
+    {scheme : CreateScheme} {result : StepResult fork Meter}
     -- A first check fails: a balance below the value, a maximal nonce or a too deep child.
     (fails : (evm.state.getAccount evm.message.currentTarget).balance < value ∨
       (evm.state.getAccount evm.message.currentTarget).nonce = MAX_NONCE ∨
       evm.message.depth + 1 > STACK_DEPTH_LIMIT)
     -- The launch succeeds with `result`.
-    (h : launchCreate evm value initCode salt = .ok result) :
+    (h : launchCreate evm value initCode scheme = .ok result) :
     -- The frame goes on as a frame `after`.
     ∃ after, result = .next after ∧
       -- Its state only records the read of the sender.
@@ -95,22 +95,30 @@ theorem launchCreate_of_preflight
     exact ⟨rfl, rfl, rfl⟩
 
 omit [GasMeter Meter] in
-/-- Popping the salt of a creation takes the top word for CREATE2, and none for CREATE.
+/-- Popping the scheme of a creation of kind `kind` takes the words of a scheme of that kind.
 
 It keeps the context of the frame, and its memory. -/
-theorem popSalt_eq_ok {create2 : Bool} {evm after : Evm fork Meter} {salt : Option U256}
-    (h : popSalt create2 evm = .ok (salt, after)) :
-    (∃ word, salt = (if create2 then some word else none) ∧
-      evm.stack.val = (if create2 then [word] else []) ++ after.stack.val) ∧
+theorem popScheme_eq_ok {kind : CreateKind} {evm after : Evm fork Meter} {scheme : CreateScheme}
+    (h : kind.popScheme evm = .ok (scheme, after)) :
+    -- The scheme has the kind of the instruction, and its words were on top of the stack.
+    (scheme.kind = kind ∧ evm.stack.val = scheme.words ++ after.stack.val) ∧
+      -- The frame keeps its context and its memory.
       SameContext evm after ∧ after.memory = evm.memory := by
-  unfold popSalt at h
-  cases create2
+  cases kind
   · cases h
-    exact ⟨⟨0, rfl, rfl⟩, SameContext.refl _, rfl⟩
+    exact ⟨⟨rfl, rfl⟩, SameContext.refl _, rfl⟩
   · obtain ⟨⟨word, _⟩, hp, h⟩ := Base.bind_ok_iff.mp h
     cases h
     obtain ⟨hst, hmem, -⟩ := popWord_eq_ok hp
-    exact ⟨⟨word, rfl, hst⟩, popWord_sameContext hp, hmem⟩
+    exact ⟨⟨rfl, hst⟩, popWord_sameContext hp, hmem⟩
+
+/-- Two schemes of one kind that leave the same stack below their words are equal. -/
+theorem CreateScheme.eq_of_words {scheme other : CreateScheme} {rest rest' : List U256}
+    (sameKind : scheme.kind = other.kind)
+    (sameStack : scheme.words ++ rest = other.words ++ rest') :
+    scheme = other := by
+  cases scheme <;> cases other <;>
+    simp_all [CreateScheme.kind, CreateScheme.words]
 
 /-- A creation after payment succeeds only in a frame that is not static.
 
@@ -118,32 +126,34 @@ From Shanghai, its init code must also fit the limit.
 
 It then gives the result of the launch that follows those two checks. -/
 theorem genericCreate_eq_ok {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
-    {salt : Option U256} {result : StepResult fork Meter}
-    (h : genericCreate evm value initCode salt = .ok result) :
+    {scheme : CreateScheme} {result : StepResult fork Meter}
+    (h : genericCreate evm value initCode scheme = .ok result) :
     (fork ≥ .shapella → initCode.size ≤ maxInitCodeSize fork) ∧
       evm.message.isStatic = false ∧
-      launchCreate evm value initCode salt = .ok result :=
+      launchCreate evm value initCode scheme = .ok result :=
   genericCreateUsing_eq_ok h
 
 omit [GasMeter Meter] in
 /-- What a successful CREATE or CREATE2 does before its launch: pops, one charge and two checks.
 
 The launch is not a field, since the handler of the step gives its result. -/
-structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
+structure CreateStepRun (kind : CreateKind) (evm : Evm fork Meter) where
   /-- The value that the creation sends. -/
   value : U256
   /-- The offset of the init code in memory. -/
   memoryStart : U256
   /-- The size of the init code. -/
   size : U256
-  /-- The salt of CREATE2, unconstrained for CREATE. -/
-  salt : U256
+  /-- How the new address is derived, with the salt of CREATE2. -/
+  scheme : CreateScheme
+  /-- The scheme is of the kind of the instruction. -/
+  kindOk : scheme.kind = kind
   /-- The stack below the operands. -/
   rest : List U256
   /-- At every fork, the stack before the step holds the operands on top of the rest. -/
   stackOk :
     -- The value, the memory start and the size come first, then the salt for CREATE2 only.
-    evm.stack.val = value :: memoryStart :: size :: ((if create2 then [salt] else []) ++ rest)
+    evm.stack.val = value :: memoryStart :: size :: (scheme.words ++ rest)
   /-- The frame after the pops and the charge of the price and the growth of memory. -/
   paid : Evm fork Meter
   /-- At every fork, that frame keeps the context of the frame before the step. -/
@@ -177,15 +187,15 @@ The launch from the frame after the charge gives the result of the step.
 
 The launch sends the value, with the init code of the grown memory and the salt of CREATE2 only. -/
 theorem createStepUsing_run {α : Type}
-    {finish : StepResult fork Meter → Option (Address × Nat) → α} {create2 : Bool}
-    {evm : Evm fork Meter} {r : α} (h : createStepUsing finish create2 evm = .ok r) :
-    ∃ run : CreateStepRun create2 evm,
+    {finish : StepResult fork Meter → Option (Address × Nat) → α} {kind : CreateKind}
+    {evm : Evm fork Meter} {r : α} (h : createStepUsing finish kind evm = .ok r) :
+    ∃ run : CreateStepRun kind evm,
       launchCreateUsing finish run.paid run.value
         (memoryReadBytes run.paid.memory run.memoryStart.toNat run.size.toNat)
-        (if create2 then some run.salt else none) = .ok r := by
-  obtain ⟨value, memoryStart, size, salt, e1, e2, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ :=
+        run.scheme = .ok r := by
+  obtain ⟨value, memoryStart, size, scheme, e1, e2, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ :=
     createStepUsing_steps h
-  obtain ⟨⟨word, hsalt, s4⟩, sc4, m4⟩ := popSalt_eq_ok h4
+  obtain ⟨⟨hkind, s4⟩, sc4, m4⟩ := popScheme_eq_ok h4
   obtain ⟨hlim, hstatic, hlaunch⟩ := genericCreateUsing_eq_ok h
   obtain ⟨s1, m1, -⟩ := popWord_eq_ok h1
   obtain ⟨s2, m2, -⟩ := popWord_eq_ok h2
@@ -197,19 +207,19 @@ theorem createStepUsing_run {α : Type}
   have hmem : paid.memory =
       memoryExtend evm.memory (extendMemory evm.memory.size [(memoryStart, size)]).expandBy := by
     rw [memory_chargeGasAndMemory h5, hm4]
-  refine ⟨⟨value, memoryStart, size, word, e4.stack.val, ?_, paid, sc, hmem, sc.message ▸ hstatic,
-    hlim⟩, hsalt ▸ hlaunch⟩
+  refine ⟨⟨value, memoryStart, size, scheme, hkind, e4.stack.val, ?_, paid, sc, hmem,
+    sc.message ▸ hstatic, hlim⟩, hlaunch⟩
   rw [s1, s2, s3, s4]
 
 /-- A successful step of CREATE or CREATE2 launches from a frame with the same context. -/
 theorem launchCreate_of_createStep
-    -- Whether the step is CREATE2, the frame, the stack words and the result of the step.
-    {create2 : Bool} {evm : Evm fork Meter}
-    {value start size salt : U256} {rest : List U256} {result : StepResult fork Meter}
+    -- The scheme of the address, the frame, the stack words and the result of the step.
+    {scheme : CreateScheme} {evm : Evm fork Meter}
+    {value start size : U256} {rest : List U256} {result : StepResult fork Meter}
     -- The stack holds the value, the offset and the size, then the salt for CREATE2.
-    (hs : evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
-    -- The step succeeds with `result`.
-    (h : createStep create2 evm = .ok result) :
+    (hs : evm.stack.val = value :: start :: size :: (scheme.words ++ rest))
+    -- The step of the instruction of that scheme succeeds with `result`.
+    (h : createStep scheme.kind evm = .ok result) :
     -- Some frame `paid` has the message, the state, the substate and the code of `evm`.
     ∃ paid, SameContext evm paid ∧
       -- The launch from `paid` with the value gives `result`.
@@ -218,19 +228,14 @@ theorem launchCreate_of_createStep
         (memoryReadBytes
           (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
           start.toNat size.toNat)
-        -- CREATE2 passes the salt word, and CREATE passes none.
-        (if create2 then some salt else none) = .ok result := by
+        -- The scheme, with the salt of CREATE2.
+        scheme = .ok result := by
   obtain ⟨run, hlaunch⟩ := createStepUsing_run h
   have same := run.stackOk.symm.trans hs
   simp only [List.cons.injEq] at same
   obtain ⟨rfl, rfl, rfl, same⟩ := same
-  -- CREATE has no salt word, and CREATE2 pops the one of the stack.
-  have hsalt : (if create2 then some run.salt else none) = if create2 then some salt else none := by
-    cases create2
-    · rfl
-    · simp only [↓reduceIte, List.singleton_append, List.cons.injEq] at same
-      rw [same.1]
-  rw [hsalt, run.memoryOk] at hlaunch
+  -- The run pops the scheme of the stack, of the kind of the step.
+  rw [CreateScheme.eq_of_words run.kindOk same, run.memoryOk] at hlaunch
   exact ⟨run.paid, run.sameContext, hlaunch⟩
 
 /-! ## A collision -/
@@ -239,11 +244,16 @@ theorem launchCreate_of_createStep
 
 That address has code or a nonce in the state of the frame. -/
 private theorem launchCreateUsing_collision {evm : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
+    -- The init code, the scheme of the address, the result, the address and the burned gas.
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
     {address : Address} {burned : Nat}
-    (h : launchCreateUsing Prod.mk evm value initCode salt = .ok (result, some (address, burned))) :
-    creationAddress evm.message.currentTarget
-        (evm.state.getAccount evm.message.currentTarget).nonce salt initCode = .ok address ∧
+    -- The launch succeeds and reports a collision at `address`.
+    (h : launchCreateUsing Prod.mk evm value initCode scheme =
+      .ok (result, some (address, burned))) :
+    -- The scheme gives that address from the sender and its nonce.
+    scheme.address evm.message.currentTarget
+        (evm.state.getAccount evm.message.currentTarget).nonce initCode = .ok address ∧
+      -- That address has code or a nonce.
       evm.state.accountDeployable address = false := by
   unfold launchCreateUsing at h
   dsimp only at h
@@ -272,18 +282,18 @@ private theorem launchCreateUsing_collision {evm : Evm fork Meter} {value : U256
 
 /-- A step of CREATE or CREATE2 that collides names the address that it would create. -/
 theorem createStepWithCharges_collision
-    -- Whether the step is CREATE2, the frame, the result, the address and the burned gas.
-    {create2 : Bool} {evm : Evm fork Meter}
+    -- The kind of the step, the frame, the result, the address and the burned gas.
+    {kind : CreateKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} {address : Address} {burned : Nat}
     -- The step succeeds and reports a collision at `address` that burns `burned` gas.
-    (h : createStepWithCharges create2 evm = .ok (result, some (address, burned))) :
-    -- The stack holds the value, the offset and the size, then the salt for CREATE2.
-    ∃ value start size salt rest,
-      evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest) ∧
+    (h : createStepWithCharges kind evm = .ok (result, some (address, burned))) :
+    -- A scheme of the kind of the step, and the stack words below it.
+    ∃ (value start size : U256) (scheme : CreateScheme) (rest : List U256), scheme.kind = kind ∧
+      -- The stack holds the value, the offset and the size, then the salt for CREATE2.
+      evm.stack.val = value :: start :: size :: (scheme.words ++ rest) ∧
       -- The current account, its nonce, the salt of CREATE2 and the init code give the address.
-      creationAddress evm.message.currentTarget
+      scheme.address evm.message.currentTarget
           (evm.state.getAccount evm.message.currentTarget).nonce
-          (if create2 then some salt else none)
           -- The init code is read from memory after it grows.
           (memoryReadBytes
             (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
@@ -294,7 +304,8 @@ theorem createStepWithCharges_collision
   obtain ⟨named, deployable⟩ := launchCreateUsing_collision launched
   rw [run.sameContext.message, run.sameContext.state, run.memoryOk] at named
   rw [run.sameContext.state] at deployable
-  exact ⟨run.value, run.memoryStart, run.size, run.salt, run.rest, run.stackOk, named, deployable⟩
+  exact ⟨run.value, run.memoryStart, run.size, run.scheme, run.rest, run.kindOk, run.stackOk, named,
+    deployable⟩
 
 /-! ## The refill -/
 
@@ -376,8 +387,8 @@ theorem memory_resumeCreate {caller child after : Evm fork Meter} {newAccount : 
 
 So does the creator once the creation ends. -/
 theorem memoryAligned_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
-    {salt : Option U256} {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
-    (h : launchCreate evm value initCode salt = .ok result) : result.MemoryAligned := by
+    {scheme : CreateScheme} {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
+    (h : launchCreate evm value initCode scheme = .ok result) : result.MemoryAligned := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
@@ -408,9 +419,9 @@ theorem memoryAligned_launchCreate {evm : Evm fork Meter} {value : U256} {initCo
 /-- A creation keeps the size of memory a multiple of 32, and so does the creator after it.
 
 It grows memory for its init code before the init code runs. -/
-theorem memoryAligned_createStep {create2 : Bool} {evm : Evm fork Meter}
+theorem memoryAligned_createStep {kind : CreateKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
-    (h : createStep create2 evm = .ok result) : result.MemoryAligned := by
+    (h : createStep kind evm = .ok result) : result.MemoryAligned := by
   obtain ⟨run, launched⟩ := createStepUsing_run h
   -- The memory after the charge, grown from aligned memory, has a size that is a multiple of 32.
   have aligned := run.memoryOk ▸ size_memoryExtend_mod hmod [(run.memoryStart, run.size)]

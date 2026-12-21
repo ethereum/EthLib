@@ -49,14 +49,13 @@ theorem skippedCreateFrame_of_collision {fork : Fork} {Meter : Type} [GasMeter M
     {frameKind : FrameKind} {evm after : Evm fork Meter} {address : Address} {burned : Nat}
     -- The step reports a collision at `address` that burns the gas `burned` of the message.
     (h : (stepWithCharges fork evm).2 = some (.collision address burned)) :
-    -- Some flag `create2`, some operands and some rest of the stack satisfy the parts below.
-    ∃ (create2 : Bool) (value start size salt : U256) (rest : List U256),
-      -- The stack holds the value, the code start and size, the salt if `create2`, then the rest.
-      evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest) ∧
-      -- The current account, its nonce, any salt and the init code in grown memory give `address`.
-      creationAddress evm.message.currentTarget
+    -- Some scheme, some operands and some rest of the stack satisfy the parts below.
+    ∃ (scheme : CreateScheme) (value start size : U256) (rest : List U256),
+      -- The stack holds the value, the code start and size, the salt of CREATE2, then the rest.
+      evm.stack.val = value :: start :: size :: (scheme.words ++ rest) ∧
+      -- The sender, its nonce, the scheme and the init code in grown memory give `address`.
+      scheme.address evm.message.currentTarget
           (evm.state.getAccount evm.message.currentTarget).nonce
-          (if create2 then some salt else none)
           (memoryReadBytes
             (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
             start.toNat size.toNat) = .ok address ∧
@@ -72,10 +71,10 @@ theorem skippedCreateFrame_of_collision {fork : Fork} {Meter : Type} [GasMeter M
           input := memoryReadBytes after.memory start.toNat size.toNat, output := .empty
           -- The error of the frame is a collision at `address`, and it has no logs and no calls.
           error := some (.halt (.addressCollision address)), logs := [], calls := [] } := by
-  obtain ⟨-, -, create2, result, -, -, created, -⟩ := stepWithCharges_collision h
-  obtain ⟨value, start, size, salt, rest, stack, named, deployable⟩ :=
+  obtain ⟨-, -, _, result, -, -, created, -⟩ := stepWithCharges_collision h
+  obtain ⟨value, start, size, scheme, rest, -, stack, named, deployable⟩ :=
     createStepWithCharges_collision created
-  refine ⟨create2, value, start, size, salt, rest, stack, named, deployable, ?_⟩
+  refine ⟨scheme, value, start, size, rest, stack, named, deployable, ?_⟩
   simp only [skippedCreateFrame, stack, h]
   rfl
 
