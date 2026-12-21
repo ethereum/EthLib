@@ -5,7 +5,7 @@ import EthLib.Execution.Proofs.Evm.Call.Instructions
 public import EthLib.Base.Proofs.Except
 
 /-!
-# Proofs: the error and the meter of a frame that ends a call or a creation
+# Proofs: the error, the meter and the output of a frame that ends a call or a creation
 
 A frame records the error that stopped it, or none when it succeeded.
 
@@ -15,7 +15,9 @@ So the error of every frame that a call or a creation returns does not abort.
 
 When such a frame records a revert, its meter is rolled back.
 
-When it records any other error, its meter is that of a halt.
+When it records any other error, its meter is that of a halt, and a call has no output.
+
+From Byzantium, a creation that halts has no output either.
 -/
 
 @[expose] public section
@@ -31,10 +33,11 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- The second frame keeps the error of the first, or stops with an error that does not abort.
 
-Unless that error is a revert, the meter of the second frame is that of an exceptional halt. -/
+That error is a revert from Byzantium, or the second frame has the meter of a halt and no output. -/
 private def ErrKept (a b : Evm fork Meter) : Prop :=
   b.error = a.error ∨ (b.running = false ∧ ∃ e, b.error = some e ∧ e.aborts = false ∧
-    (e = .revert ∨ ∃ m, b.gas = GasMeter.exhaust m))
+    ((e = .revert ∧ .byzantium ≤ fork) ∨
+      ((∃ m, b.gas = GasMeter.exhaust m) ∧ b.output = .empty)))
 
 /-- What a step gives keeps the error of the frame, and so does the frame that resumes. -/
 private def ResultKept (evm : Evm fork Meter) : StepResult fork Meter → Prop
@@ -44,18 +47,22 @@ private def ResultKept (evm : Evm fork Meter) : StepResult fork Meter → Prop
 
 /-- The frame records no error, or it stops with an error that does not abort.
 
-Unless that error is a revert, its meter is that of an exceptional halt. -/
+That error is a revert from Byzantium, or the frame has the meter of a halt and no output. -/
 private def FrameSettled (evm : Evm fork Meter) : Prop :=
   evm.error = none ∨ (evm.running = false ∧ ∃ e, evm.error = some e ∧ e.aborts = false ∧
-    (e = .revert ∨ ∃ m, evm.gas = GasMeter.exhaust m))
+    ((e = .revert ∧ .byzantium ≤ fork) ∨
+      ((∃ m, evm.gas = GasMeter.exhaust m) ∧ evm.output = .empty)))
 
 /-- The frame records no error, or an error that does not abort.
 
-A revert then has a rolled-back meter, and any other error the meter of a halt. -/
-private def Ended (evm : Evm fork Meter) : Prop :=
+A revert then has a rolled-back meter, and comes from Byzantium or leaves no output.
+
+Any other error has the meter of a halt, and no output when `empty` holds. -/
+private def Ended (empty : Prop) (evm : Evm fork Meter) : Prop :=
   evm.error = none ∨ ∃ e, evm.error = some e ∧ e.aborts = false ∧
-    ((e = .revert ∧ ∃ m, evm.gas = GasMeter.rollback m) ∨
-      (e ≠ .revert ∧ ∃ m, evm.gas = GasMeter.exhaust m))
+    ((e = .revert ∧ (∃ m, evm.gas = GasMeter.rollback m) ∧
+        (.byzantium ≤ fork ∨ evm.output = .empty)) ∨
+      (e ≠ .revert ∧ (∃ m, evm.gas = GasMeter.exhaust m) ∧ (empty → evm.output = .empty)))
 
 /-- The relation holds from any frame with the same error. -/
 private theorem ErrKept.of_error_eq {a a' b : Evm fork Meter} (he : a'.error = a.error)
@@ -88,7 +95,7 @@ private theorem FrameSettled.error_eq_none {evm : Evm fork Meter} (h : FrameSett
 /-- A frame that halts with an error that does not abort is settled. -/
 private theorem settled_exceptionalHalt {evm : Evm fork Meter} {e : EvmError}
     (keep : e.aborts = false) : FrameSettled (exceptionalHalt evm e) :=
-  .inr ⟨rfl, e, rfl, keep, .inr ⟨_, rfl⟩⟩
+  .inr ⟨rfl, e, rfl, keep, .inr ⟨⟨_, rfl⟩, rfl⟩⟩
 
 omit [GasMeter Meter] in
 /-- The pops of the topics of a log keep the error. -/
@@ -125,8 +132,8 @@ local macro "errkept_tac" : tactic => `(tactic| (
   all_goals first
     | (cases h; done)
     | (cases h; exact .inl rfl)
-    | (exact .inr ⟨rfl, _, rfl, ‹_›, .inr ⟨_, rfl⟩⟩)
-    | (cases h; exact .inr ⟨rfl, _, rfl, rfl, .inl rfl⟩)))
+    | (exact .inr ⟨rfl, _, rfl, ‹_›, .inr ⟨⟨_, rfl⟩, rfl⟩⟩)
+    | (cases h; exact .inr ⟨rfl, _, rfl, rfl, .inl ⟨rfl, ‹_›⟩⟩)))
 
 set_option hygiene false in
 /-- Pick the instruction of an opcode from a table, for each opcode. -/
@@ -206,7 +213,7 @@ private theorem errKept_storage {op : Op}
       cases h5
       simp only [advance, refillStateGas, recordStorageRead, accessStorageKey]
       split <;> exact pops
-    · exact .inr ⟨rfl, e, rfl, keep, .inr ⟨_, rfl⟩⟩
+    · exact .inr ⟨rfl, e, rfl, keep, .inr ⟨⟨_, rfl⟩, rfl⟩⟩
 
 /-- TLOAD and TSTORE keep the error. -/
 private theorem errKept_transient {op : Op}
@@ -272,7 +279,7 @@ local macro "errkept_msg_tac" : tactic => `(tactic| (
   all_goals first
     | (cases h; done)
     | (cases h; exact .inl rfl)
-    | (exact .inr ⟨rfl, _, rfl, ‹_›, .inr ⟨_, rfl⟩⟩)
+    | (exact .inr ⟨rfl, _, rfl, ‹_›, .inr ⟨⟨_, rfl⟩, rfl⟩⟩)
     | (cases h; refine ⟨.inl rfl, fun child after h => ?_⟩
        simp only [resumeCall, resumeCreate, incorporateChild, pushWord, refillStateGas, advance,
          bind_assoc, pure_bind] at h
@@ -327,8 +334,8 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
     · obtain ⟨p4, h4, h⟩ := Base.bind_ok_iff.mp h
       have err4 := error_payCall h4
       exact (resultKept_finishCall h).of_error_eq (err4.trans (err3.trans (err2.trans err1)))
-    · exact .inr ⟨rfl, e, rfl, he, .inr ⟨_, rfl⟩⟩
-  · exact .inr ⟨rfl, e, rfl, he, .inr ⟨_, rfl⟩⟩
+    · exact .inr ⟨rfl, e, rfl, he, .inr ⟨⟨_, rfl⟩, rfl⟩⟩
+  · exact .inr ⟨rfl, e, rfl, he, .inr ⟨⟨_, rfl⟩, rfl⟩⟩
 
 /-- The launch of a creation keeps the error, and so does the creator that resumes. -/
 private theorem resultKept_launchCreate {evm : Evm fork Meter} {value : Base.U256}
@@ -433,9 +440,11 @@ private theorem settled_runPrecompile [LawfulGasMeter Meter] {address : Nat}
     exact settled_exceptionalHalt rfl
   · exact .inl start
 
-/-- Rolling back a settled frame rolls back the meter of a revert, and keeps that of a halt. -/
+/-- Rolling back a settled frame rolls back the meter of a revert, and keeps that of a halt.
+
+It keeps the output, so a halt still has none. -/
 private theorem ended_rollbackOnError {snapshot : TransactionState} {evm : Evm fork Meter}
-    (h : FrameSettled evm) : Ended (rollbackOnError snapshot evm) := by
+    (h : FrameSettled evm) : Ended True (rollbackOnError snapshot evm) := by
   unfold rollbackOnError
   split
   · rename_i failed
@@ -448,12 +457,16 @@ private theorem ended_rollbackOnError {snapshot : TransactionState} {evm : Evm f
       -- A revert rolls back its meter.
       · rename_i reverted
         rw [he] at reverted
-        exact .inl ⟨Option.some.inj reverted, _, rfl⟩
-      -- Any other error keeps the meter of its halt.
+        refine .inl ⟨Option.some.inj reverted, ⟨_, rfl⟩, ?_⟩
+        -- The revert comes from Byzantium, or from a halt with no output.
+        rcases halted with ⟨-, byz⟩ | ⟨-, empty⟩
+        · exact .inl byz
+        · exact .inr empty
+      -- Any other error keeps the meter of its halt, and its empty output.
       · rename_i other
-        rcases halted with rfl | ⟨m, hm⟩
+        rcases halted with ⟨rfl, -⟩ | ⟨⟨m, hm⟩, empty⟩
         · exact absurd he other
-        · exact .inr ⟨fun hr => other (hr ▸ he), m, hm⟩
+        · exact .inr ⟨fun hr => other (hr ▸ he), ⟨m, hm⟩, fun _ => empty⟩
   · rename_i succeeded
     rcases h with h | ⟨-, e, he, -⟩
     · exact .inl h
@@ -475,42 +488,52 @@ private theorem chargeCodeDeposit_error [LawfulGasMeter Meter] {meter : Meter} {
       exact LawfulGasMeter.chargeState_error h
   · exact LawfulGasMeter.charge_error h
 
-/-- The deposit of code keeps an ended frame ended. -/
+/-- An ended frame stays ended when its halt needs a stronger condition to have no output. -/
+private theorem Ended.weaken {empty empty' : Prop} {evm : Evm fork Meter} (h : Ended empty evm)
+    (weaker : empty' → empty) : Ended empty' evm := by
+  rcases h with h | ⟨e, he, keep, reverted | ⟨other, gas, output⟩⟩
+  · exact .inl h
+  · exact .inr ⟨e, he, keep, .inl reverted⟩
+  · exact .inr ⟨e, he, keep, .inr ⟨other, gas, output ∘ weaker⟩⟩
+
+/-- The deposit of code keeps an ended frame ended, with no output at a halt from Byzantium. -/
 private theorem ended_depositCode [LawfulGasMeter Meter] {snapshot : TransactionState}
-    {evm after : Evm fork Meter} (start : Ended evm)
-    (h : depositCode fork snapshot evm = .ok after) : Ended after := by
+    {evm after : Evm fork Meter} (start : Ended True evm)
+    (h : depositCode fork snapshot evm = .ok after) : Ended (.byzantium ≤ fork) after := by
   -- A creation whose deposit fails halts for lack of gas, or for code that starts with 0xEF.
   unfold depositCode at h
   dsimp only at h
   split at h
   · cases h
-    exact start
+    exact start.weaken fun _ => trivial
   rename_i succeeded
   -- The init code succeeded, so its frame records no error.
   have none : evm.error = none := Option.not_isSome_iff_eq_none.mp succeeded
   split at h
   · cases h
-    exact .inr ⟨_, rfl, rfl, .inr ⟨nofun, _, rfl⟩⟩
+    exact .inr ⟨_, rfl, rfl, .inr ⟨nofun, ⟨_, rfl⟩, fun byz => ite_eq_left byz⟩⟩
   split at h
   · cases h
-    exact .inr ⟨_, rfl, rfl, .inr ⟨nofun, _, rfl⟩⟩
+    exact .inr ⟨_, rfl, rfl, .inr ⟨nofun, ⟨_, rfl⟩, fun byz => ite_eq_left byz⟩⟩
   split at h
   · rename_i hc
     cases h
     split
     · obtain rfl := chargeCodeDeposit_error hc
-      exact .inr ⟨_, rfl, rfl, .inr ⟨nofun, _, rfl⟩⟩
-    · exact start
+      exact .inr ⟨_, rfl, rfl, .inr ⟨nofun, ⟨_, rfl⟩, fun byz => ite_eq_left byz⟩⟩
+    · exact .inl none
   split at h
   · cases h
-    exact .inr ⟨_, rfl, rfl, .inr ⟨nofun, _, rfl⟩⟩
+    exact .inr ⟨_, rfl, rfl, .inr ⟨nofun, ⟨_, rfl⟩, fun byz => ite_eq_left byz⟩⟩
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact .inl none
 
 /-- A call or creation that returns a frame ends it with no error, a rolled-back revert or a halt.
 
-Its error then does not abort. -/
+Its error then does not abort.
+
+A halt leaves no output, for a creation only from Byzantium. -/
 private theorem processMessage_ended [LawfulGasMeter Meter]
     -- The gas that the messages below carry.
     (n : Nat) :
@@ -519,17 +542,20 @@ private theorem processMessage_ended [LawfulGasMeter Meter]
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The call runs and ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- The end frame records no error, a revert with a rolled-back meter, or a halt.
-        Ended ended.val) ∧
+        -- The end frame records no error, a rolled-back revert, or a halt with no output.
+        Ended True ended.val) ∧
     -- Take a creation message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation runs and ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- The end frame records no error, a revert with a rolled-back meter, or a halt.
-        Ended ended.val) :=
+        -- The end frame records no error, a rolled-back revert, or a halt.
+        --
+        -- From Byzantium, that halt has no output.
+        Ended (.byzantium ≤ fork) ended.val) :=
   processMessage_frame_byKind (F := fun a b => a.error = none → FrameSettled b)
-    (Mcall := fun _ _ _ _ ended => Ended ended) (Mcreate := fun _ _ _ _ ended => Ended ended)
+    (Mcall := fun _ _ _ _ ended => Ended True ended)
+    (Mcreate := fun _ _ _ _ ended => Ended (.byzantium ≤ fork) ended)
     (fun _ _ h start => settled_runFrame (.inl start) h)
     (fun _ _ _ start => .inl start)
     (fun _ _ h start => settled_runPrecompile h start)
@@ -537,8 +563,8 @@ private theorem processMessage_ended [LawfulGasMeter Meter]
     (fun _ hm hd => ended_depositCode hm hd) n
 
 /-- An ended frame that records an error has one that does not abort. -/
-private theorem Ended.aborts {evm : Evm fork Meter} (h : Ended evm) {e : EvmError}
-    (he : evm.error = some e) : e.aborts = false := by
+private theorem Ended.aborts {empty : Prop} {evm : Evm fork Meter} (h : Ended empty evm)
+    {e : EvmError} (he : evm.error = some e) : e.aborts = false := by
   rcases h with h | ⟨e', h, keep, -⟩
   · rw [h] at he
     cases he
@@ -547,9 +573,9 @@ private theorem Ended.aborts {evm : Evm fork Meter} (h : Ended evm) {e : EvmErro
     exact keep
 
 /-- An ended frame that records a revert has a meter that a revert rolled back. -/
-private theorem Ended.rollback {evm : Evm fork Meter} (h : Ended evm)
+private theorem Ended.rollback {empty : Prop} {evm : Evm fork Meter} (h : Ended empty evm)
     (reverted : evm.error = some .revert) : ∃ before, evm.gas = GasMeter.rollback before := by
-  rcases h with h | ⟨e, he, -, ⟨-, gas⟩ | ⟨other, -⟩⟩
+  rcases h with h | ⟨e, he, -, ⟨-, gas, -⟩ | ⟨other, -⟩⟩
   · rw [h] at reverted
     cases reverted
   · exact gas
@@ -557,15 +583,26 @@ private theorem Ended.rollback {evm : Evm fork Meter} (h : Ended evm)
     exact absurd (Option.some.inj reverted) other
 
 /-- An ended frame that records an error other than a revert has the meter of a halt. -/
-private theorem Ended.exhaust {evm : Evm fork Meter} (h : Ended evm) {e : EvmError}
-    (halted : evm.error = some e) (notRevert : e ≠ .revert) :
+private theorem Ended.exhaust {empty : Prop} {evm : Evm fork Meter} (h : Ended empty evm)
+    {e : EvmError} (halted : evm.error = some e) (notRevert : e ≠ .revert) :
     ∃ before, evm.gas = GasMeter.exhaust before := by
-  rcases h with h | ⟨e', he, -, ⟨rfl, -⟩ | ⟨-, gas⟩⟩
+  rcases h with h | ⟨e', he, -, ⟨rfl, -⟩ | ⟨-, gas, -⟩⟩
   · rw [h] at halted
     cases halted
   · rw [he] at halted
     exact absurd (Option.some.inj halted).symm notRevert
   · exact gas
+
+/-- An ended frame that records an error other than a revert has no output, when `empty` holds. -/
+private theorem Ended.output {empty : Prop} {evm : Evm fork Meter} (h : Ended empty evm)
+    {e : EvmError} (halted : evm.error = some e) (notRevert : e ≠ .revert) (holds : empty) :
+    evm.output = .empty := by
+  rcases h with h | ⟨e', he, -, ⟨rfl, -⟩ | ⟨-, -, output⟩⟩
+  · rw [h] at halted
+    cases halted
+  · rw [he] at halted
+    exact absurd (Option.some.inj halted).symm notRevert
+  · exact output holds
 
 /-- The error that the frame of a call records, when the call returns, does not abort. -/
 theorem error_processMessage [LawfulGasMeter Meter] {message : Message fork}
@@ -626,5 +663,45 @@ theorem gas_processCreateMessage_of_halt [LawfulGasMeter Meter] {message : Messa
     ∃ before, ended.val.gas = GasMeter.exhaust before :=
   ((processMessage_ended message.gas).2 message state substate meter held rfl ended h).exhaust
     halted notRevert
+
+/-- A call that fails other than by a revert ends with no output. -/
+theorem output_processMessage_of_halt [LawfulGasMeter Meter] {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : processMessage fork message state substate meter held = .ok ended) {e : EvmError}
+    (halted : ended.val.error = some e) (notRevert : e ≠ .revert) :
+    ended.val.output = .empty :=
+  ((processMessage_ended message.gas).1 message state substate meter held rfl ended h).output
+    halted notRevert trivial
+
+/-- Before Byzantium, which adds REVERT, a call that fails ends with no output. -/
+theorem output_processMessage_of_lt_byzantium [LawfulGasMeter Meter] {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : processMessage fork message state substate meter held = .ok ended)
+    (hfork : fork < .byzantium) (failed : ended.val.error ≠ none) :
+    ended.val.output = .empty := by
+  have ended' := (processMessage_ended message.gas).1 message state substate meter held rfl ended h
+  rcases ended' with h | ⟨e, he, -, ⟨-, -, byz | empty⟩ | ⟨-, -, output⟩⟩
+  · exact absurd h failed
+  -- A revert needs Byzantium, which comes after the fork.
+  · exact absurd byz (Nat.not_le.mpr hfork)
+  -- A revert from a halt has no output.
+  · exact empty
+  -- Any other error is a halt with no output.
+  · exact output trivial
+
+/-- From Byzantium, a creation that fails other than by a revert ends with no output.
+
+Before, a creation that fails at the deposit of its code keeps the output of its init code. -/
+theorem output_processCreateMessage_of_halt [LawfulGasMeter Meter] {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : processCreateMessage fork message state substate meter held = .ok ended)
+    (hfork : .byzantium ≤ fork) {e : EvmError} (halted : ended.val.error = some e)
+    (notRevert : e ≠ .revert) :
+    ended.val.output = .empty :=
+  ((processMessage_ended message.gas).2 message state substate meter held rfl ended h).output
+    halted notRevert hfork
 
 end EthLib.Execution.Evm
