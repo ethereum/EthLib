@@ -10549,6 +10549,8 @@ The line of a step has the required fields in the order of the EIP, then the opt
 Each entry that a step adds holds the size of the memory before that step and its opcode byte (`record_memSize`).
 Under the configuration of the lines, which the export uses, each such entry also holds its stack and its return data (`record_eip3155Config`).
 A trace has one line per entry plus the summary (`eip3155Lines_length`).
+When the transaction run export succeeds, the EIP-3155 trace export also succeeds (`traceEip3155Of_summary_matches_runOf`, `Proofs/Exports/Transactions.lean`).
+Its last line carries the same post-state root, gas used and pass flag.
 EthLib reads these points of the EIP, which is in Last Call:
 - `pass` is the Boolean of the table, where the example of the summary writes a string; [EIPs#12678](https://github.com/ethereum/EIPs/pull/12678) reports it.
 - `output` is hex behind `0x`, as the test case writes `0x40`, where the example of the summary writes an empty output as an empty string.
