@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, in a reachable store, the voting source of the head is at most the source of the honest vote, unless the head state is the anchor state after genesis ([#7000](https://github.com/ethereum/EthLib/pull/7000)).
+  `HonestVoteData.votingSource_epoch_le_source` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) proves it, for a preset whose block-root history covers two epochs.
+  `processSlots_currentJustified_mono_of_justification` (new, `Consensus/Proofs/ForkChoice/RealizedJustification.lean`) states that advancing into a later epoch keeps at least the justified epoch of the justification step, and `processSlots_currentJustified_mono` is now public.
+  `Execution.notSlashable_of_viableHead` now proves its former `headSource` hypothesis, as "Changes that break callers" says.
 - In Lean, on a reachable store whose block-root history covers two epochs, the voting source of the head is at most the source of the honest vote, outside an anchor head after genesis.
   `HonestVoteData.getVotingSource_le` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) proves this, and `processSlots_currentJustified_mono` (`Consensus/Proofs/ForkChoice/RealizedJustification.lean`) is now public.
   `Execution.notSlashable_of_viableHead` replaces its `headSource` hypothesis with the history-window and anchor proviso, as "Changes that break callers" says.
@@ -6013,7 +6017,9 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) replaces its `headSource` hypothesis with `window` and `notAnchor`.
+- In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) replaces its `headSource` hypothesis with `window` and `notAnchor` ([#7000](https://github.com/ethereum/EthLib/pull/7000)).
+  Migration: replace `headSource` with the two-epoch history bound, which both presets meet.
+  Then pass the proviso that the anchor is at genesis or the head state is not the anchor state.
   Migration: replace `headSource` with the two-epoch history bound and the proviso that the anchor is at genesis or the head state is not the anchor state.
 - In Lean, `Evm.GasSchedule` and `Evm.gasSchedule` (`Execution/Evm/Gas/Prices.lean`) are removed: each price is now its own function of the fork, with its sources ([#7006](https://github.com/ethereum/EthLib/pull/7006)).
   The values are unchanged at every fork, as `tests/execution/history/rules.tsv` records.

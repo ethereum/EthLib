@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
+import EthLib.Consensus.Proofs.ForkChoice.UnrealizedCheckpoints
 
 /-!
 # Proofs: the realized justification of held blocks
@@ -77,6 +78,61 @@ theorem processSlots_currentJustified_mono {slot : Slot} (holds : Invariant stat
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨_, _, advanced⟩ := computed
   exact advanceSlots_currentJustified_mono holds advanced
+
+/-- Advancing into a later epoch keeps at least the justified epoch of the justification step. -/
+theorem processSlots_currentJustified_mono_of_justification
+    {tip : BeaconState preset fork} {slot : Slot}
+    -- The block roots of the history cover two epochs, as both presets do.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The state satisfies the invariant.
+    (holds : Invariant state)
+    -- Running justification and finalization produces `tip`.
+    (pulled : processJustificationAndFinalization state = .ok tip)
+    -- The target slot lies in a later epoch than `state`.
+    (later : getCurrentEpoch state < computeEpochAtSlot preset slot)
+    -- Advancing `state` to `slot` yields `after`.
+    (advanced : processSlots config checks state slot = .ok after) :
+    -- The advanced state keeps at least the justified epoch of `tip`.
+    tip.currentJustifiedCheckpoint.epoch ≤ after.currentJustifiedCheckpoint.epoch := by
+  have laterNat := UInt64.lt_iff_toNat_lt.mp later
+  simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div] at laterNat
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+    rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | pos
+    · rw [zero, Nat.div_zero, Nat.div_zero] at laterNat
+      omega
+    · exact pos
+  have slotBound := slot.toNat_lt
+  have mulLe : (state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat ≤ slot.toNat :=
+    Nat.le_trans (Nat.mul_le_mul_right _ laterNat) (Nat.div_mul_le_self _ _)
+  have below : state.slot.toNat < (state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat := by
+    have split := Nat.div_add_mod state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
+    have small := Nat.mod_lt state.slot.toNat positive
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm]
+    omega
+  have quotient := Nat.div_le_self slot.toNat preset.SLOTS_PER_EPOCH.toNat
+  have epochNat : (getCurrentEpoch state + 1).toNat =
+      state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1 := by
+    rw [UInt64.toNat_add, UInt64.toNat_one]
+    simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div]
+    exact Nat.mod_eq_of_lt (by omega)
+  obtain ⟨next, startOk⟩ : ∃ next,
+      computeStartSlotAtEpoch preset (getCurrentEpoch state + 1) = .ok next :=
+    ⟨_, Uint64.mulChecked_of_lt (by rw [epochNat]; omega)⟩
+  have nextNat : next.toNat = (state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat := by
+    rw [(computeStartSlotAtEpoch_ok_iff.mp startOk).2, epochNat]
+  have low : state.slot < next := UInt64.lt_iff_toNat_lt.mpr (by omega)
+  rcases Nat.lt_or_ge next.toNat slot.toNat with high | atEnd
+  · obtain ⟨mid, midOk, restOk⟩ :=
+      processSlots_split low (UInt64.lt_iff_toNat_lt.mpr high) advanced
+    rw [← (processSlots_checkpoints_eq_of_justification window pulled startOk midOk).1]
+    exact processSlots_currentJustified_mono (processSlots_invariant holds midOk).1 restOk
+  · have same : next = slot := UInt64.toNat_inj.mp (by omega)
+    subst same
+    rw [(processSlots_checkpoints_eq_of_justification window pulled startOk advanced).1]
+    exact UInt64.le_refl _
 
 /-- A successful state transition cannot lower an invariant state's current justified epoch.
 
