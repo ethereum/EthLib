@@ -22,6 +22,12 @@ Each index appears at most once, so the entries of an answer fix it up to order.
 
 The balances and identities answers follow the same rule, without a filter.
 
+A status filter keeps the entries of the unfiltered validators answer that pass it.
+
+The balances and identities answers are the unfiltered validators answer, cut to their fields.
+
+For the identities answer this needs a balance for every validator.
+
 The builders answer follows the same rule, with a filter on the status of a builder.
 -/
 
@@ -478,5 +484,93 @@ theorem lt_of_mem_selectValidators {state : BeaconState preset fork} {ids : List
       have bound := (Array.getElem?_eq_some_iff.mp found).1
       have := UInt64.toNat_ofNat_le (n := position)
       omega
+
+/-- A partial map that agrees with another wherever it gives a value keeps a sublist. -/
+private theorem filterMap_sublist_filterMap {α β : Type} {f g : α → Option β}
+    (keeps : ∀ a b, f a = some b → g a = some b) :
+    ∀ l : List α, (l.filterMap f).Sublist (l.filterMap g)
+  | [] => .slnil
+  | a :: l => by
+    rw [List.filterMap_cons, List.filterMap_cons]
+    cases emitted : f a with
+    | none =>
+      cases g a with
+      | none => exact filterMap_sublist_filterMap keeps l
+      | some b => exact (filterMap_sublist_filterMap keeps l).cons b
+    | some b =>
+      rw [keeps a b emitted]
+      exact (filterMap_sublist_filterMap keeps l).cons_cons b
+
+/-- A status filter keeps the entries of the unfiltered validators answer that pass it. -/
+theorem stateValidators_eq_filter (state : BeaconState preset fork) (ids : List ValidatorId)
+    (filter : StatusFilter) :
+    -- The answer with the filter is the unfiltered answer, filtered on the status of each entry.
+    stateValidators state ids filter =
+      (stateValidators state ids []).filter fun entry => filter.passes entry.status := by
+  unfold stateValidators
+  rw [List.filter_filterMap]
+  refine filterMap_congr fun index _ => ?_
+  cases state.validators.data[index.toNat]? <;> cases state.balances.data[index.toNat]? <;>
+    simp [bind, StatusFilter.passes, Option.filter]
+
+/-- The balances answer is the unfiltered validators answer, cut to index and balance.
+
+It holds for every state, since each selected index has a record. -/
+theorem stateBalances_eq_map_stateValidators (state : BeaconState preset fork)
+    (ids : List ValidatorId) :
+    -- The balances answer is the unfiltered validators answer cut to index and balance.
+    stateBalances state ids =
+      (stateValidators state ids []).map fun entry =>
+        { index := entry.index, balance := entry.balance } := by
+  unfold stateBalances stateValidators
+  rw [List.map_filterMap]
+  refine filterMap_congr fun index selected => ?_
+  -- A selected index has a record, so only its balance decides whether it gives an entry.
+  obtain ⟨validator, found⟩ : ∃ validator, state.validators.data[index.toNat]? = some validator :=
+    ⟨_, Array.getElem?_eq_getElem (lt_of_mem_selectValidators selected)⟩
+  cases state.balances.data[index.toNat]? <;> simp [found, bind, StatusFilter.passes]
+
+/-- The identities of the entries of a validators answer are a sublist of the identities answer.
+
+It holds for every filter and every state. -/
+theorem stateValidators_sublist_stateIdentities (state : BeaconState preset fork)
+    (ids : List ValidatorId) (filter : StatusFilter) :
+    -- The answer cut to index, key and activation epoch is a sublist of the identities answer.
+    ((stateValidators state ids filter).map fun entry =>
+        ({ index := entry.index, pubkey := entry.validator.pubkey,
+            activationEpoch := entry.validator.activationEpoch } :
+          ValidatorIdentityResponse)).Sublist
+      (stateIdentities state ids) := by
+  unfold stateValidators stateIdentities
+  rw [List.map_filterMap]
+  refine filterMap_sublist_filterMap ?_ _
+  intro index row emitted
+  simp only [bind, Option.map_eq_some_iff, Option.bind_eq_some_iff] at emitted ⊢
+  obtain ⟨entry, ⟨validator, found, balance, -, h⟩, rfl⟩ := emitted
+  split at h <;> cases h
+  exact ⟨validator, found, rfl⟩
+
+/-- With a balance for every validator, the identities answer is the unfiltered validators one.
+
+Each entry is cut to its index, key and activation epoch, in the same order. -/
+theorem stateIdentities_eq_map_stateValidators {state : BeaconState preset fork}
+    -- The balances reach at least as far as the registry.
+    (covered : state.validators.data.size ≤ state.balances.data.size)
+    (ids : List ValidatorId) :
+    -- The identities answer is the unfiltered validators answer cut to index, key and epoch.
+    stateIdentities state ids =
+      (stateValidators state ids []).map fun entry =>
+        { index := entry.index, pubkey := entry.validator.pubkey,
+          activationEpoch := entry.validator.activationEpoch } := by
+  unfold stateIdentities stateValidators
+  rw [List.map_filterMap]
+  refine filterMap_congr fun index selected => ?_
+  -- A selected index has a record, and then a balance too.
+  have inside := lt_of_mem_selectValidators selected
+  obtain ⟨validator, found⟩ : ∃ validator, state.validators.data[index.toNat]? = some validator :=
+    ⟨_, Array.getElem?_eq_getElem inside⟩
+  obtain ⟨balance, paid⟩ : ∃ balance, state.balances.data[index.toNat]? = some balance :=
+    ⟨_, Array.getElem?_eq_getElem (by omega)⟩
+  simp [found, paid, bind, StatusFilter.passes]
 
 end EthLib.Consensus.BeaconApi
