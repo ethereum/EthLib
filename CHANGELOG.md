@@ -16,8 +16,7 @@ Not yet released.
   `validatePayloadAttestationMessage_congr_seen` (new, `Consensus/Proofs/Gossip/Payload.lean`) shows that the checks of a vote read the messages seen only at its own slot and member.
   `submitPool_payloadAttestations_snd` (new, `Consensus/Proofs/BeaconApi/Submit.lean`) gives the keys seen after a request of votes to the pool endpoint.
   `eraseDups_append_singleton` (new, `Base/Proofs/List.lean`) removes the duplicates of a list with one more element at its end.
-- In Lean, Gloas payload-attestation gossip dispatch enforces replay protection across arbitrary arrival histories.
-  `foldl_validateGossipMessage_payloadAttestationMessage` and `validateGossipMessage_payloadAttestationMessage_after_history_iff` (new, `Consensus/Proofs/Gossip/Message.lean`) characterize the final seen cache and later-vote acceptance.
+
 - In Lean, an observed EVM frame run over the error monad does not depend on its gas bound when the runners of messages agree below both bounds ([#6950](https://github.com/ethereum/EthLib/pull/6950)).
   `runFrameWith_bound_congr` (new, `Execution/Proofs/Evm/Interpreter.lean`) proves it, with the same observer, step and frame in both runs.
 
