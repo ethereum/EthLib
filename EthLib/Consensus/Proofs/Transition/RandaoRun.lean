@@ -15,7 +15,7 @@ At the end, each held epoch from the start has that mix XORed with the hashed re
 
 Each held epoch before the start keeps its mix.
 
-So the seed of an epoch reads only that mix and the reveals up to the epoch that it looks back to.
+So the mix in the seed of an epoch comes from that mix and the reveals up to its looked-back epoch.
 -/
 
 @[expose] public section
@@ -26,7 +26,7 @@ open Base Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- The epoch and hashed reveal of a block step, or empty for a slot step. -/
+/-- A block step gives its epoch and hashed reveal, and a slot step gives none. -/
 def Step.randaoReveals {x y : ForkedBeaconState preset} :
     Step config checks x y → List (Epoch × Bytes32)
   | .slot _ => []
@@ -42,7 +42,7 @@ def foldRandaoMix (reveals : List (Epoch × Bytes32)) (epoch : Epoch) (initial :
 
 /-- Two states, of any forks, with the same RANDAO mixes. -/
 private def MixesEq {f h : Fork} (s : BeaconState preset f) (t : BeaconState preset h) : Prop :=
-  t.randaoMixes = s.randaoMixes
+  s.randaoMixes = t.randaoMixes
 
 /-- A fork upgrade keeps the RANDAO mixes. -/
 private theorem randaoMixes_upgradeNext {pre : ForkedBeaconState preset}
@@ -51,7 +51,7 @@ private theorem randaoMixes_upgradeNext {pre : ForkedBeaconState preset}
   obtain ⟨fork, state⟩ := pre
   have trans : ∀ {f g h : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
       {u : BeaconState preset h}, MixesEq s t → MixesEq t u → MixesEq s u :=
-    fun one two => two.trans one
+    fun one two => one.trans two
   cases fork <;>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
       throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
@@ -98,7 +98,7 @@ private theorem randaoMixes_upgradeNext {pre : ForkedBeaconState preset}
     obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
     rfl
 
-/-- One slot, with its upgrades, moves the epoch by at most one and copies the mix into it.
+/-- One slot, with its upgrades, moves the epoch by at most one and carries the current mix into it.
 
 It writes no other mix. -/
 private theorem advanceSlotAcross_mixes {x y : ForkedBeaconState preset}
@@ -112,7 +112,7 @@ private theorem advanceSlotAcross_mixes {x y : ForkedBeaconState preset}
   -- The upgrades keep the mixes and the slot.
   have mixes : MixesEq advanced y.state := processUpgrades_induction
     (forked := ⟨x.fork, advanced⟩) (property := fun post => MixesEq advanced post.state)
-    (fun before ok => (randaoMixes_upgradeNext ok).trans before) rfl upgrades
+    (fun before ok => before.trans (randaoMixes_upgradeNext ok)) rfl upgrades
   have epoch : getCurrentEpoch y.state = getCurrentEpoch advanced := by
     simp only [getCurrentEpoch, processUpgrades_slot upgrades]
   have slots := advanceSlot_slot slotOk
@@ -124,28 +124,32 @@ private theorem advanceSlotAcross_mixes {x y : ForkedBeaconState preset}
   · rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slots, Nat.succ_div]
     split <;> omega
   · show readCircular y.state.randaoMixes.elements _ = _
-    rw [mixes]
+    rw [← mixes]
     exact getRandaoMix_advanceSlot slotOk
   · show readCircular y.state.randaoMixes.elements _ = _
-    rw [mixes]
+    rw [← mixes]
     exact kept other apart
 
+/-- Along a run, the epoch only grows, and each held epoch has its fold or its starting mix. -/
 private theorem run_randao_facts {first last : ForkedBeaconState preset}
     -- The run advances from `first` to `last`.
     (run : Run config checks first last) {mix : Bytes32}
     -- The starting state holds `mix` at its current epoch.
     (start : getRandaoMix first.state (getCurrentEpoch first.state) = .ok mix) :
-    -- The current epoch never decreases, and each block reveal lies between the two epochs.
+    -- The run ends at or after its starting epoch.
     getCurrentEpoch first.state ≤ getCurrentEpoch last.state ∧
+      -- Each block reveal lies between the starting and the ending epoch.
       (∀ reveal ∈ run.stepList Step.randaoReveals,
         getCurrentEpoch first.state ≤ reveal.1 ∧ reveal.1 ≤ getCurrentEpoch last.state) ∧
-      -- Each epoch that the last state holds has its fold from the start, or its starting mix.
+      -- Each epoch that the last state holds:
       ∀ epoch, epoch ≤ getCurrentEpoch last.state →
         (getCurrentEpoch last.state).toNat <
           epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat →
+        -- from the starting epoch on, its mix is the fold of the reveals into the starting mix;
         (getCurrentEpoch first.state ≤ epoch →
           getRandaoMix last.state epoch =
             .ok (foldRandaoMix (run.stepList Step.randaoReveals) epoch mix)) ∧
+          -- before the starting epoch, its mix is the one that the starting state holds.
           (epoch < getCurrentEpoch first.state →
             getRandaoMix last.state epoch = getRandaoMix first.state epoch) := by
   induction run with
@@ -294,7 +298,7 @@ theorem Run.getRandaoMix_of_lt {first last : ForkedBeaconState preset}
     simp only [getRandaoMix, readCircular, nonzero, dite_false]
   exact ((run_randao_facts run start).2.2 epoch leLast held).2 beforeStart
 
-/-- Along any run, the RANDAO mix of each held epoch from the start is the exact reveal fold. -/
+/-- Along any run, each held epoch from the start has the starting mix XORed with the reveals. -/
 theorem Run.getRandaoMix_eq_fold {first last : ForkedBeaconState preset}
     -- The run advances from `first` to `last`.
     (run : Run config checks first last) {mix : Bytes32}

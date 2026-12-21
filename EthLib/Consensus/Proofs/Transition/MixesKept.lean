@@ -4,7 +4,7 @@ public import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Frames
 
 /-!
-# Proofs: a block and a slot write at most one RANDAO mix, at every fork
+# Proofs: which RANDAO mixes a block and a slot write, at every fork
 
 A block writes at most the mix of its epoch, in its RANDAO step.
 
@@ -12,7 +12,7 @@ The epoch step writes at most the mix of the next epoch, in its reset of the mix
 
 So a slot writes at most the mix of the epoch that it reaches.
 
-The block XORs the hash of its reveal into its mix, and the epoch step copies the current mix.
+The block XORs its hashed reveal into its mix; the epoch step carries the mix to the next epoch.
 
 With the activity facts, a block and a slot then keep the committees of each recent epoch.
 -/
@@ -40,10 +40,12 @@ private theorem Kept.laws : KeptLaws (@Kept preset fork) :=
 private theorem Kept.of_payloadInputs (inputs : PayloadInputs state after) : Kept state after :=
   ⟨inputs.randaoMixes, inputs.slot⟩
 
-/-- A write at an epoch after a held epoch keeps the mix of that held epoch. -/
+/-- A write at a later epoch keeps the mix of an epoch still in the window of the buffer. -/
 theorem MixesKeptBut.read_of_lt {post : Base.Fork} {written epoch : Epoch}
     {other : BeaconState preset post} (kept : MixesKeptBut written state other)
+    -- The write is at a later epoch.
     (lt : epoch.toNat < written.toNat)
+    -- The write is less than one buffer length later.
     (near : written.toNat < epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     readCircular other.randaoMixes.elements epoch =
       readCircular state.randaoMixes.elements epoch := by
@@ -218,12 +220,13 @@ theorem mixesKeptBut_processBlock {block : BeaconBlock preset fork}
   exact head.trans <| (Writes.of_kept (Kept.of_payloadInputs
     (payloadInputs_processOperations run.operatedOk))).trans tail
 
-/-- A block mixes the hash of its RANDAO reveal into the mix of its epoch, at every fork. -/
+/-- A block XORs the hash of its RANDAO reveal into the mix of its epoch, at every fork. -/
 theorem getRandaoMix_processBlock {block : BeaconBlock preset fork}
     -- The block transition succeeds from `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
-    -- The mix of the epoch before the block, XORed with the hash of the reveal, is the mix after.
+    -- Before the block, its epoch holds some `mix`.
     ∃ mix, getRandaoMix state (getCurrentEpoch state) = .ok mix ∧
+      -- After it, that epoch holds `mix` XORed with the hash of the reveal.
       getRandaoMix after (getCurrentEpoch state) = .ok (Vector.zipWith (· ^^^ ·) mix
         (Cryptography.Hash.Sha256.hash32 (bytesOfVector block.body.randaoReveal))) := by
   obtain ⟨whole, rfl⟩ := processBlock_ok computed

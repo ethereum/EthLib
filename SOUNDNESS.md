@@ -11859,7 +11859,7 @@ Points that remain open:
   So a run of slots keeps the answer for each epoch up to the current one while the state holds it (`stateRandao_processSlots`, `Consensus/Proofs/BeaconApi/RandaoKept.lean`).
   The transition of a block does the same for each epoch before that of the block (`stateRandao_stateTransition`), the step out of the epoch included.
   An answer for a past epoch is then the mix that the chain wrote during that epoch.
-  Along a run, `Run.getRandaoMix_eq_fold` (`Consensus/Proofs/Transition/RandaoRun.lean`) gives that mix: the starting mix XORed with the hashed reveals of the blocks up to the epoch.
+  For each held epoch from the start of a run, `Run.getRandaoMix_eq_fold` (`Consensus/Proofs/Transition/RandaoRun.lean`) gives that mix: the starting mix XORed with the hashed reveals of the blocks up to the epoch.
   `Run.getRandaoMix_of_lt` shows that each held epoch before the start of the run keeps its mix.
 - The source says that a state before finalization reports epoch 0 and the zero root.
   `finalityCheckpoints_of_genesis_chainSteps` covers each state that a chain from the Phase 0 genesis state of deposits reaches.
