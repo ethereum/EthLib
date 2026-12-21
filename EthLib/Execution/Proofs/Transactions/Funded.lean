@@ -58,37 +58,6 @@ private theorem buyGas_ok {env : BlockEnvironment fork} {state : TransactionStat
     have := buyGas_sender rfl hb
     omega
 
-/-- One authorization keeps every balance. -/
-private theorem balance_applyAuthorization {chainId : Nat} {done done' : Delegations Meter}
-    {auth : Authorization} (h : applyAuthorization fork chainId done auth = .ok done')
-    (address : Address) :
-    (done'.state.getAccount address).balance = (done.state.getAccount address).balance := by
-  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
-    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
-  · rfl
-  · simp
-  · obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
-    rw [hstate] at hdelegate
-    obtain ⟨-, hself, hother⟩ := delegate_eq_ok hdelegate
-    by_cases same : address = authority
-    · subst same
-      rw [hself]
-      simp
-    · have := hother address same
-      unfold State.TransactionState.getAccount at this ⊢
-      rw [this]
-      simp
-
-/-- Authorizations that succeed keep every balance. -/
-private theorem balance_foldlM_applyAuthorization {chainId : Nat} (address : Address) :
-    ∀ {auths : List Authorization} {start done : Delegations Meter},
-      auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      (done.state.getAccount address).balance = (start.state.getAccount address).balance :=
-  fun {_ _ _} => Base.foldlM_ok_rel (fun a b : Delegations Meter =>
-      (b.state.getAccount address).balance = (a.state.getAccount address).balance)
-    (fun _ => rfl) (fun one two => two.trans one)
-    (fun _ _ _ h => balance_applyAuthorization h address)
-
 /-- A message that keeps the caller, the value and the move stays funded on equal balances. -/
 private theorem Funded.of_balance {message message' : Message fork}
     {state state' : TransactionState} (funded : Funded message state)
