@@ -10,7 +10,7 @@ CREATE and CREATE2 send a message that runs init code from memory at a new addre
 
 One counter pays all gas, with no reservoir; the rules that send a message hold from Berlin to BPO5.
 
-Out of scope: the deposit, and the rules for a creation in a static frame (see `Logic/Static.lean`).
+Out of scope: the deposit, and a creation that goes on in a static frame (see `Logic/Static.lean`).
 
 Sources: EIP-150, EIP-211, EIP-684, EIP-1014, EIP-2681, EIP-2929 and EIP-3860.
 
@@ -340,7 +340,7 @@ theorem createStep_collision {scheme : CreateScheme}
     chargeStateGas, GasMeter.chargeState, hmg, hclash, halive, hinc, Except.mapError,
     GasMeter.gasLeft, refillStateGas, GasMeter.refill, pushWord, Stack.push, hlen, advance]
 
-/-- A creation fails with an error when its gas is below what it pays before its message. -/
+/-- With one counter of gas, a creation short of its price before its message ends in an error. -/
 theorem createStep_eq_error_of_gas_lt
     -- The scheme of the new address, the frame, the operands and the stack below them.
     {scheme : CreateScheme}
@@ -407,8 +407,10 @@ theorem createStep_fails_of_newAccount
         (extendMemory evm.memory.size [(start, size)]).cost +
       -- It also pays the state gas of a new account, by EIP-8037.
       NEW_ACCOUNT_STATE_GAS) :
-    -- The step fails, or halts the frame with an error.
-    StepFails (createStep scheme.kind evm) := by
+    -- The step fails with an error, or halts the frame with an out-of-gas error.
+    (∃ e, createStep scheme.kind evm = .error e) ∨
+      ∃ b, createStep scheme.kind evm = .ok (.next b) ∧ b.running = false ∧
+        b.error = some .outOfGas := by
   have hsh : Fork.shapella ≤ fork := Nat.le_trans (by decide) hfork
   have hbe : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
   -- Short of the price before the message, the first rule applies.
