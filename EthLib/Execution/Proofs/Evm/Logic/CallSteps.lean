@@ -13,7 +13,7 @@ The facts here cover the other outcomes of that step, with one counter of gas.
 The outcomes are these:
 
 - From Berlin, a call with no value, short of its price before the gas it passes on, fails or halts.
-- From Berlin, such a call at the greatest depth, with at least that price in gas, sends no message.
+- From Berlin, a call with no value at the greatest depth, and gas for that price, sends no message.
 - From Pectra, any call, at any value it pops, fails or halts if the state lacks the delegate code.
 
 Out of scope: a creation, and the other outcomes of a call that sends value (see `Logic/Call.lean`).
@@ -169,7 +169,7 @@ theorem callStep_deep_of_routes
     omega
 
 /-- A call step fails when the state lacks the code of its delegate, at any value it pops. -/
-private theorem callStep_fails_of_missing_value
+private theorem callStep_fails_of_missing_any_value
     -- The kind of the call is CALL, CALLCODE, DELEGATECALL or STATICCALL.
     {kind : CallKind}
     -- Take a frame, its operands, the rest of its stack and the code of the callee.
@@ -267,7 +267,7 @@ theorem callStep_fails_of_missing
     (hmissing : evm.state.getCode (evm.state.getAccount d).codeHash = .error e) :
     -- The step fails, or halts the frame with an error.
     StepFails (callStep kind evm) :=
-  callStep_fails_of_missing_value (v := 0) hst hcode hpectra hdelegate hmissing
+  callStep_fails_of_missing_any_value (v := 0) hst hcode hpectra hdelegate hmissing
 
 /-- CALL or CALLCODE at any value fails, or halts, when the state lacks the code of its delegate. -/
 theorem callStep_fails_of_missing_of_sendsValue
@@ -289,7 +289,7 @@ theorem callStep_fails_of_missing_of_sendsValue
     (hmissing : evm.state.getCode (evm.state.getAccount d).codeHash = .error e) :
     -- The step fails, or halts the frame with an error.
     StepFails (callStep kind evm) :=
-  callStep_fails_of_missing_value
+  callStep_fails_of_missing_any_value
     (by simpa only [hkind, ↓reduceIte, List.cons_append, List.nil_append] using hst)
     hcode hpectra hdelegate hmissing
 
