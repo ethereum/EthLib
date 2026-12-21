@@ -178,7 +178,7 @@ def serialize : Desc → Value → Except Err Bytes
   --
   -- That takes `ceil(N / 8)` bytes, with no closing bit, since the width already gives the count.
   | .bitVector length, .bits data =>
-    if data.size == length then .ok (packBits data ((length + 7) / 8))
+    if data.size == length then .ok (packBits data (length.ceilDiv 8))
     else .error (.scope length data.size)
   -- Bitlist[N]: at most `N` bits, then a closing bit, so trailing zero bits are not lost.
   | .bitList limit, .bits data =>

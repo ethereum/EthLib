@@ -254,8 +254,9 @@ private theorem merkleizeBoundedUnchecked_short (data : Bytes)
       .ok (data ++ ⟨Array.replicate (bytesPerChunk - data.size) 0⟩) := by
   rcases Nat.eq_zero_or_pos data.size with empty | filled
   · -- No bytes pack into no chunk, and an empty tree of capacity zero is the zero chunk.
-    have pack : packBytes data = #[] := Array.eq_empty_of_size_eq_zero (by simp [empty])
-    rw [pack, show chunksForBytes data.size = 0 by simp [chunksForBytes, empty],
+    have pack : packBytes data = #[] :=
+      Array.eq_empty_of_size_eq_zero (by simp [empty, Nat.ceilDiv])
+    rw [pack, show chunksForBytes data.size = 0 by simp [chunksForBytes, empty, Nat.ceilDiv],
       merkleizeBoundedUnchecked_empty]
     have none : data = .empty := ByteArray.ext (Array.eq_empty_of_size_eq_zero empty)
     subst none
@@ -263,13 +264,13 @@ private theorem merkleizeBoundedUnchecked_short (data : Bytes)
     rfl
   · -- Up to 32 bytes pack into one chunk, which is the root of a tree of one leaf.
     have one : chunksForBytes data.size = 1 := by
-      simp only [chunksForBytes, bytesPerChunk] at short ⊢
+      simp only [chunksForBytes, bytesPerChunk, Nat.ceilDiv] at short ⊢
       omega
     have whole : data.extract 0 bytesPerChunk = data :=
       ByteArray.ext (by simp [Array.extract_eq_self_of_le, short])
     have pack : packBytes data = #[data ++ ⟨Array.replicate (bytesPerChunk - data.size) 0⟩] := by
       apply Array.ext
-      · simp only [packBytes_size, Array.size_singleton, bytesPerChunk] at short ⊢
+      · simp only [packBytes_size, Array.size_singleton, bytesPerChunk, Nat.ceilDiv] at short ⊢
         omega
       · intro position _ single
         obtain rfl : position = 0 := by simpa using single

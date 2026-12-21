@@ -80,17 +80,17 @@ No theorem relates it to the memory that the code uses.
 -/
 def Kdf.memory : Kdf → Nat
   -- PBKDF2 holds its whole 32-byte output blocks, and the key cut from them.
-  | .pbkdf2 _ length _ => (length + 31) / 32 * 32 + length
+  | .pbkdf2 _ length _ => length.ceilDiv 32 * 32 + length
   -- scrypt holds `N` blocks of `128 * r` bytes in ROMix.
   --
   -- It also holds four buffers of `p` blocks, and its output.
   --
   -- Those buffers are the expanded password, the mixed blocks, and two copies that hashing makes.
-  | .scrypt n r p length _ => 128 * r * n + 4 * (128 * r * p) + (length + 31) / 32 * 32 + length
+  | .scrypt n r p length _ => 128 * r * n + 4 * (128 * r * p) + length.ceilDiv 32 * 32 + length
 
 /-- The SHA-256 compressions that hash a message of `n` bytes, padding included (FIPS 180-4). -/
 def shaBlocks (n : Nat) : Nat :=
-  (n + 9 + 63) / 64
+  (n + 9).ceilDiv 64
 
 /-- The SHA-256 compressions of one HMAC call (RFC 2104), from the key and message sizes.
 
@@ -106,7 +106,7 @@ Each 32-byte block of output makes one HMAC call on the salt and the block index
 It then makes one HMAC call on the previous 32-byte value for each further iteration.
 -/
 def pbkdf2Blocks (password salt iterations length : Nat) : Nat :=
-  (length + 31) / 32 * (hmacBlocks password (salt + 4) + (iterations - 1) * hmacBlocks password 32)
+  length.ceilDiv 32 * (hmacBlocks password (salt + 4) + (iterations - 1) * hmacBlocks password 32)
 
 /-- A model of the work of a key derivation with a password of the given size.
 

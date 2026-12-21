@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Address
 public import EthLib.Base.Fork
+public import EthLib.Base.Nat
 public import EthLib.Serialization.Rlp.Scalar
 
 /-!
@@ -121,13 +122,13 @@ def Item.toScalarBelow (bits : Nat) (item : Item) : Except RlpError Nat := do
   --
   -- Here `x` is the number of bits.
   --
-  -- `BE` writes no leading zero, so a scalar below `2^x` has at most `(x + 7) / 8` bytes.
+  -- `BE` writes no leading zero, so a scalar below `2^x` has at most `ceil(x / 8)` bytes.
   --
   -- A longer byte string fails on its length, before its value is read.
   --
   -- One with a leading zero byte is left to the scalar reader, which rejects it for that zero.
   if let .bytes data := item then
-    if (bits + 7) / 8 < data.size ∧ data[0]? ≠ some 0 then throw (.scalarTooLong data.size bits)
+    if bits.ceilDiv 8 < data.size ∧ data[0]? ≠ some 0 then throw (.scalarTooLong data.size bits)
   let n ← item.toScalar
   if n < 2 ^ bits then .ok n else .error (.scalarTooLarge n bits)
 

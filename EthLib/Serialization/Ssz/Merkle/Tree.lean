@@ -95,7 +95,7 @@ def packBytes (data : Bytes) : Array Bytes :=
   -- Packing: `n` bytes take `ceil(n / 32)` chunks, chunk `i` starting at byte `32i`.
   --
   -- No bytes give no chunk, so the tree over them holds only zero leaves.
-  Array.ofFn (n := (data.size + bytesPerChunk - 1) / bytesPerChunk) fun position =>
+  Array.ofFn (n := data.size.ceilDiv bytesPerChunk) fun position =>
     let start := position.val * bytesPerChunk
     let piece := data.extract start (start + bytesPerChunk)
     -- The last chunk is right-padded with zero bytes to 32.

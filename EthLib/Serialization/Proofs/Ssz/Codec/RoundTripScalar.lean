@@ -195,26 +195,27 @@ theorem roundTrip_bitVector {length : Nat} {data : Array Bool} (fits : data.size
       = .ok (.bits data) := by
   -- The count is the declared one, so the encoder writes rather than refusing.
   simp only [serialize, fits, beq_self_eq_true, ite_eq_left]
-  show deserialize (.bitVector length) (packBits data ((length + 7) / 8)) = _
+  show deserialize (.bitVector length) (packBits data (length.ceilDiv 8)) = _
   -- The encoding is exactly as many bytes as the declared count needs.
-  have width : (packBits data ((length + 7) / 8)).size = (length + 7) / 8 := by simp [packBits]
+  have width : (packBits data (length.ceilDiv 8)).size = length.ceilDiv 8 := by simp [packBits]
   simp only [deserialize, width, bne_self_eq_false, ite_eq_right, Bool.false_eq_true, not_false_eq_true]
   -- Nothing is set above the last declared bit, so the padding check passes.
-  have padded : ∀ h : length % 8 != 0 ∧ (length + 7) / 8 > 0,
-      (packBits data ((length + 7) / 8))[(length + 7) / 8 - 1]?.getD 0 >>> UInt8.ofNat (length % 8)
+  have padded : ∀ h : length % 8 != 0 ∧ length.ceilDiv 8 > 0,
+      (packBits data (length.ceilDiv 8))[length.ceilDiv 8 - 1]?.getD 0 >>> UInt8.ofNat (length % 8)
         = 0 := by
     intro ⟨odd, room⟩
-    have inBytes : (length + 7) / 8 - 1 < (length + 7) / 8 := by omega
-    have byteIs : (packBits data ((length + 7) / 8))[(length + 7) / 8 - 1]?.getD 0
-        = packByte data ((length + 7) / 8 - 1) := by simp [packBits, inBytes]
+    have inBytes : length.ceilDiv 8 - 1 < length.ceilDiv 8 := by omega
+    have byteIs : (packBits data (length.ceilDiv 8))[length.ceilDiv 8 - 1]?.getD 0
+        = packByte data (length.ceilDiv 8 - 1) := by simp [packBits, inBytes]
     rw [byteIs]
-    refine packByte_high_clear data _ _ (by omega) ?_
+    refine packByte_high_clear data _ _ (by unfold Nat.ceilDiv at *; omega) ?_
     -- The last byte starts a whole number of bytes in, and the data ends inside it.
     simp only [bne_iff_ne, ne_eq] at odd
+    unfold Nat.ceilDiv
     omega
   -- The bits come back because the bytes hold every one of them.
-  have unpacked : unpackBits (packBits data ((length + 7) / 8)) length = data := by
-    subst fits; exact unpackBits_packBits data _ (by omega)
+  have unpacked : unpackBits (packBits data (length.ceilDiv 8)) length = data := by
+    subst fits; exact unpackBits_packBits data _ (by unfold Nat.ceilDiv; omega)
   -- Either the count fills its last byte, or the padding check runs and passes.
   split
   · rename_i checked

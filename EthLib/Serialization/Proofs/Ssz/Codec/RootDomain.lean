@@ -147,7 +147,7 @@ private theorem bits_fits (data : Array Bool) (limit : Option Nat) (mixin : Opti
   intro capacity named
   have bound := bounded capacity named
   simp only [packBits, Base.byteArray_size_mk, Array.size_ofFn, chunksForBytes, chunksForBits,
-    bytesPerChunk] at *
+    bytesPerChunk, Nat.ceilDiv] at *
   omega
 
 /-- A well-formed type and an admissible value whose counts fit supply a valid layout. -/

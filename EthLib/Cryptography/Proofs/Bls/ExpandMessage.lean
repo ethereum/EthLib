@@ -252,10 +252,10 @@ theorem expandMessageXmd_eq_spec (msg dst : ByteArray) (lenInBytes : Nat)
   · simp only [hempty, hnil, gt_iff_lt, hlen, ↓reduceIte, or_true]
     rfl
   by_cases hell : 255 < (lenInBytes + 32 - 1) / 32
-  · simp only [hempty, hnil, gt_iff_lt, hlen, hell, ↓reduceIte, true_or, or_true,
+  · simp only [hempty, hnil, gt_iff_lt, hlen, Nat.ceilDiv, hell, ↓reduceIte, true_or, or_true,
       Hash.Sha256.DIGEST_SIZE_BYTES]
     rfl
-  simp only [hempty, hnil, gt_iff_lt, hlen, hell, ↓reduceIte, or_self,
+  simp only [hempty, hnil, gt_iff_lt, hlen, Nat.ceilDiv, hell, ↓reduceIte, or_self,
     Hash.Sha256.DIGEST_SIZE_BYTES]
   obtain ⟨hD, hDsize⟩ := shortDst_toList dst hdst
   generalize (if 255 < dst.size then Hash.Sha256.hash (oversizeDstPrefix ++ dst) else dst) = D
@@ -382,6 +382,7 @@ theorem size_of_expandMessageXmd_eq_ok {msg dst u : ByteArray} {n : Nat}
   all_goals
     rw [ByteArray.size_extract, size_foldl_bI, ByteArray.size_append, Hash.Sha256.hash_size,
       List.length_range']
+    unfold Nat.ceilDiv at *
     omega
 
 end EthLib.Cryptography.Bls.HashToCurve

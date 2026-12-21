@@ -75,16 +75,16 @@ def Desc.chunkCount : Desc → Except Err Nat
   -- A union adds no leaf of its own, since the option it holds is the whole tree below.
   | .compatibleUnion _ _ => .ok 1
   -- Bitvector[N] and Bitlist[N]: `ceil(N / 256)` chunks, 256 bits to a chunk.
-  | .bitVector length => .ok ((length + 8 * bytesPerChunk - 1) / (8 * bytesPerChunk))
-  | .bitList limit => .ok ((limit + 8 * bytesPerChunk - 1) / (8 * bytesPerChunk))
+  | .bitVector length => .ok (length.ceilDiv (8 * bytesPerChunk))
+  | .bitList limit => .ok (limit.ceilDiv (8 * bytesPerChunk))
   -- ByteVector[N] and ByteList[N]: `ceil(N / 32)` chunks.
-  | .byteVector length => .ok ((length + bytesPerChunk - 1) / bytesPerChunk)
-  | .byteList limit => .ok ((limit + bytesPerChunk - 1) / bytesPerChunk)
+  | .byteVector length => .ok (length.ceilDiv bytesPerChunk)
+  | .byteList limit => .ok (limit.ceilDiv bytesPerChunk)
   -- Vector[type, N] and List[type, N]: `ceil(N * L / 32)` chunks, for the item length `L`.
   | .vector element length =>
-    .ok ((length * element.itemLength + bytesPerChunk - 1) / bytesPerChunk)
+    .ok ((length * element.itemLength).ceilDiv bytesPerChunk)
   | .list element limit =>
-    .ok ((limit * element.itemLength + bytesPerChunk - 1) / bytesPerChunk)
+    .ok ((limit * element.itemLength).ceilDiv bytesPerChunk)
   -- Container: one chunk per field.
   | .container _ fields => .ok fields.length
   -- A progressive shape grows without bound, so it has no leaf count to report.

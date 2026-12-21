@@ -6092,6 +6092,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Nat.ceilDiv` (new, `Base/Nat.lean`) is the quotient rounded up, and every spec site that rounded a quotient up by hand now uses it ([#7033](https://github.com/ethereum/EthLib/pull/7033)).
+  `wordCount` (`Execution/Evm/Words.lean`) is now `ceil(size / 32)` through it, and `ceil32` is 32 times the word count.
+  Statements that restated these quantities in raw form now use `.ceilDiv`, such as `packBytes_size`, `length_blocksOf` and the `resolveStep_*` lemmas.
+  Migration: the values are unchanged and equal by `rfl`; unfold `Nat.ceilDiv` before `omega`, or use `Nat.ceilDiv_le_iff`, `Nat.le_mul_ceilDiv` and `Nat.ceilDiv_mono` (new, `Base/Proofs/Nat.lean`).
+
 - In Lean, `Execution.Evm.Padding.pure_eq_ok`, `Execution.Evm.Padding.error_bind_eq` and `Execution.Evm.Padding.map_error_eq` (`Execution/Proofs/Evm/Padding/Basic.lean`) are removed: `Base.pure_eq_ok`, `Base.error_bind`, `Base.map_error` and `Base.throw_eq_error` (new, `Base/Proofs/Except.lean`) state these facts once ([#7018](https://github.com/ethereum/EthLib/pull/7018)).
   Migration: use the `Base` lemma of the same fact; `Base.map_error` takes the map before the error.
 

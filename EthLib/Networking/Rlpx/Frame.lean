@@ -118,7 +118,7 @@ def advance (n : Nat) (counter : Aes.Block) : Aes.Block :=
   Nat.repeat (Aes.inc 128) n counter
 
 /-- The size of `size` bytes zero-filled to a multiple of 16. -/
-def paddedSize (size : Nat) : Nat := (size + 15) / 16 * 16
+def paddedSize (size : Nat) : Nat := size.ceilDiv 16 * 16
 
 /-- The header of a frame of `size` bytes, in 16 bytes. -/
 def header (size : Nat) : ByteArray :=

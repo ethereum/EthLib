@@ -73,7 +73,7 @@ theorem blockSummaryRoot_gindex {i : Nat} (inside : i < SLOTS_PER_HISTORICAL_ROO
   have resolved := resolveStep_vector (SszType.desc Root) 8192 i inside
   -- A root is 32 bytes, so every element fills one chunk and the 8192 chunks fill 2^13 leaves.
   have item : (SszType.desc Root).itemLength = 32 := rfl
-  have leaves : nextPow2 ((8192 * 32 + bytesPerChunk - 1) / bytesPerChunk) = 2 ^ 13 := by
+  have leaves : nextPow2 ((8192 * 32).ceilDiv bytesPerChunk) = 2 ^ 13 := by
     decide +kernel
   have chunk : i * 32 / bytesPerChunk = i := by
     show i * 32 / 32 = i
@@ -103,7 +103,7 @@ theorem historicalBatchBlockRoot_gindex {i : Nat} (inside : i < SLOTS_PER_HISTOR
       .ok (2, some (SszType.desc
         (RootedVector Root Preset.mainnet.SLOTS_PER_HISTORICAL_ROOT.toNat))) := by
     rw [desc]
-    simpa [nextPow2, depthFor] using resolveStep_container
+    simpa [nextPow2, depthFor, Nat.ceilDiv] using resolveStep_container
       ["block_roots", "state_roots"]
       [SszType.desc (RootedVector Root Preset.mainnet.SLOTS_PER_HISTORICAL_ROOT.toNat),
         SszType.desc (RootedVector Root Preset.mainnet.SLOTS_PER_HISTORICAL_ROOT.toNat)]

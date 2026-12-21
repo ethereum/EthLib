@@ -66,6 +66,7 @@ theorem getD_pairUp (height : Nat) (level : Array Bytes) (index : Nat) :
   split
   · rfl
   · -- Past the level, both children are past it too, so both are zero subtrees.
+    unfold Nat.ceilDiv at *
     rw [parentAt_eq, Array.getElem?_eq_none (by omega), Array.getElem?_eq_none (by omega)]
     exact zeroSubtree_succ height
 
@@ -302,7 +303,7 @@ theorem packElements_elementBytes (basic : (desc α).isBasic = true) (elements :
   rw [packElements, fold_parts_eq_concat, ByteArray.empty_append]
   apply Array.ext
   · -- The bytes fill whole nodes of `per` elements each, the last one perhaps in part.
-    simp only [packBytes_size, size, packedChunks, Array.size_ofFn, hk, bytesPerChunk]
+    simp only [packBytes_size, size, packedChunks, Array.size_ofFn, hk, bytesPerChunk, Nat.ceilDiv]
     rw [← filled, ← Nat.div_div_eq_div_mul]
     congr 1
     have expand : elements.size * width + width * per - 1

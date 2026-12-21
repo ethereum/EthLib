@@ -33,7 +33,7 @@ def Desc.minSize : Desc → Nat
   -- ByteList[N]: the empty list, of no byte.
   | .byteList _ => 0
   -- Bitvector[N]: `ceil(N / 8)` bytes.
-  | .bitVector length => (length + 7) / 8
+  | .bitVector length => length.ceilDiv 8
   -- Bitlist[N] and ProgressiveBitlist: the empty list, whose delimiter bit takes one byte.
   | .bitList _ => 1
   | .progressiveBitList _ => 1
@@ -72,7 +72,7 @@ def Desc.maxSize : Desc → Option Nat
   -- ByteList[N]: `N` bytes.
   | .byteList limit => some limit
   -- Bitvector[N]: `ceil(N / 8)` bytes.
-  | .bitVector length => some ((length + 7) / 8)
+  | .bitVector length => some (length.ceilDiv 8)
   -- Bitlist[N]: `floor(N / 8) + 1` bytes, since the delimiter bit follows the last data bit.
   | .bitList limit => some ((limit + 8) / 8)
   -- A ProgressiveBitlist: as a Bitlist[N] where a bound `N` is declared, and unbounded otherwise.

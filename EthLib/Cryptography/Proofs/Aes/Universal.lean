@@ -295,12 +295,12 @@ theorem ghash_replicate_zeroBlock_append (H : Block) (k : Nat) (xs : List Block)
 
 So the blocks read in place are the blocks read from the array. -/
 theorem blocksOf_eq_getD (data : ByteArray) :
-    blocksOf data = (List.range ((data.size + 15) / 16)).map fun j =>
+    blocksOf data = (List.range (data.size.ceilDiv 16)).map fun j =>
       Vector.ofFn fun i : Fin 16 => data.data.getD (16 * j + i.val) 0 := by
   simp only [blocksOf, EthLib.Base.byteAtOrZero_eq_getD]
 
-/-- A byte string of `n` bytes has `(n + 15) / 16` blocks. -/
-theorem length_blocksOf (data : ByteArray) : (blocksOf data).length = (data.size + 15) / 16 := by
+/-- A byte string of `n` bytes has `ceil(n / 16)` blocks. -/
+theorem length_blocksOf (data : ByteArray) : (blocksOf data).length = data.size.ceilDiv 16 := by
   simp [blocksOf]
 
 /-- Two byte strings of one length with the same blocks are equal.
@@ -312,7 +312,7 @@ theorem blocksOf_inj {a b : ByteArray} (hs : a.size = b.size) (h : blocksOf a = 
   apply Array.ext hs
   intro k hkA hkB
   have hk : k < a.size := hkA
-  have hj : k / 16 < (a.size + 15) / 16 := by omega
+  have hj : k / 16 < a.size.ceilDiv 16 := by unfold Nat.ceilDiv; omega
   have hr : k % 16 < 16 := Nat.mod_lt _ (by decide)
   have hblock := congrArg (fun l : List Block => l[k / 16]?) h
   simp only [blocksOf_eq_getD, List.getElem?_map, List.getElem?_range, hj, hs ▸ hj,

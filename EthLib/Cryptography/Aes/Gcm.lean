@@ -67,7 +67,7 @@ def ghash (H : Block) (X : List Block) : Block :=
 
 For the additional data `A`, the result is `A || 0^v` of SP 800-38D §7.1, step 4, as blocks. -/
 def blocksOf (data : ByteArray) : List Block :=
-  (List.range ((data.size + 15) / 16)).map fun j =>
+  (List.range (data.size.ceilDiv 16)).map fun j =>
     -- Each byte is read in place, and a byte past the end reads as zero.
     Vector.ofFn fun i => byteAtOrZero data (16 * j + i.val)
 

@@ -1,5 +1,7 @@
 module
 
+public import EthLib.Base.Nat
+
 /-!
 The SSZ type universe, written as data.
 
@@ -144,7 +146,7 @@ def Desc.fixedSize : Desc → Option Nat
   -- Bitvector[N]: `ceil(N / 8)` bytes.
   --
   -- A fixed bit count still takes whole bytes, so the last one may be part padding.
-  | .bitVector length => some ((length + 7) / 8)
+  | .bitVector length => some (length.ceilDiv 8)
   -- Vector[type, N]: fixed-size when its element type is, then `N` times the element width.
   | .vector element length => element.fixedSize.map (· * length)
   -- Container: fixed-size when every field is, then the sum of the field widths.

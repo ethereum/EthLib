@@ -31,13 +31,12 @@ def Desc.isBasic : Desc → Bool
 
 /-- Number of nodes needed to hold a given number of bytes. -/
 def chunksForBytes (byteCount : Nat) : Nat :=
-  -- `ceil(n / 32)`.
-  (byteCount + bytesPerChunk - 1) / bytesPerChunk
+  byteCount.ceilDiv bytesPerChunk
 
 /-- Number of nodes needed to hold a given number of bits. -/
 def chunksForBits (bitCount : Nat) : Nat :=
-  -- `ceil(n / 256)`, 256 bits to a chunk.
-  (bitCount + 8 * bytesPerChunk - 1) / (8 * bytesPerChunk)
+  -- 256 bits to a chunk.
+  bitCount.ceilDiv (8 * bytesPerChunk)
 
 /-- Nodes over a sequence of basic elements, packed back to back before being split. -/
 def packElements (parts : List Bytes) : Array Bytes :=
@@ -121,7 +120,7 @@ def packedBits (data : Array Bool) : Array Bytes :=
   -- Bit `i` in bit `i mod 8` of byte `floor(i / 8)`, without the closing bit of a bitlist.
   --
   -- The `ceil(n / 8)` bytes are then packed into chunks.
-  packBytes (packBits data ((data.size + 7) / 8))
+  packBytes (packBits data (data.size.ceilDiv 8))
 
 /--
 A leaf of fixed width, which fills its own nodes exactly and mixes nothing in.

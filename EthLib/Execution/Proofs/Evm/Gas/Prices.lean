@@ -37,8 +37,7 @@ theorem maxMessageCallGas_ge (gas : Nat) : 63 * gas ≤ 64 * maxMessageCallGas g
 /-- The price of init code as 2 times the length rounded up to whole words, over 32. -/
 theorem initCodeCost_eq (initCodeLength : Nat) :
     initCodeCost initCodeLength = CODE_INIT_PER_WORD * ceil32 initCodeLength / 32 := by
-  have := ceil32_mod initCodeLength
-  unfold initCodeCost wordCount WORD_BYTES CODE_INIT_PER_WORD
+  unfold initCodeCost ceil32 wordCount Nat.ceilDiv WORD_BYTES CODE_INIT_PER_WORD
   omega
 
 /-- From Berlin, SLOAD pays the price of a cold or a warm access to the slot. -/

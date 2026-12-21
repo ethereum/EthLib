@@ -99,8 +99,8 @@ theorem PathSelects.vectorElement {element : Desc} {count : Nat} {values : List 
     · simp [List.getElem?_map, selected]
     · rw [resolveStep_vector element count ordinal inside, Desc.itemLength_composite composite]
       -- A composite occupies exactly one 32-byte leaf, so byte-based capacity arithmetic reduces to the element count.
-      have nodes : (count * bytesPerChunk + bytesPerChunk - 1) / bytesPerChunk = count := by
-        unfold bytesPerChunk; omega
+      have nodes : (count * bytesPerChunk).ceilDiv bytesPerChunk = count := by
+        unfold Nat.ceilDiv bytesPerChunk; omega
       rw [nodes]
       simp [bytesPerChunk]
 
@@ -124,8 +124,8 @@ theorem PathSelects.listElement {element : Desc} {limit : Nat} {values : List Va
     · simp [List.getElem?_map, selected]
     · rw [resolveStep_list element limit ordinal inside, Desc.itemLength_composite composite]
       -- A composite occupies exactly one 32-byte leaf, so byte-based capacity arithmetic reduces to the element count.
-      have nodes : (limit * bytesPerChunk + bytesPerChunk - 1) / bytesPerChunk = limit := by
-        unfold bytesPerChunk; omega
+      have nodes : (limit * bytesPerChunk).ceilDiv bytesPerChunk = limit := by
+        unfold Nat.ceilDiv bytesPerChunk; omega
       rw [nodes]
       simp [bytesPerChunk, gindexConcat_mixed_leaf inside, Bind.bind, Except.bind,
         Pure.pure, Except.pure]
