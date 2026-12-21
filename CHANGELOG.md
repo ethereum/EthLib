@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, rewriting a decoded ere file through the public writer gives the same result as the internal writer.
+  When the written bytes stay below `2^63`, reading them back keeps the public readout and filename.
+  `exportBlock` (new, `Execution/Proofs/Exports/Ere.lean`) maps a decoded block to its public writer tuple.
+  `encodeEreOf_of_decodeEre`, `decodeEreOf_of_encodeEre` and `ereFileNameOf_of_encodeEre` (new, same file) prove these facts.
+  No existing statement changes.
 - In Lean, at any fork, the slot step that ends an epoch finalizes a checkpoint of the previous epoch only if the first state of a run inside the epoch held it as its current justified checkpoint ([#6979](https://github.com/ethereum/EthLib/pull/6979)).
   `Run.finalized_previous_eq_currentJustified` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) states it for a run inside one epoch, from its first state.
   `processJustificationAndFinalization_finalized` (new, `Consensus/Proofs/Transition/EpochJustification.lean`) states that justification and finalization keep the finalized checkpoint, or finalize one by a rule of the specification.

@@ -5593,6 +5593,8 @@ For e2hs, they count from the start of the file, as the published files and the 
 The ere writer also ignores the list of the parts, which it finds from the blocks as the reader finds it from the records.
 It ignores the difficulty of each block too, which the reader takes from the header.
 `encodeEre_components_difficulty` (`Execution/Proofs/History/EreWrite.lean`) states both: the bytes do not change with the list of the parts or with the difficulties.
+`encodeEreOf_of_decodeEre` (`Execution/Proofs/Exports/Ere.lean`) proves that the public writer agrees with `encodeEre` on any decoded file.
+Below `2^63` bytes, `decodeEreOf_of_encodeEre` and `ereFileNameOf_of_encodeEre` (same file) prove that the public readout and filename stay unchanged.
 The proof of block 0 of an ere file that starts at block 0, which the reader keeps unread, is written back as it was read.
 The e2hs format is deprecated in favour of ere ([e2store-format-specs#38](https://github.com/eth-clients/e2store-format-specs/pull/38)), so its writer is meant to write existing archives again.
 
