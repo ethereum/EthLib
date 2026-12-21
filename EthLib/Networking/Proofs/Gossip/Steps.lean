@@ -8,15 +8,11 @@ public import EthLib.Networking.Proofs.Gossip.Membership
 
 A run is a list of steps, each a received RPC, a join, a leave, a publish or a heartbeat.
 
-The steps of `RouterStep` use a lawful choice for each join, publish and heartbeat.
-
 After an IDONTWANT within the cap, the peer gets no relayed message of its ID for the seen lifetime.
 
-This holds along steps whose heartbeats come within that lifetime.
+After an RPC forwards or delivers a message, a later RPC in that lifetime skips its ID.
 
-After an RPC forwards or delivers a message, no later RPC in the seen lifetime does so again.
-
-This holds along the same steps, with disconnections too.
+Both hold along steps whose heartbeats come within that lifetime, the second with disconnections.
 
 Along any steps, the extensions recorded for a peer stay those of its first RPC.
 
@@ -320,7 +316,7 @@ theorem steps_peerExtensions_first
     (Router.receiveRpc_peerExtensions_first p c backoffMs pruneBackoffMs standing msgId validate
       now src rpc s hfirst)
 
-/-- A step that keeps an IDONTWANT recorded at a time: any RPC, join, leave or publish.
+/-- A step that keeps an IDONTWANT or a seen ID recorded at a time: any RPC, join, leave or publish.
 
 Or a heartbeat, less than the lifetime of its seen cache after that time. -/
 inductive StepWithin (t : Nat) : (RouterState → RouterState) → Prop where
@@ -456,7 +452,7 @@ theorem StepWithin.seen_holds {t : Nat} {f : RouterState → RouterState} (hf : 
   | publish p c sel st mi now m => exact publish_seen_holds p c sel st mi now m h
   | heartbeat p c sel rank st now hnow => exact Cache.holds_expire _ h hnow
 
-/-- After an RPC forwards or delivers a message, no later RPC in the seen lifetime does so again.
+/-- After an RPC forwards or delivers a message, a later RPC in the seen lifetime skips its ID.
 
 The later message has the ID of the first, each under the ID function of its own RPC. -/
 theorem steps_receiveRpc_forward_once

@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, gossipsub duplicate suppression holds across heartbeats and disconnections ([#7009](https://github.com/ethereum/EthLib/pull/7009)).
   `steps_receiveRpc_forward_once` (new, `Networking/Proofs/Gossip/Steps.lean`) shows that after an RPC forwards or delivers a message, no later RPC within the seen lifetime forwards or delivers its ID.
-  Any RPCs, joins, leaves, publishes and disconnections may come between, and heartbeats within the lifetime of their own seen cache.
+  Any RPCs, joins, leaves, publishes and disconnections may come between, and heartbeats less than the lifetime of their own seen cache after the first RPC.
   `StepWithin.seen_holds` (new) keeps the seen cache along those steps.
 - In Lean, gossipsub duplicate suppression holds across incoming RPCs, disconnects and heartbeats.
   `receiveRpc_forward_once` (changed, `Networking/Proofs/Gossip/Router.lean`) now allows disconnect and heartbeat steps between the two RPCs.
