@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the spans that a slasher stores over a fixed window depend only on which votes it recorded, not on their order or repeats ([#6972](https://github.com/ethereum/EthLib/pull/6972)).
+- In Lean, the spans that a slasher stores over a fixed window depend only on which votes it is given, not on their order or repeats ([#6972](https://github.com/ethereum/EthLib/pull/6972)).
   `Spans.record_comm` and `Spans.record_record_self` (new, `Consensus/Proofs/Slasher.lean`) show that recording two votes commutes and that recording a vote twice is recording it once.
   `Spans.recordAll_eq_of_mem_iff` (new, same file) shows that two lists of the same votes give the same stored spans.
   No existing statement changes.
