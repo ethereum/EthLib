@@ -11,10 +11,7 @@ Not yet released.
 
 - In Lean, the EIP-198 complexity of MODEXP rises strictly with the longer operand before Berlin ([#6956](https://github.com/ethereum/EthLib/pull/6956)).
   `complexity_lt_complexity_of_lt_berlin` (new, `Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) proves it, including at the joins at 64 and 1024 bytes.
-- In Lean, MODEXP complexity and gas do not fall when an operand grows longer at any fork, and complexity rises strictly before Berlin ([#6956](https://github.com/ethereum/EthLib/pull/6956)).
-  `complexity_mono_base`, `complexity_mono_modulus`, `gasCost_mono_base`, `gasCost_mono_modulus` and `gasCost_mono_exponent` (changed, `Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) drop their Fusaka fork hypothesis and take the fork as an explicit argument; the price lemmas hold for the same exponent head.
-  `complexity_lt_complexity_of_lt_berlin` (new, same file) shows that EIP-198 complexity rises strictly with the longer operand before Berlin.
-  `complexity_strict_of_lt_berlin` (new, same file) shows that EIP-198 complexity rises strictly with the longer operand before Berlin.
+
 - In Lean, the payment quorum that the payments stage of the epoch transition reads is the quorum read before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `activeStep_epochBeforePayments` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) states that the epoch stages before the payments keep the slot at every fork.
   They also keep the active validators in each epoch up to `activityFixedEpoch` of the state before them.
