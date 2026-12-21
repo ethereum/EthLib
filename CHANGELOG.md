@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two yamux sides on one acknowledged stream both accept a causal log exactly when each writer stays within its window at every prefix ([#6970](https://github.com/ethereum/EthLib/pull/6970)).
+  The log holds only Data and Window Update frames without flags on that stream, and each receive window starts at the peer's send window.
+  `run_both_ok_iff` and `run_sideEvents_windows` (new, `Networking/Proofs/Libp2p/YamuxSession.lean`) prove that, and give each side's exact windows, which count the Data and Window Updates in flight.
+  `run_drain_inFlight` (new, same file) proves that receiving the peer's in-flight frames, in any order, succeeds, and gives each side's windows after it, which mirror once both sides have drained.
+
 - In Lean, the spans that a slasher stores over a fixed window depend only on which votes it is given, not on their order or repeats ([#6972](https://github.com/ethereum/EthLib/pull/6972)).
   `Spans.record_comm` and `Spans.record_record_self` (new, `Consensus/Proofs/Slasher.lean`) show that recording two votes commutes and that recording a vote twice is recording it once.
   `Spans.recordAll_eq_of_mem_iff` (new, same file) shows that two lists of the same votes give the same stored spans.

@@ -4776,6 +4776,10 @@ A Ping with SYN gets a Ping with ACK and the same value, and a Go Away from the 
 `send_window` proves that the data sent on a stream is at most 256 KiB plus the deltas of the Window Updates without RST received on it.
 `run_send_data_ok` proves that Data frames without flags that this side sends on one stream take exactly their total length from its window when it fits.
 `run_send_data_error` proves that a run past the window fails on the first frame longer than the window left before it.
+`run_both_ok_iff` proves that both sides of a causal joint log succeed on an acknowledged stream exactly when every writer stays within its send window at every prefix.
+The log holds only Data and Window Update frames without flags on that stream, and each receive window starts at the peer's send window.
+`run_sideEvents_windows` proves that each side's send window is then its first window plus the updates it received minus the data it sent, and its receive window the peer's remaining send window plus the peer's in-flight Data and its own in-flight Window Updates.
+`run_drain_inFlight` proves that receiving the peer's in-flight frames, in any order, succeeds, and gives each side's windows after it, which mirror once both sides have drained.
 The table keeps the open streams by ID, and a stream leaves it once both directions are closed: by FIN each way, or by a RST of either side.
 Each side keeps the highest ID that it opened, and a stream whose ID is at or below the mark of its opener and that is not in the table is closed.
 `isClosedId_of_fin` and `isClosedId_of_rst` prove that FIN both ways, or any RST, closes a stream, and `isClosedId_iff` states which IDs are closed: those outside the table that some opening by the same side reached.
