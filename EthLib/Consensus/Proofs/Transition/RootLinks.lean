@@ -665,6 +665,22 @@ theorem latestBlockHeader_slot_le_of_chainSteps {first last : ForkedBeaconState 
   | refl => exact Nat.le_refl _
   | tail _ step more => exact Nat.le_trans more step.latestBlockHeader_slot_le
 
+/-- A step of a chain never lowers the slot. -/
+theorem ChainStep.slot_le {forked after : ForkedBeaconState preset}
+    (step : ChainStep config checks forked after) :
+    forked.state.slot.toNat ≤ after.state.slot.toNat := by
+  rcases step.latestBlockHeader_cases with ⟨same, -⟩ | ⟨moved, -⟩
+  · rw [same]
+  · omega
+
+/-- Steps of a chain never lower the slot. -/
+theorem slot_le_of_chainSteps {first last : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
+    first.state.slot.toNat ≤ last.state.slot.toNat := by
+  induction steps with
+  | refl => exact Nat.le_refl _
+  | tail _ step more => exact Nat.le_trans more step.slot_le
+
 /-- A block step leaves the latest block header at the slot of the state it reaches. -/
 theorem headerSlot_of_applySignedBlock {fork : Fork} {before after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
@@ -686,6 +702,41 @@ theorem headerSlot_of_advanceSlotAcross {forked after : ForkedBeaconState preset
   refine ⟨?_, moved⟩
   rw [header]
   split <;> rfl
+
+/-- A step of a chain raises the slot, or the slot of the latest block header. -/
+private theorem ChainStep.slot_add_headerSlot_lt {forked after : ForkedBeaconState preset}
+    (step : ChainStep config checks forked after) :
+    forked.state.slot.toNat + forked.state.latestBlockHeader.slot.toNat <
+      after.state.slot.toNat + after.state.latestBlockHeader.slot.toNat := by
+  have up := step.slot_le
+  cases step with
+  | slot computed =>
+    obtain ⟨header, moved⟩ := headerSlot_of_advanceSlotAcross computed
+    rw [header]
+    omega
+  | block _ _ _ computed =>
+    -- A block lifts the slot of the latest block header to its own slot.
+    obtain ⟨newer, same⟩ := applySignedBlock_latestBlockHeader_slot computed
+    have lifted := UInt64.lt_iff_toNat_lt.mp newer
+    dsimp only at up ⊢
+    rw [same]
+    omega
+
+/-- Steps of a chain that lead from one state to another and back start and end at one state. -/
+theorem chainSteps_antisymm {first last : ForkedBeaconState preset}
+    -- Chain steps lead from `first` to `last`.
+    (forward : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- Chain steps lead from `last` back to `first`.
+    (back : Relation.ReflTransGen (ChainStep config checks) last first) :
+    -- The two states are equal.
+    first = last := by
+  rcases forward.cases_head with same | ⟨next, step, rest⟩
+  · exact same
+  -- A first step raises the slot plus the header slot, and no later step lowers either.
+  · have up := step.slot_add_headerSlot_lt
+    have slot := slot_le_of_chainSteps (rest.trans back)
+    have header := latestBlockHeader_slot_le_of_chainSteps (rest.trans back)
+    omega
 
 /-- A slot step keeps the slot of the latest block header, and the slot does not go back.
 

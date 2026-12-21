@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a chain of beacon states has no cycles, and its slot never falls ([#6999](https://github.com/ethereum/EthLib/pull/6999)).
+  `chainSteps_antisymm` (new, `Consensus/Proofs/Transition/RootLinks.lean`) states that chain steps lead both ways between two states only when they are equal.
+  `ChainStep.slot_le` and `slot_le_of_chainSteps` (new) state that the slot never falls along a chain.
 - In Lean, no run from `x` reaches an earlier chain state followed by a slot-moving step toward `x`.
   `chainStep_slot` and `slot_le_of_chainSteps` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) show that slots advance by one or stay fixed along every chain.
   `not_run_of_chainSteps_of_slot_ne` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) proves this.

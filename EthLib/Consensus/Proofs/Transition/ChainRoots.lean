@@ -442,16 +442,6 @@ theorem Run.mem_states_of_contains {first last before after : ForkedBeaconState 
   | last pre _ => exact List.mem_append_left _ pre.last_mem
   | earlier _ _ ih => exact List.mem_append_left _ ih
 
-/-- A step keeps the slot or moves it on by one. -/
-private theorem Step.slot_cases {middle last : ForkedBeaconState preset}
-    (step : Step config checks middle last) :
-    last.state.slot.toNat = middle.state.slot.toNat + 1 ∨ last.state.slot = middle.state.slot := by
-  cases step with
-  | slot computed => exact .inl (advanceSlotAcross_cases computed).1
-  | block engine signed due applied =>
-    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
-    exact .inr (processBlock_slot blockRun.processedOk)
-
 /-- Each state of a run is at or below the slot of the last state. -/
 private theorem Run.slot_le_last {first last : ForkedBeaconState preset}
     (run : Run config checks first last) :
@@ -464,11 +454,7 @@ private theorem Run.slot_le_last {first last : ForkedBeaconState preset}
   | snoc pre step ih =>
     intro forked mem
     rcases List.mem_append.mp mem with mem | mem
-    · have := ih forked mem
-      rcases step.slot_cases with succ | same
-      · omega
-      · rw [same]
-        exact this
+    · exact Nat.le_trans (ih forked mem) step.chainStep.slot_le
     · rw [List.mem_singleton.mp mem]
 
 /-- A root that a step makes readable was readable before it, or sits at the slot before it.

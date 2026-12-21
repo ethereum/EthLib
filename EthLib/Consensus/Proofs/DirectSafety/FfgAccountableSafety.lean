@@ -7,8 +7,6 @@ public import EthLib.Consensus.Proofs.Models.Ffg.AccountableSafety
 public import EthLib.Consensus.Proofs.Transition.FfgRun
 import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Models.Ffg.Monotonicity
-import EthLib.Consensus.Proofs.Transition.RootLinks
-import EthLib.Consensus.Proofs.Transition.Slot
 
 /-!
 # Proofs: Casper FFG accountable safety on the beacon chain, from Electra
@@ -44,113 +42,6 @@ def WindowState (config : Config) (checks : SignatureChecks) (first last : Forke
       Relation.ReflTransGen (ChainStep config checks) after last) ∧
     (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 ∧
     lo ≤ (getCurrentEpoch forked.state).toNat ∧ (getCurrentEpoch forked.state).toNat ≤ hi + 1
-
-/-- One step of a chain advances the slot by one, or keeps it. -/
-theorem chainStep_slot {forked after : ForkedBeaconState preset}
-    (step : ChainStep config checks forked after) :
-    after.state.slot.toNat = forked.state.slot.toNat + 1 ∨
-      after.state.slot = forked.state.slot := by
-  cases step with
-  | slot computed => exact .inl (advanceSlotAcross_cases computed).1
-  | block _ _ _ applied =>
-    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
-    exact .inr (processBlock_slot blockRun.processedOk)
-
-/-- A run of steps of a chain never moves the slot back. -/
-theorem slot_le_of_chainSteps {first last : ForkedBeaconState preset}
-    (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
-    first.state.slot.toNat ≤ last.state.slot.toNat := by
-  induction steps with
-  | refl => exact Nat.le_refl _
-  | tail _ step more =>
-    rcases chainStep_slot step with moved | same
-    · omega
-    · rw [same]
-      exact more
-
-/-- No run from `x` reaches a state that a slot-moving chain step leads from toward `x`. -/
-theorem not_run_of_chainSteps_of_slot_ne {y z x : ForkedBeaconState preset}
-    -- One chain step leads from `y` to `z`, moving the slot.
-    (step : ChainStep config checks y z) (moved : z.state.slot ≠ y.state.slot)
-    -- Chain steps lead from `z` to `x`.
-    (toX : Relation.ReflTransGen (ChainStep config checks) z x)
-    -- A run leads from `x` back to `y`.
-    (run : Run config checks x y) :
-    -- No such run exists.
-    False := by
-  have up : z.state.slot.toNat = y.state.slot.toNat + 1 :=
-    (chainStep_slot step).resolve_right moved
-  have mid := slot_le_of_chainSteps toX
-  have back := run.slot_le
-  omega
-
-/-- A state reached from `x` by a run that also leads to `x` on a chain sits at the slot of `x`. -/
-theorem slot_eq_of_run_of_chainSteps {x y : ForkedBeaconState preset}
-    -- A run leads from `x` to `y`.
-    (run : Run config checks x y)
-    -- Chain steps lead from `y` back to `x`.
-    (steps : Relation.ReflTransGen (ChainStep config checks) y x) :
-    -- Both states sit at the same slot.
-    y.state.slot = x.state.slot := by
-  have back := run.slot_le
-  have fwd := slot_le_of_chainSteps steps
-  exact UInt64.toNat_inj.mp (by omega)
-
-/-- Every chain step from a state reached by a run from `x` back to `x` keeps the slot. -/
-theorem chainSteps_slot_eq_of_run {x y : ForkedBeaconState preset}
-    -- A run leads from `x` to `y`.
-    (run : Run config checks x y)
-    -- Chain steps lead from `y` back to `x`.
-    (steps : Relation.ReflTransGen (ChainStep config checks) y x) :
-    -- Every step of the chain keeps the slot.
-    Relation.ReflTransGen
-      (fun forked after => ChainStep config checks forked after ∧
-        after.state.slot = forked.state.slot) y x := by
-  have back := run.slot_le
-  refine chainSteps_and steps fun forked after toForked step toX => ?_
-  have before := slot_le_of_chainSteps toForked
-  have rest := slot_le_of_chainSteps toX
-  rcases chainStep_slot step with moved | same
-  · omega
-  · exact same
-
-/-- No window state at or after the epoch of `x` precedes `x` through a slot-moving chain step. -/
-theorem WindowState.not_chainSteps_of_slot_ne {first last x forked after : ForkedBeaconState preset}
-    {lo hi : Nat}
-    -- `forked` is a window state of the chain from `first` to `last`.
-    (window : WindowState config checks first last lo hi forked)
-    -- The lower epoch of the window is at least the current epoch of `x`.
-    (fromX : (getCurrentEpoch x.state).toNat ≤ lo)
-    -- One chain step leads from `forked` to `after`, moving the slot.
-    (step : ChainStep config checks forked after) (moved : after.state.slot ≠ forked.state.slot)
-    -- Chain steps lead from `after` to `x`.
-    (toX : Relation.ReflTransGen (ChainStep config checks) after x) :
-    -- No such chain to `x` exists.
-    False := by
-  obtain ⟨-, -, boundary, lower, -⟩ := window
-  have up : after.state.slot.toNat = forked.state.slot.toNat + 1 :=
-    (chainStep_slot step).resolve_right moved
-  have reach := slot_le_of_chainSteps toX
-  have bound := after.state.slot.toNat_lt
-  -- The window state is at the last slot of its epoch, so the slot step enters the next epoch.
-  have nat : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
-    have := congrArg UInt64.toNat boundary
-    rw [UInt64.toNat_mod, UInt64.toNat_add, UInt64.toNat_one] at this
-    have lt : forked.state.slot.toNat + 1 < 18446744073709551616 := by omega
-    simpa [Nat.mod_eq_of_lt lt] using this
-  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-    rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | pos
-    · rw [zero, Nat.mod_zero] at nat
-      omega
-    · exact pos
-  have next : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat =
-      forked.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1 :=
-    Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero nat)
-  have mono : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤
-      x.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat :=
-    Nat.div_le_div_right (by omega)
-  rw [getCurrentEpoch_toNat] at fromX lower
-  omega
 
 open scoped Classical in
 /-- The change of a weight from the reference of `x`, plus twice its slack, is at most the error. -/
