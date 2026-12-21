@@ -73,7 +73,7 @@ theorem Run.slotPaymentReleased_of_quorum
     (ends : next.slot % preset.SLOTS_PER_EPOCH = 0)
     -- The epoch that it ends is the one after the epoch of the slot.
     (following : (computeEpochAtSlot preset slot).toNat + 1 = (getCurrentEpoch middle).toNat)
-    -- The quorum read on `middle` is at most the weight that the voters give.
+    -- The quorum read on `middle` is at most the weight at `x` plus the stake of the voters.
     (reaches : ∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum →
       quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters) :
     -- The slot step releases the payments of a list that holds the slot.

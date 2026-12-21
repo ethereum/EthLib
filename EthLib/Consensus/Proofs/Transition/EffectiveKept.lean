@@ -892,7 +892,7 @@ theorem effectiveKept_epochBeforePayments
 
 /-- The epoch stages before the payments keep the total active balance, at every fork.
 
-They keep the slot, the active set of the current epoch and each earlier effective balance. -/
+They keep the slot, the active set of the current epoch, and each existing effective balance. -/
 theorem getTotalActiveBalance_epochBeforePayments
     {fork : Fork} {state after : BeaconState preset fork}
     (computed : epochBeforePayments config checks state = .ok after) :

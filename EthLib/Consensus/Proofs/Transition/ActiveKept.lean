@@ -973,7 +973,7 @@ private theorem blockKeeps_processEffectiveBalanceUpdates
 
 /-- Each stage before the payments keeps the slot and activity up to the fixed epoch.
 
-From Altair it also keeps the starts of exits.
+From Altair it also assigns exits only to validators already activated.
 
 That holds at every fork, because the stages that an earlier fork lacks keep the state. -/
 private theorem blockKeeps_prefixStage {k : EpochStage} (member : k ∈ EpochStage.prefixStages)

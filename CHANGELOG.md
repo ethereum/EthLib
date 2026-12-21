@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, the payment quorum that the payments stage of the epoch transition reads is the quorum read before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `activeStep_epochBeforePayments` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) states that the epoch stages before the payments keep the slot at every fork.
   They also keep the active validators in each epoch up to `activityFixedEpoch` of the state before them.
-  `getTotalActiveBalance_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states with `activeStep_epochBeforePayments` that those stages keep the total active balance, at every fork and from any state.
+  `getTotalActiveBalance_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states that those stages keep the total active balance, at every fork and from any state; its proof reads `activeStep_epochBeforePayments`.
   `getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments` (new, same file) adds `processSlot` before them: the quorum after both is the quorum before `processSlot`.
   `Run.slotPaymentReleased_of_quorum` uses that lemma to read the quorum on the state before the slot step; its statement changes, as "Changes that break callers" says.
   The quorum lemma reads it.
