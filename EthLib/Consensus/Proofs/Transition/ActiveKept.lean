@@ -971,7 +971,9 @@ private theorem blockKeeps_processEffectiveBalanceUpdates
     (activeStep_processEffectiveBalanceUpdates computed),
     fun _ => ExitsStart.of_same (exitsSame_processEffectiveBalanceUpdates computed)⟩
 
-/-- Each stage before the payments keeps the slot, activity up to the fixed epoch, and the exits.
+/-- Each stage before the payments keeps the slot and activity up to the fixed epoch.
+
+From Altair it also keeps the starts of exits.
 
 That holds at every fork, because the stages that an earlier fork lacks keep the state. -/
 private theorem blockKeeps_prefixStage {k : EpochStage} (member : k ∈ EpochStage.prefixStages)

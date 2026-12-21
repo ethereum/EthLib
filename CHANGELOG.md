@@ -10,10 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the payment quorum that the payments stage of the epoch transition reads is the quorum read before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
-  `getBuilderPaymentQuorumThreshold_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states it at every fork, for the state before `processSlot` and the state that `epochBeforePayments` reaches from the cached state.
-  `activeStep_epochBeforePayments` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) states that the steps before the payments keep the slot at every fork.
+  `activeStep_epochBeforePayments` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) states that the epoch stages before the payments keep the slot at every fork.
   They also keep the active validators in each epoch up to `activityFixedEpoch` of the state before them.
-  `getBuilderPaymentQuorumThreshold_epochBeforePayments` rests on it.
+  `getTotalActiveBalance_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states with `activeStep_epochBeforePayments` that those stages keep the total active balance, at every fork and from any state.
+  `getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments` (new, same file) adds `processSlot` before them: the quorum after both is the quorum before `processSlot`.
   `Run.slotPaymentReleased_of_quorum` uses that lemma to read the quorum on the state before the slot step; its statement changes, as "Changes that break callers" says.
   The quorum lemma reads it.
   `Run.slotPaymentReleased_of_quorum` reads `getBuilderPaymentQuorumThreshold_epochBeforePayments` now; its statement changes, as "Changes that break callers" says.
@@ -5812,7 +5812,7 @@ Not yet released.
   With the other premises of the theorem, the two forms are equivalent, since `computed` and `ends` supply `cached` and `pending`.
   Migration: bound the quorum read on `middle`, as the new premise says.
   A proof of the old premise gives the new one.
-  `advanceSlot_builderSplit` (`Consensus/Proofs/Transition/BuilderDebtSlots.lean`) on `computed` and `ends` gives `cached` and `pending`, and `getBuilderPaymentQuorumThreshold_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) turns the quorum read on `middle` into the one read on `pending`.
+  `advanceSlot_builderSplit` (`Consensus/Proofs/Transition/BuilderDebtSlots.lean`) on `computed` and `ends` gives `cached` and `pending`, and `getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) turns the quorum read on `middle` into the one read on `pending`.
 
 - In Lean, the RLP codec of a structure comes from the tuple of its fields, and one theorem proves it lawful ([#6947](https://github.com/ethereum/EthLib/pull/6947)).
   `FieldTuple` and `Codec.ofFieldTuple` (new, `Serialization/Rlp/FieldTuple.lean`) replace the decoder of fields, `FieldsDecoder` and `Item.decodeFields`, which are removed with the rest of `Serialization/Rlp/Fields.lean` and its proofs.
