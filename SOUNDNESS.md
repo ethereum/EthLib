@@ -2545,6 +2545,15 @@ Storage at that address alone causes no collision, since no fork activates EIP-7
 After both rules the return data is empty.
 Both ask that the frame not be static, and from Shanghai that the init code fit the limit of EIP-3860.
 `Logic.createStep_skip` and `Logic.createStep_collision` give their steps.
+`Logic.createStep_eq_error_of_gas_lt` proves that a creation fails with an error when its gas is below its price before the message.
+That price is the base price, the price of hashing the init code for CREATE2, from Shanghai the price of the init code, and the growth of memory.
+The error is out of gas, or from Glamsterdam the write in a static frame, which halts before the pops.
+It holds at every fork with the one-counter meter.
+`Logic.createStep_fails_of_newAccount` proves that from Glamsterdam, with the one-counter meter, a creation also fails, or halts the frame out of gas, when its gas cannot pay that price and the state gas of a new account, by EIP-8037.
+That meter has no reservoir of state gas, unlike the meter of EIP-8037 that runs from Glamsterdam, so the rule says nothing about a frame whose reservoir pays the new account.
+It asks that the balance, the nonce and the depth let the creation go on, and that no account be alive at the new address.
+It does not ask that the frame not be static, or that the init code fit the limit of EIP-3860, since both of those cases fail too.
+No collision can happen there, since an address with no live account has no code and a nonce of 0.
 `Logic.resumeCreate_eq` proves that the creator pushes the new address, or 0 when the frame that ends the creation has an error.
 After a creation with no error the return data is empty, and otherwise it is the output of that frame.
 `Logic.createMessageGas_of_tangerineWhistle` proves that from Tangerine Whistle a creation passes on all but one 64th of the gas left.
