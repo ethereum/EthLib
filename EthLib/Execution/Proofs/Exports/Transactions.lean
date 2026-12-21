@@ -2,8 +2,11 @@ module
 
 public import EthLib.Execution.Exports.Transactions
 import all EthLib.Execution.Exports.Transactions
+import all EthLib.Base.Exports
 import all EthLib.Execution.Exports.State
 import all EthLib.Base.Exports.Result
+import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.Fork
 import EthLib.Execution.Proofs.Rpc.Trace
 
 /-!
@@ -18,73 +21,43 @@ Its last line carries the same post-state root, gas used and pass flag, includin
 
 namespace EthLib.Execution.Transactions.Exports
 
-open EthLib.Base (Fork Hash32 exactBytes?)
-open EthLib.Exports (Result UnreadArgument toResult)
-open EthLib.Execution.Evm (BlockEnvironment)
-open EthLib.Execution.Rpc (eip3155Config eip3155Lines eip3155SummaryFields traceRun traceRun_output)
-open EthLib.Execution.State (BlockState)
-open EthLib.Execution.Transactions (Included Transaction TransactionOutput processTransaction)
+open EthLib.Base (Fork Hash32 bind_ok_iff bytesOfVector exactBytes?_bytesOfVector
+  fromUTF8?_toByteArray map_ok_iff mapError_ok_bind mapError_ok_iff ok_bind)
+open EthLib.Exports (rejectArgument toResult)
+open EthLib.Execution.Rpc (eip3155Config eip3155Lines eip3155SummaryFields traceRun_output)
 open EthLib.Serialization.JsonRpc (dataJson quantityJson)
 
-/-- Tracing an included transaction that succeeds produces the same execution output. -/
-private theorem trace_of_processed {fork : Fork} (env : BlockEnvironment fork)
-    (block : BlockState) (included : Included) (tx : Transaction) {out : TransactionOutput}
-    (processed : processTransaction env block included tx = .ok out) :
-    ∃ tracer, traceRun eip3155Config env block included tx = .ok (out, tracer) := by
-  have erased := traceRun_output eip3155Config env block included tx some {}
-  rw [processed] at erased
-  cases traced : traceRun eip3155Config env block included tx with
-  | error err => simp only [traced] at erased; contradiction
-  | ok pair =>
-    obtain ⟨found, tracer⟩ := pair
-    simp only [traced, Functor.map, Except.map, Except.ok.injEq] at erased
-    subst erased
-    exact ⟨tracer, rfl⟩
+/-- A fork read from its name, as UTF-8 bytes, has that name. -/
+private theorem forkUpTo_name {last fork : Fork} {name : String}
+    (read : EthLib.Exports.forkUpTo last name.toUTF8 = .ok fork) : fork.name = name := by
+  obtain ⟨_, byName, read⟩ := bind_ok_iff.mp read
+  -- A later fork than the last is refused, so the fork read is the fork of the name.
+  split at read
+  · cases read
+    have decodedName : String.fromUTF8? name.toUTF8 = some name := by
+      simpa using fromUTF8?_toByteArray name
+    simp only [EthLib.Exports.forkOfName, decodedName] at byName
+    cases found : Fork.ofName? name with
+    | none => simp [found, rejectArgument, toResult, Except.mapError] at byName
+    | some f =>
+      simp only [found, pure, Except.pure, Except.ok.injEq] at byName
+      exact byName ▸ Fork.name_of_ofName? found
+  · simp [rejectArgument, toResult, Except.mapError] at read
 
-/-- A state root returned by the state root export has 32 bytes and parses back as a hash. -/
+/-- A state root returned by the state root export is the bytes of a hash. -/
 private theorem rootOf_eq_ok {state : State.State} {bytes : ByteArray}
     (computed : State.Exports.rootOf state = .ok bytes) :
-    ∃ root : Hash32, bytes = ByteArray.mk root.toArray ∧ exactBytes? 32 bytes = some root := by
+    ∃ root : Hash32, bytes = bytesOfVector root := by
   unfold State.Exports.rootOf at computed
-  cases hashed : State.stateRoot Cryptography.Hash.Keccak.keccak256 state with
-  | error err =>
-    simp only [hashed, Except.mapError, toResult, bind, Except.bind, reduceCtorEq] at computed
-  | ok root =>
-    simp only [hashed, Except.mapError, toResult, bind, Except.bind, pure, Except.pure,
-      Except.ok.injEq] at computed
-    subst computed
-    refine ⟨root, rfl, ?_⟩
-    cases root with
-    | mk data sizeEq => simp [exactBytes?, Base.exactArray?, sizeEq]
-
-/-- Binding a successful `Except` applies the continuation directly. -/
-private theorem bind_ok_eq {ε α β : Type} (v : α) (f : α → Except ε β) :
-    (Except.ok v >>= f) = f v := rfl
-
-/-- A successful `Except` bind returns `ok` from both sides. -/
-private theorem bind_eq_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β}
-    (h : (x >>= f) = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
-  cases x with
-  | error err => simp [bind, Except.bind] at h
-  | ok a => exact ⟨a, rfl, h⟩
-
-/-- Mapping an error succeeds exactly when the inner `Except` succeeds. -/
-private theorem mapError_eq_ok {ε δ α : Type} {f : ε → δ} {x : Except ε α} {a : α}
-    (h : x.mapError f = .ok a) : x = .ok a := by
-  cases x with
-  | error err => simp [Except.mapError] at h
-  | ok v =>
-    simp only [Except.mapError, Except.ok.injEq] at h
-    exact congrArg Except.ok h
-
-/-- Lifting an `Except` with `toResult` succeeds only when the inner `Except` succeeds. -/
-private theorem toResult_eq_ok {ε α : Type} [Exports.ExportError ε] {ctx : Option String}
-    {x : Except ε α} {a : α} (h : toResult ctx x = .ok a) : x = .ok a :=
-  mapError_eq_ok h
+  obtain ⟨root, -, computed⟩ := bind_ok_iff.mp computed
+  simp only [pure, Except.pure, Except.ok.injEq] at computed
+  exact ⟨root, computed.symm⟩
 
 /-- When the transaction run export succeeds, the EIP-3155 trace export also succeeds.
 
-Its last line carries the same post-state root, gas used and pass flag, including on reverts. -/
+Its last line carries the same post-state root, gas used and pass flag, including on reverts.
+
+That line also names the fork given. -/
 theorem traceEip3155Of_summary_matches_runOf
     -- The fork name, chain ID, raw transaction, raw state and raw block environment.
     {args : String × UInt64 × ByteArray × ByteArray × ByteArray}
@@ -94,43 +67,52 @@ theorem traceEip3155Of_summary_matches_runOf
     -- The transaction run export succeeds on those inputs.
     (ran : runOf args = .ok (rootBytes, logsHash, gasUsed, passed, accounts)) :
     -- The trace export succeeds and its summary matches the run export.
-    ∃ (fork : Fork) (lines : List String) (root : Hash32) (output : ByteArray),
+    ∃ (lines : List String) (root : Hash32) (output : ByteArray),
       -- The EIP-3155 trace export returns those lines.
       traceEip3155Of args = .ok lines ∧
-      -- The post-state root bytes of the run export are those 32 bytes.
-      rootBytes = ByteArray.mk root.toArray ∧
-      -- The last line is the summary with the same root, gas used and pass flag.
+      -- The post-state root bytes of the run export are the bytes of that root hash.
+      rootBytes = bytesOfVector root ∧
+      -- The last line is the summary with the same root, gas used, pass flag and fork name.
       lines.getLast? = some (objectLine [
         ("stateRoot", dataJson root.toList),
         ("output", dataJson output.toList),
         ("gasUsed", quantityJson gasUsed),
         ("pass", .bool passed),
-        ("fork", .str fork.name)]) := by
+        ("fork", .str args.1)]) := by
   obtain ⟨forkName, chainId, rawTx, rawState, rawEnv⟩ := args
   unfold runOf at ran
-  obtain ⟨⟨fork, tx⟩, decoded, ran⟩ := bind_eq_ok ran
-  obtain ⟨pre, preRes, ran⟩ := bind_eq_ok ran
-  obtain ⟨env, envRes, ran⟩ := bind_eq_ok ran
-  obtain ⟨included, incRes, ran⟩ := bind_eq_ok ran
-  obtain ⟨out, procRes, ran⟩ := bind_eq_ok ran
-  have procOk := toResult_eq_ok procRes
-  obtain ⟨computedRoot, rootOk, ran⟩ := bind_eq_ok ran
-  obtain ⟨encodedLogs, _, ran⟩ := bind_eq_ok ran
-  obtain ⟨computedAccounts, _, ran⟩ := bind_eq_ok ran
+  obtain ⟨⟨fork, tx⟩, decoded, ran⟩ := bind_ok_iff.mp ran
+  obtain ⟨pre, preRes, ran⟩ := bind_ok_iff.mp ran
+  obtain ⟨env, envRes, ran⟩ := bind_ok_iff.mp ran
+  obtain ⟨included, incRes, ran⟩ := bind_ok_iff.mp ran
+  obtain ⟨out, procRes, ran⟩ := bind_ok_iff.mp ran
+  obtain ⟨computedRoot, rootOk, ran⟩ := bind_ok_iff.mp ran
+  obtain ⟨encodedLogs, -, ran⟩ := bind_ok_iff.mp ran
+  obtain ⟨computedAccounts, -, ran⟩ := bind_ok_iff.mp ran
   simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ran
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := ran
-  obtain ⟨tracer, traced⟩ := trace_of_processed env _ included tx procOk
-  obtain ⟨root, rootEq, parsedRoot⟩ := rootOf_eq_ok rootOk
-  refine ⟨fork, (eip3155Lines fork (.ofRun out tracer) root).map objectLine,
-    root, out.messageOutput, ?_, rootEq, ?_⟩
-  · have tracedRes :
-        toResult none (traceRun eip3155Config env
-          { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
-            storageClears := ∅ } included tx) = .ok (out, tracer) := by
-      simp [toResult, traced, Except.mapError]
-    unfold traceEip3155Of
-    simp only [decoded, preRes, envRes, incRes, tracedRes, rootOk, parsedRoot, bind_ok_eq]
-    rfl
-  · simp [eip3155Lines, eip3155SummaryFields, Rpc.TransactionTrace.ofRun]
+  -- The fork decoded is the fork of the name given.
+  have named : fork.name = forkName := by
+    have read := decoded
+    unfold decodeAt at read
+    obtain ⟨found, foundOk, read⟩ := bind_ok_iff.mp read
+    -- The transaction decodes at the fork read, which the result returns.
+    obtain ⟨_, _, read⟩ := bind_ok_iff.mp read
+    cases read
+    exact forkUpTo_name foundOk
+  -- The logger changes nothing in the run, so the traced run gives the same output.
+  have erased := traceRun_output eip3155Config env
+    { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+      storageClears := ∅ } included tx some {}
+  rw [mapError_ok_iff.mp procRes] at erased
+  obtain ⟨⟨traced, tracer⟩, tracedOk, rfl⟩ := map_ok_iff.mp erased
+  obtain ⟨root, rfl⟩ := rootOf_eq_ok rootOk
+  refine ⟨(eip3155Lines fork (.ofRun traced tracer) root).map objectLine, root,
+    traced.messageOutput, ?_, rfl, ?_⟩
+  · simp only [traceEip3155Of, decoded, preRes, envRes, incRes, ok_bind]
+    simp only [toResult, tracedOk, mapError_ok_bind, rootOk, exactBytes?_bytesOfVector, ok_bind,
+      pure, Except.pure]
+  · subst named
+    simp [eip3155Lines, eip3155SummaryFields, Rpc.TransactionTrace.ofRun]
 
 end EthLib.Execution.Transactions.Exports

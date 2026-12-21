@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, when the transaction run export succeeds, the EIP-3155 trace export also succeeds.
-  Its last line carries the same post-state root, gas used and pass flag, including on reverts.
+- In Lean, when the transaction run export succeeds, the EIP-3155 trace export also succeeds ([#6974](https://github.com/ethereum/EthLib/pull/6974)).
+  Its last line carries the same post-state root, gas used and pass flag, including on reverts, and names the fork given.
   `traceEip3155Of_summary_matches_runOf` (new, `Execution/Proofs/Exports/Transactions.lean`) proves this.
   No existing statement changes.
 
