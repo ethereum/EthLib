@@ -59,38 +59,7 @@ private theorem keeps_createEther {tx tx' : TransactionState} {address : Address
     {amount : U256} (h : tx.createEther fork address amount = .ok tx') : Keeps fork tx tx' :=
   keeps_modifyState (fun _ _ hf => codeHash_credit hf) h
 
-/-- A deletion of an account keeps the origin of the code hashes.
-
-The empty account has no code. -/
-private theorem keepsCodeOrigin_destroyAccount (tx : TransactionState) (address : Address) :
-    KeepsCodeOrigin tx (tx.destroyAccount address) := by
-  refine ⟨rfl, fun _ h => h, fun x => ?_⟩
-  rw [TransactionState.getAccount_destroyAccount]
-  split
-  · exact .inl rfl
-  · exact .inr (.inr rfl)
-
 /-! ## The message and the transaction -/
-
-/-- A message keeps the origin of the code hashes. -/
-private theorem keepsCodeOrigin_processMessageCall {Meter : Type} [GasMeter Meter]
-    [LawfulGasMeter Meter] {chainId : Nat} {message : Message fork} {state : TransactionState}
-    {substate : Substate} {auths : List Transactions.Authorization}
-    {paid : Std.ExtTreeSet Address} {output : Transactions.CallOutput}
-    (h : Transactions.processMessageCall (Meter := Meter) chainId message state substate auths
-      paid = .ok output) :
-    KeepsCodeOrigin state output.state := by
-  rcases Transactions.processMessageCall_ok_cases h with
-    ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
-  · rw [hs]
-    -- A halt before the first frame keeps the writes, with new reads.
-    exact ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
-  have vfirst := Transactions.keepsCodeOrigin_prepareFirstFrame hprep
-  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
-  · rw [hs, Transactions.state_ofFrame]
-    exact vfirst.trans (keepsCodeOrigin_processCreateMessage hrun)
-  · rw [hs, Transactions.state_ofFrame]
-    exact vfirst.trans (keepsCodeOrigin_processMessage hrun)
 
 /-- A message keeps the origin of the code hashes and the rules of its codes.
 
@@ -102,85 +71,8 @@ private theorem keeps_processMessageCall {Meter : Type} [GasMeter Meter] [Lawful
     (h : Transactions.processMessageCall (Meter := Meter) chainId message state substate auths
       paid = .ok output) :
     Keeps fork state output.state :=
-  ⟨keepsCodeOrigin_processMessageCall h, Transactions.keepsCodeRules_processMessageCall hauth h⟩
-
-/-- Buying gas keeps the origin of the code hashes, since it raises a nonce and takes a fee. -/
-private theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
-    {state state' : TransactionState} {sender : Address} {tx : Transaction}
-    {lifted : Transactions.LiftedRules}
-    (h : Transactions.buyGas env state sender tx lifted = .ok state') :
-    KeepsCodeOrigin state state' := by
-  unfold Transactions.buyGas at h
-  obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
-  refine (KeepsCodeOrigin.incrementNonce h1).trans ?_
-  refine KeepsCodeOrigin.modifyState_of_keeps (fun account updated hupd => ?_) h2
-  split at hupd
-  · cases hupd
-    rfl
-  · cases hupd
-
-/-- A credit of ether keeps the origin of the code hashes. -/
-private theorem keepsCodeOrigin_creditEther {tx tx' : TransactionState} {address : Address}
-    {amount : Nat} (h : Transactions.creditEther fork tx address amount = .ok tx') :
-    KeepsCodeOrigin tx tx' :=
-  (keeps_createEther (Transactions.creditEther_eq_ok h).2).1
-
-/-- Settling gas keeps the origin of the code hashes. -/
-private theorem keepsCodeOrigin_settleGas {env : BlockEnvironment fork}
-    {state state' : TransactionState} {sender : Address} {tx : Transaction}
-    {gasLeft refundCounter used : Nat} {lifted : Transactions.LiftedRules}
-    (h : Transactions.settleGas env state sender tx gasLeft refundCounter lifted =
-      .ok (state', used)) :
-    KeepsCodeOrigin state state' := by
-  obtain ⟨mid, h1, h2, rfl⟩ := Transactions.settleGas_eq_ok_iff.mp h
-  refine (keepsCodeOrigin_creditEther h1).trans ?_
-  rcases Transactions.payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
-  · split
-    · exact keepsCodeOrigin_destroyAccount _ _
-    · exact .refl _
-  · exact keepsCodeOrigin_creditEther h2
-
-/-- The deletions at the end of a transaction keep the origin of the code hashes.
-
-From Glamsterdam, a deletion clears the code of an account and keeps its balance. -/
-private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
-    {output : Transactions.CallOutput}
-    (h : Transactions.deleteAccounts fork state output = .ok state') :
-    KeepsCodeOrigin state state' := by
-  refine ⟨Transactions.blockState_deleteAccounts h, ?_, fun address => ?_⟩
-  · rw [Transactions.codeWrites_deleteAccounts h]
-    exact fun _ hmem => hmem
-  · unfold TransactionState.getAccount
-    rw [Transactions.getAccountOptional_deleteAccounts h address]
-    split <;> split <;> first | exact .inl rfl | exact .inr (.inr rfl)
-
-/-- A run of a transaction keeps the origin of the code hashes of its block. -/
-private theorem keepsCodeOrigin_runTransaction
-    -- A lawful gas meter of type `Meter`.
-    {Meter : Type} [GasMeter Meter]
-    [LawfulGasMeter Meter]
-    -- The environment, the block state, the checked transaction, the precompiles and lifted rules.
-    {env : BlockEnvironment fork} {block : BlockState}
-    {included : Transactions.Included} {tx : Transaction}
-    {precompiles : Address → Option Address} {lifted : Transactions.LiftedRules}
-    {output : Transactions.TransactionOutput}
-    -- The transaction runs on `block` and gives `output`.
-    (h : Transactions.runTransaction Meter env block included tx precompiles lifted =
-      .ok output) :
-    -- The final state keeps the origin of the code hashes of `block`.
-    KeepsCodeOrigin (TransactionState.ofBlock block) output.state := by
-  rw [Transactions.runTransaction_unfold] at h
-  obtain ⟨target, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨bought, hBought, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨message, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨out, hOutput, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨settled, used⟩, hSettle, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨deleted, hDeleted, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact (keepsCodeOrigin_buyGas (Base.mapError_ok_iff.mp hBought)).trans
-    ((keepsCodeOrigin_processMessageCall hOutput).trans
-      ((keepsCodeOrigin_settleGas (Base.mapError_ok_iff.mp hSettle)).trans
-        (keepsCodeOrigin_deleteAccounts (Base.mapError_ok_iff.mp hDeleted))))
+  ⟨Transactions.keepsCodeOrigin_processMessageCall h,
+    Transactions.keepsCodeRules_processMessageCall hauth h⟩
 
 /-- A transaction keeps the origin of the code hashes of its block and the rules of its codes.
 
@@ -189,13 +81,9 @@ private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : 
     {included : Transactions.Included} {tx : Transaction}
     {output : Transactions.TransactionOutput} (hfork : tx.type.since ≤ fork)
     (h : Transactions.processTransaction env block included tx = .ok output) :
-    Keeps fork (TransactionState.ofBlock block) output.state := by
-  refine ⟨?_, fun codeHash code hc =>
+    Keeps fork (TransactionState.ofBlock block) output.state :=
+  ⟨(Transactions.keepsCode_processTransaction h).1, fun codeHash code hc =>
     .inr (Transactions.codeRules_processTransaction hfork h codeHash code hc)⟩
-  rw [Transactions.processTransaction_unfold] at h
-  split at h
-  · exact keepsCodeOrigin_runTransaction h
-  · exact keepsCodeOrigin_runTransaction h
 
 /-- A system call keeps the origin of the code hashes of its block and the rules of its codes. -/
 private theorem keeps_systemCall {env : BlockEnvironment fork} {block : BlockState}

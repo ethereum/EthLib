@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.FirstFrame
+public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.Settlement
 public import EthLib.Execution.Transactions.Process
 
@@ -33,12 +34,14 @@ private theorem keepsCodeOrigin_recordAccountRead (tx : TransactionState) (addre
     KeepsCodeOrigin tx (tx.recordAccountRead address) :=
   ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
 
-/-- Buying gas keeps the origin of the code hashes, since it raises a nonce and takes a fee. -/
-theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
+/-- Buying gas keeps the origin of the code hashes, since it raises a nonce and takes a fee.
+
+That holds for any lifted rules. -/
+theorem keepsCodeOrigin_buyGas_lifted {env : BlockEnvironment fork}
     {state state' : TransactionState} {sender : Address} {tx : Transaction}
-    (h : buyGas env state sender tx = .ok state') : KeepsCodeOrigin state state' := by
+    {lifted : LiftedRules} (h : buyGas env state sender tx lifted = .ok state') :
+    KeepsCodeOrigin state state' := by
   unfold buyGas at h
-  rw [paidBaseFee_empty] at h
   obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h
   refine (KeepsCodeOrigin.incrementNonce h1).trans ?_
   refine KeepsCodeOrigin.modifyState_of_keeps (fun account updated hupd => ?_) h2
@@ -46,6 +49,12 @@ theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
   · cases hupd
     rfl
   · cases hupd
+
+/-- Buying gas keeps the origin of the code hashes, since it raises a nonce and takes a fee. -/
+theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
+    {state state' : TransactionState} {sender : Address} {tx : Transaction}
+    (h : buyGas env state sender tx = .ok state') : KeepsCodeOrigin state state' :=
+  keepsCodeOrigin_buyGas_lifted h
 
 /-- An authorization that sets the code of its authority keeps the origin of the code hashes. -/
 theorem keepsCodeOrigin_delegate {state state' : TransactionState}
@@ -100,5 +109,27 @@ theorem keepsCodeOrigin_prepareFirstFrame {chainId : Nat}
   prepareFirstFrame_state_of (P := KeepsCodeOrigin state) (.refl _)
     (fun _ hdone => keepsCodeOrigin_applyAuthorizations hdone)
     (fun _ _ v => v.trans (keepsCodeOrigin_recordAccountRead _ _)) h
+
+/-- A message call that succeeds keeps the origin of the code hashes of the state it starts from.
+
+The first frame may end with an error that the output records, for any authorizations.
+
+A call that aborts with an error is not covered, as it gives no output. -/
+theorem keepsCodeOrigin_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
+      .ok output) :
+    KeepsCodeOrigin state output.state := by
+  rcases processMessageCall_ok_cases h with ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
+  · rw [hs]
+    -- A halt before the first frame keeps the writes, with new reads.
+    exact ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
+  have vfirst := keepsCodeOrigin_prepareFirstFrame hprep
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs, state_ofFrame]
+    exact vfirst.trans (keepsCodeOrigin_processCreateMessage hrun)
+  · rw [hs, state_ofFrame]
+    exact vfirst.trans (keepsCodeOrigin_processMessage hrun)
 
 end EthLib.Execution.Transactions

@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.CodeRules
 public import EthLib.Execution.Proofs.Evm.Call.Delegation
 public import EthLib.Execution.Proofs.Transactions.Authorization
+public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.Replay
 public import EthLib.Execution.Proofs.Transactions.Unfold
@@ -164,13 +165,57 @@ theorem codeWrites_deleteAccounts {state state' : TransactionState} {output : Ca
   deleteAccounts_invariant (fun s => s.codeWrites = state.codeWrites) h rfl
     (fun _ _ _ _ hs hc => (codeWrites_modifyState hc).trans hs) (fun _ _ _ hs => hs)
 
-/-- A run of a transaction keeps the rules from the state of its block. -/
-private theorem keepsCodeRules_runTransaction [LawfulGasMeter Meter]
+/-- A credit of ether keeps the origin of the code hashes. -/
+private theorem keepsCodeOrigin_creditEther {tx tx' : TransactionState} {address : Address}
+    {amount : Nat} (h : creditEther fork tx address amount = .ok tx') :
+    KeepsCodeOrigin tx tx' :=
+  .modifyState_of_keeps (fun _ _ hf => codeHash_credit hf) (creditEther_eq_ok h).2
+
+/-- Settling gas keeps the origin of the code hashes.
+
+The deletion of an empty beneficiary leaves the empty code. -/
+private theorem keepsCodeOrigin_settleGas {env : BlockEnvironment fork}
+    {state state' : TransactionState} {sender : Address} {tx : Transaction}
+    {gasLeft refundCounter used : Nat} {lifted : LiftedRules}
+    (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (state', used)) :
+    KeepsCodeOrigin state state' := by
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
+  refine (keepsCodeOrigin_creditEther h1).trans ?_
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split
+    · refine ⟨rfl, fun _ h => h, fun x => ?_⟩
+      rw [TransactionState.getAccount_destroyAccount]
+      split
+      · exact .inl rfl
+      · exact .inr (.inr rfl)
+    · exact .refl _
+  · exact keepsCodeOrigin_creditEther h2
+
+/-- The deletions at the end of a transaction keep the origin of the code hashes.
+
+From Glamsterdam, a deletion clears the code of an account and keeps its balance. -/
+private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
+    {output : CallOutput} (h : deleteAccounts fork state output = .ok state') :
+    KeepsCodeOrigin state state' := by
+  refine ⟨blockState_deleteAccounts h, ?_, fun address => ?_⟩
+  · rw [codeWrites_deleteAccounts h]
+    exact fun _ hmem => hmem
+  · unfold TransactionState.getAccount
+    rw [getAccountOptional_deleteAccounts h address]
+    split <;> split <;> first | exact .inl rfl | exact .inr (.inr rfl)
+
+/-- A run keeps the code origin of its block and, if allowed, the rules of its codes. -/
+theorem keepsCode_runTransaction [LawfulGasMeter Meter]
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules}
-    {output : TransactionOutput} (hauth : tx.authorizations = [] ∨ .pectra ≤ fork)
+    {output : TransactionOutput}
+    -- The transaction runs on `block` with any precompiles and lifted rules, and gives `output`.
     (h : runTransaction Meter env block included tx precompiles lifted = .ok output) :
-    KeepsCodeRules (TxCodeRules fork) (TransactionState.ofBlock block) output.state := by
+    -- The final state keeps the origin of the code hashes of `block`.
+    KeepsCodeOrigin (TransactionState.ofBlock block) output.state ∧
+      -- Without authorizations, or from Pectra, it also keeps the rules of the codes.
+      ((tx.authorizations = [] ∨ .pectra ≤ fork) →
+        KeepsCodeRules (TxCodeRules fork) (TransactionState.ofBlock block) output.state) := by
   rw [runTransaction_unfold] at h
   obtain ⟨target, -, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨bought, hBought, h⟩ := Base.bind_ok_iff.mp h
@@ -179,16 +224,38 @@ private theorem keepsCodeRules_runTransaction [LawfulGasMeter Meter]
   obtain ⟨⟨settled, used⟩, hSettle, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨deleted, hDeleted, h⟩ := Base.bind_ok_iff.mp h
   cases h
+  have hbuy := Base.mapError_ok_iff.mp hBought
+  have hsettle := Base.mapError_ok_iff.mp hSettle
+  have hdelete := Base.mapError_ok_iff.mp hDeleted
+  refine ⟨(keepsCodeOrigin_buyGas_lifted hbuy).trans
+    ((keepsCodeOrigin_processMessageCall hOutput).trans
+      ((keepsCodeOrigin_settleGas hsettle).trans (keepsCodeOrigin_deleteAccounts hdelete))),
+    fun hauth => ?_⟩
   -- Only the message writes code: the purchase, settlement and deletions keep the writes.
   --
   -- They change balances, nonces and accounts, and write no code.
-  have hbuy := codeWrites_buyGas (Base.mapError_ok_iff.mp hBought)
-  have hend := (codeWrites_deleteAccounts (Base.mapError_ok_iff.mp hDeleted)).trans
-    (codeWrites_settleGas (Base.mapError_ok_iff.mp hSettle))
-  exact (KeepsCodeRules.of_codeWrites hbuy).trans
+  have hend := (codeWrites_deleteAccounts hdelete).trans (codeWrites_settleGas hsettle)
+  exact (KeepsCodeRules.of_codeWrites (codeWrites_buyGas hbuy)).trans
     ((keepsCodeRules_processMessageCall hauth hOutput).trans (.of_codeWrites hend))
 
 end
+
+/-- A transaction keeps the code origin of its block and, if allowed, the rules of its codes. -/
+theorem keepsCode_processTransaction {fork : Fork} {env : BlockEnvironment fork}
+    {block : BlockState} {included : Included} {tx : Transaction}
+    {precompiles : Address → Option Address} {lifted : LiftedRules}
+    {output : TransactionOutput}
+    -- The transaction runs on `block` with any precompiles and lifted rules, and gives `output`.
+    (h : processTransaction env block included tx precompiles lifted = .ok output) :
+    -- The final state keeps the origin of the code hashes of `block`.
+    KeepsCodeOrigin (TransactionState.ofBlock block) output.state ∧
+      -- Without authorizations, or from Pectra, it also keeps the rules of the codes.
+      ((tx.authorizations = [] ∨ .pectra ≤ fork) →
+        KeepsCodeRules (TxCodeRules fork) (TransactionState.ofBlock block) output.state) := by
+  rw [processTransaction_unfold] at h
+  split at h
+  · exact keepsCode_runTransaction h
+  · exact keepsCode_runTransaction h
 
 /-- Each code that a transaction writes at a fork meets the rules of that fork.
 
@@ -207,15 +274,9 @@ theorem codeRules_processTransaction {fork : Fork} {env : BlockEnvironment fork}
     by_cases hp : .pectra ≤ fork
     · exact .inr hp
     · exact .inl (authorizations_eq_nil hfork (Nat.lt_of_not_le hp))
-  have keeps : KeepsCodeRules (TxCodeRules fork) (TransactionState.ofBlock block)
-      output.state := by
-    rw [processTransaction_unfold] at h
-    split at h
-    · exact keepsCodeRules_runTransaction hauth h
-    · exact keepsCodeRules_runTransaction hauth h
   -- A transaction starts with no written code.
   intro codeHash code hc
-  rcases keeps codeHash code hc with hb | hp
+  rcases (keepsCode_processTransaction h).2 hauth codeHash code hc with hb | hp
   · simp [TransactionState.ofBlock] at hb
   · exact hp
 
