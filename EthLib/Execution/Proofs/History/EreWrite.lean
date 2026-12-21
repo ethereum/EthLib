@@ -160,7 +160,7 @@ theorem encodeEre_ok_iff {ere : Ere} :
   · simp [encodeEre, start, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- A Proof record that the reader accepts holds a typed proof. -/
-private theorem readProof_typed {i : Nat} {record : E2store.Record} {proof : EreProof}
+theorem readProof_typed {i : Nat} {record : E2store.Record} {proof : EreProof}
     (h : readProof i record = .ok proof) :
     ∃ proofType object, proof = .typed proofType object := by
   unfold readProof at h

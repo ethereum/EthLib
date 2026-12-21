@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, no check of the export of the ere writer rejects the values of a file that the reader decodes, so the export gives the result of the internal writer ([#6980](https://github.com/ethereum/EthLib/pull/6980)).
+  When the written file has fewer than `2^63` bytes, the exports of the reader and of the file name answer on it as on the original file.
+  `ereBlockOfArgs` (new, `Execution/Exports/Ere.lean`) is the step of the writer that builds one block; the writer now calls it, with no change in behaviour.
+  `ereBlockArgs`, `encodeEreArgs`, `encodeEreOf_eq_of_decodeEre`, `decodeEreOf_eq_of_encodeEreOf` and `ereFileNameOf_eq_of_encodeEreOf` (new, `Execution/Proofs/Exports/Ere.lean`) give the plain values of a file and prove these facts.
+  `readProof_typed` (`Execution/Proofs/History/EreWrite.lean`) is now public.
+
 - In Lean, at any fork, the slot step that ends an epoch finalizes a checkpoint of the previous epoch only if the first state of a run inside the epoch held it as its current justified checkpoint ([#6979](https://github.com/ethereum/EthLib/pull/6979)).
   `Run.finalized_previous_eq_currentJustified` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) states it for a run inside one epoch, from its first state.
   `processJustificationAndFinalization_finalized` (new, `Consensus/Proofs/Transition/EpochJustification.lean`) states that justification and finalization keep the finalized checkpoint, or finalize one by a rule of the specification.
