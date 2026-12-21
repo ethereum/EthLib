@@ -242,38 +242,6 @@ theorem stack_overflow {byte : UInt8} {op : Op} {takes leaves : Nat} (hlt : pc <
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (stack_overflowG hlt hbyte hop htable hwords hover).toSpec
 
-/-- Less gas than the constant price of the opcode halts the frame exceptionally.
-
-The opcode runs an instruction of a table whose errors halt only the frame.
-
-The step is monotone in gas, since it also fails with less gas. -/
-theorem gas_shortG {byte : UInt8} {op : Op} (hlt : pc < code.size) (hbyte : code[pc] = byte)
-    (hop : Op.ofByte fork byte = some op) (htable : HaltsOnlyFrame fork op)
-    (hgas : gas < op.constantGas fork) :
-    SpecG fork (At code message pc stack memory gas state substate returnData)
-      -- The check that fails first depends on the instruction, so the error stays unnamed.
-      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
-  At.faultG_of_fails_le fun evm hcode hpc _ hle => by
-    subst hcode hpc
-    have hop' : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact hop
-    -- An immediate byte that encodes no words halts the frame before any charge.
-    cases hw : op.stackWords (immediateByte evm.code evm.pc) with
-    | none => exact step_eq_error_of_stackWords_eq_none hlt hop' hw
-    | some words =>
-      refine step_fails_of_haltsOnlyFrame hlt hop' htable hw fun after moved => ?_
-      -- A step that goes on pays at least the constant price, which is more than the frame holds.
-      have hpaid := moved.gas
-      simp only [GasMeter.gasHeld] at hpaid
-      omega
-
-/-- Less gas than the constant price of the opcode halts the frame exceptionally. -/
-theorem gas_short {byte : UInt8} {op : Op} (hlt : pc < code.size) (hbyte : code[pc] = byte)
-    (hop : Op.ofByte fork byte = some op) (htable : HaltsOnlyFrame fork op)
-    (hgas : gas < op.constantGas fork) :
-    Spec fork (At code message pc stack memory gas state substate returnData)
-      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
-  (gas_shortG hlt hbyte hop htable hgas).toSpec
-
 /-- With one counter, too little gas halts a frame whose opcode cannot abort below its price. -/
 private theorem gas_shortG_of_instruction {byte : UInt8} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
@@ -296,6 +264,7 @@ private theorem gas_shortG_of_instruction {byte : UInt8} {op : Op}
   At.faultG_of_fails_le fun evm hcode hpc _ hle => by
     subst hcode hpc
     have hop' : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact hop
+    -- An immediate byte that encodes no words halts the frame before any charge.
     cases hw : op.stackWords (immediateByte evm.code evm.pc) with
     | none => exact step_eq_error_of_stackWords_eq_none hlt hop' hw
     | some words =>
@@ -306,6 +275,28 @@ private theorem gas_shortG_of_instruction {byte : UInt8} {op : Op}
       have hpaid := moved.gas
       simp only [GasMeter.gasHeld] at hpaid
       omega
+
+/-- Less gas than the constant price of the opcode halts the frame exceptionally.
+
+The opcode runs an instruction of a table whose errors halt only the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem gas_shortG {byte : UInt8} {op : Op} (hlt : pc < code.size) (hbyte : code[pc] = byte)
+    (hop : Op.ofByte fork byte = some op) (htable : HaltsOnlyFrame fork op)
+    (hgas : gas < op.constantGas fork) :
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      -- The check that fails first depends on the instruction, so the error stays unnamed.
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  let ⟨_, hrun, halts, moves⟩ := htable.run
+  gas_shortG_of_instruction hlt hbyte hop hrun (fun evm _ => halts evm) moves hgas
+
+/-- Less gas than the constant price of the opcode halts the frame exceptionally. -/
+theorem gas_short {byte : UInt8} {op : Op} (hlt : pc < code.size) (hbyte : code[pc] = byte)
+    (hop : Op.ofByte fork byte = some op) (htable : HaltsOnlyFrame fork op)
+    (hgas : gas < op.constantGas fork) :
+    Spec fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  (gas_shortG hlt hbyte hop htable hgas).toSpec
 
 /-- An opcode that pushes a value of the message, the transaction or the block runs its entry. -/
 private theorem instruction_of_environmentStep {op : Op}
