@@ -13,10 +13,7 @@ Not yet released.
   The second deposit only adds its amount to the balance of that validator.
   `applyPendingDeposit_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two deposits that name one new key, holds under any signature checks, and reads no credentials of the second.
   `applyPendingDeposit_pq_newKey_topUp_ok_iff` (new, same file) shows that, once the first has applied, the second deposit applies exactly when the sum of both amounts is below `2^64`.
-  `applyPendingDeposit_pq_newKey_topUp_ok_iff` (new, same file) shows that the second deposit applies exactly when the sum of both amounts is below `2^64`.
-  `applyPendingDeposit_pq_first_fixes` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two deposits that name one new key, and reads no signature and no credentials of the second.
-  `applyPendingDeposit_pq_first_credentials` (new, same file) states that the validator has the withdrawal credentials of the first deposit.
-  `applyPendingDeposit_pq_second_ok` (new, same file) shows that the second deposit applies when the sum of both amounts is below `2^64`.
+
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
 
