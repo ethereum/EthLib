@@ -31,34 +31,10 @@ variable {fork : Fork}
 private abbrev MeterKept (a b : StateGasMeter) : Prop :=
   b.grant = a.grant ∧ b.committed = a.committed ∧ b.baseline = a.baseline
 
-/-- Each operation that a frame applies keeps the starting reservoir, the spill and the baseline.
-
-Only a commit changes the baseline, and no frame applies one. -/
-private theorem meterRules_kept : MeterRules MeterKept where
-  refl _ := ⟨rfl, rfl, rfl⟩
-  trans hab hbc := ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1, hbc.2.2.trans hab.2.2⟩
-  charge {meter after amount} h := by
-    simp only [GasMeter.charge, StateGasMeter.charge] at h
-    split at h
-    · cases h
-    · cases h
-      exact ⟨rfl, rfl, rfl⟩
-  chargeState {meter after amount} h := by
-    simp only [GasMeter.chargeState, StateGasMeter.chargeState] at h
-    split at h
-    · cases h
-      exact ⟨rfl, rfl, rfl⟩
-    · split at h
-      · cases h
-        exact ⟨rfl, rfl, rfl⟩
-      · cases h
-  refill _ _ := ⟨rfl, rfl, rfl⟩
-  exhaust _ := ⟨rfl, rfl, rfl⟩
-  rollback _ := ⟨rfl, rfl, rfl⟩
-  drain _ := ⟨rfl, rfl, rfl⟩
-  credit _ _ _ := ⟨rfl, rfl, rfl⟩
-  absorb _ _ succeeded := by
-    cases succeeded <;> exact ⟨rfl, rfl, rfl⟩
+/-- Each operation of a frame keeps the starting reservoir, the committed spill and the baseline. -/
+private theorem meterRules_kept : MeterRules MeterKept := by
+  simpa only [MeterKept, and_assoc] using
+    StateGasMeter.meterRules.and StateGasMeter.baselineRules
 
 /-- A frame related to an earlier one keeps its state and its meter, and pays for its slots. -/
 private abbrev FrameRel (a b : Evm fork StateGasMeter) : Prop :=

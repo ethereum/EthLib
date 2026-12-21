@@ -152,6 +152,22 @@ theorem processCreateMessage (rules : MeterRules Q) [LawfulGasMeter Meter]
     Q meter ended.val.gas :=
   (rules.processMessage_and message.gas).2 message state substate meter held rfl ended h
 
+/-- Two relations that every meter operation keeps give their conjunction, which it keeps too. -/
+theorem and {R : Meter → Meter → Prop} (rules : MeterRules Q) (other : MeterRules R) :
+    MeterRules (fun a b => Q a b ∧ R a b) where
+  refl meter := ⟨rules.refl meter, other.refl meter⟩
+  trans hab hbc := ⟨rules.trans hab.1 hbc.1, other.trans hab.2 hbc.2⟩
+  charge h := ⟨rules.charge h, other.charge h⟩
+  chargeState h := ⟨rules.chargeState h, other.chargeState h⟩
+  refill meter amount := ⟨rules.refill meter amount, other.refill meter amount⟩
+  exhaust meter := ⟨rules.exhaust meter, other.exhaust meter⟩
+  rollback meter := ⟨rules.rollback meter, other.rollback meter⟩
+  drain meter := ⟨rules.drain meter, other.drain meter⟩
+  credit meter gas reservoir :=
+    ⟨rules.credit meter gas reservoir, other.credit meter gas reservoir⟩
+  absorb meter child succeeded :=
+    ⟨rules.absorb meter child succeeded, other.absorb meter child succeeded⟩
+
 end MeterRules
 
 /-! ## The meter of EIP-8037 -/
@@ -221,5 +237,53 @@ theorem StateGasMeter.processCreateMessage_committed
     (h : Evm.processCreateMessage fork message state substate meter held = .ok ended) :
     ended.val.gas.committed = meter.committed :=
   (StateGasMeter.meterRules.processCreateMessage h).2
+
+/-- Each operation that a frame applies keeps the baseline of the meter.
+
+Only a commit, and the undo of a transaction that fails before its first frame, set it. -/
+theorem StateGasMeter.baselineRules :
+    MeterRules (fun a b : StateGasMeter => b.baseline = a.baseline) where
+  refl _ := rfl
+  trans hab hbc := hbc.trans hab
+  charge {meter after amount} h := by
+    simp only [GasMeter.charge, StateGasMeter.charge] at h
+    split at h
+    · cases h
+    · cases h
+      rfl
+  chargeState {meter after amount} h := by
+    simp only [GasMeter.chargeState, StateGasMeter.chargeState] at h
+    split at h
+    · cases h
+      rfl
+    · split at h
+      · cases h
+        rfl
+      · cases h
+  refill _ _ := rfl
+  exhaust _ := rfl
+  rollback _ := rfl
+  drain _ := rfl
+  credit _ _ _ := rfl
+  absorb _ _ succeeded := by
+    cases succeeded <;> rfl
+
+/-- A call that returns a frame keeps the baseline of the meter it starts with. -/
+theorem StateGasMeter.processMessage_baseline
+    {message : Message fork} {state : TransactionState}
+    {substate : Substate} {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    (h : Evm.processMessage fork message state substate meter held = .ok ended) :
+    ended.val.gas.baseline = meter.baseline :=
+  StateGasMeter.baselineRules.processMessage h
+
+/-- A creation that returns a frame keeps the baseline of the meter it starts with. -/
+theorem StateGasMeter.processCreateMessage_baseline
+    {message : Message fork} {state : TransactionState}
+    {substate : Substate} {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    (h : Evm.processCreateMessage fork message state substate meter held = .ok ended) :
+    ended.val.gas.baseline = meter.baseline :=
+  StateGasMeter.baselineRules.processCreateMessage h
 
 end EthLib.Execution.Evm
