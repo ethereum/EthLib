@@ -493,6 +493,15 @@ theorem processJustificationAndFinalization_ok
   · exact .inl same
   · exact .inr ⟨total, previous, current, weighed⟩
 
+/-- Justification and finalization keep the finalized checkpoint, or finalize one by a rule. -/
+theorem processJustificationAndFinalization_finalized
+    (computed : processJustificationAndFinalization state = .ok after) :
+    after.finalizedCheckpoint = state.finalizedCheckpoint ∨
+      FinalizationStepRule state after after.finalizedCheckpoint := by
+  rcases processJustificationAndFinalization_ok computed with same | ⟨_, _, _, weighed⟩
+  · exact .inl (congrArg BeaconState.finalizedCheckpoint same)
+  · exact weighJustificationAndFinalization_finalized weighed
+
 /-- Justification and finalization change only the checkpoints and their bits. -/
 theorem processJustificationAndFinalization_eq
     (computed : processJustificationAndFinalization state = .ok after) :
