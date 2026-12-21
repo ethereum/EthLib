@@ -10763,12 +10763,13 @@ Its status must also be the status at the current epoch, and pass the filter.
 `resolveValidatorId_index` and `resolveValidatorId_pubkey` show that an identifier names an index below the size of the registry, or the first validator that holds a public key.
 `stateValidators_balance` restates the balance part, and `stateValidators_nodup` shows that each index appears at most once.
 `stateBalances_mem`, `stateIdentities_mem`, `stateBalances_nodup` and `stateIdentities_nodup` say the same of the two other answers, without the filter.
-A status filter refines the unfiltered validators answer entry by entry (`stateValidators_eq_filter_unfiltered`).
-Its indices form a sublist of the balances and identities answers (`stateValidators_indices_sublist_stateBalances`, `stateValidators_indices_sublist_stateIdentities`).
-When the validator and balance arrays match in size, balances and identities align entry by entry with validators (`stateBalances_eq_map_stateValidators`, `stateIdentities_eq_map_stateValidators`).
 An entry of the balances answer needs only a balance, and an entry of the identities answer only a record.
 `stateValidator_ok` says the same of the endpoint for one validator.
 `stateValidator_error_code` shows that it answers code 404 otherwise: when the identifier names no validator, or names one without a balance.
+A status filter keeps the entries of the unfiltered validators answer whose status passes it, in order (`stateValidators_eq_filter`).
+The balances answer is the unfiltered validators answer cut to index and balance, for every state (`stateBalances_eq_map_stateValidators`).
+The identities of a validators answer form a sublist of the identities answer (`stateValidators_sublist_stateIdentities`).
+Without a filter they are all of it when every validator has a balance (`stateIdentities_eq_map_stateValidators`).
 The source gives no order, so the acceptance predicates take any permutation of the entries.
 `IsValidatorsAnswer.mem_iff` and its three siblings show that such an answer has the same entries.
 The reader of a request refuses more than 64 identifiers in a query string with code 414 (`readValidatorIds_too_many`), and a text that is neither an index nor a public key with code 400.

@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the balances and identities answers of the Beacon API match the validators answer ([#7020](https://github.com/ethereum/EthLib/pull/7020)).
+  `stateValidators_eq_filter` (new, `Consensus/Proofs/BeaconApi/Registries.lean`) shows that a status filter keeps the entries of the unfiltered validators answer whose status passes it.
+  `stateBalances_eq_map_stateValidators` (new) shows that the balances answer is the unfiltered validators answer cut to index and balance, for every state.
+  `stateValidators_sublist_stateIdentities` (new) shows that the identities of a validators answer form a sublist of the identities answer, and `stateIdentities_eq_map_stateValidators` (new) that they are all of it without a filter, when every validator has a balance.
 - In Lean, an honest store replaces an honest validator's vote at most once per epoch, and once it holds a vote of the duty slot or later, it keeps the duty vote while its previous slot is in the duty epoch ([#7021](https://github.com/ethereum/EthLib/pull/7021)).
   `Execution.latestMessages_eq_iff_epoch_eq` and `Execution.add_countP_latestMessages_changes_le` (new, `Consensus/Proofs/ForkChoice/VoteResidence.lean`) match two held votes by their epochs and bound the changes by the epoch of the store's previous slot.
   `Execution.latestMessages_eq_duty_of_epoch_le`, `Execution.duty_epoch_lt_of_ne` and `Execution.latestMessages_ne_duty_of_le` (new) keep the duty vote while the store's previous slot is in the duty epoch, put any other later vote in a later epoch, and show that the duty vote never returns once it is gone.
@@ -34,10 +38,6 @@ Not yet released.
 - In Lean, a transaction runs to an output exactly when each step of its run succeeds, and the output is the one these steps build ([#7015](https://github.com/ethereum/EthLib/pull/7015)).
   `runTransaction_eq_ok_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it for any lawful gas meter, any precompiles and any lifted rules.
   `runTransaction_eq_ok` keeps its statement.
-
-- In Lean, the validators, balances and identities registry answers align across endpoints.
-  `stateValidators_eq_filter_unfiltered` (new, `Consensus/Proofs/BeaconApi/Registries.lean`) shows a status filter refines the unfiltered validators answer entry by entry, and `stateValidators_indices_sublist_stateBalances` and `stateValidators_indices_sublist_stateIdentities` (new) show its indices form a sublist of each other answer.
-  When the validator and balance arrays have the same size, `stateBalances_eq_map_stateValidators` and `stateIdentities_eq_map_stateValidators` (new) align the balances and identities answers entry by entry with the unfiltered validators answer.
 
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
