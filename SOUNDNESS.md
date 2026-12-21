@@ -2528,6 +2528,8 @@ It also pays the access to the delegate, and its message runs the code of the de
 It holds at every fork from Berlin, with the one-counter meter.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty, and the frame may be static.
+`Logic.callcodeValueSkipRoute` is the same rule along a route: it also pays the access to the delegate, and records its read and its access.
+`Logic.callcodeValueSkip` is its case with no delegation.
 From Pectra, it asks that the code of the address be no delegation.
 `Logic.createStep_child` gives the step of CREATE or CREATE2 that sends its message, from Berlin to before Glamsterdam.
 It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
@@ -2797,6 +2799,8 @@ It also needs the runner of that meter to meet, at every bound, an assumption on
 From Glamsterdam, with one counter, it keeps the state gas of a new account paid, which EIP-8037 refills.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty.
+`Logic.callValueSkipRoute` is the same rule along a route: it also pays the access to the delegate, and records its read and its access.
+`Logic.callValueSkip` is its case with no delegation.
 A call at the greatest depth ends as a call with too little balance does (`finishCall_eq_skip`, `Proofs/Evm/Call/Instructions.lean`).
 `meets_paidNoCode` (`Logic/Callee.lean`) proves that the runner ends a message with value to no code with no error.
 Its frame ends in the state that the move of the value gives.
@@ -2850,13 +2854,17 @@ That price is the access to the address, the access to the delegate if any, and 
 `Logic.callStep_fails_of_missing` proves that from Pectra such a call fails when the lookup of the code of the delegate fails.
 Instead of failing, the step may halt the frame with an error.
 Each holds for every kind of call with the one-counter meter: the first two from Berlin, the third from Pectra.
-`Logic.callStep_value_fails` and `Logic.callStep_callcode_value_fails` (`Logic/Call.lean`) prove the same failure for CALL and CALLCODE with any value, to code that is no delegation.
-Their price is the access to the address, the price of the value and the growth of memory, and for CALL also any new account.
+`Logic.callStep_value_fails_of_routes` and `Logic.callStep_callcode_value_fails_of_routes` (`Logic/Call.lean`) prove the same failure for CALL and CALLCODE with any value, 0 included, along a route.
+Their price is the access to the address, the access to the delegate if any, the price of the value and the growth of memory, and for CALL also any new account.
 Both hold at every fork from Berlin with the one-counter meter.
+`Logic.callStep_value_fails` and `Logic.callStep_callcode_value_fails` are their cases with no delegation.
 `Logic.callStep_value_of_routes` and `Logic.callStep_callcode_value_of_routes` (`Logic/Call.lean`) give the step of CALL with a value and of CALLCODE with any value along a route, at every fork from Berlin with the one-counter meter.
 `Logic.callStep_value` and `Logic.callStep_callcode_value` are their cases with no delegation.
 `Logic.accessDelegation_of_routes` (`Logic/Route.lean`) gives the access to the delegate that each of these steps makes.
-No rule covers a call with a value to a delegation when a low balance, the depth limit or too little gas stops it.
+`Logic.callStep_value_skip_of_routes` and `Logic.callStep_callcode_value_skip_of_routes` (`Logic/Call.lean`) give the step that a low balance or the depth limit stops along a route, at every fork from Berlin with the one-counter meter.
+It sends no message, pushes 0, and pays the access to the delegate as well.
+`Logic.callStep_value_skip` and `Logic.callStep_callcode_value_skip` are their cases with no delegation.
+No rule covers a call with a value to a delegate whose code the state cannot give: `Logic.callStep_fails_of_missing` covers only calls with no value.
 
 A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
 `processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Berlin and with the one-counter gas meter, the program logic covers CALL and CALLCODE with a value to an account whose code delegates to another account by EIP-7702, when a low balance, the depth limit or too little gas stops the call.
+  `callStep_value_skip_of_routes`, `callStep_callcode_value_skip_of_routes`, `callValueSkipRoute` and `callcodeValueSkipRoute` (new, `Execution/Proofs/Evm/Logic/Call.lean`) give a call along a route that a low balance or the depth limit stops: it sends no message, pushes 0, and pays the access to the delegate.
+  `callStep_value_fails_of_routes` and `callStep_callcode_value_fails_of_routes` (new, same file) state that the step along a route fails, or halts the frame with an error, when the gas is below the price before the gas the call passes on, which adds the access to the delegate.
+  `callStep_value_skip`, `callStep_callcode_value_skip`, `callValueSkip`, `callcodeValueSkip`, `callStep_value_fails` and `callStep_callcode_value_fails` are their cases with no delegation, and their statements do not change.
+
 - In Lean, along every consensus run across fork upgrades, charged withdrawal indices are consecutive with no gap or repeat ([#6976](https://github.com/ethereum/EthLib/pull/6976)).
   The next withdrawal index advances by the number of charged withdrawals, and runs ending before Capella charge none.
   From Gloas, the withdrawals recorded for the next payload are a suffix of what the run charged.
