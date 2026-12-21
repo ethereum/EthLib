@@ -24,6 +24,7 @@ This module gathers the machine-checked properties of RLP.
 - `Proofs/Rlp/Encode` proves that the encoder refuses a payload of `2^64` bytes or more.
   It also takes a successful encoding apart into its pieces.
 - `Proofs/Rlp/Bound` proves that the encoder fails exactly on a payload of `2^64` bytes or more.
+  It also bounds the size of the encoding of a whole tree by its leaf bytes and its nodes.
 - `Proofs/Rlp/Strict` proves that the decoder rejects each of the five non-canonical forms.
   It rejects them whatever bytes follow.
 - `Proofs/Rlp/RoundTrip` proves that decoding undoes encoding.

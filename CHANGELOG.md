@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the RLP encoding of a whole tree holds the bytes of its byte strings, plus at most 9 bytes per node ([#6959](https://github.com/ethereum/EthLib/pull/6959)).
+  `encode_size_bounds` and `joinEncodings_size_bounds` (new, `Serialization/Proofs/Rlp/Bound.lean`) prove both bounds, for one tree and for a list of trees.
+  `encode_size_eq_leafByteCount_iff` (new, same file) shows that the encoding adds no byte only for a single byte below `0x80`.
+  `encode_exists_ok_of_size_bound` (new, same file) shows that a tree encodes when those bytes plus 9 bytes per node stay below `2^64`.
+  `isSingleLowByte_iff` (new, same file) shows that the test for a single low byte holds exactly on one byte below `0x80`.
+
 - In Lean, a QUIC ACK frame is well formed exactly when its ranges, counted down from Largest Acknowledged, stay at or above packet number 0 ([#6957](https://github.com/ethereum/EthLib/pull/6957)).
   `Frame.valid_ack_iff_sum_le` (new, `Networking/Proofs/Quic/Frame.lean`) states it as one bound, RFC 9000 §19.3.1: First ACK Range, plus the Gap, 2 and ACK Range Length of each further range, is at most Largest Acknowledged.
   `Frame.ackRangesValid_iff_sum_le` (new, same file) states the same bound for the additional ranges alone.
