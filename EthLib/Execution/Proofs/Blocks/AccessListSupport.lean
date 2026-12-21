@@ -27,7 +27,7 @@ variable {fork : Fork}
 def AccessesAccount (a : Address) (t : TransactionState) : Prop :=
   ¬CoveredBy (· ≠ a) (fun x _ => x ≠ a) t
 
-/-- A call of the body outside its transactions accesses the account. -/
+/-- A start system call or a request contract call accesses the account, or it gets a withdrawal. -/
 def AccessedOutsideTransactions (env : BlockEnvironment fork)
     (block : Block fork Transaction) (s : .shapella ≤ fork)
     (first second : SystemCallOutput) (withdrawn : BodyState) (a : Address) : Prop :=
@@ -275,45 +275,45 @@ theorem AccessListBuilder.namesAccount_build_recordCall_iff
   exact mem_accounts_recordCall_iff h a
 
 /-- From Glamsterdam, the list built after a body names exactly the accounts its calls accessed. -/
-theorem applyBody_namesAccount_iff
-    -- The chain configuration, block environment, block, starting state and output.
+theorem ApplyBodyRun.namesAccount_build_iff
+    -- The chain configuration, block environment, block and starting state.
     {cfg : ChainConfig} {env : BlockEnvironment fork}
-    {block : Block fork Transaction} {start : BlockState} {out : BlockOutput fork}
+    {block : Block fork Transaction} {start : BlockState}
+    -- The outputs of the two system calls at the start.
+    {first second : SystemCallOutput}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- Applying the block body succeeds with `out`.
-    (h : applyBody cfg env block start = .ok out) :
-    -- Some run of the body, and the outputs of its two system calls at the start, exist.
-    ∃ (run : ApplyBodyRun cfg env block start {}) (d : .dencun ≤ fork) (s : .shapella ≤ fork)
-        (first second : SystemCallOutput),
-      -- The output is the result of that body run.
-      out = run.result ∧
-      -- The first start system call is the EIP-4788 beacon-roots call.
-      systemCall env start BEACON_ROOTS_ADDRESS
-        ⟨(env.parentBeaconBlockRoot d).toArray⟩ = .ok first ∧
-      -- The second start system call is the EIP-2935 history-storage call.
-      systemCall env first.block HISTORY_STORAGE_ADDRESS
-        ⟨block.header.parentHash.toArray⟩ = .ok second ∧
-      -- The list names an account exactly when a call of the body accessed it.
-      ∀ a, out.body.accessListBuilder.build.NamesAccount a ↔
-        AccessedOutsideTransactions env block s first second run.withdrawn a ∨
-          AccessedByTransactions env run.started block.transactions a := by
+    -- A run of the block body.
+    (run : ApplyBodyRun cfg env block start {})
+    -- The first system call at the start is the EIP-4788 beacon roots call.
+    (hFirst : systemCall env start BEACON_ROOTS_ADDRESS
+      ⟨(env.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ = .ok first)
+    -- The second system call at the start is the EIP-2935 history storage call.
+    (hSecond : systemCall env first.block HISTORY_STORAGE_ADDRESS
+      ⟨block.header.parentHash.toArray⟩ = .ok second)
+    -- The queried address.
+    (a : Address) :
+    -- The list names the account exactly when a call of the body accessed it.
+    run.result.body.accessListBuilder.build.NamesAccount a ↔
+      AccessedOutsideTransactions env block (Nat.le_trans (by decide) hFork) first second
+          run.withdrawn a ∨
+        AccessedByTransactions env run.started block.transactions a := by
   have d : Fork.dencun ≤ fork := Nat.le_trans (by decide) hFork
   have s : Fork.shapella ≤ fork := Nat.le_trans (by decide) hFork
   have p : Fork.pectra ≤ fork := Nat.le_trans (by decide) hFork
   have paris : Fork.paris ≤ fork := Nat.le_trans (by decide) hFork
-  obtain ⟨run, rfl⟩ := applyBody_steps h
   have same := run.transferredOk
   rw [daoTransfer_of_paris_le paris] at same
   have eq := (Except.ok.inj same).symm
   have started := run.startedOk
   rw [eq] at started
   obtain ⟨mid, one, -, two, -⟩ := startSystemCalls_eq_ok started
-  obtain ⟨first, hc, hj⟩ := one d
-  obtain ⟨second, hc', hj'⟩ := two p
+  obtain ⟨first', hc, hj⟩ := one d
+  cases Except.ok.inj (hc.symm.trans hFirst)
+  obtain ⟨second', hc', hj'⟩ := two p
   obtain ⟨w, hw, jw⟩ := run.withdrawnOk s
   obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok hj
-  refine ⟨run, d, s, first, second, rfl, hc, hc', fun a => ?_⟩
+  cases Except.ok.inj (hc'.symm.trans hSecond)
   change run.requested.accessListBuilder.build.NamesAccount a ↔ _
   rw [AccessListBuilder.namesAccount_build_iff, mem_accounts_blockRequests_iff p run.requestedOk,
     mem_accounts_joinCall_iff jw, accessesAccount_withdrawalState_iff hw]
