@@ -1467,7 +1467,7 @@ theorem foldlM_applyAuthorization_storage {code : ByteArray} {auths : List Autho
 
 Of all account fields, [EIP-7702][eip7702] lets an authorization set only a code and a nonce.
 
-From Glamsterdam, the gas that it pays comes from the meter, not from a balance.
+Any gas that it charges comes from the meter, not from a balance.
 
 So every balance stays.
 

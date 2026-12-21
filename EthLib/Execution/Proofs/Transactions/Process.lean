@@ -335,7 +335,7 @@ theorem prepareFirstFrame_of_applyAuthorizations {target : Address} {c : ByteArr
       delegateCodeOk := nofun }
 
 omit [LawfulGasMeter Meter] in
-/-- Up to BPO5, the first frame of a call is the frame of the same call with no authorizations.
+/-- Up to BPO5, a call whose authorizations succeed has the first frame of the call without them.
 
 That call starts from the state and the accesses that the authorizations leave.
 
