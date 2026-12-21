@@ -20,7 +20,7 @@ namespace EthLib.Execution.Evm
 
 namespace GasCosts
 
-/-- `CPSB` of [EIP-8037][eip-8037]: the price of one new byte of state, in state gas.
+/-- `CPSB`, the cost per state byte of [EIP-8037][eip-8037]: the state gas of one new byte of state.
 
 [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters -/
 def CPSB : Nat := 1530
