@@ -14,7 +14,7 @@ Not yet released.
   `Store.Reachable.blockState_balancesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) lifts it to every block state of a reachable store.
   `processBlock_proposerIndex_lt_balances` and `blockRewards_overflow_of_processBlock` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) show that a block that applies to such a state has a proposer with a balance, and rewards that fail only by overflow.
   `blockRewards_overflow_of_reachable` and `blockRewards_overflow_of_forwardReachableWith` (new, same file) show that the rewards of each block that the store imported then fail only by overflow.
-  `Store.Reachable.blockStates_balancesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) lifts it to every block state of a reachable store.
+
 - In Lean, the program logic covers CALL and CALLCODE with a value to a delegate of EIP-7702 whose code the state cannot give ([#6985](https://github.com/ethereum/EthLib/pull/6985)).
   It holds from Pectra, with the one-counter gas meter.
   `callStep_fails_of_missing_of_sendsValue` (new, `Execution/Proofs/Evm/Logic/CallSteps.lean`) states that the step fails, or halts the frame with an error, for any value, 0 included.
