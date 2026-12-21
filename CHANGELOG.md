@@ -12,8 +12,6 @@ Not yet released.
 - In Lean, each base fee has a least parent fee that reaches it under the base-fee rule of EIP-1559 ([#6958](https://github.com/ethereum/EthLib/pull/6958)).
   `leastBaseFeeReaching` (new, `Execution/Proofs/Fees/BaseFee.lean`) gives that least fee for a parent with a positive gas target.
   `calculateBaseFeePerGas_lt_iff` (new, same file) shows that the next fee is below a bound exactly when the parent fee is below that least fee.
-- In Lean, the EIP-1559 base-fee rule has an exact one-step inverse threshold and exact backward interval propagation across constrained steps.
-  `calculateBaseFeePerGas_lt_iff` and `baseFeeWithinSteps_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) characterize starting fees that stay within post-step and terminal windows for all admissible gas usages.
 
 - In Lean, the RLP encoding of a whole tree holds the bytes of its byte strings, plus at most 9 bytes per node ([#6959](https://github.com/ethereum/EthLib/pull/6959)).
   `encode_size_bounds` and `joinEncodings_size_bounds` (new, `Serialization/Proofs/Rlp/Bound.lean`) prove both bounds, for one tree and for a list of trees.
