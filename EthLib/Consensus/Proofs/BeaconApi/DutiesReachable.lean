@@ -9,7 +9,7 @@ public import EthLib.Consensus.Proofs.Transition.Trace
 
 From Fulu a proposer answer reads the lookahead only for a served epoch.
 
-Along a chain from a state before Fulu, or one with assigned proposers, each entry is a validator.
+Along a chain from a state before Fulu, or with assigned proposers, each entry names a validator.
 
 Looking it up in the registry then cannot fail.
 
@@ -46,7 +46,7 @@ theorem dutiesResponse_proposer_error_code_of_chainSteps {first last : ForkedBea
     error.code = 400 := by
   refine dutiesResponse_proposer_error_code fulu version slotsFit room
     (fun proposer member => ?_) failed
-  -- Each proposer of the lookahead stays assigned, so its index is inside the registry.
+  -- Each proposer of the last lookahead is assigned, so its index is inside the registry.
   obtain ⟨_, found, -⟩ :=
     assignedProposers_of_chainSteps held steps fulu proposer (by simpa using member)
   exact (Array.getElem?_eq_some_iff.mp found).1

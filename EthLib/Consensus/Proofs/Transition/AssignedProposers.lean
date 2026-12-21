@@ -18,7 +18,9 @@ Each was drawn active in its epoch, so its activation epoch is assigned.
 
 No later step clears an assigned activation epoch.
 
-So from Fulu, each proposer along a chain from a state before Fulu is a validator of the registry.
+So along a chain from a state before Fulu, each lookahead entry names a validator of the registry.
+
+The same holds from any first state whose lookahead proposers are assigned.
 -/
 
 @[expose] public section
@@ -172,7 +174,7 @@ theorem AssignedProposers.of_lt_fusaka {fork : Fork} {state : BeaconState preset
     AssignedProposers state :=
   fun fulu => (Nat.not_le_of_lt before fulu).elim
 
-/-- Along any chain from a state whose lookahead proposers are assigned, each stays assigned.
+/-- Along a chain from a state whose lookahead proposers are assigned, those of the last are too.
 
 From Fulu each entry names a validator of the registry with an assigned activation epoch. -/
 theorem assignedProposers_of_chainSteps {first last : ForkedBeaconState preset}
