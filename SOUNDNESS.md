@@ -6116,9 +6116,10 @@ The two assumptions:
   The check of `MaySign` then forbids the honest vote.
 
 The theorem needs no premise that `v` signed each of its votes in its view.
-In the network model, a sender carries a vote of another honest validator only if a sent message had it (`Allowed`, `Consensus/Proofs/Models/Network/Model.lean`).
-So `Execution.exists_maySign_of_signed` (`Consensus/Proofs/ForkChoice/HonestVotes.lean`) shows that `MaySign` allowed each vote of `v` in its view at an earlier event.
+In the network model, a sender carries a vote of another honest validator only if a sent message had it, and an honest sender follows the protocol (`Allowed`, `Consensus/Proofs/Models/Network/Model.lean`).
+So the first message with a vote of `v` is one that `v` sent, and `Execution.exists_maySign_of_signed` (`Consensus/Proofs/ForkChoice/HonestVotes.lean`) shows that `MaySign` allowed it at an earlier event.
 That holds even for a vote inside an attester slashing, whose signatures no store checks.
+
 `Assignment.once` puts each earlier vote in an earlier epoch, and the state invariant puts each source before its target, or at the genesis epoch.
 Then `isSlashableAttestationData_eq_false_of_justified` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) finds the earlier source at most the later one, and `isSlashableAttestationData_eq_false_of_le_of_lt` (`Consensus/Proofs/SlashingProtection.lean`) excludes both orders.
 No theorem decides the case where no leaf is viable, where the head is a node of the justified block and its state gives the source.

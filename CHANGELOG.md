@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) no longer assumes that each vote of the validator in its view is one that it signed ([#6989](https://github.com/ethereum/EthLib/pull/6989)).
-  `Execution.exists_maySign_of_signed` derives that fact for each vote of an honest validator in its view, in every execution of the network model.
+  `Execution.exists_maySign_of_signed` shows that `MaySign` allowed each vote of an honest validator in a sent message at an earlier event, in every execution of the network model.
   Its statement changes, as "Changes that break callers" says.
 
 - In Lean, a state that keeps the origin of the code hashes of an earlier state keeps the code of each account available ([#6986](https://github.com/ethereum/EthLib/pull/6986)).
