@@ -249,7 +249,9 @@ structure Config.CommitteeWindowsFit (config : Config) (preset : Preset) : Prop 
   lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
   /-- An epoch has a slot. -/
   positive : 0 < preset.SLOTS_PER_EPOCH.toNat
-  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte.
+
+  The Phase 0 beacon chain specification hashes the round as one byte, §Helpers, Misc. -/
   rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-- The committee windows of mainnet fit. -/

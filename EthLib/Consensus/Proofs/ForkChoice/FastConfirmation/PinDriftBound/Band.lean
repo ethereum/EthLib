@@ -736,10 +736,19 @@ Each field is a fact about the preset alone, and a deployed preset has it.
 
 The slashing facts hold at every fork, as the pin needs them before Electra too. -/
 structure PinPresetFacts (preset : Preset) : Prop where
-  /-- (preset fact) An increment is at least 900 times the slashings vector. -/
+  /-- (preset fact) An increment is at least 900 times the slashings vector.
+
+  On mainnet they are `10^9` gwei and `2^13` epochs.
+
+  The Phase 0 beacon chain specification sets them, §Presets, Gwei values and State list lengths.
+  -/
   rounding : 900 * preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  /-- (preset fact) At every fork an increment is at least 14 times the slashing quotient. -/
+  /-- (preset fact) At every fork an increment is at least 14 times the slashing quotient.
+
+  On mainnet the largest quotient is `2^12`, in Electra.
+
+  The Electra beacon chain specification sets it, §Presets, Rewards and penalties. -/
   slash : ∀ fork : Fork,
     14 * (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat
@@ -787,9 +796,16 @@ structure PinPresetFacts (preset : Preset) : Prop where
   /-- (preset fact) The whistleblower quotient is thirty times a slashing's increments or more. -/
   whistleSlash : ∀ fork : Fork, 30 * PinTerms.slashUnitsAt preset fork ≤
     (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat
-  /-- (preset fact) The increment times the base reward factor is `2 ^ 35` or more, never small. -/
+  /-- (preset fact) The increment times the base reward factor is `2 ^ 35` or more, never small.
+
+  On mainnet they are `10^9` gwei and `2^6`.
+
+  The Phase 0 beacon chain specification sets them, §Presets, Gwei values and Rewards and penalties.
+  -/
   rewardScale : 2 ^ 35 ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat
-  /-- (preset fact) An increment is at least `10 ^ 8` gwei, which rules out a small increment. -/
+  /-- (preset fact) An increment is at least `10 ^ 8` gwei, which excludes a small increment.
+
+  On mainnet it is `10^9` gwei: Phase 0 beacon chain specification, §Presets, Gwei values. -/
   incrementSize : 10 ^ 8 ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat
   /-- (preset fact) A sync committee period has at least one epoch. -/
   syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0
@@ -868,7 +884,9 @@ theorem PinPresetFacts.mainnet : PinPresetFacts Preset.mainnet :=
 
 /-- The minimal preset has the preset facts of the pin.
 
-On minimal, half the slashings vector is 32 epochs.
+On minimal, the slashings vector is 64 epochs, so half of it is 32 epochs.
+
+The minimal Phase 0 preset sets the vector, §State list lengths.
 
 So the pin's guard holds only at a call at most 27 epochs past the finalized state. -/
 theorem PinPresetFacts.minimal : PinPresetFacts Preset.minimal :=

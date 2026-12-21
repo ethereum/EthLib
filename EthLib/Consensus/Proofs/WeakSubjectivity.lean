@@ -20,6 +20,12 @@ A checkpoint within its period at some slot is within it at every earlier slot.
 On mainnet, the period is at most 3558 epochs in Electra and Fulu.
 
 From Gloas, it is at most 1658 epochs.
+
+The Phase 0 weak subjectivity guide sets the decay, §Configs.
+
+The Phase 0 beacon chain specification sets the withdrawability delay, §Configs, Time parameters.
+
+The Phase 0, Electra and Gloas beacon chain specifications set churns, §Configs, Validator cycle.
 -/
 
 @[expose] public section
@@ -105,6 +111,8 @@ theorem safetyMargin_of_balanceChurnPeriod_eq_ok
     (100 - 3 * SAFETY_DECAY.toNat) * total.toNat ≤ 300 * x := by
   have hchurn := churn_le_of_balanceChurnPeriod_eq_ok h
   -- With `SAFETY_DECAY` at 10 the margin is `7/30`, about 23.3%.
+  --
+  -- The Phase 0 weak subjectivity guide sets the decay at 10, §Configs.
   have hD : SAFETY_DECAY.toNat = 10 := rfl
   rw [hD] at hchurn ⊢
   rw [Nat.mul_left_comm (period.toNat - minDelay.toNat)] at bound
@@ -411,7 +419,9 @@ The ether moved counts `delta` validators of `T` ether in each epoch.
 
 Then the epochs of the rule move at most `N t / 20` ether.
 
-That is `SAFETY_DECAY / 200` of the balance, with `SAFETY_DECAY` at 10. -/
+That is `SAFETY_DECAY / 200` of the balance, with `SAFETY_DECAY` at 10.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs. -/
 theorem churn_le_of_phase0PeriodEpochs_eq_ok {N t T delta Delta epochs : UInt64}
     (h : phase0PeriodEpochs N t T delta Delta = .ok epochs)
     (largeBalances : 230 * T.toNat < 320 * t.toNat) (averageLe : t.toNat ≤ T.toNat) :
@@ -674,7 +684,15 @@ theorem computeWeakSubjectivityPeriodElectra_le
       _ = 10 * Q * (m + i) * c := by ac_rfl
   exact Nat.le_of_mul_le_mul_right hstep hpos
 
-/-- In Electra and Fulu, at the mainnet parameters, the period is at most 3558 epochs. -/
+/-- In Electra and Fulu, at the mainnet parameters, the period is at most 3558 epochs.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs.
+
+The Phase 0 beacon chain specification sets the withdrawability delay, §Configs, Time parameters.
+
+It also sets the churn quotient, §Configs, Validator cycle.
+
+The Electra beacon chain specification sets the churn floor, §Configs, Validator cycle. -/
 theorem computeWeakSubjectivityPeriodElectra_le_mainnet
     {state : BeaconState Preset.mainnet fork} {period : Epoch}
     (h : computeWeakSubjectivityPeriodElectra Config.mainnet state = .ok period) :
@@ -684,7 +702,17 @@ theorem computeWeakSubjectivityPeriodElectra_le_mainnet
 
 /-- In Electra and Fulu, on mainnet, the period is at least 3532 epochs from `2^23` ether.
 
-From `2^23` ether the churn is the total over `2^16`, rounded down, not its floor of 128 ether. -/
+From `2^23` ether the churn is the total over `2^16`, rounded down, not its floor of 128 ether.
+
+The Phase 0 beacon chain specification sets the quotient `2^16`, §Configs, Validator cycle.
+
+The Electra beacon chain specification sets the floor of 128 ether, §Configs, Validator cycle.
+
+The Electra weak subjectivity guide lists 3532 epochs from `2^23` to `2^25` ether.
+
+Its table is in §Weak Subjectivity Period, Calculating the Weak Subjectivity Period.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs. -/
 theorem le_computeWeakSubjectivityPeriodElectra_mainnet
     -- A mainnet state, its total active balance and a period.
     {state : BeaconState Preset.mainnet fork} {total : Gwei} {period : Epoch}
@@ -875,7 +903,11 @@ Below the activation cap of 256 ether, the exit churn is below 256 ether and `t 
 
 At or above the cap, the activation third contributes 256 / 3 ether, about 85.3.
 
-The precondition `10 t < 2^64` then bounds the total `t`. -/
+The precondition `10 t < 2^64` then bounds the total `t`.
+
+The Gloas beacon chain specification sets the cap and the quotients, §Configs, Validator cycle.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs. -/
 theorem computeWeakSubjectivityPeriodGloas_le_mainnet
     {state : BeaconState Preset.mainnet fork} {period : Epoch} (gloas : .glamsterdam ≤ fork)
     (h : computeWeakSubjectivityPeriodGloas Config.mainnet state = .ok period) :

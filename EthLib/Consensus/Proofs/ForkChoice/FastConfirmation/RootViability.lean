@@ -513,7 +513,9 @@ private theorem signs_of_duty
     simp [Execution.world_succ, vote.sends, World.apply]
   exact ⟨k + 1, by omega, _, sent, _, member, targetEq⟩
 
-/-- An accepted current-target test has active honest signers with 2/3 of the active balance. -/
+/-- An accepted current-target test has active honest signers with 2/3 of the active balance.
+
+The Phase 0 fast confirmation specification needs two thirds or more, §Helpers, FFG helpers. -/
 theorem Execution.honestTargetVotes_signed_of_checked
     -- An anchor store, a delay, a time bound and a margin.
     {anchor : Store preset fork} {Δ time : ℕ}

@@ -138,7 +138,11 @@ private theorem withinBudget_withPayments {budget scoreBound : Nat}
   ⟨holds.within, holds.matched, holds.capped, holds.funded, holds.slashed, holds.scored,
     holds.carried⟩
 
-/-- From Altair an attestation step writes flags and raises one balance. -/
+/-- From Altair an attestation step writes flags and raises one balance.
+
+The proposer reward divides by 448, that is `(64 - 8) * 64 / 8`, for the proposer weight 8 of 64.
+
+The Altair beacon chain specification sets both, §Constants, Incentivization weights. -/
 private theorem processAttestation_raise {budget scoreBound : Nat} {checks : SignatureChecks}
     -- The state `after`, attestation `attestation` and parent slot `parentSlot`.
     {after : BeaconState preset fork} {attestation : Attestation preset fork} {parentSlot : Slot}
@@ -203,7 +207,11 @@ private theorem processAttestation_raise {budget scoreBound : Nat} {checks : Sig
     rw [UInt64.toNat_div, denominator]
     exact Nat.div_le_div_right (by simp only [UInt64.toNat_zero] at numeratorLe; omega)
 
-/-- One attestation step of a list, from Altair, spends one reward share of the budget. -/
+/-- One attestation step of a list, from Altair, spends one reward share of the budget.
+
+The proposer reward divides by 448, that is `(64 - 8) * 64 / 8`, for the proposer weight 8 of 64.
+
+The Altair beacon chain specification sets both, §Constants, Incentivization weights. -/
 private theorem processAttestation_budgetStep {budget scoreBound spent rest : Nat}
     -- The checks `checks`, parent slot `parentSlot` and attestation `attestation`.
     {checks : SignatureChecks} {parentSlot : Slot} {attestation : Attestation preset fork}
