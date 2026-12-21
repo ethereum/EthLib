@@ -5551,9 +5551,11 @@ EthLib takes the period of the slot less the number of historical roots, which f
 `blockSummaryRootAt_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that reading.
 That reading holds even when Capella starts within a period.
 A block before Capella in that period has no historical root, so no proof of it passes; mainnet and Sepolia start Capella at a period boundary.
-Along any consensus run across forks, both historical lists only grow and historical roots freeze from Capella (`Run.historicalRoots_prefix`, `Run.historicalRoots_eq_of_shapella`, `Run.historicalSummaries_prefix`, `Consensus/Proofs/Transition/HistoryRun.lean`).
+Along any consensus run across forks, both historical lists only grow, and along a run from Capella historical roots never change (`Run.historicalRoots_prefix`, `Run.historicalRoots_eq_of_capella`, `Run.historicalSummaries_prefix`, `Consensus/Proofs/Transition/HistoryRun.lean`).
 Both lists together grow by one entry per completed period (`Run.historyCount_add`).
-Each added entry comes from the slot step that completed its period, and holds the block and state roots after that slot (`Run.historicalRoots_mem_new`, `Run.historicalSummaries_mem_new`).
+Each added entry comes from the slot step that completed its period, which reaches the first slot of the next period (`Run.historicalRoots_added`, `Run.historicalSummaries_added`).
+It commits to the block roots and state roots of the state that step reaches.
+A historical root is the hash tree root of the batch of both, and a summary holds the hash tree root of each.
 
 The e2hs document pins an [earlier Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header).
 There the proof from Capella holds the branch in the beacon block as a list of at most 12 nodes, with an offset, and that text has no proof from Gloas.

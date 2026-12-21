@@ -9,7 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, historical roots and summaries only grow along every run across fork upgrades.
+- In Lean, historical roots and summaries only grow along every run across fork upgrades ([#6975](https://github.com/ethereum/EthLib/pull/6975)).
+  Along a run that starts at Capella or later, historical roots never change.
+  A span has `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)` epochs.
+  Both lists together grow by one entry per completed span.
+  Each added entry comes from the slot step that completes its span, and that step reaches the first slot after the span.
+  The entry commits to the block roots and state roots of the state that step reaches.
+  `Run.historicalRoots_prefix`, `Run.historicalRoots_eq_of_capella`, `Run.historicalSummaries_prefix` and `Run.historyCount_add` (new, `Consensus/Proofs/Transition/HistoryRun.lean`) prove these growth facts.
+  `Run.historicalRoots_added` and `Run.historicalSummaries_added` (new, same file) give the slot and roots of each added entry.
   Historical roots never change from Capella.
   Both lists together grow by one entry per completed span of `SLOTS_PER_HISTORICAL_ROOT` slots.
   Each added entry comes from the slot step that completes its span, at the slot its position gives.
