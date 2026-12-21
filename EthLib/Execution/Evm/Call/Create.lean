@@ -48,14 +48,14 @@ def createMessageGas (fork : Fork) (gasLeft : Nat) : Nat :=
 
 /-- The base price of a creation in execution gas (YP Appendix H.1; EIP-8038). -/
 def createBaseCost (fork : Fork) : Nat :=
-  -- Before Glamsterdam: `G_create` = 32000, paid for a CREATE operation (YP Appendix G).
-  --
   -- From Glamsterdam: `CREATE_ACCESS` = `ACCOUNT_WRITE` + `COLD_ACCOUNT_ACCESS` = 9000 + 3000.
   --
   -- With the state gas of the new account (EIP-8037), that 12000 replaces `G_create`.
   --
   -- EIP-8038 gives these values in its Parameters and CREATE/CREATE2 sections.
-  (gasSchedule fork).CREATE_BASE
+  if fork ≥ .glamsterdam then CREATE_ACCESS
+  -- Before Glamsterdam: `G_create` = 32000, paid for a CREATE operation (YP Appendix G).
+  else OPCODE_CREATE_BASE
 
 /-- The state gas that a creation pays for a new account at `address` (EIP-8037). -/
 def createNewAccountStateGas (fork : Fork) (state : State.TransactionState) (address : Address) :
@@ -574,9 +574,7 @@ theorem createStep_decreases [LawfulGasMeter Meter] {kind : CreateKind} {evm : E
   -- The base price is positive at every fork.
   have : 0 < createBaseCost fork := by
     unfold createBaseCost
-    dsimp only [gasSchedule]
-    repeat' split
-    all_goals decide
+    split <;> decide
   omega
 
 /-- Each instruction that may send a message lowers the measure of a running frame. -/

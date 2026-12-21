@@ -157,7 +157,8 @@ def allocateGas (fork : Fork) (tx : Transaction) (intrinsic : Nat) (lifted : Lif
 
 [EIP-3529](https://eips.ethereum.org/EIPS/eip-3529#specification) raises it. -/
 def maxRefundQuotient (fork : Fork) : Nat :=
-  (Evm.gasSchedule fork).MAX_REFUND_QUOTIENT
+  -- `MAX_REFUND_QUOTIENT`: 5 from London, 2 before, by the remark of EIP-3529, Parameters.
+  if fork ≥ .london then 5 else 2
 
 /-- How the refund counter compares with its cap, with the gas that comes back. -/
 inductive Refund where

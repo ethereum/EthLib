@@ -768,7 +768,6 @@ private theorem finishCall_decreases [LawfulGasMeter Meter] {kind : CallKind} {c
 private theorem one_le_callBaseCost (fork : Fork) (cold : Bool) : 1 ≤ callBaseCost fork cold := by
   -- Each price of the access, at each fork and either coldness, is a positive constant.
   unfold callBaseCost accountAccessCost
-  dsimp only [gasSchedule]
   repeat' split
   all_goals decide
 

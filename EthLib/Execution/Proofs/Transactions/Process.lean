@@ -750,7 +750,7 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
   have hUsed : out.gasUsed = gasUsed fork included.sender tx output.gasLeft output.refund :=
     settleGas_gasUsed hSettle
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
-  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
+  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient,
       hLondon, hPectra, ↓reduceIte] using hUsed
   · rw [hBlock, transactionBlockGas_of_lt hGlam, hUsed]
 
@@ -792,7 +792,7 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
   have hUsed : out.gasUsed = gasUsed fork included.sender tx output.gasLeft output.refund :=
     settleGas_gasUsed hSettle
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
-  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
+  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient,
       hLondon, hPectra, ↓reduceIte, GE.ge] using hUsed
   · rw [hBlock, transactionBlockGas_of_lt hGlam, hUsed]
 
@@ -835,7 +835,7 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
   have hUsed : out.gasUsed = gasUsed fork included.sender tx output.gasLeft output.refund :=
     settleGas_gasUsed hSettle
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
-  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
+  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient,
       hLondon, hPectra, ↓reduceIte] using hUsed
   · rw [hBlock, transactionBlockGas_of_lt hlt, hUsed]
 
@@ -889,7 +889,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
   have hPectra : fork ≥ .pectra := Nat.le_trans (by decide) hGlam
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
   · simp only [settleGas_gasUsed hSettle, gasUsed, gasRefund_eq_min,
-      maxRefundQuotient, gasSchedule, hLondon, hPectra, ↓reduceIte, GE.ge]
+      maxRefundQuotient, hLondon, hPectra, ↓reduceIte, GE.ge]
   · simp only [hBlock, transactionBlockGas, hGlam, ↓reduceIte, GE.ge]
 
 /-! ## The counts of the block -/

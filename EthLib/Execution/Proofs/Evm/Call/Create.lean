@@ -32,7 +32,7 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 It is `CREATE_ACCESS` of EIP-8038 §Parameters. -/
 theorem createBaseCost_of_glamsterdam (h : fork ≥ .glamsterdam) : createBaseCost fork = 12000 := by
-  simp only [createBaseCost, gasSchedule, h, ite_true]
+  simp only [createBaseCost, h, ite_true]
   rfl
 
 /-- Before Glamsterdam, a creation costs 32000 before memory, init code and hash.
@@ -40,7 +40,7 @@ theorem createBaseCost_of_glamsterdam (h : fork ≥ .glamsterdam) : createBaseCo
 It is `G_create` of Yellow Paper Appendix G. -/
 theorem createBaseCost_of_lt (h : fork < .glamsterdam) : createBaseCost fork = 32000 := by
   have : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt h
-  simp only [createBaseCost, gasSchedule, this, ite_false]
+  simp only [createBaseCost, this, ite_false]
   rfl
 
 /-- Before Glamsterdam, a creation pays no state gas. -/

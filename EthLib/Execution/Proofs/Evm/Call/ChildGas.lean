@@ -178,9 +178,7 @@ private theorem callExtraGas_ge (hfork : .tangerineWhistle ≤ fork) {kind : Cal
     by_cases berlin : .berlin ≤ fork
     · simp only [ge_iff_le, berlin, ite_true]
       split
-      · dsimp only [gasSchedule]
-        repeat' split
-        all_goals decide
+      · split <;> decide
       · decide
     · -- Before Berlin, the fork is Tangerine Whistle or later, so the base price is 700.
       simp only [ge_iff_le, berlin, hfork, ite_true, ite_false]
@@ -258,9 +256,7 @@ private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {kind 
     (by omega)
   have base : 100 ≤ createBaseCost fork := by
     unfold createBaseCost
-    dsimp only [gasSchedule]
-    repeat' split
-    all_goals decide
+    split <;> decide
   replace h := (genericCreateUsing_eq_ok h).2.2
   unfold launchCreateUsing at h
   dsimp only at h

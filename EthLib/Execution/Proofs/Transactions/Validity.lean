@@ -39,7 +39,7 @@ theorem baseCost_eq
         -- A call to the sender adds nothing.
         | some to => if to = sender then 0 else
             -- A call to another account adds a cold access, and a value price if it sends value.
-            (gasSchedule fork).COLD_ACCOUNT_ACCESS + if tx.value = 0 then 0 else TX_VALUE_COST
+            accountAccessCost fork true + if tx.value = 0 then 0 else TX_VALUE_COST
       -- Before Glamsterdam, the base is 21000.
       else TX_BASE := by
   by_cases hf : fork ≥ .glamsterdam
@@ -115,7 +115,7 @@ theorem zeroBytes_append (a b : ByteArray) : zeroBytes (a ++ b) = zeroBytes a + 
 /-- The price of call data is the sum of the prices of zero and nonzero bytes. -/
 theorem dataCost_eq (fork : Fork) (data : ByteArray) :
     dataCost fork data = TX_DATA_PER_ZERO * zeroBytes data +
-      (gasSchedule fork).TX_DATA_PER_NON_ZERO * (data.size - zeroBytes data) :=
+      txDataNonZeroCost fork * (data.size - zeroBytes data) :=
   rfl
 
 /-- The price of call data adds up over concatenation. -/
@@ -141,7 +141,7 @@ theorem dataCost_le_append (fork : Fork) (a b : ByteArray) :
 theorem dataCost_eq_calldataTokens {fork : Fork} (h : fork ≥ .istanbul) (data : ByteArray) :
     dataCost fork data = TX_DATA_TOKEN_STANDARD * calldataTokens data := by
   -- From Istanbul a zero byte costs 4 and a nonzero byte 16, one and four tokens of 4 gas.
-  simp only [dataCost_eq, calldataTokens, gasSchedule, h, ite_true, TX_DATA_PER_ZERO,
+  simp only [dataCost_eq, calldataTokens, txDataNonZeroCost, h, ite_true, TX_DATA_PER_ZERO,
     TX_DATA_TOKEN_STANDARD]
   omega
 
@@ -174,15 +174,15 @@ theorem floorTokens_append (fork : Fork) (a b : ByteArray) :
 
 /-- The creation term beyond the base combines deployment and init code prices. -/
 theorem createCost_eq (fork : Fork) (size : Nat) :
-    createCost fork size = (if fork ≥ .glamsterdam then 0 else (gasSchedule fork).TX_CREATE) +
+    createCost fork size = (if fork ≥ .glamsterdam then 0 else txCreateCost fork) +
       (if fork ≥ .shapella then initCodeCost size else 0) :=
   rfl
 
 /-- The price of an access list sums the price of each entry and its keys. -/
 theorem accessListCost_eq_sum (fork : Fork) (accessList : List Access) :
     accessListCost fork accessList =
-      (accessList.map fun a => (gasSchedule fork).TX_ACCESS_LIST_ADDRESS +
-        (gasSchedule fork).TX_ACCESS_LIST_STORAGE_KEY * a.slots.length).sum := by
+      (accessList.map fun a => accessListAddressCost fork +
+        accessListStorageKeyCost fork * a.slots.length).sum := by
   induction accessList with
   | nil => simp [accessListCost, accessListCharges]
   | cons a rest ih =>
@@ -234,7 +234,7 @@ theorem accessListDataCost_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamst
     (accessList : List Access) :
     accessListDataCost fork accessList = 64 * accessListBytes accessList := by
   -- Four floor tokens per byte, at the floor price of 16 gas from Glamsterdam.
-  simp [accessListDataCost, h, gasSchedule, TX_DATA_TOKEN_STANDARD]
+  simp [accessListDataCost, h, txDataTokenFloor, TX_DATA_TOKEN_STANDARD]
 
 /-- The least gas limit covers the intrinsic gas. -/
 theorem intrinsicGas_le_minimumGas (fork : Fork) (sender : Address) (tx : Transaction) :
@@ -267,7 +267,7 @@ theorem calldataFloor_add_of_lt_glamsterdam {fork : Fork} (hFork : fork ≥ .pec
   have istanbul : fork ≥ .istanbul := Nat.le_trans (by decide) hFork
   have early : ¬ fork ≥ .glamsterdam := Nat.not_le.mpr hBefore
   simp only [calldataFloor, floorTokens, early, ↓reduceIte,
-    TX_DATA_TOKEN_FLOOR_of_lt_glamsterdam hBefore, intrinsicGas_eq,
+    txDataTokenFloor_of_lt_glamsterdam hBefore, intrinsicGas_eq,
     dataCost_eq_calldataTokens istanbul, accessListDataCost_of_lt_glamsterdam hBefore,
     TX_DATA_TOKEN_STANDARD]
   omega
@@ -289,7 +289,7 @@ theorem calldataFloor_add_of_glamsterdam_le {fork : Fork} (hFork : fork ≥ .gla
   have zeros := zeroBytes_le_size tx.data
   -- The base and the data price of the access list occur on both sides.
   simp only [calldataFloor, floorTokens, hFork, ↓reduceIte,
-    TX_DATA_TOKEN_FLOOR_of_glamsterdam_le hFork, intrinsicGas_eq,
+    txDataTokenFloor_of_glamsterdam_le hFork, intrinsicGas_eq,
     dataCost_eq_calldataTokens istanbul, TX_DATA_TOKEN_STANDARD, calldataTokens]
   omega
 

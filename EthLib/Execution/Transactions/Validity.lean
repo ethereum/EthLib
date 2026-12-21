@@ -114,7 +114,7 @@ def zeroBytes (data : ByteArray) : Nat :=
 def dataCharges (fork : Fork) (data : ByteArray) : Nat × Nat :=
   let zeros := zeroBytes data
   -- Group `sum_{i in T_i, T_d} (G_txdatazero if i = 0, G_txdatanonzero otherwise)` by byte kind.
-  (TX_DATA_PER_ZERO * zeros, (gasSchedule fork).TX_DATA_PER_NON_ZERO * (data.size - zeros))
+  (TX_DATA_PER_ZERO * zeros, txDataNonZeroCost fork * (data.size - zeros))
 
 /-- The price of call data at `fork`: 4 gas per zero byte, and a price per nonzero byte.
 
@@ -127,10 +127,9 @@ def dataCost (fork : Fork) (data : ByteArray) : Nat :=
 
 /-- The gas for the addresses and the storage keys of an access list, in that order. -/
 def accessListCharges (fork : Fork) (accessList : List Access) : Nat × Nat :=
-  let forkGas := gasSchedule fork
   -- Group `sum_j (G_accesslistaddress + ||T_A[j]_s|| G_accessliststorage)` by kind of entry.
-  (forkGas.TX_ACCESS_LIST_ADDRESS * accessList.length,
-    forkGas.TX_ACCESS_LIST_STORAGE_KEY * (accessList.map fun a => a.slots.length).sum)
+  (accessListAddressCost fork * accessList.length,
+    accessListStorageKeyCost fork * (accessList.map fun a => a.slots.length).sum)
 
 /-- The price of an access list at `fork`, per address and per storage key.
 
@@ -163,7 +162,7 @@ def accessListDataCost (fork : Fork) (accessList : List Access) : Nat :=
     -- The 64 is 4 floor tokens per byte, as in EIP-7976, times 16 gas per floor token.
     --
     -- The 4 per byte reuses the gas price of a token, which is also 4.
-    TX_DATA_TOKEN_STANDARD * (gasSchedule fork).TX_DATA_TOKEN_FLOOR * accessListBytes accessList
+    TX_DATA_TOKEN_STANDARD * txDataTokenFloor fork * accessListBytes accessList
   else 0
 
 /-- The rule that sets the base of the intrinsic gas. -/
@@ -207,9 +206,9 @@ def BaseCostCase.cost (baseCase : BaseCostCase) (fork : Fork) : Nat :=
   -- A call to the sender pays only for the sender, even if it sends value.
   | .selfCall => TX_BASE_COST
   -- A call to another account pays `COLD_ACCOUNT_ACCESS`, 3000 gas.
-  | .otherNoValue => TX_BASE_COST + (gasSchedule fork).COLD_ACCOUNT_ACCESS
+  | .otherNoValue => TX_BASE_COST + accountAccessCost fork true
   -- For a call to another account with nonzero value, add `TX_VALUE_COST`, 6000 gas.
-  | .otherValue => TX_BASE_COST + ((gasSchedule fork).COLD_ACCOUNT_ACCESS + TX_VALUE_COST)
+  | .otherValue => TX_BASE_COST + (accountAccessCost fork true + TX_VALUE_COST)
 
 /-- The base of the intrinsic gas of a transaction from `sender`, at `fork`.
 
@@ -225,12 +224,15 @@ def baseCost (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
 
 [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes -/
 def authorizationCost (fork : Fork) : Nat :=
-  (gasSchedule fork).TX_AUTHORIZATION
+  -- From Glamsterdam, `EXECUTION_PER_AUTH_BASE_COST`, 7816 (EIP-8037, Parameter changes).
+  if fork ≥ .glamsterdam then EXECUTION_PER_AUTH_BASE_COST
+  -- `PER_EMPTY_ACCOUNT_COST`, 25000 (EIP-7702, Parameters).
+  else AUTH_PER_EMPTY_ACCOUNT
 
 /-- The creation charge and the init code charge of a contract creation, in that order. -/
 def creationCharges (fork : Fork) (size : Nat) : Nat × Nat :=
   -- `G_txcreate` is dropped from Glamsterdam, where the base holds `CREATE_ACCESS`.
-  (if fork ≥ .glamsterdam then 0 else (gasSchedule fork).TX_CREATE,
+  (if fork ≥ .glamsterdam then 0 else txCreateCost fork,
     -- `R(x) = G_initcodeword * ceil(x / 32)`, which EIP-3860 adds at Shapella.
     --
     -- That is 2 gas per 32-byte word of init code.
@@ -345,7 +347,7 @@ def calldataFloor (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
   -- EIP-7623: 21000 plus the floor price per token times the tokens.
   --
   -- The base stands for 21000, and EIP-7981 adds the data price of the access list.
-  baseCost fork sender tx + (gasSchedule fork).TX_DATA_TOKEN_FLOOR * floorTokens fork tx.data +
+  baseCost fork sender tx + txDataTokenFloor fork * floorTokens fork tx.data +
     accessListDataCost fork tx.accesses
 
 /-- The least gas limit of a transaction at `fork`: its intrinsic gas, and from Pectra the floor. -/

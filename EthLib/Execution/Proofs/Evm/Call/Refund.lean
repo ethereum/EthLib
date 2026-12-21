@@ -46,12 +46,12 @@ It gains the refund of a clear when it clears a slot whose word before the trans
 
 It loses it at most when it fills such a slot again. -/
 theorem clear_le_sstoreRefund (original current new : U256) :
-    ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) *
+    (storageClearRefund fork : Int) *
         ((if original ≠ 0 ∧ current ≠ 0 ∧ new = 0 then 1 else 0) -
           (if original ≠ 0 ∧ current = 0 ∧ new ≠ 0 then 1 else 0)) ≤
       sstoreRefund fork original current new := by
   obtain ⟨hset, hreset⟩ := sstoreReadCost_le fork
-  have hclear : (0 : Int) ≤ (gasSchedule fork).REFUND_STORAGE_CLEAR := Int.natCast_nonneg _
+  have hclear : (0 : Int) ≤ storageClearRefund fork := Int.natCast_nonneg _
   rw [sstoreRefund_eq]
   by_cases ho : original = 0 <;> by_cases hc : current = 0 <;> by_cases hn : new = 0 <;>
     by_cases hcn : current = new <;> by_cases hon : original = new <;>
@@ -63,7 +63,7 @@ theorem clear_le_sstoreRefund (original current new : U256) :
 
 /-- The refund of each slot that the state leaves cleared, at an account with a nonce or code. -/
 def clearedRefund (fork : Fork) (state : TransactionState) : Int :=
-  (gasSchedule fork).REFUND_STORAGE_CLEAR * (nonceOrCodeClearedSlots state).card
+  storageClearRefund fork * (nonceOrCodeClearedSlots state).card
 
 /-- The refund counter of a frame beyond the refund of the slots that its state leaves cleared. -/
 def refundSurplus (evm : Evm fork Meter) : Int :=
