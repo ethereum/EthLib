@@ -210,7 +210,7 @@ private theorem allowance_le_selfdestructCost (cold createsAccount : Bool) :
   split
   · rename_i hg
     have ht : fork ≥ .tangerineWhistle := Nat.le_trans (by decide) hg
-    simp only [selfdestructCost, gasSchedule, ht, ↓reduceIte]
+    simp only [selfdestructCost, selfdestructBaseCost, ht, ↓reduceIte]
     omega
   · omega
 

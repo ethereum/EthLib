@@ -165,7 +165,7 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   -- The access, the value, a new account, a delegate and the gas passed on are dynamic.
   | .call | .callcode | .delegatecall | .staticcall => callBaseCost fork false
   -- A cold or a new beneficiary is dynamic.
-  | .selfdestruct => (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE
+  | .selfdestruct => selfdestructBaseCost fork
 
 end Op
 

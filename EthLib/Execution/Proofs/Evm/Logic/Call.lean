@@ -1134,7 +1134,7 @@ theorem callStep_callcode_value_fails
 theorem callBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
     (cold : Bool) : callBaseCost fork cold = if cold then 2600 else 100 := by
   have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
-  simp [callBaseCost, hfork, accountAccessCost, gasSchedule, hng, WARM_ACCESS]
+  simp [callBaseCost, hfork, accountAccessCost, hng, WARM_ACCESS]
 
 /-- CALL is no instruction of the frame alone: it sends a message. -/
 theorem instruction_call : instruction (Meter := Nat) fork .call = none := by

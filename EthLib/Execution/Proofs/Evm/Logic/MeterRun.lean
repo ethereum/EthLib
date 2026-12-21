@@ -177,9 +177,7 @@ private theorem createStep_child_pays {kind : CreateKind} {evm caller : Evm fork
   -- The base price of a creation is positive at every fork.
   have pos : 0 < createBaseCost fork := by
     unfold createBaseCost
-    dsimp only [gasSchedule]
-    repeat' split
-    all_goals decide
+    split <;> decide
   have h := (genericCreateUsing_eq_ok h).2.2
   unfold launchCreateUsing at h
   dsimp only at h

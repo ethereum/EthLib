@@ -99,7 +99,7 @@ def expStep (fork : Fork) (evm : Evm fork Meter) : Except EvmError (Evm fork Met
   -- Appendix H.1: `G_exp + G_expbyte × (1 + floor(log_256(mu_s[1])))`, or `G_exp` for 0.
   --
   -- EIP-160 raises `G_expbyte` from 10 to 50 at Spurious Dragon.
-  let cost := OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE * exponentBytes exponent
+  let cost := OPCODE_EXP_BASE + expPerByteCost fork * exponentBytes exponent
   let evm ← chargeGas evm cost
   let evm ← pushWord evm (exp base exponent)
   return advance evm

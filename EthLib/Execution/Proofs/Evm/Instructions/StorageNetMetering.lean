@@ -110,15 +110,15 @@ theorem sstore_clear_net
         -- The case of the write comes from the original, current and new values.
         let case := sstoreCase fork original current new
         -- A write that clears the slot adds the refund of a clear.
-        (if case.clears then ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) else 0) -
+        (if case.clears then (storageClearRefund fork : Int) else 0) -
           -- A write that sets the cleared slot again takes that refund back.
-          if case.unclears then ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) else 0).sum =
+          if case.unclears then (storageClearRefund fork : Int) else 0).sum =
       -- The sum is one refund of a clear when a nonzero original value ends at zero.
       if original ≠ 0 ∧ (writes.map Prod.fst).getLastD original = 0 then
-        ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
+        (storageClearRefund fork : Int)
       -- Otherwise the sum is zero.
       else 0 := by
-  generalize ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) = R
+  generalize (storageClearRefund fork : Int) = R
   have := sum_steps_telescope (fun x => if original ≠ 0 ∧ x = 0 then R else 0)
     (fun current write =>
       let case := sstoreCase fork original current write.1
@@ -148,11 +148,11 @@ theorem sstore_net
       (if (writes.map Prod.fst).getLastD original ≠ original then (STORAGE_WRITE : Int) else 0) -
         -- It gives back one refund of a clear if a nonzero original value ends at zero.
         if original ≠ 0 ∧ (writes.map Prod.fst).getLastD original = 0 then
-          ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
+          (storageClearRefund fork : Int)
         else 0 := by
   have hb : fork ≥ .berlin := Nat.le_trans (by decide) h
   have hi : fork ≥ .istanbul := Nat.le_trans (by decide) h
-  generalize hR : ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) = R
+  generalize hR : (storageClearRefund fork : Int) = R
   have := sum_steps_telescope
     (fun x => (if x ≠ original then (STORAGE_WRITE : Int) else 0) -
       if original ≠ 0 ∧ x = 0 then R else 0)
@@ -194,10 +194,10 @@ theorem sstore_net_of_lt_glamsterdam
         else 0) -
         -- It gives back one refund of a clear if a nonzero original value ends at zero.
         if original ≠ 0 ∧ (writes.map Prod.fst).getLastD original = 0 then
-          ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
+          (storageClearRefund fork : Int)
         else 0 := by
   have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
-  generalize hR : ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) = R
+  generalize hR : (storageClearRefund fork : Int) = R
   have := sum_steps_telescope
     (fun x => (if x ≠ original then
         (if original = 0 then (STORAGE_SET : Int) else sstoreResetCost fork) - sstoreReadCost fork

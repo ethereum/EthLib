@@ -51,15 +51,14 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 `createsAccount` says whether the beneficiary gets an account it lacks. -/
 def selfdestructCost (fork : Fork) (cold createsAccount : Bool) : Nat :=
-  let forkGas := gasSchedule fork
   -- The base, 5000 from Tangerine Whistle and nothing before.
   --
   -- From Berlin, a cold beneficiary costs the price of a cold access more.
-  forkGas.OPCODE_SELFDESTRUCT_BASE + (if cold then forkGas.COLD_ACCOUNT_ACCESS else 0) +
+  selfdestructBaseCost fork + (if cold then accountAccessCost fork true else 0) +
     -- From Tangerine Whistle, a beneficiary that gets an account costs 25000 more.
     --
     -- From Glamsterdam, it costs 9000, the write of an account, by EIP-8038.
-    (if createsAccount then forkGas.OPCODE_SELFDESTRUCT_NEW_ACCOUNT else 0)
+    (if createsAccount then selfdestructNewAccountCost fork else 0)
 
 /-- The state gas of SELFDESTRUCT at fork `fork`.
 
@@ -188,7 +187,7 @@ def selfdestructStep (fork : Fork) (evm : Evm fork Meter) : Except EvmError (Evm
     -- So the refund is for an account that this frame and its callers do not yet delete.
     let refund :=
       if originator ∈ evm.substate.accountsToDelete then 0
-      else (gasSchedule fork).REFUND_SELF_DESTRUCT
+      else selfdestructRefund fork
     -- The price: the base, a cold access, and a new account, by EIP-150, EIP-2929 and EIP-8038.
     let evm ← chargeGas evm (selfdestructCost fork cold createsAccount)
     -- From Glamsterdam, the state gas of a new account, after the execution gas, by EIP-8037.

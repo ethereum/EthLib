@@ -1067,7 +1067,7 @@ private def selfdestructWrite (beneficiary : Address) (cold : Bool) (evm : Evm f
   let createsAccount := selfdestructCreatesAccount fork evm.state originator beneficiary
   let refund :=
     if originator ∈ evm.substate.accountsToDelete then 0
-    else (gasSchedule fork).REFUND_SELF_DESTRUCT
+    else selfdestructRefund fork
   let evm ← chargeGas evm (selfdestructCost fork cold createsAccount)
   let evm ← chargeStateGas evm (selfdestructStateGas fork createsAccount)
   finishSelfdestruct fork beneficiary refund evm

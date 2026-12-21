@@ -64,13 +64,19 @@ def accessStorageKey (evm : Evm fork Meter) (address : Address) (key : Bytes32) 
 
 It is the price of SLOAD up to Berlin, and of a warm access from Berlin. -/
 def sstoreReadCost (fork : Fork) : Nat :=
-  (gasSchedule fork).SSTORE_READ
+  -- `WARM_STORAGE_READ_COST` from Berlin (EIP-2929, SSTORE changes).
+  if fork ≥ .berlin then WARM_ACCESS
+  -- Before, `SLOAD_GAS`, the price of SLOAD (EIP-2200, Specification).
+  else sloadCost fork false
 
 /-- The price of SSTORE to change a slot whose original value is not zero.
 
 From Berlin, it leaves out the price of a cold access, which SSTORE adds on its own. -/
 def sstoreResetCost (fork : Fork) : Nat :=
-  (gasSchedule fork).SSTORE_RESET
+  -- From Berlin, `5000 - COLD_SLOAD_COST`: SSTORE adds the cold access itself (EIP-2929).
+  if fork ≥ .berlin then COLD_STORAGE_WRITE - COLD_STORAGE_ACCESS
+  -- Before, `SSTORE_RESET_GAS`, `G_sreset` = 5000 (EIP-2200, Specification).
+  else COLD_STORAGE_WRITE
 
 /-- The kind of an SSTORE write, which sets its price. -/
 inductive SstoreWrite where
@@ -186,7 +192,7 @@ def sstoreRefund (fork : Fork) (original current new : U256) : Int :=
   -- EIP-2200's `SSTORE_CLEARS_SCHEDULE`, which EIP-3529 and EIP-8038 change.
   --
   -- It is 15000 before London, 4800 from London, and 11616 from Glamsterdam.
-  let clear : Int := (gasSchedule fork).REFUND_STORAGE_CLEAR
+  let clear : Int := storageClearRefund fork
   let case := sstoreCase fork original current new
   (if case.clears then clear else 0) - (if case.unclears then clear else 0) +
     -- From Istanbul, a write that resets the slot gives back the price of the first write.

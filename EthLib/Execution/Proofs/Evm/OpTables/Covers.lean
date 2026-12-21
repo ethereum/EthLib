@@ -363,7 +363,7 @@ theorem sstoreStep_covers {evm after : Evm fork StateGasMeter} (h : sstoreStep e
 /-- SELFDESTRUCT had the gas left for its price, or halted once it read the beneficiary. -/
 theorem selfdestructStep_covers {evm after : Evm fork StateGasMeter}
     (h : selfdestructStep fork evm = .ok after) :
-    (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE ≤ GasMeter.gasLeft evm.gas ∨
+    selfdestructBaseCost fork ≤ GasMeter.gasLeft evm.gas ∨
       ∃ mid e, e.aborts = false ∧ after = exceptionalHalt mid e := by
   unfold selfdestructStep at h
   split at h

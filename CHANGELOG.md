@@ -6010,6 +6010,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Evm.GasSchedule` and `Evm.gasSchedule` (`Execution/Evm/Gas/Prices.lean`) are removed: each price is now its own function of the fork, with its sources ([#7006](https://github.com/ethereum/EthLib/pull/7006)).
+  The values are unchanged at every fork, as `tests/execution/history/rules.tsv` records.
+  New functions in `Execution/Evm/Gas/Prices.lean`: `expPerByteCost`, `selfdestructBaseCost`, `selfdestructNewAccountCost`, `txCreateCost`, `txDataNonZeroCost`, `txDataTokenFloor`, `accessListAddressCost`, `accessListStorageKeyCost`, `storageClearRefund` and `selfdestructRefund`.
+  `createBaseCost`, `ecaddGas`, `ecmulGas`, `maxRefundQuotient`, `authorizationCost`, `sstoreReadCost`, `sstoreResetCost` and `accountAccessCost` now hold their values directly.
+  `Evm.gasSchedule_of_glamsterdam_le` becomes `Evm.prices_of_glamsterdam_le`, and `Evm.TX_DATA_TOKEN_FLOOR_of_lt_glamsterdam` and `Evm.TX_DATA_TOKEN_FLOOR_of_glamsterdam_le` become `Evm.txDataTokenFloor_of_lt_glamsterdam` and `Evm.txDataTokenFloor_of_glamsterdam_le`.
+  Migration: replace `(gasSchedule fork).X` by the function of the field, `(gasSchedule fork).COLD_ACCOUNT_ACCESS` by `accountAccessCost fork true`, and `gasSchedule` in a `simp` or `unfold` list by that function.
+
 - In Lean, `Evm.maxInitCodeSize` (`Execution/Evm/Gas/Prices.lean`) is now `Option Nat`, `none` before Shapella, where EIP-3860 sets no bound ([#7003](https://github.com/ethereum/EthLib/pull/7003)).
   `Blocks.blockReward` is 0 from Paris, where EIP-3675 removes the rewards; rewards are still paid only before Paris.
   The fields `SYSTEM_RESERVOIR`, `MAX_CODE_SIZE`, `MAX_INIT_CODE_SIZE`, `BLOCK_REWARD` and `BOMB_DELAY` of `Evm.GasSchedule` are removed, and `Evm.maxInitCodeSize_eq_two_mul` is replaced by `Evm.maxInitCodeSize_eq`, which states the bound at every fork.

@@ -437,13 +437,13 @@ end GasCosts
 open EthLib.Base (Fork U256)
 open GasCosts
 
--- A price that a fork changed and that depends only on the fork is a field of the gas schedule.
+-- A price that a fork changed is a function of the fork, with one branch per change.
 --
--- A price that a fork changed and that also depends on an access or an input is its own function.
---
--- The prices of SLOAD, BALANCE, EXTCODESIZE, EXTCODEHASH and CALL depend on the access.
+-- A price that also depends on an access or an input takes that as a second argument.
 --
 -- The prices that no fork changed are the constants above.
+--
+-- A symbol `G_*` or `R_*` is in Appendix G of the Yellow Paper, Berlin or Shanghai version.
 
 /-- The price of SLOAD.
 
@@ -462,183 +462,90 @@ def sloadCost (fork : Fork) (cold : Bool) : Nat :=
     200
   else 50
 
-/-- The gas prices and refunds that a fork changed, and that depend only on the fork. -/
-structure GasSchedule where
-  /-- The price per byte of the exponent of EXP. -/
-  OPCODE_EXP_PER_BYTE : Nat
-  /-- The base price of SELFDESTRUCT. -/
-  OPCODE_SELFDESTRUCT_BASE : Nat
-  /-- The extra price in execution gas of a SELFDESTRUCT that creates an account. -/
-  OPCODE_SELFDESTRUCT_NEW_ACCOUNT : Nat
-  /-- The extra price of a transaction that creates a contract. -/
-  TX_CREATE : Nat
-  /-- The price per nonzero byte of call data. -/
-  TX_DATA_PER_NON_ZERO : Nat
-  /-- The floor price per token of call data, from Pectra. -/
-  TX_DATA_TOKEN_FLOOR : Nat
-  /-- The price per address of an access list, from Berlin. -/
-  TX_ACCESS_LIST_ADDRESS : Nat
-  /-- The price per storage key of an access list, from Berlin. -/
-  TX_ACCESS_LIST_STORAGE_KEY : Nat
-  /-- The price of the first access to an account in a transaction, from Berlin. -/
-  COLD_ACCOUNT_ACCESS : Nat
-  /-- The refund to clear a storage slot whose value is not zero. -/
-  REFUND_STORAGE_CLEAR : Nat
-  /-- The refund for each account that SELFDESTRUCT destroys. -/
-  REFUND_SELF_DESTRUCT : Nat
-  /-- The quotient of the gas used that caps the refund of a transaction. -/
-  MAX_REFUND_QUOTIENT : Nat
-  /-- The price of SSTORE when the write leaves the slot as it is, or the slot is already dirty.
+/-- The price of an access to an account at `fork`: cold on its first access in a transaction. -/
+def accountAccessCost (fork : Fork) (cold : Bool) : Nat :=
+  -- `G_coldaccountaccess`: 2600 from Berlin (EIP-2929), 3000 from Glamsterdam (EIP-8038).
+  if cold then (if fork ≥ .glamsterdam then 3000 else 2600)
+  -- `G_warmaccess`, 100 (EIP-2929, Parameters).
+  else WARM_ACCESS
 
-  It is read only from Istanbul on. -/
-  SSTORE_READ : Nat
-  /-- The price of SSTORE to change a slot whose original value is not zero.
+/-- `G_expbyte`, the price per byte of the exponent of EXP. -/
+def expPerByteCost (fork : Fork) : Nat :=
+  -- 50 from Spurious Dragon (EIP-160, Specification), 10 before.
+  if fork ≥ .spuriousDragon then 50 else 10
 
-  It is read only from Istanbul on. -/
-  SSTORE_RESET : Nat
-  /-- The price of a creation, before memory, init code and the hash of CREATE2. -/
-  CREATE_BASE : Nat
-  /-- The price of each authorization of a transaction, from Pectra. -/
-  TX_AUTHORIZATION : Nat
-  /-- The price of the addition precompile of the alt_bn128 curve.
+/-- `G_selfdestruct`, the base price of SELFDESTRUCT. -/
+def selfdestructBaseCost (fork : Fork) : Nat :=
+  -- 5000 from Tangerine Whistle (EIP-150, Specification), 0 before.
+  if fork ≥ .tangerineWhistle then 5000 else 0
 
-  This price and that of the scalar multiplication are the only precompile prices of the schedule.
+/-- The extra execution gas of a SELFDESTRUCT that creates an account. -/
+def selfdestructNewAccountCost (fork : Fork) : Nat :=
+  -- From Glamsterdam, `ACCOUNT_WRITE`, 9000 (EIP-8038, SELFDESTRUCT).
+  if fork ≥ .glamsterdam then ACCOUNT_WRITE
+  -- `G_newaccount`, 25000, from Tangerine Whistle (EIP-150, Specification).
+  else if fork ≥ .tangerineWhistle then 25000
+  -- None before.
+  else 0
 
-  The other precompiles keep their prices with their own definitions. -/
-  PRECOMPILE_ECADD : Nat
-  /-- The price of the scalar multiplication precompile of the alt_bn128 curve. -/
-  PRECOMPILE_ECMUL : Nat
-  deriving DecidableEq, Repr
+/-- `G_txcreate`, the extra price of a transaction that creates a contract. -/
+def txCreateCost (fork : Fork) : Nat :=
+  -- 32000 from Homestead, which raises a creation from 21000 to 53000 (EIP-2, item 1), 0 before.
+  if fork ≥ .homestead then 32000 else 0
 
-/-- The gas prices and refunds at `fork` that depend only on the fork.
+/-- `G_txdatanonzero`, the price per nonzero byte of call data. -/
+def txDataNonZeroCost (fork : Fork) : Nat :=
+  -- 16 from Istanbul (EIP-2028, Specification), 68 before.
+  if fork ≥ .istanbul then 16 else 68
 
-Each value changes only at the forks that the comments name.
+/-- `TOTAL_COST_FLOOR_PER_TOKEN`, the floor price per token of call data, read from Pectra. -/
+def txDataTokenFloor (fork : Fork) : Nat :=
+  -- 16 from Glamsterdam (EIP-7976, Specification).
+  if fork ≥ .glamsterdam then 16
+  -- 10 from Pectra (EIP-7623, Specification).
+  else 10
 
-From Glamsterdam, the prices of an access list and the refund to clear a slot derive from others.
+/-- `G_accesslistaddress`, the price per address of an access list, read from Berlin. -/
+def accessListAddressCost (fork : Fork) : Nat :=
+  -- From Glamsterdam, the cold minus the warm price, 2900 (EIP-8038, Conversion to gas costs).
+  if fork ≥ .glamsterdam then accountAccessCost fork true - WARM_ACCESS
+  -- `ACCESS_LIST_ADDRESS_COST`, 2400, from Berlin (EIP-2930, Parameters).
+  else 2400
 
-The section Conversion to gas costs of [EIP-8038][eip-8038] gives their formulas.
+/-- `G_accessliststorage`, the price per storage key of an access list, read from Berlin. -/
+def accessListStorageKeyCost (fork : Fork) : Nat :=
+  -- From Glamsterdam, the cold minus the warm price, 2000 (EIP-8038, Conversion to gas costs).
+  if fork ≥ .glamsterdam then COLD_STORAGE_ACCESS - WARM_ACCESS
+  -- `ACCESS_LIST_STORAGE_KEY_COST`, 1900, from Berlin (EIP-2930, Parameters).
+  else 1900
 
-[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#conversion-to-gas-costs
--/
-def gasSchedule (fork : Fork) : GasSchedule :=
-  -- Each value names its symbol, then each change with its fork and the section of its EIP.
+/-- `R_sclear`, the refund to clear a storage slot whose value is not zero. -/
+def storageClearRefund (fork : Fork) : Nat :=
+  -- From Glamsterdam, `(STORAGE_WRITE + COLD_STORAGE_ACCESS) * 4800 / 5000 = 11616` (EIP-8038).
   --
-  -- A symbol `G_*` or `R_*` is in Appendix G of the Yellow Paper, Berlin or Shanghai version.
-  --
-  -- `G_coldaccountaccess`: 2600 from Berlin by EIP-2929 §Parameters.
-  --
-  -- 3000 from Glamsterdam by EIP-8038 §Parameters.
-  let coldAccountAccess := if fork ≥ .glamsterdam then 3000 else 2600
-  { -- `G_expbyte`: 10, then 50 from Spurious Dragon by EIP-160 §Specification.
-    OPCODE_EXP_PER_BYTE := if fork ≥ .spuriousDragon then 50 else 10
-    -- `G_selfdestruct`: 0, then 5000 from Tangerine Whistle by EIP-150 §Specification.
-    OPCODE_SELFDESTRUCT_BASE := if fork ≥ .tangerineWhistle then 5000 else 0
-    -- `G_newaccount` of SELFDESTRUCT: 25000 from Tangerine Whistle by EIP-150 §Specification.
-    --
-    -- From Glamsterdam, EIP-8038 §SELFDESTRUCT replaces it with its `ACCOUNT_WRITE`, 9000.
-    OPCODE_SELFDESTRUCT_NEW_ACCOUNT :=
-      if fork ≥ .glamsterdam then ACCOUNT_WRITE
-      else if fork ≥ .tangerineWhistle then 25000 else 0
-    -- `G_txcreate`: 32000 from Homestead.
-    --
-    -- Item 1 of EIP-2 §Specification raises a creation from 21000 to 53000.
-    TX_CREATE := if fork ≥ .homestead then 32000 else 0
-    -- `G_txdatanonzero`: 68, then 16 from Istanbul by EIP-2028 §Specification.
-    TX_DATA_PER_NON_ZERO := if fork ≥ .istanbul then 16 else 68
-    -- `TOTAL_COST_FLOOR_PER_TOKEN`: 10 from Pectra by EIP-7623 §Specification.
-    --
-    -- 16 from Glamsterdam by EIP-7976 §Specification.
-    TX_DATA_TOKEN_FLOOR := if fork ≥ .glamsterdam then 16 else 10
-    -- `G_accesslistaddress`: 2400 from Berlin, `ACCESS_LIST_ADDRESS_COST` of EIP-2930 §Parameters.
-    --
-    -- From Glamsterdam, 2900 by EIP-8038 §Parameters.
-    --
-    -- EIP-8038 §Conversion to gas costs derives it as the cold minus the warm price.
-    TX_ACCESS_LIST_ADDRESS :=
-      if fork ≥ .glamsterdam then coldAccountAccess - WARM_ACCESS else 2400
-    -- `G_accessliststorage`: 1900 from Berlin.
-    --
-    -- It is `ACCESS_LIST_STORAGE_KEY_COST` of EIP-2930 §Parameters.
-    --
-    -- From Glamsterdam, 2000 by EIP-8038 §Parameters.
-    --
-    -- EIP-8038 §Conversion to gas costs derives it as the cold minus the warm price.
-    TX_ACCESS_LIST_STORAGE_KEY :=
-      if fork ≥ .glamsterdam then COLD_STORAGE_ACCESS - WARM_ACCESS else 1900
-    COLD_ACCOUNT_ACCESS := coldAccountAccess
-    -- `R_sclear`: 15000 in the Berlin paper, 4800 from London by item 2 of EIP-3529 §Parameters.
-    --
-    -- From Glamsterdam, 11616 by EIP-8038 §Parameters.
-    --
-    -- EIP-8038 gives it as `(STORAGE_WRITE + COLD_STORAGE_ACCESS) * (4800/5000)`.
-    --
-    -- The code multiplies before it divides, so the division in `Nat` is exact.
-    --
-    -- It is exact since `12100 * 4800 = 11616 * 5000`.
-    REFUND_STORAGE_CLEAR :=
-      if fork ≥ .glamsterdam then (STORAGE_WRITE + COLD_STORAGE_ACCESS) * 4800 / 5000
-      else if fork ≥ .london then 4800 else 15000
-    -- `R_selfdestruct`: 24000 in the Berlin paper.
-    --
-    -- Then 0 from London by item 1 of EIP-3529 §Parameters.
-    REFUND_SELF_DESTRUCT := if fork ≥ .london then 0 else 24000
-    -- The refund is at most the gas used over 2, then over 5 from London.
-    --
-    -- `MAX_REFUND_QUOTIENT` of EIP-3529 §Parameters, whose remark gives the 2 before.
-    MAX_REFUND_QUOTIENT := if fork ≥ .london then 5 else 2
-    -- `SLOAD_GAS` of EIP-2200 §Specification, the price of SLOAD.
-    --
-    -- EIP-2929 §SSTORE changes sets it to `WARM_STORAGE_READ_COST`.
-    SSTORE_READ := if fork ≥ .berlin then WARM_ACCESS else sloadCost fork false
-    -- `SSTORE_RESET_GAS` of EIP-2200 §Specification.
-    --
-    -- EIP-2929 §SSTORE changes sets it to `5000 - COLD_SLOAD_COST`, `G_sreset` of Appendix G.
-    --
-    -- From Berlin it leaves out the price of a cold access, which SSTORE adds on its own.
-    SSTORE_RESET :=
-      if fork ≥ .berlin then COLD_STORAGE_WRITE - COLD_STORAGE_ACCESS else COLD_STORAGE_WRITE
-    -- `G_create`: 32000 up to BPO5.
-    --
-    -- From Glamsterdam, the write and the cold access of the new account, 12000.
-    --
-    -- It is `CREATE_ACCESS` of EIP-8038 §CREATE/CREATE2.
-    CREATE_BASE :=
-      if fork ≥ .glamsterdam then ACCOUNT_WRITE + coldAccountAccess else OPCODE_CREATE_BASE
-    -- `PER_EMPTY_ACCOUNT_COST`, 25000, of EIP-7702 §Parameters.
-    --
-    -- From Glamsterdam, EIP-8037 §Parameter changes lowers it to 7816.
-    --
-    -- EIP-8037 charges the rest at run time.
-    TX_AUTHORIZATION :=
-      if fork ≥ .glamsterdam then EXECUTION_PER_AUTH_BASE_COST else AUTH_PER_EMPTY_ACCOUNT
-    -- EIP-196, Gas costs: 500; EIP-1108, Specification: 150, here from Istanbul.
-    PRECOMPILE_ECADD := if fork ≥ .istanbul then 150 else 500
-    -- EIP-196, Gas costs: 40000; EIP-1108, Specification: 6000, here from Istanbul.
-    PRECOMPILE_ECMUL := if fork ≥ .istanbul then 6000 else 40000 }
+  -- The product comes first, so the division in `Nat` is exact: `12100 * 4800 = 11616 * 5000`.
+  if fork ≥ .glamsterdam then (STORAGE_WRITE + COLD_STORAGE_ACCESS) * 4800 / 5000
+  -- 4800 from London (EIP-3529, Parameters, item 2).
+  else if fork ≥ .london then 4800
+  -- 15000 before, in the Berlin Yellow Paper.
+  else 15000
+
+/-- `R_selfdestruct`, the refund for each account that SELFDESTRUCT destroys. -/
+def selfdestructRefund (fork : Fork) : Nat :=
+  -- 0 from London (EIP-3529, Parameters, item 1), 24000 before, in the Berlin Yellow Paper.
+  if fork ≥ .london then 0 else 24000
 
 namespace GasCosts
 
-/-- The price to access and write the account that a contract creation deploys, from EIP-8038.
+/-- `CREATE_ACCESS`, the write and the cold access of a deployed account: 9000 + 3000 = 12000.
 
-It is the price of a creation in the gas schedule of Glamsterdam.
+[EIP-8038][eip-8038] gives it in Parameters and CREATE/CREATE2.
 
-That price is the write of an account plus a cold access to it, 9000 + 3000 = 12000.
-
-The section Conversion to gas costs of [EIP-8038][eip-8038] gives this formula.
-
-[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#conversion-to-gas-costs
+[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#createcreate2
 -/
-def CREATE_ACCESS : Nat := (gasSchedule .glamsterdam).CREATE_BASE
+def CREATE_ACCESS : Nat := ACCOUNT_WRITE + accountAccessCost .glamsterdam true
 
 end GasCosts
-
-/-- The price of an access to an account at `fork`, from EIP-2929.
-
-The first access to an account in a transaction is cold, and a later one is warm.
-
-EIP-8038 raises the cold price from 2600 to 3000 at Glamsterdam. -/
-def accountAccessCost (fork : Fork) (cold : Bool) : Nat :=
-  if cold then (gasSchedule fork).COLD_ACCOUNT_ACCESS else WARM_ACCESS
 
 /-- The price of BALANCE.
 

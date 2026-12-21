@@ -61,13 +61,15 @@ def AltBn128Error.code : AltBn128Error → UInt32
 
 From Istanbul, 150 by the table of EIP-1108 §Specification. -/
 def ecaddGas (fork : Fork) : Nat :=
-  (gasSchedule fork).PRECOMPILE_ECADD
+  -- 150 from Istanbul (EIP-1108, Specification), 500 before (EIP-196, Gas costs).
+  if fork ≥ .istanbul then 150 else 500
 
 /-- The price of a multiplication: 40000 by EIP-196 §Gas costs.
 
 From Istanbul, 6000 by the table of EIP-1108 §Specification. -/
 def ecmulGas (fork : Fork) : Nat :=
-  (gasSchedule fork).PRECOMPILE_ECMUL
+  -- 6000 from Istanbul (EIP-1108, Specification), 40000 before (EIP-196, Gas costs).
+  if fork ≥ .istanbul then 6000 else 40000
 
 /-- The price of a pairing check on `size` bytes, with one pair per whole 192 bytes.
 
