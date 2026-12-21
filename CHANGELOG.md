@@ -35,6 +35,10 @@ Not yet released.
   `runTransaction_eq_ok_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it for any lawful gas meter, any precompiles and any lifted rules.
   `runTransaction_eq_ok` keeps its statement.
 
+- In Lean, the validators, balances and identities registry answers align across endpoints.
+  `stateValidators_eq_filter_unfiltered` (new, `Consensus/Proofs/BeaconApi/Registries.lean`) shows a status filter refines the unfiltered validators answer entry by entry, and `stateValidators_indices_sublist_stateBalances` and `stateValidators_indices_sublist_stateIdentities` (new) show its indices form a sublist of each other answer.
+  When the validator and balance arrays have the same size, `stateBalances_eq_map_stateValidators` and `stateIdentities_eq_map_stateValidators` (new) align the balances and identities answers entry by entry with the unfiltered validators answer.
+
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
 

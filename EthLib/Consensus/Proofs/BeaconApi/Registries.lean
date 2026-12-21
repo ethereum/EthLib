@@ -479,4 +479,173 @@ theorem lt_of_mem_selectValidators {state : BeaconState preset fork} {ids : List
       have := UInt64.toNat_ofNat_le (n := position)
       omega
 
+/-- Filtering by a stronger predicate yields a sublist of filtering by a weaker one. -/
+private theorem filter_sublist_filter {α : Type} (xs : List α) (p q : α → Bool)
+    (implies : ∀ x, p x = true → q x = true) :
+    (xs.filter p).Sublist (xs.filter q) := by
+  induction xs with
+  | nil => exact .slnil
+  | cons x rest ih =>
+    by_cases hp : p x = true
+    · rw [List.filter_cons_of_pos hp, List.filter_cons_of_pos (implies x hp)]
+      exact .cons_cons x ih
+    · rw [List.filter_cons_of_neg hp]
+      by_cases hq : q x = true
+      · rw [List.filter_cons_of_pos hq]
+        exact .cons x ih
+      · rw [List.filter_cons_of_neg hq]
+        exact ih
+
+/-- The unfiltered validators index list keeps selected indices with both record and balance. -/
+private theorem stateValidators_indices_eq (state : BeaconState preset fork)
+    (ids : List ValidatorId) :
+    (stateValidators state ids []).map (·.index) =
+      (selectValidators state ids).filter (fun index =>
+        (state.validators.data[index.toNat]?).isSome &&
+          (state.balances.data[index.toNat]?).isSome) := by
+  unfold stateValidators
+  induction selectValidators state ids with
+  | nil => rfl
+  | cons index rest ih =>
+    simp only [List.filterMap_cons, List.filter_cons]
+    cases hv : state.validators.data[index.toNat]? with
+    | none => simpa [bind] using ih
+    | some validator =>
+      cases hb : state.balances.data[index.toNat]? with
+      | none => simpa [bind] using ih
+      | some balance =>
+        have hpass : StatusFilter.passes []
+            (validatorStatus validator balance (getCurrentEpoch state)) = true := rfl
+        simp only [bind, Option.bind_some, hpass, ↓reduceIte, List.map_cons,
+          Option.isSome_some, Bool.and_self]
+        exact congrArg (index :: ·) ih
+
+/-- A status filter refines the unfiltered validators answer entry by entry. -/
+theorem stateValidators_eq_filter_unfiltered (state : BeaconState preset fork)
+    (ids : List ValidatorId) (filter : StatusFilter) :
+    stateValidators state ids filter =
+      (stateValidators state ids []).filter (fun entry => filter.passes entry.status) := by
+  unfold stateValidators
+  induction selectValidators state ids with
+  | nil => rfl
+  | cons index rest ih =>
+    simp only [List.filterMap_cons]
+    cases hv : state.validators.data[index.toNat]? with
+    | none => simpa [bind] using ih
+    | some validator =>
+      cases hb : state.balances.data[index.toNat]? with
+      | none => simpa [bind] using ih
+      | some balance =>
+        have hpass : StatusFilter.passes []
+            (validatorStatus validator balance (getCurrentEpoch state)) = true := rfl
+        by_cases hp : filter.passes
+            (validatorStatus validator balance (getCurrentEpoch state)) = true
+        · simp only [bind, Option.bind_some, hp, hpass, ↓reduceIte, List.filter_cons]
+          exact congrArg (_ :: ·) ih
+        · simp only [bind, Option.bind_some, hp, hpass, ↓reduceIte, List.filter_cons]
+          exact ih
+
+/-- The unfiltered validators index list is a sublist of the balances index list. -/
+theorem stateValidators_indices_sublist_stateBalances (state : BeaconState preset fork)
+    (ids : List ValidatorId) :
+    ((stateValidators state ids []).map (·.index)).Sublist
+      ((stateBalances state ids).map (·.index)) := by
+  rw [stateValidators_indices_eq]
+  have hb : (stateBalances state ids).map (·.index) =
+      (selectValidators state ids).filter (fun index =>
+        (state.balances.data[index.toNat]?).isSome) := by
+    unfold stateBalances
+    induction selectValidators state ids with
+    | nil => rfl
+    | cons index rest ih =>
+      simp only [List.filterMap_cons, List.filter_cons]
+      cases hb : state.balances.data[index.toNat]? <;> simp [ih]
+  rw [hb]
+  exact filter_sublist_filter _ _ _ fun _ h => (Bool.and_eq_true _ _ |>.mp h).2
+
+/-- The unfiltered validators index list is a sublist of the identities index list. -/
+theorem stateValidators_indices_sublist_stateIdentities (state : BeaconState preset fork)
+    (ids : List ValidatorId) :
+    ((stateValidators state ids []).map (·.index)).Sublist
+      ((stateIdentities state ids).map (·.index)) := by
+  rw [stateValidators_indices_eq]
+  have hi : (stateIdentities state ids).map (·.index) =
+      (selectValidators state ids).filter (fun index =>
+        (state.validators.data[index.toNat]?).isSome) := by
+    unfold stateIdentities
+    induction selectValidators state ids with
+    | nil => rfl
+    | cons index rest ih =>
+      simp only [List.filterMap_cons, List.filter_cons]
+      cases hv : state.validators.data[index.toNat]? <;> simp [ih]
+  rw [hi]
+  exact filter_sublist_filter _ _ _ fun _ h => (Bool.and_eq_true _ _ |>.mp h).1
+
+/-- When validator and balance arrays match in size, balances align with unfiltered validators. -/
+theorem stateBalances_eq_map_stateValidators {state : BeaconState preset fork}
+    -- The validator and balance arrays have the same size.
+    (same : state.validators.data.size = state.balances.data.size)
+    (ids : List ValidatorId) :
+    -- The balances answer carries the index and balance of each unfiltered validator entry.
+    stateBalances state ids =
+      (stateValidators state ids []).map fun entry =>
+        { index := entry.index, balance := entry.balance } := by
+  unfold stateBalances stateValidators
+  induction selectValidators state ids with
+  | nil => rfl
+  | cons index rest ih =>
+    simp only [List.filterMap_cons]
+    cases hv : state.validators.data[index.toNat]? with
+    | none =>
+      cases hb : state.balances.data[index.toNat]? with
+      | none => simpa [bind] using ih
+      | some balance =>
+        have hlt := (Array.getElem?_eq_some_iff.mp hb).1
+        have hle := Array.getElem?_eq_none_iff.mp hv
+        omega
+    | some validator =>
+      cases hb : state.balances.data[index.toNat]? with
+      | none =>
+        have hlt := (Array.getElem?_eq_some_iff.mp hv).1
+        have hle := Array.getElem?_eq_none_iff.mp hb
+        omega
+      | some balance =>
+        have hpass : StatusFilter.passes []
+            (validatorStatus validator balance (getCurrentEpoch state)) = true := rfl
+        simp only [bind, Option.bind_some, Option.map_some, hpass, ↓reduceIte, List.map_cons, ih]
+
+/-- When validator and balance arrays match in size, identities align with validators. -/
+theorem stateIdentities_eq_map_stateValidators {state : BeaconState preset fork}
+    -- The validator and balance arrays have the same size.
+    (same : state.validators.data.size = state.balances.data.size)
+    (ids : List ValidatorId) :
+    -- The identities answer carries the index, key and activation epoch of each validator entry.
+    stateIdentities state ids =
+      (stateValidators state ids []).map fun entry =>
+        { index := entry.index, pubkey := entry.validator.pubkey,
+          activationEpoch := entry.validator.activationEpoch } := by
+  unfold stateIdentities stateValidators
+  induction selectValidators state ids with
+  | nil => rfl
+  | cons index rest ih =>
+    simp only [List.filterMap_cons]
+    cases hv : state.validators.data[index.toNat]? with
+    | none =>
+      cases hb : state.balances.data[index.toNat]? with
+      | none => simpa [bind] using ih
+      | some balance =>
+        have hlt := (Array.getElem?_eq_some_iff.mp hb).1
+        have hle := Array.getElem?_eq_none_iff.mp hv
+        omega
+    | some validator =>
+      cases hb : state.balances.data[index.toNat]? with
+      | none =>
+        have hlt := (Array.getElem?_eq_some_iff.mp hv).1
+        have hle := Array.getElem?_eq_none_iff.mp hb
+        omega
+      | some balance =>
+        have hpass : StatusFilter.passes []
+            (validatorStatus validator balance (getCurrentEpoch state)) = true := rfl
+        simp only [bind, Option.bind_some, Option.map_some, hpass, ↓reduceIte, List.map_cons, ih]
+
 end EthLib.Consensus.BeaconApi
