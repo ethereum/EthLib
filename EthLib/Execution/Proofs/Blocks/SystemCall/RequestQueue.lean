@@ -285,7 +285,9 @@ A bound with `<` or `≤` is proved by the size of `c` or by `decide`.
 
 A jump destination is proved by `dest`, and a fact about a byte or a PUSH by `bytes`.
 
-A range of bytes, or a record inside the record, fails: the caller proves it first. -/
+Any other goal goes to `bytes` too, and fails unless `bytes` proves it.
+
+The caller proves a byte range first, and proves an inner record or opens it by `constructor`. -/
 syntax "queue_fields " ident " (" tacticSeq ")" " (" tacticSeq ")" : tactic
 
 macro_rules
