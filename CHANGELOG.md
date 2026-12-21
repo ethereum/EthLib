@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, at every fork a transaction runs as under the state gas meter of EIP-8037, since up to BPO5 it runs alike under one counter ([#7018](https://github.com/ethereum/EthLib/pull/7018)).
+  `processTransaction_eq_runTransaction_stateGasMeter` (new, `Execution/Proofs/Transactions/CounterMeter.lean`) states it for any precompiles and any lifted rules.
+  `processMessage_stateGasMeter_of_lt_glamsterdam` and `processCreateMessage_stateGasMeter_of_lt_glamsterdam` (new, `Execution/Proofs/Evm/Call/CounterMeter.lean`) state that up to BPO5 one call or creation ends alike under both meters.
+  `Logic.withStateGas` and its field lemmas move to `Execution/Proofs/Evm/Machine/Frame.lean` under the same names.
+  `Padding.pure_eq_ok`, `Padding.error_bind_eq` and `Padding.map_error_eq` are removed: `Base.pure_eq_ok`, `Base.error_bind`, `Base.map_error` (function first) and `Base.throw_eq_error` (new, `Base/Proofs/Except.lean`) replace them.
+
 - In Lean, a creation at an address with code or a nonce halts before its first frame at every fork, by EIP-684 ([#7016](https://github.com/ethereum/EthLib/pull/7016)).
   `prepareFirstFrame_create_of_accountDeployable_eq_false` (new, `Execution/Proofs/Transactions/FirstFrame.lean`) states that the first frame fails with an address collision, with the state after the read of the address.
   `processMessageCall_create_of_accountDeployable_eq_false` (new, `Execution/Proofs/Transactions/Process.lean`) states that the message call then halts with that state.
