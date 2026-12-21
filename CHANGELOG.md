@@ -14,9 +14,7 @@ Not yet released.
   `belowReserve_iff` and `belowReserve_of_le` (new, `Execution/Proofs/Fees/BlobBaseFee.lean`) restate the reserve as 16 blob base fees below the execution base fee, and close it under a lower excess.
   `forall_not_belowReserve_iff` (new, same file) shows that the reserve never holds when the execution base fee is at most 16 wei.
   `add_mul_div_le_fakeExponential` and `add_div_le_getBaseFeePerBlobGas` (new, same file) bound the fee below by its first two Taylor terms.
-- In Lean, the EIP-7918 reserve condition has a unique excess threshold for every schedule and base fee.
-  `belowReserve_iff` and `le_getBaseFeePerBlobGas_mul` (new, `Execution/Proofs/Fees/BlobBaseFee.lean`) give the 16x fee form and linear fee growth.
-  `exists_belowReserve_threshold`, `belowReserve_threshold_unique` and `belowReserve_threshold_eq_zero_iff` (new, same file) prove existence, uniqueness, the upper bound and the 16 wei floor.
+
 - In Lean, the fork-digest search returns the least listed epoch with the digest, and the check of a chain's configuration and genesis validators root fails exactly when two listed epochs of different forks share a digest ([#6927](https://github.com/ethereum/EthLib/pull/6927)).
   `firstEpochOfDigest_eq_some_iff` (new, `Consensus/Proofs/ForkDigest.lean`) characterizes the epoch that the search returns.
   `digestsIdentify_eq_true_iff` (new, same file) shows that the check passes exactly when the search reads back the fork at every epoch.
