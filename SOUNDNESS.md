@@ -11861,6 +11861,7 @@ Points that remain open:
   An answer for a past epoch is then the mix that the chain wrote during that epoch.
   For each held epoch from the start of a run, `Run.getRandaoMix_eq_fold` (`Consensus/Proofs/Transition/RandaoRun.lean`) gives that mix: the starting mix XORed with the hashed reveals of the blocks up to the epoch.
   `Run.getRandaoMix_of_lt` shows that each held epoch before the start of the run keeps its mix.
+  `Run.getSeed_eq_fold` gives the seed of an epoch from that fold, up to the epoch `MIN_SEED_LOOKAHEAD + 1` before it, when the run holds that epoch.
 - The source says that a state before finalization reports epoch 0 and the zero root.
   `finalityCheckpoints_of_genesis_chainSteps` covers each state that a chain from the Phase 0 genesis state of deposits reaches.
   No theorem yet ties the states that a store keeps, from any anchor, to such a chain, so the answers of the API are not covered.

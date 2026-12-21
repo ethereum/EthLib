@@ -14,6 +14,8 @@ Not yet released.
   So the mix in the seed of an epoch comes from that mix and the reveals up to the epoch it looks back to, `MIN_SEED_LOOKAHEAD + 1` epochs earlier.
   `Run.getRandaoMix_eq_fold`, `Run.getRandaoMix_of_lt` and `Run.getSeed_eq_fold` (new, `Consensus/Proofs/Transition/RandaoRun.lean`) state the fold, the kept mixes of earlier held epochs, and the seed.
   `getRandaoMix_processBlock`, `getRandaoMix_processEpoch_next`, `getRandaoMix_advanceSlot` and `MixesKeptBut.read_of_lt` (new, `Consensus/Proofs/Transition/MixesKept.lean`) give the mix that one block, epoch step or slot writes, and the mixes that a write keeps.
+  `mixesKeptBut_processEpoch_of_lt_altair` (`Consensus/Proofs/Transition/Committees.lean`) is removed: `mixesKeptBut_processEpoch` states it at every fork.
+  No other existing statement changes.
   No existing statement changes.
 - In Lean, along every run and fork each held RANDAO mix equals the XOR fold of the block reveals up to its epoch ([#6973](https://github.com/ethereum/EthLib/pull/6973)).
   Each epoch's seed depends on no later block.

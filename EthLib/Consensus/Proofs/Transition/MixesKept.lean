@@ -42,11 +42,14 @@ private theorem Kept.of_payloadInputs (inputs : PayloadInputs state after) : Kep
 
 /-- A write at a later epoch keeps the mix of an epoch still in the window of the buffer. -/
 theorem MixesKeptBut.read_of_lt {post : Base.Fork} {written epoch : Epoch}
-    {other : BeaconState preset post} (kept : MixesKeptBut written state other)
+    {other : BeaconState preset post}
+    -- The mixes of `other` are those of `state`, except at the position of `written`.
+    (kept : MixesKeptBut written state other)
     -- The write is at a later epoch.
     (lt : epoch.toNat < written.toNat)
     -- The write is less than one buffer length later.
     (near : written.toNat < epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The mix of `epoch` is the same in both states.
     readCircular other.randaoMixes.elements epoch =
       readCircular state.randaoMixes.elements epoch := by
   apply kept epoch

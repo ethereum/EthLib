@@ -1161,12 +1161,10 @@ theorem activeStep_processHistoricalRootsUpdate {before : fork < .shapella}
     (computed : processHistoricalRootsUpdate state before = .ok after) : ActiveStep state after :=
   (keeps_processHistoricalRootsUpdate computed).activeStep
 
-/-- Before Altair, what the epoch step keeps, writes and rotates. -/
+/-- Before Altair, what the epoch step keeps and rotates. -/
 private theorem processEpoch_kept (before : fork < .altair)
     (computed : processEpoch config checks state = .ok after) :
     ActiveKept (activityFixedEpoch state) state after ∧
-      (∃ next : Epoch, next.toNat = (getCurrentEpoch state).toNat + 1 ∧
-        MixesKeptBut next state after) ∧
       after.previousEpochAttestations before = state.currentEpochAttestations before ∧
       (after.currentEpochAttestations before).data = #[] := by
   obtain ⟨cleared, mixed, initial, mixedOk, rest⟩ := processEpoch_cut .randaoReset computed
@@ -1201,9 +1199,7 @@ private theorem processEpoch_kept (before : fork < .altair)
       | exact keeps_processSlashingsReset edge
       | exact edge ▸ Keeps.refl _
       | exact absurd member (by decide)
-  have epoch : getCurrentEpoch cleared = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, head.2.2]
-  obtain ⟨next, mix, randaoMixes, nextEq, -, written, rfl⟩ := processRandaoMixesReset_eq mixedOk
+  obtain ⟨_, _, randaoMixes, -, -, -, rfl⟩ := processRandaoMixesReset_eq mixedOk
   have tail := keeps_processHistoricalRootsUpdate rootedOk
   have tailActive : ActiveKept (activityFixedEpoch state) { cleared with randaoMixes } rooted := by
     have active := tail.2.1
@@ -1212,17 +1208,9 @@ private theorem processEpoch_kept (before : fork < .altair)
     processParticipationRecordUpdates_eq (state := rooted) before
   obtain rfl := Except.ok.inj (rotated.symm.trans rotatedOk)
   refine ⟨head.2.1.trans <| (ActiveKept.of_validators rfl _).trans <| tailActive.trans <|
-      ActiveKept.of_validators (by rw [← rest]) _, ⟨next, by rw [nextEq, epoch], ?_⟩, ?_,
-      current⟩
-  · intro other apart
-    have plain := writeCircularRooted_elements cleared.randaoMixes next mix
-    rw [written] at plain
-    have mixesEq : rotatedState.randaoMixes = rooted.randaoMixes := by rw [← rest]
-    rw [mixesEq, tail.1.1]
-    exact (readCircular_writeCircular_of_ne plain.symm (Ne.symm apart)).trans
-      (by rw [head.1.1])
-  · rw [previous, tail.1.2.2]
-    exact congrFun head.1.2.2 before
+      ActiveKept.of_validators (by rw [← rest]) _, ?_, current⟩
+  rw [previous, tail.1.2.2]
+  exact congrFun head.1.2.2 before
 
 /-- Before Altair, the epoch step keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`.
 
@@ -1232,13 +1220,6 @@ theorem activeKept_processEpoch_of_lt_altair (before : fork < .altair)
     ActiveKept (activityFixedEpoch state) state after :=
   (processEpoch_kept before computed).1
 
-/-- Before Altair, the epoch step writes at most the RANDAO mix of the next epoch. -/
-theorem mixesKeptBut_processEpoch_of_lt_altair (before : fork < .altair)
-    (computed : processEpoch config checks state = .ok after) :
-    ∃ next : Epoch, next.toNat = (getCurrentEpoch state).toNat + 1 ∧
-      MixesKeptBut next state after :=
-  (processEpoch_kept before computed).2.1
-
 /-- Before Altair, the epoch step moves the pending attestations of the current epoch.
 
 They become those of the previous epoch, and the current epoch then has none. -/
@@ -1246,6 +1227,6 @@ theorem processEpoch_pendingRotation (before : fork < .altair)
     (computed : processEpoch config checks state = .ok after) :
     after.previousEpochAttestations before = state.currentEpochAttestations before ∧
       (after.currentEpochAttestations before).data = #[] :=
-  (processEpoch_kept before computed).2.2
+  (processEpoch_kept before computed).2
 
 end EthLib.Consensus
