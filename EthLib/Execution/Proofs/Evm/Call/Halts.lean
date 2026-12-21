@@ -578,7 +578,9 @@ theorem error_processCreateMessage [LawfulGasMeter Meter] {message : Message for
     {e : EvmError} (he : ended.val.error = some e) : e.aborts = false :=
   ((processMessage_ended message.gas).2 message state substate meter held rfl ended h).aborts he
 
-/-- A call that reverts ends with a meter that a revert rolled back. -/
+/-- A call that reverts ends with a meter that a revert rolled back.
+
+A meter without state gas has a rollback that changes nothing, so there this says nothing. -/
 theorem gas_processMessage_of_revert [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
@@ -598,7 +600,9 @@ theorem gas_processMessage_of_halt [LawfulGasMeter Meter] {message : Message for
   ((processMessage_ended message.gas).1 message state substate meter held rfl ended h).exhaust
     halted notRevert
 
-/-- A creation that reverts ends with a meter that a revert rolled back. -/
+/-- A creation that reverts ends with a meter that a revert rolled back.
+
+A meter without state gas has a rollback that changes nothing, so there this says nothing. -/
 theorem gas_processCreateMessage_of_revert [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}

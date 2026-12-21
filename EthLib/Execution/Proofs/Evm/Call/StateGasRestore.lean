@@ -12,7 +12,7 @@ A message keeps that baseline, so it ends a failure with no spill and its reserv
 
 A child frame starts with its baseline at the reservoir it receives.
 
-So a failed child returns no state gas to its parent.
+So a failed child gives its parent back the reservoir it received, and no spill.
 
 Source: [EIP-8037][eip8037], its accounting for halts and reverts.
 
