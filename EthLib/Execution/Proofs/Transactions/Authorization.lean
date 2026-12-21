@@ -1465,7 +1465,11 @@ theorem foldlM_applyAuthorization_storage {code : ByteArray} {auths : List Autho
 
 /-! ## The balances
 
-By EIP-7702, an authorization moves no ether.
+By [EIP-7702][eip7702], an authorization sets only the code and the nonce of its authority.
+
+So every balance stays.
+
+[eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
 -/
 
 /-- An authorization that succeeds keeps every balance. -/

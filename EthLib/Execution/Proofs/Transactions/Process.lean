@@ -339,7 +339,9 @@ omit [LawfulGasMeter Meter] in
 
 That call starts from the state and the accesses that the authorizations leave.
 
-The frame then takes the refund of the authorizations. -/
+The frame then takes the refund of the authorizations.
+
+When one of the two calls fails, the other fails with the same error and state. -/
 theorem prepareFirstFrame_eq_of_applyAuthorizations_of_lt_glamsterdam
     {target : Address} {done : Delegations Meter}
     -- The fork comes before Glamsterdam.
@@ -363,8 +365,7 @@ theorem prepareFirstFrame_eq_of_applyAuthorizations_of_lt_glamsterdam
     meter_foldlM_applyAuthorization_of_lt_glamsterdam hfork hdone
   unfold prepareFirstFrame
   simp only [htarget, hpre, false_and, ↓reduceIte]
-  rw [hdone, show (Except.ok done : Except (EvmError × State.TransactionState)
-    (Delegations Meter)) = pure done from rfl]
+  rw [hdone, ok_bind]
   simp only [applyAuthorizations, List.foldlM_nil, pure_bind, map_bind, hmeter]
   refine congrArg _ (funext fun code => ?_)
   split
