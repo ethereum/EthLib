@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when the receipt objects of a block are built, the tips that `eth_feeHistory` weighs come from them and the base fee of the block ([#7019](https://github.com/ethereum/EthLib/pull/7019)).
+  `BlockRecord.map_gasUsed_receiptInfos` (new, `Execution/Proofs/Rpc/Receipt.lean`) states that the gas of the receipt objects is the growth of the cumulative gas of the receipts.
+  `BlockRecord.tips_eq_of_receiptInfos` (new, same file) states that each tip is the effective gas price of a receipt object minus the base fee, with the gas of that object.
+
 - In Lean, the authorizations of a set code transaction that succeed keep every balance, and up to BPO5 the first frame of a call reduces to the frame with no authorizations ([#7017](https://github.com/ethereum/EthLib/pull/7017)).
   `balance_applyAuthorization` and `balance_foldlM_applyAuthorization` (now public, moved to `Execution/Proofs/Transactions/Authorization.lean`) state that one authorization, and a list of them, keep every balance.
   `prepareFirstFrame_eq_of_applyAuthorizations_of_lt_glamsterdam` (new, `Execution/Proofs/Transactions/Process.lean`) states that up to BPO5 the first frame of a call is the frame with no authorizations, from the state and the accesses that they leave, with their refund.
