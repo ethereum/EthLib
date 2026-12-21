@@ -81,6 +81,12 @@ theorem errorsMeet_chargeGasAndMemory (evm : Evm fork Meter) (cost : Nat)
     ErrorsMeet (·.aborts = false) (chargeGasAndMemory evm cost ranges) :=
   ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ => ErrorsMeet.pure _
 
+/-- With a lawful meter, an instruction that charges, then pushes a word, cannot abort the run. -/
+theorem errorsMeet_readFrame (cost : Nat) (value : Evm fork Meter → U256) (evm : Evm fork Meter) :
+    ErrorsMeet (·.aborts = false) (readFrame cost value evm) :=
+  ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ =>
+    ErrorsMeet.bind (errorsMeet_pushWord _ _) fun _ _ => ErrorsMeet.pure _
+
 /-- Check that each part of an instruction can halt only its own frame. -/
 local macro "no_abort" : tactic =>
   `(tactic| repeat' (first

@@ -3,6 +3,8 @@ module
 public import EthLib.Execution.Proofs.Evm.Instructions.AccountData
 public import EthLib.Execution.Proofs.Evm.OpTables.FailsStack
 public import EthLib.Execution.Proofs.Evm.OpTables.FailsMemory
+import EthLib.Execution.Proofs.Evm.Gas.Prices
+import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # Proofs: the errors of the instructions that read accounts, use storage or log follow the tables
@@ -16,7 +18,7 @@ A read of the state that aborts the run comes only once the instruction has take
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Address Fork U256)
+open EthLib.Base (Address ErrorsMeet Fork U256)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -109,6 +111,74 @@ theorem accountStep_fails {op : Op} {f : Evm fork Meter → Except EvmError (Evm
     dsimp only at h
     exact .of_stack (b := recordAccountRead evm evm.message.currentTarget) rfl (readFrame_fails h)
   all_goals cases hf
+
+/-- After an access, a charge of at least the price fails when the frame held less than it. -/
+private theorem chargeGas_access_ne_ok {evm before after : Evm fork Meter} {address : Address}
+    {paid price amount : Nat}
+    -- The steps from `before` to `evm`, such as pops, kept or lowered the gas held.
+    (hheld : GasMeter.gasHeld evm.gas + paid ≤ GasMeter.gasHeld before.gas)
+    (hgas : GasMeter.gasHeld before.gas < price) (hle : price ≤ amount) :
+    chargeGas (accessAddress evm address).2 amount ≠ .ok after := by
+  -- The access keeps the gas.
+  have := (accessAddress_moves evm address).gas
+  exact chargeGas_ne_ok_of_gasHeld_lt (by omega)
+
+/-- With a lawful meter, an instruction that reads an account cannot abort below its price.
+
+With gas for the price, EXTCODESIZE and EXTCODECOPY abort when the state lacks the code. -/
+theorem errorsMeet_accountStep_of_gasHeld_lt {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm : Evm fork Meter}
+    (hf : accountStep fork op = some f)
+    (hgas : GasMeter.gasHeld evm.gas < op.constantGas fork) :
+    ErrorsMeet (·.aborts = false) (f evm) := by
+  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
+  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  all_goals try cases hf
+  -- SELFBALANCE charges and pushes its word.
+  case selfbalance.isTrue => exact errorsMeet_readFrame _ _ _
+  all_goals
+    intro e h
+    simp only [Op.constantGas] at hgas
+  -- The other four pop, access the account and charge before they read the state.
+  case balance =>
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+    · exact errorsMeet_popWord _ e h
+    rcases Base.bind_eq_error h with h | ⟨_, h2, -⟩
+    · exact errorsMeet_chargeGas _ _ e h
+    exact (chargeGas_access_ne_ok (popWord_moves h1).gas hgas
+      (balanceCost_le fork _) h2).elim
+  case extcodesize =>
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+    · exact errorsMeet_popWord _ e h
+    rcases Base.bind_eq_error h with h | ⟨_, h2, -⟩
+    · exact errorsMeet_chargeGas _ _ e h
+    exact (chargeGas_access_ne_ok (popWord_moves h1).gas hgas
+      (externalBaseCost_le fork _) h2).elim
+  case extcodehash.isTrue =>
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+    · exact errorsMeet_popWord _ e h
+    rcases Base.bind_eq_error h with h | ⟨_, h2, -⟩
+    · exact errorsMeet_chargeGas _ _ e h
+    exact (chargeGas_access_ne_ok (popWord_moves h1).gas hgas
+      (extcodehashCost_le fork _) h2).elim
+  case extcodecopy =>
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+    · exact errorsMeet_popWord _ e h
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e2⟩, h2, h⟩
+    · exact errorsMeet_popWord _ e h
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e3⟩, h3, h⟩
+    · exact errorsMeet_popWord _ e h
+    rcases Base.bind_eq_error h with h | ⟨⟨_, e4⟩, h4, h⟩
+    · exact errorsMeet_popWord _ e h
+    rcases Base.bind_eq_error h with h | ⟨_, h5, -⟩
+    · exact errorsMeet_chargeGasAndMemory _ _ _ e h
+    -- The charge of gas and memory charges the price, the copy and the growth together.
+    obtain ⟨_, hc, -⟩ := Base.bind_ok_iff.mp h5
+    have m := ((((popWord_moves h1).trans (popWord_moves h2)).trans (popWord_moves h3)).trans
+      (popWord_moves h4)).gas
+    exact (chargeGas_access_ne_ok m hgas
+      (Nat.le_trans (Nat.le_trans (externalBaseCost_le fork _) (Nat.le_add_right _ _))
+        (Nat.le_add_right _ _)) hc).elim
 
 /-! ## Storage -/
 

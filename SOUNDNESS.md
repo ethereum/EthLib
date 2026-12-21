@@ -2447,6 +2447,12 @@ The opcode pays its price before a value of `2^256` or more aborts the run.
 So below the price its error halts only the frame (`errorsMeet_environmentStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsMemory.lean`).
 No rule covers a stack overflow at those opcodes.
 For NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY before Paris, such a rule would need the value to fit a word.
+`Logic.gas_short_of_accountStep` (same file) is the rule for too little gas at BALANCE, EXTCODESIZE, EXTCODECOPY, EXTCODEHASH and SELFBALANCE.
+It holds at every fork that has the opcode, with the one-counter meter: EXTCODEHASH from Constantinople, SELFBALANCE from Istanbul.
+From Berlin, the constant price is that of a warm access, and a cold access costs more by EIP-2929.
+EXTCODESIZE and EXTCODECOPY abort when the state lacks the code of the account, but they pay their price first.
+So below the price their errors halt only the frame (`errorsMeet_accountStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsState.lean`).
+SELFBALANCE is the only one of these that can overflow the stack, and no rule covers that overflow.
 No rule covers a stack overflow or too little gas at the other instructions, the calls or the creations.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.

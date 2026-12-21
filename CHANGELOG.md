@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic covers too little gas at BALANCE, EXTCODESIZE, EXTCODECOPY, EXTCODEHASH and SELFBALANCE ([#6993](https://github.com/ethereum/EthLib/pull/6993)).
+  It holds at every fork that has the opcode, with the one-counter gas meter.
+  `gas_shortG_of_accountStep` and `gas_short_of_accountStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
+  `errorsMeet_accountStep_of_gasHeld_lt` (new, `Execution/Proofs/Evm/OpTables/FailsState.lean`) states that below its price such an opcode cannot abort, with any lawful meter.
+  `chargeGas_ne_ok_of_gasHeld_lt` (new, `Execution/Proofs/Evm/Machine/Frame.lean`) states that a charge above the gas held fails, and `errorsMeet_readFrame` (new, `Execution/Proofs/Evm/Instructions/Errors.lean`) that an opcode that charges, then pushes a word, cannot abort.
+  The rule for the environment now uses both.
+  The tactic `evm_fault` applies the new rule.
+
 - In Lean, data reads as an ERE dynamic index exactly when the index is valid and the data is what the writer gives for it ([#6992](https://github.com/ethereum/EthLib/pull/6992)).
   A valid index has 2 to 5 parts per block, one offset per part, and numbers that fit in 8 bytes.
   So two byte arrays that read as the same index are equal.

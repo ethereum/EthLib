@@ -265,15 +265,6 @@ theorem environmentStep_fails {op : Op} {f : Evm fork Meter → Except EvmError 
     | exact blockhashStep_fails h
     | exact blobhashStep_fails h
 
-/-- A charge above the gas that the frame holds does not succeed. -/
-private theorem chargeGas_ne_ok_of_gasHeld_lt {evm after : Evm fork Meter} {amount : Nat}
-    (hgas : GasMeter.gasHeld evm.gas < amount) : chargeGas evm amount ≠ .ok after := by
-  intro h
-  obtain ⟨g, hc, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h
-  -- A charge that succeeds takes at least `amount` from the gas held.
-  have := LawfulGasMeter.gasHeld_charge hc
-  omega
-
 /-- With a lawful meter, an instruction that reads the environment cannot abort below its price.
 
 With gas for the price, a value of `2^256` or more aborts the execution. -/
@@ -282,23 +273,19 @@ theorem errorsMeet_environmentStep_of_gasHeld_lt {op : Op}
     (hf : environmentStep fork op = some f)
     (hgas : GasMeter.gasHeld evm.gas < op.constantGas fork) :
     ErrorsMeet (·.aborts = false) (f evm) := by
-  -- A charge and a push halt only the frame.
-  have hframe : ∀ {cost : Nat} {value : Evm fork Meter → U256},
-      ErrorsMeet (·.aborts = false) (readFrame cost value evm) := fun {_ _} =>
-    ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ =>
-      ErrorsMeet.bind (errorsMeet_pushWord _ _) fun _ _ => ErrorsMeet.pure _
   cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
   all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
   all_goals first
     | cases hf
-    | exact hframe
+    -- A charge and a push halt only the frame.
+    | exact errorsMeet_readFrame _ _ _
     -- A pop halts only the frame too.
     | exact ErrorsMeet.bind (errorsMeet_popWord _) fun _ _ =>
         ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ =>
           ErrorsMeet.bind (errorsMeet_pushWord _ _) fun _ _ => ErrorsMeet.pure _
     | (unfold readNumber
        split
-       · exact hframe
+       · exact errorsMeet_readFrame _ _ _
        -- The charge fails below the price, so the number never aborts the execution.
        · exact ErrorsMeet.bind (errorsMeet_chargeGas _ _)
            fun _ h => absurd h (chargeGas_ne_ok_of_gasHeld_lt hgas))
