@@ -240,7 +240,7 @@ private def creationRules (evm after : Evm fork Meter) (kind : CreateKind)
         | .create => some CreateScheme.create
         | .create2 => evm.stack.val[3]?.map .create2
       let initCode := memoryReadBytes after.memory start.toNat size.toNat
-      scheme.bind fun scheme => (scheme.address current nonce initCode).toOption
+      scheme.bind fun scheme => (scheme.address current nonce.toNat initCode).toOption
   return rules ++ whenRule (address.any fun target =>
     createNewAccountStateGas fork evm.state target > 0) .createNewAccountState
 
