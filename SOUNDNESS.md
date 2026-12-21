@@ -13218,7 +13218,8 @@ Signatures of honest validators are not forged, an honest validator signs only b
 A run that carries such an honest vote cast before the start of the execution breaks it.
 Together with the withholding hypothesis, the assumption holds exactly when the run carries no honest vote for the block at its slot, so the theorem shows what that absence gives, not why it holds.
 It also assumes that the slot is not 0, and that each state of the run that reads a block root at the slot reads the root of the block.
-That says only that the chain of the run holds the block at the slot.
+That says at most that the chain of the run holds the block at the slot.
+It holds trivially when no state of the run reads that slot.
 `Run.records_unique` (`Consensus/Proofs/Transition/ChainRoots.lean`) derives it from one state of the run that reads the root there.
 The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
 To compare the bound with the quorum, a later theorem must show that the committees of the slot agree on the states of its epoch and the next, and relate those balances to the total that the epoch step reads.

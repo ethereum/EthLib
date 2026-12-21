@@ -5958,6 +5958,7 @@ Not yet released.
 
 - In Lean, `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) asks that each state of the run that reads a block root at the slot reads the root of the block ([#6982](https://github.com/ethereum/EthLib/pull/6982)).
   Before, it asked the same of the state before each step of the run, which leaves out the last state.
+  A run whose last step leaves the slot and whose last state reads another root there is no longer covered; such a run carries no vote of that slot.
   Migration: from a state of the run that reads the root, `recorded : run.Records slot root`, pass `fun _ read => run.records_unique read recorded`.
 
 - In Lean, the nonce of an account is a 64-bit integer, as EIP-2681 bounds it, and each theorem about a rise of a nonce takes a guard that the checks of the specification discharge ([#6962](https://github.com/ethereum/EthLib/pull/6962)).
