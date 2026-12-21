@@ -3066,6 +3066,122 @@ theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : S
   subst same
   exact ⟨parentState, engine, advanced, state, signed, rest⟩
 
+/-- A block that applies names a proposer inside the registry of the state before it. -/
+private theorem proposer_lt_of_processBlock {config : Config} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) :
+    block.proposerIndex.toNat < state.validators.data.size := by
+  obtain ⟨run, -⟩ := processBlock_ok computed
+  obtain ⟨-, -, -, -, proposer, found, -⟩ := processBlockHeader_checks run.input.headedOk
+  have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)).1
+  have same : run.input.parented.validators.data.size = state.validators.data.size := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · exact processParentExecutionPayload_step_of
+        (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
+        (fun one two => two.trans one) (fun _ same => by rw [same])
+        (fun ok => (sameSizes_processWithdrawalRequest ok).1)
+        (fun ok => (sameSizes_processConsolidationRequest ok).1) (run.input.parentedOk gloas)
+    · rw [run.input.parentedBefore (Nat.lt_of_not_le gloas)]
+  omega
+
+/-- From an anchor whose balances match its registry, imported block rewards fail only by overflow.
+-/
+theorem blockRewards_overflow_of_reachable {config : Config} {anchorState : BeaconState preset fork}
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+    -- The anchor state has one balance for each validator.
+    (anchorMatched : BalancesMatch anchorState)
+    -- The handlers built the store from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    -- The store holds `block` at `root`.
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    -- That block is not the anchor block.
+    (imported : block ≠ anchorBlock) :
+    -- The parent state, the advanced state, the block state, the checks, the engine and the block.
+    ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
+      -- The signed block carries the block.
+      signed.message = block ∧
+      -- The store holds `state` for the block.
+      store.blockStates[root]? = some state ∧
+      -- The store holds `parentState` for its parent.
+      store.blockStates[block.parentRoot]? = some parentState ∧
+      -- The transition with these checks and this engine gives `state` from `parentState`.
+      stateTransition config checks engine parentState signed true = .ok state ∧
+      -- The state of the parent, advanced to the slot of the block, is `advanced`.
+      processSlots config checks parentState block.slot = .ok advanced ∧
+      -- The proposer has a balance in `advanced`.
+      block.proposerIndex.toNat < advanced.balances.data.size ∧
+      -- Any failure of the block rewards on `advanced` is an overflow.
+      ∀ error, blockRewards config checks engine advanced block = .error error →
+        error = .accessor (.arith .overflow) := by
+  obtain ⟨parentState, checks, engine, advanced, state, signed, message, stateFound, parentFound,
+    transition, advancedOk, errors⟩ := blockRewards_error_of_reachable reachable found imported
+  subst message
+  have advancedMatched : BalancesMatch advanced :=
+    processSlots_balancesMatch (reachable.blockStates_balancesMatch anchorMatched parentFound)
+      advancedOk
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  have same : run.advanced = advanced := Except.ok.inj (run.advancedOk.symm.trans advancedOk)
+  have inside := proposer_lt_of_processBlock run.block.processedOk
+  rw [same] at inside
+  have lt : signed.message.proposerIndex.toNat < advanced.balances.data.size := by
+    unfold BalancesMatch at advancedMatched
+    omega
+  refine ⟨parentState, checks, engine, advanced, state, signed, rfl, stateFound, parentFound,
+    transition, advancedOk, lt, fun error failed => ?_⟩
+  rcases errors error failed with overflow | ⟨outside, -⟩
+  · exact overflow
+  · exact absurd lt (Nat.not_lt.mpr outside)
+
+/-- The same overflow-only bound for a store built with one setting of the checks. -/
+theorem blockRewards_overflow_of_forwardReachableWith {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {store : Store preset fork}
+    -- The anchor state has one balance for each validator.
+    (anchorMatched : BalancesMatch anchorState)
+    -- The handlers built the store from the anchor, all with the checks `checks`.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The store holds `block` at `root`.
+    {root : Root} {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    -- That block is not the anchor block.
+    (imported : block ≠ anchorBlock) :
+    -- The parent state, the advanced state, the block state, the engine and the signed block.
+    ∃ parentState engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
+      -- The signed block carries the block.
+      signed.message = block ∧
+      -- The store holds `state` for the block.
+      store.blockStates[root]? = some state ∧
+      -- The store holds `parentState` for its parent.
+      store.blockStates[block.parentRoot]? = some parentState ∧
+      -- The transition with `checks` and this engine gives `state` from `parentState`.
+      stateTransition config checks engine parentState signed true = .ok state ∧
+      -- The state of the parent, advanced to the slot of the block, is `advanced`.
+      processSlots config checks parentState block.slot = .ok advanced ∧
+      -- The proposer has a balance in `advanced`.
+      block.proposerIndex.toNat < advanced.balances.data.size ∧
+      -- Any failure of the block rewards on `advanced` is an overflow.
+      ∀ error, blockRewards config checks engine advanced block = .error error →
+        error = .accessor (.arith .overflow) := by
+  obtain ⟨parentState, engine, advanced, state, signed, message, stateFound, parentFound,
+    transition, advancedOk, errors⟩ :=
+    blockRewards_error_of_forwardReachableWith reached found imported
+  subst message
+  have advancedMatched : BalancesMatch advanced :=
+    processSlots_balancesMatch
+      (reached.reachable.blockStates_balancesMatch anchorMatched parentFound) advancedOk
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  have same : run.advanced = advanced := Except.ok.inj (run.advancedOk.symm.trans advancedOk)
+  have inside := proposer_lt_of_processBlock run.block.processedOk
+  rw [same] at inside
+  have lt : signed.message.proposerIndex.toNat < advanced.balances.data.size := by
+    unfold BalancesMatch at advancedMatched
+    omega
+  refine ⟨parentState, engine, advanced, state, signed, rfl, stateFound, parentFound, transition,
+    advancedOk, lt, fun error failed => ?_⟩
+  rcases errors error failed with overflow | ⟨outside, -⟩
+  · exact overflow
+  · exact absurd lt (Nat.not_lt.mpr outside)
+
 /-- An answer is the JSON of the block rewards. -/
 theorem blockRewardsResponse_ok {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
