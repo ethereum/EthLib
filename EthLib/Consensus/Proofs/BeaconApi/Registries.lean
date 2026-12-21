@@ -22,6 +22,8 @@ Each index appears at most once, so the entries of an answer fix it up to order.
 
 The balances and identities answers follow the same rule, without a filter.
 
+A status filter keeps the entries of the unfiltered validators answer that pass it.
+
 The balances and identities answers are the unfiltered validators answer, cut to their fields.
 
 For the identities answer this needs a balance for every validator.
@@ -502,6 +504,7 @@ private theorem filterMap_sublist_filterMap {α β : Type} {f g : α → Option 
 /-- A status filter keeps the entries of the unfiltered validators answer that pass it. -/
 theorem stateValidators_eq_filter (state : BeaconState preset fork) (ids : List ValidatorId)
     (filter : StatusFilter) :
+    -- The answer with the filter is the unfiltered answer, filtered on the status of each entry.
     stateValidators state ids filter =
       (stateValidators state ids []).filter fun entry => filter.passes entry.status := by
   unfold stateValidators
@@ -532,6 +535,7 @@ theorem stateBalances_eq_map_stateValidators (state : BeaconState preset fork)
 It holds for every filter and every state. -/
 theorem stateValidators_sublist_stateIdentities (state : BeaconState preset fork)
     (ids : List ValidatorId) (filter : StatusFilter) :
+    -- The answer cut to index, key and activation epoch is a sublist of the identities answer.
     ((stateValidators state ids filter).map fun entry =>
         ({ index := entry.index, pubkey := entry.validator.pubkey,
             activationEpoch := entry.validator.activationEpoch } :

@@ -10772,7 +10772,7 @@ Between the reference lists, a status filter keeps the entries of the unfiltered
 The balances answer is the unfiltered validators answer cut to index and balance, for every state (`stateBalances_eq_map_stateValidators`).
 The identities of a validators answer, under any filter, form a sublist of the identities answer (`stateValidators_sublist_stateIdentities`).
 Without a filter they are the whole identities answer, in order, when every validator has a balance (`stateIdentities_eq_map_stateValidators`).
-A state reached from genesis has one balance for each validator (`reachable_balancesMatch`), so the last equality holds there.
+A state reached from genesis has one balance for each validator (`reachable_balancesMatch`), so the hypothesis of the last equality holds there.
 The reader of a request refuses more than 64 identifiers in a query string with code 414 (`readValidatorIds_too_many`), and a text that is neither an index nor a public key with code 400.
 `StatusName.parse_status_name` and `StatusName.parse_group_name` show that the reader of a filter takes the name of each status and of each group.
 From Gloas, the builders answer follows the same rule, with the status that the state gives each builder.
