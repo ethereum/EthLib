@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on a reachable store whose block-root history covers two epochs, the voting source of the head is at most the source of the honest vote, outside an anchor head after genesis.
+  `HonestVoteData.getVotingSource_le` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) proves this, and `processSlots_currentJustified_mono` (`Consensus/Proofs/ForkChoice/RealizedJustification.lean`) is now public.
+  `Execution.notSlashable_of_viableHead` replaces its `headSource` hypothesis with the history-window and anchor proviso, as "Changes that break callers" says.
 - In Lean, with the state gas meter of EIP-8037, a message that a repaid frame sends carries no reservoir, or leaves its caller no spill ([#6997](https://github.com/ethereum/EthLib/pull/6997)).
   `StateGasMeter.reservoir_eq_zero_or_spill_eq_zero_of_step_eq_child` (new, `Execution/Proofs/Evm/Call/StateGasRepaid.lean`) states it.
 
@@ -6010,6 +6013,8 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) replaces its `headSource` hypothesis with `window` and `notAnchor`.
+  Migration: replace `headSource` with the two-epoch history bound and the proviso that the anchor is at genesis or the head state is not the anchor state.
 - In Lean, `Evm.GasSchedule` and `Evm.gasSchedule` (`Execution/Evm/Gas/Prices.lean`) are removed: each price is now its own function of the fork, with its sources ([#7006](https://github.com/ethereum/EthLib/pull/7006)).
   The values are unchanged at every fork, as `tests/execution/history/rules.tsv` records.
   New functions in `Execution/Evm/Gas/Prices.lean`: `expPerByteCost`, `selfdestructBaseCost`, `selfdestructNewAccountCost`, `txCreateCost`, `txDataNonZeroCost`, `txDataTokenFloor`, `accessListAddressCost`, `accessListStorageKeyCost`, `storageClearRefund` and `selfdestructRefund`.

@@ -71,7 +71,7 @@ theorem advanceSlots_currentJustified_mono {count : Nat} (holds : Invariant stat
     computed).2.2
 
 /-- Advancing to a slot cannot lower the current justified epoch of an invariant state. -/
-private theorem processSlots_currentJustified_mono {slot : Slot} (holds : Invariant state)
+theorem processSlots_currentJustified_mono {slot : Slot} (holds : Invariant state)
     (computed : processSlots config checks state slot = .ok after) :
     state.currentJustifiedCheckpoint.epoch ≤ after.currentJustifiedCheckpoint.epoch := by
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed

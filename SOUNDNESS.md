@@ -6116,13 +6116,12 @@ The four conditions:
 - The view holds no other vote of `v` for the slot.
   A later event at the same deadline may see another head, and two votes of one slot with one target are a double vote.
 
-The two assumptions:
-- The source epoch of the vote is at least the epoch of the voting source of the head, [`get_voting_source`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#get_voting_source).
-  The source is read from the head state advanced to the slot, which crosses each epoch boundary in between.
-  The voting source of a block of an earlier epoch is its pulled-up justification instead.
-  At the anchor after its epoch, the voting source is the anchor epoch.
-  The justified epoch of the advanced anchor state can be earlier, so the assumption can fail there unless the anchor is at the genesis epoch.
-  For another head, no theorem here proves it.
+The voting source of the head and the remaining assumption:
+- Outside the anchor case, the source epoch of the vote is at least the epoch of the voting source of the head, [`get_voting_source`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#get_voting_source).
+  `HonestVoteData.getVotingSource_le` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) proves this when the history covers two epochs and either the anchor is at genesis or the head state is not the anchor state.
+  For a current-epoch head, advancing its state never lowers its justified epoch (`processSlots_currentJustified_mono`, `Consensus/Proofs/ForkChoice/RealizedJustification.lean`).
+  For an earlier-epoch non-anchor head, its unrealized justification is the pull-up of its state (`Store.Reachable.unrealizedJustification_origin`, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`), reached at the next epoch start (`processSlots_checkpoints_eq_of_justification`, `Consensus/Proofs/ForkChoice/UnrealizedCheckpoints.lean`).
+  At an anchor head after genesis, the voting source is the anchor epoch, which can exceed the justified epoch of the advanced anchor state.
 - The source epoch of each vote of `v` in its view is at most the justified epoch of the store of `v`.
   It can fail, for example, with a genesis anchor, blocks of epoch 1 that carry target votes of at least two thirds of the stake, and no block in epoch 2.
   The pulled-up justification of those blocks stays at epoch 0, since justification and finalization change nothing up to epoch 1.

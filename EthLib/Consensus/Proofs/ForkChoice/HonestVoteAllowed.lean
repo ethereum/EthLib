@@ -5,7 +5,12 @@ public import EthLib.Consensus.Proofs.ForkChoice.Ghost
 public import EthLib.Consensus.Proofs.SlashingProtection
 public import EthLib.Consensus.Proofs.HonestAggregation
 import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
+import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
+import EthLib.Consensus.Proofs.ForkChoice.RealizedJustification
+import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
+import EthLib.Consensus.Proofs.ForkChoice.UnrealizedCheckpoints
 import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
+import EthLib.Consensus.Proofs.Transition.RunKept
 
 /-!
 # Proofs: the slashable clause of the honest signing rule allows the vote of the store
@@ -20,9 +25,10 @@ It takes four conditions that a caller meets:
 - the head of the store is a viable leaf;
 - the view holds no other vote of the validator for the slot.
 
-It takes two assumptions that can fail in reachable executions:
-- the source of the vote is at least the epoch of the voting source of the head;
+It takes one assumption that can fail in reachable executions:
 - each source of the validator's votes in its view is at most the justified epoch of the store.
+
+Outside an anchor head after the genesis epoch, a reachable store meets the voting-source bound.
 -/
 
 @[expose] public section
@@ -91,6 +97,159 @@ theorem HonestVoteData.source_settled {store : Store preset fork}
   rw [source, epoch]
   omega
 
+
+/-- Advancing to a later epoch never lowers the justified epoch below the justification step. -/
+private theorem pulled_le_of_processSlots {config : Config} {checks : SignatureChecks}
+    {state tip after : BeaconState preset fork} {slot : Slot}
+    -- The block roots of the history cover at least two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The state satisfies the invariant.
+    (holds : Invariant state)
+    -- Running justification and finalization produces `tip`.
+    (pulled : processJustificationAndFinalization state = .ok tip)
+    -- The target slot lies in a later epoch than `state`.
+    (later : getCurrentEpoch state < computeEpochAtSlot preset slot)
+    -- Advancing `state` to `slot` yields `after`.
+    (advanced : processSlots config checks state slot = .ok after) :
+    -- The advanced state keeps at least the justified epoch of `tip`.
+    tip.currentJustifiedCheckpoint.epoch ≤ after.currentJustifiedCheckpoint.epoch := by
+  have laterNat := UInt64.lt_iff_toNat_lt.mp later
+  simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div] at laterNat
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+    rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | pos
+    · rw [zero, Nat.div_zero, Nat.div_zero] at laterNat
+      omega
+    · exact pos
+  have slotBound := slot.toNat_lt
+  have mulLe : (state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat ≤ slot.toNat :=
+    Nat.le_trans (Nat.mul_le_mul_right _ laterNat) (Nat.div_mul_le_self _ _)
+  have below : state.slot.toNat < (state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat := by
+    have split := Nat.div_add_mod state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
+    have small := Nat.mod_lt state.slot.toNat positive
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm]
+    omega
+  have quotient := Nat.div_le_self slot.toNat preset.SLOTS_PER_EPOCH.toNat
+  have epochNat : (getCurrentEpoch state + 1).toNat =
+      state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1 := by
+    rw [UInt64.toNat_add, UInt64.toNat_one]
+    simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div]
+    exact Nat.mod_eq_of_lt (by omega)
+  obtain ⟨next, startOk⟩ : ∃ next,
+      computeStartSlotAtEpoch preset (getCurrentEpoch state + 1) = .ok next :=
+    ⟨_, Uint64.mulChecked_of_lt (by rw [epochNat]; omega)⟩
+  have nextNat : next.toNat = (state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat := by
+    rw [(computeStartSlotAtEpoch_ok_iff.mp startOk).2, epochNat]
+  have low : state.slot < next := UInt64.lt_iff_toNat_lt.mpr (by omega)
+  rcases Nat.lt_or_ge next.toNat slot.toNat with high | atEnd
+  · obtain ⟨mid, midOk, restOk⟩ :=
+      processSlots_split low (UInt64.lt_iff_toNat_lt.mpr high) advanced
+    rw [← (processSlots_checkpoints_eq_of_justification window pulled startOk midOk).1]
+    exact processSlots_currentJustified_mono (processSlots_invariant holds midOk).1 restOk
+  · have same : next = slot := UInt64.toNat_inj.mp (by omega)
+    subst same
+    rw [(processSlots_checkpoints_eq_of_justification window pulled startOk advanced).1]
+    exact UInt64.le_refl _
+
+/-- In a reachable store, the voting source of the head is at most the source of the honest vote.
+
+This holds outside the case where the head state is an anchor state after the genesis epoch. -/
+theorem HonestVoteData.getVotingSource_le {store : Store preset fork}
+    -- The store is reachable from a sound anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (sound : Invariant anchorState)
+    -- The block roots of the history cover at least two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The store is at `slot` and its honest vote is `data`.
+    {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot)
+    {committeeIndex : CommitteeIndex} {data : AttestationData}
+    (honestData : HonestVoteData config checks store slot committeeIndex data)
+    -- The head of the store is `head`.
+    {head : ForkChoiceNode} (headOk : store.getHead config = .ok head)
+    -- Either the anchor is at genesis, or the head state is not the anchor state.
+    (notAnchor : getCurrentEpoch anchorState = GENESIS_EPOCH ∨
+      store.blockStates[head.root]? ≠ some anchorState) :
+    -- The head has a voting source whose epoch is at most the vote source epoch.
+    ∃ source, store.getVotingSource config head.root = .ok source ∧
+      source.epoch ≤ data.source.epoch := by
+  obtain ⟨head', block, headState, state, headOk', found, stateOk, advanced, made⟩ := honestData
+  rw [headOk, Except.ok.injEq] at headOk'
+  subst headOk'
+  have held : store.blockStates[head.root]? = some headState := Store.blockState_ok_iff.mp stateOk
+  have holds : Invariant headState := (reachable.ordered sound).2 held
+  have dataSource : data.source = state.currentJustifiedCheckpoint :=
+    (getAttestationData_eq_ok_iff.mp made).2.2.2.2.1
+  have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset slot) := by
+    unfold Store.getCurrentStoreEpoch
+    rw [slotOk]
+    rfl
+  have blockOk : store.block head.root = .ok block := Store.block_ok_iff.mpr found
+  by_cases earlier : computeEpochAtSlot preset block.slot < computeEpochAtSlot preset slot
+  · -- A head block of an earlier epoch uses its unrealized justification as voting source.
+    have known : store.blocks.contains head.root := by
+      rw [Std.TreeMap.contains_eq_isSome_getElem?, found]
+      rfl
+    obtain ⟨checkpoint, entry⟩ := Option.isSome_iff_exists.mp
+      (reachable.unrealizedJustification_isSome known)
+    have votingOk : store.getVotingSource config head.root = .ok checkpoint := by
+      unfold Store.getVotingSource
+      rw [blockOk, ok_bind, epochOk, ok_bind]
+      show (if computeEpochAtSlot preset block.slot < computeEpochAtSlot preset slot then _
+        else _) = _
+      rw [ite_eq_left earlier, entry]
+      rfl
+    refine ⟨checkpoint, votingOk, ?_⟩
+    -- The head state sits in an earlier epoch than the vote slot.
+    have stateEarlier : getCurrentEpoch headState < computeEpochAtSlot preset slot := by
+      obtain ⟨kept, keptFound, isAnchor, fromParent⟩ := reachable.blockStatesFromParents found
+      rw [held, Option.some.injEq] at keptFound
+      subst keptFound
+      by_cases anchorHead : block = anchorBlock
+      · have isAnchorState := isAnchor anchorHead
+        rcases notAnchor with genesis | other
+        · rw [isAnchorState, genesis]
+          exact UInt64.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mpr (Nat.zero_le _)) earlier
+        · rw [isAnchorState] at held
+          exact absurd held other
+      · obtain ⟨_, _, _, _, -, message, -, transition⟩ := fromParent anchorHead
+        unfold getCurrentEpoch
+        rw [(stateTransition_slot transition).2, message]
+        exact earlier
+    have stateLater : headState.slot < slot := by
+      refine UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_not_le fun le => ?_)
+      have epochs := UInt64.lt_iff_toNat_lt.mp stateEarlier
+      simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div] at epochs
+      have := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat) le
+      omega
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, stepped⟩ | ⟨atOrAfter, -⟩
+    · rcases reachable.unrealizedJustification_origin entry with ⟨epochEq, anchorHeld⟩ |
+          ⟨pre, tip, preHeld, pulled, checkpointEq⟩
+      · rcases notAnchor with genesis | other
+        · rw [epochEq, genesis]
+          exact UInt64.le_iff_toNat_le.mpr (Nat.zero_le _)
+        · exact absurd anchorHeld other
+      · rw [held, Option.some.injEq] at preHeld
+        subst preHeld
+        rw [checkpointEq, dataSource]
+        exact pulled_le_of_processSlots window holds pulled stateEarlier stepped
+    · exact absurd atOrAfter (UInt64.not_le.mpr stateLater)
+  · -- A head block of the current epoch uses the justified checkpoint of its own state.
+    have votingOk : store.getVotingSource config head.root =
+        .ok headState.currentJustifiedCheckpoint := by
+      unfold Store.getVotingSource
+      rw [blockOk, ok_bind, epochOk, ok_bind]
+      show (if computeEpochAtSlot preset block.slot < computeEpochAtSlot preset slot then _
+        else _) = _
+      rw [ite_eq_right earlier, held]
+      rfl
+    refine ⟨_, votingOk, ?_⟩
+    rw [dataSource]
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, stepped⟩ | ⟨-, rfl⟩
+    · exact processSlots_currentJustified_mono holds stepped
+    · exact UInt64.le_refl _
+
 /-- **The honest vote of a store passes the slashable check of the honest signing rule.** -/
 theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
     {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
@@ -122,11 +281,12 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
     -- Condition: the head of the store is a viable leaf.
     (viable : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isViableLeaf config head = .ok true)
-    -- Assumption, which can fail while an anchor after genesis is the head in a later epoch.
-    (headSource : ∀ head, ((e.world n).state v).getHead config = .ok head →
-      -- The vote's source is at least the epoch of the head's voting source.
-      ∃ source, ((e.world n).state v).getVotingSource config head.root = .ok source ∧
-        source.epoch ≤ data.source.epoch)
+    -- The block roots of the history cover at least two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- Either the anchor is at genesis, or the head state is not the anchor state.
+    (notAnchor : ∀ head, ((e.world n).state v).getHead config = .ok head →
+      getCurrentEpoch anchorState = GENESIS_EPOCH ∨
+        ((e.world n).state v).blockStates[head.root]? ≠ some anchorState)
     -- Assumption, which can fail when a head state's advance justifies an epoch not pulled up.
     (sourceBound : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState
       anchorBlock m, y.1 = v →
@@ -182,7 +342,9 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       epochNe (UInt64.toNat_inj.mp same))
   -- The later source is at least an epoch that a viable leaf allows.
   obtain ⟨head, -, -, -, headOk, -⟩ := id honestData
-  obtain ⟨newSource, newSourceOk, newEpoch⟩ := headSource head headOk
+  obtain ⟨newSource, newSourceOk, newEpoch⟩ :=
+    honestData.getVotingSource_le (forwardAll n v honest).reachable sound window nowSlot
+      headOk (notAnchor head headOk)
   have nowEpoch : ((e.world n).state v).getCurrentStoreEpoch config =
       .ok (computeEpochAtSlot preset data.slot) := by
     simp [Store.getCurrentStoreEpoch, nowSlot, bind, Except.bind, pure, Except.pure]
