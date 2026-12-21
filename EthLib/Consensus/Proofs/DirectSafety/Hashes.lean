@@ -115,7 +115,7 @@ theorem header_binding (objects : List (HashObject preset)) (a b : BeaconBlockHe
     (one : .header a ∈ objects) (two : .header b ∈ objects) (root : Root)
     -- Both headers hash to one root.
     (sameA : hashTreeRoot a = .ok root) (sameB : hashTreeRoot b = .ok root) :
-    -- The headers are equal, or SHA-256 collides inside their roots.
+    -- The headers are equal, or the objects hold a SHA-256 collision or a zero root.
     a = b ∨ HashEvidence objects := by
   rcases SszType.hashTreeRoot_binding a.commitmentSized b.commitmentSized sameA sameB with
     same | collision

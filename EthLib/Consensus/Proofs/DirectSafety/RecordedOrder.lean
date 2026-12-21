@@ -496,7 +496,37 @@ theorem toRecordedRoot_conflicting_finalized
     (postForkRoot_finalized start valid window leftFinal (early fl leftFinal))
     (postForkRoot_finalized start valid window rightFinal (early fr rightFinal)))
 
-/-- Runs split at a slot share the active sets of every checkpoint both weigh, or hashes fail. -/
+/-- Every checkpoint that runs split at a slot both weigh starts before it, or hashes fail. -/
+theorem checkpointWeights_epoch_lt_of_split
+    -- Two runs from a common starting state.
+    {L : Run config checks g left} {R : Run config checks g right}
+    -- The starting state is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The two runs stamp distinct headers at the fork slot.
+    (split : ∃ f k, L.Stamped d f ∧ R.Stamped d k ∧ f ≠ k) :
+    -- Either SHA-256 collides in a header root, or a header or state of the runs has root zero,
+    HashEvidence (L.hashObjects ++ R.hashObjects) ∨
+    -- or every checkpoint that both runs weigh starts before the fork slot.
+    ∀ c, (L.checkpointWeights (toRecordedRoot (L.states ++ R.states)) c).Nonempty →
+      (R.checkpointWeights (toRecordedRoot (L.states ++ R.states)) c).Nonempty →
+      c.epoch * preset.SLOTS_PER_EPOCH.toNat < d := by
+  by_cases evidence : HashEvidence (L.hashObjects ++ R.hashObjects)
+  · exact .inl evidence
+  obtain ⟨fl, fr, binds, -⟩ := guards_of_not_hashEvidence evidence
+  have start := genesis_slot genesis
+  have head := (genesis_header genesis).1
+  obtain ⟨f, k, sf, sk, diff⟩ := split
+  refine .inr fun c one two => ?_
+  -- The checkpoint names one header that both runs cached at its first slot.
+  obtain ⟨h, sh, hash⟩ := stamped_of_checkpointWeights start one
+  obtain ⟨k', sk', hash2⟩ := stamped_of_checkpointWeights start two
+  have eq := binds (.inl ⟨_, sh⟩) (.inr ⟨_, sk'⟩) hash hash2
+  subst k'
+  -- No header is cached by both runs at or after the fork slot.
+  exact Nat.lt_of_not_ge fun le => stamped_disjoint_after_fork start head fl fr binds
+    (fun _ sl sr => diff ((stamped_unique sf sl).trans (stamped_unique sr sk))) sh sk' le le
+
+/-- Branches split at the slot of the fork state share the maps of active sets, or hashes fail. -/
 theorem exists_forkedSets_of_split
     -- A shared prefix run to the fork state.
     (shared : Run config checks g x)
@@ -521,38 +551,17 @@ theorem exists_forkedSets_of_split
     let S := L.states ++ R.states
     -- Either SHA-256 collides in a header root, or a header or state of the runs has root zero,
     HashEvidence (L.hashObjects ++ R.hashObjects) ∨
-    -- or every checkpoint that both runs weigh starts before the slot of the fork state,
-    ((∀ c, (L.checkpointWeights (toRecordedRoot S) c).Nonempty →
-        (R.checkpointWeights (toRecordedRoot S) c).Nonempty →
-        c.epoch * preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat) ∧
-      -- and one pair of maps gives the active sets of each branch on what it weighs.
-      ∃ V U : Models.Ffg.Checkpoint (RecordedRoot S) → Finset ValidatorIndex,
-        (∀ c, (L.checkpointWeights (toRecordedRoot S) c).Nonempty →
-          V c = activeSetAt left.state c.epoch ∧ U c = activeSetAt left.state (c.epoch + 1)) ∧
-        (∀ c, (R.checkpointWeights (toRecordedRoot S) c).Nonempty →
-          V c = activeSetAt right.state c.epoch ∧
-          U c = activeSetAt right.state (c.epoch + 1))) := by
+    -- or one pair of maps gives the active sets of each branch on what it weighs.
+    ∃ V U : Models.Ffg.Checkpoint (RecordedRoot S) → Finset ValidatorIndex,
+      (∀ c, (L.checkpointWeights (toRecordedRoot S) c).Nonempty →
+        V c = activeSetAt left.state c.epoch ∧ U c = activeSetAt left.state (c.epoch + 1)) ∧
+      (∀ c, (R.checkpointWeights (toRecordedRoot S) c).Nonempty →
+        V c = activeSetAt right.state c.epoch ∧
+        U c = activeSetAt right.state (c.epoch + 1)) := by
   intro L R S
-  by_cases evidence : HashEvidence (L.hashObjects ++ R.hashObjects)
+  rcases checkpointWeights_epoch_lt_of_split genesis split with evidence | before
   · exact .inl evidence
-  obtain ⟨fl, fr, binds, -⟩ := guards_of_not_hashEvidence evidence
-  have start := genesis_slot genesis
-  have head := (genesis_header genesis).1
-  obtain ⟨f, k, sf, sk, diff⟩ := split
-  have sep : ∀ {i j h}, L.Stamped i h → R.Stamped j h →
-      x.state.slot.toNat ≤ i → x.state.slot.toNat ≤ j → False :=
-    fun one two => stamped_disjoint_after_fork start head fl fr binds
-      (fun _ sl sr => diff ((stamped_unique sf sl).trans (stamped_unique sr sk))) one two
-  -- A checkpoint that both runs weigh names one header that both cached, so before the fork.
-  have before (c) (one : (L.checkpointWeights (toRecordedRoot S) c).Nonempty)
-      (two : (R.checkpointWeights (toRecordedRoot S) c).Nonempty) :
-      c.epoch * preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat := by
-    obtain ⟨h, sh, hash⟩ := stamped_of_checkpointWeights start one
-    obtain ⟨k, sk, hash2⟩ := stamped_of_checkpointWeights start two
-    have eq := binds (.inl ⟨_, sh⟩) (.inr ⟨_, sk⟩) hash hash2
-    subst k
-    exact Nat.lt_of_not_ge fun le => sep sh sk le le
-  -- Its next epoch is then at most the fixed epoch of the fork state.
+  -- A checkpoint that both branches weigh has its next epoch by the fixed epoch of the fork.
   have fixed (c) (one : (L.checkpointWeights (toRecordedRoot S) c).Nonempty)
       (two : (R.checkpointWeights (toRecordedRoot S) c).Nonempty) :
       c.epoch + 1 ≤ (activityFixedEpoch x.state).toNat := by
@@ -563,10 +572,8 @@ theorem exists_forkedSets_of_split
     have twice := Nat.mul_le_mul_left c.epoch slots
     rw [activityFixedEpoch_toNat, getCurrentEpoch_toNat]
     omega
-  obtain ⟨V, U, onLeft, onRight⟩ :=
-    exists_forkedSets (block := toRecordedRoot S) shared toLeft toRight
-      (fun c a b late => False.elim (by have := fixed c a b; omega))
-      (fun c a b late => False.elim (Nat.not_lt_of_le (fixed c a b) late))
-  exact .inr ⟨before, V, U, onLeft, onRight⟩
+  exact .inr (exists_forkedSets (block := toRecordedRoot S) shared toLeft toRight
+    (fun c a b late => False.elim (by have := fixed c a b; omega))
+    (fun c a b late => False.elim (Nat.not_lt_of_le (fixed c a b) late)))
 
 end EthLib.Consensus.DirectSafety

@@ -12,8 +12,8 @@ Not yet released.
 - In Lean, two runs from one genesis order roots by the links that their states record ([#7029](https://github.com/ethereum/EthLib/pull/7029)).
   If the runs cache different headers at a slot, their finalized roots past that slot conflict in that order.
   Every checkpoint that both weigh then starts before that slot, unless the runs hash to a SHA-256 collision or a zero root.
-  `RecordedRoot`, `toRecordedRoot`, `Run.Stamped`, `Run.PostForkRoot` and `Run.FinalizedPast` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) define the order and the cached headers.
-  `toRecordedRoot_le_of_contains`, `toRecordedRoot_conflicting_postForkRoots`, `toRecordedRoot_conflicting_finalized` and `exists_forkedSets_of_split` (new) discharge parts of the premises of the forked accountable safety theorem.
+  `recordedRootEdge`, `RecordedRoot`, `toRecordedRoot`, `Run.Stamped`, `Run.PostForkRoot` and `Run.FinalizedPast` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) define the order and the cached headers.
+  `toRecordedRoot_le_of_contains`, `toRecordedRoot_conflicting_postForkRoots`, `toRecordedRoot_conflicting_finalized`, `checkpointWeights_epoch_lt_of_split` and `exists_forkedSets_of_split` (new) discharge parts of the premises of the forked accountable safety theorem.
   `header_binding` (`Consensus/Proofs/DirectSafety/Hashes.lean`) is now public.
 - In Lean, two runs from a genesis that cache different headers at a slot order their roots by the links their states record ([#7029](https://github.com/ethereum/EthLib/pull/7029)).
   Past that slot their finalized roots conflict in that order, and every checkpoint that both weigh starts before that slot, unless the runs hash to a SHA-256 collision or a zero root.
