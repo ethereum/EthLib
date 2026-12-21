@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when both answers succeed, the attester duties answer gives one duty to each requested validator that sits in a committee of the unfiltered committees answer, and none to any other validator ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
+  `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it when the request repeats no index.
 - In Lean, the attester duties answer agrees with the unfiltered committees answer ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
-  `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows that, when the request repeats no index, a validator has one duty if it is requested and sits in a committee of that answer, and none otherwise.
 - In Lean, attester duties match the active committee seats returned by the unfiltered committee endpoint.
   `attesterDuties_count_eq_epochCommittees_count` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows that each requested validator gets as many duties as seats in `epochCommittees`, and an unrequested validator gets none.
 - In Lean, the framed Snappy reader reads the valid chunks after the stream identifier up to the first one that completes the requested bytes, or all of them when they fall short ([#7010](https://github.com/ethereum/EthLib/pull/7010)).

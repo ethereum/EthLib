@@ -151,7 +151,7 @@ private def committeeRow (perSlot : UInt64) (active : Array ValidatorIndex)
   let validators ← beaconCommitteeOf preset position.1 position.2 perSlot active shuffled
   return { index := position.2, slot := position.1, validators }
 
-/-- Scanning positions for a validator matches the first committee row that holds it. -/
+/-- The search over positions answers with the first committee row that holds the validator. -/
 private theorem findCommitteeOf_eq_find?
     -- The committees per slot, active validators, shuffled indices and queried validator.
     (perSlot : UInt64) (active : Array ValidatorIndex) (shuffled : Array UInt64)
@@ -233,7 +233,7 @@ private theorem getCommitteeAssignment_of_epochCommittees {state : BeaconState p
     simpa [h, shuffleOk, Except.mapError, bind, Except.bind] using
       findCommitteeOf_eq_find? _ _ _ index positions rows mapped
 
-/-- A validator has one attester duty if it is requested and in a committee row, else none. -/
+/-- A validator has one attester duty if requested and in a listed committee, else none. -/
 theorem attesterDuties_count_of_epochCommittees {state : BeaconState preset fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {rows : List Committee}
     {duties : List AttesterDuty}
@@ -245,7 +245,7 @@ theorem attesterDuties_count_of_epochCommittees {state : BeaconState preset fork
     (dutiesOk : attesterDuties state epoch indices = .ok duties)
     -- Any validator index.
     (index : ValidatorIndex) :
-    -- One duty names it when it is requested and sits in a row, and none otherwise.
+    -- One duty names it when it is requested and sits in a listed committee, and none otherwise.
     (duties.filter (·.validatorIndex = index)).length =
       if index ∈ indices ∧ ∃ row ∈ rows, index ∈ row.validators then 1 else 0 := by
   obtain ⟨checked, found, mapped, -⟩ := attesterDuties_ok dutiesOk
