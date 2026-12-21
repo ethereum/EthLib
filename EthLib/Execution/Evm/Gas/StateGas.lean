@@ -27,7 +27,9 @@ namespace GasCosts
 
 /-- `CPSB` = 1530, the state gas of one new byte of state (EIP-8037, New parameters). -/
 def CPSB : Nat :=
-  -- (150M / 2) * 2,628,000 / (120 * 2^30) ≈ 1529.7: a year of state gas over 120 GiB of state.
+  -- Half of a 150M block gas limit, over 2,628,000 blocks a year, per byte of 120 GiB.
+  --
+  -- That is (150M / 2) * 2,628,000 / (120 * 2^30) ≈ 1529.7, rounded to 1530.
   --
   -- EIP-8037 derives it in Deriving the cost per state byte (`CPSB`).
   1530
@@ -78,7 +80,9 @@ def AUTH_BASE_STATE_GAS : Nat :=
 def SYSTEM_MAX_SSTORES_PER_CALL : Nat :=
   -- A margin, not a bound derived from any system contract.
   --
-  -- EIP-8037 states it in System contracts and system transactions.
+  -- It sizes the reservoir of a system call: 97920 * 16 = 1566720 state gas.
+  --
+  -- EIP-8037 states both in System contracts and system transactions.
   16
 
 end GasCosts
@@ -91,13 +95,15 @@ EIP-8037 defines its counters in Transaction-level gas accounting (reservoir mod
 structure StateGasMeter where
   /-- `gas_left` of EIP-8037, the execution gas left, which the GAS instruction pushes.
 
-  Charges lower it, refills and rollbacks credit it, and a child's exit adds the child's own.
+  Charges lower it, while refills, rollbacks and repayments credit it.
 
-  A charge of state gas reaches it only once the reservoir is empty. -/
+  A child's exit adds the child's own, and a halt sets it to 0.
+
+  A charge of state gas reaches it only past the reservoir. -/
   gasLeft : Nat
   /-- `state_gas_reservoir` of EIP-8037, the state gas that a charge of state gas draws first.
 
-  A refill can raise it, and a rollback resets it to the baseline.
+  A refill can raise it, a repayment lowers it, and a rollback sets it back to the baseline.
 
   A child takes all of it on entry and gives it back on exit. -/
   reservoir : Nat
@@ -107,21 +113,23 @@ structure StateGasMeter where
   baseline : Nat
   /-- `state_gas_from_gas_left` of EIP-8037, the state gas drawn from `gas_left`, not credited back.
 
-  A charge past the reservoir raises it, and a refill, a rollback or a commit lowers it.
+  A charge past the reservoir raises it.
 
-  The merge of a child adds the child's own to it. -/
+  A refill, a rollback, a commit or a repayment lowers it.
+
+  The merge of a child adds the child's own. -/
   spill : Nat
-  /-- `state_gas_committed` of EIP-8037, the state gas from `gas_left` that a rollback keeps.
+  /-- `state_gas_committed` of EIP-8037, drawn state gas that a rollback does not credit back.
 
   A commit raises it, a rollback to the start clears it, and only the top frame commits. -/
   committed : Nat
   /-- The reservoir at the start of the frame, which EthLib records and EIP-8037 does not name.
 
-  A rollback to the start restores it, for a transaction that fails before its top frame.
+  A rollback to the start restores it, and the net state gas used is measured from it.
 
-  EIP-8037 asks for that rollback in Gas accounting for halts and reverts.
+  EIP-8037 asks for that rollback when a transaction fails before its top frame is entered.
 
-  The net state gas used is measured from it. -/
+  Its section is Gas accounting for halts and reverts. -/
   grant : Nat
   deriving DecidableEq, Repr
 
@@ -165,12 +173,14 @@ def chargeState (meter : StateGasMeter) (amount : Nat) : Except EvmError StateGa
     let rest := amount - meter.reservoir
     -- The reservoir is empty, and the state gas from the gas left grows by the rest.
     .ok { meter with reservoir := 0, gasLeft := meter.gasLeft - rest, spill := meter.spill + rest }
-  -- Less than the charge in both pools: out of gas.
+  -- The two pools together hold less than the charge: out of gas.
   else .error .outOfGas
 
 /-- The meter after a refill of `amount` state gas, for a state creation that is undone. -/
 def refill (meter : StateGasMeter) (amount : Nat) : StateGasMeter :=
-  -- The refill is LIFO: it credits the gas left first, up to the state gas from the gas left.
+  -- The refill undoes the charges in reverse, so the gas left, charged last, is credited first.
+  --
+  -- That credit stops at the state gas drawn from the gas left.
   --
   -- EIP-8037 states it in Transaction-level gas accounting (reservoir model).
   let back := min amount meter.spill
@@ -182,7 +192,7 @@ def refill (meter : StateGasMeter) (amount : Nat) : StateGasMeter :=
     -- Any remainder goes to the reservoir.
     reservoir := meter.reservoir + (amount - back) }
 
-/-- The meter after a commit, which marks the state gas paid so far as kept by a rollback. -/
+/-- The meter after a commit: a rollback then does not credit back the state gas drawn so far. -/
 def commit (meter : StateGasMeter) : StateGasMeter :=
   -- The commit of EIP-8037, Gas accounting for halts and reverts.
   --
@@ -195,11 +205,11 @@ def commit (meter : StateGasMeter) : StateGasMeter :=
     -- The state gas from the gas left becomes 0.
     spill := 0 }
 
-/-- The meter after a rollback to the baseline, when the frame reverts or halts. -/
+/-- The meter after a rollback to the baseline, when the frame reverts or halts.
+
+EthLib derives `evm_state_gas_used` of EIP-8037 from the counters, so it needs no update here. -/
 def restore (meter : StateGasMeter) : StateGasMeter :=
   -- The restore of EIP-8037, Gas accounting for halts and reverts.
-  --
-  -- The net state gas used follows from the counters, so the restore needs no update of it.
   { meter with
     -- The state gas from the gas left returns to the gas left.
     gasLeft := meter.gasLeft + meter.spill
@@ -210,9 +220,9 @@ def restore (meter : StateGasMeter) : StateGasMeter :=
 
 /-- The meter after a rollback to the start of the frame, which also undoes the commits. -/
 def restoreToEntry (meter : StateGasMeter) : StateGasMeter :=
-  -- EthLib's step for a transaction that fails before its top frame is entered.
+  -- The rollback that EIP-8037 asks for when a transaction fails before its top frame is entered.
   --
-  -- EIP-8037 states the rule, without a name, in Gas accounting for halts and reverts.
+  -- EIP-8037 states it, without naming the step, in Gas accounting for halts and reverts.
   { meter with
     -- The state gas from the gas left and the committed state gas both return to the gas left.
     gasLeft := meter.gasLeft + meter.spill + meter.committed
@@ -232,7 +242,7 @@ def halt (meter : StateGasMeter) : StateGasMeter :=
   -- EIP-8037 states this in Gas accounting for halts and reverts.
   { meter.restore with gasLeft := 0 }
 
-/-- The meter after the reservoir pays back the spill, as far as both go. -/
+/-- The meter after the reservoir repays the state gas drawn from the gas left, as both allow. -/
 def repay (meter : StateGasMeter) : StateGasMeter :=
   -- The least of the reservoir and the state gas from the gas left, on the merge of a child.
   --
@@ -269,7 +279,9 @@ structure CallMeters where
 
 The caller has already paid `gas`. -/
 def enter (meter : StateGasMeter) (gas : Nat) : CallMeters :=
-  -- The reservoir passes to the child in full, and the 63/64 rule applies to the gas left only.
+  -- The caller already applied the 63/64 rule to the gas left alone to get `gas`.
+  --
+  -- The reservoir passes to the child in full.
   --
   -- EIP-8037 states this in Transaction-level gas accounting (reservoir model).
   {
@@ -303,11 +315,13 @@ def absorb (caller child : StateGasMeter) (succeeded : Bool) : StateGasMeter :=
   -- The repayment applies to a child that succeeds only.
   if succeeded then merged.repay else merged
 
-/-- The execution gas that the meter holds: the gas left, and the spill a rollback credits back.
+/-- The execution gas that the meter holds: the gas left, and the state gas drawn from it.
 
-Charges of state gas, refills, rollbacks and repayments keep it.
+Charges of state gas, refills, rollbacks to the baseline and repayments keep it.
 
-A charge of execution gas lowers it. -/
+A charge of execution gas, a commit or a halt lowers it.
+
+A rollback to the start raises it by the committed state gas. -/
 def gasHeld (meter : StateGasMeter) : Nat :=
   -- The gas left plus the state gas from the gas left: EthLib's sum, which EIP-8037 does not name.
   meter.gasLeft + meter.spill
