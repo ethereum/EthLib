@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a run of invalid payloads keeps the optimistic and fork choice stores aligned, and its result depends only on the set of first invalid blocks ([#6971](https://github.com/ethereum/EthLib/pull/6971)).
+  `foldlM_onInvalidatedPayload_ok` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`) shows that the optimistic run succeeds when each optimistic root has a payload chain, and keeps the roots whose chain holds no first invalid block.
+  `foldlM_onInvalidatedPayload_eq_of_mem_iff` (new, same file) shows that two runs with the same first invalid blocks, in any order and with any repeats, give the same store or the same error.
+  `AncestorClosed.foldlM_onInvalidatedPayload_removeDescendants` and `AncestorClosed.foldlM_onInvalidatedPayload_removeFullDescendants` (new, same file) keep the premises of the two removals along a fork choice run that succeeds, before and from Gloas, and an optimistic root stays exactly when the fork choice keeps its block, from Gloas unless it is a first invalid block.
+  `Store.foldlM_removeDescendants_blocks_eq_of_mem_iff` and `Store.foldlM_removeFullDescendants_blocks_eq_of_mem_iff` (new, same file) show that two fork choice runs that succeed with the same first invalid blocks keep the same blocks.
 - In Lean, any finite run of invalid payloads keeps the optimistic and fork choice stores aligned regardless of order or repetition.
   `foldlM_onInvalidatedPayload_ok` and `foldlM_onInvalidatedPayload_eq_of_mem_iff` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`) show that every optimistic invalidation run succeeds and depends only on the set of first invalid blocks.
   `foldlM_removeDescendants_invariants`, `foldlM_removeDescendants_blocks_eq_of_mem_iff`, `foldlM_removeFullDescendants_invariants`, and `foldlM_removeFullDescendants_blocks_eq_of_mem_iff` (new, same file) preserve store invariants and show order-independent agreement before and from Gloas.
