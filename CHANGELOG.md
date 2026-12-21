@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, QUIC additional ACK ranges are valid exactly when their total packet-number descent fits, and validity composes over concatenation.
+  `ackRangesValid_iff_sum_le` and `ackRangesValid_append` (new, `Networking/Proofs/Quic/Frame.lean`) give the closed-form sum characterization and append law.
 - In Lean, the EIP-198 complexity of MODEXP rises strictly with the longer operand before Berlin ([#6956](https://github.com/ethereum/EthLib/pull/6956)).
   `complexity_lt_complexity_of_lt_berlin` (new, `Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) proves it, including at the joins at 64 and 1024 bytes.
 

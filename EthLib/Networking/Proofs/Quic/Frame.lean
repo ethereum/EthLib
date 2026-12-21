@@ -196,6 +196,44 @@ private theorem ackRangesValid_iff (previous : Nat) (ranges : List AckRange) :
       · intro h
         omega
 
+/-- Additional ACK ranges are valid exactly when their total descent fits in the starting number. -/
+theorem ackRangesValid_iff_sum_le
+    -- Let `previous` be the smallest packet number acknowledged before these ranges.
+    (previous : Nat)
+    -- Let `ranges` be the additional ACK ranges.
+    (ranges : List AckRange) :
+    -- The additional ranges are valid from `previous`.
+    ackRangesValid previous ranges ↔
+      -- Their total descent fits in `previous`.
+      (ranges.map fun range => range.1.val + 2 + range.2.val).sum ≤ previous := by
+  induction ranges generalizing previous with
+  | nil => simp [ackRangesValid]
+  | cons head rest ih =>
+    rcases head with ⟨gap, count⟩
+    simp only [ackRangesValid, List.map_cons, List.sum_cons, ih]
+    constructor
+    · rintro ⟨fits, tail⟩; omega
+    · intro total; exact ⟨by omega, by omega⟩
+
+/-- Concatenated ACK ranges are valid exactly when both parts fit in sequence. -/
+theorem ackRangesValid_append
+    -- Let `previous` be the smallest packet number acknowledged before the first part.
+    (previous : Nat)
+    -- Let `first` and `second` be the two lists of additional ACK ranges.
+    (first second : List AckRange) :
+    -- The concatenated ranges are valid from `previous`.
+    ackRangesValid previous (first ++ second) ↔
+      -- The first part is valid from `previous`.
+      ackRangesValid previous first ∧
+        -- The second part is valid from the packet number left after the first part.
+        ackRangesValid (previous - (first.map fun range => range.1.val + 2 + range.2.val).sum)
+          second := by
+  rw [ackRangesValid_iff_sum_le, ackRangesValid_iff_sum_le, ackRangesValid_iff_sum_le,
+    List.map_append, List.sum_append]
+  constructor
+  · intro total; exact ⟨by omega, by omega⟩
+  · rintro ⟨head, tail⟩; omega
+
 /-- Each additional range lowers the packet number by at least two. -/
 private theorem two_mul_length_le_of_ackRangesValid (previous : Nat) (ranges : List AckRange)
     (h : ackRangesValid previous ranges) : 2 * ranges.length ≤ previous := by

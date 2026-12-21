@@ -1341,6 +1341,7 @@ A STREAM frame without LEN consumes the remaining packet, so its round trip has 
 They cover ACK range underflow, offset limits, stream-count limits, token lengths, connection-ID lengths and the retirement order of §19.15.
 A frame body that ends early or breaks one of these checks is FRAME_ENCODING_ERROR (§20.1).
 `Frame.valid_ack_iff` states the ACK check against the ranges that RFC 9000 §19.3.1 computes from Largest Acknowledged, First ACK Range, Gap and ACK Range Length.
+`Frame.ackRangesValid_iff_sum_le` and `Frame.ackRangesValid_append` show that additional ACK ranges are valid exactly when their total packet-number descent fits, and compose over concatenation.
 An ACK frame passes it exactly when none of those ranges reaches below packet number 0.
 Each additional range lowers the packet number by at least two, so that also keeps their count a QUIC integer.
 `Frame.ackedRanges_nonneg_of_decode` applies it to a decoded ACK frame.
