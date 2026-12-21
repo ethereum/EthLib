@@ -3,7 +3,7 @@ module
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.MissingCode
 public import EthLib.Execution.Proofs.Transactions.Authorization
-public import EthLib.Execution.Proofs.Transactions.CodeRules
+public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.Process
 
 /-!
@@ -38,7 +38,7 @@ private theorem AllCodes.of_keeps {state state' : TransactionState}
 /-- A record of a read keeps every code. -/
 private theorem AllCodes.recordAccountRead {state : TransactionState} (address : Address)
     (available : AllCodes state) : AllCodes (state.recordAccountRead address) :=
-  .of_keeps ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩ available
+  .of_keeps (keepsCodeOrigin_recordAccountRead state address) available
 
 /-- A transaction starts with every code before it, when its block holds every code. -/
 private theorem allCodes_ofBlock {block : BlockState}
@@ -260,11 +260,12 @@ end
 
 That holds for the accounts at its end and for those before it. -/
 theorem processTransaction_hasCodes {fork : Fork} {env : BlockEnvironment fork}
-    {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
-    (h : processTransaction env block included tx = .ok output)
+    {block : BlockState} {included : Included} {tx : Transaction}
+    {precompiles : Address → Option Address} {lifted : LiftedRules} {output : TransactionOutput}
+    (h : processTransaction env block included tx precompiles lifted = .ok output)
     (available : HasCodes (TransactionState.ofBlock block)) :
     HasCodes output.state ∧ HasPreCodes output.state :=
-  (allCodes_ofBlock available).of_keeps (keepsCode_processTransaction h).1
+  (allCodes_ofBlock available).of_keeps (keepsCodeOrigin_processTransaction h)
 
 /-- A transaction never aborts for a missing code when its block holds the code of every account.
 

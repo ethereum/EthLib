@@ -82,7 +82,7 @@ private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : 
     {output : Transactions.TransactionOutput} (hfork : tx.type.since ≤ fork)
     (h : Transactions.processTransaction env block included tx = .ok output) :
     Keeps fork (TransactionState.ofBlock block) output.state :=
-  ⟨(Transactions.keepsCode_processTransaction h).1, fun codeHash code hc =>
+  ⟨Transactions.keepsCodeOrigin_processTransaction h, fun codeHash code hc =>
     .inr (Transactions.codeRules_processTransaction hfork h codeHash code hc)⟩
 
 /-- A system call keeps the origin of the code hashes of its block and the rules of its codes. -/

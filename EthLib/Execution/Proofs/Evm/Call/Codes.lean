@@ -12,7 +12,7 @@ A state that keeps the origin of the code hashes of an earlier state keeps the c
 
 So every call and creation keeps the code of each account available.
 
-The same holds for the accounts before the transaction, whose code hashes stay.
+The same holds for the accounts before the transaction, since the block state stays.
 -/
 
 @[expose] public section
@@ -27,13 +27,9 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## The origin of the code hashes -/
 
-/-- A state that keeps the origin of the code hashes of an earlier state keeps the code available.
-
-A lookup in `b` may return a code other than the one in `a`. -/
+/-- A state that keeps the origin of the code hashes of an earlier state keeps the code available. -/
 theorem KeepsCodeOrigin.availability {a b : TransactionState}
-    -- The state `b` keeps the block state and every written code hash of `a`.
-    --
-    -- Each account of `b` has no code, a code that `b` wrote, or its code hash in `a`.
+    -- The state `b` keeps the block state, the written code hashes and the code origin of `a`.
     (h : KeepsCodeOrigin a b) :
     -- If `a` holds the code of every account, so does `b`.
     (HasCodes a → HasCodes b) ∧
@@ -110,38 +106,6 @@ theorem hasCodes_prepareCreation {state prepared : TransactionState} {address : 
     (h : prepareCreation fork state address = .ok prepared) :
     (HasCodes state → HasCodes prepared) ∧ (HasPreCodes state → HasPreCodes prepared) :=
   (keepsCodeOrigin_prepareCreation h).availability
-
-/-- Every successful call and creation keeps the code of each account available. -/
-theorem processMessage_hasCodes [LawfulGasMeter Meter]
-    -- The gas of the message, at any fork.
-    (n : Nat) :
-    -- The first part covers every call, with any message, state, substate and meter.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      -- The meter holds at most the gas of the message.
-      (held : GasMeter.gasHeld meter ≤ message.gas),
-      -- The message has the gas `n`.
-      message.gas = n →
-      -- The call succeeds and ends with `ended`.
-      ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- If the state holds the code of every account, so does the state at the end.
-        (HasCodes state → HasCodes ended.val.state) ∧
-          -- If it holds the code of every account before the transaction, so does the end.
-          (HasPreCodes state → HasPreCodes ended.val.state)) ∧
-    -- The second part covers every creation, with any message, state, substate and meter.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      -- The meter holds at most the gas of the message.
-      (held : GasMeter.gasHeld meter ≤ message.gas),
-      -- The message has the gas `n`.
-      message.gas = n →
-      -- The creation succeeds and ends with `ended`.
-      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- If the state holds the code of every account, so does the state at the end.
-        (HasCodes state → HasCodes ended.val.state) ∧
-          -- If it holds the code of every account before the transaction, so does the end.
-          (HasPreCodes state → HasPreCodes ended.val.state)) :=
-  -- Both parts follow from the origin of the code hashes, which each call and creation keeps.
-  ⟨fun _ _ _ _ _ _ _ h => (keepsCodeOrigin_processMessage h).availability,
-    fun _ _ _ _ _ _ _ h => (keepsCodeOrigin_processCreateMessage h).availability⟩
 
 /-- A successful call keeps the code of each account available. -/
 theorem hasCodes_processMessage [LawfulGasMeter Meter] {message : Message fork}
