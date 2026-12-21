@@ -10,6 +10,7 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.Permutation
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Rounds
 public import EthLib.Cryptography.Proofs.Hash.Keccak.BitsPermutation
 public import EthLib.Cryptography.Proofs.Hash.Keccak.BitsSponge
+public import EthLib.Cryptography.Proofs.Hash.Keccak.BitsShake
 public import EthLib.Cryptography.Proofs.Hash.Keccak.StateSpace
 public import EthLib.Cryptography.Proofs.Hash.Keccak.OneBlock
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Overwrite

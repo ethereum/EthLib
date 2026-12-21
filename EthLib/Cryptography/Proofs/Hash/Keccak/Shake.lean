@@ -171,6 +171,35 @@ theorem squeezeBytes_add_of_add_eq (f : State → State) (rate n p r : Nat) (S :
       subst n
       cases r <;> simp [hlt, Internal.squeezeBytes]
 
+/-- Squeezing `n` bytes from the start of a block appends byte `i % rate` of a state for byte `i`.
+
+That state is the given one after `i / rate` more permutations. -/
+theorem toList_data_squeezeBytes (f : State → State) {rate : Nat} (hr : 0 < rate) (n : Nat)
+    (S : State) (out : ByteArray) :
+    (Internal.squeezeBytes f rate n S 0 out).data.toList =
+      out.data.toList ++ List.ofFn (fun i : Fin n =>
+        ((List.range (i.val / rate)).foldl (fun S _ => f S) S).byte (i.val % rate)) := by
+  induction n using Nat.strongRecOn generalizing S out with
+  | ind n ih =>
+    by_cases h : n ≤ rate
+    · -- One block holds the output, so every byte comes from the given state.
+      rw [toList_data_squeezeBytes_of_le f rate n 0 S out (by omega)]
+      refine congrArg (out.data.toList ++ List.ofFn ·) (funext fun i => ?_)
+      rw [Nat.div_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega), Nat.zero_add]
+      rfl
+    · -- The first block comes from the given state, and the rest from its permutation.
+      obtain ⟨r, rfl⟩ : ∃ r, n = rate + r := ⟨n - rate, by omega⟩
+      rw [squeezeBytes_add_of_add_eq f rate rate 0 r S out (Nat.zero_add _) hr, ih r (by omega),
+        toList_data_squeezeBytes_of_le f rate rate 0 S out (by omega), List.append_assoc,
+        List.ofFn_add]
+      congr 2
+      · refine congrArg List.ofFn (funext fun i => ?_)
+        simp only [Fin.val_castLE, Nat.div_eq_of_lt i.isLt, Nat.mod_eq_of_lt i.isLt, Nat.zero_add,
+          List.range_zero, List.foldl_nil]
+      · refine congrArg List.ofFn (funext fun i => ?_)
+        simp only [Fin.val_natAdd, Nat.add_div_left _ hr, Nat.add_mod_left, List.range_succ_eq_map,
+          List.foldl_cons, List.foldl_map]
+
 /-- For one message, a SHAKE256 output starts with every shorter one.
 
 FIPS 202 Appendix A.2 states this property. -/
