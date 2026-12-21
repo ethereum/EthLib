@@ -116,7 +116,7 @@ theorem Routes.recordAccountRead {state : State.TransactionState} {address : Add
 
 /-- A call along a route reads and accesses the delegate of the route, if any, and runs its code.
 
-From Glamsterdam, the call fails when the gas cannot pay the prior price and the delegate's access.
+From Glamsterdam, the access fails if the gas cannot pay the prior price and the delegate's access.
 -/
 theorem accessDelegation_of_routes
     -- The frame, the address of the call, the price known before the delegate, the code, its route.

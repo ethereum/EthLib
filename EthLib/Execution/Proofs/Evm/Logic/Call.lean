@@ -220,7 +220,7 @@ theorem callStep_value_of_routes
     (hroute : Routes fork evm.state calleeCode route)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The gas covers the access, the route, the price of the value, any new account and memory.
+    -- The gas covers the access, the route, any new account, the price of the value and memory.
     (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
@@ -1908,7 +1908,7 @@ theorem callValueRoute
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The route costs `dc` once `to` is accessed: 0, or the access to the delegate.
     (hdc : routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route = dc)
-    -- The gas covers the access, the route, the price of the value, any new account and memory.
+    -- The gas covers the access, the route, any new account, the price of the value and memory.
     (hgas : (callBaseCost fork cold + dc +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
