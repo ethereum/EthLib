@@ -10,8 +10,7 @@ What the gas formula guarantees.
 - At every fork, the iteration count follows the case split of EIP-198 for the exponent.
 - From Fusaka, the price is never below the minimum, 500.
 - From Fusaka, for lengths in bounds, the price is at most 528449536.
-- At every fork, the price does not fall when an operand grows longer.
-- Before Berlin, the complexity rises strictly with the longer operand.
+- At every fork, the price does not fall when an operand grows longer, for the same exponent head.
 -/
 
 @[expose] public section

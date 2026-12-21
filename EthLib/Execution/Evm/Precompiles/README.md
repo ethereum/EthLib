@@ -394,8 +394,9 @@ The price of each fork has its theorem (`gasCost_of_lt_berlin`, `gasCost_of_berl
 `gasCost_of_fusaka_le`).
 At every fork, the price does not fall when a length grows, for the same exponent head
 (`gasCost_mono_base`, `gasCost_mono_modulus`, `gasCost_mono_exponent`).
-From Fusaka, the price is at least 500, and at most 528449536 for lengths in bounds
-(`min_gas_le_gasCost`, `gasCost_le`, `chargedGas_le`).
+From Fusaka, the price is at least 500 (`min_gas_le_gasCost`).
+It is then at most 528449536 for lengths in bounds and a 32-byte head (`gasCost_le`).
+Every price charged from Fusaka meets that bound (`chargedGas_le`).
 
 No theorem bounds the cost of computing the result, which the price is meant to cover.
 

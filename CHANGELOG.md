@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the EIP-198 complexity of MODEXP rises strictly with the longer operand before Berlin ([#6956](https://github.com/ethereum/EthLib/pull/6956)).
+  `complexity_lt_complexity_of_lt_berlin` (new, `Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) proves it, including at the joins at 64 and 1024 bytes.
 - In Lean, MODEXP complexity and gas do not fall when an operand grows longer at any fork, and complexity rises strictly before Berlin ([#6956](https://github.com/ethereum/EthLib/pull/6956)).
   `complexity_mono_base`, `complexity_mono_modulus`, `gasCost_mono_base`, `gasCost_mono_modulus` and `gasCost_mono_exponent` (changed, `Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) drop their Fusaka fork hypothesis and take the fork as an explicit argument; the price lemmas hold for the same exponent head.
   `complexity_lt_complexity_of_lt_berlin` (new, same file) shows that EIP-198 complexity rises strictly with the longer operand before Berlin.
@@ -5809,6 +5811,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, MODEXP complexity and gas do not fall when an operand grows longer at any fork, for the same exponent head ([#6956](https://github.com/ethereum/EthLib/pull/6956)).
+  `complexity_mono_base`, `complexity_mono_modulus`, `gasCost_mono_base`, `gasCost_mono_modulus` and `gasCost_mono_exponent` (`Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) drop their hypothesis `fork ≥ .fusaka` and take the fork as an explicit argument.
+  Migration: a caller that passed `hfork` passes `fork` instead.
 - In Lean, CREATE and CREATE2 are told apart by a kind and a scheme instead of a Boolean flag and an optional salt ([#6955](https://github.com/ethereum/EthLib/pull/6955)).
   `CreateKind` (new, `Execution/Evm/Call/Create.lean`) names the two instructions, as `CallKind` names the calls.
   `CreateScheme` (new, same file) is CREATE, or CREATE2 with its salt, so a CREATE cannot carry a salt.
