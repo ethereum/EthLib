@@ -658,9 +658,9 @@ theorem processCreateMessage_refundCounter_le_of_lt_istanbul [LawfulGasMeter Met
 
 /-! ## A message that starts with no cleared slot -/
 
-/-- From no cleared slot, a successful call ends with at least the counter it starts with.
+/-- A successful call ends with at least its starting refund counter, from no cleared slot.
 
-Its code, if any, runs at an account with a nonce or code. -/
+Only slots at accounts with a nonce or code count. -/
 theorem processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
     [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
@@ -687,9 +687,9 @@ theorem processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
     Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
   omega
 
-/-- From no cleared slot, a successful creation ends with at least the counter it starts with.
+/-- A successful creation ends with at least its starting refund counter, from no cleared slot.
 
-It creates an account at an address with no nonce or code. -/
+Only slots at accounts with a nonce or code count. -/
 theorem processCreateMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
     [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
