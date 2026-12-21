@@ -28,7 +28,9 @@ theorem computeForkDataRoot_total (currentVersion : Version) (genesisValidatorsR
   -- Fork data holds no list, so it mixes in no count.
   hashTreeRoot_total (sized_of_countsBounded (by decide) _)
 
-/-- The domain is the domain type, then the first 28 bytes of the root of the fork data. -/
+/-- The domain is the domain type, then the first 28 bytes of the root of the fork data.
+
+The Phase 0 beacon chain specification gives it, §Helpers, Misc, `compute_domain`. -/
 theorem computeDomain_eq {config : Config} {domainType : DomainType} {forkVersion : Version}
     {genesisValidatorsRoot forkDataRoot : Root}
     (rooted : computeForkDataRoot forkVersion genesisValidatorsRoot = .ok forkDataRoot) :
@@ -375,7 +377,9 @@ theorem computeForkDigest_of_lt_fulu {config : Config} {genesisValidatorsRoot ro
       .ok (Vector.ofFn fun i => root[i.val]) := by
   simp [computeForkDigest, rooted, beforeFulu, bind, Except.bind, pure, Except.pure]
 
-/-- From Fulu, the fork digest masks those four bytes with the hash of the blob parameters. -/
+/-- From Fulu, the fork digest masks those four bytes with the hash of the blob parameters.
+
+The Fulu beacon chain specification gives it, §Helpers, Misc, `compute_fork_digest`. -/
 theorem computeForkDigest_of_fulu_le {config : Config} {genesisValidatorsRoot root : Root}
     {epoch : Epoch} {parameters : BlobParameters}
     -- The epoch is at or after the Fulu fork epoch.

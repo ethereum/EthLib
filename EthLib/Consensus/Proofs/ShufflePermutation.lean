@@ -247,6 +247,8 @@ theorem computeCommittee_of_le {preset : Preset} {indices : Array ValidatorIndex
     -- The shuffle has no round, or there are at most `2^40` indices.
     (small : preset.SHUFFLE_ROUND_COUNT = 0 ∨ indices.size ≤ 2 ^ 40)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     -- The committee is the cut of the batch of shuffled positions of the indices.
     computeCommittee preset indices seed index count =
@@ -630,6 +632,10 @@ private theorem computeCommittee_size_result (preset : Preset) (indices : Array 
         -- The committee has a member, so the shuffle runs.
         else if 0 < Shuffle.committeeSize indices.size count.toNat index.toNat then
           -- The shuffle has rounds and more than `2^40` indices.
+          --
+          -- Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+          --
+          -- The Phase 0 beacon chain specification encodes them so, §Helpers, Misc.
           if preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size then
             .error (.countTooLarge (UInt64.ofNat indices.size))
           -- The shuffle has more than 256 rounds.
@@ -786,7 +792,11 @@ theorem computeCommittee_eq_countTooLarge_iff {preset : Preset} {indices : Array
 
 /-- The round check fails exactly for a committee that reads the shuffle, with over 256 rounds.
 
-That committee is nonempty, inside a list of at most `2^40` indices, with both bounds in 64 bits. -/
+That committee is nonempty, inside a list of at most `2^40` indices, with both bounds in 64 bits.
+
+Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem computeCommittee_eq_roundCountTooLarge_iff {preset : Preset}
     {indices : Array ValidatorIndex} {seed : Bytes32} {index count reported : UInt64} :
     computeCommittee preset indices seed index count = .error (.roundCountTooLarge reported) ↔
@@ -818,6 +828,10 @@ theorem exists_computeCommittee_eq_ok_iff {preset : Preset} {indices : Array Val
       -- The committee is empty, or the checks of the shuffle pass.
       (Shuffle.committeeSize indices.size count.toNat index.toNat = 0 ∨
         -- The shuffle has no round or at most `2^40` indices, and at most 256 rounds.
+        --
+        -- Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+        --
+        -- The Phase 0 beacon chain specification encodes them so, §Helpers, Misc.
         (preset.SHUFFLE_ROUND_COUNT = 0 ∨ indices.size ≤ 2 ^ 40) ∧
           preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) := by
   have sized : (∃ committee, computeCommittee preset indices seed index count = .ok committee) ↔
@@ -843,7 +857,9 @@ theorem le_of_computeCommittee {preset : Preset} {indices : Array ValidatorIndex
   · omega
   · exact small
 
-/-- A nonempty committee comes from a preset of at most 256 rounds. -/
+/-- A nonempty committee comes from a preset of at most 256 rounds.
+
+Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc. -/
 theorem shuffleRoundCount_le_of_computeCommittee {preset : Preset} {indices : Array ValidatorIndex}
     {seed : Bytes32} {index count : UInt64} {committee : Array ValidatorIndex}
     (computed : computeCommittee preset indices seed index count = .ok committee)
@@ -863,6 +879,8 @@ theorem computeCommittee_eq {preset : Preset} {indices : Array ValidatorIndex} {
     -- The shuffle has no round, or there are at most `2^40` indices.
     (small : preset.SHUFFLE_ROUND_COUNT = 0 ∨ indices.size ≤ 2 ^ 40)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The number of indices times the count is below `2^64`.
     (fits : indices.size * count.toNat < 2 ^ 64) :
@@ -949,6 +967,8 @@ theorem computeCommittee_of_mem {preset : Preset} {indices : Array ValidatorInde
     -- The shuffle has no round, or there are at most `2^40` indices.
     (small : preset.SHUFFLE_ROUND_COUNT = 0 ∨ indices.size ≤ 2 ^ 40)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The number of indices times the count is below `2^64`.
     (fits : indices.size * count.toNat < 2 ^ 64) :
@@ -964,7 +984,11 @@ theorem computeCommittee_of_mem {preset : Preset} {indices : Array ValidatorInde
   rw [computeCommittee_eq ult small rounds fits, natEq]
   rfl
 
-/-- All committees exist, for at most `2^40` indices or no round, and bounds in 64 bits. -/
+/-- All committees exist, for at most `2^40` indices or no round, and bounds in 64 bits.
+
+Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem computeCommittee_mapM {preset : Preset} {indices : Array ValidatorIndex}
     {seed : Bytes32} {count : UInt64}
     -- The shuffle has no round, or there are at most `2^40` indices.
@@ -1079,6 +1103,8 @@ theorem exists_mem_computeCommittee {preset : Preset} {indices : Array Validator
     -- The shuffle has no round, or there are at most `2^40` indices.
     (small : preset.SHUFFLE_ROUND_COUNT = 0 ∨ indices.size ≤ 2 ^ 40)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The number of indices times the count is below `2^64`.
     (fits : indices.size * count.toNat < 2 ^ 64)

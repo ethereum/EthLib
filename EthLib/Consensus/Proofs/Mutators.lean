@@ -1294,7 +1294,9 @@ structure SwitchToCompoundingValidatorRun (state : BeaconState preset fork)
   validatorOk : getValidator state index = .ok validator
   /-- The state with the new credentials, from which the excess balance is queued. -/
   switched : BeaconState preset fork
-  /-- Byte 0 of the credentials becomes the compounding prefix `0x02`, and the rest stays. -/
+  /-- Byte 0 of the credentials becomes the compounding prefix `0x02`, and the rest stays.
+
+  The Electra beacon chain specification gives this step, §Beacon state mutators. -/
   switchedOk : state.setValidator index
     { validator with
       withdrawalCredentials :=

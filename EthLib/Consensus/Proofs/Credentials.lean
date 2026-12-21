@@ -7,6 +7,8 @@ public import EthLib.Consensus.Credentials
 
 The first byte determines the kind of credentials, and `0x02` is a kind from Electra.
 
+The Phase 0 and Electra beacon chain specifications set the bytes, §Constants, Withdrawal prefixes.
+
 The fork and the kind of credentials determine the largest effective balance.
 -/
 
@@ -16,12 +18,16 @@ namespace EthLib.Consensus
 
 open EthLib.Base
 
-/-- A validator has Eth1 withdrawal credentials exactly when its credentials start with `0x01`. -/
+/-- A validator has Eth1 withdrawal credentials exactly when its credentials start with `0x01`.
+
+The Phase 0 beacon chain specification sets the prefix `0x01`, §Constants, Withdrawal prefixes. -/
 theorem hasEth1WithdrawalCredential_iff {validator : Validator} :
     hasEth1WithdrawalCredential validator = true ↔ validator.withdrawalCredentials[0] = 0x01 := by
   simp [hasEth1WithdrawalCredential, ETH1_ADDRESS_WITHDRAWAL_PREFIX]
 
-/-- Credentials are compounding exactly when their first byte is the prefix `0x02`. -/
+/-- Credentials are compounding exactly when their first byte is the prefix `0x02`.
+
+The Electra beacon chain specification sets the prefix `0x02`, §Constants, Withdrawal prefixes. -/
 theorem isCompoundingWithdrawalCredential_iff {credentials : Bytes32} :
     isCompoundingWithdrawalCredential credentials = true ↔ credentials[0] = 0x02 := by
   simp [isCompoundingWithdrawalCredential, COMPOUNDING_WITHDRAWAL_PREFIX]
@@ -36,7 +42,9 @@ theorem hasCompoundingWithdrawalCredential_eq_false_of_eth1 {validator : Validat
 
 /-- From Electra, credentials whose first byte is `0x01` or `0x02` name an execution address.
 
-No other first byte names one. -/
+No other first byte names one.
+
+The Electra beacon chain specification gives this rule, §Predicates. -/
 theorem hasExecutionWithdrawalCredential_iff {validator : Validator} :
     hasExecutionWithdrawalCredential validator = true ↔
       validator.withdrawalCredentials[0] = 0x01 ∨ validator.withdrawalCredentials[0] = 0x02 := by
@@ -47,7 +55,9 @@ theorem hasExecutionWithdrawalCredential_iff {validator : Validator} :
 
 It is the Electra maximum when the first byte of its credentials is `0x02`.
 
-Otherwise it is the activation balance. -/
+Otherwise it is the activation balance.
+
+The Electra beacon chain specification gives this rule, §Helpers, Misc. -/
 theorem getMaxEffectiveBalance_eq (preset : Preset) (validator : Validator) :
     getMaxEffectiveBalance preset validator =
       if validator.withdrawalCredentials[0] = 0x02 then preset.MAX_EFFECTIVE_BALANCE_ELECTRA

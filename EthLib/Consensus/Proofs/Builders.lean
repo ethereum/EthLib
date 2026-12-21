@@ -13,6 +13,8 @@ Setting the flag bit turns a builder index into an index that names a builder.
 
 No index below 2^40 names a builder, so below 2^40 a builder index gives a distinct index.
 
+The Gloas beacon chain specification sets the flag to 2^40, §Constants, Index flags.
+
 The other theorems state the rules on debts and bids, the payment quorum, exits and settling.
 -/
 
@@ -22,7 +24,9 @@ namespace EthLib.Consensus
 
 open Base Uint64 Serialization.Ssz
 
-/-- The flag is the single bit 40. -/
+/-- The flag is the single bit 40.
+
+The Gloas beacon chain specification sets it to 2^40, §Constants, Index flags. -/
 theorem toBitVec_BUILDER_INDEX_FLAG : BUILDER_INDEX_FLAG.toBitVec = BitVec.twoPow 64 40 := by
   rfl
 
@@ -132,7 +136,11 @@ theorem convertValidatorIndexToBuilderIndex_eq_iff {named : ValidatorIndex} {ind
   · intro same
     rw [same, convertValidatorIndexToBuilderIndex_convertBuilderIndexToValidatorIndex small]
 
-/-- The registry limit of both presets is 2^40. -/
+/-- The registry limit of both presets is 2^40.
+
+The Phase 0 beacon chain specification sets it, §Presets, State list lengths.
+
+The minimal Phase 0 preset sets the same value. -/
 theorem registryLimit_presets :
     Preset.mainnet.VALIDATOR_REGISTRY_LIMIT.toNat = 2 ^ 40 ∧
       Preset.minimal.VALIDATOR_REGISTRY_LIMIT.toNat = 2 ^ 40 := by

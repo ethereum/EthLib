@@ -19,6 +19,8 @@ It carries honest attestations of some committees, or from Electra honest aggreg
 
 On mainnet a block holds at most 128 attestations before Electra, and 8 from Electra.
 
+The Phase 0 and Electra beacon chain specifications set them, §Max operations per block.
+
 From Gloas the honest block builds its own payload, and the parent payload carries no request.
 -/
 

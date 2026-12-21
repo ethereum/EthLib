@@ -135,6 +135,8 @@ theorem isValidLightClientUpdatesByRangeResponse_iff (preset : Preset) (config :
       -- The response has at most the count of updates.
       updates.length ≤ request.count.toNat ∧
       -- The response has at most 128 updates.
+      --
+      -- The Altair light client networking specification sets 128, §Configs.
       updates.length ≤ 128 ∧
       -- The period of the attested header of each update lies in the requested periods.
       (∀ update ∈ updates,
@@ -197,6 +199,8 @@ theorem isValidLightClientUpdatesByRangeResponse_iff_without_count (preset : Pre
     isValidLightClientUpdatesByRangeResponse preset config genesisValidatorsRoot request updates =
         true ↔
       -- The response has at most 128 updates.
+      --
+      -- The Altair light client networking specification sets 128, §Configs.
       updates.length ≤ 128 ∧
       -- The period of the attested header of each update lies in the requested periods.
       (∀ update ∈ updates,

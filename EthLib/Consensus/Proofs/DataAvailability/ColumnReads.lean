@@ -19,6 +19,8 @@ A build succeeds when the rows match the commitments and each row reaches every 
 The limit of a request is every column of the most blocks, as an exact product.
 
 The versioned hash of a commitment is the version of KZG, then 31 bytes of its SHA-256 hash.
+
+The Deneb beacon chain specification gives this hash, §Helpers, Misc.
 -/
 
 @[expose] public section
@@ -213,7 +215,9 @@ theorem getDataColumnSidecarsFromColumnSidecar_eq_ok_iff {preset : Preset} {fork
 
 /-- Byte `i` of the versioned hash of a commitment.
 
-It is the version of KZG at byte zero, and byte `i` of the SHA-256 hash of the commitment after. -/
+It is the version of KZG at byte zero, and byte `i` of the SHA-256 hash of the commitment after.
+
+The Deneb beacon chain specification gives this hash, §Helpers, Misc. -/
 theorem getElem_commitmentVersionedHash (commitment : Cryptography.Kzg.KZGCommitment) {i : Nat}
     (inside : i < 32) :
     (commitmentVersionedHash commitment).bytes[i] =

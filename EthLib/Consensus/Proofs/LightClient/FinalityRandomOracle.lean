@@ -110,7 +110,10 @@ def FinalityWins (gindex : Nat) (outcome : FinalityOutcome) : Prop :=
         outcome.claim.firstEmpty = false ∧ outcome.claim.secondEmpty = false) ∧
       climbs.firstRoot = .ok outcome.claim.root ∧ climbs.secondRoot = .ok outcome.claim.root
 
-/-- The root of a beacon block header is seven hashes, for a hash in any lawful monad. -/
+/-- The root of a beacon block header is seven hashes, for a hash in any lawful monad.
+
+The Phase 0 beacon chain specification makes the slot and the proposer index 8 bytes, §Types.
+-/
 theorem hashTreeRootM_beaconBlockHeader {m : Type → Type} [Monad m] [LawfulMonad m]
     (hash : ByteArray → m ByteArray) (header : BeaconBlockHeader) :
     -- Run with that hash, the root of the header is the computation below.
@@ -332,7 +335,11 @@ theorem prEvent_finalityWins_le [SampleableType Hash32] (gindex : Nat)
   prEvent_experimentWith_le (extractFinality queryHash gindex) (FinalityWins gindex)
     collision_of_extractFinality adversary hQ
 
-/-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer. -/
+/-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer.
+
+The Altair, Electra and Gloas light client sync protocols set the finalized root, §Constants.
+
+It is node 105, 169 or 735, at depth 6, 7 or 9. -/
 theorem prEvent_finalityWins_le_of_adversary
     -- Any index, where the finalized root has depth 6 before Electra, 7 from Electra, 9 from Gloas.
     (gindex : Nat)

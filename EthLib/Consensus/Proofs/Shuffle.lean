@@ -208,7 +208,13 @@ end Shuffle
 
 /-- A count of at most `2^40`, or any count with no round, has the batch of every round.
 
-The preset must have at most 256 rounds. -/
+The preset must have at most 256 rounds.
+
+Each bucket of 256 positions has a four-byte number, so `2^32 * 256 = 2^40` positions.
+
+Each round has a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem computeShuffledPermutation_eq {preset : Preset} {count : UInt64} {seed : Bytes32}
     (fits : preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40)
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
@@ -224,7 +230,9 @@ theorem computeShuffledPermutation_countTooLarge {preset : Preset} {count : UInt
 
 /-- The permutation fails for the round count exactly when the count fits and the rounds do not.
 
-So it fails for the rounds only when the count passes its check and some round is numbered 256. -/
+So it fails for the rounds only when the count passes its check and some round is numbered 256.
+
+Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc. -/
 theorem computeShuffledPermutation_eq_roundCountTooLarge_iff {preset : Preset} {count : UInt64}
     {seed : Bytes32} :
     computeShuffledPermutation preset count seed =
@@ -235,7 +243,11 @@ theorem computeShuffledPermutation_eq_roundCountTooLarge_iff {preset : Preset} {
     by_cases none : preset.SHUFFLE_ROUND_COUNT = 0 <;>
     simp [computeShuffledPermutation, fits, rounds, none] <;> omega
 
-/-- A preset of more than 256 rounds has no permutation of a count of at most `2^40`. -/
+/-- A preset of more than 256 rounds has no permutation of a count of at most `2^40`.
+
+Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem computeShuffledPermutation_roundCountTooLarge {preset : Preset} {count : UInt64}
     {seed : Bytes32} (fits : count.toNat ≤ 2 ^ 40)
     (large : 256 < preset.SHUFFLE_ROUND_COUNT.toNat) :
@@ -245,7 +257,11 @@ theorem computeShuffledPermutation_roundCountTooLarge {preset : Preset} {count :
 
 /-- A permutation that has a value has at most 256 rounds, and a count of at most `2^40`.
 
-The count may be larger only with no round. -/
+The count may be larger only with no round.
+
+Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem computeShuffledPermutation_ok {preset : Preset} {count : UInt64} {seed : Bytes32}
     {shuffled : Array UInt64}
     (computed : computeShuffledPermutation preset count seed = .ok shuffled) :
@@ -261,7 +277,11 @@ theorem computeShuffledPermutation_ok {preset : Preset} {count : UInt64} {seed :
 
 /-- The shuffled position of an index below the count is every round applied to it.
 
-The count must be at most `2^40` when there is a round, and the preset at most 256 rounds. -/
+The count must be at most `2^40` when there is a round, and the preset at most 256 rounds.
+
+Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem computeShuffledIndex_eq {preset : Preset} {index count : UInt64} {seed : Bytes32}
     (lt : index < count) (fits : preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40)
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
@@ -279,7 +299,9 @@ theorem computeShuffledIndex_of_large {preset : Preset} {index count : UInt64} {
 
 /-- The shuffled index fails for the round count exactly when the other inputs are valid.
 
-That is when the index is below the count, the count fits, and there are more than 256 rounds. -/
+That is when the index is below the count, the count fits, and there are more than 256 rounds.
+
+Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc. -/
 theorem computeShuffledIndex_eq_roundCountTooLarge_iff {preset : Preset}
     {index count : UInt64} {seed : Bytes32} :
     computeShuffledIndex preset index count seed =
@@ -292,7 +314,11 @@ theorem computeShuffledIndex_eq_roundCountTooLarge_iff {preset : Preset}
 
 /-- A preset of more than 256 rounds gives no shuffled position to an index below the count.
 
-The count must be at most `2^40`, since a larger count fails first for the count. -/
+The count must be at most `2^40`, since a larger count fails first for the count.
+
+Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem computeShuffledIndex_of_roundCountTooLarge {preset : Preset} {index count : UInt64}
     {seed : Bytes32} (lt : index < count) (fits : count.toNat ≤ 2 ^ 40)
     (large : 256 < preset.SHUFFLE_ROUND_COUNT.toNat) :
@@ -306,7 +332,9 @@ theorem computeShuffledIndex_of_le {preset : Preset} {index count : UInt64} {see
     computeShuffledIndex preset index count seed = .error (.indexOutOfRange index count) := by
   simp [computeShuffledIndex, UInt64.not_lt.mpr le]
 
-/-- The mainnet and minimal presets shuffle with at most 256 rounds. -/
+/-- The mainnet and minimal presets shuffle with at most 256 rounds.
+
+Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc. -/
 theorem shuffleRoundCount_le_presets :
     Preset.mainnet.SHUFFLE_ROUND_COUNT.toNat ≤ 256 ∧
       Preset.minimal.SHUFFLE_ROUND_COUNT.toNat ≤ 256 := by

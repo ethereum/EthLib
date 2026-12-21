@@ -1054,7 +1054,11 @@ theorem getActiveValidatorIndicesChecked_of_attesterShuffle
 
 It needs the epoch plus the length of the history of mixes to fit in 64 bits.
 
-It needs a seed lookahead shorter than that history, and at most 256 rounds of the shuffle. -/
+It needs a seed lookahead shorter than that history, and at most 256 rounds of the shuffle.
+
+Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+
+The Phase 0 beacon chain specification encodes them so, §Helpers, Misc. -/
 theorem attesterShuffle_ok_of_le {state : BeaconState preset fork} {epoch : Epoch}
     (seedRoom : epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -1152,7 +1156,9 @@ theorem inBounds_of_attesterShuffle {state : BeaconState preset fork} {epoch : E
     UInt64.toNat_ofNat_of_lt' fits]
   exact Shuffle.shuffledPositions_inBounds _ _ _
 
-/-- A successful shuffle of an epoch has at most 256 rounds. -/
+/-- A successful shuffle of an epoch has at most 256 rounds.
+
+Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc. -/
 theorem shuffleRoundCount_le_of_attesterShuffle {state : BeaconState preset fork} {epoch : Epoch}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
     (computed : attesterShuffle state epoch = .ok (active, shuffled)) :
@@ -1477,6 +1483,10 @@ theorem getBeaconCommittee_exists {state : BeaconState preset fork} {slot : Slot
     -- The seed lookahead is below that length, so no step of the seed goes below zero.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The registry holds at most `2 ^ 40` validators, the most that the shuffle takes.
+    --
+    -- Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+    --
+    -- The Phase 0 beacon chain specification encodes them so, §Helpers, Misc.
     (few : state.validators.data.size ≤ 2 ^ 40)
     -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
@@ -1506,6 +1516,10 @@ theorem getBeaconCommittees_exists {state : BeaconState preset fork} {slot : Slo
     -- The seed lookahead is below that length, so no step of the seed goes below zero.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The registry holds at most `2 ^ 40` validators, the most that the shuffle takes.
+    --
+    -- Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+    --
+    -- The Phase 0 beacon chain specification encodes them so, §Helpers, Misc.
     (few : state.validators.data.size ≤ 2 ^ 40)
     -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
@@ -1841,6 +1855,10 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
     -- The slots of the epoch must fit in 64 bits.
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     -- There must be at most `2^40` active validators, or no round of the shuffle.
+    --
+    -- Each bucket of 256 positions has a four-byte number, and each round a one-byte number.
+    --
+    -- The Phase 0 beacon chain specification encodes them so, §Helpers, Misc.
     (small : preset.SHUFFLE_ROUND_COUNT = 0 ∨
       (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40)
     -- The shuffle must have at most 256 rounds.

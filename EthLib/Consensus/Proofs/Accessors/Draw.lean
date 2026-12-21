@@ -135,7 +135,9 @@ theorem drawAccepts_eq_of_before_pectra (preset : Preset) (fork : Base.Fork)
     checked_draw_comparison preset.MAX_EFFECTIVE_BALANCE e
       (random[i % 32]'(Nat.mod_lt i (by decide))).toUInt64 (2 ^ 8 - 1) leftFits rightFits'
 
-/-- From Electra, the draw compares the two selected bytes as a little-endian natural number. -/
+/-- From Electra, the draw compares the two selected bytes as a little-endian natural number.
+
+The Electra beacon chain specification reads them so, §Predicates, `compute_proposer_index`. -/
 theorem drawAccepts_eq_of_pectra (preset : Preset) (fork : Base.Fork)
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
@@ -178,21 +180,29 @@ theorem drawAccepts_eq_of_pectra (preset : Preset) (fork : Base.Fork)
 /-! ## Hash inputs and byte positions
 
 The seed of each slot also hashes 40 bytes in the same layout, so its inputs are not separated here.
+
+The Phase 0 beacon chain specification adds the slot as 8 bytes, §Beacon state accessors.
 -/
 
-/-- A draw input has 32 seed bytes and eight bytes for its block number. -/
+/-- A draw input has 32 seed bytes and eight bytes for its block number.
+
+The Electra beacon chain specification hashes them so, §Predicates, `compute_proposer_index`. -/
 @[simp] theorem size_drawInput (seed : Bytes32) (block : Nat) :
     (drawInput seed block).size = 40 := by
   change (seed.toArray ++ (ByteOrder.toLE 8 block).toArray).size = 40
   simp
 
-/-- A shuffle pivot input has 32 seed bytes and one byte for its round. -/
+/-- A shuffle pivot input has 32 seed bytes and one byte for its round.
+
+The Phase 0 beacon chain specification hashes them so, §Helpers, Misc. -/
 @[simp] theorem Shuffle.size_roundInput (seed : Bytes32) (round : Nat) :
     (Shuffle.roundInput seed round).size = 33 := by
   change (seed.toArray.push (UInt8.ofNat round)).size = 33
   simp
 
-/-- A shuffle bucket input has the 33 bytes of its round and four bytes for its bucket. -/
+/-- A shuffle bucket input has the 33 bytes of its round and four bytes for its bucket.
+
+The Phase 0 beacon chain specification hashes them so, §Helpers, Misc. -/
 @[simp] theorem Shuffle.size_bucketInput (seed : Bytes32) (round bucket : Nat) :
     (Shuffle.bucketInput seed round bucket).size = 37 := by
   change (seed.toArray.push (UInt8.ofNat round) ++ (ByteOrder.toLE 4 bucket).toArray).size = 37

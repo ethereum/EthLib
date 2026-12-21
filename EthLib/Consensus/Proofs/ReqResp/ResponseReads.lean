@@ -99,7 +99,9 @@ theorem ResponseEnvelope.ofSigned_eq (gloas : .glamsterdam ≤ fork)
 
 /-- Version 1 of the status protocol carries the status of Phase 0, and version 2 that of Fulu.
 
-No other version carries one. -/
+No other version carries one.
+
+The Phase 0 and Fulu networking specifications define them, §Status v1 and §Status v2. -/
 theorem statusForkOfVersion_eq_some_iff {version : Nat} {statusOf : Fork} :
     statusForkOfVersion version = some statusOf ↔
       (version = 1 ∧ statusOf = .phase0) ∨ (version = 2 ∧ statusOf = .fusaka) := by

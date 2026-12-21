@@ -24,7 +24,11 @@ namespace EthLib.Consensus
 
 open Base OracleComp OracleSpec ENNReal
 
-/-- The number of random bits that one draw reads: 16 from Electra, 8 before. -/
+/-- The number of random bits that one draw reads: 16 from Electra, 8 before.
+
+The Phase 0 beacon chain specification reads one byte, §Helpers, Misc.
+
+The Electra beacon chain specification reads two, §Predicates. -/
 def drawBits (fork : Base.Fork) : Nat :=
   if .pectra ≤ fork then 16 else 8
 
@@ -232,6 +236,8 @@ private theorem le_prEvent_drawAccepts {preset : Preset} {fork : Base.Fork}
 /-- The search fails with probability at most `n * (1 - 2^-b)^⌊(2^64 - 1) / n⌋` for `n` members. -/
 theorem prEvent_querySearch_fails_le (preset : Preset) (fork : Base.Fork)
     -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds, unused here.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- The cap must be positive.
     (positive : 0 < drawCap preset fork)
@@ -373,6 +379,8 @@ private theorem search_bound_le {size width b : Nat} (few : 2 ^ 24 ≤ width)
 /-- A search of at most `2^32` members fails with probability at most `2^-128`. -/
 theorem prEvent_querySearch_fails_le_of_size_le (preset : Preset) (fork : Base.Fork)
     -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- The largest balance that a draw compares against is positive.
     (positive : 0 < drawCap preset fork)
@@ -386,6 +394,8 @@ theorem prEvent_querySearch_fails_le_of_size_le (preset : Preset) (fork : Base.F
     -- The cache holds no draw input of the seed.
     (fresh : ∀ i < 2 ^ 64, cache (drawInput seed (i / drawsPerHash fork)) = none)
     -- At most `2^32` members: on mainnet, the sync and payload timeliness committees have 512.
+    --
+    -- The Altair and Gloas beacon chain specifications set both sizes, §Presets.
     (small : size ≤ 2 ^ 32) :
     -- Run on the random oracle from that cache, the search fails with chance at most `2^-128`.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
