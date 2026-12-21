@@ -8,7 +8,9 @@ public import EthLib.Networking.Proofs.Encoding.Varint
 
 The block that the compressor writes for `n` bytes takes at most `32 + n + n / 6` bytes.
 
-It also gives the exact size of emitted Snappy copies, from which the linear copy bound follows.
+The bound holds for every input.
+
+The file also gives the exact size of the copy elements that the compressor writes.
 -/
 
 @[expose] public section
@@ -24,20 +26,23 @@ open EthLib.Networking.Proofs.Snappy.Compress
 private theorem size_mk_toArray (l : List UInt8) : (⟨l.toArray⟩ : ByteArray).size = l.length := by
   simp [ByteArray.size]
 
-/-- A copy element is 2 bytes for length 4 to 11 and offset below 2048 (§2.2.1), else 3 (§2.2.2).
+/-- A copy element is 2 bytes for a length of 4 to 11 and an offset below 2048, else 3 bytes.
+
+The short element has a one-byte offset (§2.2.1), the long one a two-byte offset (§2.2.2).
 -/
 theorem length_copyElement (offset len : Nat) :
     -- Two bytes in the 1-byte-offset form, three bytes in the 2-byte-offset form.
     (copyElement offset len).length =
       if 4 ≤ len ∧ len ≤ 11 ∧ offset < 2048 then 2 else 3 := by
   unfold copyElement copyOne copyTwo
-  by_cases h : 4 ≤ len ∧ len ≤ 11 ∧ offset < 2048
-  · simp [copyOneOffsetBound, h]
-  · simp [copyOneOffsetBound, h]
+  by_cases h : 4 ≤ len ∧ len ≤ 11 ∧ offset < 2048 <;> simp [copyOneOffsetBound, h]
 
-/-- Copies of one offset take `3 * ceil(len / 64)` bytes, minus 1 for a short 1-byte-offset tail. -/
-theorem size_emitCopies (offset : Nat) (len : Nat) (out : ByteArray) :
-    -- Three bytes per chunk of up to 64 bytes, minus 1 when the last chunk uses the 2-byte form.
+/-- Copies of one offset take `3 * ceil(len / 64)` bytes, less 1 when the last is short.
+
+The last copy is short when it copies 4 to 11 bytes at an offset below 2048 (§2.2.1).
+-/
+theorem size_emitCopies (offset : Nat) (out : ByteArray) (len : Nat) :
+    -- Three bytes per chunk of up to 64 bytes, minus 1 when the last chunk has a one-byte offset.
     (emitCopies offset out len).size =
       out.size + 3 * ((len + 63) / 64) -
         (if offset < 2048 ∧ ((4 ≤ len ∧ len ≤ 11) ∨
@@ -48,28 +53,10 @@ theorem size_emitCopies (offset : Nat) (len : Nat) (out : ByteArray) :
     · subst h0
       simp [emitCopies]
     rw [emitCopies]
-    simp only [h0, ↓reduceIte]
-    generalize hn : (if maxCopyLength + 4 ≤ len then maxCopyLength
-      else if maxCopyLength < len then maxCopyLength - 4 else len) = n
-    have hnval : n = if 68 ≤ len then 64 else if 64 < len then 60 else len := by
-      subst hn
-      simp only [maxCopyLength]
-      grind
-    have hnpos : 1 ≤ n ∧ n ≤ len := by
-      grind
-    rw [ih (len - n) (by omega)]
+    simp only [h0, ↓reduceIte, maxCopyLength]
+    rw [ih _ (by grind)]
     simp only [ByteArray.size_append, size_mk_toArray, length_copyElement]
-    by_cases hsmall : len ≤ 64
-    · have hn2 : n = len := by grind
-      rw [hn2]
-      grind
-    by_cases hmid : len ≤ 67
-    · have hn2 : n = 60 := by grind
-      subst hn2
-      grind
-    · have hn2 : n = 64 := by grind
-      subst hn2
-      grind
+    grind
 
 /-- Copies of one offset take at most three bytes for each four bytes that they copy. -/
 private theorem size_emitCopies_le (offset : Nat) :
