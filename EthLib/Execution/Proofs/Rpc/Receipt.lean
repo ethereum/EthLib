@@ -398,6 +398,42 @@ theorem sum_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     exact ⟨fun _ _ => Nat.zero_le _, hmono⟩)
   simpa using this
 
+/-- The gas of the receipt objects of a block is the growth of the cumulative gas of its receipts.
+
+That is the weight of each tip in the fee history. -/
+theorem map_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
+    infos.map (·.gasUsed) = r.gasUsedList := by
+  obtain ⟨hlen, -, hk⟩ := receiptInfos_eq_ok h
+  refine List.ext_getElem (by simp [gasUsedList, hlen]) fun k hk1 _ => ?_
+  have hk' : k < infos.length := by simpa using hk1
+  obtain ⟨tx, receipt, -, hrec, hinfo⟩ := hk k hk'
+  rw [List.getElem_map, (receiptInfo_eq_ok hinfo).2.2.2.1]
+  have hkr : k < r.receipts.length := hlen ▸ hk'
+  rw [List.getElem?_eq_getElem hkr, Option.map_some, Option.some.injEq] at hrec
+  subst hrec
+  cases k with
+  | zero => simp [gasUsedList, gasBefore]
+  | succ j =>
+    simp [gasUsedList, gasBefore, List.getLast?_take,
+      List.getElem?_eq_getElem (show j < r.receipts.length by omega)]
+
+/-- The tips of a block, as the fee history weighs them, come from its receipt objects.
+
+Each is the effective gas price of an object minus the base fee of the block, with its gas. -/
+theorem tips_eq_of_receiptInfos {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
+    r.tips = infos.map fun info => (info.effectiveGasPrice - r.baseFee, info.gasUsed) := by
+  obtain ⟨hlen, htx, hk⟩ := receiptInfos_eq_ok h
+  -- The price of each object is the effective gas price of its transaction.
+  have hprice : r.block.transactions.map (fun tx => effectiveGasPrice r.baseFee tx - r.baseFee) =
+      infos.map (·.effectiveGasPrice - r.baseFee) := by
+    refine List.ext_getElem (by simp [hlen, htx]) fun k _ hk2 => ?_
+    obtain ⟨tx, receipt, htxk, -, hinfo⟩ := hk k (by simpa using hk2)
+    obtain ⟨_, htxk⟩ := List.getElem?_eq_some_iff.mp htxk
+    simp [htxk, (receiptInfo_eq_ok hinfo).2.2.2.2.2.2.2.2]
+  rw [tips, hprice, ← map_gasUsed_receiptInfos h, List.zip_map']
+
 end BlockRecord
 
 /-- From Byzantium, the outcome of a receipt is a status.

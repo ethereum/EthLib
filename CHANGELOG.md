@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when the receipt objects of a block are built, the tips that `eth_feeHistory` weighs come from them and the base fee of the block ([#7019](https://github.com/ethereum/EthLib/pull/7019)).
+  `BlockRecord.map_gasUsed_receiptInfos` (new, `Execution/Proofs/Rpc/Receipt.lean`) states that the gas of the receipt objects is the growth of the cumulative gas of the receipts.
+  `BlockRecord.tips_eq_of_receiptInfos` (new, same file) states that each tip is the effective gas price of a receipt object minus the base fee, with the gas of that object.
+
 - In Lean, the authorizations of a set code transaction that succeed keep every balance, and up to BPO5 the first frame of a call reduces to the frame with no authorizations ([#7017](https://github.com/ethereum/EthLib/pull/7017)).
   `balance_applyAuthorization` and `balance_foldlM_applyAuthorization` (now public, moved to `Execution/Proofs/Transactions/Authorization.lean`) state that one authorization, and a list of them, keep every balance.
   `prepareFirstFrame_eq_of_applyAuthorizations_of_lt_glamsterdam` (new, `Execution/Proofs/Transactions/Process.lean`) states that up to BPO5 the first frame of a call is the frame with no authorizations, from the state and the accesses that they leave, with their refund.
@@ -26,9 +30,6 @@ Not yet released.
 - In Lean, a transaction runs to an output exactly when each step of its run succeeds, and the output is the one these steps build ([#7015](https://github.com/ethereum/EthLib/pull/7015)).
   `runTransaction_eq_ok_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it for any lawful gas meter, any precompiles and any lifted rules.
   `runTransaction_eq_ok` keeps its statement.
-
-- In Lean, each reward row of `eth_feeHistory` matches the rewards computed from the block's transactions and the gas deltas returned by `eth_getBlockReceipts`.
-  `BlockRecord.tips_eq_of_receiptInfos` (new, `Execution/Proofs/Rpc/Fees.lean`) pairs each transaction's effective tip with its receipt gas delta, and `ChainView.feeHistory_reward_of_blockReceipts` (new) reconstructs the reward row at any position in the history.
 
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
