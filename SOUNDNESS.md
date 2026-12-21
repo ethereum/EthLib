@@ -5278,6 +5278,8 @@ For a step other than 1 the node still serves consecutive blocks, which the sour
 A node meets the obligation when its earliest available slot is at most that slot; by `serveBlocksByRange_eq_resourceUnavailable_iff`, no request from that slot then gets ResourceUnavailable.
 The source says that the blocks after the finalized checkpoint must be kept; EthLib keeps them from the first slot of the finalized epoch, which holds at least those blocks.
 The model reads only the slots, the parent roots and the roots of the blocks, so the rule that the blocks lead to the head of the fork choice stays out.
+`serveBlocksByRange_partition` shows that an unpartitioned request returns the fork-capped prefix of two adjacent cap-valid pages.
+`serveBlocksByRange_partition_eq_append_iff` shows that it equals their concatenation exactly when the combined block count fits the cap.
 
 A node that starts from a checkpoint backfills the blocks below its anchor, and the source says that it MUST check the proposer signatures and that the blocks form a chain up to the anchor.
 `backfillFromAnchor` takes the blocks newest first, below the latest block header of the anchor state; the node holds that anchor block already, so the backfill does not check it.

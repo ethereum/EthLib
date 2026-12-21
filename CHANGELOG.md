@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a block-range request returns the fork-capped prefix of two adjacent cap-valid pages over the same slot-ordered history.
+  `serveBlocksByRange_eq_filter_of_le_maxRequestBlocks` (new, `Consensus/Proofs/ReqResp/Serving.lean`) shows that a page within the fork cap returns every held block in its range.
+  `serveBlocksByRange_partition` and `serveBlocksByRange_partition_eq_append_iff` (new) relate the unpartitioned request to the concatenated pages and characterize when it returns them whole.
+
 - In Lean, before Altair, the attestation rewards answer never fails with `rewardOutOfRange` on a state reached from genesis on mainnet or minimal ([#7001](https://github.com/ethereum/EthLib/pull/7001)).
   `attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) shows it for every state whose effective balances are at most `MAX_EFFECTIVE_BALANCE`, when the increment is positive and two preset bounds hold, on the reward of a matched vote and on an inactivity penalty.
   `attestationRewardsResponse_ne_rewardOutOfRange_of_run_lt_altair` (new, `Consensus/Proofs/BeaconApi/RewardsReachable.lean`) checks those bounds on mainnet and minimal, where a run from genesis caps each effective balance.

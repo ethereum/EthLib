@@ -163,6 +163,216 @@ theorem head?_serveBlocksByRange {config : Config} {fork : Base.Fork}
   ⟨_, serveBlocksByRange_eq_filter ascending notBelow, by
     rw [List.head?_take, ite_eq_right (Nat.pos_iff_ne_zero.mp positive)]⟩
 
+/-- Splitting a strictly increasing list at a cut keeps its order. -/
+private theorem filter_lt_append_filter_ge {α : Type} (key : α → Nat) (cut : Nat) (xs : List α)
+    (sorted : xs.Pairwise fun a b => key a < key b) :
+    xs.filter (key · < cut) ++ xs.filter (cut ≤ key ·) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons head tail ih =>
+    obtain ⟨ltTail, tailSorted⟩ := List.pairwise_cons.mp sorted
+    by_cases first : key head < cut
+    · have after : ¬ cut ≤ key head := by omega
+      simp [first, after, ih tailSorted]
+    · have after : cut ≤ key head := by omega
+      have below : tail.filter (key · < cut) = [] := by
+        apply List.filter_eq_nil_iff.mpr
+        intro elem mem
+        have := ltTail elem mem
+        simp
+        omega
+      rw [List.filter_cons, List.filter_cons, below]
+      have remain : tail.filter (cut ≤ key ·) = tail := by
+        simpa [below] using ih tailSorted
+      simp [first, after, remain]
+
+/-- A strictly increasing list in a half-open integer interval has at most its width. -/
+private theorem length_le_sub_of_pairwise_lt {α : Type} (key : α → Nat) (xs : List α)
+    (lo hi : Nat) (sorted : xs.Pairwise fun a b => key a < key b)
+    (within : ∀ x ∈ xs, lo ≤ key x ∧ key x < hi) :
+    xs.length ≤ hi - lo := by
+  induction xs generalizing lo with
+  | nil => simp
+  | cons head tail ih =>
+    obtain ⟨ltTail, tailSorted⟩ := List.pairwise_cons.mp sorted
+    obtain ⟨hlo, hhi⟩ := within head (by simp)
+    have bound := ih (key head + 1) tailSorted (fun elem mem =>
+      ⟨ltTail elem mem, (within elem (List.mem_cons_of_mem _ mem)).2⟩)
+    simp
+    omega
+
+/-- In a slot-ordered history, a range holds at most as many blocks as its slot count. -/
+private theorem length_filter_containsSlot_le {history : BlockHistory}
+    {request : BeaconBlocksByRangeRequest}
+    (ascending : ResponseBlock.slotsAscending history.blocks = true) :
+    (history.blocks.filter (fun block => request.containsSlot block.slot)).length ≤
+      request.count.toNat := by
+  have order := Validity.pairwise_of_slotsAscending ascending
+  have within : ∀ block ∈ history.blocks.filter (fun block => request.containsSlot block.slot),
+      request.startSlot.toNat ≤ block.slot.toNat ∧
+        block.slot.toNat < request.startSlot.toNat + request.count.toNat := by
+    intro block mem
+    have yes := (List.mem_filter.mp mem).2
+    change decide (InCountRange request.startSlot request.count block.slot) = true at yes
+    exact of_decide_eq_true yes
+  have bound := length_le_sub_of_pairwise_lt (fun block : ResponseBlock => block.slot.toNat) _
+    request.startSlot.toNat (request.startSlot.toNat + request.count.toNat)
+    ((order.filter _).imp fun h => UInt64.lt_iff_toNat_lt.mp h) within
+  omega
+
+/-- A slot-ordered range holds at most `request.count` blocks, so only the fork cap trims it. -/
+private theorem serveBlocksByRange_eq_filter_take_cap {config : Config} {fork : Base.Fork}
+    {history : BlockHistory} {request : BeaconBlocksByRangeRequest}
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    (notBelow : history.earliestAvailableSlot ≤ request.startSlot) :
+    serveBlocksByRange config fork history request =
+      .blocks ((history.blocks.filter (fun block => request.containsSlot block.slot)).take
+        (config.maxRequestBlocks fork).toNat) := by
+  rw [serveBlocksByRange_eq_filter ascending notBelow, Nat.min_comm, ← List.take_take,
+    List.take_of_length_le (length_filter_containsSlot_le ascending)]
+
+/-- A range request within the fork cap returns every held block in the range without trimming. -/
+theorem serveBlocksByRange_eq_filter_of_le_maxRequestBlocks {config : Config} {fork : Base.Fork}
+    {history : BlockHistory} {request : BeaconBlocksByRangeRequest}
+    -- The blocks of the history are in strictly increasing order of slot.
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    -- The request starts at or after the earliest available slot.
+    (notBelow : history.earliestAvailableSlot ≤ request.startSlot)
+    -- The requested slot count does not exceed the per-request fork cap.
+    (belowCap : request.count.toNat ≤ (config.maxRequestBlocks fork).toNat) :
+    -- The node serves every held block in the range, in slot order.
+    serveBlocksByRange config fork history request =
+      .blocks (history.blocks.filter (fun block => request.containsSlot block.slot)) := by
+  rw [serveBlocksByRange_eq_filter_take_cap ascending notBelow,
+    List.take_of_length_le (Nat.le_trans (length_filter_containsSlot_le ascending) belowCap)]
+
+/-- Rewriting a boolean conjunction of decidable propositions to a single decidable proposition. -/
+private theorem decide_and_eq_decide {a b c : Prop} [Decidable a] [Decidable b] [Decidable c]
+    (equiv : a ∧ b ↔ c) : (decide a && decide b) = decide c := by
+  apply Bool.eq_iff_iff.mpr
+  rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, decide_eq_true_eq]
+  exact equiv
+
+/-- Splitting a slot-ordered range into two contiguous subranges partitions its held blocks. -/
+private theorem filter_partition {history : BlockHistory}
+    {whole left right : BeaconBlocksByRangeRequest}
+    -- The blocks of the history are in strictly increasing order of slot.
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    -- The left page starts where the combined request starts.
+    (start : left.startSlot = whole.startSlot)
+    -- The right page starts immediately after the left page.
+    (boundary : right.startSlot.toNat = left.startSlot.toNat + left.count.toNat)
+    -- The combined count is the sum of the two page counts.
+    (count : whole.count.toNat = left.count.toNat + right.count.toNat) :
+    -- The filtered blocks of the two pages concatenate to those of the combined request.
+    history.blocks.filter (fun block => left.containsSlot block.slot) ++
+      history.blocks.filter (fun block => right.containsSlot block.slot) =
+        history.blocks.filter (fun block => whole.containsSlot block.slot) := by
+  have startNat := congrArg UInt64.toNat start
+  let full := history.blocks.filter (fun block => whole.containsSlot block.slot)
+  have order := (Validity.pairwise_of_slotsAscending ascending).filter
+    (fun block => whole.containsSlot block.slot)
+  have parts := filter_lt_append_filter_ge (fun block : ResponseBlock => block.slot.toNat)
+    right.startSlot.toNat full (order.imp fun h => UInt64.lt_iff_toNat_lt.mp h)
+  have leftFilter : full.filter (fun block => block.slot.toNat < right.startSlot.toNat) =
+      history.blocks.filter (fun block => left.containsSlot block.slot) := by
+    dsimp [full]
+    rw [List.filter_filter]
+    congr 1
+    funext block
+    change (decide (block.slot.toNat < right.startSlot.toNat) &&
+      decide (InCountRange whole.startSlot whole.count block.slot)) =
+        decide (InCountRange left.startSlot left.count block.slot)
+    apply decide_and_eq_decide
+    unfold InCountRange
+    omega
+  have rightFilter : full.filter (fun block => right.startSlot.toNat ≤ block.slot.toNat) =
+      history.blocks.filter (fun block => right.containsSlot block.slot) := by
+    dsimp [full]
+    rw [List.filter_filter]
+    congr 1
+    funext block
+    change (decide (right.startSlot.toNat ≤ block.slot.toNat) &&
+      decide (InCountRange whole.startSlot whole.count block.slot)) =
+        decide (InCountRange right.startSlot right.count block.slot)
+    apply decide_and_eq_decide
+    unfold InCountRange
+    omega
+  rwa [leftFilter, rightFilter] at parts
+
+/-- A combined range request returns the fork-capped prefix of two adjacent cap-valid pages. -/
+theorem serveBlocksByRange_partition {config : Config} {fork : Base.Fork}
+    {history : BlockHistory} {whole left right : BeaconBlocksByRangeRequest}
+    {leftBlocks rightBlocks : List ResponseBlock}
+    -- The blocks of the history are in strictly increasing order of slot.
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    -- The combined request starts at or after the earliest available slot.
+    (notBelow : history.earliestAvailableSlot ≤ whole.startSlot)
+    -- The left page starts where the combined request starts.
+    (start : left.startSlot = whole.startSlot)
+    -- The right page starts immediately after the left page.
+    (boundary : right.startSlot.toNat = left.startSlot.toNat + left.count.toNat)
+    -- The combined count is the sum of the two page counts.
+    (count : whole.count.toNat = left.count.toNat + right.count.toNat)
+    -- The left page fits within the per-request fork cap.
+    (leftCap : left.count.toNat ≤ (config.maxRequestBlocks fork).toNat)
+    -- The right page fits within the per-request fork cap.
+    (rightCap : right.count.toNat ≤ (config.maxRequestBlocks fork).toNat)
+    -- The node serves the left page.
+    (leftServed : serveBlocksByRange config fork history left = .blocks leftBlocks)
+    -- The node serves the right page.
+    (rightServed : serveBlocksByRange config fork history right = .blocks rightBlocks) :
+    -- The combined request returns the capped prefix of the concatenated page responses.
+    serveBlocksByRange config fork history whole =
+      .blocks ((leftBlocks ++ rightBlocks).take (config.maxRequestBlocks fork).toNat) := by
+  have leftAt : history.earliestAvailableSlot ≤ left.startSlot := by simpa [start] using notBelow
+  have rightAt : history.earliestAvailableSlot ≤ right.startSlot := by
+    rw [UInt64.le_iff_toNat_le] at leftAt ⊢
+    omega
+  have leftEq := serveBlocksByRange_eq_filter_of_le_maxRequestBlocks ascending leftAt leftCap
+  have rightEq := serveBlocksByRange_eq_filter_of_le_maxRequestBlocks ascending rightAt rightCap
+  rw [leftEq] at leftServed
+  rw [rightEq] at rightServed
+  cases leftServed
+  cases rightServed
+  rw [serveBlocksByRange_eq_filter_take_cap ascending notBelow,
+    filter_partition ascending start boundary count]
+
+/-- A combined range request matches two adjacent cap-valid pages exactly when their blocks fit. -/
+theorem serveBlocksByRange_partition_eq_append_iff {config : Config} {fork : Base.Fork}
+    {history : BlockHistory} {whole left right : BeaconBlocksByRangeRequest}
+    {leftBlocks rightBlocks : List ResponseBlock}
+    -- The blocks of the history are in strictly increasing order of slot.
+    (ascending : ResponseBlock.slotsAscending history.blocks = true)
+    -- The combined request starts at or after the earliest available slot.
+    (notBelow : history.earliestAvailableSlot ≤ whole.startSlot)
+    -- The left page starts where the combined request starts.
+    (start : left.startSlot = whole.startSlot)
+    -- The right page starts immediately after the left page.
+    (boundary : right.startSlot.toNat = left.startSlot.toNat + left.count.toNat)
+    -- The combined count is the sum of the two page counts.
+    (count : whole.count.toNat = left.count.toNat + right.count.toNat)
+    -- The left page fits within the per-request fork cap.
+    (leftCap : left.count.toNat ≤ (config.maxRequestBlocks fork).toNat)
+    -- The right page fits within the per-request fork cap.
+    (rightCap : right.count.toNat ≤ (config.maxRequestBlocks fork).toNat)
+    -- The node serves the left page.
+    (leftServed : serveBlocksByRange config fork history left = .blocks leftBlocks)
+    -- The node serves the right page.
+    (rightServed : serveBlocksByRange config fork history right = .blocks rightBlocks) :
+    -- The combined request equals the concatenation exactly when the block count fits the cap.
+    serveBlocksByRange config fork history whole = .blocks (leftBlocks ++ rightBlocks) ↔
+      (leftBlocks ++ rightBlocks).length ≤ (config.maxRequestBlocks fork).toNat := by
+  rw [serveBlocksByRange_partition ascending notBelow start boundary count leftCap rightCap
+    leftServed rightServed]
+  constructor
+  · intro same
+    have lens := congrArg List.length (BlocksByRangeAnswer.blocks.inj same)
+    simp only [List.length_take] at lens
+    omega
+  · intro fits
+    rw [List.take_of_length_le fits]
+
 /-- The answer of a node whose blocks form a chain in increasing order of slot is valid.
 
 It is a valid response to the request for blocks by range, at the fork. -/
