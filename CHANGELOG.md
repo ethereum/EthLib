@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, recording votes in a slasher span window does not depend on their arrival order ([#6972](https://github.com/ethereum/EthLib/pull/6972)).
-  `Spans.record_comm` and `Spans.recordAll_perm` (new, `Consensus/Proofs/Slasher.lean`) show that recording two votes commutes and that any permutation of a vote list yields the same stored spans.
+- In Lean, the spans that a slasher stores over a fixed window depend only on which votes it recorded, not on their order or repeats ([#6972](https://github.com/ethereum/EthLib/pull/6972)).
+  `Spans.record_comm` and `Spans.record_record_self` (new, `Consensus/Proofs/Slasher.lean`) show that recording two votes commutes and that recording a vote twice is recording it once.
+  `Spans.recordAll_eq_of_mem_iff` (new, same file) shows that two lists of the same votes give the same stored spans.
   No existing statement changes.
 - In Lean, with the one-counter gas meter, a step of CREATE or CREATE2 fails, or halts its frame with an error, when its gas cannot pay its price ([#6966](https://github.com/ethereum/EthLib/pull/6966)).
   `createStep_eq_error_of_gas_lt` (new, `Execution/Proofs/Evm/Logic/Create.lean`) proves it at every fork for the price before the message, and names the error.

@@ -7764,8 +7764,9 @@ Take a window from epoch 0 of eight epochs, a recorded vote with source 7 and ta
 The least span at epoch 5 of all recorded votes is 4, below 6, so the list rule reports the new vote, but the spans never recorded the old one.
 `surrounds_eq_false_of_lt` and `surroundedBy_eq_false_of_lt` show that the stored checks report nothing for a new vote whose source is after its target.
 On the kept votes, only the greatest span of the list rule may still report such a vote.
-`record_comm` shows that recording two votes in either order yields the same stored spans.
-`recordAll_perm` shows that from one first epoch, any permutation of a vote list yields the same stored spans.
+`record_comm` shows that recording two votes in either order yields the same stored spans, and `record_record_self` that recording a vote twice yields the spans of one recording.
+`recordAll_eq_of_mem_iff` follows: from one first epoch, two lists of the same votes yield the same stored spans, whatever their order and repeats.
+These are facts about the stored spans: of two conflicting votes, the checks still report the one that arrives second.
 The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.
 
 ### Optimistic sync

@@ -15,8 +15,6 @@ A window of recent epochs loses the votes before it that surround a new vote or 
 
 Stored spans agree with the list surround checks on their kept votes, for a source in the window.
 
-They do not depend on the order in which the votes are recorded.
-
 The spans follow the min-max surround design of [eth2-surround], with 64-bit distances.
 
 [eth2-surround]: https://github.com/protolambda/eth2-surround/blob/58c6a9dacc49e243a42e6c698553a4b824f593d9/README.md#min-max-surround
@@ -576,6 +574,18 @@ private theorem elim_max_comm (x : Option UInt64) (a b : UInt64) :
   cases x <;> simp only [Option.elim] <;> apply UInt64.toNat_inj.mp <;>
     simp only [UInt64.toNat_max] <;> omega
 
+/-- Folding an optional distance into the lesser of it and one value twice changes nothing. -/
+private theorem elim_min_self (x : Option UInt64) (a : UInt64) :
+    min a (x.elim a (min a)) = x.elim a (min a) := by
+  cases x <;> simp only [Option.elim] <;> apply UInt64.toNat_inj.mp <;>
+    simp only [UInt64.toNat_min] <;> omega
+
+/-- Folding an optional distance into the greater of it and one value twice changes nothing. -/
+private theorem elim_max_self (x : Option UInt64) (a : UInt64) :
+    max a (x.elim a (max a)) = x.elim a (max a) := by
+  cases x <;> simp only [Option.elim] <;> apply UInt64.toNat_inj.mp <;>
+    simp only [UInt64.toNat_max] <;> omega
+
 /-- Two spans are equal when their first epochs and all their stored distances agree. -/
 private theorem ext_of_getElem {s t : Spans window} (sameFirst : s.first = t.first)
     (sameMin : ∀ position : Fin window, s.minDistances[position] = t.minDistances[position])
@@ -613,11 +623,56 @@ theorem record_comm (spans : Spans window) (vote₁ vote₂ : AttestationData) :
   · rw [record_eq_self (spans := spans.record vote₂) (by rwa [first_record]),
       record_eq_self inOne]
 
+/-- Recording one vote twice gives the same stored spans as recording it once. -/
+theorem record_record_self (spans : Spans window) (vote : AttestationData) :
+    (spans.record vote).record vote = spans.record vote := by
+  by_cases inside : spans.first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch
+  · apply ext_of_getElem
+    · simp only [first_record]
+    · intro position
+      simp only [minDistances_record, first_record, epochAt]
+      by_cases hit : spans.first + position.val.toUInt64 < vote.source.epoch <;>
+        simp [inside, hit, elim_min_self]
+    · intro position
+      simp only [maxDistances_record, first_record, epochAt]
+      by_cases hit : vote.source.epoch < spans.first + position.val.toUInt64 ∧
+          spans.first + position.val.toUInt64 < vote.target.epoch <;>
+        simp [inside, hit, elim_max_self]
+  · rw [record_eq_self inside, record_eq_self inside]
+
 /-- From one first epoch, recording a list of votes in any order gives the same stored spans. -/
-theorem recordAll_perm {first : Epoch} {votes votes' : List AttestationData}
+private theorem recordAll_perm {first : Epoch} {votes votes' : List AttestationData}
     (perm : votes.Perm votes') :
     (recordAll first votes : Spans window) = recordAll first votes' :=
   perm.foldr_eq' (fun _ _ _ _ _ => record_comm _ _ _) _
+
+/-- Recording a vote that a list already holds leaves the spans of the list unchanged. -/
+private theorem recordAll_cons_of_mem {first : Epoch} {vote : AttestationData}
+    {votes : List AttestationData} (member : vote ∈ votes) :
+    (recordAll first (vote :: votes) : Spans window) = recordAll first votes := by
+  have perm := List.perm_cons_erase member
+  rw [recordAll_perm (perm.cons vote), recordAll_perm perm, recordAll_cons, recordAll_cons,
+    record_record_self]
+
+/-- Recording votes that a list already holds leaves the spans of the list unchanged. -/
+private theorem recordAll_append_of_subset {first : Epoch} {votes votes' : List AttestationData}
+    (sub : ∀ vote ∈ votes', vote ∈ votes) :
+    (recordAll first (votes' ++ votes) : Spans window) = recordAll first votes := by
+  induction votes' with
+  | nil => rfl
+  | cons vote rest ih =>
+    rw [List.cons_append, recordAll_cons, ih fun other member => sub other (.tail _ member),
+      ← recordAll_cons, recordAll_cons_of_mem (sub vote (.head _))]
+
+/-- From one first epoch, two lists that hold the same votes give the same stored spans.
+
+So neither the order of the votes nor a vote recorded twice changes them. -/
+theorem recordAll_eq_of_mem_iff {first : Epoch} {votes votes' : List AttestationData}
+    (same : ∀ vote, vote ∈ votes ↔ vote ∈ votes') :
+    (recordAll first votes : Spans window) = recordAll first votes' :=
+  (recordAll_append_of_subset fun vote member => (same vote).mpr member).symm.trans <|
+    (recordAll_perm List.perm_append_comm).trans
+      (recordAll_append_of_subset fun vote member => (same vote).mp member)
 
 end Spans
 
