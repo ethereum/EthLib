@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.Transition.StateTransition
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 /-!
-# Proofs: along a run, each proposer of the lookahead names an assigned validator
+# Proofs: along a chain, each proposer of the lookahead names an assigned validator
 
 From Fulu the state keeps the proposers of the current epoch and the next `MIN_SEED_LOOKAHEAD` ones.
 
@@ -18,7 +18,9 @@ Each was drawn active in its epoch, so its activation epoch is assigned.
 
 No later step clears an assigned activation epoch.
 
-So from Fulu, the proposer of each state of a run from genesis is a validator of the registry.
+So along a chain from a state before Fulu, each lookahead entry names a validator of the registry.
+
+The same holds from any first state whose lookahead proposers are assigned.
 -/
 
 @[expose] public section
@@ -164,18 +166,38 @@ private theorem assignedProposers_chainStep {x y : ForkedBeaconState preset}
       (fun late => ⟨late, congrFun (processBlock_proposerLookahead blockRun.processedOk)
         late⟩)
 
+/-- A state before Fulu has no lookahead, so each proposer of it is assigned. -/
+theorem AssignedProposers.of_lt_fusaka {fork : Fork} {state : BeaconState preset fork}
+    -- The fork is before Fulu.
+    (before : fork < .fusaka) :
+    -- Every proposer of the lookahead is assigned.
+    AssignedProposers state :=
+  fun fulu => (Nat.not_le_of_lt before fulu).elim
+
+/-- Along a chain from a state whose lookahead proposers are assigned, those of the last are too.
+
+From Fulu each entry names a validator of the registry with an assigned activation epoch. -/
+theorem assignedProposers_of_chainSteps {first last : ForkedBeaconState preset}
+    -- Each proposer of the lookahead of the first state is assigned, as before Fulu.
+    (held : AssignedProposers first.state)
+    -- A chain of steps leads from the first state to the last.
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
+    -- The last state holds the property as well.
+    AssignedProposers last.state := by
+  induction steps with
+  | refl => exact held
+  | tail _ step ih => exact assignedProposers_chainStep step ih
+
 /-- Along a run from a genesis of deposits, each proposer of the lookahead is assigned.
 
 From Fulu it names a validator of the registry with an assigned activation epoch. -/
 theorem Run.assignedProposers {g x : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (run : Run config checks g x) :
-    AssignedProposers x.state := by
-  induction run with
-  | nil =>
+    AssignedProposers x.state :=
+  assignedProposers_of_chainSteps
     -- Genesis is before Fulu, so it has no lookahead.
-    have before := genesis.before
-    exact fun fulu => (Nat.not_le_of_lt before (Nat.le_trans (by decide) fulu)).elim
-  | snoc pre step ih => exact assignedProposers_chainStep step.chainStep ih
+    (AssignedProposers.of_lt_fusaka (Nat.lt_of_lt_of_le genesis.before (by decide)))
+    run.chainSteps
 
 /-- A proposer read from a state that holds the property names an assigned validator.
 
