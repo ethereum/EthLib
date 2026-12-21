@@ -101,14 +101,14 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
   · split at h
     · cases h
     · cases h
-      refine ⟨Nat.le_refl _, by simp [CallOutput.ofHalt], fun hd => ?_⟩
+      refine ⟨UInt64.le_refl _, by simp [CallOutput.ofHalt], fun hd => ?_⟩
       exact (code hd).2
   rename_i first hfirst
   obtain ⟨hcreate, hcode⟩ := prepareFirstFrame_nonce_code hfirst
   have hn := nonceLe_prepareFirstFrame hfirst
   have hc := createdAccounts_prepareFirstFrame hfirst
   obtain ⟨hstart, -, -, hcur⟩ := substate_prepareFirstFrame hfirst
-  have nonce1 : 1 ≤ (first.state.getAccount address).nonce := Nat.le_trans nonce (hn address)
+  have nonce1 : 1 ≤ (first.state.getAccount address).nonce := UInt64.le_trans nonce (hn address)
   have fresh1 : address ∉ first.state.createdAccounts := hc ▸ fresh
   have plain : fork < .dencun → PlainAccount address first.state := fun hd => by
     obtain ⟨hauths, hhash⟩ := code hd
@@ -131,19 +131,23 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
       intro heq
       have := hcreate hnone
       rw [heq] at this
-      omega
-    have fr := createsFresh_processCreateMessage hrun
+      exact absurd (this ▸ nonce) (by decide)
+    -- The first frame of a creation starts at an address with nonce 0, below the greatest nonce.
+    have guard : (first.state.getAccount first.message.currentTarget).nonce ≠
+        State.MAX_NONCE := by
+      rw [prepareFirstFrame_create_nonce hnone hfirst]
+      decide
+    have fr := createsFresh_processCreateMessage guard hrun
     refine ⟨?_, fun mem => ?_, fun hd => ?_⟩
     · rw [state_ofFrame]
-      exact Nat.le_trans (hn address) (fr.nonce address)
+      exact UInt64.le_trans (hn address) (fr.nonce address)
     · by_cases hd : .dencun ≤ fork
       · have created := marks hd address mem
         rw [state_ofFrame] at created
         rcases fr.fresh address created fresh1 with h0 | h0
-        · have := h0.1
-          omega
+        · exact absurd (h0.1 ▸ nonce1) (by decide)
         · exact ne h0.symm
-      · exact unmarked_processCreateMessage hrun ne (plain (Nat.lt_of_not_le hd)) unmarked0
+      · exact unmarked_processCreateMessage guard hrun ne (plain (Nat.lt_of_not_le hd)) unmarked0
           (accountsToDelete_ofFrame_subset _ _ _ address mem)
     · rw [state_ofFrame]
       exact (PlainAccount.of_createsFresh fr (plain hd) ne.symm).2.2
@@ -153,13 +157,12 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
     have fr := createsFresh_processMessage hrun
     refine ⟨?_, fun mem => ?_, fun hd => ?_⟩
     · rw [state_ofFrame]
-      exact Nat.le_trans (hn address) (fr.nonce address)
+      exact UInt64.le_trans (hn address) (fr.nonce address)
     · by_cases hd : .dencun ≤ fork
       · have created := marks hd address mem
         rw [state_ofFrame] at created
         rcases fr.fresh address created fresh1 with h0 | h0
-        · have := h0.1
-          omega
+        · exact absurd (h0.1 ▸ nonce1) (by decide)
         · exact h0
       -- Before Cancun, SELFDESTRUCT marks the account that runs it.
       --
@@ -193,17 +196,21 @@ theorem authorizations_eq_nil (hfork : tx.type.since ≤ fork) (hp : fork < .pec
 /-- The gas purchase keeps or raises every nonce, and keeps every code hash. -/
 private theorem buyGas_nonce_codeHash {env : BlockEnvironment fork}
     {state state' : State.TransactionState} {sender : Address}
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount sender).nonce ≠ State.MAX_NONCE)
     (h : buyGas env state sender tx = .ok state') (address : Address) :
     (state.getAccount address).nonce ≤ (state'.getAccount address).nonce ∧
       (state'.getAccount address).codeHash = (state.getAccount address).codeHash := by
   by_cases hs : address = sender
   · subst hs
-    exact ⟨by rw [(buyGas_sender rfl h).2.2]; omega, (buyGas_keeps h).1⟩
+    refine ⟨?_, (buyGas_keeps guard h).1⟩
+    rw [(buyGas_sender rfl h).2.2, UInt64.le_iff_toNat_le, State.nonce_add_one_toNat guard]
+    exact Nat.le_succ _
   · have same : state'.getAccount address = state.getAccount address := by
       unfold State.TransactionState.getAccount
       rw [(sameOutside_buyGas h address (by simpa using hs)).1]
     rw [same]
-    exact ⟨Nat.le_refl _, rfl⟩
+    exact ⟨UInt64.le_refl _, rfl⟩
 
 /-- A run with any lawful meter keeps or raises each nonce above 0 after its purchase of gas. -/
 private theorem runTransaction_nonce_le {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
@@ -256,8 +263,9 @@ private theorem runTransaction_nonce_le {Meter : Type} [GasMeter Meter] [LawfulG
   -- From Glamsterdam, each keeps its balance, but loses its nonce, code and storage.
   --
   -- From Spurious Dragon, the empty touched accounts go too, by EIP-161.
-  rw [getAccount_deleteAccounts hdeleted (by omega) keeps.2.1]
-  exact ⟨by omega, fun hd => settledCode.trans (keeps.2.2 hd)⟩
+  rw [getAccount_deleteAccounts hdeleted
+    (by rw [settledNonce]; exact UInt64.le_trans nonce keeps.1) keeps.2.1]
+  exact ⟨by rw [settledNonce]; exact keeps.1, fun hd => settledCode.trans (keeps.2.2 hd)⟩
 
 /-- A transaction that runs keeps or raises each nonce above 0 after its purchase of gas. -/
 private theorem processTransaction_nonce_le_bought {env : BlockEnvironment fork}
@@ -290,7 +298,7 @@ theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State
     -- The transaction runs to `out`.
     (h : processTransaction env block included tx = .ok out) :
     -- The sender ends above the transaction nonce; from Pectra, a self-authorization adds one more.
-    tx.nonce.toNat < (out.state.getAccount included.sender).nonce := by
+    tx.nonce.toNat < (out.state.getAccount included.sender).nonce.toNat := by
   -- The inclusion check asks that the nonce of the transaction equals the nonce of the sender.
   obtain ⟨run, hrun⟩ := checkInclusion_steps hcheck
   -- The sender of the run is the sender that the check returns.
@@ -302,14 +310,22 @@ theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State
     processTransaction_nonce_le_bought (checkInclusion_type_since_le hcheck) h
   -- The sender buys the gas first, which adds one to its nonce.
   have bumped := (buyGas_sender rfl hbought).2.2
+  -- The inclusion check asks that the sender does not hold the greatest nonce.
+  have guard := checkInclusion_sender_nonce_ne hcheck
+  have bumped_toNat : ((bought.getAccount included.sender).nonce).toNat =
+      ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat + 1 := by
+    rw [bumped, State.nonce_add_one_toNat guard]
   -- The sender is neither marked nor empty.
   --
   -- So it ends with a nonce above the nonce of the transaction.
-  have := (le included.sender (by omega) (fun hd => by
-    rw [(buyGas_keeps hbought).1]
+  have := (le included.sender
+    (by rw [bumped]; exact UInt64.pos_iff_ne_zero.mpr (State.nonce_add_one_ne_zero guard))
+    (fun hd => by
+    rw [(buyGas_keeps guard hbought).1]
     rcases hcodeOf with hempty | ⟨hge, -⟩
     · exact hempty
     · exact absurd hge (Nat.not_le.mpr (Nat.lt_of_lt_of_le hd (by decide))))).1
+  rw [UInt64.le_iff_toNat_le] at this
   omega
 
 /-- A transaction that runs, failed or not, lowers no nonce of any account. -/
@@ -319,6 +335,9 @@ theorem processTransaction_nonce_le {env : BlockEnvironment fork} {block : State
     (hfork : tx.type.since ≤ fork)
     -- The transaction runs to `out`.
     (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- Before Cancun, the account must have no code in the state of the block.
     (code : fork < .dencun →
       ((State.TransactionState.ofBlock block).getAccount address).codeHash = EMPTY_CODE_HASH) :
@@ -326,11 +345,13 @@ theorem processTransaction_nonce_le {env : BlockEnvironment fork} {block : State
     ((State.TransactionState.ofBlock block).getAccount address).nonce ≤
       (out.state.getAccount address).nonce := by
   by_cases zero : ((State.TransactionState.ofBlock block).getAccount address).nonce = 0
-  · omega
+  · rw [zero, UInt64.le_iff_toNat_le, UInt64.toNat_zero]
+    exact Nat.zero_le _
   obtain ⟨bought, hbought, le⟩ := processTransaction_nonce_le_bought hfork h
-  obtain ⟨hn, hc⟩ := buyGas_nonce_codeHash hbought address
-  have := (le address (by omega) (fun hd => hc ▸ code hd)).1
-  omega
+  obtain ⟨hn, hc⟩ := buyGas_nonce_codeHash guard hbought address
+  exact UInt64.le_trans hn
+    (le address (UInt64.lt_of_lt_of_le (UInt64.pos_iff_ne_zero.mpr zero) hn)
+      (fun hd => hc ▸ code hd)).1
 
 /-- Before Cancun, a transaction that runs gives no code to an account with a nonce. -/
 theorem processTransaction_codeHash_of_lt_dencun {env : BlockEnvironment fork}
@@ -347,16 +368,19 @@ theorem processTransaction_codeHash_of_lt_dencun {env : BlockEnvironment fork}
       address = included.sender)
     -- The account has no code in the state of the block.
     (code : ((State.TransactionState.ofBlock block).getAccount address).codeHash =
-      EMPTY_CODE_HASH) :
+      EMPTY_CODE_HASH)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE) :
     -- The account still has no code at the end.
     (out.state.getAccount address).codeHash = EMPTY_CODE_HASH := by
   obtain ⟨bought, hbought, le⟩ := processTransaction_nonce_le_bought hfork h
-  obtain ⟨hn, hc⟩ := buyGas_nonce_codeHash hbought address
+  obtain ⟨hn, hc⟩ := buyGas_nonce_codeHash guard hbought address
   refine (le address ?_ (fun _ => hc ▸ code)).2 hd
   rcases nonce with nonce | rfl
-  · omega
-  · have := (buyGas_sender rfl hbought).2.2
-    omega
+  · exact UInt64.le_trans nonce hn
+  · rw [(buyGas_sender rfl hbought).2.2]
+    exact UInt64.pos_iff_ne_zero.mpr (State.nonce_add_one_ne_zero guard)
 
 /-! ## A sender that authorizes itself -/
 
@@ -381,7 +405,7 @@ theorem processTransaction_selfAuthorization_of_error {env : BlockEnvironment fo
     -- Its nonce is the nonce of the transaction plus one, since the gas purchase comes first.
     (hnonce : auth.nonce.toNat = tx.nonce.toNat + 1) :
     -- The sender ends with the nonce of the transaction plus 2.
-    (out.state.getAccount included.sender).nonce = tx.nonce.toNat + 2 := by
+    (out.state.getAccount included.sender).nonce.toNat = tx.nonce.toNat + 2 := by
   obtain ⟨run, hrun⟩ := checkInclusion_steps hcheck
   -- The sender of the run is the sender that the check returns.
   have same : run.sender = included.sender := (congrArg Included.sender hrun).symm
@@ -398,12 +422,21 @@ theorem processTransaction_selfAuthorization_of_error {env : BlockEnvironment fo
       subst hcode
       rfl
     · simp [hvalid]
-  have hn := (processTransaction_authority_of_error h failed hstarts hcode hdelegable).1
-  have haccepted : acceptedBy env.chainId.toNat included.sender (tx.nonce.toNat + 1) [auth] =
+  have guard := checkInclusion_sender_nonce_ne hcheck
+  have hn := (processTransaction_authority_of_error h guard failed hstarts hcode hdelegable).1
+  -- The nonce of the sender after the gas purchase is the nonce of the authorization.
+  have hbumped : (((State.TransactionState.ofBlock block).getAccount included.sender).nonce +
+      1).toNat = auth.nonce.toNat := by
+    rw [State.nonce_add_one_toNat guard]
+    omega
+  have haccepted : acceptedBy env.chainId.toNat included.sender
+      (((State.TransactionState.ofBlock block).getAccount included.sender).nonce + 1) [auth] =
       [auth] := by
-    simp [acceptedBy, hscope, hrecover, hnonce]
-  simp only [↓reduceIte, hauths, ← hsender] at hn
-  simp only [haccepted, List.length_singleton] at hn
-  exact hn
+    simp [acceptedBy, hscope, hrecover, UInt64.toNat_inj.mp hbumped]
+  have hbelow := nonce_lt_of_authorizationInScope hscope
+  rw [UInt64.lt_iff_toNat_lt, State.MAX_NONCE_toNat] at hbelow
+  simp only [↓reduceIte, hauths, haccepted, List.length_singleton] at hn
+  rw [hn, UInt64.toNat_add, hbumped, show (UInt64.ofNat 1).toNat = 1 from rfl]
+  omega
 
 end EthLib.Execution.Transactions

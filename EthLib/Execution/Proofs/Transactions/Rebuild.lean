@@ -114,10 +114,17 @@ private theorem rebuildState_delegate_of_plain {block : BlockState} {tx tx' : Tr
   obtain ⟨bumped, hnonce, h⟩ := bind_ok_iff.mp h
   simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, -⟩ := h
+  -- The authority has nonce 0, so it is not at the greatest nonce, before or after the code.
+  have guard : (tx.getAccount authority).nonce ≠ MAX_NONCE := by
+    rw [(not_hasNonceOrCode_iff.mp hplain).1]
+    decide
+  have guard' : (coded.getAccount authority).nonce ≠ MAX_NONCE := by
+    rw [(TransactionState.getAccount_setCode hcode).1]
+    exact guard
   have hnc_self : HasNonceOrCode bumped authority := by
     left
     rw [hself]
-    exact Nat.le_add_left 1 _
+    exact UInt64.pos_iff_ne_zero.mpr (nonce_add_one_ne_zero guard)
   have hacc : ∀ other, other ≠ authority → bumped.getAccount other = tx.getAccount other := by
     intro other hne
     simp only [TransactionState.getAccount, hother other hne]
@@ -136,14 +143,15 @@ private theorem rebuildState_delegate_of_plain {block : BlockState} {tx tx' : Tr
       rcases storage_modifyState hnonce with hs | ⟨hf, -⟩
       · exact hs
       · have hn := congrArg Account.nonce (Except.ok.inj hf)
-        simp [EMPTY_ACCOUNT] at hn
+        simp only [EMPTY_ACCOUNT] at hn
+        exact absurd hn (nonce_add_one_ne_zero guard')
     rw [hbump.1, hbump.2]
     -- From Paris, setting the code deletes an account that it leaves empty, with its storage.
     exact (storage_setCode hcode).imp id fun hs => hs.2
   -- The authority had neither a nonce nor code, so the new code and the new nonce keep both.
   refine ⟨⟨⟨hp.trans valid.blockState, ?_, ?_, ?_, ?_⟩, ?_⟩,
     (keepsNonceOrCode_setCode_of_not_hasNonceOrCode hplain hcode).trans
-      (keepsNonceOrCode_incrementNonce hnonce)⟩
+      (keepsNonceOrCode_incrementNonce guard' hnonce)⟩
   · intro hash bytes hread
     rw [TransactionState.getCode_modifyState hnonce] at hread
     exact code_setCode valid.code hcode hash bytes hread
@@ -167,7 +175,7 @@ private theorem rebuildState_delegate_of_plain {block : BlockState} {tx tx' : Tr
     have hne : other ≠ authority := by
       rintro rfl
       rw [hself] at hn
-      exact Nat.succ_ne_zero _ hn
+      exact nonce_add_one_ne_zero guard hn
     rw [hacc other hne] at hn hc ⊢
     exact valid.delegations other code hn hc hv
   · intro other hmem
@@ -181,7 +189,7 @@ private theorem not_hasNonceOrCode_of_authorityAccepts {block : BlockState}
     (valid : RebuildState block tx) (haccept : authorityAccepts tx authority auth = .ok true)
     (hn0 : (tx.getAccount authority).nonce = 0) : ¬HasNonceOrCode tx authority := by
   rintro (hn | hc)
-  · omega
+  · exact absurd (hn0 ▸ hn) (by decide)
   unfold authorityAccepts TransactionState.getAccountCode at haccept
   cases hcode : tx.getCode (tx.getAccount authority).codeHash with
   | error e => simp [hcode, bind, Except.bind] at haccept
@@ -206,7 +214,7 @@ private theorem applyAuthorization_rebuildState {block : BlockState} {chainId : 
     (valid : RebuildState block done.state)
     (h : applyAuthorization fork chainId done auth = .ok done') :
     RebuildState block done'.state ∧ KeepsNonceOrCode done.state done'.state := by
-  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
+  rcases applyAuthorization_cases h with rfl | ⟨authority, hscope, -, ⟨-, rfl⟩ |
     ⟨haccept, paid, state, refund, hpay, hdelegate, rfl⟩⟩
   · exact ⟨valid, .refl _⟩
   · exact ⟨valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl,
@@ -225,9 +233,18 @@ private theorem applyAuthorization_rebuildState {block : BlockState} {chainId : 
       simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h3
       obtain ⟨rfl, -⟩ := h3
       obtain ⟨v1, k1⟩ := vrec.setCode hn hcode
-      obtain ⟨v2, k2, -⟩ := v1.incrementNonce hnonce
+      -- The authority holds the nonce of the authorization, which is below the greatest nonce.
+      have guard : (coded.getAccount authority).nonce ≠ MAX_NONCE := by
+        rw [(TransactionState.getAccount_setCode hcode).1,
+          TransactionState.getAccount_recordAccountRead]
+        show (done.state.getAccount authority).nonce ≠ MAX_NONCE
+        rw [nonce_of_authorityAccepts haccept]
+        exact UInt64.ne_of_lt (nonce_lt_of_authorizationInScope hscope)
+      obtain ⟨v2, k2, -⟩ := v1.incrementNonce guard hnonce
       exact ⟨v2, krec.trans (k1.trans k2)⟩
-    · have hplain := not_hasNonceOrCode_of_authorityAccepts vrec haccept (by omega)
+    · have hn0 : ((done.state.recordAccountRead authority).getAccount authority).nonce = 0 :=
+      Classical.byContradiction fun h0 => hn (UInt64.pos_iff_ne_zero.mpr h0)
+      have hplain := not_hasNonceOrCode_of_authorityAccepts vrec haccept hn0
       obtain ⟨v, k⟩ := rebuildState_delegate_of_plain vrec hplain hdelegate
       exact ⟨v, krec.trans k⟩
 
@@ -513,6 +530,8 @@ theorem TransactionRun.messageReady [LawfulGasMeter Meter] {env : BlockEnvironme
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ MAX_NONCE)
     -- The run takes its steps with these values.
     (h : TransactionRun Meter env block included tx out target bought message output settled) :
     -- After the purchase of gas, the state has the rebuild property.
@@ -523,7 +542,8 @@ theorem TransactionRun.messageReady [LawfulGasMeter Meter] {env : BlockEnvironme
       (∀ t, message.target = some t → message.currentTarget = t) := by
   obtain ⟨hTarget, hBought, hMessage, -⟩ := h
   -- Buying the gas keeps the rebuild property, and raises the nonce of the sender.
-  obtain ⟨vb, -, hnonce⟩ := buyGas_rebuildState (RebuildState.ofBlock code delegations) hBought
+  obtain ⟨vb, -, hnonce⟩ :=
+    buyGas_rebuildState (RebuildState.ofBlock code delegations) guard hBought
   refine ⟨vb, caller_transactionMessage hMessage ▸ .inl hnonce, fun t ht => ?_⟩
   -- A call of a transaction runs at its recipient.
   exact (recipient_of_transactionMessage hTarget hMessage t ht).symm
@@ -539,13 +559,15 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter]
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ MAX_NONCE)
     -- The run with the meter gives `output`.
     (h : runTransaction Meter env block included tx = .ok output) :
     -- The state at the end keeps what the end of a transaction needs.
     RebuildEnd block output.state := by
   obtain ⟨target, bought, message, out, settled, hrun⟩ := runTransaction_eq_ok h
   -- Buying the gas keeps the rebuild property of the state on its block.
-  obtain ⟨vb, hcaller, htarget⟩ := hrun.messageReady code delegations
+  obtain ⟨vb, hcaller, htarget⟩ := hrun.messageReady code delegations guard
   obtain ⟨-, -, -, hOutput, -, hSettle, hDeleted⟩ := hrun
   -- So do its authorizations and its message.
   have vout := processMessageCall_rebuildState (Nat.le_trans (by decide) hfork)
@@ -578,11 +600,14 @@ theorem processTransaction_rebuildEnd (hfork : .dencun ≤ fork) {env : BlockEnv
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
     (delegations : DelegationsHaveNonce (.ofBlock block))
-    (h : processTransaction env block included tx = .ok output) :
+    -- The transaction runs to `output`.
+    (h : processTransaction env block included tx = .ok output)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ MAX_NONCE) :
     RebuildEnd block output.state := by
   rw [processTransaction_unfold] at h
   split at h
-  · exact runTransaction_rebuildEnd hfork code delegations h
-  · exact runTransaction_rebuildEnd hfork code delegations h
+  · exact runTransaction_rebuildEnd hfork code delegations guard h
+  · exact runTransaction_rebuildEnd hfork code delegations guard h
 
 end EthLib.Execution.Transactions

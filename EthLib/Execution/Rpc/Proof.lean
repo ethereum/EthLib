@@ -87,11 +87,9 @@ def accountProofOfJson (j : Json) : Read AccountProof := do
   -- The schema: an address of 20 bytes, a nonce below `2^64`, and a balance below `2^256`.
   --
   -- A code hash and a storage root of 32 bytes, and each node of a proof a byte string.
-  --
-  -- The writer does not bound the nonce, so the reader takes back only a nonce below `2^64`.
   return {
     address := ← address "address" (← field "address")
-    nonce := ← quantity "nonce" 64 (← field "nonce")
+    nonce := ← uint64 "nonce" (← field "nonce")
     balance := BitVec.ofNat 256 (← quantity "balance" 256 (← field "balance"))
     codeHash := ← fixedBytes "codeHash" 32 (← field "codeHash")
     storageHash := ← fixedBytes "storageHash" 32 (← field "storageHash")
@@ -114,7 +112,7 @@ def accountProofJson (p : AccountProof) : Json :=
     ("accountProof", proofNodesJson p.accountProof),
     ("balance", quantityJson p.balance.toNat),
     ("codeHash", dataJson p.codeHash.toList),
-    ("nonce", quantityJson p.nonce),
+    ("nonce", quantityJson p.nonce.toNat),
     ("storageHash", dataJson p.storageHash.toList),
     ("storageProof", listJson storageProofJson p.storageProof)]
 

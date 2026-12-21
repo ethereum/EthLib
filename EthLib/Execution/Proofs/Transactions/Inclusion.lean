@@ -82,7 +82,7 @@ theorem checkSender_ok_iff {fork : Fork} {state : TransactionState} {sender : Ad
     -- The check of the sender passes exactly when the parts below hold.
     checkSender fork state sender tx = .ok u ↔
       -- The nonce of the transaction is the sender's.
-      tx.nonce.toNat = (state.getAccount sender).nonce ∧
+      tx.nonce.toNat = (state.getAccount sender).nonce.toNat ∧
         -- The balance covers the most that its gas and blobs can cost, and the value.
         tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat ∧
         -- The code of the sender exists, as `code`.
@@ -161,7 +161,7 @@ structure CheckInclusionRun {fork : Fork} (chainId : UInt64) (env : BlockEnviron
     -- Before Dencun, the base fee per blob gas is 0, and the transaction carries no blob.
     0 < calculateTotalBlobGas tx → blobGasPriceOf env ≤ tx.maxFeePerBlobGas
   /-- The nonce of the transaction is the nonce of the sender in `state`. -/
-  nonceOk : tx.nonce.toNat = (state.getAccount sender).nonce
+  nonceOk : tx.nonce.toNat = (state.getAccount sender).nonce.toNat
   /-- The balance of the sender in `state` is at least the most that the transaction can cost. -/
   balanceOk :
     -- That cost is the maximum fee of its gas and, by EIP-4844, of its blobs, plus its value.
@@ -298,7 +298,7 @@ theorem checkInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
       -- The price per gas of the result is the effective gas price at the base fee.
       inc.gasPrice = effectiveGasPrice (baseFeeOf env) tx ∧
       -- Its nonce is the sender's.
-      tx.nonce.toNat = (state.getAccount inc.sender).nonce ∧
+      tx.nonce.toNat = (state.getAccount inc.sender).nonce.toNat ∧
       -- The sender holds its cost.
       tx.maxGasFee + tx.value.toNat ≤ (state.getAccount inc.sender).balance.toNat ∧
       -- The code of the sender exists, as `code`.
@@ -331,6 +331,52 @@ theorem checkInclusion_validateTransaction {fork : Fork} {chainId : UInt64}
     validateTransaction fork inc.sender tx = .ok inc.intrinsicGas := by
   obtain ⟨run, rfl⟩ := checkInclusion_steps h
   exact run.intrinsicGasOk
+
+/-- A sender that passes the check of its nonce, balance and code does not hold the greatest nonce.
+
+The nonce of the transaction is below `2^64 - 1`.
+
+It either equals that of the sender or is skipped. -/
+private theorem checkSender_nonce_ne {fork : Fork} {state : TransactionState} {sender : Address}
+    {tx : Transaction} {signed skipNonce : Bool} {u : Unit}
+    -- The check of the sender passes, with the nonce skipped or not.
+    (h : checkSender fork state sender tx signed skipNonce = .ok u)
+    -- The nonce of the transaction is below the greatest nonce.
+    (lt : tx.nonce.toNat < State.MAX_NONCE.toNat) :
+    (state.getAccount sender).nonce ≠ State.MAX_NONCE := by
+  intro heq
+  have hn := congrArg UInt64.toNat heq
+  simp only [State.MAX_NONCE_toNat] at hn lt
+  cases skipNonce
+  · simp only [checkSender, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, failIf_ok_iff,
+      decide_eq_false_iff_not, Nat.not_lt] at h
+    omega
+  · simp only [checkSender, ↓reduceIte, bind_ok_iff, failIf_ok_iff,
+      decide_eq_false_iff_not] at h
+    obtain ⟨_, h1, -⟩ := h
+    exact h1 (heq ▸ UInt64.le_refl _)
+
+/-- The sender of a transaction that may enter its block does not hold the greatest nonce.
+
+The nonce of the transaction is below `2^64 - 1` by EIP-2681, and it is the nonce of the sender.
+
+A simulation may name the sender and lift rules, and still the sender does not hold it. -/
+theorem checkInclusion_sender_nonce_ne {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : Transaction} {inc : Included} {knownSender : Option Address} {lifted : LiftedRules}
+    (h : checkInclusion chainId env used state tx knownSender lifted = .ok inc) :
+    (state.getAccount inc.sender).nonce ≠ State.MAX_NONCE := by
+  obtain ⟨sender, intrinsic, gasPrice, blobGas⟩ := inc
+  unfold checkInclusion at h
+  by_cases hg : fork ≥ .glamsterdam
+  · simp only [hg, ↓reduceIte, bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq,
+      Included.mk.injEq] at h
+    obtain ⟨_, -, _, -, _, hv, _, -, _, -, _, rfl, _, -, _, hs, rfl, -, -, -⟩ := h
+    exact checkSender_nonce_ne hs (validateTransaction_nonce_lt hv)
+  · simp only [hg, ↓reduceIte, bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq,
+      Included.mk.injEq] at h
+    obtain ⟨_, hv, _, -, _, -, _, -, _, -, _, -, _, rfl, _, -, _, hs, rfl, -, -, -⟩ := h
+    exact checkSender_nonce_ne hs (validateTransaction_nonce_lt hv)
 
 /-- A transaction that may enter its block has a type that exists at the fork of the block. -/
 theorem checkInclusion_type_since_le {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}

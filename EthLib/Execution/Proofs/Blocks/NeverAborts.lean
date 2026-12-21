@@ -14,11 +14,7 @@ The transition fails in three ways: the block is invalid, the run aborts, or the
 
 An error of the state is a missing account, a missing code, a short balance or an overflow.
 
-Five hypotheses exclude every abort and every error of the state.
-
-One of them bounds every nonce by `2^64 - 1`, as [EIP-2681][e2681] does.
-
-[e2681]: https://eips.ethereum.org/EIPS/eip-2681#specification
+Four hypotheses exclude every abort and every error of the state.
 -/
 
 @[expose] public section
@@ -34,8 +30,6 @@ variable {fork : Fork}
 /-- The transition of a block fails only with an error that makes it invalid. -/
 theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {e : BlockError}
-    -- Every nonce of the state is at most `2^64 - 1`, by EIP-2681.
-    (hfit : chain.state.NoncesFit)
     -- The state holds the code of every account.
     (available : chain.state.HasCodes)
     -- The supply plus the ether that the block creates leaves room for every credit.
@@ -73,7 +67,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     fun index codeHash he => ?_⟩
   -- Under the hypotheses, an abort can only be an error of the state, which cannot occur.
   · subst he
-    obtain ⟨s, rfl⟩ := stateTransition_aborted hfit hwords h
+    obtain ⟨s, rfl⟩ := stateTransition_aborted hwords h
     exact (noState s).1 rfl
   · subst he
     exact stateTransition_systemCallFailed h

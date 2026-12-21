@@ -117,7 +117,7 @@ def balances (b : AccessListBuilder) (address : Address) : Std.ExtTreeMap BlockA
   (b.accounts[address]?.map (·.balanceChanges)).getD ∅
 
 /-- The nonce changes of an account. -/
-def nonces (b : AccessListBuilder) (address : Address) : Std.ExtTreeMap BlockAccessIndex Nat :=
+def nonces (b : AccessListBuilder) (address : Address) : Std.ExtTreeMap BlockAccessIndex UInt64 :=
   (b.accounts[address]?.map (·.nonceChanges)).getD ∅
 
 /-- The code changes of an account. -/
@@ -914,14 +914,11 @@ theorem Tracks.balance_build {b : AccessListBuilder} {base now : BlockState}
 
 /-- The list of a builder that follows the block gives each nonce as it is now.
 
-An account with no nonce change in the list keeps its nonce from `base`.
-
-The nonce is in 64 bits, as the list holds it. -/
+An account with no nonce change in the list keeps its nonce from `base`. -/
 theorem Tracks.nonce_build {b : AccessListBuilder} {base now : BlockState}
     (h : b.Tracks base now) (address : Address) :
-    UInt64.ofNat ((TransactionState.ofBlock now).getAccount address).nonce =
-      b.build.nonceAfter address
-        (UInt64.ofNat ((TransactionState.ofBlock base).getAccount address).nonce) := by
+    ((TransactionState.ofBlock now).getAccount address).nonce =
+      b.build.nonceAfter address ((TransactionState.ofBlock base).getAccount address).nonce := by
   rw [← (h.nonce address).lastOr_eq]
   simp only [BlockAccessList.nonceAfter, entry?_build, nonces, lastOr]
   cases b.accounts[address]? with
@@ -1007,9 +1004,9 @@ private theorem balanceAfter_upTo_build (b : AccessListBuilder) (address : Addre
 
 /-- The list up to `j` gives each nonce as the last nonce change up to `j`, or `base`. -/
 private theorem nonceAfter_upTo_build (b : AccessListBuilder) (address : Address)
-    (j : BlockAccessIndex) (base : Nat) :
-    (b.build.upTo j).nonceAfter address (UInt64.ofNat base) =
-      UInt64.ofNat (lastOr id ((b.nonces address).filter fun k _ => decide (k ≤ j)) base) := by
+    (j : BlockAccessIndex) (base : UInt64) :
+    (b.build.upTo j).nonceAfter address base =
+      lastOr id ((b.nonces address).filter fun k _ => decide (k ≤ j)) base := by
   simp only [BlockAccessList.nonceAfter, entry?_upTo, entry?_build, nonces, lastOr]
   cases b.accounts[address]? with
   | none => simp [toList_empty]
@@ -1096,7 +1093,7 @@ theorem Tracks.balance_build_upTo {b c : AccessListBuilder} {base now : BlockSta
     ((h.balance address).le k hk) hc) (hsame.balance address)]
   exact (h.balance address).lastOr_eq.symm
 
-/-- The list of `b` up to `j` gives each nonce in `now`, in 64 bits.
+/-- The list of `b` up to `j` gives each nonce in `now`.
 
 There, `c` follows the block from `base` to `now`, at a position of at most `j`.
 
@@ -1104,12 +1101,12 @@ And `b` holds the changes of `c` at positions of at most `j`. -/
 theorem Tracks.nonce_build_upTo {b c : AccessListBuilder} {base now : BlockState}
     {j : BlockAccessIndex} (h : c.Tracks base now) (hc : c.blockAccessIndex ≤ j)
     (hsame : SameChangesThrough j b c) (address : Address) :
-    UInt64.ofNat ((TransactionState.ofBlock now).getAccount address).nonce =
+    ((TransactionState.ofBlock now).getAccount address).nonce =
       (b.build.upTo j).nonceAfter address
-        (UInt64.ofNat ((TransactionState.ofBlock base).getAccount address).nonce) := by
+        ((TransactionState.ofBlock base).getAccount address).nonce := by
   rw [nonceAfter_upTo_build, filter_le_eq (fun k hk => UInt32.le_trans
     ((h.nonce address).le k hk) hc) (hsame.nonce address)]
-  exact congrArg UInt64.ofNat (h.nonce address).lastOr_eq.symm
+  exact (h.nonce address).lastOr_eq.symm
 
 /-- The list of `b` up to `j` gives each code hash in `now`.
 

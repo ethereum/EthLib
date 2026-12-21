@@ -55,7 +55,7 @@ theorem skippedCreateFrame_of_collision {fork : Fork} {Meter : Type} [GasMeter M
       evm.stack.val = value :: start :: size :: (scheme.words ++ rest) ∧
       -- The sender, its nonce, the scheme and the init code in grown memory give `address`.
       scheme.address evm.message.currentTarget
-          (evm.state.getAccount evm.message.currentTarget).nonce
+          (evm.state.getAccount evm.message.currentTarget).nonce.toNat
           (memoryReadBytes
             (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
             start.toNat size.toNat) = .ok address ∧

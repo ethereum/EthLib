@@ -116,7 +116,7 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
       (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : BalanceChange)) (·.blockAccessIndex)
         fun _ _ => rfl)
   · exact isChain_decide_of_pairwise (pairwise_lt_positions _
-      (fun i v => (⟨i, UInt64.ofNat v⟩ : NonceChange)) (·.blockAccessIndex) fun _ _ => rfl)
+      (fun i v => (⟨i, v⟩ : NonceChange)) (·.blockAccessIndex) fun _ _ => rfl)
   · exact isChain_decide_of_pairwise
       (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : CodeChange)) (·.blockAccessIndex)
         fun _ _ => rfl)

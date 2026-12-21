@@ -21,7 +21,7 @@ The proofs about transactions use them for the sender, which has a nonce once it
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork)
-open EthLib.Execution.State (EMPTY_CODE_HASH TransactionState)
+open EthLib.Execution.State (EMPTY_CODE_HASH MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -38,9 +38,9 @@ theorem PlainAccount.of_createsFresh {allowed : Address → Prop} {address : Add
     (hallowed : ¬allowed address) : PlainAccount address tx' := by
   obtain ⟨hn, hc, hcode⟩ := plain
   have hc' : address ∉ tx'.createdAccounts := fun hx =>
-    (h.fresh address hx hc).elim (fun h0 => by have := h0.1; omega) hallowed
+    (h.fresh address hx hc).elim (fun h0 => absurd (h0.1 ▸ hn) (by decide)) hallowed
   -- A message never creates the account, so it keeps no code.
-  exact ⟨Nat.le_trans hn (h.nonce address), hc', h.code address hc' hcode⟩
+  exact ⟨UInt64.le_trans hn (h.nonce address), hc', h.code address hc' hcode⟩
 
 /-- A caller that takes in a child marks `address` only if the caller or the child marks it. -/
 theorem unmarked_incorporateChild {caller child : Evm fork Meter} {address : Address}
@@ -98,6 +98,8 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation runs to the frame `ended`, which may have halted with an error.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The nonce of its new address is not the greatest nonce of EIP-2681.
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
         -- A creation must not go to `address`.
         message.currentTarget ≠ address →
           -- The account at `address` must be plain in the state that the creation starts from.
@@ -164,8 +166,7 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
         have hd := TransactionState.nonce_eq_zero_of_accountDeployable
           (step_eq_child_deployable h ht)
         rw [heq] at hd
-        have := plain.1
-        omega
+        exact absurd (hd ▸ plain.1) (by decide)
       · simp only [ht] at hc
         refine hc.2.2 (fun heq => ?_) pcaller hcaller
         -- CALLCODE and DELEGATECALL run at the account of their sender.
@@ -177,7 +178,7 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
           intro hsize
           exact sc hsize (heq ▸ plain.2.2)
   -- The proof is by strong induction on the gas of the message, for calls and creations together.
-  have both := processMessage_rel_byKind (fork := fork) (Meter := Meter) (R := R)
+  have both := processMessage_rel_guarded_byKind (fork := fork) (Meter := Meter) (R := R)
     (Inv := fun _ => True) (Mcall := Mcall) (Mcreate := Mcreate)
     (fun evm => ofStatic (.refl evm))
     (fun {a b c} hab hbc => ⟨C.trans hab.1 hbc.1, fun hinv plain hx =>
@@ -197,17 +198,18 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
       rcases hentry with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
       · exact hx
       · exact hx)
-    (fun hp hm hd => by
-      refine ⟨createsFresh_depositCode hp hm.1 (congrArg (·.currentTarget) hm.2.1) hd,
+    (fun guard hp hm hd => by
+      refine ⟨createsFresh_depositCode guard hp hm.1 (congrArg (·.currentTarget) hm.2.1) hd,
         fun hne plain hx => ?_⟩
       rw [(createdAccounts_depositCode hd).2]
       exact hm.2.2 (fun heq => absurd heq hne)
-        (PlainAccount.of_createsFresh (createsFresh_prepareCreation hp).1 plain (Ne.symm hne)) hx)
+        (PlainAccount.of_createsFresh (createsFresh_prepareCreation guard hp).1 plain
+          (Ne.symm hne)) hx)
     n
   exact ⟨fun message state substate meter held hn ended h =>
       (both.1 message state substate meter held hn ended h).2.2,
-    fun message state substate meter held hn ended h =>
-      (both.2 message state substate meter held hn ended h).2⟩
+    fun message state substate meter held hn ended h guard =>
+      (both.2 message state substate meter held hn ended h guard).2⟩
 
 /-- A call never marks a plain account for deletion, unless it runs code there.
 
@@ -230,11 +232,13 @@ That holds at every fork, whether or not the creation ends with an error. -/
 theorem unmarked_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended} {address : Address}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (ne : message.currentTarget ≠ address) (plain : PlainAccount address state)
     (unmarked : address ∉ substate.accountsToDelete) :
     address ∉ ended.val.substate.accountsToDelete :=
   (unmarked_processMessage_induction address message.gas).2 message state substate meter held rfl
-    ended h ne plain unmarked
+    ended h guard ne plain unmarked
 
 end EthLib.Execution.Evm

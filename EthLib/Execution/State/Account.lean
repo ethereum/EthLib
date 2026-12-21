@@ -30,7 +30,7 @@ open EthLib.Serialization.Rlp
 /-- The state of an account, without its storage. -/
 structure Account where
   /-- The number of transactions that the account sent, or of contracts that it created. -/
-  nonce : Nat
+  nonce : UInt64
   /-- The ether that the account holds, in wei. -/
   balance : U256
   /-- The Keccak-256 hash of the code of the account. -/
@@ -40,7 +40,7 @@ structure Account where
 /-- The greatest nonce of an account, `2^64 - 1`, by [EIP-2681][eip-2681].
 
 [eip-2681]: https://eips.ethereum.org/EIPS/eip-2681#specification -/
-def MAX_NONCE : Nat := 2 ^ 64 - 1
+def MAX_NONCE : UInt64 := .ofNat (2 ^ 64 - 1)
 
 /-- The Keccak-256 hash of the empty byte string, the code hash of an account with no code.
 
@@ -59,7 +59,11 @@ def EMPTY_ACCOUNT : Account := { nonce := 0, balance := 0, codeHash := EMPTY_COD
 /-- Yellow Paper §4.1: an account and its storage root, as the RLP list of the fields of `p(a)`. -/
 @[instance_reducible]
 def Account.codec : Codec (Account × Hash32) := .ofFieldTuple
-  -- `sigma[a]_n`, then `sigma[a]_b` below `2^256`, then the 32-byte `sigma[a]_s` and `sigma[a]_c`.
+  -- `sigma[a]_n`, read below `2^64`, then `sigma[a]_b` below `2^256`.
+  --
+  -- The nonce is stricter than the `2^256` of Yellow Paper §4.1, as EIP-2681 bounds it.
+  --
+  -- Then the 32-byte `sigma[a]_s` and `sigma[a]_c`.
   (fun (account, storageRoot) => (account.nonce, account.balance, storageRoot, account.codeHash))
   (fun (nonce, balance, storageRoot, codeHash) => ({ nonce, balance, codeHash }, storageRoot))
 

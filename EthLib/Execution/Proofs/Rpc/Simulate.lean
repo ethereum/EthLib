@@ -502,7 +502,7 @@ abbrev accountAt (s : State) (a : Address) : Account :=
   (s.getAccountOptional a).getD EMPTY_ACCOUNT
 
 /-- An override that sets the nonce gives the account that nonce. -/
-theorem applyAccountOverride_nonce (s : State) (a : Address) {o : AccountOverride} {n : Nat}
+theorem applyAccountOverride_nonce (s : State) (a : Address) {o : AccountOverride} {n : UInt64}
     (h : o.nonce = some n) : (accountAt (applyAccountOverride s a o) a).nonce = n := by
   have hc : o.changesState = true := by simp [AccountOverride.changesState, h]
   simp [accountAt, applyAccountOverride, hc, State.getAccountOptional, h]

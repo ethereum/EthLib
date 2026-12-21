@@ -32,7 +32,6 @@ public import EthLib.Execution.Proofs.Blocks.GenesisFile
 public import EthLib.Execution.Proofs.Blocks.Halts
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 public import EthLib.Execution.Proofs.Blocks.NoAccount
-public import EthLib.Execution.Proofs.Blocks.NoncesFit
 public import EthLib.Execution.Proofs.Blocks.Overflow
 public import EthLib.Execution.Proofs.Blocks.ProofOfWork
 public import EthLib.Execution.Proofs.Blocks.Header

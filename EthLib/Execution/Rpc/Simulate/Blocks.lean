@@ -274,7 +274,7 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
             else .legacy).toByte }
       else call
     -- The nonce of the sender after the earlier calls, and the default gas of the call.
-    let nonce := ((TransactionState.ofBlock before.block).getAccount sender).nonce
+    let nonce := ((TransactionState.ofBlock before.block).getAccount sender).nonce.toNat
     let gas := defaultCallGas fork validation env.gasLimit before.gas budget
     let call := call.withDefaults nonce gas
     -- A blob fee cap on a call without blobs is dropped, as the fixtures show.

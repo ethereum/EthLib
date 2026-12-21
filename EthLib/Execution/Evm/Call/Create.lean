@@ -152,7 +152,7 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
   -- Otherwise the creation goes on.
   else do
     -- `ADDR(I_a, sigma[I_a]_n, zeta, i)`, with the nonce before it grows (§7; EIP-1014).
-    let address ← scheme.address current sender.nonce initCode
+    let address ← scheme.address current sender.nonce.toNat initCode
     -- The address joins `A_a` (§7, `A*`), and EIP-7928 records its read, even on a later halt.
     let evm := recordAccountRead (accessAddress evm address).2 address
     -- A halt below keeps the reads that EIP-7928 records.

@@ -73,20 +73,28 @@ theorem sameOutside_foldlM_applyAuthorization {chainId : Nat} :
 theorem nonceLe_applyAuthorization {chainId : Nat} {done done' : Delegations Meter}
     {auth : Authorization} (h : applyAuthorization fork chainId done auth = .ok done') :
     NonceLe done.state done'.state := by
-  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
-    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
+  rcases applyAuthorization_cases h with rfl | ⟨authority, hscope, -, ⟨-, rfl⟩ |
+    ⟨haccept, paid, state, refund, hpay, hdelegate, rfl⟩⟩
   · exact NonceLe.refl _
   · exact NonceLe.refl _
   · obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
-    unfold delegate at hdelegate
-    obtain ⟨coded, hcode, hdelegate⟩ := bind_ok_iff.mp hdelegate
-    obtain ⟨bumped, hnonce, hdelegate⟩ := bind_ok_iff.mp hdelegate
-    cases hdelegate
-    rw [hstate] at hcode
+    obtain ⟨-, hself, hother⟩ := delegate_eq_ok hdelegate
+    -- The authority holds the nonce of the authorization, which is below the greatest nonce.
+    have hnonce : (done.state.getAccount authority).nonce = auth.nonce :=
+      nonce_of_authorityAccepts haccept
+    have guard : auth.nonce ≠ State.MAX_NONCE :=
+      UInt64.ne_of_lt (nonce_lt_of_authorizationInScope hscope)
+    rw [hstate] at hself hother
     intro address
-    have h1 := nonceLe_setCode hcode address
-    simp only [State.TransactionState.getAccount_recordAccountRead] at h1
-    exact Nat.le_trans h1 (nonceLe_incrementNonce hnonce address)
+    by_cases hne : address = authority
+    · subst hne
+      rw [hself]
+      simp only [State.TransactionState.getAccount_recordAccountRead, hnonce]
+      rw [UInt64.le_iff_toNat_le, State.nonce_add_one_toNat guard]
+      exact Nat.le_succ _
+    · unfold State.TransactionState.getAccount
+      rw [hother address hne]
+      exact UInt64.le_refl _
 
 /-- Applying an authorization keeps the created accounts. -/
 theorem createdAccounts_applyAuthorization {chainId : Nat} {done done' : Delegations Meter}
@@ -316,7 +324,11 @@ Every word of storage stays, because the higher nonce keeps the account.
 
 No code changes. -/
 theorem buyGas_keeps {env : BlockEnvironment fork} {state state' : State.TransactionState}
-    {sender : Address} (h : buyGas env state sender tx = .ok state') :
+    {sender : Address}
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount sender).nonce ≠ State.MAX_NONCE)
+    -- The sender buys the gas, which gives the state `state'`.
+    (h : buyGas env state sender tx = .ok state') :
     (state'.getAccount sender).codeHash = (state.getAccount sender).codeHash ∧
       (∀ address key, state'.getStorage address key = state.getStorage address key) ∧
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
@@ -325,11 +337,16 @@ theorem buyGas_keeps {env : BlockEnvironment fork} {state state' : State.Transac
   obtain ⟨hself, -⟩ := getAccount_incrementNonce hnonce
   have hlive : state'.getAccountOptional sender ≠ none := by
     intro hnone
-    simp [getAccount, hnone, State.EMPTY_ACCOUNT] at hnonce'
+    have h0 : (state'.getAccount sender).nonce = 0 := by
+      simp [getAccount, hnone, State.EMPTY_ACCOUNT]
+    exact State.nonce_add_one_ne_zero guard (by rw [← hnonce']; exact h0)
   have hbumped : bumped.getAccountOptional sender ≠ none := by
     intro hnone
-    have := congrArg State.Account.nonce hself
-    simp [getAccount, hnone, State.EMPTY_ACCOUNT] at this
+    have h0 : (bumped.getAccount sender).nonce = 0 := by
+      simp [getAccount, hnone, State.EMPTY_ACCOUNT]
+    have hn : (bumped.getAccount sender).nonce = (state.getAccount sender).nonce + 1 :=
+      congrArg State.Account.nonce hself
+    exact State.nonce_add_one_ne_zero guard (by rw [← hn]; exact h0)
   refine ⟨?_, fun address key => ?_, fun codeHash => ?_⟩
   · obtain ⟨account, hf, hread, -⟩ := modifyState_eq_ok hfee
     rw [hself] at hf
@@ -651,7 +668,8 @@ abbrev FirstFrameHalts (Meter : Type) [GasMeter Meter] (tx : Transaction)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included) : Prop :=
   let pre := State.TransactionState.ofBlock block
   ∃ target bought message e read,
-    messageTarget included.sender (pre.getAccount included.sender).nonce tx = .ok target ∧
+    messageTarget included.sender (pre.getAccount included.sender).nonce.toNat tx =
+      .ok target ∧
     buyGas env pre included.sender tx = .ok bought ∧
     transactionMessage env
       { origin := included.sender, gasPrice := included.gasPrice,
@@ -665,7 +683,8 @@ abbrev FailedRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter] (tx : Tr
     (out : TransactionOutput) : Prop :=
   let pre := State.TransactionState.ofBlock block
   ∃ target bought message output base gasLeft refund,
-    messageTarget included.sender (pre.getAccount included.sender).nonce tx = .ok target ∧
+    messageTarget included.sender (pre.getAccount included.sender).nonce.toNat tx =
+      .ok target ∧
     -- The sender buys the gas: its nonce grows by one and it pays the fee.
     --
     -- The fee is the gas limit times the price, plus the blob fee.
@@ -703,6 +722,9 @@ abbrev FailedRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter] (tx : Tr
 /-- A failed run at one gas meter leaves the fees, the nonce and any committed authorizations. -/
 theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     {block : State.BlockState} (h : runTransaction Meter env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     (failed : out.error.isSome = true) : FailedRun Meter tx env block included out := by
   dsimp only [FailedRun]
   rw [runTransaction_unfold] at h
@@ -748,7 +770,9 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
           exact Nat.le_refl _
         · rw [hsame.getAccount_eq List.not_mem_nil]
           exact nonceLe_prepareFirstFrame hfirst _
-      omega
+      exact UInt64.pos_iff_ne_zero.mp (UInt64.lt_of_lt_of_le (UInt64.pos_iff_ne_zero.mpr (by
+        rw [hbump]
+        exact State.nonce_add_one_ne_zero guard)) hle)
     obtain ⟨-, hnonce, hcode, hbal, hstore, -⟩ := settleGas_accounts hsettle' address
     exact ⟨hnonce, hcode, hbal, fun key hcoinbase => hstore key (.inr hsender) hcoinbase⟩
   · rcases hcases with ⟨e, read, hprep, hstate⟩ | ⟨first, hfirst, hsame, hcode⟩
@@ -795,16 +819,22 @@ It also leaves the authorizations that its first frame commits.
 
 Up to BPO5 it runs with one counter of gas, and from Glamsterdam with the meter of state gas. -/
 theorem processTransaction_values_of_error {block : State.BlockState}
-    (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome = true) :
+    -- The transaction runs to `out`.
+    (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
+    -- The run ends with an error.
+    (failed : out.error.isSome = true) :
     (fork < .glamsterdam ∧ FailedRun Nat tx env block included out) ∨
       (.glamsterdam ≤ fork ∧
         FailedRun StateGasMeter tx env block included out) := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam] at h
-    exact .inr ⟨hglam, runTransaction_values_of_error h failed⟩
+    exact .inr ⟨hglam, runTransaction_values_of_error h guard failed⟩
   · have hlt_glam : fork < .glamsterdam := Nat.lt_of_not_le hglam
     rw [processTransaction_of_lt_glamsterdam hlt_glam] at h
-    exact .inl ⟨hlt_glam, runTransaction_values_of_error h failed⟩
+    exact .inl ⟨hlt_glam, runTransaction_values_of_error h guard failed⟩
 
 /-- A creation holds no authorization. -/
 theorem authorizations_eq_nil_of_to_eq_none (h : tx.to = none) : tx.authorizations = [] := by
@@ -814,15 +844,17 @@ theorem authorizations_eq_nil_of_to_eq_none (h : tx.to = none) : tx.authorizatio
 
 It adds one to the nonce of the sender. -/
 private theorem buyGas_authority {state bought : State.TransactionState} {sender : Address}
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount sender).nonce ≠ State.MAX_NONCE)
     (hbought : buyGas env state sender tx = .ok bought) (authority : Address) :
     (bought.getAccount authority).codeHash = (state.getAccount authority).codeHash ∧
       (bought.getAccount authority).nonce =
-        (state.getAccount authority).nonce + (if authority = sender then 1 else 0) ∧
+        (state.getAccount authority).nonce + (if authority = sender then (1 : UInt64) else 0) ∧
       (authority ≠ sender →
         (bought.getAccount authority).balance = (state.getAccount authority).balance) := by
   by_cases hs : authority = sender
   · subst hs
-    refine ⟨(buyGas_keeps hbought).1, ?_, fun hne => absurd rfl hne⟩
+    refine ⟨(buyGas_keeps guard hbought).1, ?_, fun hne => absurd rfl hne⟩
     rw [(buyGas_sender rfl hbought).2.2]
     simp
   · rw [(sameOutside_buyGas hbought).getAccount_eq (by simpa using hs)]
@@ -851,6 +883,9 @@ private theorem failedRun_authority_of_halts {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter] {block : State.BlockState}
     -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- The preparation of its first frame halts.
     (hhalt : FirstFrameHalts Meter tx env block included)
     -- The authority read.
@@ -859,7 +894,8 @@ private theorem failedRun_authority_of_halts {Meter : Type} [GasMeter Meter]
     let pre := State.TransactionState.ofBlock block
     -- The nonce of the authority grows by one if it is the sender, and stays otherwise.
     (out.state.getAccount authority).nonce =
-        (pre.getAccount authority).nonce + (if authority = included.sender then 1 else 0) ∧
+        (pre.getAccount authority).nonce +
+          (if authority = included.sender then (1 : UInt64) else 0) ∧
       -- Its code hash stays.
       (out.state.getAccount authority).codeHash = (pre.getAccount authority).codeHash ∧
       -- Unless the authority is the sender or the beneficiary, its balance stays.
@@ -884,7 +920,7 @@ private theorem failedRun_authority_of_halts {Meter : Type} [GasMeter Meter]
   have hbase := hsame.getAccount_eq (address := authority) List.not_mem_nil
   obtain ⟨hnonce, hhash, hbal⟩ :=
     failedRun_settled hsettled (authority := authority)
-  obtain ⟨hb_hash, hb_nonce, hb_bal⟩ := buyGas_authority hbought authority
+  obtain ⟨hb_hash, hb_nonce, hb_bal⟩ := buyGas_authority guard hbought authority
   refine ⟨by rw [hnonce, hbase, hb_nonce], by rw [hhash, hbase, hb_hash], fun hs hc => ?_⟩
   rw [hbal hs hc, hbase, hb_bal hs]
 
@@ -894,6 +930,9 @@ private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter] {block : State.BlockState}
     -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- The fork is before Glamsterdam, or the preparation of the first frame does not halt.
     (hstarts : fork < .glamsterdam ∨ ¬FirstFrameHalts Meter tx env block included)
     -- The authority and its code before the transaction.
@@ -906,11 +945,12 @@ private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
     -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
     -- The nonce `start` of the authority after the gas purchase.
-    let start := (pre.getAccount authority).nonce + if authority = included.sender then 1 else 0
+    let start := (pre.getAccount authority).nonce +
+      if authority = included.sender then (1 : UInt64) else 0
     -- The authorizations that the authority accepts from that nonce.
     let accepted := acceptedBy env.chainId.toNat authority start tx.authorizations
     -- The nonce grows by one for each accepted authorization.
-    (out.state.getAccount authority).nonce = start + accepted.length ∧
+    (out.state.getAccount authority).nonce = start + .ofNat accepted.length ∧
       -- The code hash is that of the last accepted one's code, or stays if none is accepted.
       (out.state.getAccount authority).codeHash =
         delegatedCodeHash accepted (pre.getAccount authority).codeHash ∧
@@ -923,9 +963,9 @@ private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
     houtput, rfl, -, -, -, -, hsettled, -, hcases⟩ := hrun
   obtain ⟨hnonce, hhash, hbal⟩ :=
     failedRun_settled hsettled (authority := authority)
-  obtain ⟨hb_hash, hb_nonce, hb_bal⟩ := buyGas_authority hbought authority
+  obtain ⟨hb_hash, hb_nonce, hb_bal⟩ := buyGas_authority guard hbought authority
   have hb_code : bought.getCode (bought.getAccount authority).codeHash = .ok code := by
-    rw [hb_hash, (buyGas_keeps hbought).2.2]
+    rw [hb_hash, (buyGas_keeps guard hbought).2.2]
     exact hcode
   rcases hcases with ⟨hhalt, hsame, -, -⟩ | ⟨first, done, hto, -, hdone, hsame_done, -, -⟩
   · -- No authorization stays, and none is accepted.
@@ -949,7 +989,9 @@ private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
         · exact absurd ⟨target, bought, message, e, read, htarget0, hbought, hmessage, hprep⟩ hnot
     have hbase := hsame.getAccount_eq (address := authority) List.not_mem_nil
     rw [hnil]
-    refine ⟨by rw [hnonce, hbase, hb_nonce]; rfl, by rw [hhash, hbase, hb_hash]; rfl,
+    refine ⟨by
+      rw [hnonce, hbase, hb_nonce, List.length_nil, show UInt64.ofNat 0 = 0 from rfl,
+        UInt64.add_zero], by rw [hhash, hbase, hb_hash]; rfl,
       fun hs hc => ?_⟩
     rw [hbal hs hc, hbase, hb_bal hs]
   · have hdelegated := foldlM_applyAuthorization_authority hdone hb_code hdelegable
@@ -968,6 +1010,9 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter] {block : State.BlockState}
     -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- The authority and its code before the transaction.
     {authority : Address} {code : ByteArray}
     -- The code of the authority before the transaction is `code`.
@@ -984,7 +1029,8 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
     let pre := State.TransactionState.ofBlock block
     -- The nonce of the authority grows by one if it is the sender, and stays otherwise.
     (out.state.getAccount authority).nonce =
-        (pre.getAccount authority).nonce + (if authority = included.sender then 1 else 0) ∧
+        (pre.getAccount authority).nonce +
+          (if authority = included.sender then (1 : UInt64) else 0) ∧
       -- Its code hash stays.
       (out.state.getAccount authority).codeHash = (pre.getAccount authority).codeHash ∧
       -- Unless the authority is the sender or the beneficiary, its balance stays.
@@ -1000,16 +1046,16 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
   obtain ⟨hnonce, hhash', hbal⟩ :=
     failedRun_settled hsettled (authority := authority)
   have hstore := (hsettled authority).2.2.2
-  obtain ⟨hb_hash, hb_nonce, hb_bal⟩ := buyGas_authority hbought authority
+  obtain ⟨hb_hash, hb_nonce, hb_bal⟩ := buyGas_authority guard hbought authority
   have hb_store : ∀ key, bought.getStorage authority key = pre.getStorage authority key :=
-    fun key => (buyGas_keeps hbought).2.1 authority key
+    fun key => (buyGas_keeps guard hbought).2.1 authority key
   -- The state before settlement reads as after the gas purchase at the authority.
   have hkeep : output.state.getAccount authority = bought.getAccount authority ∧
       ∀ key, output.state.getStorage authority key = bought.getStorage authority key := by
     rcases hcases with ⟨-, hsame, -, -⟩ | ⟨first, done, -, -, hdone, hsame_done, -, -⟩
     · exact ⟨hsame.getAccount_eq List.not_mem_nil, (hsame authority List.not_mem_nil).2.1⟩
     · have hb_code : bought.getCode (bought.getAccount authority).codeHash = .ok code := by
-        rw [hb_hash, (buyGas_keeps hbought).2.2]
+        rw [hb_hash, (buyGas_keeps guard hbought).2.2]
         exact hcode
       obtain ⟨haccount, hstorage, -, -⟩ := foldlM_applyAuthorization_keeps hsize hindicator hdone
         hb_code (fun auth hmem => hb_hash ▸ hhash auth hmem)
@@ -1028,6 +1074,9 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
 theorem processTransaction_authority_of_error {block : State.BlockState}
     -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- Its message fails.
     (failed : out.error.isSome = true)
     -- From Glamsterdam, the first frame of the call starts.
@@ -1042,11 +1091,12 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
     -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
     -- Its nonce starts at its nonce before, or one higher for the sender, who buys the gas.
-    let start := (pre.getAccount authority).nonce + if authority = included.sender then 1 else 0
+    let start := (pre.getAccount authority).nonce +
+      if authority = included.sender then (1 : UInt64) else 0
     -- The authorizations that the authority accepts from that nonce.
     let accepted := acceptedBy env.chainId.toNat authority start tx.authorizations
     -- From Pectra, each authorization that the authority accepts adds one to its nonce.
-    (out.state.getAccount authority).nonce = start + accepted.length ∧
+    (out.state.getAccount authority).nonce = start + .ofNat accepted.length ∧
       -- The code hash is that of the last accepted one's code, or stays if none is accepted.
       (out.state.getAccount authority).codeHash =
         delegatedCodeHash accepted (pre.getAccount authority).codeHash ∧
@@ -1054,10 +1104,10 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
       (authority ≠ included.sender → authority ≠ env.coinbase →
         (out.state.getAccount authority).balance.toNat =
           (pre.getAccount authority).balance.toNat) := by
-  rcases processTransaction_values_of_error h failed with ⟨hlt, hrun⟩ | ⟨hglam, hrun⟩
+  rcases processTransaction_values_of_error h guard failed with ⟨hlt, hrun⟩ | ⟨hglam, hrun⟩
   -- Before Glamsterdam, a call halts before its first frame only on a missing code, which aborts.
-  · exact failedRun_authority_of_starts hrun (.inl hlt) hcode hdelegable
-  · exact failedRun_authority_of_starts hrun (.inr (hstarts hglam)) hcode hdelegable
+  · exact failedRun_authority_of_starts hrun guard (.inl hlt) hcode hdelegable
+  · exact failedRun_authority_of_starts hrun guard (.inr (hstarts hglam)) hcode hdelegable
 
 /-- From Glamsterdam, a first frame that halts undoes every authorization, by [EIP-8037][e8037].
 
@@ -1065,6 +1115,9 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
 theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockState}
     -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- Its message fails.
     (failed : out.error.isSome = true)
     -- The fork is Glamsterdam or later.
@@ -1077,21 +1130,25 @@ theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockStat
     let pre := State.TransactionState.ofBlock block
     -- Each authority keeps its nonce, and the sender has one more from the gas purchase.
     (out.state.getAccount authority).nonce =
-        (pre.getAccount authority).nonce + (if authority = included.sender then 1 else 0) ∧
+        (pre.getAccount authority).nonce +
+          (if authority = included.sender then (1 : UInt64) else 0) ∧
       -- Each authority keeps its code hash.
       (out.state.getAccount authority).codeHash = (pre.getAccount authority).codeHash ∧
       -- The balance stays unless the account is the sender or the beneficiary.
       (authority ≠ included.sender → authority ≠ env.coinbase →
         (out.state.getAccount authority).balance.toNat =
           (pre.getAccount authority).balance.toNat) := by
-  rcases processTransaction_values_of_error h failed with ⟨hlt, -⟩ | ⟨-, hrun⟩
+  rcases processTransaction_values_of_error h guard failed with ⟨hlt, -⟩ | ⟨-, hrun⟩
   · exact absurd hglam (Nat.not_le_of_lt hlt)
-  · exact failedRun_authority_of_halts hrun hhalt authority
+  · exact failedRun_authority_of_halts hrun guard hhalt authority
 
 /-- A transaction whose message fails keeps an authority with real code. -/
 theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
     -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- Its message fails.
     (failed : out.error.isSome = true)
     -- The authority and its code before the transaction.
@@ -1110,7 +1167,8 @@ theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
     let pre := State.TransactionState.ofBlock block
     -- The authority keeps its nonce, plus one for the sender.
     (out.state.getAccount authority).nonce =
-        (pre.getAccount authority).nonce + (if authority = included.sender then 1 else 0) ∧
+        (pre.getAccount authority).nonce +
+          (if authority = included.sender then (1 : UInt64) else 0) ∧
       -- It keeps its code hash.
       (out.state.getAccount authority).codeHash = (pre.getAccount authority).codeHash ∧
       -- Its balance stays unless it is the sender or the beneficiary.
@@ -1121,9 +1179,9 @@ theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
       (∀ key, (authority ≠ env.coinbase ∨ out.state.getAccountOptional env.coinbase ≠ none) →
         out.state.getStorage authority key = pre.getStorage authority key) := by
   -- When each code sits under its own hash, only a collision of Keccak-256 breaks the assumption.
-  rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, hrun⟩
-  · exact failedRun_authority_keeps hrun hcode hsize hindicator hhash
-  · exact failedRun_authority_keeps hrun hcode hsize hindicator hhash
+  rcases processTransaction_values_of_error h guard failed with ⟨-, hrun⟩ | ⟨-, hrun⟩
+  · exact failedRun_authority_keeps hrun guard hcode hsize hindicator hhash
+  · exact failedRun_authority_keeps hrun guard hcode hsize hindicator hhash
 
 /-- A failed run keeps the storage of an authority whose code is empty or a delegation indicator.
 -/
@@ -1132,6 +1190,9 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter] {block : State.BlockState}
     -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- The authority and its code before the transaction.
     {authority : Address} {code : ByteArray}
     -- The code of the authority before the transaction is `code`.
@@ -1143,13 +1204,13 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
     (hkeep : fork < .paris ∨
       -- The deletion needs an authority other than the sender, with a nonce of 0 before.
       ((State.TransactionState.ofBlock block).getAccount authority).nonce +
-        (if authority = included.sender then 1 else 0) ≠ 0 ∨
+        (if authority = included.sender then (1 : UInt64) else 0) ≠ 0 ∨
       -- It also needs a balance of 0 before the transaction.
       ((State.TransactionState.ofBlock block).getAccount authority).balance ≠ 0 ∨
       -- It also needs a code set with the empty code hash.
       ∀ first ∈ (acceptedBy env.chainId.toNat authority
           (((State.TransactionState.ofBlock block).getAccount authority).nonce +
-            (if authority = included.sender then 1 else 0)) tx.authorizations).head?,
+            (if authority = included.sender then (1 : UInt64) else 0)) tx.authorizations).head?,
         Cryptography.Hash.Keccak.keccak256 (delegationCode first) ≠ State.EMPTY_CODE_HASH)
     -- A key of the storage of the authority.
     (key : Bytes32)
@@ -1161,12 +1222,12 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
   obtain ⟨target, bought, message, output, base, gasLeft, refund, -, hbought, -, -,
     rfl, -, -, -, -, hsettled, -, hcases⟩ := hrun
   have hstore := (hsettled authority).2.2.2
-  obtain ⟨hb_hash, hb_nonce, hb_bal⟩ := buyGas_authority hbought authority
+  obtain ⟨hb_hash, hb_nonce, hb_bal⟩ := buyGas_authority guard hbought authority
   have hkept : output.state.getStorage authority key = bought.getStorage authority key := by
     rcases hcases with ⟨-, hsame, -, -⟩ | ⟨first, done, -, -, hdone, hsame_done, -, -⟩
     · exact (hsame authority List.not_mem_nil).2.1 key
     · have hb_code : bought.getCode (bought.getAccount authority).codeHash = .ok code := by
-        rw [hb_hash, (buyGas_keeps hbought).2.2]
+        rw [hb_hash, (buyGas_keeps guard hbought).2.2]
         exact hcode
       refine ((hsame_done authority List.not_mem_nil).2.1 key).trans
         (foldlM_applyAuthorization_storage hdone hb_code hdelegable ?_ key)
@@ -1174,10 +1235,13 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
       · exact .inl hp
       · exact .inr (.inl (by rw [hb_nonce]; exact hs))
       · by_cases hsender : authority = included.sender
-        · exact .inr (.inl (by rw [hb_nonce]; simp [hsender]))
+        · refine .inr (.inl ?_)
+          rw [hb_nonce]
+          simp only [hsender, ↓reduceIte]
+          exact State.nonce_add_one_ne_zero guard
         · exact .inr (.inr (.inl (by rw [hb_bal hsender]; exact hb)))
       · exact .inr (.inr (.inr (by rw [hb_nonce]; exact hf)))
-  rw [hstore key hcoinbase, hkept, (buyGas_keeps hbought).2.1 authority key]
+  rw [hstore key hcoinbase, hkept, (buyGas_keeps guard hbought).2.1 authority key]
 
 /-- A failed message keeps the storage of a delegable authority ([EIP-7702][e7702]).
 
@@ -1185,6 +1249,9 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
 theorem processTransaction_authority_storage_of_error {block : State.BlockState}
     -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((State.TransactionState.ofBlock block).getAccount included.sender).nonce ≠
+      State.MAX_NONCE)
     -- Its message fails.
     (failed : out.error.isSome = true)
     -- The authority and its code before the transaction.
@@ -1198,13 +1265,13 @@ theorem processTransaction_authority_storage_of_error {block : State.BlockState}
     (hkeep : fork < .paris ∨
       -- The deletion needs an authority other than the sender, with a nonce of 0 before.
       ((State.TransactionState.ofBlock block).getAccount authority).nonce +
-        (if authority = included.sender then 1 else 0) ≠ 0 ∨
+        (if authority = included.sender then (1 : UInt64) else 0) ≠ 0 ∨
       -- It also needs a balance of 0 before the transaction.
       ((State.TransactionState.ofBlock block).getAccount authority).balance ≠ 0 ∨
       -- It also needs the empty code, which an authorization to the zero address sets.
       ∀ first ∈ (acceptedBy env.chainId.toNat authority
           (((State.TransactionState.ofBlock block).getAccount authority).nonce +
-            (if authority = included.sender then 1 else 0)) tx.authorizations).head?,
+            (if authority = included.sender then (1 : UInt64) else 0)) tx.authorizations).head?,
         -- Another target's indicator has another hash unless Keccak-256 collides, unproved here.
         Cryptography.Hash.Keccak.keccak256 (delegationCode first) ≠ State.EMPTY_CODE_HASH)
     -- A key of the storage of the authority.
@@ -1215,9 +1282,9 @@ theorem processTransaction_authority_storage_of_error {block : State.BlockState}
     out.state.getStorage authority key =
       (State.TransactionState.ofBlock block).getStorage authority key := by
   -- After the first accepted authorization the nonce grows, so no later one deletes the account.
-  rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, hrun⟩
-  · exact failedRun_authority_storage hrun hcode hdelegable hkeep key hcoinbase
-  · exact failedRun_authority_storage hrun hcode hdelegable hkeep key hcoinbase
+  rcases processTransaction_values_of_error h guard failed with ⟨-, hrun⟩ | ⟨-, hrun⟩
+  · exact failedRun_authority_storage hrun guard hcode hdelegable hkeep key hcoinbase
+  · exact failedRun_authority_storage hrun guard hcode hdelegable hkeep key hcoinbase
 
 end Values
 

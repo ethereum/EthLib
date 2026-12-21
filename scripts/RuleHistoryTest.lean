@@ -43,6 +43,9 @@ open RuleHistoryTest.Base
 /-- A constant: one line, with `-` for the fork. -/
 def limit : Nat := 24576
 
+/-- A constant of type `UInt64`: one line, with its value as a number. -/
+def maxCount : UInt64 := 18446744073709551615
+
 /-- One line per fork: 50, 200 and 200. -/
 def cost : Fork → Nat
   | .early => 50

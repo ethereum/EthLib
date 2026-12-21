@@ -56,7 +56,7 @@ def Config.sinceType (c : Config) : Name := c.base ++ `Since
 
 /-- How a rule's value at one fork is read. -/
 inductive Shape where
-  /-- A constant `Nat`. -/
+  /-- A constant `Nat` or `UInt64`. -/
   | const
   /-- `Fork → Nat`. -/
   | nat
@@ -78,6 +78,9 @@ structure Rule where
 
 /-- The `Nat` type. -/
 def natE : Expr := mkConst ``Nat
+
+/-- The `UInt64` type. -/
+def uint64E : Expr := mkConst ``UInt64
 
 /-- The type `Option Nat`. -/
 def optNatE : Expr := mkApp (mkConst ``Option [Level.zero]) natE
@@ -108,8 +111,8 @@ A type with none of the shapes below, such as a list of addresses or an opcode t
 
 So is a rule that takes another argument, such as a preset or a chain configuration. -/
 def shapesOf (c : Config) (env : Environment) (ty : Expr) : List Shape :=
-  -- A constant of type `Nat` gives one value for every fork.
-  if ty == natE then [.const] else
+  -- A constant of type `Nat` or `UInt64` gives one value for every fork.
+  if ty == natE || ty == uint64E then [.const] else
   match ty with
   | .forallE _ (.const d []) body _ =>
     if d != c.forkType then [] else
@@ -175,12 +178,18 @@ def fieldTerm (p : Name) (e : Expr) : MetaM Expr := do
   | .forallE _ _ (.const ``UInt64 []) _ => return mkApp (mkConst ``UInt64.toNat) read
   | _ => return read
 
+/-- The constant `d`, read as a term of type `Nat`. -/
+def constTerm (d : Name) : MetaM Expr := do
+  match (← getConstInfo d).type with
+  | .const ``UInt64 [] => return mkApp (mkConst ``UInt64.toNat) (mkConst d)
+  | _ => return mkConst d
+
 /-- The value of a rule at a fork, as a term of type `Option Nat`. -/
 def valueTerm (fs : List Name) (r : Rule) (fork : Name) : MetaM Expr := do
   let some_ (e : Expr) := mkApp2 (mkConst ``Option.some [Level.zero]) natE e
   let at_ := mkApp (mkConst r.decl) (mkConst fork)
   match r.shape with
-  | .const => return some_ (mkConst r.decl)
+  | .const => return some_ (← constTerm r.decl)
   | .nat => return some_ at_
   | .bool b => return some_ (mkApp at_ (toExpr b))
   | .option => return at_

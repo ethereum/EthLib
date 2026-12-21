@@ -20,7 +20,7 @@ Source: [EIP-2200][eip2200], the refunds of net gas metering.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -131,7 +131,7 @@ theorem frameStepRules_refundKept :
   incrementNonce evm state hn h :=
     .of_keepsPlain (stepRules_keepsPlain.incrementNonce evm state hn h) fun hc => by
       unfold refundSurplus clearedRefund nonceOrCodeClearedSlots
-      rw [nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hc h]
+      rw [nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hc hn h]
 
 /-- The end of a successful SELFDESTRUCT keeps the refund: it adds a refund and clears no slot. -/
 theorem refundKept_finishSelfdestruct {beneficiary : Address} {refund : Nat}
@@ -410,12 +410,16 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
     (hd : depositCode fork state evm = .ok after) :
     CreateRefund message state substate meter after := by
   intro hnc
+  -- An address with no nonce or code has nonce 0, so it is below the greatest nonce.
+  have guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE := by
+    rw [(not_hasNonceOrCode_iff.mp hnc).1]
+    decide
   -- The start of the creation gives the address a nonce.
-  have hnonce := nonce_prepareCreation hfork hp
+  have hnonce := nonce_prepareCreation hfork guard hp
   obtain ⟨kcall, hc, hends⟩ := hm (fun _ => .inl hnonce)
-  have kcreate := keepsNonceOrCodeCreate_depositCode hfork hp kcall hd
+  have kcreate := keepsNonceOrCodeCreate_depositCode hfork guard hp kcall hd
   obtain ⟨⟨hk, hpar⟩, hmsg⟩ := kcall
-  have kprep := keepsNonceOrCode_prepareCreation hp
+  have kprep := keepsNonceOrCode_prepareCreation guard hp
   have cevm : CreatesPlain state evm.state :=
     CreatesPlain.trans kprep (createsPlain_prepareCreation hnc hp) hc
   have pevm : evm.state.blockState = state.blockState := hpar.trans (blockState_prepareCreation hp)
@@ -437,7 +441,7 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
       · rw [hs]
       · have hnonce_evm : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce := by
           rw [hmsg]
-          exact Nat.le_trans hnonce (hk.1 message.currentTarget)
+          exact UInt64.le_trans hnonce (hk.1 message.currentTarget)
         exact nonceOrCodeSlots_setCode slotsOf_clearedSlots hnonce_evm hs
     refine ⟨⟨kcreate, ?_⟩, fun _ => ?_, fun he => absurd herr he⟩
     · rcases hs with hs | hs

@@ -369,7 +369,7 @@ theorem state_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
       -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
       -- The step derives the new address.
-      ∃ address, scheme.address current sender.nonce initCode = .ok address ∧
+      ∃ address, scheme.address current sender.nonce.toNat initCode = .ok address ∧
         -- The state with the reads of the sender and of the new address.
         let both := senderRead.recordAccountRead address
         match (generalizing := false) result with
@@ -439,11 +439,14 @@ theorem state_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
 
 private theorem reads_incrementNonce_recordAccountRead {tx state : State.TransactionState}
     {current address : Address}
+    -- The nonce of the current account is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount current).nonce ≠ MAX_NONCE)
     (h : ((tx.recordAccountRead current).recordAccountRead address).incrementNonce
       fork current = .ok state) :
     state.accountReads = (tx.accountReads.insert current).insert address ∧
       state.storageReads = tx.storageReads := by
-  obtain ⟨ha, hs⟩ := State.TransactionState.reads_incrementNonce h
+  obtain ⟨ha, hs⟩ := State.TransactionState.reads_incrementNonce
+    (by simpa only [State.TransactionState.getAccount_recordAccountRead] using guard) h
   refine ⟨?_, hs⟩
   rw [ha]
   ext a
@@ -475,7 +478,7 @@ theorem reads_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
       -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
       -- The step derives the new address.
-      ∃ address, scheme.address current sender.nonce initCode = .ok address ∧
+      ∃ address, scheme.address current sender.nonce.toNat initCode = .ok address ∧
         -- The step may halt, find a collision at the new address, or send a message.
         match (generalizing := false) result with
         | .next after | .child after _ _ =>
@@ -493,10 +496,10 @@ theorem reads_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
       rcases hres with ⟨hstate, -⟩ | ⟨-, hinc⟩
       · rw [hstate]
         exact ⟨rfl, rfl⟩
-      · exact reads_incrementNonce_recordAccountRead hinc
+      · exact reads_incrementNonce_recordAccountRead hnonce hinc
     | child caller message resume =>
       dsimp only
-      exact reads_incrementNonce_recordAccountRead hres.2
+      exact reads_incrementNonce_recordAccountRead hnonce hres.2
 
 /-- CREATE and CREATE2 read the sender first, before the checks on the sender and the depth. -/
 theorem state_createStep {scheme : CreateScheme} {evm : Evm fork Meter} {value start size : U256}
@@ -528,7 +531,7 @@ theorem state_createStep {scheme : CreateScheme} {evm : Evm fork Meter} {value s
       -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
       -- They derive the new address.
-      ∃ address, scheme.address current sender.nonce initCode = .ok address ∧
+      ∃ address, scheme.address current sender.nonce.toNat initCode = .ok address ∧
         -- The state with the reads of the sender and of the new address.
         let both := senderRead.recordAccountRead address
         match (generalizing := false) result with
@@ -580,7 +583,7 @@ theorem reads_createStep {scheme : CreateScheme} {evm : Evm fork Meter} {value s
       -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
       -- The step derives the new address.
-      ∃ address, scheme.address current sender.nonce initCode = .ok address ∧
+      ∃ address, scheme.address current sender.nonce.toNat initCode = .ok address ∧
         -- The step may halt, find a collision at the new address, or send a message.
         match (generalizing := false) result with
         | .next after | .child after _ _ =>

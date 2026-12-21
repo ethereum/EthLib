@@ -117,10 +117,15 @@ theorem emptyAccountsHoldNoStorage_processMessageCall {chainId : Nat} {message :
   · -- A halt before the first frame keeps the state, up to its reads.
     exact emptyAccountsHoldNoStorage_withReadsOf empty read
   have hstart := emptyAccountsHoldNoStorage_prepareFirstFrame hfork empty hfirst
-  rcases hcase with ⟨-, evm, used, hrun, rfl⟩ | ⟨target, htarget, evm, used, hrun, rfl⟩
+  rcases hcase with ⟨hnone, evm, used, hrun, rfl⟩ | ⟨target, htarget, evm, used, hrun, rfl⟩
   · rw [state_ofFrame]
+    -- The first frame of a creation starts at an address with nonce 0.
+    have guard : (first.state.getAccount first.message.currentTarget).nonce ≠
+        State.MAX_NONCE := by
+      rw [prepareFirstFrame_create_nonce hnone hfirst]
+      decide
     exact emptyAccountsHoldNoStorage_processCreateMessage (ended := ⟨evm, used⟩) hfork hstart
-      hrun
+      guard hrun
   · -- A call runs at its recipient, so any code it runs is at a settled address.
     have hcurrent : message.target = some message.currentTarget := by
       rw [htarget, recipient target htarget]

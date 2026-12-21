@@ -113,7 +113,7 @@ def balance (v : ChainView) (a : Address) (p : BlockParam) : Except RpcError U25
 
 /-- The nonce of an address after a block, as `eth_getTransactionCount` returns it. -/
 def nonce (v : ChainView) (a : Address) (p : BlockParam) : Except RpcError Nat :=
-  v.ofBlock p fun r => .ok (r.account a).nonce
+  v.ofBlock p fun r => .ok (r.account a).nonce.toNat
 
 /-- The code of an address after a block, as `eth_getCode` returns it. -/
 def code (v : ChainView) (a : Address) (p : BlockParam) : Except RpcError ByteArray :=

@@ -153,7 +153,7 @@ theorem childRelByKind_of_step
     simp only [ht] at hchild ⊢
     obtain ⟨hn0, hc0⟩ := TransactionState.accountDeployable_eq_true_iff.mp
       (accountDeployable_of_create_step hcur h ht).1
-    exact hchild fun hnc => hnc.elim (fun hn => by omega) (fun hc => hc hc0)
+    exact hchild fun hnc => hnc.elim (fun hn => absurd (hn0 ▸ hn) (by decide)) (fun hc => hc hc0)
   · -- A call runs at the current account, or runs code only at an account with code.
     simp only [ht] at hchild ⊢
     refine hchild fun hne => ?_

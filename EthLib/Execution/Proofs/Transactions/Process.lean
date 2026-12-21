@@ -587,7 +587,8 @@ def TransactionRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
   let gas := allocateGas fork tx included.intrinsicGas
   -- The message goes to `target`.
   messageTarget included.sender
-      ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target ∧
+      ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
+        .ok target ∧
     -- The sender buys the gas, which gives the state `bought`.
     buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
     transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
@@ -682,7 +683,7 @@ private theorem processTransaction_eq_ok_of_lt {env : BlockEnvironment fork}
     ∃ target bought message output settled,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
@@ -722,7 +723,7 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
     ∃ target bought message output,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
@@ -766,7 +767,7 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
     ∃ target bought message output,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
@@ -808,7 +809,7 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
     ∃ target bought message output,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
@@ -851,7 +852,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
     ∃ target bought message output,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
@@ -1039,7 +1040,7 @@ theorem runTransaction_state_error_cases {env : BlockEnvironment fork}
     ∃ (target : Address) (bought : State.TransactionState) (message : Message fork),
       -- The target selection succeeds, since it fails only with an encoding error.
       messageTarget included.sender
-        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
           .ok target ∧
       -- The purchase of gas succeeds with the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted = .ok bought ∧
@@ -1296,7 +1297,8 @@ theorem runTransactionWith_inv_of_firstFrameRuns
     (runs : ∀ (message : Message fork) state target first,
       -- `target` is the recipient, or the address from the nonce of the sender before the run.
       messageTarget included.sender
-        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
+          .ok target →
       -- The message starts at depth 0.
       message.depth = 0 →
       -- It holds the execution gas of the transaction.
@@ -1344,7 +1346,8 @@ theorem processTransactionWith_inv_of_firstFrameRuns (inv : σ → Prop)
       state target (first : FirstFrame fork Meter),
       -- `target` is the recipient, or the address from the nonce of the sender before the run.
       messageTarget included.sender
-        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
+          .ok target →
       -- The message starts at depth 0.
       message.depth = 0 →
       -- It holds the execution gas of the transaction.

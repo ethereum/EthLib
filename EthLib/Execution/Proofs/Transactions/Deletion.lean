@@ -379,7 +379,7 @@ theorem runTransaction_deletes_created {Meter : Type} [GasMeter Meter] [LawfulGa
       (output : CallOutput) (settled : State.TransactionState),
       -- The target of the message, found from the sender and its nonce, is `target`.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The purchase of gas succeeds with `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
@@ -702,7 +702,8 @@ theorem runTransaction_removes_marked {Meter : Type} [GasMeter Meter] [LawfulGas
     {first : FirstFrame fork Meter} {start inner : Evm fork Meter}
     -- The target of the message, found from the sender and its nonce, is `target`.
     (htarget : messageTarget included.sender
-        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target)
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat
+          tx = .ok target)
     -- The purchase of gas succeeds with `bought`.
     (hbought : buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought)
     -- The message of the transaction is `message`.
@@ -763,7 +764,8 @@ theorem runTransaction_removes_selfdestructed {Meter : Type} [GasMeter Meter]
     {refund : Nat}
     -- The target of the message, found from the sender and its nonce, is `target`.
     (htarget : messageTarget included.sender
-        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target)
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat
+          tx = .ok target)
     -- The purchase of gas succeeds with `bought`.
     (hbought : buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought)
     -- The message of the transaction is `message`.

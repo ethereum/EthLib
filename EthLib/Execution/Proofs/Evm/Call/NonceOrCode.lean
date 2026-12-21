@@ -21,7 +21,7 @@ So the theorems below start at Spurious Dragon.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -44,7 +44,7 @@ theorem stepRules_keepsNonceOrCode :
   selfdestruct _ _ h := by
     obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
     exact keepsNonceOrCode_selfdestructTransfer run.stateOk
-  incrementNonce _ _ _ h := keepsNonceOrCode_incrementNonce h
+  incrementNonce _ _ hn h := keepsNonceOrCode_incrementNonce hn h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-! ## Messages -/
@@ -56,22 +56,24 @@ The init code must run at the address of the creation.
 It must keep each nonce or code and the block. -/
 private theorem keepsNonceOrCode_depositCode_of_prepared (hfork : .spuriousDragon ≤ fork)
     {state prepared : TransactionState} {address : Address} {evm after : Evm fork Meter}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount address).nonce ≠ MAX_NONCE)
     (hp : prepareCreation fork state address = .ok prepared)
     (hk : KeepsNonceOrCode prepared evm.state) (hpar : evm.state.blockState = prepared.blockState)
     (htarget : evm.message.currentTarget = address)
     (hd : depositCode fork state evm = .ok after) : KeepsNonceOrCode state after.state := by
-  have k0 := keepsNonceOrCode_prepareCreation hp
+  have k0 := keepsNonceOrCode_prepareCreation guard hp
   -- From Spurious Dragon, a creation raises the nonce of its address to 1 before it deposits code.
   --
   -- So the address of the creation has a positive nonce once prepared.
-  have hnonce : 1 ≤ (prepared.getAccount address).nonce := nonce_prepareCreation hfork hp
+  have hnonce : 1 ≤ (prepared.getAccount address).nonce := nonce_prepareCreation hfork guard hp
   -- So the code it deposits, even empty code, leaves a nonce at the address.
   --
   -- The frame keeps that nonce, so the deposit keeps each nonce or code of the state before.
   refine keepsNonceOrCode_depositCode (k0.trans hk) (hpar.trans
     (blockState_prepareCreation hp)) ?_ hd
   rw [htarget]
-  exact Nat.le_trans hnonce (hk.1 address)
+  exact UInt64.le_trans hnonce (hk.1 address)
 
 /-- A frame that keeps each nonce or code and the block, with its message and code.
 
@@ -172,11 +174,13 @@ The call of its init code must keep them from the prepared state. -/
 theorem keepsNonceOrCodeCreate_depositCode (hfork : .spuriousDragon ≤ fork)
     {message : Message fork} {state prepared : TransactionState} {substate : Substate}
     {meter : Meter} {evm after : Evm fork Meter}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     (hp : prepareCreation fork state message.currentTarget = .ok prepared)
     (hm : KeepsNonceOrCodeCall message prepared substate meter evm)
     (hd : depositCode fork state evm = .ok after) :
     KeepsNonceOrCodeCreate message state substate meter after :=
-  ⟨keepsNonceOrCode_depositCode_of_prepared hfork hp hm.1.1 hm.1.2
+  ⟨keepsNonceOrCode_depositCode_of_prepared hfork guard hp hm.1.1 hm.1.2
       (congrArg (·.currentTarget) hm.2) hd,
     (blockState_depositCode hd).trans (hm.1.2.trans (blockState_prepareCreation hp))⟩
 
@@ -200,10 +204,12 @@ theorem processMessage_keepsNonceOrCode_induction [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation returns the frame `ended`, whether or not it ends with an error.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The nonce of its new address is not the greatest nonce of EIP-2681.
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
         -- The state of `ended` lowers no nonce, and keeps a nonce or code wherever there is one.
         KeepsNonceOrCode state ended.val.state) := by
   have T := stepRules_keepsNonceOrCodeFrame (fork := fork) (Meter := Meter)
-  have both := processMessage_rel_byKind (fork := fork) (Meter := Meter)
+  have both := processMessage_rel_guarded_byKind (fork := fork) (Meter := Meter)
     (R := KeepsNonceOrCodeFrame) (Inv := fun _ => True) (Mcall := KeepsNonceOrCodeCall)
     (Mcreate := KeepsNonceOrCodeCreate)
     T.refl T.trans (fun _ _ => trivial)
@@ -212,12 +218,12 @@ theorem processMessage_keepsNonceOrCode_induction [LawfulGasMeter Meter]
     (fun _ _ => T.sameContext ⟨rfl, rfl, rfl, rfl⟩)
     (fun h _ => T.static (staticStep_runPrecompile h))
     (fun hentry hrun => keepsNonceOrCodeCall_rollbackOnError hentry (hrun trivial))
-    (fun hp hm hd => keepsNonceOrCodeCreate_depositCode hfork hp hm hd)
+    (fun guard hp hm hd => keepsNonceOrCodeCreate_depositCode hfork guard hp hm hd)
     n
   exact ⟨fun message state substate meter held hn ended h =>
       (both.1 message state substate meter held hn ended h).1.1,
-    fun message state substate meter held hn ended h =>
-      (both.2 message state substate meter held hn ended h).1⟩
+    fun message state substate meter held hn ended h guard =>
+      (both.2 message state substate meter held hn ended h guard).1⟩
 
 /-- From Spurious Dragon, a call keeps each nonce or code.
 
@@ -240,9 +246,11 @@ That holds whether or not it ends with an error. -/
 theorem keepsNonceOrCode_processCreateMessage [LawfulGasMeter Meter]
     (hfork : .spuriousDragon ≤ fork) {message : Message fork} {state : TransactionState}
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     KeepsNonceOrCode state ended.val.state :=
   (processMessage_keepsNonceOrCode_induction hfork message.gas).2 message state substate meter
-    held rfl ended h
+    held rfl ended h guard
 
 end EthLib.Execution.Evm

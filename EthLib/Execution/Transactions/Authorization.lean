@@ -81,7 +81,7 @@ def authorizationInScope (chainId : Nat) (auth : Authorization) : Bool :=
   -- Step 1: the chain ID is 0 or the ID of the current chain.
   --
   -- Step 2: the nonce is below `2^64 - 1`.
-  (auth.chainId.toNat = 0 || auth.chainId.toNat = chainId) && auth.nonce.toNat < MAX_NONCE
+  (auth.chainId.toNat = 0 || auth.chainId.toNat = chainId) && auth.nonce < MAX_NONCE
 
 /-- Whether the authority may take an authorization: its code and its nonce allow it.
 
@@ -93,7 +93,7 @@ def authorityAccepts (state : TransactionState) (authority : Address) (auth : Au
   -- Step 5: the code of the authority is empty or already delegated.
   --
   -- Step 6: the nonce of the authority equals the nonce of the authorization.
-  return (code.size = 0 || isValidDelegation code) && account.nonce = auth.nonce.toNat
+  return (code.size = 0 || isValidDelegation code) && account.nonce = auth.nonce
 
 /-- The code that an authorization sets.
 

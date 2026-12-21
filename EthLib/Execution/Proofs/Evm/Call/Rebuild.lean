@@ -29,8 +29,8 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork Hash32 U256)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
-open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT EMPTY_CODE_HASH StateError StorageMap
-  TransactionState getAccount_eq_empty_of_createEther)
+open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT EMPTY_CODE_HASH MAX_NONCE StateError
+  StorageMap TransactionState getAccount_eq_empty_of_createEther)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -290,7 +290,7 @@ private theorem accountExistsAndIsEmpty_setAccount_of_hasNonceOrCode
     (h : 1 ≤ account.nonce ∨ account.codeHash ≠ EMPTY_CODE_HASH) :
     (tx.setAccount address (some account)).accountExistsAndIsEmpty address = false := by
   rcases h with hn | hc
-  · have hne : account.nonce ≠ 0 := by omega
+  · have hne : account.nonce ≠ 0 := fun h0 => absurd (h0 ▸ hn) (by decide)
     simp [TransactionState.accountExistsAndIsEmpty,
       TransactionState.getAccountOptional_setAccount_self, hne]
   · exact TransactionState.accountExistsAndIsEmpty_setAccount_of_code hc
@@ -375,18 +375,20 @@ theorem RebuildState.touchAccount {block : BlockState} {tx : TransactionState}
 /-- Raising the nonce of an account keeps the rebuild property. -/
 theorem RebuildState.incrementNonce {block : BlockState} {tx tx' : TransactionState}
     {address : Address} (valid : RebuildState block tx)
+    -- The nonce of the account is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
     (h : tx.incrementNonce fork address = .ok tx') :
     RebuildState block tx' ∧ KeepsNonceOrCode tx tx' ∧ HasNonceOrCode tx' address := by
   obtain ⟨account, hf, htx'⟩ := modifyState_eq_of_hasNonceOrCode h fun acc hacc => by
     cases hacc
-    exact .inl (Nat.succ_le_succ (Nat.zero_le _))
+    exact .inl (UInt64.pos_iff_ne_zero.mpr (State.nonce_add_one_ne_zero guard))
   cases hf
   obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce h
   have hnc_self : HasNonceOrCode tx' address := by
     left
     rw [hself]
-    exact Nat.succ_le_succ (Nat.zero_le _)
-  refine ⟨?_, keepsNonceOrCode_incrementNonce h, hnc_self⟩
+    exact UInt64.pos_iff_ne_zero.mpr (State.nonce_add_one_ne_zero guard)
+  refine ⟨?_, keepsNonceOrCode_incrementNonce guard h, hnc_self⟩
   have hp : tx'.blockState = block :=
     (TransactionState.blockState_incrementNonce h).trans valid.blockState
   have hclears : tx'.storageClears = tx.storageClears := by subst htx'; rfl
@@ -406,7 +408,7 @@ theorem RebuildState.incrementNonce {block : BlockState} {tx tx' : TransactionSt
   · have hne : other ≠ address := by
       rintro rfl
       rw [hself] at hn
-      exact Nat.succ_ne_zero _ hn
+      exact State.nonce_add_one_ne_zero guard hn
     have ho : tx'.getAccount other = tx.getAccount other := by
       simp only [TransactionState.getAccount, hother other hne]
     exact ⟨ho ▸ hn, by rw [ho]⟩
@@ -514,7 +516,11 @@ private theorem RebuildState.modifyState_of_hasNonceOrCode {block : BlockState}
   · by_cases hne : other = address
     · subst hne
       rw [hself] at hn ⊢
-      exact ⟨Nat.eq_zero_of_le_zero (hn ▸ hnonce account hf), (hcode account hf hn).symm⟩
+      refine ⟨Classical.byContradiction fun hne =>
+        UInt64.pos_iff_ne_zero.mp (UInt64.lt_of_lt_of_le (UInt64.pos_iff_ne_zero.mpr hne)
+          (hnonce account hf)) hn,
+        (hcode account hf hn).symm⟩
+
     · rw [hother other hne] at hn ⊢
       exact ⟨hn, rfl⟩
 
@@ -524,7 +530,7 @@ theorem RebuildState.setAccountBalance {block : BlockState} {tx tx' : Transactio
     (hnc : HasNonceOrCode tx address) (h : tx.setAccountBalance fork address amount = .ok tx') :
     RebuildState block tx' ∧ KeepsNonceOrCode tx tx' := by
   refine ⟨valid.modifyState_of_hasNonceOrCode h
-    (fun account hf => by cases hf; exact Nat.le_refl _)
+    (fun account hf => by cases hf; exact UInt64.le_refl _)
     (fun account hf => by cases hf; exact hnc)
     (fun account hf _ => by cases hf; rfl), keepsNonceOrCode_setAccountBalance h⟩
 
@@ -542,7 +548,7 @@ theorem RebuildState.moveEther {block : BlockState} {tx tx' : TransactionState}
     rw [Account.debit_frame hf]
     exact ⟨rfl, rfl⟩
   have v1 := valid.modifyState_of_hasNonceOrCode hdeb
-    (fun account hf => by rw [(hdebit account hf).1]; exact Nat.le_refl _)
+    (fun account hf => by rw [(hdebit account hf).1]; exact UInt64.le_refl _)
     (fun account hf => by
       obtain ⟨hn, hc⟩ := hdebit account hf
       rw [hn, hc]
@@ -609,10 +615,13 @@ theorem RebuildState.prepareCreation (hfork : .spuriousDragon ≤ fork) {block :
     (h : prepareCreation fork tx address = .ok prepared) :
     RebuildState block prepared ∧ KeepsNonceOrCode tx prepared ∧
       1 ≤ (prepared.getAccount address).nonce := by
-  have hk := keepsNonceOrCode_prepareCreation h
   have hinc := incrementNonce_eq_of_prepareCreation hfork h
-  obtain ⟨v2, -, -⟩ := (valid.destroyStorage_markAccountCreated hdep).incrementNonce hinc
-  exact ⟨v2, hk, nonce_prepareCreation hfork h⟩
+  -- The new address has nonce 0, so it is not at the greatest nonce.
+  have guard : (tx.getAccount address).nonce ≠ MAX_NONCE := by
+    rw [TransactionState.nonce_eq_zero_of_accountDeployable hdep]
+    decide
+  obtain ⟨v2, -, -⟩ := (valid.destroyStorage_markAccountCreated hdep).incrementNonce guard hinc
+  exact ⟨v2, keepsNonceOrCode_prepareCreation guard h, nonce_prepareCreation hfork guard h⟩
 
 /-- Setting the code of an account with a positive nonce keeps the rebuild property. -/
 theorem RebuildState.setCode {block : BlockState} {tx tx' : TransactionState}
@@ -640,9 +649,9 @@ theorem RebuildState.setCode {block : BlockState} {tx tx' : TransactionState}
   dsimp only [TransactionState.setCode] at h
   split at h
   · exact valid.modifyState_of_hasNonceOrCode h
-      (fun account hf => by cases hf; exact Nat.le_refl _)
+      (fun account hf => by cases hf; exact UInt64.le_refl _)
       (fun account hf => by cases hf; exact .inl hnonce)
-      (fun account hf h0 => by cases hf; exact absurd h0 (Nat.pos_iff_ne_zero.mp hnonce))
+      (fun account hf h0 => by cases hf; exact absurd h0 (UInt64.pos_iff_ne_zero.mp hnonce))
   · rename_i hne_hash
     let mid : TransactionState :=
       { tx with codeWrites := tx.codeWrites.insert (keccak256 code) code }
@@ -654,9 +663,9 @@ theorem RebuildState.setCode {block : BlockState} {tx tx' : TransactionState}
         valid.plain, valid.clears, valid.delegations.congr fun _ => rfl⟩,
         valid.created⟩
     exact hmid.modifyState_of_hasNonceOrCode h
-      (fun account hf => by cases hf; exact Nat.le_refl _)
+      (fun account hf => by cases hf; exact UInt64.le_refl _)
       (fun account hf => by cases hf; exact .inl hnonce)
-      (fun account hf h0 => by cases hf; exact absurd h0 (Nat.pos_iff_ne_zero.mp hnonce))
+      (fun account hf h0 => by cases hf; exact absurd h0 (UInt64.pos_iff_ne_zero.mp hnonce))
 
 /-- Depositing code keeps the rebuild property.
 
@@ -723,8 +732,8 @@ private theorem frameStepRules_rebuildStep (block : BlockState) :
     obtain ⟨valid, keeps⟩ := ha.1.setTransientStorage address key value
     exact ⟨valid, keeps.2 _ ha.2⟩
   log _ hs _ hm _ ha := by rw [hs, hm]; exact ha
-  incrementNonce _ _ _ h ha := by
-    obtain ⟨valid, -, hcur⟩ := ha.1.incrementNonce h
+  incrementNonce _ _ hn h ha := by
+    obtain ⟨valid, -, hcur⟩ := ha.1.incrementNonce hn h
     exact ⟨valid, hcur⟩
 
 /-- SELFDESTRUCT keeps the rebuild property and a nonce or code at the current target. -/
@@ -769,7 +778,8 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
     exact hdep
   · left
     rw [step_eq_child_create_caller h ht, raised]
-    exact Nat.succ_le_succ (Nat.zero_le _)
+    exact UInt64.pos_iff_ne_zero.mpr
+      (State.nonce_add_one_ne_zero (step_eq_child_create_creator_nonce_ne h ht))
 
 /-! ## Messages and creations -/
 
@@ -892,11 +902,13 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The nonce of the new address is not the greatest nonce of EIP-2681.
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
         -- Under its conditions, the creation keeps the rebuild property and each nonce or code.
         CreateRebuild block message state substate meter ended.val) := by
   -- Each nonce or code that a step or a message keeps comes from the proof that messages keep them.
   have T := stepRules_keepsNonceOrCodeFrame (fork := fork) (Meter := Meter)
-  have both := processMessage_rel_byKind (R := RebuildFrame block) (Inv := fun _ => True)
+  have both := processMessage_rel_guarded_byKind (R := RebuildFrame block) (Inv := fun _ => True)
     (Mcall := RebuildCall block) (Mcreate := RebuildCreate block)
     (fun evm => ⟨T.refl evm, fun ia => ia.1⟩) RebuildFrame.trans (fun _ _ => trivial)
     (fun evm error _ => ⟨T.static (staticStep_exceptionalHalt evm error), fun ia => ia.1⟩)
@@ -907,8 +919,8 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
     ?_ ?_ n
   · exact ⟨fun message state substate meter held hn ended h =>
       (both.1 message state substate meter held hn ended h).2,
-    fun message state substate meter held hn ended h =>
-      (both.2 message state substate meter held hn ended h).2⟩
+    fun message state substate meter held hn ended h guard =>
+      (both.2 message state substate meter held hn ended h guard).2⟩
   · intro message state entry substate entrySubstate meter ended hentered hrun
     have hframe := hrun trivial
     -- Each nonce or code that the call keeps comes from its frame.
@@ -924,9 +936,9 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
         · exact (vstart.moveEther (kstart.2 _ hcaller) hmove).1
     have vended := hframe.2 ⟨ventry, fun hs => kentry.2 _ (hcode hs)⟩
     exact (vstate.rollbackOnError vended (kentry.trans hframe.1.1.1)).1
-  · intro message state prepared substate meter evm after hprep hmcall hdep
+  · intro message state prepared substate meter evm after guard hprep hmcall hdep
     -- Each nonce or code that the creation keeps comes from the call of its init code.
-    have kcreate := keepsNonceOrCodeCreate_depositCode hfork hprep hmcall.1 hdep
+    have kcreate := keepsNonceOrCodeCreate_depositCode hfork guard hprep hmcall.1 hdep
     refine ⟨kcreate, fun vstate hdeploy hval => ⟨?_, kcreate.1⟩⟩
     obtain ⟨vprep, kprep, hnonce_prep⟩ := vstate.prepareCreation hfork hdeploy hprep
     have hval_prep : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) ∨
@@ -935,7 +947,7 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
     obtain ⟨hmsg, vevm, kevm⟩ := hmcall.2 vprep (fun _ => .inl hnonce_prep) hval_prep
     have hnonce_evm : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce := by
       rw [hmsg]
-      exact Nat.le_trans hnonce_prep (kevm.1 message.currentTarget)
+      exact UInt64.le_trans hnonce_prep (kevm.1 message.currentTarget)
     exact (vstate.depositCode vevm (kprep.trans kevm) hnonce_evm hdep).1
 
 /-- From Spurious Dragon, a call keeps the rebuild property. -/
@@ -988,6 +1000,8 @@ theorem processCreateMessage_rebuildState [LawfulGasMeter Meter]
     -- It lowers no nonce, and keeps a nonce or code wherever there was one.
     KeepsNonceOrCode state ended.val.state :=
   (processMessage_rebuildState_induction hfork message.gas).2 message state substate meter held
-    rfl ended h valid hdeploy hval
+    rfl ended h (by
+      rw [TransactionState.nonce_eq_zero_of_accountDeployable hdeploy]
+      decide) valid hdeploy hval
 
 end EthLib.Execution.Evm

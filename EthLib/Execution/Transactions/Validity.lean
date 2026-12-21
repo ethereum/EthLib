@@ -471,7 +471,7 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
   let initCodeFits := ensure (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork)
     (.initCodeTooLarge tx.data.size)
   -- The nonce is below `2^64 - 1`.
-  let nonceFits := ensure (tx.nonce.toNat < State.MAX_NONCE) (.nonceOverflow tx.nonce.toNat)
+  let nonceFits := ensure (tx.nonce.toNat < State.MAX_NONCE.toNat) (.nonceOverflow tx.nonce.toNat)
   -- The priority fee per gas is at most the maximum fee per gas, for a fee market transaction.
   let feesOrdered := ensure (feesInverted tx = false)
     (.priorityFeeGreaterThanMaxFee (feeCaps tx).1 (feeCaps tx).2)

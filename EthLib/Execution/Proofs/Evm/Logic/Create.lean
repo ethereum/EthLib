@@ -58,7 +58,7 @@ theorem createStep_child
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address hashes the sender and its nonce, or for CREATE2 the sender, salt and code.
     (haddr : scheme.address evm.message.currentTarget
-      (evm.state.getAccount evm.message.currentTarget).nonce
+      (evm.state.getAccount evm.message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend evm.memory
         (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat) =
         .ok address)
@@ -250,7 +250,7 @@ theorem createStep_collision {scheme : CreateScheme}
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives.
     (haddr : scheme.address evm.message.currentTarget
-      (evm.state.getAccount evm.message.currentTarget).nonce
+      (evm.state.getAccount evm.message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend evm.memory
         (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat) =
         .ok address)
@@ -438,7 +438,8 @@ theorem createKindWith
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address hashes the sender and its nonce, or for CREATE2 the sender, salt and code.
-    (haddr : scheme.address message.currentTarget (state.getAccount message.currentTarget).nonce
+    (haddr : scheme.address message.currentTarget
+      (state.getAccount message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
@@ -550,7 +551,7 @@ theorem createWith
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the sender and its nonce.
     (haddr : CreateScheme.create.address message.currentTarget
-      (state.getAccount message.currentTarget).nonce
+      (state.getAccount message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
@@ -637,7 +638,7 @@ theorem create2With
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the sender, salt and code.
     (haddr : (CreateScheme.create2 salt).address message.currentTarget
-      (state.getAccount message.currentTarget).nonce
+      (state.getAccount message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
@@ -789,7 +790,8 @@ theorem createKindCollision {scheme : CreateScheme} {byte : UInt8} {op : Op}
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives.
-    (haddr : scheme.address message.currentTarget (state.getAccount message.currentTarget).nonce
+    (haddr : scheme.address message.currentTarget
+      (state.getAccount message.currentTarget).nonce.toNat
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address holds code or a nonce; storage alone is no collision, as no fork has EIP-7610.

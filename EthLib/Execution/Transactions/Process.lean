@@ -498,7 +498,7 @@ def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasM
   let state := TransactionState.ofBlock block
   let sender := included.sender
   -- The target, whose address for a creation uses the nonce of the sender before the transaction.
-  let target ← liftExcept (messageTarget sender (state.getAccount sender).nonce tx)
+  let target ← liftExcept (messageTarget sender (state.getAccount sender).nonce.toNat tx)
   -- The nonce of the sender grows by one, and the sender buys the gas.
   let state ← liftExcept ((buyGas env state sender tx lifted).mapError EvmError.state)
   -- Each call runs the precompile that the given map assigns to its code address.

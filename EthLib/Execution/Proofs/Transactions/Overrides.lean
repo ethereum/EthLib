@@ -144,7 +144,7 @@ theorem paidBlobGasPrice_of_nonzeroCap {fork : Fork} (env : BlockEnvironment for
 theorem checkSender_of_skipNonce {fork : Fork} {state : TransactionState} {sender : Address}
     {tx : Transaction} {signed : Bool} (h : (state.getAccount sender).nonce = MAX_NONCE) :
     checkSender fork state sender tx signed true =
-      .error (.transaction (.nonceOverflow MAX_NONCE)) := by
+      .error (.transaction (.nonceOverflow MAX_NONCE.toNat)) := by
   simp [checkSender, h, failIf, bind, Except.bind]
 
 /-- With the sender given, the checks of the sender never reject it for its code. -/

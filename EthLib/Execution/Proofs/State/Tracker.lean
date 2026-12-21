@@ -2,6 +2,7 @@ module
 
 import EthLib.Base.Except
 public import EthLib.Execution.State.Tracker
+public import EthLib.Execution.Proofs.State.Nonce
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -518,6 +519,17 @@ theorem getAccount_incrementNonce {fork : Fork} {tx tx' : TransactionState} {add
   obtain ⟨account, hf, hself, -⟩ := modifyState_eq_ok h
   cases hf
   exact ⟨hself, fun other hne => getAccountOptional_modifyState_of_ne h hne⟩
+
+/-- A rise of a nonce that is not the greatest nonce of EIP-2681 adds exactly one to it. -/
+theorem nonce_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    -- The nonce of the address is not the greatest nonce.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
+    -- The rise succeeds with `tx'`.
+    (h : tx.incrementNonce fork address = .ok tx') :
+    -- The nonce after is the nonce before plus one, without wrapping.
+    (tx'.getAccount address).nonce.toNat = (tx.getAccount address).nonce.toNat + 1 := by
+  rw [(getAccount_incrementNonce h).1]
+  exact nonce_add_one_toNat guard
 
 /-- Adding one to the nonce of an address never fails. -/
 theorem incrementNonce_isOk (fork : Fork) (tx : TransactionState) (address : Address) :
@@ -1769,16 +1781,20 @@ theorem reads_setAccountBalance {fork : Fork} {tx tx' : TransactionState} {addre
 
 /-- A change of the nonce adds the address to the account reads, and keeps the storage reads.
 
-The account it leaves has a nonce that is not zero, so it is never deleted. -/
+Below the greatest nonce, the account it leaves has a nonce that is not zero.
+
+So it is never deleted. -/
 theorem reads_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    -- The nonce of the address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
+    -- The rise succeeds with `tx'`.
     (h : tx.incrementNonce fork address = .ok tx') :
     tx'.accountReads = tx.accountReads.insert address ∧ tx'.storageReads = tx.storageReads := by
   obtain ⟨account, hf, hacc, hst⟩ := reads_modifyState h
   cases hf
   refine ⟨hacc, ?_⟩
   rw [hst, ite_eq_right_of_eq_false _ _ (eq_false fun hc => ?_)]
-  have := congrArg Account.nonce hc.2
-  simp [EMPTY_ACCOUNT] at this
+  exact nonce_add_one_ne_zero guard (by simpa [EMPTY_ACCOUNT] using congrArg Account.nonce hc.2)
 
 /-- A write of code adds the address to the account reads.
 

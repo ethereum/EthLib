@@ -394,8 +394,9 @@ def callTraceTransaction {fork : Fork} (config : CallTracerConfig) (env : BlockE
     (callTraceRun config before.logs.length env before.block included tx).mapError .aborted
   -- The target of the message: the account called, or the address of the new account.
   let state := State.TransactionState.ofBlock before.block
-  let target ← (messageTarget included.sender (state.getAccount included.sender).nonce tx).mapError
-    .aborted
+  let target ←
+    (messageTarget included.sender (state.getAccount included.sender).nonce.toNat tx).mapError
+      .aborted
   return tracer.ofTransaction included.sender target tx output
 
 /-- The call traces of the transactions of `block` on `chain`, in order. -/

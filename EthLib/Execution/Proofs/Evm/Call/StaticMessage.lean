@@ -320,7 +320,9 @@ theorem accountExistsAndIsEmpty_iff_eq_some (state : TransactionState) (address 
   | none => simp
   | some acc =>
     cases acc
-    simp [EMPTY_ACCOUNT, Bool.and_eq_true, decide_eq_true_eq, and_assoc, and_comm]
+    simp only [EMPTY_ACCOUNT, Bool.and_eq_true, decide_eq_true_eq, Option.some.injEq,
+      Account.mk.injEq]
+    exact ⟨fun ⟨⟨a, c⟩, b⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨⟨a, c⟩, b⟩⟩
 
 /-- A caller that resumes after a static child changes by the touches of that child. -/
 theorem staticTouchStep_resumeCall {caller child after : Evm fork Meter} {touched : List Address}

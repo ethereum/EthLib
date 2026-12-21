@@ -282,10 +282,12 @@ theorem keptOrWipedEmpty_moveEther {sender recipient : Address} {amount : U256}
 
 /-- A rise of a nonce keeps the storage of `address`, or wipes it from an empty account. -/
 theorem keptOrWipedEmpty_incrementNonce {other : Address}
+    -- The nonce of `other` is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount other).nonce ≠ MAX_NONCE)
     (h : tx.incrementNonce fork other = .ok tx') : KeptOrWipedEmpty address tx tx' :=
-  keptOrWipedEmpty_modifyState h fun _ account hf hn _ _ => by
+  keptOrWipedEmpty_modifyState h fun hs account hf hn _ _ => by
     cases hf
-    simp at hn
+    exact absurd hn (nonce_add_one_ne_zero (hs ▸ guard))
 
 /-- New code keeps the storage of `address`, or wipes it from an empty account.
 

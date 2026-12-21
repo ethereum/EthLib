@@ -270,7 +270,12 @@ theorem goodAt_processMessageCall
   · -- A creation goes to an address without code.
     have hne : first.message.currentTarget ≠ address := fun hat =>
       absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
-    have fr := createsFresh_processCreateMessage hrun
+    -- The first frame of a creation starts at an address with nonce 0.
+    have guard : (first.state.getAccount first.message.currentTarget).nonce ≠
+        State.MAX_NONCE := by
+      rw [prepareFirstFrame_create_nonce hnone hfirst]
+      decide
+    have fr := createsFresh_processCreateMessage guard hrun
     rw [hnone] at far
     rw [hs, state_ofFrame]
     refine ⟨goodAt_processCreateMessage hyp frames hrun far

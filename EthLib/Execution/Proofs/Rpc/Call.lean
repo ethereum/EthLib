@@ -536,7 +536,7 @@ theorem runTransaction_eq_transactionStart {fork : Fork} (Meter : Type) [GasMete
     runTransaction Meter env block included tx = (do
       let state := TransactionState.ofBlock block
       let sender := included.sender
-      let target ← messageTarget sender (state.getAccount sender).nonce tx
+      let target ← messageTarget sender (state.getAccount sender).nonce.toNat tx
       let state ← (buyGas env state sender tx).mapError .state
       let (message, substate) ←
         transactionStart env sender target included.gasPrice included.intrinsicGas tx

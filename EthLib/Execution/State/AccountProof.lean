@@ -64,7 +64,7 @@ structure AccountProof where
   /-- The address of the account. -/
   address : Address
   /-- The nonce that the answer gives. -/
-  nonce : Nat
+  nonce : UInt64
   /-- The balance that the answer gives. -/
   balance : U256
   /-- The code hash that the answer gives. -/

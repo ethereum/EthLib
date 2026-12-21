@@ -35,7 +35,7 @@ structure AccountRecord where
   /-- The new balance at each position that changed it. -/
   balanceChanges : Std.ExtTreeMap BlockAccessIndex U256 := ∅
   /-- The new nonce at each position that changed it. -/
-  nonceChanges : Std.ExtTreeMap BlockAccessIndex Nat := ∅
+  nonceChanges : Std.ExtTreeMap BlockAccessIndex UInt64 := ∅
   /-- The new code at each position that changed it. -/
   codeChanges : Std.ExtTreeMap BlockAccessIndex ByteArray := ∅
 
@@ -223,13 +223,8 @@ def AccountRecord.toChanges (address : Address) (record : AccountRecord) : Accou
     -- The other changes, by ascending block access index, the order of the keys of a tree map.
     balanceChanges := record.balanceChanges.toList.map fun (blockAccessIndex, balance) =>
       ({ blockAccessIndex, balance } : BalanceChange)
-    -- EIP-2681 bounds a nonce by 2^64 - 1, so it fits its field.
-    --
-    -- A block that passes its transition keeps that bound when the state before it meets it.
-    --
-    -- So from a state that meets EIP-2681, no nonce wraps in this conversion to 64 bits.
     nonceChanges := record.nonceChanges.toList.map fun (blockAccessIndex, nonce) =>
-      ({ blockAccessIndex, nonce := UInt64.ofNat nonce } : NonceChange)
+      ({ blockAccessIndex, nonce } : NonceChange)
     codeChanges := record.codeChanges.toList.map fun (blockAccessIndex, code) =>
       ({ blockAccessIndex, code } : CodeChange) }
 
