@@ -391,7 +391,6 @@ public import EthLib.Consensus.Proofs.Transition.IncludedTargetVotes
 public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.LookaheadActive
 public import EthLib.Consensus.Proofs.Transition.MixesKept
-public import EthLib.Consensus.Proofs.Transition.RandaoRun
 public import EthLib.Consensus.Proofs.Transition.OnForkSchedule
 public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.ParentPayload
@@ -413,6 +412,7 @@ public import EthLib.Consensus.Proofs.Transition.PendingTail
 public import EthLib.Consensus.Proofs.Transition.ProposerBalance
 public import EthLib.Consensus.Proofs.Transition.ProposerLookahead
 public import EthLib.Consensus.Proofs.Transition.PtcKept
+public import EthLib.Consensus.Proofs.Transition.RandaoRun
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 public import EthLib.Consensus.Proofs.Transition.RegistryOutcomes

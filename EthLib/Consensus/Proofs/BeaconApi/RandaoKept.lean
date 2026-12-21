@@ -22,19 +22,6 @@ open Base
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
 
-/-- A write at an epoch reached after a held past epoch keeps the mix of that past epoch. -/
-private theorem read_of_mixesKeptBut {written epoch : Epoch}
-    {middle : BeaconState preset fork} (kept : MixesKeptBut written state middle)
-    (lt : epoch.toNat < written.toNat)
-    (near : written.toNat < epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    readCircular middle.randaoMixes.elements epoch =
-      readCircular state.randaoMixes.elements epoch := by
-  apply kept epoch
-  intro same
-  have entries := congrArg UInt64.toNat same
-  simp only [UInt64.toNat_mod] at entries
-  exact Nat.mod_ne_of_sub_lt lt (by omega) entries.symm
-
 /-- One slot keeps the mix of each epoch up to the current one, still held after the slot. -/
 private theorem advanceSlot_read (computed : advanceSlot config checks state = .ok after)
     {epoch : Epoch} (reached : epoch.toNat ≤ (getCurrentEpoch state).toNat)
@@ -53,7 +40,7 @@ private theorem advanceSlot_read (computed : advanceSlot config checks state = .
         (getCurrentEpoch state).toNat + 1 := by
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
       exact epochs
-    exact read_of_mixesKeptBut kept (by omega) near
+    exact kept.read_of_lt (by omega) near
   · -- Within an epoch, the slot writes no mix.
     show readCircular run.epoched.randaoMixes.elements epoch = _
     rw [same, cachedMixes]
@@ -140,6 +127,6 @@ theorem stateRandao_stateTransition {signed : SignedBeaconBlock preset fork}
   -- The block writes only the entry of its own epoch, which is not the past one.
   apply stateRandao_congr
   · rw [holdsRandaoMix, holdsRandaoMix, same]
-  · exact read_of_mixesKeptBut (mixesKeptBut_processBlock run.block.processedOk) (by omega) near.2
+  · exact (mixesKeptBut_processBlock run.block.processedOk).read_of_lt (by omega) near.2
 
 end EthLib.Consensus.BeaconApi

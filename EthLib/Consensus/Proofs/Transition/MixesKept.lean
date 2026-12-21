@@ -12,6 +12,8 @@ The epoch step writes at most the mix of the next epoch, in its reset of the mix
 
 So a slot writes at most the mix of the epoch that it reaches.
 
+The block XORs the hash of its reveal into its mix, and the epoch step copies the current mix.
+
 With the activity facts, a block and a slot then keep the committees of each recent epoch.
 -/
 
@@ -38,7 +40,20 @@ private theorem Kept.laws : KeptLaws (@Kept preset fork) :=
 private theorem Kept.of_payloadInputs (inputs : PayloadInputs state after) : Kept state after :=
   ⟨inputs.randaoMixes, inputs.slot⟩
 
-/-! ## The steps of an epoch from Altair -/
+/-- A write at an epoch after a held epoch keeps the mix of that held epoch. -/
+theorem MixesKeptBut.read_of_lt {post : Base.Fork} {written epoch : Epoch}
+    {other : BeaconState preset post} (kept : MixesKeptBut written state other)
+    (lt : epoch.toNat < written.toNat)
+    (near : written.toNat < epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    readCircular other.randaoMixes.elements epoch =
+      readCircular state.randaoMixes.elements epoch := by
+  apply kept epoch
+  intro same
+  have entries := congrArg UInt64.toNat same
+  simp only [UInt64.toNat_mod] at entries
+  exact Nat.mod_ne_of_sub_lt lt (by omega) entries.symm
+
+/-! ## The steps of an epoch -/
 
 /-- An epoch stage other than the RANDAO reset keeps the mixes and the slot. -/
 private theorem Kept.of_action {stage : EpochStage} {a b : BeaconState preset fork}
@@ -62,13 +77,12 @@ private theorem eq_add_one_of_toNat {next epoch : Epoch}
   simpa only [UInt64.ofNat_add, UInt64.ofNat_toNat, UInt64.ofNat_one] using
     congrArg UInt64.ofNat succ
 
-/-- From Altair, the epoch step writes at most the RANDAO mix of the next epoch. -/
-private theorem processEpochAltair_mixesKeptBut {altair : .altair ≤ fork}
-    (computed : processEpochAltair config checks state altair = .ok after) :
-    MixesKeptBut (getCurrentEpoch state + 1) state after := by
-  have epochOk : processEpoch config checks state = .ok after := by
-    rwa [processEpoch_of_altair altair]
-  obtain ⟨cleared, mixed, initial, mixedOk, rest⟩ := processEpoch_cut .randaoReset epochOk
+/-- The epoch step copies the mix of the current epoch into the next one, and writes no other. -/
+private theorem processEpoch_mixes (computed : processEpoch config checks state = .ok after) :
+    MixesKeptBut (getCurrentEpoch state + 1) state after ∧
+      getRandaoMix after (getCurrentEpoch state + 1) =
+        getRandaoMix state (getCurrentEpoch state) := by
+  obtain ⟨cleared, mixed, initial, mixedOk, rest⟩ := processEpoch_cut .randaoReset computed
   -- The stages before and after the RANDAO reset keep the mixes and the slot.
   have head : Kept state cleared := initial.transport Kept Kept.laws.refl Kept.laws.trans
     fun _ member _ _ ok => Kept.of_action (ne_of_mem_of_not_mem member (by decide)) ok
@@ -77,47 +91,81 @@ private theorem processEpochAltair_mixesKeptBut {altair : .altair ≤ fork}
   have mixedOk : processRandaoMixesReset cleared = .ok mixed := EpochStage.action_cases.mp mixedOk
   have epoch : getCurrentEpoch cleared = getCurrentEpoch state := by
     simp only [getCurrentEpoch, head.2]
-  obtain ⟨next, mix, randaoMixes, nextEq, -, written, rfl⟩ := processRandaoMixesReset_eq mixedOk
-  rw [epoch] at nextEq
+  obtain ⟨next, mix, randaoMixes, nextEq, mixOk, written, rfl⟩ :=
+    processRandaoMixesReset_eq mixedOk
+  rw [epoch] at nextEq mixOk
   rw [← eq_add_one_of_toNat nextEq]
-  intro other apart
   have plain := writeCircularRooted_elements cleared.randaoMixes next mix
   rw [written] at plain
-  rw [tail.1]
-  exact (readCircular_writeCircular_of_ne plain.symm (Ne.symm apart)).trans (by rw [head.1])
+  unfold getRandaoMix at mixOk ⊢
+  rw [head.1] at mixOk
+  refine ⟨fun other apart => ?_, ?_⟩
+  · rw [tail.1]
+    exact (readCircular_writeCircular_of_ne plain.symm (Ne.symm apart)).trans (by rw [head.1])
+  · rw [tail.1, mixOk]
+    exact readCircular_writeCircular plain.symm
 
 /-- The epoch step writes at most the RANDAO mix of the next epoch, at every fork. -/
 theorem mixesKeptBut_processEpoch (computed : processEpoch config checks state = .ok after) :
-    MixesKeptBut (getCurrentEpoch state + 1) state after := by
-  by_cases altair : Fork.altair ≤ fork
-  · rw [processEpoch_of_altair altair] at computed
-    exact processEpochAltair_mixesKeptBut computed
-  · obtain ⟨next, nextEq, mixes⟩ :=
-      mixesKeptBut_processEpoch_of_lt_altair (Nat.lt_of_not_le altair) computed
-    rwa [eq_add_one_of_toNat nextEq] at mixes
+    MixesKeptBut (getCurrentEpoch state + 1) state after :=
+  (processEpoch_mixes computed).1
 
-/-- One slot writes at most the RANDAO mix of the epoch that it reaches, at every fork. -/
-theorem mixesKeptBut_advanceSlot (computed : advanceSlot config checks state = .ok after) :
-    MixesKeptBut (getCurrentEpoch after) state after := by
+/-- The epoch step copies the RANDAO mix of the current epoch into the next one, at every fork. -/
+theorem getRandaoMix_processEpoch_next (computed : processEpoch config checks state = .ok after) :
+    getRandaoMix after (getCurrentEpoch state + 1) = getRandaoMix state (getCurrentEpoch state) :=
+  (processEpoch_mixes computed).2
+
+/-- One slot carries the current mix into the epoch that it reaches, and writes no other mix. -/
+private theorem advanceSlot_mixes (computed : advanceSlot config checks state = .ok after) :
+    MixesKeptBut (getCurrentEpoch after) state after ∧
+      getRandaoMix after (getCurrentEpoch after) = getRandaoMix state (getCurrentEpoch state) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   -- The slot step writes neither the mixes nor the slot.
   have cachedMixes : run.cached.randaoMixes = state.randaoMixes := by rw [cachedEq]
   have cachedSlot : run.cached.slot = state.slot := by rw [cachedEq]
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
-    have mixes := mixesKeptBut_processEpoch epochedOk
+    obtain ⟨mixes, copied⟩ := processEpoch_mixes epochedOk
+    have cachedEpoch : getCurrentEpoch run.cached = getCurrentEpoch state := by
+      simp only [getCurrentEpoch, cachedSlot]
     -- At the end of an epoch, the epoch that the slot reaches is the next one.
     have written : getCurrentEpoch run.result = getCurrentEpoch run.cached + 1 := by
       apply eq_add_one_of_toNat
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, cachedSlot]
       exact epochs
     rw [written]
-    intro other apart
-    exact (mixes other apart).trans (by rw [cachedMixes])
-  · intro other _
-    show readCircular run.epoched.randaoMixes.elements other = _
-    rw [same, cachedMixes]
+    refine ⟨fun other apart => (mixes other apart).trans (by rw [cachedMixes]), ?_⟩
+    show getRandaoMix run.epoched _ = _
+    rw [copied, cachedEpoch]
+    show readCircular run.cached.randaoMixes.elements _ = _
+    rw [cachedMixes]
+    rfl
+  · -- Within an epoch, the slot keeps the epoch and writes no mix.
+    have epochs := nextSlot_epoch_of_inside run.next_toNat inside
+    have reached : getCurrentEpoch run.result = getCurrentEpoch state := by
+      apply UInt64.toNat_inj.mp
+      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+      exact epochs
+    refine ⟨fun other _ => ?_, ?_⟩
+    · show readCircular run.epoched.randaoMixes.elements other = _
+      rw [same, cachedMixes]
+    · rw [reached]
+      show readCircular run.epoched.randaoMixes.elements _ = _
+      rw [same, cachedMixes]
+      rfl
+
+/-- One slot writes at most the RANDAO mix of the epoch that it reaches, at every fork. -/
+theorem mixesKeptBut_advanceSlot (computed : advanceSlot config checks state = .ok after) :
+    MixesKeptBut (getCurrentEpoch after) state after :=
+  (advanceSlot_mixes computed).1
+
+/-- One slot carries the RANDAO mix of the current epoch into the epoch it reaches, at every fork.
+
+Within an epoch, that is the same epoch; at its end, the next one. -/
+theorem getRandaoMix_advanceSlot (computed : advanceSlot config checks state = .ok after) :
+    getRandaoMix after (getCurrentEpoch after) = getRandaoMix state (getCurrentEpoch state) :=
+  (advanceSlot_mixes computed).2
 
 /-! ## The steps of a block -/
 
@@ -169,6 +217,59 @@ theorem mixesKeptBut_processBlock {block : BeaconBlock preset fork}
     Writes.of_kept (Kept.of_payloadInputs (payloadInputsLaws.processSyncAggregate synced))
   exact head.trans <| (Writes.of_kept (Kept.of_payloadInputs
     (payloadInputs_processOperations run.operatedOk))).trans tail
+
+/-- A block mixes the hash of its RANDAO reveal into the mix of its epoch, at every fork. -/
+theorem getRandaoMix_processBlock {block : BeaconBlock preset fork}
+    -- The block transition succeeds from `state` to `after`.
+    (computed : processBlock config checks engine state block = .ok after) :
+    -- The mix of the epoch before the block, XORed with the hash of the reveal, is the mix after.
+    ∃ mix, getRandaoMix state (getCurrentEpoch state) = .ok mix ∧
+      getRandaoMix after (getCurrentEpoch state) = .ok (Vector.zipWith (· ^^^ ·) mix
+        (Cryptography.Hash.Sha256.hash32 (bytesOfVector block.body.randaoReveal))) := by
+  obtain ⟨whole, rfl⟩ := processBlock_ok computed
+  obtain ⟨run, same⟩ := (OperationsInput.of_run whole.input).exists_run
+  -- The steps before the RANDAO step keep the mixes and the slot.
+  have parented : Kept state run.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · have inputs := payloadInputs_processParentExecutionPayload (run.parentedOk gloas)
+      exact ⟨inputs.randaoMixes, inputs.slot⟩
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+      exact Kept.laws.refl _
+  have headed : Kept run.parented run.headed :=
+    ⟨(payloadInputs_processBlockHeader run.headedOk).randaoMixes,
+      (payloadInputs_processBlockHeader run.headedOk).slot⟩
+  have executed : Kept run.headed run.executed := by
+    by_cases bellatrix : .bellatrix ≤ fork
+    · exact ⟨randaoMixes_processBlockExecution (run.executedOk bellatrix),
+        (frame_processBlockExecution (run.executedOk bellatrix)).slot⟩
+    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
+      exact Kept.laws.refl _
+  have before : Kept state run.executed :=
+    Kept.laws.trans parented (Kept.laws.trans headed executed)
+  -- The steps after it keep them too.
+  have voted : Kept run.revealed run.voted :=
+    Kept.of_payloadInputs (payloadInputs_processEth1Data run.votedOk)
+  have operated : Kept whole.input.result whole.operated :=
+    Kept.of_payloadInputs (payloadInputs_processOperations whole.operatedOk)
+  have synced : Kept whole.operated whole.result := whole.syncedStep_of Kept Kept.laws.refl
+    fun _ synced => Kept.of_payloadInputs (payloadInputsLaws.processSyncAggregate synced)
+  have after : Kept run.revealed whole.result := by
+    rw [same] at operated
+    exact Kept.laws.trans voted (Kept.laws.trans operated synced)
+  obtain ⟨reveal, revealedEq⟩ := processRandao_eq run.revealedOk
+  have epoch : getCurrentEpoch run.executed = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, before.2]
+  have mixOk := reveal.mixOk
+  have plain := writeCircularRooted_elements run.executed.randaoMixes
+    (getCurrentEpoch run.executed) (Vector.zipWith (· ^^^ ·) reveal.mix
+      (Cryptography.Hash.Sha256.hash32 (bytesOfVector block.body.randaoReveal)))
+  rw [reveal.randaoMixesOk] at plain
+  rw [epoch] at mixOk plain
+  unfold getRandaoMix at mixOk ⊢
+  rw [before.1] at mixOk
+  refine ⟨_, mixOk, ?_⟩
+  rw [after.1, revealedEq]
+  exact readCircular_writeCircular plain.symm
 
 /-! ## Committees -/
 

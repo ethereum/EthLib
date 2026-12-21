@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, along every run, across fork upgrades, the RANDAO mix of each held epoch from the start is the starting mix XORed with the hashed block reveals up to that epoch ([#6973](https://github.com/ethereum/EthLib/pull/6973)).
+  So the seed of an epoch reads only that mix and the reveals up to the epoch it looks back to, `MIN_SEED_LOOKAHEAD + 1` epochs earlier.
+  `Run.getRandaoMix_eq_fold`, `Run.getRandaoMix_of_lt` and `Run.getSeed_eq_fold` (new, `Consensus/Proofs/Transition/RandaoRun.lean`) state the fold, the kept mixes of earlier held epochs, and the seed.
+  `getRandaoMix_processBlock`, `getRandaoMix_processEpoch_next`, `getRandaoMix_advanceSlot` and `MixesKeptBut.read_of_lt` (new, `Consensus/Proofs/Transition/MixesKept.lean`) give the mix that one block, epoch step or slot writes, and the mixes that a write keeps.
+  No existing statement changes.
 - In Lean, along every run and fork each held RANDAO mix equals the XOR fold of the block reveals up to its epoch ([#6973](https://github.com/ethereum/EthLib/pull/6973)).
   Each epoch's seed depends on no later block.
   `Run.getRandaoMix_eq_fold` and `Run.getRandaoMix_of_lt` (new, `Consensus/Proofs/Transition/RandaoRun.lean`) show that held epochs from the start fold reveals up to their epoch while earlier held epochs keep their mix.
