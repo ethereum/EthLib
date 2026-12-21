@@ -10,7 +10,9 @@ import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 /-!
 # Proofs: signed voluntary exits along a run and across the PQ upgrade
 
-From Deneb a signed exit verifies along a run before PQ, as [EIP-7044] fixes its domain.
+From Deneb an exit that a client with matching keys signs verifies along a run before PQ.
+
+Its domain is fixed by [EIP-7044].
 
 From PQ no BLS signature verifies under a validator key, so a client signs no exit.
 
@@ -26,7 +28,7 @@ open Base Cryptography.Bls
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- Along chain steps that do not cross into PQ, the validator at an index keeps its public key. -/
-private theorem registry_of_chainSteps {x y : ForkedBeaconState preset}
+private theorem getValidator_pubkey_of_chainSteps {x y : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
     (within : PqUncrossed x.fork y.fork) (index : ValidatorIndex) :
     ∀ validator, getValidator x.state index = .ok validator →
@@ -40,7 +42,9 @@ private theorem registry_of_chainSteps {x y : ForkedBeaconState preset}
 
 /-- From PQ on, no BLS signature verifies under a validator key of a state reached from genesis.
 
-From PQ the 48-byte key field is the request form of the leanXMSS key, which is no G1 point. -/
+EthLib keeps the 48-byte key field from PQ as the request form of the leanXMSS key.
+
+That encoding fails BLS key validation. -/
 theorem verify_pubkey_eq_false_of_pq {g z : ForkedBeaconState preset}
     -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
@@ -81,7 +85,7 @@ theorem signVoluntaryExit_ne_ok_of_pq {g z : ForkedBeaconState preset}
   rw [verify_pubkey_eq_false_of_pq genesis run pq (mem_of_getValidator found)] at verifies
   exact Bool.false_ne_true verifies
 
-/-- From Deneb, an exit signed in a state verifies in every later state of the run before PQ. -/
+/-- From Deneb, an exit that a client with matching keys signs verifies along a run before PQ. -/
 theorem verify_of_signVoluntaryExit_of_run_lt_pq {x y : ForkedBeaconState preset}
     -- A run leads from `x` to the later state `y`.
     (run : Run config checks x y)
@@ -106,6 +110,7 @@ theorem verify_of_signVoluntaryExit_of_run_lt_pq {x y : ForkedBeaconState preset
   verify_of_signVoluntaryExit_of_dencun_le keyed call deneb y.state
     (Nat.le_trans deneb (fork_le_of_chainSteps run.chainSteps))
     (genesisValidatorsRoot_chainSteps run.chainSteps)
-    (registry_of_chainSteps run.chainSteps (.of_lt_pq beforePq) signed.message.validatorIndex)
+    (getValidator_pubkey_of_chainSteps run.chainSteps (.of_lt_pq beforePq)
+      signed.message.validatorIndex)
 
 end EthLib.Consensus.KeymanagerApi
