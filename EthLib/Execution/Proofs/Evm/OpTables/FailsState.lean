@@ -12,6 +12,8 @@ import EthLib.Execution.Proofs.Evm.Instructions.Errors
 Each one fails on a stack error only when the stack is too short or would grow too high.
 
 A read of the state that aborts the run comes only once the instruction has taken its words.
+
+Below its price, an instruction that reads an account does not abort the run.
 -/
 
 @[expose] public section
@@ -140,27 +142,16 @@ theorem errorsMeet_accountStep_of_gasHeld_lt {op : Op}
     intro e h
     simp only [Op.constantGas] at hgas
   -- The other four pop, access the account and charge before they read the state.
-  case balance =>
-    rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+  case balance | extcodesize | extcodehash.isTrue =>
+    rcases Base.bind_eq_error h with h | ⟨_, h1, h⟩
     · exact errorsMeet_popWord _ e h
     rcases Base.bind_eq_error h with h | ⟨_, h2, -⟩
     · exact errorsMeet_chargeGas _ _ e h
-    exact (chargeGas_access_ne_ok (popWord_moves h1).gas hgas
-      (balanceCost_le fork _) h2).elim
-  case extcodesize =>
-    rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
-    · exact errorsMeet_popWord _ e h
-    rcases Base.bind_eq_error h with h | ⟨_, h2, -⟩
-    · exact errorsMeet_chargeGas _ _ e h
-    exact (chargeGas_access_ne_ok (popWord_moves h1).gas hgas
-      (externalBaseCost_le fork _) h2).elim
-  case extcodehash.isTrue =>
-    rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
-    · exact errorsMeet_popWord _ e h
-    rcases Base.bind_eq_error h with h | ⟨_, h2, -⟩
-    · exact errorsMeet_chargeGas _ _ e h
-    exact (chargeGas_access_ne_ok (popWord_moves h1).gas hgas
-      (extcodehashCost_le fork _) h2).elim
+    -- The constant price assumes a warm account, and a cold one never costs less.
+    exact (chargeGas_access_ne_ok (popWord_moves h1).gas hgas (by first
+      | exact balanceCost_le fork _
+      | exact externalBaseCost_le fork _
+      | exact extcodehashCost_le fork _) h2).elim
   case extcodecopy =>
     rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
     · exact errorsMeet_popWord _ e h

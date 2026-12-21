@@ -13,7 +13,7 @@ Not yet released.
   It holds at every fork that has the opcode, with the one-counter gas meter.
   `gas_shortG_of_accountStep` and `gas_short_of_accountStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
   `errorsMeet_accountStep_of_gasHeld_lt` (new, `Execution/Proofs/Evm/OpTables/FailsState.lean`) states that below its price such an opcode cannot abort, with any lawful meter.
-  `chargeGas_ne_ok_of_gasHeld_lt` (new, `Execution/Proofs/Evm/Machine/Frame.lean`) states that a charge above the gas held fails, and `errorsMeet_readFrame` (new, `Execution/Proofs/Evm/Instructions/Errors.lean`) that an opcode that charges, then pushes a word, cannot abort.
+  `chargeGas_ne_ok_of_gasHeld_lt` (new, `Execution/Proofs/Evm/Machine/Frame.lean`) states that a charge above the gas held fails, and `errorsMeet_readFrame` (new, `Execution/Proofs/Evm/Instructions/Errors.lean`) that an opcode that charges, then pushes a word, cannot abort with a lawful meter.
   The rule for the environment now uses both.
   The tactic `evm_fault` applies the new rule.
 

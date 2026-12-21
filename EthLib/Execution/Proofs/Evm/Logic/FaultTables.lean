@@ -366,7 +366,7 @@ theorem gas_shortG_of_accountStep {byte : UInt8} {op : Op}
     (hop : Op.ofByte fork byte = some op)
     -- The opcode reads the balance, the code or the code hash of an account.
     (htable : accountStep fork op = some run)
-    -- The frame holds less gas than the constant price: from Berlin, that of a warm access.
+    -- The frame holds less gas than the constant price of the opcode.
     (hgas : gas < op.constantGas fork) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc stack memory gas state substate returnData)
@@ -406,6 +406,18 @@ macro_rules
       | exact .returnOp (ite_eq_left (by evm_fork))
       | exact .transientStorage (ite_eq_left (by evm_fork)))
 
+/-- Proves that the gas is below the constant price of the opcode.
+
+The price is a number once the opcode is known; it is compared with the gas or a bound. -/
+syntax "evm_gas_below_price" : tactic
+
+macro_rules
+  | `(tactic| evm_gas_below_price) => `(tactic| (simp only [Op.constantGas]; first
+      | decide
+      | exact Nat.lt_of_lt_of_le (by assumption) (by decide)
+      | exact Nat.lt_of_le_of_lt (by assumption) (by decide)
+      | (evm_prices; evm_omega)))
+
 -- The halt tactic also tries these cases, besides those of the other halt rules.
 macro_rules
   | `(tactic| evm_fault [$ls,*]) => `(tactic| first
@@ -436,12 +448,7 @@ macro_rules
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case table => evm_halts_frame
-         -- The price is a number once the opcode is known; it is compared with the gas or a bound.
-         case gas => (simp only [Op.constantGas]; first
-           | decide
-           | exact Nat.lt_of_lt_of_le (by assumption) (by decide)
-           | exact Nat.lt_of_le_of_lt (by assumption) (by decide)
-           | (evm_prices; evm_omega)))
+         case gas => evm_gas_below_price)
       | (refine' gas_short_of_environmentStep ?lt ?op ?dec ?table ?gas
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
@@ -451,11 +458,7 @@ macro_rules
            | rfl
            | exact dite_eq_left (by evm_fork)
            | exact ite_eq_left (by evm_fork)
-         case gas => (simp only [Op.constantGas]; first
-           | decide
-           | exact Nat.lt_of_lt_of_le (by assumption) (by decide)
-           | exact Nat.lt_of_le_of_lt (by assumption) (by decide)
-           | (evm_prices; evm_omega)))
+         case gas => evm_gas_below_price)
       | (refine' gas_short_of_accountStep ?lt ?op ?dec ?table ?gas
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
@@ -464,11 +467,7 @@ macro_rules
          case table => first
            | rfl
            | exact ite_eq_left (by evm_fork)
-         case gas => (simp only [Op.constantGas]; first
-           | decide
-           | exact Nat.lt_of_lt_of_le (by assumption) (by decide)
-           | exact Nat.lt_of_le_of_lt (by assumption) (by decide)
-           | (evm_prices; evm_omega)))
+         case gas => evm_gas_below_price)
       | fail "no rule of an exceptional halt applies to the opcode at the program counter")
 
 end EthLib.Execution.Evm.Logic

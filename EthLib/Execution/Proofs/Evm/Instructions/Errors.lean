@@ -14,6 +14,8 @@ import EthLib.Execution.Proofs.Evm.Machine.Stack
 
 These are the stack, control flow, memory, return, log and transient storage instructions.
 
+The file also covers a charge followed by a push, the body of an instruction that reads a value.
+
 With a lawful meter, none of them aborts the whole execution.
 -/
 

@@ -2449,7 +2449,8 @@ No rule covers a stack overflow at those opcodes.
 For NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY before Paris, such a rule would need the value to fit a word.
 `Logic.gas_short_of_accountStep` (same file) is the rule for too little gas at BALANCE, EXTCODESIZE, EXTCODECOPY, EXTCODEHASH and SELFBALANCE.
 It holds at every fork that has the opcode, with the one-counter meter: EXTCODEHASH from Constantinople, SELFBALANCE from Istanbul.
-From Berlin, the constant price is that of a warm access, and a cold access costs more by EIP-2929.
+The constant price of BALANCE, EXTCODESIZE, EXTCODECOPY and EXTCODEHASH is that of a warm access from Berlin, and a cold access costs more by EIP-2929.
+From Glamsterdam, EXTCODESIZE and EXTCODECOPY add a warm access for the read of the code, by EIP-8038.
 EXTCODESIZE and EXTCODECOPY abort when the state lacks the code of the account, but they pay their price first.
 So below the price their errors halt only the frame (`errorsMeet_accountStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsState.lean`).
 SELFBALANCE is the only one of these that can overflow the stack, and no rule covers that overflow.
