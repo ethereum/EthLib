@@ -18,6 +18,8 @@ import Batteries.Data.List.Lemmas
 The text of an entry and the entry determine each other.
 
 Two resolvers that serve one root, and whose lists both resolve, give the same list.
+
+Each node record of a resolved list verifies, and the root of node records reaches its hash.
 -/
 
 @[expose] public section
@@ -973,5 +975,157 @@ theorem links_of_resolve {lookup : String → Option String} {key : Vector UInt8
   rw [hpe] at hp2
   cases hp2
   cases e <;> simp_all [Subtree.Holds]
+
+/-! ## The node records of a list -/
+
+/-- What a hash of a branch reaches, the hash of the branch reaches too. -/
+theorem Reaches.cons {lookup : String → Option String} {domain : String} {top first : Hash}
+    {text : String} {hashes : List Hash}
+    -- The name of the hash serves a branch,
+    (hl : lookup (nameOf top domain) = some text) (hp : Entry.parse text = .ok (.branch hashes))
+    -- and one of its hashes reaches a hash.
+    (hn : first ∈ hashes) {hash : Hash} (reach : Reaches lookup domain first hash) :
+    -- Then the hash of the branch reaches it too.
+    Reaches lookup domain top hash := by
+  induction reach with
+  | top => exact .branch .top hl hp hn
+  | branch _ hl2 hp2 hn2 ih => exact .branch ih hl2 hp2 hn2
+
+/-- Each node record that a walk adds verifies under its own v4 key.
+
+It sits at a hash reached from a hash of node records still to read.
+
+That hash is the hash of its text. -/
+theorem mem_records_of_walk {lookup : String → Option String} {domain : String} :
+    -- Take any budget, hashes still to read and already read, and what is found so far.
+    (budget : Nat) → (pending visited : List (Subtree × Hash)) → (found : Found) →
+      {outcome : Found} →
+      -- The walk succeeds.
+      walk lookup domain budget pending visited found = .ok outcome →
+      -- Take any record of the outcome:
+      ∀ record ∈ outcome.records,
+        -- it was already found,
+        record ∈ found.records ∨
+          -- or it verifies under its own v4 key,
+          Enr.verifyV4 record = true ∧
+            -- and a hash of node records still to read reaches a hash whose name serves a text,
+            ∃ start hash text, (.records, start) ∈ pending ∧
+              Reaches lookup domain start hash ∧ lookup (nameOf hash domain) = some text ∧
+              -- and the text has that hash and parses to the record.
+              hashOf text = hash ∧ Entry.parse text = .ok (.enr record) := by
+  intro budget
+  induction budget with
+  | zero =>
+    intro pending visited found outcome h record mem
+    cases pending with
+    | nil =>
+      simp only [walk, pure, Except.pure, Except.ok.injEq] at h
+      exact .inl (h ▸ mem)
+    | cons _ _ => simp [walk, throw, throwThe, MonadExceptOf.throw] at h
+  | succ budget ih =>
+    intro pending visited found outcome h record mem
+    rcases pending with _ | ⟨⟨tree, hash⟩, pending⟩
+    · simp only [walk, pure, Except.pure, Except.ok.injEq] at h
+      exact .inl (h ▸ mem)
+    -- A record that some of the hashes still to read reach is reached from all of them.
+    have later : ∀ {next : List (Subtree × Hash)} {found0 : Found},
+        (∀ p ∈ next, p ∈ (tree, hash) :: pending) →
+        (record ∈ found0.records ∨ Enr.verifyV4 record = true ∧
+          ∃ start spot served, (.records, start) ∈ next ∧
+            Reaches lookup domain start spot ∧ lookup (nameOf spot domain) = some served ∧
+            hashOf served = spot ∧ Entry.parse served = .ok (.enr record)) →
+        record ∈ found0.records ∨ Enr.verifyV4 record = true ∧
+          ∃ start spot served, (.records, start) ∈ (tree, hash) :: pending ∧
+            Reaches lookup domain start spot ∧ lookup (nameOf spot domain) = some served ∧
+            hashOf served = spot ∧ Entry.parse served = .ok (.enr record) := by
+      intro next found0 sub step
+      rcases step with old | ⟨hv, start, spot, served, hs, rest⟩
+      · exact .inl old
+      · exact .inr ⟨hv, start, spot, served, sub _ hs, rest⟩
+    by_cases hv : (tree, hash) ∈ visited
+    · simp only [walk, hv, ↓reduceIte] at h
+      exact later (fun _ m => List.mem_cons_of_mem _ m) (ih pending visited found h record mem)
+    simp only [walk, hv, ↓reduceIte] at h
+    rcases hl : lookup (nameOf hash domain) with _ | text
+    · simp [hl, throw, throwThe, MonadExceptOf.throw] at h
+    by_cases hh : hashOf text = hash
+    swap
+    · simp [hl, hh, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    simp only [hl, hh, ↓reduceIte, bind, Except.bind] at h
+    rcases hp : Entry.parse text with _ | entry
+    · simp [hp] at h
+    simp only [hp] at h
+    cases entry with
+    | root _ => cases tree <;> simp [throw, throwThe, MonadExceptOf.throw] at h
+    | branch hashes =>
+      rcases ih _ _ found h record mem with old | ⟨hr, start, spot, served, hs, reach, rest⟩
+      · exact .inl old
+      rcases List.mem_append.mp hs with hs | hs
+      · -- A hash of this branch reaches the record, so the hash of the branch does too.
+        obtain ⟨first, hn, he⟩ := List.mem_map.mp hs
+        cases he
+        exact .inr ⟨hr, hash, spot, served, List.mem_cons_self, Reaches.cons hl hp hn reach, rest⟩
+      · exact .inr ⟨hr, start, spot, served, List.mem_cons_of_mem _ hs, reach, rest⟩
+    | enr added =>
+      cases tree with
+      | links => simp [throw, throwThe, MonadExceptOf.throw] at h
+      | records =>
+        by_cases hr : Enr.verifyV4 added = true
+        swap
+        · simp [hr, throw, throwThe, MonadExceptOf.throw] at h
+        simp only [hr, ↓reduceIte] at h
+        rcases later (fun _ m => List.mem_cons_of_mem _ m) (ih _ _ _ h record mem) with old | new
+        · rcases List.mem_append.mp old with old | old
+          · exact .inl old
+          · -- The record added here sits at the hash just read.
+            obtain rfl := List.mem_singleton.mp old
+            exact .inr ⟨hr, hash, hash, text, List.mem_cons_self, .top, hl, hh, hp⟩
+        · exact .inr new
+    | link url =>
+      cases tree with
+      | records => simp [throw, throwThe, MonadExceptOf.throw] at h
+      | links => exact later (fun _ m => List.mem_cons_of_mem _ m) (ih _ _ _ h record mem)
+
+/-- Every node record of a resolved list verifies under its own v4 key. -/
+theorem verifyV4_of_mem_resolve {lookup : String → Option String} {key : Vector UInt8 33}
+    {seenSeq : Nat} {domain : String} {budget : Nat} {list : Nat × Found}
+    -- Resolving the domain returns the list,
+    (h : resolve lookup key seenSeq domain budget = .ok list)
+    -- and the record is one of its node records.
+    {record : Enr.Enr} (mem : record ∈ list.2.records) :
+    -- Then the record verifies under its own v4 key.
+    Enr.verifyV4 record = true := by
+  obtain ⟨_, _, found, -, -, -, -, hw, rfl⟩ := resolve_ok h
+  rcases mem_records_of_walk _ _ _ _ hw record mem with old | ⟨hr, -⟩
+  · cases old
+  · exact hr
+
+/-- Every node record of a resolved list sits at a hash that the subtree of node records reaches.
+
+The root is the one at the domain of the list, and the text of the record has that hash. -/
+theorem reaches_of_mem_resolve {lookup : String → Option String} {key : Vector UInt8 33}
+    {seenSeq : Nat} {domain : String} {budget : Nat} {list : Nat × Found} {text : String}
+    {root : Root}
+    -- Resolving the domain returns the list,
+    (h : resolve lookup key seenSeq domain budget = .ok list)
+    -- from the root that the domain serves,
+    (hl : lookup domain = some text) (hp : Entry.parse text = .ok (.root root))
+    -- and the record is one of its node records.
+    {record : Enr.Enr} (mem : record ∈ list.2.records) :
+    -- The subtree of node records reaches a hash whose name serves a text,
+    ∃ hash entryText, Reaches lookup domain root.enrRoot hash ∧
+      lookup (nameOf hash domain) = some entryText ∧
+      -- and the text has that hash and parses to the record.
+      hashOf entryText = hash ∧ Entry.parse entryText = .ok (.enr record) := by
+  obtain ⟨text2, root2, found, hl2, hp2, -, -, hw, rfl⟩ := resolve_ok h
+  obtain rfl : text2 = text := Option.some.inj (hl2.symm.trans hl)
+  rw [hp] at hp2
+  cases hp2
+  rcases mem_records_of_walk _ _ _ _ hw record mem with old | ⟨-, start, hash, rest⟩
+  · cases old
+  · obtain ⟨entryText, hs, reach, rest⟩ := rest
+    -- The only hash of node records that the walk starts from is the one of the root.
+    obtain rfl : start = root.enrRoot := by simpa using hs
+    exact ⟨hash, entryText, reach, rest⟩
 
 end EthLib.Networking.DnsDisc

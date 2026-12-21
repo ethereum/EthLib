@@ -3816,6 +3816,10 @@ One root means the same subtree hashes and sequence number, so the statement cov
 Its sequence number is at least the one seen last.
 `records_of_resolve` and `links_of_resolve` state that, in a resolved list, each entry that a subtree reaches through its branches is a branch or a leaf of that subtree.
 So no record sits under the root of links, and no link under the root of records.
+`verifyV4_of_mem_resolve` states that each node record of a resolved list verifies under its own v4 key.
+`reaches_of_mem_resolve` states that it sits at a hash that the root of node records reaches, and that its text has that hash.
+So each record sits under the root of node records, at the name of the hash of its text.
+`resolve_binds` states that the signed root fixes the whole list, unless the truncated hash collides.
 `walk_eq_of_le` and `resolve_eq_of_le` state that raising the hash budget preserves any resolved list and any error other than `tooManyEntries`.
 So the budget only cuts a walk short, and never changes the result of a walk that fits within it.
 
