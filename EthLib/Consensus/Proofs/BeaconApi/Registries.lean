@@ -22,9 +22,9 @@ Each index appears at most once, so the entries of an answer fix it up to order.
 
 The balances and identities answers follow the same rule, without a filter.
 
-The balances answer is the unfiltered validators answer cut to index and balance.
+The balances and identities answers are the unfiltered validators answer, cut to their fields.
 
-The identities answer is too when every validator has a balance.
+For the identities answer this needs a balance for every validator.
 
 The builders answer follows the same rule, with a filter on the status of a builder.
 -/
@@ -483,7 +483,7 @@ theorem lt_of_mem_selectValidators {state : BeaconState preset fork} {ids : List
       have := UInt64.toNat_ofNat_le (n := position)
       omega
 
-/-- A map that gives a row wherever another gives it keeps a sublist of the other's rows. -/
+/-- A partial map that agrees with another wherever it gives a value keeps a sublist. -/
 private theorem filterMap_sublist_filterMap {α β : Type} {f g : α → Option β}
     (keeps : ∀ a b, f a = some b → g a = some b) :
     ∀ l : List α, (l.filterMap f).Sublist (l.filterMap g)
@@ -499,7 +499,7 @@ private theorem filterMap_sublist_filterMap {α β : Type} {f g : α → Option 
       rw [keeps a b emitted]
       exact (filterMap_sublist_filterMap keeps l).cons_cons b
 
-/-- A status filter keeps the entries of the unfiltered validators answer whose status passes. -/
+/-- A status filter keeps the entries of the unfiltered validators answer that pass it. -/
 theorem stateValidators_eq_filter (state : BeaconState preset fork) (ids : List ValidatorId)
     (filter : StatusFilter) :
     stateValidators state ids filter =
@@ -510,11 +510,12 @@ theorem stateValidators_eq_filter (state : BeaconState preset fork) (ids : List 
   cases state.validators.data[index.toNat]? <;> cases state.balances.data[index.toNat]? <;>
     simp [bind, StatusFilter.passes, Option.filter]
 
-/-- The balances answer has the index and balance of each entry of the unfiltered validators answer.
+/-- The balances answer is the unfiltered validators answer, cut to index and balance.
 
 It holds for every state, since each selected index has a record. -/
 theorem stateBalances_eq_map_stateValidators (state : BeaconState preset fork)
     (ids : List ValidatorId) :
+    -- The balances answer is the unfiltered validators answer cut to index and balance.
     stateBalances state ids =
       (stateValidators state ids []).map fun entry =>
         { index := entry.index, balance := entry.balance } := by
@@ -545,13 +546,14 @@ theorem stateValidators_sublist_stateIdentities (state : BeaconState preset fork
   split at h <;> cases h
   exact ⟨validator, found, rfl⟩
 
-/-- When each validator has a balance, the identities answer matches the validators answer.
+/-- With a balance for every validator, the identities answer is the unfiltered validators one.
 
-Each entry has the index, key and activation epoch of an entry of the unfiltered answer. -/
+Each entry is cut to its index, key and activation epoch, in the same order. -/
 theorem stateIdentities_eq_map_stateValidators {state : BeaconState preset fork}
     -- The balances reach at least as far as the registry.
     (covered : state.validators.data.size ≤ state.balances.data.size)
     (ids : List ValidatorId) :
+    -- The identities answer is the unfiltered validators answer cut to index, key and epoch.
     stateIdentities state ids =
       (stateValidators state ids []).map fun entry =>
         { index := entry.index, pubkey := entry.validator.pubkey,

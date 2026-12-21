@@ -10766,12 +10766,13 @@ Its status must also be the status at the current epoch, and pass the filter.
 An entry of the balances answer needs only a balance, and an entry of the identities answer only a record.
 `stateValidator_ok` says the same of the endpoint for one validator.
 `stateValidator_error_code` shows that it answers code 404 otherwise: when the identifier names no validator, or names one without a balance.
-A status filter keeps the entries of the unfiltered validators answer whose status passes it, in order (`stateValidators_eq_filter`).
-The balances answer is the unfiltered validators answer cut to index and balance, for every state (`stateBalances_eq_map_stateValidators`).
-The identities of a validators answer form a sublist of the identities answer (`stateValidators_sublist_stateIdentities`).
-Without a filter they are all of it when every validator has a balance (`stateIdentities_eq_map_stateValidators`).
 The source gives no order, so the acceptance predicates take any permutation of the entries.
 `IsValidatorsAnswer.mem_iff` and its three siblings show that such an answer has the same entries.
+Between the reference lists, a status filter keeps the entries of the unfiltered validators answer that pass it, in order (`stateValidators_eq_filter`).
+The balances answer is the unfiltered validators answer cut to index and balance, for every state (`stateBalances_eq_map_stateValidators`).
+The identities of a validators answer, under any filter, form a sublist of the identities answer (`stateValidators_sublist_stateIdentities`).
+Without a filter they are the whole identities answer, in order, when every validator has a balance (`stateIdentities_eq_map_stateValidators`).
+A state reached from genesis has one balance for each validator (`reachable_balancesMatch`), so the last equality holds there.
 The reader of a request refuses more than 64 identifiers in a query string with code 414 (`readValidatorIds_too_many`), and a text that is neither an index nor a public key with code 400.
 `StatusName.parse_status_name` and `StatusName.parse_group_name` show that the reader of a filter takes the name of each status and of each group.
 From Gloas, the builders answer follows the same rule, with the status that the state gives each builder.

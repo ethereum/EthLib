@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the balances and identities answers of the Beacon API match the validators answer ([#7020](https://github.com/ethereum/EthLib/pull/7020)).
+- In Lean, the balances answer of the Beacon API is the unfiltered validators answer cut to index and balance, and so is the identities answer when every validator has a balance ([#7020](https://github.com/ethereum/EthLib/pull/7020)).
   `stateValidators_eq_filter` (new, `Consensus/Proofs/BeaconApi/Registries.lean`) shows that a status filter keeps the entries of the unfiltered validators answer whose status passes it.
   `stateBalances_eq_map_stateValidators` (new) shows that the balances answer is the unfiltered validators answer cut to index and balance, for every state.
-  `stateValidators_sublist_stateIdentities` (new) shows that the identities of a validators answer form a sublist of the identities answer, and `stateIdentities_eq_map_stateValidators` (new) that they are all of it without a filter, when every validator has a balance.
+  `stateValidators_sublist_stateIdentities` (new) shows that the identities of a validators answer form a sublist of the identities answer, for every filter.
+  `stateIdentities_eq_map_stateValidators` (new) shows that without a filter they are the whole identities answer, when every validator has a balance.
 - In Lean, an honest store replaces an honest validator's vote at most once per epoch, and once it holds a vote of the duty slot or later, it keeps the duty vote while its previous slot is in the duty epoch ([#7021](https://github.com/ethereum/EthLib/pull/7021)).
   `Execution.latestMessages_eq_iff_epoch_eq` and `Execution.add_countP_latestMessages_changes_le` (new, `Consensus/Proofs/ForkChoice/VoteResidence.lean`) match two held votes by their epochs and bound the changes by the epoch of the store's previous slot.
   `Execution.latestMessages_eq_duty_of_epoch_le`, `Execution.duty_epoch_lt_of_ne` and `Execution.latestMessages_ne_duty_of_le` (new) keep the duty vote while the store's previous slot is in the duty epoch, put any other later vote in a later epoch, and show that the duty vote never returns once it is gone.
