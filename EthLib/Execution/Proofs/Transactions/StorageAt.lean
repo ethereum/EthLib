@@ -381,6 +381,28 @@ theorem transfer_prepareFirstFrame {chainId : Nat} {message : Message fork}
   obtain ⟨⟨_, _, _, hm⟩, -, hcode⟩ := prepareFirstFrame_fields h
   refine ⟨?_, ?_, ?_, fun hnone => by rw [(hcode hnone).1]⟩ <;> rw [hm]
 
+/-- The first frame of a message keeps every word before the transaction.
+
+Only its authorizations change accounts or codes, and such a change keeps those words. -/
+theorem getStorageOriginal_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    first.state.getStorageOriginal = state.getStorageOriginal :=
+  rel_prepareFirstFrame (R := fun s s' => s'.getStorageOriginal = s.getStorageOriginal)
+    (fun _ => rfl) (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) getStorageOriginal_modifyState
+    getStorageOriginal_setCode h
+
+/-- The purchase of gas keeps every word before the transaction. -/
+theorem getStorageOriginal_buyGas {env : BlockEnvironment fork}
+    {state bought : State.TransactionState} {sender : Address} {tx : Transaction}
+    {lifted : LiftedRules} (h : buyGas env state sender tx lifted = .ok bought) :
+    bought.getStorageOriginal = state.getStorageOriginal := by
+  unfold buyGas at h
+  obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h
+  exact (getStorageOriginal_modifyState h2).trans (getStorageOriginal_modifyState h1)
+
 /-! ## The message and the transaction -/
 
 variable [LawfulGasMeter Meter]
