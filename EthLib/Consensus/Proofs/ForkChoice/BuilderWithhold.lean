@@ -102,7 +102,7 @@ theorem Execution.slotPaymentWeight_le_of_withheld {x y : ForkedBeaconState pres
       | ok _ =>
         simp only [read, previous, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
           Bool.and_eq_true, beq_iff_eq] at same
-        rw [same.1, run.records_unique ⟨u, run.before_mem contains, read⟩ recorded]
+        rw [same.1, run.records_unique ⟨u, Run.mem_states_of_contains contains, read⟩ recorded]
   -- The vote comes from an attestation of the block, whose signers sit in committees of its slot.
   have seated : ∃ index committee, getBeaconCommittee u.state slot index = .ok committee ∧
       i ∈ committee := by
