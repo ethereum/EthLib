@@ -312,8 +312,6 @@ theorem serveBlocksByRange_partition {config : Config} {fork : Base.Fork}
     {leftBlocks rightBlocks : List ResponseBlock}
     -- The blocks of the history are in strictly increasing order of slot.
     (ascending : ResponseBlock.slotsAscending history.blocks = true)
-    -- The combined request starts at or after the earliest available slot.
-    (notBelow : history.earliestAvailableSlot ≤ whole.startSlot)
     -- The left request starts where the combined request starts.
     (start : left.startSlot = whole.startSlot)
     -- The right request starts right after the left request.
@@ -327,7 +325,13 @@ theorem serveBlocksByRange_partition {config : Config} {fork : Base.Fork}
     -- The combined request returns the two answers joined, cut to the request limit.
     serveBlocksByRange config fork history whole =
       .blocks ((leftBlocks ++ rightBlocks).take (config.maxRequestBlocks fork).toNat) := by
-  have leftAt : history.earliestAvailableSlot ≤ left.startSlot := start ▸ notBelow
+  -- A served left request starts at or after the earliest available slot.
+  have leftAt : history.earliestAvailableSlot ≤ left.startSlot := by
+    refine UInt64.not_lt.mp fun below => ?_
+    rw [← serveBlocksByRange_eq_resourceUnavailable_iff (config := config) (fork := fork)] at below
+    rw [below] at leftServed
+    cases leftServed
+  have notBelow : history.earliestAvailableSlot ≤ whole.startSlot := start ▸ leftAt
   have rightAt : history.earliestAvailableSlot ≤ right.startSlot := by
     rw [UInt64.le_iff_toNat_le] at leftAt ⊢
     omega
