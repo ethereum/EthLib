@@ -1447,7 +1447,7 @@ private theorem syncCommitteeKeysHeld_epochStage {k : EpochStage}
   by_cases altair : .altair ≤ fork
   case neg => exact fun later => absurd later altair
   by_cases sync : k = .syncCommittees
-  · -- The update keeps the next committee as the current one and draws the next from the registry.
+  · -- At a period boundary, the next committee becomes current and a new one is drawn.
     subst sync
     simp only [EpochStage.Edge, altair, ↓reduceDIte, Consensus.processSyncCommitteeUpdates,
       bind_ok_iff, liftAccessor_ok] at edge
@@ -1501,7 +1501,7 @@ private theorem syncCommitteeKeysHeld_upgradeNext {pre : ForkedBeaconState prese
   have step := SyncCommitteeKeys.upgradeNextStep (P := fun _ => True) (fun _ _ _ _ => trivial) ok
   intro altair
   by_cases before : .altair ≤ pre.fork
-  · -- From Altair, the upgrade carries the keys of both committees, and the registry keys grow.
+  · -- From Altair, the upgrade carries both committees, and the registry keys only grow.
     have keys := (upgradeFrame_upgradeNext ok).pubkeysPrefix
     obtain ⟨current, next⟩ := holds before
     obtain ⟨currentSame, nextSame⟩ := step.2 altair before
@@ -1537,7 +1537,7 @@ private theorem syncCommitteeKeysHeld_chainStep {first last : ForkedBeaconState 
       (SameSyncCommittees.processBlock blockRun.processedOk).keeps
       (frame_processBlock blockRun.processedOk).pubkeysPrefix
 
-/-- Every state of a chain holds the keys of both sync committees in its registry.
+/-- Along a chain from a state whose registry holds the sync committee keys, every state does.
 
 The first state may be at any fork, with no run behind it. -/
 theorem syncCommittee_keys_of_chainSteps {first last : ForkedBeaconState preset}

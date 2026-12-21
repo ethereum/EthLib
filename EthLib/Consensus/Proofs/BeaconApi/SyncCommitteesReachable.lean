@@ -7,7 +7,7 @@ import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 /-!
 # Proofs: the sync committees answer along a chain
 
-Along a chain from any state whose registry holds the keys of both committees, every state does.
+Along a chain from a state whose registry holds the committee keys, every state from Altair does.
 
 So the lookup of each seat succeeds, and every error of the answer has code 400.
 -/
@@ -20,7 +20,7 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- Along a chain from a state whose registry holds the committee keys, every error has code 400.
+/-- Along a chain from a state whose registry holds the committee keys, the answer errs with 400.
 
 The first state may be at any fork, with no run behind it. -/
 theorem syncCommitteesResponse_error_code_of_chain {first last : ForkedBeaconState preset}

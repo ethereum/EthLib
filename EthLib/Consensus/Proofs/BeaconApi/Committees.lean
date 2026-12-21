@@ -445,7 +445,7 @@ theorem syncCommitteesResponse_error_code_of_keys {state : BeaconState preset fo
   · cases failed
     rfl
 
-/-- A key of the current committee outside the registry gives the default request code 500. -/
+/-- A current committee key outside the registry makes a request with no epoch get code 500. -/
 theorem syncCommitteesResponse_code_500_of_missing_key {state : BeaconState preset fork}
     -- The state is at Altair or later.
     (altair : .altair ≤ fork)
@@ -454,7 +454,7 @@ theorem syncCommitteesResponse_code_500_of_missing_key {state : BeaconState pres
     (member : key ∈ (state.currentSyncCommittee altair).value.pubkeys.toList)
     -- No validator of the registry holds the key.
     (missing : ∀ validator ∈ state.validators.data, validator.pubkey ≠ key) :
-    -- The default sync committees request fails with code 500.
+    -- A request with no epoch, which reads the current epoch, fails with code 500.
     ∃ error, syncCommitteesResponse state none = .error error ∧ error.code = 500 := by
   have selected : syncCommitteeOf state altair (getCurrentEpoch state) =
       .ok (state.currentSyncCommittee altair).value := by
