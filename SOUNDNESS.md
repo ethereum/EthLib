@@ -8488,7 +8488,7 @@ The form `accountable_safety_slack_of_forked_runs_slashingCount` asks only the b
 The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
 The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
 The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
-No theorem yet defines that order or derives the conflict of the two finalized blocks under it with a named collision, so no concrete fork discharges the conflict premise yet.
+`recordedRootOrder` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) defines that preorder from the recorded root links of both runs, `recordedRootOrder_of_contains` discharges the step-order premise, `recordedRootOrder_conflicting_tips` and `recordedRootOrder_conflicting_finalized` derive the conflict of fresh tips and finalized checkpoints past the fork slot absent a header hash collision, and `recordedRootOrder_joint_activeSet` shows that jointly weighed checkpoints lie in the fixed-activity window of the fork state and share active-set maps.
 
 `accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.

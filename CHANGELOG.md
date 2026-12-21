@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two forked beacon runs induce a recorded-root preorder that separates fresh tips and finalized checkpoints past the fork slot absent a header hash collision, and places jointly weighed checkpoints in the fixed-activity window of the fork state.
+  `recordedRootEdge`, `recordedRootOrder`, `Stamped`, `SeenEither`, `FreshTip` and `FinalizedPast` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) define the recorded-link preorder and stamped headers across two runs.
+  `recordedRootOrder_of_contains`, `recordedRootOrder_conflicting_tips`, `recordedRootOrder_conflicting_finalized` and `recordedRootOrder_joint_activeSet` (new) discharge the step-order, conflict and joint-active-set premises for diverging runs from a valid slot-zero state.
 - In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment that its builder owes ([#7032](https://github.com/ethereum/EthLib/pull/7032)).
   `ProposalAt.paymentRelease_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs a parent other than the anchor block and a head through it.
   It also needs a positive payment quorum, at least two slots in an epoch and the builder debt invariant at the anchor.
