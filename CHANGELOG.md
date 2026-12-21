@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, framed Snappy reading stops at the first valid chunk that reaches a positive need, or reads all chunks when they stay below it.
+  `readFrames_of_chunks_reaching` (new, `Networking/Proofs/Snappy/Read.lean`) returns the decoded bytes through the crossing chunk and leaves any following bytes unread.
+  `readFrames_of_chunks_lt` (new) returns the full decoded output and an empty remainder when all valid chunks fall short of the need.
 - In Lean, gossipsub duplicate suppression holds across heartbeats and disconnections ([#7009](https://github.com/ethereum/EthLib/pull/7009)).
   `steps_receiveRpc_forward_once` (new, `Networking/Proofs/Gossip/Steps.lean`) shows that after an RPC forwards or delivers a message, no later RPC within the seen lifetime of its own parameters forwards or delivers its ID.
   Any RPCs, joins, leaves, publishes and disconnections may come between, and heartbeats less than the lifetime of their own seen cache after the first RPC.
