@@ -759,9 +759,9 @@ end Meter
 
 /-! ## The refund of the authorizations -/
 
-/-- An authorization raises the refund by at most 12500 up to BPO5, and not at all from Glamsterdam.
+/-- An authorization adds at most 12500 gas to the refund up to BPO5, and none from Glamsterdam.
 
-That is `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST` of [EIP-7702][eip7702], step 7.
+The 12500 is `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST` of step 7 of [EIP-7702][eip7702].
 
 From Glamsterdam, [EIP-2780][eip2780] drops that refund.
 
@@ -769,7 +769,7 @@ From Glamsterdam, [EIP-2780][eip2780] drops that refund.
 [eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#interactions-with-other-eips
 -/
 theorem refund_applyAuthorization_le {done done' : Delegations Meter} {auth : Authorization}
-    -- The authorization applies, from `done` to `done'`.
+    -- The authorization succeeds, from `done` to `done'`.
     (h : applyAuthorization fork chainId done auth = .ok done') :
     done'.refund ≤ done.refund + if fork < .glamsterdam then 12500 else 0 := by
   rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
@@ -781,11 +781,19 @@ theorem refund_applyAuthorization_le {done done' : Delegations Meter} {auth : Au
     dsimp only
     split <;> split <;> simp_all
 
-/-- The authorizations refund at most 12500 each up to BPO5, and nothing from Glamsterdam. -/
+/-- The authorizations add at most 12500 gas each to the refund up to BPO5.
+
+The 12500 is the refund of step 7 of [EIP-7702][eip7702].
+
+From Glamsterdam, [EIP-2780][eip2780] drops that refund, so they add none.
+
+[eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#interactions-with-other-eips
+-/
 theorem refund_applyAuthorizations_le {state : TransactionState}
     {accessed paid : Std.ExtTreeSet Address} {meter : Meter} {auths : List Authorization}
     {done : Delegations Meter}
-    -- The authorizations of the transaction apply, and leave `done`.
+    -- The authorizations of the transaction succeed and leave `done`.
     (h : applyAuthorizations fork chainId state accessed meter paid auths = .ok done) :
     done.refund ≤ (if fork < .glamsterdam then 12500 else 0) * auths.length := by
   -- The fold starts with no refund, and each step adds at most the bound.
