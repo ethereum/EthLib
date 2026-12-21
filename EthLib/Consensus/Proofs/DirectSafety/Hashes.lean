@@ -109,9 +109,13 @@ theorem hashEvidence_iff {objects : List (HashObject preset)} :
     · refine .inr (Option.isSome_iff_exists.mp (Option.isSome_iff_ne_none.mpr fun none => ?_))
       exact findZeroRoot_eq_none_iff.mp none object member zero
 
-private theorem header_binding (objects : List (HashObject preset)) (a b : BeaconBlockHeader)
+/-- Two headers among the objects with one root are equal, or the objects hold hash evidence. -/
+theorem header_binding (objects : List (HashObject preset)) (a b : BeaconBlockHeader)
+    -- Both headers are among the objects.
     (one : .header a ∈ objects) (two : .header b ∈ objects) (root : Root)
+    -- Both headers hash to one root.
     (sameA : hashTreeRoot a = .ok root) (sameB : hashTreeRoot b = .ok root) :
+    -- The headers are equal, or the objects hold a SHA-256 collision or a zero root.
     a = b ∨ HashEvidence objects := by
   rcases SszType.hashTreeRoot_binding a.commitmentSized b.commitmentSized sameA sameB with
     same | collision

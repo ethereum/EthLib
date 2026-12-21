@@ -8469,14 +8469,18 @@ The caller gives maps `V` and `U` that take, on each checkpoint that a branch we
 So a checkpoint that both branches weigh must have one active set, and one next active set, on both branches; otherwise no maps meet the premises and the theorem says nothing.
 Call the current epoch of `x` plus `MAX_SEED_LOOKAHEAD` the fixed epoch of `x` (`activityFixedEpoch`).
 This holds for a checkpoint whose epoch plus one is at most the fixed epoch of `x`, which includes every checkpoint that the run to `x` weighs (`activeSetAt_eq_of_chainSteps`, `Consensus/Proofs/Transition/FfgSlackActive.lean`).
-For a later checkpoint that both branches weigh after `x`, it holds when the root of that checkpoint names one block on both branches, which holds unless block roots collide; no theorem derives it.
+For a later checkpoint that both branches weigh after `x`, it holds when the root of that checkpoint names one block on both branches, which holds unless block roots collide; a theorem below shows instead that no such checkpoint exists after a split at the slot of `x`.
 When `x` is the last common state of the two branches, their first steps differ, so one of them is a block at the slot of `x`, since a slot step is determined by its state.
 Then a checkpoint that both branches weigh, whose next epoch is past the fixed epoch of `x`, needs two roots with one block under the order map; for a map that tells roots apart, two headers with one root.
 So the premise reduces to a statement on collisions: no such checkpoint is weighed by both branches.
 `exists_forkedSets` (same file) builds the maps from the agreement of the branches on the checkpoints that both weigh past the fixed epoch of `x`, and derives the earlier ones.
 The two justified checkpoints that the theorem returns are each the genesis checkpoint or weighed by a branch, so a caller reads their sets from that branch.
 Their slashable validators signed conflicting votes only under the BLS checks and the assumption on aggregates stated below.
-No lemma yet derives that agreement from a statement on collisions.
+Take two runs from a genesis that cache different headers at a slot.
+`checkpointWeights_epoch_lt_of_split` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) shows that every checkpoint both weigh starts before that slot.
+This holds unless the objects that the runs hash hold hash evidence (`HashEvidence`, `Consensus/Proofs/DirectSafety/Hashes.lean`).
+For a split at the slot of `x`, the next epoch of such a checkpoint is then at most the fixed epoch of `x`.
+`exists_forkedSets_of_split` (same file) derives the agreement from it, with a seed lookahead of at least one epoch and at least two slots per epoch.
 Each weight is read from the state before a step of its branch that leaves its epoch.
 `Run.contains_append_right_of_le_epoch` (`Consensus/Proofs/Transition/Trace.lean`) places that step after `x`, since it leaves an epoch at or after that of `x`.
 So the run after `x` splits at that step, and its first part is the run from `x` to the state of the weight; no premise asks for that run.
@@ -8488,7 +8492,13 @@ The form `accountable_safety_slack_of_forked_runs_slashingCount` asks only the b
 The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
 The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
 The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
-No theorem yet defines that order or derives the conflict of the two finalized blocks under it with a named collision, so no concrete fork discharges the conflict premise yet.
+`RecordedRoot` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) is that order on the states of the two runs.
+`toRecordedRoot_le_of_contains` (same file) gives the root links of every step of both runs, the field `links` of the step premise; the caller still gives the stake bound, the field `large`.
+Take two runs from a genesis that cache different headers at a slot, the fork slot.
+`toRecordedRoot_conflicting_finalized` (same file) then makes the two finalized roots conflict, unless the runs hold hash evidence.
+It asks that the fork slot is positive, that the buffer of roots covers two epochs, and that each run cached a header from the fork slot on by the first slot of its finalized epoch.
+The last condition makes the two finalized blocks conflict, and it implies the start of the window; the epochs of the window alone do not give it.
+No theorem yet joins these results to the forked form above.
 
 `accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
