@@ -2,17 +2,14 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
+import EthLib.Consensus.Proofs.HonestAggregation
 
 /-!
 # Residence and replacement of an honest voter's latest message
 
-Two votes that honest stores hold for an honest validator agree exactly when their epochs agree.
+Honest stores hold two votes of an honest validator that agree exactly when their epochs do.
 
-So an honest store replaces that validator's vote at most once per epoch.
-
-Once a store holds a vote from the duty slot or later, it holds the duty vote through its epoch.
-
-A later vote other than the duty vote is from a later epoch, and the duty vote never returns.
+From a held vote of the duty slot on, the duty vote stays while the previous slot is in its epoch.
 -/
 
 @[expose] public section
@@ -68,11 +65,16 @@ private theorem epoch_le_of_le {u v : ValidatorIndex} {i j : ℕ} (le : i ≤ j)
 
 /-- An honest store holds votes whose epoch is at most the epoch of its previous slot. -/
 private theorem epoch_le_clock {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest store starts from the anchor, and the receiver `u` is honest.
     (start : ∀ w ∈ J, e.start w = anchor) {u v : ValidatorIndex} (receiver : u ∈ J) {n : ℕ}
     {message : LatestMessage fork}
+    -- At event `n`, the store of `u` holds `message` as the latest message of `v`.
     (held : ((e.world n).state u).latestMessages[v]? = some message) {curr : Slot}
+    -- At event `n`, the current slot of that store is `curr`.
     (currOk : ((e.world n).state u).getCurrentSlot config = .ok curr) :
+    -- The epoch of `message` is at most the epoch of the slot before `curr`.
     (getLatestMessageEpoch preset message).toNat ≤
       (curr.toNat - 1) / preset.SLOTS_PER_EPOCH.toNat := by
   obtain ⟨a, -, -, rfl, -, origin⟩ :=
@@ -85,13 +87,23 @@ private theorem epoch_le_clock {anchor : Store preset fork}
   exact Nat.div_le_div_right (by omega)
 
 /-- Two signed votes of an honest validator with the same vote record are from the same slot. -/
-private theorem slot_eq_of_ofAttestation_eq (duration : 0 < config.SLOT_DURATION_MS)
+private theorem slot_eq_of_ofAttestation_eq
+    -- A slot has a positive duration.
+    (duration : 0 < config.SLOT_DURATION_MS)
+    -- The voter `v` is honest.
     {v : ValidatorIndex} (honest : v ∈ J) {i j : ℕ} {a b : Attestation preset fork}
-    {first second : Message preset fork} (sentFirst : first ∈ (e.world i).sent)
+    {first second : Message preset fork}
+    -- The message `first` is sent before event `i`.
+    (sentFirst : first ∈ (e.world i).sent)
+    -- The message `second` is sent before event `j`.
     (sentSecond : second ∈ (e.world j).sent)
+    -- In `first`, the voter signs the data of `a`.
     (signedFirst : (v, a.data) ∈ statements config checks anchorState anchorBlock first)
+    -- In `second`, the voter signs the data of `b`.
     (signedSecond : (v, b.data) ∈ statements config checks anchorState anchorBlock second)
+    -- The votes of `a` and `b` are equal.
     (eq : LatestMessage.ofAttestation a = LatestMessage.ofAttestation b) :
+    -- The two attestations are from the same slot.
     a.data.slot = b.data.slot := by
   have ranks := congrArg LatestMessage.rank eq
   by_cases gloas : .glamsterdam ≤ fork
@@ -133,7 +145,8 @@ theorem Execution.latestMessages_eq_iff_epoch_eq
     -- At event `j`, the store of `w` holds `second` as the latest message of `v`.
     (secondOk : ((e.world j).state w).latestMessages[v]? = some second) :
     -- The two votes agree exactly when their epochs agree.
-    first = second ↔ getLatestMessageEpoch preset first = getLatestMessageEpoch preset second := by
+    first = second ↔
+      getLatestMessageEpoch preset first = getLatestMessageEpoch preset second := by
   refine ⟨congrArg _, fun epoch => ?_⟩
   obtain ⟨a, signedInA, seenA, rfl, signedA, originA⟩ :=
     e.exists_signed_origin_of_latestMessages anchored start receiver firstOk
@@ -146,7 +159,7 @@ theorem Execution.latestMessages_eq_iff_epoch_eq
 open Classical in
 /-- An honest store replaces the vote of an honest validator at most once per epoch.
 
-The changes over the `d` events after a held vote fit between its epoch and the clock's epoch. -/
+The held epoch plus the changes over the next `d` events is at most the previous slot's epoch. -/
 theorem Execution.add_countP_latestMessages_changes_le
     -- A slot has a positive duration.
     (duration : 0 < config.SLOT_DURATION_MS) {anchor : Store preset fork}
@@ -200,15 +213,26 @@ variable {anchor : Store preset fork} {u v : ValidatorIndex} {k : ℕ} {s : Slot
   {msg : Message preset fork}
 
 /-- A held vote from the duty slot or later floors the epochs of the votes held after it. -/
-private theorem duty_epoch_le (duration : 0 < config.SLOT_DURATION_MS)
+private theorem duty_epoch_le
+    -- A slot has a positive duration.
+    (duration : 0 < config.SLOT_DURATION_MS)
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest store starts from the anchor, and `u` and `v` are honest.
     (start : ∀ w ∈ J, e.start w = anchor) (receiver : u ∈ J) (honest : v ∈ J)
+    -- The target epoch of the duty vote is the epoch of slot `s`.
     (dataEpoch : duty.data.target.epoch = computeEpochAtSlot preset s)
+    -- Message `msg` is in the view of `u` at event `i`.
     (seen : msg ∈ (e.world i).view u)
+    -- Message `msg` signs `b.data` for `v`.
     (signed : (v, b.data) ∈ statements config checks anchorState anchorBlock msg)
+    -- At event `i`, `u` holds the vote of `b` as the latest message of `v`.
     (read : ((e.world i).state u).latestMessages[v]? = some (LatestMessage.ofAttestation b))
+    -- Attestation `b` is from slot `s` or later, and event `j` is at or after event `i`.
     (floor : s ≤ b.data.slot) {j : ℕ} (after : i ≤ j) {m : LatestMessage fork}
+    -- At event `j`, `u` holds `m` as the latest message of `v`.
     (heldJ : ((e.world j).state u).latestMessages[v]? = some m) :
+    -- The target epoch of the duty vote is at most the epoch of `m`.
     duty.data.target.epoch ≤ getLatestMessageEpoch preset m := by
   obtain ⟨a, signedIn, seenA, eq, signedA, origin⟩ :=
     e.exists_signed_origin_of_latestMessages anchored start receiver read
@@ -219,8 +243,10 @@ private theorem duty_epoch_le (duration : 0 < config.SLOT_DURATION_MS)
       rw [origin.targetEpoch]
       exact UInt64.le_iff_toNat_le.mpr
         (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp (slotEq ▸ floor)))
-    _ = getLatestMessageEpoch preset (LatestMessage.ofAttestation a) := (epoch_of_origin origin).symm
-    _ ≤ getLatestMessageEpoch preset m := epoch_le_of_le after (read.trans (congrArg some eq)) heldJ
+    _ = getLatestMessageEpoch preset (LatestMessage.ofAttestation a) :=
+      (epoch_of_origin origin).symm
+    _ ≤ getLatestMessageEpoch preset m :=
+      epoch_le_of_le after (read.trans (congrArg some eq)) heldJ
 
 /-- After a held vote from the duty slot or later, a held vote other than the duty vote is later.
 
@@ -265,7 +291,7 @@ theorem Execution.duty_epoch_lt_of_ne
   exact ofAttestation_eq_of_data_eq (Execution.data_eq_of_signed_of_target_epoch duration
     (e.view_subset_sent j u seenA) sent signedA sign honest same.symm)
 
-/-- After a held vote from the duty slot or later, the duty vote never returns once replaced. -/
+/-- After a held vote from the duty slot or later, the duty vote never returns once it is gone. -/
 theorem Execution.latestMessages_ne_duty_of_le
     -- A slot has a positive duration.
     (duration : 0 < config.SLOT_DURATION_MS)
@@ -279,8 +305,6 @@ theorem Execution.latestMessages_ne_duty_of_le
     (honest : v ∈ J)
     -- At event `k` and time `t`, the voter sends `duty` as its vote for slot `s`.
     (vote : VoteAt e v s c t k duty index)
-    -- The duty vote is for slot `s`.
-    (dataSlot : duty.data.slot = s)
     -- The target epoch of the duty vote is the epoch of slot `s`.
     (dataEpoch : duty.data.target.epoch = computeEpochAtSlot preset s)
     -- Message `msg` is in the view of `u` at event `i`.
@@ -307,8 +331,9 @@ theorem Execution.latestMessages_ne_duty_of_le
   have dutyEpoch : getLatestMessageEpoch preset (LatestMessage.ofAttestation duty) =
       duty.data.target.epoch := by
     by_cases gloas : .glamsterdam ≤ fork
-    · rw [getLatestMessageEpoch_of_gloas gloas, dataEpoch]
-      exact congrArg (computeEpochAtSlot preset) dataSlot
+    · obtain ⟨_, _, _, _, _, _, _, _, made⟩ := vote.honestData
+      rw [getLatestMessageEpoch_of_gloas gloas]
+      exact (target_epoch_eq_of_getAttestationData made).symm
     · exact getLatestMessageEpoch_of_lt (Nat.lt_of_not_le gloas)
   rw [dutyEpoch] at mono
   exact UInt64.lt_irrefl _ (UInt64.lt_of_lt_of_le strict mono)
