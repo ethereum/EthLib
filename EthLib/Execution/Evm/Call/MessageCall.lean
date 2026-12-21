@@ -254,7 +254,10 @@ def depositCode (fork : Fork) (snapshot : TransactionState) (evm : Evm fork Mete
         state := evm.state.restoreTxState snapshot
         -- `g' = 0`.
         gas := GasMeter.exhaust evm.gas
-        -- From Byzantium the output is empty: no failure data comes back (EIP-211, EIP-140).
+        -- From Byzantium the output is empty; no source states it, it follows from three rules.
+        -- A failed creation returns its failure data in the return data buffer (EIP-211).
+        -- That failure data is the error message of a REVERT (EIP-140).
+        -- A failed deposit is no REVERT but an out-of-gas exception (§7), so it has none.
         output := if fork ≥ .byzantium then .empty else evm.output
         -- The error that makes `F` hold.
         error := some error }
