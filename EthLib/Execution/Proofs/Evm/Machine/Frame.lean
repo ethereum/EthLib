@@ -59,6 +59,16 @@ theorem chargeGas_eq_error {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter
     rw [hc] at h
     cases h
 
+/-- With a lawful meter, a charge above the gas that the frame holds does not succeed. -/
+theorem chargeGas_ne_ok_of_gasHeld_lt {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {evm after : Evm fork Meter} {amount : Nat} (hgas : GasMeter.gasHeld evm.gas < amount) :
+    chargeGas evm amount ≠ .ok after := by
+  intro h
+  obtain ⟨g, hc, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h
+  -- A charge that succeeds takes at least `amount` from the gas held.
+  have := LawfulGasMeter.gasHeld_charge hc
+  omega
+
 /-- With one counter of gas, a charge within the gas left takes it from the gas left. -/
 theorem chargeGas_eq_ok_iff {evm after : Evm fork Nat} {amount : Nat} :
     chargeGas evm amount = .ok after ↔
