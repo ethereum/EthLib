@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every node record returned by DNS discovery verifies under its v4 key and was served at the subdomain of its own text hash.
+  `record_of_walk` and `record_of_resolve` (new, `Networking/Proofs/DnsDisc.lean`) prove this for a walk and for `resolve`.
 - In Lean, the program logic covers too little gas at an opcode that pushes a value of the message, the transaction or the block ([#6988](https://github.com/ethereum/EthLib/pull/6988)).
   It holds at every fork, with the one-counter gas meter.
   `gas_shortG_of_environmentStep` and `gas_short_of_environmentStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
