@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the RANDAO mix of each held epoch from the start of a run is the starting mix XORed with the hashed block reveals up to that epoch ([#6973](https://github.com/ethereum/EthLib/pull/6973)).
+  This holds along every run, across fork upgrades.
+  So the mix in the seed of an epoch comes from that mix and the reveals up to the epoch it looks back to, `MIN_SEED_LOOKAHEAD + 1` epochs earlier.
+  `Run.getRandaoMix_eq_fold`, `Run.getRandaoMix_of_lt` and `Run.getSeed_eq_fold` (new, `Consensus/Proofs/Transition/RandaoRun.lean`) state the fold, the kept mixes of earlier held epochs, and the seed.
+  `getRandaoMix_processBlock`, `getRandaoMix_processEpoch_next`, `getRandaoMix_advanceSlot` and `MixesKeptBut.read_of_lt` (new, `Consensus/Proofs/Transition/MixesKept.lean`) give the mix that one block, epoch step or slot writes, and the mixes that a write keeps.
+  `mixesKeptBut_processEpoch_of_lt_altair` (`Consensus/Proofs/Transition/Committees.lean`) is removed: `mixesKeptBut_processEpoch` states it at every fork.
+  No other existing statement changes.
+
 - In Lean, every call and creation that starts with a repaid state gas meter, whose reservoir or spill is empty, ends repaid ([#6968](https://github.com/ethereum/EthLib/pull/6968)).
   `StateGasMeter.repaid_processMessage` and `StateGasMeter.repaid_processCreateMessage` (new, `Execution/Proofs/Evm/Call/StateGasRepaid.lean`) state it.
   `StateGasMeter.repaid_of_step_eq_next`, `StateGasMeter.repaid_of_step_eq_child` and `StateGasMeter.repaid_runFrame` (new, same file) state it for a step, a resume and a run.
