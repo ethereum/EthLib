@@ -6164,6 +6164,7 @@ It assumes Assumption 2 on the active members of the empty-slot committees, no h
 In an execution of the network model, `Execution.equivocatingIndices_honest` gives the assumption on known equivocators for the store of an honest validator.
 These are store-local facts: no theorem here shows that a recorded honest vote is its voter's latest actual vote, or that it remains the recorded vote at a later store.
 `VoteAt.latest_signed_at_next_slot` and `Execution.latest_signed_of_duty` in `Consensus/Proofs/ForkChoice/VoteDelivery.lean` close the later-store side under named premises ([#2053](https://github.com/ethereum/EthLib/issues/2053)).
+Once a receiver holds a duty vote's slot floor, it keeps that duty vote through the duty epoch and never reverts after replacement (`Execution.latestMessages_eq_duty_of_epoch_le`, `Execution.latestMessages_duty_permanent_or_replaced`, `Consensus/Proofs/ForkChoice/VoteResidence.lean`).
 An up-to-date honest receiver at the next slot holds a signed vote from the duty slot or later, or bounded honest stores exhibit a block collision.
 This assumes delayed block admission, and that no block in the voter's store has a zero state root.
 It also assumes that the voter's store reads the receiver's held finalized checkpoint as the checkpoint of the vote's block root: the root's ancestor at the first slot of that epoch is the finalized root.

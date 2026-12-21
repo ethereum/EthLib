@@ -221,6 +221,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
 public import EthLib.Consensus.Proofs.ForkChoice.VoteRecords
+public import EthLib.Consensus.Proofs.ForkChoice.VoteResidence
 public import EthLib.Consensus.Proofs.Enr
 public import EthLib.Consensus.Proofs.EpochAccounting
 public import EthLib.Consensus.Proofs.Exports.Parameters
