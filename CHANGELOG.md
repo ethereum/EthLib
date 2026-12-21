@@ -13,6 +13,7 @@ Not yet released.
   `Spans.record_comm` and `Spans.record_record_self` (new, `Consensus/Proofs/Slasher.lean`) show that recording two votes commutes and that recording a vote twice is recording it once.
   `Spans.recordAll_eq_of_mem_iff` (new, same file) shows that two lists of the same votes give the same stored spans.
   No existing statement changes.
+
 - In Lean, with the one-counter gas meter, a step of CREATE or CREATE2 fails, or halts its frame with an error, when its gas cannot pay its price ([#6966](https://github.com/ethereum/EthLib/pull/6966)).
   `createStep_eq_error_of_gas_lt` (new, `Execution/Proofs/Evm/Logic/Create.lean`) proves it at every fork for the price before the message, and names the error.
   That price is the base price, the price of hashing the init code for CREATE2, from Shanghai the price of the init code, and the growth of memory.
