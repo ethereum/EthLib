@@ -11456,11 +11456,15 @@ It also assumes that the proposer holds no seat in the sync committee, whose rew
 The input state can lack a balance for the proposer, in which case the index of the proposer is out of range.
 When the proposer has a balance, only an overflow remains.
 A slashing sum, the sync product or a sum of the total would have to reach `2^64` Gwei, about `1.8 * 10^10` ether.
-No theorem bounds the balances of the states that a reachable store holds, so that case stays without a theorem.
+No theorem bounds the values of the balances of the states that a reachable store holds, so that case stays without a theorem.
 `blockRewards_error_of_fromParents` gives the same two possible errors for each block that a store took, other than the anchor.
 The rewards use the state of the parent advanced to the slot of the block.
 The theorem names the checks and execution engine of the transition that gave the state of the block.
 `blockRewards_error_of_reachable` covers a reachable store, and `blockRewards_error_of_forwardReachableWith` a store built with one setting of the checks.
+When the anchor state has one balance for each validator (`BalancesMatch`), `Store.Reachable.blockState_balancesMatch` (`Consensus/Proofs/ForkChoice/BlockStates.lean`) carries that property to every block state of a reachable store.
+It holds for a state reached from genesis (`reachable_balancesMatch`) and for any state with the invariant of the transition.
+`processBlock_proposerIndex_lt_balances` and `blockRewards_overflow_of_processBlock` show that a block that applies to such a state has a proposer with a balance, and rewards that fail only by overflow.
+`blockRewards_overflow_of_reachable` and `blockRewards_overflow_of_forwardReachableWith` then exclude a missing proposer balance for each imported block, leaving only overflow.
 The export checks no signature and accepts every payload, and no theorem carries the result to that setting.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_block_rewards.py`) runs the blocks of the pinned random, finality and sanity vectors.
 It checks the total, the sync part against a share computed from the active balance, and, up to Fulu, the change of the proposer's balance less its withdrawals under the hypotheses above.
@@ -11846,6 +11850,7 @@ Points that remain open:
 - The source lists codes 400, 404 and 500 for the block rewards.
   EthLib returns code 500 when their calculation fails.
   Under the checks of import, `blockRewards_error_of_fromParents` limits failures to an overflow or a missing proposer balance at the slot of the block.
+  When the anchor state has one balance for each validator, `blockRewards_overflow_of_reachable` leaves only overflow.
 - The block rewards run the block only up to its attestations, and from Altair its other operations; they do not run the sync aggregate step, so an aggregate that the step would refuse still gets a sync part.
 - From Gloas the block also records a payment to a builder; the source does not say whether the total includes it, and EthLib leaves it out, since it does not change the proposer's balance in the block.
 - The reward of a member that is also the proposer leaves out the proposer share of each signature, which the block rewards count.

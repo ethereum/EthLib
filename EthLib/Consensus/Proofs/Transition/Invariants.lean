@@ -3570,6 +3570,54 @@ theorem stateTransition_invariant
   rw [frame.finalized]
   exact finalized
 
+/-- One slot keeps one balance for each validator, from that fact alone. -/
+theorem advanceSlot_balancesMatch
+    -- The state before the slot has one balance for each validator.
+    (matched : BalancesMatch state)
+    -- Advancing one slot takes `state` to `after`.
+    (computed : advanceSlot config checks state = .ok after) :
+    -- The state after the slot also has one balance for each validator.
+    BalancesMatch after := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cached : BalancesMatch run.cached :=
+    (frame_processSlot run.cachedOk).balancesMatch matched
+  have epoched : BalancesMatch run.epoched := by
+    rcases processEpochIfLastSlot_cases run.epochedOk with ⟨-, epochOk⟩ | ⟨-, same⟩
+    · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochOk
+      have justifiedMatched : BalancesMatch justified := by
+        rw [processJustificationAndFinalization_eq justifiedOk]
+        exact cached
+      exact frame.toFrame.balancesMatch justifiedMatched
+    · rw [same]
+      exact cached
+  exact epoched
+
+/-- Advancing to a later slot keeps one balance for each validator, from that fact alone. -/
+theorem processSlots_balancesMatch {slot : Slot}
+    -- The state before advancing has one balance for each validator.
+    (matched : BalancesMatch state)
+    -- Advancing to `slot` takes `state` to `after`.
+    (computed : processSlots config checks state slot = .ok after) :
+    -- The state after advancing also has one balance for each validator.
+    BalancesMatch after :=
+  relation_of_advanceSlots (config := config) (checks := checks)
+    (fun s t => BalancesMatch s → BalancesMatch t) (fun _ => id) (fun one two => two ∘ one)
+    (fun ok holds => advanceSlot_balancesMatch holds ok) (processSlots_ok_iff.mp computed).2
+    matched
+
+/-- A state transition keeps one balance for each validator, from that fact alone. -/
+theorem stateTransition_balancesMatch
+    {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    -- The state before the transition has one balance for each validator.
+    (matched : BalancesMatch state)
+    -- The transition takes `state` to `after`.
+    (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    -- The state after the transition also has one balance for each validator.
+    BalancesMatch after := by
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  exact (frame_processBlock run.block.processedOk).balancesMatch
+    (processSlots_balancesMatch matched run.advancedOk)
+
 /-- An epoch stage other than justification is a frame step. -/
 theorem EpochStage.Edge.frame {f : Fork} {a b : BeaconState preset f} {k : EpochStage}
     (edge : EpochStage.Edge config checks k a b) (other : k ≠ .justification) :

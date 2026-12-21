@@ -3066,6 +3066,128 @@ theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : S
   subst same
   exact ⟨parentState, engine, advanced, state, signed, rest⟩
 
+/-- Where a block applies to a state with one balance per validator, its proposer has a balance. -/
+theorem processBlock_proposerIndex_lt_balances {config : Config} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {after : BeaconState preset fork}
+    -- The state has one balance for each validator.
+    (matched : BalancesMatch state)
+    -- The block applies to the state.
+    (applied : processBlock config checks engine state block = .ok after) :
+    -- The proposer has a balance in the state.
+    block.proposerIndex.toNat < state.balances.data.size := by
+  obtain ⟨run, -⟩ := processBlock_ok applied
+  -- The header step found the proposer in the registry of its input.
+  obtain ⟨-, -, -, -, proposer, found, -⟩ := processBlockHeader_checks run.input.headedOk
+  have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)).1
+  -- From Gloas, the payload of the parent before the header keeps the size of the registry.
+  have same : run.input.parented.validators.data.size = state.validators.data.size := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · exact processParentExecutionPayload_step_of
+        (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
+        (fun one two => two.trans one) (fun _ same => by rw [same])
+        (fun ok => (sameSizes_processWithdrawalRequest ok).1)
+        (fun ok => (sameSizes_processConsolidationRequest ok).1) (run.input.parentedOk gloas)
+    · rw [run.input.parentedBefore (Nat.lt_of_not_le gloas)]
+  unfold BalancesMatch at matched
+  omega
+
+/-- Where a block applies, one balance per validator leaves only overflow in its rewards. -/
+theorem blockRewards_overflow_of_processBlock {config : Config} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {after : BeaconState preset fork} {error : TransitionError}
+    -- The state has one balance for each validator.
+    (matched : BalancesMatch state)
+    -- The block applies to the state.
+    (applied : processBlock config checks engine state block = .ok after)
+    -- The block rewards fail with `error`.
+    (failed : blockRewards config checks engine state block = .error error) :
+    -- The error is an overflow.
+    error = .accessor (.arith .overflow) := by
+  rcases blockRewards_error_of_processBlock applied failed with overflow | ⟨outside, -⟩
+  · exact overflow
+  · exact absurd (processBlock_proposerIndex_lt_balances matched applied)
+      (Nat.not_lt.mpr outside)
+
+/-- From an anchor with one balance per validator, imported block rewards fail only by overflow. -/
+theorem blockRewards_overflow_of_reachable {config : Config} {anchorState : BeaconState preset fork}
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+    -- The anchor state has one balance for each validator.
+    (anchorMatched : BalancesMatch anchorState)
+    -- The handlers built the store from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    -- The store holds `block` at `root`.
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    -- That block is not the anchor block.
+    (imported : block ≠ anchorBlock) :
+    -- The parent state, checks, engine, advanced state, block state and signed block.
+    ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
+      -- The signed block carries the block.
+      signed.message = block ∧
+      -- The store holds `state` for the block.
+      store.blockStates[root]? = some state ∧
+      -- The store holds `parentState` for its parent.
+      store.blockStates[block.parentRoot]? = some parentState ∧
+      -- The transition with these checks and this engine gives `state` from `parentState`.
+      stateTransition config checks engine parentState signed true = .ok state ∧
+      -- The state of the parent, advanced to the slot of the block, is `advanced`.
+      processSlots config checks parentState block.slot = .ok advanced ∧
+      -- The proposer has a balance in `advanced`.
+      block.proposerIndex.toNat < advanced.balances.data.size ∧
+      -- Any failure of the block rewards on `advanced` is an overflow.
+      ∀ error, blockRewards config checks engine advanced block = .error error →
+        error = .accessor (.arith .overflow) := by
+  obtain ⟨parentState, checks, engine, advanced, state, signed, message, stateFound, parentFound,
+    transition, advancedOk, -⟩ := blockRewards_error_of_reachable reachable found imported
+  subst message
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  cases Except.ok.inj (run.advancedOk.symm.trans advancedOk)
+  have matched := processSlots_balancesMatch
+    (reachable.blockState_balancesMatch anchorMatched parentFound) advancedOk
+  exact ⟨parentState, checks, engine, run.advanced, state, signed, rfl, stateFound, parentFound,
+    transition, advancedOk, processBlock_proposerIndex_lt_balances matched run.block.processedOk,
+    fun _ => blockRewards_overflow_of_processBlock matched run.block.processedOk⟩
+
+/-- The same overflow-only failure for a store built with one setting of the checks. -/
+theorem blockRewards_overflow_of_forwardReachableWith {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {store : Store preset fork}
+    -- The anchor state has one balance for each validator.
+    (anchorMatched : BalancesMatch anchorState)
+    -- The handlers built the store from the anchor, all with the checks `checks`.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The store holds `block` at `root`.
+    {root : Root} {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    -- That block is not the anchor block.
+    (imported : block ≠ anchorBlock) :
+    -- The parent state, the engine, the advanced state, the block state and the signed block.
+    ∃ parentState engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
+      -- The signed block carries the block.
+      signed.message = block ∧
+      -- The store holds `state` for the block.
+      store.blockStates[root]? = some state ∧
+      -- The store holds `parentState` for its parent.
+      store.blockStates[block.parentRoot]? = some parentState ∧
+      -- The transition with `checks` and this engine gives `state` from `parentState`.
+      stateTransition config checks engine parentState signed true = .ok state ∧
+      -- The state of the parent, advanced to the slot of the block, is `advanced`.
+      processSlots config checks parentState block.slot = .ok advanced ∧
+      -- The proposer has a balance in `advanced`.
+      block.proposerIndex.toNat < advanced.balances.data.size ∧
+      -- Any failure of the block rewards on `advanced` is an overflow.
+      ∀ error, blockRewards config checks engine advanced block = .error error →
+        error = .accessor (.arith .overflow) := by
+  obtain ⟨parentState, engine, advanced, state, signed, message, stateFound, parentFound,
+    transition, advancedOk, -⟩ := blockRewards_error_of_forwardReachableWith reached found imported
+  subst message
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  cases Except.ok.inj (run.advancedOk.symm.trans advancedOk)
+  have matched := processSlots_balancesMatch
+    (reached.reachable.blockState_balancesMatch anchorMatched parentFound) advancedOk
+  exact ⟨parentState, engine, run.advanced, state, signed, rfl, stateFound, parentFound,
+    transition, advancedOk, processBlock_proposerIndex_lt_balances matched run.block.processedOk,
+    fun _ => blockRewards_overflow_of_processBlock matched run.block.processedOk⟩
+
 /-- An answer is the JSON of the block rewards. -/
 theorem blockRewardsResponse_ok {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
