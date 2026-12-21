@@ -29,8 +29,6 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- A state that keeps the origin of the code hashes of an earlier state keeps the code available.
 
-If `a` holds the code of every account, now or before the transaction, so does `b`.
-
 A lookup in `b` may return a code other than the one in `a`. -/
 theorem KeepsCodeOrigin.availability {a b : TransactionState}
     -- The state `b` keeps the block state and every written code hash of `a`.

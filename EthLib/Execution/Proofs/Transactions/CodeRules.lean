@@ -207,7 +207,7 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
     split <;> split <;> first | exact .inl rfl | exact .inr (.inr rfl)
 
 /-- A run keeps the block's code origin, and its code rules from Pectra or with no authorization. -/
-theorem keepsCode_runTransaction [LawfulGasMeter Meter]
+private theorem keepsCode_runTransaction [LawfulGasMeter Meter]
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules}
     {output : TransactionOutput}
