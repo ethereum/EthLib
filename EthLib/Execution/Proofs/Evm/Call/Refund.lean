@@ -664,6 +664,7 @@ Only slots at accounts with a nonce or code count. -/
 theorem processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
     [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message, and `ended` is the frame that ends the call.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- When the message has code, its current account has a nonce or code.
     (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
@@ -671,8 +672,9 @@ theorem processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
     --
     -- A cleared slot holds 0 now and held a word other than 0 before the transaction.
     (hclear : nonceOrCodeClearedSlots state = ∅)
-    -- The call ends with the frame `ended`, with no error.
+    -- The call ends with the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
+    -- The frame ends with no error.
     (hok : ended.val.error = none) :
     -- The counter of `ended` is at least the counter that the message starts from.
     substate.refundCounter ≤ ended.val.substate.refundCounter := by
@@ -693,6 +695,7 @@ Only slots at accounts with a nonce or code count. -/
 theorem processCreateMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
     [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message, and `ended` is the frame that ends it.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- The address of the creation has no nonce or code.
     (hcode : ¬HasNonceOrCode state message.currentTarget)
@@ -700,8 +703,9 @@ theorem processCreateMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empt
     --
     -- A cleared slot holds 0 now and held a word other than 0 before the transaction.
     (hclear : nonceOrCodeClearedSlots state = ∅)
-    -- The creation ends with the frame `ended`, with no error.
+    -- The creation ends with the frame `ended`.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
+    -- The frame ends with no error.
     (hok : ended.val.error = none) :
     -- The counter of `ended` is at least the counter that the message starts from.
     substate.refundCounter ≤ ended.val.substate.refundCounter := by
