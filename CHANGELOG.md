@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, before Altair, the attestation rewards answer never fails with `rewardOutOfRange` on a state reached from genesis on mainnet or minimal ([#7001](https://github.com/ethereum/EthLib/pull/7001)).
-  `attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) shows it for every state whose effective balances are at most `MAX_EFFECTIVE_BALANCE`, under two preset bounds on the reward of a matched vote and on an inactivity penalty.
+  `attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) shows it for every state whose effective balances are at most `MAX_EFFECTIVE_BALANCE`, when the increment is positive and two preset bounds hold, on the reward of a matched vote and on an inactivity penalty.
   `attestationRewardsResponse_ne_rewardOutOfRange_of_run_lt_altair` (new, `Consensus/Proofs/BeaconApi/RewardsReachable.lean`) checks those bounds on mainnet and minimal, where a run from genesis caps each effective balance.
   `attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair` and `attestationRewardsResponse_ne_rewardOutOfRange_of_run_lt_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) prove this.
 - In Lean, steps of a chain of beacon states never lower the slot, and two states that they link both ways are equal ([#6999](https://github.com/ethereum/EthLib/pull/6999)).

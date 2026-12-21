@@ -22,7 +22,7 @@ open Base
 
 variable {preset : Preset}
 
-/-- On mainnet and minimal, the two preset bounds on the rewards before Altair hold at every fork. -/
+/-- On mainnet and minimal, the preset bounds on the rewards before Altair hold at every fork. -/
 private theorem rewardBoundsBeforeAltair_of_named
     -- The preset is mainnet or minimal.
     (named : preset = .mainnet ∨ preset = .minimal) (fork : Fork) :
@@ -49,19 +49,20 @@ theorem attestationRewardsResponse_ne_rewardOutOfRange_of_run_lt_altair
     -- The preset is mainnet or minimal.
     (named : preset = .mainnet ∨ preset = .minimal)
     {config : Config} {checks : SignatureChecks} {genesisState last : ForkedBeaconState preset}
-    -- A run from a genesis state reaches `last`, a state before Altair.
+    -- A run from a genesis state reaches `last`.
     (run : Run config checks genesisState last) (genesis : Genesis config checks genesisState)
+    -- The state `last` is before Altair.
     (before : last.fork < .altair)
     -- The configuration of the answer, the epoch and the requested validators.
     (answer : Config) (epoch : Epoch) (ids : List ValidatorId) :
-    -- The attestation rewards answer never fails with `rewardOutOfRange`.
+    -- The answer never gets the error of an amount out of range.
     attestationRewardsResponse answer last.state epoch ids ≠ .error rewardOutOfRange := by
   obtain ⟨positive, voteFits, penaltyFits⟩ := rewardBoundsBeforeAltair_of_named named last.fork
   have caps : CapOrder preset := by
     rcases named with rfl | rfl
     · exact CapOrder.mainnet
     · exact CapOrder.minimal
-  -- Before Electra the cap of every validator is `MAX_EFFECTIVE_BALANCE`.
+  -- Before Electra every validator has the one cap; EIP-7251 adds a second cap from Electra.
   have notElectra : ¬ Fork.pectra ≤ last.fork := fun atLeast => Nat.lt_irrefl _
     (Nat.lt_of_lt_of_le before (Nat.le_trans (by decide : Fork.altair ≤ .pectra) atLeast))
   refine attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair before positive
