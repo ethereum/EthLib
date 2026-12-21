@@ -2526,11 +2526,10 @@ It also pays the access to the delegate, and its message runs the code of the de
 `Logic.callcodeValue` is its case with no delegation.
 `Logic.callcodeValueSkip` is the rule for CALLCODE when the current account holds less than the value, or when the depth limit stops the call.
 It holds at every fork from Berlin, with the one-counter meter.
-It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
+It sends no message, pushes 0, and gives back the gas it would pass on with the stipend when the value is not 0.
 Its return data is then empty, and the frame may be static.
-`Logic.callcodeValueSkipRoute` is the same rule along a route: it also pays the access to the delegate, and records its read and its access.
-`Logic.callcodeValueSkip` is its case with no delegation.
 From Pectra, it asks that the code of the address be no delegation.
+`Logic.callcodeValueSkipRoute` is the same rule along a route, with no such premise: it also pays the access to the delegate, and records its read and its access.
 `Logic.createStep_child` gives the step of CREATE or CREATE2 that sends its message, from Berlin to before Glamsterdam.
 It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
 `Logic.createKindWith` is the rule for such a creation, under an assumption on the frame that ends it.
@@ -2800,7 +2799,6 @@ From Glamsterdam, with one counter, it keeps the state gas of a new account paid
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty.
 `Logic.callValueSkipRoute` is the same rule along a route: it also pays the access to the delegate, and records its read and its access.
-`Logic.callValueSkip` is its case with no delegation.
 A call at the greatest depth ends as a call with too little balance does (`finishCall_eq_skip`, `Proofs/Evm/Call/Instructions.lean`).
 `meets_paidNoCode` (`Logic/Callee.lean`) proves that the runner ends a message with value to no code with no error.
 Its frame ends in the state that the move of the value gives.
@@ -2862,7 +2860,7 @@ Both hold at every fork from Berlin with the one-counter meter.
 `Logic.callStep_value` and `Logic.callStep_callcode_value` are their cases with no delegation.
 `Logic.accessDelegation_of_routes` (`Logic/Route.lean`) gives the access to the delegate that each of these steps makes.
 `Logic.callStep_value_skip_of_routes` and `Logic.callStep_callcode_value_skip_of_routes` (`Logic/Call.lean`) give the step that a low balance or the depth limit stops along a route, at every fork from Berlin with the one-counter meter.
-It sends no message, pushes 0, and pays the access to the delegate as well.
+Each step sends no message, pushes 0, and pays the access to the delegate as well.
 `Logic.callStep_value_skip` and `Logic.callStep_callcode_value_skip` are their cases with no delegation.
 No rule covers a call with a value to a delegate whose code the state cannot give: `Logic.callStep_fails_of_missing` covers only calls with no value.
 

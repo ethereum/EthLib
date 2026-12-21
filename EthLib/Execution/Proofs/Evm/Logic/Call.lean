@@ -398,7 +398,7 @@ theorem callStep_value
     hcode hdel hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
   exact ⟨stack, hstack, h⟩
 
-/-- From Berlin, the step of CALL with value along a route that a low balance or depth stops. -/
+/-- From Berlin, CALL with a value along a route that the balance or depth limit stops pushes 0. -/
 theorem callStep_value_skip_of_routes
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
@@ -444,7 +444,7 @@ theorem callStep_value_skip_of_routes
       after.stack.val = 0 :: rest ∧
       -- Memory grows to cover the input and the output ranges.
       after.memory = memoryExtend evm.memory growth.expandBy ∧
-      -- It pays the call and memory, and gets back the gas it would pass on, with the stipend.
+      -- It pays the call and memory, gets back what it would pass on and the stipend, no state gas.
       after.gas = evm.gas - (callGas.cost + growth.cost) + callGas.subCall ∧
       -- The frame keeps its running flag, its error and its output.
       after.running = evm.running ∧
@@ -748,7 +748,7 @@ theorem callStep_callcode_value
     hcode hdel hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
   exact ⟨stack, hstack, h⟩
 
-/-- From Berlin, the step of CALLCODE along a route that a low balance or depth stops. -/
+/-- From Berlin, CALLCODE along a route that the balance or the depth limit stops pushes 0. -/
 theorem callStep_callcode_value_skip_of_routes
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
@@ -789,7 +789,7 @@ theorem callStep_callcode_value_skip_of_routes
       after.stack.val = 0 :: rest ∧
       -- Memory grows to cover the input and the output ranges.
       after.memory = memoryExtend evm.memory growth.expandBy ∧
-      -- It pays the call and memory, and gets back the gas it would pass on, with the stipend.
+      -- It pays the call and memory, and gets back the gas it would pass on, with any stipend.
       after.gas = evm.gas - (callGas.cost + growth.cost) + callGas.subCall ∧
       -- The frame keeps its running flag, its error and its output.
       after.running = evm.running ∧
@@ -870,7 +870,7 @@ theorem callStep_callcode_value_skip
       -- Memory grows to cover the input and the output ranges.
       after.memory = memoryExtend evm.memory
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).expandBy ∧
-      -- It pays the call and memory, and gets back the gas it would pass on, with the stipend.
+      -- It pays the call and memory, and gets back the gas it would pass on, with any stipend.
       after.gas = evm.gas - ((messageCallGas fork v g.toNat evm.gas
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
           (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
@@ -1065,7 +1065,7 @@ theorem callStep_callcode_value_fails_of_routes
       (by rw [hs]; exact hroute.recordAccountRead)
   generalize hD : routeCost fork (substate.accessedAddresses.insert (toAddressMasked a)) route =
     D at hgas
-  -- From Glamsterdam, the check of the gas before the read of the callee fails.
+  -- From Glamsterdam, the check before the read of the callee fails, or the check of the delegate.
   by_cases hng : fork ≥ .glamsterdam
   · generalize hB : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) =
       B at hgas
@@ -2330,7 +2330,7 @@ theorem callValue
   (callValueRoute (route := none) hfork hlt hbyte hv hstatic hbal hcode hdel hdepth hcold rfl
     hgas).consequence (fun _ h => h) fun _ h => h
 
-/-- From Berlin, CALL with value along a route that a low balance or depth stops pushes 0. -/
+/-- From Berlin, CALL with a value along a route that the balance or depth limit stops pushes 0. -/
 theorem callValueSkipRoute
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
@@ -2351,7 +2351,7 @@ theorem callValueSkipRoute
     -- The current account holds less than `v`, or one more frame would pass the depth limit.
     (hskip : (state.getAccount message.currentTarget).balance < v ∨
       STACK_DEPTH_LIMIT < message.depth + 1)
-    -- The callee runs the code of `to`, which the state holds.
+    -- The account at `to` holds the code `calleeCode`, which may delegate.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
@@ -2486,7 +2486,7 @@ theorem callcodeValueSkipRoute
     -- The balance is below `v`, or one more frame would pass the depth limit, static or not.
     (hskip : (state.getAccount message.currentTarget).balance < v ∨
       STACK_DEPTH_LIMIT < message.depth + 1)
-    -- The callee runs the code of `to`, which the state holds.
+    -- The account at `to` holds the code `calleeCode`, which may delegate.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
@@ -2514,7 +2514,7 @@ theorem callcodeValueSkipRoute
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork cold + dc + callValueCost fork v)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
-          -- The frame gets back the gas that it would pass on, with the stipend of 2300.
+          -- The frame gets back the gas that it would pass on, with the stipend when `v` is not 0.
           (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork cold + dc + callValueCost fork v)).subCall)
@@ -2581,7 +2581,7 @@ theorem callcodeValueSkip
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork cold + callValueCost fork v)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
-          -- The frame gets back the gas that it would pass on, with the stipend of 2300.
+          -- The frame gets back the gas that it would pass on, with the stipend when `v` is not 0.
           (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork cold + callValueCost fork v)).subCall)
