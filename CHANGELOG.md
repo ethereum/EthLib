@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Engine payload-tree chain walks grow monotonically by prefix with fuel and stabilize once the walk ends.
+  `length_ancestors_le`, `ancestors_prefix_of_le`, `ancestors_eq_of_length_lt` and `ancestors_succ_eq_or_length` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) bound and stabilize ancestor walks across fuel.
+  `findOnChain_eq_some_of_le` and `findOnChain_eq_none_of_length_lt` (new, same file) prove fuel stability of chain lookups for both found and absent answers.
 - In Lean, from Berlin and with the one-counter gas meter, the program logic covers CALL and CALLCODE with a value to an account whose code delegates to another account by EIP-7702 ([#6960](https://github.com/ethereum/EthLib/pull/6960)).
   `callStep_value_of_routes`, `callStep_callcode_value_of_routes`, `callValueRoute` and `callcodeValueRoute` (new, `Execution/Proofs/Evm/Logic/Call.lean`) take the route of the call in place of the premise that its code is no delegation, and pay the access to the delegate.
   The message then runs the code of the delegate with no precompile, and the value still moves to the address of the call.

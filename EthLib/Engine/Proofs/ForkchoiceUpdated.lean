@@ -48,6 +48,68 @@ theorem lookup_of_mem_ancestors {fuel : Nat} {start h : Hash32}
       · exact ih hMem
     · simp at hMem
 
+/-- Walking at most `fuel` steps collects at most `fuel` ancestors. -/
+theorem length_ancestors_le (fuel : Nat) (start : Hash32) :
+    (ancestors tree fuel start).length ≤ fuel := by
+  induction fuel generalizing start with
+  | zero => exact Nat.zero_le _
+  | succ fuel ih =>
+    unfold ancestors
+    cases tree[start]? with
+    | none => exact Nat.zero_le _
+    | some payload =>
+      simp only [List.length_cons]
+      exact Nat.succ_le_succ (ih payload.parentHash)
+
+/-- More fuel keeps every ancestor collected with less fuel as a prefix. -/
+theorem ancestors_prefix_of_le {fuel fuel' : Nat} (start : Hash32) (hle : fuel ≤ fuel') :
+    ancestors tree fuel start <+: ancestors tree fuel' start := by
+  induction fuel generalizing fuel' start with
+  | zero => exact List.nil_prefix
+  | succ fuel ih =>
+    obtain ⟨fuel'', rfl⟩ : ∃ k, fuel' = k + 1 := ⟨fuel' - 1, by omega⟩
+    unfold ancestors
+    cases tree[start]? with
+    | none => exact List.nil_prefix
+    | some payload =>
+      obtain ⟨tail, htail⟩ := ih (fuel' := fuel'') payload.parentHash (by omega)
+      exact ⟨tail, by simp [← htail]⟩
+
+/-- Once the walk stops short of its fuel, further fuel adds no ancestor. -/
+theorem ancestors_eq_of_length_lt {fuel fuel' : Nat} {start : Hash32}
+    (ended : (ancestors tree fuel start).length < fuel) (hle : fuel ≤ fuel') :
+    ancestors tree fuel' start = ancestors tree fuel start := by
+  induction fuel generalizing fuel' start with
+  | zero => omega
+  | succ fuel ih =>
+    obtain ⟨fuel'', rfl⟩ : ∃ k, fuel' = k + 1 := ⟨fuel' - 1, by omega⟩
+    unfold ancestors at ended ⊢
+    cases hlookup : tree[start]? with
+    | none => rfl
+    | some payload =>
+      simp only [hlookup, List.length_cons] at ended ⊢
+      rw [ih (fuel' := fuel'') (start := payload.parentHash) (by omega) (by omega)]
+
+/-- One extra step of fuel either leaves the ancestor list unchanged or fills the new fuel. -/
+theorem ancestors_succ_eq_or_length (fuel : Nat) (start : Hash32) :
+    ancestors tree (fuel + 1) start = ancestors tree fuel start ∨
+      (ancestors tree (fuel + 1) start).length = fuel + 1 := by
+  by_cases ended : (ancestors tree fuel start).length < fuel
+  · exact .inl (ancestors_eq_of_length_lt ended (Nat.le_succ fuel))
+  · have full : (ancestors tree fuel start).length = fuel :=
+      Nat.le_antisymm (length_ancestors_le fuel start) (by omega)
+    obtain ⟨tail, htail⟩ := ancestors_prefix_of_le (tree := tree) start (Nat.le_succ fuel)
+    cases tail with
+    | nil =>
+      left
+      simpa using htail.symm
+    | cons _ _ =>
+      right
+      have bound := length_ancestors_le (tree := tree) (fuel + 1) start
+      rw [← htail] at bound ⊢
+      simp only [List.length_append, List.length_cons] at bound ⊢
+      omega
+
 /-- A block that the tree holds is the first block of its chain. -/
 theorem chainOf_head {h : Hash32} {p : KnownPayload} (hp : tree[h]? = some p) :
     (chainOf tree h).head? = some h := by
@@ -73,6 +135,46 @@ theorem findOnChain_eq {β : Type}
       cases ht : test hash p with
       | some answer => simp [hp, ht]
       | none => simp [hp, ht, ih]
+
+/-- An answer found on a chain walk stays the same with more fuel. -/
+theorem findOnChain_eq_some_of_le {β : Type}
+    {test : (block : Hash32) → (payload : KnownPayload) → Option β}
+    {fuel fuel' : Nat} {hash : Hash32} {answer : β} (hle : fuel ≤ fuel')
+    (found : findOnChain tree test fuel hash = some answer) :
+    findOnChain tree test fuel' hash = some answer := by
+  induction fuel generalizing fuel' hash with
+  | zero => simp [findOnChain] at found
+  | succ fuel ih =>
+    obtain ⟨fuel'', rfl⟩ : ∃ k, fuel' = k + 1 := ⟨fuel' - 1, by omega⟩
+    unfold findOnChain at found ⊢
+    cases hlookup : tree[hash]? with
+    | none => simp [hlookup] at found
+    | some payload =>
+      cases htest : test hash payload with
+      | some result =>
+        simp only [hlookup, htest] at found ⊢
+        exact found
+      | none =>
+        simp only [hlookup, htest] at found ⊢
+        exact ih (by omega) found
+
+/-- A test that misses a completed chain walk misses at every fuel. -/
+theorem findOnChain_eq_none_of_length_lt {β : Type}
+    {test : (block : Hash32) → (payload : KnownPayload) → Option β}
+    {fuel : Nat} {hash : Hash32}
+    (missed : findOnChain tree test fuel hash = none)
+    (ended : (ancestors tree fuel hash).length < fuel) (fuel' : Nat) :
+    findOnChain tree test fuel' hash = none := by
+  by_cases hle : fuel ≤ fuel'
+  · rw [findOnChain_eq] at missed ⊢
+    rw [ancestors_eq_of_length_lt ended hle]
+    exact missed
+  · cases hfind : findOnChain tree test fuel' hash with
+    | none => rfl
+    | some answer =>
+      have kept := findOnChain_eq_some_of_le (fuel' := fuel) (by omega) hfind
+      rw [missed] at kept
+      cases kept
 
 /-- The latest valid block is the first valid block of the chain. -/
 theorem latestValidOnChain_eq (h : Hash32) :
