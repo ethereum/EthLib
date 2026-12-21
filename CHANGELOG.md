@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a call that fails other than by a revert ends with no output, and so does every failed call before Byzantium ([#6996](https://github.com/ethereum/EthLib/pull/6996)).
+  `output_processMessage_of_halt` and `output_processMessage_of_error_of_lt_byzantium` (new, `Execution/Proofs/Evm/Call/Halts.lean`) state it.
+  `output_processCreateMessage_of_halt` (new) states the same for a creation from Byzantium.
+
 - In Lean, the program logic covers too little gas at BALANCE, EXTCODESIZE, EXTCODECOPY, EXTCODEHASH and SELFBALANCE ([#6993](https://github.com/ethereum/EthLib/pull/6993)).
   It holds at every fork that has the opcode, with the one-counter gas meter.
   `gas_shortG_of_accountStep` and `gas_short_of_accountStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
