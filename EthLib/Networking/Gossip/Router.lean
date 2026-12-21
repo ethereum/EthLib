@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Nat
 public import EthLib.Networking.Gossip.Cache
 public import EthLib.Networking.Gossip.Parameters
 public import EthLib.Networking.Gossip.Validation
@@ -453,7 +454,7 @@ def pruneOf (topic : String) (backoff : UInt64) : Control :=
 
 A count beyond the range of 64 bits gives the largest such count. -/
 def remainingSeconds (now ends : Nat) : UInt64 :=
-  .ofNat (min ((ends - now + 999) / 1000) (2 ^ 64 - 1))
+  .ofNat (min ((ends - now).ceilDiv 1000) (2 ^ 64 - 1))
 
 /-- The router after one GRAFT of an RPC, from the peer that sent it, and its answer if any.
 
@@ -1060,7 +1061,7 @@ def gossipCount (p : GossipsubParameters) (c : ClientChoices) (n : Nat) : Nat :=
   --
   -- The source leaves the rounding open, so the client chooses it.
   let (num, den) := c.gossipFactor
-  max p.D_lazy (if c.gossipRoundUp then (n * num + den - 1) / den else n * num / den)
+  max p.D_lazy (if c.gossipRoundUp then (n * num).ceilDiv den else n * num / den)
 
 /-- The peers that may get gossip for a topic: peers of the topic outside its mesh and fanout.
 

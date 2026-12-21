@@ -270,13 +270,13 @@ theorem memoryGasCost_add_expandBy (currentSize : Nat) (extensions : List (U256 
   have aligned := ceil32_add_expandBy_mod currentSize extensions
   have above := le_ceil32 currentSize
   have below : ceil32 currentSize < currentSize + 32 := by
-    unfold ceil32 WORD_BYTES
-    split <;> omega
+    unfold ceil32 wordCount Nat.ceilDiv WORD_BYTES
+    omega
   -- The growth is a multiple of 32, so the grown size rounds up to the rounded size plus it.
   have round : ceil32 (currentSize + (extendMemory currentSize extensions).expandBy) =
       ceil32 currentSize + (extendMemory currentSize extensions).expandBy := by
-    unfold ceil32 WORD_BYTES at *
-    split <;> split at * <;> omega
+    unfold ceil32 wordCount Nat.ceilDiv WORD_BYTES at *
+    omega
   have := memoryGasCost_mono (Nat.le_add_right (ceil32 currentSize)
     (extendMemory currentSize extensions).expandBy)
   rw [← memoryGasCost_ceil32 (currentSize + _), round]

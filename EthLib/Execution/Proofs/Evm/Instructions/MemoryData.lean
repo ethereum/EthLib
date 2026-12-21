@@ -898,8 +898,8 @@ theorem extendMemory_copyToMemory {base : Nat} {data : ByteArray}
       have words : ceil32 evm.memory.size + grown ≤ ceil32 (evm.memory.size + grown) := by
         have multiple : grown % 32 = 0 := by omega
         clear cover rounded whole charged
-        unfold ceil32 WORD_BYTES
-        split <;> split <;> omega
+        unfold ceil32 wordCount Nat.ceilDiv WORD_BYTES
+        omega
       -- A write never shrinks memory.
       refine Nat.le_trans words (ceil32_mono ?_)
       rw [← size_memoryExtend, memoryWrite_eq]

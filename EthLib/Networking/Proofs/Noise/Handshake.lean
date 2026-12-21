@@ -33,7 +33,7 @@ private theorem encrypt_ok (key : ChaCha20Poly1305.Key) (nonce : ChaCha20Poly130
     (hp : plaintext.size ≤ (2 ^ 32 - 1) * 64) :
     ∃ c t, ChaCha20Poly1305.encrypt key nonce aad plaintext = .ok (c, t) := by
   unfold ChaCha20Poly1305.encrypt ChaCha20Poly1305.checkLengths ChaCha20Poly1305.crypt
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by simp; omega)]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by simp [Nat.ceilDiv]; omega)]
   exact ⟨_, _, rfl⟩
 
 /-- Without a key, a payload within 65535 bytes is sent as is and hashed. -/

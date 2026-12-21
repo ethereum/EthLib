@@ -34,7 +34,7 @@ inductive Representable : Desc → Value → Nat → Prop where
       Representable (.byteList limit) (.bytes data) data.size
   /-- Fixed bitfields round their bit count up to whole bytes. -/
   | bitVector (length : Nat) (data : Array Bool) :
-      Representable (.bitVector length) (.bits data) ((data.size + 7) / 8)
+      Representable (.bitVector length) (.bits data) (data.size.ceilDiv 8)
   /-- Variable bitfields add a delimiter bit before rounding up. -/
   | bitList (limit : Nat) (data : Array Bool) :
       Representable (.bitList limit) (.bits data) ((data.size + 8) / 8)
@@ -349,7 +349,8 @@ theorem Representable.serialize {shape : Desc} {value : Value} {size : Nat}
         Except.pure], rfl⟩
   | bitVector length data =>
     intro (.bitVector sized)
-    exact ⟨packBits data ((length + 7) / 8), by simp [Ssz.serialize, sized], by simp [packBits, sized]⟩
+    exact ⟨packBits data (length.ceilDiv 8), by simp [Ssz.serialize, sized],
+      by simp [packBits, sized]⟩
   | bitList limit data =>
     intro (.bitList within)
     exact ⟨packBitsDelimited data, by simp [Ssz.serialize, within], by simp [packBitsDelimited, packBits]⟩

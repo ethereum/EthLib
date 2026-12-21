@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Nat
 public import EthLib.Cryptography.Hash.Hmac
 public import EthLib.Base.ByteOrder
 public import EthLib.Base.Bytes
@@ -112,7 +113,7 @@ def derive (H : HashFunction) (password salt : ByteArray) (iterations length : N
     .error .inputTooLong
   else
     -- Step 2: `l = CEIL (dkLen / hLen)`.
-    let count := (length + H.digestSize - 1) / H.digestSize
+    let count := length.ceilDiv H.digestSize
     -- Steps 3 to 5: `DK = T_1 || T_2 || ... || T_l<0..r-1>`.
     --
     -- Taking the first `dkLen` octets replaces `r = dkLen - (l - 1) * hLen`.

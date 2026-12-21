@@ -332,7 +332,7 @@ theorem resolveStep_compatible {budget : Nat} {left right : Desc}
     · -- One position, one width of element, so one node below the length.
       rw [resolveStep_list _ _ _ inside, compatibleAt_itemLength inner] at resolved
       rw [resolveStep_list _ _ _ inside] at resolved'
-      generalize gindexConcat 2 (nextPow2 ((limit * element'.itemLength + bytesPerChunk - 1) /
+      generalize gindexConcat 2 (nextPow2 ((limit * element'.itemLength).ceilDiv
         bytesPerChunk) + ordinal * element'.itemLength / bytesPerChunk) = joined
         at resolved resolved'
       cases joined with

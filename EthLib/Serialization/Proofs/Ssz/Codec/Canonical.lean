@@ -186,12 +186,14 @@ theorem canonical_bitVector {length : Nat} {data : Bytes} {value : Value}
     (read : deserialize (.bitVector length) data = .ok value) :
     serialize (.bitVector length) value = .ok data := by
   -- Acceptance forces the smallest byte count capable of holding the declared bits.
-  have sized : data.size = (length + 7) / 8 := Decidable.byContradiction fun same => by
+  have sized : data.size = length.ceilDiv 8 := Decidable.byContradiction fun same => by
     simp [deserialize, same, Bind.bind, Except.bind] at read
   have padding : ∀ index, index < data.size → ∀ offset, offset < 8 →
       length ≤ index * 8 + offset →
       ((data[index]?.getD 0 >>> UInt8.ofNat offset) &&& 1 == 1) = false := by
     intro index inside offset small above
+    have bytes := sized
+    unfold Nat.ceilDiv at bytes
     -- Only the final byte can contain padding, and only after the last declared bit.
     have last : index = data.size - 1 := by omega
     have remainder : length % 8 ≠ 0 := by omega
@@ -200,7 +202,7 @@ theorem canonical_bitVector {length : Nat} {data : Bytes} {value : Value}
     have clear : data[data.size - 1]?.getD 0 >>> UInt8.ofNat (length % 8) = 0 :=
       Decidable.byContradiction fun same => by
         rw [sized] at same
-        simp [deserialize, sized, remainder, same, show 1 ≤ length by omega,
+        simp [deserialize, sized, remainder, same, show 0 < length.ceilDiv 8 by omega,
           throw_error, Bind.bind, Except.bind] at read
     subst index
     exact byte_padding _ ⟨length % 8, by omega⟩ ⟨offset, small⟩ clear lower

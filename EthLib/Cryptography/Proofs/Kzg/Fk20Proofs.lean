@@ -573,7 +573,7 @@ def fk20CellsAndProofs (setup : TrustedSetup) (polynomialCoeff : PolynomialCoeff
   let n := FIELD_ELEMENTS_PER_CELL
   let size := polynomialCoeff.size
   let cells := cellsOfExtendedEvaluations (extendedEvaluations polynomialCoeff hp)
-  let shifts := (size + n - 1) / n - 1
+  let shifts := size.ceilDiv n - 1
   let proofs := (Task.spawn fun _ =>
     let tasks := (Array.range shifts).map fun e => Task.spawn fun _ =>
       let d := e + 1
@@ -901,7 +901,7 @@ theorem fk20CellsAndProofs_eq_perCellSpec
   have hn_pos : 0 < n := by decide
   have hf_mod : polynomialCoeff.size < Fr.modulus :=
     lt_of_le_of_lt hp (by decide : FIELD_ELEMENTS_PER_EXT_BLOB < Fr.modulus)
-  have hshifts_le : (polynomialCoeff.size + n - 1) / n - 1 ≤ N :=
+  have hshifts_le : polynomialCoeff.size.ceilDiv n - 1 ≤ N :=
     shifts_le_cells_per_ext_blob hp
   have hq_sz : (toeplitzQuotient polynomialCoeff n c).size = polynomialCoeff.size - n :=
     size_toeplitzQuotient polynomialCoeff n c
@@ -916,7 +916,7 @@ theorem fk20CellsAndProofs_eq_perCellSpec
     by rw [fk20CellsAndProofs_fst setup hp]
        exact getElem!_cellsOfExtendedEvaluations_extendedEvaluations hp hcoset, ?_⟩
   -- Unpack the spawned tasks inside `fk20CellsAndProofs`.
-  let shifts := (polynomialCoeff.size + n - 1) / n - 1
+  let shifts := polynomialCoeff.size.ceilDiv n - 1
   let hs := (Array.range shifts).map fun e =>
     Bls.G1.msm (setup.g1Monomial.toArray.extract 0 (polynomialCoeff.size - n * (e + 1)))
       (polynomialCoeff.extract (n * (e + 1)) polynomialCoeff.size)

@@ -52,7 +52,7 @@ theorem decryptWithKey_of_checksum_mismatch (store : Store) (key : ByteArray)
 theorem hmacBlocks_mono {key key' : Nat} (message : Nat) (h : key ≤ key') :
     hmacBlocks key message ≤ hmacBlocks key' message := by
   unfold hmacBlocks shaBlocks
-  have : (key + 9 + 63) / 64 ≤ (key' + 9 + 63) / 64 := Nat.div_le_div_right (by omega)
+  have : (key + 9).ceilDiv 64 ≤ (key' + 9).ceilDiv 64 := Nat.div_le_div_right (by omega)
   split <;> split <;> omega
 
 /-- The SHA-256 compressions of PBKDF2 do not decrease as the password grows. -/
@@ -202,7 +202,7 @@ def Kdf.withLength (kdf : Kdf) (length : Nat) : Kdf :=
 theorem Kdf.memory_withLength_le (kdf : Kdf) {m : Nat} (le : m ≤ kdf.keyLength) :
     (kdf.withLength m).memory ≤ kdf.memory := by
   -- The only buffers that change hold the whole output blocks and the key cut from them.
-  cases kdf <;> simp only [keyLength, withLength, memory] at le ⊢ <;> omega
+  cases kdf <;> simp only [keyLength, withLength, memory, Nat.ceilDiv] at le ⊢ <;> omega
 
 /-- A key of at most the original length needs no more modeled work, for any password size. -/
 theorem Kdf.work_withLength_le (kdf : Kdf) (password : Nat) {m : Nat} (le : m ≤ kdf.keyLength) :

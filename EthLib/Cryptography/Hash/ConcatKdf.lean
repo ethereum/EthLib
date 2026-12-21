@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.ByteOrder
+public import EthLib.Base.Nat
 public import EthLib.Cryptography.Hash.Sha256
 
 /-!
@@ -62,7 +63,7 @@ The shared secret is secret, and this function makes no constant-time claim.
 -/
 def concatKdf (z fixedInfo : ByteArray) (length : Nat) : Except ConcatKdfError ByteArray :=
   -- Step 1: `reps = ceil(L / H_outputBits)`, with both lengths in bytes here.
-  let reps := (length + HASH_LEN - 1) / HASH_LEN
+  let reps := length.ceilDiv HASH_LEN
   -- Step 1: if `L` is not positive, output an error indicator.
   if length = 0 then .error .emptyOutput
   -- Step 2: if `reps > (2^32 - 1)`, output an error indicator.

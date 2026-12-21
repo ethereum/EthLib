@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.ByteOrder
+public import EthLib.Base.Nat
 
 /-!
 # `Networking.Encoding.Base32`
@@ -67,8 +68,8 @@ Each character holds 5 bits, so `8 * size` bits need that many characters, the l
 - 5 bytes, 40 bits: 8 characters.
 -/
 def charCount (size : Nat) : Nat :=
-  -- Adding 4 before dividing by 5 rounds the quotient up.
-  (8 * size + 4) / 5
+  -- Each character holds 5 of the bits.
+  (8 * size).ceilDiv 5
 
 /-- The characters of a group of at most five bytes.
 

@@ -166,7 +166,7 @@ def computeCells (blob : Blob) : Except KzgError (Array Cell) := do
 
 /-- With at most 8192 coefficients, FK20 needs no more shifts than the 128 cells. -/
 theorem shifts_le_cells_per_ext_blob {sz : Nat} (hsz : sz ≤ FIELD_ELEMENTS_PER_EXT_BLOB) :
-    (sz + FIELD_ELEMENTS_PER_CELL - 1) / FIELD_ELEMENTS_PER_CELL - 1 ≤ CELLS_PER_EXT_BLOB := by
+    sz.ceilDiv FIELD_ELEMENTS_PER_CELL - 1 ≤ CELLS_PER_EXT_BLOB := by
   have hbound : sz ≤ 8192 := hsz
   show (sz + 64 - 1) / 64 - 1 ≤ 128
   omega
@@ -232,7 +232,7 @@ def computeCellsAndKzgProofsPolynomialcoeff (setup : TrustedSetup)
   -- Lean's pool starts a new worker only when no worker is idle.
   --
   -- Spawned from a busy worker, the inner tasks then grow the pool.
-  let shifts := (size + n - 1) / n - 1
+  let shifts := size.ceilDiv n - 1
   let proofs := (Task.spawn fun _ =>
     let tasks := (Array.range shifts).map fun e => Task.spawn fun _ =>
       let d := e + 1

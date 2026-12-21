@@ -312,7 +312,7 @@ def deserialize : Desc → Bytes → Except Err Value
     return .bytes data
   -- Bitvector[N]: exactly `ceil(N / 8)` bytes.
   | .bitVector length, data => do
-    let expected := (length + 7) / 8
+    let expected := length.ceilDiv 8
     if data.size != expected then throw (.scope expected data.size)
     -- Bits above the last declared one are padding, and a set one is not canonical.
     if length % 8 != 0 && data.size > 0 then

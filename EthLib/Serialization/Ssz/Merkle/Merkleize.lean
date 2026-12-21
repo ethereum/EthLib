@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Nat
 public import EthLib.Cryptography.Merkle.Tree
 public import EthLib.Serialization.Ssz.Merkle.Chunk
 
@@ -60,8 +61,8 @@ def depthFor (leafCount : Nat) : Nat :=
   -- So `d(n) = 0` for `n <= 1`, and `d(n) = d(ceil(n / 2)) + 1` above.
   if leafCount ≤ 1 then 0
   -- Rounding up is what stops an odd count from losing its last leaf.
-  else depthFor ((leafCount + 1) / 2) + 1
-decreasing_by omega
+  else depthFor (leafCount.ceilDiv 2) + 1
+decreasing_by unfold Nat.ceilDiv; omega
 
 /--
 The chosen depth really does hold the requested number of leaves.
@@ -74,7 +75,10 @@ theorem le_two_pow_depthFor (leafCount : Nat) : leafCount ≤ 2 ^ depthFor leafC
   -- Widths double one level up, and the halved count already fits the level below.
   induction leafCount using depthFor.induct with
   | case1 leafCount small => simp [depthFor, small]
-  | case2 leafCount large ih => rw [depthFor, ite_eq_right large, Nat.pow_succ]; omega
+  | case2 leafCount large ih =>
+    rw [depthFor, ite_eq_right large, Nat.pow_succ]
+    unfold Nat.ceilDiv at ih ⊢
+    omega
 
 /--
 No shallower tree holds them, so the depth chosen is the least one that does.
@@ -95,7 +99,7 @@ theorem depthFor_le_of_le_two_pow {leafCount depth : Nat} (holds : leafCount ≤
     cases depth with
     | zero => simp at holds; omega
     | succ shallower =>
-      have := @ih shallower (by rw [Nat.pow_succ] at holds; omega)
+      have := @ih shallower (by rw [Nat.pow_succ] at holds; unfold Nat.ceilDiv; omega)
       omega
 
 /-- A larger capacity never asks for a shallower tree. -/

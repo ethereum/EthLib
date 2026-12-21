@@ -212,7 +212,7 @@ theorem valueOf_jsonOf_bitVector {spelling : Spelling} {data : Array Bool} {docu
     (written : jsonOf (.bitVector data.size) spelling (.bits data) = .ok document) :
     valueOf (.bitVector data.size) spelling document = .ok (.bits data) := by
   have wrote : serialize (.bitVector data.size) (.bits data)
-      = .ok (packBits data ((data.size + 7) / 8)) := by simp [serialize]
+      = .ok (packBits data (data.size.ceilDiv 8)) := by simp [serialize]
   have back := roundTrip_of_wellFormed legal fitted wrote
   simp only [jsonOf, wrote, Bind.bind, Except.bind, pure, Except.pure, Except.ok.injEq] at written
   subst written

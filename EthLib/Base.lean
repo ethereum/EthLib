@@ -17,6 +17,7 @@ public import EthLib.Base.HexDigits
 public import EthLib.Base.Json
 public import EthLib.Base.List
 public import EthLib.Base.ListChain
+public import EthLib.Base.Nat
 public import EthLib.Base.PercentEncoding
 public import EthLib.Base.Pow
 public import EthLib.Base.RequestType

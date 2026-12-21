@@ -52,7 +52,7 @@ theorem encrypt_size (key : Key) (nonce : Nonce) (aad plaintext ciphertext : Byt
 
 /-- A stream that would wrap the counter is refused. -/
 theorem crypt_eq_error_of_counter_exhausted (key : Key) (counter : UInt32) (nonce : Nonce)
-    (input : ByteArray) (h : counter.toNat + (input.size + 63) / 64 > 2 ^ 32) :
+    (input : ByteArray) (h : counter.toNat + input.size.ceilDiv 64 > 2 ^ 32) :
     crypt key counter nonce input = .error (.counterExhausted counter.toNat input.size) := by
   simp only [crypt, h, ↓reduceIte]
 
@@ -290,7 +290,7 @@ theorem crypt_eq_ok_iff (key : Key) (counter : UInt32) (nonce : Nonce)
     -- The cipher returns `output` on `input`.
     crypt key counter nonce input = .ok output ↔
       -- The counter does not wrap: RFC 8439 §2.3 makes it 32 bits; §2.4 adds `j / 64` at byte `j`.
-      counter.toNat + (input.size + 63) / 64 ≤ 2 ^ 32 ∧
+      counter.toNat + input.size.ceilDiv 64 ≤ 2 ^ 32 ∧
         -- The output has the length of the input.
         output.size = input.size ∧
         -- Every input byte is covered, so a keystream shorter than the input fails this claim.
@@ -301,9 +301,9 @@ theorem crypt_eq_ok_iff (key : Key) (counter : UInt32) (nonce : Nonce)
         (block key (counter + UInt32.ofNat (j / 64)) nonce)[j % 64]'(Nat.mod_lt _ (by decide)) := by
   -- The keystream covers every byte of the input.
   have hks : ∀ j < input.size,
-      Base.byteAtOrZero (keyStream key counter nonce ((input.size + 63) / 64)) j
+      Base.byteAtOrZero (keyStream key counter nonce (input.size.ceilDiv 64)) j
         = (block key (counter + UInt32.ofNat (j / 64)) nonce)[j % 64]'(Nat.mod_lt _ (by decide)) :=
-    fun j hj => by rw [byteAtOrZero_keyStream, ite_eq_left (by omega)]
+    fun j hj => by rw [byteAtOrZero_keyStream, ite_eq_left (by unfold Nat.ceilDiv; omega)]
   unfold crypt
   constructor
   · intro h
@@ -358,7 +358,7 @@ theorem encrypt_eq_ok_iff (key : Key) (nonce : Nonce) (aad plaintext ciphertext 
   | error e =>
     -- A plaintext of at most `2 ^ 32 - 1` blocks leaves room for them after counter 1.
     simp only [crypt] at hc
-    rw [ite_eq_right (by simp; omega)] at hc
+    rw [ite_eq_right (by simp [Nat.ceilDiv]; omega)] at hc
     contradiction
   | ok c =>
     obtain ⟨_, hs, hb⟩ := (crypt_eq_ok_iff key 1 nonce plaintext c).mp hc

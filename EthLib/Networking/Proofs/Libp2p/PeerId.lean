@@ -248,7 +248,7 @@ private theorem length_peerIdCidText_le {id : ByteArray} (hsize : id.size ≤ 44
     (peerIdCidText id).length ≤ maxTextLength := by
   simp only [peerIdCidText, Multibase.encode, Multibase.encodeData, String.length_ofList,
     List.length_cons, List.length_map, Base32.length_encodeList, List.length_append,
-    Array.length_toList, ByteArray.size_data, Base32.charCount, maxTextLength]
+    Array.length_toList, ByteArray.size_data, Base32.charCount, Nat.ceilDiv, maxTextLength]
   have h1 : (Uvarint.encode 1).length = 1 := by decide
   have h2 : (Uvarint.encode libp2pKeyCodec).length = 1 := by decide
   omega
@@ -337,7 +337,7 @@ private theorem length_encode_le (base : Multibase.Base) {bytes : List UInt8}
     (Nat.le_trans hpow (by decide))
   cases base <;>
     simp only [Multibase.encode, Multibase.encodeData, List.length_cons, List.length_map, hhex,
-      Base32.length_encodeList, Base32.charCount, maxTextLength] <;> omega
+      Base32.length_encodeList, Base32.charCount, Nat.ceilDiv, maxTextLength] <;> omega
 
 /-- The bound on a text refuses no text whose multihash a peer ID can be, in either form. -/
 theorem length_le_of_peerIdOfMultihash {text : String} {bytes : List UInt8} {id : ByteArray}

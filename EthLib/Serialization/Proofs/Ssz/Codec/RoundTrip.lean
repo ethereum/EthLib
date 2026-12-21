@@ -288,7 +288,7 @@ theorem recovers_of_wellFormed : ∀ (shape : Desc), shape.wellFormed = .ok () �
   | bitVector length =>
     -- A positive bit count occupies at least one byte after rounding up.
     exact fun sound => ⟨.bitVector length, fun _ fixed => by
-      rw [Desc.wellFormed] at sound; simp_all [Desc.fixedSize]; omega⟩
+      rw [Desc.wellFormed] at sound; simp_all [Desc.fixedSize, Nat.ceilDiv]; omega⟩
   | byteList limit =>
     -- Variable-size byte strings have no fixed width to prove positive.
     exact fun _ => ⟨.byteList limit, by simp [Desc.fixedSize]⟩

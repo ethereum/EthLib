@@ -18,7 +18,7 @@ namespace EthLib.Serialization.Ssz
 /-- A byte string exactly one node wide packs into that one node. -/
 private theorem packBytes_chunk {data : Bytes} (width : data.size = bytesPerChunk) :
     packBytes data = #[data] := by
-  have size : (packBytes data).size = 1 := by simp [width, bytesPerChunk]
+  have size : (packBytes data).size = 1 := by simp [width, bytesPerChunk, Nat.ceilDiv]
   apply Array.ext
   · simp [size]
   · intro position inside _

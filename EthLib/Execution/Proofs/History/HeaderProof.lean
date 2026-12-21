@@ -347,7 +347,7 @@ theorem accumulatorProofIndex_gindex {i : Nat} (inside : i < EPOCH_SIZE) :
   -- The list has 8192 records of one chunk each, below the length word at node 2.
   have listed := resolveStep_list (SszType.desc HeaderRecord) 8192 i inside
   have item : (SszType.desc HeaderRecord).itemLength = 32 := rfl
-  have leaves : nextPow2 ((8192 * 32 + bytesPerChunk - 1) / bytesPerChunk) = 2 ^ 13 := by
+  have leaves : nextPow2 ((8192 * 32).ceilDiv bytesPerChunk) = 2 ^ 13 := by
     decide +kernel
   have chunk : i * 32 / bytesPerChunk = i := by
     show i * 32 / 32 = i
@@ -367,7 +367,8 @@ theorem accumulatorProofIndex_gindex {i : Nat} (inside : i < EPOCH_SIZE) :
         .container ["block_hash", "total_difficulty"] [SszType.desc Hash32, SszType.desc U256] :=
       rfl
     rw [desc]
-    simpa [nextPow2, depthFor] using resolveStep_container ["block_hash", "total_difficulty"]
+    simpa [nextPow2, depthFor, Nat.ceilDiv] using
+      resolveStep_container ["block_hash", "total_difficulty"]
       [SszType.desc Hash32, SszType.desc U256] "block_hash" 0 _ rfl rfl
   have field := getGeneralizedIndex_step named (getGeneralizedIndex_nil _)
     (gindexConcat_root_right (by omega))

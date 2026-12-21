@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Nat
 public import EthLib.Cryptography.Bls.Fp
 public import EthLib.Cryptography.Bls.Fr
 public import EthLib.Cryptography.ScalarProduct
@@ -341,7 +342,7 @@ def msm (points : Array (G1 F)) (scalars : Array Fr) : G1 F :=
   if n = 0 then zero
   else if msmMaxBits vals = 0 then zero
   else
-    let nW := (msmMaxBits vals + 8 - 1) / 8
+    let nW := (msmMaxBits vals).ceilDiv 8
     -- Each scalar is split into its windows once, for all the windows.
     let digits := vals.map (msmDigits nW)
     let windows := List.finRange nW

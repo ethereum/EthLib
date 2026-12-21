@@ -11,7 +11,7 @@ namespace EthLib.Serialization.Ssz
 /-- A vector element selects the chunk containing its byte range. -/
 theorem resolveStep_vector (element : Desc) (count ordinal : Nat) (inside : ordinal < count) :
     (Desc.vector element count).resolveStep (.position ordinal) = .ok
-      (nextPow2 ((count * element.itemLength + bytesPerChunk - 1) / bytesPerChunk) +
+      (nextPow2 ((count * element.itemLength).ceilDiv bytesPerChunk) +
         ordinal * element.itemLength / bytesPerChunk, some element) := by
   -- Basic elements share chunks, while composite elements occupy all thirty-two bytes.
   simp [Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition, Desc.elementType,
@@ -22,7 +22,7 @@ theorem resolveStep_vector (element : Desc) (count ordinal : Nat) (inside : ordi
 theorem resolveStep_list (element : Desc) (count ordinal : Nat) (inside : ordinal < count) :
     (Desc.list element count).resolveStep (.position ordinal) = (do
       let index ← gindexConcat 2
-        (nextPow2 ((count * element.itemLength + bytesPerChunk - 1) / bytesPerChunk) +
+        (nextPow2 ((count * element.itemLength).ceilDiv bytesPerChunk) +
           ordinal * element.itemLength / bytesPerChunk)
       pure (index, some element)) := by
   -- The extra leading left turn passes the list's length word.
@@ -41,7 +41,7 @@ theorem resolveStep_progressiveList (element : Desc) {limit : Option Nat} (ordin
 /-- A byte vector position selects the chunk containing that byte. -/
 theorem resolveStep_byteVector (count ordinal : Nat) (inside : ordinal < count) :
     (Desc.byteVector count).resolveStep (.position ordinal) = .ok
-      (nextPow2 ((count + bytesPerChunk - 1) / bytesPerChunk) + ordinal / bytesPerChunk,
+      (nextPow2 (count.ceilDiv bytesPerChunk) + ordinal / bytesPerChunk,
         some (.uint 1)) := by
   -- Thirty-two consecutive bytes share one generalized index.
   simp [Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition, Desc.elementType,
@@ -52,7 +52,7 @@ theorem resolveStep_byteVector (count ordinal : Nat) (inside : ordinal < count) 
 theorem resolveStep_byteList (count ordinal : Nat) (inside : ordinal < count) :
     (Desc.byteList count).resolveStep (.position ordinal) = (do
       let index ← gindexConcat 2
-        (nextPow2 ((count + bytesPerChunk - 1) / bytesPerChunk) + ordinal / bytesPerChunk)
+        (nextPow2 (count.ceilDiv bytesPerChunk) + ordinal / bytesPerChunk)
       pure (index, some (.uint 1))) := by
   -- Byte packing agrees with a list of one-byte unsigned integers.
   simp [Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition, Desc.elementType,
@@ -62,7 +62,7 @@ theorem resolveStep_byteList (count ordinal : Nat) (inside : ordinal < count) :
 /-- A bit vector position selects the chunk containing that bit. -/
 theorem resolveStep_bitVector (count ordinal : Nat) (inside : ordinal < count) :
     (Desc.bitVector count).resolveStep (.position ordinal) = .ok
-      (nextPow2 ((count + 8 * bytesPerChunk - 1) / (8 * bytesPerChunk)) +
+      (nextPow2 (count.ceilDiv (8 * bytesPerChunk)) +
         ordinal / (8 * bytesPerChunk), some .bool) := by
   -- Two hundred fifty-six consecutive bits share one generalized index.
   simp [Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition, Desc.elementType,
@@ -73,7 +73,7 @@ theorem resolveStep_bitVector (count ordinal : Nat) (inside : ordinal < count) :
 theorem resolveStep_bitList (count ordinal : Nat) (inside : ordinal < count) :
     (Desc.bitList count).resolveStep (.position ordinal) = (do
       let index ← gindexConcat 2
-        (nextPow2 ((count + 8 * bytesPerChunk - 1) / (8 * bytesPerChunk)) +
+        (nextPow2 (count.ceilDiv (8 * bytesPerChunk)) +
           ordinal / (8 * bytesPerChunk))
       pure (index, some .bool)) := by
   -- The length word is separate from the packed data and its zero padding.

@@ -52,7 +52,7 @@ theorem size_macBytes (h : Hasher256) : (macBytes h).size = BLOCK_SIZE := by
   simp [macBytes, ByteArray.size, BLOCK_SIZE]
 
 theorem le_paddedSize (size : Nat) : size ≤ paddedSize size := by
-  unfold paddedSize; omega
+  unfold paddedSize Nat.ceilDiv; omega
 
 /-- The reader in its form on the list of the input's bytes.
 

@@ -54,7 +54,7 @@ theorem packedBits_size (data : Array Bool) :
     (packedBits data).size = chunksForBits data.size := by
   -- Rounding first to bytes and then to chunks equals rounding directly to 256 bits.
   simp only [packedBits, packBytes_size, packBits, ByteArray.size, Array.size_ofFn,
-    chunksForBits, bytesPerChunk]
+    chunksForBits, bytesPerChunk, Nat.ceilDiv]
   omega
 
 end EthLib.Serialization.Ssz

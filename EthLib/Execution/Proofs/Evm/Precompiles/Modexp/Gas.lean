@@ -138,7 +138,7 @@ theorem complexity_mono_base (fork : Fork) {b b' : Nat} (m : Nat) (h : b ≤ b')
     by_cases h1 : max b m > 32 <;> by_cases h2 : max b' m > 32
     · rw [ite_eq_left h1, ite_eq_left h2]
       -- Both operands are long: the word counts compare, and so do their squares.
-      have : (max b m + 8 - 1) / 8 ≤ (max b' m + 8 - 1) / 8 := by omega
+      have : (max b m).ceilDiv 8 ≤ (max b' m).ceilDiv 8 := by unfold Nat.ceilDiv; omega
       exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left this 2)
     · -- A longer base cannot be short when the shorter one is long.
       omega
@@ -146,8 +146,8 @@ theorem complexity_mono_base (fork : Fork) {b b' : Nat} (m : Nat) (h : b ≤ b')
       -- The short side is 16.
       --
       -- A long operand has at least 5 words, so its complexity is at least 50.
-      have : 5 ≤ (max b' m + 8 - 1) / 8 := by omega
-      have : 5 ^ 2 ≤ ((max b' m + 8 - 1) / 8) ^ 2 := Nat.pow_le_pow_left this 2
+      have : 5 ≤ (max b' m).ceilDiv 8 := by unfold Nat.ceilDiv; omega
+      have : 5 ^ 2 ≤ (max b' m).ceilDiv 8 ^ 2 := Nat.pow_le_pow_left this 2
       omega
     · rw [ite_eq_right h1, ite_eq_right h2]
       -- Both operands are short: both cost 16.
@@ -155,7 +155,7 @@ theorem complexity_mono_base (fork : Fork) {b b' : Nat} (m : Nat) (h : b ≤ b')
   · by_cases hberlin : fork ≥ .berlin
     · unfold complexity WORD_BYTES
       simp only [hfusaka, hberlin, ↓reduceIte]
-      exact Nat.pow_le_pow_left (by omega) 2
+      exact Nat.pow_le_pow_left (by unfold Nat.ceilDiv; omega) 2
     · have before : fork < .berlin := Nat.lt_of_not_ge hberlin
       by_cases eq : max b m = max b' m
       · simp only [complexity, eq, Nat.le_refl]
@@ -220,7 +220,7 @@ theorem gasCost_le {fork : Fork} (hfork : fork ≥ .fusaka) {b m e h : Nat}
   have hc : complexity fork b m ≤ 32768 :=
     calc complexity fork b m ≤ complexity fork 1024 m := complexity_mono_base fork m hb
       _ ≤ complexity fork 1024 1024 := complexity_mono_modulus fork 1024 hm
-      _ = 32768 := by simp [complexity, hfork, WORD_BYTES, SMALL_LENGTH_BYTES]
+      _ = 32768 := by simp [complexity, hfork, WORD_BYTES, SMALL_LENGTH_BYTES, Nat.ceilDiv]
   -- The head has at most 256 bits, so the index of its highest bit is at most 255.
   have hlog : Nat.log2 h ≤ 255 := by
     rcases Nat.eq_zero_or_pos h with h0 | hpos
@@ -248,7 +248,7 @@ It is the square of the words of the longer operand, times the iterations, over 
 theorem gasCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (before : fork < .fusaka)
     (b m e head : Nat) :
     gasCost fork b m e head =
-      max 200 (((max b m + 7) / 8) ^ 2 * iterations fork e head / 3) := by
+      max 200 ((max b m).ceilDiv 8 ^ 2 * iterations fork e head / 3) := by
   have hf : ¬fork ≥ .fusaka := Nat.not_le.mpr before
   simp [gasCost, complexity, h, hf, WORD_BYTES]
 
@@ -259,7 +259,7 @@ The complexity is 16 up to 32 bytes, and twice the square of the words of the lo
 It is multiplied by the iterations, with no division, and the price is at least 500. -/
 theorem gasCost_of_fusaka_le {fork : Fork} (h : fork ≥ .fusaka) (b m e head : Nat) :
     gasCost fork b m e head =
-      max 500 ((if max b m > 32 then 2 * ((max b m + 7) / 8) ^ 2 else 16) *
+      max 500 ((if max b m > 32 then 2 * (max b m).ceilDiv 8 ^ 2 else 16) *
         iterations fork e head) := by
   simp [gasCost, complexity, h, WORD_BYTES, SMALL_LENGTH_BYTES, MIN_COMPLEXITY, MIN_GAS]
 
@@ -272,14 +272,14 @@ theorem sq_div_le_gasCost (fork : Fork) (b m e head : Nat) :
     max b m ^ 2 / 320 ≤ gasCost fork b m e head := by
   have hi := one_le_iterations fork e head
   -- The words of the longer length, rounded up, cover it: `x ≤ 8 w`, so `x^2 ≤ 64 w^2`.
-  have hw : max b m ^ 2 ≤ 64 * ((max b m + WORD_BYTES - 1) / WORD_BYTES) ^ 2 := by
-    have h8 : max b m ≤ 8 * ((max b m + WORD_BYTES - 1) / WORD_BYTES) := by
-      unfold WORD_BYTES; omega
-    calc max b m ^ 2 ≤ (8 * ((max b m + WORD_BYTES - 1) / WORD_BYTES)) ^ 2 :=
+  have hw : max b m ^ 2 ≤ 64 * (max b m).ceilDiv WORD_BYTES ^ 2 := by
+    have h8 : max b m ≤ 8 * (max b m).ceilDiv WORD_BYTES := by
+      unfold WORD_BYTES Nat.ceilDiv; omega
+    calc max b m ^ 2 ≤ (8 * (max b m).ceilDiv WORD_BYTES) ^ 2 :=
           Nat.pow_le_pow_left h8 2
-      _ = 64 * ((max b m + WORD_BYTES - 1) / WORD_BYTES) ^ 2 := by rw [Nat.mul_pow]
+      _ = 64 * (max b m).ceilDiv WORD_BYTES ^ 2 := by rw [Nat.mul_pow]
   generalize hx : max b m = x at hw
-  generalize hW : ((x + WORD_BYTES - 1) / WORD_BYTES) ^ 2 = W at hw
+  generalize hW : x.ceilDiv WORD_BYTES ^ 2 = W at hw
   have hWi : W ≤ W * iterations fork e head := Nat.le_mul_of_pos_right W hi
   by_cases hf : fork ≥ .fusaka
   · -- EIP-7883: `2 w^2` above 32 bytes, else 16, times the iterations, and at least 500.
@@ -340,7 +340,7 @@ EIP-2565: no word gives the complexity 0, raised to the least price. -/
 theorem gasCost_empty_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (before : fork < .fusaka)
     (e head : Nat) : gasCost fork 0 0 e head = 200 := by
   rw [gasCost_of_berlin_le h before]
-  simp
+  simp [Nat.ceilDiv]
 
 /-- From Fusaka, an empty base and modulus cost 16 per iteration, and at least 500.
 
