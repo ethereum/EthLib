@@ -52,13 +52,17 @@ def createBaseCost (fork : Fork) : Nat :=
   --
   -- From Glamsterdam: `CREATE_ACCESS` = `ACCOUNT_WRITE` + `COLD_ACCOUNT_ACCESS` = 9000 + 3000.
   --
-  -- That 12000 replaces `G_create` (EIP-8038, Parameters and CREATE/CREATE2).
+  -- With the state gas of the new account (EIP-8037), that 12000 replaces `G_create`.
+  --
+  -- EIP-8038 gives these values in its Parameters and CREATE/CREATE2 sections.
   (gasSchedule fork).CREATE_BASE
 
-/-- The state gas that a creation pays for the account at `address` (EIP-8037). -/
+/-- The state gas that a creation pays for a new account at `address` (EIP-8037). -/
 def createNewAccountStateGas (fork : Fork) (state : State.TransactionState) (address : Address) :
     Nat :=
-  -- From Glamsterdam, an address with no existent account takes a new one (EIP-8037).
+  -- From Glamsterdam, an address with no existent account takes a new one.
+  --
+  -- EIP-8037 states this charge in Gas accounting for new accounts.
   if fork ≥ .glamsterdam ∧ ¬state.isAccountAlive address then
     -- The state gas of a new account (EIP-8037, Gas accounting for new accounts).
     NEW_ACCOUNT_STATE_GAS
@@ -111,7 +115,7 @@ def CreateKind.popScheme (kind : CreateKind) (evm : Evm fork Meter) :
 
 /-- The price of hashing `size` bytes of init code, which only CREATE2 pays (YP Appendix H.1). -/
 def CreateKind.hashCost : CreateKind → Nat → Nat
-  -- CREATE hashes no init code: its case of `C` has no `G_keccak256word` term (YP Appendix H.1).
+  -- CREATE hashes no init code: the gas function `C` has no hash term for it (YP Appendix H.1).
   | .create, _ => 0
   -- CREATE2: `G_keccak256word * ceil(mu_s[2] / 32)` (YP Appendix H.1).
   --
@@ -136,7 +140,9 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
     if child.error.isNone then (address.toU256, ByteArray.empty) else (0, child.output)
   -- `mu'_g`, `sigma'` and `A'` from the child (YP Appendix H.2, §7).
   let evm := incorporateChild fork caller child
-  -- A failed child gives back the state gas of the account that it did not create (EIP-8037).
+  -- A failed child refills the state gas of the account that it did not create.
+  --
+  -- EIP-8037 states this refill in Gas accounting for new accounts.
   let evm := if child.error.isNone then evm else refillStateGas evm newAccount
   -- The return data `mu'_o` (EIP-211), then `mu'_s[0] = x` (YP Appendix H.2).
   let evm ← pushWord { evm with returnData } word
@@ -152,7 +158,7 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
   let evm := { evm with returnData := .empty }
   -- The creator `I_a`, the account that runs the instruction (YP §9.3).
   let current := evm.message.currentTarget
-  -- EIP-7928 records the read of the creator's account first.
+  -- EIP-7928 records the read of the creator's account first (Scope and Inclusion).
   let evm := recordAccountRead evm current
   -- The account `sigma[I_a]` of the creator (YP §4.1).
   let sender := evm.state.getAccount current
@@ -170,9 +176,9 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
   else do
     -- `ADDR(I_a, sigma[I_a]_n, zeta, i)`, with the nonce before it grows (YP §7; EIP-1014).
     let address ← scheme.address current sender.nonce.toNat initCode
-    -- The address joins `A_a` (YP §7, `A*`), and EIP-7928 records its read, even on a later halt.
+    -- The address joins `A_a` (YP §7, `A*`), and EIP-7928 records its read (Scope and Inclusion).
     let evm := recordAccountRead (accessAddress evm address).2 address
-    -- A halt below keeps the reads that EIP-7928 records.
+    -- A halt below keeps the reads, even of the new address (EIP-7928, Scope and Inclusion).
     keepReads evm (fun after => finish (.next after) none) do
       -- From Glamsterdam, an address with no live account pays for a new one (EIP-8037).
       let newAccount := createNewAccountStateGas fork evm.state address
@@ -182,7 +188,7 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
       let gas := createMessageGas fork (GasMeter.gasLeft evm.gas)
       -- The frame pays `L(mu_g)`, which the message then holds (YP Appendix H.2).
       let evm ← chargeGas evm gas
-      -- A collision is code or a nonzero nonce at the address (YP §7, `F`; EIP-684).
+      -- A collision, code or a nonzero nonce at the address, is a case of `F` (YP §7; EIP-684).
       --
       -- Storage alone is no collision here, as no fork has EIP-7610.
       let deployable := evm.state.accountDeployable address
@@ -192,9 +198,11 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
       let evm := { evm with state }
       -- No collision: the message runs the init code (YP §7, `Lambda`).
       if deployable then
-        -- The message takes the whole state gas reservoir of the frame (EIP-8037).
+        -- The message takes the whole state gas reservoir of the frame.
+        --
+        -- EIP-8037 states this in Transaction-level gas accounting.
         let reservoir := GasMeter.reservoir evm.gas
-        -- The frame keeps no reservoir of its own (EIP-8037).
+        -- The frame keeps no reservoir of its own (EIP-8037, Transaction-level gas accounting).
         let evm := { evm with gas := GasMeter.drain evm.gas }
         -- The message of `Lambda`, with `L(mu_g)`, `mu_s[0]`, `i` and `I_e + 1` (YP Appendix H.2).
         let message : Message fork :=
@@ -211,7 +219,7 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
             currentTarget := address
             -- The gas `g = L(mu_g)` (YP Appendix H.2).
             gas
-            -- The state gas reservoir (EIP-8037).
+            -- The state gas reservoir (EIP-8037, Transaction-level gas accounting).
             reservoir
             -- The endowment `v = mu_s[0]` (YP Appendix H.2).
             value
@@ -233,7 +241,9 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
         .ok (finish (.child evm message (resumeCreate fork evm newAccount address)) none)
       -- A collision: the creation fails (EIP-684).
       else do
-        -- `x = 0`, and the state gas of the new account comes back (EIP-8037).
+        -- `x = 0`, and the state gas of the new account comes back.
+        --
+        -- EIP-8037 states this refill in Gas accounting for new accounts.
         let evm ← pushWord (refillStateGas evm newAccount) 0
         -- `L(mu_g)` is burned (YP §7, `g' = 0` under `F`); the step reports the address and gas.
         return finish (.next (advance evm)) (some (address, gas))
@@ -322,7 +332,7 @@ def createInstructionWithCharges (fork : Fork) : Op →
 /-- The step of an opcode that may send a message: a call or a creation (YP Appendix H.2). -/
 def messageInstruction (fork : Fork) (op : Op) :
     Option (Evm fork Meter → Except EvmError (StepResult fork Meter)) :=
-  -- A call of `W_call` (YP Appendix H.1), else a creation (YP Appendix H.2).
+  -- A call, an instruction of `W_call` (YP Appendix H.1), else a creation (YP Appendix H.2).
   callInstruction fork op <|> createInstruction fork op
 
 /-- The instruction of an opcode that may send a message is the step of a call or of a creation. -/
