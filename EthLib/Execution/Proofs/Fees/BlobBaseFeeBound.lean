@@ -13,8 +13,10 @@ Write `c` for `⌈numerator / denominator⌉`, which is `(numerator + denominato
 - The result is at most `factor * 3^c`, since the Taylor series of `e^x` stays below `3^⌈x⌉`.
 - Every accumulator is at most `factor * denominator * 3^c`.
 - Up to 46 update fractions of at most `2^24`, the accumulators, products and sums fit 128 bits.
+- The EIP-7918 reserve holds exactly below an excess of at most `F * ((b - 1) / 16)`.
+  Here `F` is the update fraction and `b` the parent execution base fee.
 
-The bounds read the integer loop through the real exponential, so this file imports Mathlib.
+The bounds read the loop through the real exponential, and the threshold uses Mathlib's search.
 -/
 
 @[expose] public section
@@ -267,5 +269,37 @@ theorem lt_two_pow_128_of_le (blobSchedule : BlobSchedule) {excessBlobGas : Nat}
         ≤ MIN_BASE_FEE_PER_BLOB_GAS * 3 ^ ((excessBlobGas + F - 1) / F) := fakeExponential_le hF
       _ ≤ 1 * 3 ^ 46 := Nat.mul_le_mul_left _ h3
       _ < 2 ^ 128 := by decide
+
+/-! ## The reserve threshold of EIP-7918 -/
+
+/-- Under every blob schedule, the reserve of EIP-7918 holds exactly below an excess threshold.
+
+The threshold is at most `F * ((b - 1) / 16)`, for the update fraction `F`.
+
+Here `b` is the parent execution base fee.
+
+The bound is linear and loose: the threshold is near `F * ln(b / 16)`. -/
+theorem exists_belowReserve_threshold (blobSchedule : BlobSchedule) (parentBaseFeePerGas : Nat) :
+    -- There is a threshold at most `F * ((b - 1) / 16)`, for the update fraction `F`.
+    ∃ threshold ≤ blobSchedule.baseFeeUpdateFraction * ((parentBaseFeePerGas - 1) / 16),
+      -- The reserve condition holds iff the parent excess is below that threshold.
+      ∀ excess, BelowReserve blobSchedule excess parentBaseFeePerGas ↔ excess < threshold := by
+  -- At the bound the fee is at least `1 + (b - 1) / 16`, so 16 times it is at least `b`.
+  have escape : ¬ BelowReserve blobSchedule
+      (blobSchedule.baseFeeUpdateFraction * ((parentBaseFeePerGas - 1) / 16))
+      parentBaseFeePerGas := by
+    have fee := add_div_le_getBaseFeePerBlobGas blobSchedule
+      (blobSchedule.baseFeeUpdateFraction * ((parentBaseFeePerGas - 1) / 16))
+    rw [Nat.mul_div_cancel_left _ blobSchedule.baseFeeUpdateFraction_pos,
+      MIN_BASE_FEE_PER_BLOB_GAS] at fee
+    rw [belowReserve_iff]
+    omega
+  have escapes : ∃ excess, ¬ BelowReserve blobSchedule excess parentBaseFeePerGas :=
+    ⟨_, escape⟩
+  -- The threshold is the least excess at which the reserve fails.
+  refine ⟨Nat.find escapes, Nat.find_min' escapes escape, fun excess =>
+    ⟨fun below => ?_, fun lt => Decidable.not_not.mp (Nat.find_min escapes lt)⟩⟩
+  -- The reserve fails at the threshold, so it fails at every larger excess.
+  exact Nat.lt_of_not_le fun ge => Nat.find_spec escapes (belowReserve_of_le ge below)
 
 end EthLib.Execution.Fees.BlobBaseFee
