@@ -625,7 +625,7 @@ theorem zeroPreimage_or_rootLinks_le_of_chainSteps {β : Type*} [Preorder β] {b
     · exact opening link.1 stateRoot link.2 opened hashed rooted
     · exact absurd found zero
 
-/-! ## The slot of the latest block header along a run -/
+/-! ## The slots along a chain -/
 
 /-- A signed block that applies has a slot above that of the latest block header.
 
@@ -703,7 +703,7 @@ theorem headerSlot_of_advanceSlotAcross {forked after : ForkedBeaconState preset
   rw [header]
   split <;> rfl
 
-/-- A step of a chain raises the slot, or the slot of the latest block header. -/
+/-- A step of a chain raises the slot plus the slot of the latest block header. -/
 private theorem ChainStep.slot_add_headerSlot_lt {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after) :
     forked.state.slot.toNat + forked.state.latestBlockHeader.slot.toNat <
@@ -722,7 +722,7 @@ private theorem ChainStep.slot_add_headerSlot_lt {forked after : ForkedBeaconSta
     rw [same]
     omega
 
-/-- Steps of a chain that lead from one state to another and back start and end at one state. -/
+/-- Two states that steps of a chain lead between both ways are equal. -/
 theorem chainSteps_antisymm {first last : ForkedBeaconState preset}
     -- Chain steps lead from `first` to `last`.
     (forward : Relation.ReflTransGen (ChainStep config checks) first last)
@@ -732,7 +732,7 @@ theorem chainSteps_antisymm {first last : ForkedBeaconState preset}
     first = last := by
   rcases forward.cases_head with same | ⟨next, step, rest⟩
   · exact same
-  -- A first step raises the slot plus the header slot, and no later step lowers either.
+  -- The first step raises the sum of the two slots, and no later step lowers either.
   · have up := step.slot_add_headerSlot_lt
     have slot := slot_le_of_chainSteps (rest.trans back)
     have header := latestBlockHeader_slot_le_of_chainSteps (rest.trans back)
