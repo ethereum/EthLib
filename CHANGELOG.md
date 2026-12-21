@@ -15,9 +15,7 @@ Not yet released.
   `AncestorClosed.foldlM_onInvalidatedPayload_removeDescendants` and `AncestorClosed.foldlM_onInvalidatedPayload_removeFullDescendants` (new, same file) keep the premises of the two removals along a fork choice run that succeeds, before and from Gloas.
   After the run, an optimistic root stays exactly when the fork choice keeps its block, and from Gloas when it is also no first invalid block.
   `Store.foldlM_removeDescendants_blocks_eq_of_mem_iff` and `Store.foldlM_removeFullDescendants_blocks_eq_of_mem_iff` (new, same file) show that two fork choice runs that succeed with the same first invalid blocks keep the same blocks.
-- In Lean, any finite run of invalid payloads keeps the optimistic and fork choice stores aligned regardless of order or repetition.
-  `foldlM_onInvalidatedPayload_ok` and `foldlM_onInvalidatedPayload_eq_of_mem_iff` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`) show that every optimistic invalidation run succeeds and depends only on the set of first invalid blocks.
-  `foldlM_removeDescendants_invariants`, `foldlM_removeDescendants_blocks_eq_of_mem_iff`, `foldlM_removeFullDescendants_invariants`, and `foldlM_removeFullDescendants_blocks_eq_of_mem_iff` (new, same file) preserve store invariants and show order-independent agreement before and from Gloas.
+
 - In Lean, two yamux sides on one acknowledged stream both accept a causal log exactly when each writer stays within its window at every prefix ([#6970](https://github.com/ethereum/EthLib/pull/6970)).
   The log holds only Data and Window Update frames without flags on that stream, and each receive window starts at the peer's send window.
   `run_both_ok_iff` and `run_sideEvents_windows` (new, `Networking/Proofs/Libp2p/YamuxSession.lean`) prove that, and give each side's exact windows, which count the Data and Window Updates in flight.
