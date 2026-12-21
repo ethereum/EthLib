@@ -1344,6 +1344,7 @@ A frame body that ends early or breaks one of these checks is FRAME_ENCODING_ERR
 An ACK frame passes it exactly when none of those ranges reaches below packet number 0.
 Each additional range lowers the packet number by at least two, so that also keeps their count a QUIC integer.
 `Frame.ackedRanges_nonneg_of_decode` applies it to a decoded ACK frame.
+`Frame.valid_ack_iff_sum_le` states the ACK check as one bound: First ACK Range, plus the Gap, 2 and ACK Range Length of each further range, is at most Largest Acknowledged.
 
 The Python cases include both packet-number width examples of RFC 9000 Appendix A.2, the Appendix A.3 reconstruction example and the header bytes of RFC 9001 Appendices A.2, A.4 and A.5, alongside hand-derived layouts of every frame type.
 They also check full-number byte boundaries before any acknowledgement, strict half-window boundaries after an acknowledgement, invalid acknowledgement order and ranges that need more than four bytes.

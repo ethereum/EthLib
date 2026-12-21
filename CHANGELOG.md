@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a QUIC ACK frame is well formed exactly when its ranges, counted down from Largest Acknowledged, stay at or above packet number 0 ([#6957](https://github.com/ethereum/EthLib/pull/6957)).
+  `Frame.valid_ack_iff_sum_le` (new, `Networking/Proofs/Quic/Frame.lean`) states it as one bound, RFC 9000 §19.3.1: First ACK Range, plus the Gap, 2 and ACK Range Length of each further range, is at most Largest Acknowledged.
+  `Frame.ackRangesValid_iff_sum_le` (new, same file) states the same bound for the additional ranges alone.
+
 - In Lean, the EIP-198 complexity of MODEXP rises strictly with the longer operand before Berlin ([#6956](https://github.com/ethereum/EthLib/pull/6956)).
   `complexity_lt_complexity_of_lt_berlin` (new, `Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) proves it, including at the joins at 64 and 1024 bytes.
 
