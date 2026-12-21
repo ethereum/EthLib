@@ -2441,6 +2441,12 @@ The caller discards that state; no theorem here states it.
 These two need `Logic.HaltsOnlyFrame`: the opcode runs an instruction of the tables of the stack, control flow, memory, return, transient storage or logs.
 The errors of those tables never abort the run.
 These four rules state only that the error does not abort, since the check that fails first depends on the instruction.
+`Logic.gas_short_of_environmentStep` (same file) is the rule for too little gas at an opcode that pushes a value of the message, the transaction or the block.
+It holds at every fork with the one-counter meter, and needs no bound on that value.
+The opcode pays its price before a value of `2^256` or more aborts the run.
+So below the price its error halts only the frame (`errorsMeet_environmentStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsMemory.lean`).
+No rule covers a stack overflow at those opcodes.
+For NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY, such a rule would need the value to fit a word.
 No rule covers a stack overflow or too little gas at the other instructions, the calls or the creations.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.

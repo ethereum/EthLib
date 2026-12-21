@@ -1,18 +1,22 @@
 module
 
+public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Execution.Proofs.Evm.OpTables.Fails
+import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # Proofs: the errors of control flow, memory, the environment and RETURN follow the tables
 
 Each one fails on a stack error only when the stack is too short or would grow too high.
+
+Below its price, an instruction that reads the environment does not abort the run.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Fork U256)
+open EthLib.Base (ErrorsMeet Fork U256)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
@@ -260,5 +264,42 @@ theorem environmentStep_fails {op : Op} {f : Evm fork Meter → Except EvmError 
     | exact readNumber_fails h
     | exact blockhashStep_fails h
     | exact blobhashStep_fails h
+
+/-- A charge above the gas that the frame holds does not succeed. -/
+private theorem chargeGas_ne_ok_of_gasHeld_lt {evm after : Evm fork Meter} {amount : Nat}
+    (hgas : GasMeter.gasHeld evm.gas < amount) : chargeGas evm amount ≠ .ok after := by
+  intro h
+  obtain ⟨g, hc, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h
+  -- A charge that succeeds takes at least `amount` from the gas held.
+  have := LawfulGasMeter.gasHeld_charge hc
+  omega
+
+/-- With a lawful meter, an instruction that reads the environment cannot abort below its price.
+
+Above it, a value of `2^256` or more aborts the execution. -/
+theorem errorsMeet_environmentStep_of_gasHeld_lt {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm : Evm fork Meter}
+    (hf : environmentStep fork op = some f)
+    (hgas : GasMeter.gasHeld evm.gas < op.constantGas fork) :
+    ErrorsMeet (·.aborts = false) (f evm) := by
+  -- A charge, a pop and a push halt only the frame.
+  have hframe : ∀ {cost : Nat} {value : Evm fork Meter → U256},
+      ErrorsMeet (·.aborts = false) (readFrame cost value evm) := fun {_ _} =>
+    ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ =>
+      ErrorsMeet.bind (errorsMeet_pushWord _ _) fun _ _ => ErrorsMeet.pure _
+  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
+  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  all_goals first
+    | cases hf
+    | exact hframe
+    | exact ErrorsMeet.bind (errorsMeet_popWord _) fun _ _ =>
+        ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ =>
+          ErrorsMeet.bind (errorsMeet_pushWord _ _) fun _ _ => ErrorsMeet.pure _
+    | (unfold readNumber
+       split
+       · exact hframe
+       -- The charge fails below the price, so the number never aborts the execution.
+       · exact ErrorsMeet.bind (errorsMeet_chargeGas _ _)
+           fun _ h => absurd h (chargeGas_ne_ok_of_gasHeld_lt hgas))
 
 end EthLib.Execution.Evm

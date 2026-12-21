@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic covers too little gas at an opcode that pushes a value of the message, the transaction or the block.
+  It holds at every fork, with the one-counter gas meter.
+  `gas_shortG_of_environmentStep` and `gas_short_of_environmentStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
+  `errorsMeet_environmentStep_of_gasHeld_lt` (new, `Execution/Proofs/Evm/OpTables/FailsMemory.lean`) states that below its price such an opcode cannot abort, with any lawful meter.
+  The tactic `evm_fault` applies the new rule.
 - In Lean, from Fulu, a proposer duty answer at the last state of a chain fails only with code 400 ([#6990](https://github.com/ethereum/EthLib/pull/6990)).
   The chain starts before Fulu, or at a state whose lookahead proposers are assigned.
   It needs the bounds on the slots of the epoch and on the slot of the state.

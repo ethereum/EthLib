@@ -13,7 +13,7 @@ So does an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pa
 
 A stack overflow, or too little gas for the constant price, halts the frame too.
 
-Those two rules hold for the opcodes of six tables, whose errors never abort the run.
+Those two rules hold at six tables whose errors never abort; the gas rule also at the environment.
 
 The tables of the opcodes give these facts, and the halt tactic applies the rules.
 -/
@@ -262,6 +262,59 @@ theorem gas_short {byte : UInt8} {op : Op} (hlt : pc < code.size) (hbyte : code[
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG hlt hbyte hop htable hgas).toSpec
 
+/-- At any fork and with one counter, too little gas for an environment opcode halts the frame. -/
+theorem gas_shortG_of_environmentStep {byte : UInt8} {op : Op}
+    {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The opcode pushes a value of the message, the transaction or the block.
+    (htable : environmentStep fork op = some run)
+    -- The frame holds less gas than the constant price of the opcode.
+    (hgas : gas < op.constantGas fork) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      -- The error `e` does not abort: a stack underflow or out of gas, by the stack.
+      (fun evm => ∃ e, e.aborts = false ∧
+        -- The frame halted on `e`, with no output, no gas, and its starting state and substate.
+        Faulted e state substate evm) :=
+  At.faultG_of_fails_le fun evm hcode hpc _ hle => by
+    subst hcode hpc
+    have hop' : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact hop
+    -- No table before that of the environment gives an instruction to its opcodes.
+    have hrun : instruction (Meter := Nat) fork op = some run := by
+      cases op <;> simp only [environmentStep, reduceCtorEq] at htable <;>
+        (repeat' split at htable) <;> simp only [Option.some.injEq, reduceCtorEq] at htable <;>
+        subst htable <;>
+        simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
+          environmentStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
+    cases hw : op.stackWords (immediateByte evm.code evm.pc) with
+    | none => exact step_eq_error_of_stackWords_eq_none hlt hop' hw
+    | some words =>
+      rw [step_of_instruction hlt hop' hrun]
+      cases h : run evm with
+      | ok after =>
+        -- A step that goes on pays at least the constant price, which is more than the frame holds.
+        have hpaid := (environmentStep_moves htable hw h).gas
+        simp only [GasMeter.gasHeld] at hpaid
+        omega
+      | error e =>
+        refine ⟨e, errorsMeet_environmentStep_of_gasHeld_lt htable ?_ e h, rfl⟩
+        simp only [GasMeter.gasHeld]
+        omega
+
+/-- At any fork and with one counter, too little gas for an environment opcode halts the frame. -/
+theorem gas_short_of_environmentStep {byte : UInt8} {op : Op}
+    {run : Evm fork Nat → Except EvmError (Evm fork Nat)} (hlt : pc < code.size)
+    (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
+    (htable : environmentStep fork op = some run) (hgas : gas < op.constantGas fork) :
+    Spec fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  (gas_shortG_of_environmentStep hlt hbyte hop htable hgas).toSpec
+
 open Lean.Parser.Tactic
 
 /-- Proves that the opcode runs an instruction of a table whose errors halt only the frame.
@@ -313,6 +366,20 @@ macro_rules
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case table => evm_halts_frame
          -- The price is a number once the opcode is known; it is compared with the gas or a bound.
+         case gas => (simp only [Op.constantGas]; first
+           | decide
+           | exact Nat.lt_of_lt_of_le (by assumption) (by decide)
+           | exact Nat.lt_of_le_of_lt (by assumption) (by decide)
+           | (evm_prices; evm_omega)))
+      | (refine' gas_short_of_environmentStep ?lt ?op ?dec ?table ?gas
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case dec => refine ofByte_of_decode rfl ?_; evm_fork
+         -- The table of an opcode that a fork adds checks that fork.
+         case table => first
+           | rfl
+           | exact dite_eq_left (by evm_fork)
+           | exact ite_eq_left (by evm_fork)
          case gas => (simp only [Op.constantGas]; first
            | decide
            | exact Nat.lt_of_lt_of_le (by assumption) (by decide)
