@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, the first of two deposits to a new key fixes its validator ([#7013](https://github.com/ethereum/EthLib/pull/7013), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
+- In Lean on the PQ branch, the first of two deposits to a new key fixes its validator, when its credentials are not BLS credentials ([#7013](https://github.com/ethereum/EthLib/pull/7013), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
   The second deposit only adds its amount to the balance of that validator.
-  `applyPendingDeposit_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two deposits that name one new key, and reads no signature and no credentials of the second.
+  `applyPendingDeposit_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two deposits that name one new key, checks no signature, and reads no credentials of the second.
   `applyPendingDeposit_pq_newKey_topUp_ok_iff` (new, same file) shows that the second deposit applies exactly when the sum of both amounts is below `2^64`.
   `applyPendingDeposit_pq_first_fixes` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two deposits that name one new key, and reads no signature and no credentials of the second.
   `applyPendingDeposit_pq_first_credentials` (new, same file) states that the validator has the withdrawal credentials of the first deposit.

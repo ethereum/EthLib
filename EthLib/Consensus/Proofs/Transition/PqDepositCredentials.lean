@@ -3,11 +3,13 @@ module
 public import EthLib.Consensus.Proofs.Transition.Operations
 
 /-!
-# Proofs: from PQ the first deposit to a new key fixes its withdrawal credentials
+# Proofs: from PQ the first deposit to a new key fixes its non-BLS withdrawal credentials
 
 From PQ the beacon chain checks no signature of a deposit.
 
 Of two deposits that name one new key, the first gives the validator and its credentials.
+
+This holds when those credentials are not BLS credentials, which from Heze add no validator.
 
 The second adds its amount to the balance of that validator, whatever credentials it carries.
 
@@ -41,7 +43,7 @@ private theorem getElem_push_last {balances pushed : Array Gwei} {amount : Gwei}
   subst ends last
   simp
 
-/-- From PQ a deposit to a new key adds its validator, with no check of a signature.
+/-- From PQ a deposit to a new key adds its validator, and checks no signature.
 
 Its credentials must not be BLS credentials. -/
 private theorem addValidatorToRegistry_of_applyPendingDeposit_pq (pq : .pq ≤ fork)
@@ -93,7 +95,7 @@ That validator has the withdrawal credentials of the first deposit.
 
 The second adds its amount to that balance.
 
-No hypothesis reads a signature, and none reads the credentials of the second deposit. -/
+No hypothesis checks a signature, and none reads the credentials of the second deposit. -/
 theorem applyPendingDeposit_pq_newKey_topUp (pq : .pq ≤ fork)
     -- No validator has the key of the first deposit.
     (new : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork first.pubkey) =
@@ -124,10 +126,9 @@ theorem applyPendingDeposit_pq_newKey_topUp (pq : .pq ≤ fork)
   obtain ⟨inside, -, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
   exact ⟨added, set_push_last funded (lifted.2.trans holds.symm) inside⟩
 
-/-- From PQ the second deposit to the key applies exactly when both amounts sum below `2^64`.
+/-- From PQ a second deposit to a new key applies exactly when both amounts sum below `2^64`.
 
-So the hypotheses of the theorem above hold together whenever the first deposit applies and the
-two amounts sum below `2^64`. -/
+So both deposits apply whenever the first applies and the two amounts sum below `2^64`. -/
 theorem applyPendingDeposit_pq_newKey_topUp_ok_iff (pq : .pq ≤ fork)
     -- No validator has the key of the first deposit.
     (new : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork first.pubkey) =
@@ -140,7 +141,7 @@ theorem applyPendingDeposit_pq_newKey_topUp_ok_iff (pq : .pq ≤ fork)
     (holds : BalancesMatch state)
     -- The first deposit takes `state` to `middle`.
     (one : applyPendingDeposit config checks state first = .ok middle) :
-    -- The second deposit applies to `middle` exactly when the sum of both amounts fits 64 bits.
+    -- The second deposit applies to `middle` exactly when both amounts sum below `2^64`.
     (∃ after, applyPendingDeposit config checks middle second = .ok after) ↔
       first.amount.toNat + second.amount.toNat < 2 ^ 64 := by
   have registered := addValidatorToRegistry_of_applyPendingDeposit_pq pq new notBls one
@@ -162,9 +163,10 @@ theorem applyPendingDeposit_pq_newKey_topUp_ok_iff (pq : .pq ≤ fork)
     obtain ⟨within, room, -⟩ := increaseBalance_eq_ok_iff.mp raised
     rwa [getElem_push_last funded (same.trans last) within] at room
   · intro fits
-    refine ⟨_, UInt64.ofNat state.validators.data.size,
-      ⟨small, UInt64.toNat_ofNat_of_lt' small⟩, increaseBalance_eq_ok_iff.mpr ⟨?_, ?_, rfl⟩⟩
-    · rwa [UInt64.toNat_ofNat_of_lt' small]
-    · simpa [UInt64.toNat_ofNat_of_lt' small, held] using fits
+    have sized := UInt64.toNat_ofNat_of_lt' small
+    refine ⟨_, UInt64.ofNat state.validators.data.size, ⟨small, sized⟩,
+      increaseBalance_eq_ok_iff.mpr ⟨?_, ?_, rfl⟩⟩
+    · rwa [sized]
+    · simpa [sized, held] using fits
 
 end EthLib.Consensus
