@@ -10,13 +10,11 @@ import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 /-!
 # Proofs: signed voluntary exits along a run and across the PQ upgrade
 
-Along pre-PQ chain steps, each validator keeps its public key and genesis root.
+From Deneb a signed exit verifies along a run before PQ, as [EIP-7044] fixes its domain.
 
-So an exit signed from Deneb on verifies in every later pre-PQ state with no registry premise.
+From PQ no BLS signature verifies under a validator key, so a client signs no exit.
 
-From PQ on, each key of a registry reached from genesis is in request form.
-
-So no BLS signature verifies under it, and a keyed client signs no exit.
+[EIP-7044]: https://eips.ethereum.org/EIPS/eip-7044#specification
 -/
 
 public section
@@ -40,7 +38,9 @@ private theorem registry_of_chainSteps {x y : ForkedBeaconState preset}
     (getValidator_eq_ok_iff.mp found)
   exact ⟨current, getValidator_eq_ok_iff.mpr read, key⟩
 
-/-- From PQ on, no BLS signature verifies under the key of any validator reached from genesis. -/
+/-- From PQ on, no BLS signature verifies under a validator key of a state reached from genesis.
+
+From PQ the 48-byte key field is the request form of the leanXMSS key, which is no G1 point. -/
 theorem verify_pubkey_eq_false_of_pq {g z : ForkedBeaconState preset}
     -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
@@ -60,7 +60,9 @@ theorem verify_pubkey_eq_false_of_pq {g z : ForkedBeaconState preset}
   rw [form]
   exact verify_requestPubkey _ msg sig
 
-/-- From PQ on, a keyed client signs no voluntary exit in any state reached from genesis. -/
+/-- From PQ on, a client with matching keys signs no voluntary exit in a state reached from genesis.
+
+A signed exit would verify under the key of its validator, and from PQ no BLS signature does. -/
 theorem signVoluntaryExit_ne_ok_of_pq {g z : ForkedBeaconState preset}
     -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
@@ -79,13 +81,13 @@ theorem signVoluntaryExit_ne_ok_of_pq {g z : ForkedBeaconState preset}
   rw [verify_pubkey_eq_false_of_pq genesis run pq (mem_of_getValidator found)] at verifies
   exact Bool.false_ne_true verifies
 
-/-- From Deneb, an exit signed in a state verifies in every later pre-PQ state along the run. -/
+/-- From Deneb, an exit signed in a state verifies in every later state of the run before PQ. -/
 theorem verify_of_signVoluntaryExit_of_run_lt_pq {x y : ForkedBeaconState preset}
     -- A run leads from `x` to the later state `y`.
     (run : Run config checks x y)
     -- The fork of `x` is Deneb or later.
     (deneb : .dencun ≤ x.fork)
-    -- The fork of `y` is still before PQ.
+    -- The fork of `y` is before PQ.
     (beforePq : y.fork < .pq)
     {keys : KeyState}
     -- Each local key of the client has the public key of its secret key.
@@ -93,13 +95,13 @@ theorem verify_of_signVoluntaryExit_of_run_lt_pq {x y : ForkedBeaconState preset
     {pubkey : BLSPubkey} {epoch : Option Epoch} {signed : SignedVoluntaryExit}
     -- The client signs the exit `signed` for `pubkey` in `x`.
     (call : signVoluntaryExit config x.state keys pubkey epoch = .ok signed) :
-    -- The later state `y` holds the validator at the exit index,
+    -- The state `y` holds a validator at the index of the exit.
     ∃ validator domain root, getValidator y.state signed.message.validatorIndex = .ok validator ∧
-      -- gives the voluntary-exit domain at the exit epoch,
+      -- The state `y` gives the domain of a voluntary exit at the epoch of the exit.
       voluntaryExitDomain config y.state signed.message.epoch = .ok domain ∧
-      -- the exit and that domain have a signing root,
+      -- The exit and that domain have a signing root.
       computeSigningRoot signed.message domain = .ok root ∧
-      -- and verifies the signature under the validator's key.
+      -- The signature verifies against that root under the key of the validator.
       Signatures.verify validator.pubkey (bytesOfVector root) signed.signature = true :=
   verify_of_signVoluntaryExit_of_dencun_le keyed call deneb y.state
     (Nat.le_trans deneb (fork_le_of_chainSteps run.chainSteps))
