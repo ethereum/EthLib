@@ -3450,6 +3450,7 @@ From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total
 
 From Glamsterdam, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
 `stateTransition_accessList_namesAccount_withdrawals` (`Execution/Proofs/Blocks/AccessListComplete.lean`) proves it.
+For exact support, `applyBody_namesAccount_iff`, `AccessListBuilder.length_build_le` and `applyBody_not_namesAccount_coinbase_of_empty` (`Execution/Proofs/Blocks/AccessListSupport.lean`) show that from Glamsterdam the built list names exactly the touched accounts, has minimum row count among lists covering them, and excludes the beneficiary of an empty block unless another phase touches it.
 EIP-7928 (Scope and Inclusion) asks for that entry whatever the amount of the withdrawal, so a withdrawal of 0 wei counts too.
 Withdrawals that succeed read an account exactly when one of them names it (`mem_accountReads_withdrawalState_iff`, `Execution/Proofs/Blocks/Withdrawal.lean`).
 The list that the builder builds after the body covers every account that they read, so it names each recipient (`applyBody_namesAccount_withdrawals`).

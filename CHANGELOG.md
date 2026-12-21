@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam the built block access list names exactly the accounts touched during block execution, has minimum length among lists naming them, and excludes the beneficiary of an empty block unless another phase touches it.
+  `AccountTouched`, `BlockNonTxTouched` and `BlockTxTouched` (new, `Execution/Proofs/Blocks/AccessListSupport.lean`) define account touches across non-transaction and transaction phases.
+  `AccessListBuilder.namesAccount_build_iff`, `AccessListBuilder.length_build_le`, `AccessListBuilder.namesAccount_build_recordCall_iff`, `applyBody_namesAccount_iff` and `applyBody_not_namesAccount_coinbase_of_empty` (new) prove exact account support, minimum row count and empty-block beneficiary exclusion.
+
 - In Lean, the two slashing protection lemmas that turn bounds on recorded entries into a passed check are public ([#7028](https://github.com/ethereum/EthLib/pull/7028)).
   `checkBlockSigning_of_all_lt` (`Consensus/Proofs/SlashingProtection.lean`) shows that a block after every recorded block passes conditions 1 and 2 of EIP-3076.
   `checkAttestationSigning_of_all_le_of_all_lt` (same file) shows that a vote with a source at least, and a target after, every recorded vote passes conditions 3, 4 and 5.
