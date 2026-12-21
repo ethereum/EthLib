@@ -11,6 +11,7 @@ Not yet released.
 
 - In Lean, with the state gas meter of EIP-8037, a message that a repaid frame sends carries no reservoir, or leaves its caller no spill ([#6997](https://github.com/ethereum/EthLib/pull/6997)).
   `StateGasMeter.reservoir_eq_zero_or_spill_eq_zero_of_step_eq_child` (new, `Execution/Proofs/Evm/Call/StateGasRepaid.lean`) states it.
+
 - In Lean, a call that fails other than by a revert ends with no output, and so does every failed call before Byzantium ([#6996](https://github.com/ethereum/EthLib/pull/6996)).
   `output_processMessage_of_halt` and `output_processMessage_of_error_of_lt_byzantium` (new, `Execution/Proofs/Evm/Call/Halts.lean`) state it.
   `output_processCreateMessage_of_halt` (new) states the same for a creation from Byzantium.
