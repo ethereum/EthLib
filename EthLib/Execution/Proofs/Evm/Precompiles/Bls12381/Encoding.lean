@@ -168,10 +168,6 @@ theorem toBE_bytesToFq2 {raw : List UInt8} (hlength : raw.length = 96) {a : Fp2}
 
 /-! ## G1 points -/
 
-/-- Binding an error keeps the error. -/
-private theorem error_bind {α β : Type} (e : Bls12381Error) (f : α → Except Bls12381Error β) :
-    (Except.error e >>= f) = Except.error e := rfl
-
 /-- Binding a thrown error keeps the error. -/
 private theorem throw_bind {α β : Type} (e : Bls12381Error) (f : α → Except Bls12381Error β) :
     (throw e >>= f) = throw e := rfl
@@ -209,12 +205,12 @@ theorem bytesToG1_eq_ok_iff {raw : List UInt8} {subgroupCheck : Bool} {p : G1} :
   generalize bytesToFieldElement (raw.drop 48) = dy
   cases dx with
   | error e =>
-    rw [error_bind]
+    rw [Base.error_bind]
     simp only [reduceCtorEq, false_and, exists_false]
   | ok x =>
     cases dy with
     | error e =>
-      rw [Base.ok_bind, error_bind]
+      rw [Base.ok_bind, Base.error_bind]
       simp only [reduceCtorEq, false_and, and_false, exists_false]
     | ok y =>
       rw [Base.ok_bind, Base.ok_bind]
@@ -311,12 +307,12 @@ theorem bytesToG2_eq_ok_iff {raw : List UInt8} {subgroupCheck : Bool} {p : G2} :
   generalize bytesToFq2 (raw.drop 96) = dy
   cases dx with
   | error e =>
-    rw [error_bind]
+    rw [Base.error_bind]
     simp only [reduceCtorEq, false_and, exists_false]
   | ok x =>
     cases dy with
     | error e =>
-      rw [Base.ok_bind, error_bind]
+      rw [Base.ok_bind, Base.error_bind]
       simp only [reduceCtorEq, false_and, and_false, exists_false]
     | ok y =>
       rw [Base.ok_bind, Base.ok_bind]
