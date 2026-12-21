@@ -561,6 +561,91 @@ theorem record_eq_self {spans : Spans window} {vote : AttestationData}
     spans.record vote = spans := by
   simp [record, skipped]
 
+private theorem elim_min_comm (x : Option UInt64) (a b : UInt64) :
+    min b (x.elim a (min a)) = min a (x.elim b (min b)) := by
+  cases x with
+  | none =>
+    simp only [Option.elim]
+    apply UInt64.toNat_inj.mp
+    simp only [UInt64.min_def, UInt64.le_iff_toNat_le]
+    split <;> split <;> omega
+  | some c =>
+    simp only [Option.elim]
+    apply UInt64.toNat_inj.mp
+    simp only [UInt64.min_def, UInt64.le_iff_toNat_le]
+    repeat (first | split | omega)
+
+private theorem elim_max_comm (x : Option UInt64) (a b : UInt64) :
+    max b (x.elim a (max a)) = max a (x.elim b (max b)) := by
+  cases x with
+  | none =>
+    simp only [Option.elim]
+    apply UInt64.toNat_inj.mp
+    simp only [UInt64.max_def, UInt64.le_iff_toNat_le]
+    split <;> split <;> omega
+  | some c =>
+    simp only [Option.elim]
+    apply UInt64.toNat_inj.mp
+    simp only [UInt64.max_def, UInt64.le_iff_toNat_le]
+    repeat (first | split | omega)
+
+private theorem spans_ext {s t : Spans window} (sameFirst : s.first = t.first)
+    (sameMin : ∀ position : Fin window, s.minDistances[position] = t.minDistances[position])
+    (sameMax : ∀ position : Fin window, s.maxDistances[position] = t.maxDistances[position]) :
+    s = t := by
+  cases s with
+  | mk sf smin smax =>
+    cases t with
+    | mk tf tmin tmax =>
+      simp only [] at sameFirst
+      subst sameFirst
+      congr 1
+      · exact Vector.ext fun i hi => sameMin ⟨i, hi⟩
+      · exact Vector.ext fun i hi => sameMax ⟨i, hi⟩
+
+/-- Recording two votes in either order produces the exact same stored spans. -/
+theorem record_comm (spans : Spans window) (vote₁ vote₂ : AttestationData) :
+    (spans.record vote₁).record vote₂ = (spans.record vote₂).record vote₁ := by
+  by_cases inOne : spans.first ≤ vote₁.source.epoch ∧ vote₁.source.epoch ≤ vote₁.target.epoch
+  · by_cases inTwo : spans.first ≤ vote₂.source.epoch ∧ vote₂.source.epoch ≤ vote₂.target.epoch
+    · apply spans_ext
+      · rw [first_record, first_record, first_record, first_record]
+      · intro position
+        rw [minDistances_record, minDistances_record, minDistances_record, minDistances_record]
+        simp only [first_record, epochAt]
+        by_cases hitOne : spans.first + position.val.toUInt64 < vote₁.source.epoch <;>
+          by_cases hitTwo : spans.first + position.val.toUInt64 < vote₂.source.epoch <;>
+          simp [inOne, inTwo, hitOne, hitTwo, elim_min_comm]
+      · intro position
+        rw [maxDistances_record, maxDistances_record, maxDistances_record, maxDistances_record]
+        simp only [first_record, epochAt]
+        by_cases hitOne : vote₁.source.epoch < spans.first + position.val.toUInt64 ∧
+            spans.first + position.val.toUInt64 < vote₁.target.epoch <;>
+          by_cases hitTwo : vote₂.source.epoch < spans.first + position.val.toUInt64 ∧
+            spans.first + position.val.toUInt64 < vote₂.target.epoch <;>
+          simp [inOne, inTwo, hitOne, hitTwo, elim_max_comm]
+    · have skipTwo : ¬((spans.record vote₁).first ≤ vote₂.source.epoch ∧
+          vote₂.source.epoch ≤ vote₂.target.epoch) := by
+        rw [first_record]
+        exact inTwo
+      rw [record_eq_self skipTwo, record_eq_self inTwo]
+  · have skipOne : ¬((spans.record vote₂).first ≤ vote₁.source.epoch ∧
+        vote₁.source.epoch ≤ vote₁.target.epoch) := by
+      rw [first_record]
+      exact inOne
+    rw [record_eq_self inOne, record_eq_self skipOne]
+
+/-- Recording a list of votes in any permutation produces the exact same stored spans. -/
+theorem recordAll_perm (first : Epoch) {votes votes' : List AttestationData}
+    (perm : votes.Perm votes') :
+    (recordAll first votes : Spans window) = recordAll first votes' := by
+  induction perm with
+  | nil => rfl
+  | cons _ _ ih => rw [recordAll_cons, recordAll_cons, ih]
+  | swap _ _ _ =>
+    rw [recordAll_cons, recordAll_cons, recordAll_cons, recordAll_cons, record_comm]
+  | trans _ _ left right => exact left.trans right
+
 end Spans
 
 end EthLib.Consensus.Slasher

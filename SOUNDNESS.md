@@ -7749,6 +7749,8 @@ As in the design, the greatest target of a vote is kept only at the epochs stric
 The kept votes are those whose source is not before the first epoch of the window and at most their target; a source past the end of the window is kept.
 `maxTarget_recordAll` shows that the stored greatest target is `maxSpan` of the kept votes whose target is after the epoch.
 `surrounds_recordAll` follows for every new vote from the window, and `surroundedBy_recordAll` for such a vote whose source is at most its target.
+`Spans.record_comm` shows that recording two votes in either order yields the same stored spans.
+`Spans.recordAll_perm` shows that any permutation of a vote list yields the same stored spans.
 The stored checks report it exactly when `surroundsRecorded` and `surroundedByRecorded` do on the kept votes.
 A recorded vote around such a new vote has its target after the new target, so after the new source, and the greatest span keeps it.
 So the stored checks cover only a new vote whose source lies in the window.
