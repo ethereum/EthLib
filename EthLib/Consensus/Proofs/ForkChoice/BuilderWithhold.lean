@@ -56,8 +56,8 @@ theorem Execution.slotPaymentWeight_le_of_withheld {x y : ForkedBeaconState pres
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- A vote at slot 0 counts as same-slot for any block, so the slot is later.
     (nonzero : slot ≠ 0)
-    -- Some state of the run reads the root of the block at the slot.
-    (recorded : run.Records slot root)
+    -- Each state of the run that reads a block root at the slot reads the root of the block.
+    (atSlot : ∀ other, run.Records slot other → other = root)
     -- No up-to-date honest store of the slot holds the block at the attestation deadline.
     (withheld : ∀ v ∈ J, ∀ index, assignment.committee v slot = some index → ∀ k,
       IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
@@ -102,7 +102,7 @@ theorem Execution.slotPaymentWeight_le_of_withheld {x y : ForkedBeaconState pres
       | ok _ =>
         simp only [read, previous, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
           Bool.and_eq_true, beq_iff_eq] at same
-        rw [same.1, run.records_unique ⟨u, Run.mem_states_of_contains contains, read⟩ recorded]
+        rw [same.1, atSlot _ ⟨u, Run.mem_states_of_contains contains, read⟩]
   -- The vote comes from an attestation of the block, whose signers sit in committees of its slot.
   have seated : ∃ index committee, getBeaconCommittee u.state slot index = .ok committee ∧
       i ∈ committee := by

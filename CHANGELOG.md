@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, two states of a consensus run that read a block root at the same slot read the same root, for any length of the ring of block roots ([#6982](https://github.com/ethereum/EthLib/pull/6982)).
   `Run.records_unique` and `Run.mem_states_of_contains` (new, `Consensus/Proofs/Transition/ChainRoots.lean`) prove this uniqueness and that the state before each step is a state of the run.
-  `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) uses them to ask for the block root from one state of the run.
+  `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) now states its block root hypothesis on the states of the run, which `Run.records_unique` derives from one read.
   Its statement changes, as "Changes that break callers" says.
 - In Lean, when the anchor state of a reachable fork-choice store has one balance per validator, the block rewards of each block that the store imported fail only by overflow ([#6983](https://github.com/ethereum/EthLib/pull/6983)).
   `advanceSlot_balancesMatch`, `processSlots_balancesMatch` and `stateTransition_balancesMatch` (new, `Consensus/Proofs/Transition/Invariants.lean`) carry `BalancesMatch` across each step, assuming only `BalancesMatch` before it rather than the full invariant of the transition.
@@ -5956,10 +5956,9 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) takes `run.Records slot root` (the root read from one state of the run) in place of a hypothesis over every step of the run ([#6982](https://github.com/ethereum/EthLib/pull/6982)).
-  Unlike the old one, the new hypothesis asks that some state of the run reads the root.
-  So the theorem no longer covers a run that never reads the slot.
-  Migration: pass a `Run.Records slot root` witness instead of the step-level root agreement function, such as the state before a step that reads the slot, with `Run.mem_states_of_contains`.
+- In Lean, `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) asks that each state of the run that reads a block root at the slot reads the root of the block ([#6982](https://github.com/ethereum/EthLib/pull/6982)).
+  Before, it asked the same of the state before each step of the run, which leaves out the last state.
+  Migration: from a state of the run that reads the root, `recorded : run.Records slot root`, pass `fun _ read => run.records_unique read recorded`.
 
 - In Lean, the nonce of an account is a 64-bit integer, as EIP-2681 bounds it, and each theorem about a rise of a nonce takes a guard that the checks of the specification discharge ([#6962](https://github.com/ethereum/EthLib/pull/6962)).
   `Account.nonce`, `AccountProof.nonce`, `AllocEntry.nonce`, `AccountOverride.nonce`, the nonces of `AccountRecord`, `AccountFact.nonce`, the nonce of `AfterCreate`, `nonceAndCode`, the start of `acceptedBy`, `AccessListFollow.nonces` and `State.MAX_NONCE` are now `UInt64`; nonce arguments of address derivation and error payloads stay `Nat`.

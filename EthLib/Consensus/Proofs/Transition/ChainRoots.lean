@@ -521,7 +521,7 @@ private theorem Run.records_lt_last {first last : ForkedBeaconState preset}
 
 /-- Two states of a run that read a block root at one slot read the same root. -/
 theorem Run.records_unique {first last : ForkedBeaconState preset}
-    -- The run whose states read the slot.
+    -- A run of states.
     (run : Run config checks first last) {slot : Slot} {root other : Root}
     -- One state of the run reads a root at the slot.
     (firstRead : run.Records slot root)
