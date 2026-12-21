@@ -9,9 +9,9 @@ public import EthLib.Execution.Proofs.Evm.Instructions.Storage
 
 The state gas meter of [EIP-8037][eip8037] that starts with no reservoir holds only execution gas.
 
-Every meter operation commutes with it, except a charge or a refill of state gas that is not 0.
+Every meter operation that moves no state gas commutes with it.
 
-Up to BPO5, those amounts are 0, so each instruction that sends no message commutes too.
+Up to BPO5, no instruction moves state gas, so each one that sends no message commutes too.
 
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
@@ -24,144 +24,6 @@ open EthLib.Base (Address Bytes32 Fork U256)
 open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
-
-/-! ## The frame with the state gas meter -/
-
-/-- The frame `evm`, with the state gas meter that holds its gas left and no reservoir. -/
-def Evm.toStateGasMeter (evm : Evm fork Nat) : Evm fork StateGasMeter :=
-  Logic.withStateGas evm (StateGasMeter.start evm.gas 0)
-
-/-- A frame built with the state gas meter of a counter is the frame of that counter, converted. -/
-theorem Evm.mk_start_zero
-    -- The fields of the frame, with the counter `n` in place of the meter.
-    (pc : Nat) (stack : Stack) (memory code : ByteArray)
-    (flags : Array Bool) (n : Nat) (running : Bool) (message : Message fork)
-    (output returnData : ByteArray) (state : TransactionState) (substate : Substate)
-    (error : Option EvmError) :
-    -- The frame with the state gas meter of `n` is the frame with `n`, converted.
-    (Evm.mk pc stack memory code flags (StateGasMeter.start n 0) running message output
-      returnData state substate error) =
-    (Evm.mk pc stack memory code flags n running message output returnData state substate
-      error).toStateGasMeter := rfl
-
--- The proofs go by cases, not by reflexivity, so that simp rewrites under instances.
-
-/-- The converted frame holds the state gas meter of the counter. -/
-@[simp] theorem Evm.gas_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.gas = StateGasMeter.start e.gas 0 := by cases e; rfl
-
-/-- The converted frame keeps the program counter. -/
-@[simp] theorem Evm.pc_toStateGasMeter (e : Evm fork Nat) : e.toStateGasMeter.pc = e.pc := by
-  cases e; rfl
-
-/-- The converted frame keeps the stack. -/
-@[simp] theorem Evm.stack_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.stack = e.stack := by cases e; rfl
-
-/-- The converted frame keeps the memory. -/
-@[simp] theorem Evm.memory_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.memory = e.memory := by cases e; rfl
-
-/-- The converted frame keeps the code. -/
-@[simp] theorem Evm.code_toStateGasMeter (e : Evm fork Nat) : e.toStateGasMeter.code = e.code := by
-  cases e; rfl
-
-/-- The converted frame keeps the valid jump destinations. -/
-@[simp] theorem Evm.validJumpDestinations_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.validJumpDestinations = e.validJumpDestinations := by cases e; rfl
-
-/-- The converted frame keeps the running flag. -/
-@[simp] theorem Evm.running_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.running = e.running := by cases e; rfl
-
-/-- The converted frame keeps the message. -/
-@[simp] theorem Evm.message_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.message = e.message := by cases e; rfl
-
-/-- The converted frame keeps the output. -/
-@[simp] theorem Evm.output_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.output = e.output := by cases e; rfl
-
-/-- The converted frame keeps the return data. -/
-@[simp] theorem Evm.returnData_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.returnData = e.returnData := by cases e; rfl
-
-/-- The converted frame keeps the state. -/
-@[simp] theorem Evm.state_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.state = e.state := by cases e; rfl
-
-/-- The converted frame keeps the substate. -/
-@[simp] theorem Evm.substate_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.substate = e.substate := by cases e; rfl
-
-/-- The converted frame keeps the error. -/
-@[simp] theorem Evm.error_toStateGasMeter (e : Evm fork Nat) :
-    e.toStateGasMeter.error = e.error := by cases e; rfl
-
-/-! ## The meter operations -/
-
-namespace StateGasMeter
-
-/-- A charge of execution gas commutes with the state gas meter of a counter. -/
-@[simp] theorem charge_start_zero (n amount : Nat) :
-    GasMeter.charge (StateGasMeter.start n 0) amount =
-      (StateGasMeter.start · 0) <$> GasMeter.charge n amount := by
-  change StateGasMeter.charge _ _ = _
-  simp only [StateGasMeter.charge, StateGasMeter.start, GasMeter.charge]
-  by_cases h : n < amount <;> simp [h, Functor.map, Except.map]
-
-/-- A charge of no state gas keeps the state gas meter of a counter. -/
-@[simp] theorem chargeState_start_zero_zero (n : Nat) :
-    GasMeter.chargeState (StateGasMeter.start n 0) 0 = .ok (StateGasMeter.start n 0) := rfl
-
-/-- A refill of no state gas keeps the state gas meter of a counter. -/
-@[simp] theorem refill_start_zero_zero (n : Nat) :
-    GasMeter.refill (StateGasMeter.start n 0) 0 = StateGasMeter.start n 0 := rfl
-
-/-- The gas left of the state gas meter of a counter is the counter. -/
-@[simp] theorem gasLeft_start_zero (n : Nat) :
-    GasMeter.gasLeft (StateGasMeter.start n 0) = n := rfl
-
-/-- An exceptional halt commutes with the state gas meter of a counter. -/
-@[simp] theorem exhaust_start_zero (n : Nat) :
-    GasMeter.exhaust (StateGasMeter.start n 0) = StateGasMeter.start (GasMeter.exhaust n) 0 := rfl
-
-/-- A revert commutes with the state gas meter of a counter: no spill comes back. -/
-@[simp] theorem rollback_start_zero (n : Nat) :
-    GasMeter.rollback (StateGasMeter.start n 0) = StateGasMeter.start (GasMeter.rollback n) 0 :=
-  rfl
-
-/-- Absorbing a child commutes with the state gas meter of a counter. -/
-@[simp] theorem absorb_start_zero (n child : Nat) (succeeded : Bool) :
-    GasMeter.absorb (StateGasMeter.start n 0) (StateGasMeter.start child 0) succeeded =
-      StateGasMeter.start (GasMeter.absorb n child succeeded) 0 := by
-  cases succeeded <;> rfl
-
-/-- The state gas meter of a counter has no reservoir. -/
-@[simp] theorem reservoir_start_zero (n : Nat) :
-    GasMeter.reservoir (StateGasMeter.start n 0) = 0 := rfl
-
-/-- Passing on the empty reservoir keeps the state gas meter of a counter. -/
-@[simp] theorem drain_start_zero (n : Nat) :
-    GasMeter.drain (StateGasMeter.start n 0) = StateGasMeter.start (GasMeter.drain n) 0 := rfl
-
-/-- The credit of a message with no reservoir commutes with the state gas meter of a counter. -/
-@[simp] theorem credit_start_zero (n gas : Nat) :
-    GasMeter.credit (StateGasMeter.start n 0) gas 0 =
-      StateGasMeter.start (GasMeter.credit n gas 0) 0 := rfl
-
-end StateGasMeter
-
-/-- One counter has no reservoir. -/
-@[simp] theorem GasMeter.reservoir_nat (n : Nat) : GasMeter.reservoir n = 0 := rfl
-
-/-- A charge of no state gas keeps a counter. -/
-@[simp] theorem GasMeter.chargeState_nat_zero (n : Nat) : GasMeter.chargeState n 0 = .ok n := by
-  change (if _ < _ then _ else _) = _
-  simp
-
-/-- The gas left of one counter is the counter. -/
-@[simp] theorem GasMeter.gasLeft_nat (n : Nat) : GasMeter.gasLeft n = n := rfl
 
 /-! ## The parts of an instruction -/
 
@@ -186,10 +48,9 @@ theorem chargeGas_toStateGasMeter (e : Evm fork Nat) (amount : Nat) :
   simp only [Evm.gas_toStateGasMeter, StateGasMeter.charge_start_zero]
   cases GasMeter.charge e.gas amount <;> rfl
 
-/-- A charge of no state gas commutes with the conversion of the frame. -/
-theorem chargeStateGas_zero_toStateGasMeter (e : Evm fork Nat) :
-    chargeStateGas e.toStateGasMeter 0 = Evm.toStateGasMeter <$> chargeStateGas e 0 := by
-  cases e; rfl
+/-- A charge of no state gas keeps a frame of the state gas meter. -/
+theorem chargeStateGas_stateGasMeter_zero (e : Evm fork StateGasMeter) :
+    chargeStateGas e 0 = .ok e := rfl
 
 /-- A charge of no state gas keeps a frame of one counter. -/
 theorem chargeStateGas_nat_zero (e : Evm fork Nat) : chargeStateGas e 0 = .ok e := by
@@ -197,9 +58,10 @@ theorem chargeStateGas_nat_zero (e : Evm fork Nat) : chargeStateGas e 0 = .ok e 
   simp only [GasMeter.chargeState_nat_zero]
   rfl
 
-/-- A refill of no state gas commutes with the conversion of the frame. -/
-theorem refillStateGas_zero_toStateGasMeter (e : Evm fork Nat) :
-    refillStateGas e.toStateGasMeter 0 = (refillStateGas e 0).toStateGasMeter := by cases e; rfl
+/-- A refill of no state gas keeps a frame of the state gas meter. -/
+theorem refillStateGas_stateGasMeter_zero (e : Evm fork StateGasMeter) :
+    refillStateGas e 0 = e := by
+  cases e; simp [refillStateGas]
 
 /-- A refill keeps a frame of one counter. -/
 theorem refillStateGas_nat (e : Evm fork Nat) (amount : Nat) : refillStateGas e amount = e := rfl
@@ -293,18 +155,18 @@ theorem sstoreStateRefill_eq_zero_of_lt_glamsterdam (h : fork < .glamsterdam)
   simp [sstoreStateRefill_eq, pre]
 
 /-- Push the conversion of the frame out of the parts of an instruction. -/
-macro "to_state_gas_meter_simp" : tactic => `(tactic| simp [Evm.mk_start_zero,
+scoped macro "to_state_gas_meter_simp" : tactic => `(tactic| simp [Evm.mk_start_zero,
   popWord_toStateGasMeter, pushWord_toStateGasMeter, chargeGas_toStateGasMeter,
   chargeGasAndMemory_toStateGasMeter,
   advance_toStateGasMeter, recordAccountRead_toStateGasMeter, recordStorageRead_toStateGasMeter,
   checkGas_toStateGasMeter, exceptionalHalt_toStateGasMeter, accessAddress_toStateGasMeter,
   accessStorageKey_toStateGasMeter, popTopics_toStateGasMeter, readFrame, readNumber,
   bind_map_left, map_bind, Base.map_ok, Base.ok_bind, Base.map_error, Base.pure_eq_ok,
-  Base.throw_eq_error, Base.error_bind, chargeStateGas_zero_toStateGasMeter,
-  chargeStateGas_nat_zero, refillStateGas_zero_toStateGasMeter, refillStateGas_nat])
+  Base.throw_eq_error, Base.error_bind, chargeStateGas_stateGasMeter_zero,
+  chargeStateGas_nat_zero, refillStateGas_stateGasMeter_zero, refillStateGas_nat])
 
 /-- Prove that an unfolded instruction commutes with the conversion of the frame. -/
-macro "to_state_gas_meter_step" : tactic => `(tactic| (repeat' (first
+scoped macro "to_state_gas_meter_step" : tactic => `(tactic| (repeat' (first
   | to_state_gas_meter_simp
   | (refine keepReads_toStateGasMeter _ ?_)
   | (refine bind_congr fun _ => ?_)

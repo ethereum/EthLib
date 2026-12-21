@@ -97,8 +97,8 @@ local macro "view_simp" : tactic => `(tactic| simp [Evm.mk_start_zero, popWord_t
   checkGas_toStateGasMeter, exceptionalHalt_toStateGasMeter, accessAddress_toStateGasMeter,
   accessStorageKey_toStateGasMeter, bind_map_left, map_bind, Base.map_ok, Base.ok_bind,
   Base.map_error, Base.pure_eq_ok, Base.throw_eq_error, Base.error_bind,
-  chargeStateGas_zero_toStateGasMeter, chargeStateGas_nat_zero,
-  refillStateGas_zero_toStateGasMeter, refillStateGas_nat, stateGasView, counterView,
+  chargeStateGas_stateGasMeter_zero, chargeStateGas_nat_zero,
+  refillStateGas_stateGasMeter_zero, refillStateGas_nat, stateGasView, counterView,
   resumeCall_toStateGasMeter, resumeCreate_toStateGasMeter])
 
 /-- Prove that the views of an unfolded step that sends a message agree. -/
@@ -179,7 +179,6 @@ private theorem step_view (h : fork < .glamsterdam) (e : Evm fork Nat) :
   · cases hop : Op.ofByte fork e.code[e.pc] with
     | none => rfl
     | some op =>
-      simp only []
       have hI := instruction_commutesWithStateGasMeter h op
       have hM : OptionView (messageInstruction fork op) (messageInstruction fork op) :=
         (callInstruction_view h op).orElse (createInstruction_view h op)
