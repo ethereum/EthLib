@@ -15,9 +15,9 @@ import EthLib.Consensus.Proofs.Transition.Slot
 
 An honest proposer whose head goes through a block builds on its payload when seen on time.
 
-Its block then applies that payload and queues the payment of its builder.
+Its block then applies that payload, and queues the builder's payment if the window holds it.
 
-An honest attester of the next slot whose head goes through the block votes for its full node.
+An honest attester of the next slot above that block votes for its full node or a child built on it.
 
 [EIP-7732] states builder reveal safety under "Fork choice"; these are steps of honest validators.
 
@@ -130,7 +130,7 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
 
 section Helpers
 
-/-- Above the anchor, the state stored for a block holds the bid of that block, at its header. -/
+/-- For a block other than the anchor, its stored state holds its bid at the slot of its header. -/
 private theorem stored_latestBid
     -- The store, block root, block and stored state.
     {s : Store preset fork} {r : Root} {parent : BeaconBlock preset fork}
@@ -165,12 +165,21 @@ private theorem processSlots_latestBlockHeader_slot {post pre : BeaconState pres
   obtain ⟨_, cached, -, -, header, -⟩ := advanceSlot_cachedRoots step
   rw [header, (builderFrame_processSlot cached).headerSlot, same]
 
-/-- Builder debt covered at the anchor stays covered in each stored state, within the bounds. -/
-private theorem builderDebtCovered_of_stored {s : Store preset fork} {r : Root} {gloas : .glamsterdam ≤ fork}
+/-- Builder debt covered at the anchor stays covered in each stored state with small registries. -/
+private theorem builderDebtCovered_of_stored
+    -- The store, a root, and the fork, Gloas or later.
+    {s : Store preset fork} {r : Root} {gloas : .glamsterdam ≤ fork}
+    -- The store is reachable from the anchor.
     (reach : s.Reachable config anchorState anchorBlock)
+    -- The preset has a payment quorum of at least one gwei.
     (positive : preset.PaymentQuorumPositive)
-    (two : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (debt : BuilderDebtCovered anchorState gloas)
+    -- An epoch has at least two slots.
+    (two : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The builder debt invariant holds at the anchor state.
+    (debt : BuilderDebtCovered anchorState gloas)
+    -- The store holds `post` at `r`.
     {post : BeaconState preset fork} (held : s.blockStates[r]? = some post) :
+    -- If both registries of `post` hold at most 2^40 entries, its builder debt is covered.
     post.validators.data.size ≤ 2 ^ 40 → (post.builders gloas).data.size ≤ 2 ^ 40 →
       BuilderDebtCovered post gloas := by
   refine reach.blockState_induction reach.blockStatesFromParents (fun _ t =>
@@ -210,7 +219,7 @@ private theorem onBlock_fresh_stateTransition
 
 /-- When the bid of a block builds on the parent bid, the parent payload step applies it. -/
 private theorem processParentExecutionPayload_applied
-    -- The pre-state, post-parent-payload state and block body.
+    -- The state before, the state after the parent payload, and the block body.
     {pre mid : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
@@ -219,7 +228,7 @@ private theorem processParentExecutionPayload_applied
       (pre.latestExecutionPayloadBid gloas).blockHash)
     -- Processing the parent execution payload succeeds with `mid`.
     (ok : processParentExecutionPayload config checks pre gloas body = .ok mid) :
-    -- The parent requests hash to the parent bid's commitment and apply cleanly to `mid`.
+    -- The parent requests hash to the root in the parent bid, and applying them gives `mid`.
     hashTreeRoot (body.parentExecutionRequests gloas) =
         .ok (pre.latestExecutionPayloadBid gloas).executionRequestsRoot ∧
       applyParentExecutionPayload config checks pre gloas
@@ -247,7 +256,7 @@ private theorem vote_head_cases
     (known : s.blocks[head.root]? = some headBlock) (bound : headBlock.slot ≤ next)
     -- The attestation data index matches the fork-choice head.
     (index : attestationDataIndex fork next headBlock.slot i head.payloadStatus = .ok data.index) :
-    -- Either the head is the full node with index 1, or a direct full-building child with 0.
+    -- The head is the full node with index 1, or a block of slot `next` built on it with index 0.
     (head = { root := r, payloadStatus := .full } ∧ data.index = 1) ∨
       (headBlock.slot = next ∧ headBlock.parentRoot = r ∧ data.index = 0 ∧
         (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
@@ -342,7 +351,7 @@ theorem VoteAt.head_full_of_timely {anchor : Store preset fork}
       att.data.beaconBlockRoot = head.root ∧
       -- The head descends from the full node of the parent block.
       ((e.world n).state v).isAncestor head { root := r, payloadStatus := .full } = .ok true ∧
-      -- Either the head is that full node with index 1, or a direct full-building child with 0.
+      -- The head is the full node with index 1, or a block of slot `next` built on it with index 0.
       ((head = { root := r, payloadStatus := .full } ∧ att.data.index = 1) ∨
         ∃ child : BeaconBlock preset fork,
           ((e.world n).state v).blocks[head.root]? = some child ∧
@@ -417,13 +426,12 @@ theorem ProposalAt.paymentRelease_of_timely {anchor : Store preset fork}
     (two : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The builder debt invariant holds at the anchor state.
     (debt : BuilderDebtCovered anchorState gloas) :
-    -- There exist the parent state, the state at `next`, the state after the parent payload,
-    -- the new store, the root of the proposal and the state stored for it.
+    -- There exist states `post`, `pre` and `mid`, a store `out`, a root and its state `after`.
     ∃ post pre mid out root after,
       -- The store holds `post` for the parent, and the empty slots up to `next` take it to `pre`.
       ((e.world n).state v).blockStates[r]? = some post ∧
       processSlots config checks post next = .ok pre ∧
-      -- The state `pre` has the bid of the parent as its latest bid, and the parent's header slot.
+      -- The state `pre` has the bid of the parent as its latest bid, at the slot of the parent.
       pre.latestExecutionPayloadBid gloas = (parent.body.signedExecutionPayloadBid gloas).message ∧
       pre.latestBlockHeader.slot = parent.slot ∧
       -- Importing the proposal succeeds, and the new store holds `after` at its root.
@@ -434,7 +442,7 @@ theorem ProposalAt.paymentRelease_of_timely {anchor : Store preset fork}
       processBlock config checks sources.engine pre signed.message = .ok after ∧
       -- The parent payload step of the proposal gives `mid`.
       processParentExecutionPayload config checks pre gloas signed.message.body = .ok mid ∧
-      -- It applies the parent payload: the latest block hash is the hash of the parent bid.
+      -- It applies the parent payload: the latest block hash is the block hash of the parent bid.
       mid.latestBlockHash gloas = (parent.body.signedExecutionPayloadBid gloas).message.blockHash ∧
       -- The slot of the parent is marked as having a payload.
       (mid.executionPayloadAvailability gloas).bits[
