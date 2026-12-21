@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, RLP bytes decode to a list of items exactly when `listEncodings` splits them into slices that decode, in order, to those items ([#7002](https://github.com/ethereum/EthLib/pull/7002)).
-  So a decoder that splits a list first, then decodes each slice, agrees with the whole decoder.
+  So a decoder that splits a list first, then decodes each slice, finds the same items as the whole decoder.
+  It fails exactly when the whole decoder reads no list.
   `decode_eq_ok_list_iff` (new, `Serialization/Proofs/Rlp/Encodings.lean`) proves this.
 - In Lean, once `listEncodings` splits a list into raw child slices, decoding the whole list succeeds with a list of items exactly when decoding each slice succeeds with those items.
   `decode_list_eq_ok_iff_of_listEncodings` (new, `Serialization/Proofs/Rlp/Encodings.lean`) proves this.

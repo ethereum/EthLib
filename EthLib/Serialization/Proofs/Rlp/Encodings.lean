@@ -17,7 +17,7 @@ Pairing items with encodings succeeds exactly when the two lists have one length
 
 An item that keeps its own encoding splits into its items, each with its own encoding.
 
-A list decodes to items exactly when it splits into slices that decode, in order, to them.
+Bytes decode to a list of items exactly when they split into slices that decode to those items.
 -/
 
 @[expose] public section
@@ -349,9 +349,9 @@ private theorem decode_eq_ok_list_iff_of_listEncodings {data : ByteArray}
         · rw [ite_eq_right last] at listed
           cases listed
 
-/-- A list decodes to items exactly when it splits into slices that decode, in order, to them.
+/-- Bytes decode to a list of items exactly when they split into slices that decode to them.
 
-So a decoder that splits a list first, then decodes each slice, agrees with the whole decoder. -/
+A decoder that splits, then decodes each slice, finds a list exactly as the whole decoder does. -/
 theorem decode_eq_ok_list_iff {data : ByteArray} {items : List Item} :
     -- Decoding the whole bytes yields the list of `items` exactly when
     decode data = .ok (.list items) ↔
