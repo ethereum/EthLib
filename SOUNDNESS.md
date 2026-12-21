@@ -13099,7 +13099,8 @@ It reads the state that the client takes from its beacon node, which the call ta
 For a client whose keys have the public keys of their secret keys, a signed exit verifies under the key of its validator (`verify_of_signVoluntaryExit`, `Consensus/Proofs/KeymanagerApi/VoluntaryExit.lean`).
 It verifies against the signing root of the exit, under the domain of a voluntary exit in that state, which is the check that the processing of an exit makes.
 From Deneb, by [EIP-7044](https://eips.ethereum.org/EIPS/eip-7044#specification), the domain is fixed on the Capella fork version, so the exit verifies in every state of the same chain and configuration at a fork from Deneb on (`verify_of_signVoluntaryExit_of_dencun_le`).
-That theorem assumes that the validator at the index of the exit keeps its key in that state, which a chain does but the statement does not derive.
+Along any pre-PQ run, `verify_of_signVoluntaryExit_of_run_lt_pq` (`Consensus/Proofs/KeymanagerApi/VoluntaryExitRun.lean`) derives both key and genesis-root preservation with no registry assumption.
+From PQ on, every reachable validator key is in request form, so no keyed client signs an exit (`signVoluntaryExit_ne_ok_of_pq`) and no BLS signature verifies under any validator key (`verify_eq_false_of_pq`).
 That each key has the public key of its secret key holds after any run of calls from a client whose keys have it, in particular one that holds no key (`keyed_handleRequest`, `keyed_of_run`, `Consensus/Proofs/KeymanagerApi/Keyed.lean`).
 The import derives the public key from the decrypted secret, a delete only removes keys, and no other call changes them.
 So an exit that such a client signs after any run of calls verifies (`verify_of_signVoluntaryExit_of_run`).
