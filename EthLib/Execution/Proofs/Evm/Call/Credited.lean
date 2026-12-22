@@ -102,14 +102,17 @@ theorem onlyCredited_entered {message : Message fork} {state entry : Transaction
     (funds : MovesNoneFrom address message) :
     -- The account keeps its nonce and code hash, and holds at least its old balance.
     (state.getAccount address).OnlyCredited (entry.getAccount address) := by
-  have start : (state.getAccount address).OnlyCredited
-      ((startState fork message state).getAccount address) := by
+  -- Before Paris, a message touches its target, which keeps every account.
+  have start : (startState fork message state).getAccount address = state.getAccount address := by
     rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
-    · exact onlyCredited_touchAccount state _ address
-    · exact .of_eq rfl
+    by_cases here : address = message.currentTarget
+    · rw [here]
+      exact getAccount_touchAccount_self state _
+    · exact getAccount_touchAccount here
   rcases h with ⟨-, rfl, -⟩ | ⟨⟨transfers, value⟩, moved, -⟩
-  · exact start
-  · exact start.trans (onlyCredited_moveEther moved (funds transfers value))
+  · exact .of_eq start
+  · exact (State.Account.OnlyCredited.of_eq start).trans
+      (onlyCredited_moveEther moved (funds transfers value))
 
 /-- Every message that returns a frame only credits an account without code.
 

@@ -1174,7 +1174,7 @@ theorem toNat_add_length_acceptedBy (chainId : Nat) (authority : Address) :
 
 /-- An authority accepts no authorization of a list exactly when it signed none for its nonce.
 
-One that it signed for another chain does not count. -/
+One out of scope, for another chain or at the greatest nonce, does not count. -/
 theorem acceptedBy_eq_nil_iff {nonce : UInt64} : ∀ {auths : List Authorization},
     acceptedBy chainId authority nonce auths = [] ↔
       ∀ auth ∈ auths, authorizationInScope chainId auth = true →

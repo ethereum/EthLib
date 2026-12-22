@@ -8,7 +8,7 @@ import EthLib.Base.Except
 
 A change only credits an account if it keeps the nonce and the code hash, and lowers no balance.
 
-A touch and a creation of ether only credit every account.
+A creation of ether only credits every account.
 
 A move of ether only credits every account other than its sender.
 -/
@@ -43,14 +43,6 @@ theorem Account.OnlyCredited.trans {a b c : Account} (hab : a.OnlyCredited b)
 namespace TransactionState
 
 variable {fork : Fork} {tx tx' : TransactionState} {amount : U256}
-
-/-- A touch of an account only credits every account. -/
-theorem onlyCredited_touchAccount (tx : TransactionState) (target address : Address) :
-    (tx.getAccount address).OnlyCredited ((tx.touchAccount target).getAccount address) := by
-  by_cases here : address = target
-  · subst here
-    exact .of_eq (getAccount_touchAccount_self tx address)
-  · exact .of_eq (getAccount_touchAccount here)
 
 /-- A creation of ether only credits every account. -/
 theorem onlyCredited_createEther {target : Address}
