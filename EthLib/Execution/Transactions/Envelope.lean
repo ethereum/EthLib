@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Except
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Cryptography.Hash.Keccak.Shake
@@ -20,12 +21,15 @@ A typed transaction is its type, then the RLP list of its fields.
 
 So the first byte tells the two forms apart.
 
-The hashes split the data of a proof frame at the end of its claim ([EIP-8141][claims]).
+The signing input sets flag `0x40` on each proof frame ([EIP-8141][sig]).
 
-The signature hash of a frame transaction is SHAKE256 with 40 bytes of output.
+It replaces the proof with its length, in four big-endian bytes.
+
+The [transaction hash][tx] is the first 32 bytes of the 40-byte SHAKE256 signature hash.
 
 [eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions
-[claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#signature-hash
+[sig]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash
+[tx]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash
 -/
 
 @[expose] public section
@@ -315,16 +319,58 @@ section FrameHashes
 
 open FrameTransactions
 
-/-- The item of a frame as the signature hash covers it.
+/-- The bit that marks a proof frame in the signing input.
 
-The proof of a proof frame gives way to its length. -/
-def elidedFrameItem (f : Frame) : Item :=
-  if f.mode = .proof then
-    -- EIP-8141, Signature Hash: the claim as encoded, both length bytes included.
-    --
-    -- Then the length of the proof, as an RLP integer.
-    f.itemWith (.list [Codec.toItem f.claim, .scalar f.proof.size])
-  else f.toItem
+The transaction decoder rejects it in every mode. -/
+def ELIDED_FLAG : Nat :=
+  -- EIP-8141, Flags: bit 6, valid with no mode, so a transaction that sets it is invalid.
+  0x40
+
+/-- Check the encoded claim of a proof frame before computing a signature hash.
+
+The same checks run during static validation, in the order of [EIP-8141][claims].
+
+[claims]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#proof-frames
+-/
+def validateProofClaim (index : Nat) (data : ByteArray) : Except FrameError Unit := do
+  let rule := FrameError.invalidFrame index
+  -- Both length bytes must be between 32 and 64.
+  let k := claimKeyLength data
+  let m := claimMessageLength data
+  ensure ((32 ≤ k ∧ k ≤ 64) ∧ 32 ≤ m ∧ m ≤ 64) (rule (.proofClaimLengths k m))
+  -- All the bytes must be present and the key must have a nonzero byte.
+  ensure (claimLength data ≤ data.size) (rule (.proofDataLength data.size))
+  ensure (claimKeyNonzero data = true) (rule .proofZeroKey)
+
+/-- The flags and data of a proof frame in the signing input.
+
+Flags that already carry the elision bit stay as they are, with their data.
+
+A decoded frame never carries that bit; the case follows EIP-8141 for inputs already elided. -/
+def elideProofData (index flags : Nat) (data : ByteArray) : Except FrameError (Nat × ByteArray) :=
+  -- EIP-8141, Signature Hash: leave an already elided proof unchanged.
+  if flags &&& ELIDED_FLAG ≠ 0 then .ok (flags, data)
+  else do
+    -- The claim includes both length bytes and the original message.
+    validateProofClaim index data
+    let stop := claimLength data
+    -- The proof length must fit in four bytes, in big-endian order.
+    let n := data.size - stop
+    if n < 2 ^ 32 then
+      .ok (flags ||| ELIDED_FLAG, data.extract 0 stop ++ bytesOfVector (ByteOrder.toBE 4 n))
+    else .error (.encoding (.scalarTooLarge n 32))
+
+/-- The signing item of a frame, with each proof replaced by its four-byte length. -/
+def elidedFrameItem (index : Nat) (f : Frame) : Except FrameError Item :=
+  if f.mode = .proof then do
+    let (flags, data) ← elideProofData index f.flags.toNat f.data
+    return f.itemWith (.bytes data) flags
+  else .ok f.toItem
+
+/-- The transaction item that a signer encodes, with the proofs elided in frame order. -/
+def frameSigningItem (tx : FrameTransaction) : Except FrameError Item := do
+  let items ← tx.frames.zipIdx.mapM fun (f, i) => elidedFrameItem i f
+  return tx.itemWithFrames items
 
 /-- The 40-byte signature hash of the bytes that a frame transaction signs. -/
 def frameSigningHash40 (preimage : ByteArray) : Vector UInt8 40 :=
@@ -335,50 +381,33 @@ def frameSigningHash40 (preimage : ByteArray) : Vector UInt8 40 :=
 def frameSigningHash (preimage : ByteArray) : Hash32 :=
   signatureHashPrefix (frameSigningHash40 preimage)
 
-/-- The 40-byte signature hash of a frame transaction, with the proofs elided.
-
-It fails only when the transaction has no RLP encoding. -/
-def frameSignatureHash40 (tx : FrameTransaction) : Except RlpError (Vector UInt8 40) := do
+/-- The 40-byte signature hash of a frame transaction, with the proofs elided. -/
+def frameSignatureHash40 (tx : FrameTransaction) : Except FrameError (Vector UInt8 40) := do
   -- EIP-8141, Signature Hash: the hash of `0x06 || RLP(tx)`, each proof frame elided.
-  let payload ← EthLib.Serialization.Rlp.encode (tx.itemWith elidedFrameItem)
+  let payload ← (EthLib.Serialization.Rlp.encode (← frameSigningItem tx)).mapError .encoding
   return frameSigningHash40 (typedBytes .frame payload)
 
-/-- The canonical signature hash of a frame transaction: the first 32 bytes of the 40-byte one.
-
-It fails only when the transaction has no RLP encoding. -/
-def frameSignatureHash (tx : FrameTransaction) : Except RlpError Hash32 :=
+/-- The canonical signature hash of a frame transaction, the first 32 bytes of the 40-byte one. -/
+def frameSignatureHash (tx : FrameTransaction) : Except FrameError Hash32 :=
   signatureHashPrefix <$> frameSignatureHash40 tx
 
-/-- The witness hash of a frame transaction: the hash of the digests of its proofs, in order. -/
-def frameWitnessHash (tx : FrameTransaction) : Hash32 :=
-  -- EIP-8141, Transaction Hash: one Keccak-256 digest per proof frame, duplicates included.
-  let digests := (tx.frames.filter (·.mode = .proof)).map fun f =>
-    Cryptography.Hash.Keccak.keccak256 f.proof
-  Cryptography.Hash.Keccak.keccak256 (digests.foldl (fun acc d => acc ++ ⟨d.toArray⟩) .empty)
-
-/-- The identifying hash of a frame transaction: its signature hash bound to its witnesses.
-
-It fails only when the transaction has no RLP encoding. -/
-def frameTransactionHash (tx : FrameTransaction) : Except RlpError Hash32 := do
-  -- EIP-8141, Transaction Hash: Keccak-256 of the byte 0x06 followed by the RLP list of two hashes.
-  --
-  -- The list holds the signature hash, then the witness hash.
-  let item : Item := .list [Codec.toItem (← frameSignatureHash tx),
-    Codec.toItem (frameWitnessHash tx)]
-  return Cryptography.Hash.Keccak.keccak256
-    (typedBytes .frame (← EthLib.Serialization.Rlp.encode item))
+/-- The identifying hash of a frame transaction, shared by variants in proof bytes of one length. -/
+def frameTransactionHash (tx : FrameTransaction) : Except FrameError Hash32 :=
+  -- EIP-8141, Transaction Hash: RPC and receipts use the canonical signature hash.
+  frameSignatureHash tx
 
 end FrameHashes
 
-/-- The hash of a transaction: the Keccak-256 hash of its bytes.
+/-- The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction.
 
-A frame transaction hashes its signature hash and the digests of its proofs instead. -/
-def transactionHash : Transaction → Except RlpError Hash32
-  -- EIP-8141, Transaction Hash: a frame transaction binds its signature hash to its proofs.
-  | .frame tx => frameTransactionHash tx
+A frame transaction fails on an invalid claim, a proof of `2^32` bytes or more, or no RLP form.
+
+It fails on any other transaction that has no RLP encoding. -/
+def transactionHash : Transaction → Except TransactionError Hash32
+  | .frame tx => (frameTransactionHash tx).mapError .frame
   -- The Keccak-256 hash of the bytes above, type byte included.
   --
   -- Neither EIP-2718 nor the Yellow Paper defines this hash.
-  | tx => Cryptography.Hash.Keccak.keccak256 <$> encodeTransaction tx
+  | tx => Cryptography.Hash.Keccak.keccak256 <$> (encodeTransaction tx).mapError .encoding
 
 end EthLib.Execution.Transactions

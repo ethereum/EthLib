@@ -230,7 +230,7 @@ theorem ChainView.proofsVerify_of_sendRawTransaction {v : ChainView} {bytes : By
 
 /-- An accepted submission of a type other than 3 and 6 has the Keccak-256 hash of its bytes.
 
-A frame transaction, of type 6, hashes its signature hash and its proofs instead. -/
+A frame transaction, of type 6, uses its canonical signature hash. -/
 theorem ChainView.sendRawTransaction_keccak {v : ChainView} {bytes : ByteArray} {h : Hash32}
     (hok : v.sendRawTransaction bytes = .ok h) (hType : bytes.data[0]? ≠ some 3)
     (hFrame : bytes.data[0]? ≠ some FrameTransactions.FRAME_TX_TYPE) :

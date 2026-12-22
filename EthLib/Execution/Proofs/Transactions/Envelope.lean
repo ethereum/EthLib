@@ -335,4 +335,14 @@ theorem decodeBodyTransaction_bodyItem {fork : Fork} {t : Transaction} {item : I
     rw [decodeBodyTransaction_typed fork h0 hlow]
     exact decodeTransaction_encodeTransaction hb hFork
 
+/-- The three flag bits of a frame never include the elision bit of the signing input. -/
+theorem frameFlags_and_elided (flags : FrameTransactions.FrameFlags) :
+    flags.toNat &&& ELIDED_FLAG = 0 := by
+  rcases flags with ⟨_ | _, _ | _, _ | _⟩ <;> decide
+
+/-- The hash of a frame transaction is its canonical signature hash. -/
+theorem transactionHash_frame_of_signatureHash {tx : FrameTransactions.FrameTransaction}
+    {sh : Hash32} (h : frameSignatureHash tx = .ok sh) : transactionHash (.frame tx) = .ok sh :=
+  mapError_ok_iff.mpr h
+
 end EthLib.Execution.Transactions

@@ -156,7 +156,7 @@ def poolTransaction (v : ChainView) (tx : Transaction) : Except String PoolTrans
   let sender ← (recoverSender v.head.fork tx).mapError fun _ =>
     "pool transaction: the sender is not recovered"
   let hash ← (transactionHash tx).mapError fun _ =>
-    "pool transaction: the transaction has no RLP encoding"
+    "pool transaction: cannot compute the transaction hash"
   return { sender, hash, tx }
 
 /-- The split of a pool at the head: the next nonce of an account is its nonce after the head. -/

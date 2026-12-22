@@ -22,7 +22,6 @@ from frame_transactions import (
     SECP256K1_VERIFIER,
     Mode,
     claim,
-    claim_length,
     frame,
     int_bytes,
     signature_hash,
@@ -30,7 +29,7 @@ from frame_transactions import (
 )
 from json_values import as_object, as_str
 from raising import raises
-from rlp_items import as_bytes, as_int, as_list
+from rlp_items import as_int, as_list
 
 # The signature of the 40-byte signature hash, by lean-sphincs's Python reference.
 # `tests/sources.toml` and `SHA256SUMS` pin it, and `format.md` beside it says how it was made.
@@ -219,7 +218,8 @@ def _signed_frames(
 
 def _leansphincs_frame(key: bytes, proof: bytes, message: bytes = bytes(40)) -> list[Item]:
     """A leanSPHINCS proof frame, whose 40 zero bytes stand for the 40-byte signature hash."""
-    # The leanSPHINCS verifier costs 23500 gas after access to its address.
+    # EIP-8141, Protocol Verifiers, at 4cebdca7c381465dfe83f761be46786e8c63489c.
+    # The verifier takes a 40-byte key and message and charges 23500 gas after address access.
     return _proof_frame(LEANSPHINCS_VERIFIER, key, proof, 30_000, message)
 
 
@@ -326,7 +326,32 @@ def test_block_with_the_proof_is_served() -> None:
     assert result["number"] == "0x1"
     assert result["hash"] == "0x" + blocks.header_hash(FORK, rlp.encode(_header(block))).hex()
     tx_hash = transactions.tx_hash(FORK, _signed(_claim_key(), _proof()))
+    assert tx_hash == _case().message[:32]
     assert result["transactions"] == ["0x" + tx_hash.hex()]
+
+
+def test_raw_lookup_by_signature_hash_returns_the_proofs() -> None:
+    raw = _signed(_claim_key(), _proof())
+    tx_hash = _case().message[:32]
+    by_id, by_payload = _serve(
+        _valid_block(),
+        [_request("debug_getRawTransaction", ["0x" + h.hex()]) for h in [tx_hash, keccak256(raw)]],
+    )
+    assert by_id is not None and by_payload is not None
+    assert as_str(json_values.parse(by_id), "result") == "0x" + raw.hex()
+    assert as_object(json_values.parse(by_payload), "error") == {
+        "code": -32001,
+        "message": "Resource not found: unknown transaction",
+    }
+
+
+def test_transaction_root_keeps_the_proof_bytes() -> None:
+    raw = _signed(_claim_key(), _proof())
+    changed = _signed(_claim_key(), bytes(len(_proof())))
+    assert transactions.tx_hash(FORK, raw) == transactions.tx_hash(FORK, changed)
+    block = _valid_block()
+    other = rlp.encode([_header(block), [changed], [], []])
+    assert blocks.transactions_root(FORK, block) != blocks.transactions_root(FORK, other)
 
 
 def test_validated_block_includes_system_calls_at_a_low_gas_limit() -> None:
@@ -407,13 +432,9 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
 
 
 def _frame_hash(tx: bytes) -> str:
-    """EIP-8141, Transaction Hash, for the mixed block's single proof frame."""
+    """EIP-8141, Transaction Hash: the canonical signature hash of a frame transaction."""
     fields = as_list(rlp.decode(tx[1:]))
-    # The proof follows the claim, whose two length bytes give its size.
-    data = as_bytes(fields, 4, 0, 5)
-    proof = data[claim_length(data) :]
-    witness_hash = keccak256(keccak256(proof))
-    return "0x" + keccak256(b"\x06" + rlp.encode([signature_hash(fields), witness_hash])).hex()
+    return "0x" + signature_hash(fields).hex()
 
 
 @pytest.mark.parametrize("ordinary_index", [0, 1])

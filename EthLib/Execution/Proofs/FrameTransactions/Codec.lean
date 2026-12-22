@@ -187,7 +187,8 @@ theorem FrameTransaction.ofItem_toItem (tx : FrameTransaction) :
     FrameTransaction.ofItem tx.toItem = .ok tx := by
   rcases tx with ⟨chainId, keys, nonce, sender, frames, fees, blobs⟩
   simp [FrameTransaction.ofItem, FrameTransaction.toItem, FrameTransaction.itemWith,
-    Item.toItems, Item.field_toItem, mapM_map_of_left Frame.ofItem_toItem, bind, Except.bind,
+    FrameTransaction.itemWithFrames, Item.toItems, Item.field_toItem,
+    mapM_map_of_left Frame.ofItem_toItem, bind, Except.bind,
     Except.mapError, pure, Except.pure]
   simp [Function.comp_def]
 
@@ -206,7 +207,8 @@ theorem FrameTransaction.toItem_of_ofItem {item : Item} {tx : FrameTransaction}
       rename_i _ c hc _ nk hnk _ ns hns _ sd hsd _ fi hfi _ frs hfrs _ fe' hfe _ bl' hbl
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
-      simp only [FrameTransaction.toItem, FrameTransaction.itemWith, rlp_field hc, rlp_field hnk,
+      simp only [FrameTransaction.toItem, FrameTransaction.itemWith,
+        FrameTransaction.itemWithFrames, rlp_field hc, rlp_field hnk,
         rlp_field hns, rlp_field hsd, rlp_field hfe,
         map_eq_of_mapM Frame.toItem_of_ofItem _ _ hfrs, ← eq_list_of_toItems hfi]
       rw [← rlp_field hbl]
@@ -232,5 +234,34 @@ theorem FrameTransaction.encode_decode {payload : ByteArray} {tx : FrameTransact
     unfold FrameTransaction.encode
     rw [FrameTransaction.toItem_of_ofItem h]
     exact EthLib.Serialization.Rlp.encode_decode payload item hd
+
+/-- Two frames with one item, whatever data item each carries, and the same data, are equal. -/
+theorem Frame.eq_of_itemWith {f1 f2 : Frame} {x1 x2 : Item} (h : f1.itemWith x1 = f2.itemWith x2)
+    (hd : f1.data = f2.data) : f1 = f2 := by
+  unfold Frame.itemWith at h
+  simp only [Item.list.injEq, List.cons.injEq] at h
+  obtain ⟨h1, h2, h3, h4, h5, -⟩ := h
+  have hi : f1.toItem = f2.toItem := by
+    simp only [Frame.toItem, Frame.itemWith, h1, h2, h3, h4, h5, hd]
+  -- The decoder reads each frame back from its item.
+  have := Frame.ofItem_toItem f1
+  rw [hi, Frame.ofItem_toItem] at this
+  exact (Except.ok.inj this).symm
+
+/-- Two transactions with one item, whatever frame items each carries, differ only in frames. -/
+theorem FrameTransaction.eq_withFrames_of_itemWithFrames {tx1 tx2 : FrameTransaction}
+    {items1 items2 : List Item} (h : tx1.itemWithFrames items1 = tx2.itemWithFrames items2) :
+    tx2 = { tx1 with frames := tx2.frames } := by
+  unfold FrameTransaction.itemWithFrames at h
+  simp only [Item.list.injEq, List.cons.injEq] at h
+  obtain ⟨hc, hk, hn, hs, -, hfee, hb, -⟩ := h
+  have hi : ({ tx1 with frames := tx2.frames } : FrameTransaction).toItem = tx2.toItem := by
+    unfold FrameTransaction.toItem FrameTransaction.itemWith FrameTransaction.itemWithFrames
+    dsimp only
+    rw [hc, hk, hn, hs, hfee, hb]
+  -- The decoder reads each transaction back from its item.
+  have := FrameTransaction.ofItem_toItem tx2
+  rw [← hi, FrameTransaction.ofItem_toItem] at this
+  exact (Except.ok.inj this).symm
 
 end EthLib.Execution.FrameTransactions

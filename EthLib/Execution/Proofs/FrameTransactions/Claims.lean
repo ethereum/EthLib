@@ -160,14 +160,6 @@ theorem Frame.claim_withData {f : Frame} {data : ByteArray}
   unfold Frame.claim at h ⊢
   rw [claimLength_eq_of_extract h, h]
 
-/-- A frame with new data of its size that starts with its claim has a proof of the same size. -/
-theorem Frame.proof_size_withData {f : Frame} {data : ByteArray} (hsize : data.size = f.data.size)
-    (h : data.extract 0 (claimLength f.data) = f.claim) :
-    ({ f with data }).proof.size = f.proof.size := by
-  unfold Frame.claim at h
-  simp only [Frame.proof, ByteArray.size_extract, Nat.min_self, hsize,
-    claimLength_eq_of_extract h]
-
 /-! ## The claim of a 32-byte key on a 32-byte message -/
 
 private theorem toList_wordClaim (key msg : U256) : (wordClaim key msg).data.toList =

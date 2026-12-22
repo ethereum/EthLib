@@ -14,7 +14,7 @@ def tx_type(fork: str, tx: bytes) -> int:
 
 
 def tx_hash(fork: str, tx: bytes) -> bytes:
-    """The Keccak-256 hash of a transaction."""
+    """The canonical signature hash of a frame transaction, or Keccak-256 of any other one."""
     return _native.tx_hash(fork, tx)
 
 

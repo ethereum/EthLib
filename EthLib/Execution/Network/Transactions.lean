@@ -151,18 +151,18 @@ Its hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without 
 
 Each of these encodings is a slice of the bytes read, so nothing is encoded again.
 
-A frame transaction hashes as its transaction hash instead, by [EIP-8141][eip-8141].
+A frame transaction uses its payload hash, by [EIP-8141][eip-8141].
 
 EIP-8141 holds from Hegotá, and the frame decoder of the envelope must accept it at `fork`.
 
-That hash binds its signature hash to its proofs, and it reads the transaction, whatever its form.
+The payload hash covers the full typed transaction, including its proofs.
 
 A frame transaction with blobs comes in the network form too, and its body is the transaction.
 
 Only that body is read: the wrapper after it is not checked, as for the type 3.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#networking
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking
 -/
 def wireHash (fork : Fork) (tx : Encoded) : Hash32 :=
   match tx.item with
@@ -181,7 +181,7 @@ def wireHash (fork : Fork) (tx : Encoded) : Hash32 :=
     | type :: rest =>
       let form : ByteArray := ⟨rest.toArray⟩
       let body := networkBody form
-      -- EIP-8141, Networking: announcements and requests use the transaction hash.
+      -- EIP-8141, Networking: announcements and requests use the payload hash.
       --
       -- That hash comes from the transaction, not from its network form or its blobs.
       --
@@ -189,8 +189,9 @@ def wireHash (fork : Fork) (tx : Encoded) : Hash32 :=
       --
       -- A payload that holds no frame transaction keeps the hash of its bytes too.
       if Fork.hegota ≤ fork ∧ type = FRAME_TX_TYPE then
-        match FrameTransactions.FrameTransaction.decode (body.getD form) with
-        | .ok frame => (Transactions.frameTransactionHash frame).toOption.getD canonical
+        let payload := body.getD form
+        match FrameTransactions.FrameTransaction.decode payload with
+        | .ok _ => Cryptography.Hash.Keccak.keccak256 (Transactions.typedBytes .frame payload)
         | .error _ => canonical
       -- EIP-4844: in PooledTransactions, a blob transaction can come in its network form.
       --
@@ -222,7 +223,7 @@ A payload that does not decode to a frame transaction is held back too.
 
 So is a network form.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#networking -/
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking -/
 def mayBroadcastFrame (payload : ByteArray) : Bool :=
   match FrameTransactions.FrameTransaction.decode payload with
   | .ok tx => tx.blobVersionedHashes.isEmpty

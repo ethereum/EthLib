@@ -159,7 +159,7 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
   | ok u =>
     simp only [hvf, bind, Except.bind] at h
     cases hsh : frameSignatureHash40 tx with
-    | error e => simp [hsh, Except.mapError] at h
+    | error e => simp [hsh] at h
     | ok sh =>
       simp only [hsh, Except.mapError] at h
       cases hi : frameIntrinsicGas fork tx with
@@ -194,6 +194,12 @@ theorem standardGasLimit_le_maxGas {fork : Fork} {tx : FrameTransaction} {v : Fr
 
 /-! ## The proof frames -/
 
+/-- The shared check for static validation and signing accepts exactly the valid claims. -/
+theorem validateProofClaim_ok_iff (index : Nat) (data : ByteArray) :
+    validateProofClaim index data = .ok () ↔ validClaim data = true := by
+  simp only [validateProofClaim, bind_unit_ok_iff, ensure_ok_iff, validClaim, Bool.and_eq_true,
+    decide_eq_true_eq, and_assoc]
+
 /-- A checked proof frame is the first frame or follows a proof frame, and meets its rules. -/
 private theorem validateFrame_proofFrame {tx : FrameTransaction} {index : Nat} {frame : Frame}
     {seenExpiry flag : Bool}
@@ -210,9 +216,7 @@ private theorem validateFrame_proofFrame {tx : FrameTransaction} {index : Nat} {
   simp only [isProof, ↓reduceIte] at rest
   obtain ⟨_, hLead, rest⟩ := bind_ok_iff.mp rest
   obtain ⟨_, hFlags, rest⟩ := bind_ok_iff.mp rest
-  obtain ⟨_, hLen, rest⟩ := bind_ok_iff.mp rest
-  obtain ⟨_, hSize, rest⟩ := bind_ok_iff.mp rest
-  obtain ⟨_, hKey, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨hClaim, rest⟩ := bind_unit_ok_iff.mp rest
   obtain ⟨_, hState, -⟩ := bind_ok_iff.mp rest
   -- A proof frame is not a sender frame, so it sends no value.
   have valueZero : frame.value = 0 := by
@@ -220,12 +224,8 @@ private theorem validateFrame_proofFrame {tx : FrameTransaction} {index : Nat} {
     · rw [isProof] at isSender
       cases isSender
     · exact zero
-  have lengths := ensure_ok_iff.mp hLen
-  have claim : validClaim frame.data = true := by
-    simp only [validClaim, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨⟨lengths.1, lengths.2⟩, ensure_ok_iff.mp hSize⟩, ensure_ok_iff.mp hKey⟩
   exact ⟨ensure_ok_iff.mp hLead, valueZero, ensure_ok_iff.mp hState, ensure_ok_iff.mp hFlags,
-    claim⟩
+    (validateProofClaim_ok_iff index frame.data).mp hClaim⟩
 
 /-- If the frames pass, each one passes its own check at the starting index plus its position. -/
 private theorem validateFrames_each_ok (tx : FrameTransaction) :
@@ -370,8 +370,6 @@ private theorem validateFrame_rules {tx : FrameTransaction} {index : Nat} {frame
   have afterProof : jpAfter () = .ok seenExpiry1 := by
     by_cases isProof : frame.mode = .proof
     · simp only [isProof, ↓reduceIte] at rest
-      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
-      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
       obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
       obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
       obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest

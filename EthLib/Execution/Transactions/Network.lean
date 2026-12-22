@@ -13,7 +13,7 @@ It carries the payload body of the transaction with its blobs, commitments and p
 
 A block holds only the payload body, so the hash of the transaction ignores the rest.
 
-A frame transaction hashes from its signature hash and its proofs, as EIP-8141 says.
+Peers identify frame payloads by the Keccak-256 hash of the typed bytes, proofs included.
 
 - [EIP-4844][eip4844] gives the form from Dencun, with one proof per blob.
 - [EIP-7594][eip7594] gives the form from Fusaka, with one proof per cell of each extended blob.
@@ -23,7 +23,7 @@ A frame transaction hashes from its signature hash and its proofs, as EIP-8141 s
 [eip4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
 [eip7594]: https://eips.ethereum.org/EIPS/eip-7594#networking
 [eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification
-[eip8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#networking
+[eip8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking
 -/
 
 @[expose] public section

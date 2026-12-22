@@ -9,11 +9,14 @@ public import EthLib.Execution.Proofs.Blocks.Block
 public import EthLib.Execution.Proofs.Blocks.Header
 public import EthLib.Execution.Proofs.Blocks.TypedRoots
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
+import EthLib.Execution.Proofs.Transactions.Envelope
 
 /-!
 # Proofs: the raw getters
 
-The bytes of a transaction hash to the hash that names it in the request.
+A raw frame transaction has the canonical signature hash that names it in the request.
+
+For other transactions, Keccak-256 of the raw bytes gives that hash.
 
 In a valid view, a raw header hashes to the hash that the block objects report.
 
@@ -46,7 +49,7 @@ theorem ofBlock_eq_ok {α : Type} {v : ChainView} {p : BlockParam}
 
 /-- The bytes of a transaction of a type other than 6 hash to the hash that names it.
 
-A frame transaction, of type 6, hashes its signature hash and its proofs instead. -/
+A frame transaction, of type 6, uses its canonical signature hash. -/
 theorem keccak256_rawTransaction {v : ChainView} {hash : Hash32} {raw : ByteArray}
     (h : v.rawTransaction hash = .ok raw)
     (hFrame : raw.data[0]? ≠ some FrameTransactions.FRAME_TX_TYPE) : keccak256 raw = hash := by
@@ -68,6 +71,20 @@ theorem keccak256_rawTransaction {v : ChainView} {hash : Hash32} {raw : ByteArra
     | _ =>
       simp only [transactionHash, he] at hhash
       exact Except.ok.inj hhash
+
+/-- A raw frame transaction returned by a lookup has the requested signature hash. -/
+theorem frameSignatureHash_rawTransaction {v : ChainView} {hash : Hash32} {raw : ByteArray}
+    {fork : Fork} {f : FrameTransactions.FrameTransaction} (h : v.rawTransaction hash = .ok raw)
+    (hd : decodeTransaction fork raw = .ok (.frame f)) : frameSignatureHash f = .ok hash := by
+  unfold rawTransaction at h
+  rcases hf : v.findTransaction hash with _ | ⟨r, tx, index⟩
+  · simp [hf] at h
+  · simp only [hf] at h
+    obtain ⟨-, -, hhash⟩ := findTransaction_some hf
+    have he := mapError_ok_iff.mp h
+    have ht := encodeTransaction_injective he (encodeTransaction_of_decodeTransaction hd).1
+    rw [ht] at hhash
+    exact mapError_ok_iff.mp hhash
 
 /-- The header object of a block reports the hash that the node keeps for it. -/
 theorem getObjVal_hash_headerObject (r : BlockRecord) :

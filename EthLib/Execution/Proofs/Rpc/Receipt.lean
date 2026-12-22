@@ -996,10 +996,10 @@ theorem Valid.exists_transactionHash {v : ChainView} {checkSeal : Bool} (hv : v.
     ∀ tx ∈ v.canonical[i + 1].block.transactions, ∃ hash, transactionHash tx = .ok hash := by
   intro tx htx
   cases tx with
-  -- A frame transaction hashes its signature hash and the digest of its proofs.
+  -- A frame transaction uses its canonical signature hash.
   | frame f =>
     obtain ⟨sh, hsh⟩ := hv.exists_frameSignatureHash hi f htx
-    exact frameTransactionHash_of_signatureHash hsh
+    exact ⟨sh, transactionHash_frame_of_signatureHash hsh⟩
   | _ =>
     obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
     obtain ⟨-, -, -, hroots⟩ := Blocks.runBody_eq_ok.mp hrun

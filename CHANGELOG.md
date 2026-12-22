@@ -6809,6 +6809,25 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash) changes the signing bytes and identifiers of frame transactions ([#7044](https://github.com/ethereum/EthLib/pull/7044)).
+  Signers set bit `0x40` on the signing copy of each proof frame and replace its proof with its length in four big-endian bytes.
+  Re-sign transactions with proofs and recompute all type 6 identifiers, including those with no proofs.
+  For RPC use `tx_hash`, the first 32 bytes of the 40-byte SHAKE256 signature hash.
+  For peer requests use `wire_hash`, Keccak-256 of the full typed transaction with its proofs and without the blob wrapper.
+  In Lean, pass a frame index to `elidedFrameItem`, which now returns `Except FrameError Item`, or use `frameSigningItem` for the transaction.
+  `FrameTransaction.itemWith` now unfolds through `FrameTransaction.itemWithFrames`, so proofs that unfold it add that name.
+  Handle `FrameError` for the frame hashes and `TransactionError` for `transactionHash`, which now reject malformed claims before hashing.
+  `frameTransactionHash_binding` now concludes that two transactions with one identifier differ at most in proof bytes of the same length, unless the signing hash collides.
+  `frameSignatureHash40_binding` concludes the same form for the 40-byte hash, and `exists_encode_of_frameSignatureHash` returns the signing item.
+  `framePayloadHash_binding` (new, `Proofs/Network/Transactions.lean`) gives equal transactions in block form for one payload hash, unless Keccak-256 collides.
+  `frameTransactionHash_of_signatureHash` becomes `transactionHash_frame_of_signatureHash` and returns the signature hash itself.
+  `mode_eq_of_elidedFrameItem`, `claim_eq_of_elidedFrameItem`, `eq_of_elidedFrameItem` and `elidedFrameItem_eq_of_proofData` take the frame index, and the first three take `.ok` hypotheses.
+  `wireHash_frame`, `wireHash_of_decodeTransaction_frame` and `wireHash_of_decodeNetwork_frame` drop their hash hypothesis and conclude a Keccak-256 hash of the typed bytes.
+  `FrameHashCollision` becomes `FrameSigningCollision`, which takes the signing hash, and `not_frameHashCollision_self` becomes `not_frameSigningCollision_self`.
+  `frameWitnessHash`, `frameSignatureHash_binding`, `frames_eq_or_proof_collision`, `exists_encode_of_frameTransactionHash`, `transactionHash_frame_collision` and `elidedFrameItem_eq_itemWith` are removed; use `frameTransactionHash_binding`.
+  So are the lemmas that only they used: `Frame.dataItem_eq_of_itemWith`, `Frame.mode_eq_of_itemWith`, `FrameTransaction.frameItems_eq_of_itemWith`, `FrameTransaction.eq_of_itemWith`, `eq_of_foldl_append_chunks_eq` and `Frame.proof_size_withData`.
+  `Frame.eq_of_itemWith` moves to `Proofs/FrameTransactions/Codec.lean`, and `transactionHash_frame_of_signatureHash` to `Proofs/Transactions/Envelope.lean`.
+
 - On the PQ branch, the Hegotá fork adds [EIP-8565 VOUCH][vouch8565] at byte `0xa5` ([#6745](https://github.com/ethereum/EthLib/pull/6745)).
   To vouch for a signature, run `VOUCH` as the signer with the value below the key on the stack.
   The key is the Keccak-256 hash of the four recovery words, without a prefix.

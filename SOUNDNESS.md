@@ -10394,7 +10394,8 @@ The block and count methods read the pending block of the view instead, since on
 The schema gives `size` only the title "Block size"; here it is the length of the RLP form of the block, which the fixtures pin.
 
 The raw getters of [`getters.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/getters.yaml) return the consensus encodings of a header, a block, a transaction and the receipts of a block (`Execution/Rpc/Raw.lean`).
-The bytes of a transaction hash to the hash that names it in the request (`keccak256_rawTransaction`, `Proofs/Rpc/Raw.lean`).
+The raw getter returns a frame transaction with the canonical signature hash that names it in the request (`frameSignatureHash_rawTransaction`, `Proofs/Rpc/Raw.lean`).
+For every other transaction type, Keccak-256 of the returned bytes gives the requested hash (`keccak256_rawTransaction`).
 In a valid view, the raw header that the getter returns hashes to the hash that the node keeps for its block, and decodes back to the header (`Valid.rawHeader_eq_ok`, `Valid.rawHeader`).
 The header and block objects report that hash (`getObjVal_hash_headerObject`, `getObjVal_blockJson`), so the raw header hashes to the hash of the block object (`Valid.hash_blockByNumber_rawHeader`).
 The raw block decodes back to the block, with each transaction as its item in a body, when each ommer is at the fork that the decoder gives its own number (`decode_rawBlock`).
@@ -10460,7 +10461,15 @@ The run of a body gives one receipt for each transaction (`applyTransactions_rec
 Each regular transaction has a sender (`Valid.exists_recoverSender`, `Proofs/Rpc/Block.lean`).
 Each transaction has a hash (`Valid.exists_transactionHash`).
 For regular transactions this follows from the transactions root (`transactionsRoot_eq_ok_iff`, `Proofs/Blocks/TypedRoots.lean`).
-For a frame transaction the run computes the signature hash, which suffices to build its [identifying hash](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#transaction-hash).
+For a frame transaction the run computes the signature hash, whose first 32 bytes are its [identifier](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash).
+The signature hash runs the claim check of static validation on each proof frame, and that check accepts exactly the valid claims (`validateProofClaim_ok_iff`, `Proofs/Transactions/FrameValidity.lean`).
+Replacing proof bytes at any frame positions while keeping each claim and proof length preserves this identifier (`frameTransactionHash_of_proofReplacements`, `Proofs/Transactions/FrameWitness.lean`).
+Conversely, two transactions with one identifier differ at most in such proof bytes, or the 32-byte prefix collides (`frameTransactionHash_binding`, `Proofs/Transactions/FrameHashBinding.lean`).
+A frame of the model never carries the elision flag, so an input whose proofs are already elided is outside it.
+Peers use the [payload hash](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking) for requests.
+It covers the full typed transaction including the proofs, and excludes any blob wrapper (`wireHash_of_decodeTransaction_frame`, `wireHash_of_decodeNetwork_frame`, `Proofs/Network/Transactions.lean`).
+Two frame transactions in block form with one payload hash are equal, or Keccak-256 collides on their bytes (`framePayloadHash_binding`).
+A frame identifier is a SHAKE256 prefix and the hash of any other transaction is Keccak-256, so no collision theorem relates the two.
 Before Hegotá or in a block with no frame transactions, every receipt is regular and the full list exists (`Valid.receipts_not_frame`, `Valid.exists_receiptInfos`).
 Under those conditions, the block lookup returns the list and a single lookup returns the object at the transaction's index (`Valid.exists_blockReceipts`, `Valid.exists_transactionReceipt`).
 
@@ -10925,8 +10934,8 @@ A blob transaction must come in its network form at the fork of the next block.
 Before Fusaka that form has one proof per blob, and from Fusaka it has cell proofs.
 The raw bytes decode to a network form exactly when the decoder of that form reads them (`decodeRawTransaction_eq_ok_iff`).
 They decode to a transaction of a block exactly when the decoder of a block reads it and it is not a blob transaction.
-The hash of an accepted submission is the hash of the transaction that the raw form holds, without blobs, commitments or proofs (`ChainView.sendRawTransaction_hash`, `Proofs/Rpc/Submit.lean`).
-When the first byte is not 3, it is the Keccak-256 hash of the raw bytes (`ChainView.sendRawTransaction_keccak`).
+The hash of an accepted submission is the hash of the transaction that the raw form holds, without blobs, commitments or KZG proofs (`ChainView.sendRawTransaction_hash`, `Proofs/Rpc/Submit.lean`).
+For types other than 3 and 6, it is the Keccak-256 hash of the raw bytes (`ChainView.sendRawTransaction_keccak`).
 The dispatcher reads the raw bytes and answers with that hash (`ChainView.dispatchMethod_sendRawTransaction`).
 A network form is accepted only when its KZG proofs verify against the trusted setup of the view (`ChainView.proofsVerify_of_sendRawTransaction`).
 Each code that `rpcCode` gives is in a group that the method lists, within the range of that group (`rpcCode_mem`).

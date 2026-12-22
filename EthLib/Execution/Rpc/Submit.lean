@@ -271,9 +271,9 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
   -- The inclusion checks in the next block, with no gas used before, else their code.
   discard <| (checkInclusion v.config.chainId env { execution := 0, state := 0, blob := 0 }
       state raw.tx).mapError submitError
-  -- EIP-4844: the hash of the transaction alone, without its blobs, commitments and proofs.
+  -- EIP-4844 and EIP-8141: return the identifier of the transaction without any blob wrapper.
   (transactionHash raw.tx).mapError fun _ =>
-    internalError.toRpcError (some "transaction hash: the transaction has no RLP encoding")
+    internalError.toRpcError (some "transaction hash: cannot compute the transaction hash")
 
 end ChainView
 

@@ -1,10 +1,10 @@
 # Vendored mixed signature vector of EIP-8141
 
 One frame transaction with two valid proof frames: a secp256k1 frame and a leanSPHINCS frame.
-The file gives the transaction, both signature hashes, the proof digests, the witness hash, the transaction hash and the resolved claims.
+The file gives the transaction, the signing preimage, both signature hashes, the transaction hash, the payload hash and the resolved claims.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs).
-- Commit: `4cebdca7c381465dfe83f761be46786e8c63489c`, the head of pull request 12932, which is not merged.
+- Commit: `9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1`.
 - File: `assets/eip-8141/mixed-signatures.json`, saved as `mixed_signatures.json`.
 - Licence: CC0-1.0, as the EIPs state for their assets.
 

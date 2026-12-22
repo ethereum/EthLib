@@ -221,29 +221,6 @@ private theorem encodeTransaction_of_bodyItem {tx : Transaction} {item : Seriali
     obtain ⟨bytes, hb, -⟩ := EthLib.Base.map_ok_iff.mp h
     exact ⟨bytes, hb⟩
 
-/-- A frame transaction with a signature hash has a hash. -/
-theorem _root_.EthLib.Execution.Transactions.frameTransactionHash_of_signatureHash
-    {tx : FrameTransactions.FrameTransaction}
-    {sh : Hash32} (h : frameSignatureHash tx = .ok sh) :
-    ∃ hash, frameTransactionHash tx = .ok hash := by
-  -- The two hashes are byte strings of 32 bytes each.
-  have each : ∀ i ∈ [Serialization.Rlp.Codec.toItem sh,
-      Serialization.Rlp.Codec.toItem (frameWitnessHash tx)],
-      ∃ e, Serialization.Rlp.encode i = .ok e ∧ e.size ≤ 41 := by
-    intro i hi
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-    have bytesOk : ∀ t : Hash32,
-        ∃ e, Serialization.Rlp.encode (Serialization.Rlp.Codec.toItem t) = .ok e ∧ e.size ≤ 41 := by
-      intro t
-      have hst : (ByteArray.mk t.toArray).size = 32 := by simp [ByteArray.size]
-      obtain ⟨e, he, hle, -⟩ := Serialization.Rlp.encode_bytes_exists_ok ⟨t.toArray⟩ (by omega)
-      exact ⟨e, he, by omega⟩
-    rcases hi with rfl | rfl
-    · exact bytesOk sh
-    · exact bytesOk _
-  obtain ⟨e, he, -⟩ := Serialization.Rlp.encode_list_exists_ok_of_size_le 41 _ each (by simp)
-  exact ⟨_, by simp only [frameTransactionHash, h, he, bind, Except.bind, pure, Except.pure]; rfl⟩
-
 /-- A block with an RLP form has a hash for each of its ommers and each of its transactions.
 
 Each frame transaction must also have a signature hash. -/
@@ -270,11 +247,11 @@ private theorem hashes_of_rawBlock {r : BlockRecord} {raw : ByteArray} (h : r.ra
       pure, Except.pure]; rfl⟩
   · obtain ⟨et, het⟩ := hall (Serialization.Rlp.Codec.toItem txItems) (by simp)
     intro tx htxm
-    -- A frame transaction hashes its signature hash and its proofs.
+    -- A frame transaction uses its canonical signature hash.
     cases tx with
     | frame f =>
       obtain ⟨sh, hsh⟩ := hframe f htxm
-      exact frameTransactionHash_of_signatureHash hsh
+      exact ⟨sh, transactionHash_frame_of_signatureHash hsh⟩
     | _ =>
       obtain ⟨item, hitem, hb⟩ := EthLib.Base.exists_mem_of_mapM_ok htx htxm
       obtain ⟨e, he⟩ := encode_of_mem_list het item (by simpa [Serialization.Rlp.Codec.toItem])

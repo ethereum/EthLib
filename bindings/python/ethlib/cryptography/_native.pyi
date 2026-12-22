@@ -2231,7 +2231,7 @@ def tx_type(fork: str, tx: bytes, /) -> int:
     ...
 
 def tx_hash(fork: str, tx: bytes, /) -> bytes:
-    """The hash of a transaction: the Keccak-256 hash of its bytes."""
+    """The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction."""
     ...
 
 def personal_digest(message: bytes, /) -> bytes:
