@@ -69,8 +69,12 @@ theorem onlyCredited_systemCall {env : BlockEnvironment fork} {block : BlockStat
     exact credits hcall
 
 /-- The DAO transfer only credits every account other than the ones that it empties. -/
-theorem onlyCredited_applyDaoFork {tx tx' : TransactionState} (h : applyDaoFork fork tx = .ok tx')
+theorem onlyCredited_applyDaoFork {tx tx' : TransactionState}
+    -- The DAO transfer gives `tx'`.
+    (h : applyDaoFork fork tx = .ok tx')
+    -- The transfer does not empty the account.
     (spared : address ∉ DAO_ACCOUNTS) :
+    -- The account keeps its nonce and code hash, and holds at least its old balance.
     (tx.getAccount address).OnlyCredited (tx'.getAccount address) := by
   refine foldlM_ok_invariant_of_mem
     (fun mid : TransactionState => (tx.getAccount address).OnlyCredited (mid.getAccount address))
@@ -80,8 +84,11 @@ theorem onlyCredited_applyDaoFork {tx tx' : TransactionState} (h : applyDaoFork 
 
 /-- The rewards of a block only credit every account. -/
 theorem onlyCredited_payRewards {tx tx' : TransactionState} {coinbase : Address} {number : Nat}
-    {ommers : List (Address × Nat)} (h : payRewards fork tx coinbase number ommers = .ok tx')
-    (address : Address) : (tx.getAccount address).OnlyCredited (tx'.getAccount address) := by
+    {ommers : List (Address × Nat)}
+    -- The rewards of the block give `tx'`.
+    (h : payRewards fork tx coinbase number ommers = .ok tx') (address : Address) :
+    -- Every account keeps its nonce and code hash, and holds at least its old balance.
+    (tx.getAccount address).OnlyCredited (tx'.getAccount address) := by
   unfold payRewards at h
   split at h
   · cases h
@@ -92,7 +99,7 @@ theorem onlyCredited_payRewards {tx tx' : TransactionState} {coinbase : Address}
 
 /-! ## The body of a block -/
 
-/-- The body of a block only credits an account that has a nonce and no code, and signs nothing.
+/-- The body of a block only credits an account with no code that signs nothing in the block.
 
 The nonce must be at least 1.
 
@@ -145,8 +152,8 @@ theorem onlyCredited_applyBody {config : ChainConfig} {env : BlockEnvironment fo
     show Account.OnlyCredited _ _
     rw [getAccount_ofBlock_incorporateTxIntoBlock]
     exact credited.trans (credits tx hstep)
-  -- The DAO transfer only credits the account, since it runs only where `dao` spares the account.
-  have h₀ : P run.transferred := by
+  -- The DAO transfer only credits the account, which is not one that the transfer empties.
+  have transferred : P run.transferred := by
     have hdao := run.transferredOk
     unfold daoTransfer at hdao
     split at hdao
@@ -156,25 +163,25 @@ theorem onlyCredited_applyBody {config : ChainConfig} {env : BlockEnvironment fo
     · rw [← (Except.ok.inj hdao : start = run.transferred)]
       exact .of_eq rfl
   -- The system calls at the start of the block only credit the account.
-  have h₁ : P run.started.blockState := by
+  have started : P run.started.blockState := by
     obtain ⟨mid, hfirst, hnoFirst, hsecond, hnoSecond⟩ := startSystemCalls_eq_ok run.startedOk
     have hmid : P mid.blockState := by
       by_cases dencun : .dencun ≤ fork
       · obtain ⟨out, hout, hjoin⟩ := hfirst dencun
-        exact called h₀ hout hjoin
+        exact called transferred hout hjoin
       · rw [hnoFirst dencun]
-        exact h₀
+        exact transferred
     by_cases pectra : .pectra ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hsecond pectra
       exact called hmid hout hjoin
     · rw [hnoSecond pectra]
       exact hmid
   -- The transactions only credit the account, which sends none and accepts no authorization.
-  have h₂ : P run.txs.body.blockState := by
+  have processed : P run.txs.body.blockState := by
     have htxs := run.txsOk
     rw [applyTransactions_unfold] at htxs
     refine foldlM_ok_invariant_of_mem (fun before : BodyOutput fork => P before.body.blockState)
-      (fun before item after mem credited hstep => ?_) h₁ htxs
+      (fun before item after mem credited hstep => ?_) started htxs
     obtain ⟨tx, index⟩ := item
     have member : tx ∈ block.transactions := List.fst_mem_of_mem_zipIdx mem
     obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
@@ -182,32 +189,32 @@ theorem onlyCredited_applyBody {config : ChainConfig} {env : BlockEnvironment fo
     refine joined credited (onlyCredited_processTransaction txRun.outOk (credited.nonce ▸ nonce)
       (credited.codeHash.trans code) (fun same => silent.sender tx member ?_) ?_) txRun.bodyOk
     · rw [check.senderOk, ← same, included]
-    · exact acceptedBy_eq_nil (credited.nonce ▸ silent.authority tx member)
+    · exact acceptedBy_eq_nil_iff.mpr (credited.nonce ▸ silent.authority tx member)
   -- The withdrawals only credit the account, since they only create ether.
-  have h₃ : P run.withdrawn.blockState := by
+  have withdrawn : P run.withdrawn.blockState := by
     by_cases shapella : .shapella ≤ fork
     · obtain ⟨tx, htx, hjoin⟩ := run.withdrawnOk shapella
-      exact joined h₂ (onlyCredited_foldlM_createEther _ _ htx address) hjoin
+      exact joined processed (onlyCredited_foldlM_createEther _ _ htx address) hjoin
     · rw [run.withdrawnBefore shapella]
-      exact h₂
+      exact processed
   -- The calls that read the requests only credit the account.
-  have h₄ : P run.requested.blockState := by
+  have requested : P run.requested.blockState := by
     obtain ⟨hnoPectra, hpectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases pectra : .pectra ≤ fork
     · obtain ⟨_, read, -, hread, hresult⟩ := hpectra pectra
       rw [(RequestsOutput.mk.inj hresult).1]
       refine foldlM_ok_invariant (fun soFar : RequestsOutput => P soFar.body.blockState)
-        (fun soFar contract next credited hstep => ?_) h₃ hread
+        (fun soFar contract next credited hstep => ?_) withdrawn hread
       obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
       exact called credited (checkedSystemCall_ok hout).2.1 hjoin
     · rw [(RequestsOutput.mk.inj (hnoPectra pectra)).1]
-      exact h₃
+      exact withdrawn
   -- The rewards only credit the account, since they only create ether.
-  exact ran h₄ (fun _ paid => onlyCredited_payRewards paid address) run.rewardedOk
+  exact ran requested (fun _ paid => onlyCredited_payRewards paid address) run.rewardedOk
 
 /-! ## A block and a run of blocks -/
 
-/-- A block takes no ether from an account that has a nonce and no code, and signs nothing in it.
+/-- A block takes no ether from an account with no code that signs nothing in the block.
 
 The account also keeps its nonce, and has no code after the block.
 
@@ -237,7 +244,7 @@ theorem onlyCredited_stateTransition {chain : BlockChain} {block : Block fork Tr
   exact (onlyCredited_applyBody hbody nonce code silent dao).trans
     (.of_eq (State.BlockState.getAccount_applyChanges run.body.output.block address))
 
-/-- A run of blocks takes no ether from an account with a nonce, no code and no signature in it.
+/-- A run of blocks takes no ether from an account with no code that signs nothing in them.
 
 The account also keeps its nonce, and has no code after the run.
 

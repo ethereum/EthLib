@@ -32,13 +32,13 @@ structure Account.OnlyCredited (before after : Account) : Prop where
 theorem Account.OnlyCredited.of_eq {before after : Account} (h : after = before) :
     before.OnlyCredited after := by
   subst h
-  exact ⟨rfl, rfl, BitVec.le_refl _⟩
+  exact { nonce := rfl, codeHash := rfl, balance := BitVec.le_refl _ }
 
 /-- Two changes in a row only credit an account, if each of them does. -/
 theorem Account.OnlyCredited.trans {a b c : Account} (hab : a.OnlyCredited b)
     (hbc : b.OnlyCredited c) : a.OnlyCredited c :=
-  ⟨hbc.nonce.trans hab.nonce, hbc.codeHash.trans hab.codeHash,
-    BitVec.le_trans hab.balance hbc.balance⟩
+  { nonce := hbc.nonce.trans hab.nonce, codeHash := hbc.codeHash.trans hab.codeHash
+    balance := BitVec.le_trans hab.balance hbc.balance }
 
 namespace TransactionState
 
@@ -57,7 +57,7 @@ theorem onlyCredited_createEther {target : Address}
     (h : tx.createEther fork target amount = .ok tx') (address : Address) :
     (tx.getAccount address).OnlyCredited (tx'.getAccount address) := by
   obtain ⟨balance, nonce, codeHash⟩ := getAccount_createEther h address
-  exact ⟨nonce, codeHash, BitVec.le_def.mpr (balance ▸ Nat.le_add_right _ _)⟩
+  exact { nonce, codeHash, balance := BitVec.le_def.mpr (balance ▸ Nat.le_add_right _ _) }
 
 /-- A list of creations of ether only credits every account. -/
 theorem onlyCredited_foldlM_createEther {α : Type} (target : α → Address) (amount : α → U256)
@@ -65,11 +65,15 @@ theorem onlyCredited_foldlM_createEther {α : Type} (target : α → Address) (a
     (h : items.foldlM (fun tx x => tx.createEther fork (target x) (amount x)) tx = .ok tx')
     (address : Address) : (tx.getAccount address).OnlyCredited (tx'.getAccount address) := by
   obtain ⟨balance, nonce, codeHash⟩ := getAccount_foldlM_createEther target amount items h address
-  exact ⟨nonce, codeHash, BitVec.le_def.mpr (balance ▸ Nat.le_add_right _ _)⟩
+  exact { nonce, codeHash, balance := BitVec.le_def.mpr (balance ▸ Nat.le_add_right _ _) }
 
 /-- A move of ether only credits every account other than its sender. -/
 theorem onlyCredited_moveEther {sender recipient address : Address}
-    (h : tx.moveEther fork sender recipient amount = .ok tx') (hne : sender ≠ address) :
+    -- The move of `amount` from `sender` to `recipient` gives `tx'`.
+    (h : tx.moveEther fork sender recipient amount = .ok tx')
+    -- The account is not the sender.
+    (hne : sender ≠ address) :
+    -- The account keeps its nonce and code hash, and holds at least its old balance.
     (tx.getAccount address).OnlyCredited (tx'.getAccount address) := by
   unfold moveEther at h
   obtain ⟨debited, hdebit, hcredit⟩ := Base.bind_ok_iff.mp h

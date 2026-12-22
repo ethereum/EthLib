@@ -128,13 +128,13 @@ theorem onlyCredited_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
       decide
     have after := PlainAccount.of_createsFresh (createsFresh_processCreateMessage guard hrun) plain₁
       ne.symm
-    exact ⟨onlyCredited_processCreateMessage guard hrun funds₁ plain₁.2.2 after.2.1, fun marked =>
+    exact ⟨creditsCodeless_processCreateMessage guard hrun funds₁ plain₁.2.2 after.2.1, fun marked =>
       unmarked_processCreateMessage guard hrun ne plain₁ unmarked₁
         (accountsToDelete_ofFrame_subset _ _ _ address marked)⟩
   · have empty : first.message.currentTarget = address → first.message.code.size = 0 :=
       fun at_ => runsNone (by rw [call, recipient target call, ← current, at_])
     have after := PlainAccount.of_createsFresh (createsFresh_processMessage hrun) plain₁ id
-    exact ⟨onlyCredited_processMessage hrun empty funds₁ plain₁.2.2 after.2.1, fun marked =>
+    exact ⟨creditsCodeless_processMessage hrun empty funds₁ plain₁.2.2 after.2.1, fun marked =>
       unmarked_processMessage hrun empty plain₁ unmarked₁
         (accountsToDelete_ofFrame_subset _ _ _ address marked)⟩
 
@@ -142,7 +142,7 @@ end Meter
 
 /-! ## The transaction -/
 
-/-- A transaction only credits an account that has a nonce and no code, and signs nothing in it.
+/-- A transaction only credits an account with no code that signs nothing in it.
 
 That holds at every fork, whether or not the transaction ends with an error.
 
@@ -184,10 +184,11 @@ theorem onlyCredited_processTransaction {env : BlockEnvironment fork} {block : S
       (fun _ _ caller => sender ((caller_transactionMessage hmessage).symm.trans caller))
       ⟨nonce, by simp [created], code⟩ refuses (by simp)
     obtain ⟨-, settledNonce, settledCode, settledBalance, -⟩ := settleGas_accounts hsettle address
-    -- An account with a nonce that is not marked stays at the end of the transaction.
+    -- An account with a nonce of at least 1 that is not marked stays after the deletions.
     rw [getAccount_deleteAccounts hdelete (by rw [settledNonce, credited.nonce]; exact nonce)
       unmarked]
     -- The settlement of gas only adds to balances.
-    exact credited.trans ⟨settledNonce, settledCode, BitVec.le_def.mpr (by omega)⟩
+    exact credited.trans
+      { nonce := settledNonce, codeHash := settledCode, balance := BitVec.le_def.mpr (by omega) }
 
 end EthLib.Execution.Transactions

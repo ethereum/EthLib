@@ -3469,7 +3469,7 @@ The theorems on the supply cover only the sum of the balances.
 Alone, they would let a block move ether out of an account that signed nothing.
 `onlyCredited_stateTransition` (`Execution/Proofs/Blocks/Credited.lean`) rules that out for an account with a nonce of at least 1 and no code, at every fork.
 The account must send no transaction of the block.
-It must also sign no authorization in it that is valid for this chain and names its nonce.
+It must also sign no authorization in it that names this chain or chain ID 0, and its nonce.
 If the block makes the DAO transfer, the account must not be one that the transfer empties.
 Then the account has the same nonce and no code after the block, and at least the balance that it had.
 `ChainRunTo.onlyCredited` (same file) proves the same along a run of blocks.

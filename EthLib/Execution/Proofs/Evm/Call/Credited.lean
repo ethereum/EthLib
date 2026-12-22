@@ -6,7 +6,9 @@ public import EthLib.Execution.Proofs.State.Credited
 /-!
 # Proofs: a message only credits an account without code
 
-A frame takes ether only from the account that it runs at, and only when it runs code there.
+Only code that runs at an account takes ether from it.
+
+A message also moves its value from its caller when it starts.
 
 So a message only credits an account without code, with three exceptions.
 
@@ -30,8 +32,12 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] {address : Address}
 omit [GasMeter Meter] in
 /-- The end of a SELFDESTRUCT only credits every account other than the one that runs it. -/
 theorem onlyCredited_finishSelfdestruct {beneficiary : Address} {refund : Nat}
-    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after)
+    {evm after : Evm fork Meter}
+    -- The SELFDESTRUCT ends with the frame `after`.
+    (h : finishSelfdestruct fork beneficiary refund evm = .ok after)
+    -- The frame runs at another account.
     (hne : evm.message.currentTarget ≠ address) :
+    -- The account keeps its nonce and code hash, and holds at least its old balance.
     (evm.state.getAccount address).OnlyCredited (after.state.getAccount address) := by
   obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
   have hout : address ∉ [evm.message.currentTarget] := by simpa using hne.symm
@@ -45,7 +51,7 @@ theorem onlyCredited_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 
 /-- Each write of a frame only credits every account other than the one that the frame runs at.
 
-The writes keep the message, so the frames on the way do not run at `address` either. -/
+The writes keep the message, so the frame runs at the same account after each of them. -/
 theorem stepRules_onlyCredited (address : Address) :
     StepRules fork (fun a b : Evm fork Meter => b.message = a.message ∧
       (a.message.currentTarget ≠ address →
@@ -90,8 +96,11 @@ def MovesNoneFrom (address : Address) (message : Message fork) : Prop :=
 /-- The start of a message only credits every account that the message moves no value from. -/
 theorem onlyCredited_entered {message : Message fork} {state entry : TransactionState}
     {substate entrySubstate : Substate}
+    -- The message starts from `state` in the state `entry`.
     (h : Entered fork message state substate entry entrySubstate)
+    -- The message moves no value from the account.
     (funds : MovesNoneFrom address message) :
+    -- The account keeps its nonce and code hash, and holds at least its old balance.
     (state.getAccount address).OnlyCredited (entry.getAccount address) := by
   have start : (state.getAccount address).OnlyCredited
       ((startState fork message state).getAccount address) := by
@@ -233,12 +242,17 @@ private theorem creditsCodeless_induction [LawfulGasMeter Meter] (address : Addr
 That holds at every fork, whether or not the call ends with an error.
 
 The call must move no value from that account, and must run no code there. -/
-theorem onlyCredited_processMessage [LawfulGasMeter Meter] {message : Message fork}
+theorem creditsCodeless_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The call runs to the frame `ended`, which may have halted with an error.
     (h : processMessage fork message state substate meter held = .ok ended)
+    -- The call runs no code when its current target is the account.
     (empty : message.currentTarget = address → message.code.size = 0)
-    (funds : MovesNoneFrom address message) : CreditsCodeless address state ended.val.state :=
+    -- The call moves no value from the account.
+    (funds : MovesNoneFrom address message) :
+    -- The call only credits the account, if it has no code and is not created at the end.
+    CreditsCodeless address state ended.val.state :=
   (creditsCodeless_induction address message.gas).1 message state substate meter held rfl ended h
     empty funds
 
@@ -249,13 +263,17 @@ That holds at every fork, whether or not the creation ends with an error.
 The creation must move no value from that account.
 
 The nonce of its new address must not be the greatest nonce of EIP-2681. -/
-theorem onlyCredited_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
+theorem creditsCodeless_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- The nonce of the new address is not the greatest nonce of EIP-2681.
     (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
+    -- The creation runs to the frame `ended`, which may have halted with an error.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
-    (funds : MovesNoneFrom address message) : CreditsCodeless address state ended.val.state :=
+    -- The creation moves no value from the account.
+    (funds : MovesNoneFrom address message) :
+    -- The creation only credits the account, if it has no code and is not created at the end.
+    CreditsCodeless address state ended.val.state :=
   (creditsCodeless_induction address message.gas).2 message state substate meter held rfl ended h
     guard funds
 
