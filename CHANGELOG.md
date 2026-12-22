@@ -29,6 +29,7 @@ Not yet released.
   `frameStepRules_balanceOf` (new, `Execution/Proofs/Evm/Call/Supply.lean`) states that each write of a step other than SELFDESTRUCT keeps every balance.
   `depositCode_cases_error` (`Execution/Proofs/Evm/Call/MessageCall.lean`, formerly the private `depositCode_refund` of `Refund.lean`) is now public.
   No existing public statement changes.
+
 - In Lean, `Option` and `Except (UInt32 × String)` Python export codecs are lawful exactly when their payload is lawful and never encodes as the outer `None` or failure ([#7055](https://github.com/ethereum/EthLib/pull/7055)).
   `lawfulPy_option_iff` (new, `Base/Proofs/Exports/PyValue.lean`) states that an option is lawful exactly when its payload is lawful and never encodes as `None`.
   `lawfulPy_except_iff` (new, same file) states that a result is lawful exactly when its payload is lawful and never encodes as a failure (`NoFailurePy`).
