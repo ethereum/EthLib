@@ -7,18 +7,21 @@ public import EthLib.Cryptography.Proofs.ScaledCurve
 /-!
 # Proofs: the RFC 9380 G1 11-isogeny is a group homomorphism with a dual
 
-The 11-isogeny of RFC 9380 Appendix E.2 lifts `MapToCurve.isoMapG1` to a group homomorphism.
+The 11-isogeny map of RFC 9380 Appendix E.2 extends to a group homomorphism.
 
-It maps `E' : y^2 = x^3 + A' * x + B'` to `E : y^2 = x^3 + 4`, with an explicit Vélu dual.
+It maps `E' : y^2 = x^3 + A' * x + B'` to `E : y^2 = x^3 + 4`, the curve of `G1`.
 
-Both compositions are multiplication by 11, and both rational kernels have exact order 11.
+So the sum of two outputs is the image of the sum on `E'`, as RFC 9380 §6.6.3 states.
+
+A dual map goes back, both compositions are multiplication by 11, and both kernels have 11 points.
 -/
 
 namespace EthLib.Cryptography.Bls.MapToCurve
 
 open EthLib.Cryptography.Bls
 open WeierstrassCurve.Affine
-open EthLib.Cryptography.ShortWeierstrass (curve discriminant_eq negY_eq nonsingular_of_eq some_congr)
+open EthLib.Cryptography.ShortWeierstrass
+  (curve discriminant_eq negY_eq nonsingular_of_eq some_congr)
 
 noncomputable section
 
@@ -490,7 +493,7 @@ private theorem testAt {S T : Pt A B} (ht : Long T) (hs : S ≠ 0) (hfs : f.send
 
 end Formula
 
--- Each forbidden equality removes at most one index, so twelve suffice for all chords.
+-- Each forbidden equality excludes at most one index of 1 to 12, so eleven of them leave one.
 private def Most (n : ℕ) (p : ℕ → Prop) :=
   ∃ s : Finset ℕ, s.card ≤ n ∧ ∀ i : ℕ, 0 < i → i ≤ 12 → i ∉ s → p i
 
@@ -1050,17 +1053,6 @@ private theorem kernelCard (ho : Q ≠ 0 ∧ eleven Q = 0) (h : ∀ P, u P = 0 �
   rw [e, Nat.card_zmultiples]
   exact addOrderOf_eq_prime ((eleven_eq Q).symm.trans ho.2) ho.1
 
-private theorem fibers (hc : Nat.card {P // u P = 0} = 11) (R : H) :
-    Finite {P // u P = R} ∧ Nat.card {P // u P = R} ≤ 11 ∧
-    ((∃ P, u P = R) → Nat.card {P // u P = R} = 11) := by
-  by_cases he : ∃ P, u P = R
-  · obtain ⟨P, rfl⟩ := he
-    have h : Nat.card {X // u X = u P} = 11 := (Nat.card_congr (u.fiberEquivKer P)).trans hc
-    exact ⟨Nat.finite_of_card_ne_zero (by rw [h]; decide), h.le, fun _ => h⟩
-  have hem : IsEmpty {P // u P = R} := ⟨fun P => he ⟨P.val, P.property⟩⟩
-  exact ⟨inferInstance, (Nat.card_eq_zero.mpr (Or.inl hem)).le.trans (Nat.zero_le _),
-    fun e => (he e).elim⟩
-
 end
 
 -- Affine addition certificates keep slopes as ratios, checking products without inversion.
@@ -1194,9 +1186,9 @@ private theorem trackRun {f : Formula A B a b} {g : Formula a b A B} {T : Pt A B
     · subst j; exact matchRow hq r
     exact ih hq s j (by omega) (by omega)
 
--- Low-degree coefficient certificates, least significant coefficient first.
+-- Polynomials as coefficient lists, least significant coefficient first.
 --
--- Multiplication retains the exact length for nonempty inputs.
+-- The product of nonempty lists of lengths m and n has length m + n - 1.
 private def plus : List K → List K → List K
   | [], q => q
   | p, [] => p
@@ -1292,54 +1284,6 @@ private theorem curveCert {n m g : List K}
   have h := congrArg (fun p => ev p x) e
   simp only [ev_times, ev_plus, ev_cons, ev_nil] at h
   linear_combination h
-
--- The dual is accumulated one pair of opposite kernel points at a time.
-private def vx (z x : K) :=
-  let d := (x - z)⁻¹
-  6 * (z * z) * d + 4 * (z * z * z + 4) * (d * d)
-
-private def vy (z x : K) :=
-  let d := (x - z)⁻¹
-  6 * (z * z) * (d * d) + 8 * (z * z * z + 4) * (d * d * d)
-
-private abbrev Triple := List K × List K × List K
-
-private def startV : Triple := ([0, 1], [1], [1])
-
-private def bump (p : Triple) (z : K) : Triple :=
-  let l := line z
-  let v := 6 * (z * z)
-  let u := 4 * (z * z * z + 4)
-  let s := times p.2.2 p.2.2
-  let w := times l l
-  (plus (times p.1 w) (times s (plus (times [v] l) [u])),
-   plus (times p.2.1 (times w l)) (times (times s p.2.2) (plus (times [-v] l) [-(2 * u)])),
-   times p.2.2 l)
-
-private def Holds (p : Triple) (x X Y : K) := ev p.2.2 x ≠ 0 ∧
-  ev p.1 x = X * ev p.2.2 x ^ 2 ∧ ev p.2.1 x = Y * ev p.2.2 x ^ 3
-
-private theorem startHolds (x : K) : Holds startV x x 1 := by
-  simp only [Holds, startV, ev_cons, ev_nil, mul_zero, add_zero, mul_one, zero_add,
-    one_pow, ne_eq, one_ne_zero, not_false_eq_true, and_self]
-
-private theorem Holds.more {p : Triple} {x X Y z : K} (h : Holds p x X Y) (hz : x ≠ z) :
-    Holds (bump p z) x (X + vx z x) (Y - vy z x) := by
-  obtain ⟨hg, hn, hm⟩ := h
-  have hd := sub_ne_zero.mpr hz
-  simp only [Holds, bump, ev_plus, ev_times, ev_line, ev_cons, ev_nil, hn, hm,
-    mul_zero, add_zero, vx, vy]
-  exact ⟨mul_ne_zero hg hd, by field_simp, by field_simp; ring⟩
-
-private def fiveV (p q r s t : K) := bump (bump (bump (bump (bump startV p) q) r) s) t
-
-private theorem fiveHolds {x p q r s t : K} (hp : x ≠ p) (hq : x ≠ q) (hr : x ≠ r)
-    (hs : x ≠ s) (ht : x ≠ t) : Holds (fiveV p q r s t) x
-    (x + (vx p x + vx q x + vx r x + vx s x + vx t x))
-    (1 - (vy p x + vy q x + vy r x + vy s x + vy t x)) := by
-  have h := (((((startHolds x).more hp).more hq).more hr).more hs).more ht
-  simp only [fiveV, sub_eq_add_neg, neg_add, add_assoc] at h ⊢
-  exact h
 
 private def word (hi lo : ℕ) : K := ((Nat.add (Nat.mul hi (Nat.pow 2 192)) lo : ℕ) : K)
 
@@ -1583,9 +1527,6 @@ private def dual : Formula 0 4 ca cb where
   cop := noCancel rFactors (by decide +kernel)
   valid := curveCert (by decide +kernel)
 
-private theorem dualTerms : fiveV r1.1 r2.1 r3.1 r4.1 r5.1 = (dn, dm, dg) := by
-  decide +kernel
-
 private theorem nsq1 : (curve ca cb).Nonsingular q1.1 q1.2 :=
   smooth (by decide +kernel) (by decide +kernel)
 
@@ -1593,7 +1534,7 @@ private theorem nsr1 : (curve 0 4).Nonsingular r1.1 r1.2 :=
   smooth (by decide +kernel) (by decide +kernel)
 
 
--- Ladders certify prime-order periods independently of either rational map.
+-- Ladders certify points of the prime order 52437899, without either rational map.
 private def t1 : Coord :=
   (word 0x1779646c9ca43198777ab828f015b4130ff5ee73c650a03a
      0x71ea864f0f555aa7968eb564b8717729775d37f2c331e2ff,
@@ -2206,7 +2147,9 @@ private theorem runJoin {f : Formula A B a b} {g : Formula a b A B} {base p q : 
     rw [List.cons_append, runTest, Bool.and_eq_true] at h ⊢
     exact ⟨h.1, ih h.2⟩
 
--- Paired orbit table checked against both predecessors and rational maps.
+-- Row i holds the i-th multiples of the two long points and of 11 times the first.
+--
+-- Each row is checked against the previous row and against both maps.
 private def row2 : Row :=
   (t2,
    u2,
@@ -3278,8 +3221,9 @@ private theorem denomY (x : Fp) : Fp.toZMod (evaluate K4 x + Fp.powNat x 15) =
 
 private theorem affineRep (x y : Fp) {u v : K} (h : (curve 0 4).Nonsingular u v)
     (hx : Fp.toZMod x = u) (hy : Fp.toZMod y = v) :
-    G1.Valid ⟨x, y, Fp.one⟩ ∧ Point.some _ _ h = G1.toPoint ⟨x, y, Fp.one⟩ := by
-  have hr : G1.rep ⟨x, y, Fp.one⟩ = ![u, v, 1] := by
+    G1.Valid { x := x, y := y, z := Fp.one } ∧
+      Point.some _ _ h = G1.toPoint { x := x, y := y, z := Fp.one } := by
+  have hr : G1.rep { x := x, y := y, z := Fp.one } = ![u, v, 1] := by
     change ![Fp.toZMod x, Fp.toZMod y, Fp.toZMod Fp.one] = _
     rw [hx, hy, Fp.one_def, Fp.toZMod_one]
   have hv : G1.curve.Nonsingular ![u, v, 1] :=
@@ -3312,16 +3256,6 @@ private theorem addBridge (x y z t : Fp) (h : (curve ca cb).Nonsingular (Fp.toZM
   rw [G1.toPoint_add (deployed x y h).1 (deployed z t k).1, map_add, agree x y h, agree z t k]
   rfl
 
-private theorem negBridge (x y : Fp) (h : (curve ca cb).Nonsingular (Fp.toZMod x) (Fp.toZMod y)) :
-    G1.toPoint (isoMapG1 x (-y)) = G1.toPoint (G1.neg (isoMapG1 x y)) := by
-  have e : Fp.toZMod (-y) = (curve ca cb).negY (Fp.toZMod x) (Fp.toZMod y) := by
-    rw [Fp.toZMod_neg, negY_eq]
-  have k : (curve ca cb).Nonsingular (Fp.toZMod x) (Fp.toZMod (-y)) := by
-    rw [e]; exact (nonsingular_neg ..).mpr h
-  have ho : Point.some _ _ k = -Point.some _ _ h := by rw [Point.neg_some]; exact some_congr rfl e _ _
-  rw [G1.toPoint_neg (deployed x y h).1, ← agree x _ k, ← agree x y h, ho, map_neg]
-  rfl
-
 private theorem zeroBridge (x y : Fp) (h : (curve ca cb).Nonsingular (Fp.toZMod x) (Fp.toZMod y)) :
     isoMapG1 x y = G1.zero ↔ phi (.some _ _ h) = 0 := by
   refine ⟨fun e => by rw [agree x y h, e, G1.toPoint_zero]; rfl, fun e => ?_⟩
@@ -3333,39 +3267,6 @@ private theorem zeroBridge (x y : Fp) (h : (curve ca cb).Nonsingular (Fp.toZMod 
   rw [isoMapG1]
   simp only [Fp.baseField_isZero, Fp.baseField_powNat, Bool.or_eq_true, G1.isZero_iff, denomX, hg,
     zero_pow (by decide : 2 ≠ (0 : ℕ)), true_or, ite_true]
-
-end
-
-section
-open Polynomial MapToCurve
-
-private def fpPol (l : List Fp) : Polynomial K :=
-  l.foldr (fun c r => C (Fp.toZMod c) + X * r) (C 0)
-
-private theorem fpPoly (l : List Fp) : fpPol l = pol (zs l) := by
-  induction l with
-  | nil => exact map_zero C
-  | cons c l ih =>
-    simp only [fpPol, zs, List.foldr_cons, List.map_cons, pol_cons] at ih ⊢
-    rw [ih]
-
-private theorem polLine (x : K) : pol (line x) = X - C x := by
-  rw [line, pol_cons, pol_cons, pol_nil, mul_zero, add_zero, map_one, mul_one, map_neg]
-  ring
-
-private theorem denominators :
-    let g := (X - C q1.1) * (X - C q2.1) * (X - C q3.1) * (X - C q4.1) * (X - C q5.1)
-    let p := X * X * (X * X) * X
-    fpPol K2 + p * p = g * g ∧ fpPol K4 + p * p * p = g * g * g := by
-  have eg := congrArg pol qFactors
-  simp only [quintic, pol_times, polLine] at eg
-  have ex := congrArg pol kTwo
-  have ey := congrArg pol kFour
-  rw [pol_top, pol_times, eg, show (zs K2).length = 10 from rfl] at ex
-  rw [pol_top, pol_times, pol_times, eg, show (zs K4).length = 15 from rfl] at ey
-  dsimp only
-  rw [fpPoly, fpPoly, ← ey, ← ex]
-  constructor <;> ring
 
 end
 
@@ -3408,96 +3309,76 @@ private theorem qCard : Nat.card {P // phi P = 0} = 11 := kernelCard qOrder qKer
 
 private theorem rCard : Nat.card {P // psi P = 0} = 11 := kernelCard rOrder rKernel
 
-/-! ## Public group homomorphisms, kernels, and `[11]` identities -/
-
-private theorem curve_eq_isoG1Curve :
-    curve ca cb = ⟨0, 0, 0, Fp.toZMod Aprime, Fp.toZMod Bprime⟩ := by
-  rw [← aEq, ← bEq]
-  rfl
-
-private theorem curve_eq_g1Curve : curve 0 4 = G1.curve.toAffine := rfl
-
-private theorem eleven_eq_nsmul {A B : K} (P : Pt A B) : eleven P = 11 • P := by
-  unfold eleven
-  simp only [show (11 : ℕ) = 8 + 2 + 1 by rfl, add_nsmul, one_nsmul,
-    show (8 : ℕ) = 4 + 4 by rfl, show (4 : ℕ) = 2 + 2 by rfl, two_nsmul]
+/-! ## The isogeny and its dual as group homomorphisms -/
 
 public section
 
-/-- The RFC 9380 Appendix E.2 isogenous curve `E' : y^2 = x^3 + A' * x + B'` over `Fp`. -/
+/-- The curve `E' : y^2 = x^3 + A' * x + B'` of RFC 9380 Appendix E.2, over `ZMod p`. -/
 def isoG1Curve : WeierstrassCurve.Affine (ZMod Fp.modulus) := curve ca cb
 
-/-- The RFC 9380 Appendix E.2 11-isogeny from `E'` to `G1`'s curve as a group homomorphism. -/
+/-- The curve is the short Weierstrass curve with the coefficients `A'` and `B'`. -/
+theorem isoG1Curve_eq : isoG1Curve = curve (Fp.toZMod Aprime) (Fp.toZMod Bprime) := by
+  rw [aEq, bEq]
+  rfl
+
+/-- Every solution of the equation of `E'` in `Fp` is a point of the curve. -/
+theorem isoG1Curve_nonsingular {x y : Fp} (h : y * y = x * x * x + Aprime * x + Bprime) :
+    isoG1Curve.Nonsingular (Fp.toZMod x) (Fp.toZMod y) := by
+  have e := congrArg Fp.toZMod h
+  simp only [Fp.toZMod_add, Fp.toZMod_mul, aEq, bEq] at e
+  exact smooth (by decide +kernel) (by linear_combination e)
+
+/-- The 11-isogeny of RFC 9380 Appendix E.2, from `E'` to the curve of `G1`. -/
 def isoG1Hom : isoG1Curve.Point →+ G1.curve.toAffine.Point := phi
 
-/-- The explicit Vélu dual 11-isogeny from `G1`'s curve back to `E'` as a group homomorphism. -/
+/-- A homomorphism back to `E'`, whose compositions with the isogeny are multiplication by 11. -/
 def dualG1Hom : G1.curve.toAffine.Point →+ isoG1Curve.Point := psi
 
-/-- The homomorphism `isoG1Hom` agrees with `MapToCurve.isoMapG1` on every affine point of `E'`. -/
+/-- The homomorphism agrees with the isogeny map as written, at every affine point of `E'`. -/
 theorem isoG1Hom_eq_toPoint_isoMapG1 (x y : Fp)
-    -- The point `(x, y)` is nonsingular on `E'`.
+    -- The point `(x, y)` is on `E'`.
     (h : isoG1Curve.Nonsingular (Fp.toZMod x) (Fp.toZMod y)) :
-    -- The homomorphism sends it to the affine point of `isoMapG1 x y`.
+    -- The homomorphism sends it to the group element of the map's output.
     isoG1Hom (Point.some (Fp.toZMod x) (Fp.toZMod y) h) = G1.toPoint (isoMapG1 x y) :=
   agree x y h
 
-/-- Addition in `G1` of two `isoMapG1` images matches addition on `E'` followed by `isoG1Hom`. -/
+/-- Adding the images of two points of `E'` in `G1` gives the image of their sum. -/
 theorem toPoint_add_isoMapG1 (x₁ y₁ x₂ y₂ : Fp)
-    -- The first point is nonsingular on `E'`.
+    -- The first point is on `E'`.
     (h₁ : isoG1Curve.Nonsingular (Fp.toZMod x₁) (Fp.toZMod y₁))
-    -- The second point is nonsingular on `E'`.
+    -- The second point is on `E'`.
     (h₂ : isoG1Curve.Nonsingular (Fp.toZMod x₂) (Fp.toZMod y₂)) :
-    -- Adding the images in `G1` equals mapping the sum on `E'`.
+    -- The sum of the two outputs in `G1` is the image of the sum on `E'`.
     G1.toPoint (G1.add (isoMapG1 x₁ y₁) (isoMapG1 x₂ y₂)) =
       isoG1Hom (Point.some (Fp.toZMod x₁) (Fp.toZMod y₁) h₁ +
         Point.some (Fp.toZMod x₂) (Fp.toZMod y₂) h₂) :=
   addBridge x₁ y₁ x₂ y₂ h₁ h₂
 
-/-- `isoMapG1` returns `G1.zero` exactly when the point lies in the kernel of `isoG1Hom`. -/
+/-- The isogeny map as written returns the identity exactly on the kernel. -/
 theorem isoMapG1_eq_zero_iff (x y : Fp)
-    -- The point `(x, y)` is nonsingular on `E'`.
+    -- The point `(x, y)` is on `E'`.
     (h : isoG1Curve.Nonsingular (Fp.toZMod x) (Fp.toZMod y)) :
-    -- The implementation returns zero iff `isoG1Hom` vanishes on the point.
+    -- The map returns the identity iff the homomorphism sends the point to zero.
     isoMapG1 x y = G1.zero ↔ isoG1Hom (Point.some (Fp.toZMod x) (Fp.toZMod y) h) = 0 :=
   zeroBridge x y h
 
-/-- The rational kernel of `isoG1Hom` has exact cardinality 11. -/
+/-- The kernel of the isogeny has exactly 11 points. -/
 theorem card_ker_isoG1Hom : Nat.card {P : isoG1Curve.Point // isoG1Hom P = 0} = 11 :=
   qCard
 
-/-- Every fiber of `isoG1Hom` is finite with at most 11 rational points. -/
-theorem card_fiber_isoG1Hom_le (Q : G1.curve.toAffine.Point) :
-    Finite {P : isoG1Curve.Point // isoG1Hom P = Q} ∧
-      Nat.card {P : isoG1Curve.Point // isoG1Hom P = Q} ≤ 11 :=
-  ⟨(fibers qCard Q).1, (fibers qCard Q).2.1⟩
-
-/-- Every nonempty fiber of `isoG1Hom` has exact cardinality 11. -/
-theorem card_fiber_isoG1Hom_eq (Q : G1.curve.toAffine.Point)
-    -- The target point lies in the image of `isoG1Hom`.
-    (h : ∃ P : isoG1Curve.Point, isoG1Hom P = Q) :
-    -- Its fiber has 11 rational points.
-    Nat.card {P : isoG1Curve.Point // isoG1Hom P = Q} = 11 :=
-  (fibers qCard Q).2.2 h
-
-/-- The rational kernel of `dualG1Hom` has exact cardinality 11. -/
+/-- The kernel of the dual has exactly 11 points. -/
 theorem card_ker_dualG1Hom : Nat.card {Q : G1.curve.toAffine.Point // dualG1Hom Q = 0} = 11 :=
   rCard
 
-/-- Every fiber of `dualG1Hom` is finite with at most 11 rational points. -/
-theorem card_fiber_dualG1Hom_le (P : isoG1Curve.Point) :
-    Finite {Q : G1.curve.toAffine.Point // dualG1Hom Q = P} ∧
-      Nat.card {Q : G1.curve.toAffine.Point // dualG1Hom Q = P} ≤ 11 :=
-  ⟨(fibers rCard P).1, (fibers rCard P).2.1⟩
-
-/-- Composing `dualG1Hom` after `isoG1Hom` is multiplication by 11 on `E'`. -/
+/-- The dual after the isogeny is multiplication by 11 on `E'`. -/
 theorem dualG1Hom_comp_isoG1Hom (P : isoG1Curve.Point) :
     dualG1Hom (isoG1Hom P) = 11 • P :=
-  (leftEleven P).trans (eleven_eq_nsmul P)
+  (leftEleven P).trans (eleven_eq P)
 
-/-- Composing `isoG1Hom` after `dualG1Hom` is multiplication by 11 on `G1`'s curve. -/
+/-- The isogeny after the dual is multiplication by 11 on the curve of `G1`. -/
 theorem isoG1Hom_comp_dualG1Hom (Q : G1.curve.toAffine.Point) :
     isoG1Hom (dualG1Hom Q) = 11 • Q :=
-  (rightEleven Q).trans (eleven_eq_nsmul Q)
+  (rightEleven Q).trans (eleven_eq Q)
 
 end
 
