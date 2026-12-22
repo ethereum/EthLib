@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Network.Pool
+public import EthLib.Execution.Proofs.State.Credited
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 
 /-!
@@ -61,6 +62,17 @@ theorem admitToPool_eq_ok_iff {sender : Address} :
       have funded : ¬ (state.getAccount sender).balance.toNat < tx.maxGasFee + tx.value.toNat := by
         omega
       simp [fresh, funded]
+
+/-- A transaction that a pool keeps at a state is kept at any state that only credits its sender.
+
+The two states are read at the same fork and for the same chain. -/
+theorem admitToPool_of_onlyCredited {later : TransactionState} {sender : Address}
+    (h : admitToPool fork chainId state tx = .ok sender)
+    (credited : (state.getAccount sender).OnlyCredited (later.getAccount sender)) :
+    admitToPool fork chainId later tx = .ok sender := by
+  obtain ⟨gas, alone, fresh, funds⟩ := admitToPool_eq_ok_iff.mp h
+  exact admitToPool_eq_ok_iff.mpr ⟨gas, alone, credited.nonce ▸ fresh,
+    Nat.le_trans funds (BitVec.le_def.mp credited.balance)⟩
 
 /-- A transaction that may enter the next block at a state is kept by a pool at that state.
 

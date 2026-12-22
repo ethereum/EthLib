@@ -41,6 +41,17 @@ Not yet released.
   `size_paddingShake` (`Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) becomes public.
   No existing public statement changes.
 
+- In Lean, a block takes no ether from an account with a nonce of at least 1, no code and no signature in it.
+  `onlyCredited_stateTransition` (new, `Execution/Proofs/Blocks/Credited.lean`) proves it at every fork.
+  If the block makes the DAO transfer, the account must not be one that the transfer empties.
+  `SignsNothingIn` (new, same file) says that an address sends no transaction of a block.
+  It also says that the address signs no authorization in the block for a given chain and nonce.
+  `ChainRunTo.onlyCredited` (new, same file) proves the same along a run of blocks.
+  Both conclude `Account.OnlyCredited` (new, `Execution/Proofs/State/Credited.lean`): the nonce and the code hash stay, and the balance does not drop.
+  `onlyCredited_processMessage` and `onlyCredited_processCreateMessage` (new, `Execution/Proofs/Evm/Call/Credited.lean`) say when a call and a creation only credit an account without code.
+  `onlyCredited_processTransaction` (new, `Execution/Proofs/Transactions/Credited.lean`) says when a transaction does.
+  `acceptedBy_eq_nil` (new, `Execution/Proofs/Transactions/Authorization.lean`) shows that an authority that signed no authorization of a list for its nonce accepts none of them.
+  `admitToPool_of_onlyCredited` (new, `Execution/Proofs/Network/Pool.lean`) shows that a pool still keeps a transaction at a state that only credits its sender.
 - In Lean, two runs from one genesis order roots by the links that their states record ([#7029](https://github.com/ethereum/EthLib/pull/7029)).
   If the runs cache different headers at a slot, their finalized roots past that slot conflict in that order.
   Every checkpoint that both weigh then starts before that slot, unless the runs hash to a SHA-256 collision or a zero root.

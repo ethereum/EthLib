@@ -8,6 +8,7 @@ public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.CodeRules
 public import EthLib.Execution.Proofs.Transactions.Codes
 public import EthLib.Execution.Proofs.Transactions.CounterMeter
+public import EthLib.Execution.Proofs.Transactions.Credited
 public import EthLib.Execution.Proofs.Transactions.Deletion
 public import EthLib.Execution.Proofs.Transactions.EmptyStorage
 public import EthLib.Execution.Proofs.Transactions.Envelope
