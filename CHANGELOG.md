@@ -10,8 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Gloas on, the serialized SSZ size of an execution payload has an exact formula ([#7069](https://github.com/ethereum/EthLib/pull/7069)).
-  `ExecutionPayload.serialize_size_of_ge_glamsterdam` (new, `Consensus/Proofs/Containers/Execution.lean`) gives the exact byte length across presets and forks from Gloas on.
-  `ExecutionPayload.serialize_size_eq_min_iff_of_ge_glamsterdam` (new, same file) proves that the minimum length is reached exactly when extra data, transactions, withdrawals, and the block access list are empty.
+  `ExecutionPayload.serialize_size_of_ge_glamsterdam` (new, `Consensus/Proofs/Containers/Execution.lean`) gives the exact byte length at every preset with a nonempty Bloom filter, from the extra data, the transactions, the withdrawals and the block access list.
   No existing public statement changes.
 - In Lean, the program logic covers a cold SLOAD from Berlin with less than 2100 gas ([#7060](https://github.com/ethereum/EthLib/pull/7060)).
   `cold_shortG_of_sload` and `cold_short_of_sload` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
