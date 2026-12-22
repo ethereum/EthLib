@@ -34,8 +34,6 @@ inductive FrameDecodeError where
 
 /-- A rule that one frame of a transaction breaks. -/
 inductive FrameRule where
-  /-- The frames' gas limits sum to `2^64` or more, counted up to this frame. -/
-  | totalGasOverflow
   /-- A frame other than a sender frame sends value. -/
   | valueOutsideSender
   /-- A frame that may approve execution targets an account other than the sender. -/

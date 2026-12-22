@@ -145,6 +145,10 @@ _FRAME_ERRORS = "EthLib.Execution.FrameTransactions"
     [
         ("NONCE_MISMATCH_TOO_LOW", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooLow 2 1)"),
         ("NONCE_MISMATCH_TOO_HIGH", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooHigh 0 1)"),
+        (
+            "GAS_LIMIT_EXCEEDS_MAXIMUM",
+            f"frame ({_FRAME_ERRORS}.FrameError.gasLimitExceeded {2**32})",
+        ),
         ("TYPE_6_INVALID_FRAME_FORMAT", f"frame ({_FRAME_ERRORS}.FrameError.reservedNonceKeys)"),
         (
             "TYPE_6_INVALID_SIGNATURE",

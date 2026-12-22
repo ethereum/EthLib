@@ -9,7 +9,7 @@ import pytest
 from ethlib.execution import transactions
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
-from frame_transactions import FRAME_TX_TYPE, Mode, frame, int_bytes
+from frame_transactions import ATOMIC_BATCH_FLAG, FRAME_TX_TYPE, Mode, frame, int_bytes
 from raising import raises
 
 from .hegota import CHAIN_ID, FORK, SENDER
@@ -86,3 +86,33 @@ def test_total_cap_counts_state_gas_above_the_floor() -> None:
     message = f"frame (EthLib.Execution.FrameTransactions.FrameError.gasLimitExceeded {2**32})"
     with raises(transactions.TransactionError, message):
         transactions.check(FORK, CHAIN_ID, over)
+
+
+@pytest.mark.parametrize(
+    "first, second, derived",
+    [
+        # Execution limits that sum to exactly 2^64 break the execution cap.
+        ((1, 0), (2**64 - 1, 0), TWO_FRAME_INTRINSIC + 2**64),
+        # Execution and state limits that sum to exactly 2^64 break only the total cap.
+        ((2**20, 0), (0, 2**64 - 2**20), TWO_FRAME_INTRINSIC + 2**64),
+    ],
+)
+def test_gas_caps_bound_limits_that_sum_to_64_bits(
+    first: tuple[int, int], second: tuple[int, int], derived: int
+) -> None:
+    frames = [frame(Mode.DEFAULT, execution=e, state=s) for e, s in (first, second)]
+    message = f"frame (EthLib.Execution.FrameTransactions.FrameError.gasLimitExceeded {derived})"
+    with raises(transactions.TransactionError, message):
+        transactions.check(FORK, CHAIN_ID, _transaction(*frames))
+
+
+def test_frame_rules_come_before_the_gas_caps() -> None:
+    # The limits sum past 2^64 at the second frame, which also breaks a frame rule.
+    first = frame(Mode.DEFAULT, execution=2**64 - 1)
+    last = frame(Mode.DEFAULT, execution=2**64 - 1, flags=ATOMIC_BATCH_FLAG)
+    message = (
+        "frame (EthLib.Execution.FrameTransactions.FrameError.invalidFrame 1 "
+        "(EthLib.Execution.FrameTransactions.FrameRule.batchAtLastFrame))"
+    )
+    with raises(transactions.TransactionError, message):
+        transactions.check(FORK, CHAIN_ID, _transaction(first, last))
