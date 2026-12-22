@@ -426,6 +426,27 @@ theorem sstoreStep_of_gasLeft_le (h : fork ≥ .istanbul) {evm : Evm fork Meter}
   simp [sstoreStep, first, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure, h,
     low, throw, throwThe, MonadExceptOf.throw]
 
+/-- From Istanbul, SSTORE with 2300 gas left or less fails without an abort.
+
+From Glamsterdam, a static frame fails first, on a write in a static context. -/
+theorem sstoreStep_fails_of_gasLeft_le (h : fork ≥ .istanbul) {evm : Evm fork Meter}
+    (low : GasMeter.gasLeft evm.gas ≤ CALL_STIPEND) :
+    ∃ e, e.aborts = false ∧ sstoreStep evm = .error e := by
+  by_cases first : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
+  · exact ⟨_, rfl, sstoreStep_of_isStatic first.1 first.2⟩
+  match hs : evm.stack.val with
+  | key :: new :: rest =>
+    -- Otherwise the stipend check of EIP-2200 fails out of gas.
+    refine ⟨_, rfl, sstoreStep_of_gasLeft_le h hs low ?_⟩
+    by_cases hg : fork ≥ .glamsterdam
+    · exact .inr (Bool.eq_false_iff.mpr fun static => first ⟨hg, static⟩)
+    · exact .inl (Nat.lt_of_not_le hg)
+  -- With fewer than two words, a pop fails on a short stack.
+  | [] | [_] =>
+    have hstack : evm.stack = ⟨_, hs ▸ evm.stack.property⟩ := Subtype.ext hs
+    refine ⟨.stackUnderflow, rfl, ?_⟩
+    simp [sstoreStep, first, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure]
+
 omit [GasMeter Meter] in
 /-- An access to a slot keeps memory. -/
 theorem memory_accessStorageKey (evm : Evm fork Meter) (a : Address) (key : Bytes32) :

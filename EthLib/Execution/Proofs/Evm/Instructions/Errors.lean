@@ -6,6 +6,7 @@ public import EthLib.Execution.Evm.Instructions.LogData
 public import EthLib.Execution.Evm.Instructions.MemoryData
 public import EthLib.Execution.Evm.Instructions.Return
 public import EthLib.Execution.Evm.Instructions.StackOnly
+public import EthLib.Execution.Evm.Instructions.Storage
 public import EthLib.Execution.Evm.Instructions.TransientStorage
 import EthLib.Execution.Proofs.Evm.Machine.Stack
 
@@ -15,6 +16,8 @@ import EthLib.Execution.Proofs.Evm.Machine.Stack
 These are the stack, control flow, memory, return, log and transient storage instructions.
 
 The file also covers a charge followed by a push, the body of an instruction that reads a value.
+
+SLOAD reads storage, and its errors halt only the frame too.
 
 With a lawful meter, none of them aborts the whole execution.
 -/
@@ -162,5 +165,12 @@ theorem errorsMeet_transientStorageStep
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
     simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
     simp only [tloadStep, tstoreStep] <;> no_abort
+
+/-- With a lawful meter, SLOAD cannot abort the execution. -/
+theorem errorsMeet_sloadStep (evm : Evm fork Meter) :
+    ErrorsMeet (·.aborts = false) (sloadStep evm) := by
+  -- The access to the slot and the record of its read cannot fail.
+  simp only [sloadStep]
+  no_abort
 
 end EthLib.Execution.Evm

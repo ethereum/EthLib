@@ -2457,6 +2457,19 @@ From Glamsterdam, EXTCODESIZE and EXTCODECOPY add a second warm access for the r
 EXTCODESIZE and EXTCODECOPY abort when the state lacks the code of the account, but they pay their price first.
 So below the price their errors halt only the frame (`errorsMeet_accountStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsState.lean`).
 SELFBALANCE is the only one of these that can overflow the stack, and no rule covers that overflow.
+`Logic.gas_short_of_sload` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for too little gas at SLOAD, at every fork with the one-counter meter.
+Its constant price is 50, then 200 from Tangerine Whistle (EIP-150) and 800 from Istanbul (EIP-1884).
+From Berlin, it is 100, the price of a warm read, and a cold read costs more by EIP-2929.
+No rule covers a cold read from Berlin with at least 100 gas and less than its price of 2100.
+No error of SLOAD aborts the run (`errorsMeet_sloadStep`, `Proofs/Evm/Instructions/Errors.lean`).
+`Logic.stipend_short_of_sstore` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for SSTORE from Istanbul in a frame with at most 2300 gas, with the one-counter meter.
+EIP-2200 makes SSTORE fail out of gas when it is left with at most the stipend of 2300, before it reads the slot.
+From Istanbul the constant price of SSTORE is at most 2300, so the rule also covers less gas than that price.
+Before Istanbul, SSTORE short of gas halts its frame by a step that succeeds.
+That step records the read of the slot in the state, which the model does at every fork for the access list of EIP-7928.
+That state differs from the starting one when the slot was not read before, so no rule of this kind covers it.
+`Logic.sstore_low_stuck` (`Proofs/Evm/Logic/LessGas.lean`) states that SSTORE is stuck in the same case, with two words on the stack.
+`Logic.stipend_short_of_sstore` takes any stack, and adds that the error does not abort and that the frame keeps its starting state and substate.
 No rule covers a stack overflow or too little gas at the other instructions, the calls or the creations.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
