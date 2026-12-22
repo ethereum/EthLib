@@ -19,10 +19,6 @@ So the document read back holds the same names and values, though a tree may dif
 A name looked up in a rebuilt object gives the rebuilt value that the object held under it.
 
 The model of RFC 8259 derives the printed text of every document, so the value reader reads it.
-
-A number converts within the power limit only, and an object only with distinct names.
-
-An array keeps its items in order, and a name of an object gives the value of its member.
 -/
 
 @[expose] public section
@@ -817,7 +813,7 @@ theorem getObjVal?_canonical_mkObj_of_not_mem {pairs : List (String × Lean.Json
 
 /-! ## Converting a value to a document -/
 
-/-- A number is refused exactly when it scales by a power of ten above the limit. -/
+/-- A number is refused exactly when it scales by a power of ten above the RFC 8259 §9 limit. -/
 theorem Number.toJsonNumber_eq_none_iff {number : Number} :
     number.toJsonNumber = none ↔ (maxExponent : Int) < number.exponent := by
   obtain ⟨mantissa, power | power⟩ := number
@@ -825,7 +821,7 @@ theorem Number.toJsonNumber_eq_none_iff {number : Number} :
   · simp only [Number.toJsonNumber, reduceCtorEq, false_iff]
     omega
 
-/-- The items of an array convert in order after those already converted, or the first fails. -/
+/-- Items convert in order after those already converted, or the first refusal is returned. -/
 private theorem itemsToJson_eq : ∀ (items : List Value) (acc : Array Lean.Json),
     itemsToJson items acc = (items.mapM Value.toJson).map (acc ++ ·.toArray)
   | [], acc => by simp [itemsToJson, Except.map, pure, Except.pure]
@@ -853,8 +849,9 @@ private theorem contains_insert_of_ne {acc : Std.TreeMap.Raw String Lean.Json} (
     different (Std.LawfulEqOrd.compare_eq_iff_eq.mp equal)
   simp [Std.TreeMap.Raw.contains_insert wf, this]
 
-/-- Object members insert their converted values onto a well-formed table without repeated names. -/
+/-- Members insert onto a well-formed table exactly when no name repeats and each value converts. -/
 private theorem membersToJson_eq_ok_iff :
+    -- For every list of members, table built so far and resulting `table`:
     ∀ {members : List (String × Value)} {acc table : Std.TreeMap.Raw String Lean.Json},
       -- The table built so far is well-formed.
       acc.WF →
@@ -864,7 +861,7 @@ private theorem membersToJson_eq_ok_iff :
         (members.map Prod.fst).Nodup ∧
           -- no member name is already in the table,
           (∀ pair ∈ members, acc.contains pair.1 = false) ∧
-          -- and every member converts to an entry, the entries folding onto it into `table`.
+          -- and the members convert to entries that, inserted in order onto it, give `table`.
           ∃ entries : List (String × Lean.Json),
             members.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) = .ok entries ∧
               table = entries.foldl (fun cur pair => cur.insert pair.1 pair.2) acc)
@@ -933,14 +930,14 @@ private theorem membersToJson_eq_ok_iff :
               hnotmem (List.mem_map.mpr ⟨pair, hp, heq.symm⟩)]
             exact hfresh pair (List.mem_cons_of_mem _ hp)
 
-/-- An object converts to a JSON object exactly when its names are distinct and values convert. -/
+/-- An object converts exactly when its names are distinct and its values convert. -/
 theorem Value.toJson_obj_eq_ok_iff {members : List (String × Value)}
     {table : Std.TreeMap.Raw String Lean.Json} :
     -- Converting the object gives `table`
     (Value.obj members).toJson = .ok (.obj table) ↔
       -- exactly when the member names are distinct
       (members.map Prod.fst).Nodup ∧
-        -- and every member converts to an entry, the entries inserted in order into `table`.
+        -- and the members convert to entries that, inserted in order into `∅`, give `table`.
         ∃ entries : List (String × Lean.Json),
           members.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) = .ok entries ∧
             table = entries.foldl (fun acc pair => acc.insert pair.1 pair.2) ∅ := by
@@ -1022,7 +1019,7 @@ private theorem mem_of_mapM_members :
           · exact List.mem_cons_of_mem _
               ((mem_of_mapM_members hrest name value).mpr ⟨item, hmem, hvi⟩)
 
-/-- A name of a converted object gives a value exactly when its member converts to that value. -/
+/-- A name of a converted object gives a value exactly when a member of that name converts to it. -/
 theorem Value.getElem?_eq_some_iff_of_toJson_obj {members : List (String × Value)}
     {table : Std.TreeMap.Raw String Lean.Json}
     -- The object converts to `table`.

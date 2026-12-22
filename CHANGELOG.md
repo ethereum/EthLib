@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, RFC 8259 value-to-document conversion is characterized for numbers, arrays, and objects ([#7126](https://github.com/ethereum/EthLib/pull/7126)).
-  `Number.toJsonNumber_eq_none_iff` (new, `Base/Proofs/Json/Document.lean`) proves that a number is refused exactly above the power limit.
-  `Value.toJson_arr` (new, same file) converts an array item by item, in order.
-  `Value.toJson_obj_eq_ok_iff` (new, same file) proves that an object converts exactly when its names are distinct and its values convert.
+- In Lean, the conversion of an RFC 8259 value to a document is characterized for numbers, arrays, and objects ([#7126](https://github.com/ethereum/EthLib/pull/7126)).
+  `Number.toJsonNumber_eq_none_iff` (new, `Base/Proofs/Json/Document.lean`) proves that a number has no Lean JSON number exactly when its power of ten exceeds 100000, the limit EthLib sets under RFC 8259 §9.
+  `Value.toJson_arr` (new, same file) proves that an array converts item by item, in order, or stops at the first refused item.
+  `Value.toJson_obj_eq_ok_iff` (new, same file) proves that an object converts to a given table exactly when its names are distinct and its values convert, inserted in order.
   `Value.getElem?_eq_some_iff_of_toJson_obj` (new, same file) characterizes name lookup in a converted object.
   `Number.toJsonNumber_eq_some_iff` (new, `Base/Proofs/Json/Document.lean`) characterizes the exponent limit and scaled form.
   `Value.toJson_arr_eq_ok_iff` and `Value.toJson_obj_eq_ok_iff` (new, same file) characterize array order and distinct object member names.
