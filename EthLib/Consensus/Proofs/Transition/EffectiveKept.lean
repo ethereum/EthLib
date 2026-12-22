@@ -1993,7 +1993,7 @@ private theorem admissionFunded_add {f : Fork} {s t : BeaconState preset f}
     simp only [effectiveAt, actualBalanceAt, validators, balances,
       Array.getElem?_push, matched,
       ↓reduceIte, Option.map_some, Option.getD_some,
-      getValidatorFromDeposit, UInt64.toNat_min,
+      validatorOfDeposit, validatorOfRounded, UInt64.toNat_min,
       UInt64.toNat_sub_of_le _ _ rounded]
     omega
   · simpa only [effectiveAt, actualBalanceAt, validators, balances,

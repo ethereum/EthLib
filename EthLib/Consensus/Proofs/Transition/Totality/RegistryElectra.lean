@@ -136,18 +136,18 @@ private theorem exitChurnLimitAtFork_exists_ok {config : Config} {state : Beacon
   have totalLe :
       total.toNat ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state := by
     rcases totalLe with rfl | le <;> omega
+  -- The share of the total, rounded down to an increment, computes since the increment is positive.
+  have rounded (share : Gwei) := (roundToIncrement_ok_iff (amount := share)).mpr
+    ⟨(UInt64.ne_of_lt increment).symm, rfl⟩
   unfold exitChurnLimitAtFork exitChurnCeiling
   split <;> rename_i gloas <;> simp only [gloas, ↓reduceIte] at quotient
-  · obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds (config := config) total
-      config.CHURN_LIMIT_QUOTIENT_GLOAS increment minimum
-    refine ⟨_, by simp only [getExitChurnLimit, totalOk, liftArith, divChecked,
-      quotient, ↓reduceIte, Except.mapError, bind, Except.bind, pure,
-      Except.pure], lower, by omega⟩
-  · obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds (config := config) total
-      config.CHURN_LIMIT_QUOTIENT increment minimum
-    refine ⟨_, by simp only [getActivationExitChurnLimit, getBalanceChurnLimit, totalOk,
-      liftArith, divChecked, quotient, ↓reduceIte, Except.mapError, bind,
-      Except.bind, pure, Except.pure]; rfl, ?_⟩
+  · obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds minimum (rounded _) (total := total)
+      (quotient := config.CHURN_LIMIT_QUOTIENT_GLOAS)
+    exact ⟨_, getExitChurnLimit_ok_iff.mpr ⟨total, totalOk, quotient, rounded _⟩, lower, by omega⟩
+  · obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds minimum (rounded _) (total := total)
+      (quotient := config.CHURN_LIMIT_QUOTIENT)
+    refine ⟨_, bind_ok_iff.mpr
+      ⟨_, getBalanceChurnLimit_ok_iff.mpr ⟨total, totalOk, quotient, rounded _⟩, rfl⟩, ?_⟩
     rw [UInt64.toNat_min]
     have maximum := UInt64.le_iff_toNat_le.mp maximum
     omega

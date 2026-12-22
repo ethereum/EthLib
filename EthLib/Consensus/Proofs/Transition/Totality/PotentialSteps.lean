@@ -1020,7 +1020,7 @@ theorem addValidatorToRegistry_potential {s t : BeaconState preset fork}
     unfold potentialShareAt potentialShare
     rw [pushed, Array.getElem?_push_size, fresh]
     have effective := UInt64.le_iff_toNat_le.mp
-      (getValidatorFromDeposit_effectiveBalance_le (preset := preset) (fork := fork) key
+      (validatorOfDeposit_effectiveBalance_le (preset := preset) (fork := fork) key
         credentials amount)
     simp only [Option.map_some, Option.getD_some]
     split

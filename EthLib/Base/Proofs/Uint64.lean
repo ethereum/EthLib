@@ -244,6 +244,18 @@ theorem divChecked_error_iff {a b : UInt64} {fault : ArithError} :
     divChecked a b = .error fault ↔ fault = .divisionByZero ∧ b = 0 := by
   by_cases h : b = 0 <;> simp [divChecked, h, eq_comm]
 
+/-- The remainder succeeds exactly when `b ≠ 0`, and then it is that of 64-bit integers. -/
+theorem modChecked_ok_iff_mod_eq {a b c : UInt64} :
+    modChecked a b = .ok c ↔ b ≠ 0 ∧ a % b = c := by
+  by_cases h : b = 0 <;> simp [modChecked, h]
+
+/-- A checked remainder fails exactly when the divisor is zero.
+
+Its only error is division by zero. -/
+theorem modChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    modChecked a b = .error fault ↔ fault = .divisionByZero ∧ b = 0 := by
+  by_cases h : b = 0 <;> simp [modChecked, h, eq_comm]
+
 /-- No 64-bit integer is above the largest one, `2^64 - 1`. -/
 theorem eq_of_le_max {a : UInt64} (le : UInt64.ofNat (2 ^ 64 - 1) ≤ a) :
     a = UInt64.ofNat (2 ^ 64 - 1) := by

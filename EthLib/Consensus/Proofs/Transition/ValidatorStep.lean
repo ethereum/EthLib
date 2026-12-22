@@ -2342,16 +2342,13 @@ private theorem preKeyCharge_add {f : Fork} {s t : BeaconState preset f}
   intro j
   by_cases equal : j = s.validators.data.size
   · subst j
-    have funded : (getValidatorFromDeposit preset f key credentials amount).effectiveBalance.toNat ≤
-        amount.toNat := by
-      change (min (amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT) _).toNat ≤ amount.toNat
-      rw [UInt64.toNat_min]
-      apply (Nat.min_le_left _ _).trans
-      exact UInt64.le_iff_toNat_le.mp (UInt64.sub_le (Base.Uint64.mod_le _ _))
+    have funded : (validatorOfDeposit preset f key credentials amount).effectiveBalance.toNat ≤
+        amount.toNat :=
+      UInt64.le_iff_toNat_le.mp (validatorOfDeposit_effectiveBalance_le key credentials amount)
     simp only [preKeyCharge, validators, balances, Array.getElem?_push,
       sizes, ↓reduceIte, Option.map_some, Option.getD_some]
     split
-    · change max (getValidatorFromDeposit preset f key credentials amount).effectiveBalance.toNat
+    · change max (validatorOfDeposit preset f key credentials amount).effectiveBalance.toNat
         (min amount.toNat _) ≤ _
       omega
     · omega
@@ -2388,8 +2385,7 @@ private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
     rw [data, Array.mem_push] at member
     rcases member with old | rfl
     · exact capped v old
-    · unfold getValidatorFromDeposit
-      exact UInt64.le_iff_toNat_le.mpr (by rw [UInt64.toNat_min]; exact Nat.min_le_right _ _)
+    · exact validatorOfDeposit_effectiveBalance_le_maxEffectiveBalanceAtFork _ _ _
   · intro i v found
     have inside := (Array.getElem?_eq_some_iff.mp found).1
     refine ⟨v, ?_, UInt64.le_refl _⟩
@@ -2426,7 +2422,7 @@ private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
     simp only [Array.getElem?_push] at after
     split at after
     · cases after
-      simp [getValidatorFromDeposit] at slashed
+      simp [validatorOfDeposit, validatorOfRounded] at slashed
     · have inside := (Array.getElem?_eq_some_iff.mp after).1
       omega
   · intro i v w before after _

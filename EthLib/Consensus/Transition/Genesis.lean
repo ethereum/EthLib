@@ -191,13 +191,15 @@ def genesisDeposit (config : Config) (checks : SignatureChecks) (leaves : Array 
   -- Then the deposit applies, against that root.
   processDeposit config checks { state with eth1Data } deposit
 
-/-- The state in which one validator has its effective balance from its balance at genesis. -/
+/-- The state in which one validator has its effective balance from its balance at genesis.
+
+An increment of 0 is an error. -/
 def activateAtGenesis (state : BeaconState preset fork) (index : Nat) :
     Except TransitionError (BeaconState preset fork) := do
   let validator ← liftAccessor (getValidatorAt state index)
   let balance ← liftAccessor (getBalanceAt state index)
   -- For the balance `b`, `min(b - b mod EFFECTIVE_BALANCE_INCREMENT, MAX_EFFECTIVE_BALANCE)`.
-  let effectiveBalance := min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT)
+  let effectiveBalance := min (← liftAccessor (liftArith (roundToIncrement preset balance)))
     preset.MAX_EFFECTIVE_BALANCE
   let validator := { validator with effectiveBalance }
   -- A validator at `MAX_EFFECTIVE_BALANCE` is eligible and active from `GENESIS_EPOCH`.

@@ -52,7 +52,7 @@ private theorem foldlM_applyPendingDeposit_effectiveBalance_lt {config : Config}
         rcases Array.mem_push.mp member' with member' | rfl
         · exact held validator member'
         · exact Nat.lt_of_le_of_lt
-            (UInt64.le_iff_toNat_le.mp (getValidatorFromDeposit_effectiveBalance_le _ _ _))
+            (UInt64.le_iff_toNat_le.mp (validatorOfDeposit_effectiveBalance_le _ _ _))
             (amounts deposit member))
     old computed
 
@@ -445,7 +445,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     exact load4.registryLoad_eq.trans (by rw [frame3, frame2, frame1]; rfl)
   obtain ⟨deposited, depositedOk, loaded7, matched7, supply7, size7, consolidations7, epoch7,
     -, -, -, capped7⟩ := processPendingDeposits_total config checks reset electra
-    configPositive.exitQuotient
+    configPositive.exitQuotient positive.increment
     (by rw [load6]; exact loaded)
     (by rw [frame6]; exact matched5)
     (fun altair => by

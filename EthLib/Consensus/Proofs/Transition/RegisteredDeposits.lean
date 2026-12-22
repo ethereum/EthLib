@@ -177,7 +177,8 @@ private theorem Kept.addValidator {state after : BeaconState preset fork} {pubke
         data.signature = .ok true) :
     Kept config checks inputs state after := by
   have keys : validatorKeys after = validatorKeys state ++ [pubkey] := by
-    simp [validatorKeys, addValidatorToRegistry_validators_eq_push added, getValidatorFromDeposit]
+    simp [validatorKeys, addValidatorToRegistry_validators_eq_push added, validatorOfDeposit,
+      validatorOfRounded]
   have queue := addValidatorToRegistry_pendingDeposits added
   refine ⟨fun key member => by rw [keys]; exact List.mem_append_left _ member,
     fun held => ⟨fun key member => ?_, fun electra deposit member => ?_⟩⟩
@@ -666,8 +667,7 @@ private theorem Kept.activateAtGenesis {index : Nat} {state after : BeaconState 
     (computed : Consensus.activateAtGenesis state index = .ok after) :
     Kept config checks inputs state after := by
   have frame := frame_activateAtGenesis computed
-  simp only [Consensus.activateAtGenesis, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, set⟩ := computed
+  obtain ⟨_, _, -, -, -, set⟩ := activateAtGenesis_ok_iff.mp computed
   have keys := validatorKeys_eq_of_prefix_size frame.pubkeysPrefix (sameSizes_setValidatorAt set).1
   obtain ⟨_, rfl⟩ := setValidatorAt_ok set
   exact .of_same keys rfl

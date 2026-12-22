@@ -588,7 +588,7 @@ private theorem processBlock_honestBlock_of_attested
     -- The deposit steps accept the deposits that are due, each with its proof.
     have indexRoom := expectedDepositCount_index_lt counted
     rw [indexI] at indexRoom
-    obtain ⟨deposited, depositedOk, grownD⟩ := foldlM_processDeposit_exists_ok
+    obtain ⟨deposited, depositedOk, grownD⟩ := foldlM_processDeposit_exists_ok increment
       (config := config) (checks := .bls)
       (deposits := block.body.deposits.data.toList) (state := attested)
       (fun position inside => by

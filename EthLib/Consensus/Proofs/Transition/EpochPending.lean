@@ -104,9 +104,9 @@ theorem depositTargetStatus_applyPendingDeposit {deposit : PendingDeposit}
     | none =>
       simp only [Option.none_or]
       by_cases key : deposit.pubkey = pubkey
-      · simp [getValidatorFromDeposit, key, far, ofNatChecked_of_lt small, liftArith,
+      · simp [validatorOfDeposit, validatorOfRounded, key, far, ofNatChecked_of_lt small, liftArith,
           Except.mapError, bind, Except.bind, pure, Except.pure, Nat.mod_eq_of_lt small]
-      · simp [getValidatorFromDeposit, key]
+      · simp [validatorOfDeposit, validatorOfRounded, key]
 
 /-- The status of a deposit target never fails on an index.
 

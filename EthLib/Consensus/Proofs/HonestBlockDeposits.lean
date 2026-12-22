@@ -82,6 +82,8 @@ theorem balanceSum_le_stakeSum {state : BeaconState preset fork} (matched : Bala
 theorem processDeposit_exists_ok {state : BeaconState preset fork}
     -- The deposit `deposit`.
     {deposit : Deposit}
+    -- The increment is not zero, so a new validator gets an effective balance.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- The proof of the deposit leads to the deposit root at the next deposit index.
     (proven : ∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
@@ -165,7 +167,7 @@ theorem processDeposit_exists_ok {state : BeaconState preset fork}
         exact ⟨_, rfl, by simp, fun _ => by simp, fun early => absurd early notEarly, sized,
           scored⟩
       · -- A new key with a valid signature gets a validator with no balance.
-        obtain ⟨added, addedOk⟩ := addValidatorToRegistry_exists_ok
+        obtain ⟨added, addedOk⟩ := addValidatorToRegistry_exists_ok increment
           (state := { state with eth1DepositIndex := next }) matched sized scored
           registryRoom deposit.data.pubkey deposit.data.withdrawalCredentials 0
         have pendingA : added.pendingDeposits = state.pendingDeposits := by
@@ -192,7 +194,8 @@ theorem processDeposit_exists_ok {state : BeaconState preset fork}
     obtain ⟨after, appliedOk⟩ := applyPendingDeposit_exists_ok config checks
       (state := { state with eth1DepositIndex := next })
       ⟨deposit.data.pubkey, deposit.data.withdrawalCredentials, deposit.data.amount,
-        deposit.data.signature, GENESIS_SLOT⟩ matched sized scored registryRoom (funded early)
+        deposit.data.signature, GENESIS_SLOT⟩ increment matched sized scored registryRoom
+      (funded early)
     obtain ⟨sizedA, scoredA⟩ := applyPendingDeposit_matches appliedOk sized scored
     refine ⟨after, ?_, (applyPendingDeposit_validators_size_le_and_mem appliedOk).1,
       fun electra' => absurd electra' electra,
@@ -203,7 +206,9 @@ theorem processDeposit_exists_ok {state : BeaconState preset fork}
 /-! ## The deposits of a block -/
 
 /-- The deposits of a block pass when each proof is valid and the state has room for them. -/
-theorem foldlM_processDeposit_exists_ok :
+theorem foldlM_processDeposit_exists_ok
+    -- The increment is not zero.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0) :
     -- The claim holds for any list `deposits` of deposits and any state `state`.
     ∀ {deposits : List Deposit} {state : BeaconState preset fork},
       -- The proof of each deposit leads to the deposit root at the next index plus its position.
@@ -238,15 +243,15 @@ theorem foldlM_processDeposit_exists_ok :
       sized, scored => by
     simp only [List.length_cons, List.map_cons, List.sum_cons] at *
     obtain ⟨middle, ok, grown, pended, raised, sizedM, scoredM⟩ :=
-      processDeposit_exists_ok (config := config) (checks := checks)
+      processDeposit_exists_ok (config := config) (checks := checks) increment
         (by simpa using proven 0 (by simp)) (by omega) (by omega)
         (fun electra => by have := pendingRoom electra; omega)
         (fun early => by have := funded early; omega) matched sized scored
     -- The next deposit index grows by one, and the deposit contract data stays.
     obtain ⟨-, indexM, _, _, applied⟩ := processDeposit_ok ok
     have dataM := (applyDeposit_eth1 applied).2
-    obtain ⟨after, folded, size⟩ := foldlM_processDeposit_exists_ok (deposits := rest)
-      (state := middle)
+    obtain ⟨after, folded, size⟩ := foldlM_processDeposit_exists_ok increment
+      (deposits := rest) (state := middle)
       (fun position inside => by
         have := proven (position + 1) (by simp; omega)
         rw [indexM, dataM, Nat.add_assoc, Nat.add_comm 1 position]

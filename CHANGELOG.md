@@ -6484,6 +6484,44 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, rounding an amount down to an increment fails with a division by zero on a zero increment, as the consensus specification does.
+  `roundToIncrement` (`Consensus/Churn.lean`) and `getValidatorFromDeposit` (`Consensus/Transition/Operations.lean`) return an `Except ArithError`, and give `.error .divisionByZero`.
+  The churn limits `getBalanceChurnLimit`, `getActivationExitChurnLimit`, `getExitChurnLimit`, `getActivationChurnLimit` and `getConsolidationChurnLimit` (`Consensus/Churn.lean`) give `.error (.arith .divisionByZero)`, an `AccessorError`.
+  The churn of consolidations fails on a zero increment from Electra.
+  Before Gloas it takes that failure from the whole churn, and from Gloas it rounds its own share.
+  `addValidatorToRegistry` and `addValidatorToRegistryAltair` (`Consensus/Transition/Operations.lean`) and `activateAtGenesis` (`Consensus/Transition/Genesis.lean`) give `.error (.accessor (.arith .divisionByZero))`, a `TransitionError`.
+  Before, Lean gave the remainder by 0 the value of the amount.
+  So a churn limit, the effective balance of a new validator and an effective balance at genesis became 0.
+  `updatedEffectiveBalance` (`Consensus/Transition/EpochUpdates.lean`) rounds with the same function, with the same results as before.
+  With the `mainnet` and `minimal` presets, which are the only ones that the Python and C bindings take, each result is the same as before.
+  `validatorOfRounded` (new, `Consensus/Transition/Operations.lean`) builds the record of a new validator from an amount that is already rounded.
+  `modChecked` (new, `Base/Uint64.lean`) is the remainder that fails on a zero divisor, and `modChecked_ok_iff_mod_eq` and `modChecked_error_iff` (new, `Base/Proofs/Uint64.lean`) state its results.
+  `roundToIncrement_ok_iff`, `roundToIncrement_error_iff` and `getConsolidationChurnLimit_ok_iff_of_gloas` (new, `Consensus/Proofs/Churn.lean`) state when the rounding and the consolidation churn compute.
+  `validatorOfDeposit` (new, `Consensus/Proofs/Transition/Operations.lean`) is the validator that a deposit creates when the increment is not zero.
+  `getValidatorFromDeposit_ok_iff`, `getValidatorFromDeposit_error_iff` and `addValidatorToRegistry_eq_divisionByZero_iff` (new, same file) state the results of the creation and the zero divisor of a new validator.
+  `activateAtGenesis_ok_iff` (new, `Consensus/Proofs/Transition/Genesis.lean`) states when the activation of a validator at genesis succeeds.
+  `activateAtGenesis_eq_divisionByZero_iff` (new, same file) states that it divides by zero exactly when the validator and its balance are present and the increment is zero.
+  `getBalanceChurnLimit_ok_iff`, `getExitChurnLimit_ok_iff` (`Consensus/Proofs/Churn.lean`) and `getActivationExitChurnLimit_ok_iff` (`Consensus/Proofs/EpochAccounting.lean`) give the churn by an equation of `roundToIncrement`.
+  `getBalanceChurnLimit_eq_error_iff`, `getExitChurnLimit_eq_error_iff` and `getConsolidationChurnLimit_eq_error_iff` (`Consensus/Proofs/Churn.lean`) also name the zero increment.
+  They no longer take the total active balance as a premise, and state instead that it computes.
+  `increment_ne_zero_of_depositChurnLimitAtFork` (new, same file) states that a churn of deposits that computes has an increment that is not zero.
+  `increment_ne_zero_of_getConsolidationChurnLimit` (new, same file) states the same of a churn of consolidations.
+  So `processEpoch_exits_of_electra` (`Consensus/Proofs/Transition/Totality/EpochExits.lean`) no longer takes the premise that the increment is positive.
+  `toNat_roundToIncrement` and `roundToIncrement_share_bounds` (`Consensus/Proofs/Churn.lean`) take an equation of `roundToIncrement`, and the second needs no positive increment.
+  Their former explicit arguments are now implicit, and `getActivationExitChurnLimit_ok_iff` also names the whole churn.
+  The theorems that wrote the validator of a deposit as `getValidatorFromDeposit` write it as `validatorOfDeposit`.
+  `isActiveValidator_validatorOfDeposit` (`Consensus/Proofs/Transition/Committees.lean`) replaces `isActiveValidator_getValidatorFromDeposit`.
+  `validatorOfDeposit_effectiveBalance_le` (`Consensus/Proofs/Transition/Operations.lean`) replaces `getValidatorFromDeposit_effectiveBalance_le`, which was in `Consensus/Proofs/Transition/Totality/PendingDeposits.lean`.
+  `validatorOfDeposit_effectiveBalance_le_maxEffectiveBalanceAtFork` (new, same file as the first) bounds that balance by the largest one of the validator.
+  `AddValidatorRun` (`Consensus/Proofs/Transition/Operations.lean`) has one more field at its end, `increment`, which states that the increment is not zero.
+  `coverage/characterizes.txt` claims the main contracts of `roundToIncrement`, `getValidatorFromDeposit` and `activateAtGenesis`, and that of `getConsolidationChurnLimit` from Gloas.
+  Migration: bind the results of `roundToIncrement` and `getValidatorFromDeposit`, or rewrite them with their `_ok_iff` theorems.
+  Seven theorems take a premise `increment` that the increment is not zero: `addValidatorToRegistry_exists_ok`, `applyPendingDeposit_exists_ok`, `depositChurnLimitAtFork_exists_ok`, `processPendingDeposits_total`, `processDeposit_exists_ok`, `foldlM_processDeposit_exists_ok` and `upgradeToElectra_exists_ok`.
+  Give each a proof of it, for example `positive.increment` from `positive : preset.DivisorsPositive`.
+  Two more take that premise only at some forks: `processPendingBalances_total` from Electra, and `upgradeNext_exists_ok` for the upgrade to Electra.
+  Give each `fun _ => positive.increment`.
+  Drop the total from a use of the three churn error theorems, and the increment from a use of `processEpoch_exits_of_electra`.
+
 - In Lean, the cold or warm access of EIP-2929 is the type `AccessKind` (`.cold` or `.warm`) instead of a `Bool` ([#7130](https://github.com/ethereum/EthLib/pull/7130)).
   `AccessKind` and `AccessKind.of` (new, `Execution/Evm/Gas/Prices.lean`) give the kind of an access: warm when the item is among the accessed ones, cold otherwise.
   `AccessKind.of_congr` (new, `Execution/Proofs/Evm/Gas/Prices.lean`) states that two accesses have the same kind when their items are accessed in the same cases.

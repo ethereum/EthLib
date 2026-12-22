@@ -290,12 +290,7 @@ def updatedEffectiveBalance (preset : Preset) (largest balance effectiveBalance 
   --
   -- It then becomes the balance rounded down to an increment, at most the largest value.
   let leaves ← leavesBand balance effectiveBalance downward upward
-  if leaves then
-    -- The balance `B` rounds down to `B - (B mod EFFECTIVE_BALANCE_INCREMENT)`.
-    --
-    -- The remainder by an increment of zero is a division by zero.
-    if preset.EFFECTIVE_BALANCE_INCREMENT = 0 then throw (.accessor (.arith .divisionByZero))
-    else return min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest
+  if leaves then return min (← liftAccessor (liftArith (roundToIncrement preset balance))) largest
   else return effectiveBalance
 
 /-- The state with the effective balance of one validator updated from its balance.

@@ -1202,7 +1202,7 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
         (by rw [epochEq]; omega) (upgradeDraws advanced advancedOk reached passes due) due voted
         fun _ => nonzero
       obtain ⟨next, nextOk⟩ := upgradeNext_exists_ok (config := config) (checks := checks)
-        (fun _ => advancedRun.configPositive.churn) ready
+        (fun _ => advancedRun.configPositive.churn) (fun _ => advancedRun.positive.increment) ready
       have altair := (upgradeNext_altair nextOk).1
       refine ⟨next, nextOk, passes.snoc due nextOk,
         (upgradeFrame_upgradeNext nextOk).slot.trans slotEq,

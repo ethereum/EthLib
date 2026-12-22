@@ -565,8 +565,7 @@ private theorem genesisDeposit {leaves : Array DepositData}
 private theorem activateAtGenesis {index : Nat}
     (ok : Consensus.activateAtGenesis state index = .ok after) :
     Kept config state after := by
-  simp only [Consensus.activateAtGenesis, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, _, _, set⟩ := ok
+  obtain ⟨v, _, found, -, -, set⟩ := activateAtGenesis_ok_iff.mp ok
   apply setValidatorAt found set (uppers := by split <;> exact id)
     (reaches := by
       split

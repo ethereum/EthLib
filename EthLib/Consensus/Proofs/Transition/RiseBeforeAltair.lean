@@ -45,8 +45,7 @@ It keeps the rounding at every other position. -/
 private theorem activateAtGenesis_roundedAt {state after : BeaconState preset fork} {index : Nat}
     (computed : activateAtGenesis state index = .ok after) :
     RoundedAt after index ∧ ∀ position, RoundedAt state position → RoundedAt after position := by
-  simp only [activateAtGenesis, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, -, balance, read, set⟩ := computed
+  obtain ⟨validator, balance, -, read, -, set⟩ := activateAtGenesis_ok_iff.mp computed
   obtain ⟨inside, equal⟩ := setValidatorAt_ok set
   have read := getBalanceAt_eq_ok_iff.mp read
   -- The written position holds the rounded balance of the balance it was computed from.
@@ -109,8 +108,7 @@ theorem Genesis.hysteresis {g : ForkedBeaconState preset} (genesis : Genesis con
   have sizes : activated.validators.data.size = deposited.validators.data.size :=
     foldlM_ok_invariant (fun s => s.validators.data.size = deposited.validators.data.size)
       (fun _ _ _ same ok => by
-        simp only [activateAtGenesis, bind_ok_iff, liftAccessor_ok] at ok
-        obtain ⟨_, _, _, _, set⟩ := ok
+        obtain ⟨_, _, -, -, -, set⟩ := activateAtGenesis_ok_iff.mp ok
         obtain ⟨_, rfl⟩ := setValidatorAt_ok set
         simpa [BeaconState.putValidator] using same) rfl activatedOk
   obtain ⟨-, steps⟩ := foldlM_ok_steps
