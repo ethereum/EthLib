@@ -1183,7 +1183,7 @@ theorem foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal
 
 /-! ## A consolidation request naming an exiting validator -/
 
-/-- Two first-validator lookups of one key name one index. -/
+/-- The first validator with a key has one index. -/
 private theorem index_eq_of_findValidatorByPubkey {state : BeaconState preset fork}
     {key : Cryptography.Bls.BLSPubkey} {i j : ValidatorIndex}
     (firstI : (findValidatorByPubkey state key).map (·.val) = some i.toNat)
@@ -1191,16 +1191,16 @@ private theorem index_eq_of_findValidatorByPubkey {state : BeaconState preset fo
     i = j :=
   UInt64.toNat_inj.mp (Option.some.inj (firstI.symm.trans firstJ))
 
-/-- From Electra, a consolidation request whose source has an exit epoch leaves the state as it is.
+/-- From Electra, a consolidation request whose source has an exit epoch set leaves the state.
 
-The request may still fail before its checks, so the statement assumes that it succeeds. -/
+Reading the churn limit or converting an index can fail, so the statement assumes success. -/
 theorem processConsolidationRequest_eq_of_source_exitEpoch_ne {electra : .pectra ≤ fork}
     {request : ConsolidationRequest} {index : ValidatorIndex} {validator : Validator}
     -- The first validator with the source key of the request is at `index`.
     (first : (findValidatorByPubkey state request.sourcePubkey).map (·.val) = some index.toNat)
     -- The registry holds `validator` there.
     (found : state.validators.data[index.toNat]? = some validator)
-    -- Its exit has started: its exit epoch is not `FAR_FUTURE_EPOCH`.
+    -- Its exit is initiated: its exit epoch is not `FAR_FUTURE_EPOCH`.
     (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH)
     -- The request takes `state` to `after`.
     (ok : processConsolidationRequest config state electra request = .ok after) :
@@ -1218,16 +1218,16 @@ theorem processConsolidationRequest_eq_of_source_exitEpoch_ne {electra : .pectra
     obtain rfl := Option.some.inj (accepted.sourceAt.symm.trans found)
     exact absurd accepted.sourceStays exiting
 
-/-- From Electra, a consolidation request whose target has an exit epoch leaves the state as it is.
+/-- From Electra, a consolidation request whose target has an exit epoch set leaves the state.
 
-The request may still fail before its checks, so the statement assumes that it succeeds. -/
+Reading the churn limit or converting an index can fail, so the statement assumes success. -/
 theorem processConsolidationRequest_eq_of_target_exitEpoch_ne {electra : .pectra ≤ fork}
     {request : ConsolidationRequest} {index : ValidatorIndex} {validator : Validator}
     -- The first validator with the target key of the request is at `index`.
     (first : (findValidatorByPubkey state request.targetPubkey).map (·.val) = some index.toNat)
     -- The registry holds `validator` there.
     (found : state.validators.data[index.toNat]? = some validator)
-    -- Its exit has started: its exit epoch is not `FAR_FUTURE_EPOCH`.
+    -- Its exit is initiated: its exit epoch is not `FAR_FUTURE_EPOCH`.
     (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH)
     -- The request takes `state` to `after`.
     (ok : processConsolidationRequest config state electra request = .ok after) :
