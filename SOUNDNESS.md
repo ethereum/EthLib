@@ -5536,9 +5536,10 @@ So `DepositContract.getRoot_eq_getDepositRoot` shows that the deposit root of th
 `DepositContract.exists_hashTreeRoot_of_foldlM_deposit` states it for any sequence of calls that succeed from the empty contract, where each call carries the fields and the amount in wei of its data (`DepositCall.Carries`).
 The event carries the amount and the index as 8 little-endian bytes.
 `depositRequestOfEvent_of_deposit_eq_ok` (`Engine/Proofs/DepositContract.lean`) shows that its log, in the layout of the Solidity ABI, gives the deposit request of the arguments of the call, its amount in Gwei and its index, as the execution layer reads it.
-`depositRequests_of_foldlM_deposit` (same file) extends this to any run of successful deposits.
-From any log stream whose selected deposit logs carry the emitted events, `depositRequests` produces 192 bytes per call that recover every call and index (`recoverDepositCall`).
-Those bytes deserialize into consensus `DepositRequests` at every preset and fork whose size and request-count limits fit them.
+`exists_depositRequests_of_foldlM_deposit` (same file) extends this to any run of successful deposits.
+From any logs whose deposit logs carry the events of the run, the execution layer reads bytes that decode as consensus `DepositRequests` exactly when they fit the size and count limits of the preset and fork.
+The decoded requests carry the calls in order, with consecutive indices from the count before the run.
+The logs are a hypothesis: the execution of the contract in the EVM is outside the model.
 The model leaves out the interface query of ERC-165 and the getter of the count, which change no state.
 The ether that a deposit sends stays in the balance of the contract, which the model does not hold, and the decoding of the call data is outside the model.
 The reading of the events into the tree of a node is outside EthLib.

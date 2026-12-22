@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.Containers.Requests
 public import EthLib.Consensus.Proofs.DepositContract.Deposit
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Execution.Proofs.Blocks.Requests
+public import EthLib.Serialization.Proofs.Ssz.Codec.BindingPacking
 public import EthLib.Serialization.Proofs.Ssz.Codec.Table
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
 
@@ -12,7 +13,9 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
 
 The execution layer reads the log of a deposit that succeeds as the request of its arguments.
 
-Across a run of deposits, execution request bytes recover every call and decode to consensus.
+Over a run of deposits, the requests that the execution layer reads decode on the consensus side.
+
+They decode to the requests of the calls, in order, with consecutive indices.
 -/
 
 @[expose] public section
@@ -20,6 +23,11 @@ Across a run of deposits, execution request bytes recover every call and decode 
 namespace EthLib.Engine
 
 open Base Consensus Execution.Blocks Serialization.Ssz
+
+/-- The data of the log of a deposit event, in the layout of the Solidity ABI. -/
+def depositEventBytes (event : DepositEvent) : ByteArray :=
+  ⟨(depositEvent event.pubkey event.withdrawalCredentials event.amount event.signature
+    event.index).toArray⟩
 
 /-- The log of a deposit that succeeds gives the request of its arguments, amount and index. -/
 theorem depositRequestOfEvent_of_deposit_eq_ok {contract next : DepositContract}
@@ -38,30 +46,6 @@ theorem depositRequestOfEvent_of_deposit_eq_ok {contract next : DepositContract}
   have amount : call.value / GWEI_TO_WEI = data.amount.toNat := by
     rw [value]; exact Nat.mul_div_cancel _ (by decide)
   rw [Execution.Blocks.depositRequestOfEvent_depositEvent, pubkey, credentials, signature, amount]
-
-/-- ABI-encoded log data bytes of a deposit event. -/
-def depositEventBytes (event : DepositEvent) : ByteArray :=
-  ⟨(depositEvent event.pubkey event.withdrawalCredentials event.amount event.signature
-    event.index).toArray⟩
-
-/-- A deposit call and its zero-based deposit index recovered from a 192-byte request record. -/
-structure RecoveredDeposit where
-  /-- The deposit call reconstructed from the SSZ request fields and hash tree root. -/
-  call : DepositCall
-  /-- The deposit index stored in the SSZ request. -/
-  index : Nat
-
-/-- Recover a deposit call and its index from a single 192-byte SSZ deposit request record. -/
-def recoverDepositCall (part : ByteArray) : Except Err RecoveredDeposit := do
-  let req ← SszType.deserialize DepositRequest part
-  let root ← SszType.hashTreeRoot req.depositData
-  let call : DepositCall :=
-    { pubkey := req.pubkey.bytes.toList
-      withdrawalCredentials := req.withdrawalCredentials.toList
-      signature := req.signature.toList
-      depositDataRoot := root
-      value := req.amount.toNat * GWEI_TO_WEI }
-  return { call, index := req.index.toNat }
 
 /-- Record a deposit call while appending its emitted event to the log trace. -/
 def depositStepWithEvent (state : DepositContract × List DepositEvent) (call : DepositCall) :
@@ -99,13 +83,11 @@ private def requestsPayload (reqs : List DepositRequest) : ByteArray :=
 /-- The concatenated request payload has 192 bytes per request. -/
 private theorem size_requestsPayload (reqs : List DepositRequest) :
     (requestsPayload reqs).size = 192 * reqs.length := by
-  induction reqs with
-  | nil => rfl
-  | cons r rs ih =>
-    have single : (requestRecordBytes r).size = 192 := by
-      simp [requestRecordBytes, ByteArray.size]
-    change (requestRecordBytes r ++ requestsPayload rs).size = _
-    rw [ByteArray.size_append, single, ih, List.length_cons, Nat.mul_succ, Nat.add_comm]
+  have widths (part : ByteArray) (member : part ∈ reqs.map requestRecordBytes) :
+      part.size = 192 := by
+    obtain ⟨req, -, rfl⟩ := List.mem_map.mp member
+    exact SszType.serialize_size (by rfl) (serialize_depositRequest req)
+  rw [requestsPayload, concatParts_size 192 _ widths, List.length_map, Nat.mul_comm]
 
 /-- Serializing every request in a list maps each request to its 192-byte record. -/
 private theorem serializeEach_depositRequest (reqs : List DepositRequest) :
@@ -118,7 +100,7 @@ private theorem serializeEach_depositRequest (reqs : List DepositRequest) :
       serialize_depositRequest, ih]
     rfl
 
-/-- Serializing a typed `DepositRequests` list yields its concatenated payload when under `2^32`. -/
+/-- A list of deposit requests serializes to its concatenated records, below `2^32` bytes. -/
 private theorem serialize_depositRequests {preset : Preset} {fork : Fork}
     (list : DepositRequests preset fork) :
     SszType.serialize list =
@@ -215,42 +197,7 @@ private theorem depositRequest_of_deposit_step {contract next : DepositContract}
   unfold depositEventBytes requestRecordBytes
   rw [depositRequestOfEvent_of_deposit_eq_ok deposited, index, pk, wc, sig, amount]
 
-/-- Slicing a concatenated request payload into 192-byte chunks recovers every record in order. -/
-private theorem extract_chunks_requestsPayload (reqs : List DepositRequest) :
-    (List.range ((requestsPayload reqs).size / 192)).map
-      (fun i => (requestsPayload reqs).extract (i * 192) ((i + 1) * 192)) =
-      reqs.map requestRecordBytes := by
-  have span : (requestsPayload reqs).size / 192 = (reqs.map requestRecordBytes).length := by
-    rw [size_requestsPayload, List.length_map, Nat.mul_comm,
-      Nat.mul_div_cancel _ (Nat.succ_pos 191)]
-  rw [span]
-  apply map_extract_concatParts
-  intro part hp
-  obtain ⟨r, _, rfl⟩ := List.mem_map.mp hp
-  exact SszType.serialize_size (by rfl) (serialize_depositRequest r)
-
-/-- Recovering a single 192-byte record returns the original deposit call and its index. -/
-private theorem recoverDepositCall_requestRecordBytes {call : DepositCall} {req : DepositRequest}
-    {index : Nat} (fields : call.Carries req.depositData)
-    (root : SszType.hashTreeRoot req.depositData = .ok call.depositDataRoot)
-    (indexEq : req.index.toNat = index) :
-    recoverDepositCall (requestRecordBytes req) = .ok { call, index } := by
-  rcases call with ⟨pk, wc, sig, node, value⟩
-  obtain ⟨rfl, rfl, rfl, rfl⟩ := fields
-  unfold recoverDepositCall
-  simp only [SszType.deserialize_serialize (serialize_depositRequest req), bind, Except.bind,
-    root, indexEq]
-  rfl
-
-/-- Folding `ByteArray.append` from a prefix agrees with appending `concatParts`. -/
-private theorem foldl_append_eq_concatParts (parts : List ByteArray) (pre : ByteArray) :
-    parts.foldl (· ++ ·) pre = pre ++ concatParts parts := by
-  induction parts generalizing pre with
-  | nil => exact ByteArray.append_empty.symm
-  | cons x xs ih =>
-    rw [List.foldl_cons, ih, ByteArray.append_assoc, concatParts]
-
-/-- Execution's `depositRequests` yields `requestsPayload` when selected logs match the events. -/
+/-- Logs that carry the events give, as execution deposit requests, the concatenated records. -/
 private theorem depositRequests_eq_requestsPayload {addr : Address} {logs : List Log}
     {events : List DepositEvent} {reqs : List DepositRequest}
     (data : (logs.filter (isDepositLog addr)).map (·.data) = events.map depositEventBytes)
@@ -266,10 +213,10 @@ private theorem depositRequests_eq_requestsPayload {addr : Address} {logs : List
   unfold depositRequests
   rw [traverse, data, parsed]
   change Except.ok ((reqs.map requestRecordBytes).foldl (· ++ ·) ByteArray.empty) = _
-  rw [foldl_append_eq_concatParts, ByteArray.empty_append]
+  rw [fold_parts_eq_concat, ByteArray.empty_append]
   rfl
 
-/-- A successful deposit run yields matching events, consensus requests, and recovery facts. -/
+/-- A successful deposit run yields its events and the consensus requests of its calls. -/
 private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls : List DepositCall}
     -- The deposit run succeeds from `contract` to `last`.
     (run : calls.foldlM (fun s a => Prod.fst <$> s.deposit a) contract = .ok last) :
@@ -277,9 +224,7 @@ private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls
     ∃ (events : List DepositEvent) (reqs : List DepositRequest),
       -- Event-collecting replay appends `events` to any prefix.
       (∀ pre, calls.foldlM depositStepWithEvent (contract, pre) = .ok (last, pre ++ events)) ∧
-      -- The deposit count advances by the number of calls.
-      last.depositCount = contract.depositCount + calls.length ∧
-      -- Each request carries its call's data and zero-based deposit index.
+      -- Each request carries the data of its call and its deposit index.
       List.Forall₂ (fun pair (req : DepositRequest) =>
         pair.1.Carries req.depositData ∧ req.index.toNat = pair.2)
         (calls.zipIdx contract.depositCount) reqs ∧
@@ -288,17 +233,13 @@ private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls
         .ok (calls.map (·.depositDataRoot)) ∧
       -- Pushing those roots into `contract` rebuilds `last`.
       (calls.map (·.depositDataRoot)).foldlM DepositContract.pushLeaf contract = .ok last ∧
-      -- Recovering each 192-byte record returns the calls and indices in order.
-      (reqs.map requestRecordBytes).mapM recoverDepositCall =
-        .ok ((calls.zipIdx contract.depositCount).map fun pair =>
-          ({ call := pair.1, index := pair.2 } : RecoveredDeposit)) ∧
       -- Parsing the emitted ABI event bytes produces the 192-byte records.
       (events.map depositEventBytes).mapM depositRequestOfEvent =
         .ok (reqs.map requestRecordBytes) := by
   induction calls generalizing contract with
   | nil =>
     cases run
-    exact ⟨[], [], fun pre => by rw [List.append_nil]; rfl, rfl, .nil, rfl, rfl, rfl, rfl⟩
+    exact ⟨[], [], fun pre => by rw [List.append_nil]; rfl, .nil, rfl, rfl, rfl⟩
   | cons call rest ih =>
     rw [List.foldlM_cons] at run
     cases first : contract.deposit call with
@@ -307,9 +248,9 @@ private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls
       obtain ⟨next, event⟩ := out
       rw [first] at run
       change rest.foldlM _ next = _ at run
-      obtain ⟨events, reqs, em, count, matchAll, roots, push, back, bytes⟩ := ih run
+      obtain ⟨events, reqs, em, matchAll, roots, push, bytes⟩ := ih run
       obtain ⟨req, fields, root, index, inc, inserted, read⟩ := depositRequest_of_deposit_step first
-      refine ⟨event :: events, req :: reqs, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨event :: events, req :: reqs, ?_, ?_, ?_, ?_, ?_⟩
       · intro pre
         rw [List.foldlM_cons, show depositStepWithEvent (contract, pre) call =
             .ok (next, pre ++ [event]) by
@@ -317,22 +258,17 @@ private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls
           rw [first]
           rfl]
         exact (em (pre ++ [event])).trans (by rw [List.append_assoc]; rfl)
-      · rw [count, inc, List.length_cons]
-        omega
       · rw [List.zipIdx_cons, ← inc]
         exact .cons ⟨fields, index⟩ matchAll
       · rw [List.map_cons, List.mapM_cons, root, roots]
         rfl
       · rw [List.map_cons, List.foldlM_cons, inserted]
         exact push
-      · rw [List.map_cons, List.mapM_cons, recoverDepositCall_requestRecordBytes fields root index,
-          back, List.zipIdx_cons, ← inc, List.map_cons]
-        rfl
       · rw [List.map_cons, List.map_cons, List.mapM_cons, read, bytes]
         rfl
 
-/-- Execution request bytes from a deposit run recover every call and decode to consensus. -/
-theorem depositRequests_of_foldlM_deposit
+/-- The execution request bytes of a deposit run decode to the consensus requests of its calls. -/
+theorem exists_depositRequests_of_foldlM_deposit
     -- Take any starting and ending deposit contract states and sequence of deposit calls.
     {contract last : DepositContract} {calls : List DepositCall}
     -- The deposit run succeeds from `contract` to `last`.
@@ -341,9 +277,7 @@ theorem depositRequests_of_foldlM_deposit
     ∃ (events : List DepositEvent) (reqs : List DepositRequest),
       -- Replaying the run with event collection emits `events` and ends at `last`.
       calls.foldlM depositStepWithEvent (contract, []) = .ok (last, events) ∧
-      -- The deposit count advances by the number of calls.
-      last.depositCount = contract.depositCount + calls.length ∧
-      -- Each request carries its call's fields and its zero-based deposit index.
+      -- Each request carries the data of its call and its deposit index.
       List.Forall₂ (fun pair (req : DepositRequest) =>
         pair.1.Carries req.depositData ∧ req.index.toNat = pair.2)
         (calls.zipIdx contract.depositCount) reqs ∧
@@ -356,15 +290,9 @@ theorem depositRequests_of_foldlM_deposit
       ∀ (addr : Address) (logs : List Log),
         (logs.filter (isDepositLog addr)).map (·.data) = events.map depositEventBytes →
         ∃ bytes,
-          -- Execution's request parser succeeds with 192 bytes per call.
+          -- The execution layer reads these bytes as the deposit requests of the logs.
           depositRequests addr logs = .ok bytes ∧
-          bytes.size = 192 * calls.length ∧
-          -- Slicing by 192 bytes recovers every call and its deposit index in order.
-          ((List.range (bytes.size / 192)).map (fun i =>
-            bytes.extract (i * 192) ((i + 1) * 192))).mapM recoverDepositCall =
-            .ok ((calls.zipIdx contract.depositCount).map fun pair =>
-              ({ call := pair.1, index := pair.2 } : RecoveredDeposit)) ∧
-          -- At every preset and fork, SSZ deserialization succeeds iff size and fork limits fit.
+          -- At every preset and fork, they decode exactly when they fit the size and count limits.
           ∀ (preset : Preset) (fork : Fork),
             ((∃ list, SszType.deserialize (DepositRequests preset fork) bytes = .ok list) ↔
               192 * calls.length < 2 ^ 32 ∧
@@ -372,17 +300,12 @@ theorem depositRequests_of_foldlM_deposit
                   calls.length ≤ preset.MAX_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat)) ∧
             ∀ list, SszType.deserialize (DepositRequests preset fork) bytes = .ok list →
               list.data.toList = reqs := by
-  obtain ⟨events, reqs, em, count, matchAll, roots, push, back, parsed⟩ :=
-    trace_of_foldlM_deposit run
+  obtain ⟨events, reqs, em, matchAll, roots, push, parsed⟩ := trace_of_foldlM_deposit run
   have len : calls.length = reqs.length := by simpa using matchAll.length_eq
-  refine ⟨events, reqs, em [], count, matchAll, roots, push, ?_⟩
-  intro addr logs data
-  refine ⟨requestsPayload reqs, depositRequests_eq_requestsPayload data parsed, ?_, ?_, ?_⟩
-  · rw [len, size_requestsPayload]
-  · rw [extract_chunks_requestsPayload]
-    exact back
-  · intro preset fork
-    rw [len]
-    exact deserialize_requestsPayload_iff preset fork reqs
+  refine ⟨events, reqs, em [], matchAll, roots, push, fun addr logs data => ?_⟩
+  refine ⟨requestsPayload reqs, depositRequests_eq_requestsPayload data parsed, ?_⟩
+  intro preset fork
+  rw [len]
+  exact deserialize_requestsPayload_iff preset fork reqs
 
 end EthLib.Engine

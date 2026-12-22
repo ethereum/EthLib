@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the execution deposit requests of a run of deposits decode to the consensus requests of its calls ([#7068](https://github.com/ethereum/EthLib/pull/7068)).
+  `exists_depositRequests_of_foldlM_deposit` (new, `Engine/Proofs/DepositContract.lean`) proves it for any logs whose deposit logs carry the events of the run.
+  The bytes decode as `DepositRequests` exactly when they fit the size and count limits of the preset and fork, and then give requests that carry the calls with consecutive indices.
+  `depositEventBytes` and `depositStepWithEvent` (new, same file) name the log data of an event and a deposit that records its event.
 - In Lean, execution deposit request bytes from a run of deposits recover every call and decode to consensus deposit requests ([#7068](https://github.com/ethereum/EthLib/pull/7068)).
   `depositRequests_of_foldlM_deposit` (new, `Engine/Proofs/DepositContract.lean`) proves that for any successful deposit run, execution `depositRequests` produces 192 bytes per call.
   Slicing those bytes recovers every call and index via `recoverDepositCall` (new, same file), using `RecoveredDeposit`, `depositEventBytes`, and `depositStepWithEvent` (new, same file).
