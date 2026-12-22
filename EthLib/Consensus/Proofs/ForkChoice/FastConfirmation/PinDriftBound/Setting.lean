@@ -1272,7 +1272,7 @@ theorem block_credit_le_gross {g : ForkedBeaconState preset} {f : Fork}
     Step config checks ⟨f, s⟩ ⟨f, t⟩).balanceEvents_ok_any_fork
   have bounded := step_events_bounded shared genesis (Step.block engine signed due ok)
     replayed
-  have noCons := Internal.blockStep_noConsolidations replayed
+  have noCons := Step.block_balanceEvents_no_consolidations replayed
   have split : (events.map (Internal.keyCredit i)).sum ≤ ((events.filter fun e => decide
       (e.source = .rewards ∨ e.source = .slashings ∨ e.source = .sync)).map (Internal.keyCredit
         i)).sum + ((events.filter fun e => decide (e.source = .deposits)).map

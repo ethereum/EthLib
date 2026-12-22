@@ -51,17 +51,6 @@ theorem PendingResolved.of_processUpgrades {forked upgraded : ForkedBeaconState 
 
 /-! ## A pending frame and one attestation -/
 
-/-- The previous or the current epoch is at most the current epoch, and at least one before it. -/
-private theorem recentEpoch_bounds (state : BeaconState preset fork) (current : Bool) :
-    (if current then getCurrentEpoch state else getPreviousEpoch state) ≤
-        getCurrentEpoch state ∧
-      (getCurrentEpoch state).toNat ≤
-        (if current then getCurrentEpoch state else getPreviousEpoch state).toNat + 1 := by
-  have previous := getPreviousEpoch_toNat state
-  cases current
-  · exact ⟨getPreviousEpoch_le state, by simp only [Bool.false_eq_true, ↓reduceIte]; omega⟩
-  · exact ⟨UInt64.le_refl _, by simp⟩
-
 /-- A pending frame keeps the committees of the previous and the current epoch. -/
 private theorem PendingFrame.committeesKept
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)

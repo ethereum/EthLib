@@ -1003,10 +1003,10 @@ private theorem moves_parentPayload (rates : Rates preset config)
     rw [settleParentPayment_eq settledOk]
     exact capped
   have builders := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact Plain.of_validators) buildersOk
   have exits := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
       exact Plain.of_validators) exitsOk
   have last : Plain exited b := by
     rw [recorded]

@@ -1117,10 +1117,10 @@ private theorem stage_builderRequests {guard : Ownership → Prop} {x : ForkedBe
   -- Each request writes only the registry of builders.
   have kept : SixKept s t := SixKept.trans
     (foldlM_ok_rel SixKept refl SixKept.trans (fun _ _ _ one => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq one
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders one
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩) depositsOk)
     (foldlM_ok_rel SixKept refl SixKept.trans (fun _ _ _ one => by
-      obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq one
+      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders one
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩) exitsOk)
   refine ⟨Stage.kept ((foldlM_framePath _ _ depositsOk fun _ _ _ _ eq =>
       .builderDeposit gloas eq).trans (foldlM_framePath _ _ exitsOk fun _ _ _ _ eq =>

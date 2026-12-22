@@ -29,13 +29,7 @@ open Base
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
   {fork : Fork} {state after : BeaconState preset fork}
 
-open DirectSafety (activeCount cohortCap validatorChurnLimit_le_cohortCap)
-
-private theorem cohortCap_mono {n m : Nat} (le : n ≤ m) :
-    cohortCap config n ≤ cohortCap config m := by
-  unfold cohortCap
-  exact Nat.max_le.mpr ⟨Nat.le_max_left _ _,
-    Nat.le_trans (Nat.div_le_div_right le) (Nat.le_max_right _ _)⟩
+open DirectSafety (activeCount cohortCap cohortCap_mono validatorChurnLimit_le_cohortCap)
 
 /-- Count validators whose selected epoch equals a finite cohort epoch. -/
 private def validatorCohort (field : Validator → Epoch) (state : BeaconState preset fork)

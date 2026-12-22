@@ -790,6 +790,12 @@ theorem getCurrentEpoch_toNat (state : BeaconState preset fork) :
     (getCurrentEpoch state).toNat = state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
   simp [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div]
 
+/-- Every epoch is at most the far future one. -/
+theorem le_farFuture (epoch : Epoch) : epoch ≤ FAR_FUTURE_EPOCH := by
+  have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+  have small := epoch.toNat_lt
+  exact UInt64.le_iff_toNat_le.mpr (by omega)
+
 /-- With at least two slots in an epoch, the current epoch is never the far future one. -/
 theorem getCurrentEpoch_ne_farFuture (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (state : BeaconState preset fork) : getCurrentEpoch state ≠ FAR_FUTURE_EPOCH := by
@@ -869,6 +875,17 @@ theorem getPreviousEpoch_le (state : BeaconState preset fork) :
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt lt)]
     omega
   · exact UInt64.zero_le
+
+/-- The current or the previous epoch is at most the current one, and at most one before it. -/
+theorem recentEpoch_bounds (state : BeaconState preset fork) (current : Bool) :
+    (if current then getCurrentEpoch state else getPreviousEpoch state) ≤
+        getCurrentEpoch state ∧
+      (getCurrentEpoch state).toNat ≤
+        (if current then getCurrentEpoch state else getPreviousEpoch state).toNat + 1 := by
+  have previous := getPreviousEpoch_toNat state
+  cases current
+  · exact ⟨getPreviousEpoch_le state, by simp only [Bool.false_eq_true, ↓reduceIte]; omega⟩
+  · exact ⟨UInt64.le_refl _, by simp⟩
 
 /-- After genesis, the previous epoch is the epoch just before the current one. -/
 theorem getPreviousEpoch_add_one {state : BeaconState preset fork}

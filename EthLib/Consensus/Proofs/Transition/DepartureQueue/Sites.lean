@@ -1852,13 +1852,13 @@ private theorem parentPayload_sites {fork : Fork}
       (fun u => departureQueues electra u = departureQueues electra consolidated ∧
         u.validators = consolidated.validators)
       (fun _ _ _ kept ok => by
-        obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+        obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
         exact kept) ⟨rfl, rfl⟩ buildersOk
     exact foldlM_ok_invariant
       (fun u => departureQueues electra u = departureQueues electra consolidated ∧
         u.validators = consolidated.validators)
       (fun _ _ _ kept ok => by
-        obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
+        obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
         exact kept) deposits exitsOk
   have parentQueues : departureQueues electra parented = departureQueues electra consolidated := by
     rw [parentedEq]

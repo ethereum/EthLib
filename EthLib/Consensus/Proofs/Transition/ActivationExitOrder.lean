@@ -39,15 +39,9 @@ def ActivationExitOrder (s : BeaconState preset fork) : Prop :=
 
 namespace ActivationExitOrder
 
-private theorem far_max (e : Epoch) : e ≤ FAR_FUTURE_EPOCH := by
-  have := e.toNat_lt
-  change e.toNat ≤ (FAR_FUTURE_EPOCH).toNat
-  change e.toNat ≤ 18446744073709551615
-  omega
-
 private theorem exit_pending {v : Validator} (ordered : v.activationEpoch ≤ v.exitEpoch)
     (pending : v.activationEpoch = FAR_FUTURE_EPOCH) : v.exitEpoch = FAR_FUTURE_EPOCH := by
-  exact UInt64.le_antisymm (far_max _) (pending ▸ ordered)
+  exact UInt64.le_antisymm (le_farFuture _) (pending ▸ ordered)
 
 /-- An assigned exit comes at least the seed lookahead and one epoch after the activation. -/
 private def Gap (preset : Preset) (v : Validator) : Prop :=
@@ -138,7 +132,7 @@ private theorem eligibleStep_queue {bound : Epoch} {old : Validator} (epoch : Ep
   intro held assigned
   have below := held assigned
   rw [queued] at below
-  exact UInt64.le_trans (far_max epoch) below
+  exact UInt64.le_trans (le_farFuture epoch) below
 
 private theorem addValidator_keeps {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
     {amount : Gwei}
@@ -267,7 +261,7 @@ private theorem append {v : Validator}
     fun _ h w member => ?_⟩ <;>
     rw [added] at member <;> rcases Array.mem_push.mp member with member | rfl
   · exact h w member
-  · rw [pending]; exact far_max _
+  · rw [pending]; exact le_farFuture _
   · exact h w member
   · exact fun assigned => absurd pending assigned
   · exact h w member
@@ -379,7 +373,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
         -- An unassigned exit keeps the largest withdrawable epoch.
         rw [held.1 far, UInt64.max_def]
         split
-        · exact UInt64.le_antisymm (far_max _) (by assumption)
+        · exact UInt64.le_antisymm (le_farFuture _) (by assumption)
         · rfl,
         -- The slashed validator is out of reach of the bound.
         fun unslashed => by simp at unslashed⟩)
@@ -659,7 +653,7 @@ private theorem updateRegistryEntryElectra {epoch : Epoch} {index : Nat}
     · intro h
       change epoch ≤ v.exitEpoch
       rw [exit_pending h (activationEpoch_of_isEligibleForActivation eligible)]
-      exact far_max _
+      exact le_farFuture _
     · intro gap assigned
       exact absurd (gap_far gap (activationEpoch_of_isEligibleForActivation eligible)) assigned
     · intro _ _
@@ -687,7 +681,7 @@ private theorem foldActivateValidator :
     have kept := setValidator (config := config) read set (fun h => by
       change _ ≤ old.exitEpoch
       rw [exit_pending h farOld]
-      exact far_max _) id (fun gap assigned =>
+      exact le_farFuture _) id (fun gap assigned =>
         absurd (gap_far gap farOld) assigned) (fun _ _ => by subst equal; exact low)
       (reaches := fun gap held => ⟨fun assigned => absurd (gap_far gap farOld) assigned,
         fun slashed => absurd farOld (held.2 slashed).2⟩)
@@ -1109,7 +1103,7 @@ theorem Run.exitWithdrawableOrder {first last : ForkedBeaconState preset}
   by_cases exited : v.exitEpoch = FAR_FUTURE_EPOCH
   -- An unassigned exit leaves the withdrawable epoch unassigned too.
   · rw [(held.2.2.2.2.1 v member).1 exited]
-    exact ActivationExitOrder.far_max _
+    exact le_farFuture _
   -- An assigned exit waits the withdrawal delay.
   · have delayed := held.2.2.1 v member exited
     rw [UInt64.le_iff_toNat_le]

@@ -855,12 +855,6 @@ private def blockQueuePaid {f : Fork} (before : BeaconState preset f)
       fun headed => queuePaidAt headed electra v).toOption).getD 0
   else 0
 
-/-- No epoch is later than the far future. -/
-private theorem le_farFuture (epoch : Epoch) : epoch ≤ FAR_FUTURE_EPOCH := by
-  have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-  have small := epoch.toNat_lt
-  exact UInt64.le_iff_toNat_le.mpr (by omega)
-
 /-- From Gloas, the parent payload leaves a validator that cannot withdraw in full above a floor. -/
 private theorem parent_floor {f : Fork} {s parented t : BeaconState preset f}
     -- The fork is Gloas or later, and `body` is a block body.
