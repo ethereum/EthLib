@@ -1097,7 +1097,6 @@ private theorem multiplyColumns_spec (a b : Acc4) :
     ProductColumn.product_spec b0 a.w0 b.w0 (by omega)
   change c0.val = b0.val + a.w0.toNat*b.w0.toNat at hv0_0
   change c0.hi.toNat ≤ b0.hi.toNat + 2 at hh0_0
-  have hc0 : c0.val = b0.val + (a.w0.toNat*b.w0.toNat) := by omega
   let b1 := c0.next
   have hb1 : b1.hi.toNat = 0 := rfl
   let p1_0 := b1.add (wordProduct a.w0 b.w1)
@@ -1110,9 +1109,7 @@ private theorem multiplyColumns_spec (a b : Acc4) :
     ProductColumn.product_spec p1_0 a.w1 b.w0 (by omega)
   change c1.val = p1_0.val + a.w1.toNat*b.w0.toNat at hv1_1
   change c1.hi.toNat ≤ p1_0.hi.toNat + 2 at hh1_1
-  have hc1 : c1.val = b1.val + (a.w0.toNat*b.w1.toNat + a.w1.toNat*b.w0.toNat) := by omega
   let b2 := c1.next
-  have hb2 : b2.hi.toNat = 0 := rfl
   let p2_0 := zero.add (wordProduct a.w0 b.w2)
   obtain ⟨hv2_0, hh2_0⟩ :=
     ProductColumn.product_spec zero a.w0 b.w2 (by omega)
@@ -1131,10 +1128,7 @@ private theorem multiplyColumns_spec (a b : Acc4) :
   let c2 := b2.addColumn p2
   have hm2 := ProductColumn.addColumn_spec b2 p2 (nextBound c1) (by omega)
   change c2.val = b2.val + p2.val at hm2
-  have hc2 : c2.val = b2.val + (a.w0.toNat*b.w2.toNat + a.w1.toNat*b.w1.toNat +
-      a.w2.toNat*b.w0.toNat) := by omega
   let b3 := c2.next
-  have hb3 : b3.hi.toNat = 0 := rfl
   let p3_0 := zero.add (wordProduct a.w0 b.w3)
   obtain ⟨hv3_0, hh3_0⟩ :=
     ProductColumn.product_spec zero a.w0 b.w3 (by omega)
@@ -1158,10 +1152,7 @@ private theorem multiplyColumns_spec (a b : Acc4) :
   let c3 := b3.addColumn p3
   have hm3 := ProductColumn.addColumn_spec b3 p3 (nextBound c2) (by omega)
   change c3.val = b3.val + p3.val at hm3
-  have hc3 : c3.val = b3.val + (a.w0.toNat*b.w3.toNat + a.w1.toNat*b.w2.toNat +
-      a.w2.toNat*b.w1.toNat + a.w3.toNat*b.w0.toNat) := by omega
   let b4 := c3.next
-  have hb4 : b4.hi.toNat = 0 := rfl
   let p4_0 := zero.add (wordProduct a.w1 b.w3)
   obtain ⟨hv4_0, hh4_0⟩ :=
     ProductColumn.product_spec zero a.w1 b.w3 (by omega)
@@ -1180,8 +1171,6 @@ private theorem multiplyColumns_spec (a b : Acc4) :
   let c4 := b4.addColumn p4
   have hm4 := ProductColumn.addColumn_spec b4 p4 (nextBound c3) (by omega)
   change c4.val = b4.val + p4.val at hm4
-  have hc4 : c4.val = b4.val + (a.w1.toNat*b.w3.toNat + a.w2.toNat*b.w2.toNat +
-      a.w3.toNat*b.w1.toNat) := by omega
   let b5 := c4.next
   have hb5 : b5.hi.toNat = 0 := rfl
   let p5_0 := b5.add (wordProduct a.w2 b.w3)
@@ -1194,7 +1183,6 @@ private theorem multiplyColumns_spec (a b : Acc4) :
     ProductColumn.product_spec p5_0 a.w3 b.w2 (by omega)
   change c5.val = p5_0.val + a.w3.toNat*b.w2.toNat at hv5_1
   change c5.hi.toNat ≤ p5_0.hi.toNat + 2 at hh5_1
-  have hc5 : c5.val = b5.val + (a.w2.toNat*b.w3.toNat + a.w3.toNat*b.w2.toNat) := by omega
   let b6 := c5.next
   have hb6 : b6.hi.toNat = 0 := rfl
   let c6 := b6.add (wordProduct a.w3 b.w3)
@@ -1202,7 +1190,6 @@ private theorem multiplyColumns_spec (a b : Acc4) :
     ProductColumn.product_spec b6 a.w3 b.w3 (nextBound c5)
   change c6.val = b6.val + a.w3.toNat*b.w3.toNat at hv6_0
   change c6.hi.toNat ≤ b6.hi.toNat + 2 at hh6_0
-  have hc6 : c6.val = b6.val + (a.w3.toNat*b.w3.toNat) := by omega
   have hn0 : c0.val = c0.lo.toNat + wordRadix*b1.val := c0.next_spec
   have hn1 : c1.val = c1.lo.toNat + wordRadix*b2.val := c1.next_spec
   have hn2 : c2.val = c2.lo.toNat + wordRadix*b3.val := c2.next_spec
@@ -1390,7 +1377,6 @@ private theorem sub64_spec (a b : Acc4) (ha : a.top = 0) (hb : b.top = 0)
     omega
   · rw [ite_eq_right h]
     have h1 : d3.hi.toNat = 1 := by
-      have hl := h3.2
       have hn : d3.hi.toNat ≠ 0 := fun hx => h (UInt64.toNat_inj.mp hx)
       omega
     rw [h1, Nat.mul_one] at he
@@ -1595,7 +1581,6 @@ An odd residue gets `p` added first, so that the sum is even. -/
 private theorem halfLane_val (a b : UInt64) :
     (halfLane a b).toNat = a.toNat / 2 + (b.toNat % 2) * 2^63 := by
   have ha := a.toNat_lt
-  have hb := b.toNat_lt
   rw [halfLane, UInt64.toNat_add, UInt64.toNat_shiftRight, UInt64.toNat_shiftLeft]
   change ((a.toNat >>> 1) + (b.toNat <<< 63) % 2^64) % 2^64 = _
   rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
@@ -1986,7 +1971,6 @@ private theorem combineDifference
 private theorem balanceWordTop (pTop nTop borrow : UInt64)
     (hp : pTop.toNat < 2) (h : nTop.toNat + borrow.toNat ≤ pTop.toNat + 1) :
     (pTop - nTop - borrow + 1).toNat = pTop.toNat + 1 - (nTop.toNat + borrow.toNat) := by
-  have hp0 := pTop.toNat_lt
   have hn0 := nTop.toNat_lt
   have hb0 := borrow.toNat_lt
   simp only [UInt64.toNat_add, UInt64.toNat_sub, UInt64.toNat_one]

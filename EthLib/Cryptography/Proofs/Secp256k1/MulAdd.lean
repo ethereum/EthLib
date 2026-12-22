@@ -1097,9 +1097,7 @@ private theorem split_low192_mod (a : Raw) :
     splitLow192 a % splitModulus =
       (⟨a.w0,a.w1⟩ : WordPair).toNat + splitLimit * (a.w2 &&& 1).toNat := by
   rw [toNat_and_one]
-  have h := Nat.mod_add_div a.w2.toNat 2
   have hh := split_pair_lt ⟨a.w0,a.w1⟩
-  have hb : a.w2.toNat % 2 < 2 := Nat.mod_lt _ (by decide)
   have hh' : splitLow192 a =
       (⟨a.w0,a.w1⟩ : WordPair).toNat + splitLimit*(a.w2.toNat%2) +
         (a.w2.toNat/2)*splitModulus := by
@@ -1456,17 +1454,14 @@ private theorem weight_error_interval (a b remQ lo extra : Nat)
     (hq : remQ < (2^16*2^256)) (hl : lo < 6*2^256) (he : extra < 2^256*Fn.modulus) :
     a ≤ b + 3*Fn.modulus/4 ∧ b ≤ a + 3*Fn.modulus/4 := by
   have hUpper : ((2^15*2^256) + 7*2^256)*Fn.modulus ≤ (2^16*2^256)*(3*Fn.modulus/4) := by decide
-  have hLower : (2^15*2^256)*Fn.modulus ≤ (2^16*2^256)*(3*Fn.modulus/4) := by decide
   have hn : 0 < Fn.modulus := by decide
   -- The digits `remQ` and `lo` bound their product with `n`, so every remaining term is linear.
   have hX : (remQ + lo) * Fn.modulus < ((2^16*2^256) + 6*2^256) * Fn.modulus :=
     Nat.mul_lt_mul_of_pos_right (by omega) hn
   constructor
   · by_contra hc
-    have hm := Nat.mul_le_mul_left ((2^16*2^256)) (show b + 3*Fn.modulus/4 + 1 ≤ a by omega)
     linarith
   · by_contra hc
-    have hm := Nat.mul_le_mul_left ((2^16*2^256)) (show a + 3*Fn.modulus/4 + 1 ≤ b by omega)
     have h0 : 0 ≤ (remQ + lo) * Fn.modulus := Nat.zero_le _
     linarith
 
@@ -2681,7 +2676,6 @@ private theorem signedSub_eq (lo hi digit : UInt64)
   let h := hi + (digit >>> 63) - (decide (l > lo)).toUInt64
   let target := hi.toInt64.toInt + n - b
   have hlo : lo.toNat < 2^64 := lo.toNat_lt_size
-  have hhi : hi.toNat < 2^64 := hi.toNat_lt_size
   have hdi : digit.toNat < 2^64 := digit.toNat_lt_size
   have hlt : l.toNat < 2^64 := l.toNat_lt_size
   have hborrow : decide (l > lo) = decide (lo.toNat < digit.toNat) := by
@@ -2770,7 +2764,6 @@ private theorem jointDigit_valid (a b : Int) :
       (a - d.1) % 2 = 0 ∧ (b - d.2) % 2 = 0 ∧
       -5 ≤ d.1 ∧ d.1 ≤ 5 ∧ -5 ≤ d.2 ∧ d.2 ≤ 5 := by
   have ha : (a % 8).toNat < 8 := by omega
-  have hb : (b % 8).toNat < 8 := by omega
   have hx : ((jointDigitIndex a b).val % 8 : Nat) = (a % 8).toNat := by
     change ((a % 8).toNat + 8 * (b % 8).toNat) % 8 = _
     omega

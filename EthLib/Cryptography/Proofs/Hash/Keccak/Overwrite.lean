@@ -48,8 +48,6 @@ theorem rateLastBit_of_pad {msg : ByteArray} {β : List (BitVec 256 × BitVec 83
   -- Bit 831 of the rate past the digest is bit 63 of lane 16, the top bit of byte 135.
   simp only [rateLastBit, spongeBlock, lanesBits13, BitVec.getLsbD_append]
   simp only [Nat.reduceLT, ↓reduceIte, Nat.reduceSub]
-  have hd := Nat.div_add_mod msg.size 136
-  have hr := Nat.mod_lt msg.size (show 0 < 136 by decide)
   -- That byte is the last padding byte, which pad10*1 sets to 0x80 or 0x81.
   rw [Internal.laneAt_testBit _ _ _ (by decide),
     byteAtOrZero_pad_of_le _ (by simp only [RATE_256]; omega),

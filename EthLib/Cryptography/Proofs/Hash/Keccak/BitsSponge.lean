@@ -188,10 +188,6 @@ theorem absorbBlock_ofLanes {rate : Nat} (hlanes : 8 ∣ rate)
   obtain ⟨m, rfl⟩ := hlanes
   funext x y z
   have hz := z.isLt
-  have hk : x.val + 5 * y.val < 25 := by
-    have := x.isLt
-    have := y.isLt
-    omega
   have address : index x y z = 64 * (x.val + 5 * y.val) + z.val := rfl
   simp only [ofLanes, Keccak.Internal.absorbBlock_lane, UInt64.toBitVec_xor,
     BitVec.getLsbD_xor, absorb, Keccak.Internal.blockLane]
@@ -246,8 +242,6 @@ theorem paddedBlock_eq {rate : Nat} (hr : 0 < rate) (msg : ByteArray)
   have heq : 8 * rate * i.val + j = j + 8 * (rate * i.val) := by
     rw [Nat.mul_assoc, Nat.add_comm]
   have bitBound : 8 * rate * i.val + j < 8 * (Keccak.pad rate msg).size := by
-    have hmul8 : 8 * (rate * i.val + j / 8 + 1) ≤ 8 * (Keccak.pad rate msg).size :=
-      Nat.mul_le_mul_left 8 inside
     omega
   have bit := messageBits_get (Keccak.pad rate msg) (8 * rate * i.val + j) bitBound
   simp only [paddedBits_eq hr] at bit

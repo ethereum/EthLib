@@ -523,10 +523,6 @@ theorem dividePolynomialcoeff_binomialVanishing {f : PolynomialCoeff} {n : Nat}
         rw [coeff_coefficientPolynomial, ← Nat.add_sub_cancel n 1, ← hb_sz]
         exact hb_lead_ne
       exact le_antisymm hle hge
-    have hb_ne_zero : coefficientPolynomial b ≠ 0 := by
-      intro h0
-      rw [h0, Polynomial.degree_zero] at hb_deg_eq
-      exact WithBot.bot_ne_coe hb_deg_eq
     have hdiff_mul :
         (coefficientPolynomial q - coefficientPolynomial (toeplitzQuotient f n c)) *
             coefficientPolynomial b =
@@ -1124,7 +1120,6 @@ theorem recoverCellsAndKzgProofs_ok_eq
     | ok es => rw [hm] at hdec'; exact ⟨es, rfl, Except.ok.inj hdec'⟩
   obtain ⟨es, hes, hes_arr⟩ := hlist_ok
   have hlen_es := Base.mapM_ok_length hes
-  have hmem_es := Base.mapM_ok_of_mem hes
   have hcosets_len : cosetsEvals.size = cellIndices.size := by
     rw [← hes_arr, List.size_toArray, hlen_es, Array.length_toList, hlen]
   have hrec : recoverPolynomialcoeff cellIndices cosetsEvals = .ok p :=

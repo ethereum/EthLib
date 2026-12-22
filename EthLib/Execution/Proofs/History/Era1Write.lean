@@ -3,7 +3,6 @@ module
 public import EthLib.Execution.Proofs.History.Era1
 public import EthLib.Serialization.Proofs.E2store
 public import EthLib.Networking.Proofs.Snappy.FrameEncode
-import EthLib.Base.Proofs.List
 import EthLib.Base.Proofs.U256
 
 /-!
@@ -319,11 +318,6 @@ theorem decodeEra1_encodeEra1 {bytes out : ByteArray} {era1 : Era1}
   have hstartIdx : out.size - 8 - idxData.size =
       E2store.encodedSize front := by omega
   -- Each block takes four records, after the Version record.
-  have hfrontLen : 1 + 4 * era1.blocks.length ≤ front.length := by
-    rw [hfront']
-    simp only [List.length_cons, List.length_append,
-      Base.length_flatMap_eq_mul (f := era1BlockRecords) (k := 4) fun _ _ => rfl]
-    omega
   have hcheck : (List.range era1.blocks.length).find? (fun i =>
       decide (((out.size - 8 - idxData.size : Nat) : Int) + offs.toArray.getD i 0 ≠
         ((E2store.recordStarts 0 (front ++ [idxRec])).toArray.getD (1 + 4 * i) 0 : Nat))) =

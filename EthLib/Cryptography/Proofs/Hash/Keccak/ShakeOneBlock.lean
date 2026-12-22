@@ -147,7 +147,6 @@ private theorem byte_xorBlockByte_eq (S : State) (p k : Nat) (hp : p < RATE_256)
       · subst hkeq
         simp only [↓reduceIte]
         congr 1
-        have hm := Nat.mod_lt k (by decide : 0 < 8)
         apply UInt8.eq_of_toBitVec_eq
         apply BitVec.eq_of_getLsbD_eq
         intro i hi
@@ -159,8 +158,6 @@ private theorem byte_xorBlockByte_eq (S : State) (p k : Nat) (hp : p < RATE_256)
         have hne : k % 8 ≠ p % 8 := by omega
         have hzero : ((b.toUInt64 <<< UInt64.ofNat (8 * (p % 8))) >>>
             UInt64.ofNat (8 * (k % 8))).toUInt8 = 0 := by
-          have hm1 := Nat.mod_lt p (by decide : 0 < 8)
-          have hm2 := Nat.mod_lt k (by decide : 0 < 8)
           apply UInt8.eq_of_toBitVec_eq
           apply BitVec.eq_of_getLsbD_eq
           intro i hi

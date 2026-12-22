@@ -218,7 +218,6 @@ theorem row_spec (a : Raw) (x : UInt64) (t : Acc4) (ha : a.val < Fp.modulus)
   generalize addWithCarry u3.lo d.lo v2.hi = v3 at *
   -- The high part of `m` times the top word of `p` does not wrap.
   have hdl := d.lo.toNat_lt
-  have hll := lo.toNat_lt
   have hhigh : (u0.lo - hi - d.hi).toNat = u0.lo.toNat - hi.toNat - d.hi.toNat := by
     simp only [UInt64.toNat_zero, wordRadix, Nat.add_zero] at fd
     have hb : hi.toNat + d.hi.toNat ≤ u0.lo.toNat := by omega

@@ -431,9 +431,7 @@ theorem evalPolyAt_constructVanishingPolynomial
   simp only [constructVanishingPolynomialModel, bind, Except.bind, pure, Except.pure] at h
   split at h
   · cases h
-  · rename_i hlt
-    have hlt' : missingCellIndices.size < CELLS_PER_EXT_BLOB := Nat.lt_of_not_le hlt
-    split at h
+  · split at h
     · cases h
     · rename_i shortZeroPoly hshort
       injection h with hp

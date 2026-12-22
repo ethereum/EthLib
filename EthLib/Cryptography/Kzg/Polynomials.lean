@@ -183,7 +183,6 @@ def dividePolynomialcoeff (a b : PolynomialCoeff) :
     let (_, o) := (Array.finRange steps).foldl
       (init := (a.toVector, (Array.empty : PolynomialCoeff)))
       fun (r, o) t =>
-        have ht : t.val < a.size + 1 - b.size := by have := t.isLt; omega
         -- Step `t` reads coefficient `m = |a| - 1 - t` of the remainder, and `d = m - (|b| - 1)`.
         let apos := a.size - 1 - t.val
         let diff := apos - bpos

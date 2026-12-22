@@ -1152,7 +1152,6 @@ theorem isClosedId_iff {isClient : Bool} {events : List (Bool × Frame)} {after 
     after.isClosedId id = true ↔ id ≠ 0 ∧ after.find? id = none ∧
       ∃ e ∈ events, (e.2.kind = .data ∨ e.2.kind = .windowUpdate) ∧ e.2.hasFlag syn = true ∧
         e.2.streamId.toNat % 2 = id.toNat % 2 ∧ id ≤ e.2.streamId := by
-  have hc : after.isClient = isClient := run_isClient events h
   constructor
   · intro hcl
     obtain ⟨hz, hn, hle⟩ := isClosedId_eq_true.1 hcl

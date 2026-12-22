@@ -372,8 +372,6 @@ theorem calculateBaseFeePerGas_lt_iff {limit used fee bound : Nat}
         generalize fee * (used - limit / 2) / (8 * (limit / 2)) = q; omega,
       Nat.div_lt_iff_lt_mul (by omega), Nat.mul_add, Nat.sub_mul]
     have hT : 0 < bound * (8 * (limit / 2)) := Nat.mul_pos hbound (by omega)
-    have hF : fee < bound - 1 → fee * (8 * (limit / 2)) ≤ bound * (8 * (limit / 2)) :=
-      fun h => Nat.mul_le_mul_right _ (by omega)
     omega
 
 /-! ## Monotonicity and positivity -/
@@ -507,12 +505,10 @@ theorem calculateBaseFeePerGas_baseFee_upper_bound {limit used fee fee' : Nat}
   · rw [calculateBaseFeePerGas_of_lt fee' hlt, calculateBaseFeePerGas_of_lt fee hlt]
     generalize limit / ELASTICITY_MULTIPLIER = target at hlt ⊢
     have hd : target - used ≤ target := Nat.sub_le _ _
-    -- Each scaled distance is at most its fee, and they differ by at most `d`.
-    have hscaled := scaled_distance_sub_le hf hd (Nat.zero_lt_of_lt hlt)
+    -- The scaled distance grows with the fee, and the smaller one is at most its fee.
     have hmono : fee * (target - used) / target ≤ fee' * (target - used) / target :=
       Nat.div_le_div_right (Nat.mul_le_mul_right _ hf)
     have hle := mul_div_le_of_le (fee := fee) hd
-    have hle' := mul_div_le_of_le (fee := fee') hd
     unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
     omega
   · rw [calculateBaseFeePerGas_of_eq fee' heq, calculateBaseFeePerGas_of_eq fee heq]

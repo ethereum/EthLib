@@ -39,7 +39,6 @@ theorem reverseBitsAux_lt (x r : Nat) : (bits : Nat) → reverseBitsAux x r bits
       rw [← Nat.shiftLeft_add_eq_or_of_lt hlow, Nat.shiftLeft_eq, Nat.pow_one, Nat.mul_comm]
     have := reverseBitsAux_lt (x >>> 1) ((r <<< 1) ||| (x &&& 1)) bits
     rw [hacc] at this
-    have hbit : x &&& 1 ≤ 1 := Nat.and_le_right
     have hpow : (2 * r + (x &&& 1) + 1) * 2 ^ bits ≤ (r + 1) * 2 ^ (bits + 1) := by
       rw [Nat.pow_succ, Nat.mul_comm (2 ^ bits) 2, ← Nat.mul_assoc]
       exact Nat.mul_le_mul_right _ (by omega)

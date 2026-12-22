@@ -407,9 +407,7 @@ theorem byteLength_le_of_lt {x k : Nat} (h : x < 256 ^ k) : byteLength x ≤ k :
 /-- A number at least `256 ^ k` and below `256 ^ (k + 1)` has `k + 1` bytes. -/
 theorem byteLength_eq_of_bounds {x k : Nat} (low : 256 ^ k ≤ x) (high : x < 256 ^ (k + 1)) :
     byteLength x = k + 1 := by
-  have hx : x ≠ 0 := by have := Nat.one_le_pow k 256 (by omega); omega
   have h1 := byteLength_le_of_lt high
-  have h2 := pow_byteLength_sub_one_le hx
   have h3 := lt_byteLength x
   -- `256 ^ k ≤ x` is below 256 to the power of the byte count, so `k` is below the byte count.
   have h4 : k < byteLength x := (Nat.pow_lt_pow_iff_right (by omega)).mp (Nat.lt_of_le_of_lt low h3)
@@ -429,8 +427,7 @@ theorem head_toBE_byteLength_ne_zero (x : Nat) :
       ⟨byteLength x - 1, by have := byteLength_pos hx; omega⟩
     have low : 256 ^ k ≤ x := by simpa [hk] using pow_byteLength_sub_one_le hx
     have high : x < 256 ^ (k + 1) := hk ▸ lt_byteLength x
-    -- The first byte is the digit worth `256 ^ k`, which is between 1 and 255.
-    have hq : 1 ≤ x / 256 ^ k := (Nat.le_div_iff_mul_le (Nat.pow_pos (by omega))).mpr (by omega)
+    -- The first byte is the digit worth `256 ^ k`, which is at most 255.
     have hq' : x / 256 ^ k < 256 := by
       rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by omega)), ← Nat.pow_succ']
       omega
@@ -445,6 +442,7 @@ theorem head_toBE_byteLength_ne_zero (x : Nat) :
     subst hb
     have := congrArg UInt8.toNat h0
     rw [UInt8.toNat_ofNat_of_lt' (by omega)] at this
+    -- The digit is at least 1, because `x` is at least `256 ^ k`.
     simp at this
     omega
 
@@ -458,10 +456,8 @@ theorem byteLength_ofBE {bytes : List UInt8} (h : ∀ b ∈ bytes.head?, b ≠ 0
     have hpos : 1 ≤ b.toNat := by
       have : b.toNat ≠ 0 := fun h0 => hb (UInt8.toNat_inj.mp h0)
       omega
-    have hlt := ofBE_lt rest
     have hcons := ofBE_cons b rest
     -- The first byte is worth at least `256 ^ rest.length`; the whole is below `256 ^ length`.
-    have hb256 : b.toNat < 256 := b.toNat_lt
     have low : 256 ^ rest.length ≤ ofBE (b :: rest) := by
       rw [hcons]
       have := Nat.mul_le_mul_right (256 ^ rest.length) hpos

@@ -467,8 +467,6 @@ private def lastWrite : List (U256 × ByteArray) → U256 → Option (U256 × By
 /-- Two timestamps have the same root slot exactly when they have the same timestamp slot. -/
 private theorem rootSlot_eq_iff_timestampSlot_eq (first second : U256) :
     rootSlot first = rootSlot second ↔ timestampSlot first = timestampSlot second := by
-  have hf := Nat.mod_lt first.toNat (show 0 < 8191 by decide)
-  have hs := Nat.mod_lt second.toNat (show 0 < 8191 by decide)
   constructor <;> intro h <;> apply BitVec.eq_of_toNat_eq <;> have := congrArg BitVec.toNat h <;>
     simp only [rootSlot, timestampSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat] at this ⊢ <;>
     omega

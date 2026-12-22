@@ -879,7 +879,6 @@ theorem natural_ok_iff {value : Value} {n : Nat} :
   simp only [natCast_pow_256]
   refine and_congr_right fun _ => exists_congr fun k => ?_
   -- A nonnegative value below `256 ^ (k + 1)` is its own residue.
-  have hpow : 0 < 256 ^ k := Nat.pow_pos (by decide)
   constructor
   · rintro ⟨-, hi, hmin, hc⟩
     refine ⟨by omega, fun j hj => ?_, ?_⟩
@@ -2050,11 +2049,9 @@ theorem ecdsaInteger_eq {n k : Nat} (hn : n < 2 ^ 256) (high : n < 2 ^ (8 * k - 
   obtain _ | j := k
   · simp at high low; omega
   have hhigh : n < 128 * 256 ^ j := signedBound_eq j ▸ high
-  have h256 : n < 256 ^ 32 := by simpa using hn
   -- With the two bounds, the first content byte is below `0x80`.
   by_cases hj : 256 ^ j ≤ n
-  · have hj32 : j < 32 := (Nat.pow_lt_pow_iff_right (a := 256) (by decide)).mp (by omega)
-    have hdiv : n / 256 ^ j < 128 :=
+  · have hdiv : n / 256 ^ j < 128 :=
       (Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide))).mpr (by omega)
     have hdrop := minimal_toBE (i := j) hn hj (by rw [Nat.pow_succ]; omega)
     rw [toBE_succ_eq_cons j n] at hdrop ⊢
@@ -2293,7 +2290,6 @@ private theorem natural_ok_iff_isScalarContent {value : Value} {n : Nat} (pos : 
     -- 34 octets or more would need `n` at least `2 ^ 263`, above `2 ^ 256`.
     have short : k ≤ 32 := Nat.le_of_not_lt fun big => by
       have least := low 32 big
-      have h256 : n < 256 ^ 32 := by simpa using hn
       omega
     rw [content]
     refine ⟨pos, hn, ByteOrder.ofBE_toBE_of_lt fits, ?_⟩

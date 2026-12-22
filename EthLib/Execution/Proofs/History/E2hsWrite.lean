@@ -5,7 +5,6 @@ public import EthLib.Serialization.Proofs.E2store
 public import EthLib.Networking.Proofs.Snappy.FrameEncode
 public import EthLib.Serialization.Proofs.Ssz.Typed.Container
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
-import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the writer of an e2hs file
@@ -351,11 +350,6 @@ theorem decodeE2hs_encodeE2hs {bytes out : ByteArray} {e2hs : E2hs}
   rw [hdata]
   simp only [hfind, htr, hread, htlen, hrb, ↓reduceIte]
   -- Each block takes three records, after the Version record.
-  have hfrontLen : 1 + 3 * e2hs.blocks.length ≤ front.length := by
-    rw [hfront']
-    simp only [List.length_cons, List.length_append,
-      Base.length_flatMap_eq_mul (f := tripleList) (k := 3) fun _ _ => rfl]
-    omega
   have hcheck : (List.range E2HS_BLOCKS).find? (fun i =>
       decide (offs.toArray.getD i 0 ≠
         ((E2store.recordStarts 0 (front ++ [idxRec])).toArray.getD (1 + 3 * i) 0 : Nat))) =

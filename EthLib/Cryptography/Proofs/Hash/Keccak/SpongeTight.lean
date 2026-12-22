@@ -27,8 +27,6 @@ open OracleComp OracleSpec ENNReal EthLib.Cryptography.LazyPermutation
 /-- The birthday coefficient, with `Y = 2^1024`, `A = 2^576`, `B = 2^220` and `T = 2^100`. -/
 private theorem coef_le {K Y A B T : ℝ} (hY : 0 < Y) (hA : 4 ≤ A) (hB : 4 ≤ B) (hT : 0 < T)
     (hK : K ≤ T) : (1 / (Y * A) + K / (T * (Y * B))) + 1 / (Y * A) ≤ 1 / Y := by
-  have hA0 : 0 < A := by linarith
-  have hB0 : 0 < B := by linarith
   have e1 : 1 / (Y * A) ≤ 1 / Y * (1 / 4) := by
     rw [div_mul_div_comm, one_mul]
     exact one_div_le_one_div_of_le (by positivity) (mul_le_mul_of_nonneg_left hA hY.le)
@@ -71,7 +69,6 @@ private theorem num_le_of_le {e : ℕ} (he : 1026 ≤ e) (N : ℕ) :
     ((N.choose 2 : ℕ) : ℝ≥0∞) / 2 ^ 1600 + ((N.choose 2 : ℕ) : ℝ≥0∞) / 2 ^ e +
       capPot (2 ^ 512) 1 N ≤ spongeBound 1088 512 N := by
   set X : ℝ := 1 / 2 ^ 1600 + (1 : ℝ) / 2 ^ e with hXdef
-  have hX0 : 0 ≤ X := by positivity
   have ha1 : (1 : ℝ) ≤ 2 ^ 512 := one_le_pow₀ (by norm_num)
   have hb1 : (1 : ℝ) ≤ 2 ^ 1088 := one_le_pow₀ (by norm_num)
   have hcore :=

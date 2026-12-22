@@ -1146,9 +1146,6 @@ private theorem selfdestructStep_keeps :
     simp only at hg
     rw [hg]
     exact ⟨(popWord_sameContext hp1).state, (popWord_sameContext hp1).message⟩
-  have hacc2 : accessAddress { f1 with state := s } (toAddressMasked word) =
-      (cold, { g with state := s }) := by
-    rw [accessAddress_withState, hacc]
   rcases hcheck : checkGas g (selfdestructCost fork cold false) with e | ⟨⟩
   · exact keeps_of_error (error := e) fun s' => by
       have hcheck2 : checkGas { g with state := s' } (selfdestructCost fork cold false) =

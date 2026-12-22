@@ -68,7 +68,6 @@ theorem hashTreeRoot_list_leafRoots [AlwaysSized α] {limit : Nat}
     apply Array.ext_getElem?
     intro index
     simp [getElem?_leafRoots]
-  have size : (leafRoots data).size = data.size := by simp [leafRoots]
   rw [hashTreeRoot_list_composite _ composite _ _ (by simpa using bound)]
   simp [List.mapM_map, Function.comp_def, rooted, Base.ok_bind, leaves, within,
     merkleizeBoundedUnchecked_eq]

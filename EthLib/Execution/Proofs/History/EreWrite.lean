@@ -720,7 +720,6 @@ private theorem toInt_ofNat_toNat_emod {x : Int} (h1 : -2 ^ 63 ≤ x) (h2 : x < 
     (BitVec.ofNat 64 (x % 2 ^ 64).toNat).toInt = x := by
   rw [BitVec.toInt_eq_toNat_bmod, BitVec.toNat_ofNat]
   have h0 : 0 ≤ x % 2 ^ 64 := Int.emod_nonneg _ (by decide)
-  have h3 : x % 2 ^ 64 < 2 ^ 64 := Int.emod_lt_of_pos _ (by decide)
   have e : (((x % 2 ^ 64).toNat % 2 ^ 64 : Nat) : Int) = x % 2 ^ 64 := by
     rw [Nat.mod_eq_of_lt (by omega)]
     omega
@@ -1139,7 +1138,6 @@ private theorem decodeEre_encodeEre_runs {bytes out : ByteArray} {ere : Ere}
         simp [hfirst, COMPRESSED_HEADER, COMPRESSED_BODY, COMPRESSED_SLIM_RECEIPTS]
       rw [e, f]
       refine ⟨by simp [this], by omega, fun i hi => ?_⟩
-      have hl : (H' ++ B').length = 1 + 2 * ere.blocks.length - 1 := by simp; omega
       rw [hfs, show 1 + 2 * ere.blocks.length + i = ((H' ++ B').length + i) + 1 by simp; omega,
         List.getElem?_cons_succ,
         show H' ++ (B' ++ (R' ++ (P' ++ (T' ++ (ere.others ++ A'))))) =

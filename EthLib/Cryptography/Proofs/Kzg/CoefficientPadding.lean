@@ -55,7 +55,6 @@ theorem extract_padCoefficients (n : Nat) (p : PolynomialCoeff) (hp : p.size ≤
   · simp [hp]
   · intro i hi hi'
     rw [Array.getElem_extract]
-    have hpad : i < (padCoefficients n p).size := by rw [size_padCoefficients]; omega
     simp only [Nat.zero_add]
     rw [← getElem!_pos (padCoefficients n p) i (by rw [size_padCoefficients]; omega),
       getElem!_padCoefficients n p hp i, getElem!_pos p i hi']

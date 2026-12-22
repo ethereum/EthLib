@@ -71,8 +71,7 @@ theorem boundedNode_closed (layout : MerkleLayout) (budget : Nat) (chunks : Arra
       boundedTreeNode chunks (depthFor capacity) (gindexSibling index) depth start,
       boundedNode_window windows _ _ _ _ (by omega), boundedNode_window windows _ _ _ _ inside,
       boundedTreeNode_parent chunks _ index depth start positive inside⟩
-  · have deeper : depthFor capacity < depth := by omega
-    -- Below leaf depth, success requires a filled composite slot.
+  · -- Below leaf depth, success requires a filled composite slot.
     simp only [boundedNode, nextPow2, Nat.log2_two_pow, ite_eq_right inside] at read
     cases nested : layout.leaves with
     | packed data => simp [nested, throw, throwThe, MonadExceptOf.throw] at read

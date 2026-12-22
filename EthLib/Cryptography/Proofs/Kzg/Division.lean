@@ -300,7 +300,6 @@ theorem dividePolynomialcoeff_eq_loop (a b : PolynomialCoeff)
   refine congrArg Except.ok (Eq.trans (congrArg Prod.snd
     (Array.foldl_hom F (g₂ := G) ?_)).symm (congrArg Prod.snd hstate))
   intro x t
-  have ht := t.isLt
   simp only [F, G, Vector.size_toArray]
   rw [getElem!_pos x.1.toArray _ (by simp; omega), getElem!_pos b _ (by omega),
     ← toArray_foldl_subtract _ _ _ _ (by omega)]

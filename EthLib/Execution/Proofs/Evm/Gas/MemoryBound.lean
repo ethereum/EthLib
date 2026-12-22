@@ -78,7 +78,6 @@ theorem chargeGasAndMemory_eq_error {evm : Evm fork Meter} {cost : Nat}
     have grown := memoryGasCost_mono reach
     have price := extendMemory_cost evm.memory.size ranges
     have older := memoryGasCost_ceil32 evm.memory.size
-    have hle := memoryGasCost_mono (le_ceil32 evm.memory.size)
     omega
 
 /-- A range that is not empty halts the frame out of gas when it ends past a bound.

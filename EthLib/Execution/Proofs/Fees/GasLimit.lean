@@ -75,7 +75,6 @@ theorem mul_lt_of_checkGasLimit {gasLimit parentGasLimit : Nat}
     (h : checkGasLimit gasLimit parentGasLimit = true) :
     1024 * gasLimit < 1025 * parentGasLimit := by
   have hUp := ((checkGasLimit_iff _ _).mp h).1
-  have hDiv := Nat.div_mul_le_self parentGasLimit 1024
   omega
 
 /-- One block multiplies the gas limit by more than `1023 / 1024`. -/

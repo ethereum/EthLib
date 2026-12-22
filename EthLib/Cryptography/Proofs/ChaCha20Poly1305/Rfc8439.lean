@@ -247,8 +247,6 @@ theorem crypt_eq_ok_iff_spec (key : Key) (counter : UInt32) (nonce : Nonce)
     by_cases hj : j < input.size
     · have hb := bytes j hj
       rw [Base.byteAtOrZero_of_lt (by omega), Base.byteAtOrZero_of_lt hj] at hb
-      have key64 : j % 64 < (block key (counter + UInt32.ofNat (j / 64)) nonce).toList.length := by
-        simp; omega
       rw [Array.getElem?_toList, Array.getElem?_eq_getElem (show j < output.size by omega),
         Array.getElem?_toList,
         Array.getElem?_eq_getElem hj, Option.bind_some,
@@ -411,9 +409,7 @@ theorem decrypt_eq_ok_iff_spec (key : Key) (nonce : Nonce) (aad ciphertext : Byt
   simp only [ha, hp, ite_false, bind, Except.bind, Rfc8439.aeadDecrypt]
   rw [← macData_eq_spec, ← poly1305Key_eq_spec, ← poly1305_eq_spec]
   by_cases ht : poly1305 (poly1305Key key nonce) (macData aad ciphertext) = tag
-  · have htl : (poly1305 (poly1305Key key nonce) (macData aad ciphertext)).toList = tag.toList :=
-      congrArg Vector.toList ht
-    simp only [ht, ite_true, Option.some.injEq]
+  · simp only [ht, ite_true, Option.some.injEq]
     rw [crypt_eq_ok_iff_spec]
     have one : (1 : UInt32).toNat = 1 := rfl
     constructor

@@ -530,7 +530,6 @@ theorem decodePacketNumber_encodePacketNumberList_of_sufficient (number : Varint
     decodePacketNumber width (Base.ByteOrder.ofBE (encodePacketNumberList width number)) expected =
       .ok number.val := by
   rw [ofBE_encodePacketNumberList]
-  have bounded := number.isLt
   rcases width with ⟨w, hw⟩
   have casesWidth : w = 0 ∨ w = 1 ∨ w = 2 ∨ w = 3 := by omega
   rcases casesWidth with rfl | rfl | rfl | rfl

@@ -1004,7 +1004,6 @@ private theorem objectComplete_succ {n : Nat} (values : ValueComplete text n)
     have eq4 := after_skipWhitespace ((skipWhitespace q3).next notEnd2)
     rw [eq3, dropWhile_ws_append spaceAfter2, List.cons_append,
       List.dropWhile_cons_of_neg (by decide)] at eq4
-    have shorter := length_after_lt_of_value read
     have length := congrArg List.length eq
     have length2 := congrArg List.length eq4
     simp only [List.length_cons, List.length_append] at length length2
