@@ -442,7 +442,7 @@ private theorem rootFrom_eq_of_branch_eq_at_set_bits : ∀ (n h : Nat)
       exact hbit
     · rw [dite_eq_right hlt, dite_eq_right hlt]
 
-/-- Pushing a leaf changes only the branch entry at the lowest set bit of the new count. -/
+/-- Pushing a leaf rewrites only the branch entry at the lowest set bit of the new count. -/
 theorem branch_of_pushLeaf_eq_ok {contract next : DepositContract} {node : Root}
     -- Pushing `node` succeeds with `next`.
     (pushed : contract.pushLeaf node = .ok next) :
