@@ -1530,7 +1530,7 @@ theorem idealAttestationRewards_ok_of_altair {config : Config} {budget scoreBoun
     (altair : .altair ≤ fork)
     -- The increment is not 0.
     (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
-    -- The bounds make the rewards fit in 64 bits.
+    -- The bounds of the rewards step; their score and configuration parts are not used here.
     (fit : RewardsFit preset config budget scoreBound)
     -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
