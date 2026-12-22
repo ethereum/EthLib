@@ -1058,6 +1058,21 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
         assert report.counts[fork].gas_rules[label] == 1
 
 
+def test_pinned_block_counts_push0_halt_in_paris(observer: gas_coverage.Request) -> None:
+    path = "Cancun/BlockchainTests/GeneralStateTests/Shanghai/stEIP3855-push0/push0Gas.json"
+    case = Case(
+        gas_coverage.LEGACY,
+        "",
+        "Paris",
+        gas_coverage.LEGACY_FORMAT,
+        f"{path}::push0Gas_d0g0v0_Paris",
+        path,
+    )
+    counts = gas_coverage.replay_blockchain(gas_coverage.VENDORED_LEGACY, case, observer)["paris"]
+    assert counts.blocks == 1
+    assert counts.gas_rules["halt.invalid-opcode"] == 1
+
+
 @pytest.mark.archive(
     catalogue.EXECUTION,
     BERLIN_SELFDESTRUCT_WARM,
@@ -1473,6 +1488,15 @@ def test_failed_precompile(
     }
 
 
+def test_blake2f_invalid_flag_with_enough_gas(observer: gas_coverage.Request) -> None:
+    data = (1).to_bytes(4, "big") + bytes(208) + b"\x02"
+    result = _observe_transaction(observer, "istanbul", (9).to_bytes(20, "big"), data, gas=22_000)
+    assert not result.succeeded
+    assert {
+        k: v for k, v in result.gas_rules.items() if k.startswith(("precompile.", "halt."))
+    } == {"halt.precompile": 1}
+
+
 def test_child_precompile_calls(observer: gas_coverage.Request) -> None:
     call = "60006000600060006000600460"
     code = bytes.fromhex(call + "0ff1" + call + "10f1" + call + "0ef100")
@@ -1558,7 +1582,7 @@ def test_creation_collision_skips_deposit(observer: gas_coverage.Request) -> Non
             "6160016000f3",
             6_000_000,
             False,
-            "over-size-limit",
+            "per-byte over-size-limit",
             "out-of-gas after-partial-charge",
         ),
         ("london", "6160016000f3", 100_000, False, "out-of-gas", "out-of-gas"),

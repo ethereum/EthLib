@@ -123,7 +123,7 @@ def observeStep {fork : Fork} {Meter : Type} [GasMeter Meter] :
   | .step evm (.ok result) => do
     unless evm.code.isEmpty do modify (addRules · (stepGasRules evm result))
     if let .next after := result then
-      unless after.running do modify (addRules · (terminalStepRules evm after))
+      modify (addRules · (terminalStepRules evm after))
   | .step evm (.error e) => modify (addRules · (failedStepRules evm e))
   | .ended child => modify (addRules · (childGasRules child))
 

@@ -250,11 +250,13 @@ private def precompileFailure (fork : Fork) (address : Nat) (data : ByteArray) (
   | some (.error (.bls12381 (.invalidInputLength _))) => #["invalid-length"]
   | _ => if (Precompiles.price fork address data).any (gas < ·) then #["out-of-gas"] else #[]
 
-public def precompileGasRules {fork : Fork} (message : Message fork) (gas : Nat)
-    (error : Option EvmError) : Array String := Id.run do
+/-- The precompile rules for the execution gas left after frame preparation. -/
+public def precompileGasRules {fork : Fork} (message : Message fork)
+    (executionGasAtPrecompileStart : Nat) (error : Option EvmError) : Array String := Id.run do
   if message.disablePrecompiles then return #[]
   let some address := precompileAddress fork message | return #[]
-  let labels := if error.isSome then precompileFailure fork address message.calldata gas
+  let labels := if error.isSome then
+      precompileFailure fork address message.calldata executionGasAtPrecompileStart
     else precompilePrices fork address (some message.calldata)
   return labels.map fun name => s!"precompile.{precompileName address}.{name}"
 
@@ -316,6 +318,7 @@ public def gasRuleInventory (fork : Fork) : Array String := Id.run do
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
+/-- The halt label, if any, for the error that stopped the frame. -/
 public def haltRules : Option EvmError → Array String
   | some .stackUnderflow => #["halt.stack-underflow"]
   | some .stackOverflow => #["halt.stack-overflow"]
@@ -331,6 +334,7 @@ public def haltRules : Option EvmError → Array String
   | some .revert => #["halt.revert"]
   | _ => #[]
 
+/-- The gas return, refund, halt and precompile rules for a completed child frame. -/
 public def childGasRules (child : Evm fork Meter) : Array String := Id.run do
   let unused := GasMeter.gasLeft child.gas
   let returned := match child.error with
@@ -389,12 +393,16 @@ private def depositRules (after : Evm fork Meter) : Array String := Id.run do
     return failed ++ #["create.code-deposit.hash-per-word", "create.code-deposit.state-out-of-gas",
       "halt.after-partial-charge"]
   | .ok _ =>
-    if tooLarge then return #["create.code-deposit.over-size-limit", "halt.after-partial-charge"]
+    if tooLarge then
+      return #["create.code-deposit.per-byte", "create.code-deposit.over-size-limit",
+        "halt.after-partial-charge"]
     if fork ≥ .glamsterdam then
       return #["create.code-deposit.hash-per-word", "create.code-deposit.state-per-byte"]
     return #["create.code-deposit.per-byte"]
 
+/-- The partial charge or code deposit rules for a step that stops the frame. -/
 public def terminalStepRules (before after : Evm fork Meter) : Array String :=
+  if after.running then #[] else
   match after.error with
   | some e => failedStepRules before e
   | none => depositRules after
