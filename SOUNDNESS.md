@@ -9839,6 +9839,14 @@ The parameters of `engine_newPayload` are the payload of the response, with the 
 From Glamsterdam, the access list and the slot of the build come with the payload.
 `checkNewPayload_of_getPayload` (`Proofs/GetPayload.lean`) shows that these parameters pass the checks before execution and give the stored block, at any version of `engine_newPayload` that takes its fork.
 It needs the stored block to come back from its payload form, which `toBlock_of_buildPayload` (`Proofs/BuildPayload.lean`) shows for every built block.
+`Reachable.payloadStore_of_some` (`Proofs/Node.lean`) shows that every node the steps reach keeps a stored build, so a request for its ID answers the same there.
+The model never drops a build.
+The method `engine_getPayloadV1` of Paris does not say how long a client keeps one.
+`Reachable.newPayloadStep_of_getPayloadStep` (`Proofs/Node/ProposalReplay.lean`) sends the payload of a request back after any calls, when its ID held no build at the start.
+It asks that the later node know no block under the root hash of the valid blocks, the parent of the anchor for a node from `ofAnchor`.
+The starting node must be consistent, as for a single update.
+A block known as valid or invalid keeps its verdict (`proposalVerdict`).
+Otherwise the payload is `VALID` when its parent is the head of the later node, and `ACCEPTED` when not.
 A block is valid only on a valid parent, so a payload whose parent the node knows as invalid is `INVALID`, and the node keeps it as invalid (`newPayloadStep_of_invalid_parent`).
 That covers step 2 of payload validation, which asks `INVALID` for each descendant of an invalid terminal block.
 Its latest valid hash is the latest valid block of the parent's chain, or zero when that block is of proof of work, as step 3 asks; `latestValidHash_eq_some_iff` (`Proofs/ForkchoiceUpdated.lean`) states that function.
