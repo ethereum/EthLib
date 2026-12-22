@@ -1056,7 +1056,8 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
           exact currentEq ▸ List.mem_toFinset.mpr member)
         (fun total' i reward member totalU rewardOk => ?_)
       obtain rfl := Except.ok.inj (totalU.symm.trans siteTotal)
-      obtain ⟨v, found, value⟩ := getBaseReward_eq_mul_of_altair altair per rewardOk
+      obtain ⟨v, _, found, readPer, value⟩ := getBaseReward_eq_mul_of_altair altair rewardOk
+      obtain rfl := Except.ok.inj (per.symm.trans readPer)
       have small := insideR i (Finset.mem_union.mpr member)
       have read : v.effectiveBalance.toNat = effectiveAt r i.toNat := by
         rw [← effective i.toNat small, ← siteEffective i.toNat (Nat.lt_of_lt_of_le small sizeR)]

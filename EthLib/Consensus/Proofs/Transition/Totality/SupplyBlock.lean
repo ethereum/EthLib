@@ -1036,14 +1036,10 @@ private theorem baseAt_of_getBaseReward (altair : .altair ≤ fork)
     (perIncrementOk : getBaseRewardPerIncrement preset total = .ok perIncrement)
     {index : ValidatorIndex} {base : Gwei} (computed : getBaseReward s total index = .ok base) :
     base.toNat = baseAt first perIncrement.toNat index.toNat := by
-  simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff, liftArith, mapError_ok_iff,
-    perIncrementOk, Uint64.mulChecked_ok_iff] at computed
-  obtain ⟨validator, found, _, same, -, value⟩ := computed
-  cases Except.ok.inj same
-  rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
+  obtain ⟨validator, _, found, read, value⟩ := getBaseReward_eq_mul_of_altair altair computed
+  obtain rfl := Except.ok.inj (perIncrementOk.symm.trans read)
   rw [validators] at found
-  rw [value, UInt64.toNat_div]
-  simp [baseAt, effectiveAt, found]
+  simp [value, baseAt, effectiveAt, found]
 
 /-- Writing the flags of one position moves the flag sum by the change at that position. -/
 private theorem flagSumOf_step {base : Nat → Nat} {count : Nat}

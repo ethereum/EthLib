@@ -190,7 +190,7 @@ theorem getBaseReward_exists_le {budget scoreBound : Nat}
       base.toNat ≤ preset.baseRewardCeiling := by
   obtain ⟨per, perOk, perLe⟩ := getBaseRewardPerIncrement_le increment scaled low
   have capped := holds.capped _ (Array.getElem_mem inside)
-  exact getBaseReward_le altair perOk perLe fits (Array.getElem?_eq_getElem inside)
+  exact getBaseReward_le altair increment perOk perLe fits (Array.getElem?_eq_getElem inside)
     ((UInt64.le_iff_toNat_le.mp capped).trans
       (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork _))
 
@@ -287,21 +287,25 @@ theorem isAttestationSameSlot_congr {other : BeaconState preset fork}
 
 /-- From Gloas, the payload vote of an attestation is read, when its own slot is known.
 
-A vote for the block of its own slot must have index 0, and the buffer of roots must not be empty.
--/
+A vote for the block of its own slot must have index 0. -/
 theorem payloadMatches_exists (gloas : .glamsterdam ≤ fork) {data : AttestationData}
     {parentSlot : Slot} {same : Bool} (sameOk : isAttestationSameSlot state data = .ok same)
-    (zero : same = true → data.index = 0)
-    (nonempty : 0 < preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    (zero : same = true → data.index = 0) :
     ∃ matching, payloadMatches state gloas data parentSlot = .ok matching := by
   unfold payloadMatches
-  have below : (parentSlot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat <
-      preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
-    rw [UInt64.toNat_mod]
-    exact Nat.mod_lt _ nonempty
   cases same
-  · simp only [sameOk, bind, Except.bind, Bool.false_eq_true, ↓reduceIte,
-      Vector.getElem?_eq_getElem below, pure, Except.pure]
+  · -- A vote for an earlier block read a root, so the buffer of roots is not empty.
+    have : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat := ⟨fun empty => by
+      have computed := sameOk
+      unfold isAttestationSameSlot at computed
+      split at computed
+      · cases computed
+      · obtain ⟨_, read, -⟩ := bind_ok_iff.mp computed
+        obtain ⟨past, -, reach, -⟩ := getBlockRootAtSlot_ok_iff.mp read
+        omega⟩
+    obtain ⟨_, bit⟩ :=
+      readCircular_total (state.executionPayloadAvailability gloas).bits parentSlot
+    simp only [sameOk, bind, Except.bind, Bool.false_eq_true, ↓reduceIte, bit, pure, Except.pure]
     exact ⟨_, rfl⟩
   · simp only [sameOk, bind, Except.bind, ↓reduceIte, zero rfl, pure, Except.pure]
     exact ⟨_, rfl⟩
@@ -816,8 +820,7 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
     have wide := gloasRoots gloas
     obtain ⟨same, sameOk⟩ := isAttestationSameSlot_exists (state := state) (data := data) past
       slotRoom (by omega) (by omega)
-    exact payloadMatches_exists gloas sameOk (fun yes => payloadIndex gloas (yes ▸ sameOk))
-      (by omega)
+    exact payloadMatches_exists gloas sameOk fun yes => payloadIndex gloas (yes ▸ sameOk)
   obtain ⟨earned, earnedOk, targetEarned⟩ := getAttestationParticipationFlagIndices_target
     (inclusionDelay := state.slot - data.slot) (parentSlot := parentSlot) payload rootOk
     headOk source fun before => UInt64.le_iff_toNat_le.mpr (by

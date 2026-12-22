@@ -209,6 +209,8 @@ theorem getBaseRewardPerIncrement_le (positive : preset.EFFECTIVE_BALANCE_INCREM
 theorem getBaseReward_le
     -- The fork is Altair or later, with a total balance and a reward per increment.
     (altair : .altair ≤ fork) {total per : Gwei}
+    -- The increment is not zero.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- The reward of one increment at that total is `per`.
     (perOk : getBaseRewardPerIncrement preset total = .ok per)
     -- It is at most its value at a total of one increment.
@@ -230,22 +232,11 @@ theorem getBaseReward_le
     rw [UInt64.toNat_div]
     exact Nat.mul_le_mul (Nat.div_le_div_right capped) perLe
   refine ⟨validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT * per, ?_, ?_⟩
-  · simp only [getBaseReward, getValidator, found, altair, ↓reduceIte, perOk, liftArith,
-      mulChecked_of_lt (Nat.lt_of_le_of_lt bound fits), bind, Except.bind, Except.mapError]
+  · simp only [getBaseReward, getValidator, found, altair, ↓reduceIte, perOk, liftArith, divChecked,
+      increment, mulChecked_of_lt (Nat.lt_of_le_of_lt bound fits), bind, Except.bind,
+      Except.mapError]
   · rw [UInt64.toNat_mul, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt bound fits)]
     exact bound
-
-/-- Adding an amount to the deltas succeeds when the index is inside and the sum fits. -/
-theorem addDelta_exists_ok {deltas : Array Gwei} {index : ValidatorIndex}
-    {amount : Gwei} (inside : index.toNat < deltas.size)
-    (fits : (deltas.getD index.toNat 0).toNat + amount.toNat < 2 ^ 64) :
-    ∃ result, addDelta deltas index amount = .ok result := by
-  have entry : deltas.getD index.toNat 0 = deltas[index.toNat] := by
-    simp [Array.getD_eq_getD_getElem?, inside]
-  rw [entry] at fits
-  refine ⟨deltas.set index.toNat (deltas[index.toNat] + amount) inside, ?_⟩
-  simp only [addDelta, inside, ↓reduceDIte, liftAccessor, liftArith, addChecked_of_lt fits,
-    Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- Adding an amount to a zero entry of the deltas succeeds. -/
 theorem addDelta_exists_ok_of_zero {deltas : Array Gwei} {index : ValidatorIndex}
@@ -591,10 +582,9 @@ private theorem getFlagIndexDeltas_exists_ok
       have lt := eligibleLt index member
       exact ⟨lt, by simpa using lt, by simpa using lt, replicate_getD_zero _ _,
         replicate_getD_zero _ _⟩)
-  refine ⟨deltas, ?_⟩
-  simp only [getFlagIndexDeltas, liftAccessor, participatingOk, balanceOk, totalOk, eligibleOk,
-    Except.mapError, bind, Except.bind]
-  exact folded
+  exact ⟨deltas, getFlagIndexDeltas_ok_iff.mpr
+    ⟨participating, participatingBalance, total, eligible, participatingOk, balanceOk, totalOk,
+      positive, eligibleOk, folded⟩⟩
 
 /-- A quotient by a positive multiple of a divisor, times that divisor, is at most the dividend. -/
 private theorem div_mul_mul_le {dividend factor divisor bound : Nat} (pos : 0 < factor)
@@ -698,11 +688,8 @@ private theorem getInactivityPenaltyDeltas_exists_ok
     (sized : ParticipationMatches state) :
     -- The inactivity deltas succeed.
     ∃ deltas, getInactivityPenaltyDeltas config state = .ok deltas := by
-  have quotientPos : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0 := by
-    simp only [parameters]
-    split_ifs
-    · exact positive.inactivityPenaltyBellatrix
-    · exact positive.inactivityPenaltyAltair
+  have quotientPos : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0 :=
+    positive.inactivityQuotient
   obtain ⟨matching, matchingOk, -⟩ := getUnslashedParticipatingIndices_exists_ok within altair
     TIMELY_TARGET_FLAG_INDEX (by decide) (Or.inl rfl) sized
   obtain ⟨eligible, eligibleOk⟩ := getEligibleValidatorIndices_exists_ok within
@@ -798,7 +785,7 @@ theorem processRewardsAndPenalties_total
   have baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardCeiling := fun index lt =>
-    getBaseReward_le altair perOk perLe ceilingLt (Array.getElem?_eq_getElem lt)
+    getBaseReward_le altair positive.increment perOk perLe ceilingLt (Array.getElem?_eq_getElem lt)
       (largest _ (Array.getElem_mem lt))
   -- Each delta is added once to a zero entry, since each eligible index comes once.
   obtain ⟨flagDeltas, flagOk⟩ := mapM_exists_ok (f := getFlagIndexDeltas state altair)

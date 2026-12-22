@@ -106,6 +106,47 @@ theorem addDelta_getD_self {deltas result : Array Gwei} {index : ValidatorIndex}
     simp [Array.getD_eq_getD_getElem?, inside, value]
   · cases computed
 
+/-- Adding an amount to the deltas succeeds when the index is inside and the sum fits. -/
+theorem addDelta_exists_ok {deltas : Array Gwei} {index : ValidatorIndex}
+    {amount : Gwei} (inside : index.toNat < deltas.size)
+    (fits : (deltas.getD index.toNat 0).toNat + amount.toNat < 2 ^ 64) :
+    ∃ result, addDelta deltas index amount = .ok result := by
+  have entry : deltas.getD index.toNat 0 = deltas[index.toNat] := by
+    simp [Array.getD_eq_getD_getElem?, inside]
+  rw [entry] at fits
+  refine ⟨deltas.set index.toNat (deltas[index.toNat] + amount) inside, ?_⟩
+  simp only [addDelta, inside, ↓reduceDIte, liftAccessor, liftArith, addChecked_of_lt fits,
+    Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- Adding an amount to the deltas succeeds exactly when the index is inside and the sum fits. -/
+theorem addDelta_exists_ok_iff {deltas : Array Gwei} {index : ValidatorIndex}
+    {amount : Gwei} :
+    (∃ result, addDelta deltas index amount = .ok result) ↔ index.toNat < deltas.size ∧
+      (deltas.getD index.toNat 0).toNat + amount.toNat < 2 ^ 64 := by
+  refine ⟨fun ⟨result, added⟩ => ⟨?_, addDelta_getD_self added ▸ UInt64.toNat_lt _⟩,
+    fun ⟨inside, fits⟩ => addDelta_exists_ok inside fits⟩
+  unfold addDelta at added
+  split at added
+  · assumption
+  · cases added
+
+/-- Adding an amount to the deltas never divides by zero. -/
+theorem addDelta_ne_divisionByZero {deltas : Array Gwei} {index : ValidatorIndex}
+    {amount : Gwei} :
+    addDelta deltas index amount ≠ .error (.accessor (.arith .divisionByZero)) := by
+  unfold addDelta addChecked
+  split
+  · split <;> simp [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure]
+  · simp [throw, throwThe, MonadExceptOf.throw]
+
+/-- The proposer share of a base reward is that reward over the proposer reward quotient.
+
+It fails exactly when that quotient is zero. -/
+theorem proposerReward_ok_iff {base share : Gwei} :
+    proposerReward preset base = .ok share ↔ preset.PROPOSER_REWARD_QUOTIENT ≠ 0 ∧
+      share.toNat = base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat :=
+  divChecked_ok_iff
+
 /-- A validator whose vote does not match earns nothing for that kind of vote.
 
 It pays the base reward instead. -/
@@ -255,6 +296,57 @@ theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
         exact unset set
       · exact notHead head
 
+/-- The deltas of a flag succeed exactly when the increment is not zero and its steps do. -/
+theorem getFlagIndexDeltas_ok_iff {altair : .altair ≤ fork}
+    {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : RewardsAndPenalties} :
+    -- The deltas of the flag are `deltas` exactly when the facts below hold.
+    getFlagIndexDeltas state altair flagIndex = .ok deltas ↔
+      ∃ participating participatingBalance total eligible,
+        -- The active unslashed validators that set the flag are `participating`.
+        getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+          (getPreviousEpoch state) = .ok participating ∧
+        -- Their balance is `participatingBalance`, and the total active balance is `total`.
+        getTotalBalance state participating = .ok participatingBalance ∧
+        getTotalActiveBalance state = .ok total ∧
+        -- The increment is not zero.
+        preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 ∧
+        -- The eligible validators are `eligible`.
+        getEligibleValidatorIndices state = .ok eligible ∧
+        -- The steps of those validators, from zero entries, give the deltas.
+        eligible.foldlM (addFlagDelta state flagIndex
+            (markIndices state.validators.data.size participating) total
+            (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT)
+            (total / preset.EFFECTIVE_BALANCE_INCREMENT))
+          { rewards := Array.replicate state.validators.data.size 0
+            penalties := Array.replicate state.validators.data.size 0 } = .ok deltas := by
+  simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
+    divChecked_ok_iff_div_eq]
+  constructor
+  · rintro ⟨participating, flagged, balance, weighed, _, ⟨-, rfl⟩, total, active, _,
+      ⟨increment, rfl⟩, eligible, listed, folded⟩
+    exact ⟨participating, balance, total, eligible, flagged, weighed, active, increment, listed,
+      folded⟩
+  · rintro ⟨participating, balance, total, eligible, flagged, weighed, active, increment, listed,
+      folded⟩
+    exact ⟨participating, flagged, balance, weighed, _, ⟨increment, rfl⟩, total, active, _,
+      ⟨increment, rfl⟩, eligible, listed, folded⟩
+
+/-- With a zero increment, the deltas of a flag divide by zero once its balance is read. -/
+theorem getFlagIndexDeltas_eq_of_increment_eq_zero {altair : .altair ≤ fork}
+    {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {participating : List ValidatorIndex}
+    {participatingBalance : Gwei}
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The active unslashed validators that set the flag are `participating`.
+    (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+      (getPreviousEpoch state) = .ok participating)
+    -- Their balance is `participatingBalance`.
+    (weighed : getTotalBalance state participating = .ok participatingBalance) :
+    -- The deltas fail with a division by zero.
+    getFlagIndexDeltas state altair flagIndex = .error (.accessor (.arith .divisionByZero)) := by
+  simp only [getFlagIndexDeltas, flagged, weighed, zero, divChecked, ↓reduceIte, liftAccessor,
+    liftArith, Except.mapError, bind, Except.bind]
+
 /-- From Altair, a validator without a flag in the previous epoch earns no reward for it. -/
 theorem getFlagIndexDeltas_absent
     -- The fork is Altair or later.
@@ -270,9 +362,8 @@ theorem getFlagIndexDeltas_absent
     {index : Nat} (absent : ∀ participant ∈ participating, participant.toNat ≠ index) :
     -- The reward at `index` is zero.
     rewards.getD index 0 = 0 := by
-  simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, flagged] at computed
-  obtain ⟨_, found, _, _, _, _, _, _, folded⟩ := computed
-  cases found
+  obtain ⟨_, _, _, _, found, -, -, -, -, folded⟩ := getFlagIndexDeltas_ok_iff.mp computed
+  obtain rfl := Except.ok.inj (flagged.symm.trans found)
   have unset : (markIndices state.validators.data.size participating).getD index false = false := by
     rw [Array.getD_eq_getD_getElem?, getElem?_markIndices]
     split
@@ -299,9 +390,8 @@ theorem getFlagIndexDeltas_present
     (inside : index.toNat < state.validators.data.size) :
     -- The penalty at `index` is zero.
     penalties.getD index.toNat 0 = 0 := by
-  simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, flagged] at computed
-  obtain ⟨_, found, _, _, _, _, _, _, folded⟩ := computed
-  cases found
+  obtain ⟨_, _, _, _, found, -, -, -, -, folded⟩ := getFlagIndexDeltas_ok_iff.mp computed
+  obtain rfl := Except.ok.inj (flagged.symm.trans found)
   have set : (markIndices state.validators.data.size participating).getD index.toNat false =
       true := by
     rw [Array.getD_eq_getD_getElem?, getElem?_markIndices]
@@ -315,8 +405,7 @@ theorem getFlagIndexDeltas_head {altair : .altair ≤ fork}
     (computed : getFlagIndexDeltas state altair flagIndex = .ok { rewards, penalties })
     (head : flagIndex.val.toUInt64 = TIMELY_HEAD_FLAG_INDEX) (j : Nat) :
     penalties.getD j 0 = 0 := by
-  simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, folded⟩ := computed
+  obtain ⟨_, _, _, _, -, -, -, -, -, folded⟩ := getFlagIndexDeltas_ok_iff.mp computed
   exact foldlM_getD_zero RewardsAndPenalties.penalties
     (fun _ _ _ step => addFlagDelta_penalty step (.inr head)) (replicate_getD_zero _ _) folded
 
@@ -601,9 +690,9 @@ theorem getFlagIndexDeltas_reward
           -- The share is the balance that set the flag over the active one, in whole increments.
           (participatingBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) /
           (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) := by
-  simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, flagged] at computed
-  obtain ⟨_, found, balance, balanced, sum, summed, eligible, listed, folded⟩ := computed
-  cases found
+  obtain ⟨_, balance, sum, eligible, found, balanced, summed, -, listed, folded⟩ :=
+    getFlagIndexDeltas_ok_iff.mp computed
+  obtain rfl := Except.ok.inj (flagged.symm.trans found)
   obtain rfl : balance = participatingBalance := Except.ok.inj (balanced.symm.trans weighed)
   obtain rfl : sum = total := Except.ok.inj (summed.symm.trans active)
   -- The validator is active in the previous epoch, so the fold reaches it once.
@@ -1349,7 +1438,8 @@ theorem getFlagIndexDeltas_rewards_le
     · obtain ⟨participant, member, rfl⟩ := present
       obtain ⟨base, leak, based, -, reward⟩ :=
         getFlagIndexDeltas_reward indexable computed flagged weighed active member
-      obtain ⟨validator, found, value⟩ := getBaseReward_eq_mul_of_altair altair per based
+      obtain ⟨validator, _, found, read, value⟩ := getBaseReward_eq_mul_of_altair altair based
+      obtain rfl := Except.ok.inj (per.symm.trans read)
       have mark :
           ((markIndices state.validators.data.size participating)[participant.toNat]?).getD false =
             true := by

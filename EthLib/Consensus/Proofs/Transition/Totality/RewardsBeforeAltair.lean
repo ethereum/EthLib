@@ -205,11 +205,14 @@ private theorem getBaseReward_le_of_lt_altair
     exact Nat.div_le_div_right (Nat.div_le_div_left rootLow rootPos)
 
 /-- The proposer share of a base reward is at most that base reward. -/
-private theorem toNat_proposerReward_le (base : Gwei) :
-    (proposerReward preset base).toNat ≤ base.toNat := by
-  unfold proposerReward
-  rw [UInt64.toNat_div]
-  exact Nat.div_le_self _ _
+private theorem proposerReward_exists_le (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
+    (base : Gwei) :
+    ∃ share, proposerReward preset base = .ok share ∧
+      share.toNat = base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat ∧
+        share.toNat ≤ base.toNat :=
+  ⟨_, divChecked_ok_iff_div_eq.mpr ⟨quotient, rfl⟩, UInt64.toNat_div _ _, by
+    rw [UInt64.toNat_div]
+    exact Nat.div_le_self _ _⟩
 
 /-- After genesis, the current epoch is not zero. -/
 private theorem getCurrentEpoch_toNat_ne_zero (genesis : getCurrentEpoch state ≠ GENESIS_EPOCH) :
@@ -299,12 +302,14 @@ private theorem getMatchingHeadAttestations_previous (before : fork < .altair)
 
 /-- Before Altair, the reward and the penalty of one kind of vote succeed for one validator.
 
-The test for a leak must succeed.
+The test for a leak must succeed, and the total must hold a whole increment.
 
 The base reward times the attesting increments must fit. -/
 private theorem componentDelta_exists_ok {leak : Bool}
     (leaking : isInInactivityLeak state = .ok leak) (matched : Bool)
     {base attestingBalance total : Gwei}
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total)
     (fits : base.toNat * (attestingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat < 2 ^ 64) :
     ∃ result, componentDelta state matched base attestingBalance total = .ok result := by
   unfold componentDelta
@@ -312,7 +317,14 @@ private theorem componentDelta_exists_ok {leak : Bool}
   · exact ⟨_, rfl⟩
   · simp only [↓reduceIte, leaking, bind, Except.bind]
     cases leak
-    · simp [liftAccessor, liftArith, mulChecked_of_lt fits, Except.mapError, pure, Except.pure]
+    · -- A total of at least one increment has a whole one.
+      have active : total / preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 := fun zero => by
+        have := Nat.div_pos (UInt64.le_iff_toNat_le.mp low)
+          (Nat.pos_of_ne_zero fun same => increment (UInt64.toNat_inj.mp same))
+        rw [← UInt64.toNat_div, zero] at this
+        exact Nat.lt_irrefl _ this
+      simp [liftAccessor, liftArith, divChecked, increment, active, mulChecked_of_lt fits,
+        Except.mapError, pure, Except.pure]
     · exact ⟨_, rfl⟩
 
 /-- Before Altair, the rewards and penalties of one kind of vote succeed, under bounds. -/
@@ -329,11 +341,11 @@ private theorem getAttestationComponentDeltas_exists_le
     (finalized : FinalizedSettled state)
     -- The total active balance succeeds with `total`.
     {total : Gwei} (totalOk : getTotalActiveBalance state = .ok total)
+    -- The increment is not zero.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- Each base reward of the registry succeeds, at most `ceiling`.
     (baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧ base.toNat ≤ ceiling)
-    -- The budget has at least one increment.
-    (one : 1 ≤ preset.budgetIncrements budget)
     -- The bound times the increments of the budget fits in 64 bits.
     (fits : ceiling * preset.budgetIncrements budget < 2 ^ 64)
     -- The matching attestations.
@@ -350,6 +362,9 @@ private theorem getAttestationComponentDeltas_exists_le
         (rewards.getD j 0).toNat ≤ ceiling * preset.budgetIncrements budget ∧
           -- The penalty is at most the bound.
           (penalties.getD j 0).toNat ≤ ceiling := by
+  -- The total and the budget each have at least one increment.
+  have low := le_getTotalBalance (getTotalActiveBalance_ok totalOk)
+  have one := one_le_budgetIncrements increment budget
   obtain ⟨attesters, attestersOk, inside⟩ := getUnslashedAttestingIndices_exists_ok resolved
   obtain ⟨attestingBalance, balanceOk, balanceLe⟩ :=
     getTotalBalance_exists_ok inside (Nat.lt_of_le_of_lt summed budgetLt)
@@ -382,7 +397,7 @@ private theorem getAttestationComponentDeltas_exists_le
     obtain ⟨base, based, baseLe⟩ := baseOk index lt
     obtain ⟨⟨reward, penalty⟩, deltaOk⟩ := componentDelta_exists_ok leakOk
       ((markIndices state.validators.data.size attesters).getD index.toNat false)
-      (attestingBalance := attestingBalance) (total := total)
+      (attestingBalance := attestingBalance) (total := total) increment low
       (Nat.lt_of_le_of_lt (Nat.mul_le_mul baseLe incrementsLe) fits)
     obtain ⟨rewarded, rewardedOk⟩ := addDelta_exists_ok_of_zero reward insideRewards zeroRewards
     obtain ⟨penalized, penalizedOk⟩ :=
@@ -453,6 +468,8 @@ private theorem addInclusionReward_exists_le
     (proposer : attestation.proposerIndex.toNat < rewards.size)
     -- Its inclusion delay is not zero.
     (delayed : attestation.inclusionDelay ≠ 0)
+    -- The quotient of the proposer reward is not zero.
+    (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
     -- The base reward of the attester succeeds with `base`.
     (based : getBaseReward state total index = .ok base)
     -- Each entry plus `base` fits in 64 bits.
@@ -464,37 +481,37 @@ private theorem addInclusionReward_exists_le
       -- Each entry rises by at most `base`.
       ∀ j, (next.getD j 0).toNat ≤ (rewards.getD j 0).toNat + base.toNat := by
   -- Each entry plus the base reward of the attester must fit.
-  have share := toNat_proposerReward_le (preset := preset) base
-  have shareLe : proposerReward preset base ≤ base := UInt64.le_iff_toNat_le.mpr share
-  obtain ⟨raised, raisedOk⟩ := addDelta_exists_ok (amount := proposerReward preset base) proposer
+  obtain ⟨share, shareOk, shareValue, shareLe⟩ := proposerReward_exists_le quotient base
+  obtain ⟨raised, raisedOk⟩ := addDelta_exists_ok (amount := share) proposer
     (by have := fits attestation.proposerIndex.toNat; omega)
   have raisedEntry := addDelta_getD raisedOk
-  have rest : ((base - proposerReward preset base) / attestation.inclusionDelay).toNat ≤
-      base.toNat - (proposerReward preset base).toNat := by
-    rw [UInt64.toNat_div, UInt64.toNat_sub_of_le _ _ shareLe]
-    exact Nat.div_le_self _ _
-  obtain ⟨next, nextOk⟩ := addDelta_exists_ok (deltas := raised)
-    (amount := (base - proposerReward preset base) / attestation.inclusionDelay)
+  -- The attester part is at most the rest of the base reward.
+  have restLe : (base.toNat - share.toNat) / attestation.inclusionDelay.toNat ≤
+      base.toNat - share.toNat := Nat.div_le_self _ _
+  obtain ⟨part, partValue⟩ := Uint64.exists_toNat_eq
+    (Nat.lt_of_le_of_lt (restLe.trans (Nat.sub_le _ _)) base.toNat_lt)
+  have attesterOk : inclusionAttesterReward preset base attestation.inclusionDelay = .ok part :=
+    inclusionAttesterReward_ok_iff.mpr ⟨quotient, delayed, by rw [partValue, shareValue]⟩
+  obtain ⟨next, nextOk⟩ := addDelta_exists_ok (deltas := raised) (amount := part)
     (by rw [addDelta_size raisedOk]; exact inside)
     (by
       rw [raisedEntry]
       have := fits index.toNat
       by_cases same : attestation.proposerIndex.toNat = index.toNat <;>
         simp only [same, ↓reduceIte] <;> omega)
-  have attesterOk : inclusionAttesterReward preset base attestation.inclusionDelay =
-      .ok ((base - proposerReward preset base) / attestation.inclusionDelay) :=
-    inclusionAttesterReward_ok_iff.mpr ⟨delayed, rfl⟩
   refine ⟨next, ?_, by rw [addDelta_size nextOk, addDelta_size raisedOk], fun j => ?_⟩
   · simp only [Array.getD_eq_getD_getElem?, Option.getD_eq_iff, getElem?_eq_none_iff, not_lt,
         reduceCtorEq, and_false, or_false] at found
-    simp only [addInclusionReward, found, liftAccessor, based, raisedOk, attesterOk, nextOk,
-      Except.mapError, bind, Except.bind]
+    simp only [addInclusionReward, found, liftAccessor, liftArith, based, shareOk, raisedOk,
+      attesterOk, nextOk, Except.mapError, bind, Except.bind]
   · rw [addDelta_getD nextOk, raisedEntry]
     by_cases first : attestation.proposerIndex.toNat = j <;>
       by_cases second : index.toNat = j <;> simp only [first, second, ↓reduceIte] <;> omega
 
 /-- A fold of inclusion rewards succeeds when each attester is ready and the entries have room. -/
 private theorem foldlM_addInclusionReward_exists_le {total : Gwei}
+    -- The quotient of the proposer reward is not zero.
+    (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
     {earliest : Array (Option (PendingAttestation preset))} (weight : ValidatorIndex → Nat) :
     -- The claim holds for every list of attesters and every array of starting rewards.
     ∀ (attesters : List ValidatorIndex) (start : Array Gwei),
@@ -518,8 +535,9 @@ private theorem foldlM_addInclusionReward_exists_le {total : Gwei}
       ready index List.mem_cons_self
     simp only [List.map_cons, List.sum_cons] at fits ⊢
     obtain ⟨middle, stepped, sized, raised⟩ := addInclusionReward_exists_le inside found proposer
-      delayed based fun j => by have := fits j; omega
-    obtain ⟨result, folded, bounded⟩ := foldlM_addInclusionReward_exists_le weight rest middle
+      delayed quotient based fun j => by have := fits j; omega
+    obtain ⟨result, folded, bounded⟩ := foldlM_addInclusionReward_exists_le quotient weight rest
+      middle
       (fun other member => by
         rw [sized]
         exact ready other (List.mem_cons_of_mem _ member))
@@ -533,6 +551,8 @@ private theorem foldlM_addInclusionReward_exists_le {total : Gwei}
 private theorem getInclusionDelayDeltas_exists_le
     -- A budget, and the fork is before Altair.
     {budget : Nat} (before : fork < .altair)
+    -- The quotient of the proposer reward is not zero.
+    (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
     -- The current epoch is not the genesis epoch.
     (genesis : getCurrentEpoch state ≠ GENESIS_EPOCH)
     -- The sum of the effective balances is at most the budget.
@@ -638,7 +658,7 @@ private theorem getInclusionDelayDeltas_exists_le
     intro j member
     obtain ⟨index, indexMember, rfl⟩ := List.mem_map.mp member
     exact inside index indexMember
-  obtain ⟨rewards, folded, bounded⟩ := foldlM_addInclusionReward_exists_le
+  obtain ⟨rewards, folded, bounded⟩ := foldlM_addInclusionReward_exists_le quotient
     (fun index => preset.baseRewardBoundBeforeAltair (balanceAt index.toNat)) attesters
     (Array.replicate state.validators.data.size 0) ready
     fun j => by rw [replicate_getD_zero]; simp only [UInt64.toNat_zero]; omega
@@ -674,7 +694,11 @@ private theorem addInactivityPenalty_exists_ok
     -- The index is in the penalties.
     (inside : index.toNat < penalties.size)
     -- The entry of the index in the penalties is zero.
-    (zero : penalties.getD index.toNat 0 = 0) :
+    (zero : penalties.getD index.toNat 0 = 0)
+    -- The quotient of the proposer reward is not zero.
+    (shareQuotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
+    -- The quotient of the inactivity penalty is not zero.
+    (penaltyQuotient : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0) :
     -- The inactivity penalty succeeds with new penalties `next`.
     ∃ next, addInactivityPenalty state total delay targetMatched penalties index = .ok next ∧
       -- The size of the penalties stays.
@@ -686,15 +710,15 @@ private theorem addInactivityPenalty_exists_ok
     omega
   have fullValue : (BASE_REWARDS_PER_EPOCH * base).toNat = 4 * base.toNat := by
     rw [UInt64.toNat_mul, Nat.mod_eq_of_lt full, perEpoch]
-  have share := toNat_proposerReward_le (preset := preset) base
-  have shareLe : proposerReward preset base ≤ BASE_REWARDS_PER_EPOCH * base := by
+  obtain ⟨share, shareOk, -, shareAtMost⟩ := proposerReward_exists_le shareQuotient base
+  have shareLe : share ≤ BASE_REWARDS_PER_EPOCH * base := by
     rw [UInt64.le_iff_toNat_le, fullValue]
     omega
-  have subOk : subChecked (BASE_REWARDS_PER_EPOCH * base) (proposerReward preset base) =
-      .ok (BASE_REWARDS_PER_EPOCH * base - proposerReward preset base) := by
+  have subOk : subChecked (BASE_REWARDS_PER_EPOCH * base) share =
+      .ok (BASE_REWARDS_PER_EPOCH * base - share) := by
     simp only [subChecked, shareLe, ↓reduceIte]
   obtain ⟨paid, paidOk⟩ := addDelta_exists_ok_of_zero
-    (BASE_REWARDS_PER_EPOCH * base - proposerReward preset base) inside zero
+    (BASE_REWARDS_PER_EPOCH * base - share) inside zero
   have paidEntry : (paid.getD index.toNat 0).toNat ≤ 4 * ceiling := by
     rw [addDelta_getD paidOk, zero, UInt64.toNat_sub_of_le _ _ shareLe, fullValue]
     simp only [UInt64.toNat_zero, ↓reduceIte]
@@ -711,11 +735,12 @@ private theorem addInactivityPenalty_exists_ok
       omega)
   have validatorOk : getValidator state index = .ok validator := getValidator_eq_ok_iff.mpr found
   unfold addInactivityPenalty
-  simp only [liftAccessor, based, liftArith, mulChecked_of_lt full, subOk, paidOk,
+  simp only [liftAccessor, based, liftArith, mulChecked_of_lt full, shareOk, subOk, paidOk,
     Except.mapError, bind, Except.bind]
   split
   · exact ⟨_, rfl, addDelta_size paidOk⟩
-  · simp only [validatorOk, mulChecked_of_lt scaledFits, penalizedOk]
+  · simp only [validatorOk, mulChecked_of_lt scaledFits, divChecked, penaltyQuotient, ↓reduceIte,
+      penalizedOk]
     exact ⟨_, rfl, (addDelta_size penalizedOk).trans (addDelta_size paidOk)⟩
 
 /-- Before Altair, the inactivity deltas succeed under bounds. -/
@@ -724,6 +749,10 @@ private theorem getInactivityPenaltyDeltas_exists_le
     {config : Config} {ceiling epochBound : Nat}
     -- The fork is before Altair.
     (before : fork < .altair)
+    -- The quotient of the proposer reward is not zero.
+    (shareQuotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
+    -- The quotient of the inactivity penalty is not zero.
+    (penaltyQuotient : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0)
     -- An epoch has two slots at least, and the buffer of block roots reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
     -- The step runs at the last slot of an epoch.
@@ -794,7 +823,7 @@ private theorem getInactivityPenaltyDeltas_exists_le
           obtain ⟨next, stepped, size⟩ := addInactivityPenalty_exists_ok
             (targetMatched := markIndices state.validators.data.size attesters)
             (Array.getElem?_eq_getElem lt) (capped _ (Array.getElem_mem lt)) based baseLe
-            delayLe fits insideLast zero
+            delayLe fits insideLast zero shareQuotient penaltyQuotient
           refine ⟨next, stepped, fun other ne ⟨lt', inside', zero'⟩ => ⟨lt', ?_, ?_⟩⟩
           · rw [size]
             exact inside'
@@ -949,20 +978,23 @@ theorem processRewardsAndPenalties_total_of_lt_altair
   obtain ⟨head, headOk, headIn⟩ :=
     getMatchingHeadAttestations_previous before roots last room genesis wellFormed
   obtain ⟨sourceRewards, sourcePenalties, sourceDeltas, sourceLe⟩ :=
-    getAttestationComponentDeltas_exists_le within summed budgetLt finalized totalOk baseOk one
-      productFits previousResolved
+    getAttestationComponentDeltas_exists_le within summed budgetLt finalized totalOk
+      positive.increment baseOk productFits previousResolved
   obtain ⟨targetRewards, targetPenalties, targetDeltas, targetLe⟩ :=
-    getAttestationComponentDeltas_exists_le within summed budgetLt finalized totalOk baseOk one
-      productFits fun attestation member => previousResolved attestation (targetIn _ member)
+    getAttestationComponentDeltas_exists_le within summed budgetLt finalized totalOk
+      positive.increment baseOk productFits fun attestation member =>
+        previousResolved attestation (targetIn _ member)
   obtain ⟨headRewards, headPenalties, headDeltas, headLe⟩ :=
-    getAttestationComponentDeltas_exists_le within summed budgetLt finalized totalOk baseOk one
-      productFits fun attestation member => previousResolved attestation (headIn _ member)
+    getAttestationComponentDeltas_exists_le within summed budgetLt finalized totalOk
+      positive.increment baseOk productFits fun attestation member =>
+        previousResolved attestation (headIn _ member)
   obtain ⟨inclusionRewards, inclusionPenalties, inclusionOk, inclusionLe⟩ :=
-    getInclusionDelayDeltas_exists_le before genesis summed (by omega) totalOk baseAt
-      resolved wellFormed
+    getInclusionDelayDeltas_exists_le before positive.proposerReward genesis summed (by omega)
+      totalOk baseAt resolved wellFormed
   obtain ⟨inactivityRewards, inactivityPenalties, inactivityOk, inactivityLe⟩ :=
-    getInactivityPenaltyDeltas_exists_le (config := config) before roots last room horizon within
-      capped finalized resolved totalOk baseOk (by omega)
+    getInactivityPenaltyDeltas_exists_le (config := config) before positive.proposerReward
+      positive.inactivityQuotient roots last room horizon within capped finalized resolved
+      totalOk baseOk (by omega)
   -- The sums of the rewards and of the penalties fit.
   have sizes := getAttestationComponentDeltas_size sourceDeltas
   have targetSize := getAttestationComponentDeltas_size targetDeltas

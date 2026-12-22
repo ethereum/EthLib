@@ -600,11 +600,7 @@ private theorem flagReward_le {f : Fork}
     exact zero formula
   simp only [Bool.false_eq_true, ↓reduceIte] at formula
   have index : v.toUInt64.toNat = v := toNat_toUInt64_of_indexable indexable inside
-  obtain ⟨per, perOk⟩ : ∃ per, getBaseRewardPerIncrement preset total = .ok per := by
-    simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff] at baseOk
-    obtain ⟨_, -, per, perOk, -⟩ := baseOk
-    exact ⟨per, perOk⟩
-  obtain ⟨validator, found, baseEq⟩ := getBaseReward_eq_mul_of_altair altair perOk baseOk
+  obtain ⟨validator, per, found, perOk, baseEq⟩ := getBaseReward_eq_mul_of_altair altair baseOk
   rw [index] at found
   have stakeV : balanceAt state v = validator.effectiveBalance.toNat := by
     simp [balanceAt, found]

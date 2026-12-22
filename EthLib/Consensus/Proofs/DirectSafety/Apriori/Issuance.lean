@@ -618,11 +618,7 @@ private theorem replayRewards_penalty_entries
     exact .inl (by intro j; rfl)
   obtain ⟨source, target, head, inactivity, first, second, third, sourceOk, targetOk, headOk,
     inactivityOk, firstOk, secondOk, thirdOk, last⟩ := replayRewards_passes altair genesis replayed
-  obtain ⟨total, totalOk⟩ : ∃ total, getTotalActiveBalance state = .ok total := by
-    have read := sourceOk
-    simp only [getFlagIndexDeltas, bind_ok_iff] at read
-    obtain ⟨_, _, _, _, total, totalOk, _⟩ := read
-    exact ⟨total, liftAccessor_ok.mp totalOk⟩
+  obtain ⟨_, _, total, _, -, -, totalOk, -⟩ := getFlagIndexDeltas_ok_iff.mp sourceOk
   refine .inr ⟨total, source, target, head, inactivity, totalOk, sourceOk, targetOk, headOk,
     inactivityOk, ?_⟩
   intro j
@@ -654,8 +650,7 @@ theorem replayRewards_penalty_scalar_cases (altair : .altair ≤ fork)
   rcases penaltyEntries_le altair indexable totalOk sourceOk targetOk headOk inactivityOk
     (inside j member) with zero | ⟨base, _, baseOk, _⟩
   · exact Nat.eq_zero_of_le_zero (zero ▸ entries j)
-  · simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff] at baseOk
-    obtain ⟨_, _, perIncrement, per, _⟩ := baseOk
+  · obtain ⟨_, perIncrement, -, per, -⟩ := getBaseReward_eq_mul_of_altair altair baseOk
     exact (reads ⟨perIncrement, per⟩).elim
 
 /-- The penalty debits of one rewards pass, from Altair, over a set `S` of keys. -/
