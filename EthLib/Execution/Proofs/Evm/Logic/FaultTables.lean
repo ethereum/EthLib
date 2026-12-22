@@ -18,7 +18,9 @@ Those two rules hold for the opcodes of six tables, whose errors never abort the
 
 The gas rule also holds for SLOAD and for the opcodes that read the environment or an account.
 
-A cold SLOAD from Berlin below 2100 gas, or SSTORE from Istanbul with at most 2300, halts a frame.
+From Istanbul, at most 2300 gas at SSTORE halts the frame too.
+
+From Berlin, less than 2100 gas at SLOAD of a cold slot halts the frame too.
 
 The halt tactic applies all these rules but the one for a cold slot.
 -/
@@ -38,7 +40,9 @@ variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {s
 
 A frame like it has its code, message, pc, stack and substate.
 
-Each such step fails on an error that `allowed` admits, and that error must not abort the run.
+Each such step fails on an error that `allowed` admits.
+
+That error must not abort the run.
 
 The step is monotone in gas, since it also fails from the frame with less gas. -/
 theorem At.faultG_of_fails_at {allowed : EvmError → Prop}
