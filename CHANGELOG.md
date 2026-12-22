@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the reader of the number fields of a genesis file accepts exactly three forms, and reads each to the value it writes ([#7097](https://github.com/ethereum/EthLib/pull/7097)).
+  `readNat_eq_ok_iff` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) states which inputs the reader of those fields accepts and to which value, and `readNat_num_eq_ok_iff` (new) does so for JSON numbers.
+  A number is one or more hex digits, in either case, after `0x` or `0X`, or decimal digits, the empty string being 0.
+  It may also be a JSON number whose value, the mantissa over `10^exponent`, is that natural number.
+  So `0x` alone, a negative number and a fraction such as `1.5` are refused, and `1.0` and `1e3` read as 1 and 1000.
+  Before, no statement covered the reader of the numbers, which every balance, nonce, difficulty, gas limit and timestamp of the file goes through.
+  `le_log2_of_ten_pow_le` (new, `Base/Proofs/Nat.lean`) is the bound on the binary logarithm that this reader and the JSON-RPC integer reader share.
+
 - In Lean, the program logic covers a creation with less gas than the price it pays before its message ([#7098](https://github.com/ethereum/EthLib/pull/7098)).
   `price_shortG_of_createStep` and `price_short_of_createStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, CREATE, or CREATE2 from Constantinople, halts the frame and keeps its starting state and substate.
   The premise is that the gas is below the sum of the base price of the fork, the price of hashing the init code for CREATE2, the price of the init code from Shanghai and the growth of memory.

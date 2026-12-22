@@ -246,6 +246,13 @@ theorem log2_small (index : Nat) (small : index ≤ 1) : Nat.log2 index = 0 := b
   -- The definition stops at once below two.
   simp [show ¬ 2 ≤ index by omega]
 
+/-- A number of at least `10^e` has a binary logarithm of at least `e`.
+
+The reason is that `10^e` is at least `2^e`. -/
+theorem le_log2_of_ten_pow_le {n e : Nat} (le : 10 ^ e ≤ n) : e ≤ n.log2 :=
+  (Nat.le_log2 (Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.pow_pos (by decide)) le))).2 <|
+    Nat.le_trans (Nat.pow_le_pow_left (by decide) e) le
+
 /-- The quotient rounded up is at most `c` exactly when `c` blocks of `b` cover `a`. -/
 theorem _root_.Nat.ceilDiv_le_iff {a : Nat} {b : Nat} (pos : 0 < b) {c : Nat} :
     a.ceilDiv b ≤ c ↔ a ≤ b * c := by
