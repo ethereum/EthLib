@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Option` and `Except (UInt32 × String)` Python export codecs are lawful exactly when their payload is lawful and never encodes as the outer `None` or failure ([#7055](https://github.com/ethereum/EthLib/pull/7055)).
+  `lawfulPy_option_iff` (new, `Base/Proofs/Exports/PyValue.lean`) states that an option is lawful exactly when its payload is lawful and never encodes as `None`.
+  `lawfulPy_except_iff` (new, same file) states that a result is lawful exactly when its payload is lawful and never encodes as a failure (`NoFailurePy`).
+  `not_lawfulPy_option_option` and `not_lawfulPy_except_except` (new, same file) show that nested options and nested results are never lawful.
+  The existing `LawfulPy` instances for `Option` and `Except` now follow from the two characterizations; no existing public statement changes.
+
 - In Lean, from Paris, a block that passes its transition adds no empty account ([#7058](https://github.com/ethereum/EthLib/pull/7058)).
   So a chain whose state holds none never reaches one by such blocks.
   `State.NoEmptyAccount` (new, `Execution/Proofs/State/NoEmptyAccount.lean`) says that no address of a state holds an account with nonce 0, balance 0 and no code.
