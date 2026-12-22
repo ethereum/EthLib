@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, committee size bounds and chain-step committee count stability now cover forks from PQ ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
-  `toNat_getCommitteeCountPerSlot_of_pq`, `getCommitteeCountPerSlot_of_committeeCounts_of_pq`, `length_getActiveValidatorIndices_le_committeeCount_mul_of_pq`, `size_le_of_getBeaconCommittee_of_length_le_of_pq`, and `size_le_of_getBeaconCommittee_of_committeeCounts_of_pq` (new, `Consensus/Proofs/Accessors.lean`) bound committee sizes from PQ with or without a list of counts.
-  `committeeSizes_of_length_le_of_pq` and `committeeSizes_of_committeeCounts_of_pq` (new, `Consensus/Proofs/PlausibleLiveness.lean`) discharge the current-epoch committee size condition from PQ.
-  `getCommitteeCountPerSlot_eq_of_chainSteps_of_pq` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps_of_pq` (new, `Consensus/Proofs/HonestAggregateIndex.lean`) lift committee-count stability and honest aggregate index bounds to PQ.
+- In Lean on the PQ branch, committee sizes are bounded from PQ by the configured committee counts ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
+  `committeeSizes_of_length_le_of_pq` and `committeeSizes_of_rotation` (new, `Consensus/Proofs/PlausibleLiveness.lean`) give the committee size condition of a state from PQ, with no list of counts or with one.
+  `size_le_of_getBeaconCommittee_of_length_le_of_pq`, `length_getActiveValidatorIndices_le_committeeCount_mul_of_pq` and `toNat_getCommitteeCountPerSlot_of_static` (new, `Consensus/Proofs/Accessors.lean`) are the steps with no list.
+  `getCommitteeCountPerSlot_of_rotation` and `getCommitteeCountPerSlot_of_static` now take the fork whose rules the count follows.
 
 - In Lean on the PQ branch, an honest payload timeliness committee member keeps its seat across the PQ upgrade exactly when one of its duty positions is below the PQ committee size ([#7111](https://github.com/ethereum/EthLib/pull/7111)).
   `getPtc_take_of_chainSteps` (new, `Consensus/Proofs/Transition/PtcKept.lean`) shows that along chain steps from Gloas, possibly across PQ, the last committee is the first cut to the last fork's size; `getPtc_ok_of_chainSteps` is its case without the upgrade.
@@ -6837,6 +6837,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `getCommitteeCountPerSlot_eq_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` (`Consensus/Proofs/HonestAggregateIndex.lean`) now also hold from PQ ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
+  In place of the two forks before PQ, pass that neither run crosses into PQ (`PqUncrossed`), for example `.of_lt_pq` of each old hypothesis.
 
 - In Lean on the PQ branch, the full exit case of `withdrawalRequest_cases_owed` (`Consensus/Proofs/Transition/Requests.lean`) now also states that the request asks for a full exit ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
   A pattern that takes that case apart needs one more component, before the accepted request.

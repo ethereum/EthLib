@@ -981,23 +981,23 @@ theorem committeeCountOf_rotation {config : Config}
   exact List.getElem_mem _
 
 /-- From PQ, a nonempty list of counts gives an epoch the count of its stage, whatever the state. -/
-theorem getCommitteeCountPerSlot_of_rotation
-    -- The fork of the state is PQ or later.
-    (pq : .pq ≤ fork) {first : UInt64}
+theorem getCommitteeCountPerSlot_of_rotation {rulesFork : Fork}
+    -- The count follows the rules of a fork from PQ.
+    (pq : .pq ≤ rulesFork) {first : UInt64}
     -- The configuration lists the counts `first :: rest`.
     {rest : List UInt64} (listed : config.X_COMMITTEE_COUNTS = first :: rest)
     (state : BeaconState preset fork) (epoch : Epoch) :
-    getCommitteeCountPerSlot config state epoch =
+    getCommitteeCountPerSlot config state epoch rulesFork =
       (first :: rest)[(epoch / 8).toNat % (rest.length + 1)]'(Nat.mod_lt _ (Nat.succ_pos _)) := by
   simp [getCommitteeCountPerSlot, committeeCountOf, pq, listed]
 
 /-- From PQ, with no list of counts, the most committees in a slot is that of the configuration. -/
-theorem getCommitteeCountPerSlot_of_static
-    -- The fork of the state is PQ or later.
-    (pq : .pq ≤ fork)
+theorem getCommitteeCountPerSlot_of_static {rulesFork : Fork}
+    -- The count follows the rules of a fork from PQ.
+    (pq : .pq ≤ rulesFork)
     -- The configuration lists no counts.
     (empty : config.X_COMMITTEE_COUNTS = []) (state : BeaconState preset fork) (epoch : Epoch) :
-    getCommitteeCountPerSlot config state epoch =
+    getCommitteeCountPerSlot config state epoch rulesFork =
       max 1 (min config.X_MAX_COMMITTEE_COUNT_PER_SLOT
         ((getActiveValidatorIndices state epoch).length.toUInt64 / preset.SLOTS_PER_EPOCH /
           preset.TARGET_COMMITTEE_SIZE)) := by
@@ -2413,26 +2413,32 @@ theorem size_le_of_getBeaconCommittee {rulesFork : Fork} {state : BeaconState pr
       (Nat.le_of_eq (Nat.add_mul_div_left _ _ positive))
   omega
 
-/-- Shared arithmetic bound for the capped committee count formula. -/
+/-- `n` is at most `max(1, min(cap, floor(floor(n / slots) / target)))` times `slots` and `bound`.
+
+That holds when `bound` is at least twice the target and `n` at most `slots * cap * bound`. -/
 private theorem length_le_of_div_cap {n slots maxCount targetSize bound : Nat}
     (target : 0 < targetSize) (twice : 2 * targetSize ≤ bound)
     (few : n ≤ slots * maxCount * bound) :
     n ≤ max 1 (min maxCount (n / slots / targetSize)) * slots * bound := by
+  -- With no slot in an epoch, the assumption leaves `n` at zero.
   rcases Nat.eq_zero_or_pos slots with zero | positive
   · subst zero
     rw [Nat.zero_mul, Nat.zero_mul] at few
     exact Nat.le_trans few (Nat.zero_le _)
+  -- The two divisions round down, so `n < slots * target * (q + 1)` for the quotient `q`.
   have below : n < slots * (targetSize * (n / slots / targetSize + 1)) :=
     Nat.lt_of_lt_of_le (Nat.lt_mul_div_succ n positive) (Nat.mul_le_mul_left _
       (Nat.succ_le_of_lt (Nat.lt_mul_div_succ (n / slots) target)))
   generalize n / slots / targetSize = q at below ⊢
   rcases Nat.lt_or_ge q maxCount with fewer | capped
+  -- Below the cap, a slot has `max(1, q)` committees, and `q + 1` is at most twice that.
   · have double : q + 1 ≤ 2 * max 1 (min maxCount q) := by omega
     calc n ≤ slots * (targetSize * (q + 1)) := Nat.le_of_lt below
       _ ≤ slots * (targetSize * (2 * max 1 (min maxCount q))) :=
           Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ double)
       _ = max 1 (min maxCount q) * slots * (2 * targetSize) := by ac_rfl
       _ ≤ _ := Nat.mul_le_mul_left _ twice
+  -- At the cap, the assumption on `n` is the bound.
   · rcases Nat.eq_zero_or_pos maxCount with none | some
     · subst none
       rw [Nat.mul_zero, Nat.zero_mul] at few
@@ -2462,15 +2468,15 @@ theorem length_getActiveValidatorIndices_le_committeeCount_mul {rulesFork : Fork
   exact length_le_of_div_cap target twice few
 
 /-- From PQ with no list of counts, the committee count per slot as a natural number. -/
-theorem toNat_getCommitteeCountPerSlot_of_pq {rulesFork : Fork}
+theorem toNat_getCommitteeCountPerSlot_of_static {rulesFork : Fork}
     -- The count of committees follows the rules of a fork from PQ.
     (pq : .pq ≤ rulesFork)
-    -- No schedule of committee counts is configured.
+    -- No list of committee counts is configured.
     (empty : config.X_COMMITTEE_COUNTS = [])
     (state : BeaconState preset fork) (epoch : Epoch)
     -- Fewer than `2^64` validators are active in the epoch.
     (small : (getActiveValidatorIndices state epoch).length < 2 ^ 64) :
-    -- The count is capped by the PQ slot maximum.
+    -- The count is `max(1, min(X_MAX_COMMITTEE_COUNT_PER_SLOT, q))`, with `q` as before PQ.
     (getCommitteeCountPerSlot config state epoch rulesFork).toNat =
       max 1 (min config.X_MAX_COMMITTEE_COUNT_PER_SLOT.toNat
         ((getActiveValidatorIndices state epoch).length / preset.SLOTS_PER_EPOCH.toNat /
@@ -2479,19 +2485,7 @@ theorem toNat_getCommitteeCountPerSlot_of_pq {rulesFork : Fork}
     UInt64.toNat_max, UInt64.toNat_min, UInt64.toNat_div, toNat_toUInt64 small]
   rfl
 
-/-- From PQ with a list of counts, the count is the entry for the epoch stage. -/
-theorem getCommitteeCountPerSlot_of_committeeCounts_of_pq {rulesFork : Fork}
-    -- The count of committees follows the rules of a fork from PQ.
-    (pq : .pq ≤ rulesFork) {first : UInt64} {rest : List UInt64}
-    -- The configured list of counts is nonempty.
-    (listed : config.X_COMMITTEE_COUNTS = first :: rest)
-    (state : BeaconState preset fork) (epoch : Epoch) :
-    -- The count is the entry for the epoch stage.
-    getCommitteeCountPerSlot config state epoch rulesFork =
-      (first :: rest)[(epoch / 8).toNat % (rest.length + 1)]'(Nat.mod_lt _ (Nat.succ_pos _)) := by
-  simp only [getCommitteeCountPerSlot, committeeCountOf, pq, ↓reduceIte, listed]
-
-/-- From PQ with no list of counts, few active validators fit in the epoch committees. -/
+/-- From PQ with no list of counts, active validators are at most the committees times `bound`. -/
 theorem length_getActiveValidatorIndices_le_committeeCount_mul_of_pq {rulesFork : Fork}
     {state : BeaconState preset fork} {epoch : Epoch} {bound : Nat}
     -- The count of committees follows the rules of a fork from PQ.
@@ -2511,7 +2505,7 @@ theorem length_getActiveValidatorIndices_le_committeeCount_mul_of_pq {rulesFork 
     (getActiveValidatorIndices state epoch).length ≤
       (getCommitteeCountPerSlot config state epoch rulesFork).toNat * preset.SLOTS_PER_EPOCH.toNat *
         bound := by
-  rw [toNat_getCommitteeCountPerSlot_of_pq pq empty state epoch small]
+  rw [toNat_getCommitteeCountPerSlot_of_static pq empty state epoch small]
   exact length_le_of_div_cap target twice few
 
 /-- A beacon committee that has a value has at most `bound` members, for few active validators. -/
@@ -2536,7 +2530,7 @@ theorem size_le_of_getBeaconCommittee_of_length_le {rulesFork : Fork}
   exact size_le_of_getBeaconCommittee computed
     (length_getActiveValidatorIndices_le_committeeCount_mul before small target twice few)
 
-/-- From PQ with no list of counts, a committee has at most `bound` members for few active. -/
+/-- From PQ with no list of counts, a committee has at most `bound` members if few are active. -/
 theorem size_le_of_getBeaconCommittee_of_length_le_of_pq {rulesFork : Fork}
     {state : BeaconState preset fork} {slot : Slot} {index : CommitteeIndex}
     {committee : Array ValidatorIndex} {bound : Nat}
@@ -2558,28 +2552,6 @@ theorem size_le_of_getBeaconCommittee_of_length_le_of_pq {rulesFork : Fork}
   have small := length_getActiveValidatorIndices_lt_of_getBeaconCommittee computed
   exact size_le_of_getBeaconCommittee computed
     (length_getActiveValidatorIndices_le_committeeCount_mul_of_pq pq empty small target twice few)
-
-/-- From PQ with a list of counts, a committee has at most `bound` members for few active. -/
-theorem size_le_of_getBeaconCommittee_of_committeeCounts_of_pq {rulesFork : Fork}
-    {first : UInt64} {rest : List UInt64} {state : BeaconState preset fork} {slot : Slot}
-    {index : CommitteeIndex} {committee : Array ValidatorIndex} {bound : Nat}
-    -- The count of committees follows the rules of a fork from PQ.
-    (pq : .pq ≤ rulesFork)
-    -- The configured list of counts is nonempty.
-    (listed : config.X_COMMITTEE_COUNTS = first :: rest)
-    -- The active count is at most the listed epoch committees times `bound`.
-    (few : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length ≤
-      preset.SLOTS_PER_EPOCH.toNat *
-        ((first :: rest)[(computeEpochAtSlot preset slot / 8).toNat % (rest.length + 1)]'
-          (Nat.mod_lt _ (Nat.succ_pos _))).toNat * bound)
-    -- The committee has the value `committee`.
-    (computed : getBeaconCommittee config state slot index rulesFork = .ok committee) :
-    -- It has at most `bound` members.
-    committee.size ≤ bound := by
-  refine size_le_of_getBeaconCommittee computed ?_
-  rw [getCommitteeCountPerSlot_of_committeeCounts_of_pq pq listed,
-    Nat.mul_comm _ preset.SLOTS_PER_EPOCH.toNat]
-  exact few
 
 /-- With a shuffle that has a value, an attestation shows the signers cut from that shuffle. -/
 theorem getAttestingIndices_of_attesterShuffle {stateFork : Fork}
