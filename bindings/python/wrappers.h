@@ -790,6 +790,8 @@ PyObject* py_tx_check_in_block                           (PyObject* self, PyObje
 PyObject* py_tx_admit_to_pool                            (PyObject* self, PyObject* args);
 PyObject* py_tx_run                                      (PyObject* self, PyObject* args);
 PyObject* py_tx_trace_eip3155                            (PyObject* self, PyObject* args);
+PyObject* py_state_test                                  (PyObject* self, PyObject* args);
+PyObject* py_t8n                                         (PyObject* self, PyObject* args);
 PyObject* py_tx_settle                                    (PyObject* self, PyObject* args);
 PyObject* py_tx_network_check                             (PyObject* self, PyObject* args);
 PyObject* py_tx_elided_check                              (PyObject* self, PyObject* args);

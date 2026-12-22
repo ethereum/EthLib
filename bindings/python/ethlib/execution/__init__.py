@@ -1,4 +1,4 @@
-"""The execution layer: blocks, transactions, trie, EVM, fees, history, eth messages and RPC."""
+"""The execution layer: blocks, transactions, trie, EVM, fees, history, eth messages, RPC, tools."""
 
 __all__ = [
     "blocks",
@@ -8,6 +8,7 @@ __all__ = [
     "network",
     "pow",
     "rpc",
+    "tools",
     "transactions",
     "trie",
 ]

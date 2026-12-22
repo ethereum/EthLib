@@ -53,6 +53,17 @@ private theorem rootOf_eq_ok {state : State.State} {bytes : ByteArray}
   simp only [pure, Except.pure, Except.ok.injEq] at computed
   exact ⟨root, computed.symm⟩
 
+/-- A block environment read from its item has the chain ID given. -/
+private theorem ofEnvironmentItem_chainId {fork : Fork} {chainId : UInt64}
+    {item : Serialization.Rlp.Item} {env : Evm.BlockEnvironment fork}
+    (read : ofEnvironmentItem fork chainId item = .ok env) : env.chainId = chainId := by
+  unfold ofEnvironmentItem at read
+  simp only [bind, Except.bind] at read
+  repeat' split at read
+  all_goals first
+    | contradiction
+    | (simp only [pure, Except.pure, Except.ok.injEq] at read; subst read; rfl)
+
 /-- When the transaction run export succeeds, the EIP-3155 trace export also succeeds.
 
 Its last line carries the same post-state root, gas used and pass flag, including on reverts.
@@ -87,8 +98,8 @@ theorem traceEip3155Of_summary_matches_runOf
   obtain ⟨included, incRes, ran⟩ := bind_ok_iff.mp ran
   obtain ⟨out, procRes, ran⟩ := bind_ok_iff.mp ran
   obtain ⟨computedRoot, rootOk, ran⟩ := bind_ok_iff.mp ran
-  obtain ⟨encodedLogs, -, ran⟩ := bind_ok_iff.mp ran
   obtain ⟨computedAccounts, -, ran⟩ := bind_ok_iff.mp ran
+  obtain ⟨computedLogsHash, -, ran⟩ := bind_ok_iff.mp ran
   simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ran
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := ran
   -- The fork decoded is the fork of the name given.
@@ -100,6 +111,10 @@ theorem traceEip3155Of_summary_matches_runOf
     obtain ⟨_, _, read⟩ := bind_ok_iff.mp read
     cases read
     exact forkUpTo_name foundOk
+  -- The block environment read has the chain ID given, so the trace checks inclusion as the run.
+  have chainEq : env.chainId = chainId := by
+    obtain ⟨_, -, read⟩ := bind_ok_iff.mp (mapError_ok_iff.mp (mapError_ok_iff.mp envRes))
+    exact ofEnvironmentItem_chainId read
   -- The logger changes nothing in the run, so the traced run gives the same output.
   have erased := traceRun_output eip3155Config env
     { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
@@ -109,7 +124,8 @@ theorem traceEip3155Of_summary_matches_runOf
   obtain ⟨root, rfl⟩ := rootOf_eq_ok rootOk
   refine ⟨(eip3155Lines fork (.ofRun traced tracer) root).map objectLine, root,
     traced.messageOutput, ?_, rfl, ?_⟩
-  · simp only [traceEip3155Of, decoded, preRes, envRes, incRes, ok_bind]
+  · simp only [traceEip3155Of, traceOn, decoded, preRes, envRes, chainEq,
+      Transactions.BlockGas.zero, incRes, ok_bind]
     simp only [toResult, tracedOk, mapError_ok_bind, rootOk, exactBytes?_bytesOfVector, ok_bind,
       pure, Except.pure]
   · subst named
