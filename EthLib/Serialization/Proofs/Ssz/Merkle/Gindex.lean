@@ -38,7 +38,6 @@ theorem gindexRebase_splice (outer index : Nat) (named : 1 ≤ index) :
   -- The index sits at or above its own leading bit, and below the next one up.
   obtain ⟨lower, upper⟩ := gindexDepth_bounds named
   -- So what the splice put below that bit is strictly narrower than the bit itself.
-  --
   -- Which means the outer position, shifted up past it, leaves no trace in the remainder.
   have below : (outer * 2 ^ Nat.log2 index + (index - 2 ^ Nat.log2 index)) % 2 ^ Nat.log2 index
       = index - 2 ^ Nat.log2 index := Nat.mul_add_mod_of_lt (by omega)
