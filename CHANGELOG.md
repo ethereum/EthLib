@@ -6236,8 +6236,7 @@ Not yet released.
   `DirectSafety.cohortCap_mono` (new, `Consensus/Proofs/Transition/DepartureQueue/Charges.lean`) states that the pre-Electra churn limit grows with the active count.
   `recentEpoch_bounds` (new, `Consensus/Proofs/Accessors.lean`) bounds the current or the previous epoch between the current epoch less one and the current epoch.
   Migration: use `le_farFuture`, `Step.block_balanceEvents_no_consolidations` and `DirectSafety.blockBalanceReplay_no_consolidations` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`), `processBuilderDepositRequest_builders` and `processBuilderExitRequest_builders` in their place; `DirectSafety.blockBalanceReplay_no_consolidations` takes the state as an implicit argument before `early`.
-  `ActivationExitOrder.far_max` (`Consensus/Proofs/Transition/ActivationExitOrder.lean`) is now public.
-  Migration: use `ActivationExitOrder.far_max`, `Step.block_balanceEvents_no_consolidations` and `blockBalanceReplay_no_consolidations` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`), `processBuilderDepositRequest_builders` and `processBuilderExitRequest_builders` in their place; `blockBalanceReplay_no_consolidations` takes the state as an implicit argument before `early`.
+
 - In Lean, `Bls.Fr.one_def` (`Cryptography/Proofs/Bls/FrZMod.lean`), `Bls.G2.isZero_iff` and `Bls.G2.beq_iff` (`Cryptography/Proofs/Bls/G2Group.lean`) are removed: they restated `Bls.Fr.one_eq_one`, `Bls.Fp2.isZero_iff` and `Bls.Fp2.beq_iff_eq` ([#7063](https://github.com/ethereum/EthLib/pull/7063)).
   `Bls.Fr.one_eq_one` now carries the `simp` attribute that `Bls.Fr.one_def` had.
   `Bls.Fp2.fieldOps_square_eq_mul` (new, `Cryptography/Proofs/Bls/Fp2.lean`) and `Secp256k1.Fp.toZ_eq_toZMod` (new, `Cryptography/Proofs/Secp256k1/Curve.lean`) replace private copies in several files.
