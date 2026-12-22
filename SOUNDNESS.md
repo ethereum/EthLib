@@ -5075,7 +5075,7 @@ A transaction of 21000 gas, the least before Glamsterdam, has a bound of 2625 by
 In bytes, it is at most the gas used of the header divided by 8, rounded down.
 It rests on `processTransaction_weightOf_le_blockGas_of_glamsterdam` (`Execution/Proofs/Transactions/LogsPaid.lean`).
 The execution gas that the block counts for a transaction, plus the price of one transfer log, covers its intrinsic gas and its logs.
-At 8 gas per byte, the intrinsic gas, at least 12000 from Glamsterdam (EIP-2780), covers that price and the rest of the receipt: `1464 + 8 * 62 = 1960 ≤ 12000`.
+At 8 gas per byte, the intrinsic gas, at least 12000 from Glamsterdam ([EIP-2780](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#parameters)), covers that price and the rest of the receipt: `1464 + 8 * 62 = 1960 ≤ 12000`.
 `checkPartialReceipts_of_stateTransitionWith` draws from both that a prefix of those wire forms passes the checks.
 The checks read the sizes of the encodings, and the gas limits of the transactions and of the header.
 Before Glamsterdam it takes the bound on the total as a premise.
@@ -5087,7 +5087,7 @@ With no part before the last, the held prefix need not pass either check.
 The final list matches the receipts root of the header, since the block passes its transition.
 Before Glamsterdam the total stays a premise.
 From London until Glamsterdam a refund returns up to a fifth of the gas used, so the gas that a block spends can exceed its gas limit.
-From Glamsterdam the refund does not lower the gas of a block (EIP-7778), so the gas that it counts pays for its receipts.
+From Glamsterdam the refund does not lower the gas of a block ([EIP-7778](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification)), so the gas that it counts pays for its receipts.
 
 ### The block access lists and the cells of the eth protocol
 

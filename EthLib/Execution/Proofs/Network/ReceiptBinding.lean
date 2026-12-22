@@ -598,7 +598,9 @@ private theorem forall₂_getElem {α β : Type} {R : α → β → Prop} :
 
 /-- The wire forms of the receipts of a block that passes its transition pass EIP-7975's checks.
 
-Before Glamsterdam, the bound on their total is a premise. -/
+Before Glamsterdam, the bound on their total is a premise.
+
+Before Fusaka, so is the cap on the gas limit of the block. -/
 theorem checkPartialReceipts_of_stateTransitionWith {chain : BlockChain}
     -- Take the block and its result.
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
@@ -660,7 +662,9 @@ private theorem forall₂_map_fst_snd {α β : Type} {R : α → β → Prop} :
   | [], _ => .nil
   | p :: ps, h => .cons (h p (by simp)) (forall₂_map_fst_snd ps fun q hq => h q (by simp [hq]))
 
-/-- From eth/70, when a run of receipt parts completes for a block that passes its transition. -/
+/-- From eth/70, when a run of receipt parts completes for a block that passes its transition.
+
+Before Glamsterdam, the list held also meets the bound on the total. -/
 theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
     -- Take the chain, the block, its result and the version.
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool}

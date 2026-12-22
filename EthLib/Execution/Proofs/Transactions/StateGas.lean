@@ -70,7 +70,9 @@ private theorem Spends.commit (meter : StateGasMeter) : Spends meter (GasMeter.c
 /-- The first frame starts with the reservoir of its message.
 
 Its gas left, spill and committed spill add up to at most the gas of that message. -/
-theorem stateGasMeter_prepareFirstFrame {chainId : Nat} {message : Message fork}
+theorem stateGasMeter_prepareFirstFrame
+    -- Take the chain id and the message.
+    {chainId : Nat} {message : Message fork}
     -- Take the states, the authorizations, the paid first writes and the first frame.
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork StateGasMeter}

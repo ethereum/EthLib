@@ -13,7 +13,7 @@ The logs of a transaction weigh at most a quarter of its gas, plus one transfer 
 
 From Glamsterdam, the gas that its block counts for it pays for its logs and its intrinsic gas.
 
-Both bounds hold at any price of logs that every LOG instruction pays.
+Both bounds hold at any price of logs that every LOG instruction pays, up to one transfer log.
 
 With its gas limit and the gas it records below `2^64`, its receipt has an RLP encoding.
 
