@@ -876,6 +876,17 @@ theorem getPreviousEpoch_le (state : BeaconState preset fork) :
     omega
   · exact UInt64.zero_le
 
+/-- The current or the previous epoch is at most the current one, and at most one before it. -/
+theorem recentEpoch_bounds (state : BeaconState preset fork) (current : Bool) :
+    (if current then getCurrentEpoch state else getPreviousEpoch state) ≤
+        getCurrentEpoch state ∧
+      (getCurrentEpoch state).toNat ≤
+        (if current then getCurrentEpoch state else getPreviousEpoch state).toNat + 1 := by
+  have previous := getPreviousEpoch_toNat state
+  cases current
+  · exact ⟨getPreviousEpoch_le state, by simp only [Bool.false_eq_true, ↓reduceIte]; omega⟩
+  · exact ⟨UInt64.le_refl _, by simp⟩
+
 /-- After genesis, the previous epoch is the epoch just before the current one. -/
 theorem getPreviousEpoch_add_one {state : BeaconState preset fork}
     (positive : getCurrentEpoch state ≠ 0) :

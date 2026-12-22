@@ -64,17 +64,6 @@ theorem PendingVoted.mono {votes votes' : Set (ValidatorIndex × AttestationData
 
 /-! ## Blocks -/
 
-/-- The current or the previous epoch is at most the current one, and at most one before it. -/
-theorem recentEpoch_bounds (state : BeaconState preset fork) (current : Bool) :
-    (if current then getCurrentEpoch state else getPreviousEpoch state) ≤
-        getCurrentEpoch state ∧
-      (getCurrentEpoch state).toNat ≤
-        (if current then getCurrentEpoch state else getPreviousEpoch state).toNat + 1 := by
-  have previous := getPreviousEpoch_toNat state
-  cases current
-  · exact ⟨getPreviousEpoch_le state, by simp only [Bool.false_eq_true, ↓reduceIte]; omega⟩
-  · exact ⟨UInt64.le_refl _, by simp⟩
-
 /-- The attesters of a pending attestation still cast votes of the set, with the same committees.
 -/
 private theorem votedAttesters_of {other : BeaconState preset fork}
