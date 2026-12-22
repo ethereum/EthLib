@@ -87,8 +87,7 @@ _RULES = {
     # Why: the peer specification raises one error for both cases.
     "INTRINSIC_GAS_TOO_LOW": r"insufficientGas|intrinsicGasAboveLimit",
     "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST": r"insufficientGas",
-    # A frame gas sum of 2^64 or more exceeds the total cap of 2^32 - 1 (EIP-8141, Constraints).
-    "GAS_LIMIT_EXCEEDS_MAXIMUM": r"gasLimitExceeded|\bFrameRule\.totalGasOverflow\b",
+    "GAS_LIMIT_EXCEEDS_MAXIMUM": r"gasLimitExceeded",
     "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS": r"priorityFeeGreaterThanMaxFee",
     "INITCODE_SIZE_EXCEEDED": r"initCodeTooLarge",
     # A typed transaction before the fork of its type does not decode.

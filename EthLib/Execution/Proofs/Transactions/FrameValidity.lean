@@ -48,32 +48,6 @@ theorem frameBaseGas_le_frameIntrinsicGas {fork : Fork} {tx : FrameTransaction}
     subst h
     exact ⟨Nat.le_add_right _ _, Nat.le_add_right _ _⟩
 
-/-- Frames that pass after limits summing to `total` keep the running sum below `2^64`. -/
-theorem validateFrames_total {tx : FrameTransaction} :
-    ∀ {frames : List Frame} {index total : Nat} {seenExpiry : Bool},
-      validateFrames tx frames index total seenExpiry = .ok () → frames ≠ [] →
-        total + (frames.map fun f => f.limits.execution.toNat + f.limits.state.toNat).sum <
-          2 ^ 64 := by
-  intro frames
-  induction frames with
-  | nil => intro _ _ _ _ hne; exact absurd rfl hne
-  | cons f rest ih =>
-    intro index total seenExpiry hv _
-    unfold validateFrames at hv
-    rw [bind_unit_ok_iff, ensure_ok_iff] at hv
-    obtain ⟨hlt, hv⟩ := hv
-    cases hf : validateFrame tx index f seenExpiry with
-    | error e => simp [hf, bind, Except.bind] at hv
-    | ok p =>
-      simp only [hf, bind, Except.bind] at hv
-      by_cases hr : rest = []
-      · subst hr
-        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
-        omega
-      · have := ih hv hr
-        simp only [List.map_cons, List.sum_cons]
-        omega
-
 /-! ## The static rules -/
 
 /-- A frame transaction that passes the static rules has no nonce key. -/
@@ -139,7 +113,7 @@ theorem validateFrameTransaction_eq_ok_iff {fork : Fork} {tx : FrameTransaction}
       -- The frame count is between one and 64.
       (1 ≤ tx.frames.length ∧ tx.frames.length ≤ MAX_FRAMES) ∧
       -- The frames pass in order.
-      validateFrames tx tx.frames 0 0 false = .ok () ∧
+      validateFrames tx tx.frames 0 false = .ok () ∧
       -- Validation returns the signature hash.
       frameSignatureHash40 tx = .ok v.signatureHash40 ∧
       -- Validation returns the intrinsic gas and the floor.
@@ -255,23 +229,21 @@ private theorem validateFrame_proofFrame {tx : FrameTransaction} {index : Nat} {
 
 /-- If the frames pass, each one passes its own check at the starting index plus its position. -/
 private theorem validateFrames_each_ok (tx : FrameTransaction) :
-    ∀ (frames : List Frame) (index total : Nat) (seenExpiry : Bool),
-      validateFrames tx frames index total seenExpiry = .ok () →
+    ∀ (frames : List Frame) (index : Nat) (seenExpiry : Bool),
+      validateFrames tx frames index seenExpiry = .ok () →
       ∀ (k : Nat) (hk : k < frames.length),
         ∃ se flag, validateFrame tx (index + k) (frames[k]'hk) se = .ok flag
-  | [], _, _, _, _, _, hk => by simp at hk
-  | frame :: rest, index, total, seenExpiry, checked, k, hk => by
+  | [], _, _, _, _, hk => by simp at hk
+  | frame :: rest, index, seenExpiry, checked, k, hk => by
     unfold validateFrames at checked
-    dsimp only at checked
-    obtain ⟨_, -, afterTotal⟩ := bind_ok_iff.mp checked
-    obtain ⟨se1, hFrame, hTail⟩ := bind_ok_iff.mp afterTotal
+    obtain ⟨se1, hFrame, hTail⟩ := bind_ok_iff.mp checked
     cases k with
     | zero =>
       exact ⟨seenExpiry, se1, by simpa using hFrame⟩
     | succ k' =>
       have hk' : k' < rest.length := by simpa using hk
       obtain ⟨se, flag, hRec⟩ :=
-        validateFrames_each_ok tx rest (index + 1) _ se1 hTail k' hk'
+        validateFrames_each_ok tx rest (index + 1) se1 hTail k' hk'
       have hIdx : index + 1 + k' = index + (k' + 1) := by omega
       rw [hIdx] at hRec
       exact ⟨se, flag, hRec⟩
@@ -279,7 +251,7 @@ private theorem validateFrames_each_ok (tx : FrameTransaction) :
 /-- A frame transaction that passes the static rules passes the check of its frames. -/
 private theorem validateFrameTransaction_frames_ok {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
-    validateFrames tx tx.frames 0 0 false = .ok () := by
+    validateFrames tx tx.frames 0 false = .ok () := by
   obtain ⟨-, -, -, -, -, -, -, frames, -⟩ := validateFrameTransaction_eq_ok_iff.mp h
   exact frames
 
@@ -301,7 +273,7 @@ theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransactio
   have hFrames := validateFrameTransaction_frames_ok h
   have hEach : ∀ (k : Nat) (hk : k < tx.frames.length),
       ∃ se flag, validateFrame tx k (tx.frames[k]'hk) se = .ok flag := fun k hk => by
-    simpa using validateFrames_each_ok tx tx.frames 0 0 false hFrames k hk
+    simpa using validateFrames_each_ok tx tx.frames 0 false hFrames k hk
   constructor
   · intro i
     induction i with
@@ -454,58 +426,45 @@ theorem validateFrame_flags_of_ok {tx : FrameTransaction} {index : Nat} {frame :
       · simp [mode]
     rw [otherwise expiry, test, Bool.or_false]
 
-/-- A list of frames passes exactly when its gas limits fit and each frame passes its check.
+/-- A list of frames passes exactly when each frame passes its check.
 
-Each frame is checked at its index, with the flag of the start and of the frames before it.
-
-A nonempty list fits when its gas limits plus the starting total are below `2^64`. -/
+Each frame is checked at its index, with the flag of the start and of the frames before it. -/
 theorem validateFrames_ok_iff_prefix {tx : FrameTransaction} :
-    ∀ (frames : List Frame) (index total : Nat) (seenExpiry : Bool),
-      validateFrames tx frames index total seenExpiry = .ok () ↔
-        (frames ≠ [] → total + (frames.map fun g =>
-          g.limits.execution.toNat + g.limits.state.toNat).sum < 2 ^ 64) ∧
+    ∀ (frames : List Frame) (index : Nat) (seenExpiry : Bool),
+      validateFrames tx frames index seenExpiry = .ok () ↔
         ∀ k f, frames[k]? = some f →
           ∃ r, validateFrame tx (index + k) f
             (seenExpiry || (frames.take k).any fun g =>
               g.mode == .verify && g.target == some EXPIRY_VERIFIER) = .ok r
-  | [], index, total, seenExpiry => by
+  | [], index, seenExpiry => by
     unfold validateFrames
     simp
-  | f :: rest, index, total, seenExpiry => by
+  | f :: rest, index, seenExpiry => by
     have ih := validateFrames_ok_iff_prefix (tx := tx) rest (index + 1)
-      (total + f.limits.execution.toNat + f.limits.state.toNat)
       (seenExpiry || (f.mode == .verify && f.target == some EXPIRY_VERIFIER))
     unfold validateFrames
-    rw [bind_unit_ok_iff, ensure_ok_iff]
-    simp only [List.map_cons, List.sum_cons, ne_eq, reduceCtorEq, not_false_eq_true,
-      forall_const]
     constructor
-    · rintro ⟨fits, checked⟩
+    · intro checked
       obtain ⟨flags, first, later⟩ := bind_ok_iff.mp checked
       -- The check of the first frame returns the flags that the rest starts from.
       obtain rfl := validateFrame_flags_of_ok first
-      obtain ⟨restFits, restChecked⟩ := ih.mp later
-      refine ⟨?_, fun k g found => ?_⟩
-      · by_cases empty : rest = []
-        · subst empty
-          simpa [Nat.add_assoc] using fits
-        · have := restFits empty
-          omega
-      · cases k with
-        | zero =>
-          simp only [List.getElem?_cons_zero, Option.some.injEq] at found
-          subst found
-          exact ⟨_, by simpa using first⟩
-        | succ k =>
-          obtain ⟨r, checkedAt⟩ := restChecked k g (by simpa using found)
-          exact ⟨r, by simpa [List.take_succ_cons, Bool.or_assoc, Nat.add_assoc,
-            Nat.add_comm 1 k] using checkedAt⟩
-    · rintro ⟨fits, each⟩
+      have restChecked := ih.mp later
+      intro k g found
+      cases k with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at found
+        subst found
+        exact ⟨_, by simpa using first⟩
+      | succ k =>
+        obtain ⟨r, checkedAt⟩ := restChecked k g (by simpa using found)
+        exact ⟨r, by simpa [List.take_succ_cons, Bool.or_assoc, Nat.add_assoc,
+          Nat.add_comm 1 k] using checkedAt⟩
+    · intro each
       obtain ⟨r, first⟩ := each 0 f rfl
       simp only [Nat.add_zero, List.take_zero, List.any_nil, Bool.or_false] at first
       -- The check of the first frame returns the flags that the rest starts from.
       obtain rfl := validateFrame_flags_of_ok first
-      refine ⟨by omega, bind_ok_iff.mpr ⟨_, first, ih.mpr ⟨fun _ => by omega, ?_⟩⟩⟩
+      refine bind_ok_iff.mpr ⟨_, first, ih.mpr ?_⟩
       intro k g found
       obtain ⟨r, checkedAt⟩ := each (k + 1) g (by simpa using found)
       exact ⟨r, by simpa [List.take_succ_cons, Bool.or_assoc, Nat.add_assoc, Nat.add_comm 1 k]
@@ -513,16 +472,21 @@ theorem validateFrames_ok_iff_prefix {tx : FrameTransaction} :
 
 /-- Propagate the expiry and batch rules across a list of checked frames. -/
 private theorem validateFrames_rules (tx : FrameTransaction) :
-    ∀ (frames : List Frame) (index total : Nat) (seenExpiry : Bool),
-      validateFrames tx frames index total seenExpiry = .ok () →
+    -- Any frames from `index` on, with the expiry flag of the frames before them.
+    ∀ (frames : List Frame) (index : Nat) (seenExpiry : Bool),
+      -- The frames from `index` on pass their checks.
+      validateFrames tx frames index seenExpiry = .ok () →
+      -- After an expiry verifier frame, none of them is another one.
       (seenExpiry = true → ∀ (k : Nat) (hk : k < frames.length),
         ¬(frames[k].mode = .verify ∧ frames[k].target = some EXPIRY_VERIFIER)) ∧
+      -- An expiry verifier frame has no flag, value or state gas, 8 bytes of data, and is unique.
       (∀ (i : Nat) (hi : i < frames.length),
         (frames[i].mode = .verify ∧ frames[i].target = some EXPIRY_VERIFIER) →
         frames[i].flags = .none ∧ frames[i].value = 0 ∧
         frames[i].limits.state = 0 ∧ frames[i].data.size = EXPIRY_DATA_LENGTH ∧
         ∀ (j : Nat) (hj : j < frames.length),
           (frames[j].mode = .verify ∧ frames[j].target = some EXPIRY_VERIFIER) → j = i) ∧
+      -- Each frame meets the batch, approval scope and approval target rules.
       (∀ (i : Nat) (hi : i < frames.length),
         (frames[i].flags.atomicBatch = true →
           ∃ hnext : index + i + 1 < tx.frames.length,
@@ -531,17 +495,15 @@ private theorem validateFrames_rules (tx : FrameTransaction) :
           frames[i].flags.hasApprovalScope = false) ∧
         (frames[i].flags.approveExecution = true →
           frames[i].target = none ∨ frames[i].target = some tx.sender))
-  | [], _, _, _, _ =>
+  | [], _, _, _ =>
     ⟨fun _ _ hk => absurd hk (Nat.not_lt_zero _),
       fun _ hi => absurd hi (Nat.not_lt_zero _),
       fun _ hi => absurd hi (Nat.not_lt_zero _)⟩
-  | frame :: rest, index, total, seenExpiry, checked => by
+  | frame :: rest, index, seenExpiry, checked => by
     unfold validateFrames at checked
-    dsimp only at checked
-    obtain ⟨_, -, afterTotal⟩ := bind_ok_iff.mp checked
-    obtain ⟨se1, hFrame, hTail⟩ := bind_ok_iff.mp afterTotal
+    obtain ⟨se1, hFrame, hTail⟩ := bind_ok_iff.mp checked
     obtain ⟨hApprove, hBatch, hScope, hExpYes, hExpNo⟩ := validateFrame_rules hFrame
-    obtain ⟨ihSeenE, ihExp, ihBatch⟩ := validateFrames_rules tx rest (index + 1) _ se1 hTail
+    obtain ⟨ihSeenE, ihExp, ihBatch⟩ := validateFrames_rules tx rest (index + 1) se1 hTail
     refine ⟨?_, ?_, ?_⟩
     · intro hse k hk
       cases k with
@@ -592,7 +554,7 @@ theorem validateFrameTransaction_expiryFrames {fork : Fork} {tx : FrameTransacti
       tx.frames[i].limits.state = 0 ∧ tx.frames[i].data.size = EXPIRY_DATA_LENGTH ∧
       ∀ (j : Nat) (hj : j < tx.frames.length),
         (tx.frames[j].mode = .verify ∧ tx.frames[j].target = some EXPIRY_VERIFIER) → j = i :=
-  (validateFrames_rules tx tx.frames 0 0 false (validateFrameTransaction_frames_ok h)).2.1
+  (validateFrames_rules tx tx.frames 0 false (validateFrameTransaction_frames_ok h)).2.1
 
 /-- In a frame transaction that passes the static rules, atomic batches and approvals are valid.
 
@@ -614,7 +576,7 @@ theorem validateFrameTransaction_batchesAndApprovals {fork : Fork} {tx : FrameTr
       (tx.frames[i].flags.approveExecution = true →
         tx.frames[i].target = none ∨ tx.frames[i].target = some tx.sender) := by
   intro i hi
-  simpa using (validateFrames_rules tx tx.frames 0 0 false
+  simpa using (validateFrames_rules tx tx.frames 0 false
     (validateFrameTransaction_frames_ok h)).2.2 i hi
 
 end EthLib.Execution.Transactions

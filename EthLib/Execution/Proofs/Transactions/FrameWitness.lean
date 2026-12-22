@@ -241,15 +241,14 @@ private theorem validateFrame_replaceProofData {tx : FrameTransaction}
 
 private theorem validateFrames_replaceProofData {tx : FrameTransaction}
     {data : Frame → ByteArray} {frames : List Frame} (hshape : ProofDataKeepsClaim data frames)
-    (i total : Nat) (seenExpiry : Bool) :
+    (i : Nat) (seenExpiry : Bool) :
     validateFrames { tx with frames := tx.frames.map (replaceProofData data) }
-        (frames.map (replaceProofData data)) i total seenExpiry =
-      validateFrames tx frames i total seenExpiry := by
-  induction frames generalizing i total seenExpiry with
+        (frames.map (replaceProofData data)) i seenExpiry =
+      validateFrames tx frames i seenExpiry := by
+  induction frames generalizing i seenExpiry with
   | nil => rfl
   | cons f rest ih =>
-    simp only [List.map_cons, validateFrames, ensure,
-      (replaceProofData_fields data f).2.2.2.1,
+    simp only [List.map_cons, validateFrames,
       validateFrame_replaceProofData (hshape f (List.mem_cons_self ..)),
       ih (fun f hf => hshape f (List.mem_cons_of_mem _ hf))]
 

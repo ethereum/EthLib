@@ -107,16 +107,13 @@ def validateFrame (tx : FrameTransaction) (index : Nat) (frame : Frame)
 
 /-- Check each frame from the one at `index` on.
 
-The gas limits of the frames before sum to `total`. -/
+The flag says whether an expiry verifier frame came before. -/
 def validateFrames (tx : FrameTransaction) :
-    List Frame → (index total : Nat) → (seenExpiry : Bool) → Except FrameError Unit
-  | [], _, _, _ => .ok ()
-  | frame :: rest, index, total, seenExpiry => do
-    -- Report the first sum that overflows 64 bits, since it also exceeds the total gas cap.
-    let total := total + frame.limits.execution.toNat + frame.limits.state.toNat
-    ensure (total < 2 ^ 64) (.invalidFrame index .totalGasOverflow)
+    List Frame → (index : Nat) → (seenExpiry : Bool) → Except FrameError Unit
+  | [], _, _ => .ok ()
+  | frame :: rest, index, seenExpiry => do
     let seenExpiry ← validateFrame tx index frame seenExpiry
-    validateFrames tx rest (index + 1) total seenExpiry
+    validateFrames tx rest (index + 1) seenExpiry
 
 /-- The sum of the execution gas limits of the frames. -/
 def executionLimits (tx : FrameTransaction) : Nat :=
@@ -148,7 +145,7 @@ def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
   -- One to 64 frames.
   ensure (1 ≤ tx.frames.length ∧ tx.frames.length ≤ MAX_FRAMES) (.frameCount tx.frames.length)
   -- Each frame, in order.
-  validateFrames tx tx.frames 0 0 false
+  validateFrames tx tx.frames 0 false
   let sigHash ← frameSignatureHash40 tx
   let intrinsic ← (frameIntrinsicGas fork tx).mapError .encoding
   -- EIP-8141, Constraints: the execution budget is the intrinsic gas plus the execution limits.
