@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, seven proofs about the events of a move of the fork choice store share one walk of `chainEvents` ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, seven proofs about the events of a move of the fork choice store share one walk of `chainEvents` ([#7035](https://github.com/ethereum/EthLib/pull/7035)).
   A private lemma in `Consensus/Proofs/BeaconApi/ChainEvents.lean` reads both heads and states when each head, reorganization and finalized checkpoint event comes and what it carries.
   `chainEvents_head_iff`, `chainEvents_reorg_iff`, `chainEvents_reorg_optimistic`, `chainEvents_finalized_iff`, `chainEvents_finalized` and `chainEvents_finalized_optimistic` read it in place of their own walk.
   No existing statement changes.
