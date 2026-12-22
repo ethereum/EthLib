@@ -2,15 +2,22 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.Committees
-import EthLib.Consensus.Proofs.Transition.PayloadInputs
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
+import EthLib.Consensus.Proofs.Transition.RegistryOutcomes
+import EthLib.Consensus.Proofs.Transition.WithdrawalCredentials
 
 /-!
-# Proofs: exit provenance along beacon-chain runs from PQ
+# Proofs: why a validator starts to exit along a run from PQ
 
-From PQ (EIP-8530), a validator starts to exit only by a slash, ejection, or EL request.
+From PQ a validator starts to exit only by a slashing, an ejection or an execution-layer request.
 
-Every voluntary path from PQ comes from a parent-payload execution request.
+From PQ a block carries no signed voluntary exit, since [EIP-8531] moves them to such requests.
+
+The request is a full withdrawal or a consolidation from the validator's withdrawal address.
+
+It may also be a voluntary exit request that names the validator's leanXMSS key.
+
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#abstract
 -/
 
 @[expose] public section
@@ -19,21 +26,20 @@ namespace EthLib.Consensus
 
 open EthLib EthLib.Base EthLib.Consensus EthLib.Base.Uint64
 
-
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {engine : ExecutionEngine preset fork}
   {state after : BeaconState preset fork}
 
 /-- A reason for an exit is read only through the key and the withdrawal address. -/
-private def Stable (P : Nat → Validator → Prop) : Prop :=
+private def ReadsKeyAndAddress (P : Nat → Validator → Prop) : Prop :=
   ∀ i a b, a.pubkey = b.pubkey →
     credentialAddress a.withdrawalCredentials = credentialAddress b.withdrawalCredentials →
     P i a → P i b
 
-/-- Each validator keeps its position, key, withdrawal address, and slash status.
+/-- Each validator keeps its position, key and withdrawal address, and a slashed one stays slashed.
 
-It starts to exit only if it is slashed or has a recorded reason. -/
-private structure ExitR (P : Nat → Validator → Prop) {fork' : Base.Fork}
+It starts to exit only if it ends slashed or has a reason. -/
+private structure ExitsWithReason (P : Nat → Validator → Prop) {fork' : Base.Fork}
     (state : BeaconState preset fork) (after : BeaconState preset fork') : Prop where
   validators : ∀ (i : Nat) (v : Validator), state.validators.data[i]? = some v →
     ∃ w, after.validators.data[i]? = some w ∧ w.pubkey = v.pubkey ∧
@@ -41,17 +47,22 @@ private structure ExitR (P : Nat → Validator → Prop) {fork' : Base.Fork}
       (v.slashed = true → w.slashed = true) ∧
       (v.exitEpoch = FAR_FUTURE_EPOCH → w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.slashed = true ∨ P i v)
 
-namespace ExitR
+namespace ExitsWithReason
 
 variable {P : Nat → Validator → Prop}
 
-private theorem refl (state : BeaconState preset fork) : ExitR P state state :=
+private theorem refl (state : BeaconState preset fork) : ExitsWithReason P state state :=
   ⟨fun _ v found => ⟨v, found, rfl, rfl, id, fun far exited => absurd far exited⟩⟩
 
-private theorem trans (stable : Stable P) {fork' fork'' : Base.Fork}
-    {first : BeaconState preset fork}
+/-- Two steps compose when a reason of the second step carries back to the first. -/
+private theorem trans {Q : Nat → Validator → Prop}
+    (carry : ∀ i a b, a.pubkey = b.pubkey →
+      credentialAddress a.withdrawalCredentials = credentialAddress b.withdrawalCredentials →
+      Q i a → P i b)
+    {fork' fork'' : Base.Fork} {first : BeaconState preset fork}
     {second : BeaconState preset fork'} {third : BeaconState preset fork''}
-    (one : ExitR P first second) (two : ExitR P second third) : ExitR P first third where
+    (one : ExitsWithReason P first second) (two : ExitsWithReason Q second third) :
+    ExitsWithReason P first third where
   validators i v found := by
     obtain ⟨m, mFound, mKey, mAddr, mSlash, mExit⟩ := one.validators i v found
     obtain ⟨w, wFound, wKey, wAddr, wSlash, wExit⟩ := two.validators i m mFound
@@ -59,45 +70,39 @@ private theorem trans (stable : Stable P) {fork' fork'' : Base.Fork}
     by_cases mFar : m.exitEpoch = FAR_FUTURE_EPOCH
     · rcases wExit mFar exited with s | r
       · exact .inl s
-      · exact .inr (stable i m v mKey mAddr r)
+      · exact .inr (carry i m v mKey mAddr r)
     · rcases mExit far mFar with s | r
       · exact .inl (wSlash s)
       · exact .inr r
 
 private theorem of_data {fork' : Base.Fork} {after : BeaconState preset fork'}
-    (same : after.validators.data = state.validators.data) : ExitR P state after :=
+    (same : after.validators.data = state.validators.data) : ExitsWithReason P state after :=
   ⟨fun _ v found =>
     ⟨v, by rw [same]; exact found, rfl, rfl, id, fun far exited => absurd far exited⟩⟩
 
-private theorem mono {Q : Nat → Validator → Prop} (imp : ∀ i v, P i v → Q i v)
-    {fork' : Base.Fork} {after : BeaconState preset fork'} (h : ExitR P state after) :
-    ExitR Q state after :=
+/-- A reason implies a weaker one for the validators of the first state. -/
+private theorem mono {Q : Nat → Validator → Prop}
+    {fork' : Base.Fork} {after : BeaconState preset fork'}
+    (imp : ∀ i v, state.validators.data[i]? = some v → P i v → Q i v)
+    (h : ExitsWithReason P state after) : ExitsWithReason Q state after :=
   ⟨fun i v found => by
     obtain ⟨w, a, b, c, d, e⟩ := h.validators i v found
-    exact ⟨w, a, b, c, d, fun far exited => (e far exited).imp_right (imp i v)⟩⟩
+    exact ⟨w, a, b, c, d, fun far exited => (e far exited).imp_right (imp i v found)⟩⟩
 
 private theorem append {validator : Validator}
     (added : after.validators.data = state.validators.data.push validator) :
-    ExitR P state after where
+    ExitsWithReason P state after where
   validators index old found := by
     have inside := (Array.getElem?_eq_some_iff.mp found).1
     refine ⟨old, ?_, rfl, rfl, id, fun far exited => absurd far exited⟩
     simpa [added, Array.getElem?_push, Nat.ne_of_lt inside] using found
 
 private theorem foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
-    (stable : Stable P) {items : List α}
-    (kept : ∀ s x s', x ∈ items → step s x = .ok s' → ExitR P s s')
-    (computed : items.foldlM step state = .ok after) : ExitR P state after := by
-  induction items generalizing state with
-  | nil =>
-    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact .refl _
-  | cons x rest ih =>
-    simp only [List.foldlM_cons, bind_ok_iff] at computed
-    obtain ⟨mid, first, more⟩ := computed
-    exact (kept _ _ _ (List.mem_cons_self) first).trans stable
-      (ih (fun s y s' mem ok => kept s y s' (List.mem_cons_of_mem _ mem) ok) more)
+    (stable : ReadsKeyAndAddress P) {items : List α}
+    (kept : ∀ s x s', x ∈ items → step s x = .ok s' → ExitsWithReason P s s')
+    (computed : items.foldlM step state = .ok after) : ExitsWithReason P state after :=
+  foldlM_ok_invariant_of_mem (ExitsWithReason P state)
+    (fun _ _ _ mem before ok => before.trans stable (kept _ _ _ mem ok)) (.refl state) computed
 
 /-- Writing a validator preserves exit provenance when it keeps key, address, and slash. -/
 private theorem putValidator {index : Nat} {validator : Validator}
@@ -115,7 +120,7 @@ private theorem putValidator {index : Nat} {validator : Validator}
       validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       validator.slashed = true ∨ P index state.validators.data[index]) :
     -- The updated state satisfies the exit provenance relation.
-    ExitR P state (state.putValidator index inside validator) where
+    ExitsWithReason P state (state.putValidator index inside validator) where
   validators other old found := by
     simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
       Array.getElem?_set]
@@ -145,7 +150,7 @@ private theorem setValidator {index : ValidatorIndex} {old validator : Validator
     (exit : old.exitEpoch = FAR_FUTURE_EPOCH → validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       validator.slashed = true ∨ P index.toNat old) :
     -- The updated state satisfies the exit provenance relation.
-    ExitR P state after := by
+    ExitsWithReason P state after := by
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   have read : state.validators.data[index.toNat]? = some old := getValidator_eq_ok_iff.mp found
   rw [Array.getElem?_eq_getElem inside] at read
@@ -157,12 +162,8 @@ private theorem setValidator {index : ValidatorIndex} {old validator : Validator
   · exact exit
 
 private theorem increaseBalance {index : ValidatorIndex} {delta : Gwei}
-    (computed : increaseBalance state index delta = .ok after) : ExitR P state after :=
+    (computed : increaseBalance state index delta = .ok after) : ExitsWithReason P state after :=
   of_data (by rw [increaseBalance_validators computed])
-
-private theorem decreaseBalance {index : ValidatorIndex} {delta : Gwei}
-    (computed : decreaseBalance state index delta = .ok after) : ExitR P state after :=
-  of_data (by rw [decreaseBalance_validators computed])
 
 private theorem setValidatorAt {position : Nat} {old validator : Validator}
     -- The validator at `position` is `old`.
@@ -180,7 +181,7 @@ private theorem setValidatorAt {position : Nat} {old validator : Validator}
     (exit : old.exitEpoch = FAR_FUTURE_EPOCH → validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       validator.slashed = true ∨ P position old) :
     -- The updated state satisfies the exit provenance relation.
-    ExitR P state after := by
+    ExitsWithReason P state after := by
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   have oldEq : state.validators.data[position] = old := by
     simpa [getValidatorAt, inside] using found
@@ -192,41 +193,11 @@ private theorem setValidatorAt {position : Nat} {old validator : Validator}
 
 private theorem congr_left {fork' fork'' : Base.Fork} {s : BeaconState preset fork}
     {s' : BeaconState preset fork'} {t : BeaconState preset fork''}
-    (same : s'.validators.data = s.validators.data) (h : ExitR P s' t) : ExitR P s t :=
+    (same : s'.validators.data = s.validators.data) (h : ExitsWithReason P s' t) :
+    ExitsWithReason P s t :=
   ⟨fun i v found => h.validators i v (by rw [same]; exact found)⟩
 
-/-- A relation that never names a reason composes with any. -/
-private theorem trans_none {fork' fork'' : Base.Fork} {first : BeaconState preset fork}
-    {second : BeaconState preset fork'} {third : BeaconState preset fork''}
-    (one : ExitR P first second) (two : ExitR (fun _ _ => False) second third) :
-    ExitR P first third where
-  validators i v found := by
-    obtain ⟨m, mFound, mKey, mAddr, mSlash, mExit⟩ := one.validators i v found
-    obtain ⟨w, wFound, wKey, wAddr, wSlash, wExit⟩ := two.validators i m mFound
-    refine ⟨w, wFound, wKey.trans mKey, wAddr.trans mAddr, wSlash ∘ mSlash, fun far exited => ?_⟩
-    by_cases mFar : m.exitEpoch = FAR_FUTURE_EPOCH
-    · rcases wExit mFar exited with s | r
-      · exact .inl s
-      · exact r.elim
-    · rcases mExit far mFar with s | r
-      · exact .inl (wSlash s)
-      · exact .inr r
-
-private theorem mono' {Q : Nat → Validator → Prop}
-    {fork' : Base.Fork} {after : BeaconState preset fork'}
-    (imp : ∀ i v, state.validators.data[i]? = some v → P i v → Q i v) (h : ExitR P state after) :
-    ExitR Q state after :=
-  ⟨fun i v found => by
-    obtain ⟨w, a, b, c, d, e⟩ := h.validators i v found
-    exact ⟨w, a, b, c, d, fun far exited => (e far exited).imp_right (imp i v found)⟩⟩
-
-end ExitR
-
-/-- Each validator keeps its effective balance. -/
-private structure EbKept {fork' : Base.Fork} (state : BeaconState preset fork)
-    (after : BeaconState preset fork') : Prop where
-  validators : ∀ (i : Nat) (v : Validator), state.validators.data[i]? = some v →
-    ∃ w, after.validators.data[i]? = some w ∧ w.effectiveBalance = v.effectiveBalance
+end ExitsWithReason
 
 /-- The validator at a position found by its key has that key. -/
 private theorem pubkey_of_first {s : BeaconState preset fork}
@@ -248,27 +219,27 @@ private theorem pubkey_of_first {s : BeaconState preset fork}
     exact keyed
 
 /-- A validator starts to exit at a position whose validator has a reason. -/
-private theorem exitR_initiateValidatorExit {P : Nat → Validator → Prop} (stable : Stable P)
+private theorem exitsWithReason_initiateValidatorExit {P : Nat → Validator → Prop}
+    (stable : ReadsKeyAndAddress P)
     {index : ValidatorIndex}
     (reason : ∀ v, state.validators.data[index.toNat]? = some v → P index.toNat v)
     (computed : initiateValidatorExit config state index = .ok after) :
-    ExitR P state after := by
+    ExitsWithReason P state after := by
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact .refl _
   · have same := (exitQueue_validators_removed queue).1
     have read := getValidator_eq_ok_iff.mp found
-    exact (ExitR.of_data (by rw [same])).trans stable <|
+    exact (ExitsWithReason.of_data (by rw [same])).trans stable <|
       .setValidator ((getValidator_of_validators_eq same index).trans found) set rfl rfl id
         fun _ _ => .inr (reason validator read)
 
-
 /-- Removing the reason of the slashed position, whose validator ends slashed. -/
-private theorem ExitR.drop_slashed {P : Nat → Validator → Prop} {index : Nat}
+private theorem ExitsWithReason.drop_slashed {P : Nat → Validator → Prop} {index : Nat}
     {fork' : Base.Fork} {after : BeaconState preset fork'}
-    (h : ExitR (fun i v => P i v ∨ i = index) state after)
+    (h : ExitsWithReason (fun i v => P i v ∨ i = index) state after)
     (slashedAt : ∀ w, after.validators.data[index]? = some w → w.slashed = true) :
-    ExitR P state after :=
+    ExitsWithReason P state after :=
   ⟨fun i v found => by
     obtain ⟨w, a, b, c, d, e⟩ := h.validators i v found
     refine ⟨w, a, b, c, d, fun far exited => ?_⟩
@@ -277,22 +248,24 @@ private theorem ExitR.drop_slashed {P : Nat → Validator → Prop} {index : Nat
     · exact .inr r
     · subst r; exact .inl (slashedAt w a)⟩
 
-private theorem stable_or {P : Nat → Validator → Prop} (stable : Stable P) (index : Nat) :
-    Stable (fun i v => P i v ∨ i = index) :=
+private theorem stable_or {P : Nat → Validator → Prop} (stable : ReadsKeyAndAddress P)
+    (index : Nat) :
+    ReadsKeyAndAddress (fun i v => P i v ∨ i = index) :=
   fun i a b k c h => h.imp (stable i a b k c) id
 
 /-- A slashing keeps the relation: its validator ends slashed. -/
-private theorem exitR_slashValidator {P : Nat → Validator → Prop} (stable : Stable P)
+private theorem exitsWithReason_slashValidator {P : Nat → Validator → Prop}
+    (stable : ReadsKeyAndAddress P)
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
-    ExitR P state after := by
+    ExitsWithReason P state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   have cancelled : after.validators = run.whistleblowerPaid.validators := by
     rw [done, run.validators_result]
   have st := stable_or stable slashedIndex.toNat
-  have first : ExitR (fun i v => P i v ∨ i = slashedIndex.toNat) state run.exited :=
-    exitR_initiateValidatorExit st (fun _ _ => .inr rfl) run.exitedOk
-  have second : ExitR (fun i v => P i v ∨ i = slashedIndex.toNat) run.exited run.marked :=
+  have first : ExitsWithReason (fun i v => P i v ∨ i = slashedIndex.toNat) state run.exited :=
+    exitsWithReason_initiateValidatorExit st (fun _ _ => .inr rfl) run.exitedOk
+  have second : ExitsWithReason (fun i v => P i v ∨ i = slashedIndex.toNat) run.exited run.marked :=
     .setValidator run.validatorOk run.markedOk rfl rfl (fun _ => rfl) (fun _ _ => .inl rfl)
   have rest : run.whistleblowerPaid.validators = run.marked.validators := by
     rw [increaseBalance_validators run.whistleblowerPaidOk, increaseBalance_validators run.raisedOk,
@@ -307,155 +280,133 @@ private theorem exitR_slashValidator {P : Nat → Validator → Prop} (stable : 
       Array.getElem?_set] at found
     simp only [↓reduceIte, Option.some.injEq] at found
     rw [← found]
-  refine ExitR.drop_slashed
+  refine ExitsWithReason.drop_slashed
     (first.trans st (second.trans st (.of_data (by rw [cancelled, rest])))) ?_
   intro w found
   rw [cancelled, rest] at found
   exact markedAt w found
 
-
-/-- A withdrawal request of the list names the validator and comes from its withdrawal address. -/
-private def WdReason (L : List WithdrawalRequest) : Nat → Validator → Prop := fun _ v =>
-  ∃ r ∈ L, r.validatorPubkey = v.pubkey ∧
+/-- A full exit request of the list names the validator and comes from its withdrawal address. -/
+private def WithdrawalRequestReason (requests : List WithdrawalRequest) :
+    Nat → Validator → Prop := fun _ v =>
+  ∃ r ∈ requests, r.amount = FULL_EXIT_REQUEST_AMOUNT ∧ r.validatorPubkey = v.pubkey ∧
     r.sourceAddress = credentialAddress v.withdrawalCredentials
 
-/-- A consolidation request of the list names the validator as source, from its address. -/
-private def CsReason (L : List ConsolidationRequest) : Nat → Validator → Prop := fun _ v =>
-  ∃ r ∈ L, r.sourcePubkey = v.pubkey ∧ r.sourceAddress = credentialAddress v.withdrawalCredentials
+/-- A request of the list consolidates the validator into another key, from its address. -/
+private def ConsolidationRequestReason (requests : List ConsolidationRequest) :
+    Nat → Validator → Prop := fun _ v =>
+  ∃ r ∈ requests, r.sourcePubkey ≠ r.targetPubkey ∧ r.sourcePubkey = v.pubkey ∧
+    r.sourceAddress = credentialAddress v.withdrawalCredentials
 
 /-- A voluntary exit request of the list names the leanXMSS key of the validator. -/
-private def ExReason (L : List VoluntaryExitRequest) : Nat → Validator → Prop := fun _ v =>
-  ∃ r ∈ L, requestPubkey r.pubkey = v.pubkey
+private def ExitRequestReason (requests : List VoluntaryExitRequest) :
+    Nat → Validator → Prop := fun _ v =>
+  ∃ r ∈ requests, requestPubkey r.pubkey = v.pubkey
 
-private theorem exitR_requestPartialWithdrawal {P : Nat → Validator → Prop} (_stable : Stable P)
-    {electra : .pectra ≤ fork}
-    {index : ValidatorIndex} {validator : Validator} {amount owed : Gwei}
-    (computed : requestPartialWithdrawal config state electra index validator amount owed =
-      .ok after) :
-    ExitR P state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
-    exact .of_data rfl
-  · cases computed
-    exact .refl _
-
-private theorem exitR_withdrawalRequest {P : Nat → Validator → Prop} (stable : Stable P)
-    {L : List WithdrawalRequest} (reason : ∀ i v, WdReason L i v → P i v)
-    {electra : .pectra ≤ fork} {request : WithdrawalRequest} (mem : request ∈ L)
+private theorem exitsWithReason_withdrawalRequest {P : Nat → Validator → Prop}
+    (stable : ReadsKeyAndAddress P) {requests : List WithdrawalRequest}
+    (reason : ∀ i v, WithdrawalRequestReason requests i v → P i v)
+    {electra : .pectra ≤ fork} {request : WithdrawalRequest} (mem : request ∈ requests)
     (computed : processWithdrawalRequest config state electra request = .ok after) :
-    ExitR P state after := by
-  rcases withdrawalRequest_cases computed with
-    rfl | ⟨idx, va, acc, exited⟩ | ⟨_, _, _, _, withdrawn⟩
+    ExitsWithReason P state after := by
+  rcases withdrawalRequest_cases_owed computed with
+    rfl | ⟨_, accepted, full, acc, exited⟩ | ⟨_, _, _, -, -, -, withdrawn⟩
   · exact .refl _
-  · refine exitR_initiateValidatorExit stable (fun v found => ?_) exited
-    have same : va = v := Option.some.inj (acc.found.symm.trans found)
+  · refine exitsWithReason_initiateValidatorExit stable (fun v found => ?_) exited
+    have same : accepted = v := Option.some.inj (acc.found.symm.trans found)
     subst same
-    exact reason _ _ ⟨request, mem, (pubkey_of_first acc.first acc.found).symm, acc.address.symm⟩
-  · exact exitR_requestPartialWithdrawal stable withdrawn
+    exact reason _ _
+      ⟨request, mem, full, (pubkey_of_first acc.first acc.found).symm, acc.address.symm⟩
+  · exact .of_data (by rw [(requestPartialWithdrawal_kept withdrawn).1])
 
-private theorem exitR_voluntaryExitRequest {P : Nat → Validator → Prop} (stable : Stable P)
-    {L : List VoluntaryExitRequest} (reason : ∀ i v, ExReason L i v → P i v)
-    {pq : .pq ≤ fork} {request : VoluntaryExitRequest} (mem : request ∈ L)
+private theorem exitsWithReason_voluntaryExitRequest {P : Nat → Validator → Prop}
+    (stable : ReadsKeyAndAddress P) {requests : List VoluntaryExitRequest}
+    (reason : ∀ i v, ExitRequestReason requests i v → P i v)
+    {pq : .pq ≤ fork} {request : VoluntaryExitRequest} (mem : request ∈ requests)
     (computed : processVoluntaryExitRequest config state pq request = .ok after) :
-    ExitR P state after := by
-  rcases voluntaryExitRequest_cases computed with rfl | ⟨idx, va, acc, exited⟩
+    ExitsWithReason P state after := by
+  rcases voluntaryExitRequest_cases computed with rfl | ⟨_, accepted, acc, exited⟩
   · exact .refl _
-  · refine exitR_initiateValidatorExit stable (fun v found => ?_) exited
-    have same : va = v := Option.some.inj (acc.found.symm.trans found)
+  · refine exitsWithReason_initiateValidatorExit stable (fun v found => ?_) exited
+    have same : accepted = v := Option.some.inj (acc.found.symm.trans found)
     subst same
     exact reason _ _ ⟨request, mem, (pubkey_of_first acc.first acc.found).symm⟩
 
-private theorem credentialAddress_set (c : Bytes32) (b : UInt8) {h : 0 < 32} :
-    credentialAddress (c.set 0 b h) = credentialAddress c := by
-  unfold credentialAddress
-  ext i hi
-  simp only [Vector.getElem_ofFn]
-  rw [Vector.getElem_set_ne]
-  omega
-
-private theorem consolidationChurn_validators {electra : .pectra ≤ fork} {balance : Gwei}
-    {t : BeaconState preset fork} {epoch : Epoch}
-    (computed : computeConsolidationEpochAndUpdateChurn config state electra balance =
-      .ok (t, epoch)) :
-    t.validators = state.validators := by
-  obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
-  rfl
-
-private theorem exitR_consolidationRequest {P : Nat → Validator → Prop} (stable : Stable P)
-    {L : List ConsolidationRequest} (reason : ∀ i v, CsReason L i v → P i v)
-    {electra : .pectra ≤ fork} {request : ConsolidationRequest} (mem : request ∈ L)
+private theorem exitsWithReason_consolidationRequest {P : Nat → Validator → Prop}
+    (stable : ReadsKeyAndAddress P) {requests : List ConsolidationRequest}
+    (reason : ∀ i v, ConsolidationRequestReason requests i v → P i v)
+    {electra : .pectra ≤ fork} {request : ConsolidationRequest} (mem : request ∈ requests)
     (computed : processConsolidationRequest config state electra request = .ok after) :
-    ExitR P state after := by
+    ExitsWithReason P state after := by
   rcases consolidationRequest_cases computed with rfl | ⟨_, _, _, switched⟩ |
-    ⟨sIdx, source, _, _, acc, queued⟩
+    ⟨_, source, _, _, acc, queued⟩
   · exact .refl _
   · obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps switched
-    refine (ExitR.setValidator run.validatorOk run.switchedOk rfl
-      (credentialAddress_set (h := by decide) _ _) id
+    refine (ExitsWithReason.setValidator run.validatorOk run.switchedOk rfl
+      (credentialAddress_set_zero _ _) id
       (fun far exited => absurd far exited)).trans stable ?_
     obtain ⟨_, eq⟩ := queueExcessActiveBalance_writes run.queuedOk
     exact .of_data (by show run.queued.validators.data = _; rw [eq])
   · obtain ⟨run, rfl⟩ := queueConsolidation_steps queued
-    refine (ExitR.of_data (by rw [consolidationChurn_validators run.churned])).trans stable
-      ((ExitR.setValidator (old := source)
+    refine (ExitsWithReason.of_data
+      (by rw [(computeConsolidationEpochAndUpdateChurn_earliest run.churned).2.1])).trans stable
+      ((ExitsWithReason.setValidator (old := source)
       (by exact getValidator_eq_ok_iff.mpr acc.sourceAt) run.writtenOk rfl rfl id
       (fun _ _ => .inr ?_)).trans stable (.of_data rfl))
-    exact reason _ _ ⟨request, mem, (pubkey_of_first acc.sourceFirst acc.sourceAt).symm,
-      acc.address.symm⟩
-
+    exact reason _ _ ⟨request, mem, acc.different,
+      (pubkey_of_first acc.sourceFirst acc.sourceAt).symm, acc.address.symm⟩
 
 /-- From PQ, processing the parent payload starts an exit only via a payload request. -/
-private theorem exitR_processParentExecutionPayload {P : Nat → Validator → Prop}
+private theorem exitsWithReason_processParentExecutionPayload {P : Nat → Validator → Prop}
     -- The exit reason is stable across key and withdrawal address.
-    (stable : Stable P)
+    (stable : ReadsKeyAndAddress P)
     -- The fork is at least PQ.
     {gloas : .glamsterdam ≤ fork} (pq : .pq ≤ fork) {body : BeaconBlockBody preset fork}
     -- Withdrawal requests entail `P`.
-    (wd : ∀ i v, WdReason (body.parentExecutionRequests gloas).withdrawals.data.toList i v → P i v)
+    (withdrawals : ∀ i v, WithdrawalRequestReason
+      (body.parentExecutionRequests gloas).withdrawals.data.toList i v → P i v)
     -- Consolidation requests entail `P`.
-    (cs : ∀ i v, CsReason (body.parentExecutionRequests gloas).consolidations.data.toList i v →
-      P i v)
+    (consolidations : ∀ i v, ConsolidationRequestReason
+      (body.parentExecutionRequests gloas).consolidations.data.toList i v → P i v)
     -- Voluntary exit requests entail `P`.
-    (ex : ∀ i v, ExReason ((body.parentExecutionRequests gloas).voluntaryExits pq).data.toList i v →
-      P i v)
+    (exits : ∀ i v, ExitRequestReason
+      ((body.parentExecutionRequests gloas).voluntaryExits pq).data.toList i v → P i v)
     -- Processing the parent execution payload succeeds.
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     -- The resulting state satisfies the exit provenance relation.
-    ExitR P state after := by
+    ExitsWithReason P state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
       requested, bits, settledOk, depositsOk, withdrawalsOk,
       consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact .refl _
-  · have settledR : ExitR P state settled := .of_data (by rw [settleParentPayment_eq settledOk])
-    have depositsR := ExitR.foldlM (P := P) stable (fun _ _ _ _ ok => by
+  · have settledR : ExitsWithReason P state settled :=
+      .of_data (by rw [settleParentPayment_eq settledOk])
+    have depositsR := ExitsWithReason.foldlM (P := P) stable (fun _ _ _ _ ok => by
       obtain ⟨_, rfl⟩ := processDepositRequest_ok ok
       exact .of_data rfl) depositsOk
-    have withdrawalsR := ExitR.foldlM (P := P) stable (fun _ _ _ mem ok =>
-      exitR_withdrawalRequest stable wd mem ok) withdrawalsOk
-    have consolidationsR := ExitR.foldlM (P := P) stable (fun _ _ _ mem ok =>
-      exitR_consolidationRequest stable cs mem ok) consolidationsOk
-    have buildersR := ExitR.foldlM (P := P) stable (fun _ _ _ _ ok => by
+    have withdrawalsR := ExitsWithReason.foldlM (P := P) stable (fun _ _ _ mem ok =>
+      exitsWithReason_withdrawalRequest stable withdrawals mem ok) withdrawalsOk
+    have consolidationsR := ExitsWithReason.foldlM (P := P) stable (fun _ _ _ mem ok =>
+      exitsWithReason_consolidationRequest stable consolidations mem ok) consolidationsOk
+    have buildersR := ExitsWithReason.foldlM (P := P) stable (fun _ _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
       exact .of_data rfl) buildersOk
-    have exitsR := ExitR.foldlM (P := P) stable (fun _ _ _ _ ok => by
+    have exitsR := ExitsWithReason.foldlM (P := P) stable (fun _ _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact .of_data rfl) exitsOk
-    have requestedR : ExitR P { exited with
+    have requestedR : ExitsWithReason P { exited with
         validatorPqRegistrations := validatorRegistrations
         builderPqRegistrations := builderRegistrations } requested := by
       have ok := requestedOk
       unfold processParentVoluntaryExits at ok
       rw [dite_eq_left pq, ← Array.foldlM_toList] at ok
-      exact ExitR.foldlM stable (fun _ _ _ mem ok => exitR_voluntaryExitRequest stable ex mem ok) ok
-    have regR : ExitR P exited { exited with
+      exact ExitsWithReason.foldlM stable
+        (fun _ _ _ mem ok => exitsWithReason_voluntaryExitRequest stable exits mem ok) ok
+    have regR : ExitsWithReason P exited { exited with
         validatorPqRegistrations := validatorRegistrations
         builderPqRegistrations := builderRegistrations } := .of_data rfl
-    have lastR : ExitR P requested { requested with
+    have lastR : ExitsWithReason P requested { requested with
         executionPayloadAvailability := fun _ => ⟨bits⟩
         latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash } :=
       .of_data rfl
@@ -464,311 +415,214 @@ private theorem exitR_processParentExecutionPayload {P : Nat → Validator → P
       exitsR.trans stable <| regR.trans stable <|
       requestedR.trans stable lastR
 
-
-private theorem exitR_processAttesterSlashing {P : Nat → Validator → Prop} (stable : Stable P)
+private theorem exitsWithReason_processAttesterSlashing {P : Nat → Validator → Prop}
+    (stable : ReadsKeyAndAddress P)
     {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
-    ExitR P state after :=
-  foldlM_slashIfSlashable_rel (ExitR P) .refl (fun one two => one.trans stable two)
-    (fun _ _ ok => exitR_slashValidator stable ok)
+    ExitsWithReason P state after :=
+  foldlM_slashIfSlashable_rel (ExitsWithReason P) .refl (fun one two => one.trans stable two)
+    (fun _ _ ok => exitsWithReason_slashValidator stable ok)
     (foldlM_slashIfSlashable_of_processAttesterSlashing computed)
 
 /-- From PQ the operations of a block start an exit only by a slashing. -/
-private theorem exitR_processOperations {P : Nat → Validator → Prop} (stable : Stable P)
+private theorem exitsWithReason_processOperations {P : Nat → Validator → Prop}
+    (stable : ReadsKeyAndAddress P)
     (pq : .pq ≤ fork) {body : BeaconBlockBody preset fork} {parentSlot : Consensus.Slot}
     (computed : processOperations config checks state body parentSlot = .ok after) :
-    ExitR P state after := by
+    ExitsWithReason P state after := by
   have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) pq
   have notPq : ¬ fork < .pq := Nat.not_lt.mpr pq
-  have ex : body.exits = #[] := by simp [BeaconBlockBody.exits, notPq]
-  have cc : body.credentialChanges = #[] := by
+  -- From PQ a block carries no voluntary exits, credential changes or payload votes.
+  have noExits : body.exits = #[] := by simp [BeaconBlockBody.exits, notPq]
+  have noChanges : body.credentialChanges = #[] := by
     simp [BeaconBlockBody.credentialChanges, notPq]
-  have pv : body.payloadVotes = #[] := by simp [BeaconBlockBody.payloadVotes, notPq]
+  have noVotes : body.payloadVotes = #[] := by simp [BeaconBlockBody.payloadVotes, notPq]
   unfold processOperations at computed
   rw [dite_eq_left gloas] at computed
   obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
-  have e1 := run.exitedOk
-  have e2 := run.changedOk
-  have e3 := run.payloadAttestedOk
-  rw [ex] at e1
-  rw [cc] at e2
-  rw [pv] at e3
-  simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at e1 e2 e3
+  have exited := run.exitedOk
+  have changed := run.changedOk
+  have voted := run.payloadAttestedOk
+  rw [noExits] at exited
+  rw [noChanges] at changed
+  rw [noVotes] at voted
+  simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at exited changed voted
   have resultEq : run.result = run.attested := by
     show run.payloadAttested = _
-    rw [← e3, ← e2, ← e1]
+    rw [← voted, ← changed, ← exited]
   rw [resultEq]
   have proposersOk := run.proposerSlashedOk
   have slashingsOk := run.attesterSlashedOk
   have attestedOk := run.attestedOk
-  exact (ExitR.foldlM stable (fun _ _ _ _ ok =>
-      exitR_slashValidator stable (slashValidator_of_processProposerSlashing ok)) proposersOk).trans
-    stable <| (ExitR.foldlM stable (fun _ _ _ _ ok => exitR_processAttesterSlashing stable ok)
-      slashingsOk).trans stable <|
-    ExitR.foldlM stable (fun _ _ _ _ ok => .of_data (congrArg (·.data)
-      (processAttestation_registry ok).1)) attestedOk
+  have proposersR := ExitsWithReason.foldlM stable (fun _ _ _ _ ok =>
+    exitsWithReason_slashValidator stable (slashValidator_of_processProposerSlashing ok))
+    proposersOk
+  have slashingsR := ExitsWithReason.foldlM stable (fun _ _ _ _ ok =>
+    exitsWithReason_processAttesterSlashing stable ok) slashingsOk
+  have attestedR := ExitsWithReason.foldlM (P := P) stable (fun _ _ _ _ ok =>
+    .of_data (congrArg (·.data) (processAttestation_registry ok).1)) attestedOk
+  exact proposersR.trans stable <| slashingsR.trans stable attestedR
 
+/-- A step that names no reason composes after any. -/
+private theorem stable_none {P : Nat → Validator → Prop} (i : Nat) (a b : Validator)
+    (_ : a.pubkey = b.pubkey)
+    (_ : credentialAddress a.withdrawalCredentials = credentialAddress b.withdrawalCredentials)
+    (none : False) : P i b :=
+  none.elim
 
-private theorem stable_none : Stable (fun _ _ => False) := fun _ _ _ _ _ h => h.elim
-
-private theorem exitR_applyPendingDeposit {P : Nat → Validator → Prop} {deposit : PendingDeposit}
+private theorem exitsWithReason_applyPendingDeposit {P : Nat → Validator → Prop}
+    {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
-    ExitR P state after := by
+    ExitsWithReason P state after := by
   rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨_, added⟩
   · exact .refl _
   · exact .increaseBalance raised
   · exact .append (addValidatorToRegistry_validators_eq_push added)
 
 /-- An epoch stage other than the registry updates starts no exit. -/
-private theorem exitR_otherStage {k : EpochStage}
+private theorem exitsWithReason_otherStage {k : EpochStage}
     (edge : EpochStage.Edge config checks k state after)
-    (other : k ≠ .registry) : ExitR (fun _ _ => False) state after := by
+    (other : k ≠ .registry) : ExitsWithReason (fun _ _ => False) state after := by
   cases k
   case registry => exact absurd rfl other
   case pendingDeposits =>
     simp only [EpochStage.Edge] at edge
     split at edge
-    · exact processPendingDeposits_of (ExitR (fun _ _ => False)) .refl
-        (fun a b => a.trans stable_none b) (fun ok => exitR_applyPendingDeposit ok)
+    · exact processPendingDeposits_of (ExitsWithReason (fun _ _ => False)) .refl
+        (fun a b => a.trans stable_none b) (fun ok => exitsWithReason_applyPendingDeposit ok)
         (fun _ _ _ => .of_data rfl) edge
     · exact edge ▸ .refl _
   case effectiveBalances =>
-    refine processEffectiveBalanceUpdates_induction (ExitR (fun _ _ => False) state)
+    refine processEffectiveBalanceUpdates_induction (ExitsWithReason (fun _ _ => False) state)
       (fun _ _ _ before ok => before.trans stable_none ?_) (.refl state) edge
     simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at ok
     obtain ⟨validator, found, _, _, _, _, set⟩ := ok
     exact .setValidatorAt found set rfl rfl id (fun far exited => absurd far exited)
   all_goals exact .of_data (congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩))
 
-
 /-- The ejection reason: an effective balance at or below the ejection balance. -/
-private def EjReason (config : Config) : Nat → Validator → Prop := fun _ v =>
+private def EjectionReason (config : Config) : Nat → Validator → Prop := fun _ v =>
   v.effectiveBalance ≤ config.EJECTION_BALANCE
 
-private theorem RR_trans {s m t : BeaconState preset fork}
-    (one : ExitR (EjReason config) s m ∧ EbKept s m)
-    (two : ExitR (EjReason config) m t ∧ EbKept m t) :
-    ExitR (EjReason config) s t ∧ EbKept s t := by
-  refine ⟨⟨fun i v found => ?_⟩, ⟨fun i v found => ?_⟩⟩
-  · obtain ⟨m', mFound, mKey, mAddr, mSlash, mExit⟩ := one.1.validators i v found
-    obtain ⟨w, wFound, wKey, wAddr, wSlash, wExit⟩ := two.1.validators i m' mFound
-    obtain ⟨m'', mFound', mEb⟩ := one.2.validators i v found
-    obtain rfl : m'' = m' := Option.some.inj (mFound'.symm.trans mFound)
-    refine ⟨w, wFound, wKey.trans mKey, wAddr.trans mAddr, wSlash ∘ mSlash, fun far exited => ?_⟩
-    by_cases mFar : m''.exitEpoch = FAR_FUTURE_EPOCH
-    · rcases wExit mFar exited with s | r
-      · exact .inl s
-      · exact .inr (show v.effectiveBalance ≤ _ from mEb ▸ r)
-    · rcases mExit far mFar with s | r
-      · exact .inl (wSlash s)
-      · exact .inr r
-  · obtain ⟨m', mFound, mEb⟩ := one.2.validators i v found
-    obtain ⟨w, wFound, wEb⟩ := two.2.validators i m' mFound
-    exact ⟨w, wFound, wEb.trans mEb⟩
-
-private theorem ebKept_setValidatorAt {position : Nat} {old validator : Validator}
-    (found : getValidatorAt state position = .ok old)
-    (set : state.setValidatorAt position validator = .ok after)
-    (eb : validator.effectiveBalance = old.effectiveBalance) : EbKept state after := by
-  obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
-  have oldEq : state.validators.data[position] = old := by
-    simpa [getValidatorAt, inside] using found
-  refine ⟨fun i v f => ?_⟩
-  simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
-    Array.getElem?_set]
-  split
-  · rename_i same
-    subst same
-    rw [Array.getElem?_eq_getElem inside, oldEq] at f
-    exact ⟨validator, by simp, (Option.some.inj f) ▸ eb⟩
-  · exact ⟨v, f, rfl⟩
-
-private theorem ebKept_put {index : Nat} {validator : Validator}
-    (inside : index < state.validators.data.size)
-    (eb : validator.effectiveBalance = state.validators.data[index].effectiveBalance) :
-    EbKept state (state.putValidator index inside validator) where
-  validators other old found := by
-    simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
-      Array.getElem?_set]
-    split
-    · rename_i same
-      subst same
-      have equal : state.validators.data[index] = old := by
-        rw [Array.getElem?_eq_getElem inside] at found
-        exact Option.some.inj found
-      subst equal
-      exact ⟨validator, by simp, eb⟩
-    · exact ⟨old, found, rfl⟩
-
-/-- An ejection keeps the relation: its validator is at or below the ejection balance. -/
-private theorem RR_initiate {index : ValidatorIndex}
-    (reason : ∀ v, state.validators.data[index.toNat]? = some v →
-      v.effectiveBalance ≤ config.EJECTION_BALANCE)
-    (computed : initiateValidatorExit config state index = .ok after) :
-    ExitR (EjReason config) state after ∧ EbKept state after := by
-  obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, set⟩⟩ :=
-    initiateValidatorExit_ok computed
-  · exact ⟨.refl _, ⟨fun _ v f => ⟨v, f, rfl⟩⟩⟩
-  · have same := (exitQueue_validators_removed queue).1
-    have read := getValidator_eq_ok_iff.mp found
-    have found' := (getValidator_of_validators_eq same index).trans found
-    obtain ⟨inside, rfl⟩ := setValidator_ok set
-    have qread : queued.validators.data[index.toNat]? = some validator := by
-      rw [same]; exact read
-    rw [Array.getElem?_eq_getElem inside] at qread
-    have equal := Option.some.inj qread
-    refine ⟨ExitR.congr_left (congrArg (·.data) same) ?_, ?_⟩
-    · refine ExitR.putValidator inside ?_ ?_ ?_ ?_ <;> rw [equal]
-      · exact id
-      · exact fun _ _ => .inr (reason validator read)
-    · refine ⟨fun i v f => (ebKept_put inside ?_).validators i v (by rw [same]; exact f)⟩
-      rw [equal]
-
-
-private theorem RR_update {activationEpoch : Epoch} {index : Nat}
-    (computed : updateRegistryEntryElectra config activationEpoch state index = .ok after) :
-    ExitR (EjReason config) state after ∧ EbKept state after := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, found, ok⟩ := computed
-  have read : state.validators.data[index]? = some validator := getValidatorAt_eq_ok_iff.mp found
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, set⟩ := ok
-    exact ⟨.setValidatorAt found set rfl rfl id (fun far ex => absurd far ex),
-      ebKept_setValidatorAt found set rfl⟩
-  split at ok
-  · rename_i cond
-    simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨vi, viOk, exited⟩ := ok
-    have value := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp viOk)).2
-    refine RR_initiate (fun v f => ?_) exited
-    rw [value] at f
-    obtain rfl : validator = v := Option.some.inj (read.symm.trans f)
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at cond
-    exact cond.2
-  split at ok
-  · rw [liftAccessor_ok] at ok
-    exact ⟨.setValidatorAt found ok rfl rfl id (fun far ex => absurd far ex),
-      ebKept_setValidatorAt found ok rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    subst ok
-    exact ⟨.refl _, ⟨fun _ v f => ⟨v, f, rfl⟩⟩⟩
-
-private theorem RR_processRegistryUpdates (electra : .pectra ≤ fork)
+/-- From Electra, the registry updates start an exit only by an ejection, read at their start. -/
+private theorem exitsWithReason_processRegistryUpdates (electra : .pectra ≤ fork)
     (computed : processRegistryUpdates config state = .ok after) :
-    ExitR (EjReason config) state after ∧ EbKept state after :=
-  processRegistryUpdates_invariant_of_electra electra
-    (fun cur => ExitR (EjReason config) state cur ∧ EbKept state cur)
-    (fun _ _ _ _ _ before ok => RR_trans before (RR_update ok))
-    ⟨.refl _, ⟨fun _ v f => ⟨v, f, rfl⟩⟩⟩ computed
+    ExitsWithReason (EjectionReason config) state after where
+  validators i v found := by
+    obtain ⟨_, -, outcomes⟩ := processRegistryUpdates_cases_of_electra electra computed
+    obtain ⟨w, wFound, outcome⟩ := outcomes i v found
+    refine ⟨w, wFound, ?_⟩
+    -- Only an ejection sets the exit epoch, and no outcome changes the key or the credentials.
+    rcases outcome with ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, rfl⟩ | ⟨-, -, low, -, -, -, rfl, -⟩ |
+      ⟨-, -, -, rfl⟩ | ⟨-, -, -, rfl⟩
+    · exact ⟨rfl, rfl, id, fun far exited => absurd far exited⟩
+    · exact ⟨rfl, rfl, id, fun far exited => absurd far exited⟩
+    · exact ⟨rfl, rfl, id, fun _ _ => .inr low⟩
+    · exact ⟨rfl, rfl, id, fun far exited => absurd far exited⟩
+    · exact ⟨rfl, rfl, id, fun far exited => absurd far exited⟩
 
 /-- Two states with the same validators. -/
-private def SameVals (a b : BeaconState preset fork) : Prop := b.validators = a.validators
+private def SameValidators (a b : BeaconState preset fork) : Prop := b.validators = a.validators
 
 /-- From Electra, an epoch transition starts an exit only by a slash or an ejection. -/
-private theorem exitR_processEpoch (electra : .pectra ≤ fork)
+private theorem exitsWithReason_processEpoch (electra : .pectra ≤ fork)
     (computed : processEpoch config checks state = .ok after) :
-    ExitR (EjReason config) state after := by
+    ExitsWithReason (EjectionReason config) state after := by
   obtain ⟨before, next, head, regOk, tail⟩ := processEpoch_cut .registry computed
   have same : before.validators = state.validators :=
-    head.transport SameVals (fun _ => rfl)
+    head.transport SameValidators (fun _ => rfl)
       (fun {_ _ _} one two => Eq.trans two one) fun _ member _ _ ok =>
         (EpochStage.action_cases.mp ok).validators_eq
           ⟨ne_of_mem_of_not_mem member (by decide), ne_of_mem_of_not_mem member (by decide),
             ne_of_mem_of_not_mem member (by decide)⟩
-  have reg := RR_processRegistryUpdates electra (EpochStage.action_cases.mp regOk)
-  have rest : ExitR (fun _ _ => False) next after :=
-    tail.transport (ExitR (fun _ _ => False)) .refl (fun a b => a.trans stable_none b)
-      fun _ member _ _ ok => exitR_otherStage (EpochStage.action_cases.mp ok)
+  have reg := exitsWithReason_processRegistryUpdates electra (EpochStage.action_cases.mp regOk)
+  have rest : ExitsWithReason (fun _ _ => False) next after :=
+    tail.transport (ExitsWithReason (fun _ _ => False)) .refl (fun a b => a.trans stable_none b)
+      fun _ member _ _ ok => exitsWithReason_otherStage (EpochStage.action_cases.mp ok)
         (ne_of_mem_of_not_mem member (by decide))
-  exact (ExitR.congr_left (congrArg (·.data) same) reg.1).trans_none rest
-
+  exact (ExitsWithReason.congr_left (congrArg (·.data) same) reg).trans stable_none rest
 
 /-- The reasons a block from PQ gives: one of its parent-payload requests. -/
 private def BlockReason {f : Base.Fork} (gloas : .glamsterdam ≤ f) (pq : .pq ≤ f)
     (body : BeaconBlockBody preset f) : Nat → Validator → Prop := fun i v =>
-  WdReason (body.parentExecutionRequests gloas).withdrawals.data.toList i v ∨
-    CsReason (body.parentExecutionRequests gloas).consolidations.data.toList i v ∨
-    ExReason ((body.parentExecutionRequests gloas).voluntaryExits pq).data.toList i v
+  WithdrawalRequestReason (body.parentExecutionRequests gloas).withdrawals.data.toList i v ∨
+    ConsolidationRequestReason
+      (body.parentExecutionRequests gloas).consolidations.data.toList i v ∨
+    ExitRequestReason ((body.parentExecutionRequests gloas).voluntaryExits pq).data.toList i v
 
 private theorem stable_block {f : Base.Fork} (gloas : .glamsterdam ≤ f) (pq : .pq ≤ f)
-    (body : BeaconBlockBody preset f) : Stable (BlockReason gloas pq body) := by
+    (body : BeaconBlockBody preset f) : ReadsKeyAndAddress (BlockReason gloas pq body) := by
   intro i a b key addr h
-  rcases h with ⟨r, mem, k, ad⟩ | ⟨r, mem, k, ad⟩ | ⟨r, mem, k⟩
-  · exact .inl ⟨r, mem, k.trans key, ad.trans addr⟩
-  · exact .inr (.inl ⟨r, mem, k.trans key, ad.trans addr⟩)
+  rcases h with ⟨r, mem, full, k, ad⟩ | ⟨r, mem, other, k, ad⟩ | ⟨r, mem, k⟩
+  · exact .inl ⟨r, mem, full, k.trans key, ad.trans addr⟩
+  · exact .inr (.inl ⟨r, mem, other, k.trans key, ad.trans addr⟩)
   · exact .inr (.inr ⟨r, mem, k.trans key⟩)
 
 /-- A block from PQ starts an exit only by a slash or one of its parent-payload requests. -/
-private theorem exitR_processBlock (pq : .pq ≤ fork) {block : BeaconBlock preset fork}
+private theorem exitsWithReason_processBlock (pq : .pq ≤ fork) {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
-    ExitR (BlockReason (Nat.le_trans (by decide) pq) pq block.body) state after := by
+    ExitsWithReason (BlockReason (Nat.le_trans (by decide) pq) pq block.body) state after := by
   have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) pq
-  have heze : .hegota ≤ fork := Nat.le_trans (by decide) pq
-  have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) pq
+  have hegota : .hegota ≤ fork := Nat.le_trans (by decide) pq
   have stable := stable_block gloas pq block.body
-  obtain ⟨_, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨input, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
   have notAltair : ¬ (.altair ≤ fork ∧ fork < .pq) := fun h => absurd h.2 (Nat.not_lt.mpr pq)
   simp only [notAltair, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
   subst synced
-  obtain ⟨run, rfl⟩ := started.exists_run
-  have parentR : ExitR (BlockReason gloas pq block.body) state run.parented :=
-    exitR_processParentExecutionPayload stable pq (fun _ _ h => .inl h)
-      (fun _ _ h => .inr (.inl h)) (fun _ _ h => .inr (.inr h)) (run.parentedOk gloas)
-  have headerR : ExitR (BlockReason gloas pq block.body) run.parented run.headed := by
-    obtain ⟨_, _, eq⟩ := processBlockHeader_eq run.headedOk
-    rw [eq]; exact .of_data rfl
-  have execR : ExitR (BlockReason gloas pq block.body) run.headed run.executed :=
-    .of_data (congrArg (·.data) (processBlockExecution_validators (run.executedOk bellatrix)))
-  have randaoR : ExitR (BlockReason gloas pq block.body) run.executed run.revealed := by
-    obtain ⟨_, eq⟩ := processRandao_eq run.revealedOk
-    rw [eq]; exact .of_data rfl
-  have votedEq : run.voted = run.revealed := run.votedSkipped heze
-  have opsR : ExitR (BlockReason gloas pq block.body) run.voted last :=
-    exitR_processOperations stable pq operatedOk
-  rw [votedEq] at opsR
-  exact parentR.trans stable <| headerR.trans stable <| execR.trans stable <|
-    randaoR.trans stable opsR
+  -- The steps before the operations start an exit only by a parent-payload request.
+  have inputR : ExitsWithReason (BlockReason gloas pq block.body) state input :=
+    OperationsInput.step_of _ .refl (fun one two => one.trans stable two)
+      (fun _ ok => exitsWithReason_processParentExecutionPayload stable pq (fun _ _ h => .inl h)
+        (fun _ _ h => .inr (.inl h)) (fun _ _ h => .inr (.inr h)) ok)
+      (fun ok => by
+        obtain ⟨_, _, eq⟩ := processBlockHeader_eq ok
+        rw [eq]
+        exact .of_data rfl)
+      (fun _ ok => .of_data (congrArg (·.data) (processBlockExecution_validators ok)))
+      (fun ok => by
+        obtain ⟨_, eq⟩ := processRandao_eq ok
+        rw [eq]
+        exact .of_data rfl)
+      (fun before _ => absurd before (Nat.not_lt.mpr hegota)) started
+  exact inputR.trans stable (exitsWithReason_processOperations stable pq operatedOk)
 
 /-- From PQ a slot step is a plain slot: no upgrade follows it. -/
 private theorem slotAcross_pq {m a : ForkedBeaconState preset} (pq : .pq ≤ m.fork)
     (ok : advanceSlotAcross config checks m = .ok a) :
     ∃ s, advanceSlot config checks m.state = .ok s ∧ a = ⟨m.fork, s⟩ := by
   obtain ⟨s, sOk, upgraded⟩ := bind_ok_iff.mp ok
-  refine ⟨s, sOk, ?_⟩
-  exact processUpgrades_eq_of_pq_le upgraded pq
+  exact ⟨s, sOk, processUpgrades_eq_of_pq_le upgraded pq⟩
 
 /-- A slot from Electra starts an exit only by a slash or an ejection, read at its start. -/
-private theorem exitR_advanceSlot (electra : .pectra ≤ fork)
+private theorem exitsWithReason_advanceSlot (electra : .pectra ≤ fork)
     (computed : advanceSlot config checks state = .ok after) :
-    ExitR (EjReason config) state after := by
+    ExitsWithReason (EjectionReason config) state after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨w, cachedEq⟩ := processSlot_ok run.cachedOk
   have cachedSame : run.cached.validators = state.validators := by rw [cachedEq]
   rcases processEpochIfLastSlot_cases run.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩
-  · exact ExitR.congr_left (congrArg (·.data) cachedSame)
-      ((exitR_processEpoch electra epochOk).trans_none (.of_data rfl))
+  · exact ExitsWithReason.congr_left (congrArg (·.data) cachedSame)
+      ((exitsWithReason_processEpoch electra epochOk).trans stable_none (.of_data rfl))
   · exact .of_data (by show run.epoched.validators.data = _; rw [same, cachedSame])
-
 
 variable {x : ForkedBeaconState preset}
 
 /-- Reasons a PQ run can start an exit: a parent-payload request or a slot ejection. -/
-private def RunReason {y : ForkedBeaconState preset} (A : Run config checks x y) :
+private def RunReason {y : ForkedBeaconState preset} (path : Run config checks x y) :
     Nat → Validator → Prop :=
   fun i v =>
     (∃ (f : Base.Fork) (hf : Fork.pq ≤ f) (b a : BeaconState preset f)
       (eng : ExecutionEngine preset f) (signed : SignedBeaconBlock preset f)
       (due : upgradeDue config ⟨f, b⟩ = false)
       (ok : applySignedBlock config checks eng b signed true = .ok a),
-      A.Contains (Step.block (config := config) (checks := checks) eng signed due ok) ∧
+      path.Contains (Step.block (config := config) (checks := checks) eng signed due ok) ∧
         BlockReason (Nat.le_trans (by decide) hf) hf signed.message.body i v) ∨
     (∃ (m a : ForkedBeaconState preset) (ok : advanceSlotAcross config checks m = .ok a)
-      (u : Validator), A.Contains (Step.slot (config := config) (checks := checks) ok) ∧
+      (u : Validator), path.Contains (Step.slot (config := config) (checks := checks) ok) ∧
         m.state.validators.data[i]? = some u ∧ u.effectiveBalance ≤ config.EJECTION_BALANCE)
 
-private theorem stable_run {y : ForkedBeaconState preset} (A : Run config checks x y) :
-    Stable (RunReason A) := by
+private theorem stable_run {y : ForkedBeaconState preset} (path : Run config checks x y) :
+    ReadsKeyAndAddress (RunReason path) := by
   intro i a b key addr h
   rcases h with ⟨f, hf, b', a', eng, signed, due, ok, c, r⟩ | h
   · exact .inl ⟨f, hf, b', a', eng, signed, due, ok, c,
@@ -782,30 +636,30 @@ private theorem RunReason.snoc {m y : ForkedBeaconState preset} {pre : Run confi
   · exact .inl ⟨f, hf, b, a, eng, signed, due, ok, .earlier c step, r⟩
   · exact .inr ⟨m', a', ok, u, .earlier c step, found, low⟩
 
-private theorem run_exitR (pq : .pq ≤ x.fork) :
-    ∀ {y : ForkedBeaconState preset} (A : Run config checks x y),
-      ExitR (RunReason A) x.state y.state
+private theorem exitsWithReason_run (pq : .pq ≤ x.fork) :
+    ∀ {y : ForkedBeaconState preset} (path : Run config checks x y),
+      ExitsWithReason (RunReason path) x.state y.state
   | _, .nil => .refl _
   | _, .snoc pre step => by
-    have ih := (run_exitR pq pre).mono fun _ _ h => RunReason.snoc step h
+    have ih := (exitsWithReason_run pq pre).mono fun _ _ _ h => RunReason.snoc step h
     have pqM := Nat.le_trans pq (fork_le_of_chainSteps pre.chainSteps)
     refine ih.trans (stable_run _) ?_
     cases step with
     | slot ok =>
       obtain ⟨s, sOk, rfl⟩ := slotAcross_pq pqM ok
-      refine (exitR_advanceSlot (Nat.le_trans (by decide) pqM) sOk).mono' fun i v found low => ?_
+      refine (exitsWithReason_advanceSlot (Nat.le_trans (by decide) pqM) sOk).mono
+        fun i v found low => ?_
       exact .inr ⟨_, _, ok, v, .last pre _, found, low⟩
     | @block f b a eng signed due ok =>
       obtain ⟨br, rfl⟩ := applySignedBlock_steps ok
-      refine (exitR_processBlock pqM br.processedOk).mono' fun i v _ r => ?_
+      refine (exitsWithReason_processBlock pqM br.processedOk).mono fun i v _ r => ?_
       exact .inl ⟨f, pqM, b, br.processed, eng, signed, due, ok, .last pre _, r⟩
 
+/-- Along a run from PQ, a validator that starts to exit ends slashed, is ejected or asked to exit.
 
-/-- From PQ, a validator starts to exit along a chain run only by a slash, ejection, or EL request.
+The request is in the parent payload of a block of the run.
 
-Each voluntary exit path from PQ is an execution-layer request in a block's parent payload.
-
-That request is a withdrawal, consolidation, or voluntary exit request. -/
+It is a full withdrawal, a consolidation into another key or a voluntary exit request. -/
 theorem Run.pq_exit_provenance {x y : ForkedBeaconState preset}
     -- The run starts at or after the PQ fork.
     (pq : Fork.pq ≤ x.fork)
@@ -823,7 +677,7 @@ theorem Run.pq_exit_provenance {x y : ForkedBeaconState preset}
     (exited : after.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     -- Either the validator is slashed at the end of the run,
     after.slashed = true ∨
-    -- Or a block step carries an EL withdrawal, consolidation, or voluntary exit request,
+    -- Or a block of the run carries a request of the execution layer for its exit,
     (∃ (f : Fork) (hf : Fork.pq ≤ f) (b a : BeaconState preset f)
       (eng : ExecutionEngine preset f) (signed : SignedBeaconBlock preset f)
       (due : upgradeDue config ⟨f, b⟩ = false)
@@ -831,22 +685,25 @@ theorem Run.pq_exit_provenance {x y : ForkedBeaconState preset}
       run.Contains (Step.block (config := config) (checks := checks) eng signed due ok) ∧
       ((∃ r ∈ (signed.message.body.parentExecutionRequests
             (Nat.le_trans (by decide) hf)).withdrawals.data.toList,
-          r.validatorPubkey = before.pubkey ∧
+          -- A full withdrawal from the withdrawal address of the validator,
+          r.amount = FULL_EXIT_REQUEST_AMOUNT ∧ r.validatorPubkey = before.pubkey ∧
             r.sourceAddress = credentialAddress before.withdrawalCredentials) ∨
         (∃ r ∈ (signed.message.body.parentExecutionRequests
             (Nat.le_trans (by decide) hf)).consolidations.data.toList,
-          r.sourcePubkey = before.pubkey ∧
+          -- Or a consolidation into another key, from that address,
+          r.sourcePubkey ≠ r.targetPubkey ∧ r.sourcePubkey = before.pubkey ∧
             r.sourceAddress = credentialAddress before.withdrawalCredentials) ∨
         (∃ r ∈ ((signed.message.body.parentExecutionRequests
             (Nat.le_trans (by decide) hf)).voluntaryExits hf).data.toList,
+          -- Or a voluntary exit request that names its leanXMSS key.
           requestPubkey r.pubkey = before.pubkey))) ∨
-    -- Or a slot step starts at a state where its effective balance is at most ejection.
+    -- Or a slot of the run starts with its effective balance at most the ejection balance.
     (∃ (m a : ForkedBeaconState preset) (ok : advanceSlotAcross config checks m = .ok a)
       (u : Validator), run.Contains (Step.slot (config := config) (checks := checks) ok) ∧
         m.state.validators.data[index]? = some u ∧
         u.effectiveBalance ≤ config.EJECTION_BALANCE) := by
-  obtain ⟨after', afterFound', -, -, -, reason⟩ := (run_exitR pq run).validators index before
-    beforeFound
+  obtain ⟨after', afterFound', -, -, -, reason⟩ :=
+    (exitsWithReason_run pq run).validators index before beforeFound
   obtain rfl : after' = after := Option.some.inj (afterFound'.symm.trans afterFound)
   rcases reason far exited with slashed | other
   · exact .inl slashed

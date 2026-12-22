@@ -425,6 +425,7 @@ public import EthLib.Consensus.Proofs.Transition.EpochUpdates
 public import EthLib.Consensus.Proofs.Transition.HelperReads
 public import EthLib.Consensus.Proofs.Transition.PayloadCounts
 public import EthLib.Consensus.Proofs.Transition.Execution
+public import EthLib.Consensus.Proofs.Transition.ExitProvenancePq
 public import EthLib.Consensus.Proofs.Transition.ExitStep
 public import EthLib.Consensus.Proofs.Transition.FfgFinality
 public import EthLib.Consensus.Proofs.Transition.FfgFinalityChain
@@ -441,7 +442,6 @@ public import EthLib.Consensus.Proofs.Transition.FfgSlotSteps
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 public import EthLib.Consensus.Proofs.Transition.FfgTwoEpochs
 public import EthLib.Consensus.Proofs.Transition.FfgVotes
-public import EthLib.Consensus.Proofs.Transition.ExitProvenancePq
 public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.Genesis

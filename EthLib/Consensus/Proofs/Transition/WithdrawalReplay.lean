@@ -63,7 +63,7 @@ theorem processWithdrawalRequest_replay_noop_of_fullExit {electra : .pectra ≤ 
     processWithdrawalRequest config after electra request = .ok after := by
   -- A request that changed nothing changes nothing again.
   rcases withdrawalRequest_cases_owed computed with
-    rfl | ⟨index, validator, accepted, exited⟩ | ⟨_, _, _, partialAmount, -⟩
+    rfl | ⟨index, validator, -, accepted, exited⟩ | ⟨_, _, _, partialAmount, -⟩
   · exact computed
   -- A full exit never runs a partial withdrawal.
   rotate_left
