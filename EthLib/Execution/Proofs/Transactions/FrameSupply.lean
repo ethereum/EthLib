@@ -131,7 +131,7 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
         · cases h
         · rename_i hw
           cases h
-          obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+          obtain ⟨_, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
           refine ⟨?_, by
             rw [TransactionState.blockState_setCode hset,
               TransactionState.blockState_writePendingCode, hp, v2.2]⟩

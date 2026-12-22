@@ -38,7 +38,7 @@ variable {fork : Fork}
 
 /-- A written outcome sets the code of the sender to the indicator of the delegate in the data.
 
-The data has its length, the delegate is not zero, and the transaction proves the claim.
+The data has its length, the delegate is neither zero nor reserved, and the claim is proven.
 
 The two pools pay their charges, which the outcome subtracts. -/
 theorem setDelegateOperation_eq_written {state state' : TransactionState} {env : FrameTxEnv}
@@ -46,6 +46,7 @@ theorem setDelegateOperation_eq_written {state state' : TransactionState} {env :
     (h : setDelegateOperation fork state env frame gasLeft pool = .written state' gasLeft' pool') :
     ∃ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
       setDelegateAddress frame.data hsize ≠ NULL_ADDRESS ∧
+      setDelegateAddress frame.data hsize ≠ DEFAULT_ACCOUNT ∧
       env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
         (U256.fromBeBytes env.signatureHash) = true ∧
       SETSELFDELEGATE_WRITE_GAS ≤ gasLeft ∧ gasLeft' = gasLeft - SETSELFDELEGATE_WRITE_GAS ∧
@@ -85,7 +86,7 @@ theorem setDelegateOperation_eq_written {state state' : TransactionState} {env :
   | ok written =>
     rw [hset] at h
     cases h
-    exact ⟨(not_or.mp hbad).1, rfl, by omega, rfl, by omega, rfl, rfl⟩
+    exact ⟨(not_or.mp hbad).1, (not_or.mp hbad).2, rfl, by omega, rfl, by omega, rfl, rfl⟩
 
 /-- The set-delegate operation never aborts, since a write of code cannot fail. -/
 theorem setDelegateOperation_ne_aborted (state : TransactionState) (env : FrameTxEnv)
@@ -220,14 +221,7 @@ theorem setDelegateOperation_eq_written_iff {state state' : TransactionState} {e
         -- The write gives the sender the indicator of the delegate in the data.
         state.setCode fork env.tx.sender
           (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) = .ok state' := by
-  constructor
-  · intro h
-    obtain ⟨hsize, hzero, rest⟩ := setDelegateOperation_eq_written h
-    refine ⟨hsize, hzero, ?_, rest⟩
-    -- The default account would cause a revert before the write.
-    intro hdefault
-    rw [setDelegateOperation_eq_reverted_of_defaultAccount hsize hdefault] at h
-    cases h
+  refine ⟨setDelegateOperation_eq_written, ?_⟩
   intro h
   obtain ⟨hsize, hzero, hdefault, hclaim, hgas, hgas', hpool, hpool', hset⟩ := h
   rw [hgas', hpool']
@@ -284,7 +278,7 @@ theorem getAccount_of_setDelegateOperation {state state' : TransactionState} {en
         codeHash := keccak256 (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) } ∧
       ∀ other, other ≠ env.tx.sender →
         state'.getAccountOptional other = state.getAccountOptional other := by
-  obtain ⟨hsize, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written h
+  obtain ⟨hsize, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written h
   exact ⟨hsize, TransactionState.getAccount_setCode hset⟩
 
 /-- A written outcome stores the indicator of the delegate in the data as the code of the sender.
@@ -297,7 +291,7 @@ theorem getCode_of_setDelegateOperation (nonempty : IndicatorsNotEmpty)
     ∃ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
       state'.getCode (state'.getAccount env.tx.sender).codeHash =
         .ok (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) := by
-  obtain ⟨hsize, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written h
+  obtain ⟨hsize, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written h
   refine ⟨hsize, ?_⟩
   rw [(TransactionState.getAccount_setCode hset).1]
   exact TransactionState.getCode_setCode_self hset (nonempty _)
@@ -315,7 +309,7 @@ theorem ecdsaDisabled_of_setDelegateOperation (nonempty : IndicatorsNotEmpty)
 
 /-! ## When it runs -/
 
-/-- When a frame runs set-delegate at a sender without code. -/
+/-- Exactly when a frame runs set-delegate at a target `account` without code. -/
 theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account : Account} :
     -- The operation runs exactly when all these conditions hold.
     runsSetDelegate fork env frame account = true ↔
@@ -325,7 +319,7 @@ theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account 
       env.tx.resolveTarget frame ∉ precompileAddresses fork ∧
       -- The target is no protocol verifier.
       isProtocolVerifier fork (env.tx.resolveTarget frame) = false ∧
-      -- The target has the hash of empty code.
+      -- The account has the hash of empty code.
       account.codeHash = EMPTY_CODE_HASH ∧
       -- The frame runs as the sender.
       frame.mode = .sender ∧
@@ -601,7 +595,7 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
       frame.limits.execution.toNat -
         accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) <
         SETSELFDELEGATE_WRITE_GAS) :
-    -- The halt burns the execution budget and keeps only the sender read.
+    -- The halt burns the execution budget, uses no state gas and keeps only the sender read.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨failedReceipt frame.limits.execution.toNat, 0,
         { run with state := run.state.recordAccountRead env.tx.sender }⟩ := by

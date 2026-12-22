@@ -170,7 +170,7 @@ def _set_delegate(
 
 
 def _payload(size: int, *, target: bytes = b"") -> list[Item]:
-    """A DEFAULT frame of zero bytes, so a leading zero cannot select set-delegate."""
+    """A DEFAULT frame of `size` zero bytes, so a leading zero cannot select set-delegate."""
     return frame(Mode.DEFAULT, execution=SENDER_ACCESS, target=target, data=bytes(size))
 
 

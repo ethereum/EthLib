@@ -2606,8 +2606,7 @@ A transaction whose type exists at its fork writes only such code, or from Pectr
 That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code and SETSELFDELEGATE to it halts (`TxCodeRules`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
 That covers the frame transactions of EIP-8141, whose frames write code through their calls.
-From Hegotá, a sender without code can give itself an indicator of EIP-7851 through the set-delegate operation of the default code.
-The delegate must differ from both the zero address and the address reserved for the default code (`setDelegateOperation_eq_written_iff`, `Proofs/Transactions/SetDelegate.lean`).
+From Hegotá, the set-delegate operation of their default code also writes code: an indicator of EIP-7851 at the sender, whose delegate is neither the zero address nor the address reserved for the default code (`setDelegateOperation_eq_written`, `Proofs/Transactions/SetDelegate.lean`).
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
 So every code hash that an account takes is written, empty or its own from before (`HashFrom`, `Proofs/Evm/Call/CodeOrigin.lean`), and the statement over blocks keeps its form at every fork.
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.

@@ -583,7 +583,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
           · cases h'
           · rename_i hw
             cases h'
-            obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+            obtain ⟨_, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
             exact (hle.trans (readsLe_writePendingCode _)).trans (readsLe_setCode hset)
         · cases h'
           exact hle.trans (readsLe_writePendingCode _)
@@ -640,7 +640,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
           · cases h'
           · rename_i hw
             cases h'
-            obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+            obtain ⟨_, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
             exact (readsLe_writePendingCode _).trans (readsLe_setCode hset)
         · cases h'
           exact readsLe_writePendingCode _

@@ -296,7 +296,7 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
         · cases h
         · rename_i hw
           cases h
-          obtain ⟨_, hzero, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+          obtain ⟨_, hzero, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
           exact steps.setDelegate (hegota_le_of_runsSetDelegate hruns) hzero v4 hset
       · cases h
         exact v4

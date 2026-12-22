@@ -280,7 +280,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
         · cases h
         · rename_i hw
           cases h
-          obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+          obtain ⟨_, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
           -- The sender has no code, so it is not the account that holds `code`.
           have hne : address ≠ env.tx.sender := by
             intro he
