@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, SHAKE256 equals a model of FIPS 202 on single bits, for every message and every output length in bytes ([#7034](https://github.com/ethereum/EthLib/pull/7034)).
+  `shake256_eq_model` (new, `Cryptography/Proofs/Hash/Keccak/BitsShake.lean`) states it.
+  `Models.KeccakBits.shake256` (new, `Cryptography/Proofs/Models/KeccakBits.lean`) is the model, written from §6.2 and Algorithm 8.
+  `paddingShakeBits_eq` and `padShakeBits_eq` (new, `Cryptography/Proofs/Hash/Keccak/BitsShake.lean`) state that the padding bytes of SHAKE256 spell the bits `1111` and then pad10*1.
+  `shake256_getElem` (new, same file) gives the state and the byte that each output byte of the model comes from.
+  `toList_data_squeezeBytes` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) gives the same for each byte that the code squeezes, for any state function and any positive rate.
+  `messageBits_getD`, `ofLanes_zero` and `outputByte_eq_byte` (new, `Cryptography/Proofs/Hash/Keccak/BitsSponge.lean`) read the bits of a byte string, of the zero state and of an output byte.
+  `size_paddingShake` (`Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) becomes public.
+  No existing public statement changes.
+
 - In Lean, two runs from one genesis order roots by the links that their states record ([#7029](https://github.com/ethereum/EthLib/pull/7029)).
   If the runs cache different headers at a slot, their finalized roots past that slot conflict in that order.
   Every checkpoint that both weigh then starts before that slot, unless the runs hash to a SHA-256 collision or a zero root.

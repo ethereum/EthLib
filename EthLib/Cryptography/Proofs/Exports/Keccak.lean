@@ -25,8 +25,7 @@ public section
 namespace EthLib.Cryptography.Hash.Exports
 
 open EthLib.Cryptography.Models.KeccakBits (ofLanes ofLanes_ofLanes ofString messageBits
-  messageBits_get messageBits_length permutation permutation_ofLanes squeezeBytes outputByte_ofLanes
-  index)
+  messageBits_getD permutation permutation_ofLanes squeezeBytes outputByte_ofLanes index)
 
 /-- Joining groups of 8 bytes gives 8 bytes per group. -/
 private theorem length_flatMap_eight {α : Type} (g : α → List UInt8) (hg : ∀ a, (g a).length = 8)
@@ -45,21 +44,13 @@ private theorem getElem_flatMap_eight {α : Type} (g : α → List UInt8) (hg : 
     List.getElem?_eq_getElem (by rw [hg]; exact byte), Option.some.injEq] at read
   exact read
 
-/-- The lanes read from a 200-byte string are its bits at the coordinates of FIPS 202 §3.1.2. -/
-private theorem ofLanes_laneAt {state : ByteArray} (h : state.size = 200) :
+/-- The lanes read from a byte string are its bits at the coordinates of FIPS 202 §3.1.2. -/
+private theorem ofLanes_laneAt (state : ByteArray) :
     ofLanes (Keccak.State.ofLanes fun x y => Keccak.Internal.laneAt state (8 * (x.val + 5 * y.val)))
       = ofString (messageBits state) := by
   funext x y z
-  have hx := x.isLt
-  have hy := y.isLt
-  have hz := z.isLt
-  have hi : index x y z < 8 * state.size := by
-    simp only [index, h]
-    omega
-  have hb : index x y z / 8 < state.size := by omega
-  simp only [ofLanes_ofLanes, ofString, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_eq_getElem (by rw [messageBits_length]; exact hi), Option.getD_some,
-    messageBits_get _ _ hi, Keccak.Internal.laneAt_testBit _ _ _ hz]
+  simp only [ofLanes_ofLanes, ofString]
+  rw [messageBits_getD, Keccak.Internal.laneAt_testBit _ _ _ z.isLt]
   -- Bit `z` of lane `x + 5y` is bit `z % 8` of byte `8(x + 5y) + z / 8`.
   have byte : 8 * (x.val + 5 * y.val) + z.val / 8 = index x y z / 8 := by
     simp only [index]
@@ -67,8 +58,7 @@ private theorem ofLanes_laneAt {state : ByteArray} (h : state.size = 200) :
   have bit : z.val % 8 = index x y z % 8 := by
     simp only [index]
     omega
-  rw [byte, bit, EthLib.Base.byteAtOrZero, dite_eq_left hb]
-  rfl
+  rw [byte, bit]
 
 /-- The bytes of the 25 lanes, in order, are the 200 output bytes of the bit state. -/
 private theorem bytesOfLanes_eq (B : Keccak.State) :
@@ -111,7 +101,7 @@ Output byte `i` is byte `i` of the permuted state string, by FIPS 202 §3.1.3 an
 theorem keccakF1600_eq {state : ByteArray} (h : state.size = 200) :
     keccakF1600 state =
       .ok ⟨(squeezeBytes 200 (permutation (ofString (messageBits state)))).toArray⟩ := by
-  rw [← ofLanes_laneAt h, ← permutation_ofLanes, ← bytesOfLanes_eq]
+  rw [← ofLanes_laneAt state, ← permutation_ofLanes, ← bytesOfLanes_eq]
   -- The size check passes, and the export reads, permutes and writes the same lanes.
   have size : ¬ (state.size ≠ keccakStateBytes) := by
     simp only [h, keccakStateBytes, Keccak.LANES, ne_eq, not_not]

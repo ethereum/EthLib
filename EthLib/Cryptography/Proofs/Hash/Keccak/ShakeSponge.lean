@@ -206,7 +206,8 @@ def paddingShake (rate len : Nat) : ByteArray :=
 def padShake (rate : Nat) (msg : ByteArray) : ByteArray :=
   msg ++ paddingShake rate msg.size
 
-private theorem size_paddingShake (rate len : Nat) :
+/-- The SHAKE256 padding of a message of `len` bytes has `rate - len % rate` bytes. -/
+theorem size_paddingShake (rate len : Nat) :
     (paddingShake rate len).size = rate - len % rate := by
   simp [paddingShake, ByteArray.size]
 
