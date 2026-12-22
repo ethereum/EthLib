@@ -151,7 +151,7 @@ theorem processTransaction_balanceOf_add_loggedFrom
     (hMin : minimumGas fork included.sender tx ≤ tx.gas.toNat)
     -- The transaction runs to `out`.
     (h : processTransaction env block included tx = .ok out)
-    -- After it, the nonce of the system address is 0.
+    -- After it, the nonce of the system address is 0: the proof follows each address with a nonce.
     (nonce : (out.state.getAccount SYSTEM_ADDRESS).nonce = 0)
     -- After it, the system address has no code.
     (code : (out.state.getAccount SYSTEM_ADDRESS).codeHash = State.EMPTY_CODE_HASH)

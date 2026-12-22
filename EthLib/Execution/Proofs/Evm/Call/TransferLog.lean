@@ -113,11 +113,15 @@ structure LoggedMove where
 
 Such a log comes from the system address, with three topics and 32 bytes of data.
 
-The topics are the event hash, the sender and the recipient, and the data is the amount. -/
+The topics are the event hash, the sender and the recipient, and the data is the amount.
+
+Each address topic must hold 12 zero bytes, then the address, as the EIP's table says. -/
 def loggedMove? (log : Log) : Option LoggedMove :=
   match log.topics with
   | [event, sender, recipient] =>
-    if log.address = SYSTEM_ADDRESS ∧ event = TRANSFER_TOPIC ∧ log.data.size = 32 then
+    if log.address = SYSTEM_ADDRESS ∧ event = TRANSFER_TOPIC ∧ log.data.size = 32 ∧
+        U256.toBeBytes (Address.ofHash sender).toU256 = sender ∧
+        U256.toBeBytes (Address.ofHash recipient).toU256 = recipient then
       some
         { sender := Address.ofHash sender
           recipient := Address.ofHash recipient
