@@ -424,12 +424,8 @@ theorem validateBid_badSignature {config : Config} {checks : SignatureChecks}
   by_cases full : signed.message.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
   · have stays := staying full
     rw [full] at fresh
-    by_cases positive : 0 < signed.message.value
-    · vsimp
-    · vsimp
-  · by_cases positive : 0 < signed.message.value
-    · vsimp
-    · vsimp
+    by_cases positive : 0 < signed.message.value <;> vsimp
+  · by_cases positive : 0 < signed.message.value <;> vsimp
 
 /-- A bid of value zero is never refused for the funds of its builder, whatever the fields. -/
 theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
