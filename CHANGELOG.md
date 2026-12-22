@@ -6454,7 +6454,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the penalty and the rewards of a slashing fail with a division by zero on a zero divisor, as the consensus specification does.
+- In Lean, the penalty and the rewards of a slashing fail with a division by zero on a zero divisor, as the consensus specification does ([#7109](https://github.com/ethereum/EthLib/pull/7109)).
   `slashValidator` (`Consensus/Mutators.lean`) fails on a zero `MIN_SLASHING_PENALTY_QUOTIENT` of the fork.
   `whistleblowerReward` (same file) fails on a zero `WHISTLEBLOWER_REWARD_QUOTIENT` of the fork, so it returns `Except AccessorError Gwei`.
   `proposerShare` (same file) fails on a zero `PROPOSER_REWARD_QUOTIENT` before Altair.
