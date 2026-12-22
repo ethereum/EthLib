@@ -11,11 +11,13 @@ import Mathlib.GroupTheory.Sylow
 
 Curve25519 has `8 ℓ` points, for the prime order `ℓ` of the base point, [RFC 7748 §4.1][rfc4].
 
-Its quadratic twist has `4 ℓ'` points, for the prime `ℓ'` of [Curve25519, §3][c25519].
+Its quadratic twist has `4 ℓ'` points, for the prime `ℓ'` of [the Curve25519 paper, §3][c25519].
 
-So X25519 returns 32 zero bytes exactly on the five u-coordinates of small order, [§6.1][rfc6].
+So X25519 returns the all-zero output of [§6.1][rfc6] exactly on the five small-order u-coordinates.
 
 Two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
+
+The paper's §3 notes this symmetry of `n / 8` and `ℓ - n / 8`.
 
 [rfc4]: https://www.rfc-editor.org/rfc/rfc7748#section-4.1
 [rfc6]: https://www.rfc-editor.org/rfc/rfc7748#section-6.1
@@ -32,7 +34,7 @@ open MontgomeryCurve WeierstrassCurve.Affine
 
 /-- The prime `ℓ' = 2^253 - 55484635554744707071703875581767296995`.
 
-The twist of Curve25519 has `4 ℓ'` points, Curve25519 §3 (Bernstein, PKC 2006). -/
+The twist of Curve25519 has `4 ℓ'` points, by §3 of the Curve25519 paper (Bernstein, PKC 2006). -/
 def twistSubgroupOrder : Nat := 2 ^ 253 - 55484635554744707071703875581767296995
 
 -- The certificates compute powers mod 253-bit numbers, deeper than the default.
@@ -179,7 +181,7 @@ private theorem prime_104719073621178708975837602950775180438320278101 :
     · exact prime_203852586375664218368381551393371968928013)
     (by decide) (by decide)
 
-/-- `27413359092552162435694767700453926735143482401279781` is prime, by Lucas' test. -/
+/-- `27413359092552162435694767700453926735143482401279781` is prime, with witness `2`. -/
 private theorem prime_27413359092552162435694767700453926735143482401279781 :
     Nat.Prime 27413359092552162435694767700453926735143482401279781 :=
   Pratt.prime_of_lucas 27413359092552162435694767700453926735143482401279781 2
@@ -283,7 +285,7 @@ theorem natCard_curve25519 : Nat.card curve25519.Point = 8 * order := by
 
 /-! ## The order of the quadratic twist -/
 
-/-- A point `u = 2` of the twist, since `2^3 + A 2^2 + 2 = 2 s^2` is not a square. -/
+/-- The twist has a point with u-coordinate `2`, since `2^3 + A 2^2 + 2 = 2 s^2` is not a square. -/
 private theorem exists_twistUCoord_eq_two : ∃ R : curve25519Twist.Point, twistUCoord 2 R = 2 :=
   exists_twistUCoord_eq_of_not_isSquare (not_isSquare_of_eq_two_mul_mul_self
     (s := 4223447040077256670426501770309319836476532498809736252754842869144583685664)
@@ -340,7 +342,7 @@ private theorem natCard_curve25519Twist_mem :
   · exact .inl h
   · right; rw [h]; ring
 
-/-- A point of the twist killed by `8` has code `none`, or abscissa `0` or `-2`. -/
+/-- A point of the twist killed by `8` is the point at infinity, or has `x = 0` or `x = -2`. -/
 private theorem pointCode_mem_of_eight_smul {Q : curve25519Twist.Point} (h : 8 • Q = 0) :
     ShortWeierstrass.pointCode Q ∈ ([none, some ((0 : ZMod modulus), true), some (0, false),
       some (-2, true), some (-2, false)] : List (Option (ZMod modulus × Bool))).toFinset := by
@@ -471,7 +473,7 @@ theorem x25519_eq_encodeUCoordinate_zero_iff (key u : Key) :
 
 /-! ## Public keys -/
 
-/-- Two points with one nonzero u-coordinate are equal or opposite. -/
+/-- Two points that share a nonzero u-coordinate are equal or opposite, when `a₁ = a₃ = 0`. -/
 private theorem eq_or_eq_neg_of_twistUCoord_eq {B : ZMod modulus} (hB : B ≠ 0)
     {W : WeierstrassCurve.Affine (ZMod modulus)} (h1 : W.a₁ = 0) (h3 : W.a₃ = 0) {P Q : W.Point}
     (h : twistUCoord B P = twistUCoord B Q) (h0 : twistUCoord B P ≠ 0) : P = Q ∨ P = -Q := by
@@ -496,9 +498,9 @@ private theorem eq_or_eq_neg_of_twistUCoord_eq {B : ZMod modulus} (hB : B ≠ 0)
 private theorem addOrderOf_eight_smul_basePoint : addOrderOf (8 • basePoint) = order := by
   rw [Nat.Coprime.addOrderOf_nsmul (by rw [addOrderOf_basePoint]; decide), addOrderOf_basePoint]
 
-/-- For `H` of prime order `L` in `[2^252, 2^253)` and `j, j'` in `[2^251, 2^252)`.
+/-- Let `H` have order `L` in `[2^252, 2^253)`, and let `j, j'` lie in `[2^251, 2^252)`.
 
-Their u-coordinates agree iff `j = j'` or `j + j' = L`. -/
+If `[j] H` has a nonzero u-coordinate, `[j'] H` shares it exactly when `j = j'` or `j + j' = L`. -/
 private theorem uCoord_nsmul_eq_iff {L : ℕ} (hL1 : 2 ^ 252 ≤ L) (hL2 : L < 2 ^ 253)
     {H : curve25519.Point} (hH : addOrderOf H = L) {j j' : ℕ} (h0 : uCoord (j • H) ≠ 0)
     (hj1 : 2 ^ 251 ≤ j) (hj2 : j < 2 ^ 252) (hj1' : 2 ^ 251 ≤ j') (hj2' : j' < 2 ^ 252) :
@@ -509,7 +511,7 @@ private theorem uCoord_nsmul_eq_iff {L : ℕ} (hL1 : 2 ^ 252 ≤ L) (hL2 : L < 2
   rw [← twistUCoord_one] at h0
   constructor
   · intro hu
-    -- Points with one nonzero u-coordinate are equal or opposite.
+    -- Points that share a nonzero u-coordinate are equal or opposite.
     rcases eq_or_eq_neg_of_twistUCoord_eq one_ne_zero rfl rfl hu h0 with h1 | h1
     · left
       have hmod := (nsmul_eq_nsmul_iff_modEq (n := j) (m := j')).mp h1

@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, Curve25519 has `8 ℓ` points and its quadratic twist has `4 ℓ'` points, for the primes `ℓ` of RFC 7748 §4.1 and `ℓ'` of Curve25519 §3 ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
-  X25519 returns 32 zero bytes only on the five decoded inputs of small order, and two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
+- In Lean, Curve25519 has `8 ℓ` points and its quadratic twist has `4 ℓ'` points, for the primes `ℓ` of RFC 7748 §4.1 and `ℓ'` of the Curve25519 paper, §3 ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
+  X25519 returns 32 zero bytes only on the five decoded inputs of small order.
+  Two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
   `natCard_curve25519`, `natCard_curve25519Twist`, `twistSubgroupOrder_prime`, `x25519_eq_encodeUCoordinate_zero_iff` and `publicKey_eq_iff` (new, `Cryptography/Proofs/X25519/Order.lean`) state them.
+  `encodeUCoordinate_injective` (new, `Cryptography/Proofs/X25519.lean`), `twistUCoord_neg` (`Proofs/X25519/Ladder.lean`) and `sq_add_mul_add_one_ne_zero` (`Proofs/X25519/Torsion.lean`, formerly private) are now public.
   `ell_prime`, `ellTwist_prime`, `natCard_curve25519`, `natCard_twist`, `x25519_eq_zero_iff` and `publicKey_eq_iff` (new, `Cryptography/Proofs/X25519/Order.lean`) state the group orders, primality, exact all-zero characterization, and public-key equivalence.
 - In Lean, the program logic covers too little gas at SLOAD, and SSTORE with at most 2300 gas from Istanbul ([#7038](https://github.com/ethereum/EthLib/pull/7038)).
   Both hold with the one-counter gas meter: SLOAD below its constant price at every fork, and SSTORE by the stipend check of EIP-2200.

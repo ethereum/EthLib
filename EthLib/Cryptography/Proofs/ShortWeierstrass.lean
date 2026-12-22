@@ -216,9 +216,9 @@ def pointCode {W : WeierstrassCurve.Affine (ZMod p)} : W.Point → Option (ZMod 
   | 0 => none
   | .some x y _ => some (x, decide (y.val % 2 = 1))
 
-/-- A point is fixed by its `x` and the parity of its `y`, when `a_1 = a_3 = 0`.
+/-- A point is fixed by its `x` and the parity of its `y`, when `a₁ = a₃ = 0`.
 
-Then the two roots above `x` are `y` and `-y`, which have opposite parities, since `p` is odd. -/
+Then the roots above `x` are `y` and `-y`, whose parities differ for `y ≠ 0`, as `p` is odd. -/
 theorem pointCode_injective (hp : p % 2 = 1) {W : WeierstrassCurve.Affine (ZMod p)}
     (h₁ : W.a₁ = 0) (h₃ : W.a₃ = 0) : Function.Injective (pointCode (W := W)) := by
   intro P Q h
