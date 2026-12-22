@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, for a slot before the parent slot, the latest block slot is shown to be the start of the run of slots that hold that slot's root ([#7114](https://github.com/ethereum/EthLib/pull/7114)).
+  `getLatestBlockSlot_le` (new, `Consensus/Proofs/Participation.lean`) shows that the returned slot is at most the queried slot.
+  `getBlockRootAtSlot_of_getLatestBlockSlot` (new, same file) shows that, before the parent slot, every slot from the returned slot up to the queried slot holds the queried slot's root.
+  `getLatestBlockSlot_stop` (new, same file) shows that, before the parent slot, the returned slot is slot 0, the oldest slot the state keeps, or a slot whose predecessor holds another root.
+
 - In Lean on the PQ branch, from Cancun on, an account that no block lets sign or pay keeps its ether ([#7095](https://github.com/ethereum/EthLib/pull/7095)).
   `eoa_account_kept_of_reaches` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) takes an account with no code and a nonzero nonce, other than the EIP-8141 entry point.
   No transaction or EIP-7702 authorization recovers to it.
