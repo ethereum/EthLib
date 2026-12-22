@@ -11463,7 +11463,11 @@ The answers that split the rewards of validators are in `Consensus/BeaconApi/Rew
 `processEpoch_stateBeforeRewards` shows that the epoch transition runs its rewards step on that state, after justification and, from Altair, the inactivity scores.
 `attestationRewards_indices` shows that the answer names the requested validators, once each and in order of index.
 After the first epoch, `attestationRewards_ok` shows that the total rewards exist whenever the rewards step succeeds.
-No theorem says the same of the ideal rewards.
+From Altair, `idealAttestationRewards_ok_of_altair` shows that the ideal rewards exist under the bounds of `RewardsFit`, at any epoch.
+It also takes these hypotheses of `processRewardsAndPenalties_total`: a positive increment, a registry within its limit, each effective balance within the largest cap, and their sum within the budget.
+The finalized epoch must be no later than the previous epoch, and each list of flags must have one entry for each validator.
+It holds for any state, so also for the state that the rewards step reads, which `attestationRewardsResponse_ok` names.
+No theorem states that the ideal rewards exist before Altair.
 `netDelta_ok_iff` shows that each net amount requires both a reward and a penalty at the validator's index.
 `rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.
 Before Altair the transition adds four arrays of amounts at each position of the registry, as the source does.

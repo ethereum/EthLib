@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Altair, the Beacon API ideal attestation rewards compute under hypotheses that those of the totality of the rewards step imply ([#7046](https://github.com/ethereum/EthLib/pull/7046)).
+  `idealAttestationRewards_ok_of_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) states it with `RewardsFit`, which holds on mainnet and minimal for a budget of `2^57` Gwei (`rewardsFit_mainnet`, `rewardsFit_minimal`).
+  `addFlagDelta_exists_ok` (`Consensus/Proofs/Transition/Totality/Rewards.lean`) is now public, and `RewardsFit.baseRewardCeiling_lt` (new) bounds the base reward ceiling below `2^64` for a positive increment.
+  No existing public statement changes.
+
 - In Lean, a big-number alphabet is lawful exactly when its decoder undoes its encoder and its encoder writes back every text that the decoder accepts ([#7047](https://github.com/ethereum/EthLib/pull/7047)).
   `BaseX.Alphabet.lawful_iff_roundtrip` (new, `Networking/Proofs/Encoding/BaseX.lean`) states it.
   No existing public statement changes.

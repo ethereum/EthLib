@@ -255,7 +255,7 @@ theorem addDelta_exists_ok_of_zero {deltas : Array Gwei} {index : ValidatorIndex
   addDelta_exists_ok inside (by rw [zero, UInt64.toNat_zero, Nat.zero_add]; exact amount.toNat_lt)
 
 /-- One step of the deltas of a flag succeeds at an index whose two entries are zero. -/
-private theorem addFlagDelta_exists_ok
+theorem addFlagDelta_exists_ok
     -- A flag, the marks of the participants, the total balance and two counts of increments.
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {participated : Array Bool} {total participatingIncrements activeIncrements : Gwei}
@@ -477,6 +477,17 @@ theorem one_le_budgetIncrements (positive : preset.EFFECTIVE_BALANCE_INCREMENT �
   have incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   exact Nat.div_pos (Nat.le_max_left _ _) incPos
+
+/-- Under the bounds and for a positive increment, the ceiling on base rewards is below `2^64`. -/
+theorem RewardsFit.baseRewardCeiling_lt {config : Config} {budget scoreBound : Nat}
+    (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (fit : RewardsFit preset config budget scoreBound) : preset.baseRewardCeiling < 2 ^ 64 := by
+  -- The source weight and the budget increments are positive, so the product bounds the ceiling.
+  have numerator := fit.flagNumerator _ (List.getElem_mem (l := PARTICIPATION_FLAG_WEIGHTS)
+    (n := 0) (by decide))
+  have weight : 0 < PARTICIPATION_FLAG_WEIGHTS[0].toNat := by decide
+  exact Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_mul_of_pos_right _ weight)
+    (Nat.le_mul_of_pos_right _ (one_le_budgetIncrements positive budget))) numerator
 
 /-- An amount up to the budget or one increment has at most the whole increments of the budget. -/
 theorem toNat_div_le_budgetIncrements {amount : Gwei} {budget : Nat}
@@ -782,14 +793,7 @@ theorem processRewardsAndPenalties_total
     · omega
   obtain ⟨per, perOk, perLe⟩ :=
     getBaseRewardPerIncrement_le positive.increment fit.perIncrement low
-  have one := one_le_budgetIncrements positive.increment budget
-  -- The bound on base rewards fits, since the source weight and the budget increments are positive.
-  have ceilingLt : preset.baseRewardCeiling < 2 ^ 64 := by
-    have numerator := fit.flagNumerator _ (List.getElem_mem (l := PARTICIPATION_FLAG_WEIGHTS)
-      (n := 0) (by decide))
-    have weight : 0 < PARTICIPATION_FLAG_WEIGHTS[0].toNat := by decide
-    exact Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_mul_of_pos_right _ weight)
-      (Nat.le_mul_of_pos_right _ one)) numerator
+  have ceilingLt := fit.baseRewardCeiling_lt positive.increment
   have largest := capped
   have baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧

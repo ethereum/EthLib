@@ -1432,6 +1432,150 @@ theorem attestationRewards_ok {config : Config} (later : getCurrentEpoch state �
     exact ⟨_, _, headRead, _, targetRead, _, sourceRead, _, rewardEntry_of_lt partInside 0,
       _, inactivityRead, rfl⟩
 
+/-- From Altair, the ideal reward of one flag computes under the bounds of the rewards step. -/
+private theorem idealFlagReward_exists_ok {config : Config} {budget scoreBound : Nat}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The increment is not 0.
+    (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The bounds make the rewards fit in 64 bits.
+    (fit : RewardsFit preset config budget scoreBound)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The sum of the effective balances is at most the budget.
+    (summed : effectiveBalanceSum state ≤ budget)
+    -- The finalized epoch is at most the previous epoch, so that the test for a leak succeeds.
+    (finalized : FinalizedSettled state)
+    -- Each list of flags has one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- The total active balance is `total`.
+    {total : Gwei} (totalOk : getTotalActiveBalance state = .ok total)
+    -- It is at least one increment.
+    (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total)
+    -- It is at most the budget or one increment.
+    (high : total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat budget)
+    -- The index names a validator of the registry.
+    {index : ValidatorIndex} (inside : index.toNat < state.validators.data.size)
+    -- Its base reward is `base`.
+    {base : Gwei} (based : getBaseReward state total index = .ok base)
+    -- It is at most the bound on base rewards.
+    (baseLe : base.toNat ≤ preset.baseRewardCeiling)
+    -- A flag.
+    (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) :
+    -- The ideal reward of the flag computes.
+    ∃ reward, idealFlagReward state altair flagIndex index = .ok reward := by
+  have incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
+    Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
+  have budgetLt : budget < 2 ^ 64 := fit.budget_lt
+  obtain ⟨participating, participatingOk, inRange⟩ := getUnslashedParticipatingIndices_exists_ok
+    within altair flagIndex.val.toUInt64 (flagIndex_lt_eight flagIndex) (Or.inl rfl) sized
+  obtain ⟨participatingBalance, balanceOk, balanceLe⟩ :=
+    getTotalBalance_exists_ok inRange (Nat.lt_of_le_of_lt summed budgetLt)
+  -- The increments of the validators that set the flag are at most those of the budget.
+  have participatingLe : (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat ≤
+      preset.budgetIncrements budget := toNat_div_le_budgetIncrements (by omega)
+  -- The active increments times the weight denominator fit, and are positive.
+  have activeFits : (total / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
+      WEIGHT_DENOMINATOR.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt
+    (Nat.mul_le_mul_right _ (toNat_div_le_budgetIncrements high)) fit.activeIncrements
+  have activePos : 0 < (total / preset.EFFECTIVE_BALANCE_INCREMENT).toNat := by
+    rw [UInt64.toNat_div]
+    exact Nat.div_pos (UInt64.le_iff_toNat_le.mp low) incPos
+  -- The base reward times the weight, and that times the increments that set the flag, fit.
+  have numerator := fit.flagNumerator _ (List.getElem_mem flagIndex.isLt)
+  have fits : base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
+      (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.mul_le_mul_right _ baseLe) participatingLe) numerator
+  have weighted : base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (one_le_budgetIncrements positive budget))
+      (Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.mul_le_mul_right _ baseLe) (Nat.le_refl _))
+        numerator)
+  have zeros : index.toNat < (Array.replicate state.validators.data.size (0 : Gwei)).size := by
+    simpa using inside
+  -- The answer runs one step of the flag deltas from zero entries, with the flag set.
+  obtain ⟨next, stepped, sizeRewards, -⟩ := addFlagDelta_exists_ok
+    (participated := Array.replicate state.validators.data.size true)
+    (isInInactivityLeak_eq_ok finalized) activeFits activePos based weighted fits zeros zeros
+    (replicate_getD_zero _ _) (replicate_getD_zero _ _)
+  have readable : index.toNat < next.rewards.size := by
+    rw [sizeRewards]
+    exact zeros
+  refine ⟨next.rewards.getD index.toNat 0, ?_⟩
+  simp only [idealFlagReward, liftAccessor, participatingOk, balanceOk, totalOk, stepped,
+    rewardEntry_of_lt readable 0, Except.mapError, bind, Except.bind]
+
+/-- The distinct eligible balances compute when every eligible index names a validator. -/
+private theorem idealBalances_ok_of_eligible {eligible : List ValidatorIndex}
+    (eligibleOk : getEligibleValidatorIndices state = .ok eligible)
+    (valid : ∀ index ∈ eligible, ∃ validator, getValidator state index = .ok validator) :
+    ∃ balances, idealBalances state = .ok balances := by
+  obtain ⟨firsts, folded⟩ := foldlM_exists_ok_of_invariant (fun _ => True)
+    (g := fun (found : List (Gwei × ValidatorIndex)) (index : ValidatorIndex) => do
+      let balance := (← liftAccessor (getValidator state index)).effectiveBalance
+      if found.any (·.1 == balance) then return found else return found ++ [(balance, index)])
+    (fun acc index member _ => by
+      obtain ⟨validator, read⟩ := valid index member
+      simp only [liftAccessor, read, Except.mapError, bind, Except.bind]
+      split <;> exact ⟨_, rfl, trivial⟩) [] trivial
+  refine ⟨firsts.mergeSort fun a b => a.1.toNat ≤ b.1.toNat, ?_⟩
+  unfold idealBalances
+  simp only [eligibleOk, bind, Except.bind]
+  simp only [bind, Except.bind] at folded
+  rw [folded]
+  rfl
+
+/-- From Altair, the ideal attestation rewards compute under the bounds of the rewards step. -/
+theorem idealAttestationRewards_ok_of_altair {config : Config} {budget scoreBound : Nat}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The increment is not 0.
+    (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The bounds of the rewards step; their score and configuration parts are not used here.
+    (fit : RewardsFit preset config budget scoreBound)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- Each effective balance is at most the largest cap, as the cap of its validator is.
+    (capped : ∀ validator ∈ state.validators.data,
+      validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
+    -- The sum of the effective balances is at most the budget.
+    (summed : effectiveBalanceSum state ≤ budget)
+    -- The finalized epoch is at most the previous epoch, so that the test for a leak succeeds.
+    (finalized : FinalizedSettled state)
+    -- Each list of flags has one entry for each validator.
+    (sized : ParticipationMatches state) :
+    -- The ideal attestation rewards compute.
+    ∃ ideal, idealAttestationRewards state = .ok ideal := by
+  obtain ⟨total, totalOk, low, highCases⟩ :=
+    getTotalActiveBalance_exists_ok within (Nat.lt_of_le_of_lt summed fit.budget_lt)
+  have high : total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat budget := by
+    rcases highCases with same | le
+    · rw [same]
+      exact Nat.le_max_left _ _
+    · omega
+  obtain ⟨per, perOk, perLe⟩ := getBaseRewardPerIncrement_le positive fit.perIncrement low
+  obtain ⟨eligible, eligibleOk⟩ := getEligibleValidatorIndices_exists_ok within
+  obtain ⟨balances, balanced⟩ := idealBalances_ok_of_eligible eligibleOk fun index member =>
+    ⟨_, getValidator_eq_ok_iff.mpr
+      (Array.getElem?_eq_getElem (getEligibleValidatorIndices_lt within eligibleOk index member))⟩
+  -- Each balance is read at a validator of the registry, whose three flags compute.
+  obtain ⟨ideal, idealOk⟩ := mapM_exists_ok (xs := balances)
+    (f := fun pair => idealRewardsOf state pair.1 pair.2) fun pair member => by
+      obtain ⟨validator, read, -⟩ := idealBalances_named balanced pair member
+      have found := getValidator_eq_ok_iff.mp read
+      obtain ⟨base, based, baseLe⟩ := getBaseReward_le altair perOk perLe
+        (fit.baseRewardCeiling_lt positive) found (capped validator (Array.mem_of_getElem? found))
+      have flag := idealFlagReward_exists_ok altair positive fit within summed finalized sized
+        totalOk low high (Array.getElem?_eq_some_iff.mp found).1 based baseLe
+      obtain ⟨head, headOk⟩ := flag ⟨TIMELY_HEAD_FLAG_INDEX.toNat, by decide⟩
+      obtain ⟨target, targetOk⟩ := flag ⟨TIMELY_TARGET_FLAG_INDEX.toNat, by decide⟩
+      obtain ⟨source, sourceOk⟩ := flag ⟨TIMELY_SOURCE_FLAG_INDEX.toNat, by decide⟩
+      simp only [idealRewardsOf, altair, dite_true, headOk, targetOk, sourceOk, bind,
+        Except.bind, pure, Except.pure]
+      exact ⟨_, rfl⟩
+  refine ⟨ideal, ?_⟩
+  simp only [idealAttestationRewards, balanced, bind, Except.bind]
+  exact idealOk
+
 /-- The epoch transition runs its rewards step on the state that the answer reads.
 
 This holds when the epoch transition succeeds. -/
