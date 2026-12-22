@@ -15,6 +15,7 @@ Not yet released.
   `blockState_systemCall` (new, `Execution/Proofs/Blocks/CallsAgree.lean`) states it for a system call at every fork.
   So the writes of a system call join that same block state.
   No existing public statement changes.
+
 - In Lean, the execution deposit requests of a run of deposits decode, within limits, to the consensus requests of its calls ([#7068](https://github.com/ethereum/EthLib/pull/7068)).
   `exists_depositRequests_of_foldlM_deposit` (new, `Engine/Proofs/DepositContract.lean`) proves it for any logs whose deposit logs carry the events of the run.
   The bytes decode as `DepositRequests` exactly when they stay below 2^32 bytes and, before Glamsterdam, within the count limit of the preset.
