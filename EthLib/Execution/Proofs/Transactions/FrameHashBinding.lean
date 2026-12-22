@@ -18,9 +18,9 @@ Each binding theorem states the alternative of a collision on the corresponding 
 
 The sources are [Signature Hash][sig], [Transaction Hash][tx] and [Networking][net] in EIP-8141.
 
-[net]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#networking
-[sig]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#signature-hash
-[tx]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#transaction-hash
+[net]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking
+[sig]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash
+[tx]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash
 -/
 
 @[expose] public section

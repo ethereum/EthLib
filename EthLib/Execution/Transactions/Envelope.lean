@@ -25,10 +25,10 @@ The signing input replaces each proof with its byte length ([EIP-8141][claims]).
 
 The [transaction hash][tx] is the first 32 bytes of the 40-byte SHAKE256 signature hash.
 
-[tx]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#transaction-hash
+[tx]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash
 
 [eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions
-[claims]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#signature-hash
+[claims]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash
 -/
 
 @[expose] public section
@@ -327,7 +327,7 @@ def ELIDED_FLAG : Nat := 0x40
 
 The same checks run during static validation, in the order of [EIP-8141][claims].
 
-[claims]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#proof-frames
+[claims]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#proof-frames
 -/
 def validateProofClaim (index : Nat) (data : ByteArray) : Except FrameError Unit := do
   let rule := FrameError.invalidFrame index

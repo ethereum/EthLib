@@ -10461,11 +10461,11 @@ The run of a body gives one receipt for each transaction (`applyTransactions_rec
 Each regular transaction has a sender (`Valid.exists_recoverSender`, `Proofs/Rpc/Block.lean`).
 Each transaction has a hash (`Valid.exists_transactionHash`).
 For regular transactions this follows from the transactions root (`transactionsRoot_eq_ok_iff`, `Proofs/Blocks/TypedRoots.lean`).
-A frame transaction uses the first 32 bytes of the 40-byte signature hash as its [identifier](https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#transaction-hash).
+A frame transaction uses the first 32 bytes of the 40-byte signature hash as its [identifier](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash).
 Before signing, each proof frame passes the same claim checks as in static validation (`validateProofClaim_ok_iff`, `Proofs/Transactions/FrameValidity.lean`).
 Replacing proof bytes at any frame positions while keeping each claim and proof length preserves this identifier (`frameTransactionHash_of_proofReplacements`, `Proofs/Transactions/FrameWitness.lean`).
 Equal identifiers imply equal signing items or a collision on that 32-byte prefix (`frameTransactionHash_binding`, `Proofs/Transactions/FrameHashBinding.lean`).
-Peers use the [payload hash](https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#networking) for requests.
+Peers use the [payload hash](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking) for requests.
 It covers the full typed transaction including the proofs, and excludes any blob wrapper (`wireHash_of_decodeTransaction_frame`, `wireHash_of_decodeNetwork_frame`, `Proofs/Network/Transactions.lean`).
 Equal payload hashes imply equal transactions or a Keccak-256 collision (`framePayloadHash_binding`).
 Before Hegotá or in a block with no frame transactions, every receipt is regular and the full list exists (`Valid.receipts_not_frame`, `Valid.exists_receiptInfos`).

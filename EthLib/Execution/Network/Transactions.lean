@@ -162,7 +162,7 @@ A frame transaction with blobs comes in the network form too, and its body is th
 Only that body is read: the wrapper after it is not checked, as for the type 3.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
-[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#networking
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking
 -/
 def wireHash (fork : Fork) (tx : Encoded) : Hash32 :=
   match tx.item with
@@ -223,7 +223,7 @@ A payload that does not decode to a frame transaction is held back too.
 
 So is a network form.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#networking -/
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking -/
 def mayBroadcastFrame (payload : ByteArray) : Bool :=
   match FrameTransactions.FrameTransaction.decode payload with
   | .ok tx => tx.blobVersionedHashes.isEmpty

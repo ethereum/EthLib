@@ -6809,7 +6809,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- On the PQ branch, [EIP-8141](https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#signature-hash) changes the signing bytes and identifiers of frame transactions.
+- On the PQ branch, [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash) changes the signing bytes and identifiers of frame transactions.
   Signers set bit `0x40` on the signing copy of each proof frame and replace its proof with its length in four big-endian bytes.
   Re-sign transactions with proofs and recompute all type 6 identifiers, including those with no proofs.
   For RPC use `tx_hash`, the first 32 bytes of the 40-byte SHAKE256 signature hash.

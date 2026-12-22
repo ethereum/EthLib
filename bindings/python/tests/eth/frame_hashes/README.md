@@ -7,7 +7,7 @@ Two inputs set `ELIDED_FLAG`, so the transaction decoder rejects them.
 The signer can hash the partially elided `mixed-stripped` input, which shares its identifier with `mixed`.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs).
-- Commit: `fe87cdec84fe63ad65fe6976fb9268d81a1beb0c`.
+- Commit: `9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1`.
 - File: `assets/eip-8141/transaction-hash-vectors.json`, saved as `eip8141_transaction_hash_vectors.json`.
 - Licence: CC0-1.0, as the EIPs state for their assets.
 

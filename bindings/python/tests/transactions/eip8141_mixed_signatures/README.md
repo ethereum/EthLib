@@ -4,7 +4,7 @@ One frame transaction with two valid proof frames: a secp256k1 frame and a leanS
 The file gives the transaction, the signing preimage, both signature hashes, the transaction hash, the payload hash and the resolved claims.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs).
-- Commit: `fe87cdec84fe63ad65fe6976fb9268d81a1beb0c`.
+- Commit: `9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1`.
 - File: `assets/eip-8141/mixed-signatures.json`, saved as `mixed_signatures.json`.
 - Licence: CC0-1.0, as the EIPs state for their assets.
 

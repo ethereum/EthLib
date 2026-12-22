@@ -2,7 +2,7 @@
 
 # The vector and the rule come from EIP-8141, Protocol Verifiers and Test Cases.
 # Repository: ethereum/EIPs
-# Commit: fe87cdec84fe63ad65fe6976fb9268d81a1beb0c
+# Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
 
 from collections.abc import Callable
 from functools import cache
