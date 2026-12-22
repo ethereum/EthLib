@@ -13,6 +13,7 @@ Not yet released.
   The items are the data bytes, the addresses and keys of the access list, and the authorizations.
   `four_mul_itemCount_le_intrinsicGas` and `itemCount_le_div_four_of_minimumGas_le` (new, `Execution/Proofs/Transactions/Validity.lean`) bound 4 times their count by the intrinsic gas, and their count by a quarter of a gas limit that covers the least gas limit.
   `blockState_buyGas` (new, `Execution/Proofs/Transactions/Settlement.lean`) states that buying gas that succeeds keeps the block state, for any lifted rules.
+
 - In Lean, with a lawful gas meter, a call or a creation whose frame ends with a revert runs at Byzantium or later, where EIP-140 adds REVERT ([#7090](https://github.com/ethereum/EthLib/pull/7090)).
   `byzantium_le_of_processMessage_revert` and `byzantium_le_of_processCreateMessage_revert` (new, `Execution/Proofs/Evm/Call/Halts.lean`) state it.
   `Account.debit_eq_ok_iff` and `Account.credit_eq_ok_iff` (new, `Execution/Proofs/State/Tracker.lean`) state when a debit and a credit succeed, and what each gives.
