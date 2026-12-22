@@ -2671,7 +2671,7 @@ From Hegotá, [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c
 For any lawful gas meter, `approveStep_error_of_isStatic_of_ne_verify` (`Execution/Proofs/Evm/Instructions/FrameData.lean`) proves that the instruction fails in a static call within a frame of any other mode.
 The stack can underflow, the memory charge can exhaust the gas, or the static check can fail.
 None of these errors aborts the run, so the call ends in an exceptional halt with no approval.
-`gasHeld_exceptionalHalt` (`Execution/Evm/Interpreter.lean`) proves that such a halt leaves no gas.
+`gasHeld_exceptionalHalt` (`Execution/Evm/Interpreter.lean`) proves that such a halt leaves no execution gas.
 
 `memoryReadBytes_memoryWrite_of_disjoint` proves that a write within memory leaves a read of a disjoint range unchanged.
 `memoryReadBytes_memoryWrite_memoryWrite` proves that a read across two adjacent writes gives both values in order.

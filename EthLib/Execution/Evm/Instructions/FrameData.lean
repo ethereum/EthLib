@@ -117,9 +117,9 @@ def hasclaimStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
 
 A refused approval reverts the call instead.
 
-In a static call, only a VERIFY frame permits [approval][approve], which then writes the state.
+In a static call, only a VERIFY frame permits [approval][approve].
 
-The pure context of a proof frame forbids it.
+The pure context of a proof frame forbids any approval.
 
 [approve]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa
 -/

@@ -119,7 +119,7 @@ theorem approveStep_error_of_isStatic_of_ne_verify [LawfulGasMeter Meter]
     -- The message identifies the current transaction frame.
     (inFrameTx : evm.message.txEnv.frame = some view) (atFrame : view.frame? = some frame)
     -- The frame runs outside VERIFY.
-    (mode : frame.mode ≠ .verify)
+    (notVerify : frame.mode ≠ .verify)
     -- The current call runs in a static context.
     (static : evm.message.isStatic = true) :
     -- Taking the operands or paying for memory can fail before the static check.
@@ -135,7 +135,7 @@ theorem approveStep_error_of_isStatic_of_ne_verify [LawfulGasMeter Meter]
   cases hg : GasMeter.charge evm.gas (0 + (extendMemory evm.memory.size [(start, size)]).cost)
   · exact ⟨_, rfl, .inr (.inl (LawfulGasMeter.charge_error hg))⟩
   · simp only [inFrameTx, atFrame]
-    rw [ite_eq_left ⟨static, mode⟩]
+    rw [ite_eq_left ⟨static, notVerify⟩]
     exact ⟨_, rfl, .inr (.inr rfl)⟩
 
 /-- APPROVE stops the frame, and keeps its message, its code and its destinations.
