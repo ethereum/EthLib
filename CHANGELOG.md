@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Paris, a block that passes its transition adds no empty account ([#7058](https://github.com/ethereum/EthLib/pull/7058)).
+  So a chain whose state holds none never reaches one by such blocks.
+  `State.NoEmptyAccount` (new, `Execution/Proofs/State/NoEmptyAccount.lean`) says that no address of a state holds an account with nonce 0, balance 0 and no code.
+  `TransactionState.AddsNoEmptyAccount` (new, same file) says that each empty account of a second state is one of the first.
+  `emptyAccount_of_stateTransition` and `stateTransition_noEmptyAccount` (new, `Execution/Proofs/Blocks/NoEmptyAccount.lean`) prove it for a block.
+  `BlockChain.Reaches.noEmptyAccount` (new, same file) proves it along a chain.
+  `noEmptyAccount_applyTransactions_each` (new, same file) proves that no empty account exists before or after a transaction of a block, if none exists before the first.
+  `addsNoEmptyAccount_processMessage` (new, `Execution/Proofs/Evm/Call/NoEmptyAccount.lean`) and `addsNoEmptyAccount_processTransaction` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) prove it for a call and for a transaction.
+  `stateTransition_absent_iff_of_wipeAllowed` (new, `Execution/Proofs/Blocks/BodyFollow.lean`) reads from the access list of a block and the state before it which addresses have no account after the block, from Glamsterdam.
+  It takes the premises of `stateTransition_rebuild_of_wipeAllowed`, and a state before the block with no empty account.
+  `refund_applyAuthorization_of_not_empty` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) proves that up to BPO5 an accepted authorization refunds what step 7 of EIP-7702 says.
+  It assumes Paris or later, and that the authority holds no empty account before the first authorization of the list.
+  No existing public statement changes.
+
 - In Lean, the fork that the fee history gives the next block lags the fork in which a submission is checked exactly when a fork above the fee-history fork activates by time at one second after the newest block ([#7056](https://github.com/ethereum/EthLib/pull/7056)).
   `BlockRecord.fork_le_feeHistoryFork` and `BlockRecord.feeHistoryFork_le_submissionFork` (new, `Execution/Proofs/Rpc/Fees.lean`) place the fee-history fork between the fork of the block and the submission fork.
   `BlockRecord.feeHistoryFork_lt_submissionFork_iff` (new) states when the two differ, and `BlockRecord.submissionFork_mem_activations_of_lt` (new) gives the activation of the submission fork then.
@@ -38,20 +52,6 @@ Not yet released.
 
 - In Lean, a big-number alphabet is lawful exactly when its decoder undoes its encoder and its encoder writes back every text that the decoder accepts ([#7047](https://github.com/ethereum/EthLib/pull/7047)).
   `BaseX.Alphabet.lawful_iff_roundtrip` (new, `Networking/Proofs/Encoding/BaseX.lean`) states it.
-  No existing public statement changes.
-
-- In Lean, from Paris, a block that passes its transition adds no empty account ([#7058](https://github.com/ethereum/EthLib/pull/7058)).
-  So a chain whose state holds none never reaches one by such blocks.
-  `State.NoEmptyAccount` (new, `Execution/Proofs/State/NoEmptyAccount.lean`) says that no address of a state holds an account with nonce 0, balance 0 and no code.
-  `stateTransition_emptyAccount` and `stateTransition_noEmptyAccount` (new, `Execution/Proofs/Blocks/NoEmptyAccount.lean`) prove it for a block.
-  `BlockChain.Reaches.noEmptyAccount` (new, same file) proves it along a chain.
-  `noEmptyAccount_applyTransactions_each` (new, same file) proves that no empty account exists before or after a transaction of a block, if none exists before the first.
-  `stateTransition_absent_iff_of_wipeAllowed` (new, `Execution/Proofs/Blocks/BodyFollow.lean`) reads from the access list of a block and the state before it which addresses have no account after the block, from Glamsterdam.
-  It takes the premises of `stateTransition_rebuild_of_wipeAllowed`, and a state before the block with no empty account.
-  `refund_applyAuthorization_of_noEmptyAccount` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) proves that from Paris to BPO5 an accepted authorization refunds what step 7 of EIP-7702 says.
-  It assumes that the authority holds no empty account before the authorizations of the transaction.
-  `TransactionState.AddsNoEmptyAccount` (new, `Execution/Proofs/State/NoEmptyAccount.lean`) says that each empty account of a second state is one of the first.
-  `addsNoEmptyAccount_processMessage` (new, `Execution/Proofs/Evm/Call/NoEmptyAccount.lean`) and `addsNoEmptyAccount_processTransaction` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) prove it for a call and for a transaction.
   No existing public statement changes.
 
 - In Lean, a gas limit covers the least gas limit of a transaction exactly when it covers the intrinsic gas and, from Pectra, the call data floor ([#7045](https://github.com/ethereum/EthLib/pull/7045)).

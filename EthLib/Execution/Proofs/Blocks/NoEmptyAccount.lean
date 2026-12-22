@@ -9,6 +9,8 @@ public import EthLib.Execution.Proofs.Transactions.NoEmptyAccount
 
 An empty account has nonce 0, balance 0 and no code.
 
+From Paris, a block that passes its transition adds none.
+
 So a chain whose state holds none never reaches one by such blocks.
 
 Source: [EIP-7523][eip7523], which allows no empty account from Paris.
@@ -31,9 +33,13 @@ open EthLib.Execution.Transactions (Transaction addsNoEmptyAccount_processMessag
 variable {fork : Fork}
 
 /-- From Paris, a system call adds no empty account. -/
-private theorem addsNoEmptyAccount_systemCall {env : BlockEnvironment fork} {block : BlockState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput} (hfork : .paris ≤ fork)
+theorem addsNoEmptyAccount_systemCall {env : BlockEnvironment fork} {block : BlockState}
+    {target : Address} {data : ByteArray} {out : SystemCallOutput}
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
+    -- The system call to `target` on the block state `block` gives `out`.
     (h : systemCall env block target data = .ok out) :
+    -- Each empty account after the call was already empty in the block state.
     (TransactionState.ofBlock block).AddsNoEmptyAccount out.postState := by
   simp only [systemCall_unfold] at h
   split at h <;>
@@ -97,7 +103,7 @@ theorem noEmptyAccount_applyTransactions_each {env : BlockEnvironment fork}
   · exact inv.applyTransaction adds hnext address empty
 
 /-- From Paris, a block that passes its transition adds no empty account to the state before it. -/
-theorem stateTransition_emptyAccount {chain : BlockChain} {block : Block fork Transaction}
+theorem emptyAccount_of_stateTransition {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} {address : Address}
     -- The fork is Paris or later.
     (hfork : .paris ≤ fork)
@@ -123,7 +129,7 @@ theorem stateTransition_noEmptyAccount {chain : BlockChain} {block : Block fork 
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The state after the block holds none either.
     post.NoEmptyAccount :=
-  fun address empty => noEmpty address (stateTransition_emptyAccount hfork h empty)
+  fun address empty => noEmpty address (emptyAccount_of_stateTransition hfork h empty)
 
 /-- A chain whose state holds no empty account reaches only such states by blocks from Paris. -/
 theorem BlockChain.Reaches.noEmptyAccount {chain last : BlockChain}

@@ -8,11 +8,11 @@ public import EthLib.Execution.Proofs.Transactions.StorageAt
 
 Each of its parts adds none: buying gas, the authorizations, the message, settlement and deletions.
 
-So up to BPO5, an accepted authorization refunds what EIP-7702 says, if the state holds none.
+So up to BPO5, an accepted authorization refunds what EIP-7702 says, if its authority was not empty.
 
-Source of the refund: [EIP-7702, Behavior][eip7702].
+Source of the refund: [EIP-7702, Behavior][eip7702], step 7.
 
-[eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
+[eip7702]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior
 -/
 
 @[expose] public section
@@ -55,21 +55,22 @@ theorem addsNoEmptyAccount_foldlM_applyAuthorization {chainId : Nat} {auths : Li
   rel_foldlM_applyAuthorization .refl .trans (fun _ _ => .of_getAccountOptional fun _ => rfl)
     (addsNoEmptyAccount_modifyState hfork) (addsNoEmptyAccount_setCode hfork) h
 
-/-- From Paris to BPO5, an authority that held no empty account earns what EIP-7702 refunds.
+/-- Up to BPO5, an authority that held no empty account earns what EIP-7702 refunds.
 
-An accepted authorization refunds 12500 unless its authority is empty, as step 7 of the EIP says.
+An accepted authorization refunds 25000 - 12500 = 12500 unless its authority is empty (step 7).
 
 EthLib tests whether the authority has an account, and the two agree here.
 
-The authority held no empty account before the authorizations of the transaction. -/
-theorem refund_applyAuthorization_of_noEmptyAccount {chainId : Nat} {authority : Address}
+The proof needs Paris or later, and no empty account at the authority before the first authorization.
+-/
+theorem refund_applyAuthorization_of_not_empty {chainId : Nat} {authority : Address}
     -- Take an authorization, those before it in the list, and what they leave.
     {earlier : List Authorization} {auth : Authorization} {start before after : Delegations Meter}
     -- The fork is Paris or later.
     (hparis : .paris ≤ fork)
     -- The fork is BPO5 or earlier.
-    (hfork : fork < .glamsterdam)
-    -- The authority holds no empty account before the first authorization.
+    (hglamsterdam : fork < .glamsterdam)
+    -- The authority holds no empty account before the first authorization of the list.
     (notEmpty : start.state.getAccountOptional authority ≠ some EMPTY_ACCOUNT)
     -- The earlier authorizations leave `before`.
     (hbefore : earlier.foldlM (applyAuthorization fork chainId) start = .ok before)
@@ -88,7 +89,7 @@ theorem refund_applyAuthorization_of_noEmptyAccount {chainId : Nat} {authority :
     (Bool.eq_false_iff.mpr fun empty => notEmpty
       (addsNoEmptyAccount_foldlM_applyAuthorization hparis hbefore authority
         ((accountExistsAndIsEmpty_iff_eq_some _ _).mp empty)))
-  rw [refund_applyAuthorization_of_accepts hfork hscope hrecover haccept hafter]
+  rw [refund_applyAuthorization_of_accepts hglamsterdam hscope hrecover haccept hafter]
   simp only [held, ne_eq, ite_not]
 
 variable [LawfulGasMeter Meter]
@@ -123,14 +124,17 @@ private theorem addsNoEmptyAccount_settleGas {env : BlockEnvironment fork}
     (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (settled, gasUsed)) :
     state.AddsNoEmptyAccount settled := by
   obtain ⟨refunded, hrefund, hfee, -⟩ := settleGas_eq_ok_iff.mp h
-  -- From Paris, the priority fee is a credit like the refund, and touches no account.
+  -- From Paris, the priority fee is a plain credit, like the refund, with no special touch.
   rw [payBeneficiary_of_paris hfork] at hfee
   exact (addsNoEmptyAccount_modifyState hfork (creditEther_eq_ok hrefund).2).trans
     (addsNoEmptyAccount_modifyState hfork (creditEther_eq_ok hfee).2)
 
-/-- The deletions at the end of a transaction add no empty account. -/
-private theorem addsNoEmptyAccount_deleteAccounts {state state' : TransactionState}
-    {output : CallOutput} (h : deleteAccounts fork state output = .ok state') :
+/-- At every fork, the deletions at the end of a transaction add no empty account. -/
+theorem addsNoEmptyAccount_deleteAccounts {state state' : TransactionState}
+    {output : CallOutput}
+    -- The deletions after the call `output` give `state'`.
+    (h : deleteAccounts fork state output = .ok state') :
+    -- Each empty account of `state'` was already empty in `state`.
     state.AddsNoEmptyAccount state' := by
   intro address empty
   rw [getAccountOptional_deleteAccounts h] at empty
@@ -144,7 +148,7 @@ private theorem addsNoEmptyAccount_deleteAccounts {state state' : TransactionSta
     · cases empty
     · exact empty
 
-/-- From Paris, a transaction run with the gas meter `Meter` adds no empty account. -/
+/-- From Paris, a transaction run with any gas meter adds no empty account. -/
 private theorem addsNoEmptyAccount_runTransaction {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules} {out : TransactionOutput}

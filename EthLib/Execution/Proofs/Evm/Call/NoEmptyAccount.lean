@@ -6,7 +6,7 @@ public import EthLib.Execution.Proofs.State.NoEmptyAccount
 /-!
 # Proofs: from Paris, no message adds an empty account
 
-Each write of a step deletes the account that it leaves empty.
+Each change of an account deletes it if the change leaves it empty.
 
 A frame that fails goes back to the accounts of the state before it.
 -/
