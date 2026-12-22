@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic covers too little gas at SLOAD, and SSTORE with at most 2300 gas from Istanbul.
+  Both hold with the one-counter gas meter: SLOAD below its constant price at every fork, and SSTORE by the stipend check of EIP-2200.
+  `gas_shortG_of_sload`, `gas_short_of_sload`, `stipend_shortG_of_sstore` and `stipend_short_of_sstore` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
+  `errorsMeet_sloadStep` (new, `Execution/Proofs/Evm/Instructions/Errors.lean`) states that SLOAD cannot abort with a lawful meter, and `noAbort_sload` now follows from it.
+  The tactic `evm_fault` applies both rules.
 - In Lean, from Electra, a consolidation request that succeeds leaves the state unchanged when the first validator with its source or target key has an exit epoch set ([#7039](https://github.com/ethereum/EthLib/pull/7039)).
   `processConsolidationRequest_eq_of_source_exitEpoch_ne` and `processConsolidationRequest_eq_of_target_exitEpoch_ne` (new, `Consensus/Proofs/Transition/Requests.lean`) state it.
 

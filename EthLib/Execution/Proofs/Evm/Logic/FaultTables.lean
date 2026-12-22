@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Logic.Fault
 public import EthLib.Execution.Proofs.Evm.OpTables
 import EthLib.Execution.Proofs.Evm.Instructions.Errors
+import EthLib.Execution.Proofs.Evm.Logic.Rules
 
 /-!
 # Proofs: frames that halt by the tables of their opcode
@@ -15,9 +16,9 @@ A stack overflow, or too little gas for the constant price, halts the frame too.
 
 Those two rules hold for the opcodes of six tables, whose errors never abort the run.
 
-The gas rule also holds for the opcodes that read the environment or an account.
+The gas rule also holds for SLOAD and for the opcodes that read the environment or an account.
 
-The tables of the opcodes give these facts, and the halt tactic applies the rules.
+At SSTORE from Istanbul, at most 2300 gas halts the frame, and the halt tactic applies all rules.
 -/
 
 @[expose] public section
@@ -25,6 +26,7 @@ The tables of the opcodes give these facts, and the halt tactic applies the rule
 namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (ErrorsMeet Fork U256)
+open GasCosts (CALL_STIPEND)
 
 variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
@@ -386,6 +388,101 @@ theorem gas_short_of_accountStep {byte : UInt8} {op : Op}
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG_of_accountStep hlt hbyte hop htable hgas).toSpec
 
+/-- With the one-counter meter, too little gas at SLOAD halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem gas_shortG_of_sload
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds SLOAD at the program counter.
+    (hbyte : code[pc] = 0x54)
+    -- The frame holds less gas than the constant price of SLOAD.
+    --
+    -- That price is 50, 200 from Tangerine Whistle (EIP-150) and 800 from Istanbul (EIP-1884).
+    --
+    -- From Berlin, it is 100, the price of a warm read (EIP-2929).
+    (hgas : gas < Op.constantGas fork .sload) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      -- The error `e` does not abort: out of gas, or a stack underflow.
+      (fun evm => ∃ e, e.aborts = false ∧
+        -- The frame halted on `e`, with no output, no gas, and its starting state and substate.
+        Faulted e state substate evm) :=
+  gas_shortG_of_instruction hlt hbyte (ofByte_of_decode rfl (by evm_fork)) instruction_sload
+    (fun evm _ => errorsMeet_sloadStep evm) (fun hw hrun => by
+      -- SLOAD takes one word and leaves one, whatever its immediate byte.
+      cases hw
+      exact sloadStep_moves hrun) hgas
+
+/-- With the one-counter meter, too little gas at SLOAD halts the frame. -/
+theorem gas_short_of_sload (hlt : pc < code.size) (hbyte : code[pc] = 0x54)
+    (hgas : gas < Op.constantGas fork .sload) :
+    Spec fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  (gas_shortG_of_sload hlt hbyte hgas).toSpec
+
+/-- From Istanbul, SSTORE fails without aborting when the frame holds at most the stipend. -/
+private theorem sstoreStep_fails_of_stipend {evm : Evm fork Nat} (hfork : .istanbul ≤ fork)
+    (hgas : evm.gas ≤ CALL_STIPEND) : ∃ e, e.aborts = false ∧ sstoreStep evm = .error e := by
+  -- With fewer than two words, the step fails on an error that halts only the frame.
+  by_cases short : evm.stack.val.length < 2
+  · cases h : sstoreStep evm with
+    | ok after =>
+      -- A step that goes on popped two words.
+      obtain ⟨-, _, _, _, _, h1, h2, -⟩ := sstoreStep_eq_ok h
+      have := ((popWord_moves h1).trans (popWord_moves h2)).enough
+      omega
+    | error e => exact ⟨e, (sstoreStep_fails h).short short, rfl⟩
+  obtain ⟨key, new, rest, hs⟩ : ∃ key new rest, evm.stack.val = key :: new :: rest := by
+    match evm.stack.val, short with
+    | key :: new :: rest, _ => exact ⟨key, new, rest, rfl⟩
+    | [], h => exact absurd Nat.zero_lt_two h
+    | [_], h => exact absurd Nat.one_lt_two h
+  -- From Glamsterdam, a static frame fails first, on a write in a static context.
+  by_cases first : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
+  · exact ⟨_, rfl, sstoreStep_of_isStatic first.1 first.2⟩
+  -- Otherwise the stipend check of EIP-2200 fails out of gas, before the slot is read.
+  refine ⟨_, rfl, sstoreStep_of_gasLeft_le hfork hs hgas ?_⟩
+  by_cases hg : fork ≥ .glamsterdam
+  · exact .inr (Bool.eq_false_iff.mpr fun static => first ⟨hg, static⟩)
+  · exact .inl (Nat.lt_of_not_le hg)
+
+/-- With the one-counter meter, from Istanbul, at most 2300 gas halts a frame at SSTORE.
+
+EIP-2200 makes SSTORE fail when it is left with at most the stipend, before it reads the slot.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem stipend_shortG_of_sstore
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds SSTORE at the program counter.
+    (hbyte : code[pc] = 0x55)
+    -- The fork is Istanbul or later, where the stipend check of EIP-2200 applies.
+    (hfork : .istanbul ≤ fork)
+    -- The frame holds at most the stipend, 2300.
+    --
+    -- That is at least the constant price of SSTORE: 800 from Istanbul, 100 from Berlin (EIP-2929).
+    (hgas : gas ≤ CALL_STIPEND) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      -- The error `e` does not abort: out of gas, a stack underflow, or a write in a static frame.
+      (fun evm => ∃ e, e.aborts = false ∧
+        -- The frame halted on `e`, with no output, no gas, and its starting state and substate.
+        Faulted e state substate evm) :=
+  At.faultG_of_fails_le fun evm hcode hpc _ hle => by
+    subst hcode hpc
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (by evm_fork))
+      instruction_sstore]
+    obtain ⟨e, he, h⟩ := sstoreStep_fails_of_stipend hfork (Nat.le_trans hle hgas)
+    exact ⟨e, he, by rw [h]; rfl⟩
+
+/-- With the one-counter meter, from Istanbul, at most 2300 gas halts a frame at SSTORE. -/
+theorem stipend_short_of_sstore (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
+    (hfork : .istanbul ≤ fork) (hgas : gas ≤ CALL_STIPEND) :
+    Spec fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  (stipend_shortG_of_sstore hlt hbyte hfork hgas).toSpec
+
 open Lean.Parser.Tactic
 
 /-- Proves that the opcode runs an instruction of a table whose errors halt only the frame.
@@ -468,6 +565,20 @@ macro_rules
            | rfl
            | exact ite_eq_left (by evm_fork)
          case gas => evm_gas_below_price)
+      | (refine' gas_short_of_sload ?lt ?op ?gas
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case gas => evm_gas_below_price)
+      | (refine' stipend_short_of_sstore ?lt ?op ?since ?stipend
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         -- A named fork is compared by evaluation, an unnamed one by a hypothesis.
+         case since => first
+           | decide
+           | evm_fork
+         case stipend => first
+           | decide
+           | (simp only [CALL_STIPEND]; evm_omega))
       | fail "no rule of an exceptional halt applies to the opcode at the program counter")
 
 end EthLib.Execution.Evm.Logic

@@ -121,9 +121,7 @@ theorem noAbort_keccak256 (evm : Evm fork Nat) : NoAbort (keccak256Step evm) :=
 
 /-- SLOAD fails only out of gas or of stack. -/
 theorem noAbort_sload (evm : Evm fork Nat) : NoAbort (sloadStep evm) :=
-  NoAbort.bind (errorsMeet_popWord _) fun _ =>
-    NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
-      NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
+  errorsMeet_sloadStep evm
 
 /-- RETURN fails only out of gas or of stack. -/
 theorem noAbort_return (evm : Evm fork Nat) : NoAbort (returnStep evm) :=
