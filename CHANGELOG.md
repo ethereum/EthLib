@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the execution deposit requests of a run of deposits decode to the consensus requests of its calls ([#7068](https://github.com/ethereum/EthLib/pull/7068)).
+- In Lean, the execution deposit requests of a run of deposits decode, within limits, to the consensus requests of its calls ([#7068](https://github.com/ethereum/EthLib/pull/7068)).
   `exists_depositRequests_of_foldlM_deposit` (new, `Engine/Proofs/DepositContract.lean`) proves it for any logs whose deposit logs carry the events of the run.
   The bytes decode as `DepositRequests` exactly when they stay below 2^32 bytes and, before Glamsterdam, within the count limit of the preset.
   The decoded requests carry the calls in order, with consecutive indices.

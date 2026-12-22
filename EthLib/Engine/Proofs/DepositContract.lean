@@ -19,7 +19,10 @@ They decode to the requests of the calls, in order, with consecutive indices.
 
 The log layout and the 192-byte request follow [EIP-6110][eip-6110].
 
+The bound of `2^32` bytes is the reach of the four-byte offsets of [SSZ decoding][decode].
+
 [eip-6110]: https://eips.ethereum.org/EIPS/eip-6110
+[decode]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/container.py#L195-L198
 -/
 
 @[expose] public section
@@ -169,7 +172,7 @@ private theorem deserialize_requestsPayload_iff
     have eq := Except.ok.inj (h.symm.trans h')
     exact eq.symm ▸ data
 
-/-- One successful deposit yields its matching consensus request, root, leaf push, and log bytes. -/
+/-- One successful deposit yields its matching consensus request, its count and its log bytes. -/
 private theorem depositRequest_of_deposit_step {contract next : DepositContract}
     {call : DepositCall} {event : DepositEvent}
     -- The deposit call succeeds with next contract state and event.
@@ -178,15 +181,11 @@ private theorem depositRequest_of_deposit_step {contract next : DepositContract}
     ∃ req : DepositRequest,
       -- The request carries the data of the call.
       call.Carries req.depositData ∧
-      -- Its hash tree root is the deposit data root of the call.
-      SszType.hashTreeRoot req.depositData = .ok call.depositDataRoot ∧
       -- Its index is the count before the deposit, and the deposit adds one to the count.
       req.index.toNat = contract.depositCount ∧ next.depositCount = contract.depositCount + 1 ∧
-      -- Pushing the root rebuilds the next state.
-      contract.pushLeaf call.depositDataRoot = .ok next ∧
       -- The log data of the event reads as the 192-byte record of the request.
       depositRequestOfEvent (depositEventBytes event) = .ok (requestRecordBytes req) := by
-  obtain ⟨data, pk, wc, sig, value, _, root, pushed, count, _⟩ :=
+  obtain ⟨data, pk, wc, sig, value, _, _, pushed, count, _⟩ :=
     DepositContract.exists_of_deposit_eq_ok deposited
   have below := (DepositContract.depositCount_of_pushLeaf_eq_ok pushed).1
   have fits : contract.depositCount < 2 ^ 64 :=
@@ -200,7 +199,7 @@ private theorem depositRequest_of_deposit_step {contract next : DepositContract}
   have index : req.index.toNat = contract.depositCount := by
     change (UInt64.ofNat contract.depositCount).toNat = _
     exact UInt64.toNat_ofNat_of_lt' fits
-  refine ⟨req, ⟨pk, wc, sig, value⟩, root, index, count, pushed, ?_⟩
+  refine ⟨req, ⟨pk, wc, sig, value⟩, index, count, ?_⟩
   have amount : call.value / GWEI_TO_WEI = data.amount.toNat := by
     rw [value]
     exact Nat.mul_div_cancel _ (Nat.pow_pos (Nat.succ_pos 9))
@@ -238,18 +237,13 @@ private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls
       List.Forall₂ (fun pair (req : DepositRequest) =>
         pair.1.Carries req.depositData ∧ req.index.toNat = pair.2)
         (calls.zipIdx contract.depositCount) reqs ∧
-      -- Request hash tree roots match the deposit data roots of the calls.
-      reqs.mapM (fun req => SszType.hashTreeRoot req.depositData) =
-        .ok (calls.map (·.depositDataRoot)) ∧
-      -- Pushing those roots into `contract` rebuilds `last`.
-      (calls.map (·.depositDataRoot)).foldlM DepositContract.pushLeaf contract = .ok last ∧
       -- Parsing the emitted ABI event bytes produces the 192-byte records.
       (events.map depositEventBytes).mapM depositRequestOfEvent =
         .ok (reqs.map requestRecordBytes) := by
   induction calls generalizing contract with
   | nil =>
     cases run
-    exact ⟨[], [], fun pre => by rw [List.append_nil]; rfl, .nil, rfl, rfl, rfl⟩
+    exact ⟨[], [], fun pre => by rw [List.append_nil]; rfl, .nil, rfl⟩
   | cons call rest ih =>
     rw [List.foldlM_cons] at run
     cases first : contract.deposit call with
@@ -258,9 +252,9 @@ private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls
       obtain ⟨next, event⟩ := out
       rw [first] at run
       change rest.foldlM _ next = _ at run
-      obtain ⟨events, reqs, em, matchAll, roots, push, bytes⟩ := ih run
-      obtain ⟨req, fields, root, index, inc, inserted, read⟩ := depositRequest_of_deposit_step first
-      refine ⟨event :: events, req :: reqs, ?_, ?_, ?_, ?_, ?_⟩
+      obtain ⟨events, reqs, em, matchAll, bytes⟩ := ih run
+      obtain ⟨req, fields, index, inc, read⟩ := depositRequest_of_deposit_step first
+      refine ⟨event :: events, req :: reqs, ?_, ?_, ?_⟩
       · intro pre
         rw [List.foldlM_cons, show depositStepWithEvent (contract, pre) call =
             .ok (next, pre ++ [event]) by
@@ -270,14 +264,10 @@ private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls
         exact (em (pre ++ [event])).trans (by rw [List.append_assoc]; rfl)
       · rw [List.zipIdx_cons, ← inc]
         exact .cons ⟨fields, index⟩ matchAll
-      · rw [List.map_cons, List.mapM_cons, root, roots]
-        rfl
-      · rw [List.map_cons, List.foldlM_cons, inserted]
-        exact push
       · rw [List.map_cons, List.map_cons, List.mapM_cons, read, bytes]
         rfl
 
-/-- The execution request bytes of a deposit run decode to the consensus requests of its calls. -/
+/-- The execution requests of a deposit run decode, within limits, to the requests of its calls. -/
 theorem exists_depositRequests_of_foldlM_deposit
     -- Take any starting and ending deposit contract states and sequence of deposit calls.
     {contract last : DepositContract} {calls : List DepositCall}
@@ -291,11 +281,6 @@ theorem exists_depositRequests_of_foldlM_deposit
       List.Forall₂ (fun pair (req : DepositRequest) =>
         pair.1.Carries req.depositData ∧ req.index.toNat = pair.2)
         (calls.zipIdx contract.depositCount) reqs ∧
-      -- The hash tree roots of the requests are the deposit data roots of the calls.
-      reqs.mapM (fun req => SszType.hashTreeRoot req.depositData) =
-        .ok (calls.map (·.depositDataRoot)) ∧
-      -- Pushing those roots into `contract` rebuilds `last`.
-      (calls.map (·.depositDataRoot)).foldlM DepositContract.pushLeaf contract = .ok last ∧
       -- Take any logs whose deposit logs from `addr` hold the data of `events`, in order.
       ∀ (addr : Address) (logs : List Log),
         (logs.filter (isDepositLog addr)).map (·.data) = events.map depositEventBytes →
@@ -312,9 +297,9 @@ theorem exists_depositRequests_of_foldlM_deposit
             -- Every decoded list holds the requests of the calls, in order.
             ∀ list, SszType.deserialize (DepositRequests preset fork) bytes = .ok list →
               list.data.toList = reqs := by
-  obtain ⟨events, reqs, em, matchAll, roots, push, parsed⟩ := trace_of_foldlM_deposit run
+  obtain ⟨events, reqs, em, matchAll, parsed⟩ := trace_of_foldlM_deposit run
   have len : calls.length = reqs.length := by simpa using matchAll.length_eq
-  refine ⟨events, reqs, em [], matchAll, roots, push, fun addr logs data => ?_⟩
+  refine ⟨events, reqs, em [], matchAll, fun addr logs data => ?_⟩
   refine ⟨requestsPayload reqs, depositRequests_eq_requestsPayload data parsed, ?_⟩
   intro preset fork
   rw [len]
