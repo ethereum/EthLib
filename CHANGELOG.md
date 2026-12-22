@@ -22,6 +22,7 @@ Not yet released.
   Three proofs use it in place of their own inductions.
   They are about the records of the e2hs blocks, the slot checks of `eth_getProof`, and the transactions of a payload.
   No existing statement changes.
+
 - In Lean, the end of a paid call that returns a result either skips the message of the call or sends it ([#7112](https://github.com/ethereum/EthLib/pull/7112)).
   `finishCall_eq_ok` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) states that a run of `finishCall` that returns `result` comes from a call that is no CALL with a value from a static frame, and splits it into two cases.
   In the first, `result` is `.next after`, and the current account lacks the value or the depth of the frame plus 1 exceeds `STACK_DEPTH_LIMIT`.
