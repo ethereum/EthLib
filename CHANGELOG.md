@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Altair, the Beacon API ideal attestation rewards compute whenever the rewards step succeeds after the first epoch ([#7046](https://github.com/ethereum/EthLib/pull/7046)).
+  The theorem assumes `10^9` Gwei increments, base reward factor 64, effective balances of at most 2,048 ether, a finalized epoch no later than the previous epoch, and at least `2^44` Gwei active.
+  `idealAttestationRewards_ok_of_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) states it.
 - In Lean, a big-number alphabet is lawful exactly when its decoder undoes its encoder and its encoder writes back every text that the decoder accepts ([#7047](https://github.com/ethereum/EthLib/pull/7047)).
   `BaseX.Alphabet.lawful_iff_roundtrip` (new, `Networking/Proofs/Encoding/BaseX.lean`) states it.
   No existing public statement changes.
