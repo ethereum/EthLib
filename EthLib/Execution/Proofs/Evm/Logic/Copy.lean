@@ -42,8 +42,9 @@ theorem instruction_mcopy : instruction (Meter := Nat) fork .mcopy = some mcopyS
     OrElse.orElse, Option.orElse]
 
 /-- CALLDATACOPY runs the copy of the call data to memory. -/
-theorem instruction_calldatacopy : instruction (Meter := Nat) fork .calldatacopy =
-    some fun evm => copyToMemory OPCODE_CALLDATACOPY_BASE evm.message.calldata evm := by
+theorem instruction_calldatacopy {Meter : Type} [GasMeter Meter] :
+    instruction (Meter := Meter) fork .calldatacopy =
+      some fun evm => copyToMemory OPCODE_CALLDATACOPY_BASE evm.message.calldata evm := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, HOrElse.hOrElse,
     OrElse.orElse, Option.orElse]
 

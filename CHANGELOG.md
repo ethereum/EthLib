@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the runs of the CREATE2 factory of EIP-7997 on call data of at least 32 bytes are proved, from Constantinople and under every lawful gas meter ([#7121](https://github.com/ethereum/EthLib/pull/7121)).
+  `DeterministicFactory.runtimeCode` (new, `Execution/Proofs/Evm/Eip7997Factory.lean`) is its 69-byte runtime code.
+  `DeterministicFactory.reaches_create2` (new, same file) proves that the run reaches CREATE2 or halts.
+  `DeterministicFactory.create2_step` (new, same file) proves that CREATE2 fails, halts, pushes 0, or sends the value of the call and the init code.
+  In the last case, the frame resumes with the new address only if the creation succeeds.
+  `DeterministicFactory.runFrame_from_create2` (new, same file) proves that the run then returns that address, reverts with no data on 0, or halts.
+  `DeterministicFactory.runFrame_outcome` (new, same file) gives the outcome for any runner of messages: the run returns the CREATE2 address, reverts with no data, or halts.
+  Call data shorter than 32 bytes is not covered.
+  `Logic.Step.of_charge` (new, `Execution/Proofs/Evm/Logic/Symbolic.lean`) gives the step of an instruction that charges gas, or its halt out of gas.
+  `Logic.instruction_create2`, `Logic.messageInstruction_create2` and `Logic.instruction_calldatacopy` now hold for every gas meter.
+
 - In Lean, steps toward a target gas limit reach it in as few blocks as any chain of blocks under the plain rule ([#7122](https://github.com/ethereum/EthLib/pull/7122)).
   The plain rule is the gas limit rule of every block but the first London block, which doubles the parent's limit.
   Each step moves as far toward the target as one block allows, which is how `gasLimitToward` builds the gas limit of a payload.
