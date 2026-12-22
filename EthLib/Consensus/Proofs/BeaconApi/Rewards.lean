@@ -1456,8 +1456,9 @@ private theorem idealFlagReward_exists_ok {config : Config} {budget scoreBound :
     (high : total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat budget)
     -- The index names a validator of the registry.
     {index : ValidatorIndex} (inside : index.toNat < state.validators.data.size)
-    -- Its base reward is `base`, at most the bound on base rewards.
+    -- Its base reward is `base`.
     {base : Gwei} (based : getBaseReward state total index = .ok base)
+    -- It is at most the bound on base rewards.
     (baseLe : base.toNat ≤ preset.baseRewardCeiling)
     -- A flag.
     (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) :
@@ -1470,9 +1471,10 @@ private theorem idealFlagReward_exists_ok {config : Config} {budget scoreBound :
     within altair flagIndex.val.toUInt64 (flagIndex_lt_eight flagIndex) (Or.inl rfl) sized
   obtain ⟨participatingBalance, balanceOk, balanceLe⟩ :=
     getTotalBalance_exists_ok inRange (Nat.lt_of_le_of_lt summed budgetLt)
-  -- The increments that set the flag, and the active ones, are at most those of the budget.
+  -- The increments of the validators that set the flag are at most those of the budget.
   have participatingLe : (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat ≤
       preset.budgetIncrements budget := toNat_div_le_budgetIncrements (by omega)
+  -- The active increments times the weight denominator fit, and are positive.
   have activeFits : (total / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
       WEIGHT_DENOMINATOR.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt
     (Nat.mul_le_mul_right _ (toNat_div_le_budgetIncrements high)) fit.activeIncrements
@@ -1522,9 +1524,7 @@ private theorem idealBalances_ok_of_eligible {eligible : List ValidatorIndex}
   rw [folded]
   rfl
 
-/-- From Altair, the ideal attestation rewards compute under the bounds of the rewards step.
-
-The rewards step needs these bounds too, and also bounds on the balances and the scores. -/
+/-- From Altair, the ideal attestation rewards compute under the bounds of the rewards step. -/
 theorem idealAttestationRewards_ok_of_altair {config : Config} {budget scoreBound : Nat}
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)

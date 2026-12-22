@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Altair, the Beacon API ideal attestation rewards compute under a subset of the hypotheses under which the rewards step succeeds ([#7046](https://github.com/ethereum/EthLib/pull/7046)).
+  `idealAttestationRewards_ok_of_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) states it with `RewardsFit`, which holds on mainnet and minimal for a budget of `2^57` Gwei (`rewardsFit_mainnet`, `rewardsFit_minimal`).
+  `addFlagDelta_exists_ok` (`Consensus/Proofs/Transition/Totality/Rewards.lean`) is now public, and `RewardsFit.baseRewardCeiling_lt` (new) bounds the base reward ceiling below `2^64` for a positive increment.
 - In Lean, from Altair, the Beacon API ideal attestation rewards compute under the bounds that make the rewards step succeed ([#7046](https://github.com/ethereum/EthLib/pull/7046)).
-  `idealAttestationRewards_ok_of_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) states it with `RewardsFit`, which holds on mainnet and minimal for a budget of `2^57` Gwei.
-  `addFlagDelta_exists_ok` (`Consensus/Proofs/Transition/Totality/Rewards.lean`) is now public, and `RewardsFit.baseRewardCeiling_lt` (new) bounds the base reward ceiling below `2^64`.
 - In Lean, from Altair, the Beacon API ideal attestation rewards compute whenever the rewards step succeeds after the first epoch ([#7046](https://github.com/ethereum/EthLib/pull/7046)).
   The theorem assumes `10^9` Gwei increments, base reward factor 64, effective balances of at most 2,048 ether, a finalized epoch no later than the previous epoch, and at least `2^44` Gwei active.
 - In Lean, a big-number alphabet is lawful exactly when its decoder undoes its encoder and its encoder writes back every text that the decoder accepts ([#7047](https://github.com/ethereum/EthLib/pull/7047)).

@@ -478,7 +478,7 @@ theorem one_le_budgetIncrements (positive : preset.EFFECTIVE_BALANCE_INCREMENT â
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   exact Nat.div_pos (Nat.le_max_left _ _) incPos
 
-/-- Under the bounds, the bound on base rewards is below `2^64`, for a positive increment. -/
+/-- Under the bounds and for a positive increment, the ceiling on base rewards is below `2^64`. -/
 theorem RewardsFit.baseRewardCeiling_lt {config : Config} {budget scoreBound : Nat}
     (positive : preset.EFFECTIVE_BALANCE_INCREMENT â‰  0)
     (fit : RewardsFit preset config budget scoreBound) : preset.baseRewardCeiling < 2 ^ 64 := by
