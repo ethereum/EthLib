@@ -6871,6 +6871,7 @@ Not yet released.
   `finishSelfdestruct_keeps_of_provisional` is renamed to `finishSelfdestruct_keeps_of_hegota`.
   `stepRules_noNewMarks`, the `noNewMarks_*` theorems, `not_mem_accountsToDelete_processMessage`, `processTransaction_hasNonceOrCode` and `applyTransaction_hasNonceOrCode` now hold from Hegotá in place of the provisional fork.
   The last two take `IndicatorsNotEmpty` itself in place of an implication from Hegotá.
+
 - In Lean on the PQ branch, `processEpoch_ptcWindow_cut` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) now also states that the epoch ends with the registry of the state before the window update ([#7119](https://github.com/ethereum/EthLib/pull/7119)).
   A pattern that takes it apart needs one more component, at the end.
 
