@@ -1172,6 +1172,26 @@ theorem toNat_add_length_acceptedBy (chainId : Nat) (authority : Address) :
     · simp only [acceptedBy, hc, ↓reduceIte]
       exact toNat_add_length_acceptedBy chainId authority start rest
 
+/-- An authority accepts no authorization of a list exactly when it signed none for its nonce.
+
+One out of scope, for another chain or at the greatest nonce, does not count. -/
+theorem acceptedBy_eq_nil_iff {nonce : UInt64} : ∀ {auths : List Authorization},
+    acceptedBy chainId authority nonce auths = [] ↔
+      ∀ auth ∈ auths, authorizationInScope chainId auth = true →
+        recoverAuthority auth = some authority → auth.nonce ≠ nonce
+  | [] => by simp [acceptedBy]
+  | auth :: rest => by
+    by_cases signed : authorizationInScope chainId auth = true ∧
+        recoverAuthority auth = some authority ∧ nonce = auth.nonce
+    -- The first authorization counts, so the list of accepted ones is not empty.
+    · obtain ⟨scope, recovered, rfl⟩ := signed
+      simp only [acceptedBy, scope, recovered, and_self, ↓reduceIte, reduceCtorEq, false_iff]
+      exact fun h => h auth List.mem_cons_self scope recovered rfl
+    -- The first authorization does not count, so the nonce stays for the rest.
+    · simp only [acceptedBy, signed, ↓reduceIte, acceptedBy_eq_nil_iff, List.forall_mem_cons]
+      exact ⟨fun h => ⟨fun scope recovered same => signed ⟨scope, recovered, same.symm⟩, h⟩,
+        fun h => h.2⟩
+
 /-- The code hash after a list of accepted authorizations, from the code hash `codeHash`.
 
 It is the hash of the code that the last one sets, or `codeHash` for an empty list. -/

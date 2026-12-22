@@ -3465,6 +3465,19 @@ The system calls also carry burn logs, since the theorem assumes no particular c
 So the run fixes that total.
 From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total of losses is 0.
 
+The theorems on the supply cover only the sum of the balances.
+Alone, they would let a block move ether out of an account that signed nothing.
+`onlyCredited_stateTransition` (`Execution/Proofs/Blocks/Credited.lean`) rules that out for an account with a nonce of at least 1 and no code, at every fork.
+The account must send no transaction of the block.
+It must also sign no authorization in it that names this chain or chain ID 0, and its nonce.
+If the block makes the DAO transfer, the account must not be one that the transfer empties.
+Then the account has the same nonce and no code after the block, and at least the balance that it had.
+`ChainRunTo.onlyCredited` (same file) proves the same along a run of blocks.
+The theorems take the sender of a transaction and the authority of an authorization as the specification recovers them from the signatures.
+They leave open two kinds of accounts that hold no contract.
+A creation can land on an account with nonce 0, and its code can then send the ether away.
+From Pectra, any call to an account that delegates to code can lower its balance ([EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#backwards-compatibility)).
+
 ### Accounts in the block access list
 
 From Glamsterdam, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
@@ -4871,6 +4884,10 @@ The eth capability lists the checks on a transaction that a peer sends: a known 
 `admitToPool` (`Execution/Network/Pool.lean`) runs them, and keeps a transaction exactly when they pass (`admitToPool_eq_ok_iff`, `Execution/Proofs/Network/Pool.lean`).
 A transaction that the next block could include is kept (`admitToPool_of_checkInclusion`).
 A kept transaction whose nonce is ahead of its sender's can enter no block at that state (`admitToPool_future_nonce`).
+A kept transaction is also kept at any state that only credits its sender (`admitToPool_of_onlyCredited`).
+There the sender has the same nonce and code hash, and at least the same balance.
+So at the same fork, a kept transaction stays valid for the pool after a block that only credits its sender.
+`onlyCredited_stateTransition` (`Execution/Proofs/Blocks/Credited.lean`) says when a block only credits an account.
 A node disconnects a peer only for a type byte that no fork defines: 0, or a byte of no type (`peerAction_eq_disconnect_iff`).
 The transactions that it may send whole hold no blob transaction, as [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) requires (`transactions_no_blob`).
 
@@ -13583,7 +13600,8 @@ It also assumes that the block wipes no storage of an account that had nonce 0, 
 A creation at such an account wipes its storage, and the list records no slot that the block does not touch, so the list cannot rebuild that state.
 This is an assumption on the run of the block: the theorem reads it on the wipes that the body leaves in its block state.
 On mainnet, the accounts of that shape are 28, and each holds a balance ([`mainnet-prestate-alloc.json`](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/assets/eip-8253/mainnet-prestate-alloc.json)).
-Such an account loses ether only after it signs a transaction or an authorization, each of which raises its nonce, so none of the 28 becomes empty and is deleted as one.
+Unless a creation lands on it, such an account loses ether only after it signs a transaction or an authorization.
+Each of them raises its nonce, so none of the 28 becomes empty and is deleted as one.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
 
