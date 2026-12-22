@@ -683,6 +683,49 @@ theorem _root_.EthLib.Execution.State.Account.credit_frame {address : Address} {
   split at h <;> cases h
   rfl
 
+/-- A debit succeeds exactly when the account holds the amount, and then takes it. -/
+theorem _root_.EthLib.Execution.State.Account.debit_eq_ok_iff {address : Address}
+    {amount : U256} {account after : Account} :
+    -- The debit of `amount` from `account` succeeds with the account `after` exactly when
+    account.debit address amount = .ok after ↔
+      -- the balance is at least the amount,
+      ¬ account.balance < amount ∧
+        -- and `after` has the amount taken from the balance and keeps every other field.
+        after = { account with balance := account.balance - amount } := by
+  unfold Account.debit
+  split
+  · rename_i short
+    exact ⟨nofun, fun h => absurd short h.1⟩
+  · rename_i funds
+    exact ⟨fun h => ⟨funds, by cases h; rfl⟩, fun h => by rw [h.2]⟩
+
+/-- A credit succeeds exactly when the new balance stays below 2^256, and then adds the amount. -/
+theorem _root_.EthLib.Execution.State.Account.credit_eq_ok_iff {address : Address}
+    {amount : U256} {account after : Account} :
+    -- The credit of `amount` to `account` succeeds with the account `after` exactly when
+    account.credit address amount = .ok after ↔
+      -- the sum of the balance and the amount is below 2^256,
+      account.balance.toNat + amount.toNat < 2 ^ 256 ∧
+        -- and `after` has the amount added to the balance and keeps every other field.
+        after = { account with balance := account.balance + amount } := by
+  unfold Account.credit
+  split
+  · rename_i fits
+    exact ⟨fun h => ⟨fits, by cases h; rfl⟩, fun h => by rw [h.2]⟩
+  · rename_i over
+    exact ⟨nofun, fun h => absurd h.1 over⟩
+
+/-- A move of ether succeeds exactly when its debit, then its credit, succeed: the definition. -/
+theorem moveEther_eq_ok_iff_debit_credit {fork : Fork} {tx moved : TransactionState}
+    {sender recipient : Address} {amount : U256} :
+    -- The move of `amount` from the sender to the recipient gives the state `moved` exactly when
+    tx.moveEther fork sender recipient amount = .ok moved ↔
+      -- the debit of the sender gives some state `debited`,
+      ∃ debited, tx.modifyState fork sender (Account.debit sender amount) = .ok debited ∧
+        -- and the credit of the recipient in `debited` gives `moved`.
+        debited.modifyState fork recipient (Account.credit recipient amount) = .ok moved :=
+  Base.bind_ok_iff
+
 /-- Moving ether fails when the sender holds less than the amount. -/
 theorem moveEther_insufficient (fork : Fork) (tx : TransactionState) (sender recipient : Address)
     (amount : U256) (h : (tx.getAccount sender).balance < amount) :
