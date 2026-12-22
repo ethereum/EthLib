@@ -419,7 +419,6 @@ theorem pad_eq_spec (message : ByteArray) : pad message = Spec.padded message :=
 /-- Writing a word appends its eight bytes, as the model writes them. -/
 private theorem pushWord_toList (out : ByteArray) (w : UInt64) :
     (pushWord out w).data.toList = out.data.toList ++ Spec.wordBytes w.toBitVec := by
-  have := w.toNat_lt
   rw [Spec.wordBytes, show (8 : Nat) = 0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 from rfl]
   simp only [Base.ByteOrder.toList_toBE_succ, Base.ByteOrder.toList_toBE_zero, pushWord,
     ByteArray.push, Array.toList_push, List.append_assoc, List.nil_append, List.cons_append,
