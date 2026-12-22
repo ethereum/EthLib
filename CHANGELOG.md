@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, a successful consolidation request whose source or target key first names a validator with an exit epoch leaves the state unchanged ([#7039](https://github.com/ethereum/EthLib/pull/7039)).
+  `processConsolidationRequest_eq_of_source_exitEpoch_ne` and `processConsolidationRequest_eq_of_target_exitEpoch_ne` (new, `Consensus/Proofs/Transition/Requests.lean`) state it.
 - In Lean, a validator whose exit epoch is already set cannot exit voluntarily again, and consolidation or withdrawal requests naming it leave the state unchanged ([#7039](https://github.com/ethereum/EthLib/pull/7039)).
   `processVoluntaryExit_ne_ok_of_exitEpoch_ne`, `processConsolidationRequest_eq_of_source_exitEpoch_ne`, `processConsolidationRequest_eq_of_target_exitEpoch_ne`, `processWithdrawalRequest_eq_of_exitEpoch_ne` and `queueConsolidation_exitEpoch_ne` (new, `Consensus/Proofs/Transition/Requests.lean`) compose across voluntary exits, consolidations, and withdrawal requests.
 - In Lean, seven proofs about the events of a move of the fork choice store share one walk of `chainEvents` ([#7035](https://github.com/ethereum/EthLib/pull/7035)).
