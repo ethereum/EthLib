@@ -425,4 +425,649 @@ theorem decodePayload_encodePayload {p : Payload} {bytes : ByteArray}
       · simp [lenValues, valuesOf]
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- The canonical protobuf records written for a handshake payload. -/
+private def canonicalPayloadRecords (p : Payload) : List Encoding.Protobuf.Record :=
+  { field := 1, value := .len p.publicKey } :: { field := 2, value := .len p.signature } ::
+    p.extensions.toList.map fun ext => { field := 4, value := .len ext }
+
+/-- Encoding the canonical records produces the payload wire bytes. -/
+private theorem encodeRecords_canonicalPayloadRecords (p : Payload) :
+    Encoding.Protobuf.encodeRecords (canonicalPayloadRecords p) =
+      0x0a :: Encoding.Varint.encode (UInt64.ofNat p.publicKey.size) ++ p.publicKey.data.toList ++
+        0x12 :: Encoding.Varint.encode (UInt64.ofNat p.signature.size) ++
+        p.signature.data.toList ++
+        p.extensions.toList.flatMap fun ext =>
+          0x22 :: Encoding.Varint.encode (UInt64.ofNat ext.size) ++ ext.data.toList := by
+  have k1 : Encoding.Protobuf.encodeKey 1 2 = [0x0a] := by decide
+  have k2 : Encoding.Protobuf.encodeKey 2 2 = [0x12] := by decide
+  have k4 : Encoding.Protobuf.encodeKey 4 2 = [0x22] := by decide
+  rcases p with ⟨pk, sig, _ | ext⟩ <;>
+    simp [canonicalPayloadRecords, Encoding.Protobuf.encodeRecords, Encoding.Protobuf.encodeRecord,
+      Encoding.Protobuf.encodeValue, Encoding.Protobuf.Value.wireType, k1, k2, k4,
+      Option.toList, List.append_assoc]
+
+/-- Encoding a payload succeeds exactly when its serialized canonical records fit in 65535 bytes. -/
+private theorem encodePayload_eq_ok_iff_serialize {p : Payload} {bytes : ByteArray} :
+    encodePayload p = .ok bytes ↔
+      bytes = Encoding.Protobuf.serialize (canonicalPayloadRecords p) ∧ bytes.size ≤ 65535 := by
+  rw [encodePayload_eq_ok_iff, ← encodeRecords_canonicalPayloadRecords]
+  constructor
+  · rintro ⟨eqBytes, leSize⟩
+    refine ⟨?_, leSize⟩
+    rcases bytes with ⟨data⟩
+    simp only [Encoding.Protobuf.serialize] at eqBytes ⊢
+    exact congrArg ByteArray.mk (Array.ext' (by simpa using eqBytes))
+  · rintro ⟨rfl, leSize⟩
+    exact ⟨EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize _, leSize⟩
+
+/-- A length-delimited record with valid field number and byte length is well formed. -/
+private theorem lenRecord_wellFormed {n : Nat} {b : ByteArray}
+    (pos : 0 < n) (leMax : n ≤ Encoding.Protobuf.maxField) (lt : b.size < 2 ^ 64) :
+    ({ field := n, value := .len b } : Encoding.Protobuf.Record).WellFormed :=
+  ⟨pos, leMax, lt⟩
+
+/-- The canonical records of a payload that fits in 65535 bytes are well formed. -/
+private theorem canonicalPayloadRecords_wellFormed {p : Payload}
+    (leSize : (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).size ≤ 65535) :
+    ∀ r ∈ canonicalPayloadRecords p, r.WellFormed := by
+  have ltSize : (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).size < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt leSize (by decide)
+  intro r mem
+  rcases p with ⟨pk, sig, _ | ext⟩
+  · simp only [canonicalPayloadRecords, Option.toList, List.map_nil, List.mem_cons,
+      List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 1) (b := pk)
+          (by simp [canonicalPayloadRecords, Encoding.Protobuf.lenRecord]) ltSize)
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 2) (b := sig)
+          (by simp [canonicalPayloadRecords, Encoding.Protobuf.lenRecord]) ltSize)
+  · simp only [canonicalPayloadRecords, Option.toList, List.map_cons, List.map_nil, List.mem_cons,
+      List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl | rfl
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 1) (b := pk)
+          (by simp [canonicalPayloadRecords, Encoding.Protobuf.lenRecord]) ltSize)
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 2) (b := sig)
+          (by simp [canonicalPayloadRecords, Encoding.Protobuf.lenRecord]) ltSize)
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 4) (b := ext)
+          (by simp [canonicalPayloadRecords, Encoding.Protobuf.lenRecord]) ltSize)
+
+/-- Encoding a handshake payload is injective. -/
+theorem encodePayload_injective {p1 p2 : Payload} {bytes : ByteArray}
+    -- The first payload encodes to `bytes`.
+    (h1 : encodePayload p1 = .ok bytes)
+    -- The second payload encodes to the same `bytes`.
+    (h2 : encodePayload p2 = .ok bytes) :
+    -- The two payloads are equal.
+    p1 = p2 := by
+  have d1 := decodePayload_encodePayload h1
+  have d2 := decodePayload_encodePayload h2
+  rw [d1] at d2
+  injection d2
+
+/-- A 65535-byte accepted payload can fail re-encoding with message-too-long 65539. -/
+theorem exists_decodePayload_encodePayload_too_long :
+    -- There exist bytes and a payload that decodes from them but fails re-encoding at 65539 bytes.
+    ∃ (bytes : ByteArray) (p : Payload),
+      decodePayload bytes = .ok p ∧ encodePayload p = .error (.messageTooLong 65539) := by
+  let ext : ByteArray := ⟨Array.replicate 65531 (0 : UInt8)⟩
+  have extSize : ext.size = 65531 := by simp [ext, ByteArray.size]
+  have varExt : Encoding.Varint.encode (UInt64.ofNat 65531) = [0xfb, 0xff, 0x03] := by decide
+  have varZero : Encoding.Varint.encode (UInt64.ofNat 0) = [0x00] := by decide
+  have k1 : Encoding.Protobuf.encodeKey 1 2 = [0x0a] := by decide
+  have k2 : Encoding.Protobuf.encodeKey 2 2 = [0x12] := by decide
+  have k4 : Encoding.Protobuf.encodeKey 4 2 = [0x22] := by decide
+  let bytes := Encoding.Protobuf.serialize [{ field := 4, value := .len ext }]
+  let payload : Payload := { publicKey := .empty, signature := .empty, extensions := some ext }
+  have bytesSize : bytes.size = 65535 := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.size_serialize]
+    simp only [Encoding.Protobuf.encodeRecords, Encoding.Protobuf.encodeRecord,
+      Encoding.Protobuf.encodeValue, Encoding.Protobuf.Value.wireType, List.flatMap_cons,
+      List.flatMap_nil, List.append_nil, k4, extSize, varExt, List.length_append,
+      List.length_cons, List.length_nil]
+    have extLen : ext.data.toList.length = 65531 := by
+      rw [Array.length_toList]
+      exact extSize
+    omega
+  have parsed : Encoding.Protobuf.records bytes.data.toList =
+      .ok [{ field := 4, value := .len ext }] := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize]
+    apply EthLib.Networking.Proofs.Encoding.Protobuf.records_encodeRecords
+    intro r mem
+    simp only [List.mem_singleton] at mem
+    subst mem
+    exact lenRecord_wellFormed (by decide) (by decide) (by omega)
+  have decoded : decodePayload bytes = .ok payload := by
+    rw [decodePayload_eq_ok_iff]
+    refine ⟨by omega, [{ field := 4, value := .len ext }], parsed, ?_⟩
+    simp [payload, lenValues, Encoding.Protobuf.valuesOf, ByteArray.empty_append]
+  have encSize :
+      (Encoding.Protobuf.serialize
+        [{ field := 1, value := .len .empty }, { field := 2, value := .len .empty },
+          { field := 4, value := .len ext }]).size = 65539 := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.size_serialize]
+    have emptyLen : ByteArray.empty.data.toList.length = 0 := by decide
+    have extLen : ext.data.toList.length = 65531 := by
+      rw [Array.length_toList]
+      exact extSize
+    simp only [Encoding.Protobuf.encodeRecords, Encoding.Protobuf.encodeRecord,
+      Encoding.Protobuf.encodeValue, Encoding.Protobuf.Value.wireType, List.flatMap_cons,
+      List.flatMap_nil, List.append_nil, k1, k2, k4, ByteArray.size_empty, extSize, varExt,
+      varZero, List.length_append, List.length_cons, List.length_nil, emptyLen]
+    omega
+  have tooLong : encodePayload payload = .error (.messageTooLong 65539) := by
+    have fieldsOk : ¬ (0 + 0 + 65531 > 65535) := by omega
+    have overLimit : ¬ (65539 ≤ 65535) := by omega
+    simp only [encodePayload, payload, Option.map, Option.getD, extSize, ByteArray.size_empty,
+      fieldsOk, ite_false, encSize, overLimit, bind, Except.bind, pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  exact ⟨bytes, payload, decoded, tooLong⟩
+
+/-- Reading a scalar of wire type 0 decodes a varint. -/
+private theorem readScalar_zero (bytes : List UInt8) :
+    Encoding.Protobuf.readScalar 0 bytes =
+      (Encoding.Protobuf.readVarint bytes).map fun (v, rest) => (.varint v, rest) := rfl
+
+/-- Reading a scalar of wire type 2 decodes a length-delimited byte array. -/
+private theorem readScalar_two (bytes : List UInt8) :
+    Encoding.Protobuf.readScalar 2 bytes =
+      (Encoding.Protobuf.readLen bytes).map fun (b, rest) => (.len b, rest) := rfl
+
+/-- Extra fuel does not change a successful protobuf record read. -/
+private theorem readRecord_succ_of_ok {fuel : Nat} {bytes : List UInt8}
+    {r : Encoding.Protobuf.Record} {rest : List UInt8}
+    (h : Encoding.Protobuf.readRecord fuel bytes = .ok (r, rest)) :
+    Encoding.Protobuf.readRecord (fuel + 1) bytes = .ok (r, rest) := by
+  unfold Encoding.Protobuf.readRecord at h ⊢
+  cases hk : Encoding.Protobuf.readKey bytes with
+  | error e => simp [hk, bind, Except.bind] at h
+  | ok res =>
+    rcases res with ⟨field, wire, rest'⟩
+    simp only [hk, bind, Except.bind] at h ⊢
+    by_cases hw : wire = 3
+    · simp only [hw, ite_true] at h ⊢
+      cases hg : Encoding.Protobuf.skipGroup fuel [field] rest' with
+      | error e => simp [hg] at h
+      | ok after =>
+        simp only [hg] at h
+        rw [EthLib.Networking.Proofs.Encoding.Protobuf.skipGroup_succ_of_ok hg]
+        exact h
+    · simp only [hw, ite_false] at h ⊢
+      exact h
+
+/-- Extra fuel does not change a successful protobuf record loop. -/
+private theorem records_go_succ_of_ok {fuel : Nat} {bytes : List UInt8}
+    {acc rs : List Encoding.Protobuf.Record}
+    (h : Encoding.Protobuf.records.go fuel bytes acc = .ok rs) :
+    Encoding.Protobuf.records.go (fuel + 1) bytes acc = .ok rs := by
+  induction fuel generalizing bytes acc with
+  | zero =>
+    cases bytes with
+    | nil => simpa [Encoding.Protobuf.records.go] using h
+    | cons _ _ => simp [Encoding.Protobuf.records.go] at h
+  | succ n ih =>
+    cases bytes with
+    | nil => simpa [Encoding.Protobuf.records.go] using h
+    | cons b bs =>
+      unfold Encoding.Protobuf.records.go at h ⊢
+      cases hr : Encoding.Protobuf.readRecord n (b :: bs) with
+      | error e => simp [hr, bind, Except.bind] at h
+      | ok res =>
+        rcases res with ⟨r, rest⟩
+        simp only [hr, bind, Except.bind] at h
+        rw [readRecord_succ_of_ok hr]
+        simp only [bind, Except.bind]
+        exact ih h
+
+/-- Shifting the accumulator of a successful protobuf record loop prepends its reverse. -/
+private theorem records_go_acc {fuel : Nat} {bytes : List UInt8}
+    {acc rs : List Encoding.Protobuf.Record}
+    (h : Encoding.Protobuf.records.go fuel bytes [] = .ok rs) :
+    Encoding.Protobuf.records.go fuel bytes acc = .ok (acc.reverse ++ rs) := by
+  induction fuel generalizing bytes acc rs with
+  | zero =>
+    cases bytes with
+    | nil =>
+      simp only [Encoding.Protobuf.records.go, List.reverse_nil, Except.ok.injEq] at h
+      subst h
+      simp [Encoding.Protobuf.records.go]
+    | cons _ _ => simp [Encoding.Protobuf.records.go] at h
+  | succ n ih =>
+    cases bytes with
+    | nil =>
+      simp only [Encoding.Protobuf.records.go, List.reverse_nil, Except.ok.injEq] at h
+      subst h
+      simp [Encoding.Protobuf.records.go]
+    | cons b bs =>
+      unfold Encoding.Protobuf.records.go at h ⊢
+      cases hr : Encoding.Protobuf.readRecord n (b :: bs) with
+      | error e => simp [hr, bind, Except.bind] at h
+      | ok res =>
+        rcases res with ⟨r, rest⟩
+        simp only [hr, bind, Except.bind] at h ⊢
+        cases h0 : Encoding.Protobuf.records.go n rest [] with
+        | error e =>
+          exfalso
+          have accIndep : ∀ (k : Nat) (bs' : List UInt8)
+              (a1 a2 out : List Encoding.Protobuf.Record),
+              Encoding.Protobuf.records.go k bs' a1 = .ok out →
+              ∃ out0, Encoding.Protobuf.records.go k bs' a2 = .ok out0 := by
+            intro k
+            induction k with
+            | zero =>
+              intro bs' a1 a2 out hout
+              cases bs' with
+              | nil => exact ⟨a2.reverse, rfl⟩
+              | cons _ _ => simp [Encoding.Protobuf.records.go] at hout
+            | succ m ihm =>
+              intro bs' a1 a2 out hout
+              cases bs' with
+              | nil => exact ⟨a2.reverse, rfl⟩
+              | cons x xs =>
+                unfold Encoding.Protobuf.records.go at hout ⊢
+                cases hr' : Encoding.Protobuf.readRecord m (x :: xs) with
+                | error e' => simp [hr', bind, Except.bind] at hout
+                | ok res' =>
+                  rcases res' with ⟨r', rest'⟩
+                  simp only [hr', bind, Except.bind] at hout ⊢
+                  exact ihm rest' (r' :: a1) (r' :: a2) out hout
+          obtain ⟨out0, hout0⟩ := accIndep n rest [r] [] rs h
+          rw [h0] at hout0
+          cases hout0
+        | ok rs0 =>
+          have h1 := ih (acc := [r]) h0
+          rw [h1] at h
+          injection h with h
+          have h2 := ih (acc := r :: acc) h0
+          rw [h2, ← h]
+          simp [List.reverse_cons, List.append_assoc]
+
+/-- The two-byte overlong varint `0x8a 0x00` decodes as field 1, wire type 2. -/
+private theorem readKey_overlong_field1 (tail : List UInt8) :
+    Encoding.Protobuf.readKey (0x8a :: 0x00 :: tail) = .ok (1, 2, tail) := by
+  have hsplit : Encoding.Varint.split (0x8a :: 0x00 :: tail) = ([0x8a, 0x00], tail) := by
+    unfold Encoding.Varint.split
+    have hmax : Encoding.Varint.maxLength = 10 := rfl
+    have hcont : Encoding.Varint.continuation = 128 := rfl
+    rw [hmax, hcont]
+    simp [List.take, List.findIdx_cons]
+  have hgroups : Encoding.Varint.groups Encoding.Varint.maxLength [0x8a, 0x00] =
+      .ok [0x8a, 0x00] := by
+    rfl
+  have hval : Encoding.Varint.valueOf [0x8a, 0x00] = 10 := by decide
+  simp [Encoding.Protobuf.readKey, Encoding.Protobuf.readVarint, hsplit, hgroups, hval,
+    Encoding.Protobuf.maxField, Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- The tag byte `0x18` decodes as unknown field 3, wire type 0. -/
+private theorem readKey_unknown_field3 (tail : List UInt8) :
+    Encoding.Protobuf.readKey (0x18 :: tail) = .ok (3, 0, tail) := by
+  have hsplit : Encoding.Varint.split (0x18 :: tail) = ([0x18], tail) := by
+    unfold Encoding.Varint.split
+    have hmax : Encoding.Varint.maxLength = 10 := rfl
+    have hcont : Encoding.Varint.continuation = 128 := rfl
+    rw [hmax, hcont]
+    simp [List.take, List.findIdx_cons]
+  have hgroups : Encoding.Varint.groups Encoding.Varint.maxLength [0x18] = .ok [0x18] := by
+    rfl
+  have hval : Encoding.Varint.valueOf [0x18] = 24 := by decide
+  simp [Encoding.Protobuf.readKey, Encoding.Protobuf.readVarint, hsplit, hgroups, hval,
+    Encoding.Protobuf.maxField, Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- The byte `0x00` decodes as varint 0. -/
+private theorem readVarint_zero (tail : List UInt8) :
+    Encoding.Protobuf.readVarint (0x00 :: tail) = .ok (0, tail) := by
+  have hsplit : Encoding.Varint.split (0x00 :: tail) = ([0x00], tail) := by
+    unfold Encoding.Varint.split
+    have hmax : Encoding.Varint.maxLength = 10 := rfl
+    have hcont : Encoding.Varint.continuation = 128 := rfl
+    rw [hmax, hcont]
+    simp [List.take, List.findIdx_cons]
+  have hgroups : Encoding.Varint.groups Encoding.Varint.maxLength [0x00] = .ok [0x00] := by
+    rfl
+  have hval : Encoding.Varint.valueOf [0x00] = 0 := by decide
+  simp [Encoding.Protobuf.readVarint, hsplit, hgroups, hval, Except.mapError, bind, Except.bind,
+    pure, Except.pure]
+
+/-- Prepending field 3 varint 0 adds that record in front of a decoded record stream. -/
+private theorem records_prepend_unknown {bs : List UInt8} {rs : List Encoding.Protobuf.Record}
+    (h : Encoding.Protobuf.records bs = .ok rs) :
+    Encoding.Protobuf.records (0x18 :: 0x00 :: bs) =
+      .ok ({ field := 3, value := .varint 0 } :: rs) := by
+  unfold Encoding.Protobuf.records at h ⊢
+  simp only [List.length_cons]
+  unfold Encoding.Protobuf.records.go
+  have hrr : Encoding.Protobuf.readRecord (bs.length + 1) (0x18 :: 0x00 :: bs) =
+      .ok ({ field := 3, value := .varint 0 }, bs) := by
+    simp [Encoding.Protobuf.readRecord, readKey_unknown_field3, readScalar_zero, readVarint_zero,
+      bind, Except.bind, pure, Except.pure, Except.map]
+  rw [hrr]
+  simp only [bind, Except.bind]
+  have hmono : Encoding.Protobuf.records.go (bs.length + 1) bs [] = .ok rs :=
+    records_go_succ_of_ok h
+  simpa using records_go_acc (acc := [{ field := 3, value := .varint 0 }]) hmono
+
+/-- An overlong varint tag for field 1 yields a distinct encoding with the same record stream. -/
+theorem decodePayload_malleable_overlong_varint {p : Payload} {b1 : ByteArray}
+    -- The payload encodes to `b1`.
+    (encoded : encodePayload p = .ok b1)
+    -- One byte of headroom remains below the 65535-byte limit.
+    (headroom : b1.size + 1 ≤ 65535) :
+    -- A distinct non-canonical byte string has the same record stream and decodes to `p`.
+    ∃ b2 : ByteArray,
+      b2 ≠ b1 ∧
+      Encoding.Protobuf.records b2.data.toList = Encoding.Protobuf.records b1.data.toList ∧
+      decodePayload b2 = .ok p ∧
+      ∀ other : Payload, encodePayload other ≠ .ok b2 := by
+  obtain ⟨rfl, leSize⟩ := encodePayload_eq_ok_iff_serialize.mp encoded
+  let tailRecs : List Encoding.Protobuf.Record :=
+    { field := 2, value := .len p.signature } ::
+      p.extensions.toList.map fun ext => { field := 4, value := .len ext }
+  let tailBytes : List UInt8 :=
+    Encoding.Protobuf.encodeValue 1 (.len p.publicKey) ++
+      Encoding.Protobuf.encodeRecords tailRecs
+  have k1 : Encoding.Protobuf.encodeKey 1 2 = [0x0a] := by decide
+  have b1List : (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).data.toList =
+      0x0a :: tailBytes := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize]
+    simp [canonicalPayloadRecords, tailRecs, tailBytes, Encoding.Protobuf.encodeRecords,
+      Encoding.Protobuf.encodeRecord, Encoding.Protobuf.Value.wireType, k1]
+  let b2 : ByteArray := ⟨(0x8a :: 0x00 :: tailBytes).toArray⟩
+  have b2List : b2.data.toList = 0x8a :: 0x00 :: tailBytes := by simp [b2]
+  have b1Size : (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).size =
+      tailBytes.length + 1 := by
+    have eqLen := congrArg List.length b1List
+    rw [Array.length_toList] at eqLen
+    exact eqLen
+  have b2Size : b2.size = (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).size + 1 := by
+    have h2 : b2.size = tailBytes.length + 2 := by
+      change (0x8a :: 0x00 :: tailBytes).toArray.size = tailBytes.length + 2
+      simp
+    omega
+  have neBytes : b2 ≠ Encoding.Protobuf.serialize (canonicalPayloadRecords p) := by
+    intro eq
+    have := congrArg ByteArray.size eq
+    omega
+  have hwf := canonicalPayloadRecords_wellFormed leSize
+  have hwf1 : ({ field := 1, value := .len p.publicKey } : Encoding.Protobuf.Record).WellFormed :=
+    hwf _ (List.mem_cons_self ..)
+  have hwfTail : ∀ r ∈ tailRecs, r.WellFormed := fun r hr => hwf r (List.mem_cons_of_mem _ hr)
+  have rec1 : Encoding.Protobuf.records
+      (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).data.toList =
+      .ok (canonicalPayloadRecords p) := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize]
+    exact EthLib.Networking.Proofs.Encoding.Protobuf.records_encodeRecords hwf
+  have rec2 : Encoding.Protobuf.records b2.data.toList = .ok (canonicalPayloadRecords p) := by
+    rw [b2List]
+    unfold Encoding.Protobuf.records
+    simp only [List.length_cons]
+    unfold Encoding.Protobuf.records.go
+    have pkLt : p.publicKey.size < 2 ^ 64 := hwf1.2.2
+    have readLenOk : Encoding.Protobuf.readLen tailBytes =
+        .ok (p.publicKey, Encoding.Protobuf.encodeRecords tailRecs) :=
+      EthLib.Networking.Proofs.Encoding.Protobuf.readLen_encodeValue pkLt
+        (Encoding.Protobuf.encodeRecords tailRecs)
+    have readOk : Encoding.Protobuf.readRecord (tailBytes.length + 1)
+        (0x8a :: 0x00 :: tailBytes) =
+        .ok ({ field := 1, value := .len p.publicKey },
+          Encoding.Protobuf.encodeRecords tailRecs) := by
+      simp [Encoding.Protobuf.readRecord, readKey_overlong_field1, readScalar_two, readLenOk,
+        bind, Except.bind, pure, Except.pure, Except.map]
+    rw [readOk]
+    simp only [bind, Except.bind]
+    have fuelOk : (Encoding.Protobuf.encodeRecords tailRecs).length ≤ tailBytes.length + 1 := by
+      simp [tailBytes]
+      omega
+    have goOk := EthLib.Networking.Proofs.Encoding.Protobuf.records_go_encodeRecords hwfTail
+      (tailBytes.length + 1) fuelOk [{ field := 1, value := .len p.publicKey }]
+    simpa [canonicalPayloadRecords, tailRecs] using goOk
+  have dec1 : decodePayload (Encoding.Protobuf.serialize (canonicalPayloadRecords p)) = .ok p :=
+    decodePayload_encodePayload encoded
+  have dec2 : decodePayload b2 = .ok p := by
+    obtain ⟨_, rs, hrs, hp⟩ := decodePayload_eq_ok_iff.mp dec1
+    rw [rec1] at hrs
+    injection hrs with hrs
+    subst hrs
+    exact decodePayload_eq_ok_iff.mpr ⟨by omega, canonicalPayloadRecords p, rec2, hp⟩
+  have notCanonical : ∀ other : Payload, encodePayload other ≠ .ok b2 := by
+    intro other henc
+    obtain ⟨b2Eq, _⟩ := encodePayload_eq_ok_iff.mp henc
+    rw [b2List] at b2Eq
+    simp only [List.cons_append, List.cons.injEq] at b2Eq
+    exact absurd b2Eq.1 (by decide)
+  exact ⟨b2, neBytes, by rw [rec2, rec1], dec2, notCanonical⟩
+
+/-- Prepending an unknown field yields a distinct encoding that decodes to the same payload. -/
+theorem decodePayload_malleable_unknown_field {b1 : ByteArray} {p : Payload}
+    -- The bytes decode to `p`.
+    (decoded : decodePayload b1 = .ok p)
+    -- Two bytes of headroom remain below the 65535-byte limit.
+    (headroom : b1.size + 2 ≤ 65535) :
+    -- A distinct non-canonical byte string decodes to `p`.
+    ∃ b2 : ByteArray,
+      b2 ≠ b1 ∧ decodePayload b2 = .ok p ∧ ∀ other : Payload, encodePayload other ≠ .ok b2 := by
+  obtain ⟨_, rs, hrs, hp⟩ := decodePayload_eq_ok_iff.mp decoded
+  let b2 : ByteArray := ⟨(0x18 :: 0x00 :: b1.data.toList).toArray⟩
+  have b2List : b2.data.toList = 0x18 :: 0x00 :: b1.data.toList := by simp [b2]
+  have b2Size : b2.size = b1.size + 2 := by
+    change (0x18 :: 0x00 :: b1.data.toList).toArray.size = b1.size + 2
+    simp only [List.size_toArray, List.length_cons, Array.length_toList]
+    rfl
+  have neBytes : b2 ≠ b1 := by
+    intro eq
+    have := congrArg ByteArray.size eq
+    omega
+  have rec2 : Encoding.Protobuf.records b2.data.toList =
+      .ok ({ field := 3, value := .varint 0 } :: rs) := by
+    rw [b2List]
+    exact records_prepend_unknown hrs
+  have keepLen : ∀ n, n ≠ 3 →
+      lenValues ({ field := 3, value := .varint 0 } :: rs) n = lenValues rs n := by
+    intro n hn
+    simp [lenValues, Encoding.Protobuf.valuesOf, Ne.symm hn]
+  have dec2 : decodePayload b2 = .ok p := by
+    rw [decodePayload_eq_ok_iff]
+    refine ⟨by omega, { field := 3, value := .varint 0 } :: rs, rec2, ?_⟩
+    rw [keepLen 1 (by decide), keepLen 2 (by decide), keepLen 4 (by decide)]
+    exact hp
+  have notCanonical : ∀ other : Payload, encodePayload other ≠ .ok b2 := by
+    intro other henc
+    obtain ⟨b2Eq, _⟩ := encodePayload_eq_ok_iff.mp henc
+    rw [b2List] at b2Eq
+    simp only [List.cons_append, List.cons.injEq] at b2Eq
+    exact absurd b2Eq.1 (by decide)
+  exact ⟨b2, neBytes, dec2, notCanonical⟩
+
+/-- Shadowing field 1 yields a distinct encoding that decodes to the same payload. -/
+theorem decodePayload_malleable_duplicate_field {p : Payload} {b1 : ByteArray}
+    -- The payload encodes to `b1`.
+    (encoded : encodePayload p = .ok b1)
+    -- Two bytes of headroom remain below the 65535-byte limit.
+    (headroom : b1.size + 2 ≤ 65535) :
+    -- A distinct non-canonical byte string decodes to `p`.
+    ∃ b2 : ByteArray,
+      b2 ≠ b1 ∧ decodePayload b2 = .ok p ∧ ∀ other : Payload, encodePayload other ≠ .ok b2 := by
+  obtain ⟨rfl, leSize⟩ := encodePayload_eq_ok_iff_serialize.mp encoded
+  let rs2 : List Encoding.Protobuf.Record :=
+    { field := 1, value := .len .empty } :: canonicalPayloadRecords p
+  let b2 : ByteArray := Encoding.Protobuf.serialize rs2
+  have k1 : Encoding.Protobuf.encodeKey 1 2 = [0x0a] := by decide
+  have varZero : Encoding.Varint.encode (UInt64.ofNat 0) = [0x00] := by decide
+  have emptyLen : ByteArray.empty.data.toList.length = 0 := by decide
+  have b2Size : b2.size = (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).size + 2 := by
+    change (Encoding.Protobuf.serialize
+        ({ field := 1, value := .len .empty } :: canonicalPayloadRecords p)).size =
+      (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).size + 2
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.size_serialize,
+      EthLib.Networking.Proofs.Encoding.Protobuf.size_serialize]
+    simp only [Encoding.Protobuf.encodeRecords, List.flatMap_cons, List.length_append,
+      Encoding.Protobuf.encodeRecord, Encoding.Protobuf.encodeValue,
+      Encoding.Protobuf.Value.wireType, k1, ByteArray.size_empty, varZero, List.length_cons,
+      List.length_nil, emptyLen]
+    omega
+  have neBytes : b2 ≠ Encoding.Protobuf.serialize (canonicalPayloadRecords p) := by
+    intro eq
+    have := congrArg ByteArray.size eq
+    omega
+  have hwf : ∀ r ∈ rs2, r.WellFormed := by
+    intro r mem
+    simp only [rs2, List.mem_cons] at mem
+    rcases mem with rfl | mem
+    · exact lenRecord_wellFormed (by decide) (by decide) (by simp [ByteArray.size_empty])
+    · exact canonicalPayloadRecords_wellFormed leSize r mem
+  have rec2 : Encoding.Protobuf.records b2.data.toList = .ok rs2 := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize]
+    exact EthLib.Networking.Proofs.Encoding.Protobuf.records_encodeRecords hwf
+  have dec2 : decodePayload b2 = .ok p := by
+    rw [decodePayload_eq_ok_iff]
+    refine ⟨by omega, rs2, rec2, ?_⟩
+    rcases p with ⟨pk, sig, _ | ext⟩ <;>
+      simp [rs2, canonicalPayloadRecords, lenValues, Encoding.Protobuf.valuesOf]
+  have notCanonical : ∀ other : Payload, encodePayload other ≠ .ok b2 := by
+    intro other henc
+    have decOther := decodePayload_encodePayload henc
+    rw [dec2] at decOther
+    injection decOther with eqP
+    subst eqP
+    rw [encoded] at henc
+    injection henc with eqB
+    exact neBytes eqB.symm
+  exact ⟨b2, neBytes, dec2, notCanonical⟩
+
+/-- Swapping fields 1 and 2 yields a distinct same-length encoding of the payload. -/
+theorem decodePayload_malleable_swap {p : Payload} {b1 : ByteArray}
+    -- The payload encodes to `b1`.
+    (encoded : encodePayload p = .ok b1) :
+    -- A distinct non-canonical byte string of the same length decodes to `p`.
+    ∃ b2 : ByteArray,
+      b2 ≠ b1 ∧
+      b2.size = b1.size ∧
+      decodePayload b2 = .ok p ∧
+      ∀ other : Payload, encodePayload other ≠ .ok b2 := by
+  obtain ⟨rfl, leSize⟩ := encodePayload_eq_ok_iff_serialize.mp encoded
+  let rs2 : List Encoding.Protobuf.Record :=
+    { field := 2, value := .len p.signature } :: { field := 1, value := .len p.publicKey } ::
+      p.extensions.toList.map fun ext => { field := 4, value := .len ext }
+  let b2 : ByteArray := Encoding.Protobuf.serialize rs2
+  have b2Size : b2.size = (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).size := by
+    change (Encoding.Protobuf.serialize rs2).size =
+      (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).size
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.size_serialize,
+      EthLib.Networking.Proofs.Encoding.Protobuf.size_serialize]
+    simp only [rs2, canonicalPayloadRecords, Encoding.Protobuf.encodeRecords, List.flatMap_cons,
+      List.length_append]
+    omega
+  have hwf : ∀ r ∈ rs2, r.WellFormed := by
+    intro r mem
+    apply canonicalPayloadRecords_wellFormed leSize
+    simp only [rs2, canonicalPayloadRecords, List.mem_cons] at mem ⊢
+    rcases mem with rfl | rfl | mem
+    · exact Or.inr (Or.inl rfl)
+    · exact Or.inl rfl
+    · exact Or.inr (Or.inr mem)
+  have rec2 : Encoding.Protobuf.records b2.data.toList = .ok rs2 := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize]
+    exact EthLib.Networking.Proofs.Encoding.Protobuf.records_encodeRecords hwf
+  have rec1 : Encoding.Protobuf.records
+      (Encoding.Protobuf.serialize (canonicalPayloadRecords p)).data.toList =
+      .ok (canonicalPayloadRecords p) := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize]
+    exact EthLib.Networking.Proofs.Encoding.Protobuf.records_encodeRecords
+      (canonicalPayloadRecords_wellFormed leSize)
+  have neBytes : b2 ≠ Encoding.Protobuf.serialize (canonicalPayloadRecords p) := by
+    intro eq
+    have eqRec := congrArg (fun b => Encoding.Protobuf.records b.data.toList) eq
+    rw [rec2, rec1] at eqRec
+    injection eqRec with eqRec
+    simp only [rs2, canonicalPayloadRecords, List.cons.injEq,
+      Encoding.Protobuf.Record.mk.injEq] at eqRec
+    exact absurd eqRec.1.1 (by decide)
+  have dec2 : decodePayload b2 = .ok p := by
+    rw [decodePayload_eq_ok_iff]
+    refine ⟨by omega, rs2, rec2, ?_⟩
+    rcases p with ⟨pk, sig, _ | ext⟩ <;>
+      simp [rs2, lenValues, Encoding.Protobuf.valuesOf]
+  have notCanonical : ∀ other : Payload, encodePayload other ≠ .ok b2 := by
+    intro other henc
+    have decOther := decodePayload_encodePayload henc
+    rw [dec2] at decOther
+    injection decOther with eqP
+    subst eqP
+    rw [encoded] at henc
+    injection henc with eqB
+    exact neBytes eqB.symm
+  exact ⟨b2, neBytes, b2Size, dec2, notCanonical⟩
+
+/-- Splitting field 4 into two records yields a distinct encoding of the payload. -/
+theorem decodePayload_malleable_split_extensions {pk sig e1 e2 b1 : ByteArray}
+    -- The payload with concatenated extensions encodes to `b1`.
+    (encoded : encodePayload { publicKey := pk, signature := sig, extensions := some (e1 ++ e2) } =
+      .ok b1)
+    -- The split-extension serialization fits in 65535 bytes.
+    (fits : (Encoding.Protobuf.serialize
+      [{ field := 1, value := .len pk }, { field := 2, value := .len sig },
+        { field := 4, value := .len e1 }, { field := 4, value := .len e2 }]).size ≤ 65535) :
+    -- The split-extension bytes differ from `b1` and decode to the same payload.
+    Encoding.Protobuf.serialize
+        [{ field := 1, value := .len pk }, { field := 2, value := .len sig },
+          { field := 4, value := .len e1 }, { field := 4, value := .len e2 }] ≠ b1 ∧
+      decodePayload (Encoding.Protobuf.serialize
+        [{ field := 1, value := .len pk }, { field := 2, value := .len sig },
+          { field := 4, value := .len e1 }, { field := 4, value := .len e2 }]) =
+        .ok { publicKey := pk, signature := sig, extensions := some (e1 ++ e2) } := by
+  obtain ⟨rfl, leSize1⟩ := encodePayload_eq_ok_iff_serialize.mp encoded
+  let rs2 : List Encoding.Protobuf.Record :=
+    [{ field := 1, value := .len pk }, { field := 2, value := .len sig },
+      { field := 4, value := .len e1 }, { field := 4, value := .len e2 }]
+  have lt2 : (Encoding.Protobuf.serialize rs2).size < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt fits (by decide)
+  have hwf2 : ∀ r ∈ rs2, r.WellFormed := by
+    intro r mem
+    simp only [rs2, List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl | rfl | rfl
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 1) (b := pk)
+          (by simp [rs2, Encoding.Protobuf.lenRecord]) lt2)
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 2) (b := sig)
+          (by simp [rs2, Encoding.Protobuf.lenRecord]) lt2)
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 4) (b := e1)
+          (by simp [rs2, Encoding.Protobuf.lenRecord]) lt2)
+    · exact lenRecord_wellFormed (by decide) (by decide)
+        (EthLib.Networking.Proofs.Encoding.Protobuf.size_lt_of_mem (n := 4) (b := e2)
+          (by simp [rs2, Encoding.Protobuf.lenRecord]) lt2)
+  have rec2 : Encoding.Protobuf.records (Encoding.Protobuf.serialize rs2).data.toList =
+      .ok rs2 := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize]
+    exact EthLib.Networking.Proofs.Encoding.Protobuf.records_encodeRecords hwf2
+  have rec1 : Encoding.Protobuf.records
+      (Encoding.Protobuf.serialize
+        (canonicalPayloadRecords
+          { publicKey := pk, signature := sig, extensions := some (e1 ++ e2) })).data.toList =
+      .ok (canonicalPayloadRecords
+        { publicKey := pk, signature := sig, extensions := some (e1 ++ e2) }) := by
+    rw [EthLib.Networking.Proofs.Encoding.Protobuf.toList_serialize]
+    exact EthLib.Networking.Proofs.Encoding.Protobuf.records_encodeRecords
+      (canonicalPayloadRecords_wellFormed leSize1)
+  have neBytes : Encoding.Protobuf.serialize rs2 ≠
+      Encoding.Protobuf.serialize
+        (canonicalPayloadRecords
+          { publicKey := pk, signature := sig, extensions := some (e1 ++ e2) }) := by
+    intro eq
+    have eqRec := congrArg (fun b => Encoding.Protobuf.records b.data.toList) eq
+    rw [rec2, rec1] at eqRec
+    injection eqRec with eqRec
+    have eqLen := congrArg List.length eqRec
+    simp [rs2, canonicalPayloadRecords] at eqLen
+  have dec2 : decodePayload (Encoding.Protobuf.serialize rs2) =
+      .ok { publicKey := pk, signature := sig, extensions := some (e1 ++ e2) } := by
+    rw [decodePayload_eq_ok_iff]
+    refine ⟨fits, rs2, rec2, ?_⟩
+    simp [rs2, lenValues, Encoding.Protobuf.valuesOf, ByteArray.empty_append]
+  exact ⟨neBytes, dec2⟩
+
 end EthLib.Networking.Noise

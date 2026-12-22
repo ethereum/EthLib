@@ -126,7 +126,7 @@ theorem two_le_length_encodeRecord (r : Record) : 2 ≤ (encodeRecord r).length 
   | i32 bytes => simp only [encodeValue, Vector.length_toList]; omega
 
 /-- If skipping open groups succeeds within some steps, one more step gives the same bytes. -/
-private theorem skipGroup_succ_of_ok {fuel : Nat} {groups : List Nat} {bytes rest : List UInt8}
+theorem skipGroup_succ_of_ok {fuel : Nat} {groups : List Nat} {bytes rest : List UInt8}
     (h : skipGroup fuel groups bytes = .ok rest) :
     skipGroup (fuel + 1) groups bytes = .ok rest := by
   induction fuel generalizing groups bytes with
