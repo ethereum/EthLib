@@ -34,7 +34,7 @@ private theorem not_lt_createMessageGas (gas : Nat) : ¬gas < createMessageGas f
   · exact Nat.not_lt.mpr (maxMessageCallGas_le gas)
   · exact Nat.lt_irrefl gas
 
-/-- Init code that is no longer than a size within the limit is within the limit too. -/
+/-- Init code not longer than a size within the limit is within the limit too. -/
 private theorem maxInitCodeSize_any_lt_eq_false {size length : Nat}
     (hsize : (maxInitCodeSize fork).all (size ≤ ·)) (hlength : length ≤ size) :
     (maxInitCodeSize fork).any (· < length) = false := by

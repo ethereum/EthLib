@@ -130,10 +130,12 @@ theorem getStorage_setStorage_of_ne {tx tx' : TransactionState} {address other :
     tx'.getStorage other otherKey = tx.getStorage other otherKey := by
   obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
   by_cases haddress : other = address
+  -- At the same address the key differs, so the write misses it.
   · subst haddress
     simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
       Ne.symm (hne.resolve_left (· rfl)), Std.ExtTreeMap.getD_eq_getD_getElem?]
     cases tx.storageWrites[other]? <;> simp <;> rfl
+  -- At another address the write leaves its storage.
   · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
       Ne.symm haddress]
     rfl
