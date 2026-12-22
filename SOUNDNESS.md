@@ -1182,14 +1182,14 @@ The quadratic twist of Curve25519 is the case `B = 2` (`curve25519Twist`, `Proof
 X25519 returns the encoded u-coordinate of `[k] P`, for the clamped scalar `k` and a point `P` of the curve or of the twist whose u-coordinate is the decoded input.
 The point is on the curve when `u^3 + A u^2 + u` is a square at the decoded input `u`, and on the twist when it is not; the theorem does not compute the point.
 `x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist` (`Proofs/X25519/SmallOrder.lean`) gives the all-zero output for a point of such a curve whose order divides 8, for every key and each `B` other than `0`.
-`natCard_curve25519` and `natCard_twist` (`Proofs/X25519/Order.lean`) prove that Curve25519 has `8 ℓ` points and its quadratic twist has `4 ℓ'` points for prime `ℓ` and `ℓ'` (`ell_prime`, `ellTwist_prime`).
-`x25519_eq_zero_iff` proves that X25519 returns 32 zero bytes exactly on the five small-order u-coordinates, and `publicKey_eq_iff` proves that two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
 `eight_smul_eq_zero_iff_twistUCoord_mem` (`Proofs/X25519/Torsion.lean`) proves that a point of the quadratic twist has order dividing 8 exactly when its u-coordinate is `0` or `-1`.
 `four_smul_eq_zero_of_eight_smul_eq_zero_twist` proves that such a point has order dividing 4, so the twist has no point of order 8.
 `x25519_eq_encodeUCoordinate_zero_of_mem` joins the forms on the curve and on the twist: X25519 returns 32 zero bytes for every key on every input that decodes to `0`, `1`, `-1`, `orderEightU₁` or `orderEightU₂`.
 The decoding masks bit 255 and reduces modulo `p`, so this covers the 14 inputs of small order above.
-No theorem counts the points of the curve or of the twist.
-No theorem shows that an all-zero output comes only from an input of small order.
+`natCard_curve25519` (`Proofs/X25519/Order.lean`) proves that Curve25519 has `8 ℓ` points.
+`natCard_curve25519Twist` proves that the twist has `4 ℓ'` points, for the prime `ℓ' = 2 ^ 253 - 55484635554744707071703875581767296995` of Curve25519 §3 (`twistSubgroupOrder_prime`).
+`x25519_eq_encodeUCoordinate_zero_iff` proves the converse of the result above: X25519 returns 32 zero bytes only on those five decoded inputs.
+`publicKey_eq_iff` proves that two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 
 The ChaCha20-Poly1305 proofs cover output length, counter exhaustion, rejection of a wrong tag and the round trip (`Proofs/ChaCha20Poly1305.lean`).

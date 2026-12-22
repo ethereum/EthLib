@@ -74,7 +74,7 @@ private theorem curve25519_eq_twist : curve25519 = twist 486662 1 :=
   curve_eq_twist _
 
 /-- A point and its negation share their u-coordinate. -/
-private theorem twistUCoord_neg (P : W.Point) : twistUCoord B (-P) = twistUCoord B P := by
+theorem twistUCoord_neg (P : W.Point) : twistUCoord B (-P) = twistUCoord B P := by
   cases P <;> rfl
 
 /-- A pair of `(n • P, (n + 1) • P)` after the pending swap. -/

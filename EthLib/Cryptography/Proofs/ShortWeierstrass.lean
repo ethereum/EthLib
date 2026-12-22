@@ -212,12 +212,15 @@ theorem val_neg_mod_two (hp : p % 2 = 1) {y : ZMod p} (hy : y ≠ 0) : (-y).val 
   omega
 
 /-- A group element as its `x` and the parity of its `y`, or `none` for `0`. -/
-def pointCode : (curve a b).Point → Option (ZMod p × Bool)
+def pointCode {W : WeierstrassCurve.Affine (ZMod p)} : W.Point → Option (ZMod p × Bool)
   | 0 => none
   | .some x y _ => some (x, decide (y.val % 2 = 1))
 
-/-- A point is fixed by its `x` and the parity of its `y`. -/
-theorem pointCode_injective (hp : p % 2 = 1) : Function.Injective (pointCode (a := a) (b := b)) := by
+/-- A point is fixed by its `x` and the parity of its `y`, when `a_1 = a_3 = 0`.
+
+Then the two roots above `x` are `y` and `-y`, which have opposite parities, since `p` is odd. -/
+theorem pointCode_injective (hp : p % 2 = 1) {W : WeierstrassCurve.Affine (ZMod p)}
+    (h₁ : W.a₁ = 0) (h₃ : W.a₃ = 0) : Function.Injective (pointCode (W := W)) := by
   intro P Q h
   cases P with
   | zero => cases Q with
@@ -232,9 +235,11 @@ theorem pointCode_injective (hp : p % 2 = 1) : Function.Injective (pointCode (a 
         have := decide_eq_decide.mp hb
         omega
       have hy : y1 = y2 := by
-        rcases y_eq_or_eq_neg ((equation_iff _ _).mp h1.1) ((equation_iff _ _).mp h2.1) with h | h
+        rcases Y_eq_of_X_eq h2.1 h1.1 rfl with h | h
         · exact h.symm
-        · by_cases hy : y1 = 0
+        · rw [Affine.negY, h₁, h₃] at h
+          simp only [zero_mul, sub_zero] at h
+          by_cases hy : y1 = 0
           · rw [h, hy, neg_zero]
           · exact absurd (h ▸ hpar.symm) (val_neg_mod_two hp hy)
       subst hy

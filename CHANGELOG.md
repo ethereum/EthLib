@@ -9,7 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, Curve25519 has `8 ℓ` points and its quadratic twist has `4 ℓ'` points, X25519 outputs 32 zero bytes exactly on the five small-order u-coordinates, and two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ` ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
+- In Lean, Curve25519 has `8 ℓ` points and its quadratic twist has `4 ℓ'` points, for the primes `ℓ` of RFC 7748 §4.1 and `ℓ'` of Curve25519 §3 ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
+  X25519 returns 32 zero bytes only on the five decoded inputs of small order, and two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
+  `natCard_curve25519`, `natCard_curve25519Twist`, `twistSubgroupOrder_prime`, `x25519_eq_encodeUCoordinate_zero_iff` and `publicKey_eq_iff` (new, `Cryptography/Proofs/X25519/Order.lean`) state them.
   `ell_prime`, `ellTwist_prime`, `natCard_curve25519`, `natCard_twist`, `x25519_eq_zero_iff` and `publicKey_eq_iff` (new, `Cryptography/Proofs/X25519/Order.lean`) state the group orders, primality, exact all-zero characterization, and public-key equivalence.
 - In Lean, the program logic covers too little gas at SLOAD, and SSTORE with at most 2300 gas from Istanbul ([#7038](https://github.com/ethereum/EthLib/pull/7038)).
   Both hold with the one-counter gas meter: SLOAD below its constant price at every fork, and SSTORE by the stipend check of EIP-2200.
@@ -6137,6 +6139,8 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `ShortWeierstrass.pointCode` and `ShortWeierstrass.pointCode_injective` (`Cryptography/Proofs/ShortWeierstrass.lean`) now take any curve `W` with `a₁ = a₃ = 0` over `ZMod p`, so the count of points of Curve25519 and of its twist reuses them ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
+  Migration: replace `(a := a) (b := b)` with `(W := ShortWeierstrass.curve a b)`, and pass `rfl rfl` after the parity hypothesis of `pointCode_injective`.
 - In Lean, `BeaconApi.nodeValidity` (`Consensus/BeaconApi/Debug.lean`) now reads a node through `isNodeExecutionOptimistic`, as the other Beacon API answers do ([#7036](https://github.com/ethereum/EthLib/pull/7036)).
   For a block from Gloas it reads the payload by its block hash, so a node shows optimistic when any optimistic block names that hash.
   That follows consensus-specs `specs/gloas/optimistic-sync.md`, which tracks optimistic status per payload.
