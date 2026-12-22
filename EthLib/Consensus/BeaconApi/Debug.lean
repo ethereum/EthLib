@@ -248,15 +248,15 @@ def nodeBlockHash (status : PayloadStatus) (block : BeaconBlock preset fork) : H
 
 end Tree
 
-/-- Whether the execution chain that a node ends at is optimistic.
+/-- The validity of the execution chain that a node ends at.
 
-It reads the payload that the node ends at, by the fork of its block, as the other API answers do.
+It reads the node as the other API answers do, by the fork of its block.
 -/
 def nodeValidity (config : Config) (optimistic : OptimisticStore preset fork)
     (node : ForkChoiceNode) : ExecutionValidity :=
   -- The source: the validity of the chain that ends at the execution block hash of the node.
   --
-  -- EthLib never gives invalid, since the store drops the blocks on an invalid payload.
+  -- EthLib never gives invalid, since the tree drops each node that ends at an invalid payload.
   if isNodeExecutionOptimistic config optimistic node then .optimistic else .valid
 
 /-- The view of a node of the tree, with the votes of the given tally. -/
@@ -316,9 +316,9 @@ def chainHeads (config : Config) (store : Store preset fork)
     -- The status that the API names, which the source requires to be full before Gloas.
     let status := viewStatus store config leaf
     -- The flag reads the execution chain that this node ends at.
-    let validity := nodeValidity config optimistic { root := leaf.root, payloadStatus := status }
+    let node : ForkChoiceNode := { root := leaf.root, payloadStatus := status }
     return { root := leaf.root, slot := block.slot, payloadStatus := status,
-             executionOptimistic := validity == .optimistic }
+             executionOptimistic := isNodeExecutionOptimistic config optimistic node }
 
 /-! ## Responses -/
 

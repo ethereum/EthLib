@@ -226,14 +226,6 @@ theorem nodeView_parentRoot {tally : Except ForkChoiceError VoteTally} {node : F
     cases linked
     simp [gloasBlock, pending]
 
-/-- A node has optimistic validity exactly when its execution payload is optimistic. -/
-theorem nodeValidity_eq_optimistic_iff {node : ForkChoiceNode} :
-    -- The debug validity is optimistic.
-    nodeValidity config optimistic node = .optimistic ↔
-      -- The execution payload that the node ends at is optimistic.
-      isNodeExecutionOptimistic config optimistic node = true := by
-  simp [nodeValidity]
-
 /-- A view ends at the execution block of the status that the API names.
 
 Its block hash and its validity both read that status. -/
@@ -599,12 +591,10 @@ theorem chainHeads_flag {heads : List ChainHead}
   rw [bind_ok_iff] at listed
   obtain ⟨_, -, listed⟩ := listed
   obtain ⟨leaf, -, step⟩ := mapM_ok_mem listed chainHead mem
-  -- The row takes the status of its leaf and the validity of that same node.
+  -- The row takes the status of its leaf and the optimistic flag of that same node.
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
   obtain ⟨_, -, rfl⟩ := step
-  cases h : isNodeExecutionOptimistic config optimistic
-      { root := leaf.root, payloadStatus := viewStatus store config leaf } <;>
-    simp [nodeValidity, h]
+  rfl
 
 /-- The views follow the nodes that the API shows, by root and by the status that it names. -/
 theorem nodeViews_nodes {views : List ForkChoiceNodeView}

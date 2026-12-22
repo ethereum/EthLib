@@ -11762,7 +11762,6 @@ The API shows every node of a block from Gloas, and only the pending node of a b
 `nodeView_parentRoot` shows that a shown view gives the root of the block of its parent node.
 `nodeViews_preGloas_full` shows that in a store before Gloas the views are one per block, and that each has the status full.
 The counts of the payload committee, the execution block hash and the validity of a view also follow the fork of its block.
-`nodeValidity_eq_optimistic_iff` shows that a node has optimistic validity exactly when `isNodeExecutionOptimistic` reports its execution payload optimistic, by the fork of its block.
 `nodeView_execution` shows that the block hash and the validity of a view read the status that the API names.
 So the full view of a block before Gloas ends at the payload of the block.
 The heads endpoint reads the optimistic flag of a leaf at that status too: `chainHeads_flag` shows that the flag of a chain head equals `isNodeExecutionOptimistic` at its own node.

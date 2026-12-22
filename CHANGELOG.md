@@ -6128,13 +6128,13 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `BeaconApi.nodeValidity` (`Consensus/BeaconApi/Debug.lean`) now reads execution payload optimistic status through `isNodeExecutionOptimistic` by block fork, matching the other Beacon API endpoints from Gloas ([#7036](https://github.com/ethereum/EthLib/pull/7036)).
-  `nodeValidity` now takes `config : Config` and returns `ExecutionValidity` directly.
-  `nodeValidity_eq_optimistic_iff` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) equates it to `isNodeExecutionOptimistic`.
-  `nodeView_execution` and `chainHeads_flag` (changed) drop the `Except` wrapper.
-  `forkChoiceResponse_exists_ok_of_gloas` (changed, `Consensus/Proofs/BeaconApi/DebugReachable.lean`) drops its `optimistic.blocks = store.blocks` premise.
-  Migration: pass `config` to `nodeValidity` and drop the `Except` bind.
-  Drop the `sameBlocks` argument from `forkChoiceResponse_exists_ok_of_gloas`, and update callers of `nodeView_execution` and `chainHeads_flag`.
+- In Lean, `BeaconApi.nodeValidity` (`Consensus/BeaconApi/Debug.lean`) now reads a node through `isNodeExecutionOptimistic`, as the other Beacon API answers do ([#7036](https://github.com/ethereum/EthLib/pull/7036)).
+  From Gloas it reads the payload by its block hash, so a node shows optimistic when any optimistic block names that hash, as the Gloas optimistic sync tracks status per payload.
+  The fork choice and heads answers of the bindings can then show optimistic where they showed valid, and they no longer fail when the payload chain of a block cannot be read.
+  `nodeValidity` now takes `config : Config` and returns `ExecutionValidity` without `Except`.
+  `nodeView_execution` and `chainHeads_flag` (`Consensus/Proofs/BeaconApi/Debug.lean`) drop the `Except` wrapper; the flag now equals `isNodeExecutionOptimistic` at the node of the head.
+  `forkChoiceResponse_exists_ok_of_gloas` (`Consensus/Proofs/BeaconApi/DebugReachable.lean`) drops its `optimistic.blocks = store.blocks` premise.
+  Migration: pass `config` to `nodeValidity` and drop the `Except` bind, and drop the `sameBlocks` argument of `forkChoiceResponse_exists_ok_of_gloas`.
 
 - In Lean, `Nat.ceilDiv` (new, `Base/Nat.lean`) is the quotient rounded up, and every spec site that rounded a quotient up by hand now uses it ([#7033](https://github.com/ethereum/EthLib/pull/7033)).
   `wordCount` (`Execution/Evm/Words.lean`) is now `ceil(size / 32)` through it, and `ceil32` is 32 times the word count.
