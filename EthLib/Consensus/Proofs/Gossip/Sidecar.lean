@@ -1661,7 +1661,7 @@ theorem validatePartialDataColumnSidecar_records_header {after : PartialHeaders 
       store group.beaconBlockRoot sidecar currentTimeMs columnIndex <;>
       simp_all [Except.map]
 
-/-- The rule keeps the headers, or records for its block a header that agrees with the old one. -/
+/-- The rule keeps the headers, or records for its block a header equal to any recorded before. -/
 private theorem validatePartialDataColumnSidecar_headers_after
     {after : PartialHeaders preset fork}
     -- The rule gives the outcome `outcome` and the headers `after`.
@@ -1669,7 +1669,7 @@ private theorem validatePartialDataColumnSidecar_headers_after
       currentTimeMs group columnIndex = .ok (outcome, after)) :
     -- Either `after` is `headers`, or `headers` with `header` recorded for the block.
     after = headers ∨ ∃ header, after = headers.record group.beaconBlockRoot header ∧
-      -- And then `header` equals the header recorded for the block before, if any.
+      -- And `header` equals the header that `headers` records for the block, if any.
       ∀ prior, headers.find? group.beaconBlockRoot = some prior → prior = header := by
   by_cases counts : partialCountsOutcome sidecar = .accept
   case neg =>
@@ -1704,7 +1704,7 @@ private theorem validatePartialDataColumnSidecar_headers_after
           Except.pure] at checked
       · simpa [found] using agrees
 
-/-- A partial sidecar keeps the header recorded for every other block. -/
+/-- The check of a partial sidecar keeps the header recorded for every other block. -/
 theorem validatePartialDataColumnSidecar_find?_of_ne {after : PartialHeaders preset fork}
     -- The rule gives the outcome `outcome` and the headers `after`.
     (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
@@ -1717,7 +1717,7 @@ theorem validatePartialDataColumnSidecar_find?_of_ne {after : PartialHeaders pre
   · rfl
   · exact PartialHeaders.find?_record_of_ne ne
 
-/-- A partial sidecar keeps the header already recorded for its block. -/
+/-- The check of a partial sidecar keeps the header already recorded for its block. -/
 theorem validatePartialDataColumnSidecar_find?_of_find?_eq_some
     {after : PartialHeaders preset fork} {prior : PartialDataColumnHeader preset fork}
     -- The rule gives the outcome `outcome` and the headers `after`.
@@ -1731,14 +1731,12 @@ theorem validatePartialDataColumnSidecar_find?_of_find?_eq_some
   · exact found
   · rw [agrees prior found, PartialHeaders.find?_record_self]
 
-/-- A partial sidecar reads only the header recorded for its block.
-
-Two lists of headers that agree there give the same outcome, and the same header there after. -/
+/-- Of the recorded headers, the check of a partial sidecar reads only the one for its block. -/
 theorem validatePartialDataColumnSidecar_map_eq_of_find?_eq
     {otherHeaders : PartialHeaders preset fork}
     -- The two lists record the same header, or none, for the block of the group.
     (same : headers.find? group.beaconBlockRoot = otherHeaders.find? group.beaconBlockRoot) :
-    -- The rule gives the same outcome on both, and the same header for that block after.
+    -- The rule gives the same error, or the same outcome and then the same header for the block.
     (validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
         currentTimeMs group columnIndex).map
         (fun pair => (pair.1, pair.2.find? group.beaconBlockRoot)) =
