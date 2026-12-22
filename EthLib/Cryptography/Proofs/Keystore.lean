@@ -435,12 +435,7 @@ theorem readUuid_uuidText (uuid : Vector UInt8 16) :
     rfl
   simp [List.ofFn_succ, digits] at read
   simp [readUuid, uuidText, hexText, bytes, List.ofFn_succ, readString_str, bind, Except.bind,
-    digits, uuidHyphens, read, Base.exactBytes]
-
-/-- The 32 digit positions around the four hyphens of an RFC 4122 UUID string. -/
-private def uuidDigits (chars : List Char) : List Char :=
-  chars.take 8 ++ (chars.drop 9).take 4 ++ (chars.drop 14).take 4 ++
-    (chars.drop 19).take 4 ++ chars.drop 24
+    digits, uuidHyphens, uuidDigits, read, Base.exactBytes]
 
 /-- Insert the four RFC 4122 hyphens into 32 digit characters. -/
 private def insertUuidHyphens (digits : List Char) : List Char :=
@@ -537,13 +532,10 @@ theorem readUuid_eq_ok_iff {value : Lean.Json} {uuid : Vector UInt8 16} :
         obtain ⟨hlen, h8, h13, h18, h23⟩ := form
         cases hhex : Base.hexBytes? (uuidDigits text.toList) with
         | none =>
-          rw [uuidDigits] at hhex
           rw [hhex] at accepted
           cases accepted
         | some data =>
-          have decoded := hhex
-          rw [uuidDigits] at decoded
-          rw [decoded] at accepted
+          rw [hhex] at accepted
           obtain ⟨xs, hdata, hmap⟩ := Base.map_toLower_of_hexBytesFrom? hhex
           have hdata' : data = ⟨xs.toArray⟩ := by
             rw [hdata]
@@ -603,9 +595,7 @@ theorem readUuid_eq_ok_iff {value : Lean.Json} {uuid : Vector UInt8 16} :
       simp only [uuidHyphens, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
         decide_eq_true_eq, beq_iff_eq]
       exact ⟨hlen, h8, h13, h18, h23⟩
-    rw [ite_eq_left hform]
-    rw [uuidDigits] at hhex
-    rw [hhex]
+    rw [ite_eq_left hform, hhex]
     simp [Base.exactBytes, Base.exactArray, Base.exactArray?]
 
 /-- A written path reads back as itself, and the empty string as no path. -/
