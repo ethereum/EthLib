@@ -1230,8 +1230,8 @@ theorem Reachable.payloadStore_of_some {start node : Node} {id : PayloadId}
   | adoptCustody columns _ ih => exact ih
 
 /-- Two runs of steps, one after the other, form one run. -/
-theorem Reachable.trans {a b c : Node} (first : Reachable a b) (second : Reachable b c) :
-    Reachable a c := by
+theorem Reachable.trans {start middle last : Node} (first : Reachable start middle)
+    (second : Reachable middle last) : Reachable start last := by
   induction second with
   | refl => exact first
   | newPayload version params _ ih => exact ih.newPayload version params

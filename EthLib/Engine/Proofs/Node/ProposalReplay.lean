@@ -155,11 +155,13 @@ private theorem Unsettled.pullback {a b : Node} {hash : Hash32} (hr : Reachable 
     -- From version 4, the requests of the build follow.
     response.stored.built.requests
 
-/-- The answer of `engine_newPayload` at a node to a payload that runs valid on its parent.
+/-- The answer of `engine_newPayload` at a node to a built payload, from its hash and parent hash.
 
 A block known as valid or invalid keeps its verdict.
 
-Otherwise the payload is valid when its parent is the head of the node, and accepted when not. -/
+Otherwise the payload is valid when its parent is the head of the node, and accepted when not.
+
+It is the answer only for a payload that runs valid on its parent, as a built payload does. -/
 @[expose] def proposalVerdict (node : Node) (hash parent : Hash32) : NewPayloadAnswer :=
   let record := node.blocks[hash]?
   let fresh := record.all (·.validity.isAccepted)
