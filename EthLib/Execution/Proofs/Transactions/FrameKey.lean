@@ -275,6 +275,18 @@ theorem executeFrame_keyedVerify_failure
     exact ⟨.refl run.state, rfl, rfl, .inr ⟨halted, rfl⟩⟩
   · cases ran
 
+/-- A keyed set-delegate frame cannot select vouch. -/
+private theorem noVouch_of_keyedSetDelegate
+    {state : TransactionState} {env : FrameTxEnv} {frame : Frame} {target : Address}
+    {precompiles : Address → Option Address}
+    (keyed : runsKeyedSetDelegate fork state env frame target precompiles = true) :
+    runsDefaultOperation fork state env frame target precompiles VOUCH_SELECTOR = false := by
+  simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at keyed
+  have selector : frame.data.extract 0 1 = SET_DELEGATE_SELECTOR := keyed.2.2.2.2.1
+  simp only [runsDefaultOperation, selector,
+    show (SET_DELEGATE_SELECTOR == VOUCH_SELECTOR) = false from rfl, Bool.and_false,
+    Bool.false_and]
+
 /-- Replacing a keyed indicator requires the current key and charges only execution gas. -/
 theorem executeFrame_keyedSetDelegate_success
     -- The transaction, execution environment and sender frame.
@@ -346,7 +358,8 @@ theorem executeFrame_keyedSetDelegate_success
   unfold executeFrame at ran
   simp only [mode, ht, reduceCtorEq, ↓reduceIte, Nat.not_lt.mpr paid, false_and, frameOrigin,
     TransactionState.recordAccountRead_recordAccountRead, ite_self,
-    TransactionState.getAccount_recordAccountRead, Nat.not_lt.mpr balance, and_false, hk] at ran
+    TransactionState.getAccount_recordAccountRead, Nat.not_lt.mpr balance, and_false,
+    noVouch_of_keyedSetDelegate hk, hk] at ran
   dsimp only
   refine ⟨paid, balance, ?_⟩
   split at ran
@@ -411,7 +424,8 @@ theorem executeFrame_keyedSetDelegate_failure
   unfold executeFrame at ran
   simp only [mode, ht, reduceCtorEq, ↓reduceIte, Nat.not_lt.mpr paid, false_and, frameOrigin,
     TransactionState.recordAccountRead_recordAccountRead, ite_self,
-    TransactionState.getAccount_recordAccountRead, Nat.not_lt.mpr balance, and_false, hk] at ran
+    TransactionState.getAccount_recordAccountRead, Nat.not_lt.mpr balance, and_false,
+    noVouch_of_keyedSetDelegate hk, hk] at ran
   dsimp only
   split at ran
   · rename_i reverted

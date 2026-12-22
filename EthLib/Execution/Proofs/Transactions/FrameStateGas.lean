@@ -218,9 +218,12 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
     cases h
     exact Nat.zero_le _
   rw [ite_eq_right proof] at h
-  split at h
-  · cases h
+  by_cases short : budget <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at h
+    cases h
     exact Nat.zero_le _
+  rw [ite_eq_right short] at h
   split at h
   · split at h
     · -- The default code of a `VERIFY` frame draws at most its approval allowance.
@@ -239,6 +242,15 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
   split at h
   · cases h
     exact Nat.zero_le _
+  -- A native vouch reads the current key and can write only to vouch storage.
+  split at h
+  · unfold Transactions.executeVouch at h
+    dsimp only at h
+    split at h
+    · split at h <;> cases h <;>
+        exact Nat.zero_le _
+    · cases h
+      exact Nat.zero_le _
   -- A keyed sender replaces an existing indicator and uses no state gas.
   split at h
   · split at h <;> cases h <;> exact Nat.zero_le _

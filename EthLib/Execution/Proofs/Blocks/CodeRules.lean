@@ -292,6 +292,8 @@ private theorem frameSteps_keeps (block : BlockState) {blockEnv : BlockEnvironme
     ⟨.of_readsMore (TransactionState.ReadsMore.recordAccountRead _ _), .of_codeWrites rfl⟩
   storageRead _ _ valid := valid.trans
     ⟨.of_readsMore (TransactionState.ReadsMore.recordStorageRead _ _ _), .of_codeWrites rfl⟩
+  vouch _ _ _ valid :=
+    valid.trans (keeps_of_reads ⟨fun _ h => h, fun _ _ h => h⟩ rfl rfl rfl rfl)
   clearTransient valid :=
     valid.trans (keeps_of_reads ⟨fun _ h => h, fun _ _ h => h⟩ rfl rfl rfl rfl)
   withReads valid hprep := valid.trans (keeps_of_reads (by

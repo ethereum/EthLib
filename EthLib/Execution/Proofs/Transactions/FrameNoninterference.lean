@@ -159,6 +159,9 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
   storageRead _ _ valid := ⟨valid.1.trans (.of_readsMore (.recordStorageRead _ _ _)),
     valid.2.1.of_readsMore (.recordStorageRead _ _ _),
     pendingRead_of_readsMore (.recordStorageRead _ _ _) valid.2.2⟩
+  vouch _ _ _ valid := ⟨valid.1.trans ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h,
+    fun _ => .inr (.inr (.inl rfl)), .of_sub fun _ _ h => h⟩, ⟨valid.2.1.account,
+    valid.2.1.slot⟩, valid.2.2⟩
   clearTransient valid := ⟨valid.1.trans ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h,
     fun _ => .inr (.inr (.inl rfl)), .of_sub fun _ _ h => h⟩, ⟨valid.2.1.account,
     valid.2.1.slot⟩, valid.2.2⟩
@@ -336,6 +339,22 @@ private theorem checkAccountKey_agrees {s1 s2 : TransactionState}
     have hc := hp (U256.toBeBytes (KEY_SLOT + 2)) (by simp)
     rw [h.getStorage_eq (.inr (.inr hc))]
   · rfl
+
+/-- Checking the sender's key depends only on the sender and its paid slots. -/
+private theorem senderKeyCheck_agrees {s1 s2 : TransactionState}
+    (h : AgreesOn account slot code s1 s2)
+    {env : FrameTxEnv} {target : Address} {gas : Nat}
+    {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
+    (ht : account target)
+    (hp : ∀ k ∈ (senderKeyCheck fork s1 env target gas warm).slots, slot target k) :
+    senderKeyCheck fork s2 env target gas warm = senderKeyCheck fork s1 env target gas warm := by
+  unfold senderKeyCheck at hp ⊢
+  rw [h.getAccount_eq (.inr ht)]
+  split
+  · rfl
+  rename_i keyed
+  rw [ite_eq_right keyed] at hp
+  exact checkAccountKey_agrees h hp
 
 /-- The preliminary checks of a VERIFY frame read no storage. -/
 private theorem verifyKeyCheck_agrees {s1 s2 : TransactionState}
@@ -735,6 +754,20 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     · cases h'
       exact .refl _
     split at h'
+    -- A vouch keeps every paid read even if no write follows.
+    · have steps := FrameSteps.readsLe (blockEnv := blockEnv) (env := env)
+        (gasPrice := gasPrice) (precompiles := precompiles) s2
+      unfold executeVouch at h'
+      dsimp only at h'
+      split at h'
+      · split at h'
+        · cases h'
+          exact steps.vouch _ _ _ (steps.keyReads _ _ (.refl _))
+        · cases h'
+          exact steps.keyReads _ _ (.refl _)
+      · cases h'
+        exact .refl _
+    split at h'
     -- A keyed sender keeps the entry reads whether it writes a new indicator or fails.
     · have steps := FrameSteps.readsLe (blockEnv := blockEnv) (env := env)
         (gasPrice := gasPrice) (precompiles := precompiles) s2
@@ -801,6 +834,38 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     exact ⟨_, rfl, rfl, hag2⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false hval)] at h
   rw [ite_eq_right_of_eq_false _ _ (eq_false (mt hpay.mp hval))]
+  -- Both runs choose the same selector and see the same account code.
+  have hroute : runsDefaultOperation fork s2' env frame target precompiles VOUCH_SELECTOR =
+      runsDefaultOperation fork s2 env frame target precompiles VOUCH_SELECTOR := by
+    unfold runsDefaultOperation isKeyedAccount TransactionState.getAccountCode
+    rw [getCode_getAccount_eq covers hag2 horigin2 ht, hag2.getAccount_eq (.inr ht)]
+  rw [hroute]
+  by_cases hv : runsDefaultOperation fork s2 env frame target precompiles VOUCH_SELECTOR = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hv)] at h ⊢
+    unfold executeVouch at h ⊢
+    dsimp only at h ⊢
+    by_cases size : frame.data.size = VOUCH_DATA_LENGTH
+    · rw [dite_eq_left size] at h ⊢
+      generalize hc : senderKeyCheck fork s2 env target _ run.journal.warmKeys = check at h
+      have hp : ∀ k ∈ check.slots, slot target k := by
+        have h' := h
+        split at h' <;> cases h' <;>
+          exact check.slots_of_readsIn (s := s2) ⟨hreads.account, hreads.slot⟩
+      rw [← hc] at hp
+      rw [senderKeyCheck_agrees hag2 ht hp, hc]
+      split at h
+      · rename_i ok
+        rw [ite_eq_left ok]
+        cases h
+        exact ⟨_, rfl, rfl, (check.record_agrees hag2 target).setVouchStorage _ _ _⟩
+      · rename_i fail
+        rw [ite_eq_right fail]
+        cases h
+        exact ⟨_, rfl, rfl, check.record_agrees hag2 target⟩
+    · rw [dite_eq_right size] at h ⊢
+      cases h
+      exact ⟨_, rfl, rfl, hag2⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hv)] at h ⊢
   -- Both runs agree on whether the target holds the default indicator.
   have hdispatch : runsKeyedSetDelegate fork s2' env frame target precompiles =
       runsKeyedSetDelegate fork s2 env frame target precompiles := by

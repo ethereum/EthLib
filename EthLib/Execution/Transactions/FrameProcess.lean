@@ -258,6 +258,19 @@ def frameHasPrecompile (fork : Fork) (precompiles : Address → Option Address)
     (target : Address) : Bool :=
   (precompiles target).any fun address => Precompiles.isPrecompile fork address.toU256.toNat
 
+/-- Whether a sender frame selects this operation of the [default code][default].
+
+[default]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#default-code -/
+def runsDefaultOperation (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
+    (frame : Frame) (target : Address) (precompiles : Address → Option Address)
+    (selector : ByteArray) : Bool :=
+  -- EIP-8141, Default code: a sender frame to the sender with this one-byte selector.
+  decide (.hegota ≤ fork) && frame.mode == .sender && target == env.tx.sender &&
+    decide (1 ≤ frame.data.size) && frame.data.extract 0 1 == selector &&
+    -- EIP-8141, Behavior: precompiles and protocol verifiers take precedence.
+    !frameHasPrecompile fork precompiles target && !isProtocolVerifier fork target &&
+    ((state.getAccount target).codeHash == EMPTY_CODE_HASH || isKeyedAccount fork state target)
+
 /-- Whether a sender without code runs set-delegate at a target `account`.
 
 The [default code][default] checks the first byte of a `SENDER` frame to the sender.
@@ -366,6 +379,46 @@ def keyedSetDelegateOperation (fork : Fork) (state : TransactionState) (env : Fr
       | .error e => .aborted e
       | .ok written => .written written (check.gasLeft - SETSELFDELEGATE_WRITE_GAS) pool
 
+/-- The key and value after the selector of the [vouch operation][vouch].
+
+[vouch]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation -/
+def vouchWords (data : ByteArray) (h : data.size = VOUCH_DATA_LENGTH) : Bytes32 × U256 :=
+  -- The key is given directly. Only ecRecover hashes the signature to find it.
+  let key : Bytes32 := Vector.ofFn fun i => data[1 + i.val]'(by rw [h, VOUCH_DATA_LENGTH]; omega)
+  let value : Bytes32 := Vector.ofFn fun i =>
+    data[33 + i.val]'(by rw [h, VOUCH_DATA_LENGTH]; omega)
+  (key, U256.fromBeBytes value)
+
+/-- Run the [vouch operation][vouch] after the frame pays for entry.
+
+[vouch]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation -/
+def executeVouch (fork : Fork) (env : FrameTxEnv) (frame : Frame) (run : FrameRun)
+    (target : Address) (access : Nat) (warm : Std.ExtTreeSet Address) : FrameOutcome :=
+  let budget := frame.limits.execution.toNat
+  -- Step 1: reject a length other than 65 before reading the current key.
+  if h : frame.data.size = VOUCH_DATA_LENGTH then
+    -- Step 2: the transaction must prove the sender's key at this frame.
+    let check := senderKeyCheck fork run.state env target (budget - access) run.journal.warmKeys
+    let state := check.record run.state target
+    if check.result = some true ∧ OPCODE_VOUCH ≤ check.gasLeft then
+      -- Step 3: charge VOUCH_GAS from execution gas, even for a zero value.
+      let left := check.gasLeft - OPCODE_VOUCH
+      -- Step 4: set or clear the sender's vouch in the same store as VOUCH of EIP-8565.
+      let (key, value) := vouchWords frame.data h
+      { receipt := {
+          status := .success, gasUsed := { execution := budget - left, state := 0 }, logs := [] },
+        refund := 0,
+        run := { run with
+          state := state.setVouchStorage target key value,
+          journal := { run.journal with
+            warmAddresses := warm, warmKeys := check.warmKeys run.journal.warmKeys target } } }
+    else
+      -- A wrong key reverts. A shortfall at a read or the write consumes the full budget.
+      let left := if check.result = some false then check.gasLeft else 0
+      { receipt := failedReceipt (budget - left), refund := 0, run := { run with state } }
+  else
+    { receipt := failedReceipt access, refund := 0, run }
+
 /-- Run the frame at `index`, with execution gas `budget` and state gas `stateBudget`. -/
 def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
@@ -427,6 +480,9 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   let run := { run with state }
   if frame.value ≠ 0 ∧ (state.getAccount origin).balance.toNat < frame.value.toNat then
     return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
+  -- EIP-8141, Vouch operation. The sender can vouch only in a frame to itself.
+  if runsDefaultOperation fork state env frame target precompiles VOUCH_SELECTOR then
+    return executeVouch fork env frame run target access warm
   -- EIP-8141, Set-delegate operation: a keyed sender can replace its own indicator.
   --
   -- After the balance check above, a transfer to itself changes no balance.

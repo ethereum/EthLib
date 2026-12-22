@@ -20,6 +20,8 @@ It records reads and empties the transient storage.
 
 It proves the claim of a proof frame, which only records reads.
 
+The default code can write an indicator or a vouch.
+
 It approves, runs the call of a frame, and rolls back to an earlier state.
 
 A property that each of these steps keeps holds at the end of the frames.
@@ -195,6 +197,9 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
   /-- The default code can read the storage of a keyed account. -/
   storageRead : ∀ {state : TransactionState} (address : Address) (key : Bytes32), P state →
     P (state.recordStorageRead address key)
+  /-- The default code can set or clear one vouch of the sender. -/
+  vouch : ∀ {state : TransactionState} (address : Address) (key : Bytes32) (value : U256), P state →
+    P (state.setVouchStorage address key value)
   /-- Emptying the transient storage keeps it. -/
   clearTransient : ∀ {state : TransactionState}, P state →
     P { state with transientStorage := ∅ }
@@ -246,6 +251,7 @@ variable {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
 theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True where
   read _ _ := trivial
   storageRead _ _ _ := trivial
+  vouch _ _ _ _ := trivial
   clearTransient _ := trivial
   withReads _ _ := trivial
   claim _ _ := trivial
@@ -293,9 +299,12 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
     cases h
     exact steps.claim valid hc
   rw [ite_eq_right proof] at h
-  split at h
-  · cases h
+  by_cases short : frame.limits.execution.toNat <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at h
+    cases h
     exact valid
+  rw [ite_eq_right short] at h
   split at h
   · split at h
     · rename_i hd
@@ -310,6 +319,18 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
   split at h
   · cases h
     exact v2
+  -- A vouch keeps the paid reads. Only a success writes to vouch storage.
+  split at h
+  · unfold Transactions.executeVouch at h
+    dsimp only at h
+    split at h
+    · split at h
+      · cases h
+        exact steps.vouch _ _ _ (steps.keyReads _ _ v2)
+      · cases h
+        exact steps.keyReads _ _ v2
+    · cases h
+      exact v2
   -- A keyed sender pays for its reads whether the write succeeds or fails.
   split at h
   · rename_i hruns
@@ -363,6 +384,7 @@ theorem readsLe (base : TransactionState) :
     FrameSteps fork blockEnv env gasPrice precompiles (base.ReadsLe ·) where
   read _ valid := valid.trans ((TransactionState.ReadsMore.recordAccountRead _ _).readsLe)
   storageRead _ _ valid := valid.trans (TransactionState.ReadsMore.recordStorageRead _ _ _).readsLe
+  vouch _ _ _ valid := ⟨valid.accountReads, valid.storageReads⟩
   clearTransient valid := ⟨valid.accountReads, valid.storageReads⟩
   withReads valid hprep := valid.trans (by
     have hr := readsLe_prepareFirstFrame_error hprep
@@ -449,8 +471,11 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
     · exact .inr ⟨_, _, _, valid, hc⟩
     · cases h
   rw [ite_eq_right proof] at h
-  split at h
-  · cases h
+  by_cases short : frame.limits.execution.toNat <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at h
+    cases h
+  rw [ite_eq_right short] at h
   split at h
   · split at h
     · cases h
@@ -469,6 +494,9 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
       frame.value.toNat ≤ (s2.getAccount (frameOrigin env frame)).balance.toNat := fun hv => by
     rw [horigin]
     exact Nat.le_of_not_lt fun hlt => hpays ⟨hv, hlt⟩
+  -- A vouch always returns a receipt.
+  split at h
+  · cases h
   -- Replacing a keyed indicator never aborts.
   split at h
   · split at h

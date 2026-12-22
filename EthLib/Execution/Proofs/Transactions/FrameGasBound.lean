@@ -167,11 +167,13 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
   rw [ite_eq_right proof] at h
   -- A target access above the limit fails the frame, which uses its whole execution limit.
-  split at h
-  · cases h
+  by_cases short : frame.limits.execution.toNat <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at h
+    cases h
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
-  rename_i haccess
-  have ha := Nat.le_of_not_gt haccess
+  rw [ite_eq_right short] at h
+  have ha := Nat.le_of_not_gt short
   -- The default code charges entry and any key reads within the execution budget.
   split at h
   · split at h
@@ -185,6 +187,15 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
   split at h
   · cases h
     exact ⟨rfl, ha, Nat.zero_le _⟩
+  -- A native vouch reads the current key and can write only to vouch storage.
+  split at h
+  · unfold Transactions.executeVouch at h
+    dsimp only at h
+    split at h
+    · split at h <;> cases h <;>
+        exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
+    · cases h
+      exact ⟨rfl, ha, Nat.zero_le _⟩
   -- Replacing a keyed indicator only charges execution gas.
   split at h
   · split at h

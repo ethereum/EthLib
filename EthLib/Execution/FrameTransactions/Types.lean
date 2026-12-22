@@ -71,6 +71,16 @@ def SET_DELEGATE_SELECTOR : ByteArray := ⟨#[0x00]⟩
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
 def SET_DELEGATE_DATA_LENGTH : Nat := 21
 
+/-- The first byte of the [vouch operation][vouch] in a sender frame.
+
+[vouch]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#constants -/
+def VOUCH_SELECTOR : ByteArray := ⟨#[0x02]⟩
+
+/-- The [vouch data length][length] includes the selector and two 32-byte words.
+
+[length]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#constants -/
+def VOUCH_DATA_LENGTH : Nat := 65
+
 /-! ## Modes and flags -/
 
 /-- The mode of a frame, which sets how it runs.

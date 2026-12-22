@@ -76,9 +76,12 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
     obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites hc
     exact ⟨by rw [TransactionState.supply_eq_of_getAccountOptional (hw.getAccountOptional hp)], hp⟩
   rw [ite_eq_right proof] at h
-  split at h
-  · cases h
+  by_cases short : frame.limits.execution.toNat <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at h
+    cases h
     exact ⟨rfl, rfl⟩
+  rw [ite_eq_right short] at h
   split at h
   · split at h
     -- The default code approves by an approval of the frame view, whose escrow is that of `env`.
@@ -98,6 +101,15 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
   split at h
   · cases h
     exact ⟨by rw [v2.1], v2.2⟩
+  -- A native vouch reads the current key and can write only to vouch storage.
+  split at h
+  · unfold Transactions.executeVouch at h
+    dsimp only at h
+    split at h
+    · split at h <;> cases h <;>
+        exact ⟨congrArg (· + _) v2.1, v2.2⟩
+    · cases h
+      exact ⟨by rw [v2.1], v2.2⟩
   -- Key reads and a replacement of the indicator preserve all balances and the escrow.
   split at h
   · split at h
