@@ -278,6 +278,10 @@ def embedding : FieldOps.Embedding Fp2 Fp2 where
   beq_iff _ _ := beq_iff_eq
   isZero_iff _ := isZero_iff
 
+/-- The squaring of the specification on `Fp2` is the product of an element with itself. -/
+theorem fieldOps_square_eq_mul (a : Fp2) : FieldOps.square a = a * a := by
+  rw [Cryptography.Fp2.fieldOps_square, Cryptography.Fp2.square_eq Fp.embedding]
+
 /-- Conjugation fixes zero. -/
 @[simp] theorem conjugate_zero : (0 : Fp2).conjugate = 0 := by
   apply ext <;> apply Fp.toZMod.injective <;> simp

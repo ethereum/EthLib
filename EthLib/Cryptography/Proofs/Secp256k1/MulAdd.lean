@@ -205,14 +205,11 @@ private abbrev OnCurve (p : Coordinates) : Prop := Jacobian.OnCurve 0 7 (readCoo
 private noncomputable def groupValue (p : Coordinates) : curve.Point :=
   Jacobian.toPoint 0 7 (readCoords p)
 
-private theorem coordinateToZ_eq (x : Fp) : Jacobian.toZ x = Fp.toZMod x :=
-  ZMod.natCast_zmod_val (Fp.toZMod x)
-
 private theorem affX_of_scaleX {p q : Jacobian Fp.modulus} {s : Fp}
     (hx : q.x = s * p.x) (hz : q.z = p.z) :
     Jacobian.affX q = Fp.toZMod s * Jacobian.affX p := by
   unfold Jacobian.affX
-  rw [hx, hz, Jacobian.toZ_mul, coordinateToZ_eq s, mul_div_assoc]
+  rw [hx, hz, Jacobian.toZ_mul, Fp.toZ_eq_toZMod s, mul_div_assoc]
 
 private theorem scaleX_z {F : Type} [Mul F] (factor : F) (p : Jacobian.Coords F) :
     (scaleX factor p).z = p.z := rfl
@@ -2629,24 +2626,6 @@ private theorem raw_fixed_words (l : Montgomery.Raw) :
 private noncomputable def signedValue (w : WordPair) : Int :=
   (w.lo.toNat : Int) + w.hi.toInt64.toInt * 2^64
 
-private theorem joint_word_shift_right (x : UInt64) : (x >>> 1).toNat = x.toNat / 2 := by
-  rw [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
-  rfl
-
-private theorem joint_word_shift_left63 (x : UInt64) :
-    (x <<< 63).toNat = x.toNat % 2 * 2^63 := by
-  rw [UInt64.toNat_shiftLeft, Nat.shiftLeft_eq]
-  change x.toNat * 2^63 % 2^64 = x.toNat % 2 * 2^63
-  omega
-
-private theorem joint_word_half_lo (w : WordPair) :
-    ((w.lo >>> 1) + (w.hi <<< 63)).toNat = w.lo.toNat / 2 + w.hi.toNat % 2 * 2^63 := by
-  rw [UInt64.toNat_add, joint_word_shift_right, joint_word_shift_left63]
-  have h := UInt64.toNat_lt_size w.lo
-  change w.lo.toNat < 2^64 at h
-  apply Nat.mod_eq_of_lt
-  omega
-
 private theorem arithmeticShiftRight_int (h : UInt64) :
     ((h.toInt64 >>> 1).toUInt64.toInt64).toInt = h.toInt64.toInt / 2 := by
   simp only [Int64.toInt64_toUInt64]
@@ -2672,7 +2651,7 @@ private theorem signedHalf_eq (lo hi : UInt64) :
   unfold signedValue signedHalf
   dsimp only
   rw [arithmeticShiftRight_int, show ((lo >>> 1) + (hi <<< 63)).toNat =
-      lo.toNat / 2 + hi.toNat % 2 * 2^63 from joint_word_half_lo ⟨lo, hi⟩]
+      lo.toNat / 2 + hi.toNat % 2 * 2^63 from word_half_lo ⟨lo, hi⟩]
   rw [int64_word_eq_cond]
   split <;> omega
 
@@ -2840,10 +2819,6 @@ private theorem low_bit_zero_iff (w : WordPair) :
   change (w.lo &&& 1).toNat = 0 ↔ signedValue w % 2 = 0
   omega
 
-private theorem joint_and_distrib (a b c : UInt64) : (a ||| b) &&& c = (a &&& c) ||| (b &&& c) := by
-  apply UInt64.toNat_inj.mp
-  simp only [UInt64.toNat_and, UInt64.toNat_or, Nat.and_or_distrib_right]
-
 private noncomputable def signedRange (a : Int) : Prop := -(2^127 : Int) + 8 ≤ a ∧ a < 2^127 - 8
 
 private theorem recodeJoint_eq (a b : WordPair) (ha : signedRange (signedValue a))
@@ -2856,7 +2831,7 @@ private theorem recodeJoint_eq (a b : WordPair) (ha : signedRange (signedValue a
   have hl := jointDigit_valid (signedValue a) (signedValue b)
   dsimp only at hl
   have hz : ((a.lo ||| b.lo) &&& 1 == 0) ↔ signedValue a % 2 = 0 ∧ signedValue b % 2 = 0 := by
-    simp only [beq_iff_eq, joint_and_distrib, UInt64.or_eq_zero_iff, low_bit_zero_iff]
+    simp only [beq_iff_eq, and_distrib, UInt64.or_eq_zero_iff, low_bit_zero_iff]
   unfold recodeJoint
   split
   · rename_i he
@@ -3143,7 +3118,7 @@ private theorem jointAction_turn (P : curve.Point) (c : Int × Int) :
   abel
 
 private theorem jointZValue_ofFin (a : Fp) : zValue (Montgomery.ofFin a) = Fp.toZMod a :=
-  (congrArg Jacobian.toZ (readOfFin a)).trans (coordinateToZ_eq a)
+  (congrArg Jacobian.toZ (readOfFin a)).trans (Fp.toZ_eq_toZMod a)
 
 section
 attribute [local irreducible] Montgomery.square Montgomery.mul

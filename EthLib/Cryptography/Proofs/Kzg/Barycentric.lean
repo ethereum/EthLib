@@ -152,7 +152,7 @@ theorem evaluatePolynomialInEvaluationFormAux_slowPath_sum
         * (z ^ p.size - 1) * ((p.size : Nat) : Fr)⁻¹ := by
   rw [evaluatePolynomialInEvaluationFormAux_slowPath p D z hsize h,
       barycentricRefSum_eq_sum, Bls.Fr.hpow_ofNat_eq_pow z hw,
-      Bls.Fr.inverse_eq_inv, Bls.Fr.ofNat_eq_natCast, Bls.Fr.one_def]
+      Bls.Fr.inverse_eq_inv, Bls.Fr.ofNat_eq_natCast, Bls.Fr.one_eq_one]
 
 /-- Off the evaluation domain, evaluation of a blob polynomial in plain field operations. -/
 theorem evaluatePolynomialInEvaluationForm_slowPath_sum
