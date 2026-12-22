@@ -2505,6 +2505,7 @@ The frame halts out of gas, or from Glamsterdam in a static frame on the error o
 The step fails with that error (`Logic.createStep_eq_error_of_gas_lt`, `Proofs/Evm/Logic/Create.lean`), and neither error aborts the run.
 The rule needs no premise on the balance, the nonce or the depth: the frame halts whatever they are.
 The rule leaves out a creation that pays the price and then fails: init code over the limit of EIP-3860, before Glamsterdam a static frame (EIP-214), or from Glamsterdam the state gas of a new account (`Logic.createStep_fails_of_newAccount`).
+`Logic.create_halts_of_isStatic` and `Logic.create2_halts_of_isStatic` (`Proofs/Evm/Logic/Static.lean`) state that a step from any static frame at CREATE or CREATE2 halts it with an error, whatever its gas.
 The halt tactic does not apply this rule, since it has no case for an opcode that sends a message.
 A creation pops three or four words and pushes one, so it cannot overflow the stack.
 No rule covers a stack overflow or too little gas at the other instructions or the calls.
