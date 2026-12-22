@@ -34,6 +34,7 @@ public import EthLib.Execution.Proofs.Evm.Call.MeterRules
 public import EthLib.Execution.Proofs.Evm.Call.MeterSteps
 public import EthLib.Execution.Proofs.Evm.Call.MissingCode
 public import EthLib.Execution.Proofs.Evm.Call.NoAccount
+public import EthLib.Execution.Proofs.Evm.Call.NoEmptyAccount
 public import EthLib.Execution.Proofs.Evm.Call.Noninterference
 public import EthLib.Execution.Proofs.Evm.Call.NoninterferenceRun
 public import EthLib.Execution.Proofs.Evm.Call.Nonce
