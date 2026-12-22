@@ -247,6 +247,7 @@ That holds at every fork, whether or not the call ends with an error.
 The call must move no value from that account, and must run no code there. -/
 theorem creditsCodeless_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- The call runs to the frame `ended`, which may have halted with an error.
     (h : processMessage fork message state substate meter held = .ok ended)
@@ -268,6 +269,7 @@ The creation must move no value from that account.
 The nonce of its new address must not be the greatest nonce of EIP-2681. -/
 theorem creditsCodeless_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- The nonce of the new address is not the greatest nonce of EIP-2681.
     (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)

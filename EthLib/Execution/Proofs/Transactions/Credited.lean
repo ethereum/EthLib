@@ -128,8 +128,8 @@ theorem onlyCredited_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
       decide
     have after := PlainAccount.of_createsFresh (createsFresh_processCreateMessage guard hrun) plain₁
       ne.symm
-    exact ⟨creditsCodeless_processCreateMessage guard hrun funds₁ plain₁.2.2 after.2.1, fun marked =>
-      unmarked_processCreateMessage guard hrun ne plain₁ unmarked₁
+    exact ⟨creditsCodeless_processCreateMessage guard hrun funds₁ plain₁.2.2 after.2.1,
+      fun marked => unmarked_processCreateMessage guard hrun ne plain₁ unmarked₁
         (accountsToDelete_ofFrame_subset _ _ _ address marked)⟩
   · have empty : first.message.currentTarget = address → first.message.code.size = 0 :=
       fun at_ => runsNone (by rw [call, recipient target call, ← current, at_])
