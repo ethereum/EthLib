@@ -3,11 +3,12 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
 public import EthLib.Consensus.Proofs.PaymentWeight
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
+public import EthLib.Consensus.Proofs.ProposerPayment
 public import EthLib.Consensus.Proofs.Transition.EffectiveKept
-public import EthLib.Consensus.Proofs.Transition.PaymentReleaseRun
 
 import EthLib.Consensus.Proofs.HonestAggregation
-import EthLib.Consensus.Proofs.Transition.Committees
+import EthLib.Consensus.Proofs.Transition.RandaoRun
+import EthLib.Consensus.Proofs.Transition.RunKept
 
 /-!
 # Proofs: builder withhold safety
@@ -130,131 +131,19 @@ theorem Execution.slotPaymentWeight_le_of_withheld {x y : ForkedBeaconState pres
   exact Option.some_ne_none block missing
 
 
-/-! ## Fixed-committee withhold bound and epoch-boundary forfeiture -/
+/-! ## The payment of a withheld block at the end of the next epoch -/
 
-section FixedCommittee
+section EndCommittees
 
 variable {x y : ForkedBeaconState preset} {slot : Slot}
 
--- Neither of the two Electra queues writes the RANDAO mixes carried from Deneb.
-private theorem randaoMixes_queuePreActivation {f : Fork} {electra : .pectra ≤ f}
-    {state next : BeaconState preset f} {index : ValidatorIndex}
-    (ok : queuePreActivation state electra index = .ok next) :
-    next.randaoMixes = state.randaoMixes := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, -, _, -, _, -, _, balance, _, validator, rfl⟩ := ok
-  exact (payloadInputs_setValidator validator).randaoMixes.trans
-    (payloadInputs_setBalance balance).randaoMixes
-
-private theorem randaoMixes_queueCompoundingExcess {f : Fork} {electra : .pectra ≤ f}
-    {state next : BeaconState preset f} {index : Nat}
-    (ok : queueCompoundingExcess state electra index = .ok next) :
-    next.randaoMixes = state.randaoMixes := by
-  rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queued⟩
-  · rfl
-  · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
-    rfl
-
-private theorem randaoMixes_upgradeToElectra {before : BeaconState preset .dencun}
-    {after : BeaconState preset .pectra} (ok : upgradeToElectra config before = .ok after) :
-    after.randaoMixes = before.randaoMixes := by
-  simp only [upgradeToElectra, bind_ok_iff] at ok
-  obtain ⟨_, -, _, -, _, -, _, -, middle, waiting, excess⟩ := ok
-  let carried := fun s : BeaconState preset .pectra => s.randaoMixes = before.randaoMixes
-  have first : carried middle := foldlM_ok_invariant carried
-    (fun _ _ _ same step => (randaoMixes_queuePreActivation step).trans same) rfl waiting
-  exact foldlM_ok_invariant carried
-    (fun _ _ _ same step => (randaoMixes_queueCompoundingExcess step).trans same) first excess
-
--- A fork upgrade never writes any RANDAO mix.
-private theorem randaoMixes_upgradeNext {pre : ForkedBeaconState preset}
-    {post : {s : ForkedBeaconState preset // pre.fork < s.fork}}
-    (ok : upgradeNext config checks pre = .ok post) :
-    post.val.state.randaoMixes = pre.state.randaoMixes := by
-  obtain ⟨f, before⟩ := pre
-  cases f <;> simp only [upgradeNext] at ok
-  all_goals try solve | cases ok; rfl | cases ok
-  all_goals
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨after, upgraded, rfl⟩ := ok
-  case phase0 =>
-    obtain ⟨_, folded, _, rfl⟩ := upgradeToAltair_ok upgraded
-    obtain ⟨_, rfl, -⟩ := foldlM_translateAttestation folded
-    rfl
-  case dencun => exact randaoMixes_upgradeToElectra upgraded
-  case pectra =>
-    simp only [upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at upgraded
-    obtain ⟨_, -, rfl⟩ := upgraded
-    rfl
-  case fusaka =>
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-    rfl
-
--- In either kind of step, the only possible RANDAO mix write is at the destination epoch.
-private theorem mixesKeptBut_step (step : Step config checks x y) :
-    MixesKeptBut (getCurrentEpoch y.state) x.state y.state := by
-  cases step with
-  | slot ok =>
-    obtain ⟨advanced, moved, upgraded⟩ := bind_ok_iff.mp ok
-    have kept : y.state.randaoMixes = advanced.randaoMixes :=
-      processUpgrades_induction (forked := ⟨x.fork, advanced⟩)
-        (property := fun s => s.state.randaoMixes = advanced.randaoMixes)
-        (fun same up => (randaoMixes_upgradeNext up).trans same) rfl upgraded
-    have epoch : getCurrentEpoch y.state = getCurrentEpoch advanced := by
-      unfold getCurrentEpoch
-      rw [processUpgrades_slot upgraded]
-    rw [epoch]
-    intro read apart
-    rw [kept]
-    exact mixesKeptBut_advanceSlot moved read apart
-  | @block f before after engine signed _ ok =>
-    obtain ⟨block, rfl⟩ := applySignedBlock_steps ok
-    have epoch : getCurrentEpoch block.result = getCurrentEpoch before := by
-      simp only [getCurrentEpoch, (frame_processBlock block.processedOk).slot]
-    change MixesKeptBut (getCurrentEpoch block.result) before block.result
-    rw [epoch]
-    exact mixesKeptBut_processBlock block.processedOk
-
--- A RANDAO mix position outside the epoch span of a run stays unchanged across the run.
-private theorem readCircular_randaoMixes_run (run : Run config checks x y) (read : Epoch)
-    (apart : ∀ epoch : Epoch, getCurrentEpoch x.state ≤ epoch → epoch ≤ getCurrentEpoch y.state →
-      read % preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ epoch % preset.EPOCHS_PER_HISTORICAL_VECTOR) :
-    readCircular y.state.randaoMixes.elements read =
-      readCircular x.state.randaoMixes.elements read := by
-  induction run with
-  | nil => rfl
-  | snoc pre step ih =>
-    have last := step.chainStep.currentEpoch_le
-    have first := currentEpoch_le_of_chainSteps pre.chainSteps
-    exact (mixesKeptBut_step step read
-      (apart _ (UInt64.le_trans first last) (UInt64.le_refl _))).trans
-      (ih fun epoch low high => apart epoch low (UInt64.le_trans high last))
-
--- The attester seed of an epoch stays unchanged across a run before the ring wraps around it.
-private theorem getSeed_attester_run (run : Run config checks x y) {epoch : Epoch}
-    (final : epoch.toNat ≤ (getCurrentEpoch x.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    (inRing : (getCurrentEpoch y.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
-      epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    getSeed y.state epoch DOMAIN_BEACON_ATTESTER =
-      getSeed x.state epoch DOMAIN_BEACON_ATTESTER := by
-  refine getSeed_eq_of_mix _ fun shifted reads => readCircular_randaoMixes_run run shifted ?_
-  intro written low high same
-  have lower := UInt64.le_iff_toNat_le.mp low
-  have upper := UInt64.le_iff_toNat_le.mp high
-  have congruent := congrArg UInt64.toNat same
-  rw [UInt64.toNat_mod, UInt64.toNat_mod] at congruent
-  exact Nat.mod_ne_of_sub_lt (low := written.toNat) (high := shifted.toNat)
-    (length := preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (by omega) (by omega) congruent
-
--- Committee agreement for a slot between two forked states.
+-- Two states agree on the committees of the epoch of a slot and on their count.
 private def SlotCommitteeAgreement (slot : Slot) (x y : ForkedBeaconState preset) : Prop :=
   let epoch := computeEpochAtSlot preset slot
   CommitteesKept epoch x.state y.state ∧
     getCommitteeCountPerSlot x.state epoch = getCommitteeCountPerSlot y.state epoch
 
+-- A run from the epoch of a slot, ending before the ring wraps, keeps its committees and count.
 private theorem slotCommitteeAgreement_run (run : Run config checks x y)
     -- The seed of the slot's epoch is already fixed at `x`.
     (final : (computeEpochAtSlot preset slot).toNat ≤
@@ -267,12 +156,10 @@ private theorem slotCommitteeAgreement_run (run : Run config checks x y)
     -- The committees and committee count of `slot` agree at `x` and `y`.
     SlotCommitteeAgreement slot x y := by
   have active := activeKept_of_chainSteps run.chainSteps
-  have checked := active.getActiveValidatorIndicesChecked_eq fixed
-  have seed := getSeed_attester_run run final inRing
-  have count : getCommitteeCountPerSlot x.state (computeEpochAtSlot preset slot) =
-      getCommitteeCountPerSlot y.state (computeEpochAtSlot preset slot) := by
-    simp only [getCommitteeCountPerSlot, active.getActiveValidatorIndices_eq fixed]
-  exact ⟨CommitteesKept.of_seed checked seed, count⟩
+  have seed := getSeed_eq_of_mixes_apart (state := x.state) (other := y.state)
+    run.readCircular_randaoMixes final inRing DOMAIN_BEACON_ATTESTER
+  exact ⟨CommitteesKept.of_seed (active.getActiveValidatorIndicesChecked_eq fixed) seed,
+    (active.getCommitteeCountPerSlot_eq fixed).symm⟩
 
 -- Splitting at any contained step gives committee agreement from before that step to the end.
 private theorem slotCommitteeAgreement_contains (run : Run config checks x y)
@@ -351,12 +238,13 @@ private theorem committeeIndex_lt_of_processBlock {f : Fork}
   rw [← active.getCommitteeCountPerSlot_eq fixed]
   exact committeeIndex_lt_of_processAttestation applied named
 
--- Whether validator `i` sits in a committee of `slot` on state `s`.
+-- Validator `i` sits in a committee of `slot` on state `s`, at an index below the count.
 private def SeatedAt (s : ForkedBeaconState preset) (slot : Slot) (i : ValidatorIndex) : Prop :=
   ∃ index committee,
     index < getCommitteeCountPerSlot s.state (computeEpochAtSlot preset slot) ∧
     getBeaconCommittee s.state slot index = .ok committee ∧ i ∈ committee
 
+-- A voter in a block step sits in a committee of the slot of its vote, read before the block.
 private theorem seatedAt_of_vote {i : ValidatorIndex} {data : AttestationData}
     (step : Step config checks x y) (vote : (i, data) ∈ step.votes) (atSlot : data.slot = slot) :
     SeatedAt x slot i := by
@@ -373,6 +261,7 @@ private theorem seatedAt_of_vote {i : ValidatorIndex} {data : AttestationData}
     exact ⟨index, committee, committeeIndex_lt_of_processBlock run.processedOk listed named,
       read, inside⟩
 
+-- Two states that agree on the committees of a slot seat the same validators in them.
 private theorem seatedAt_of_agreement {i : ValidatorIndex}
     (agreement : SlotCommitteeAgreement slot x y) (seat : SeatedAt x slot i) :
     SeatedAt y slot i := by
@@ -380,6 +269,7 @@ private theorem seatedAt_of_agreement {i : ValidatorIndex}
   obtain ⟨committees, count⟩ := agreement
   exact ⟨index, committee, count ▸ below, (committees slot index rfl).trans read, member⟩
 
+-- A validator seated on the end state is in the registry of the start state.
 private theorem lt_size_of_seatedAt {i : ValidatorIndex}
     (agreement : SlotCommitteeAgreement slot x y) (seat : SeatedAt y slot i) :
     i.toNat < x.state.validators.data.size := by
@@ -388,8 +278,8 @@ private theorem lt_size_of_seatedAt {i : ValidatorIndex}
   exact lt_size_of_mem_getActiveValidatorIndices
     (mem_getActiveValidatorIndices_of_getBeaconCommittee read member)
 
--- Every intermediate step epoch in a 1-epoch run is either the start epoch or the end epoch.
-private theorem effectiveBalance_le_endpoint_drift {u : ForkedBeaconState preset}
+-- Within a run that changes epoch at most once, an effective balance is at most an end value.
+private theorem effectiveBalance_le_max_of_near {u : ForkedBeaconState preset}
     -- Prefix and suffix runs splitting at `u`.
     (pre : Run config checks x u) (rest : Run config checks u y)
     -- The run spans at most one epoch transition.
@@ -398,33 +288,28 @@ private theorem effectiveBalance_le_endpoint_drift {u : ForkedBeaconState preset
     {i : ValidatorIndex} (initial : i.toNat < x.state.validators.data.size)
     -- The validator record at `u`.
     {validator : Validator} (found : u.state.validators.data[i.toNat]? = some validator) :
-    -- The effective balance at `u` is bounded by the end balance plus any drop from `x`.
-    validator.effectiveBalance.toNat ≤
-      effectiveAt y i.toNat +
-        (effectiveAt x i.toNat - effectiveAt y i.toNat) := by
+    -- The effective balance at `u` is at most the larger of those at `x` and at `y`.
+    validator.effectiveBalance.toNat ≤ max (effectiveAt x i.toNat) (effectiveAt y i.toNat) := by
   have value : effectiveAt u i.toNat = validator.effectiveBalance.toNat := by
     simp only [effectiveAt, found, Option.map_some, Option.getD_some]
   have low := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
   have high := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
   rw [← value]
+  -- The state `u` is in the epoch of `x` or in that of `y`, which keeps its effective balances.
   by_cases same : getCurrentEpoch u.state = getCurrentEpoch x.state
-  · have atStart : effectiveAt u i.toNat = effectiveAt x i.toNat :=
-      pre.effectiveKept_of_same_epoch same i.toNat initial
-    rw [atStart]
-    omega
+  · rw [pre.effectiveKept_of_same_epoch same i.toNat initial]
+    exact Nat.le_max_left _ _
   · have different := mt UInt64.toNat_inj.mp same
     have last : getCurrentEpoch y.state = getCurrentEpoch u.state :=
       UInt64.toNat_inj.mp (by omega)
     obtain ⟨present, -⟩ := Array.getElem?_eq_some_iff.mp found
-    have atEnd : effectiveAt y i.toNat = effectiveAt u i.toNat :=
-      rest.effectiveKept_of_same_epoch last i.toNat present
-    rw [← atEnd]
-    exact Nat.le_add_right _ _
+    rw [← rest.effectiveKept_of_same_epoch last i.toNat present]
+    exact Nat.le_max_right _ _
 
-/-- A withheld block gains payment weight only from dishonest committee members on the end state.
+/-- A withheld block gains payment weight only from dishonest members of its end committees.
 
-Each voter's balance is bounded by its end-state balance plus any drop from the start state. -/
-theorem Execution.slotPaymentWeight_le_of_withheld_fixed {x y : ForkedBeaconState preset}
+Each of them weighs at most the larger of its effective balances at the start and at the end. -/
+theorem Execution.slotPaymentWeight_le_of_withheld_endCommittees {x y : ForkedBeaconState preset}
     -- The execution of the honest stores.
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J)
@@ -447,17 +332,16 @@ theorem Execution.slotPaymentWeight_le_of_withheld_fixed {x y : ForkedBeaconStat
       ((e.world k).state v).blocks[root]? = none)
     -- An assumption on signatures: each honest vote for the block at its slot was sent.
     (signedVotes : HonestVotesSent e run slot root) :
-    -- Some voters outside the honest set, all seated in committees of `slot` on `y`.
+    -- Some voters, each not honest.
     ∃ voters : Finset ValidatorIndex,
       (∀ i ∈ voters, i ∉ J ∧
+        -- Each sits in a committee of the slot, read on the end state.
         ∃ index committee,
           index < getCommitteeCountPerSlot y.state (computeEpochAtSlot preset slot) ∧
           getBeaconCommittee y.state slot index = .ok committee ∧ i ∈ committee) ∧
-      -- The payment weight grows by at most their end-state stake plus effective-balance drop.
+      -- The weight grows by at most their stake, each at its larger end effective balance.
       y.slotPaymentWeight slot ≤ x.slotPaymentWeight slot +
-        Models.stake (fun i => effectiveAt y i.toNat) voters +
-        Models.stake (fun i => effectiveAt x i.toNat -
-          effectiveAt y i.toNat) voters := by
+        Models.stake (fun i => max (effectiveAt x i.toNat) (effectiveAt y i.toNat)) voters := by
   have near : (getCurrentEpoch y.state).toNat ≤ (getCurrentEpoch x.state).toNat + 1 := by
     rwa [startEpoch]
   have agreement := slotCommitteeAgreement_contains (slot := slot) run
@@ -465,9 +349,9 @@ theorem Execution.slotPaymentWeight_le_of_withheld_fixed {x y : ForkedBeaconStat
     (startEpoch ▸ getCurrentEpoch_le_activityFixedEpoch x.state) (by omega)
   obtain ⟨voters, balance, origin, growth⟩ :=
     e.slotPaymentWeight_le_of_withheld run apart nonzero atSlot withheld signedVotes
+  -- Each voter sits in a committee of the end state and weighs at most its larger end balance.
   have pointwise : ∀ i ∈ voters, (i ∉ J ∧ SeatedAt y slot i) ∧
-      balance i ≤ effectiveAt y i.toNat +
-        (effectiveAt x i.toNat - effectiveAt y i.toNat) := by
+      balance i ≤ max (effectiveAt x i.toNat) (effectiveAt y i.toNat) := by
     intro i member
     obtain ⟨dishonest, u, w, step, included, data, validator, vote, atData, -, -, -, found,
       weight⟩ := origin i member
@@ -476,22 +360,16 @@ theorem Execution.slotPaymentWeight_le_of_withheld_fixed {x y : ForkedBeaconStat
     have initial := lt_size_of_seatedAt agreement.1 seat
     obtain ⟨pre, post, -⟩ := run.contains_split step included
     have rest := (Run.snoc .nil step).append post
-    exact ⟨⟨dishonest, seat⟩,
-      weight.symm ▸ effectiveBalance_le_endpoint_drift pre rest near initial found⟩
+    exact ⟨⟨dishonest, seat⟩, weight.symm ▸ effectiveBalance_le_max_of_near pre rest near initial found⟩
   have sumLe : Models.stake balance voters ≤
-      Models.stake (fun i => effectiveAt y i.toNat) voters +
-      Models.stake (fun i => effectiveAt x i.toNat -
-        effectiveAt y i.toNat) voters := by
-    unfold Models.stake
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_le_sum fun i member => (pointwise i member).2
-  refine ⟨voters, fun i member => (pointwise i member).1, ?_⟩
-  omega
+      Models.stake (fun i => max (effectiveAt x i.toNat) (effectiveAt y i.toNat)) voters :=
+    Finset.sum_le_sum fun i member => (pointwise i member).2
+  exact ⟨voters, fun i member => (pointwise i member).1, by omega⟩
 
-/-- A withheld block with dishonest committee stake plus drop below quorum forfeits its payment.
+/-- A withheld block whose dishonest committee stake stays below the quorum misses the quorum.
 
-The epoch-boundary shift does not release the slot and removes it from the payment window. -/
-theorem Execution.builderPayment_forfeited_of_withheld {x y : ForkedBeaconState preset}
+So the slot step that ends the epoch after its slot does not release its payment. -/
+theorem Execution.slotPaymentNotReleased_of_withheld {x y : ForkedBeaconState preset}
     -- The execution of the honest stores.
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J)
@@ -503,8 +381,8 @@ theorem Execution.builderPayment_forfeited_of_withheld {x y : ForkedBeaconState 
     (nonzero : slot ≠ 0)
     -- The run starts in the epoch of `slot`.
     (startEpoch : getCurrentEpoch x.state = computeEpochAtSlot preset slot)
-    -- The run ends in the epoch following `slot`.
-    (endEpoch : (getCurrentEpoch y.state).toNat = (computeEpochAtSlot preset slot).toNat + 1)
+    -- The run ends in the epoch after that of `slot`.
+    (endEpoch : (computeEpochAtSlot preset slot).toNat + 1 = (getCurrentEpoch y.state).toNat)
     -- Each state of the run that reads a block root at the slot reads the root of the block.
     (atSlot : ∀ other, run.Records slot other → other = root)
     -- No up-to-date honest store of the slot holds the block at the attestation deadline.
@@ -514,60 +392,51 @@ theorem Execution.builderPayment_forfeited_of_withheld {x y : ForkedBeaconState 
       ((e.world k).state v).blocks[root]? = none)
     -- An assumption on signatures: each honest vote for the block at its slot was sent.
     (signedVotes : HonestVotesSent e run slot root)
-    -- The end state is at Gloas or later.
+    -- The fork of the end state is Gloas or later.
     (gloas : .glamsterdam ≤ y.fork)
-    -- The payment weight starts at 0.
-    (zeroStart : x.slotPaymentWeight slot = 0)
-    -- The preset has positive quorum parameters.
+    -- The preset has a payment quorum of at least one gwei.
     (positive : preset.PaymentQuorumPositive)
-    -- The payment invariants hold at the end state.
-    (facts : PaymentFacts y.state gloas)
-    -- The epoch-boundary slot transition from `y.state` succeeds.
-    {next : BeaconState preset y.fork}
-    -- The slot step succeeds.
-    (computed : advanceSlot config checks y.state = .ok next)
-    -- The slot step lands on an epoch boundary.
-    (boundary : next.slot % preset.SLOTS_PER_EPOCH = 0)
-    -- A finset of dishonest validators.
+    -- The parent payment is fresh, as the builder debt invariant gives.
+    (fresh : ParentPaymentFresh y.state gloas)
+    -- A payment with a positive weight has a positive amount, as on a chain from Gloas.
+    (paid : WeightedPaymentsFunded y.state gloas)
+    -- The window's first half is empty in the genesis epoch, as on a chain from Gloas.
+    (genesis : GenesisFirstHalfEmpty y.state gloas)
+    -- The slot step takes the end state to `next`.
+    {next : BeaconState preset y.fork} (computed : advanceSlot config checks y.state = .ok next)
+    -- That step ends an epoch.
+    (ends : next.slot % preset.SLOTS_PER_EPOCH = 0)
+    -- A set of validators that holds each dishonest member of a committee of the slot at `y`.
     (dishonest : Finset ValidatorIndex)
-    -- The finset covers every dishonest committee member of `slot` on `y`.
     (covers : ∀ i,
       (∃ index committee,
         index < getCommitteeCountPerSlot y.state (computeEpochAtSlot preset slot) ∧
         getBeaconCommittee y.state slot index = .ok committee ∧ i ∈ committee) →
       i ∉ J → i ∈ dishonest)
-    -- Their end-state stake plus balance drop stays strictly below quorum.
+    -- The weight at `x` and their stake, each at its larger end balance, stay below the quorum.
     (belowQuorum : ∀ quorum, getBuilderPaymentQuorumThreshold y.state = .ok quorum →
-      Models.stake (fun i => effectiveAt y i.toNat) dishonest +
-      Models.stake (fun i => effectiveAt x i.toNat -
-        effectiveAt y i.toNat) dishonest < quorum.toNat) :
-    -- The boundary step reads the quorum, misses it, does not release the slot, and drops it.
-    ∃ quorum released,
-      getBuilderPaymentQuorumThreshold y.state = .ok quorum ∧
-      y.slotPaymentWeight slot < quorum.toNat ∧
+      x.slotPaymentWeight slot +
+        Models.stake (fun i => max (effectiveAt x i.toNat) (effectiveAt y i.toNat)) dishonest <
+          quorum.toNat) :
+    -- The end state reads a quorum, and the slot step releases the payments of a list.
+    ∃ quorum released, getBuilderPaymentQuorumThreshold y.state = .ok quorum ∧
       PaymentRelease y.state next gloas released ∧
-      ¬ ReachesQuorum config checks y.state gloas slot ∧
-      slot ∉ released ∧
-      slotPaymentPosition next slot = none ∧
-      ¬ PaymentInWindow next gloas slot ∧
-      (⟨y.fork, next⟩ : ForkedBeaconState preset).slotPaymentWeight slot = 0 := by
-  obtain ⟨voters, memVoters, bound⟩ := e.slotPaymentWeight_le_of_withheld_fixed run apart nonzero
-    startEpoch (Nat.le_of_eq endEpoch) atSlot withheld signedVotes
-  obtain ⟨quorum, released, read, release, reaches, listed, -⟩ :=
-    advanceSlot_paymentRelease_iff gloas positive facts computed boundary endEpoch
+      -- The weight of the payment is below the quorum, and the list does not hold the slot.
+      y.slotPaymentWeight slot < quorum.toNat ∧ slot ∉ released := by
+  obtain ⟨voters, seated, bound⟩ := e.slotPaymentWeight_le_of_withheld_endCommittees run apart
+    nonzero startEpoch (Nat.le_of_eq endEpoch.symm) atSlot withheld signedVotes
+  obtain ⟨quorum, released, read, release, pays⟩ :=
+    advanceSlot_paymentRelease_iff gloas positive fresh paid genesis computed ends endEpoch
+  -- The voters are dishonest committee members, so their stake is at most that of the set.
   have subset : voters ⊆ dishonest := fun i member =>
-    covers i (memVoters i member).2 (memVoters i member).1
-  have mono1 := Models.stake_mono (w := fun i => effectiveAt y i.toNat) subset
-  have mono2 := Models.stake_mono
-    (w := fun i => effectiveAt x i.toNat - effectiveAt y i.toNat)
-    subset
+    covers i (seated i member).2 (seated i member).1
+  have mono := Models.stake_mono
+    (w := fun i => max (effectiveAt x i.toNat) (effectiveAt y i.toNat)) subset
   have short : y.slotPaymentWeight slot < quorum.toNat := by
     have := belowQuorum quorum read
     omega
-  have misses := Nat.not_le_of_lt short
-  exact ⟨quorum, released, read, short, release, mt reaches.mp misses, mt listed.mp misses,
-    advanceSlot_paymentWindow_exit gloas computed boundary endEpoch⟩
+  exact ⟨quorum, released, read, release, short, mt pays.mp (Nat.not_le_of_lt short)⟩
 
-end FixedCommittee
+end EndCommittees
 
 end EthLib.Consensus.Models.Network

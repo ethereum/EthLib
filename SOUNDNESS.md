@@ -13451,9 +13451,6 @@ So the weight of its payment grows along the run only by the stake of validators
 An honest validator signs a vote only at that deadline, for the head of its up-to-date store, which is a block that the store holds.
 The model lets an honest validator sign only at the deadline; an attester of the guide that signs earlier, on receipt of the block, is not modelled.
 The theorem assumes `HonestVotesSent`: every vote of an honest validator for the block at its slot that a block of the run carries is a statement of a message sent in the execution.
-`Execution.slotPaymentWeight_le_of_withheld_fixed` (same file) moves every voter's committee seat to the fixed end state `y` along a two-epoch run, bounding each balance by its end-state value plus any effective-balance drop from `x` to `y`.
-`advanceSlot_paymentRelease_iff` and `advanceSlot_paymentWindow_exit` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) characterize epoch-boundary payment release by the pre-slot quorum threshold and show the slot exits the window with weight 0.
-`Execution.builderPayment_forfeited_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) combines them: when starting weight is 0 and dishonest committee stake plus balance drop stays below quorum, the withheld block's payment is not released.
 That bundles four facts that the run does not give, since its signature checks are a parameter.
 Signatures of honest validators are not forged, an honest validator signs only by sending, the index that the run reads is that validator, and a store reachable from the anchor reads the vote.
 A run that carries such an honest vote cast before the start of the execution breaks it.
@@ -13463,9 +13460,21 @@ That says at most that the chain of the run holds the block at the slot.
 It holds trivially when no state of the run reads that slot.
 `Run.records_unique` (`Consensus/Proofs/Transition/ChainRoots.lean`) derives it from one state of the run that reads the root there.
 The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
-To compare the bound with the quorum, a later theorem must show that the committees of the slot agree on the states of its epoch and the next, and relate those balances to the total that the epoch step reads.
+The theorem below fixes the committees and bounds the balances on the ends of the run.
 Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them.
-The proposer payment theorems below need none either, but comparing the stake of the voters with the quorum will.
+The two theorems below and the proposer payment theorems need none either.
+
+`Execution.slotPaymentWeight_le_of_withheld_endCommittees` (same file) reads the voters on the end state of a run that starts in the epoch of the slot and ends at most one epoch later.
+Each voter then sits in a committee of the slot on that end state, and weighs at most the larger of its effective balances at the start and at the end.
+The committees agree along the run because their seed and active set are fixed at its start.
+Effective balances change only at an epoch step, and the run crosses at most one.
+`Execution.slotPaymentNotReleased_of_withheld` (same file) puts that bound against the quorum of the slot step that ends the epoch after the slot.
+Take a set that holds each committee member of the slot outside the honest set, on the end state.
+If the weight at the start plus the stake of that set, each member at its larger balance, is below the quorum, that step does not release the payment.
+`advanceSlot_paymentRelease_iff` (`Consensus/Proofs/ProposerPayment.lean`) gives the test of that step.
+It releases the slot exactly when the weight before the step reaches the quorum read on that state.
+The theorem covers only that release by quorum.
+A block that settles a delivered payload of the withheld block pays the bid on another path, and the theorem does not exclude it.
 
 `Run.slotPaymentWeight_ge` (`Consensus/Proofs/PaymentWeight.lean`) bounds that weight from below.
 Along a run from Gloas that starts after the slot, the weight grows by at least the stake of a set of voters.
