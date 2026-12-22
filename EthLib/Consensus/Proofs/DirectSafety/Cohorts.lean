@@ -31,7 +31,8 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 open DirectSafety (activeCount cohortCap validatorChurnLimit_le_cohortCap)
 
-private theorem cohortCap_mono {n m : Nat} (le : n ≤ m) :
+/-- The Phase 0 churn limit cannot decrease as the number of active validators grows. -/
+theorem cohortCap_mono {n m : Nat} (le : n ≤ m) :
     cohortCap config n ≤ cohortCap config m := by
   unfold cohortCap
   exact Nat.max_le.mpr ⟨Nat.le_max_left _ _,

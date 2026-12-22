@@ -65,7 +65,7 @@ theorem PendingVoted.mono {votes votes' : Set (ValidatorIndex × AttestationData
 /-! ## Blocks -/
 
 /-- The current or the previous epoch is at most the current one, and at most one before it. -/
-private theorem recent_bounds (state : BeaconState preset fork) (current : Bool) :
+theorem recent_bounds (state : BeaconState preset fork) (current : Bool) :
     (if current then getCurrentEpoch state else getPreviousEpoch state) ≤
         getCurrentEpoch state ∧
       (getCurrentEpoch state).toNat ≤

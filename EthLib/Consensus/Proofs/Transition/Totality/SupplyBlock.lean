@@ -491,10 +491,10 @@ private theorem rise_parentPayload {s t : BeaconState preset fork}
   have consolidations := Rise.foldlM_zero (fun _ _ _ ok => rise_consolidationRequest ok)
     consolidationsOk
   have builders := Rise.foldlM_zero (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
     exact Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩) buildersOk
   have exits := Rise.foldlM_zero (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
+    obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
     exact Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩) exitsOk
   have whole := (settle.rise.trans deposits).trans <| withdrawals.trans <| consolidations.trans <|
     builders.trans <| exits.trans (Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩)
@@ -764,10 +764,10 @@ private theorem flags_parentPayload {s t : BeaconState preset fork}
     (ParticipationKept.foldlM (fun _ _ _ ok => flags_consolidationRequest ok)
       consolidationsOk).trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact ⟨rfl, rfl⟩) buildersOk).trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
       exact ⟨rfl, rfl⟩) exitsOk).trans ⟨rfl, rfl⟩
 
 /-- From Electra to Fulu, the requests of a block keep both lists of flags. -/

@@ -4016,13 +4016,6 @@ private theorem processRegistryUpdates_lookup {fork : Fork} {u v : BeaconState p
   cases found''
   exact ⟨_, foundU, same, life⟩
 
-/-- Every epoch is at most the far future. -/
-theorem le_far (e : Epoch) : e ≤ FAR_FUTURE_EPOCH := by
-  rw [UInt64.le_iff_toNat_le]
-  have := e.toNat_lt
-  have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-  omega
-
 /-- Let a step keep every validator's key, effective balance, credentials and slashed flag.
 
 Then it keeps each entry of the registry. -/
@@ -4054,7 +4047,8 @@ theorem endpointCover_of_kept {x : ForkedBeaconState preset} {fork : Fork}
   have exits : getCurrentEpoch x.state < w₀.exitEpoch ∧ getCurrentEpoch u ≤ w₀.exitEpoch := by
     by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact ⟨UInt64.lt_of_lt_of_le notExited (le_far _), le_far _⟩
+      exact ⟨UInt64.lt_of_lt_of_le notExited (ActivationExitOrder.far_max _),
+        ActivationExitOrder.far_max _⟩
     · rw [← life.exitEpoch unset]
       exact ⟨notExited, epoch ▸ current⟩
   refine ⟨w₀, foundU, slashed clean, exits.1, exits.2, key.symm, ?_⟩
@@ -4080,12 +4074,12 @@ theorem futureCover_of_kept {x : ForkedBeaconState preset} {fork : Fork}
   refine ⟨w₀, foundU, ?_, slashed clean, ?_, key.symm, ?_⟩
   · by_cases unset : w₀.activationEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact UInt64.lt_of_lt_of_le laterU (le_far _)
+      exact UInt64.lt_of_lt_of_le laterU (ActivationExitOrder.far_max _)
     · rw [← life.activationEpoch unset]
       exact laterU
   · by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact UInt64.lt_of_lt_of_le notExited (le_far _)
+      exact UInt64.lt_of_lt_of_le notExited (ActivationExitOrder.far_max _)
     · rw [← life.exitEpoch unset]
       exact notExited
   · simp only [effectiveAt, found, foundU, effective, Option.map_some, Option.getD_some, le_refl]

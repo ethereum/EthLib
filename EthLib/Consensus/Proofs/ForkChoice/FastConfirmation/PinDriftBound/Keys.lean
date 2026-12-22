@@ -1727,25 +1727,6 @@ theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
         exact fun i => processDeposit_balance_le electra computed i)
     engine s block ok
 
-/-- No operation of a block records a consolidation event. -/
-theorem blockReplay_noConsolidations {f : Fork}
-    (early : f < .glamsterdam) (engine : ExecutionEngine preset f) (s : BeaconState preset f)
-    (block : BeaconBlock preset f) {post : BalanceReplay preset f}
-    (ok : blockBalanceReplay (config := config) (checks := checks)
-      early engine s block = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations :=
-  blockReplay_invariant early (fun l => ∀ e ∈ l, e.source ≠ .consolidations)
-    (fun _ h => by simp at h)
-    (fun l e _ notConsolidation held e' member => by
-      rcases List.mem_append.mp member with old | new
-      · exact held e' old
-      · exact (List.mem_singleton.mp new) ▸ notConsolidation)
-    (fun l s t dep credit debit held _ e' member => by
-      rcases List.mem_append.mp member with old | new
-      · exact held e' old
-      · obtain rfl := List.mem_singleton.mp new
-        exact fun eq => by cases eq)
-    engine s block ok
-
 /-- From Gloas, a block replay records no deposit event and no consolidation event.
 
 The payload of the parent records excess events, and the block's operations record other sources.
@@ -1832,21 +1813,6 @@ theorem blockStep_unconditional {f : Fork} {s t : BeaconState preset f}
   · exact fun e member deposit => absurd deposit (gloasBlockReplay_sources
       (Nat.le_of_not_lt early) engine s signed.message
       (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed) e member).1
-
-/-- No block step records a consolidation event, at every fork. -/
-theorem blockStep_noConsolidations {f : Fork} {s t : BeaconState preset f}
-    {engine : ExecutionEngine preset f} {signed : SignedBeaconBlock preset f}
-    {due : upgradeDue config ⟨f, s⟩ = false}
-    {ok : applySignedBlock config checks engine s signed true = .ok t}
-    {events : List (BalanceEvent preset)}
-    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
-    ∀ e ∈ events, e.source ≠ .consolidations := by
-  by_cases early : f < .glamsterdam
-  · exact blockReplay_noConsolidations early engine s signed.message
-      (Step.balanceEvents_block early replayed)
-  · exact fun e member => (gloasBlockReplay_sources (Nat.le_of_not_lt early) engine s
-      signed.message (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed) e
-      member).2
 
 /-- The deposit events of an epoch replay leave the balance of an exiting key alone.
 
@@ -1976,7 +1942,7 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
         · exact liftSlot e (priorSlot e old sourceEq)
         · cases step with
           | block engine signed due ok =>
-            exact absurd sourceEq (PinDrift.Internal.blockStep_noConsolidations addedOk e new)
+            exact absurd sourceEq (Step.block_balanceEvents_no_consolidations addedOk e new)
           | slot ok => exact ⟨_, _, ok, added, .last pre _, addedOk, new⟩
     · simp only [selected, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at rest
       subst rest
@@ -2615,7 +2581,7 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
         refine ⟨0, block_step inFork (by omega) ok started shape, fun {added} addedOk T => ?_⟩
         have none : (added.filter (·.source = .consolidations)) = [] :=
           List.filter_eq_nil_iff.mpr fun e member => by
-            simpa using PinDrift.Internal.blockStep_noConsolidations addedOk e member
+            simpa using Step.block_balanceEvents_no_consolidations addedOk e member
         simp [none]
       | slot ok =>
         obtain ⟨r, shapeLast, credits⟩ := slot_step_targets shared pre genesis caps delay electra

@@ -3087,10 +3087,10 @@ private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam �
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at action
   obtain ⟨deposited, depositedOk, exited, exitedOk, _, -, rfl⟩ := action
   have depositedSame := coverage_fold_keeps (fun _ _ _ action => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq action
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders action
     rfl) depositedOk
   have exitedSame := coverage_fold_keeps (fun _ _ _ action => by
-    obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq action
+    obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders action
     rfl) exitedOk
   exact exitedSame.trans depositedSame
 

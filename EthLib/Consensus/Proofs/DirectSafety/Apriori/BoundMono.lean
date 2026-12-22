@@ -84,11 +84,6 @@ The guard of the longer window forces this, since a crossing window fails it.
 private abbrev ForkSplit (h h' f f' : Nat) : Prop :=
   (f = 0 ∧ f' = 0) ∨ (f = h + 2 ∧ f' = h' + 2)
 
-/-- The count churn of Phase 0 grows with the active count. -/
-private theorem cohortCap_le {n m : Nat} (le : n ≤ m) :
-    cohortCap config n ≤ cohortCap config m :=
-  max_le_max_left _ (Nat.div_le_div_right le)
-
 /-- The non-slashing penalty grows with the weight and falls with a positive floor. -/
 private theorem epochPenalty_le {score w w' l l' t : Nat} (weight : w ≤ w') (lower : l' ≤ l)
     (pos : 0 < l') :
@@ -215,7 +210,7 @@ private theorem departureBudget_le {gloas : Bool}
     omega
   · simp only [departureBudgetWith, Nat.zero_lt_succ, ↓reduceIte]
     have exits := Nat.mul_le_mul exitSpan (Nat.mul_le_mul_left preset.MIN_ACTIVATION_BALANCE.toNat
-      (cohortCap_le (config := config) (Internal.countPath_monotone config (count + scheduled)
+      (cohortCap_mono (config := config) (Internal.countPath_monotone config (count + scheduled)
         (show h + 1 ≤ h' + 1 by omega))))
     omega
 
@@ -342,7 +337,7 @@ private theorem exitFlow_le {gloas : Bool}
   · have one : t < h + 2 := by omega
     have two : t' < h' + 2 := by omega
     simp only [exitFlowWith, one, two, ↓reduceIte]
-    exact Nat.mul_le_mul_left _ (cohortCap_le (Internal.countPath_monotone config _ (by omega)))
+    exact Nat.mul_le_mul_left _ (cohortCap_mono (Internal.countPath_monotone config _ (by omega)))
 
 /-- The consolidations of an epoch of the shorter window are at most those of any epoch after. -/
 private theorem consolidationFlow_le {gloas : Bool}

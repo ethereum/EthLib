@@ -39,7 +39,8 @@ def ActivationExitOrder (s : BeaconState preset fork) : Prop :=
 
 namespace ActivationExitOrder
 
-private theorem far_max (e : Epoch) : e ≤ FAR_FUTURE_EPOCH := by
+/-- Every epoch is at most the far future. -/
+theorem far_max (e : Epoch) : e ≤ FAR_FUTURE_EPOCH := by
   have := e.toNat_lt
   change e.toNat ≤ (FAR_FUTURE_EPOCH).toNat
   change e.toNat ≤ 18446744073709551615

@@ -2632,20 +2632,6 @@ private theorem intervalLoss_zero_credit (e : BalanceEvent preset)
     · simp [actualBalanceAt, Array.getElem?_eq_none (Nat.le_of_not_lt within)]
   omega
 
-private theorem intervalLoss_upgrade_sources {s : ForkedBeaconState preset}
-    {events : List (BalanceEvent preset)}
-    (ok : upgradeBalanceReplay (config := config) (checks := checks) s = .ok events) :
-    ∀ e ∈ events, e.source = .crossing := by
-  fun_induction upgradeBalanceReplay (config := config) (checks := checks) s
-      generalizing events with
-  | case1 s due ih =>
-    obtain ⟨next, _, rest⟩ := bind_ok_iff.mp ok
-    obtain ⟨prior, priorOk, last⟩ := bind_ok_iff.mp rest
-    have sources := ih next priorOk
-    repeat' split at last
-    all_goals cases last; simpa using sources
-  | case2 => cases ok; simp
-
 private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     -- One step goes from `x` to `y`.
     (step : Step config checks x y)
@@ -2682,7 +2668,7 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := intervalLoss_sites_upgrades upgrades
-    have sources := intervalLoss_upgrade_sources crossingOk
+    have sources := upgradeBalanceReplay_crossing crossingOk
     obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
     have nextOk := run.liftedNextOk
     obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := processEpochIfLastSlot_cases run.epochedOk
