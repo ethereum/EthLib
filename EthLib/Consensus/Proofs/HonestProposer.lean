@@ -1721,7 +1721,7 @@ end Advertise
 
 /-! ## The proof of a block -/
 
-/-- A merge of proofs, each of its statements, proves their statements one after another.
+/-- A merge of proofs, each of which proves its own statements, proves them all in order.
 
 The merge must keep proofs valid, and there must be a proof to merge. -/
 theorem verifyAggregates_of_getBlockProof {checks : SignatureChecks} {prover : XMSSProver}

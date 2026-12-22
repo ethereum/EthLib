@@ -7706,12 +7706,17 @@ It needs no condition on the keys, and so no proof of possession.
 The condition on the aggregate takes the place of the condition of `fastAggregateVerify_aggregate_of_groups` that the secret keys do not sum to zero.
 `computeOnChainAggregate_spec` gives that condition for every attestation that `computeOnChainAggregate` returns.
 `fastAggregateVerify_perm` shows that the order of the keys does not change the fast aggregate verification.
+
 From PQ the attestation step checks no signature; the proof of the block covers the statements of its attestations.
-`checkAttestationCommittees_onChainAggregate_of_gossip_pq` and `processAttestation_onChainAggregate_of_gossip_pq` (`Consensus/Proofs/OnChainAggregate.lean`) show that the committee check and the attestation step accept the on-chain aggregate of network aggregates that gossip accepted, with any signature checks.
-They read the vote state of gossip, keep the premises on the runs and on the state of the block, and drop the bounds on the registry and the preset that only the indexed check needed.
-`onChainAggregate_statements_of_gossip_pq` (same file) reads the statements of that aggregate at a state that follows the common state by a run and keeps its signing context, with the leanXMSS keys of its fork in both registries.
-They are the statements of the network aggregates, by increasing committee, and a merge of their proofs in that order that keeps proofs valid proves them (`verifyAggregates_of_getBlockProof`, `Consensus/Proofs/HonestProposer.lean`).
-No theorem yet joins this to the check of the proof of a block that carries such aggregates.
+`checkAttestationCommittees_onChainAggregate_of_gossip_pq` and `processAttestation_onChainAggregate_of_gossip_pq` (`Consensus/Proofs/OnChainAggregate.lean`) show that the committee check and the attestation step accept the on-chain aggregate of network aggregates that gossip accepted.
+They read the vote state of gossip, and keep the two runs and the premises on the state of the block.
+They drop the premises on the signing context, and the bounds on the registry and the preset that only the indexed check needed.
+`onChainAggregate_statements_of_gossip_pq` (same file) reads the statements of that aggregate at a second state that also follows the common state.
+Both states keep the signing context of the common state, and in both registries each 48-byte key is the request form of the leanXMSS key of its validator.
+The statements are those of the network aggregates, by increasing committee.
+A merge of their proofs in that order that keeps proofs valid proves them (`verifyAggregates_of_getBlockProof`, `Consensus/Proofs/HonestProposer.lean`).
+No theorem joins this to the check of the proof of a block that carries such aggregates.
+
 `processAttestation_honestSlotAggregate`, in the section on Casper FFG, shows that an honest proposer's aggregate of a slot is also accepted by the attestation step.
 The Python suite checks the new state root against the state root of each valid sanity block case that the repository holds, at six forks from Phase 0 to Gloas.
 It checks the Eth1 vote, the pending deposit count, the custody requirement, the on-chain aggregate, the sync aggregate and the execution requests.

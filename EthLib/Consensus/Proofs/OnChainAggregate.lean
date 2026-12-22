@@ -35,11 +35,7 @@ The step of a later state of the same fork accepts it, under sufficient conditio
 
 Gossip accepted the aggregates, runs keep committees and keys, and the data passes its checks there.
 
-From PQ the step checks no signature, and the same holds without the bounds of the indexed check.
-
-The statements of the on-chain aggregate at a later state are those of its network aggregates.
-
-A merge of their proofs, by increasing committee, proves them.
+From PQ the step checks no signature; the merged proofs of the aggregates prove its statements.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/
@@ -529,7 +525,7 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate
     exact (each first firstMember).1
   · simpa [List.map_map, Function.comp_def, committeesEq, attestationData] using walked
 
-/-- From Electra, an aggregate of one committee, sized to it and with an attester, passes it. -/
+/-- From Electra, an aggregate of one committee, sized to it, with an attester, passes the check. -/
 private theorem checkAttestationCommittees_of_single
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
@@ -549,7 +545,7 @@ private theorem checkAttestationCommittees_of_single
     (sized : aggregate.aggregationBits.bits.size = committee.size)
     -- The attesters of the aggregate are `participants`.
     (participantsOk : getAttestingIndices config state aggregate = .ok participants)
-    -- There is one.
+    -- At least one validator attests.
     (nonempty : participants ≠ []) :
     -- The committee check passes.
     checkAttestationCommittees config state aggregate = .ok () := by
@@ -949,7 +945,6 @@ theorem processAttestation_onChainAggregate_of_gossip
     (fun pq => absurd before (Nat.not_lt_of_le pq)) deadline committees source payloadIndex paid
     (fun _ => valid) (fun pq => absurd before (Nat.not_lt_of_le pq)) proposer
 
-
 /-! ## From PQ: gossip aggregates to block step and merged proof -/
 
 /-- An epoch within the seed lookahead of a state has its activity fixed there. -/
@@ -977,30 +972,40 @@ private theorem gossip_pq {config : Config} {checks : SignatureChecks}
     -- The store's vote state for the aggregate is `vote`.
     (voteOk : store.voteState config fork checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok vote) :
-    -- The aggregate passes the committee, shuffle, statement, and proof checks at `vote`.
+    -- The data index is 0 or 1.
     signed.message.aggregate.data.index ≤ 1 ∧
     ∃ index active shuffled committee participants statements,
+      -- The aggregate names the one committee `index`.
       getCommitteeIndices (signed.message.aggregate.committeeBits (Nat.le_trans (by decide) pq)) =
         [index] ∧
+      -- The target is the epoch of the slot.
       signed.message.aggregate.data.target.epoch =
         computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
+      -- The committee index is below the count of committees in each slot of the target epoch.
       index < getCommitteeCountPerSlot config vote signed.message.aggregate.data.target.epoch ∧
+      -- The shuffle of the epoch of the slot at `vote` is `(active, shuffled)`.
       attesterShuffle vote (computeEpochAtSlot preset signed.message.aggregate.data.slot) =
         .ok (active, shuffled) ∧
+      -- The committee cut from it at `index` is `committee`.
       beaconCommitteeOf preset signed.message.aggregate.data.slot index
         (getCommitteeCountPerSlot config vote
           (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
         .ok committee ∧
+      -- The bits have one bit per member of it.
       signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
+      -- The attesters cut from the shuffle are `participants`.
       attestingIndicesOf signed.message.aggregate
         (getCommitteeCountPerSlot config vote
           (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
         .ok participants ∧
+      -- There is one.
       participants ≠ [] ∧
+      -- The statements of the aggregate at `vote` are `statements`.
       attestationStatementsOf config vote pq signed.message.aggregate
         (getCommitteeCountPerSlot config vote
           (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
         .ok statements ∧
+      -- The proof of the aggregate proves them.
       checks.xmss.verifyAggregates statements ⟨(signed.message.proof pq).data⟩ = true := by
   obtain ⟨small, index, one, inCommittee⟩ :=
     (validateAggregateAndProof_eq_accept_iff_of_pq pq).mp accepted
@@ -1026,7 +1031,7 @@ private theorem checkAttestationCommittees_single_pq {config : Config}
     (one : getCommitteeIndices (aggregate.committeeBits (Nat.le_trans (by decide) pq)) = [index])
     -- The target epoch is the epoch of the slot.
     (slotEpoch : aggregate.data.target.epoch = computeEpochAtSlot preset aggregate.data.slot)
-    -- The committee index is in range.
+    -- The committee index is below the count of committees in each slot of the target epoch.
     (inRange : index < getCommitteeCountPerSlot config state aggregate.data.target.epoch)
     -- The attester shuffle for the slot's epoch succeeds.
     (shuffleOk : attesterShuffle state (computeEpochAtSlot preset aggregate.data.slot) =
@@ -1069,7 +1074,7 @@ private theorem groups_single {slot : Slot} {perSlot : UInt64} {active : Array V
     Except.pure]
 
 open Cryptography.Xmss in
-/-- Walking concatenated committee bit blocks yields the concatenated keys and messages. -/
+/-- From PQ, a walk over blocks of bits, one per part, gives the keys and messages of the parts. -/
 private theorem groups_statements {config : Config}
     -- The fork is PQ or later.
     (pq : .pq ≤ fork) {perSlot : UInt64}
@@ -1082,19 +1087,26 @@ private theorem groups_statements {config : Config}
     -- For any list of single-committee parts, keys, statements, and prefix bits:
     ∀ {parts : List (Attestation preset fork)} {keys : List CommitteeIndex}
       {statements : List (Array XMSSAggregateStatement)} {before : List Bool},
+    -- Each part names one committee, and has one bit per member of it.
     List.Forall₂ (fun part key =>
       getCommitteeIndices (part.committeeBits (Nat.le_trans (by decide) pq)) = [key] ∧
       ∃ committee, beaconCommitteeOf preset data.slot key perSlot active shuffled =
         .ok committee ∧ part.aggregationBits.bits.size = committee.size) parts keys →
+    -- Each part has its statements.
     List.Forall₂ (fun part own =>
       attestationStatementsOf config state pq part perSlot active shuffled = .ok own) parts
       statements →
+    -- Each part has the data.
     (∀ part ∈ parts, part.data = data) →
+    -- The bits are a prefix, then the bits of the parts.
     bits.toList = before ++ parts.flatMap (·.aggregationBits.bits.toList) →
+    -- The walk after the prefix gives groups `groups` of attesters.
     ∃ groups, committeesAttesterGroupsOf preset data.slot bits perSlot active shuffled keys
         before.length = .ok groups ∧
+      -- The keys of the statements are the leanXMSS keys of those groups.
       (statements.flatMap (·.toList)).map (·.pubkeys.toList.map some) =
         groups.map (·.map fun index => state.validators.data[index.toNat]?.map (·.xmssPubkey)) ∧
+      -- Each statement signs the root.
       ∀ statement ∈ statements.flatMap (·.toList), statement.message = padToMessage root
   | [], [], [], before, .nil, .nil, _, _ => ⟨[], rfl, rfl, by simp⟩
   | part :: parts, key :: keys, own :: statements, before, .cons ⟨one, committee, committeeOk,
@@ -1192,14 +1204,18 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
     (increasing : (ordered.flatMap fun signed =>
       getCommitteeIndices (signed.message.aggregate.committeeBits
         (Nat.le_trans (by decide) pq))).Pairwise (· < ·)) :
-    -- The joined attestation keeps the data, passes committees, and joins the verified statements.
+    -- The joined attestation has the shared data.
     attestation.data = data ∧
+    -- The target is the epoch of the slot.
     data.target.epoch = computeEpochAtSlot preset data.slot ∧
+    -- The joined attestation passes the committee check at `vote`.
     checkAttestationCommittees config vote attestation = .ok () ∧
     ∃ statements : List (Array XMSSAggregateStatement),
+      -- The proof of each aggregate of `ordered` proves its own statements.
       List.Forall₂ (fun signed own =>
         checks.xmss.verifyAggregates own ⟨(signed.message.proof pq).data⟩ = true) ordered
         statements ∧
+      -- The statements of the joined attestation at `vote` are theirs, one after another.
       getAttestationStatements config vote pq attestation =
         .ok (statements.flatMap (·.toList)).toArray := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
@@ -1330,7 +1346,7 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
     · rw [attestationData]
       exact List.forall₂_map_left_iff.mpr (forall₂_imp_of_mem stated fun _ _ _ both => both.1)
 
-/-- From PQ, two states keeping the keys of a common state agree on each leanXMSS public key. -/
+/-- From PQ, states keeping the signing context of a common state agree on its leanXMSS keys. -/
 private theorem xmssPubkey_eq_of_common (pq : .pq ≤ fork)
     {common one other : BeaconState preset fork}
     -- The state `one` keeps the signing context of `common`.
@@ -1368,10 +1384,10 @@ private theorem shuffle_count_agree {config : Config} {common one other : Beacon
     (final : epoch.toNat ≤ (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- Activity for the epoch is fixed at `common`.
     (fixed : epoch ≤ activityFixedEpoch common)
-    -- The mix stays in the ring at `one`.
+    -- The run to `one` ends before the mix that the seed of that epoch reads is written again.
     (oneInRing : (getCurrentEpoch one).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The mix stays in the ring at `other`.
+    -- The run to `other` ends before the mix that the seed of that epoch reads is written again.
     (otherInRing : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     -- Both states share the attester shuffle, committee count, and active indices.
@@ -1410,11 +1426,11 @@ theorem getAttestationStatements_of_runKept_pq {config : Config}
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- Activity for the attestation's epoch is fixed at `common`.
     (fixed : computeEpochAtSlot preset attestation.data.slot ≤ activityFixedEpoch common)
-    -- The mix stays in the ring at `one`.
+    -- The run to `one` ends before the mix that the seed of that epoch reads is written again.
     (oneInRing : (getCurrentEpoch one).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset attestation.data.slot).toNat +
         preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The mix stays in the ring at `other`.
+    -- The run to `other` ends before the mix that the seed of that epoch reads is written again.
     (otherInRing : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset attestation.data.slot).toNat +
         preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -1455,7 +1471,9 @@ theorem getAttestationStatements_of_runKept_pq {config : Config}
     (lt_size_of_mem_getActiveValidatorIndices active)).symm
 
 /-- Single-committee aggregates with distinct committees can be ordered by increasing committee. -/
-private theorem exists_sorted_pq (pq : .pq ≤ fork)
+private theorem exists_sorted_pq
+    -- The fork is PQ or later.
+    (pq : .pq ≤ fork)
     {signedAggregates : List (SignedAggregateAndProof preset fork)}
     -- Each aggregate names a single committee.
     (one : ∀ signed ∈ signedAggregates, ∃ index, getCommitteeIndices
@@ -1499,9 +1517,13 @@ private theorem exists_sorted_pq (pq : .pq ≤ fork)
 
 open Cryptography.Xmss in
 /-- From PQ, an attestation whose statements are readable has readable attesting indices. -/
-private theorem attesters_of_statements_pq {config : Config} (pq : .pq ≤ fork)
+private theorem attesters_of_statements_pq {config : Config}
+    -- The fork is PQ or later.
+    (pq : .pq ≤ fork)
     {attestation : Attestation preset fork} {statements : Array XMSSAggregateStatement}
+    -- The statements of the attestation at `state` are `statements`.
     (stated : getAttestationStatements config state pq attestation = .ok statements) :
+    -- Its attesters at `state` are read.
     ∃ attesters, getAttestingIndices config state attestation = .ok attesters := by
   have electra : Fork.pectra ≤ fork := Nat.le_trans (by decide) pq
   by_cases named : getCommitteeIndices (attestation.committeeBits electra) = []
@@ -1536,7 +1558,7 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
     -- Joining them yields `attestation`.
     (joined : computeOnChainAggregate (Nat.le_trans (by decide) pq)
       (signedAggregates.map (·.message.aggregate)) = .ok (some attestation))
-    -- `ordered` is a permutation of `signedAggregates` in increasing committee order.
+    -- `ordered` is a permutation of `signedAggregates`.
     (permuted : ordered.Perm signedAggregates)
     -- The committees of `ordered` strictly increase.
     (increasing : (ordered.flatMap fun signed =>
@@ -1559,10 +1581,10 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The minimum seed lookahead is at most the maximum seed lookahead.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The mix stays in the ring at `vote`.
+    -- The run to `vote` ends before the mix that the seed of that epoch reads is written again.
     (voteInRing : (getCurrentEpoch vote).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The mix stays in the ring at `stark`.
+    -- The run to `stark` ends before the mix that the seed of that epoch reads is written again.
     (starkInRing : (getCurrentEpoch stark).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     -- Each aggregate's proof verifies its statements, concatenating to `attestation`'s.
@@ -1643,10 +1665,10 @@ theorem checkAttestationCommittees_onChainAggregate_of_gossip_pq {config : Confi
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The minimum seed lookahead is at most the maximum seed lookahead.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The mix stays in the ring at `vote`.
+    -- The run to `vote` ends before the mix that the seed of that epoch reads is written again.
     (voteInRing : (getCurrentEpoch vote).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The mix stays in the ring at `block`.
+    -- The run to `block` ends before the mix that the seed of that epoch reads is written again.
     (blockInRing : (getCurrentEpoch block).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     -- The joined attestation passes the committee check at `block`.
@@ -1697,10 +1719,10 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The minimum seed lookahead is at most the maximum seed lookahead.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The mix stays in the ring at `vote`.
+    -- The run to `vote` ends before the mix that the seed of that epoch reads is written again.
     (voteInRing : (getCurrentEpoch vote).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The mix stays in the ring at `block`.
+    -- The run to `block` ends before the mix that the seed of that epoch reads is written again.
     (blockInRing : (getCurrentEpoch block).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The buffer of block roots reaches the previous epoch.
@@ -1713,7 +1735,7 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- The base reward scaling fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    -- Balances stay within the budget.
+    -- `block` is within the budget `budget` and the score bound `scoreBound`.
     (holds : WithinBudget budget scoreBound block)
     -- Participation arrays match the validator registry.
     (participation : ParticipationMatches block)
@@ -1737,7 +1759,7 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
     -- The proposer of `block`'s slot is in its validator registry.
     (proposer : ∃ index, getBeaconProposerIndex block = .ok index ∧
       index.toNat < block.validators.data.size) :
-    -- The attestation step accepts `attestation` at `block` and marks every attester's target flag.
+    -- The attestation step with `checks` accepts `attestation` at `block`, with a state `after`.
     ∃ after, processAttestation config checks block parentSlot attestation = .ok after ∧
       -- For every attester of `attestation` when the target root matches, the target flag is set.
       ∀ attesters, getAttestingIndices config block attestation = .ok attesters →
