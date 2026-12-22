@@ -704,8 +704,7 @@ private theorem all_zip_map {α β γ : Type} (l : List α) (f : α → β) (g :
     simp only [List.map_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true]
     exact ⟨h k (List.mem_cons_self ..), ih fun k' hk' => h k' (List.mem_cons_of_mem _ hk')⟩
 
-/-- A winning deposit-game run without zero deposit scalars yields a winning proof-of-possession run.
--/
+/-- A deposit win without zero deposit scalars yields a win of the proof-of-possession game. -/
 private theorem wins_toPop_of_wins
     -- The test of the scheme decides co-Diffie-Hellman tuples.
     {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)

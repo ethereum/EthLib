@@ -431,8 +431,7 @@ theorem evalPolyAt_constructVanishingPolynomial
   simp only [constructVanishingPolynomialModel, bind, Except.bind, pure, Except.pure] at h
   split at h
   · cases h
-  · rename_i hlt
-    split at h
+  · split at h
     · cases h
     · rename_i shortZeroPoly hshort
       injection h with hp
