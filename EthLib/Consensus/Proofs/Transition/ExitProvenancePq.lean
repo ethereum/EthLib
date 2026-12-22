@@ -9,15 +9,17 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalCredentials
 /-!
 # Proofs: why a validator starts to exit along a run from PQ
 
-From PQ a validator starts to exit only by a slashing, an ejection or an execution-layer request.
+Along a run from PQ, a validator of the first state that starts to exit ends slashed.
 
-From PQ a block carries no signed voluntary exit, since [EIP-8531] moves them to such requests.
+Otherwise its balance fell to the ejection balance, or an execution-layer request named it.
+
+From PQ a block carries no signed voluntary exits, since [EIP-8531] moves them to such requests.
 
 The request is a full withdrawal or a consolidation from the validator's withdrawal address.
 
 It may also be a voluntary exit request that names the validator's leanXMSS key.
 
-[EIP-8531]: https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#abstract
+[EIP-8531]: https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#beacon-block-operations
 -/
 
 @[expose] public section
@@ -56,12 +58,17 @@ private theorem refl (state : BeaconState preset fork) : ExitsWithReason P state
 
 /-- Two steps compose when a reason of the second step carries back to the first. -/
 private theorem trans {Q : Nat → Validator → Prop}
+    -- A reason of the second step carries back across the same key and address.
     (carry : ∀ i a b, a.pubkey = b.pubkey →
       credentialAddress a.withdrawalCredentials = credentialAddress b.withdrawalCredentials →
       Q i a → P i b)
     {fork' fork'' : Base.Fork} {first : BeaconState preset fork}
     {second : BeaconState preset fork'} {third : BeaconState preset fork''}
-    (one : ExitsWithReason P first second) (two : ExitsWithReason Q second third) :
+    -- The first step keeps the relation with its reasons.
+    (one : ExitsWithReason P first second)
+    -- The second step keeps the relation with its own reasons.
+    (two : ExitsWithReason Q second third) :
+    -- The two steps keep the relation with the reasons of the first.
     ExitsWithReason P first third where
   validators i v found := by
     obtain ⟨m, mFound, mKey, mAddr, mSlash, mExit⟩ := one.validators i v found
@@ -104,7 +111,7 @@ private theorem foldlM {α ε : Type} {step : BeaconState preset fork → α →
   foldlM_ok_invariant_of_mem (ExitsWithReason P state)
     (fun _ _ _ mem before ok => before.trans stable (kept _ _ _ mem ok)) (.refl state) computed
 
-/-- Writing a validator preserves exit provenance when it keeps key, address, and slash. -/
+/-- Writing a validator keeps the relation when it keeps its key, address and slashed flag. -/
 private theorem putValidator {index : Nat} {validator : Validator}
     -- The updated index is in bounds.
     (inside : index < state.validators.data.size)
@@ -234,7 +241,7 @@ private theorem exitsWithReason_initiateValidatorExit {P : Nat → Validator →
       .setValidator ((getValidator_of_validators_eq same index).trans found) set rfl rfl id
         fun _ _ => .inr (reason validator read)
 
-/-- Removing the reason of the slashed position, whose validator ends slashed. -/
+/-- A reason that names the slashed position can be dropped, since its validator ends slashed. -/
 private theorem ExitsWithReason.drop_slashed {P : Nat → Validator → Prop} {index : Nat}
     {fork' : Base.Fork} {after : BeaconState preset fork'}
     (h : ExitsWithReason (fun i v => P i v ∨ i = index) state after)
@@ -356,7 +363,7 @@ private theorem exitsWithReason_consolidationRequest {P : Nat → Validator → 
     exact reason _ _ ⟨request, mem, acc.different,
       (pubkey_of_first acc.sourceFirst acc.sourceAt).symm, acc.address.symm⟩
 
-/-- From PQ, processing the parent payload starts an exit only via a payload request. -/
+/-- From PQ, the parent payload starts an exit only by one of its requests. -/
 private theorem exitsWithReason_processParentExecutionPayload {P : Nat → Validator → Prop}
     -- The exit reason is stable across key and withdrawal address.
     (stable : ReadsKeyAndAddress P)
@@ -655,9 +662,11 @@ private theorem exitsWithReason_run (pq : .pq ≤ x.fork) :
       refine (exitsWithReason_processBlock pqM br.processedOk).mono fun i v _ r => ?_
       exact .inl ⟨f, pqM, b, br.processed, eng, signed, due, ok, .last pre _, r⟩
 
-/-- Along a run from PQ, a validator that starts to exit ends slashed, is ejected or asked to exit.
+/-- Along a run from PQ, a validator of the first state that starts to exit ends slashed.
 
-The request is in the parent payload of a block of the run.
+Otherwise a slot of the run starts with its balance at most the ejection balance.
+
+Or the parent payload of a block of the run carries a request for its exit.
 
 It is a full withdrawal, a consolidation into another key or a voluntary exit request. -/
 theorem Run.pq_exit_provenance {x y : ForkedBeaconState preset}
@@ -697,7 +706,7 @@ theorem Run.pq_exit_provenance {x y : ForkedBeaconState preset}
             (Nat.le_trans (by decide) hf)).voluntaryExits hf).data.toList,
           -- Or a voluntary exit request that names its leanXMSS key.
           requestPubkey r.pubkey = before.pubkey))) ∨
-    -- Or a slot of the run starts with its effective balance at most the ejection balance.
+    -- Or at the start of a slot of the run, its effective balance is at most the ejection balance.
     (∃ (m a : ForkedBeaconState preset) (ok : advanceSlotAcross config checks m = .ok a)
       (u : Validator), run.Contains (Step.slot (config := config) (checks := checks) ok) ∧
         m.state.validators.data[index]? = some u ∧

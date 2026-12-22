@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, along a run from PQ a validator that starts to exit ends slashed, is ejected, or is asked to exit by a request in the parent payload of a block of the run ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
-  `Run.pq_exit_provenance` (new, `Consensus/Proofs/Transition/ExitProvenancePq.lean`) proves this for every preset, configuration and signature check.
-  The request is a full withdrawal or a consolidation into another key from the validator's withdrawal address, or a voluntary exit request of [EIP-8531](https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#request-processing) naming its leanXMSS key.
+- In Lean on the PQ branch, a validator that starts to exit along a run from PQ ends slashed, or the run gives a reason ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
+  The reason is a slot that starts with its effective balance at most the ejection balance, or a request for its exit in the parent payload of a block.
+  The request is a full withdrawal or a consolidation into another key, from its withdrawal address.
+  It may also be a voluntary exit request of [EIP-8531](https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#request-processing) that names its leanXMSS key.
+  `Run.pq_exit_provenance` (new, `Consensus/Proofs/Transition/ExitProvenancePq.lean`) proves this for a validator of the first state of the run.
 
 - In Lean on the PQ branch, from Hegotá, the system calls to both EIP-8483 registration contracts succeed ([#7049](https://github.com/ethereum/EthLib/pull/7049)).
   Each returns the records of at most 1,024 requests from the head of its queue, moves the head and sets its inhibitor slot.
