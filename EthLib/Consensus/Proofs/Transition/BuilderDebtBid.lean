@@ -89,7 +89,7 @@ theorem BuilderDebtSettled.exitedClear_iff_of_lt_pq {gloas : .glamsterdam ≤ fo
 /-! ## The payload of the parent -/
 
 /-- Below a newer slot, the parent payment sits before each position from that of the slot. -/
-private theorem parentPaymentPosition_lt (newer : state.latestBlockHeader.slot < state.slot)
+theorem parentPaymentPosition_lt (newer : state.latestBlockHeader.slot < state.slot)
     {position : Nat}
     (later : preset.SLOTS_PER_EPOCH.toNat + state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat ≤
       position) (parent : UInt64) (found : parentPaymentPosition state = some parent) :
