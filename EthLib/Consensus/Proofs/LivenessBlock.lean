@@ -200,7 +200,6 @@ private theorem exists_window (state : BeaconState preset fork) (gap : Nat)
     rw [getCurrentEpoch, computeEpochAtSlot, computeEpochAtSlot, ← UInt64.toNat_inj,
       UInt64.toNat_div, UInt64.toNat_div]
   rw [epochIff, UInt64.lt_iff_toNat_lt, List.mem_map]
-  have lowLe : S / P * P ≤ S := Nat.div_mul_le_self S P
   constructor
   · rintro ⟨a, member, rfl⟩
     rw [List.mem_range'_1] at member

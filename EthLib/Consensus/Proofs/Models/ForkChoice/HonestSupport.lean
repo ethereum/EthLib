@@ -203,8 +203,6 @@ theorem honest_ratio_of_support {W S I : Finset ν} {Φ num den : ℕ}
     have none : X = 0 := by omega
     simp [none, empty] at observed
   zify [below.le] at *
-  have key : (2 * (den - num) * Wt * (X - A) : ℤ) - (2 * den * X - 2 * num * Wt) * (Wt - A) =
-      2 * (Wt - X) * (num * Wt - den * A) := by ring
   have nonneg : (0 : ℤ) ≤ 2 * (Wt - X) * (num * Wt - den * A) := by
     apply mul_nonneg <;> nlinarith
   have strict : (den * Φ : ℤ) * Jw < (2 * den * X - 2 * num * Wt) * Jw :=
@@ -270,9 +268,6 @@ theorem lt_two_mul_honest_support_later [DecidableEq ν] {W W' H K N H' : Finset
     have : stake w H' = 0 := by omega
     simp [this] at carried
   · -- The committees have stake at both slots, so the later threshold scales the ratio.
-    have positive : 0 < stake w W := by
-      by_contra! none
-      simp_all
     have positive' : 0 < stake w W' := by
       by_contra! none
       have : Φ' * stake w W = 0 := by simp_all

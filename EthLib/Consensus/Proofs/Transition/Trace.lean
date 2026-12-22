@@ -212,8 +212,6 @@ theorem Run.cross_split {x y : ForkedBeaconState preset} (tail : Run config chec
         (getCurrentEpoch n.state).toNat = k + 1 := by
   obtain ⟨m, n, pre, step, post, split, hm, hn⟩ :=
     Run.split_at_flip tail (fun z => k < (getCurrentEpoch z.state).toNat) (by omega) high
-  have missing : ¬k < (getCurrentEpoch m.state).toNat := hm
-  have gained : k < (getCurrentEpoch n.state).toNat := hn
   have bound := step.chainStep.epoch_le_succ
   have crossing : getCurrentEpoch m.state < getCurrentEpoch n.state :=
     UInt64.lt_iff_toNat_lt.mpr (by omega)

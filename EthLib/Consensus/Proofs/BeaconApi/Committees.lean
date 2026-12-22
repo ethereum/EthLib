@@ -170,8 +170,6 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
     simp only [List.mem_flatMap, List.mem_map, List.mem_range, Prod.mk.injEq]
     exact ⟨_, ⟨0, lengthPos, rfl⟩, _, ⟨0, perPos, rfl⟩, rfl, rfl⟩
   obtain ⟨_, _, count, _, _, countEq, first⟩ := atPosition _ firstMem
-  have countFits : (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat <
-      2 ^ 64 := countEq ▸ count.toNat_lt
   -- The last committee, at the last slot and index, bounds the slices of the shuffle.
   have offsetLt : preset.SLOTS_PER_EPOCH.toNat - 1 < preset.SLOTS_PER_EPOCH.toNat := by omega
   have indexLt : (getCommitteeCountPerSlot state epoch).toNat - 1 <

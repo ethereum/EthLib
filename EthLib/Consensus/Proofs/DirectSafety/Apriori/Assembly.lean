@@ -1296,8 +1296,6 @@ private theorem commonLedger_pre {g x y : ForkedBeaconState preset}
       drift (config := config) x high := by
   obtain ⟨genesis, _, _, _, early, endEpoch, _⟩ := id supported
   have uniqueY := (shared.append tail).pubkeysDistinct genesis
-  have yBefore := (regime_of_supported shared tail supported).resolve_left
-    (Nat.not_le_of_gt before)
   obtain ⟨ledger, -⟩ := (LedgerCuts.ofStops tail fun i => Classical.choice
     (Stop.exists tail i)).roundLedger_pre shared supported before twoSlots
   obtain ⟨cuts⟩ := NewCohortCuts.exists tail ledger.toLedgerCuts high uniqueY early twoSlots

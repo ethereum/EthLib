@@ -414,7 +414,6 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
     ∃ indexed, ReadsAttestation config .acceptAll store attestation indexed ∧
       -- Its attesting indices are `v` alone.
       indexed.attestingIndices.data.toList = [v] := by
-  have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
   have notGloas : fork < .glamsterdam := Nat.lt_trans before (by decide)
   -- The store holds the state of the target, so it keeps itself.
   have contains : store.checkpointStates.contains attestation.data.target := by

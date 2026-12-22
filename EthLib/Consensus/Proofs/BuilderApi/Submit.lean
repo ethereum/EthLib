@@ -77,7 +77,6 @@ theorem payloadTimeMatches_of_stateTransition {full : SignedBeaconBlock preset f
   rw [Bool.false_or]
   obtain ⟨transitionRun, -⟩ := stateTransition_steps computed
   have genesis := processSlots_genesisTime transitionRun.advancedOk
-  have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt range.2
   -- The block runs its header, then its execution part, on the state at its slot.
   obtain ⟨headed, headedOk, executed, executedOk⟩ :
       ∃ headed, processBlockHeader transitionRun.advanced full.message = .ok headed ∧

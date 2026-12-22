@@ -83,7 +83,6 @@ private theorem rootFrom_eq {branch : Vector Root D} {leaves : List Root}
     rw [DepositContract.rootFrom]
     simp only [hkD, ↓reduceDIte]
     have pk : 0 < 2 ^ k := Nat.two_pow_pos k
-    have p1 : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [Nat.pow_succ]; omega
     by_cases odd : size % 2 = 1
     · simp only [odd, ↓reduceIte]
       obtain ⟨c, rfl⟩ : ∃ c, size = 2 * c + 1 := ⟨size / 2, by omega⟩
@@ -217,9 +216,6 @@ private theorem foldlM_pushLeaf_stored (leaves : List Root)
     simp only [List.concat_eq_append, List.length_append, List.length_singleton] at hlen bound ⊢
     obtain ⟨contract, run, count, stored⟩ := ih leaves (by omega) (by omega)
     have maxD := MAX_DEPOSIT_COUNT_add_one
-    have small : contract.depositCount + 1 < 2 ^ D := by
-      have := Nat.two_pow_pos D
-      omega
     have small' : leaves.length + 1 < 2 ^ D := by omega
     have last : (leaves ++ [x]).drop (leaves.length + 1 - 2 ^ 0) = [x] := by simp
     obtain ⟨b, climb, storedNew⟩ := insertFrom_spec (x := x) stored small' D 0 (by omega)
@@ -322,7 +318,6 @@ theorem exists_pushLeaf_eq_ok (contract : DepositContract)
     ∃ next, contract.pushLeaf node = .ok next ∧
       next.depositCount = contract.depositCount + 1 := by
   have maxD := MAX_DEPOSIT_COUNT_add_one
-  have pos := Nat.two_pow_pos D
   obtain ⟨branch, climb⟩ := insertFrom_isSome contract.branch node
     (contract.depositCount + 1) (by omega) (by omega)
   refine ⟨⟨branch, contract.depositCount + 1⟩, ?_, rfl⟩

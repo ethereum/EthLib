@@ -475,7 +475,6 @@ theorem processPendingDeposits_total
       -- Each effective balance stays at most the largest one of its validator.
       ∀ validator ∈ after.validators.data,
         validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator := by
-  have limit := preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
   have load := loaded
   unfold registryLoad at load
   simp only [electra, ↓reduceDIte] at load

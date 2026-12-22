@@ -328,35 +328,16 @@ theorem le_pinReserve
   have syncPosF : 0 ≤ ∑ x ∈ Internal.stayingKeys pulled counted V,
       (Internal.syncD eventsF x.toNat : ℤ) :=
     nn _ _
-  -- `budget_units` also weighs newly and created slashed keys' units; the drift does not.
-  have unitPosSC : 0 ≤ ∑ x ∈ Internal.newlySlashed pulled counted split,
-      (Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC events eventsF x.toNat :
-        ℤ) :=
-    nn _ _
+  -- `budget_units` also weighs created slashed keys' units; the drift does not.
   have unitPosCS : 0 ≤ ∑ x ∈ Internal.createdSlashed counted split,
       (Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC events eventsF x.toNat :
         ℤ) :=
     nn _ _
-  -- `budget_credits` compounds to pay a tenth of the shared credits `previousOnlyCost_le` reads.
-  have scChargedPre : 0 ≤
-      ∑ v ∈ Internal.chargedNewlySlashed pulled counted split tailC,
-        (Internal.whistC pre highC v.toNat : ℤ) :=
-    nn _ _
-  have wShareSC : 0 ≤ ((Internal.wShare preset fork
-      (∑ v ∈ Internal.newlySlashed pulled counted split, Internal.propN pre highC v.toNat) : ℕ) :
-        ℤ) := Int.natCast_nonneg _
-  have syncPre : 0 ≤ ∑ v ∈ Internal.newlySlashed pulled counted split,
-      (Internal.syncCr eventsP v.toNat : ℤ) :=
-    nn _ _
   have proposerPre : 0 ≤ ∑ x ∈ Internal.previousOnlyKeys counted V,
       (Internal.propN pre highC x.toNat : ℤ) :=
     nn _ _
-  have xPos : 0 ≤ (33 * ((pinTerms config pulled anc fin).consolidationsX : ℤ) + 9) / 10 := by
-    positivity
   have proposerPos : 0 ≤ ((pinTerms config pulled anc fin).depth : ℤ) *
       ((pinTerms config pulled anc fin).syncProposer : ℤ) := by positivity
-  have unitPos : 0 ≤ ((pinTerms config pulled anc fin).unitGain : ℤ) *
-      ((pinTerms config pulled anc fin).consolidationsXCount : ℤ) := by positivity
   -- A joined key whose exit R reads weighs once in the drift and three times in `exiting`.
   have exitingK6 : 0 ≤ ∑ v ∈ Internal.joinedKeys pulled counted with
       (pinTerms config pulled anc fin).exitingB v.toNat = true, (balanceAt pulled v.toNat : ℤ) :=
@@ -364,10 +345,6 @@ theorem le_pinReserve
   have riseK6 : 0 ≤ ∑ v ∈ Internal.joinedKeys pulled counted with
       (pinTerms config pulled anc fin).exitingB v.toNat = true,
         ((pinTerms config pulled anc fin).rise v.toNat : ℤ) :=
-    nn _ _
-  -- The keys slashed at C add a nonnegative leak to the left side of `budget_syncLeak`.
-  have leakSC : 0 ≤ ∑ v ∈ Internal.newlySlashed pulled counted split,
-      (Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat : ℤ) :=
     nn _ _
   by_cases gH : (pinTerms config pulled anc fin).gainHigh = true
   · simp only [gH, ↓reduceIte] at b14 b21 u2

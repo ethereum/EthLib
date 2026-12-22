@@ -130,8 +130,6 @@ theorem BeaconBlockBody.sized_of_lt [LawfulSszType (BeaconBlockBody preset fork)
     Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_lt_of_lt (UInt64.toNat_lt x) (UInt64.toNat_lt y))
       (by decide)
   -- The lists of the fork and their limits.
-  have sszList : ∀ {α : Type} [SszType α] {n : Nat}, (SszType.desc (SszList α n)).countsBounded
-      = (decide (n < 2 ^ 256) && (SszType.desc α).countsBounded) := rfl
   have forkList : ∀ {α : Type} [SszType α] {n : Nat} {p : Option Nat},
       (SszType.desc (ForkList .glamsterdam fork α n p)).countsBounded
         = (decide (n < 2 ^ 256) && (SszType.desc α).countsBounded) := by

@@ -2574,8 +2574,6 @@ private theorem endpointCover_transfer {x u v : ForkedBeaconState preset} {posit
   -- It keeps its held tokens, and so its endpoint tokens.
   rw [ownedTransfer_endpoint_other transfer apart source target]
   have balance := others i source target
-  have capV := Nat.min_le_left (actualBalanceAt v i)
-    (maxEffectiveBalanceAtFork preset u.fork w).toNat
   omega
 
 /-- A step from `u` to `v` keeps the endpoint cover under two conditions. -/

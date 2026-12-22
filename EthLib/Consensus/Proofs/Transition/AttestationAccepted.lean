@@ -157,7 +157,6 @@ theorem foldlM_addAttesterFlags_exists_ok {total : Gwei} {earned : List UInt64}
   | attester :: rest, participation, numerator, sized, inside, fits => by
     rw [List.length_cons, Nat.add_mul] at fits ⊢
     obtain ⟨base, based, baseLe⟩ := baseOk attester (inside attester List.mem_cons_self)
-    have scaled : 64 * base.toNat ≤ 64 * ceiling := Nat.mul_le_mul_left 64 baseLe
     obtain ⟨middle, middleNumerator, stepped, middleSize, grown⟩ :=
       addAttesterFlags_exists_ok (earned := earned) based participation numerator
         (sized ▸ inside attester List.mem_cons_self) (by omega)

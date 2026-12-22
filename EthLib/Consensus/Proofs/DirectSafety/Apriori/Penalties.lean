@@ -2006,7 +2006,6 @@ private theorem window_below_far {x : ForkedBeaconState preset} {high : Nat} {gl
   have epoch : (getCurrentEpoch x.state).toNat ≤ x.state.slot.toNat / 2 := by
     simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div]
     exact Nat.div_le_div_left twoSlots (by decide)
-  have half : x.state.slot.toNat / 2 < 2 ^ 63 := by omega
   unfold driftHorizon at short
   change high + 1 < 2 ^ 64 - 1
   omega
@@ -3488,7 +3487,6 @@ private theorem pre_departure_budget (shared : Run config checks g x)
     (early : y.fork < .pectra) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
       departureBudgetAt (config := config) x high := by
-  have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   have yEarly : y.fork < .glamsterdam := Nat.lt_trans early (by decide)
   let bound :=
       activeCountPath config (referenceCount x + scheduledActivationCount x)

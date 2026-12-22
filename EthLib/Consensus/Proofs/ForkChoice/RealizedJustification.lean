@@ -191,8 +191,6 @@ private theorem justification_step (holds : Invariant state) (below : FinalBelow
     bit1, -, -, finalized⟩ := weighJustificationAndFinalization_bits weighed
   have mono := UInt64.le_iff_toNat_le.mp
     (processJustificationAndFinalization_currentJustified_mono holds.settled computed)
-  have ordered := holds.ordered
-  have previousLe := UInt64.le_iff_toNat_le.mp ordered.2
   have linkAfter : after.justificationBits.bits[0] = true →
       after.currentJustifiedCheckpoint.epoch.toNat = (getCurrentEpoch state).toNat := by
     intro set

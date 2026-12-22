@@ -582,8 +582,6 @@ theorem run_readyStages_atCap
         -- The balance loses at most that penalty.
         balance.toNat ≤
           left.toNat + preset.capPenalty config (bound + config.INACTIVITY_SCORE_BIAS.toNat) := by
-  have notElectra : ¬ Fork.pectra ≤ fork := Nat.not_le_of_lt before
-  have notGloas : ¬ Fork.glamsterdam ≤ fork := fun h => notElectra (Nat.le_trans (by decide) h)
   have trace := run_ok_iff.mp computed
   change EpochTrace _ [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset,
     .pendingDeposits, .pendingConsolidations, .payments, .effectiveBalances, .slashingsReset,

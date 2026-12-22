@@ -372,7 +372,6 @@ private theorem processOperations_honest
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the lists other than the attestations are empty, and so is each fold over them.
     rw [sameAtGloas gloas]
-    have fulu : .fusaka ≤ fork := Nat.le_trans (by decide) gloas
     have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
     let run : OperationsGloasRun config .bls input block.body gloas parentSlot :=
       { proposerSlashed := input, attesterSlashed := input, attested := attested,
@@ -571,7 +570,6 @@ private theorem processBlock_honestBlock_of_attested
       · unfold BeaconState.RegistryWithinLimit
         rw [validatorsA]
         exact holds.within
-    have beforeGloas : fork < .glamsterdam := Nat.lt_of_not_le gloas
     -- The attestation steps keep what the deposits read.
     have indexA : attested.eth1DepositIndex = state.eth1DepositIndex := by
       rw [shaped]

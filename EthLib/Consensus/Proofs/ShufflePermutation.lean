@@ -370,7 +370,6 @@ theorem countP_committeeSize_eq_zero (size count : Nat) :
   -- With at least as many indices as committees, every committee has a member.
   rw [Nat.sub_eq_zero_of_le atLeast, List.countP_eq_zero]
   intro i _
-  have one : 1 ≤ size / count := (Nat.le_div_iff_mul_le positive).mpr (by omega)
   rcases committeeSize_eq_div_or_add_one (size := size) (count := count) i with sized | sized <;>
     simp [sized] <;> omega
 

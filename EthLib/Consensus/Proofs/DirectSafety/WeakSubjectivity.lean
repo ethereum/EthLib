@@ -585,10 +585,6 @@ theorem sourceDriftWith_le_gloasEnvelope {x : ForkedBeaconState preset}
   have excess : epochs * (2 * exit + activation + 3 * consolidation - 3 * churn) =
       epochs * (2 * exit + activation + 3 * consolidation) - 3 * (epochs * churn) := by
     rw [Nat.mul_sub, Nat.mul_left_comm]
-  have below : 3 * (epochs * churn) ≤
-      epochs * (2 * exit + activation + 3 * consolidation) +
-        epochs * (2 * exit + activation + 3 * consolidation - 3 * churn) + 3 * (epochs * churn) :=
-    by omega
   split_ifs <;> omega
 
 /-- A larger bound on the rate beyond three churns gives a larger excess. -/

@@ -364,7 +364,6 @@ private theorem potential_slash {a b : BeaconState preset fork} {i : ValidatorIn
   simp only [slashedFlag, getValidator_eq_getValidatorAt, Except.map] at flagged
   rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  have same := kept i.toNat inside
   have dropped : unslashedBalanceSum b a.validators.data.size + v.effectiveBalance.toNat ≤
       unslashedBalanceSum a a.validators.data.size := by
     rw [unslashedBalanceSum_eq, unslashedBalanceSum_eq]

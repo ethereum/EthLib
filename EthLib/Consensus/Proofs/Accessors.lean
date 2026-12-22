@@ -1833,17 +1833,10 @@ theorem exists_getBeaconCommittee_eq {state : BeaconState preset fork} {epoch : 
     rw [Nat.mul_comm]
     exact Nat.div_add_mod _ _
   have productSmall : position / perSlot * perSlot < 2 ^ 64 := by omega
-  have productOk := mulChecked_of_lt (a := UInt64.ofNat (epoch.toNat * length + position / perSlot)
-    % preset.SLOTS_PER_EPOCH) (b := getCommitteeCountPerSlot state epoch)
-    (by rw [placeNat, perEq]; exact productSmall)
   have productNat :
       (UInt64.ofNat (epoch.toNat * length + position / perSlot) % preset.SLOTS_PER_EPOCH *
         getCommitteeCountPerSlot state epoch).toNat = position / perSlot * perSlot := by
     rw [UInt64.toNat_mul, placeNat, perEq, Nat.mod_eq_of_lt productSmall]
-  have sumOk := addChecked_of_lt
-    (a := UInt64.ofNat (epoch.toNat * length + position / perSlot) % preset.SLOTS_PER_EPOCH *
-      getCommitteeCountPerSlot state epoch) (b := UInt64.ofNat (position % perSlot))
-    (by rw [productNat, indexNat, split]; omega)
   have countOk := mulChecked_of_lt (a := getCommitteeCountPerSlot state epoch)
     (b := preset.SLOTS_PER_EPOCH) (by rw [perEq, lengthEq]; exact countFits)
   have positionEq :

@@ -639,9 +639,6 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
   have inside := (Array.getElem?_eq_some_iff.mp found).1
   have numeric := toNat_toUInt64_of_lt registry inside
   -- The slots stay in the epoch of `x` or reach the next one.
-  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-    have := conditions.run.slots
-    omega
   obtain ⟨slots⟩ := run_of_advanceSlotsAcross _ advancedOk
   have slotsSteps := slots.chainSteps
   have advancedSlot : advanced.slot.toNat = block.slot.toNat := by

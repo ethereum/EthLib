@@ -2122,9 +2122,6 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
   refine ⟨later, found, cap, ?_⟩
   rcases payment with unchanged | ⟨capella, expected, computed, paid⟩
   · have kept := unchanged.2 i.toNat
-    have below := Nat.min_le_left
-      (actualBalanceAt event.before i.toNat - floorPartialDebit i event)
-      (maxEffectiveBalanceAtFork preset event.before.fork later).toNat
     omega
   · have sizeAt : s.validators.data.size ≤ y.state.validators.data.size := by
       have grows := (during.trans suffix).size_le
@@ -2138,10 +2135,6 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
       · -- After a parent without its payload, the event keeps every balance and debits nothing.
         have kept := step.balanceEvents_withdrawals_parentEmpty holds replayed _ member source
           gloas full i.toNat
-        have below := Nat.min_le_left
-          (actualBalanceAt ⟨x.fork, s⟩ i.toNat -
-            floorPartialDebit i ⟨tag, ⟨x.fork, s⟩, finish, debit, credit⟩)
-          (maxEffectiveBalanceAtFork preset x.fork later).toNat
         dsimp only at kept ⊢
         omega
       · exact floorPartialDebit_sweep_gloas gloas capella full expected computed

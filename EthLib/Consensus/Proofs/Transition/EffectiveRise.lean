@@ -414,8 +414,6 @@ private theorem passConsolidations_gain {f : Fork} {next : Epoch} :
       have due : source.withdrawableEpoch ≤ next := UInt64.not_lt.mp waiting
       simp [consolidationGain, sourceRead, clear, due]
     have moved := UInt64.toNat_min ‹Gwei› source.effectiveBalance
-    have movedLe : (min ‹Gwei› source.effectiveBalance).toNat ≤ source.effectiveBalance.toNat := by
-      rw [moved]; exact Nat.min_le_right _ _
     have later := bound i
     simp only [List.map_cons, List.sum_cons, head]
     split at up <;> split <;> omega

@@ -1005,7 +1005,6 @@ private theorem flow_gain_slack {I WD F P D Z0 W U k : ℕ} (hI : 0 < I)
     have h2 : x * (10 * I) ≤ 11 * Z := by
       rw [hx]
       exact Nat.div_mul_le_self _ _
-    have h3 : 11 * D * (P * F) + 1 ≤ WD * I := key
     have h4 : 11 * (D * q * WD) ≤ 11 * (D * (x * P * F)) :=
       Nat.mul_le_mul_left _ (by nlinarith)
     have h5 : 11 * (D * (x * P * F)) * 10 ≤ WD * (x * (10 * I)) := by nlinarith
@@ -2128,9 +2127,6 @@ private theorem key_core_frozen_from
     -- The Electra premise rules this case out until the other steps drop it.
     have top := Internal.effective_le_max_pre (toFin.append (fromFin.append tailC)) h.genesis
       h.caps before v.toNat
-    have cut : Internal.topUpC tailC highC v.toNat ≤ Internal.credC tailC highC v.toNat := by
-      unfold Internal.credC
-      omega
     change effectiveAt (⟨fork, ending⟩ : ForkedBeaconState preset) v.toNat ≤ _
     omega
   -- otherwise the cut block deposits are the uncut ones
@@ -2367,9 +2363,6 @@ private theorem key_core_frozen_from
           (Cr + (gc + (D * q + D))) % preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
         rw [Nat.add_mod, aligned, Nat.zero_add, Nat.mod_mod]
       have atC := Internal.effective_le_cap_at (toFin.append toC) h.genesis h.caps v.toNat
-      have atPulled := Internal.effective_le_cap_at (toFin.append (toC.append (fromC.append tail)))
-        h.genesis
-        h.caps v.toNat
       have capCP := Internal.cap_le_cap_of_run h.caps (fromC.append tail) v.toNat
       rw [capFor]
       rcases stay2 with ⟨-, same⟩ | ⟨-, -, atMost⟩

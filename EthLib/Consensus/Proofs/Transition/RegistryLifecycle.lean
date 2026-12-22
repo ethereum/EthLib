@@ -868,7 +868,6 @@ theorem activationQueue_nodup (small : state.validators.data.size < 2 ^ 64) :
     simp only [Option.ite_none_right_eq_some, Option.some.injEq] at ha hb
     obtain ⟨_, rfl⟩ := ha
     obtain ⟨_, rfl⟩ := hb
-    have hi : i < state.validators.data.size := by simpa using (List.mem_zipIdx' mi).1
     have hj : j < state.validators.data.size := by simpa using (List.mem_zipIdx' mj).1
     intro equal
     dsimp only at equal lt

@@ -408,7 +408,6 @@ private theorem RunBounded.of_processBlock
     simp only [UInt64.toNat_zero] at this
     omega
   have increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT := UInt64.lt_iff_toNat_lt.mpr positive
-  have capped := shaped.capped
   have effectiveLe := holds.effective_le baseRun le
   -- The effective balances rise by at most `MAX_EFFECTIVE_BALANCE` for each new validator.
   --
@@ -593,13 +592,6 @@ private theorem ChainCharge.of_processBlock
     omega
   have sharesLe := Nat.mul_le_mul_right (departingAt state (getCurrentEpoch state).toNat) shareLe
   rw [Nat.mul_assoc] at sharesLe
-  have share := Nat.div_mul_le_self
-    (flagRewardWeight preset (blockPerIncrement preset state) after -
-      flagRewardWeight preset (blockPerIncrement preset state) state) 448
-  have cappedBefore := Nat.min_le_left
-    (flagRewardWeight preset (blockPerIncrement preset state) state)
-    (448 * (step.rewards +
-      preset.departureReward * departingAt state (getCurrentEpoch state).toNat))
   -- The weight after the block is within its cap, so the cap stays.
   have weightCapped : min (flagRewardWeight preset (blockPerIncrement preset state) after)
       (448 * (step.rewards +
@@ -822,9 +814,6 @@ theorem ChainHolds.of_processBlock
   -- So the whistleblower rewards and the rise of the slashed balances stay within their bounds.
   have whistledLe : whistled + (slashedBalanceSum after - slashedBalanceSum state) /
       (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤ step.whistle := by
-    omega
-  have raisedLe : raised' + (slashedBalanceSum after - slashedBalanceSum state) ≤
-      step.slashed := by
     omega
   -- After the block, flags are set only at active validators, and effective balances capped.
   have flagsAfter := holds.flagged.of_processBlock blockOk

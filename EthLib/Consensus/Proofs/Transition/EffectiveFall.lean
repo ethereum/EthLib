@@ -89,7 +89,6 @@ private theorem updatedEffectiveBalance_fall {largest balance effective result :
         balance.toNat := by
   have cap := UInt64.le_iff_toNat_le.mp capped
   have increment := bands.1
-  have band := bands.2
   rcases updatedEffectiveBalance_split computed with ⟨rfl, -, -⟩ | ⟨rfl, crossed⟩
   · exact Nat.le_add_right _ _
   · have value : (min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest).toNat =
@@ -2629,7 +2628,6 @@ theorem effectiveFall_le
       intro X histX fromR XEpoch f s t engine signed ok pre post withinT sEpoch clearAfter
       have toS := fromR.append pre
       have sEpochR : getCurrentEpoch s = getCurrentEpoch R.state := sEpoch.trans XEpoch
-      have fEq : f = R.fork := Run.fork_eq_of_same_epoch toS sEpochR
       obtain ⟨-, keptS, -, activeS⟩ := readsAt toS sEpochR
       have activeAtS : isActiveAt s (getCurrentEpoch R.state) v.toNat = true := by
         rw [show isActiveAt s (getCurrentEpoch R.state) v.toNat =

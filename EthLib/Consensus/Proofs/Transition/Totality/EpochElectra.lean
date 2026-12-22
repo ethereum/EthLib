@@ -273,7 +273,6 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     ∃ after, processEpoch config checks state = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
-  have notBefore : ¬fork < .pectra := Nat.not_lt.mpr electra
   have next : state.slot.toNat + 1 < 2 ^ 64 := by
     have := roots.reach
     have := roots.twoSlots

@@ -3195,7 +3195,6 @@ private theorem CapStep.consolidate
           rw [sourceEpoch, far] at bound
           obtain ⟨run, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
           have checked := computeActivationExitEpoch_ok_iff.mp run.firstEpochOk
-          have limit := run.firstEpoch.toNat_lt
           change 18446744073709551615 ≤ _ at bound
           omega)
         (frozen := fun assigned => False.elim (assigned far)))
@@ -5980,8 +5979,6 @@ theorem preKeyCharge_run
       have withinA := Nat.le_trans last.forks within
       have reachable := shared.append pre
       have ordered := reachable.activationExitOrder ⟨_, _, _, phase0, initialized⟩
-      have capped := first.capped
-        (Genesis.effectiveBalance_capped ⟨_, _, _, phase0, initialized⟩)
       have targets := first.targets initialTargets
       have paid := preKeyCharge_step caps previous.1 candidate cap
         (fun engine block after ok => by
