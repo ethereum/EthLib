@@ -10,7 +10,9 @@ A run from a given meter does not read the reservoir of its message.
 
 Two runs from the same meter, of messages that differ only there, end alike up to that reservoir.
 
-Source: [EIP-8037][eip8037], the reservoir model of state gas.
+Source: [EIP-8037][eip8037], whose reservoir of state gas belongs to the frame.
+
+A message here only seeds the meter of its frame.
 
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
@@ -380,7 +382,7 @@ private theorem skipCall_reservoir (reservoir : Nat) (evm : Evm fork Meter)
   reservoir_free
 
 /-- The caller of a call resumes with the reservoir of its message. -/
-private theorem resumeCall_reservoir' (reservoir : Nat) (caller : Evm fork Meter)
+private theorem resumeCall_withMessageReservoir (reservoir : Nat) (caller : Evm fork Meter)
     (newAccount : Nat) (outputStart outputSize : U256) :
     resumeCall fork (caller.withMessageReservoir reservoir) newAccount outputStart outputSize =
       fun child => (·.withMessageReservoir reservoir) <$>
@@ -390,7 +392,7 @@ private theorem resumeCall_reservoir' (reservoir : Nat) (caller : Evm fork Meter
   reservoir_free
 
 /-- The caller of a creation resumes with the reservoir of its message. -/
-private theorem resumeCreate_reservoir' (reservoir : Nat) (caller : Evm fork Meter)
+private theorem resumeCreate_withMessageReservoir (reservoir : Nat) (caller : Evm fork Meter)
     (newAccount : Nat) (address : Address) :
     resumeCreate fork (caller.withMessageReservoir reservoir) newAccount address =
       fun child => (·.withMessageReservoir reservoir) <$>
@@ -434,7 +436,7 @@ private theorem finishCall_reservoir (reservoir : Nat) (kind : CallKind)
       StepResult.withMessageReservoir reservoir <$>
         finishCall kind call callee subCall newAccount expandBy evm := by
   simp only [finishCall, finishCallUsing, genericCall, callerFrame, callMessage]
-  reservoir_free [skipCall_reservoir, resumeCall_reservoir', Base.map_ok,
+  reservoir_free [skipCall_reservoir, resumeCall_withMessageReservoir, Base.map_ok,
     StepResult.withMessageReservoir]
 
 /-- Each call keeps the reservoir of the message. -/
@@ -460,7 +462,7 @@ private theorem launchCreate_reservoir (reservoir : Nat) (evm : Evm fork Meter)
     launchCreate (evm.withMessageReservoir reservoir) value initCode scheme =
       StepResult.withMessageReservoir reservoir <$> launchCreate evm value initCode scheme := by
   simp only [launchCreate, launchCreateUsing]
-  reservoir_free [skipCall_reservoir, resumeCreate_reservoir', Base.map_ok,
+  reservoir_free [skipCall_reservoir, resumeCreate_withMessageReservoir, Base.map_ok,
     StepResult.withMessageReservoir]
 
 /-- Each creation keeps the reservoir of the message. -/

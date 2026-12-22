@@ -47,7 +47,9 @@ theorem repaid_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 /-- From Glamsterdam, the message of the first frame runs as from a fresh meter.
 
-The fresh message keeps the reservoir of the first message; the run starts from the fresh meter. -/
+The fresh message keeps the reservoir of the first message.
+
+The run starts from the fresh meter. -/
 private theorem prepareFirstFrame_rebase_firstReservoir
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
@@ -101,11 +103,11 @@ private theorem prepareFirstFrame_rebase_firstReservoir
 
 /-- From Glamsterdam, the message of the first frame runs as a fresh message on its own.
 
+The state must have no fresh slot, and a call must run at its recipient.
+
 The fresh message has the gas left and the reservoir of the first meter, and starts its own meter.
 
-The run from the first meter is the fresh run, each end rebased on the first meter.
-
-Each end also gets the reservoir of the first message back. -/
+Each end of its run, rebased on the first meter, gets the first message's reservoir back. -/
 theorem prepareFirstFrame_rebase
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
@@ -161,13 +163,13 @@ theorem prepareFirstFrame_rebase
     simp only [Functor.map_map]
     rfl
 
-/-- From Glamsterdam, the first frame of any transaction runs as a fresh message on its own.
+/-- From Glamsterdam, the message of the first frame of any transaction runs as a fresh message.
+
+The sender buys the gas on the state of the block, and the transaction gives the message.
 
 The fresh message has the gas left and the reservoir of the first meter, and starts its own meter.
 
-The run from the first meter is the fresh run, each end rebased on the first meter.
-
-Each end also gets the reservoir of the first message back. -/
+Each end of its run, rebased on the first meter, gets the first message's reservoir back. -/
 theorem buyGas_prepareFirstFrame_rebase
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
