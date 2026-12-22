@@ -131,7 +131,7 @@ theorem finalExponentiation_vertical {T : G2} (hT : G2.Valid T) (hz : T.z ≠ 0)
 
 private theorem two_ne_zero_fp12 : (2 : Fp12) ≠ 0 := by
   rw [← map_ofNat fp2ToFp12 2]
-  exact fp2ToFp12_ne_zero (by decide_eq_at_model [])
+  exact (map_ne_zero fp2ToFp12).mpr (by decide_eq_at_model [])
 
 /-- At a point with `Y ≠ 0`, the tangent of Miller's algorithm is the opposite of the loop's line.
 -/
@@ -163,8 +163,9 @@ theorem line_tangent {T : G2} (hT : G2.Valid T) (hz : T.z ≠ 0) (hy : T.y ≠ 0
           (2 * (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).2)) xp yp := by
   obtain ⟨h, hg⟩ := g2Hom_toPoint hT hz
   rw [hg]
-  exact line_tangent_eq h (mul_ne_zero (fp2ToFp12_ne_zero (div_ne_zero hy (pow_ne_zero 3 hz)))
-    (pow_ne_zero 3 (inv_ne_zero w_ne_zero))) xp yp
+  exact line_tangent_eq h
+    (mul_ne_zero ((map_ne_zero fp2ToFp12).mpr (div_ne_zero hy (pow_ne_zero 3 hz)))
+      (pow_ne_zero 3 (inv_ne_zero w_ne_zero))) xp yp
 
 /-- Through two points with different `x`, the chord is the opposite of the loop's line. -/
 theorem line_chord_eq {X Y X' Y' : Fp12} (h : ambientCurve.Nonsingular X Y)
