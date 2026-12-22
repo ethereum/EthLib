@@ -5,7 +5,12 @@ public import EthLib.Consensus.Proofs.Transition.PaymentFactsPq
 /-!
 # Proofs: queued builder withdrawals match distinct bids through PQ
 
-Along any chain through PQ, queued builder withdrawals match distinct earlier bids.
+Along any chain that starts before Gloas, queued builder withdrawals match distinct earlier bids.
+
+[EIP-7732] adds the bids and their payments, and [EIP-8530] queues them at the upgrade to PQ.
+
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
 -/
 
 @[expose] public section
@@ -59,7 +64,7 @@ private theorem Kept.of_frame {state after : BeaconState preset fork} {gloas : .
   exact holds.later k fun parent found =>
     past parent (parentPaymentPosition_congr frame.slot frame.headerSlot ▸ found)
 
-/-- The epoch step of the payments, with the move to the next epoch, moves the parent payment. -/
+/-- The epoch step of the payments keeps the parent payment fresh and the later ones empty. -/
 private theorem shift_parent {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     -- Slots per epoch is positive and twice it fits in 64 bits.
     (bounds : 1 ≤ preset.SLOTS_PER_EPOCH.toNat ∧ 2 * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
@@ -244,8 +249,9 @@ private theorem upgrade_keeps {state : BeaconState preset fork} {after : BeaconS
     -- Each payment entry is either kept or emptied.
     (each : ∀ k, paymentAt after gloas' k = paymentAt state gloas k ∨
       paymentAt after gloas' k = .empty) :
-    -- The payment invariants and shifted property hold, and no new payment opens.
+    -- The facts hold after the upgrade, and an epoch start has an empty second half.
     Kept after gloas' ∧ Shifted after gloas' ∧
+      -- Each payment open after the upgrade was open before it, with the same withdrawal.
       ∀ slot, PaymentOpen after gloas' slot → PaymentOpen state gloas slot ∧
         openWithdrawal after gloas' slot = openWithdrawal state gloas slot := by
   have value : (after.latestExecutionPayloadBid gloas').value =
@@ -336,8 +342,9 @@ private theorem upgradeToPq_moves
     (boundary : state.slot % preset.SLOTS_PER_EPOCH = 0)
     -- The upgrade to PQ succeeds.
     (computed : upgradeToPq config state = .ok after) :
-    -- The invariants hold and the upgrade moves only released payments with no new ones.
+    -- The facts hold after the upgrade, at the same slot.
     Kept after (by decide) ∧ Shifted after (by decide) ∧ after.slot = state.slot ∧
+      -- The upgrade queues the payments it releases and opens none.
       ∃ released, Moves state (by decide) after (by decide) released
         (after.builderPendingWithdrawals (by decide)).data.toList fun _ => False := by
   have bounds := positive.slotsPerEpoch_bounds
@@ -451,7 +458,7 @@ private theorem upgradeToPq_moves
     rw [slot]
     exact UInt64.lt_iff_toNat_lt.mpr (by omega)
 
-/-- After the header of a block, the payment of the latest block is at the slot of the state. -/
+/-- When the latest header is at the slot of the state, the parent payment is at its position. -/
 private theorem parentPaymentPosition_of_header
     (bounds : 1 ≤ preset.SLOTS_PER_EPOCH.toNat ∧ 2 * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     {state : BeaconState preset fork} (header : state.latestBlockHeader.slot = state.slot) :
@@ -505,7 +512,7 @@ private theorem Headed.slash {state after : BeaconState preset fork} {gloas : .g
   exact holds.of_cancel inputs.slot (congrArg _ inputs.latestBlockHeader)
     (congrFun inputs.latestExecutionPayloadBid gloas) (paymentAt_slashValidator computed)
 
-/-- A vote never weighs the payment of the block that carries it. -/
+/-- Weighing a vote keeps the facts after the header, since it never weighs the block's payment. -/
 private theorem Headed.recordPaymentWeight (positive : preset.PaymentQuorumPositive)
     {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {data : AttestationData} {current : Bool} {before updated : EpochParticipation preset fork}
@@ -544,7 +551,9 @@ private theorem Headed.operations (positive : preset.PaymentQuorumPositive)
 
 /-- A block keeps the facts, and opens only the payment of its own bid.
 
-It releases at most the payment of its parent. It needs no bound on the registries. -/
+It releases at most the payment of its parent.
+
+It needs no bound on the registries. -/
 private theorem processBlock_moves {state after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     -- The preset payment quorum threshold is positive.
@@ -553,11 +562,13 @@ private theorem processBlock_moves {state after : BeaconState preset fork}
     (holds : Kept state gloas)
     -- Processing the block succeeds.
     (computed : processBlock config checks engine state block = .ok after) :
-    -- The invariants hold, the queue updates match parent and withdrawals, and only this bid opens.
+    -- The facts hold after the block, at the same slot.
     Kept after gloas ∧ after.slot = state.slot ∧ ∃ parented headed,
+      -- The payload of the parent and the header run, and the header keeps the queue.
       processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
       processBlockHeader parented block = .ok headed ∧
       headed.builderPendingWithdrawals = parented.builderPendingWithdrawals ∧
+      -- The withdrawals of the block then take the entries they count from the front.
       (∀ capella : .shapella ≤ fork,
         if isParentBlockFull headed gloas then
           ∃ expected, getExpectedWithdrawals headed capella = .ok expected ∧
@@ -566,6 +577,7 @@ private theorem processBlock_moves {state after : BeaconState preset fork}
                 expected.processedBuilderWithdrawalsCount.toNat
         else (after.builderPendingWithdrawals gloas).data.toList =
           (parented.builderPendingWithdrawals gloas).data.toList) ∧
+      -- The payload of the parent releases its payments, and only the bid of the block opens one.
       ∃ released, Moves state gloas after gloas released
         (parented.builderPendingWithdrawals gloas).data.toList fun slot =>
           slot = state.slot ∧ openWithdrawal after gloas slot = latestBidWithdrawal after gloas ∧
@@ -585,7 +597,7 @@ private theorem processBlock_moves {state after : BeaconState preset fork}
     obtain ⟨_, -, rfl⟩ := processBlockHeader_eq headedOk
     exact same.trans (payloadInputs_processParentExecutionPayload parentOk).slot
   have inputs := payloadInputs_processWithdrawals withdrawnOk
-  -- Up to the bid, each payment stays or is emptied, so those from the slot of the state are empty.
+  -- Through the header, each payment stays or is emptied, so those after the parent are empty.
   have each : ∀ k, paymentAt headed gloas k = paymentAt state gloas k ∨
       paymentAt headed gloas k = .empty := by
     have settled := paymentAt_processParentExecutionPayload parentOk
@@ -718,7 +730,7 @@ private theorem processBlock_moves {state after : BeaconState preset fork}
       · rw [gone] at amount
         exact absurd amount (by decide)
 
-/-- The queue of the withdrawals of the builders, and the empty list before Gloas. -/
+/-- The queue of the withdrawals of the builders, oldest first, and the empty list before Gloas. -/
 def builderQueue (forked : ForkedBeaconState preset) : List BuilderPendingWithdrawal :=
   if gloas : .glamsterdam ≤ forked.fork then
     (forked.state.builderPendingWithdrawals gloas).data.toList
@@ -730,7 +742,7 @@ private def Pays (forked : ForkedBeaconState preset) (slot : Slot)
   ∃ gloas, PaymentOpen forked.state gloas slot ∧
     withdrawal = openWithdrawal forked.state gloas slot
 
-/-- `Moves` between two forked states, where nothing is open before Gloas. -/
+/-- A step between forked states that queues the withdrawals of open payments. -/
 private structure Passes (x y : ForkedBeaconState preset) (released : List Slot)
     (queued queue : List BuilderPendingWithdrawal)
     (new : Slot → BuilderPendingWithdrawal → Prop) : Prop where
@@ -742,7 +754,7 @@ private structure Passes (x y : ForkedBeaconState preset) (released : List Slot)
     new slot withdrawal ∨ Pays x slot withdrawal
   forward : x.state.slot ≤ y.state.slot
 
-/-- A step that moves the payments of one state is such a step between forked states. -/
+/-- A step that moves the payments of one state also moves them between forked states. -/
 private theorem Moves.passes {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {after : BeaconState preset next} {gloas' : .glamsterdam ≤ next} {released : List Slot}
     {queue : List BuilderPendingWithdrawal} {new : Slot → Prop}
@@ -880,17 +892,17 @@ private theorem advanceSlotAcross_moves (positive : preset.PaymentQuorumPositive
         List.nodup_nil, by simp [builderQueue, gloas], .nil, nofun,
         fun _ _ ⟨late, _⟩ => absurd late gloas, UInt64.le_of_lt forward⟩
 
-/-- Each step of a chain is a slot with its upgrades, or a signed block that some list names.
-
-So the theorem below applies to every chain of steps. -/
+/-- Each step of a chain is a slot with its upgrades, or a block that a choice per step names. -/
 theorem chainSteps_signedBlocks
     -- The states along the chain and its length.
     (run : ℕ → ForkedBeaconState preset) (steps : ℕ)
     -- Each step is a step of a chain.
     (chain : ∀ i < steps, ChainStep config checks (run i) (run (i + 1))) :
-    -- Some list names the block of each step, and none for a slot.
+    -- A choice names the block of each step, and none for a slot.
     ∃ signed : ∀ i, Option (SignedBeaconBlock preset (run i).fork), ∀ i < steps,
+      -- A slot runs with the upgrades due at the slot it reaches.
       (signed i = none ∧ advanceSlotAcross config checks (run i) = .ok (run (i + 1))) ∨
+      -- Or the named block applies, and the chain goes on in the same fork.
       ∃ block engine validateResult after, signed i = some block ∧
         applySignedBlock config checks engine (run i).state block validateResult = .ok after ∧
         run (i + 1) = ⟨(run i).fork, after⟩ := by
@@ -913,13 +925,9 @@ theorem chainSteps_signedBlocks
 
 /-- Along a chain through PQ, queued builder withdrawals match the bids of distinct earlier blocks.
 
-Each withdrawal is the one that the bid with a value of that block owes.
+Each is the withdrawal that the bid with a value of its block owes, and that step closes it.
 
-The payment of that bid is open before the step and closed after it.
-
-The chain starts at any state before Gloas and may end at any fork, PQ included.
-
-It does not say that every bid is paid. -/
+The chain starts at any state before Gloas and may end at any fork, PQ included. -/
 theorem builderWithdrawals_matchDistinctBids
     -- The preset payment quorum threshold is positive.
     (positive : preset.PaymentQuorumPositive)
@@ -931,6 +939,7 @@ theorem builderWithdrawals_matchDistinctBids
     (chain : ∀ i < steps,
       -- A slot runs with the upgrades due at the slot it reaches.
       (signed i = none ∧ advanceSlotAcross config checks (run i) = .ok (run (i + 1))) ∨
+      -- Or the named block applies, and the chain goes on in the same fork.
       ∃ block engine validateResult after, signed i = some block ∧
         applySignedBlock config checks engine (run i).state block validateResult = .ok after ∧
         run (i + 1) = ⟨(run i).fork, after⟩) :
@@ -958,7 +967,11 @@ theorem builderWithdrawals_matchDistinctBids
             else builderQueue (run (i + 1)) = builderQueue ⟨_, parented⟩) ∧
         -- Each of these withdrawals is the one of the bid, with a value, of an earlier block.
         --
+        -- The converse is not claimed: a bid need not be paid.
+        --
         -- The payment of that block is open before the step, and closed after it.
+        --
+        -- Open means in the window with an amount, or owed late by the latest bid.
         List.Forall₂ (fun j withdrawal => j < i ∧
           (∃ gloas, PaymentOpen (run i).state gloas (run j).state.slot) ∧
           (∀ gloas, ¬ PaymentOpen (run (i + 1)).state gloas (run j).state.slot) ∧

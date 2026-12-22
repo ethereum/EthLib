@@ -313,9 +313,9 @@ theorem paymentAt_recordPaymentWeight_empty {gloas : .glamsterdam ≤ fork}
   · rw [paymentAt_recordPaymentWeight_other computed weighed]
     exact empty
 
-/-- Once a block has run its header, a vote never weighs the payment of that block.
+/-- A vote never weighs the payment at the position of the slot of the state.
 
-A vote of the current epoch at the position of the block would be at the slot of the state.
+A vote of the current epoch at that position would be at the slot of the state.
 
 The block root at that slot is not yet known, so weighing it fails. -/
 theorem attestationPaymentPosition_ne_of_recordPaymentWeight
