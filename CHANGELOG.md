@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the libp2p Noise payload decoder skips a record written before an accepted payload when the record sets none of its fields ([#7048](https://github.com/ethereum/EthLib/pull/7048)).
+  `decodePayload_encodeRecord_append` (new, `Networking/Proofs/Noise/Identity.lean`) proves it while the input has at most 65535 bytes.
+  `records_encodeRecord_append` (new, `Networking/Proofs/Encoding/Protobuf.lean`) proves that the protobuf reader reads a well-formed record written before a message first, then the records of the message.
+  No existing public statement changes.
+
 - In Lean, from Altair, the Beacon API ideal attestation rewards compute under hypotheses that those of the totality of the rewards step imply ([#7046](https://github.com/ethereum/EthLib/pull/7046)).
   `idealAttestationRewards_ok_of_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) states it with `RewardsFit`, which holds on mainnet and minimal for a budget of `2^57` Gwei (`rewardsFit_mainnet`, `rewardsFit_minimal`).
   `addFlagDelta_exists_ok` (`Consensus/Proofs/Transition/Totality/Rewards.lean`) is now public, and `RewardsFit.baseRewardCeiling_lt` (new) bounds the base reward ceiling below `2^64` for a positive increment.
