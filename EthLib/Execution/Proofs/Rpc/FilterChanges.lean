@@ -245,10 +245,20 @@ private theorem lookup_map_atLastPoll (l : List (Nat × InstalledFilter)) (id : 
     · have : (id == i) = false := by simpa using Ne.symm hi
       simp [List.lookup, hi, this, ih]
 
-/-- A second poll at the view and arrivals of the first reports nothing. -/
-theorem poll_poll {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
+/-- A poll of an installed filter answers with what that filter reports. -/
+theorem poll_fst {s : FilterTable} {id : Nat} {g : InstalledFilter} (hf : s.find id = some g)
+    (v : ChainView) (arrivals : List Hash32) :
+    Prod.fst <$> s.poll id v arrivals = g.report v arrivals := by
+  unfold poll
+  rw [hf]
+  dsimp only
+  cases g.report v arrivals <;> rfl
+
+/-- After a poll that succeeds, its filter holds the view and the number of arrivals of it. -/
+theorem find_poll {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
     {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) :
-    Prod.fst <$> s'.poll id v arrivals = .ok (Lean.Json.arr #[]) := by
+    s'.find id = (s.find id).map fun g =>
+      { g with viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length } := by
   unfold poll at h
   cases hf : s.find id with
   | none =>
@@ -258,19 +268,24 @@ theorem poll_poll {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : Li
     simp only [hf] at h
     obtain ⟨r, -, h⟩ := bind_ok_iff.mp h
     cases h
-    have hfind : find { s with installed := s.installed.map fun (i, g) =>
-        if i = id then
-          (i, { g with viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length })
-        else (i, g) } id =
-        some { g with viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length } := by
-      simp only [find, lookup_map_atLastPoll]
-      simp only [find] at hf
-      simp [hf]
-    have hr := InstalledFilter.report_atLastPoll g.kind v arrivals
-    unfold poll
-    rw [hfind]
-    simp only [hr, bind, Except.bind, pure, Except.pure]
-    rfl
+    simp only [find, lookup_map_atLastPoll]
+    simp only [find] at hf
+    simp [hf]
+
+/-- A second poll at the view and arrivals of the first reports nothing. -/
+theorem poll_poll {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
+    {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) :
+    Prod.fst <$> s'.poll id v arrivals = .ok (Lean.Json.arr #[]) := by
+  have hfind := find_poll h
+  cases hf : s.find id with
+  | none =>
+    unfold poll at h
+    simp only [hf] at h
+    cases h
+  | some g =>
+    rw [hf] at hfind
+    rw [poll_fst hfind]
+    exact InstalledFilter.report_atLastPoll g.kind v arrivals
 
 /-- The empty table is fresh. -/
 theorem fresh_empty : ({} : FilterTable).Fresh := by

@@ -295,21 +295,6 @@ theorem getLogs_eq_error {v : ChainView} {f : Filter} {blocks : List BlockRecord
     obtain ⟨hr, hs⟩ := List.mem_filter.mp hr
     exact ⟨r, hr, hs, hre⟩
 
-/-- Each log object of a receipt object of a block has the hash of that block. -/
-private theorem receiptInfo_blockHash {r : BlockRecord} {config : ChainConfig}
-    {index before firstLog : Nat} {tx : Transaction} {receipt : Receipt r.fork}
-    {info : ReceiptInfo} (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
-    ∀ l ∈ info.logs, l.blockHash = r.hash := by
-  unfold BlockRecord.receiptInfo BlockRecord.logInfos at h
-  obtain ⟨ti, hti, h⟩ := bind_ok_iff.mp h
-  obtain ⟨sender, hash, -, -, rfl⟩ := BlockRecord.transactionInfo_eq_ok.mp hti
-  cases hto : tx.to <;> simp only [hto] at h <;>
-    obtain ⟨address, -, h⟩ := bind_ok_iff.mp h <;> cases Except.ok.inj h
-  all_goals
-    simp only [List.mem_map, Prod.exists]
-    rintro l ⟨x, i, -, rfl⟩
-    rfl
-
 /-- A number bound above the head makes the range invalid, whatever the other bound. -/
 theorem filterBlocks_aboveHead {v : ChainView} {fromBlock toBlock : Option BlockParam} {n : Nat}
     (hn : v.head.block.header.number < n)
@@ -466,7 +451,7 @@ theorem matchingLogs_complete_log {v : ChainView} {f : Filter} {blocks : List Bl
   rw [hrp] at hlogs
   obtain ⟨l, hlmem, hll⟩ := List.mem_map.mp (hlogs ▸ hlp : log ∈ is[k].logs.map (·.log))
   refine ⟨l, matchingLogs_complete h hr hris (List.getElem_mem hk') hlmem
-    (by rw [hll]; exact hs), hll, receiptInfo_blockHash hri l hlmem⟩
+    (by rw [hll]; exact hs), hll, BlockRecord.receiptInfo_blockHash hri l hlmem⟩
 
 /-- Soundness: every log that a filter returns matches it, and is a log of a block that it reads.
 

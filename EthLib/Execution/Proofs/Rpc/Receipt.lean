@@ -232,6 +232,30 @@ theorem receiptInfos_eq_ok {r : BlockRecord} {config : ChainConfig} {infos : Lis
     rw [e1, e2] at hri
     simpa [gasBefore, logsBefore] using hri
 
+/-- Each log object of a receipt object of a block has the hash of that block. -/
+theorem receiptInfo_blockHash {r : BlockRecord} {config : ChainConfig}
+    {index before firstLog : Nat} {tx : Transaction} {receipt : Receipt r.fork}
+    {info : ReceiptInfo} (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
+    ∀ l ∈ info.logs, l.blockHash = r.hash := by
+  unfold receiptInfo logInfos at h
+  obtain ⟨ti, hti, h⟩ := bind_ok_iff.mp h
+  obtain ⟨sender, hash, -, -, rfl⟩ := transactionInfo_eq_ok.mp hti
+  cases hto : tx.to <;> simp only [hto] at h <;>
+    obtain ⟨address, -, h⟩ := bind_ok_iff.mp h <;> cases Except.ok.inj h
+  all_goals
+    simp only [List.mem_map, Prod.exists]
+    rintro l ⟨x, i, -, rfl⟩
+    rfl
+
+/-- Each log object of the receipt objects of a block has the hash of that block. -/
+theorem receiptInfos_blockHash {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
+    ∀ info ∈ infos, ∀ l ∈ info.logs, l.blockHash = r.hash := by
+  intro info hi
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hi
+  obtain ⟨_, _, _, _, hri⟩ := (receiptInfos_eq_ok h).2.2 k hk
+  exact receiptInfo_blockHash hri
+
 /-- The object of a receipt is built when its transaction has a hash and a sender.
 
 Computing the address of a creation never fails, since each nonce is below `2^256`. -/

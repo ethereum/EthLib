@@ -10253,6 +10253,14 @@ Between a view and itself a poll reports nothing (`Filter.changes_self`).
 When each old canonical block at or above the new lowest block is still canonical, no log is removed (`ChainView.leftBlocks_eq_nil_iff`, `Filter.changes_not_removed`).
 A block that entered and left between two polls is in neither list, so a poll reports no log of it (`ChainView.mem_leftBlocks`, with the views swapped for the blocks that entered).
 
+A poll answers with the report of its filter, which then holds the view and the number of arrivals of that poll (`FilterTable.poll_fst`, `FilterTable.find_poll`).
+So successive polls that succeed report the changes from each view to the next.
+
+Along such views, take a block at or above the lowest block of every view, under one chain configuration.
+In every view, its hash names that exact record or no canonical record.
+For a range that ends at `earliest`, the block must also be at the lowest height in every view or in none.
+Then the changes give its selected logs once each time it enters or leaves the canonical chain, with alternating `removed` flags (`Filter.changes_trace_filter_blockHash`, `Execution/Proofs/Rpc/FilterLogReplay.lean`).
+
 A pending-transaction filter reads the arrivals of the pool, an input: the hashes of the transactions that entered it, in order.
 A caller must only append to them.
 A poll returns the arrivals since the last one, even a transaction that left the pool before the poll.
