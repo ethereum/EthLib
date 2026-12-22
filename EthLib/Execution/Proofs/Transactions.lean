@@ -14,6 +14,7 @@ public import EthLib.Execution.Proofs.Transactions.EmptyStorage
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Execution.Proofs.Transactions.Failed
 public import EthLib.Execution.Proofs.Transactions.FirstFrame
+public import EthLib.Execution.Proofs.Transactions.FirstFrameRebase
 public import EthLib.Execution.Proofs.Transactions.Funded
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.LoggedMoves
