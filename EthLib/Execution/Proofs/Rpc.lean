@@ -23,6 +23,7 @@ public import EthLib.Execution.Proofs.Rpc.AccessList
 public import EthLib.Execution.Proofs.Rpc.Receipt
 public import EthLib.Execution.Proofs.Rpc.Filter
 public import EthLib.Execution.Proofs.Rpc.FilterChanges
+public import EthLib.Execution.Proofs.Rpc.FilterLogReplay
 public import EthLib.Execution.Proofs.Rpc.Subscribe
 public import EthLib.Execution.Proofs.Rpc.Fees
 public import EthLib.Execution.Proofs.Rpc.Submit

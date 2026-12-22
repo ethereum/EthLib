@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a sequence of `eth_getFilterChanges` polls advances a log filter only on successful replies and reports the logs of each retained block with alternating `removed` flags ([#7073](https://github.com/ethereum/EthLib/pull/7073)).
+  `pollLogFilter_replies` (new, `Execution/Proofs/Rpc/FilterLogReplay.lean`) proves that failed polls leave the cursor unchanged while successful replies render consecutive `Filter.changes` lists in order.
+  `pollLogFilter_block_logs` (new, same file) proves that a block retained above the pruning boundary under one chain configuration appears once per canonical status switch, with alternating `removed` flags and final presence set by switch parity.
+  `LogPoll`, `LogPollReply`, `LogPollState`, `pollLogFilterStep`, `pollLogFilter` (new, same file) and `ChainView.receiptInfo_blockHash` (now public, `Execution/Proofs/Rpc/Filter.lean`) support the replay statements.
+
 - In Lean, a message call and a system call that give an output run on the block state that they start from ([#7071](https://github.com/ethereum/EthLib/pull/7071)).
   The output may record an error; only an aborting error leaves no output.
   `blockState_processMessageCall` (new, `Execution/Proofs/Transactions/CodeOrigin.lean`) states it for a message call, for any authorizations and any lawful gas meter.

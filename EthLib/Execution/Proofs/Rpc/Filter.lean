@@ -296,7 +296,7 @@ theorem getLogs_eq_error {v : ChainView} {f : Filter} {blocks : List BlockRecord
     exact ⟨r, hr, hs, hre⟩
 
 /-- Each log object of a receipt object of a block has the hash of that block. -/
-private theorem receiptInfo_blockHash {r : BlockRecord} {config : ChainConfig}
+theorem receiptInfo_blockHash {r : BlockRecord} {config : ChainConfig}
     {index before firstLog : Nat} {tx : Transaction} {receipt : Receipt r.fork}
     {info : ReceiptInfo} (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
     ∀ l ∈ info.logs, l.blockHash = r.hash := by
