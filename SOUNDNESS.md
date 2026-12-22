@@ -1186,8 +1186,12 @@ The point is on the curve when `u^3 + A u^2 + u` is a square at the decoded inpu
 `four_smul_eq_zero_of_eight_smul_eq_zero_twist` proves that such a point has order dividing 4, so the twist has no point of order 8.
 `x25519_eq_encodeUCoordinate_zero_of_mem` joins the forms on the curve and on the twist: X25519 returns 32 zero bytes for every key on every input that decodes to `0`, `1`, `-1`, `orderEightU₁` or `orderEightU₂`.
 The decoding masks bit 255 and reduces modulo `p`, so this covers the 14 inputs of small order above.
-No theorem counts the points of the curve or of the twist.
-No theorem shows that an all-zero output comes only from an input of small order.
+`natCard_curve25519` (`Proofs/X25519/Order.lean`) proves that Curve25519 has `8 ℓ` points.
+`natCard_curve25519Twist` proves that the twist has `4 ℓ'` points, for the prime `ℓ' = 2 ^ 253 - 55484635554744707071703875581767296995` of [the Curve25519 paper, §3](https://cr.yp.to/ecdh/curve25519-20060209.pdf) (`twistSubgroupOrder_prime`).
+`x25519_eq_encodeUCoordinate_zero_iff` proves the converse of the result above: X25519 returns 32 zero bytes only on those five decoded inputs.
+`publicKey_eq_iff` proves that two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
+The second case is the symmetry of `n / 8` and `ℓ - n / 8` that the paper's §3 uses in its cost of the kangaroo method.
+Exactly `ℓ - 2 ^ 252 + 1`, about `2 ^ 124.4`, values of `n / 8` have such a partner.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 
 The ChaCha20-Poly1305 proofs cover output length, counter exhaustion, rejection of a wrong tag and the round trip (`Proofs/ChaCha20Poly1305.lean`).

@@ -66,7 +66,7 @@ private theorem not_isSquare_neg_aSubTwo : ¬IsSquare (-486660 : ZMod modulus) :
     (by decide) (by decide)
 
 /-- `u^2 + A u + 1` has no root, since `A^2 - 4 = (A - 2) (A + 2)` is not a square. -/
-private theorem factor_ne_zero (u : ZMod modulus) : u ^ 2 + 486662 * u + 1 ≠ 0 := by
+theorem sq_add_mul_add_one_ne_zero (u : ZMod modulus) : u ^ 2 + 486662 * u + 1 ≠ 0 := by
   intro h
   -- Else `A - 2 = ((2 u + A) / w)^2`, with `w^2 = A + 2`.
   refine not_isSquare_aSubTwo ⟨(2 * u + 486662) / rootAPlusTwo, ?_⟩
@@ -122,7 +122,7 @@ private theorem twistUCoord_ne_one (Q : curve25519Twist.Point) : twistUCoord 2 Q
 /-- The u-coordinate of a double is `0` exactly when `u` is `0`, `1` or `-1`. -/
 private theorem double_eq_zero_iff (u : ZMod modulus) :
     (u ^ 2 - 1) ^ 2 / (4 * u * (u ^ 2 + 486662 * u + 1)) = 0 ↔ u = 0 ∨ u = 1 ∨ u = -1 := by
-  simp [div_eq_zero_iff, zmod_four_ne_zero, factor_ne_zero, sub_eq_zero, or_comm]
+  simp [div_eq_zero_iff, zmod_four_ne_zero, sq_add_mul_add_one_ne_zero, sub_eq_zero, or_comm]
 
 /-- The u-coordinate of a double is `c ≠ 0` exactly when `u ≠ 0` and the quotient is exact. -/
 private theorem double_eq_iff {c : ZMod modulus} (hc : c ≠ 0) (u : ZMod modulus) :
@@ -131,7 +131,7 @@ private theorem double_eq_iff {c : ZMod modulus} (hc : c ≠ 0) (u : ZMod modulu
   by_cases hu : u = 0
   · subst hu
     simp [hc.symm]
-  rw [div_eq_iff (mul_ne_zero (mul_ne_zero zmod_four_ne_zero hu) (factor_ne_zero u))]
+  rw [div_eq_iff (mul_ne_zero (mul_ne_zero zmod_four_ne_zero hu) (sq_add_mul_add_one_ne_zero u))]
   exact ⟨fun h => ⟨hu, h⟩, fun h => h.2⟩
 
 /-- On the curve, a double has the u-coordinate `1` exactly at the two u-coordinates of order 8.
@@ -203,7 +203,7 @@ The point at infinity reads as `0`, as the point `(0, 0)` does. -/
 theorem eight_smul_eq_zero_iff_uCoord_mem (P : curve25519.Point) :
     8 • P = 0 ↔ uCoord P ∈ ({0, 1, orderEightU₁, orderEightU₂} : Set (ZMod modulus)) := by
   rw [show 8 • P = 2 • 2 • 2 • P by simp only [smul_smul]; rfl,
-    two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero factor_ne_zero,
+    two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero sq_add_mul_add_one_ne_zero,
     uCoord_two_nsmul_eq_zero_iff, uCoord_two_nsmul_eq_zero_iff, uCoord_two_nsmul_eq_one_iff]
   simp only [uCoord_ne_neg_one, or_false, Set.mem_insert_iff, Set.mem_singleton_iff, or_assoc]
 
@@ -217,7 +217,7 @@ theorem addOrderOf_eq_eight_of_uCoord_mem {P : curve25519.Point}
     tauto)
   have h4 : ¬2 ^ 2 • P = 0 := by
     rw [show 2 ^ 2 • P = 2 • 2 • P by rw [smul_smul]; rfl,
-      two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero factor_ne_zero,
+      two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero sq_add_mul_add_one_ne_zero,
       (uCoord_two_nsmul_eq_one_iff P).mpr h]
     exact one_ne_zero
   simpa using addOrderOf_eq_prime_pow (p := 2) (hp := ⟨Nat.prime_two⟩) h4 h8
@@ -234,7 +234,8 @@ theorem eight_smul_eq_zero_iff_twistUCoord_mem (Q : curve25519Twist.Point) :
       double_eq_iff (neg_ne_zero.mpr one_ne_zero)]
     exact fun h => twistQuartic_ne _ h.2
   rw [show 8 • Q = 2 • 2 • 2 • Q by simp only [smul_smul]; rfl,
-    two_nsmul_eq_zero_iff_twistUCoord_eq_zero zmod_four_ne_zero zmod_two_ne_zero factor_ne_zero,
+    two_nsmul_eq_zero_iff_twistUCoord_eq_zero zmod_four_ne_zero zmod_two_ne_zero
+      sq_add_mul_add_one_ne_zero,
     twistUCoord_two_nsmul_eq_zero_iff, twistUCoord_two_nsmul_eq_zero_iff]
   simp only [twistUCoord_ne_one, negOne, false_or, or_false, Set.mem_insert_iff,
     Set.mem_singleton_iff]
@@ -247,7 +248,8 @@ theorem four_smul_eq_zero_of_eight_smul_eq_zero_twist {Q : curve25519Twist.Point
   have hu := (eight_smul_eq_zero_iff_twistUCoord_mem Q).mp h
   simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hu
   rw [show 4 • Q = 2 • 2 • Q by rw [smul_smul]; rfl,
-    two_nsmul_eq_zero_iff_twistUCoord_eq_zero zmod_four_ne_zero zmod_two_ne_zero factor_ne_zero,
+    two_nsmul_eq_zero_iff_twistUCoord_eq_zero zmod_four_ne_zero zmod_two_ne_zero
+      sq_add_mul_add_one_ne_zero,
     twistUCoord_two_nsmul_eq_zero_iff]
   tauto
 
