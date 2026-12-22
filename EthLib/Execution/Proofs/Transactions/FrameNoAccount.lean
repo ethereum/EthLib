@@ -66,6 +66,7 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : B
     FrameSteps fork blockEnv env gasPrice precompiles (FrameHasNonceOrCode parent address) where
   read other valid :=
     ⟨valid.1, valid.2.1, (keepsAt_read address _ other).2.1 valid.2.2⟩
+  storageRead _ _ valid := valid
   clearTransient valid :=
     ⟨valid.1, valid.2.1,
       (keepsNonceOrCode_of_getAccountOptional fun _ => rfl).2 address valid.2.2⟩
@@ -135,6 +136,7 @@ theorem frameSteps_hasNonceOrCode_fresh (hfork : .spuriousDragon ≤ fork) (pare
     (precompiles := precompiles) hfork parent address nonempty
   exact {
     read a valid := ⟨N.read a valid.1, by simpa using valid.2⟩
+    storageRead a key valid := ⟨N.storageRead a key valid.1, valid.2⟩
     clearTransient valid := ⟨N.clearTransient valid.1, valid.2⟩
     withReads valid h := ⟨N.withReads valid.1 h, valid.2⟩
     claim valid h := ⟨N.claim valid.1 h, fun hm =>

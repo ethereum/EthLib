@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Evm.FrameApproval
 public import EthLib.Execution.Evm.Machine.FrameGas
 public import EthLib.Execution.Transactions.FrameFees
+public import EthLib.Execution.Transactions.FrameKey
 public import EthLib.Execution.Transactions.FrameValidity
 public import EthLib.Execution.Transactions.Process
 
@@ -13,7 +14,7 @@ The frames of a frame transaction, run in order, and the settlement of its gas.
 
 [EIP-8141][eip-8141] gives the frame loop, the atomic batches and the default code.
 
-Its set-delegate operation gives a sender with no code an indicator of EIP-7851.
+Set-delegate installs a wallet for a sender without code or replaces a keyed account's indicator.
 
 A failed claim or `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
 
@@ -23,9 +24,9 @@ So no account is deleted at its end.
 
 Its proof frames send the resolved claim and the proof, by [EIP-8141][claims].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
-[eip-8141-selfdestruct]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#selfdestruct
-[claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#behavior
+[eip-8141-selfdestruct]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#selfdestruct
+[claims]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#proof-frames
 -/
 
 @[expose] public section
@@ -85,7 +86,7 @@ def skippedReceipt : FrameReceipt :=
 def FrameReceipt.unrolled (r : FrameReceipt) : FrameReceipt :=
   { r with gasUsed := { r.gasUsed with state := 0 }, logs := [] }
 
-/-- What the default code of a `VERIFY` frame does: the approval it grants, or a failure. -/
+/-- The default code of a `VERIFY` frame at an account without code. -/
 def defaultVerifyCode (fork : Fork) (state : TransactionState) (view : FrameView) (pool : Nat)
     (st : FrameTxState) (frame : Frame) : ApprovalOutcome :=
   let env := view.env
@@ -102,6 +103,31 @@ def defaultVerifyCode (fork : Fork) (state : TransactionState) (view : FrameView
       (U256.fromBeBytes env.signatureHash) then
     attemptApproval fork state view pool st scope
   else .refused
+
+/-- The stored key check of a `VERIFY` frame, after the checks that need no storage.
+
+An account with no code authenticates through its secp256k1 claim, without storage reads.
+
+[Source][default].
+
+[default]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#default-code -/
+def verifyKeyCheck (fork : Fork) (state : TransactionState) (env : FrameTxEnv) (frame : Frame)
+    (target : Address) (empty : Bool) (gas : Nat)
+    (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) : KeyCheck :=
+  -- The scope must be nonzero and the data empty before a keyed account reads its key.
+  if empty ∨ frame.flags.toNat % 4 = 0 ∨ frame.data.size ≠ 0 then
+    { result := some false, gasLeft := gas, slots := [] }
+  else checkAccountKey fork state env target gas warm
+
+/-- A keyed account grants an approval only on a claim for its stored key. -/
+def verifyApproval (fork : Fork) (state : TransactionState) (view : FrameView) (pool : Nat)
+    (st : FrameTxState) (frame : Frame) (empty : Bool) (check : KeyCheck) : ApprovalOutcome :=
+  if empty then defaultVerifyCode fork state view pool st frame else
+  -- EIP-8141, Default code: halt on a shortfall, revert on a failed check, else approve.
+  match check.result with
+  | none => .halted
+  | some false => .refused
+  | some true => attemptApproval fork state view pool st (frame.flags.toNat % 4)
 
 /-- The caller of a frame, which ORIGIN returns at every depth. -/
 def frameOrigin (env : FrameTxEnv) (frame : Frame) : Address :=
@@ -227,11 +253,11 @@ inductive SetDelegateOutcome where
   /-- The indicator is written, with the execution gas left and the state gas left. -/
   | written (state : TransactionState) (gasLeft pool : Nat)
 
-/-- Whether a frame runs the set-delegate operation of the default code, at a target `account`.
+/-- Whether a sender without code runs set-delegate at a target `account`.
 
 The [default code][default] checks the first byte of a `SENDER` frame to the sender.
 
-The target runs the default code: it is no precompile and no protocol verifier, and has no code.
+A keyed account takes the separate path that reads its stored key.
 
 The check of Hegotá only mirrors the fork of the frame transaction, which starts there.
 
@@ -251,7 +277,7 @@ def runsSetDelegate (fork : Fork) (env : FrameTxEnv) (frame : Frame) (account : 
 def setDelegateAddress (data : ByteArray) (h : data.size = SET_DELEGATE_DATA_LENGTH) : Address :=
   Vector.ofFn fun i : Fin 20 => data[1 + i.val]'(by rw [h, SET_DELEGATE_DATA_LENGTH]; omega)
 
-/-- The set-delegate operation of the default code, once the frame has entered.
+/-- The set-delegate operation for a sender without code, once the frame has entered.
 
 It gives the sender an indicator of EIP-7851, from `gasLeft` execution gas and `pool` state gas.
 
@@ -283,6 +309,55 @@ def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTx
             (pool - (newAccount + AUTH_BASE_STATE_GAS))
   else .reverted
 
+/-- When a keyed account runs [set-delegate][op] at frame entry.
+
+[op]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation -/
+def runsKeyedSetDelegate (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
+    (frame : Frame) (target : Address) : Bool :=
+  -- EIP-8141, Default code: a sender frame to the sender with the one-byte selector.
+  decide (.hegota ≤ fork) && frame.mode == .sender && target == env.tx.sender &&
+    decide (1 ≤ frame.data.size) && frame.data.extract 0 1 == SET_DELEGATE_SELECTOR &&
+    -- Precompiles and protocol verifiers take precedence over the default code.
+    decide (target ∉ precompileAddresses fork) && !isProtocolVerifier fork target &&
+    isKeyedAccount fork state target
+
+/-- A wallet address allowed by step 1 of the set-delegate operation. -/
+abbrev WalletDelegate := { a : Address // a ≠ NULL_ADDRESS ∧ a ≠ DEFAULT_ACCOUNT }
+
+/-- Reject a malformed or reserved destination before charging for any key reads. -/
+def setDelegateRecipient (data : ByteArray) : Option WalletDelegate :=
+  if h : data.size = SET_DELEGATE_DATA_LENGTH then
+    let address := setDelegateAddress data h
+    if valid : address ≠ NULL_ADDRESS ∧ address ≠ DEFAULT_ACCOUNT then
+      some ⟨address, valid⟩
+    else none
+  else none
+
+/-- Step 2 of set-delegate checks the key in storage at the time of this frame. -/
+def keyedSetDelegateCheck (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
+    (target : Address) (delegate : Option WalletDelegate) (gas : Nat)
+    (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) : KeyCheck :=
+  -- An earlier approval may have come from a different key or from wallet code.
+  match delegate with
+  | none => { result := some false, gasLeft := gas, slots := [] }
+  | some _ => checkAccountKey fork state env target gas warm
+
+/-- A keyed sender replaces an existing indicator, so only the execution pool pays. -/
+def keyedSetDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
+    (delegate : Option WalletDelegate) (check : KeyCheck) (pool : Nat) : SetDelegateOutcome :=
+  -- EIP-8141, Set-delegate operation, steps 1 and 2: distinguish rejection from a shortfall.
+  match delegate, check.result with
+  | none, _ | _, some false => .reverted
+  | some _, none => .halted
+  | some address, some true =>
+    -- Steps 3 and 4: the sender exists and already has code.
+    if check.gasLeft < SETSELFDELEGATE_WRITE_GAS then .halted
+    else
+      -- Step 5: the next frame sees the new wallet, without an access to its address.
+      match state.setCode fork env.tx.sender (ecdsaDisabledIndicator address.val) with
+      | .error e => .aborted e
+      | .ok written => .written written (check.gasLeft - SETSELFDELEGATE_WRITE_GAS) pool
+
 /-- Run the frame at `index`, with execution gas `budget` and state gas `stateBudget`. -/
 def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
@@ -310,25 +385,68 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   let state := run.state.recordAccountRead target
   let run := { run with state }
   let account := state.getAccount target
-  -- A `VERIFY` frame whose target has no code runs the default code.
+  -- EIP-8141, Default code: an account without code or a keyed account runs it natively.
   --
-  -- The target must be no precompile, and from Hegotá no protocol verifier, by EIP-8141.
+  -- Precompiles and protocol verifiers take precedence.
   if frame.mode = .verify ∧ target ∉ precompileAddresses fork ∧
-      !isProtocolVerifier fork target ∧ account.codeHash = EMPTY_CODE_HASH then
-    match defaultVerifyCode fork state view stateBudget run.st frame with
-    | .approved state pool st =>
-      let receipt : FrameReceipt := ⟨.success, ⟨access, stateBudget - pool⟩, []⟩
-      return ⟨receipt, 0, { run with
-        state := state, st := st, journal := { run.journal with warmAddresses := warm } }⟩
-    | .refused => return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
-    -- A halted frame keeps the read of its target.
-    | .halted => return ⟨failedReceipt budget, 0, run⟩
+      !isProtocolVerifier fork target ∧
+      (account.codeHash = EMPTY_CODE_HASH ∨ isKeyedAccount fork state target) then
+    let empty := account.codeHash == EMPTY_CODE_HASH
+    let check := verifyKeyCheck fork state env frame target empty (budget - access)
+      run.journal.warmKeys
+    let used := budget - check.gasLeft
+    -- All outcomes keep the paid storage reads, but only success keeps the warmth.
+    match verifyApproval fork state view stateBudget run.st frame empty check with
+    | .approved approved pool st =>
+      let receipt : FrameReceipt :=
+        { status := .success, gasUsed := { execution := used, state := stateBudget - pool },
+          logs := [] }
+      return { receipt, refund := 0, run := { run with
+        state := check.record approved target, st,
+        journal := { run.journal with
+          warmAddresses := warm, warmKeys := check.warmKeys run.journal.warmKeys target } } }
+    | .refused =>
+      return {
+        receipt := failedReceipt used, refund := 0,
+        run := { run with state := check.record state target } }
+    | .halted =>
+      return {
+        receipt := failedReceipt budget, refund := 0,
+        run := { run with state := check.record state target } }
     | .aborted e => throw (.state e)
   -- A frame that sends value fails when its caller cannot pay it, keeping what it paid.
   let state := if frame.value ≠ 0 then state.recordAccountRead origin else state
   let run := { run with state }
   if frame.value ≠ 0 ∧ (state.getAccount origin).balance.toNat < frame.value.toNat then
     return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
+  -- EIP-8141, Set-delegate operation: a keyed sender can replace its own indicator.
+  --
+  -- A transfer to itself passes the balance check above and changes no balance.
+  if runsKeyedSetDelegate fork state env frame target then
+    let delegate := setDelegateRecipient frame.data
+    let check := keyedSetDelegateCheck fork state env target delegate (budget - access)
+      run.journal.warmKeys
+    match keyedSetDelegateOperation fork state env delegate check stateBudget with
+    | .reverted =>
+      return {
+        receipt := failedReceipt (budget - check.gasLeft), refund := 0,
+        run := { run with state := check.record state target } }
+    | .halted =>
+      return {
+        receipt := failedReceipt budget, refund := 0,
+        run := { run with state := check.record state target } }
+    | .aborted e => throw (.state e)
+    | .written written gasLeft _ =>
+      return {
+        receipt := {
+          status := .success,
+          gasUsed := { execution := budget - gasLeft, state := 0 }, logs := [] },
+        refund := 0,
+        run := { run with
+          state := check.record written target,
+          journal := { run.journal with
+            warmAddresses := warm, warmKeys := check.warmKeys run.journal.warmKeys target } } }
+
   -- The message of the frame: a top-level call from the caller to the target.
   --
   -- The entry charges of the frame: a new account for its value, then the code and its delegate.

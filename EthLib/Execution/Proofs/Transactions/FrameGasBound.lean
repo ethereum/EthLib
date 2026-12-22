@@ -15,7 +15,7 @@ The gas that the payer pays for is at most the inclusion anchor of the transacti
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting
 -/
 
 @[expose] public section
@@ -160,29 +160,41 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
   generalize (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h
   -- A proof frame keeps the receipts, uses its whole execution limit and no state gas.
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  by_cases proof : frame.mode = .proof
+  · rw [ite_eq_left proof] at h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
+  rw [ite_eq_right proof] at h
   -- A target access above the limit fails the frame, which uses its whole execution limit.
   split at h
   · cases h
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
   rename_i haccess
   have ha := Nat.le_of_not_gt haccess
-  -- A VERIFY frame without code runs the default code: it is charged the access, or halts.
+  -- The default code charges entry and any key reads within the execution budget.
   split at h
   · split at h
     · cases h
-      exact ⟨rfl, ha, Nat.sub_le _ _⟩
+      exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
     · cases h
-      exact ⟨rfl, ha, Nat.zero_le _⟩
+      exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
     · cases h
       exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
     · cases h
   split at h
   · cases h
     exact ⟨rfl, ha, Nat.zero_le _⟩
+  -- Replacing a keyed indicator only charges execution gas.
+  split at h
+  · split at h
+    · cases h
+      exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
+    · cases h
+      exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
+    · cases h
+    · cases h
+      exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
   -- The entry charges of the call either halt the frame or let its code run.
   split at h
   · split at h

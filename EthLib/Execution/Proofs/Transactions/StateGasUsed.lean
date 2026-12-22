@@ -150,17 +150,17 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
       rfl
     -- The frame starts from the read of its code: of the recipient, or also of the delegate.
     refine run.result_of (fun _ => ?_) fun delegate _ hd => ?_
-    · -- With no delegate, the frame runs the code of its recipient.
+    · -- With no delegate, a nonempty frame runs the code of its recipient.
       refine ⟨?_, rfl, nofun, fun t ht hsz => ?_⟩
       · show (run.read.recordAccountRead target).freshSlots ⊆ _
         rw [freshSlots_recordAccountRead]
         exact v1
       · obtain rfl : target = t := Option.some.inj ht
-        exact hheld hsz
+        exact hheld (size_ne_zero_of_firstFrameCode hsz)
     · -- A delegate comes from a delegation indicator, which is not empty.
       have hsz : run.code.size ≠ 0 := by
         split at hd
-        · exact size_ne_zero_of_delegatedAddress hd
+        · exact size_ne_zero_of_firstFrameCode (size_ne_zero_of_delegatedAddress hd)
         · cases hd
       refine ⟨?_, rfl, nofun, fun t ht _ => ?_⟩
       · show ((run.read.recordAccountRead target).recordAccountRead delegate).freshSlots ⊆ _

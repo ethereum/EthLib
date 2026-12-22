@@ -459,12 +459,12 @@ theorem prepareFirstFrame_rebuildState_of_caller {block : BlockState} {chainId :
       rw [hcur]
       refine hhash fun hempty => hsize ?_
       dsimp only [FirstFrame.ofMeter] at hsize ⊢
-      rw [hempty]
+      rw [hempty, firstFrameCode_empty]
       rfl
     · -- The code of the recipient names the delegate, so it is not empty.
       have hcode_ne : run.code ≠ .empty := by
         intro hempty
-        rw [hempty, delegatedAddress_empty, ite_self] at hdel
+        rw [hempty, firstFrameCode_empty, delegatedAddress_empty, ite_self] at hdel
         cases hdel
       have v3 : RebuildState fork block
           ((run.read.recordAccountRead target).recordAccountRead delegate) :=

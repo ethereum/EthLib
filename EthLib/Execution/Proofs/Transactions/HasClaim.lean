@@ -16,7 +16,7 @@ So any query on claims that holds in an accepted transaction comes from a proved
 
 A query names a verifier and an encoded claim. `HASCLAIM` reads the claim from memory.
 
-The default code asks for the claim of a 32-byte key on a 32-byte message.
+An account without code asks for the claim of a 32-byte key on a 32-byte message.
 
 `HASCLAIM` asks the same of that claim in memory, with a zero message for the signature hash.
 
@@ -78,7 +78,7 @@ theorem FrameTxEnv.hasClaim_eq_true_iff {env : FrameTxEnv} {verifier : U256}
 
 /-- `HASCLAIM` on the claim of a nonzero key with a zero message asks for the signature hash.
 
-It is the 66-byte query of the default code, as the canonical paymaster makes it. -/
+It is the 66-byte query of an account without code, as the canonical paymaster makes it. -/
 theorem FrameTxEnv.hasClaim_wordClaim_zero {env : FrameTxEnv} {verifier key : U256}
     (hkey : key ≠ 0) :
     env.hasClaim verifier (wordClaim key 0) =

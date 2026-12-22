@@ -253,7 +253,8 @@ theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env
   unfold executeFrame
   simp only [hnotLt, hmode, hnotPre, hnotVer,
     TransactionState.getAccount_recordAccountRead, hcode, Bool.not_false, and_self, ↓reduceIte,
-    pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+    pure, Except.pure, throw, throwThe, MonadExceptOf.throw, true_or, beq_self_eq_true,
+    verifyApproval, verifyKeyCheck, Nat.sub_sub_self hbudget]
   cases defaultVerifyCode fork (run.state.recordAccountRead (env.tx.resolveTarget frame))
       ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame <;> rfl
 

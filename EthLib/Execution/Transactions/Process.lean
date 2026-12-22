@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Evm.Call.ContractAddress
 public import EthLib.Execution.Evm.Call.MessageCall
 public import EthLib.Execution.Transactions.Authorization
+public import EthLib.Execution.Transactions.FrameKey
 public import EthLib.Execution.Transactions.Inclusion
 
 /-!
@@ -250,6 +251,18 @@ def FirstFrame.ofMeter {fork : Fork} (message : Message fork) (state : Transacti
     (substate : Substate) (refund : Nat) (meter : Meter) : FirstFrame fork Meter :=
   ⟨{ message with gas := GasMeter.gasHeld meter }, state, substate, refund, meter, Nat.le_refl _⟩
 
+/-- The recipient code to resolve at the start of a transaction or one of its frames.
+
+Only a top-level frame uses the native [default code][default] at a keyed account.
+
+[default]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code -/
+def firstFrameCode (fork : Fork) (framed : Bool) (target : Address) (code : ByteArray) :
+    ByteArray :=
+  -- EIP-8141, Behavior: a frame never follows the keyed indicator.
+  --
+  -- Keeping the original code address lets an active precompile run before the default code.
+  if framed ∧ !isProtocolVerifier fork target ∧ isKeyedCode fork code then .empty else code
+
 /-- The first frame of a transaction at `fork`, on the chain `chainId`, or the error that stops it.
 
 Its sources:
@@ -327,6 +340,8 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     -- The resolution of a delegation reads the code of the recipient.
     let state := state.recordAccountRead target
     let code ← (state.getAccountCode target).mapError (.state ·, state)
+    -- A keyed frame skips the access to the default account, including its warmth and reads.
+    let code := firstFrameCode fork message.txEnv.frame.isSome target code
     -- From Pectra, a code that is a delegation indicator names a delegate.
     --
     -- From Hegotá, an indicator at a protocol verifier names none, by EIP-8141.

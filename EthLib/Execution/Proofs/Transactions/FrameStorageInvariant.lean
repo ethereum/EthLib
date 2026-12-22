@@ -18,7 +18,7 @@ No frame of the transaction may output another code with the Keccak-256 hash of 
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -221,11 +221,13 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     · exact g1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl rfl
     · exact g1
   -- A proof frame only reads.
-  split at h
-  · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
+  by_cases proof : frame.mode = .proof
+  · rw [ite_eq_left proof] at h
+    obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
     cases h
     obtain ⟨hw, hp, hcr⟩ := proveClaim_sameWrites hc
     exact good.of_sameWrites hw hp hcr (proveClaim_pendingCode hc)
+  rw [ite_eq_right proof] at h
   split at h
   · cases h
     exact good
@@ -234,16 +236,44 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     · -- The default code approves only by an approval.
       rename_i hd
       cases h
-      obtain ⟨scope, ha⟩ := defaultVerifyCode_approved hd
-      exact g1.attemptApproval hyp ha
+      obtain ⟨scope, ha⟩ := verifyApproval_approved hd
+      exact (g1.attemptApproval hyp ha).of_sameWrites (KeyCheck.sameWrites _ _ _) rfl rfl rfl
     · cases h
-      exact g1
+      exact g1.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl rfl rfl
     · cases h
-      exact g1
+      exact g1.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl rfl rfl
     · cases h
   split at h
   · cases h
     exact g2
+  -- The keyed sender holds an indicator, so it cannot be the contract with this code.
+  split at h
+  · rename_i hruns
+    split at h
+    · cases h
+      exact g2.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl rfl rfl
+    · cases h
+      exact g2.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl rfl rfl
+    · cases h
+    · rename_i hw
+      cases h
+      obtain ⟨_, -, hset⟩ := keyedSetDelegateOperation_eq_written hw
+      have hne : address ≠ env.tx.sender := by
+        intro he
+        have keyed := isKeyedAccount_of_runsKeyedSetDelegate hruns
+        rw [← he] at keyed
+        simp only [isKeyedAccount, TransactionState.getAccountCode, g2.1.1.1, g2.1.1.2,
+          Except.toOption, Option.any, isKeyedCode, Bool.and_eq_true, decide_eq_true_eq,
+          beq_iff_eq] at keyed
+        have none := hyp.noDelegate fork
+        rw [keyed.2, delegatedAddress_ecdsaDisabledIndicator keyed.1] at none
+        cases none
+      refine FrameGood.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl rfl rfl ?_
+      exact ⟨g2.1.of_keepsAt (keepsAt_setCode hyp hset hne
+          (indicators (hegota_le_of_runsKeyedSetDelegate hruns) _)),
+        (TransactionState.blockState_setCode hset).trans g2.2.1,
+        by rw [TransactionState.createdAccounts_setCode hset]; exact g2.2.2.1,
+        by rw [TransactionState.pendingCode_setCode hset]; exact g2.2.2.2⟩
   split at h
   · split at h
     · cases h

@@ -77,7 +77,10 @@ private theorem prepareFirstFrame_nonce_code {chainId : Nat} {message : Message 
     cases ht
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
     -- The frame runs the code of the recipient, or of the delegate that this code names.
-    refine run.result_of (fun _ => run.codeOk) fun delegate _ hdel => ?_
+    refine run.result_of (fun _ => ?_) fun delegate _ hdel => ?_
+    · have hlt : ¬.hegota ≤ fork := Nat.not_le.mpr (Nat.lt_trans hp (by decide))
+      simpa only [FirstFrame.ofMeter, firstFrameCode, isKeyedCode, hlt, decide_false,
+        Bool.false_and, Bool.false_eq_true, and_false, ↓reduceIte] using run.codeOk
     -- Before Pectra, no code names a delegate.
     have hnot : ¬fork ≥ .pectra := Nat.not_le.mpr hp
     simp only [hnot, false_and, ↓reduceIte, reduceCtorEq] at hdel

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Proofs.MapM
+public import EthLib.Execution.Proofs.Evm.Call.Delegation
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Transactions.Process
 
@@ -131,6 +132,33 @@ theorem prepareFirstFrame_create_eq_result
   rw [ite_mapError_bind_of_ok meterOk]
   rfl
 
+/-- Only an indicator that names the default account can change at frame entry. -/
+theorem firstFrameCode_eq_of_ne_default {code : ByteArray}
+    (h : delegatedAddress fork code ≠ some FrameTransactions.DEFAULT_ACCOUNT)
+    (framed : Bool) (target : Address) :
+    firstFrameCode fork framed target code = code := by
+  unfold firstFrameCode
+  split
+  · rename_i active
+    have keyed := active.2.2
+    simp only [isKeyedCode, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at keyed
+    exact (h (keyed.2.symm ▸ delegatedAddress_ecdsaDisabledIndicator keyed.1 _)).elim
+  · rfl
+
+/-- Empty code remains empty at frame entry. -/
+theorem firstFrameCode_empty (fork : Fork) (framed : Bool) (target : Address) :
+    firstFrameCode fork framed target .empty = .empty := by
+  unfold firstFrameCode
+  split <;> rfl
+
+/-- A nonempty first frame requires a nonempty recipient code before resolution. -/
+theorem size_ne_zero_of_firstFrameCode {code : ByteArray} {framed : Bool} {target : Address}
+    (h : (firstFrameCode fork framed target code).size ≠ 0) : code.size ≠ 0 := by
+  unfold firstFrameCode at h
+  split at h
+  · exact (h rfl).elim
+  · exact h
+
 /-- The fact that the message is a call, then each value that prepares its frame with its fact. -/
 structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : TransactionState)
     (substate : Substate) (auths : List Authorization) (paid : Std.ExtTreeSet Address)
@@ -177,10 +205,13 @@ structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : Tr
       ((read.recordAccountRead target).getAccount target).codeHash = .ok code
   /-- The delegate that the code of the recipient names, if any. -/
   delegate : Option Address
-  /-- From Pectra, a code that is a delegation indicator of EIP-7702 names a delegate. -/
+  /-- A delegation indicator names a delegate after the frame selects any native code. -/
   delegateOk :
     -- Before Pectra no code names one, and from Hegotá a protocol verifier names none.
-    (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork code
+    --
+    -- A keyed account runs the default code in a frame and follows no delegate there.
+    (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
+      delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target code)
       else none) = delegate
   /-- The meter after the access to the delegate, unconstrained without a delegate. -/
   charged : Meter
@@ -213,10 +244,12 @@ abbrev FirstFrameCallRun.result {chainId : Nat} {message : Message fork}
     FirstFrame fork Meter :=
   match run.delegate with
   | none =>
-    -- The frame runs the code of the recipient, from the state of the read of that code.
+    -- The first frame takes the code of the recipient, or empty code for native execution.
     --
     -- It takes the accessed addresses and the refund of the authorizations.
-    .ofMeter { message with code := run.code } (run.read.recordAccountRead target)
+    .ofMeter { message with
+        code := firstFrameCode fork message.txEnv.frame.isSome target run.code }
+      (run.read.recordAccountRead target)
       { substate with accessedAddresses := run.done.accessed } run.done.refund run.meter
   | some address =>
     -- The frame runs the code of the delegate with no precompile, from the meter after its access.
@@ -254,13 +287,17 @@ theorem FirstFrameCallRun.result_of {chainId : Nat} {message : Message fork}
     (run : FirstFrameCallRun (Meter := Meter) chainId message state substate auths paid target)
     -- When the code of the recipient names no delegate, `P` holds for the frame of that code.
     (recipient : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
-        delegatedAddress fork run.code else none) = none →
-      P (.ofMeter { message with code := run.code } (run.read.recordAccountRead target)
+        delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target run.code)
+        else none) = none →
+      P (.ofMeter { message with
+          code := firstFrameCode fork message.txEnv.frame.isSome target run.code }
+        (run.read.recordAccountRead target)
         { substate with accessedAddresses := run.done.accessed } run.done.refund run.meter))
     -- When the run and, from Pectra, the code name a delegate, `P` holds for its frame.
     (delegated : ∀ address, run.delegate = some address →
       (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
-        delegatedAddress fork run.code else none) = some address →
+        delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target run.code)
+        else none) = some address →
       P (.ofMeter
         { message with
           code := run.delegateCode, codeAddress := some address, disablePrecompiles := true }
@@ -293,7 +330,8 @@ theorem prepareFirstFrame_call_steps {target : Address} (htarget : message.targe
   obtain ⟨meter, meterOk, h⟩ := ite_mapError_bind_eq_ok h
   obtain ⟨code, codeOk, h⟩ := bind_ok_iff.mp h
   generalize delegateOk : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target' then
-    delegatedAddress fork code else none) = delegate at h
+    delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target' code)
+    else none) = delegate at h
   rcases delegate with _ | delegate
   · cases h
     -- Without a delegate, the meter and the code of the recipient stand in for those of a delegate.
@@ -362,17 +400,20 @@ theorem prepareFirstFrame_call_eq_ok {target : Address}
       -- The recipient holds `code`.
       (read.recordAccountRead target).getCode
         ((read.recordAccountRead target).getAccount target).codeHash = .ok code ∧
-      --
-      -- A protocol verifier from Hegotá names no delegate.
-      ((if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork code
+      -- A protocol verifier or a frame with native execution names no delegate.
+      ((if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
+          delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target code)
           else none) = none ∧
-        -- Then the frame runs `code`, with the accessed addresses and refund of `done`.
-        first = .ofMeter { message with code } (read.recordAccountRead target)
+        -- The frame runs the recipient code or, for native execution, empty code.
+        first = .ofMeter { message with
+            code := firstFrameCode fork message.txEnv.frame.isSome target code }
+          (read.recordAccountRead target)
           { substate with accessedAddresses := done.accessed } done.refund meter ∨
       -- Or there are a delegate, a meter `meter'` and a code `code'`.
       ∃ (delegate : Address) (meter' : Meter) (code' : ByteArray),
-        -- Either `code` names no delegate, as always before Pectra.
-        (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork code
+        -- After native dispatch the code names this delegate.
+        (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
+          delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target code)
           else none) = some delegate ∧
         -- From Glamsterdam, the access to the delegate is paid.
         (if fork ≥ .glamsterdam then
@@ -475,7 +516,7 @@ theorem prepareFirstFrame_fields
   · obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
     -- With or without a delegate, the frame has these fields.
     exact run.result_of
-      (fun _ => ⟨⟨run.code, message.codeAddress, message.disablePrecompiles, rfl⟩,
+      (fun _ => ⟨⟨_, message.codeAddress, message.disablePrecompiles, rfl⟩,
         ⟨run.done.accessed, rfl⟩, fun hnone => nomatch htarget.symm.trans hnone⟩)
       fun delegate _ _ => ⟨⟨run.delegateCode, some delegate, true, rfl⟩,
         ⟨run.done.accessed.insert delegate, rfl⟩, fun hnone => nomatch htarget.symm.trans hnone⟩

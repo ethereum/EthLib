@@ -80,7 +80,7 @@ private theorem readsLe_delegate {state state' : TransactionState} {authority : 
   exact (readsLe_setCode hcode).trans (readsLe_modifyState hnonce)
 
 /-- At an account in the sets, both states fetch the same code for its current code hash. -/
-private theorem getCode_getAccount_eq {block : BlockState}
+theorem getCode_getAccount_eq {block : BlockState}
     (covers : CoversBlock block account code) {tx other : TransactionState}
     (hagree : AgreesOn account slot code tx other) (horigin : CodeOrigin fork block tx)
     {address : Address} (ha : account address) :
@@ -408,6 +408,7 @@ private def callRest (message : Message fork) (target : Address) (substate : Sub
   let substate := { substate with accessedAddresses := accessed }
   let state := state.recordAccountRead target
   let code ← (state.getAccountCode target).mapError (.state ·, state)
+  let code := firstFrameCode fork message.txEnv.frame.isSome target code
   match if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork code
       else none with
   | some delegate =>
@@ -459,7 +460,8 @@ private theorem readsLe_callRest {message : Message fork} {target : Address}
   | error e => exact .refl _
   | ok cd =>
     simp only
-    cases (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork cd
+    cases (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
+      delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target cd)
       else none) with
     | none => exact .refl _
     | some dg =>
@@ -518,7 +520,8 @@ private theorem callRest_framesAgree {block : BlockState}
   | ok cd =>
     rw [hc] at hreads
     simp only at hreads ⊢
-    cases hd : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork cd
+    cases hd : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
+      delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target cd)
       else none) with
     | none => exact ⟨rfl, hrecord⟩
     | some dg =>

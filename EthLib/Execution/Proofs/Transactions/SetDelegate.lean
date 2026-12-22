@@ -34,7 +34,85 @@ open EthLib.Execution.State
 
 variable {fork : Fork}
 
-/-! ## The outcome -/
+/-! ## A keyed sender -/
+
+/-- A keyed sender can replace its indicator only from Hegotá. -/
+theorem hegota_le_of_runsKeyedSetDelegate {state : TransactionState} {env : FrameTxEnv}
+    {frame : Frame} {target : Address}
+    (h : runsKeyedSetDelegate fork state env frame target = true) : .hegota ≤ fork := by
+  simp only [runsKeyedSetDelegate, Bool.and_eq_true, decide_eq_true_eq, and_assoc] at h
+  exact h.1
+
+/-- The sender itself holds the default indicator when the keyed operation runs. -/
+theorem isKeyedAccount_of_runsKeyedSetDelegate {state : TransactionState} {env : FrameTxEnv}
+    {frame : Frame} {target : Address}
+    (h : runsKeyedSetDelegate fork state env frame target = true) :
+    isKeyedAccount fork state env.tx.sender = true := by
+  simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at h
+  obtain ⟨_, _, heq, _, _, _, _, hk⟩ := h
+  exact heq ▸ hk
+
+/-- Replacing the indicator preserves the state pool and pays the write from execution gas. -/
+theorem keyedSetDelegateOperation_written_iff
+    -- The destination and key check after frame entry.
+    {state written : TransactionState} {env : FrameTxEnv} {delegate : Option WalletDelegate}
+    {check : KeyCheck} {pool gasLeft pool' : Nat} :
+    -- Every successful write uses an allowed address.
+    keyedSetDelegateOperation fork state env delegate check pool = .written written gasLeft pool' ↔
+      ∃ address : WalletDelegate, delegate = some address ∧
+        -- The sender has proved the current key and can pay the write.
+        check.result = some true ∧ SETSELFDELEGATE_WRITE_GAS ≤ check.gasLeft ∧
+        -- The write changes the code and spends no state gas.
+        state.setCode fork env.tx.sender (ecdsaDisabledIndicator address.val) = .ok written ∧
+        gasLeft = check.gasLeft - SETSELFDELEGATE_WRITE_GAS ∧ pool' = pool := by
+  cases delegate with
+  | none => simp [keyedSetDelegateOperation]
+  | some address =>
+    obtain ⟨s, hs⟩ := TransactionState.setCode_isOk fork state env.tx.sender
+      (ecdsaDisabledIndicator address.val)
+    cases h : check.result with
+    | none => simp [keyedSetDelegateOperation, h]
+    | some b =>
+      cases b
+      · simp [keyedSetDelegateOperation, h]
+      by_cases short : check.gasLeft < SETSELFDELEGATE_WRITE_GAS
+      · simp [keyedSetDelegateOperation, h, short, Nat.not_le_of_lt short]
+      simp [keyedSetDelegateOperation, h, short, hs, Nat.le_of_not_gt short, eq_comm]
+
+/-- A successful replacement writes a nonzero ECDSA-disabled wallet indicator. -/
+theorem keyedSetDelegateOperation_eq_written
+    -- The state and gas on either side of the write.
+    {state written : TransactionState} {env : FrameTxEnv} {delegate : Option WalletDelegate}
+    {check : KeyCheck} {pool gasLeft pool' : Nat}
+    -- The keyed operation completed the write.
+    (h : keyedSetDelegateOperation fork state env delegate check pool =
+      .written written gasLeft pool') :
+    -- Extract the code write for the transaction invariants.
+    ∃ address, address ≠ NULL_ADDRESS ∧
+      state.setCode fork env.tx.sender (ecdsaDisabledIndicator address) = .ok written := by
+  obtain ⟨a, _, _, _, hset, _, _⟩ := keyedSetDelegateOperation_written_iff.mp h
+  exact ⟨a.val, a.property.1, hset⟩
+
+/-- Writing the new wallet indicator cannot raise a state error. -/
+theorem keyedSetDelegateOperation_ne_aborted (state : TransactionState) (env : FrameTxEnv)
+    (delegate : Option WalletDelegate) (check : KeyCheck) (pool : Nat) (e : StateError) :
+    keyedSetDelegateOperation fork state env delegate check pool ≠ .aborted e := by
+  cases delegate with
+  | none => simp [keyedSetDelegateOperation]
+  | some address =>
+    obtain ⟨s, hs⟩ := TransactionState.setCode_isOk fork state env.tx.sender
+      (ecdsaDisabledIndicator address.val)
+    cases h : check.result with
+    | none => simp [keyedSetDelegateOperation, h]
+    | some b =>
+      cases b
+      · simp [keyedSetDelegateOperation, h]
+      by_cases short : check.gasLeft < SETSELFDELEGATE_WRITE_GAS
+      · simp [keyedSetDelegateOperation, h, short]
+      simp [keyedSetDelegateOperation, h, short, hs]
+
+
+/-! ## The outcome for a sender without code -/
 
 /-- A written outcome sets the code of the sender to the indicator of the delegate in the data.
 
@@ -314,7 +392,7 @@ theorem ecdsaDisabled_of_setDelegateOperation (nonempty : IndicatorsNotEmpty)
   obtain ⟨hsize, hcode⟩ := getCode_of_setDelegateOperation nonempty h
   exact ⟨_, hcode, isEcdsaDisabledDelegation_ecdsaDisabledIndicator _⟩
 
-/-! ## When it runs -/
+/-! ## When the branch for a sender without code runs -/
 
 /-- When a frame runs the set-delegate operation at a target `account`. -/
 theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account : Account} :
@@ -355,7 +433,7 @@ theorem hegota_le_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame} {account
   simp only [runsSetDelegate, Bool.and_eq_true, decide_eq_true_eq] at h
   exact h.1.1.1.1.1.1.1
 
-/-- The operation runs only at a target with the hash of the empty code. -/
+/-- The empty-code branch requires the target to have the hash of the empty code. -/
 theorem codeHash_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame} {account : Account}
     (h : runsSetDelegate fork env frame account = true) : account.codeHash = EMPTY_CODE_HASH := by
   simp only [runsSetDelegate, Bool.and_eq_true, beq_iff_eq] at h
@@ -368,7 +446,7 @@ theorem sender_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame} {account : 
   simp only [runsSetDelegate, Bool.and_eq_true, beq_iff_eq] at h
   exact ⟨h.1.1.1.2, h.1.1.2⟩
 
-/-- The operation never runs for an account whose key is disabled.
+/-- The empty-code branch never runs at an account with ECDSA disabled.
 
 Such an account holds an indicator, so its code hash is not that of the empty code. -/
 theorem runsSetDelegate_eq_false_of_ecdsaDisabled {state : TransactionState} {env : FrameTxEnv}
@@ -383,7 +461,7 @@ theorem runsSetDelegate_eq_false_of_ecdsaDisabled {state : TransactionState} {en
   subst hcode
   simp [isEcdsaDisabledDelegation, DELEGATION_SIZE] at hd
 
-/-- The operation never runs for a frame whose target has a disabled key where the frame starts.
+/-- The empty-code branch cannot run if the target has ECDSA disabled at frame entry.
 
 The frame reads its target first, which changes no account. -/
 theorem runsSetDelegate_eq_false_of_ecdsaDisabled_read {state : TransactionState}
@@ -395,7 +473,7 @@ theorem runsSetDelegate_eq_false_of_ecdsaDisabled_read {state : TransactionState
   rw [TransactionState.getAccount_recordAccountRead]
   exact runsSetDelegate_eq_false_of_ecdsaDisabled disabled
 
-/-! ## Frame execution -/
+/-! ## Frame execution at a sender without code -/
 
 /-- A set-delegate frame with no value that pays its target access runs the set-delegate operation.
 
@@ -518,9 +596,21 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
   obtain ⟨ended, hproc, hended⟩ := hproc
   have hruns' : runsSetDelegate fork env frame (state1.getAccount env.tx.sender) = true := by
     simpa [state1, TransactionState.getAccount_recordAccountRead, htarget] using hruns
+  have inactive : runsKeyedSetDelegate fork state1 env frame env.tx.sender = false := by
+    have noKey : isKeyedAccount fork state1 env.tx.sender = false := by
+      simp only [isKeyedAccount, TransactionState.getAccountCode, hcode, Except.toOption,
+        Option.any, isKeyedCode]
+      have diff : ByteArray.empty ≠ ecdsaDisabledIndicator DEFAULT_ACCOUNT := by
+        intro eq
+        have size := congrArg ByteArray.size eq
+        simp only [ecdsaDisabledIndicator, ByteArray.size_append] at size
+        exact (by decide : (0 : Nat) ≠ 3 + 20) size
+      simp [diff]
+    simp [runsKeyedSetDelegate, noKey]
   unfold executeFrame
   simp only [htarget, hnotProof, ↓reduceIte, hnotLt, hnotVerify, false_and, hvalue, ne_eq,
     not_true_eq_false, bind, Except.bind, pure, Except.pure]
+  rw [ite_eq_right (Bool.eq_false_iff.mp inactive)]
   rw [hfirst]
   dsimp only
   rw [hproc]

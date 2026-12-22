@@ -62,6 +62,7 @@ private theorem frameSteps_pendingOn (parent : BlockState) {blockEnv : BlockEnvi
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
     FrameSteps fork blockEnv env gasPrice precompiles (PendingOn parent) where
   read _ valid := valid.of_same rfl rfl rfl
+  storageRead _ _ valid := valid.of_same rfl rfl rfl
   clearTransient valid := valid.of_same rfl rfl rfl
   withReads valid _ := valid.of_same rfl rfl rfl
   claim valid h :=
@@ -119,6 +120,7 @@ theorem frameSteps_codes (parent : BlockState) {blockEnv : BlockEnvironment fork
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
     FrameSteps fork blockEnv env gasPrice precompiles (FrameCodes parent) where
   read _ valid := ⟨valid.1.recordAccountRead _, PendingOn.of_same rfl rfl rfl valid.2⟩
+  storageRead _ _ valid := ⟨.of_same (fun _ => rfl) (fun _ => rfl) rfl valid.1, valid.2⟩
   clearTransient valid := ⟨.of_same (fun _ => rfl) (fun _ => rfl) rfl valid.1,
     PendingOn.of_same rfl rfl rfl valid.2⟩
   withReads valid _ := ⟨.of_same (fun _ => rfl) (fun _ => rfl) rfl valid.1,

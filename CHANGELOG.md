@@ -6818,6 +6818,15 @@ Not yet released.
   `setDelegateOperation_eq_written` concludes that the delegate is not the reserved address.
   `setDelegateOperation_eq_halted_iff`, `setDelegateOperation_eq_written_iff`, `setDelegateOperation_eq_written_of`, `executeFrame_setDelegate_halted` and `executeFrame_setDelegate_written` require that the delegate is not the reserved address.
 
+- On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) now checks the verifier and key in the account's storage.
+  Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
+  A keyed sender can also replace its indicator with a wallet through a set-delegate frame.
+  The frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
+  In Lean, supply `storageRead` when constructing `FrameSteps` to show that recording a storage read preserves the property.
+  For `executeFrame_call_of_ecdsaDisabled`, exclude native verification and wallet replacement at a keyed account.
+  For `FirstFrameCallRun.delegateOk`, `FirstFrameCallRun.result_of`, `prepareFirstFrame_call_eq_ok` and `processMessageCall_of_delegatedPrecompile`, use `firstFrameCode` to select the code before looking up the delegate.
+  It returns empty code for native execution at a keyed account and otherwise keeps the recipient's code.
+
 - From Hegotá on the PQ branch, a static call that runs APPROVE outside a VERIFY frame halts exceptionally, as [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa) requires ([#7050](https://github.com/ethereum/EthLib/pull/7050)).
   The call consumes all its execution gas even when the target or scope would cause a revert.
   In Lean, `approveStep_error_of_isStatic_of_ne_verify` (new, `Execution/Proofs/Evm/Instructions/FrameData.lean`) proves that the instruction fails before it can approve or revert.

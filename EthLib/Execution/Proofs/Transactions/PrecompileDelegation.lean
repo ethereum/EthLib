@@ -45,8 +45,9 @@ theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : 
       .ok first)
     -- The recipient holds the code `code` when its frame starts.
     (hcode : first.state.getCode (first.state.getAccount target).codeHash = .ok code)
-    -- That code is a delegation indicator that delegates to `delegate`.
-    (hdel : delegatedAddress fork code = some delegate)
+    -- The code after native frame dispatch must delegate to `delegate`.
+    (hdel : delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target code) =
+      some delegate)
     -- The transaction maps `delegate` to the address `precompile`.
     (hmap : message.txEnv.precompiles delegate = some precompile)
     -- The address `precompile` is a precompile of the fork.
@@ -103,17 +104,28 @@ theorem processMessageCall_of_delegatedVerifier {target delegate : Address}
     first.message.codeAddress = some delegate ∧ first.message.disablePrecompiles = true ∧
       output.error = none ∧ output.output = .empty := by
   have hpectra : fork ≥ .pectra := hfork
+  -- The default account is distinct from both protocol verifiers.
+  have plainCode : firstFrameCode fork message.txEnv.frame.isSome target code = code := by
+    apply firstFrameCode_eq_of_ne_default
+    rw [hdel]
+    intro h
+    rw [Option.some.inj h] at hverifier
+    have hne : protocolVerifierAddresses.contains FrameTransactions.DEFAULT_ACCOUNT = false :=
+      by decide
+    unfold isProtocolVerifier at hverifier
+    rw [hne, Bool.and_false] at hverifier
+    cases hverifier
   obtain ⟨done, -, read, meter, code0, -, -, hcode0, hframe⟩ :=
     prepareFirstFrame_call_eq_ok htarget hfirst
   rcases hframe with ⟨hnone, rfl⟩ | ⟨delegate', meter', code', hsome, -, -, rfl⟩
   · simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead] at hcode hcode0
     obtain rfl : code0 = code := Except.ok.inj (hcode0.symm.trans hcode)
-    simp [hpectra, hdel, plain] at hnone
+    simp [hpectra, plainCode, hdel, plain] at hnone
   · simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead] at hcode hcode0
     obtain rfl : code0 = code := Except.ok.inj (hcode0.symm.trans hcode)
-    obtain rfl : delegate' = delegate := by simpa [hpectra, hdel, plain] using hsome.symm
+    obtain rfl : delegate' = delegate := by simpa [hpectra, plainCode, hdel, plain] using hsome.symm
     rw [processMessageCall_unfold, hfirst] at h
     simp only [htarget] at h
     obtain ⟨⟨evm, within⟩, hrun, h⟩ := bind_ok_iff.mp h

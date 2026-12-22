@@ -55,11 +55,12 @@ theorem codeHash_prepareFirstFrame {chainId : Nat} {message : Message fork}
   --
   -- When that code is not empty, the target holds code: its own, or a delegation indicator.
   refine run.result_of (fun _ => ?_) fun delegate _ hd => ?_
-  · exact fun size => codeHash_ne_of_getCode run.codeOk size
+  · exact fun size => codeHash_ne_of_getCode run.codeOk
+      (size_ne_zero_of_firstFrameCode size)
   · -- The code of the recipient names the delegate, so it is a delegation indicator.
     have size : run.code.size ≠ 0 := by
       split at hd
-      · exact size_ne_zero_of_delegatedAddress hd
+      · exact size_ne_zero_of_firstFrameCode (size_ne_zero_of_delegatedAddress hd)
       · cases hd
     exact fun _ => codeHash_ne_of_getCode run.codeOk size
 
