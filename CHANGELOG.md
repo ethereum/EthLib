@@ -16,7 +16,7 @@ Not yet released.
   `builderQueue` (new, same file) reads the builder withdrawal queue of a forked state, empty before Gloas.
   `chainSteps_signedBlocks` (new, same file) names the block of each step of a chain, so that the theorem applies to it.
   `parentPayload_release`, `parentPaymentPosition_lt` and `paymentAt_upgradeToPq` are now public.
-  `attestationPaymentPosition_ne_of_recordPaymentWeight` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) shows that a vote never weighs the payment at the position of the slot of the state.
+  `attestationPaymentPosition_ne_of_recordPaymentWeight` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) shows that, after the first slot, a vote never weighs the payment at the position of the slot of the state.
 
 - In Lean on the PQ branch, the on-chain aggregate of aggregates that gossip accepted passes the attestation step when runs keep the committees, and a merge of their proofs that keeps proofs valid proves its statements ([#7115](https://github.com/ethereum/EthLib/pull/7115)).
   `checkAttestationCommittees_onChainAggregate_of_gossip_pq` and `processAttestation_onChainAggregate_of_gossip_pq` (new, `Consensus/Proofs/OnChainAggregate.lean`) show that from PQ the committee check and the attestation step accept that aggregate at the state of the block, given acceptance by gossip at its vote state.

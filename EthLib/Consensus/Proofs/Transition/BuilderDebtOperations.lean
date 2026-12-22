@@ -313,7 +313,7 @@ theorem paymentAt_recordPaymentWeight_empty {gloas : .glamsterdam ≤ fork}
   · rw [paymentAt_recordPaymentWeight_other computed weighed]
     exact empty
 
-/-- A vote never weighs the payment at the position of the slot of the state.
+/-- After the first slot, a current vote in its epoch never weighs the payment of the state's slot.
 
 A vote of the current epoch at that position would be at the slot of the state.
 

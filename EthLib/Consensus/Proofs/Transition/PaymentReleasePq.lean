@@ -925,7 +925,7 @@ theorem chainSteps_signedBlocks
 
 /-- Along a chain through PQ, queued builder withdrawals match the bids of distinct earlier blocks.
 
-Each is the withdrawal that the bid with a value of its block owes, and that step closes it.
+Each is the withdrawal that the bid with a value of its block owes, closed by the step queuing it.
 
 The chain starts at any state before Gloas and may end at any fork, PQ included. -/
 theorem builderWithdrawals_matchDistinctBids
@@ -951,8 +951,8 @@ theorem builderWithdrawals_matchDistinctBids
         -- A slot, with its upgrades, appends these withdrawals to the queue.
         (signed i = none → builderQueue (run (i + 1)) = builderQueue (run i) ++ queued) ∧
         -- A block appends them while it processes the payload of its parent.
-        (∀ block, signed i = some block → ∀ (gloas : .glamsterdam ≤ (run i).fork)
-          (capella : .shapella ≤ (run i).fork), ∃ parented headed,
+        (∀ block, signed i = some block → ∀ gloas : .glamsterdam ≤ (run i).fork,
+          ∃ parented headed,
             processParentExecutionPayload config checks (run i).state gloas block.message.body =
               .ok parented ∧
             processBlockHeader parented block.message = .ok headed ∧
@@ -961,7 +961,9 @@ theorem builderWithdrawals_matchDistinctBids
             builderQueue ⟨_, headed⟩ = builderQueue ⟨_, parented⟩ ∧
             -- Its withdrawals then take the entries they count from the front, and no others.
             if isParentBlockFull headed gloas then
-              ∃ expected, getExpectedWithdrawals headed capella = .ok expected ∧
+              -- Gloas comes after Capella, so the withdrawals of Capella apply.
+              ∃ expected, getExpectedWithdrawals headed (Nat.le_trans (by decide) gloas) =
+                  .ok expected ∧
                 builderQueue (run (i + 1)) =
                   (builderQueue ⟨_, parented⟩).drop expected.processedBuilderWithdrawalsCount.toNat
             else builderQueue (run (i + 1)) = builderQueue ⟨_, parented⟩) ∧
@@ -994,15 +996,16 @@ theorem builderWithdrawals_matchDistinctBids
   -- How step `i` appends the withdrawals to the queue, and what a block then takes from it.
   let Queues := fun (i : ℕ) (queued : List BuilderPendingWithdrawal) =>
     (signed i = none → builderQueue (run (i + 1)) = builderQueue (run i) ++ queued) ∧
-    ∀ block, signed i = some block → ∀ (gloas : .glamsterdam ≤ (run i).fork)
-      (capella : .shapella ≤ (run i).fork), ∃ parented headed,
+    ∀ block, signed i = some block → ∀ gloas : .glamsterdam ≤ (run i).fork,
+      ∃ parented headed,
         processParentExecutionPayload config checks (run i).state gloas block.message.body =
           .ok parented ∧
         processBlockHeader parented block.message = .ok headed ∧
         builderQueue ⟨_, parented⟩ = builderQueue (run i) ++ queued ∧
         builderQueue ⟨_, headed⟩ = builderQueue ⟨_, parented⟩ ∧
         if isParentBlockFull headed gloas then
-          ∃ expected, getExpectedWithdrawals headed capella = .ok expected ∧
+          ∃ expected, getExpectedWithdrawals headed (Nat.le_trans (by decide) gloas) =
+              .ok expected ∧
             builderQueue (run (i + 1)) =
               (builderQueue ⟨_, parented⟩).drop expected.processedBuilderWithdrawalsCount.toNat
         else builderQueue (run (i + 1)) = builderQueue ⟨_, parented⟩
@@ -1049,7 +1052,7 @@ theorem builderWithdrawals_matchDistinctBids
           have passes := moves.passes
           have bid := latestExecutionPayloadBid_processBlock gloas processed
           rw [next]
-          refine ⟨fun _ => kept, _, _, _, ⟨fun isSlot => ?_, fun other found _ capella => ?_⟩,
+          refine ⟨fun _ => kept, _, _, _, ⟨fun isSlot => ?_, fun other found gloas => ?_⟩,
             passes.nodup, passes.appends, passes.pays, passes.closes,
             fun s w pays => (passes.kept s w pays).imp_left
               fun ⟨⟨atSlot, same, value⟩, pay⟩ => ⟨atSlot, block, isBlock, gloas, bid ▸ value,
@@ -1063,7 +1066,7 @@ theorem builderWithdrawals_matchDistinctBids
               exact moves.queued
             · rw [next]
               simp only [builderQueue, gloas, ↓reduceDIte]
-              exact takes capella
+              exact takes _
         · rw [next]
           exact ⟨fun late => absurd late gloas, [], [], _,
             ⟨fun _ => by rw [next]; simp [builderQueue, gloas], fun _ _ late => absurd late gloas⟩,
