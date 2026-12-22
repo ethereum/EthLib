@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an mplex run ends as if the events on the streams of one opener ran first ([#7054](https://github.com/ethereum/EthLib/pull/7054)).
+  `exists_run_eq_iff_serial` (new, `Networking/Proofs/Libp2p/MplexSession.lean`) proves that any order that keeps in order the events on each opener's streams ends as one of the two orders that run the events on one opener's streams first.
+  `run_eq_ok_iff_opener_parts` (new, same file) proves that a run succeeds exactly when the events on each opener's streams succeed alone, and gives the final table from those two runs.
+  `onOurStream` and `onTheirStream` (new, same file) say whether an event acts on a stream that this side or the peer opened.
+  No existing public statement changes.
+
 - In Lean, tracing a transaction by hash agrees with tracing its whole block ([#7053](https://github.com/ethereum/EthLib/pull/7053)).
   When the block where the view finds the transaction traces without error, the answer is the trace at the index of that transaction.
   `ChainView.traceTransactionByHash_of_traceBlockRecord` (new, `Execution/Proofs/Rpc/TraceView.lean`) proves this for both the opcode logger and the call tracer.

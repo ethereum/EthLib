@@ -4807,6 +4807,12 @@ A reset, or a close each way, takes the stream out of the table, and the rules b
 `run_receive_writeAfterClose` proves that, from an empty table, once the peer has closed or reset a stream, this side refuses its later data on it, or drops it once the stream has closed both ways.
 `closed_of_reset` and `closed_of_closes` prove that a reset, or a close each way, closes a stream, and `run_closed_stays` that a closed stream never opens again.
 
+An event of `run` is a frame paired with whether this side received it or sends it.
+The events on streams that this side opened never change the streams that the peer opened, and the reverse holds too.
+So any order that keeps in order the events on each opener's streams ends as a serial order does (`exists_run_eq_iff_serial`).
+A serial order runs first every event on the streams of one opener: this side, or the peer.
+A run succeeds exactly when the events on each opener's streams succeed alone, and the final table takes each opener's streams from its own run (`run_eq_ok_iff_opener_parts`).
+
 The source leaves several cases open, and EthLib reads them as follows.
 The source says only that reusing an ID after a close "may result in undefined behaviour".
 EthLib's choice: each side's new IDs only grow, so a NewStream on an ID below the next one of its opener is `reusedId`, and a closed ID never opens again.
