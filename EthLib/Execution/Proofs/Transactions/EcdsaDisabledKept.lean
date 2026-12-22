@@ -15,7 +15,7 @@ Its key signs no transaction and no authorization of EIP-7702.
 
 Under [EIP-8565][eip8565], ECRECOVER can still return the address for a vouched signature.
 
-Only code that runs as the account can set the vouch.
+Only VOUCH in the account's code, or the vouch operation of its default code, sets the vouch.
 
 Three steps keep such an account at such an indicator:
 

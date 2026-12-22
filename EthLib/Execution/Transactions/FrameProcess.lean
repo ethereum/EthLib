@@ -412,6 +412,7 @@ def executeVouch (fork : Fork) (env : FrameTxEnv) (frame : Frame) (run : FrameRu
         refund := 0,
         run := { run with
           state := state.setVouchStorage target key value,
+          -- Account key: each read of a key slot warms that slot.
           journal := { run.journal with
             warmAddresses := warm, warmKeys := check.warmKeys run.journal.warmKeys target } } }
     else
