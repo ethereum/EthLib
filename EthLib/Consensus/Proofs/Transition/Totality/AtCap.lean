@@ -233,7 +233,7 @@ private theorem baseReward_le
   rw [Array.getElem?_eq_getElem inside, Option.some.injEq] at found
   rw [found] at read
   simp only [getBaseReward, bind_ok_iff, read, altair, ↓reduceIte, liftArith, mapError_ok_iff,
-    divChecked_eq_ok_iff, Except.ok.injEq, exists_eq_left'] at baseOk
+    divChecked_ok_iff_div_eq, Except.ok.injEq, exists_eq_left'] at baseOk
   obtain ⟨_, ⟨-, rfl⟩, per, perOk, multiplied⟩ := baseOk
   simp only [getBaseRewardPerIncrement, liftArith, mapError_ok_iff, bind_ok_iff] at perOk
   obtain ⟨product, productOk, divided⟩ := perOk

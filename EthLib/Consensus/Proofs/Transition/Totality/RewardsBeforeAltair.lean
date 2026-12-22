@@ -205,11 +205,12 @@ private theorem getBaseReward_le_of_lt_altair
     exact Nat.div_le_div_right (Nat.div_le_div_left rootLow rootPos)
 
 /-- The proposer share of a base reward is at most that base reward. -/
-private theorem proposerReward_le (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0) (base : Gwei) :
+private theorem proposerReward_exists_le (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
+    (base : Gwei) :
     ∃ share, proposerReward preset base = .ok share ∧
       share.toNat = base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat ∧
         share.toNat ≤ base.toNat :=
-  ⟨_, divChecked_eq_ok_iff.mpr ⟨quotient, rfl⟩, UInt64.toNat_div _ _, by
+  ⟨_, divChecked_ok_iff_div_eq.mpr ⟨quotient, rfl⟩, UInt64.toNat_div _ _, by
     rw [UInt64.toNat_div]
     exact Nat.div_le_self _ _⟩
 
@@ -480,7 +481,7 @@ private theorem addInclusionReward_exists_le
       -- Each entry rises by at most `base`.
       ∀ j, (next.getD j 0).toNat ≤ (rewards.getD j 0).toNat + base.toNat := by
   -- Each entry plus the base reward of the attester must fit.
-  obtain ⟨share, shareOk, shareValue, shareLe⟩ := proposerReward_le quotient base
+  obtain ⟨share, shareOk, shareValue, shareLe⟩ := proposerReward_exists_le quotient base
   obtain ⟨raised, raisedOk⟩ := addDelta_exists_ok (amount := share) proposer
     (by have := fits attestation.proposerIndex.toNat; omega)
   have raisedEntry := addDelta_getD raisedOk
@@ -709,7 +710,7 @@ private theorem addInactivityPenalty_exists_ok
     omega
   have fullValue : (BASE_REWARDS_PER_EPOCH * base).toNat = 4 * base.toNat := by
     rw [UInt64.toNat_mul, Nat.mod_eq_of_lt full, perEpoch]
-  obtain ⟨share, shareOk, -, shareAtMost⟩ := proposerReward_le shareQuotient base
+  obtain ⟨share, shareOk, -, shareAtMost⟩ := proposerReward_exists_le shareQuotient base
   have shareLe : share ≤ BASE_REWARDS_PER_EPOCH * base := by
     rw [UInt64.le_iff_toNat_le, fullValue]
     omega

@@ -6465,11 +6465,11 @@ Not yet released.
   `addInactivityPenalty` also fails on a zero `INACTIVITY_PENALTY_QUOTIENT` for a validator that missed the target, as its Altair form already did.
   An earlier step still fails first with its own error, such as a missing validator or a product that overflows.
   Before, Lean gave each quotient by 0 the value 0, so these parts succeeded.
-  Outside a leak, a flag with a validator that set it already failed one step later, on a zero product of its denominator.
+  Outside a leak, a flag with a validator that set it already failed one step later, since its denominator, a product with the whole increments of the total, was zero.
   With the `mainnet` and `minimal` presets, which are the only ones that the Python and C bindings take, the results of the epoch transition and of the bindings are the same as before.
   They read the total from `getTotalActiveBalance`, which is at least one increment.
   A Lean caller that gives `componentDelta` a total of its own can see a change with these presets too.
-  Outside a leak, a matching vote with a total of 1 Gwei on `Preset.minimal` gave `.ok (0, 0)`, and now divides by zero.
+  Outside a leak, a matching vote with a total of 1 Gwei on `Preset.mainnet` or `Preset.minimal` gave `.ok (0, 0)`, and now divides by zero.
   `payloadMatches` (`Consensus/Participation.lean`) reads its bit with `readCircular`, as the other circular buffers are read.
   Its results do not change, since a zero `SLOTS_PER_HISTORICAL_ROOT` never reaches that read.
   A vote at slot 0 counts as one for the block of its own slot, which reads no bit.
@@ -6478,13 +6478,14 @@ Not yet released.
   `componentDelta_eq_divisionByZero_iff` and `inclusionAttesterReward_eq_divisionByZero_iff` (new, `Consensus/Proofs/Transition/RewardDeltas.lean`) state it for two parts before Altair.
   `addInactivityPenalty_eq_divisionByZero_iff` (new, same file) states it for the inactivity penalty, from its base reward on, with each condition at the step that reads it.
   `getFlagIndexDeltas_eq_of_increment_eq_zero` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) and `idealFlagReward_eq_of_increment_eq_zero` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) give the result of a flag with a zero increment.
-  `getFlagIndexDeltas_ok_iff` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) states when the deltas of a flag compute, and ten proofs read it in place of their own unfolding.
-  `divChecked_eq_ok_iff` (new, `Base/Proofs/Uint64.lean`), `readCircular_ok_iff` (new, `Consensus/Proofs/Accessors.lean`), `proposerReward_ok_iff` (new, `Consensus/Proofs/Transition/RewardDeltas.lean`) and `Preset.DivisorsPositive.inactivityQuotient` (new, `Consensus/Proofs/Transition/Totality/Bound.lean`) are the shared facts behind them.
+  `getFlagIndexDeltas_ok_iff` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) states when the deltas of a flag compute, and eleven proofs read it in place of their own unfolding.
+  `divChecked_ok_iff_div_eq` (new, `Base/Proofs/Uint64.lean`), `readCircular_ok_iff` (new, `Consensus/Proofs/Accessors.lean`), `proposerReward_ok_iff` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) and `Preset.DivisorsPositive.inactivityQuotient` (new, `Consensus/Proofs/Transition/Totality/Bound.lean`) are the shared facts behind them.
   `inclusionAttesterReward_ok_iff` (`Consensus/Proofs/Transition/RewardDeltas.lean`) also states that the proposer quotient is not zero, and gives the reward as a natural number.
   `getBaseReward_eq_mul_of_altair` (`Consensus/Proofs/Participation.lean`) no longer takes the base reward per increment, and gives it with its read.
   `payloadMatches_exists` (`Consensus/Proofs/Transition/AttestationAccepted.lean`) no longer takes the premise that `SLOTS_PER_HISTORICAL_ROOT` is positive.
   `getBaseReward_le` (`Consensus/Proofs/Transition/Totality/Rewards.lean`) takes the premise `increment` that the increment is not zero.
   `addDelta_exists_ok` moves from that module to `Consensus/Proofs/Transition/EpochRewards.lean`, which that module imports.
+  `addDelta_exists_ok_iff` and `addDelta_ne_divisionByZero` (new, same file) state when adding a delta succeeds, and that it never divides by zero.
   `coverage/characterizes.txt` claims the main contracts of `getFlagIndexDeltas`, `inclusionAttesterReward`, `proposerReward` and `readCircular`.
   Migration: bind the result of `proposerReward`, or rewrite it with `proposerReward_ok_iff`.
   In the result of `inclusionAttesterReward_ok_iff.mp`, the part `.1` is now the proposer quotient.

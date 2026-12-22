@@ -481,7 +481,7 @@ private theorem idealFlagReward_eq
             (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat /
             ((total / preset.EFFECTIVE_BALANCE_INCREMENT).toNat * WEIGHT_DENOMINATOR.toNat) := by
   simp only [idealFlagReward, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-    Uint64.divChecked_eq_ok_iff] at computed
+    Uint64.divChecked_ok_iff_div_eq] at computed
   obtain ⟨participating, flagged, participatingBalance, weighed, _, ⟨-, rfl⟩, total, active, _,
     ⟨-, rfl⟩, ⟨rewards, _⟩, stepped, read⟩ := computed
   obtain rfl := rewardEntry_value read

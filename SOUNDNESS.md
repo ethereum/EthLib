@@ -13359,15 +13359,15 @@ So the bound on its reward is the bound on base rewards at the whole budget, as 
 On mainnet and minimal these bounds hold for a budget of `2^57` Gwei and `2^21` epochs.
 The bound on the current epoch multiplies it by the largest cap at any fork, 2048 ETH, so it is conservative before Altair, where the cap is 32 ETH.
 
-The reward and penalty formulas of an epoch that this paragraph names check their divisors, and fail where the specification does.
+The reward and penalty formulas of an epoch check their divisors, and fail where the specification does.
 From Altair, a base reward counts the whole increments of an effective balance, so it divides by the increment.
 The deltas of a flag count the whole increments of two balances, so they divide by it too.
 Before Altair, so does the reward of a matching vote outside a leak, which also divides by the whole increments of the total.
-The proposer share of a base reward divides by the quotient of the proposer reward.
-The penalty for a missed target divides by the inactivity penalty quotient of the fork.
+Before Altair, the proposer share of a base reward divides by the quotient of the proposer reward.
+In a leak before Altair, the penalty for a missed target divides by the inactivity penalty quotient of the fork.
 A step before a division can fail first with its own error, such as a missing validator or a product of `2^64` or more.
 The zero divisor after it is then never read.
-Four theorems state when the part of one validator divides by zero, each from the reads that it takes as premises on.
+Four theorems state when the part of one validator divides by zero, each given the reads that it takes as premises.
 They are `getBaseReward_eq_divisionByZero_iff` (`Consensus/Proofs/Participation.lean`), and `componentDelta_eq_divisionByZero_iff`, `inclusionAttesterReward_eq_divisionByZero_iff` and `addInactivityPenalty_eq_divisionByZero_iff` (`Consensus/Proofs/Transition/RewardDeltas.lean`).
 Where a product or a sum comes before a division, the condition that it fits is part of the statement.
 With a zero increment, the deltas of a flag divide by zero once the balance of its validators is read (`getFlagIndexDeltas_eq_of_increment_eq_zero`, `Consensus/Proofs/Transition/EpochRewards.lean`).

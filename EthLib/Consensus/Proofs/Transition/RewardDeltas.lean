@@ -615,7 +615,7 @@ theorem getInactivityPenaltyDeltas_getD_le_of_altair {config : Config} (altair :
 
 /-! ## The deltas of each kind of vote before Altair -/
 
-/-- Outside a leak, a matching vote divides by zero exactly as stated here. -/
+/-- Outside a leak, a matching vote divides by zero on a zero increment or a total below it. -/
 theorem componentDelta_eq_divisionByZero_iff {base attestingBalance total : Gwei}
     -- The chain is not in a leak.
     (calm : isInInactivityLeak state = .ok false) :
@@ -774,45 +774,17 @@ theorem addInactivityPenalty_getD_of_ne {total : Gwei} {delay : Epoch}
     obtain ⟨_, _, _, _, added⟩ := computed
     exact addDelta_getD_of_ne added other
 
-/-- The proposer share of a base reward is that reward over the proposer reward quotient.
+/-- After its base reward, the inactivity penalty divides by zero exactly at a zero quotient.
 
-It fails exactly when that quotient is zero. -/
-theorem proposerReward_ok_iff {base share : Gwei} :
-    proposerReward preset base = .ok share ↔ preset.PROPOSER_REWARD_QUOTIENT ≠ 0 ∧
-      share.toNat = base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat :=
-  divChecked_ok_iff
-
-/-- Adding an amount to the deltas succeeds exactly when the index is inside and the sum fits. -/
-private theorem addDelta_exists_ok_iff {deltas : Array Gwei} {index : ValidatorIndex}
-    {amount : Gwei} :
-    (∃ result, addDelta deltas index amount = .ok result) ↔ index.toNat < deltas.size ∧
-      (deltas.getD index.toNat 0).toNat + amount.toNat < 2 ^ 64 := by
-  refine ⟨fun ⟨result, added⟩ => ⟨?_, addDelta_getD_self added ▸ UInt64.toNat_lt _⟩,
-    fun ⟨inside, fits⟩ => addDelta_exists_ok inside fits⟩
-  unfold addDelta at added
-  split at added
-  · assumption
-  · cases added
-
-/-- Adding an amount to the deltas never divides by zero. -/
-private theorem addDelta_ne_divisionByZero {deltas : Array Gwei} {index : ValidatorIndex}
-    {amount : Gwei} :
-    addDelta deltas index amount ≠ .error (.accessor (.arith .divisionByZero)) := by
-  unfold addDelta addChecked
-  split
-  · split <;> simp [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure]
-  · simp [throw, throwThe, MonadExceptOf.throw]
-
-/-- After its base reward, an inactivity penalty before Altair divides by zero exactly as stated.
--/
+That is the proposer reward quotient, or for a missed target the inactivity penalty quotient. -/
 theorem addInactivityPenalty_eq_divisionByZero_iff {total base : Gwei} {delay : Epoch}
     {targetMatched : Array Bool} {penalties : Array Gwei} {index : ValidatorIndex}
     {validator : Validator}
     -- The base reward of the validator is `base`.
     (based : getBaseReward state total index = .ok base)
-    -- The index names `validator`, which that read finds.
+    -- The index names `validator`, the one that the base reward read.
     (found : getValidator state index = .ok validator) :
-    -- The step fails with a division by zero exactly when the facts below hold, in its order.
+    -- The step divides by zero exactly when the facts below hold, in the order it checks them.
     addInactivityPenalty state total delay targetMatched penalties index =
         .error (.accessor (.arith .divisionByZero)) ↔
       -- The base rewards of an epoch fit in 64 bits.

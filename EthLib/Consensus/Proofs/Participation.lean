@@ -232,7 +232,7 @@ theorem getBaseReward_eq_mul_of_altair {state : BeaconState preset fork}
       base.toNat = validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         perIncrement.toNat := by
   simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff, liftArith, mapError_ok_iff,
-    mulChecked_ok_iff, divChecked_eq_ok_iff] at computed
+    mulChecked_ok_iff, divChecked_ok_iff_div_eq] at computed
   obtain ⟨validator, found, _, ⟨-, rfl⟩, perIncrement, per, -, product⟩ := computed
   refine ⟨validator, perIncrement, ?_, per, by rw [product, UInt64.toNat_div]⟩
   unfold getValidator at found
@@ -242,7 +242,9 @@ theorem getBaseReward_eq_mul_of_altair {state : BeaconState preset fork}
     exact read
   · cases found
 
-/-- For a validator of the registry, the base reward divides by zero exactly as stated here. -/
+/-- The base reward of a validator divides by zero exactly on a zero divisor that it reaches.
+
+From Altair that divisor is the increment or the root of the total, and before it the root. -/
 theorem getBaseReward_eq_divisionByZero_iff {state : BeaconState preset fork} {total : Gwei}
     {index : ValidatorIndex} {validator : Validator}
     -- The index names `validator`.

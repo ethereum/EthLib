@@ -234,7 +234,7 @@ theorem divChecked_ok_iff {a b c : UInt64} :
     rw [← UInt64.toNat_inj, UInt64.toNat_div, eq_comm]
 
 /-- The quotient succeeds exactly when `b ≠ 0`, and then it is the quotient of 64-bit integers. -/
-theorem divChecked_eq_ok_iff {a b c : UInt64} : divChecked a b = .ok c ↔ b ≠ 0 ∧ a / b = c := by
+theorem divChecked_ok_iff_div_eq {a b c : UInt64} : divChecked a b = .ok c ↔ b ≠ 0 ∧ a / b = c := by
   by_cases h : b = 0 <;> simp [divChecked, h]
 
 /-- Checked division fails exactly when the divisor is zero.

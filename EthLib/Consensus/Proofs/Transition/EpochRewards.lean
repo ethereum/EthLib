@@ -106,6 +106,47 @@ theorem addDelta_getD_self {deltas result : Array Gwei} {index : ValidatorIndex}
     simp [Array.getD_eq_getD_getElem?, inside, value]
   · cases computed
 
+/-- Adding an amount to the deltas succeeds when the index is inside and the sum fits. -/
+theorem addDelta_exists_ok {deltas : Array Gwei} {index : ValidatorIndex}
+    {amount : Gwei} (inside : index.toNat < deltas.size)
+    (fits : (deltas.getD index.toNat 0).toNat + amount.toNat < 2 ^ 64) :
+    ∃ result, addDelta deltas index amount = .ok result := by
+  have entry : deltas.getD index.toNat 0 = deltas[index.toNat] := by
+    simp [Array.getD_eq_getD_getElem?, inside]
+  rw [entry] at fits
+  refine ⟨deltas.set index.toNat (deltas[index.toNat] + amount) inside, ?_⟩
+  simp only [addDelta, inside, ↓reduceDIte, liftAccessor, liftArith, addChecked_of_lt fits,
+    Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- Adding an amount to the deltas succeeds exactly when the index is inside and the sum fits. -/
+theorem addDelta_exists_ok_iff {deltas : Array Gwei} {index : ValidatorIndex}
+    {amount : Gwei} :
+    (∃ result, addDelta deltas index amount = .ok result) ↔ index.toNat < deltas.size ∧
+      (deltas.getD index.toNat 0).toNat + amount.toNat < 2 ^ 64 := by
+  refine ⟨fun ⟨result, added⟩ => ⟨?_, addDelta_getD_self added ▸ UInt64.toNat_lt _⟩,
+    fun ⟨inside, fits⟩ => addDelta_exists_ok inside fits⟩
+  unfold addDelta at added
+  split at added
+  · assumption
+  · cases added
+
+/-- Adding an amount to the deltas never divides by zero. -/
+theorem addDelta_ne_divisionByZero {deltas : Array Gwei} {index : ValidatorIndex}
+    {amount : Gwei} :
+    addDelta deltas index amount ≠ .error (.accessor (.arith .divisionByZero)) := by
+  unfold addDelta addChecked
+  split
+  · split <;> simp [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure]
+  · simp [throw, throwThe, MonadExceptOf.throw]
+
+/-- The proposer share of a base reward is that reward over the proposer reward quotient.
+
+It fails exactly when that quotient is zero. -/
+theorem proposerReward_ok_iff {base share : Gwei} :
+    proposerReward preset base = .ok share ↔ preset.PROPOSER_REWARD_QUOTIENT ≠ 0 ∧
+      share.toNat = base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat :=
+  divChecked_ok_iff
+
 /-- A validator whose vote does not match earns nothing for that kind of vote.
 
 It pays the base reward instead. -/
@@ -255,20 +296,7 @@ theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
         exact unset set
       · exact notHead head
 
-/-- Adding an amount to the deltas succeeds when the index is inside and the sum fits. -/
-theorem addDelta_exists_ok {deltas : Array Gwei} {index : ValidatorIndex}
-    {amount : Gwei} (inside : index.toNat < deltas.size)
-    (fits : (deltas.getD index.toNat 0).toNat + amount.toNat < 2 ^ 64) :
-    ∃ result, addDelta deltas index amount = .ok result := by
-  have entry : deltas.getD index.toNat 0 = deltas[index.toNat] := by
-    simp [Array.getD_eq_getD_getElem?, inside]
-  rw [entry] at fits
-  refine ⟨deltas.set index.toNat (deltas[index.toNat] + amount) inside, ?_⟩
-  simp only [addDelta, inside, ↓reduceDIte, liftAccessor, liftArith, addChecked_of_lt fits,
-    Except.mapError, bind, Except.bind, pure, Except.pure]
-
-/-- The deltas of a flag succeed exactly when its reads and its steps do, with a nonzero increment.
--/
+/-- The deltas of a flag succeed exactly when the increment is not zero and its steps do. -/
 theorem getFlagIndexDeltas_ok_iff {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : RewardsAndPenalties} :
     -- The deltas of the flag are `deltas` exactly when the facts below hold.
@@ -292,7 +320,7 @@ theorem getFlagIndexDeltas_ok_iff {altair : .altair ≤ fork}
           { rewards := Array.replicate state.validators.data.size 0
             penalties := Array.replicate state.validators.data.size 0 } = .ok deltas := by
   simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-    divChecked_eq_ok_iff]
+    divChecked_ok_iff_div_eq]
   constructor
   · rintro ⟨participating, flagged, balance, weighed, _, ⟨-, rfl⟩, total, active, _,
       ⟨increment, rfl⟩, eligible, listed, folded⟩
