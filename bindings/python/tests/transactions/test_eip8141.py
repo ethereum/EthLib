@@ -6,7 +6,7 @@
 
 # The two floor prices follow EIP-8141, Constants and Gas Accounting.
 # Repository: ethereum/EIPs
-# Commit: fe87cdec84fe63ad65fe6976fb9268d81a1beb0c
+# Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
 
 # The other values come from EIP-8141 and, where indicated, EIP-7851.
 # Repository: ethereum/EIPs

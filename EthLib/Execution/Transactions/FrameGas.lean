@@ -15,7 +15,7 @@ The intrinsic gas prices the frame data by tokens, and the floor prices every en
 
 Both read the transaction alone, and both are execution gas.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting
 -/
 
 @[expose] public section
@@ -40,7 +40,11 @@ def FRAME_TX_INTRINSIC_COST : Nat := 9000
 /-- The price of each frame: `FRAME_TX_PER_FRAME_COST` of EIP-8141. -/
 def FRAME_TX_PER_FRAME_COST : Nat := 475
 
-/-- The floor price per proof byte for the two protocol verifiers of EIP-8141. -/
+/-- The floor price per proof byte for the two protocol verifiers: `PROOF_FLOOR_GAS_PER_BYTE`.
+
+Source: EIP-8141, Constants, and its rationale under Floor over frames. -/
+-- Such a verifier accepts only valid proofs of one length, so they cannot carry arbitrary data.
+-- The lower price still bounds the bytes of a block, the other purpose of the floor.
 def PROOF_FLOOR_GAS_PER_BYTE : Nat := 48
 
 /-! ## The priced bytes -/
@@ -100,6 +104,8 @@ def proofFloorBytes (fork : Fork) (frame : Frame) : Nat :=
   -- EIP-8141, Gas Accounting uses the explicit target, even when the sender is a verifier.
   if frame.mode = .proof ∧ frame.target.any (isProtocolVerifier fork) then
     -- Count the bytes after the claim without copying the proof.
+    --
+    -- The static rules reject a frame whose data does not hold its whole claim.
     frame.data.size - claimLength frame.data
   else 0
 

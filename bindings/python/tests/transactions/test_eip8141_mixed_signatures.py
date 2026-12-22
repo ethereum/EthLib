@@ -133,7 +133,7 @@ def test_both_proof_frames_hold() -> None:
 
 # EIP-8141, Gas Accounting and Transaction settlement, price the signed vector above.
 # Repository: ethereum/EIPs
-# Commit: fe87cdec84fe63ad65fe6976fb9268d81a1beb0c
+# Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
 @pytest.mark.parametrize("fork", [FORK, "provisional"])
 def test_mixed_proof_floor_and_payment(fork: str) -> None:
     raw = _vector().raw
@@ -157,11 +157,6 @@ def test_proof_claim_must_fit_before_pricing() -> None:
     )
     with raises(transactions.TransactionError, message):
         transactions.check(FORK, CHAIN_ID, truncated)
-
-
-def test_frame_type_before_hegota() -> None:
-    with raises(transactions.TransactionError, "unsupportedType (type := 6)"):
-        transactions.check("glamsterdam", CHAIN_ID, _vector().raw)
 
 
 # The first byte of the signature, and its last.

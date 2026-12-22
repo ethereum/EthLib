@@ -7187,7 +7187,7 @@ Not yet released.
   `check_eq_ok_iff` and `check_build_eq_ok_iff`, which replaces the block access list's `acceptsToken_build`, state the limit as `itemLimit fork gasLimit`.
   The C export `eth_block_access_list_check` takes the fork first and rejects forks before Glamsterdam.
   In Python, `blocks.check_block_access_list` takes the fork first, as the other functions of the module do.
-- On the PQ branch, the [EIP-8141 calldata floor](https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#gas-accounting) charges 48 gas per eligible proof byte from Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+- On the PQ branch, the [EIP-8141 calldata floor](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting) charges 48 gas per eligible proof byte from Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Only the proof after the claim in a proof frame that explicitly targets the secp256k1 or leanSPHINCS verifier qualifies.
   Fee estimates and gas cap checks must still count every other encoded frame byte at 64 gas.
   In Lean, `frameIntrinsicGas_ok`, `frameIntrinsicGas_calldataFloor_ge` and `frameIntrinsicGas_append_frames` use `frameFloorGas` with the sum of `proofFloorBytes` for the discounted count.

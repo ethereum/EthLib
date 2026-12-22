@@ -389,7 +389,7 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     # All 65 bytes of the proof count as nonzero.
     # EIP-8141 sets the base at 9000 gas and the two floor rates at 64 and 48 gas per byte.
     # Repository: ethereum/EIPs
-    # Commit: fe87cdec84fe63ad65fe6976fb9268d81a1beb0c
+    # Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
     intrinsic = 9_000 + 2 * 475 + 4 * (44 + 4 * (22 + 65))
     max_gas = intrinsic + 10_000 + 50_000
     # The proof costs its limit and VERIFY pays only the warm access to the sender.

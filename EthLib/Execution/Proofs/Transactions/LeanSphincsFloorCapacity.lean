@@ -14,10 +14,14 @@ From Glamsterdam, a valid frame transaction has at most 50 frames of 6854 data b
 
 The limit is 38 when none of those frames pays the lower proof rate.
 
+From Hegotá, a proof frame that the leanSPHINCS verifier proves has exactly that size.
+
+Its data is a claim of 82 bytes, a 40-byte key and a 40-byte message, then the 6772-byte signature.
+
 Sources: [EIP-8141][eip-8141], [gas accounting][gas], [EIP-7976][eip-7976] and [EIP-7825][eip-7825].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#protocol-verifiers
-[gas]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#protocol-verifiers
+[gas]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting
 [eip-7976]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7976.md#specification
 [eip-7825]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7825.md#gas-cap
 -/
@@ -105,7 +109,9 @@ private theorem data_size_of_verifierInput {env : FrameTxEnv} {frame : Frame}
     unfold claimLength at fits hproof
     omega
 
-/-- From Glamsterdam, each valid frame with at least 6854 data bytes adds at least 330112 gas. -/
+/-- From Glamsterdam, the floor of a valid frame transaction is at least 9000 gas.
+
+It grows by at least 330112 gas per frame of 6854 data bytes or more. -/
 theorem calldataFloor_ge_frames {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
     (glamsterdam : .glamsterdam ≤ fork) (valid : validateFrameTransaction fork tx = .ok v) :
     FRAME_TX_INTRINSIC_COST + 330112 *
@@ -160,6 +166,7 @@ theorem sphincsSizedFrames_le_50 {fork : Fork} {tx : FrameTransaction} {v : Fram
 /-- At most 38 frames of 6854 data bytes or more fit if they all pay the full rate. -/
 theorem sphincsSizedFrames_le_38 {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
     (glamsterdam : .glamsterdam ≤ fork) (valid : validateFrameTransaction fork tx = .ok v)
+    -- No frame of that size pays the lower proof rate.
     (full : ∀ f ∈ tx.frames, LEANSPHINCS_INPUT_LENGTH ≤ f.data.size →
       proofFloorBytes fork f = 0) :
     (tx.frames.filter fun f => decide (LEANSPHINCS_INPUT_LENGTH ≤ f.data.size)).length ≤ 38 := by

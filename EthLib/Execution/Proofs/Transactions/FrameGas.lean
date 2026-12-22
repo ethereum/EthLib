@@ -10,13 +10,21 @@ import EthLib.Serialization.Proofs.Rlp.Bound
 /-!
 # Proofs: the intrinsic gas and call data floor of a frame transaction
 
-Every proof byte counts four standard tokens, whatever its value.
+Each priced byte counts for one to four standard tokens.
 
-Only proofs for the two protocol verifiers pay the lower floor price.
+A proof byte after the claim counts four tokens, whatever its value.
+
+The base gas covers the base price, the frames and at most one transfer per frame.
+
+Each frame adds to the floor more encoded bytes than it has data bytes.
+
+The execution gas does not depend on the fork.
+
+From Hegotá, only the proofs of the two protocol verifiers pay the lower floor price.
 
 Source: [EIP-8141][eip-8141] and [EIP-7976][eip-7976].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting
 [eip-7976]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7976.md#specification
 -/
 
@@ -230,16 +238,17 @@ theorem frameIntrinsicGas_ok {fork : Fork} {tx : FrameTransaction} {g : FrameInt
     subst h
     exact ⟨contentBytes, rfl, rfl, rfl⟩
 
-/-- From Hegotá the floor saves exactly 16 gas per protocol proof byte. -/
+/-- From Glamsterdam the floor is 9000 gas plus 64 per encoded byte, less 16 per proof byte.
+
+Only the proofs of the two protocol verifiers count, from Hegotá. -/
 theorem frameIntrinsicGas_calldataFloor_add {fork : Fork} {tx : FrameTransaction}
-    {g : FrameIntrinsicGas} {c : Nat} (hegota : .hegota ≤ fork)
+    {g : FrameIntrinsicGas} {c : Nat} (glamsterdam : .glamsterdam ≤ fork)
     (h : frameIntrinsicGas fork tx = .ok g) (hc : frameContentBytes tx.frames = .ok c) :
     g.calldataFloor + 16 * (tx.frames.map (proofFloorBytes fork)).sum =
       FRAME_TX_INTRINSIC_COST + 64 * c := by
   obtain ⟨d, hd, -, hfloor⟩ := frameIntrinsicGas_ok h
   rw [hc, Except.ok.injEq] at hd
-  have glam : .glamsterdam ≤ fork := Nat.le_trans (by decide : Fork.glamsterdam ≤ .hegota) hegota
-  rw [hfloor, ← hd, frameFloorGas, txDataTokenFloor_of_glamsterdam_le glam,
+  rw [hfloor, ← hd, frameFloorGas, txDataTokenFloor_of_glamsterdam_le glamsterdam,
     TX_DATA_TOKEN_STANDARD, PROOF_FLOOR_GAS_PER_BYTE]
   -- The subtraction of the proof bytes from the encoded length is exact.
   have := sum_proofFloorBytes_le_frameContentBytes fork hc
@@ -264,14 +273,14 @@ theorem frameIntrinsicGas_execution_eq {fork1 fork2 : Fork} {tx : FrameTransacti
   obtain ⟨-, -, he2, -⟩ := frameIntrinsicGas_ok h2
   rw [he1, he2]
 
-/-- The floor rises with the token price unless more bytes move from 64 gas to 48. -/
+/-- The floor does not fall with the token price unless more bytes move from 64 gas to 48. -/
 theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTransaction}
     {g1 g2 : FrameIntrinsicGas}
     -- Both gas computations succeed.
     (h1 : frameIntrinsicGas fork1 tx = .ok g1) (h2 : frameIntrinsicGas fork2 tx = .ok g2)
     -- The floor price of a token does not fall.
     (hle : txDataTokenFloor fork1 ≤ txDataTokenFloor fork2)
-    -- At 64 gas per byte, no more bytes receive the proof rate at the second fork.
+    -- From Glamsterdam at the first fork, the second fork gives the proof rate to no more bytes.
     (hproof : .glamsterdam ≤ fork1 →
       (tx.frames.map (proofFloorBytes fork2)).sum ≤ (tx.frames.map (proofFloorBytes fork1)).sum) :
     -- The second floor is at least the first.
