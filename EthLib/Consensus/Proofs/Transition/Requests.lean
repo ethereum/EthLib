@@ -1191,7 +1191,7 @@ private theorem index_eq_of_findValidatorByPubkey {state : BeaconState preset fo
     i = j :=
   UInt64.toNat_inj.mp (Option.some.inj (firstI.symm.trans firstJ))
 
-/-- From Electra, a consolidation request whose source has an exit epoch set leaves the state.
+/-- From Electra, a consolidation request whose source has an exit epoch set keeps the state.
 
 Reading the churn limit or converting an index can fail, so the statement assumes success. -/
 theorem processConsolidationRequest_eq_of_source_exitEpoch_ne {electra : .pectra ≤ fork}
@@ -1218,7 +1218,7 @@ theorem processConsolidationRequest_eq_of_source_exitEpoch_ne {electra : .pectra
     obtain rfl := Option.some.inj (accepted.sourceAt.symm.trans found)
     exact absurd accepted.sourceStays exiting
 
-/-- From Electra, a consolidation request whose target has an exit epoch set leaves the state.
+/-- From Electra, a consolidation request whose target has an exit epoch set keeps the state.
 
 Reading the churn limit or converting an index can fail, so the statement assumes success. -/
 theorem processConsolidationRequest_eq_of_target_exitEpoch_ne {electra : .pectra ≤ fork}
