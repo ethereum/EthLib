@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a call or a creation whose frame ends with a revert runs at Byzantium or later, where EIP-140 adds REVERT ([#7090](https://github.com/ethereum/EthLib/pull/7090)).
+  `byzantium_le_of_processMessage_revert` and `byzantium_le_of_processCreateMessage_revert` (new, `Execution/Proofs/Evm/Call/Halts.lean`) state it.
+  `Account.debit_eq_ok_iff`, `Account.credit_eq_ok_iff` and `moveEther_eq_ok_iff` (new, `Execution/Proofs/State/Tracker.lean`) state when a debit, a credit and a move of ether succeed, and what each gives.
 - In Lean, the EIP-7732 payment of a withheld block is not released by quorum at the end of the next epoch when its weight at the start of the run plus its dishonest committee stake stays below the quorum ([#7087](https://github.com/ethereum/EthLib/pull/7087)).
   `Execution.slotPaymentWeight_le_of_withheld_endCommittees` (new, `Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) reads the voters in the committees of the end state, each at the larger of its effective balances at the two ends.
   `Execution.slotPaymentNotReleased_of_withheld` (new, same file) compares that bound with the quorum.
