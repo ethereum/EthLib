@@ -10253,8 +10253,13 @@ Between a view and itself a poll reports nothing (`Filter.changes_self`).
 When each old canonical block at or above the new lowest block is still canonical, no log is removed (`ChainView.leftBlocks_eq_nil_iff`, `Filter.changes_not_removed`).
 A block that entered and left between two polls is in neither list, so a poll reports no log of it (`ChainView.mem_leftBlocks`, with the views swapped for the blocks that entered).
 
-Across a sequence of `eth_getFilterChanges` polls, failed polls leave the cursor unchanged, and successful polls advance it and render each consecutive change list in order (`pollLogFilter_replies`, `Execution/Proofs/Rpc/FilterLogReplay.lean`).
-For any block retained above the pruning boundary under a fixed chain configuration and hash, the polls report its selected logs once per canonical status switch with alternating `removed` flags, and switch parity gives its final canonical presence (`pollLogFilter_block_logs`, same file).
+A poll answers with the report of its filter, which then holds the view and arrivals of that poll (`FilterTable.poll_fst`, `FilterTable.find_poll`).
+So successive polls that succeed report the changes from each view to the next.
+
+Along such views, take a block at or above the lowest block of every view, whose hash names no other canonical record, under one chain configuration.
+For a range that ends at `earliest`, it must also be the lowest block in every view or in none.
+Then the changes report its selected logs once each time it enters or leaves the canonical chain, with alternating `removed` flags (`Filter.changes_trace_filter_blockHash`, `Execution/Proofs/Rpc/FilterLogReplay.lean`).
+The parity of those switches gives whether it ends canonical.
 
 A pending-transaction filter reads the arrivals of the pool, an input: the hashes of the transactions that entered it, in order.
 A caller must only append to them.

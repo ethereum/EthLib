@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a sequence of `eth_getFilterChanges` polls advances a log filter only on successful replies and reports the logs of each retained block with alternating `removed` flags ([#7073](https://github.com/ethereum/EthLib/pull/7073)).
-  `pollLogFilter_replies` (new, `Execution/Proofs/Rpc/FilterLogReplay.lean`) proves that failed polls leave the cursor unchanged while successful replies render consecutive `Filter.changes` lists in order.
-  `pollLogFilter_block_logs` (new, same file) proves that a block retained above the pruning boundary under one chain configuration appears once per canonical status switch, with alternating `removed` flags and final presence set by switch parity.
-  `LogPoll`, `LogPollReply`, `LogPollState`, `pollLogFilterStep`, `pollLogFilter` (new, same file) and `ChainView.receiptInfo_blockHash` (now public, `Execution/Proofs/Rpc/Filter.lean`) support the replay statements.
+- In Lean, successive `eth_getFilterChanges` polls report the logs of a block once each time it enters or leaves the canonical chain, with alternating `removed` flags ([#7073](https://github.com/ethereum/EthLib/pull/7073)).
+  `Filter.changes_trace_filter_blockHash` (new, `Execution/Proofs/Rpc/FilterLogReplay.lean`) proves it along the changes from each view to the next.
+  The block is at or above the lowest block of every view, its hash names no other canonical record, and the chain configuration stays the same.
+  The parity of the switches gives whether it ends canonical.
+  `FilterTable.poll_fst` and `FilterTable.find_poll` (new, `Execution/Proofs/Rpc/FilterChanges.lean`) prove that a poll answers with the report of its filter, which then holds the view and arrivals of that poll.
+  `BlockRecord.receiptInfo_blockHash` (now public, moved to `Execution/Proofs/Rpc/Receipt.lean`) and `BlockRecord.receiptInfos_blockHash` (new, same file) prove that each log object of a block has the hash of that block.
 
 - In Lean, a message call and a system call that give an output run on the block state that they start from ([#7071](https://github.com/ethereum/EthLib/pull/7071)).
   The output may record an error; only an aborting error leaves no output.
