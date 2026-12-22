@@ -64,7 +64,7 @@ STANDARD_TOKEN_COST: Final = 4
 FLOOR_GAS_PER_BYTE: Final = 64
 PROOF_FLOOR_GAS_PER_BYTE: Final = 48
 
-# EIP-8141, Constants and Set-delegate operation for a sender with no code.
+# EIP-8141, Constants: the set-delegate selector, data length and reserved address.
 # Repository: ethereum/EIPs
 # Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
 SET_DELEGATE_SELECTOR: Final = b"\x00"
@@ -177,7 +177,7 @@ def _payload(size: int, *, target: bytes = b"") -> list[Item]:
 SET_TO_DELEGATE: Final = SET_DELEGATE_SELECTOR + DELEGATE
 
 
-# Either target resolves to the sender and the address follows the selector in byte order.
+# An empty target and the sender both resolve to the sender; distinct bytes check the order.
 @pytest.mark.parametrize(
     "target, delegate",
     [(b"", DELEGATE), (SENDER, bytes(range(1, 21)))],

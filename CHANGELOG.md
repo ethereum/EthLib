@@ -6816,7 +6816,7 @@ Not yet released.
   In Lean, `SET_DELEGATE_SELECTOR` is now `0x00` and `SET_DELEGATE_DATA_LENGTH` is 21, `DEFAULT_ACCOUNT` (new) is `address(0x8141)`, and `runsSetDelegate_eq_true_iff` tests the first byte.
   `setDelegateOperation_eq_reverted_iff` and `executeFrame_setDelegate_reverted` include the reserved address, and `setDelegateOperation_eq_reverted_of_defaultAccount` (new) proves its revert.
   `setDelegateOperation_eq_written` concludes that the delegate is not the reserved address.
-  Exclude it in `setDelegateOperation_eq_halted_iff`, `setDelegateOperation_eq_written_iff`, `setDelegateOperation_eq_written_of`, `executeFrame_setDelegate_halted` and `executeFrame_setDelegate_written`.
+  `setDelegateOperation_eq_halted_iff`, `setDelegateOperation_eq_written_iff`, `setDelegateOperation_eq_written_of`, `executeFrame_setDelegate_halted` and `executeFrame_setDelegate_written` require that the delegate is not the reserved address.
 
 - From Hegotá on the PQ branch, a static call that runs APPROVE outside a VERIFY frame halts exceptionally, as [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa) requires ([#7050](https://github.com/ethereum/EthLib/pull/7050)).
   The call consumes all its execution gas even when the target or scope would cause a revert.

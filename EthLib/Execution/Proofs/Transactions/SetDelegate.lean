@@ -16,6 +16,8 @@ The write sets the code of the sender to that indicator, and changes no other ac
 
 The write disables the ECDSA key of the sender.
 
+The operation never runs once that key is disabled.
+
 Source: [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation
@@ -125,7 +127,7 @@ theorem setDelegateOperation_eq_reverted_iff {state : TransactionState} {env : F
     {frame : Frame} {gasLeft pool : Nat} :
     -- The operation reverts exactly in the following cases.
     setDelegateOperation fork state env frame gasLeft pool = .reverted ↔
-      -- Either the data lacks its 21 bytes, or one of these checks fails.
+      -- Either the data is not 21 bytes long, or one of these checks fails.
       (∀ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
         -- The delegate is zero.
         setDelegateAddress frame.data hsize = NULL_ADDRESS ∨
@@ -137,8 +139,7 @@ theorem setDelegateOperation_eq_reverted_iff {state : TransactionState} {env : F
   unfold setDelegateOperation
   dsimp only
   repeat' split
-  -- Either forbidden address forces a revert before a gas check.
-  all_goals simp_all <;> grind
+  all_goals grind
 
 /-- The set-delegate operation reverts when the data does not have its length. -/
 theorem setDelegateOperation_eq_reverted_of_size_ne {state : TransactionState} {env : FrameTxEnv}
@@ -153,7 +154,7 @@ theorem setDelegateOperation_eq_reverted_of_zero {state : TransactionState} {env
     setDelegateOperation fork state env frame gasLeft pool = .reverted :=
   setDelegateOperation_eq_reverted_iff.mpr fun _ => .inl hzero
 
-/-- Set-delegate cannot assign the address reserved for the default code. -/
+/-- Set-delegate reverts when the delegate is the address reserved for the default code. -/
 theorem setDelegateOperation_eq_reverted_of_defaultAccount {state : TransactionState}
     {env : FrameTxEnv} {frame : Frame} {gasLeft pool : Nat}
     (hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH)
@@ -191,8 +192,7 @@ theorem setDelegateOperation_eq_halted_iff {state : TransactionState} {env : Fra
   unfold setDelegateOperation
   dsimp only [nonceStateGas]
   repeat' split
-  -- Either forbidden address forces a revert before a gas check.
-  all_goals simp_all <;> grind
+  all_goals grind
 
 /-- The set-delegate operation writes exactly when the data, the claim and the pools hold. -/
 theorem setDelegateOperation_eq_written_iff {state state' : TransactionState} {env : FrameTxEnv}
@@ -309,7 +309,7 @@ theorem ecdsaDisabled_of_setDelegateOperation (nonempty : IndicatorsNotEmpty)
 
 /-! ## When it runs -/
 
-/-- Exactly when a frame runs set-delegate at a target `account` without code. -/
+/-- When a frame runs the set-delegate operation at a target `account`. -/
 theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account : Account} :
     -- The operation runs exactly when all these conditions hold.
     runsSetDelegate fork env frame account = true ↔
