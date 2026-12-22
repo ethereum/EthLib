@@ -425,6 +425,7 @@ public import EthLib.Consensus.Proofs.Transition.EpochUpdates
 public import EthLib.Consensus.Proofs.Transition.HelperReads
 public import EthLib.Consensus.Proofs.Transition.PayloadCounts
 public import EthLib.Consensus.Proofs.Transition.Execution
+public import EthLib.Consensus.Proofs.Transition.ExitProvenancePq
 public import EthLib.Consensus.Proofs.Transition.ExitStep
 public import EthLib.Consensus.Proofs.Transition.FfgFinality
 public import EthLib.Consensus.Proofs.Transition.FfgFinalityChain

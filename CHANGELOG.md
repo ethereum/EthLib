@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a validator that starts to exit along a run from PQ ends slashed, or the run gives a reason ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
+  The reason is a slot that starts with it active at or below the ejection balance, or a request for its exit in the parent payload of a block.
+  The request is a full withdrawal or a consolidation into another key, from its withdrawal address.
+  It may also be a voluntary exit request of [EIP-8531](https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#request-processing) that names its leanXMSS key.
+  `Run.pq_exit_provenance` (new, `Consensus/Proofs/Transition/ExitProvenancePq.lean`) proves this for a validator of the first state of the run.
+
 - In Lean on the PQ branch, from Hegotá, the system calls to both EIP-8483 registration contracts succeed ([#7049](https://github.com/ethereum/EthLib/pull/7049)).
   Each returns the records of at most 1,024 requests from the head of its queue, moves the head and sets its inhibitor slot.
   The consensus layer decodes each output as the requests of type 5 or 6.
@@ -6808,6 +6814,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the full exit case of `withdrawalRequest_cases_owed` (`Consensus/Proofs/Transition/Requests.lean`) now also states that the request asks for a full exit ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
+  A pattern that takes that case apart needs one more component, before the accepted request.
 
 - On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) checks the verifier and key in the account's storage ([#7065](https://github.com/ethereum/EthLib/pull/7065)).
   Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
