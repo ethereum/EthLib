@@ -975,11 +975,10 @@ theorem validateAggregateAndProof_of_not_one_committee (electra : .pectra ≤ fo
       getCommitteeIndices (signed.message.aggregate.committeeBits electra) ≠ [index]) :
     validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
       .ok (.reject "aggregate committee bits must specify exactly one committee") := by
+  -- The bits name no single committee, so `simp` takes the last branch of the match.
   simp only [validateAggregateAndProof, dataIndexOutcome, electra, validIndex, dite_true,
     rejectUnless_andThenM, ite_true]
-  first
-    | rfl
-    | split <;> first | exact absurd ‹_› (notOne _) | rfl
+  rfl
 
 /-- From Electra the committee of an aggregate is the one that its committee bits name.
 

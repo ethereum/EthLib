@@ -809,7 +809,6 @@ theorem computeCommittee_eq_roundCountTooLarge_iff {preset : Preset}
   all_goals repeat' split
   all_goals
     (simp_all [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, Shuffle.committeeSize]; try omega)
-  all_goals exact ⟨fun named => ⟨by omega, by omega, named⟩, fun named => named.2.2⟩
 
 /-- A cut succeeds exactly when its checks pass, and those of the shuffle for a nonempty one. -/
 theorem exists_computeCommittee_eq_ok_iff {preset : Preset} {indices : Array ValidatorIndex}

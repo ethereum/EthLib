@@ -74,7 +74,7 @@ private theorem Fine.of_noAbort {α : Type} {r : Except EvmError α}
     (h : Base.ErrorsMeet (·.aborts = false) r) : Fine r := by
   intro e he
   have ha := h e he
-  cases e <;> first | trivial | cases ha
+  cases e <;> trivial
 
 /-- The rest of an instruction that keeps its reads is fine when the rest is. -/
 private theorem Fine.keepReads {α : Type} {evm : Evm fork Meter} {halted : Evm fork Meter → α}
@@ -158,7 +158,7 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) (evm : Evm fork Meter)
     (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) : Fine (run evm) :=
-  errorsMeet_instruction (fun e h => by cases e <;> first | trivial | cases h) hrun
+  errorsMeet_instruction (fun e h => by cases e <;> trivial) hrun
     -- An instruction of the environment aborts on a number that no word holds.
     (fine_environmentStep · hwords)
     (fine_accountStep · evm) (fine_storageStep · evm) (fine_selfdestructOpStep · evm)

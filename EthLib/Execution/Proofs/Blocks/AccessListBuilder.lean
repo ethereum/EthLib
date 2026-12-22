@@ -173,7 +173,7 @@ theorem setField_at {α : Type} (b : AccessListBuilder) (address : Address) (cha
   cases changed <;> cases h : b.accounts[address]? <;>
     simp [Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getElem?_erase,
       Std.ExtTreeMap.getD_eq_getD_getElem?, h, hfield, hempty,
-      eq_comm (a := blockAccessIndex)] <;> split <;> simp_all
+      eq_comm (a := blockAccessIndex)]
 
 /-- A field change keeps every value of another field. -/
 theorem setField_other {α β : Type} (b : AccessListBuilder) (address other : Address)
@@ -413,7 +413,7 @@ theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.Transa
     simp only [show (b.modifyRecord address id).blockAccessIndex = b.blockAccessIndex from rfl,
       show (b.modifyRecord address id).positionStartAccount address = b.positionStartAccount
         address from rfl] at hc ⊢
-    first | simp [hc, hcode, Except.toOption] | simp [hc]
+    simp [hc, hcode, Except.toOption]
 
 /-- An account write whose code hash changed found the new code. -/
 theorem recordAccountWrite_getCode {b b' : AccessListBuilder} {tx : State.TransactionState}

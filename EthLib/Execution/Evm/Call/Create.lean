@@ -352,7 +352,6 @@ theorem messageInstruction_eq_some {op : Op}
     all_goals first
       | exact ⟨_, rfl⟩
       | exact ⟨_, hc.symm⟩
-      | cases hc
   -- A creation: CREATE or CREATE2.
   · right
     cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
@@ -360,7 +359,6 @@ theorem messageInstruction_eq_some {op : Op}
     all_goals first
       | exact ⟨_, rfl⟩
       | exact ⟨_, hc.symm⟩
-      | cases hc
 
 /-! ## Each creation lowers the measure of the frame
 

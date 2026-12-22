@@ -170,7 +170,7 @@ theorem blocks_le_of_checkLengths {t : Nat} {iv text aad : ByteArray}
     unfold checkLengths at h
     simp only [hlen] at h
     repeat' split at h
-    all_goals first | contradiction | cases h
+    all_goals contradiction
 
 /-- Block `k` of GCTR from `inc_32(J_0)`, counted from 0, uses `J_0` incremented `k + 1` times.
 

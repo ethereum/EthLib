@@ -1025,7 +1025,6 @@ theorem validateGloasDataColumnSidecar_shape
   repeat' (first | split | intro)
   all_goals simp_all [pure, Except.pure, Except.mapError, verifyDataColumnSidecar,
     DataColumnSidecar.commitments_of_gloas (gloas := gloas), BeaconBlock.bidCommitments]
-  all_goals omega
 
 end GloasColumn
 
@@ -1321,7 +1320,7 @@ theorem partialHeaderOutcome_eq_accept
   rw [partialHeaderOutcome_eq hash clock start known parentKnown head found signature checkpoint
     proposerOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
-  cases headers.find? root <;> simp <;> grind
+  cases headers.find? root <;> simp
 
 /-- Once its inputs are computed, a partial header is ignored exactly when the clock ignores it. -/
 theorem partialHeaderOutcome_ignored

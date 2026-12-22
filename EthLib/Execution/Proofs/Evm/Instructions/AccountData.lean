@@ -261,7 +261,7 @@ theorem isSome_accountStep [GasMeter Meter] {op : Op} :
     (accountStep (Meter := Meter) fork op).isSome ↔
       op ∈ [.balance, .selfbalance, .extcodesize, .extcodecopy, .extcodehash] ∧
       op.since ≤ fork := by
-  cases op <;> simp [accountStep, Op.since, Fork.frontier_le] <;> split <;> simp_all
+  cases op <;> simp [accountStep, Op.since, Fork.frontier_le]
 
 /-- An access keeps memory. -/
 theorem memory_accessAddress (evm : Evm fork Meter) (a : Address) :

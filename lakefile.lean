@@ -22,6 +22,12 @@ package «EthLib» where
   -- The release version, the same as in `pyproject.toml` (`scripts/release_manifest.py`).
   version := v!"0.3.0"
   moreLeancArgs := #["-fPIC", "-ffunction-sections", "-fdata-sections"]
+  -- Warn on each tactic that never runs, in every library of this package.
+  --
+  -- Such a tactic is dead code, and it hides which step closes a goal.
+  --
+  -- `lake build --wfail` turns each of these warnings into an error.
+  leanOptions := #[⟨`linter.extra.unreachableTactic, true⟩]
 
 require "leanprover-community" / "mathlib" @ git "v4.36.0"
 

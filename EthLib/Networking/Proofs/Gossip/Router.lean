@@ -1566,7 +1566,7 @@ private theorem receiveRpc_eq_raw
             if advertisesPartial (receiveExtensions src rpc.control.extensions s.peerExtensions).1
               src then rpc.partialMessage.toList.map (src, ·) else [] } := by
   refine ⟨_, _, _, _, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩ <;>
-    simp only [receiveRpc, h, ite_false] <;> split <;> rfl
+    simp only [receiveRpc, h, ite_false]
 
 /-- The RPC of a peer that is not ignored is the chain of its folds. -/
 private theorem receiveRpc_eq
@@ -4032,7 +4032,7 @@ theorem receiveRpc_filter_extensionsAfterFirst :
       rw [partialEvents_events c src _ _ e he]
       simp]
     unfold receiveExtensions
-    split <;> rename_i hl <;> simp [hn, hl] <;> split <;> simp_all
+    split <;> rename_i hl <;> simp [hn, hl]
 
 open Classical in
 /-- The partial message of an RPC names unrequested data exactly when the extension says so. -/

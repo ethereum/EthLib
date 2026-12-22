@@ -295,7 +295,6 @@ private theorem checkBlockGas_ne_missingCode {fork : Fork} {env : BlockEnvironme
   all_goals first
     | (rename_i h; cases failIf_eq_error h; nofun)
     | (intro h; nomatch failIf_eq_error h)
-    | simp_all
 
 /-- The checks of a sender never fail for a missing code when the state holds every code. -/
 private theorem checkSender_ne_missingCode {fork : Fork} {state : TransactionState}

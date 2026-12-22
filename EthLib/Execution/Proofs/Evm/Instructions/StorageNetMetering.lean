@@ -126,7 +126,7 @@ theorem sstore_clear_net
     (fun current ⟨new, _⟩ => by
       simp only [sstoreCase, h, ite_true, decide_eq_true_eq]
       by_cases a : current = new <;> by_cases z : original = 0 <;> by_cases zc : current = 0 <;>
-        by_cases zn : new = 0 <;> simp_all <;> omega)
+        by_cases zn : new = 0 <;> simp_all)
     original writes
   simpa using this
 

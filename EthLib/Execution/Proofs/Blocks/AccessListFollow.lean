@@ -999,8 +999,7 @@ private theorem balanceAfter_upTo_build (b : AccessListBuilder) (address : Addre
   simp only [BlockAccessList.balanceAfter, entry?_upTo, entry?_build, balances, lastOr]
   cases b.accounts[address]? <;>
     simp [AccountRecord.toChanges, List.getLast?_map, toList_empty, List.filter_map,
-      Function.comp_def] <;>
-    rfl
+      Function.comp_def]
 
 /-- The list up to `j` gives each nonce as the last nonce change up to `j`, or `base`. -/
 private theorem nonceAfter_upTo_build (b : AccessListBuilder) (address : Address)
