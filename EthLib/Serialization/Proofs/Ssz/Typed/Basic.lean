@@ -93,7 +93,8 @@ instance : LawfulSszType Bool where
   fits b := .bool b
   ofValue_toValue _ := rfl
   toValue_of_ofValue {value _} made := by
-    cases value <;> cases made <;> rfl
+    cases value <;> cases made
+    rfl
   ofValue_ne_error {value fault} fits made := by
     cases fits
     simp [ofValue] at made
@@ -103,7 +104,8 @@ instance : LawfulSszType Bool where
     · have inside : 0 < data.size := by rw [size]; exact Nat.one_pos
       simp only [decode, kind, Ssz.deserialize, size, bne_self_eq_false,
         Bool.false_eq_true, ite_false, getElem?_pos data 0 inside, Option.getD_some]
-      split <;> split <;> simp_all [ofValue] <;> rfl
+      split <;> split <;> simp_all [ofValue]
+      rfl
     · simp [decode, kind, Ssz.deserialize, size]
       rfl
 

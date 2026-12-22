@@ -300,7 +300,8 @@ private theorem stipend_add_allowance_le {value : U256} (h : value ≠ 0) :
   have hle := p.transfer_le
   unfold callValueCost allowance
   simp only [h, ↓reduceIte]
-  split <;> simp [CALL_STIPEND, ACCOUNT_WRITE, CALL_VALUE] <;> omega
+  split <;> simp [CALL_STIPEND, ACCOUNT_WRITE, CALL_VALUE]
+  omega
 
 /-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value. -/
 theorem payCall_gasHeld [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}

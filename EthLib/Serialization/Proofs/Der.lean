@@ -48,8 +48,8 @@ private theorem headerAt_shift {input : ByteArray} {stop : Nat} (pos : Nat)
     generalize input[pos] = tag
     generalize input[pos + 1] = first
     by_cases hc : stop - pos - 2 < first.toNat - 128
-    · by_cases c1 : tag.toNat % 32 = 31 ∨ tag = 0 <;> simp only [c1, ite_true, ite_false] <;>
-        by_cases c2 : first.toNat < 128 <;> simp only [c2, hc, ite_true, ite_false] <;>
+    · by_cases c1 : tag.toNat % 32 = 31 ∨ tag = 0 <;> simp only [c1, ite_true, ite_false]
+      by_cases c2 : first.toNat < 128 <;> simp only [c2, hc, ite_true, ite_false] <;>
         repeat (split <;> (try simp_all [shift, Nat.add_comm, Nat.add_assoc]))
     · rw [show min (pos + (2 + (first.toNat - 128))) stop = pos + 2 + (first.toNat - 128) by
         omega]
@@ -1541,7 +1541,8 @@ private theorem validatePrimitive_eq_error_tag {value : Value}
     (tag : value.tag.toNat ∉ [1, 2, 3, 4, 5, 6, 12, 19, 22, 28, 30, 48, 49]) :
     validatePrimitive value = .error (.tag none value.tag) := by
   rw [validatePrimitive]
-  split <;> simp_all <;> rfl
+  split <;> simp_all
+  rfl
 
 /-- A value of tag 6 passes validation exactly when its content is one or more subidentifiers.
 

@@ -361,8 +361,9 @@ theorem stackOnlyStep_measure_lt {op : Op}
     (hf : stackOnlyStep fork op = some f) (h : f evm = .ok after) (running : evm.running = true) :
     measure after < measure evm := by
   cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf) <;>
-    (try subst hf)
+  all_goals
+    (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf)
+    try subst hf
   all_goals first
     | cases hf
     | exact ((binaryOp_pays h).mono).measure_lt running

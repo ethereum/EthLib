@@ -135,7 +135,8 @@ theorem createStep_child
       (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
       false := by
     revert hinit
-    cases maxInitCodeSize fork <;> simp <;> omega
+    cases maxInitCodeSize fork <;> simp
+    omega
   obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
     ((state.recordAccountRead message.currentTarget).recordAccountRead address)
     message.currentTarget
@@ -216,7 +217,8 @@ theorem createStep_skip {scheme : CreateScheme}
       (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
       false := by
     revert hinit
-    cases maxInitCodeSize fork <;> simp <;> omega
+    cases maxInitCodeSize fork <;> simp
+    omega
   have hlen : rest.length ≠ STACK_LIMIT := by
     cases scheme <;> simp [CreateScheme.words] at hl <;> omega
   -- At every fork, the frame passes the static checks and the limit of init code, then skips.
@@ -311,7 +313,8 @@ theorem createStep_collision {scheme : CreateScheme}
       (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
       false := by
     revert hinit
-    cases maxInitCodeSize fork <;> simp <;> omega
+    cases maxInitCodeSize fork <;> simp
+    omega
   have hlen : rest.length ≠ STACK_LIMIT := by
     cases scheme <;> simp [CreateScheme.words] at hl <;> omega
   -- An address with code or a nonce is alive, so the creation pays no state gas for it.

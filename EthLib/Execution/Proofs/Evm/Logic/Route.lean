@@ -159,7 +159,8 @@ theorem accessDelegation_of_routes
       GasMeter.gasLeft]
     by_cases hc : Fork.glamsterdam ≤ fork ∧ evm.gas < known +
         accountAccessCost fork (!decide (d ∈ evm.substate.accessedAddresses)) <;>
-      simp only [hc, ↓reduceIte] <;> rfl
+      simp only [hc, ↓reduceIte]
+    rfl
 
 /-! ## The step of a call along a route -/
 

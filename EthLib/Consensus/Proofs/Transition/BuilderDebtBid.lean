@@ -159,7 +159,8 @@ private theorem BuilderDebtCovered.settleParentPayment {gloas : .glamsterdam ≤
         simp only [latePaymentOpen, found]
       simp only [pendingBuilderTotal, lateBidValue, opened, and_true, Array.toList_push,
         owedBy_append]
-      split <;> simp_all [owedBy] <;> omega
+      split <;> simp_all [owedBy]
+      omega
     · cases computed
       exact holds.toSettled newer rfl rfl (fun _ => Nat.le_add_right _ _) fun _ _ empty => empty
 

@@ -116,7 +116,8 @@ theorem xtimes_xor (a b : UInt8) : xtimes (a ^^^ b) = xtimes a ^^^ xtimes b := b
   unfold xtimes
   rw [xor_and, xor_shiftLeft]
   rcases top a with ha | ha <;> rcases top b with hb | hb <;>
-    simp [ha, hb] <;> ac_nf <;> simp only [← UInt8.xor_assoc, UInt8.xor_self, UInt8.zero_xor]
+    simp [ha, hb] <;> ac_nf
+  simp only [← UInt8.xor_assoc, UInt8.xor_self, UInt8.zero_xor]
 
 theorem mulAux_xor (n : Nat) (b c c' : UInt8) :
     mulAux n b (c ^^^ c') = mulAux n b c ^^^ mulAux n b c' := by
@@ -133,7 +134,8 @@ theorem mulAux_xor (n : Nat) (b c c' : UInt8) :
   | succ n ih =>
     simp only [mulAux, xor_and, xor_shiftRight, ih]
     rcases low c with hc | hc <;> rcases low c' with hc' | hc' <;>
-      simp [hc, hc'] <;> ac_nf <;> simp only [← UInt8.xor_assoc, UInt8.xor_self, UInt8.zero_xor]
+      simp [hc, hc'] <;> ac_nf
+    simp only [← UInt8.xor_assoc, UInt8.xor_self, UInt8.zero_xor]
 
 /-- Multiplication by a fixed byte is additive in the other factor. -/
 theorem mul_xor (a c c' : UInt8) : mul a (c ^^^ c') = mul a c ^^^ mul a c' :=

@@ -429,7 +429,8 @@ private theorem fields_signedRecords {n : Nat} (hn : n ∈ signedFields) (value 
     (m : Message) : ∀ r ∈ signedRecords n value m, 0 < r.field ∧ r.field ≤ maxField := by
   simp only [signedFields, List.mem_cons, List.mem_nil_iff, or_false] at hn
   simp only [signedRecords, stringRecord, List.mem_cons, List.mem_nil_iff, or_false]
-  rintro r (rfl | rfl | rfl) <;> simp [lenRecord, maxField] <;> omega
+  rintro r (rfl | rfl | rfl) <;> simp [lenRecord, maxField]
+  omega
 
 /-- A message with a forbidden field written first is rejected, even when that field is empty. -/
 theorem decodeMessage_signedRecords (m : Message) {n : Nat} (hn : n ∈ signedFields)

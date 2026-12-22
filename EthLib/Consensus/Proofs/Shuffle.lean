@@ -241,7 +241,8 @@ theorem computeShuffledPermutation_eq_roundCountTooLarge_iff {preset : Preset} {
   by_cases fits : count.toNat ≤ 2 ^ 40 <;>
     by_cases rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 <;>
     by_cases none : preset.SHUFFLE_ROUND_COUNT = 0 <;>
-    simp [computeShuffledPermutation, fits, rounds, none] <;> omega
+    simp [computeShuffledPermutation, fits, rounds, none]
+  omega
 
 /-- A preset of more than 256 rounds has no permutation of a count of at most `2^40`.
 
@@ -310,7 +311,8 @@ theorem computeShuffledIndex_eq_roundCountTooLarge_iff {preset : Preset}
   by_cases lt : index < count <;> by_cases fits : count.toNat ≤ 2 ^ 40 <;>
     by_cases rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 <;>
     by_cases none : preset.SHUFFLE_ROUND_COUNT = 0 <;>
-    simp [computeShuffledIndex, lt, fits, rounds, none] <;> omega
+    simp [computeShuffledIndex, lt, fits, rounds, none]
+  omega
 
 /-- A preset of more than 256 rounds gives no shuffled position to an index below the count.
 

@@ -365,7 +365,8 @@ theorem sloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
   simp only [sloadStep, popWord, chargeGas, recordStorageRead, pushWord, advance, hstack,
     Stack.pop]
   simp only [bind, Except.bind, pure, Except.pure, hacc]
-  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
+  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room]
+  rfl
 
 /-- From Berlin, a cold SLOAD fails with the error of the charge when the meter cannot pay 2100. -/
 theorem sloadStep_of_cold_of_charge_eq_error

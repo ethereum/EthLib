@@ -935,7 +935,8 @@ private theorem popScheme_withState (kind : CreateKind) (evm : Evm fork Meter)
       (fun p => (p.1, { p.2 with state := other })) <$> kind.popScheme evm := by
   cases kind <;>
     simp only [CreateKind.popScheme, popWord_withState, bind_map_left,
-      map_bind, map_pure] <;> rfl
+      map_bind, map_pure]
+  rfl
 
 /-- The payment of a creation moves a replaced state through unchanged. -/
 private theorem createPay_withState (kind : CreateKind) (evm : Evm fork Meter)

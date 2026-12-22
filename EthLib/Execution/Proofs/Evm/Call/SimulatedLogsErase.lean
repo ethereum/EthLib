@@ -618,7 +618,8 @@ private theorem rollbackOnError_prepend (logs : Array Blocks.Log) (snapshot : Tr
       (rollbackOnError snapshot evm).prependSimulatedLogs logs := by
   unfold rollbackOnError
   by_cases h : evm.error.isSome = true <;>
-    simp only [prepend_proj, h, ite_true, ite_false, Bool.false_eq_true] <;> rfl
+    simp only [prepend_proj, h, ite_true, ite_false, Bool.false_eq_true]
+  rfl
 
 /-- A precompile keeps the logs in front. -/
 private theorem runPrecompile_prepend (logs : Array Blocks.Log) (address : Nat)

@@ -217,7 +217,8 @@ theorem parentGasLimitForCheck_le_london (parentFork fork : Fork) (parentGasLimi
   -- At a London block the rule doubles a parent before London, and at any block it doubles at most.
   unfold parentGasLimitForCheck
   by_cases hParent : parentFork < .london <;> by_cases hFork : Fork.london ≤ fork <;>
-    simp [hParent, hFork, BaseFee.ELASTICITY_MULTIPLIER] <;> omega
+    simp [hParent, hFork, BaseFee.ELASTICITY_MULTIPLIER]
+  omega
 
 /-- Read at a London block, a parent's gas limit is the one a block at its fork or later reads.
 

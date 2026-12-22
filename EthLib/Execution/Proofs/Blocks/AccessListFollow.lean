@@ -909,8 +909,8 @@ theorem Tracks.balance_build {b : AccessListBuilder} {base now : BlockState}
   rw [← (h.balance address).lastOr_eq]
   simp only [BlockAccessList.balanceAfter, entry?_build, balances, lastOr]
   cases b.accounts[address]? <;>
-    simp [AccountRecord.toChanges, List.getLast?_map, toList_empty] <;>
-    rfl
+    simp [AccountRecord.toChanges, List.getLast?_map, toList_empty]
+  rfl
 
 /-- The list of a builder that follows the block gives each nonce as it is now.
 

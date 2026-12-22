@@ -114,8 +114,9 @@ theorem errorsMeet_stackOnlyStep
     (hstep : stackOnlyStep fork op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  all_goals
+    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
+    try subst hstep
   all_goals first
     | cases hstep
     | (simp only [unaryOp, binaryOp, ternaryOp, expStep, keccak256Step, popStep, pushN, dupN,
@@ -143,8 +144,9 @@ theorem errorsMeet_returnOpStep
     (hstep : returnOpStep fork op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  all_goals
+    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
+    try subst hstep
   all_goals first
     | cases hstep
     | (simp only [returnStep, revertStep, haltWithOutput]; no_abort)

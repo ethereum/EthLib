@@ -303,7 +303,9 @@ theorem RunBurns.ended_eq {start : BurnStart fork Meter} {ended ended' : Evm for
     (h' : RunBurns fork Meter start ended' log') : ended' = ended := by
   induction h generalizing ended' log' with
   | stopped | halt | skipPrecompile | precompile => cases h' <;> simp_all
-  | next _ _ _ ih | bodyFrame _ _ ih => cases h' <;> simp_all <;> exact ih ‹_›
+  | next _ _ _ ih | bodyFrame _ _ ih =>
+    cases h' <;> simp_all
+    exact ih ‹_›
   | child _ hs _ resumed _ ihRun ihTail =>
     cases h' with
     | child _ hs' run' resumed' tail' =>

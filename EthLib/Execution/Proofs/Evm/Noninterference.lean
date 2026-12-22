@@ -380,8 +380,9 @@ private theorem stackOnlyStep_stateFree {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : stackOnlyStep fork op = some run) : StateFree run := by
   cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  all_goals
+    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
+    try subst hstep
   all_goals first
     | cases hstep
     | with_reducible exact unaryOp_stateFree _ _
@@ -1194,8 +1195,9 @@ private theorem accountStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) : KeepsAgreement account slot code run := by
   cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  all_goals
+    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
+    try subst hstep
   all_goals first
     | cases hstep
     | with_reducible exact balanceStep_keeps

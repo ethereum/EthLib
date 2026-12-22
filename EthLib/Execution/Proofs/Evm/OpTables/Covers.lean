@@ -148,8 +148,9 @@ theorem stackOnlyStep_covers {op : Op}
     {evm after : Evm fork StateGasMeter} (hf : stackOnlyStep fork op = some f)
     (h : f evm = .ok after) : op.constantGas fork ≤ GasMeter.gasLeft evm.gas := by
   cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf) <;>
-    (try subst hf)
+  all_goals
+    (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf)
+    try subst hf
   case push n =>
     rw [constantGas_push]
     obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h

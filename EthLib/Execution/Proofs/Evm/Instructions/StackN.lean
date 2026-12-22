@@ -226,13 +226,15 @@ theorem dupnStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
 theorem swapnStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
     (h : swapnStep evm = .ok after) : R evm after := by
   obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h <;> (try split at h) <;> cases h <;> exact rules.post (rules.charge h1)
+  split at h <;> (try split at h) <;> cases h
+  exact rules.post (rules.charge h1)
 
 /-- EXCHANGE keeps the relation. -/
 theorem exchangeStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
     (h : exchangeStep evm = .ok after) : R evm after := by
   obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h <;> (try split at h) <;> cases h <;> exact rules.post (rules.charge h1)
+  split at h <;> (try split at h) <;> cases h
+  exact rules.post (rules.charge h1)
 
 end ContextRules
 

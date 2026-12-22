@@ -43,7 +43,8 @@ theorem encodeBlob_eq_ok_iff (width minimum maximum : Nat) (data encoded : List 
       minimum ≤ data.length ∧ data.length ≤ maximum ∧ data.length < 256 ^ width ∧
       encoded = (Base.ByteOrder.toBE width data.length).toList ++ data := by
   simp only [encodeBlob]
-  split <;> simp_all [eq_comm] <;> omega
+  split <;> simp_all [eq_comm]
+  omega
 
 /-- An overlong vector is rejected even when its low length bytes would fit. -/
 theorem encodeBlob_length_overflow (width minimum maximum : Nat) (data : List UInt8)

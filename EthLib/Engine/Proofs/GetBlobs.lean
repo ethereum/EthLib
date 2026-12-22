@@ -859,15 +859,18 @@ private theorem isNull_of_nullable {α : Type} {f : Lean.Json → Serialization.
   | _ =>
     revert h
     simp only [Serialization.JsonRpc.nullable]
-    cases f _ <;> simp [Functor.map, Except.map] <;> rintro rfl <;>
-      simp [Base.Toolchain.Json.isNull_eq]
+    cases f _ <;> simp [Functor.map, Except.map]
+    rintro rfl
+    simp [Base.Toolchain.Json.isNull_eq]
 
 /-- A cell and its proof that read as one entry are both absent or both present, as the entry is.
 -/
 private theorem isNone_of_cellAndProof {c : Option Cell} {p : Option KZGProof}
     {r : Option (Cell × KZGProof)} (h : cellAndProof (c, p) = .ok r) :
     c.isNone = p.isNone ∧ r.isNone = c.isNone := by
-  cases c <;> cases p <;> simp_all [cellAndProof, pure, Except.pure] <;> subst h <;> rfl
+  cases c <;> cases p <;> simp_all [cellAndProof, pure, Except.pure]
+  subst h
+  rfl
 
 /-- Cells decode only from two arrays of one length, with `null` at the same positions.
 

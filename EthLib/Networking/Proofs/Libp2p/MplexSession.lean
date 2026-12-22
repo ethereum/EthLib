@@ -501,7 +501,8 @@ private theorem filter_opener_parts (events : List (Bool × Frame)) :
       (events.filter onOurStream).filter onTheirStream = [] ∧
       (events.filter onTheirStream).filter onOurStream = [] ∧
       (events.filter onTheirStream).filter onTheirStream = events.filter onTheirStream := by
-  simp [List.filter_filter, onTheirStream] <;> rfl
+  simp [List.filter_filter, onTheirStream]
+  rfl
 
 /-- Running only the events on our streams updates only our half of a combined table. -/
 private theorem run_join_local_only (events : List (Bool × Frame)) (a b : Streams) :

@@ -72,7 +72,8 @@ private theorem foldlM_groups_ok (node : ForkChoiceNode)
     obtain ⟨descends, passes⟩ := pass head List.mem_cons_self
     rw [List.map_cons, List.foldlM_cons]
     simp only [ih (fun other mem => pass other (List.mem_cons_of_mem _ mem))]
-    cases descends <;> simp [weightOf, passes, bind, Except.bind, pure, Except.pure] <;> omega
+    cases descends <;> simp [weightOf, passes, bind, Except.bind, pure, Except.pure]
+    omega
 
 /-- When every group passes its check, the count gives the error of the tally or a sum. -/
 private theorem scoreFromTally_of_ok {nodes : List ForkChoiceNode}
@@ -163,7 +164,8 @@ private theorem sum_insert (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode
     · subst same
       simp [distinct.1, Nat.add_mul]
       omega
-    · by_cases mem : supported ∈ rest <;> simp [same, mem] <;> omega
+    · by_cases mem : supported ∈ rest <;> simp [same, mem]
+      omega
 
 /-- The count over the remaining validators agrees with the tally built from the given nodes. -/
 private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
@@ -291,7 +293,8 @@ private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
               simp only [contained, Bool.false_eq_true, ↓reduceIte, List.map_cons, List.sum_cons]
               rw [sum_insert _ _ _ _ distinct, ← weighted, counted, Std.TreeMap.getD_insert_self,
                 zero]
-              cases descends <;> simp [fresh] <;> omega
+              cases descends <;> simp [fresh]
+              omega
           case keys =>
             intro other
             rw [Std.TreeMap.contains_insert, Bool.or_eq_true, beq_iff_eq,
