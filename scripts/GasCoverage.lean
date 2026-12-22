@@ -92,6 +92,7 @@ private def firstFrameRules {fork : Fork} (env : BlockEnvironment fork) (include
       (fork ≥ .glamsterdam && output.error == some .outOfGas) do
     return #[]
   let sender := included.sender
+  -- The block state of the output is the state that the transaction started from.
   let state ← (buyGas env (.ofBlock output.state.blockState) sender tx).mapError EvmError.state
   let txEnv : TransactionEnvironment fork :=
     { origin := sender, gasPrice := included.gasPrice,

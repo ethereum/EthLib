@@ -5,11 +5,15 @@ public import EthLib.Execution.Evm.OpTables
 public import EthLib.Execution.Rpc.Config
 
 /-!
-# Opcode gas coverage
+# Gas coverage observer
 
 The observer identifies gas rules from CALL-family charge evidence, operands and frame changes.
 
 It records completed charges, including the memory charge of a normal REVERT.
+
+It also names the rules of precompile prices, code deposits, child returns and frame halts.
+
+A halt counts as partial when the failing operation paid a positive charge first.
 -/
 
 namespace EthLib.Coverage
@@ -225,7 +229,7 @@ private def precompileInventory (fork : Fork) : Array String := Id.run do
       rules := rules ++ labels.map (fun name => s!"{precompileLabel address}.{name}")
   return rules
 
-/-- The rule of a failed precompile call: a length error, or out of gas. -/
+/-- The rule of a failed precompile call: a length error, out of gas, or none for other errors. -/
 private def precompileFailure (fork : Fork) (address : Nat) (data : ByteArray) (gas : Nat) :
     Array String :=
   match Precompiles.run fork address data 0 with
@@ -239,7 +243,11 @@ private def precompileFailure (fork : Fork) (address : Nat) (data : ByteArray) (
   | some (.error (.bls12381 (.invalidInputLength _))) => #["invalid-length"]
   | _ => if (Precompiles.price fork address data).any (gas < ·) then #["out-of-gas"] else #[]
 
-/-- The precompile rules for the execution gas left after frame preparation. -/
+/-- The price rules of a precompile that succeeds, or the failure rule of one that fails.
+
+The gas is the execution gas left after frame preparation.
+
+A message that runs no precompile has no rule. -/
 public def precompileGasRules {fork : Fork} (message : Message fork)
     (executionGasAtPrecompileStart : Nat) (error : Option EvmError) : Array String := Id.run do
   if message.disablePrecompiles then return #[]
@@ -326,7 +334,7 @@ public def haltRules : Option EvmError → Array String
   | none | some (.state _) | some (.unspecifiedOpcode _) | some (.encoding _)
   | some (.wordOverflow _) | some (.unknownBlockHash _) => #[]
 
-/-- The gas return, refund, halt and precompile rules for a completed child frame. -/
+/-- The gas return, refund, reservoir, halt and precompile rules of a completed child frame. -/
 public def childGasRules (child : Evm fork Meter) : Array String := Id.run do
   let unused := GasMeter.gasLeft child.gas
   let returned := match child.error with
@@ -370,7 +378,7 @@ public def failedStepRules (evm : Evm fork Meter) (error : EvmError) : Array Str
     | .ok (.next after) => after.error
     | .ok (.child _ _ _) => none
 
-/-- The code deposit rules of a creation frame that stops without error. -/
+/-- The code deposit and partial-charge rules of a creation frame that stops without error. -/
 private def depositRules (after : Evm fork Meter) : Array String := Id.run do
   if after.message.target.isSome then return #[]
   let code := after.output
