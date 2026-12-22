@@ -102,6 +102,7 @@ _GLOAS: dict[str, str] = {}
 _HEZE: dict[str, str] = {}
 # The fork of EthLib that the Bogota of a devnet runs at, by suite.
 # The Bogota of hegota-devnet-1 runs at EthLib's Hegotá.
+# Of the EIPs of that Bogota, Hegotá does not hold EIP-4758 yet.
 _BOGOTA_FORK = {HEGOTA_DEVNET: "hegota"}
 # The plan for the Bogota networks of every other suite, by suite.
 _OTHER_BOGOTA = {HEZE_DEVNET: "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"}
