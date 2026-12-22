@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the two-ring storage invariant of the EIP-4788 beacon roots contract holds in every state that a chain reaches from Cancun onward, under every lawful gas meter ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
+  The chain must start where the contract holds its code and meets the invariant, and no block may store another code with the Keccak-256 hash of that code.
+  `BeaconRoots.specG_set` and `BeaconRoots.specG_reads` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) give gas-monotone specifications of system writes and other calls, for any input size.
+  `BeaconRoots.TwoRing` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) says that every slot at or above 16382 reads 0, and `BeaconRoots.framesKeepCode` and `BeaconRoots.twoRing_of_reaches` (new, same file) prove that each call and each chain keep it.
+  `goodAt_of_readsAs` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) carries the invariant of any contract to a state that reads as one where it holds.
+
 - In Lean, every `stateRoots` and `blockRoots` entry within `SLOTS_PER_HISTORICAL_ROOT` slots of the end of a consensus run is accounted for across forks ([#7082](https://github.com/ethereum/EthLib/pull/7082)).
   `Run.stateRoots_of_lt` and `Run.blockRoots_of_lt` (new, `Consensus/Proofs/Transition/HistoryRun.lean`) show that such slots before the run keep their initial entries.
   `Run.roots_of_le` (new, same file) shows that each such slot from the start of the run to before its last slot is left by one unique slot step.
@@ -6322,6 +6328,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `HistoryStorage.goodAt_of_readsAs` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) is removed: `goodAt_of_readsAs` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) states it for every contract ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
+  Migration: call `EthLib.Execution.Blocks.goodAt_of_readsAs` with the same arguments.
 
 - In Lean, `HistoryStorage.framesKeepCode` now takes any lawful gas meter and `HistoryStorage.ring_of_reaches` covers every fork from Cancun onward (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`, [#7081](https://github.com/ethereum/EthLib/pull/7081)).
   `ring_of_reaches` drops the pre-Glamsterdam upper bound from its reachability predicate.
