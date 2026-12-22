@@ -60,6 +60,25 @@ Not yet released.
   `BaseX.Alphabet.lawful_iff_roundtrip` (new, `Networking/Proofs/Encoding/BaseX.lean`) states it.
   No existing public statement changes.
 
+- In Lean, from Glamsterdam, the transfer logs of a transaction and its fees give the change of every balance.
+  `processTransaction_balanceOf_add_loggedFrom` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) proves it, with the fee at the sender and the priority fee at the fee recipient.
+  The system address must end with nonce 0 and no code, and the transaction must start no creation there, not even one that then reverts.
+  The gas limit must cover the least gas, which the checks of the block require.
+  `processMessageCall_balanceOf_add_loggedFrom` (new, same file), `processMessage_balanceOf_add_loggedFrom` and `processCreateMessage_balanceOf_add_loggedFrom` (new, `Execution/Proofs/Evm/Call/LoggedMoves.lean`) prove the same for a message, which pays no fee.
+  `passedLogs` (new, same file) gives the logs that a message passes on, and none when it failed.
+  `loggedMove?` (new, `Execution/Proofs/Evm/Call/TransferLog.lean`) reads the sender, the recipient and the amount of a transfer log into a `LoggedMove` (new, same file).
+  `loggedMove?_transferLog` (new, same file) shows that it reads each transfer log back.
+  `loggedMove?_of_address_ne` (new, same file) shows that it reads nothing from a log of any address but the system address.
+  `loggedFrom` and `loggedTo` (new, same file) add up what a list of logs says left an address and reached it.
+  `loggedFrom_append` and `loggedTo_append` (new, same file) split these sums over two lists in a row.
+  `balanceOf_moveEther`, `balanceOf_incrementNonce` and `balanceOf_setCode` (new, `Execution/Proofs/State/Supply.lean`) give the balance of each address after one write of the state.
+  `balanceOf_modifyState_of_balance_eq` (new, same file) covers any write that keeps the balance of its account.
+  `balanceOf_eq_of_getAccountOptional` (new, same file) covers two states with the same account at an address.
+  `balanceOf_prepareFirstFrame` (new, `Execution/Proofs/Transactions/Supply.lean`) states that the start of the first frame keeps every balance.
+  `balanceOf_buyGas` and `balanceOf_deleteAccounts` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) give every balance after the purchase of the gas and after the deletions at the end.
+  `depositCode_cases_error` (`Execution/Proofs/Evm/Call/MessageCall.lean`, formerly the private `depositCode_refund` of `Refund.lean`) is now public.
+  No existing public statement changes.
+
 - In Lean, a gas limit covers the least gas limit of a transaction exactly when it covers the intrinsic gas and, from Pectra, the call data floor ([#7045](https://github.com/ethereum/EthLib/pull/7045)).
   `minimumGas_le_iff` (new, `Execution/Proofs/Transactions/Validity.lean`) states it at every fork; EIP-7623 sets the rule from Pectra.
   `chainId_eq_ok_of_signingInput_eq_ok` (new, `Execution/Proofs/Transactions/Signature.lean`) shows that a transaction whose signing input reads without error has a chain id that reads without error.

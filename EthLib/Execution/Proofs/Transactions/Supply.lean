@@ -51,19 +51,9 @@ variable {Meter : Type} [GasMeter Meter]
 /-- An authorization keeps the supply: it only sets a code and raises a nonce. -/
 theorem supply_applyAuthorization {chainId : Nat} {done done' : Delegations Meter}
     {auth : Authorization} (h : applyAuthorization fork chainId done auth = .ok done') :
-    done'.state.supply = done.state.supply := by
-  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
-    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
-  · rfl
-  · exact State.TransactionState.supply_recordAccountRead _ _
-  · obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
-    rw [hstate] at hdelegate
-    obtain ⟨coded, hcode, hdelegate⟩ := bind_ok_iff.mp hdelegate
-    obtain ⟨bumped, hnonce, hdelegate⟩ := bind_ok_iff.mp hdelegate
-    cases hdelegate
-    have e1 := State.TransactionState.supply_setCode hcode
-    simp only [State.TransactionState.supply_recordAccountRead] at e1
-    exact (State.TransactionState.supply_incrementNonce hnonce).trans e1
+    done'.state.supply = done.state.supply :=
+  State.TransactionState.supply_eq_of_balanceOf fun address =>
+    congrArg BitVec.toNat (balance_applyAuthorization h address)
 
 /-- Authorizations that succeed keep the supply. -/
 theorem supply_foldlM_applyAuthorization {chainId : Nat} :
@@ -72,6 +62,19 @@ theorem supply_foldlM_applyAuthorization {chainId : Nat} :
       done.state.supply = start.state.supply :=
   fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => b.state.supply = a.state.supply)
     (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ h => supply_applyAuthorization h)
+
+/-- The first frame of a transaction starts with every balance of the state before it. -/
+theorem balanceOf_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    -- The preparation gives the first frame `first`.
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) (address : Address) :
+    -- Any address holds the same balance before and after.
+    first.state.balanceOf address = state.balanceOf address :=
+  prepareFirstFrame_state_of (P := fun s => s.balanceOf address = state.balanceOf address) rfl
+    (fun _ hdone => congrArg BitVec.toNat (balance_foldlM_applyAuthorization address hdone))
+    (fun _ _ held => held) h
 
 /-- The first frame of a transaction starts with the supply of the state before it. -/
 theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}

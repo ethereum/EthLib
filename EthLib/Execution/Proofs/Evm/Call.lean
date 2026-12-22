@@ -24,6 +24,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Funded
 public import EthLib.Execution.Proofs.Evm.Call.Halts
 public import EthLib.Execution.Proofs.Evm.Call.Instructions
 public import EthLib.Execution.Proofs.Evm.Call.LogWeight
+public import EthLib.Execution.Proofs.Evm.Call.LoggedMoves
 public import EthLib.Execution.Proofs.Evm.Call.LogsGrow
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaid
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaidSteps

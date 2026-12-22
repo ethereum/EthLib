@@ -12,6 +12,8 @@ The supply of a state is the sum of the balances of all its accounts, in wei.
 The theorems say how each write of the state changes the supply.
 
 They also cover a rollback, the end of a transaction and a block.
+
+For a move of ether, a new nonce and a new code, they also give the balance of each address.
 -/
 
 @[expose] public section
@@ -101,11 +103,18 @@ theorem supply_eq_of_balanceOf {tx tx' : TransactionState}
     (fun _ hne => mem_addresses_of_balanceOf_ne_zero (by rwa [← h] at hne))
     (fun _ => mem_addresses_of_balanceOf_ne_zero)
 
+/-- Two states with the same account at an address have the same balance there. -/
+theorem balanceOf_eq_of_getAccountOptional {tx tx' : TransactionState} {address : Address}
+    (h : tx'.getAccountOptional address = tx.getAccountOptional address) :
+    tx'.balanceOf address = tx.balanceOf address := by
+  unfold balanceOf getAccount
+  rw [h]
+
 /-- Two states with the same account at every address have the same supply. -/
 theorem supply_eq_of_getAccountOptional {tx tx' : TransactionState}
     (h : ∀ address, tx'.getAccountOptional address = tx.getAccountOptional address) :
     tx'.supply = tx.supply :=
-  supply_eq_of_balanceOf fun address => by unfold balanceOf getAccount; rw [h]
+  supply_eq_of_balanceOf fun address => balanceOf_eq_of_getAccountOptional (h address)
 
 /-- A state that reads as another at every address has the same supply. -/
 theorem supply_eq_of_sameOutside {tx tx' : TransactionState} (h : SameOutside [] tx tx') :
@@ -211,15 +220,67 @@ theorem supply_modifyState {fork : Fork} {tx tx' : TransactionState} {address : 
   unfold balanceOf at this
   rwa [hself] at this
 
+/-- A change of one account that keeps its balance keeps the balance of every address. -/
+theorem balanceOf_modifyState_of_balance_eq {fork : Fork} {tx tx' : TransactionState}
+    {address : Address} {f : Account → Except StateError Account}
+    -- The change keeps the balance of the account that it reads.
+    (hf : ∀ account', f (tx.getAccount address) = .ok account' →
+      account'.balance = (tx.getAccount address).balance)
+    -- The change gives `tx'`.
+    (h : tx.modifyState fork address f = .ok tx') (other : Address) :
+    -- Any address holds the same balance before and after.
+    tx'.balanceOf other = tx.balanceOf other := by
+  obtain ⟨account, hfa, hself, hother⟩ := modifyState_eq_ok h
+  unfold balanceOf
+  by_cases hne : other = address
+  · subst hne
+    rw [hself, hf _ hfa]
+  · rw [hother other hne]
+
 /-- A change of one account that keeps its balance keeps the supply. -/
 theorem supply_modifyState_of_balance_eq {fork : Fork} {tx tx' : TransactionState}
     {address : Address} {f : Account → Except StateError Account}
     (hf : ∀ account', f (tx.getAccount address) = .ok account' →
       account'.balance = (tx.getAccount address).balance)
-    (h : tx.modifyState fork address f = .ok tx') : tx'.supply = tx.supply := by
-  obtain ⟨account, hfa, hsum⟩ := supply_modifyState h
-  rw [hf _ hfa] at hsum
-  unfold balanceOf at hsum
+    (h : tx.modifyState fork address f = .ok tx') : tx'.supply = tx.supply :=
+  supply_eq_of_balanceOf (balanceOf_modifyState_of_balance_eq hf h)
+
+/-- A move of ether takes its amount from the sender and gives it to the recipient.
+
+A move from an account to itself does both, so its balance stays. -/
+theorem balanceOf_moveEther {fork : Fork} {tx tx' : TransactionState} {sender recipient : Address}
+    {amount : U256}
+    -- The move gives `tx'`.
+    (h : tx.moveEther fork sender recipient amount = .ok tx') (address : Address) :
+    -- The balance after plus what left the address is the balance before plus what reached it.
+    tx'.balanceOf address + (if sender = address then amount.toNat else 0) =
+      tx.balanceOf address + if recipient = address then amount.toNat else 0 := by
+  unfold moveEther at h
+  obtain ⟨paid, hpaid, hcredited⟩ := Base.bind_ok_iff.mp h
+  -- The debit takes the amount from the sender only.
+  have taken : paid.balanceOf address + (if sender = address then amount.toNat else 0) =
+      tx.balanceOf address := by
+    obtain ⟨account, hf, hself, hother⟩ := modifyState_eq_ok hpaid
+    have debited := Account.toNat_balance_debit hf
+    unfold balanceOf
+    split
+    · subst sender
+      rw [hself]
+      exact debited
+    · rw [hother address (Ne.symm ‹_›)]
+      rfl
+  -- The credit gives the amount to the recipient only.
+  have given : tx'.balanceOf address =
+      paid.balanceOf address + if recipient = address then amount.toNat else 0 := by
+    obtain ⟨account, hf, hself, hother⟩ := modifyState_eq_ok hcredited
+    have credited := Account.toNat_balance_credit hf
+    unfold balanceOf
+    split
+    · subst recipient
+      rw [hself]
+      exact credited
+    · rw [hother address (Ne.symm ‹_›)]
+      rfl
   omega
 
 /-- A move of ether keeps the supply. -/
@@ -252,22 +313,38 @@ theorem supply_setAccountBalance {fork : Fork} {tx tx' : TransactionState} {addr
   cases hf
   exact hsum
 
+/-- An increment of a nonce keeps the balance of every address. -/
+theorem balanceOf_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    -- The increment gives `tx'`.
+    (h : tx.incrementNonce fork address = .ok tx') (other : Address) :
+    -- Any address holds the same balance before and after.
+    tx'.balanceOf other = tx.balanceOf other :=
+  balanceOf_modifyState_of_balance_eq (fun _ hf => by cases hf; rfl) h other
+
 /-- An increment of a nonce keeps the supply. -/
 theorem supply_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address : Address}
     (h : tx.incrementNonce fork address = .ok tx') : tx'.supply = tx.supply :=
-  supply_modifyState_of_balance_eq (fun _ hf => by cases hf; rfl) h
+  supply_eq_of_balanceOf (balanceOf_incrementNonce h)
 
-/-- A new code keeps the supply. -/
-theorem supply_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
-    {code : ByteArray} (h : tx.setCode fork address code = .ok tx') : tx'.supply = tx.supply := by
+/-- A new code keeps the balance of every address. -/
+theorem balanceOf_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    {code : ByteArray}
+    -- The write of the code gives `tx'`.
+    (h : tx.setCode fork address code = .ok tx') (other : Address) :
+    -- Any address holds the same balance before and after.
+    tx'.balanceOf other = tx.balanceOf other := by
   obtain ⟨hself, hother⟩ := getAccount_setCode h
-  refine supply_eq_of_balanceOf fun other => ?_
   unfold balanceOf
   by_cases hne : other = address
   · subst hne
     rw [hself]
   · unfold getAccount
     rw [hother other hne]
+
+/-- A new code keeps the supply. -/
+theorem supply_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    {code : ByteArray} (h : tx.setCode fork address code = .ok tx') : tx'.supply = tx.supply :=
+  supply_eq_of_balanceOf (balanceOf_setCode h)
 
 /-- A write of storage keeps the supply. -/
 theorem supply_setStorage {tx tx' : TransactionState} {address : Address} {key : Bytes32}
