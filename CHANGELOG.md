@@ -6329,6 +6329,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `HistoryStorage.goodAt_of_readsAs` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) is removed: `goodAt_of_readsAs` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) states it for every contract ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
+  Migration: call `EthLib.Execution.Blocks.goodAt_of_readsAs` with the same arguments.
+
 - In Lean, `HistoryStorage.framesKeepCode` now takes any lawful gas meter and `HistoryStorage.ring_of_reaches` covers every fork from Cancun onward (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`, [#7081](https://github.com/ethereum/EthLib/pull/7081)).
   `ring_of_reaches` drops the pre-Glamsterdam upper bound from its reachability predicate.
   Migration: build the reachability proof for `HistoryStorage.ring_of_reaches` without the `fork < .glamsterdam` conjunct, and pass `(Meter := Nat)` to `HistoryStorage.framesKeepCode` where the meter type is not inferred.

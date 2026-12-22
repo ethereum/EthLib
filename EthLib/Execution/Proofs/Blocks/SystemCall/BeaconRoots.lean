@@ -392,7 +392,7 @@ theorem specG_get
     simp only [h, ite_false]
     exact get_revertG hfork (by decide) (by simp) (by omega)
 
-/-- Any call from an address other than the system address only reads, for any input size. -/
+/-- A call from an address other than the system address only reads, whatever its input size. -/
 theorem specG_reads
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)

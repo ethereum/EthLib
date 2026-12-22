@@ -41,14 +41,6 @@ theorem ring_empty : Ring fun _ => 0 := fun _ _ => rfl
 
 variable {fork : Fork}
 
-/-- A state that reads as a state where the contract keeps its ring keeps it too. -/
-theorem goodAt_of_readsAs {tx S : TransactionState}
-    (h : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring S) (reads : TransactionState.ReadsAs tx S) :
-    GoodAt HISTORY_STORAGE_ADDRESS CODE Ring tx :=
-  h.of_keepsAt (.of_eq (by simp only [TransactionState.getAccount,
-      (reads.1 HISTORY_STORAGE_ADDRESS List.not_mem_nil).1])
-    reads.2 (funext (reads.1 HISTORY_STORAGE_ADDRESS List.not_mem_nil).2.1))
-
 /-- The write of a call from the system address keeps the ring. -/
 theorem goodAt_of_writesStorage {S tx : TransactionState} {number : Nat} {word : U256}
     (h : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring S)
