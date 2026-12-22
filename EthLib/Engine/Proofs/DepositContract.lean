@@ -16,6 +16,10 @@ The execution layer reads the log of a deposit that succeeds as the request of i
 Over a run of deposits, the requests that the execution layer reads decode on the consensus side.
 
 They decode to the requests of the calls, in order, with consecutive indices.
+
+The log layout and the 192-byte request follow [EIP-6110][eip-6110].
+
+[eip-6110]: https://eips.ethereum.org/EIPS/eip-6110
 -/
 
 @[expose] public section
@@ -47,7 +51,7 @@ theorem depositRequestOfEvent_of_deposit_eq_ok {contract next : DepositContract}
     rw [value]; exact Nat.mul_div_cancel _ (by decide)
   rw [Execution.Blocks.depositRequestOfEvent_depositEvent, pubkey, credentials, signature, amount]
 
-/-- Record a deposit call while appending its emitted event to the log trace. -/
+/-- Run a deposit call and append the event that it emits to the list of events. -/
 def depositStepWithEvent (state : DepositContract × List DepositEvent) (call : DepositCall) :
     Except DepositContractError (DepositContract × List DepositEvent) :=
   (fun out => (out.1, state.2 ++ [out.2])) <$> state.1.deposit call
@@ -100,7 +104,7 @@ private theorem serializeEach_depositRequest (reqs : List DepositRequest) :
       serialize_depositRequest, ih]
     rfl
 
-/-- A list of deposit requests serializes to its concatenated records, below `2^32` bytes. -/
+/-- A list of deposit requests serializes to its concatenated records, or fails at `2^32` bytes. -/
 private theorem serialize_depositRequests {preset : Preset} {fork : Fork}
     (list : DepositRequests preset fork) :
     SszType.serialize list =
@@ -112,11 +116,11 @@ private theorem serialize_depositRequests {preset : Preset} {fork : Fork}
   simp only [serializeSequence, serializeEach_depositRequest, bind, Except.bind]
   exact assemble_inline_eq _
 
-/-- Exact SSZ deserialization characterization for a concatenated deposit request payload. -/
+/-- The concatenated records decode exactly when they fit the limits, and give the requests. -/
 private theorem deserialize_requestsPayload_iff
     -- Take any preset, fork, and list of deposit requests.
     (preset : Preset) (fork : Fork) (reqs : List DepositRequest) :
-    -- Deserialization succeeds iff total bytes fit `2^32` and pre-Glamsterdam count fits the cap.
+    -- Decoding succeeds iff the bytes are under `2^32` and, before Glamsterdam, the count fits.
     ((∃ list : DepositRequests preset fork,
         SszType.deserialize (DepositRequests preset fork) (requestsPayload reqs) = .ok list) ↔
       192 * reqs.length < 2 ^ 32 ∧
@@ -170,11 +174,17 @@ private theorem depositRequest_of_deposit_step {contract next : DepositContract}
     {call : DepositCall} {event : DepositEvent}
     -- The deposit call succeeds with next contract state and event.
     (deposited : contract.deposit call = .ok (next, event)) :
-    -- There is a matching consensus request with the call's data, root, index, and ABI bytes.
-    ∃ req : DepositRequest, call.Carries req.depositData ∧
+    -- Some consensus request matches the call.
+    ∃ req : DepositRequest,
+      -- The request carries the data of the call.
+      call.Carries req.depositData ∧
+      -- Its hash tree root is the deposit data root of the call.
       SszType.hashTreeRoot req.depositData = .ok call.depositDataRoot ∧
+      -- Its index is the count before the deposit, and the deposit adds one to the count.
       req.index.toNat = contract.depositCount ∧ next.depositCount = contract.depositCount + 1 ∧
+      -- Pushing the root rebuilds the next state.
       contract.pushLeaf call.depositDataRoot = .ok next ∧
+      -- The log data of the event reads as the 192-byte record of the request.
       depositRequestOfEvent (depositEventBytes event) = .ok (requestRecordBytes req) := by
   obtain ⟨data, pk, wc, sig, value, _, root, pushed, count, _⟩ :=
     DepositContract.exists_of_deposit_eq_ok deposited
@@ -222,7 +232,7 @@ private theorem trace_of_foldlM_deposit {contract last : DepositContract} {calls
     (run : calls.foldlM (fun s a => Prod.fst <$> s.deposit a) contract = .ok last) :
     -- There exist emitted events and matching consensus requests.
     ∃ (events : List DepositEvent) (reqs : List DepositRequest),
-      -- Event-collecting replay appends `events` to any prefix.
+      -- Replaying the run while collecting events ends at `last` and appends `events`.
       (∀ pre, calls.foldlM depositStepWithEvent (contract, pre) = .ok (last, pre ++ events)) ∧
       -- Each request carries the data of its call and its deposit index.
       List.Forall₂ (fun pair (req : DepositRequest) =>
@@ -286,18 +296,20 @@ theorem exists_depositRequests_of_foldlM_deposit
         .ok (calls.map (·.depositDataRoot)) ∧
       -- Pushing those roots into `contract` rebuilds `last`.
       (calls.map (·.depositDataRoot)).foldlM DepositContract.pushLeaf contract = .ok last ∧
-      -- For any log stream whose selected deposit logs carry `events` in ABI form.
+      -- Take any logs whose deposit logs from `addr` hold the data of `events`, in order.
       ∀ (addr : Address) (logs : List Log),
         (logs.filter (isDepositLog addr)).map (·.data) = events.map depositEventBytes →
+        -- Some bytes are the requests that the execution layer reads.
         ∃ bytes,
           -- The execution layer reads these bytes as the deposit requests of the logs.
           depositRequests addr logs = .ok bytes ∧
-          -- At every preset and fork, they decode exactly when they fit the size and count limits.
+          -- They decode iff under `2^32` bytes and, before Glamsterdam, within the count cap.
           ∀ (preset : Preset) (fork : Fork),
             ((∃ list, SszType.deserialize (DepositRequests preset fork) bytes = .ok list) ↔
               192 * calls.length < 2 ^ 32 ∧
                 (fork < .glamsterdam →
                   calls.length ≤ preset.MAX_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat)) ∧
+            -- Every decoded list holds the requests of the calls, in order.
             ∀ list, SszType.deserialize (DepositRequests preset fork) bytes = .ok list →
               list.data.toList = reqs := by
   obtain ⟨events, reqs, em, matchAll, roots, push, parsed⟩ := trace_of_foldlM_deposit run

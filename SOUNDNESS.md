@@ -5537,7 +5537,9 @@ So `DepositContract.getRoot_eq_getDepositRoot` shows that the deposit root of th
 The event carries the amount and the index as 8 little-endian bytes.
 `depositRequestOfEvent_of_deposit_eq_ok` (`Engine/Proofs/DepositContract.lean`) shows that its log, in the layout of the Solidity ABI, gives the deposit request of the arguments of the call, its amount in Gwei and its index, as the execution layer reads it.
 `exists_depositRequests_of_foldlM_deposit` (same file) extends this to any run of successful deposits.
-From any logs whose deposit logs carry the events of the run, the execution layer reads bytes that decode as consensus `DepositRequests` exactly when they fit the size and count limits of the preset and fork.
+Take any logs whose entries from the deposit contract carry the events of the run.
+The execution layer reads from them bytes that decode as consensus `DepositRequests` exactly when they stay below 2^32 bytes.
+Before Glamsterdam, the run must also hold at most the maximum of deposit requests per payload of the preset.
 The decoded requests carry the calls in order, with consecutive indices from the count before the run.
 The logs are a hypothesis: the execution of the contract in the EVM is outside the model.
 The model leaves out the interface query of ERC-165 and the getter of the count, which change no state.
