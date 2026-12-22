@@ -5701,6 +5701,8 @@ A block before Capella in that period has no historical root, so no proof of it 
 Along any consensus run across forks, both historical lists only grow, and along a run from Capella historical roots never change (`Run.historicalRoots_prefix`, `Run.historicalRoots_eq_of_capella`, `Run.historicalSummaries_prefix`, `Consensus/Proofs/Transition/HistoryRun.lean`).
 Counted from the start of the run, both lists together grow by one entry per completed span of `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)` epochs (`Run.historyCount_add`).
 That span is one period in every preset, since `SLOTS_PER_EPOCH` divides `SLOTS_PER_HISTORICAL_ROOT` there.
+Within one circular-buffer window of the end of a run, slots before the run keep their initial `stateRoots` and `blockRoots` entries (`Run.stateRoots_of_lt`, `Run.blockRoots_of_lt`, same file).
+Each earlier slot inside the run is left by one unique slot step, which records the pre-state root, fills an empty header state root, and records the filled header root (`Run.roots_of_le`, same file).
 Each added entry comes from the slot step that completed its span, which reaches the first slot of the next span (`Run.historicalRoots_added`, `Run.historicalSummaries_added`).
 It commits to the block roots and state roots of the state that step reaches.
 A historical root is the hash tree root of the batch of both, and a summary holds the hash tree root of each.
