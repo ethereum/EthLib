@@ -414,11 +414,11 @@ The rest read the call, other accounts, the chain, the block or the transaction,
 
 [EIP-8141][eip-8141] lists them, and bans every opcode that a later EIP adds unless it says so.
 
-The writes are admitted: they halt as in any static call, and SELFDESTRUCT reverts.
+Writes, including SENDALL, halt exceptionally as in any static call.
 
 STATICCALL is admitted, and its step checks that it calls an allowed precompile.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#pure-context
+[eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#pure-context
 -/
 def pureAdmitted : Op → Bool
   -- Arithmetic, comparisons, bits and hashing: `0x00` to `0x0b`, `0x10` to `0x1e`, `0x20`.
@@ -433,7 +433,7 @@ def pureAdmitted : Op → Bool
   | .mcopy | .push _ | .dup _ | .swap _ | .dupn | .swapn | .exchange | .«return» | .revert => true
   -- A call to a precompile.
   | .staticcall => true
-  -- The writes, which halt in a static call; SELFDESTRUCT reverts.
+  -- The writes halt in a static call.
   | .sstore | .tstore | .log _ | .create | .create2 | .selfdestruct => true
   | _ => false
 

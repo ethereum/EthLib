@@ -3,7 +3,7 @@
 # EIP-8141, Default code, Account key, Delegation to the default code and Set-delegate operation.
 # The charges follow EIP-8038, Parameters.
 # Repository: ethereum/EIPs
-# Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
+# Commit: 255a0b123e449404e1fa8c732cd14a5afda3ca2b
 
 from typing import Final
 

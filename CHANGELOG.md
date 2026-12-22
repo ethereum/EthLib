@@ -6861,6 +6861,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, opcode `0xff` becomes [SENDALL](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification) from Hegotá, including in [frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior) ([#7116](https://github.com/ethereum/EthLib/pull/7116)).
+  It moves the balance of the executing account to the beneficiary and stops, with the gas of SELFDESTRUCT.
+  It marks no account for deletion, so even a contract created in the same transaction keeps its nonce, code and storage, and a later `CREATE2` at its address fails.
+  The revert of SELFDESTRUCT in a frame transaction is gone.
+  Opcode traces name it `SENDALL` from Hegotá; the call tracer keeps the frame type `SELFDESTRUCT`.
+  In Lean, `selfdestructStep_eq_ok` loses its revert case, and `selfdestructStep_of_frame`, `staticStep_revertWithoutOutput` and `revertWithoutOutput` are removed.
+  `step_followsTables`, `step_eq_error_of_length_lt`, `step_halts_of_gasHeld_lt`, `step_halts_of_gasLeft_lt`, `instruction_follows`, `instruction_covers`, `selfdestructStep_follows`, `selfdestructStep_covers`, `stack_shortG`, `stack_short`, `reads_selfdestructStep`, `accountReads_selfdestructStep`, the `selfdestructStep_eq_error_of_*` theorems and `selfdestructStep_eq_exceptionalHalt_of_charge_error` no longer take a hypothesis that excludes a frame transaction.
+  `finishSelfdestruct_keeps_of_provisional` is renamed to `finishSelfdestruct_keeps_of_hegota`.
+  `stepRules_noNewMarks`, the `noNewMarks_*` theorems, `not_mem_accountsToDelete_processMessage`, `processTransaction_hasNonceOrCode` and `applyTransaction_hasNonceOrCode` now hold from Hegotá in place of the provisional fork.
+  The last two take `IndicatorsNotEmpty` itself in place of an implication from Hegotá.
+
 - In Lean on the PQ branch, `processEpoch_ptcWindow_cut` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) now also states that the epoch ends with the registry of the state before the window update ([#7119](https://github.com/ethereum/EthLib/pull/7119)).
   A pattern that takes it apart needs one more component, at the end.
 

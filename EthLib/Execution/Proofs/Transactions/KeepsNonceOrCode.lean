@@ -16,7 +16,7 @@ A message keeps each nonce or code from Spurious Dragon.
 
 The purchase of gas, the authorizations, the settlement and the deletions keep them too.
 
-From the provisional fork, no step marks an account for deletion.
+From Hegotá, no step marks an account for deletion.
 
 So the deletions remove only empty accounts.
 -/
@@ -104,16 +104,19 @@ theorem processMessageCall_hasNonceOrCode {Meter : Type} [GasMeter Meter] [Lawfu
     exact pendingCodesValid_of_pendingCode_eq_empty
       ((pendingCode_prepareFirstFrame hfirst).trans (hpending hh))
 
-/-- From the provisional fork, the message of a transaction leaves no account to delete.
-
-Its substate must start with no account to delete. -/
+/-- From Hegotá, a transaction message with no account to delete ends with none. -/
 private theorem not_mem_accountsToDelete_processMessageCall {Meter : Type} [GasMeter Meter]
-    [LawfulGasMeter Meter] (hfork : .provisional ≤ fork) {chainId : Nat} {message : Message fork}
+    -- The meter is lawful and the fork is Hegotá or later.
+    [LawfulGasMeter Meter] (hfork : .hegota ≤ fork) {chainId : Nat} {message : Message fork}
+    -- Take the state, the substate, the authorizations, the paid addresses and the output.
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    -- The message runs to completion.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
+    -- At the start, no address is marked for deletion.
     (empty : ∀ address, address ∉ substate.accountsToDelete) :
+    -- The same holds at the end.
     ∀ address, address ∉ output.accountsToDelete := by
   intro address mem
   rw [processMessageCall_unfold] at h
@@ -159,15 +162,16 @@ private theorem hasNonceOrCode_destroyTouchedEmptyAccounts (tx : TransactionStat
           simp [TransactionState.getAccount_destroyAccount, hne]
       · exact hnc
 
-/-- From the provisional fork, a run of a transaction with a lawful meter keeps a nonce or code. -/
+/-- From Hegotá, a run of a transaction with a lawful meter keeps a nonce or code. -/
 private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
-    [LawfulGasMeter Meter] (hfork : .provisional ≤ fork) {env : BlockEnvironment fork}
+    [LawfulGasMeter Meter] (hfork : .hegota ≤ fork) {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok out)
     -- The nonce of the sender is not the greatest nonce of EIP-2681.
     (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠
       State.MAX_NONCE)
-    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
+    -- Assumption on Keccak-256: no indicator of EIP-7851 has the hash of the empty code.
+    (nonempty : IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
   rw [runTransaction_unfold] at h
@@ -192,7 +196,7 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
       unfold TransactionState.getAccount
       rw [(sameOutside_buyGas hbought address (by simpa using hs)).1]
   have ho := processMessageCall_hasNonceOrCode (Nat.le_trans (by decide) hfork) houtput
-    (fun _ => (pendingCode_buyGas hbought).trans rfl) nonempty hb
+    (fun _ => (pendingCode_buyGas hbought).trans rfl) (fun _ => nonempty) hb
   -- The settlement of gas keeps every nonce and every code.
   have hs : HasNonceOrCode settled address := by
     obtain ⟨-, hn, hc, -⟩ := settleGas_accounts hsettle address
@@ -206,20 +210,19 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
   exact (keepsNonceOrCode_of_getAccountOptional fun other =>
     (same other (by simpa using empty other)).1).2 address hs
 
-/-- From the provisional fork, a transaction keeps each nonce or code that its block has.
+/-- From Hegotá, a transaction keeps each nonce or code that its block has.
 
 That holds whether or not its message ends with an error.
 
-The nonce of its sender must be below `2^64 - 1`, as its inclusion check requires.
-
-From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
-theorem processTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
+The nonce of its sender must be below `2^64 - 1`, as its inclusion check requires. -/
+theorem processTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {out : TransactionOutput} (h : processTransaction env block included tx = .ok out)
     -- The nonce of the sender is not the greatest nonce of EIP-2681.
     (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠
       State.MAX_NONCE)
-    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) {address : Address}
+    -- Assumption on Keccak-256: no indicator of EIP-7851 has the hash of the empty code.
+    (nonempty : IndicatorsNotEmpty) {address : Address}
     (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
   rw [processTransaction_unfold] at h

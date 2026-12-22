@@ -13,9 +13,7 @@ This file proves what SELFDESTRUCT deletes, where its ether goes and what it cos
 
 It also proves what SELFDESTRUCT reads and what it logs.
 
-Its rules change at Tangerine Whistle, Spurious Dragon, London, Paris, Cancun and Glamsterdam.
-
-In a frame transaction of EIP-8141, it reverts the current call before any of them.
+From Hegotá, SENDALL transfers the balance and marks no account for deletion.
 -/
 
 @[expose] public section
@@ -51,12 +49,12 @@ abbrev FinishSelfdestructRun.result {beneficiary : Address} {refund : Nat}
     substate := { evm.substate with
       -- Before Cancun, the current account joins the accounts to delete.
       --
-      -- From Cancun, it joins only if the transaction created it, by EIP-6780.
+      -- From Cancun until Hegotá, it joins only if the transaction created it, by EIP-6780.
       --
-      -- From the provisional fork, SENDALL of EIP-4758 deletes no account.
+      -- From Hegotá, SENDALL of EIP-4758 marks no account for deletion.
       accountsToDelete :=
         if fork < .dencun ∨
-            (fork < .provisional ∧ evm.message.currentTarget ∈ run.state.createdAccounts) then
+            (fork < .hegota ∧ evm.message.currentTarget ∈ run.state.createdAccounts) then
           evm.substate.accountsToDelete.insert evm.message.currentTarget
         else evm.substate.accountsToDelete
       -- From Glamsterdam, a move of a positive balance to another account adds a log, by EIP-7708.
@@ -139,14 +137,14 @@ theorem finishSelfdestruct_deletes {beneficiary : Address} {refund : Nat}
   simp [early]
 
 omit [GasMeter Meter] in
-/-- From the provisional fork, SENDALL adds no account to those marked for deletion. -/
-theorem finishSelfdestruct_keeps_of_provisional {beneficiary : Address} {refund : Nat}
-    {evm after : Evm fork Meter} (provisional : fork ≥ .provisional)
+/-- From Hegotá, SENDALL adds no account to those marked for deletion. -/
+theorem finishSelfdestruct_keeps_of_hegota {beneficiary : Address} {refund : Nat}
+    {evm after : Evm fork Meter} (hegota : fork ≥ .hegota)
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.substate.accountsToDelete = evm.substate.accountsToDelete := by
   obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
-  have : ¬ (fork < .dencun) := Nat.not_lt.mpr (Nat.le_trans (by decide) provisional)
-  have : ¬ (fork < .provisional) := Nat.not_lt.mpr provisional
+  have : ¬ (fork < .dencun) := Nat.not_lt.mpr (Nat.le_trans (by decide) hegota)
+  have : ¬ (fork < .hegota) := Nat.not_lt.mpr hegota
   simp_all
 
 /-- From London, SELFDESTRUCT gives no refund. -/
@@ -156,49 +154,37 @@ theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
 
 /-! ## The order of the errors -/
 
-/-- In a frame transaction, SELFDESTRUCT reverts the current call with no output.
-
-It reverts at any depth, before the static check, the pop and any charge.
-
-It keeps the state, the substate, the stack and the gas, so no ether moves. -/
-theorem selfdestructStep_of_frame (evm : Evm fork Meter)
-    (framed : evm.message.txEnv.frame.isSome = true) :
-    selfdestructStep fork evm = .ok (revertWithoutOutput evm) := by
-  simp [selfdestructStep, framed, pure, Except.pure]
-
-/-- From Glamsterdam, outside a frame transaction, a static frame fails before the pop. -/
+/-- From Glamsterdam, a static frame fails before SELFDESTRUCT reads the stack. -/
 theorem selfdestructStep_eq_error_of_isStatic (evm : Evm fork Meter)
-    (plain : evm.message.txEnv.frame = none) (late : fork ≥ .glamsterdam)
-    (static : evm.message.isStatic = true) :
+    (late : fork ≥ .glamsterdam) (static : evm.message.isStatic = true) :
     selfdestructStep fork evm = .error .writeInStaticContext := by
-  simp [selfdestructStep, plain, late, static, throw, throwThe, MonadExceptOf.throw, bind,
+  simp [selfdestructStep, late, static, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
-/-- Outside a frame transaction, an empty stack fails once the static check has passed. -/
+/-- An empty stack fails once the static check of Glamsterdam has passed. -/
 theorem selfdestructStep_eq_error_of_stack_eq_nil (evm : Evm fork Meter)
-    (plain : evm.message.txEnv.frame = none) (empty : evm.stack.val = [])
+    (empty : evm.stack.val = [])
     (allowed : ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic = true)) :
     selfdestructStep fork evm = .error .stackUnderflow := by
-  simp [selfdestructStep, plain, allowed, popWord_of_nil empty, bind, Except.bind]
+  simp [selfdestructStep, allowed, popWord_of_nil empty, bind, Except.bind]
 
 /-- From Glamsterdam, a frame without the price for a beneficiary with an account fails.
 
-It fails before the read of the beneficiary, outside a frame transaction. -/
+It fails before the read of the beneficiary. -/
 theorem selfdestructStep_eq_error_of_gasLeft_lt (evm : Evm fork Meter) (word : U256)
-    (rest : Stack) (plain : evm.message.txEnv.frame = none)
-    (stack : evm.stack.val = word :: rest.val)
+    (rest : Stack) (stack : evm.stack.val = word :: rest.val)
     (late : fork ≥ .glamsterdam) (dynamic : evm.message.isStatic = false)
     (short : let access := accessAddress { evm with stack := rest } (toAddressMasked word)
       GasMeter.gasLeft access.2.gas < selfdestructCost fork access.1 false) :
     selfdestructStep fork evm = .error .outOfGas := by
   simp only at short
   have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
-  simp [selfdestructStep, plain, dynamic, pop, bind, Except.bind, checkGas, late, short, throw,
+  simp [selfdestructStep, dynamic, pop, bind, Except.bind, checkGas, late, short, throw,
     throwThe, MonadExceptOf.throw]
 
 /-- Once the gas check has passed, a failed charge halts the frame that read the beneficiary. -/
 theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Meter)
-    (word : U256) (rest : Stack) (plain : evm.message.txEnv.frame = none)
+    (word : U256) (rest : Stack)
     -- The stack holds the word of the beneficiary on top of `rest`.
     (stack : evm.stack.val = word :: rest.val)
     -- From Glamsterdam, the frame is not static.
@@ -224,8 +210,7 @@ theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Mete
   intro beneficiary access readFrame creates checked failed
   have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
   simp only [beneficiary, access, readFrame, creates] at checked failed ⊢
-  simp only [selfdestructStep, plain, Option.isSome_none, Bool.false_eq_true, allowed, ite_false,
-    bind, Except.bind, pop, checked]
+  simp only [selfdestructStep, allowed, ite_false, bind, Except.bind, pop, checked]
   simp only [bind, Except.bind] at failed
   split at failed
   · cases failed
@@ -719,9 +704,6 @@ theorem memory_selfdestructOpStep {op : Op}
   cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
   unfold selfdestructStep at h
-  split at h
-  · cases h
-    rfl
   split at h
   · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h

@@ -26,9 +26,6 @@ EthLib/Execution/Evm/Gas/Prices.lean EIP-7976 1
 EthLib/Execution/Evm/Gas/Prices.lean EIP-8024 1
 EthLib/Execution/Evm/Gas/Prices.lean EIP-8037 1
 EthLib/Execution/Evm/Gas/Prices.lean EIP-8038 1
-EthLib/Execution/Evm/Instructions/SelfDestruct.lean EIP-7708 1
-EthLib/Execution/Evm/Instructions/SelfDestruct.lean EIP-8037 1
-EthLib/Execution/Evm/Instructions/SelfDestruct.lean EIP-8038 1
 EthLib/Execution/Proofs/Evm/Call/CodeRules.lean EIP-7954 1
 EthLib/Execution/Proofs/Evm/Logic/Deposit.lean EIP-7954 1
 EthLib/Execution/Proofs/Evm/Logic/Deposit.lean EIP-8037 1

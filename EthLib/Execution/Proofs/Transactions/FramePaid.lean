@@ -9,7 +9,7 @@ Once the frames have run, the payer gets the rest of the escrow and the coinbase
 
 Nothing else changes the state.
 
-SELFDESTRUCT reverts in a frame transaction, so no account is deleted.
+From Hegotá, SENDALL marks no account for deletion, even in a frame transaction.
 
 The two credits change only the balances of the payer and the coinbase.
 -/

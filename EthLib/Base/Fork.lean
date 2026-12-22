@@ -198,9 +198,13 @@ inductive Fork where
 
   They are EIP-7851, EIP-8015, EIP-8141, EIP-8151, EIP-8163, EIP-8365 and EIP-8483.
 
+  [ACDC 194][acdc] of 2026-12-22 also schedules EIP-4758, which replaces SELFDESTRUCT with SENDALL.
+
+  EIP-8081 at the pinned commit still lists it as Considered.
+
   On the execution layer EthLib holds EIP-8141 with its proof frames and its reserved nonce keys.
 
-  It also holds EIP-7851, EIP-8151 and the execution side of EIP-8483.
+  It also holds EIP-4758, EIP-7851, EIP-8151 and the execution side of EIP-8483.
 
   Heze also holds EIP-8015 and EIP-8365, and the consensus side of EIP-8483.
 
@@ -208,7 +212,8 @@ inductive Fork where
 
   An export whose rules at this fork are missing rejects it as not yet specified.
 
-  [8081]: https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8081.md -/
+  [8081]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8081.md
+  [acdc]: https://github.com/ethereum/pm/blob/7d5010708308df1f76e47d0195b23f5c2c4e98ac/.github/ACDbot/artifacts/acdc/2026-12-22_194/transcript_corrected.vtt#L105-L245 -/
   | hegota
   /-- PQ, the post-quantum upgrade, changes the consensus layer.
 
@@ -222,11 +227,9 @@ inductive Fork where
 
   [8530]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8530.md -/
   | pq
-  /-- A provisional fork that changes only the execution layer.
+  /-- A provisional fork for the execution layer.
 
-  It holds EIP-4758, which ACDE 251 of 2026-12-17 leaves Proposed for Hegotá.
-
-  So the name says only that the fork is provisional, and so does its place after PQ.
+  It keeps the execution rules of Hegotá.
 
   A rule of the consensus layer reads it as PQ.
 
