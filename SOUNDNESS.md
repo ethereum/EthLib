@@ -13690,8 +13690,10 @@ Before Altair the signers are the unslashed signers of the pending attestations 
 `SignersWithinActive.of_attestersActive` (same file) is the general form before Altair: each unslashed signer of a pending attestation of the previous epoch is active in the current epoch.
 The proofs compare two total balances by `getTotalBalance_le_of_subset` (`Proofs/Transition/FfgStake.lean`).
 
-These conditions are sufficient and not necessary: the signers can hold at most the active balance though one of them exits, and no theorem states that case.
+These conditions are sufficient and not necessary: the signers can hold at most the active balance though one of them exits.
 A state of a real chain has exits set, and `NoExitAtBoundary` fails at each state whose current epoch is the exit epoch of an unslashed validator that is active in the epoch before.
+For an accepted run from Electra, `Run.signersWithinActive_of_departureAllowance` (`Proofs/Transition/Totality/DepartureSigners.lean`) supplies `SignersWithinActive` even when validators exit at the boundary, provided the active validators that did not set each previous-epoch flag cover the inherited exits and the run's departure allowance.
+`ChainHolds.advanceSlotAcross_exists_ok_of_departureAllowance` (same file) combines that bound with `ChainHolds.advanceSlotAcross_exists_ok` so the next bounded slot advance succeeds.
 At the genesis epoch the previous epoch is the current one, so `NoExitAtBoundary` holds (`NoExitAtBoundary.of_genesis`).
 
 `ChainHolds.of_run` (`Proofs/Transition/Totality/ChainRun.lean`) carries the facts of a chain along a `Run` (`Proofs/Transition/Trace.lean`), a sequence of slot steps and block steps, which the liveness theorems read.
