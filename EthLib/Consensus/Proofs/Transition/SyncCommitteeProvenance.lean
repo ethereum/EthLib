@@ -80,14 +80,16 @@ private def SyncCommitteeKeys (P : SyncCommittee preset → Prop)
         v.activationEpoch.toNat ≤ (getCurrentEpoch state).toNat + 1) ∧
     P (state.currentSyncCommittee altair).value ∧ P (state.nextSyncCommittee altair).value
 
-/-- Both sync committees, the proposer lookahead and the window of payload committees. -/
+/-- Both sync committees, the proposer lookahead and both windows of committees. -/
 private def SameSyncCommittees (state after : BeaconState preset fork) : Prop :=
   after.currentSyncCommittee = state.currentSyncCommittee ∧
     after.nextSyncCommittee = state.nextSyncCommittee ∧
-    after.proposerLookahead = state.proposerLookahead ∧ after.ptcWindow = state.ptcWindow
+    after.proposerLookahead = state.proposerLookahead ∧ after.ptcWindow = state.ptcWindow ∧
+    after.aggregationCommitteeWindow = state.aggregationCommitteeWindow
 
 private theorem SameSyncCommittees.laws : KeptLaws (@SameSyncCommittees preset fork) :=
-  (KeptLaws.eq _).and ((KeptLaws.eq _).and ((KeptLaws.eq _).and (KeptLaws.eq _)))
+  (KeptLaws.eq _).and ((KeptLaws.eq _).and ((KeptLaws.eq _).and
+    ((KeptLaws.eq _).and (KeptLaws.eq _))))
 
 private theorem SameSyncCommittees.refl (state : BeaconState preset fork) :
     SameSyncCommittees state state :=
@@ -97,10 +99,10 @@ private theorem SameSyncCommittees.trans {a b c : BeaconState preset fork}
     (ab : SameSyncCommittees a b) (bc : SameSyncCommittees b c) : SameSyncCommittees a c :=
   laws.trans ab bc
 
-/-- A step that writes only registry fields keeps the committees, the lookahead and the window. -/
+/-- A step that writes only registry fields keeps the committees, the lookahead and the windows. -/
 private theorem SameSyncCommittees.of_writes (step : WritesRegistry state after) :
     SameSyncCommittees state after :=
-  step.keeps fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
+  step.keeps fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- A step keeps the current and next sync committees. -/
 private abbrev KeepsCommittees (state after : BeaconState preset fork) : Prop :=
@@ -127,7 +129,7 @@ private theorem processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     (ok : Consensus.processBuilderDepositRequest config checks state gloas request = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderExitRequest}
@@ -138,7 +140,7 @@ private theorem processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
   · simp only [initiateBuilderExit, bind_ok_iff] at exited
     obtain ⟨_, _, _, _, set⟩ := exited
     obtain ⟨_, rfl⟩ := setBuilder_ok set
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
@@ -150,7 +152,7 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
   · exact .refl _
   · have first : SameSyncCommittees state settled := by
       rw [settleParentPayment_eq settledOk]
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     have kept := first.trans <|
       (of_writes <| (WritesRegistry.laws.foldlM
         (fun _ _ _ ok => writesRegistry_processDepositRequest ok) depositsOk).trans <|
@@ -162,7 +164,7 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
       (foldlM (fun _ _ _ ok => processBuilderExitRequest ok) exitsOk).trans <|
       (show SameSyncCommittees exited { exited with
         validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations } from ⟨rfl, rfl, rfl, rfl⟩).trans <|
+        builderPqRegistrations := builderRegistrations } from ⟨rfl, rfl, rfl, rfl, rfl⟩).trans <|
       processParentVoluntaryExits_rel SameSyncCommittees .refl (fun one two => one.trans two)
         (fun ok => of_writes (writesRegistry_processVoluntaryExitRequest ok)) requestedOk
     exact kept
@@ -174,8 +176,8 @@ private theorem applyExpectedWithdrawals {capella : .shapella ≤ fork}
   apply applyExpectedWithdrawals_of_setters SameSyncCommittees .refl
     (fun one two => one.trans two) (fun step => by
       rw [applyWithdrawal_eq step]
-      exact ⟨rfl, rfl, rfl, rfl⟩) (computed := ok)
-  all_goals exact fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩) (computed := ok)
+  all_goals exact fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processWithdrawals {capella : .shapella ≤ fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
@@ -213,19 +215,19 @@ private theorem processAttestation {attestation : Attestation preset fork} {pare
     obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have last : SameSyncCommittees run.raised run.result := by
       rw [run.result_writes]
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         SameSyncCommittees state (setEpochParticipation state current participation) := by
       intro current participation
       rw [setEpochParticipation_eq]
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     exact (flags _ _).trans ((of_writes (writesRegistry_increaseBalance run.raisedOk)).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
   have kept := recordPendingAttestation_ok recorded
   split at kept <;>
   · obtain ⟨_, rest⟩ := kept
     rw [← rest]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (ok : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
@@ -269,26 +271,26 @@ private theorem processBlockExecution {body : BeaconBlockBody preset fork}
     (ok : Consensus.processBlockExecution config checks engine state body bellatrix = .ok after) :
     SameSyncCommittees state after :=
   processBlockExecution_of_writes SameSyncCommittees (.refl _) (fun one two => one.trans two)
-    processWithdrawals (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩) ok
+    processWithdrawals (fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) ok
 
 private theorem processBlockHeader {block : BeaconBlock preset fork}
     (ok : Consensus.processBlockHeader state block = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processRandao {body : BeaconBlockBody preset fork}
     (ok : Consensus.processRandao config checks state body = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨_, rfl⟩ := processRandao_eq ok
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processEth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}
     (ok : Consensus.processEth1Data before state body = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
   rw [← rest]
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The steps of a block before its operations keep both committees.
 
@@ -449,7 +451,7 @@ private theorem processInactivityUpdates {altair : .altair ≤ fork}
   · cases ok; exact .refl _
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
     obtain ⟨_, _, _, _, rfl⟩ := ok
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processEth1DataReset {before : fork < .hegota}
     (ok : Consensus.processEth1DataReset before state = .ok after) :
@@ -458,17 +460,17 @@ private theorem processEth1DataReset {before : fork < .hegota}
   obtain ⟨_, _, ok⟩ := ok
   split at ok
   · cases ok
-  split at ok <;> cases ok <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  split at ok <;> cases ok <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processSlashingsReset (ok : Consensus.processSlashingsReset state = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨_, _, _, _, rfl⟩ := processSlashingsReset_eq ok
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processRandaoMixesReset (ok : Consensus.processRandaoMixesReset state = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq ok
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processHistoricalRootsUpdate {before : fork < .shapella}
     (ok : Consensus.processHistoricalRootsUpdate state before = .ok after) :
@@ -481,7 +483,7 @@ private theorem processHistoricalRootsUpdate {before : fork < .shapella}
   split at ok
   · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at ok
     obtain ⟨_, _, _, _, rfl⟩ := ok
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · cases ok; exact .refl _
 
 private theorem processHistoricalSummariesUpdate {capella : .shapella ≤ fork}
@@ -490,7 +492,7 @@ private theorem processHistoricalSummariesUpdate {capella : .shapella ≤ fork}
   unfold Consensus.processHistoricalSummariesUpdate at ok
   simp only [bind, Except.bind, pure, Except.pure] at ok
   repeat' (split at ok <;> try cases ok)
-  all_goals exact ⟨rfl, rfl, rfl, rfl⟩
+  all_goals exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem processJustificationAndFinalization
     (ok : Consensus.processJustificationAndFinalization config state = .ok after) :
@@ -499,7 +501,7 @@ private theorem processJustificationAndFinalization
   · exact .refl _
   · -- The weighing writes only the three checkpoints and the bits of justification.
     rw [← weighJustificationAndFinalization_frame weighed]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.queuePreActivation state electra index = .ok after) :
@@ -638,10 +640,10 @@ private theorem processSyncCommitteeUpdates (drawn : DrawGives P)
   · cases ok
     exact holds
 
-/-- An epoch stage other than the three updates keeps the committees and both windows. -/
+/-- An epoch stage other than the four updates keeps the committees and both windows. -/
 private theorem stage_same (altair : .altair ≤ fork) {k : EpochStage}
     (other : k ≠ .syncCommittees) (look : k ≠ .proposerLookahead) (ptc : k ≠ .ptcWindow)
-    {a b : BeaconState preset fork}
+    (agg : k ≠ .aggregationWindow) {a b : BeaconState preset fork}
     (edge : EpochStage.Edge config checks k a b) : SameSyncCommittees a b := by
   cases k <;> simp only [EpochStage.Edge, altair, ↓reduceDIte] at edge
   case justification => exact (SameSyncCommittees.processJustificationAndFinalization edge)
@@ -653,23 +655,23 @@ private theorem stage_same (altair : .altair ≤ fork) {k : EpochStage}
     split at edge
     · exact (SameSyncCommittees.processEth1DataReset edge)
     · subst edge
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case pendingDeposits =>
     split at edge
     · exact (SameSyncCommittees.processPendingDeposits edge)
     · subst edge
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case pendingConsolidations =>
     split at edge
     · exact (SameSyncCommittees.processPendingConsolidations edge)
     · subst edge
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case payments =>
     split at edge
     · rw [processBuilderPendingPayments_eq edge]
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · subst edge
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case effectiveBalances => exact (SameSyncCommittees.processEffectiveBalanceUpdates edge)
   case slashingsReset => exact (SameSyncCommittees.processSlashingsReset edge)
   case randaoReset => exact (SameSyncCommittees.processRandaoMixesReset edge)
@@ -679,30 +681,38 @@ private theorem stage_same (altair : .altair ≤ fork) {k : EpochStage}
     · exact (SameSyncCommittees.processHistoricalRootsUpdate edge)
   case participation =>
     subst edge
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case syncCommittees => exact absurd rfl other
   case proposerLookahead => exact absurd rfl look
   case ptcWindow => exact absurd rfl ptc
-  case aggregationWindow =>
-    split at edge
-    · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, rfl⟩ := edge
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · subst edge
-      exact ⟨rfl, rfl, rfl, rfl⟩
+  case aggregationWindow => exact absurd rfl agg
 
-/-- The update of the window of payload committees keeps the committees and the lookahead. -/
+/-- The payload window update keeps the committees, the lookahead and the aggregation window. -/
 private theorem stage_ptcWindow {a b : BeaconState preset fork}
     (edge : EpochStage.Edge config checks .ptcWindow a b) :
-    KeepsCommittees a b ∧ b.proposerLookahead = a.proposerLookahead := by
+    KeepsCommittees a b ∧ b.proposerLookahead = a.proposerLookahead ∧
+      b.aggregationCommitteeWindow = a.aggregationCommitteeWindow := by
   simp only [EpochStage.Edge] at edge
   split at edge
   · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
     obtain ⟨_, _, _, _, rfl⟩ := edge
-    exact ⟨⟨rfl, rfl⟩, rfl⟩
+    exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
   · subst edge
-    exact ⟨⟨rfl, rfl⟩, rfl⟩
+    exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
+
+/-- The aggregation window update keeps the committees, the lookahead and the payload window. -/
+private theorem stage_aggregationWindow {a b : BeaconState preset fork}
+    (edge : EpochStage.Edge config checks .aggregationWindow a b) :
+    KeepsCommittees a b ∧ b.proposerLookahead = a.proposerLookahead ∧
+      b.ptcWindow = a.ptcWindow := by
+  simp only [EpochStage.Edge] at edge
+  split at edge
+  · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at edge
+    obtain ⟨_, _, rfl⟩ := edge
+    exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
+  · subst edge
+    exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
 
 /-- Every epoch stage but the committee update keeps both committees. -/
 private theorem stage_keeps (altair : .altair ≤ fork) {k : EpochStage}
@@ -721,7 +731,10 @@ private theorem stage_keeps (altair : .altair ≤ fork) {k : EpochStage}
   by_cases ptc : k = .ptcWindow
   · subst ptc
     exact (stage_ptcWindow edge).1
-  · exact (stage_same altair other look ptc edge).keeps
+  by_cases agg : k = .aggregationWindow
+  · subst agg
+    exact (stage_aggregationWindow edge).1
+  · exact (stage_same altair other look ptc agg edge).keeps
 
 /-- Every epoch stage but the lookahead update keeps the lookahead. -/
 private theorem stage_lookahead (altair : .altair ≤ fork) {k : EpochStage}
@@ -739,8 +752,11 @@ private theorem stage_lookahead (altair : .altair ≤ fork) {k : EpochStage}
       rfl
   by_cases ptc : k = .ptcWindow
   · subst ptc
-    exact (stage_ptcWindow edge).2
-  · exact (stage_same altair sync look ptc edge).2.2.1
+    exact (stage_ptcWindow edge).2.1
+  by_cases agg : k = .aggregationWindow
+  · subst agg
+    exact (stage_aggregationWindow edge).2.1
+  · exact (stage_same altair sync look ptc agg edge).2.2.1
 
 /-- Every epoch stage but the window update keeps the window of payload committees. -/
 private theorem stage_ptcWindow_kept (altair : .altair ≤ fork) {k : EpochStage}
@@ -766,7 +782,40 @@ private theorem stage_ptcWindow_kept (altair : .altair ≤ fork) {k : EpochStage
       rfl
     · subst edge
       rfl
-  · exact (stage_same altair sync look ptc edge).2.2.2
+  by_cases agg : k = .aggregationWindow
+  · subst agg
+    exact (stage_aggregationWindow edge).2.2
+  · exact (stage_same altair sync look ptc agg edge).2.2.2.1
+
+/-- Every epoch stage but the window update keeps the window of aggregation committees. -/
+private theorem stage_aggregationWindow_kept (altair : .altair ≤ fork) {k : EpochStage}
+    (agg : k ≠ .aggregationWindow) {a b : BeaconState preset fork}
+    (edge : EpochStage.Edge config checks k a b) :
+    b.aggregationCommitteeWindow = a.aggregationCommitteeWindow := by
+  by_cases sync : k = .syncCommittees
+  · subst sync
+    simp only [EpochStage.Edge] at edge
+    split at edge
+    · unfold Consensus.processSyncCommitteeUpdates at edge
+      simp only [bind, Except.bind, pure, Except.pure] at edge
+      repeat' (split at edge <;> try cases edge)
+      all_goals rfl
+    · subst edge
+      rfl
+  by_cases look : k = .proposerLookahead
+  · subst look
+    simp only [EpochStage.Edge] at edge
+    split at edge
+    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
+        Except.ok.injEq] at edge
+      obtain ⟨_, _, _, _, rfl⟩ := edge
+      rfl
+    · subst edge
+      rfl
+  by_cases ptc : k = .ptcWindow
+  · subst ptc
+    exact (stage_ptcWindow edge).2.2
+  · exact (stage_same altair sync look ptc agg edge).2.2.2.2
 
 /-- An epoch keeps committee provenance and the slot.
 
@@ -1269,7 +1318,14 @@ theorem processBlock_ptcWindow {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork}
     (ok : processBlock config checks engine state block = .ok after) :
     after.ptcWindow = state.ptcWindow :=
-  (SameSyncCommittees.processBlock ok).2.2.2
+  (SameSyncCommittees.processBlock ok).2.2.2.1
+
+/-- A block leaves the window of aggregation committees unchanged. -/
+theorem processBlock_aggregationCommitteeWindow {block : BeaconBlock preset fork}
+    {engine : ExecutionEngine preset fork}
+    (ok : processBlock config checks engine state block = .ok after) :
+    after.aggregationCommitteeWindow = state.aggregationCommitteeWindow :=
+  (SameSyncCommittees.processBlock ok).2.2.2.2
 
 /-- A run of epoch stages without the lookahead update keeps the slot and the lookahead. -/
 private theorem stages_lookahead (altair : .altair ≤ fork) {stages : List EpochStage}
@@ -1334,20 +1390,82 @@ private theorem stages_ptcWindow (altair : .altair ≤ fork) {stages : List Epoc
 
 The state before that stage has the slot and the window of the epoch's start.
 
-From PQ two stages follow it, and they keep the slot and the window. -/
+From PQ one stage follows it, and it keeps the slot, the window and the registry. -/
 theorem processEpoch_ptcWindow_cut (gloas : .glamsterdam ≤ fork)
+    -- The epoch step takes `state` to `after`.
     (ok : Consensus.processEpoch config checks state = .ok after) :
-    ∃ m moved : BeaconState preset fork, m.slot = state.slot ∧ m.ptcWindow = state.ptcWindow ∧
+    -- The state `m` before the window update has the slot of the epoch's start,
+    ∃ m moved : BeaconState preset fork, m.slot = state.slot ∧
+      -- and its window,
+      m.ptcWindow = state.ptcWindow ∧
+      -- the update takes `m` to `moved`,
       processPtcWindow config m gloas = .ok moved ∧
-      after.slot = moved.slot ∧ after.ptcWindow = moved.ptcWindow := by
+      -- the epoch ends with the slot of `moved`,
+      after.slot = moved.slot ∧
+      -- with the window of `moved`,
+      after.ptcWindow = moved.ptcWindow ∧
+      -- and with the registry of `m`.
+      after.validators = m.validators := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   obtain ⟨m, moved, early, move, rest⟩ := processEpoch_cut .ptcWindow ok
   have kept := stages_ptcWindow altair (by decide) early
-  -- The stages after the window update keep the slot and the window.
+  -- The stages after the window update keep the slot, the window and the registry.
   have later := stages_ptcWindow altair (by decide) rest
+  have registry := (EpochTrace.records (by decide) rest).1
   have moveEdge := EpochStage.action_cases.mp move
   simp only [EpochStage.Edge, gloas, ↓reduceDIte] at moveEdge
-  exact ⟨m, moved, kept.1, kept.2, moveEdge, later.1, later.2⟩
+  refine ⟨m, moved, kept.1, kept.2, moveEdge, later.1, later.2, ?_⟩
+  simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at moveEdge
+  obtain ⟨_, _, _, _, rfl⟩ := moveEdge
+  exact registry
+
+/-- A run of epoch stages without the window update keeps the slot and the aggregation window. -/
+private theorem stages_aggregationWindow (altair : .altair ≤ fork) {stages : List EpochStage}
+    (absent : EpochStage.aggregationWindow ∉ stages) {a b : BeaconState preset fork}
+    (trace : EpochTrace (EpochStage.action config checks) stages a b) :
+    b.slot = a.slot ∧ b.aggregationCommitteeWindow = a.aggregationCommitteeWindow :=
+  trace.transport
+    (fun a b => b.slot = a.slot ∧ b.aggregationCommitteeWindow = a.aggregationCommitteeWindow)
+    (fun _ => ⟨rfl, rfl⟩)
+    (by
+      intro _ _ _ ab bc
+      exact ⟨bc.1.trans ab.1, bc.2.trans ab.2⟩)
+    (fun k member _ _ computed =>
+      have edge := EpochStage.action_cases.mp computed
+      ⟨edge.slot_eq,
+        SyncCommitteeKeys.stage_aggregationWindow_kept altair
+          (fun same => absurd (by rw [← same]; exact member) absent) edge⟩)
+
+/-- From PQ, the last stage of an epoch shifts the window of aggregation committees.
+
+The state before that stage has the slot and the window of the epoch's start. -/
+theorem processEpoch_aggregationWindow_cut (pq : .pq ≤ fork)
+    -- The epoch step takes `state` to `after`.
+    (ok : Consensus.processEpoch config checks state = .ok after) :
+    -- The state `m` before the window update has the slot of the epoch's start,
+    ∃ m moved : BeaconState preset fork, m.slot = state.slot ∧
+      -- and its window,
+      m.aggregationCommitteeWindow = state.aggregationCommitteeWindow ∧
+      -- the update takes `m` to `moved`,
+      processAggregationCommitteeWindow config m pq = .ok moved ∧
+      -- the epoch ends with the slot of `moved`,
+      after.slot = moved.slot ∧
+      -- with the window of `moved`,
+      after.aggregationCommitteeWindow = moved.aggregationCommitteeWindow ∧
+      -- and with the registry of `m`.
+      after.validators = m.validators := by
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) pq
+  obtain ⟨m, moved, early, move, rest⟩ := processEpoch_cut .aggregationWindow ok
+  have kept := stages_aggregationWindow altair (by decide) early
+  have later := stages_aggregationWindow altair (by decide) rest
+  have registry := (EpochTrace.records (by decide) rest).1
+  have moveEdge := EpochStage.action_cases.mp move
+  simp only [EpochStage.Edge, pq, ↓reduceDIte] at moveEdge
+  refine ⟨m, moved, kept.1, kept.2, moveEdge, later.1, later.2, ?_⟩
+  simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
+    Except.ok.injEq] at moveEdge
+  obtain ⟨_, _, rfl⟩ := moveEdge
+  exact registry
 
 /-- Block execution leaves the proposer lookahead unchanged. -/
 theorem processBlockExecution_proposerLookahead {body : BeaconBlockBody preset fork}

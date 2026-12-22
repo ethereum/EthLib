@@ -1683,6 +1683,17 @@ theorem mem_getActiveValidatorIndices_of_getBeaconCommittee {rulesFork : Fork}
   obtain ⟨_, _, _, _, _, _, committeeOk⟩ := getBeaconCommittee_ok computed
   simpa using mem_of_computeCommittee committeeOk mem
 
+/-- Each member of a committee is active at the epoch of its slot, at its own position. -/
+theorem isActiveAt_of_getBeaconCommittee {rulesFork : Fork} {state : BeaconState preset fork}
+    {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
+    (computed : getBeaconCommittee config state slot index rulesFork = .ok committee)
+    {member : ValidatorIndex} (mem : member ∈ committee) :
+    isActiveAt state (computeEpochAtSlot preset slot) member.toNat = true := by
+  have indicesOk := getActiveValidatorIndicesChecked_of_getBeaconCommittee computed
+  have listed := mem_getActiveValidatorIndices_of_getBeaconCommittee computed mem
+  exact isActiveAt_eq_true_iff.mpr
+    ((mem_iff_of_getActiveValidatorIndicesChecked_ok indicesOk).mp listed)
+
 /-- No validator is in two committees of one epoch. -/
 theorem eq_of_mem_getBeaconCommittee {state : BeaconState preset fork}
     -- The registry must stay within its limit.

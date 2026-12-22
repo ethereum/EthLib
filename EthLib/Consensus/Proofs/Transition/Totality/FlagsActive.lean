@@ -162,17 +162,6 @@ private theorem flagsFrameLaws : EpochFrameLaws (@FlagsFrame preset fork) where
 
 /-! ## Attestations -/
 
-/-- Each member of a committee is active at the epoch of its slot, at its own position. -/
-private theorem isActiveAt_of_getBeaconCommittee {slot : Slot} {index : CommitteeIndex}
-    {committee : Array ValidatorIndex}
-    (computed : getBeaconCommittee config state slot index = .ok committee)
-    {member : ValidatorIndex} (mem : member ∈ committee) :
-    isActiveAt state (computeEpochAtSlot preset slot) member.toNat = true := by
-  have indicesOk := getActiveValidatorIndicesChecked_of_getBeaconCommittee computed
-  have listed := mem_getActiveValidatorIndices_of_getBeaconCommittee computed mem
-  exact isActiveAt_eq_true_iff.mpr
-    ((mem_iff_of_getActiveValidatorIndicesChecked_ok indicesOk).mp listed)
-
 /-- Setting the flags of attesters changes only the positions of the attesters. -/
 private theorem foldlM_addAttesterFlags_positions {total : Gwei} {earned : List UInt64}
     {attesters : List ValidatorIndex} {participation updated : EpochParticipation preset fork}

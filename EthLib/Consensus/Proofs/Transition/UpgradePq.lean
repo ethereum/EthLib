@@ -483,6 +483,26 @@ theorem upgradeToPq_isActiveAt {pre : BeaconState preset .hegota}
         UInt64.lt_iff_toNat_lt, UInt64.toNat_min]
       omega
 
+/-- A validator that no PQ registration names is inactive from the upgrade epoch on. -/
+theorem upgradeToPq_isActiveAt_eq_false_of_unregistered {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq}
+    -- The state upgrades from Heze to PQ.
+    (computed : upgradeToPq config pre = .ok after)
+    -- No PQ registration names the position.
+    {position : Nat} (unregistered : ∀ registration ∈ getValidatorPqRegistrations pre,
+      registration.validatorIndex ≠ position.toUInt64)
+    -- The epoch is the upgrade epoch or later.
+    {epoch : Epoch} (late : getCurrentEpoch pre ≤ epoch) :
+    -- The position is inactive in that epoch.
+    isActiveAt after epoch position = false := by
+  have none : (getValidatorPqRegistrations pre).any (·.validatorIndex == position.toUInt64) =
+      false := by
+    rw [Array.any_eq_false']
+    intro registration member same
+    exact unregistered registration member (by simpa using same)
+  rw [upgradeToPq_isActiveAt computed, decide_eq_false (UInt64.not_lt.mpr late), none]
+  simp
+
 /-- The upgrade to PQ is an upgrade frame. -/
 theorem upgradeFrame_upgradeToPq {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after) :
