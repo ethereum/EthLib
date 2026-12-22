@@ -24,7 +24,7 @@ package «EthLib» where
   moreLeancArgs := #["-fPIC", "-ffunction-sections", "-fdata-sections"]
   -- A tactic that never runs is dead code, and it hides which step closes a goal.
   --
-  -- `lake build --wfail` then fails on one, in every library.
+  -- `lake build --wfail` then rejects one in each library that it builds.
   leanOptions := #[⟨`linter.extra.unreachableTactic, true⟩]
 
 require "leanprover-community" / "mathlib" @ git "v4.36.0"

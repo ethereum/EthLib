@@ -588,7 +588,7 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
     congr 1
     unfold touchAccount
     split <;> apply eq_of_fields
-    -- Only the written accounts and the read accounts come in another order.
+    -- Only the written accounts come in another order.
     all_goals try rfl
     all_goals
       apply Std.ExtTreeMap.ext_getElem?
