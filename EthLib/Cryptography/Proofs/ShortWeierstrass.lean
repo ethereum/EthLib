@@ -245,6 +245,18 @@ theorem pointCode_injective (hp : p % 2 = 1) {W : WeierstrassCurve.Affine (ZMod 
       subst hy
       rfl
 
+/-- A curve with `a₁ = a₃ = 0` over `ZMod p`, `p` odd, has finitely many points. -/
+theorem finite_point_of_a₁_a₃ (hp : p % 2 = 1) {W : WeierstrassCurve.Affine (ZMod p)}
+    (h₁ : W.a₁ = 0) (h₃ : W.a₃ = 0) : Finite W.Point :=
+  Finite.of_injective _ (pointCode_injective hp h₁ h₃)
+
+/-- A curve with `a₁ = a₃ = 0` over `ZMod p`, `p` odd, has at most `2 p + 1` points. -/
+theorem natCard_point_le_of_a₁_a₃ (hp : p % 2 = 1) {W : WeierstrassCurve.Affine (ZMod p)}
+    (h₁ : W.a₁ = 0) (h₃ : W.a₃ = 0) : Nat.card W.Point ≤ 2 * p + 1 := by
+  have := Nat.card_le_card_of_injective _ (pointCode_injective hp h₁ h₃)
+  simpa [Nat.card_eq_fintype_card, Fintype.card_option, Fintype.card_prod, ZMod.card,
+    mul_comm] using this
+
 /-- At most `2 p + 1` points: `0`, and at most two for each `x`. -/
 theorem card_point_le : Nat.card (curve a b).Point ≤ 2 * p + 1 := by
   simpa only [Nat.card_zmod] using natCard_point_le a b

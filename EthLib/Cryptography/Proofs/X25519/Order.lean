@@ -17,7 +17,7 @@ So X25519 returns the all-zero output of [§6.1][rfc6] exactly on the five small
 
 Two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
 
-The paper's §3 notes this symmetry of `n / 8` and `ℓ - n / 8`.
+The paper's §3 uses this symmetry of `n / 8` and `ℓ - n / 8` in its cost of the kangaroo method.
 
 [rfc4]: https://www.rfc-editor.org/rfc/rfc7748#section-4.1
 [rfc6]: https://www.rfc-editor.org/rfc/rfc7748#section-6.1
@@ -218,21 +218,13 @@ theorem twistSubgroupOrder_prime : Nat.Prime twistSubgroupOrder :=
 
 /-! ## Counting points -/
 
-/-- A curve with `a₁ = a₃ = 0` over `ZMod p`, `p` odd, has at most `2 p + 1` points. -/
-private theorem natCard_point_le {p : ℕ} [Fact p.Prime] (hp : p % 2 = 1)
-    {W : WeierstrassCurve.Affine (ZMod p)} (h₁ : W.a₁ = 0) (h₃ : W.a₃ = 0) :
-    Nat.card W.Point ≤ 2 * p + 1 := by
-  have := Nat.card_le_card_of_injective _ (ShortWeierstrass.pointCode_injective hp h₁ h₃)
-  simpa [Nat.card_eq_fintype_card, Fintype.card_option, Fintype.card_prod, ZMod.card,
-    mul_comm] using this
-
 private theorem mod_two_modulus : modulus % 2 = 1 := by decide
 
 private theorem finite_curve25519 : Finite curve25519.Point :=
-  Finite.of_injective _ (ShortWeierstrass.pointCode_injective mod_two_modulus rfl rfl)
+  ShortWeierstrass.finite_point_of_a₁_a₃ mod_two_modulus rfl rfl
 
 private theorem finite_curve25519Twist : Finite curve25519Twist.Point :=
-  Finite.of_injective _ (ShortWeierstrass.pointCode_injective mod_two_modulus rfl rfl)
+  ShortWeierstrass.finite_point_of_a₁_a₃ mod_two_modulus rfl rfl
 
 /-- A prime `q` divides the group order if some element is killed by `c q` but not by `c`. -/
 private theorem prime_dvd_natCard {G : Type*} [AddCommGroup G] [Finite G] {c q : ℕ}
@@ -281,7 +273,7 @@ theorem natCard_curve25519 : Nat.card curve25519.Point = 8 * order := by
     Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) h8 hl
   -- There are at most `2 p + 1` points, fewer than `16 ℓ`.
   exact eq_of_dvd_of_le hd Nat.card_pos (by decide)
-    (natCard_point_le mod_two_modulus (W := curve25519) rfl rfl)
+    (ShortWeierstrass.natCard_point_le_of_a₁_a₃ mod_two_modulus (W := curve25519) rfl rfl)
 
 /-! ## The order of the quadratic twist -/
 
@@ -338,7 +330,8 @@ private theorem natCard_curve25519Twist_mem :
     Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide) h4 hl
   -- There are at most `2 p + 1` points, fewer than `12 ℓ'`.
   rcases eq_or_eq_of_dvd_of_le hd Nat.card_pos (by decide)
-    (natCard_point_le mod_two_modulus (W := curve25519Twist) rfl rfl) with h | h
+      (ShortWeierstrass.natCard_point_le_of_a₁_a₃ mod_two_modulus (W := curve25519Twist) rfl rfl)
+    with h | h
   · exact .inl h
   · right; rw [h]; ring
 

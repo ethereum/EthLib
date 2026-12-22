@@ -129,6 +129,11 @@ def twistUCoord (B : F) {W : WeierstrassCurve.Affine F} : W.Point → F
   | .zero => 0
   | .some x _ _ => x / B
 
+/-- A point and its negation share their u-coordinate. -/
+theorem twistUCoord_neg (B : F) {W : WeierstrassCurve.Affine F} (P : W.Point) :
+    twistUCoord B (-P) = twistUCoord B P := by
+  cases P <;> rfl
+
 /-- `(X : Z)` is a nonzero multiple of `(x : B)` for the point `(x, y)` of the twist by `B`.
 
 At infinity, it is a nonzero multiple of `(1 : 0)`.

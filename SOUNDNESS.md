@@ -1190,7 +1190,8 @@ The decoding masks bit 255 and reduces modulo `p`, so this covers the 14 inputs 
 `natCard_curve25519Twist` proves that the twist has `4 ℓ'` points, for the prime `ℓ' = 2 ^ 253 - 55484635554744707071703875581767296995` of [the Curve25519 paper, §3](https://cr.yp.to/ecdh/curve25519-20060209.pdf) (`twistSubgroupOrder_prime`).
 `x25519_eq_encodeUCoordinate_zero_iff` proves the converse of the result above: X25519 returns 32 zero bytes only on those five decoded inputs.
 `publicKey_eq_iff` proves that two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ`.
-The second case is the symmetry of `n / 8` and `ℓ - n / 8` that the paper's §3 notes; about `2 ^ 124` values of `n / 8` have such a partner.
+The second case is the symmetry of `n / 8` and `ℓ - n / 8` that the paper's §3 uses in its cost of the kangaroo method.
+Exactly `ℓ - 2 ^ 252 + 1`, about `2 ^ 124.4`, values of `n / 8` have such a partner.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 
 The ChaCha20-Poly1305 proofs cover output length, counter exhaustion, rejection of a wrong tag and the round trip (`Proofs/ChaCha20Poly1305.lean`).
