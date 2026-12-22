@@ -132,16 +132,7 @@ private theorem refillSlotStateGas_prepend (evm : Evm fork Meter) (address : Add
       (refillSlotStateGas evm address key amount).prependSimulatedLogs logs := by
   unfold refillSlotStateGas Evm.prependSimulatedLogs
   dsimp only
-  cases evm.message.txEnv.frame with
-  | none => rfl
-  | some view =>
-    dsimp only
-    by_cases hz : amount = 0
-    · simp only [hz, ↓reduceIte]
-    · by_cases ho : (evm.substate.frame.owner? address key).getD view.index = view.index
-      · simp only [hz, ho, ↓reduceIte]
-        rfl
-      · simp only [hz, ho, ↓reduceIte]
+  cases evm.message.txEnv.frame <;> rfl
 
 /-- A charge of the state gas of a slot keeps the logs in front. -/
 private theorem chargeSlotStateGas_prepend (evm : Evm fork Meter) (address : Address)

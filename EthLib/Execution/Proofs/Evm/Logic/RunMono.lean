@@ -493,12 +493,7 @@ theorem refillSlotStateGas_addGas (evm : Evm fork Nat) (address : Address) (key 
   | none => rfl
   | some view =>
     dsimp only
-    by_cases hz : amount = 0
-    · simp only [hz, ↓reduceIte]
-    · by_cases ho : (evm.substate.frame.owner? address key).getD view.index = view.index
-      · simp only [hz, ho, ↓reduceIte]
-        rfl
-      · simp only [hz, ho, ↓reduceIte]
+    split <;> rfl
 
 /-- A charge of the state gas of a slot that the gas covers succeeds.
 

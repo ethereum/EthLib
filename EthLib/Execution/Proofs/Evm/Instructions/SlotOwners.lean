@@ -77,10 +77,10 @@ private theorem owner?_refillSlotStateGas (evm : Evm fork Meter) (address : Addr
     (refillSlotStateGas evm address key amount).substate.frame.owner? other otherKey =
       if amount = 0 then evm.substate.frame.owner? other otherKey
       else (evm.substate.frame.eraseOwner address key).owner? other otherKey := by
-  simp only [refillSlotStateGas, frame]
+  simp only [refillSlotStateGas, frame, FrameTxState.refillSlot]
   split
   · rfl
-  · split <;> rfl
+  · cases evm.substate.frame.owner? address key <;> dsimp only <;> split <;> rfl
 
 private theorem owner?_of_chargeSlotStateGas_eq_ok {evm after : Evm fork Meter}
     {address : Address} {key : Bytes32} {amount : Nat} {view : FrameView}

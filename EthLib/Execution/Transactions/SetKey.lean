@@ -54,19 +54,9 @@ structure KeyPayment where
 /-- The gas and ownership changes for one word, or a halt when a pool cannot pay. -/
 def payKeyWord (fork : Fork) (sender : Address) (index : Nat) (slot : Bytes32)
     (original current new : U256) (cold : Bool) (p : KeyPayment) : Option KeyPayment :=
-  -- EIP-8141, State-gas attribution and refills.
-  --
-  -- A refill for an earlier frame reduces its receipt.
-  --
-  -- Only a refill for this frame goes back into its pool.
   let refill := sstoreStateRefill fork original current new
-  let owner := match p.st.owner? sender slot with
-    | some earlier => earlier
-    | none => index
-  let pool := if owner = index then p.pool + refill else p.pool
-  let st := if refill = 0 then p.st else
-    let st := p.st.eraseOwner sender slot
-    if owner = index then st else st.addRefund owner refill
+  let (st, credit) := p.st.refillSlot sender slot index refill
+  let pool := p.pool + credit
   -- EIP-8141, Set-key operation, step 5. Use the same costs and refund as SSTORE.
   let cost := sstoreCost fork original current new cold
   let charge := sstoreStateGas fork original current new

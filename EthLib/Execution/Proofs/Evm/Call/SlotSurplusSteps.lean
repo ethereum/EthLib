@@ -196,12 +196,15 @@ private theorem refillSlotStateGas_used {evm after : Evm fork StateGasMeter}
   unfold refillSlotStateGas
   split
   · exact ⟨rfl, hr.ge⟩
-  · dsimp only
+  · rename_i view _
+    dsimp only
     split
     · exact ⟨rfl, Int.sub_le_self _ (Int.natCast_nonneg _)⟩
-    · split
-      · exact ⟨rfl, hr.ge⟩
-      · exact ⟨rfl, Int.sub_le_self _ (Int.natCast_nonneg _)⟩
+    · rename_i spent
+      have full : (evm.substate.frame.refillSlot address key view.index amount).2 = amount :=
+        (evm.substate.frame.refillSlot_facts address key view.index amount).2.2.resolve_left spent
+      rw [full]
+      exact ⟨rfl, hr.ge⟩
 
 /-- From Glamsterdam, SSTORE pays for its slots.
 

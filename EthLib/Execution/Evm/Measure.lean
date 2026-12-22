@@ -146,9 +146,7 @@ theorem refillSlotStateGas_pays [LawfulGasMeter Meter] (evm : Evm fork Meter) (a
   · dsimp only
     split
     · exact .of_eq rfl rfl
-    · split
-      · exact ⟨LawfulGasMeter.gasHeld_refill _ _, rfl⟩
-      · exact .of_eq rfl rfl
+    · exact ⟨LawfulGasMeter.gasHeld_refill _ _, rfl⟩
 
 /-- A charge of state gas for a slot pays nothing, and raises no gas held. -/
 theorem chargeSlotStateGas_pays [LawfulGasMeter Meter] {evm after : Evm fork Meter}

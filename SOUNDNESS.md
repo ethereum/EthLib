@@ -2651,8 +2651,17 @@ On failure only recorded reads can change the run (`executeSetKey_failure` in `P
 The operation keeps the payer (`executeSetKey_payer`).
 Under `IndicatorsNotEmpty`, installing the indicator gives every storage write an account (`storeKey_isOk`).
 The agreement proof for the whole frame covers reads from pricing the writes, even on failure (`executeFrame_agrees` in `Proofs/Transactions/FrameNoninterference.lean`).
+
+In a frame transaction, SSTORE and set-key share the [slot refill rule][refill8141].
+For a nonzero refill with a recorded owner, `FrameTxState.refillSlot_of_owner` in `Proofs/Evm/Machine/Frame.lean` shows that the journal removes the owner.
+If the current frame paid for the slot, it gets the gas back in its pool.
+Otherwise the journal records a deduction from the earlier frame's receipt and the current frame gets no gas.
+A zero refill leaves the journal unchanged (`FrameTxState.refillSlot_zero`).
+All three cases preserve the payer and sender approval (`FrameTxState.refillSlot_facts`).
+
 The escrow replay theorems of `Proofs/Transactions/FrameReservation.lean` cover a prefix whose `VERIFY` frames run at accounts without code, not at keyed accounts.
 
+[refill8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#state-gas-attribution-and-refills
 [setkey8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
 [keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code
 

@@ -85,6 +85,33 @@ theorem chargeGas_eq_ok_iff {evm after : Evm fork Nat} {amount : Nat} :
       exact ⟨by omega, h⟩
     · exact And.right
 
+/-- Without a refill the journal and the current pool stay as they were. -/
+theorem FrameTxState.refillSlot_zero (st : FrameTxState) (address : Base.Address)
+    (key : Base.Bytes32) (index : Nat) :
+    st.refillSlot address key index 0 = (st, 0) := rfl
+
+/-- A refill clears the owner and credits only the frame that paid for the slot. -/
+theorem FrameTxState.refillSlot_of_owner {st : FrameTxState} {address : Base.Address}
+    {key : Base.Bytes32} {owner amount : Nat} (index : Nat)
+    (owns : st.owner? address key = some owner) (positive : amount ≠ 0) :
+    st.refillSlot address key index amount =
+      if owner = index then (st.eraseOwner address key, amount)
+      else ((st.eraseOwner address key).addRefund owner amount, 0) := by
+  simp only [FrameTxState.refillSlot, positive, owns, ↓reduceIte]
+
+/-- A refill keeps approvals and gives the current frame either zero or the full amount. -/
+theorem FrameTxState.refillSlot_facts (st : FrameTxState) (address : Base.Address)
+    (key : Base.Bytes32) (index amount : Nat) :
+    let (after, credit) := st.refillSlot address key index amount
+    after.payer = st.payer ∧ after.senderApproved = st.senderApproved ∧
+      (credit = 0 ∨ credit = amount) := by
+  unfold FrameTxState.refillSlot
+  dsimp only
+  split
+  · exact ⟨rfl, rfl, .inl rfl⟩
+  · cases st.owner? address key <;> dsimp only <;> split
+    all_goals first | exact ⟨rfl, rfl, .inr rfl⟩ | exact ⟨rfl, rfl, .inl rfl⟩
+
 /-- With the meter of state gas, a refill of nothing keeps the gas left. -/
 theorem gasLeft_refill_zero_stateGas (meter : StateGasMeter) :
     GasMeter.gasLeft (GasMeter.refill meter 0) = GasMeter.gasLeft meter := by

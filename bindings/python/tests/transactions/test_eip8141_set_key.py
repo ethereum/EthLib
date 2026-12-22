@@ -1,7 +1,9 @@
-"""EIP-8141 set-key frames at Hegotá."""
+"""EIP-8141 set-key frames and slot refills at Hegotá."""
 
 # EIP-8141, Default code, Account key and Set-key operation.
-# EIP-8037, New parameters. EIP-8038, Parameters. EIP-2200, Specification.
+# EIP-8141, State-gas attribution and refills.
+# EIP-8037, New parameters and Gas accounting for SSTORE.
+# EIP-8038, Parameters and SSTORE pricing. EIP-2200, Specification.
 # Repository: ethereum/EIPs
 # Commit: 255a0b123e449404e1fa8c732cd14a5afda3ca2b
 
@@ -179,15 +181,82 @@ def test_set_key_before_payment(k: int) -> None:
     assert (sender.nonce, sender.code, sender.storage) == (1, keyed.KEYED, _words(new))
 
 
-def test_set_key_prior_receipt_refill() -> None:
-    """A used zero word returns the state gas to its original paying frame."""
-    first, second = b"a" * 64, b"b" * 43 + bytes(21)
+@pytest.mark.parametrize("prefix", [43, 11])
+def test_set_key_prior_receipt_refill(prefix: int) -> None:
+    """Clearing one or two words reduces the first frame's charge for each word."""
+    first, second = b"a" * 64, b"b" * prefix + bytes(64 - prefix)
     pre = state(Account(keyed.VERIFIER, b"\x00"))
     tx = frame_tx([_set(first), _set(second)], proofs=[_proof(first), _proof(second)])
     result = run(tx, pre)
-    assert frame_receipts(result)[-2:] == [(1, 45400, 231030), (1, 700, 0)]
+    # The indicator costs 23 bytes and each remaining word costs 64.
+    remaining = 2 if prefix == 43 else 1
+    charge = (23 + 64 * remaining) * 1530
+    assert frame_receipts(result)[-2:] == [(1, 45400, charge), (1, 700, 0)]
     expected = {k: v for k, v in _words(second).items() if v}
     assert account_of(result, SENDER).storage == expected
+
+
+def test_sstore_spends_its_own_refill() -> None:
+    """A single frame can fund two creations with one slot's budget if it clears the first."""
+    # Store 1 in slot 0, clear slot 0 and store 1 in slot 1.
+    code = bytes.fromhex("6001 6000 55 6000 6000 55 6001 6001 55 00")
+    call = frame(Mode.SENDER, target=keyed.SPONSOR, execution=50_000, state=97_920)
+    result = run(frame_tx([call]), state(Account(keyed.SPONSOR, code)))
+    # Cold entry, six pushes, two cold creations and a warm clear.
+    assert frame_receipts(result)[-1] == (1, 3000 + 18 + 2 * 12100 + 100, 64 * 1530)
+    assert account_of(result, keyed.SPONSOR).storage == {1: 1}
+
+
+def test_sstore_refills_the_prior_frame() -> None:
+    """Two frames write the same slot. Only the first frame paid for its creation."""
+    # Store the first word of call data in slot 0. Empty data supplies zero on the second call.
+    code = bytes.fromhex("6000 35 6000 55 00")
+    create = frame(Mode.SENDER, target=keyed.SPONSOR, execution=20_000, state=97_920, data=b"\x01")
+    clear = frame(Mode.SENDER, target=keyed.SPONSOR, execution=5000)
+    result = run(frame_tx([create, clear]), state(Account(keyed.SPONSOR, code)))
+    # The first call pays for cold entry and creation. Both accesses are warm on the second call.
+    assert frame_receipts(result)[-2:] == [(1, 3000 + 9 + 12100, 0), (1, 100 + 9 + 100, 0)]
+    assert account_of(result, keyed.SPONSOR).storage == {}
+
+
+@pytest.mark.parametrize("pool", [97_919, 97_920])
+def test_set_key_refill_only_credits_the_owner(pool: int) -> None:
+    """Only the frame that created the second word receives the refill for clearing it."""
+    old, new = b"a" * 43, b"b" * 11 + bytes(32) + b"x"
+    # Rewriting the old key earns no refill and must keep the first frame as owner.
+    # The new key clears the second word before it needs 64 * 1530 for a third.
+    tx = frame_tx(
+        [_set(old), _set(old, pool=0), _set(new, pool=pool)], proofs=[_proof(old), _proof(new)]
+    )
+    result = run(tx, state(Account(keyed.VERIFIER, b"\x00")))
+    receipts = frame_receipts(result)[-3:]
+    if pool < 97_920:
+        assert receipts == [(1, 33300, 231030), (1, 500, 0), (0, 70000, 0)]
+        assert account_of(result, SENDER).storage == _words(old)
+    else:
+        # The first frame still pays for the indicator and one word.
+        # The last pays 100 for entry, 400 for warm reads and writes and 12100 for slot 2.
+        assert receipts == [(1, 33300, 133110), (1, 500, 0), (1, 12600, 97920)]
+        assert account_of(result, SENDER).storage == {k: v for k, v in _words(new).items() if v}
+
+
+def test_set_key_batch_restores_prior_slot_charges() -> None:
+    """A failed batch restores two slot charges so a later frame can undo just one."""
+    first = b"a" * 64
+    # The first 11 key bytes fit beside the verifier and length in the first word.
+    clear_both = b"b" * 11 + bytes(53)
+    clear_second = b"c" * 11 + bytes(32)
+    batch = _set(clear_both, pool=0, flags=ATOMIC_BATCH_FLAG)
+    fail = frame(Mode.SENDER, execution=99)
+    tx = frame_tx(
+        [_set(first), batch, fail, _set(clear_second, pool=0)],
+        proofs=[_proof(first), _proof(clear_both), _proof(clear_second)],
+    )
+    result = run(tx, state(Account(keyed.VERIFIER, b"\x00")))
+    # Only the last clear survives, leaving (23 + 2 * 64) * 1530 on the first receipt.
+    assert frame_receipts(result)[-4:] == [(1, 45400, 231030), (1, 700, 0), (0, 99, 0), (1, 600, 0)]
+    expected = _words(first) | _words(clear_second)
+    assert account_of(result, SENDER).storage == {k: v for k, v in expected.items() if v}
 
 
 def test_set_key_after_wallet_approval() -> None:

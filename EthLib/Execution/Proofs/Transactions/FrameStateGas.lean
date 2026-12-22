@@ -204,8 +204,12 @@ private theorem payKeyWord_stateGas {sender : Address} {index : Nat} {slot : Byt
   have bound := sstoreStateGas_le fork original current new cold
   unfold payKeyWord at h
   dsimp only at h
-  -- A refill to this frame increases the available pool. Other refills leave it alone.
-  split at h <;> split at h <;> split at h <;> cases h <;> dsimp only <;> omega
+  -- The credit is nonnegative regardless of which frame paid for the slot.
+  split at h
+  · cases h
+  · cases h
+    dsimp only
+    omega
 
 /-- The bound for one SSTORE adds up over all the paid words. -/
 private theorem priceKeyWords_stateGas {state : TransactionState} {sender : Address}

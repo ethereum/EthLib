@@ -166,12 +166,12 @@ theorem refillSlotStateGas_facts (evm : Evm fork FrameGasMeter) (address : Addre
   unfold refillSlotStateGas
   split
   · exact ⟨rfl, rfl, rfl, rfl, rfl, Nat.le_add_right _ _⟩
-  · dsimp only
+  · rename_i view _
+    have payer := (evm.substate.frame.refillSlot_facts address key view.index amount).1
+    dsimp only
     split
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩
-    · split
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, Nat.le_add_right _ _⟩
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+    · exact ⟨rfl, rfl, payer, rfl, rfl, Nat.le_refl _⟩
+    · exact ⟨rfl, rfl, payer, rfl, rfl, Nat.le_add_right _ _⟩
 
 /-- A charge of execution gas lowers the gas left by its amount, and keeps the rest. -/
 theorem chargeGas_facts {evm after : Evm fork FrameGasMeter} {amount : Nat}
