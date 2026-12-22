@@ -2,7 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.StorageInvariant
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryStorage
-public import EthLib.Execution.Proofs.Evm.Logic.LessGas
+public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 
 /-!
 # Proofs: the history storage contract of EIP-2935 keeps its ring in every reachable state
@@ -11,7 +11,7 @@ The contract keeps the hashes in its first 8191 slots, so every other slot reads
 
 Each call that runs its code keeps that, whoever calls it and whatever its gas.
 
-So every state that a chain reaches from Cancun to BPO5 keeps it.
+So every state that a chain reaches from Cancun onward keeps it.
 
 The chain must start where the contract holds its code and its storage meets the ring.
 
@@ -151,26 +151,28 @@ theorem codeHyp_CODE : CodeHyp CODE where
     decide +kernel
   noDelegate := delegatedAddress_CODE
 
-/-- From Shapella, each call that runs the code keeps the ring, with one counter of gas. -/
-theorem framesKeepCode (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :
-    FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Nat Ring := by
+/-- From Shapella, each call that runs the code keeps the ring, under any lawful gas meter. -/
+theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :
+    FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Meter Ring := by
   intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
-  have start : At CODE message 0 [] .empty meter state substate .empty
-      (startFrame message state substate meter) := by
-    refine ⟨hcode, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rw [← hcode]
-    rfl
-  exact low_of_halts_or_stuck (B := 30000 * storageGasScale fork)
-    (fun _ hg => hoare_frame hyp hfork good hat hg) start within hrun herr
+  refine (runFrame_of_hoareG (B := 30000 * storageGasScale fork)
+    (Q := fun t _ _ => GoodAt HISTORY_STORAGE_ADDRESS CODE Ring t)
+    within supportedCode_CODE hcode ?_ hrun herr).2
+  intro g hg
+  refine Triple.consequence (hoare_frame hyp hfork good hat hg) (fun _ h => h) ?_
+  rintro z (⟨stopped, kept⟩ | stuck)
+  · exact .inl ⟨stopped, fun _ => kept⟩
+  · exact .inr stuck
 
-/-- From Cancun to BPO5, the ring holds in every state that a chain reaches.
+/-- From Cancun onward, the ring holds in every state that a chain reaches.
 
 The chain must start where the contract holds its code and its storage meets the ring.
 
 No block on the way may output or set a code that collides with the code of the contract. -/
 theorem ring_of_reaches {chain chain' : BlockChain}
-    -- The chain reaches `chain'` by blocks from Cancun to BPO5 that keep apart from the code.
-    (reaches : chain.Reaches (fun chain fork block => .dencun ≤ fork ∧ fork < .glamsterdam ∧
+    -- The chain reaches `chain'` by blocks from Cancun onward that keep apart from the code.
+    (reaches : chain.Reaches (fun chain fork block => .dencun ≤ fork ∧
       BlockApart CODE chain block) chain')
     -- In the state of `chain`, with no writes, the contract holds its code and meets the ring.
     (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring
@@ -190,6 +192,7 @@ theorem ring_of_reaches {chain chain' : BlockChain}
           storageClears := ∅ }) :=
   reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
     (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
-    (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) (fun _ _ _ h => h.2.2) start
+    (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
+    (fun _ _ _ h => h.2) start
 
 end EthLib.Execution.Blocks.HistoryStorage

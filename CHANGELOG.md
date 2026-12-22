@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the ring of the EIP-2935 history storage contract holds from Glamsterdam too, under the state gas meter ([#7081](https://github.com/ethereum/EthLib/pull/7081)).
+  `runFrame_of_hoareG` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) lifts a gas-monotone `HoareG` specification of a frame that sends no message, on code that passes `SupportedCode`, to any `LawfulGasMeter`.
+  `HistoryStorage.framesKeepCode` and `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) now cover every fork from Cancun onward.
+
 - In Lean, the requests that the contracts of a block return are their request lists in contract order, each from the return data of its own call ([#7080](https://github.com/ethereum/EthLib/pull/7080)).
   `readRequests_requestLists` (new, `Execution/Proofs/Blocks/SystemCall.lean`) gives the return data of each request contract's call, run after the calls before it.
 
@@ -6313,6 +6317,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `HistoryStorage.framesKeepCode` now takes any lawful gas meter and `HistoryStorage.ring_of_reaches` covers every fork from Cancun onward (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`, [#7081](https://github.com/ethereum/EthLib/pull/7081)).
+  `ring_of_reaches` drops the pre-Glamsterdam upper bound from its reachability predicate.
+  Migration: build the reachability proof for `HistoryStorage.ring_of_reaches` without the `fork < .glamsterdam` conjunct, and pass `(Meter := Nat)` to `HistoryStorage.framesKeepCode` where the meter type is not inferred.
 
 - In Lean, four theorems that restated a lemma of a dependency are removed ([#7070](https://github.com/ethereum/EthLib/pull/7070)): `Ssz.shiftRight_succ` (`Serialization/Proofs/Ssz/Merkle/Gindex.lean`) and `Ssz.shiftRight_le` (`Serialization/Proofs/Ssz/Merkle/Verify.lean`) restated `Nat.shiftRight_succ` and `Nat.shiftRight_le` of Lean core; `Char.toLower_toUpper` and `Char.toUpper_toLower` (`Base/Proofs/Hex.lean`) restated `Char.toLower_toUpper_eq_toLower` and `Char.toUpper_toLower_eq_toUpper` of Batteries.
   Migration: use the dependency lemmas in their place; the named arguments `index` and `level` of the `Ssz` lemmas are `m` and `n` in the `Nat` ones, and the `Char` lemmas need `import Batteries.Data.Char.AsciiCasing`.

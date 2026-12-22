@@ -72,6 +72,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterRun
 public import EthLib.Execution.Proofs.Evm.Logic.MeterCost
 -- STATICCALL to no code fails closed under that meter.
 public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
+-- A gas-monotone counter specification of a frame carries to any lawful meter.
+public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 
 /-!
 # `EthLib.Execution.Proofs.Evm.Logic`
