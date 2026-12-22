@@ -13,8 +13,7 @@ Not yet released.
   `SignersWithinActive.of_stake_sdiff_le` (new, `Consensus/Proofs/Transition/Totality/Signers.lean`) states it for a state from Altair.
   `Run.signersWithinActive_of_departureAllowance` (new, `Consensus/Proofs/Transition/DepartureQueue/Signers.lean`) gives it at the end of a run from Electra.
   It assumes that the active validators outside the unslashed signers of each flag weigh at least a bound on the inherited exits plus the departure allowance of the run.
-- In Lean, a run's departure budget supplies the epoch-boundary signer bound from Electra ([#7100](https://github.com/ethereum/EthLib/pull/7100)).
-  `ChainHolds.advanceSlotAcross_exists_ok_of_departureAllowance` (new, same file) combines it with `ChainHolds.advanceSlotAcross_exists_ok` so the next bounded slot advance succeeds even while validators exit.
+
 - In Lean, a leaf push rewrites one entry of the branch of the deposit contract, and the deposit root reads only the entries at the set bits of the count ([#7102](https://github.com/ethereum/EthLib/pull/7102)).
   `DepositContract.branch_of_pushLeaf_eq_ok` (new, `Consensus/Proofs/DepositContract/Tree.lean`) shows that a leaf push rewrites only the branch entry at the lowest set bit of the new deposit count.
   `DepositContract.getDepositRoot_eq_of_branch_eq_at_set_bits` (new, same file) shows that two contracts with the same count, whose branches agree at each level where that count has a set bit, have the same deposit root.
