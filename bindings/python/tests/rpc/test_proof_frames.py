@@ -218,7 +218,8 @@ def _signed_frames(
 
 def _leansphincs_frame(key: bytes, proof: bytes, message: bytes = bytes(40)) -> list[Item]:
     """A leanSPHINCS proof frame, whose 40 zero bytes stand for the 40-byte signature hash."""
-    # The leanSPHINCS verifier costs 23500 gas after access to its address.
+    # EIP-8141, Protocol Verifiers, at 4cebdca7c381465dfe83f761be46786e8c63489c.
+    # The verifier takes a 40-byte key and message and charges 23500 gas after address access.
     return _proof_frame(LEANSPHINCS_VERIFIER, key, proof, 30_000, message)
 
 

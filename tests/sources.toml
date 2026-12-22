@@ -151,6 +151,10 @@ commit = "cd68a8f704038dd75361225044e852582f1d4ed1"
 [repositories."ethereum/EIPs, EIP-8141 devnet-1"]
 commit = "e20631d9bdb1971a07c4670519237f5477c8d6cf"
 
+# The 160-bit leanSPHINCS verifier and its Lean proofs use this revision of EIP-8141.
+[repositories."ethereum/EIPs, EIP-8141 leanSPHINCS 160-bit"]
+commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
+
 # The EIP-8141 signing preimage, transaction identifier and payload hash.
 [repositories."ethereum/EIPs, EIP-8141 frame hashes"]
 commit = "fe87cdec84fe63ad65fe6976fb9268d81a1beb0c"
