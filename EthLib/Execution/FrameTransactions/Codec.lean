@@ -98,7 +98,7 @@ def FrameTransaction.itemWithFrames (items : List Item) (tx : FrameTransaction) 
     Codec.toItem tx.sender, .list items, Codec.toItem tx.fees,
     Codec.toItem (tx.blobVersionedHashes.map (·.bytes))]
 
-/-- The transaction item with each frame encoded by `frameItem`. -/
+/-- The transaction item, with each frame encoded by the given function. -/
 def FrameTransaction.itemWith (frameItem : Frame → Item) (tx : FrameTransaction) : Item :=
   tx.itemWithFrames (tx.frames.map frameItem)
 

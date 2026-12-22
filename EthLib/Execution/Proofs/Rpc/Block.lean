@@ -221,12 +221,6 @@ private theorem encodeTransaction_of_bodyItem {tx : Transaction} {item : Seriali
     obtain ⟨bytes, hb, -⟩ := EthLib.Base.map_ok_iff.mp h
     exact ⟨bytes, hb⟩
 
-/-- The hash of a frame transaction is its canonical signature hash. -/
-theorem _root_.EthLib.Execution.Transactions.transactionHash_frame_of_signatureHash
-    {tx : FrameTransactions.FrameTransaction}
-    {sh : Hash32} (h : frameSignatureHash tx = .ok sh) : transactionHash (.frame tx) = .ok sh :=
-  EthLib.Base.mapError_ok_iff.mpr h
-
 /-- A block with an RLP form has a hash for each of its ommers and each of its transactions.
 
 Each frame transaction must also have a signature hash. -/

@@ -6819,7 +6819,12 @@ Not yet released.
   `frameTransactionHash_binding` now concludes that two transactions with one identifier differ at most in proof bytes of the same length, unless the signing hash collides.
   `framePayloadHash_binding` (`Proofs/Network/Transactions.lean`) gives equal transactions for one payload hash, unless Keccak-256 collides.
   `frameTransactionHash_of_signatureHash` becomes `transactionHash_frame_of_signatureHash` and returns the signature hash itself.
-  The witness hash, its collision theorems and `frameSignatureHash_binding` are removed; use `frameTransactionHash_binding`.
+  `mode_eq_of_elidedFrameItem`, `claim_eq_of_elidedFrameItem`, `eq_of_elidedFrameItem` and `elidedFrameItem_eq_of_proofData` take the frame index, and the first three take `.ok` hypotheses.
+  `wireHash_frame`, `wireHash_of_decodeTransaction_frame` and `wireHash_of_decodeNetwork_frame` drop their hash hypothesis and conclude a Keccak-256 hash of the typed bytes.
+  `FrameHashCollision` becomes `FrameSigningCollision`, which takes the signing hash, and `not_frameHashCollision_self` becomes `not_frameSigningCollision_self`.
+  `frameWitnessHash`, `frameSignatureHash_binding`, `frames_eq_or_proof_collision`, `exists_encode_of_frameTransactionHash`, `transactionHash_frame_collision` and `elidedFrameItem_eq_itemWith` are removed; use `frameTransactionHash_binding`.
+  So are the lemmas that only they used: `Frame.dataItem_eq_of_itemWith`, `Frame.mode_eq_of_itemWith`, `FrameTransaction.frameItems_eq_of_itemWith`, `FrameTransaction.eq_of_itemWith`, `eq_of_foldl_append_chunks_eq` and `Frame.proof_size_withData`.
+  `Frame.eq_of_itemWith` moves to `Proofs/FrameTransactions/Codec.lean`, and `transactionHash_frame_of_signatureHash` to `Proofs/Transactions/Envelope.lean`.
 
 - On the PQ branch, the Hegotá fork adds [EIP-8565 VOUCH][vouch8565] at byte `0xa5` ([#6745](https://github.com/ethereum/EthLib/pull/6745)).
   To vouch for a signature, run `VOUCH` as the signer with the value below the key on the stack.

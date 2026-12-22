@@ -23,43 +23,6 @@ The sources are [Signature Hash][sig] and [Transaction Hash][tx] in EIP-8141.
 
 @[expose] public section
 
-/-! ## The items of a frame and of a frame transaction -/
-
-namespace EthLib.Execution.FrameTransactions
-
-open EthLib.Serialization.Rlp
-
-/-- Two frames with one item, whatever data item each carries, and the same data, are equal. -/
-theorem Frame.eq_of_itemWith {f1 f2 : Frame} {x1 x2 : Item} (h : f1.itemWith x1 = f2.itemWith x2)
-    (hd : f1.data = f2.data) : f1 = f2 := by
-  unfold Frame.itemWith at h
-  simp only [Item.list.injEq, List.cons.injEq] at h
-  obtain ⟨h1, h2, h3, h4, h5, -⟩ := h
-  have hi : f1.toItem = f2.toItem := by
-    simp only [Frame.toItem, Frame.itemWith, h1, h2, h3, h4, h5, hd]
-  -- The decoder reads each frame back from its item.
-  have := Frame.ofItem_toItem f1
-  rw [hi, Frame.ofItem_toItem] at this
-  exact (Except.ok.inj this).symm
-
-/-- Two transactions with one item, whatever frame items each carries, differ only in frames. -/
-theorem FrameTransaction.eq_withFrames_of_itemWithFrames {tx1 tx2 : FrameTransaction}
-    {items1 items2 : List Item} (h : tx1.itemWithFrames items1 = tx2.itemWithFrames items2) :
-    tx2 = { tx1 with frames := tx2.frames } := by
-  unfold FrameTransaction.itemWithFrames at h
-  simp only [Item.list.injEq, List.cons.injEq] at h
-  obtain ⟨hc, hk, hn, hs, -, hfee, hb, -⟩ := h
-  have hi : ({ tx1 with frames := tx2.frames } : FrameTransaction).toItem = tx2.toItem := by
-    unfold FrameTransaction.toItem FrameTransaction.itemWith FrameTransaction.itemWithFrames
-    dsimp only
-    rw [hc, hk, hn, hs, hfee, hb]
-  -- The decoder reads each transaction back from its item.
-  have := FrameTransaction.ofItem_toItem tx2
-  rw [← hi, FrameTransaction.ofItem_toItem] at this
-  exact (Except.ok.inj this).symm
-
-end EthLib.Execution.FrameTransactions
-
 namespace EthLib.Execution.Transactions
 
 open EthLib.Base
@@ -83,16 +46,12 @@ theorem elidedFlags_rejected (f : FrameFlags) :
     Except.bind, show ¬f.toNat + 64 < 8 by omega]
   rfl
 
-/-- Elision leaves an already elided proof unchanged. -/
-theorem elideProofData_of_elided {index flags : Nat} (h : flags &&& ELIDED_FLAG ≠ 0)
-    (data : ByteArray) : elideProofData index flags data = .ok (flags, data) := by
-  rw [elideProofData, ite_eq_left h]
-
 /-- A second elision gives the same flags and data as the first. -/
 theorem elideProofData_idempotent {index flags flags' : Nat} {data data' : ByteArray}
     (h : elideProofData index flags data = .ok (flags', data')) :
     elideProofData index flags' data' = .ok (flags', data') := by
-  apply elideProofData_of_elided
+  -- The output carries the elision bit, so a second pass returns it as it is.
+  suffices marked : flags' &&& ELIDED_FLAG ≠ 0 by rw [elideProofData, ite_eq_left marked]
   unfold elideProofData at h
   split at h
   · cases h
@@ -129,9 +88,7 @@ private theorem elidedFrameItem_eq (index : Nat) (f : Frame) :
           else .error (.encoding (.scalarTooLarge f.proof.size 32))
       -- Every other frame keeps its original item.
       else .ok f.toItem := by
-  have hflags : f.flags.toNat &&& ELIDED_FLAG = 0 := by
-    generalize f.flags = flags
-    rcases flags with ⟨_ | _, _ | _, _ | _⟩ <;> decide
+  have hflags := frameFlags_and_elided f.flags
   simp only [elidedFrameItem, elideProofData, hflags, ne_eq, not_true_eq_false, ↓reduceIte,
     Frame.claim, Frame.proof, ByteArray.size_extract, Nat.min_self]
   split
@@ -339,7 +296,7 @@ private theorem signing_binding {α : Type} {hash : ByteArray → α} {s : α}
   -- RLP is injective, so the two signing items agree.
   exact .inl (by rw [hi1, hi2, encode_injective _ _ _ hp1 hp2])
 
-/-- A transaction has no signing collision with itself, so the collision case can fail. -/
+/-- A transaction never collides with itself, so the collision alternative is not always true. -/
 theorem not_frameSigningCollision_self {α : Type} (hash : ByteArray → α) (tx : FrameTransaction) :
     ¬FrameSigningCollision hash tx tx := by
   rintro ⟨i1, i2, p1, p2, hi1, hi2, hp1, hp2, hne, -⟩

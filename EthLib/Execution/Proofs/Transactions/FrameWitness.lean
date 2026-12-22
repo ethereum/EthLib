@@ -5,6 +5,7 @@ public import EthLib.Execution.Evm.FrameContext
 public import EthLib.Execution.Transactions.FrameInclusion
 import EthLib.Base.Proofs.Bytes
 import EthLib.Execution.Proofs.FrameTransactions.Claims
+import EthLib.Execution.Proofs.Transactions.Envelope
 import EthLib.Execution.Proofs.Transactions.FrameGas
 
 /-!
@@ -71,9 +72,7 @@ theorem elidedFrameItem_eq_of_proofData (index : Nat) {f : Frame} {data : ByteAr
   have hc := claimLength_eq_of_extract hclaim
   obtain ⟨hk, hm⟩ := claimLengths_eq_of_extract hclaim
   have hz := claimKeyNonzero_eq_of_extract hclaim
-  have hflags : f.flags.toNat &&& ELIDED_FLAG = 0 := by
-    generalize f.flags = flags
-    rcases flags with ⟨_ | _, _ | _, _ | _⟩ <;> decide
+  have hflags := frameFlags_and_elided f.flags
   simp only [elidedFrameItem, hmode, ↓reduceIte, elideProofData, hc, hsize, hclaim, Frame.claim,
     Frame.itemWith, hflags, ne_eq, not_true_eq_false, validateProofClaim, hk, hm, hz]
 

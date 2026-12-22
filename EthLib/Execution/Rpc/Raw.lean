@@ -30,7 +30,7 @@ namespace BlockRecord
 
 /-- The error of a value of a block that the node cannot compute. -/
 def encodingError (what : String) : RpcError :=
-  -- EthLib uses -32603 when a block field or the input to a hash cannot be encoded.
+  -- EthLib's choice: code -32603 when a block field or the input to a hash cannot be encoded.
   internalError.toRpcError (some s!"{what}: cannot be encoded")
 
 /-- The RLP form of the header of a block. -/

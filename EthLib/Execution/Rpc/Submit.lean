@@ -273,7 +273,7 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
       state raw.tx).mapError submitError
   -- EIP-4844 and EIP-8141: return the identifier of the transaction without any blob wrapper.
   (transactionHash raw.tx).mapError fun _ =>
-    internalError.toRpcError (some "transaction hash: cannot encode the hash input")
+    internalError.toRpcError (some "transaction hash: cannot compute the transaction hash")
 
 end ChainView
 

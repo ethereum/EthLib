@@ -21,14 +21,14 @@ A typed transaction is its type, then the RLP list of its fields.
 
 So the first byte tells the two forms apart.
 
-The signing input sets flag `0x40` on each proof frame ([EIP-8141][claims]).
+The signing input sets flag `0x40` on each proof frame ([EIP-8141][sig]).
 
 It replaces the proof with its length, in four big-endian bytes.
 
 The [transaction hash][tx] is the first 32 bytes of the 40-byte SHAKE256 signature hash.
 
 [eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions
-[claims]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash
+[sig]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash
 [tx]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash
 -/
 
@@ -346,7 +346,7 @@ def validateProofClaim (index : Nat) (data : ByteArray) : Except FrameError Unit
 
 Flags that already carry the elision bit stay as they are, with their data.
 
-The flags of a frame never carry that bit, so only raw inputs reach this case. -/
+A decoded frame never carries that bit; the case follows EIP-8141 for inputs already elided. -/
 def elideProofData (index flags : Nat) (data : ByteArray) : Except FrameError (Nat × ByteArray) :=
   -- EIP-8141, Signature Hash: leave an already elided proof unchanged.
   if flags &&& ELIDED_FLAG ≠ 0 then .ok (flags, data)

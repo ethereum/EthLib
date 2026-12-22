@@ -432,7 +432,7 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
 
 
 def _frame_hash(tx: bytes) -> str:
-    """EIP-8141, Transaction Hash, for the mixed block's single proof frame."""
+    """EIP-8141, Transaction Hash: the canonical signature hash of a frame transaction."""
     fields = as_list(rlp.decode(tx[1:]))
     return "0x" + signature_hash(fields).hex()
 

@@ -197,7 +197,7 @@ private theorem networkBody_of_encode {tx : FrameTransactions.FrameTransaction}
     FrameTransactions.FrameTransaction.itemWithFrames, Codec.toItem]
   rfl
 
-/-- The wire hash of a frame transaction covers its typed bytes, proofs included. -/
+/-- The wire hash of a frame transaction is Keccak-256 of its typed bytes, proofs included. -/
 theorem wireHash_of_decodeTransaction_frame {fork : Fork} {b bytes : ByteArray}
     {tx : FrameTransactions.FrameTransaction}
     (hd : Transactions.decodeTransaction fork b = .ok (.frame tx)) :

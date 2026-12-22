@@ -75,7 +75,7 @@ def BlockRecord.transactionInfo (r : BlockRecord) (index : Nat) (tx : Transactio
   let sender ← (recoverSender r.fork tx).mapError fun _ =>
     internalError.toRpcError (some "transaction sender: the sender is not recovered")
   let hash ← (transactionHash tx).mapError fun _ =>
-    internalError.toRpcError (some "transaction hash: cannot encode the hash input")
+    internalError.toRpcError (some "transaction hash: cannot compute the transaction hash")
   return { blockHash := r.hash, blockNumber := r.block.header.number
            blockTimestamp := r.block.header.timestamp.toNat, index, sender, hash
            gasPrice := effectiveGasPrice r.baseFee tx, tx }

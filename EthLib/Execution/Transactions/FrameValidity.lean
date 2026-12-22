@@ -78,7 +78,7 @@ def validateFrame (tx : FrameTransaction) (index : Nat) (frame : Frame)
       (rule .proofNotLeading)
     -- A proof frame sets no flag.
     ensure (frame.flags = FrameFlags.none) (rule .proofFlags)
-    -- EIP-8141, Constraints: check the claim before the state gas limit.
+    -- EIP-8141, Proof Frames: the claim checks come before the state gas rule.
     validateProofClaim index frame.data
     -- It reserves no state gas.
     ensure (frame.limits.state = 0) (rule .proofStateGas)
