@@ -202,53 +202,58 @@ inductive Op where
 
 namespace Op
 
-/-- The byte of an opcode. -/
+/-- The byte of an opcode.
+
+Each case names its source: Appendix H.2, Instruction Set, of the [Yellow Paper][yp], or an EIP.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+-/
 def toByte : Op → UInt8
-  -- STOP: Appendix H.2.
+  -- STOP: Yellow Paper, Appendix H.2, Instruction Set.
   | .stop => 0x00
-  -- ADD: Appendix H.2.
+  -- ADD: Yellow Paper, Appendix H.2, Instruction Set.
   | .add => 0x01
-  -- MUL: Appendix H.2.
+  -- MUL: Yellow Paper, Appendix H.2, Instruction Set.
   | .mul => 0x02
-  -- SUB: Appendix H.2.
+  -- SUB: Yellow Paper, Appendix H.2, Instruction Set.
   | .sub => 0x03
-  -- DIV: Appendix H.2.
+  -- DIV: Yellow Paper, Appendix H.2, Instruction Set.
   | .div => 0x04
-  -- SDIV: Appendix H.2.
+  -- SDIV: Yellow Paper, Appendix H.2, Instruction Set.
   | .sdiv => 0x05
-  -- MOD: Appendix H.2.
+  -- MOD: Yellow Paper, Appendix H.2, Instruction Set.
   | .mod => 0x06
-  -- SMOD: Appendix H.2.
+  -- SMOD: Yellow Paper, Appendix H.2, Instruction Set.
   | .smod => 0x07
-  -- ADDMOD: Appendix H.2.
+  -- ADDMOD: Yellow Paper, Appendix H.2, Instruction Set.
   | .addmod => 0x08
-  -- MULMOD: Appendix H.2.
+  -- MULMOD: Yellow Paper, Appendix H.2, Instruction Set.
   | .mulmod => 0x09
-  -- EXP: Appendix H.2.
+  -- EXP: Yellow Paper, Appendix H.2, Instruction Set.
   | .exp => 0x0a
-  -- SIGNEXTEND: Appendix H.2.
+  -- SIGNEXTEND: Yellow Paper, Appendix H.2, Instruction Set.
   | .signextend => 0x0b
-  -- LT: Appendix H.2.
+  -- LT: Yellow Paper, Appendix H.2, Instruction Set.
   | .lt => 0x10
-  -- GT: Appendix H.2.
+  -- GT: Yellow Paper, Appendix H.2, Instruction Set.
   | .gt => 0x11
-  -- SLT: Appendix H.2.
+  -- SLT: Yellow Paper, Appendix H.2, Instruction Set.
   | .slt => 0x12
-  -- SGT: Appendix H.2.
+  -- SGT: Yellow Paper, Appendix H.2, Instruction Set.
   | .sgt => 0x13
-  -- EQ: Appendix H.2.
+  -- EQ: Yellow Paper, Appendix H.2, Instruction Set.
   | .eq => 0x14
-  -- ISZERO: Appendix H.2.
+  -- ISZERO: Yellow Paper, Appendix H.2, Instruction Set.
   | .iszero => 0x15
-  -- AND: Appendix H.2.
+  -- AND: Yellow Paper, Appendix H.2, Instruction Set.
   | .and => 0x16
-  -- OR: Appendix H.2.
+  -- OR: Yellow Paper, Appendix H.2, Instruction Set.
   | .or => 0x17
-  -- XOR: Appendix H.2.
+  -- XOR: Yellow Paper, Appendix H.2, Instruction Set.
   | .xor => 0x18
-  -- NOT: Appendix H.2.
+  -- NOT: Yellow Paper, Appendix H.2, Instruction Set.
   | .not => 0x19
-  -- BYTE: Appendix H.2.
+  -- BYTE: Yellow Paper, Appendix H.2, Instruction Set.
   | .byte => 0x1a
   -- SHL: EIP-145 §Specification.
   | .shl => 0x1b
@@ -258,33 +263,33 @@ def toByte : Op → UInt8
   | .sar => 0x1d
   -- CLZ: EIP-7939 §Specification.
   | .clz => 0x1e
-  -- KECCAK256: Appendix H.2.
+  -- KECCAK256: Yellow Paper, Appendix H.2, Instruction Set.
   | .keccak256 => 0x20
-  -- ADDRESS: Appendix H.2.
+  -- ADDRESS: Yellow Paper, Appendix H.2, Instruction Set.
   | .address => 0x30
-  -- BALANCE: Appendix H.2.
+  -- BALANCE: Yellow Paper, Appendix H.2, Instruction Set.
   | .balance => 0x31
-  -- ORIGIN: Appendix H.2.
+  -- ORIGIN: Yellow Paper, Appendix H.2, Instruction Set.
   | .origin => 0x32
-  -- CALLER: Appendix H.2.
+  -- CALLER: Yellow Paper, Appendix H.2, Instruction Set.
   | .caller => 0x33
-  -- CALLVALUE: Appendix H.2.
+  -- CALLVALUE: Yellow Paper, Appendix H.2, Instruction Set.
   | .callvalue => 0x34
-  -- CALLDATALOAD: Appendix H.2.
+  -- CALLDATALOAD: Yellow Paper, Appendix H.2, Instruction Set.
   | .calldataload => 0x35
-  -- CALLDATASIZE: Appendix H.2.
+  -- CALLDATASIZE: Yellow Paper, Appendix H.2, Instruction Set.
   | .calldatasize => 0x36
-  -- CALLDATACOPY: Appendix H.2.
+  -- CALLDATACOPY: Yellow Paper, Appendix H.2, Instruction Set.
   | .calldatacopy => 0x37
-  -- CODESIZE: Appendix H.2.
+  -- CODESIZE: Yellow Paper, Appendix H.2, Instruction Set.
   | .codesize => 0x38
-  -- CODECOPY: Appendix H.2.
+  -- CODECOPY: Yellow Paper, Appendix H.2, Instruction Set.
   | .codecopy => 0x39
-  -- GASPRICE: Appendix H.2.
+  -- GASPRICE: Yellow Paper, Appendix H.2, Instruction Set.
   | .gasprice => 0x3a
-  -- EXTCODESIZE: Appendix H.2.
+  -- EXTCODESIZE: Yellow Paper, Appendix H.2, Instruction Set.
   | .extcodesize => 0x3b
-  -- EXTCODECOPY: Appendix H.2.
+  -- EXTCODECOPY: Yellow Paper, Appendix H.2, Instruction Set.
   | .extcodecopy => 0x3c
   -- RETURNDATASIZE: EIP-211 §Specification.
   | .returndatasize => 0x3d
@@ -292,17 +297,17 @@ def toByte : Op → UInt8
   | .returndatacopy => 0x3e
   -- EXTCODEHASH: EIP-1052 §Specification.
   | .extcodehash => 0x3f
-  -- BLOCKHASH: Appendix H.2.
+  -- BLOCKHASH: Yellow Paper, Appendix H.2, Instruction Set.
   | .blockhash => 0x40
-  -- COINBASE: Appendix H.2.
+  -- COINBASE: Yellow Paper, Appendix H.2, Instruction Set.
   | .coinbase => 0x41
-  -- TIMESTAMP: Appendix H.2.
+  -- TIMESTAMP: Yellow Paper, Appendix H.2, Instruction Set.
   | .timestamp => 0x42
-  -- NUMBER: Appendix H.2.
+  -- NUMBER: Yellow Paper, Appendix H.2, Instruction Set.
   | .number => 0x43
-  -- PREVRANDAO: Appendix H.2, the byte of DIFFICULTY, which EIP-4399 keeps.
+  -- PREVRANDAO: the byte of DIFFICULTY in the Yellow Paper, Appendix H.2, kept by EIP-4399.
   | .prevrandao => 0x44
-  -- GASLIMIT: Appendix H.2.
+  -- GASLIMIT: Yellow Paper, Appendix H.2, Instruction Set.
   | .gaslimit => 0x45
   -- CHAINID: EIP-1344 §Specification.
   | .chainid => 0x46
@@ -316,29 +321,29 @@ def toByte : Op → UInt8
   | .blobbasefee => 0x4a
   -- SLOTNUM: EIP-7843 §Specification.
   | .slotnum => 0x4b
-  -- POP: Appendix H.2.
+  -- POP: Yellow Paper, Appendix H.2, Instruction Set.
   | .pop => 0x50
-  -- MLOAD: Appendix H.2.
+  -- MLOAD: Yellow Paper, Appendix H.2, Instruction Set.
   | .mload => 0x51
-  -- MSTORE: Appendix H.2.
+  -- MSTORE: Yellow Paper, Appendix H.2, Instruction Set.
   | .mstore => 0x52
-  -- MSTORE8: Appendix H.2.
+  -- MSTORE8: Yellow Paper, Appendix H.2, Instruction Set.
   | .mstore8 => 0x53
-  -- SLOAD: Appendix H.2.
+  -- SLOAD: Yellow Paper, Appendix H.2, Instruction Set.
   | .sload => 0x54
-  -- SSTORE: Appendix H.2.
+  -- SSTORE: Yellow Paper, Appendix H.2, Instruction Set.
   | .sstore => 0x55
-  -- JUMP: Appendix H.2.
+  -- JUMP: Yellow Paper, Appendix H.2, Instruction Set.
   | .jump => 0x56
-  -- JUMPI: Appendix H.2.
+  -- JUMPI: Yellow Paper, Appendix H.2, Instruction Set.
   | .jumpi => 0x57
-  -- PC: Appendix H.2.
+  -- PC: Yellow Paper, Appendix H.2, Instruction Set.
   | .pc => 0x58
-  -- MSIZE: Appendix H.2.
+  -- MSIZE: Yellow Paper, Appendix H.2, Instruction Set.
   | .msize => 0x59
-  -- GAS: Appendix H.2.
+  -- GAS: Yellow Paper, Appendix H.2, Instruction Set.
   | .gas => 0x5a
-  -- JUMPDEST: Appendix H.2.
+  -- JUMPDEST: Yellow Paper, Appendix H.2, Instruction Set.
   | .jumpdest => 0x5b
   -- TLOAD: EIP-1153 §Specification.
   | .tload => 0x5c
@@ -346,13 +351,13 @@ def toByte : Op → UInt8
   | .tstore => 0x5d
   -- MCOPY: EIP-5656 §Specification.
   | .mcopy => 0x5e
-  -- Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
+  -- Yellow Paper, Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
   | .push n => (0x5f + n.val).toUInt8
-  -- Appendix H.2: DUP1 to DUP16 are `0x80` to `0x8f`, so DUP(n + 1) is `0x80 + n`.
+  -- Yellow Paper, Appendix H.2: DUP1 to DUP16 are `0x80` to `0x8f`, so DUP(n + 1) is `0x80 + n`.
   | .dup n => (0x80 + n.val).toUInt8
-  -- Appendix H.2: SWAP1 to SWAP16 are `0x90` to `0x9f`, so SWAP(n + 1) is `0x90 + n`.
+  -- Yellow Paper, Appendix H.2: SWAP1 to SWAP16 are `0x90` to `0x9f`, so SWAP(n + 1) is `0x90 + n`.
   | .swap n => (0x90 + n.val).toUInt8
-  -- Appendix H.2: LOG0 to LOG4 are `0xa0` to `0xa4`, so LOGn is `0xa0 + n`.
+  -- Yellow Paper, Appendix H.2: LOG0 to LOG4 are `0xa0` to `0xa4`, so LOGn is `0xa0 + n`.
   | .log n => (0xa0 + n.val).toUInt8
   -- DUPN: EIP-8024 §Specification.
   | .dupn => 0xe6
@@ -360,13 +365,13 @@ def toByte : Op → UInt8
   | .swapn => 0xe7
   -- EXCHANGE: EIP-8024 §Specification.
   | .exchange => 0xe8
-  -- CREATE: Appendix H.2.
+  -- CREATE: Yellow Paper, Appendix H.2, Instruction Set.
   | .create => 0xf0
-  -- CALL: Appendix H.2.
+  -- CALL: Yellow Paper, Appendix H.2, Instruction Set.
   | .call => 0xf1
-  -- CALLCODE: Appendix H.2.
+  -- CALLCODE: Yellow Paper, Appendix H.2, Instruction Set.
   | .callcode => 0xf2
-  -- RETURN: Appendix H.2.
+  -- RETURN: Yellow Paper, Appendix H.2, Instruction Set.
   | .«return» => 0xf3
   -- DELEGATECALL: EIP-7 §Specification.
   | .delegatecall => 0xf4
@@ -376,7 +381,7 @@ def toByte : Op → UInt8
   | .staticcall => 0xfa
   -- REVERT: EIP-140 §Specification.
   | .revert => 0xfd
-  -- SELFDESTRUCT: Appendix H.2.
+  -- SELFDESTRUCT: Yellow Paper, Appendix H.2, Instruction Set.
   | .selfdestruct => 0xff
 
 /-- The fork that adds an opcode.
@@ -411,7 +416,7 @@ def since : Op → Fork
 /-- The opcode of a byte, at the fork that adds that opcode or later, or none. -/
 def decode (byte : UInt8) : Option Op :=
   let b := byte.toNat
-  -- Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
+  -- Yellow Paper, Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
   if h : 0x5f ≤ b ∧ b ≤ 0x7f then some (.push ⟨b - 0x5f, by omega⟩)
   -- DUP1 to DUP16 are `0x80` to `0x8f`, so DUP(n + 1) is `0x80 + n`.
   else if h : 0x80 ≤ b ∧ b ≤ 0x8f then some (.dup ⟨b - 0x80, by omega⟩)
@@ -419,7 +424,7 @@ def decode (byte : UInt8) : Option Op :=
   else if h : 0x90 ≤ b ∧ b ≤ 0x9f then some (.swap ⟨b - 0x90, by omega⟩)
   -- LOG0 to LOG4 are `0xa0` to `0xa4`, so LOGn is `0xa0 + n`.
   else if h : 0xa0 ≤ b ∧ b ≤ 0xa4 then some (.log ⟨b - 0xa0, by omega⟩)
-  -- Each other byte that Appendix H.2 or a later EIP gives to an opcode.
+  -- Each other byte that the Yellow Paper, Appendix H.2, or a later EIP gives to an opcode.
   else match b with
     | 0x00 => some .stop
     | 0x01 => some .add
