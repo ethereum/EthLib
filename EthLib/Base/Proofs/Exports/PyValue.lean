@@ -215,6 +215,100 @@ instance {α : Type} [ToPy α] [FromPy α] [LawfulPy α] [NoFailurePy α] :
       rw [key, LawfulPy.fromPy_toPy]
       rfl
 
+
+/-- Decoding an option from any value other than none delegates to the payload decoder. -/
+private theorem fromPy_option_of_ne_none {α : Type} [FromPy α] {v : PyValue}
+    (neNone : v ≠ .none) : fromPy (α := Option α) v = some <$> fromPy v := by
+  cases v with
+  | none => exact absurd rfl neNone
+  | _ => rfl
+
+/-- Decoding an except value from any non-failure value delegates to the payload decoder. -/
+private theorem fromPy_except_of_ne_failure {α : Type} [FromPy α] {v : PyValue}
+    (neFailure : ∀ e, v ≠ .failure e) :
+    fromPy (α := Except (UInt32 × String) α) v = Except.ok <$> fromPy v := by
+  cases v with
+  | failure e => exact absurd rfl (neFailure e)
+  | _ => rfl
+
+/-- An option type is lawful exactly when its payload is lawful and never encodes as none. -/
+theorem lawfulPy_option_iff {α : Type} [ToPy α] [FromPy α] :
+    -- The option encoding round-trips on every value.
+    LawfulPy (Option α) ↔
+      -- The payload type round-trips and never collides with the none tag.
+      LawfulPy α ∧ ∀ a : α, toPy a ≠ .none := by
+  constructor
+  · intro h
+    have hne : ∀ a : α, toPy a ≠ .none := by
+      intro a ha
+      have h1 := h.fromPy_toPy (some a)
+      change fromPy (α := Option α) (toPy a) = .ok (some a) at h1
+      rw [ha] at h1
+      cases h1
+    refine ⟨⟨fun a => ?_⟩, hne⟩
+    have h1 := h.fromPy_toPy (some a)
+    change fromPy (α := Option α) (toPy a) = .ok (some a) at h1
+    rw [fromPy_option_of_ne_none (hne a)] at h1
+    cases h2 : fromPy (α := α) (toPy a) with
+    | error e => rw [h2] at h1; cases h1
+    | ok b =>
+      rw [h2] at h1
+      cases h1
+      rfl
+  · rintro ⟨hα, hne⟩
+    refine ⟨fun o => ?_⟩
+    cases o with
+    | none => rfl
+    | some a =>
+      change fromPy (α := Option α) (toPy a) = .ok (some a)
+      rw [fromPy_option_of_ne_none (hne a), hα.fromPy_toPy]
+      rfl
+
+/-- An except type is lawful exactly when its payload is lawful and never encodes as a failure. -/
+theorem lawfulPy_except_iff {α : Type} [ToPy α] [FromPy α] :
+    -- The except encoding round-trips on every value.
+    LawfulPy (Except (UInt32 × String) α) ↔
+      -- The payload type round-trips and never collides with a failure tag.
+      LawfulPy α ∧ ∀ (a : α) (e : UInt32 × String), toPy a ≠ .failure e := by
+  constructor
+  · intro h
+    have hne : ∀ (a : α) (e : UInt32 × String), toPy a ≠ .failure e := by
+      intro a e ha
+      have h1 := h.fromPy_toPy (.ok a)
+      change fromPy (α := Except (UInt32 × String) α) (toPy a) = .ok (.ok a) at h1
+      rw [ha] at h1
+      cases h1
+    refine ⟨⟨fun a => ?_⟩, hne⟩
+    have h1 := h.fromPy_toPy (.ok a)
+    change fromPy (α := Except (UInt32 × String) α) (toPy a) = .ok (.ok a) at h1
+    rw [fromPy_except_of_ne_failure (hne a)] at h1
+    cases h2 : fromPy (α := α) (toPy a) with
+    | error e => rw [h2] at h1; cases h1
+    | ok b =>
+      rw [h2] at h1
+      cases h1
+      rfl
+  · rintro ⟨hα, hne⟩
+    refine ⟨fun r => ?_⟩
+    cases r with
+    | error e => rfl
+    | ok a =>
+      change fromPy (α := Except (UInt32 × String) α) (toPy a) = .ok (.ok a)
+      rw [fromPy_except_of_ne_failure (hne a), hα.fromPy_toPy]
+      rfl
+
+/-- Nested options are never lawful because inner and outer none share one representation. -/
+theorem not_lawfulPy_option_option {α : Type} [ToPy α] [FromPy α] :
+    ¬ LawfulPy (Option (Option α)) := by
+  intro h
+  exact (lawfulPy_option_iff.mp h).2 none rfl
+
+/-- Nested except types are never lawful because inner and outer failures share one tag. -/
+theorem not_lawfulPy_except_except {α : Type} [ToPy α] [FromPy α] :
+    ¬ LawfulPy (Except (UInt32 × String) (Except (UInt32 × String) α)) := by
+  intro h
+  exact (lawfulPy_except_iff.mp h).2 (.error (0, "")) (0, "") rfl
+
 /-- An export runs its function on the arguments that the items of a value write. -/
 theorem pyExport_items {α β : Type} [ToPyItems α] [FromPyItems α] [LawfulPyItems α] [ToPy β]
     [FromPy β] [LawfulPy β] (f : α → Result β) (a : α) :
