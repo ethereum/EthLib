@@ -494,7 +494,8 @@ theorem instruction_create : instruction (Meter := Nat) fork .create = none := b
     selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- CREATE2 is no instruction of the frame alone: it sends a message. -/
-theorem instruction_create2 : instruction (Meter := Nat) fork .create2 = none := by
+theorem instruction_create2 {Meter : Type} [GasMeter Meter] :
+    instruction (Meter := Meter) fork .create2 = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
     selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
@@ -506,8 +507,9 @@ theorem messageInstruction_create :
     HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- From Constantinople, CREATE2 runs the step of a creation with a salt. -/
-theorem messageInstruction_create2 (hfork : .constantinople ≤ fork) :
-    messageInstruction (Meter := Nat) fork .create2 = some (createStep .create2) := by
+theorem messageInstruction_create2 {Meter : Type} [GasMeter Meter]
+    (hfork : .constantinople ≤ fork) :
+    messageInstruction (Meter := Meter) fork .create2 = some (createStep .create2) := by
   simp [messageInstruction, callInstruction, callInstructionFor, createInstruction,
     HOrElse.hOrElse, OrElse.orElse, Option.orElse, hfork]
 

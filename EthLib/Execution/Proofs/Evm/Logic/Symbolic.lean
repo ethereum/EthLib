@@ -51,6 +51,33 @@ theorem Step.of_code {evm after : Evm fork Meter} {code : ByteArray} {pc : Nat} 
   subst hcode hpc
   exact Step.of_instruction running hlt (by rw [hbyte]; exact decoded) hrun ok
 
+/-- A frame whose instruction pays `cost`, then gives `next gas`, steps there or runs out of gas. -/
+theorem Step.of_charge [LawfulGasMeter Meter] {evm : Evm fork Meter} {code : ByteArray} {pc : Nat}
+    {byte : UInt8} {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    {cost : Nat} {next : Meter → Evm fork Meter}
+    -- The frame runs, with the code `code` and the program counter `pc`.
+    (running : evm.running = true) (hcode : evm.code = code) (hpc : evm.pc = pc)
+    -- The byte at `pc` is the opcode `op`.
+    (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
+    -- The instruction of `op` is `run`.
+    (hrun : instruction fork op = some run)
+    -- The instruction charges `cost`, and on success gives the frame `next gas`.
+    (paid : run evm = (GasMeter.charge evm.gas cost).map next) :
+    -- A charge fails only out of gas, which halts the frame,
+    Step fork evm (exceptionalHalt evm .outOfGas) ∨
+      -- or it leaves `gas`, and the frame steps to `next gas`.
+      ∃ gas, GasMeter.charge evm.gas cost = .ok gas ∧ Step fork evm (next gas) := by
+  subst hcode hpc
+  have decoded' : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact decoded
+  cases hc : GasMeter.charge evm.gas cost with
+  | error e =>
+    obtain rfl := LawfulGasMeter.charge_error hc
+    refine .inl (Step.halt running ?_ rfl)
+    rw [step_of_instruction hlt decoded' hrun, paid, hc]
+    rfl
+  | ok gas =>
+    exact .inr ⟨gas, rfl, Step.of_instruction running hlt decoded' hrun (by rw [paid, hc]; rfl)⟩
+
 /-- A byte whose opcode a fork has decodes to that opcode at the fork. -/
 theorem ofByte_of_decode {byte : UInt8} {op : Op} (h : Op.decode byte = some op)
     (since : op.since ≤ fork) : Op.ofByte fork byte = some op := by
