@@ -29,6 +29,13 @@ open EthLib.Execution.Transactions
 
 variable {fork : Fork} {address : Address} {code : ByteArray} {Inv : (Bytes32 → U256) → Prop}
 
+/-- A state that reads as a state with the account and the invariant at `address` has them too. -/
+theorem goodAt_of_readsAs {tx S : TransactionState}
+    (h : GoodAt address code Inv S) (reads : TransactionState.ReadsAs tx S) :
+    GoodAt address code Inv tx :=
+  h.of_keepsAt (.of_eq (by simp only [getAccount, (reads.1 address List.not_mem_nil).1])
+    reads.2 (funext (reads.1 address List.not_mem_nil).2.1))
+
 /-! ## The steps of a block outside its messages -/
 
 /-- A state that joins its block keeps the account and the invariant at `address`. -/

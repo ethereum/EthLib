@@ -91,6 +91,17 @@ def getRoot (read : U256 → U256) (input : ByteArray) : Option U256 :=
 
 /-! ## Slots -/
 
+/-- The slot of a timestamp is below 8191. -/
+theorem toNat_timestampSlot_lt (t : U256) : (timestampSlot t).toNat < HISTORY_BUFFER_LENGTH := by
+  simp only [timestampSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat]
+  omega
+
+/-- The slot of the root of a timestamp is below `2 * 8191`. -/
+theorem toNat_rootSlot_lt (t : U256) :
+    (rootSlot t).toNat < HISTORY_BUFFER_LENGTH + HISTORY_BUFFER_LENGTH := by
+  simp only [rootSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat]
+  omega
+
 /-- MOD by 8191 gives the slot of a timestamp. -/
 theorem mod_eq_timestampSlot (t : U256) : mod t 8191#256 = timestampSlot t := by
   simp [mod, timestampSlot, HISTORY_BUFFER_LENGTH]
@@ -389,8 +400,9 @@ theorem specG_reads
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The frame has at least 5,100 gas.
     (hgas : 5100 ≤ gas) :
-    -- Over the steps that are monotone in gas, the frame stops with its state reading as before.
+    -- Over the steps that are monotone in gas, the frame from the first byte stops as below.
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
+      -- Its state reads as at the start.
       TransactionState.ReadsAs evm.state state := by
   have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
   iterate 9 evm_stepG [CODE, CODE_NUMBER]

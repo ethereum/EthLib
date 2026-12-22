@@ -42,14 +42,6 @@ theorem twoRing_empty : TwoRing fun _ => 0 := fun _ _ => rfl
 
 variable {fork : Fork}
 
-/-- A state that reads as a state where the contract keeps its two rings keeps them too. -/
-theorem goodAt_of_readsAs {tx S : TransactionState}
-    (h : GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing S) (reads : TransactionState.ReadsAs tx S) :
-    GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing tx :=
-  h.of_keepsAt (.of_eq (by simp only [TransactionState.getAccount,
-      (reads.1 BEACON_ROOTS_ADDRESS List.not_mem_nil).1])
-    reads.2 (funext (reads.1 BEACON_ROOTS_ADDRESS List.not_mem_nil).2.1))
-
 /-- The write of a call from the system address keeps the two-ring property. -/
 theorem goodAt_of_writesStorage {S tx : TransactionState} {t : U256} {input : ByteArray}
     (h : GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing S)
@@ -60,28 +52,31 @@ theorem goodAt_of_writesStorage {S tx : TransactionState} {t : U256} {input : By
   obtain ⟨hstore, -, hacc, hcodes⟩ := writes
   refine ⟨⟨by simp only [TransactionState.getAccount, hacc]; exact hhash,
     (hcodes _).trans hcode⟩, fun slot hslot => ?_⟩
-  -- Both written slots are strictly below `2 * 8191`.
+  -- Both written slots are below `2 * 8191`.
   have hts : slot ≠ timestampSlot t := fun e => by
-    have hlt : (timestampSlot t).toNat < HISTORY_BUFFER_LENGTH := by
-      simp only [timestampSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat]
-      omega
-    rw [e] at hslot
+    have := toNat_timestampSlot_lt t
+    rw [← e] at this
     omega
   have hrt : slot ≠ rootSlot t := fun e => by
-    have hlt : (rootSlot t).toNat < HISTORY_BUFFER_LENGTH + HISTORY_BUFFER_LENGTH := by
-      simp only [rootSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat]
-      omega
-    rw [e] at hslot
+    have := toNat_rootSlot_lt t
+    rw [← e] at this
     omega
   have := hstore slot
   simp only [storageOf, setRoot, hts, hrt, ↓reduceIte] at this
   rw [this]
   exact hring slot hslot
 
-/-- The frame of a call that runs the code, from the system address or not, at any gas. -/
+/-- The code of the contract meets what the proofs ask of it. -/
+theorem codeHyp_CODE : CodeHyp CODE where
+  -- The two hashes differ in their first byte, which the kernel computes.
+  hash_ne h := by
+    have := congrArg (fun v : Vector UInt8 32 => v[0]) h
+    revert this
+    decide +kernel
+  noDelegate := delegatedAddress_CODE
+
+/-- The frame of a call that runs the code, from the system address or not, with enough gas. -/
 private theorem hoare_frame
-    -- The hash of the code is not that of the empty code, and the code names no delegate.
-    (hyp : CodeHyp CODE)
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
     -- The message, the state and the substate of the frame.
@@ -106,7 +101,7 @@ private theorem hoare_frame
     | none =>
       have := good.1.1
       simp [TransactionState.getAccount, h, State.EMPTY_ACCOUNT] at this
-      exact absurd this.symm hyp.hash_ne
+      exact absurd this.symm codeHyp_CODE.hash_ne
   by_cases hcaller : message.caller = SYSTEM_ADDRESS
   · cases hstatic : message.isStatic
     · -- A call from the system address writes the timestamp and root slots.
@@ -124,25 +119,16 @@ private theorem hoare_frame
     exact Triple.consequence (specG_reads hfork hcaller (by omega)) (fun _ h => h)
       fun _ h => .inl ⟨h.1, goodAt_of_readsAs good h.2⟩
 
-/-- The code of the contract meets what the proofs ask of it. -/
-theorem codeHyp_CODE : CodeHyp CODE where
-  -- The two hashes differ in their first byte, which the kernel computes.
-  hash_ne h := by
-    have := congrArg (fun v : Vector UInt8 32 => v[0]) h
-    revert this
-    decide +kernel
-  noDelegate := delegatedAddress_CODE
-
 /-- From Shapella, each call that runs the code keeps the two rings, under any lawful gas meter. -/
 theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
-    (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :
+    (hfork : .shapella ≤ fork) :
     FramesKeepCode BEACON_ROOTS_ADDRESS CODE fork Meter TwoRing := by
   intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
   refine (runFrame_of_hoareG (B := 50000 * storageGasScale fork)
     (Q := fun t _ _ => GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing t)
     within supportedCode_CODE hcode ?_ hrun herr).2
   intro g hg
-  refine Triple.consequence (hoare_frame hyp hfork good hat hg) (fun _ h => h) ?_
+  refine Triple.consequence (hoare_frame hfork good hat hg) (fun _ h => h) ?_
   rintro z (⟨stopped, kept⟩ | stuck)
   · exact .inl ⟨stopped, fun _ => kept⟩
   · exact .inr stuck
@@ -173,8 +159,8 @@ theorem twoRing_of_reaches {chain chain' : BlockChain}
           codeWrites := ∅
           storageClears := ∅ }) :=
   reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
-    (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
-    (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
+    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) h.1))
+    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) h.1))
     (fun _ _ _ h => h.2) start
 
 end EthLib.Execution.Blocks.BeaconRoots

@@ -3118,7 +3118,7 @@ A code that a run stores is the output of a frame of a creation, or the delegati
 `CallApart`, `TransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` add that no authorization sets such a code, for a transaction, a system call, a block and a block on a chain.
 For a block that passes its transition, each of these hypotheses names the runs that it performs, from the states where it performs them, and the authorizations that its transactions list.
 So it fails only if a frame of one of those runs outputs, or an authorization sets, a code other than that code with its hash: an explicit collision.
-When the code is fixed before the chain, as the code of EIP-2935 is, falsifying the hypothesis means finding a second preimage of its hash.
+When the code is fixed before the chain, as the codes of EIP-2935 and EIP-4788 are, falsifying the hypothesis means finding a second preimage of its hash.
 No theorem bounds the probability of that; the theorems turn each failure into an explicit pair.
 The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block through the predicate of `BlockChain.Reaches`.
 `HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) applies it to the history storage contract of EIP-2935: from Cancun onward, every slot at or above 8191 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
@@ -3126,7 +3126,7 @@ The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block th
 It says nothing of a frame that ends with an error or a revert.
 So `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-counter meter before Glamsterdam and the state gas meter of EIP-8037 from Glamsterdam.
 `BeaconRoots.twoRing_of_reaches` (`Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) applies the same chain theorem to the beacon roots contract of EIP-4788.
-From Cancun onward, every slot at or above 16382 reads 0 in every state reached from a state where the contract holds its code and that property.
+From Cancun onward, every slot at or above 16382 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
 `BeaconRoots.framesKeepCode` covers every lawful gas meter.
 
 ### SHA-256 precompile
