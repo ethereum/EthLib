@@ -24,6 +24,7 @@ public import EthLib.Execution.Proofs.Blocks.CodesHashed
 public import EthLib.Execution.Proofs.Blocks.Codes
 public import EthLib.Execution.Proofs.Blocks.DaoFork
 public import EthLib.Execution.Proofs.Blocks.EmptyStorage
+public import EthLib.Execution.Proofs.Blocks.EoaEtherProvenance
 public import EthLib.Execution.Proofs.Blocks.Difficulty
 public import EthLib.Execution.Proofs.Blocks.Errors
 public import EthLib.Execution.Proofs.Blocks.Failures

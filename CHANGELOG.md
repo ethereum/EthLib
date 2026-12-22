@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Cancun on, an account that no block lets sign or pay keeps its ether ([#7095](https://github.com/ethereum/EthLib/pull/7095)).
+  `eoa_account_kept_of_reaches` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) takes an account with no code and a nonzero nonce, other than the EIP-8141 entry point.
+  No transaction or EIP-7702 authorization recovers to it.
+  No EIP-8141 frame transaction sends from it or names it as the target of a frame that may pay.
+  Its balance at the end of the run is then at least its first balance, and its nonce and empty code stay the same.
+  `eoa_admitToPool_kept_of_reaches` (new, `Execution/Proofs/Network/PoolAdmissionKept.lean`) proves that a transaction the pool admits for that account stays admitted, under the same fork and chain ID.
+  No existing public statement changes.
+
 - In Lean on the PQ branch, a validator that starts to exit along a run from PQ ends slashed, or the run gives a reason ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
   The reason is a slot that starts with it active at or below the ejection balance, or a request for its exit in the parent payload of a block.
   The request is a full withdrawal or a consolidation into another key, from its withdrawal address.
