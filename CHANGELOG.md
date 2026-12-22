@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the code tables of a genesis allocation stay keyed by their Keccak-256 hash through messages, transactions and frame transactions, and through blocks before Hegotá ([#7037](https://github.com/ethereum/EthLib/pull/7037)).
+- In Lean, the code tables of a genesis allocation stay keyed by their Keccak-256 hash through messages, transactions, frame transactions and blocks ([#7037](https://github.com/ethereum/EthLib/pull/7037)).
   On such states, a code under the hash of an indicator of EIP-7851 is an indicator, unless it collides with that indicator under Keccak-256.
   `CodesHashed`, `BlockCodesHashed`, `TxCodesHashed` and `IndicatorsApartFromState` (new, `Execution/Proofs/Blocks/CodesHashed.lean`) state the hash-keyed tables and the separation from indicators.
   `ofAllocEntries_code_hash` (new, `Execution/Proofs/State/Alloc.lean`) and `txCodesHashed_ofBlock` (new) give the genesis case and the state before a block.

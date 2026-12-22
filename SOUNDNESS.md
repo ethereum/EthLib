@@ -2615,7 +2615,7 @@ The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCo
 Where each code is under its own hash, that assumption fails only for an explicit collision of Keccak-256 with an indicator (`isCollision_of_getCode_indicator` and `indicatorsStored_iff_indicatorsApartFromState`, `Proofs/Blocks/CodesHashed.lean`).
 The state of a genesis allocation holds each code under its own hash (`ofAllocEntries_code_hash`, `Proofs/State/Alloc.lean`).
 Messages, transactions and frame transactions keep every code table so (`txCodesHashed_processMessage`, `txCodesHashed_processCreateMessage`, `txCodesHashed_processTransaction`, `txCodesHashed_processFrameTransaction`).
-So do a block and a run of blocks, which pass their transition only before Hegotá (`codesHashed_stateTransition`, `codesHashed_reaches`).
+So do a block and a run of blocks (`codesHashed_stateTransition`, `codesHashed_reaches`).
 From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
 So an account that holds an indicator of EIP-7851 before a block has its key disabled after it (`stateTransition_ecdsaDisabled`).
 Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
@@ -2634,9 +2634,11 @@ So the block theorems assume `IndicatorsStored` only before the block.
 Along a run of blocks from Cancun, an account that holds an indicator keeps it and its key stays disabled, with `IndicatorsStored` assumed only before the first block (`holdsAlong_holdsIndicator`, `holdsAlong_ecdsaDisabled`).
 They also assume that no frame of the block outputs a code, other than an indicator, with the hash of an indicator, and that no authorization of EIP-7702 stores its code under such a hash (`BlockOutputsApart`, built from `OutputsApart` and `AuthorizationsApart`).
 These two fail only for an explicit collision of Keccak-256 with an indicator.
-`IndicatorsStored` before the block fails only for such a collision where each code of that state is under its own hash, which holds along a run of blocks from a genesis allocation (`txCodesHashed_ofBlock`, `codesHashed_reaches`).
+`IndicatorsStored` before the block fails only for such a collision where each code of that state is under its own hash.
+That holds along a run of blocks from a genesis allocation (`ofAllocEntries_code_hash`, `codesHashed_reaches`, `txCodesHashed_ofBlock`).
 `processTransaction_holdsIndicator` assumes `IndicatorsStored` before the transaction; `processFrameTransaction_holdsIndicator` takes only `IndicatorsNotEmpty`, which fails only for a collision with the empty code.
-A key disabled before a block stays disabled after it, where the state before the block holds the account's code under its own hash (`stateTransition_ecdsaDisabled_of_ecdsaDisabled`); that condition is on the state, not on Keccak-256, and it holds where every code table is keyed by hash (`eq_keccak256_of_getCode`).
+A key disabled before a block stays disabled after it, where the state before the block holds the account's code under its own hash (`stateTransition_ecdsaDisabled_of_ecdsaDisabled`); that condition is on the state, not on Keccak-256.
+It holds where every code table is keyed by hash (`eq_keccak256_of_getCode`).
 SETSELFDELEGATE may change the delegate of such an account, never its marker, so the key stays disabled.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.
 `Logic.processCreateMessage_eq_ok` proves that a creation with no value and no precompile ends as its init code ends, then deposits.

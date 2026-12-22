@@ -20,8 +20,6 @@ On such a state, a code under the hash of an indicator of [EIP-7851][eip7851] is
 
 The only exception is an explicit collision of Keccak-256 with that indicator.
 
-A block transition fails from Hegotá, so the statements over blocks cover only earlier forks.
-
 [yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
 [eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#specification
 -/
@@ -49,7 +47,9 @@ def BlockCodesHashed (b : BlockState) : Prop :=
 def TxCodesHashed (x : TransactionState) : Prop :=
   CodesHashed x.codeWrites ∧ BlockCodesHashed x.blockState
 
-/-- Every readable non-indicator code in the state has a hash distinct from every indicator. -/
+/-- Every readable non-indicator code in the state has a hash distinct from every indicator.
+
+It fails only for an explicit collision of Keccak-256 with an indicator. -/
 def IndicatorsApartFromState (x : TransactionState) : Prop :=
   ∀ k c, x.getCode k = .ok c → isEcdsaDisabledDelegation c = false → IndicatorsApartFrom c
 
@@ -369,10 +369,7 @@ theorem indicatorsStored_iff_indicatorsApartFromState {x : TransactionState}
     cases mark : isEcdsaDisabledDelegation c with
     | true => rfl
     | false =>
-      refine False.elim (apart _ c read mark d ⟨?_, lookup hashed _ c read⟩)
-      rintro rfl
-      exact Bool.false_ne_true
-        (mark.symm.trans (isEcdsaDisabledDelegation_ecdsaDisabledIndicator d))
+      exact False.elim (apart _ c read mark d (isCollision_of_getCode_indicator hashed read mark))
 
 /-- A call message keeps all three code tables keyed by hash. -/
 theorem txCodesHashed_processMessage [LawfulGasMeter M] {m : Message f}
@@ -429,7 +426,7 @@ theorem txCodesHashed_processFrameTransaction {env : BlockEnvironment f} {v : Fr
 /-- A successful block transition keeps the code table of the state keyed by hash. -/
 theorem codesHashed_stateTransition {ch : BlockChain} {b : Block f Transaction}
     {check : Bool} {post : State}
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes its transition.
     (h : stateTransition ch b check = .ok post)
     -- The pre-block code table is keyed by hash.
     (hashed : CodesHashed ch.state.code) :
@@ -440,7 +437,7 @@ theorem codesHashed_stateTransition {ch : BlockChain} {b : Block f Transaction}
 /-- Every chain that a hash-keyed chain reaches keeps its code table keyed by hash. -/
 theorem codesHashed_reaches {allowed : BlockChain → (f : Fork) → Block f Transaction → Prop}
     {ch last : BlockChain}
-    -- The chain reaches `last` through allowed blocks, each before Hegotá.
+    -- The chain reaches `last` through allowed blocks.
     (run : ch.Reaches allowed last)
     -- The initial code table is keyed by hash.
     (hashed : CodesHashed ch.state.code) :
