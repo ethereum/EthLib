@@ -5,12 +5,15 @@ public import EthLib.Execution.Proofs.Evm.Logic.LessGas
 /-!
 # Proofs: runs with less gas under the state gas meter
 
-A frame with less execution gas or reservoir steps as a richer frame does, or it fails.
+A frame with less gas or a smaller reservoir takes the steps of a richer frame, or it fails.
 
-A charge of state gas spills into the gas left once the reservoir is empty, per the [reservoir
-model of EIP-8037][eip8037].
+A charge of state gas past the reservoir draws on the gas left ([EIP-8037][eip8037]).
 
-A run that reverts fails too, and GAS, the calls and the creations are no steps here.
+EIP-8037 states it in Transaction-level gas accounting (reservoir model).
+
+A run that reverts fails too.
+
+GAS pushes the gas left, and a call or a creation sends a message, so no fact here covers them.
 
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
@@ -26,15 +29,15 @@ open EthLib.Execution.Evm
 private def setMeter {fork : Fork} {M : Type} (evm : Evm fork M) (g : M) : Evm fork M :=
   { evm with gas := g }
 
-/-- The meter `low` holds `extraGas` less execution gas than `hi`, and the reservoirs differ too.
+/-- The gas left of `low`, with the state gas drawn from it, is `extraGas` below that of `hi`.
 
-The lower meter may have drawn more state gas from its gas left, at most `extraReservoir` more. -/
+Its reservoir is no larger, and it may have drawn at most `extraReservoir` more state gas. -/
 def StateGasDom (extraGas extraReservoir : Nat) (low hi : StateGasMeter) : Prop :=
   -- The reservoir of the lower meter is at most that of the higher one.
   low.reservoir ≤ hi.reservoir ∧
   -- The lower meter has drawn at least as much state gas from its gas left.
   hi.spill ≤ low.spill ∧
-  -- The execution gas held differs by exactly `extraGas`.
+  -- The gas left plus the state gas drawn from it differs by exactly `extraGas`.
   hi.gasHeld = low.gasHeld + extraGas ∧
   -- The gas left and the reservoir together differ by exactly `extraGas + extraReservoir`.
   hi.gasLeft + hi.reservoir = low.gasLeft + low.reservoir + (extraGas + extraReservoir)
@@ -53,7 +56,7 @@ def StateGasAllowed {fork : Fork} (evm : Evm fork StateGasMeter) : Prop :=
     Op.ofByte fork (evm.code.get evm.pc h) = some op →
     op ≠ .gas ∧ (instruction (Meter := StateGasMeter) fork op).isSome = true
 
-/-- A running frame whose step fails from every frame that it dominates. -/
+/-- A running frame such that the step of every frame related below it fails. -/
 def StateGasStuck {fork : Fork} (extraGas extraReservoir : Nat)
     (evm : Evm fork StateGasMeter) : Prop :=
   evm.running = true ∧
@@ -77,7 +80,7 @@ variable {R : M → M → Prop}
 private def DomRel {fork : Fork} {M : Type} (R : M → M → Prop) (low hi : Evm fork M) : Prop :=
   hi = setMeter low hi.gas ∧ R low.gas hi.gas
 
--- Only a stopped successor with an error can be discarded after a successful bind.
+-- The higher run matches each result of the lower one but an error or a stopped frame with one.
 private def DomSim (R : M → M → Prop) (a b : Except EvmError (Evm fork M)) : Prop :=
   ∀ x, a = .ok x → (x.running = false → x.error = none) → ∃ y, b = .ok y ∧ DomRel R x y
 
@@ -90,7 +93,8 @@ private theorem doneSim {a b : Evm fork M} (same : b = setMeter a b.gas) (rel : 
   cases h
   exact ⟨_, rfl, same, rel⟩
 
-private theorem failSim {e : EvmError} {b : Except EvmError (Evm fork M)} : DomSim R (.error e) b := by
+private theorem failSim {e : EvmError} {b : Except EvmError (Evm fork M)} :
+    DomSim R (.error e) b := by
   intro x h
   cases h
 
@@ -115,7 +119,8 @@ private theorem bindCharge {op : M → Nat → Except EvmError M} (law : Preserv
 
 end
 
-private theorem keepReadsSim {a b : Evm fork M} {x y : Except EvmError (Evm fork M)} (h : DomSim R x y) :
+private theorem keepReadsSim {a b : Evm fork M} {x y : Except EvmError (Evm fork M)}
+    (h : DomSim R x y) :
     DomSim R (keepReads a id x) (keepReads b id y) := by
   intro c hc clean
   cases x with
@@ -268,7 +273,8 @@ private theorem envSafe (laws : MeterDomLaws R) (ho : environmentStep fork op = 
       intro i j hr
       first | exact failSim | apply bindSame; intro s; exact doneSim rfl hr
 
-private theorem transientSafe (laws : MeterDomLaws R) (ho : transientStorageStep fork op = some run) :
+private theorem transientSafe (laws : MeterDomLaws R)
+    (ho : transientStorageStep fork op = some run) :
     RunKeeps R run := by
   cases op <;> first
     | cases ho
@@ -325,7 +331,8 @@ private theorem topicsSim (n : Nat) (a : Evm fork M) (b : M)
     intro ts c hc
     exact rest _ c hc
 
-private theorem logSafe (laws : MeterDomLaws R) (ho : logOpStep op = some run) : RunKeeps R run := by
+private theorem logSafe (laws : MeterDomLaws R) (ho : logOpStep op = some run) :
+    RunKeeps R run := by
   cases op <;> cases ho
   intro a b h
   simp only [logStep, popWord, chargeGasAndMemory, chargeGas, bind_assoc, pure_bind, setMeter]
@@ -352,6 +359,7 @@ private theorem storeSafe (laws : MeterDomLaws R) : RunKeeps (fork := fork) R ss
     split
     · exact failSim
     rename_i low
+    -- The lower meter has no more gas left, so the higher one passes the same guard.
     rw [ite_eq_right (fun high => low ⟨high.1, Nat.le_trans le high.2⟩)]
     apply keepReadsSim
     apply bindCharge laws.charge (laws.refill h _)
@@ -379,6 +387,7 @@ private theorem destructSafe (laws : MeterDomLaws R) (ho : selfdestructOpStep fo
     split
     · exact failSim
     rename_i low
+    -- The lower meter has no more gas left, so the higher one passes the same guard.
     have guard : ∀ n, ¬(fork ≥ .glamsterdam ∧ GasMeter.gasLeft a.gas < n) →
         ¬(fork ≥ .glamsterdam ∧ GasMeter.gasLeft b < n) :=
       fun _ no high => no ⟨high.1, Nat.lt_of_le_of_lt le high.2⟩
@@ -431,7 +440,7 @@ private theorem nextSim {x y : Except EvmError (Evm fork M)} (h : DomSim R x y) 
 
 end Laws
 
--- The relation of meters keeps under the three charges, and the lower meter has no more gas left.
+-- A charge of execution gas keeps the relation of meters.
 private theorem stateGasDom_charge (extraGas extraReservoir : Nat) :
     Preserves (StateGasDom extraGas extraReservoir) StateGasMeter.charge := by
   intro n a b c rel hc
@@ -466,6 +475,7 @@ private theorem stateGasDom_refill (extraGas extraReservoir : Nat) {a b : StateG
   simp only [StateGasDom, StateGasMeter.refill, StateGasMeter.gasHeld]
   omega
 
+-- The relation keeps under the three charges, and the lower meter has no more gas left.
 private theorem stateGasDom_laws (extraGas extraReservoir : Nat) :
     MeterDomLaws (StateGasDom extraGas extraReservoir) where
   charge := stateGasDom_charge extraGas extraReservoir
@@ -505,7 +515,7 @@ theorem StateGasRelated.stepFails_or_step {fork : Fork} {extraGas extraReservoir
 
 /-- A path of allowed steps from the higher frame is matched by the clean run of the lower one.
 
-The run reaches a frame related to the end of the path, and that frame runs to the same end. -/
+The run reaches a frame related to the end of the path, and the loop runs it to the same frame. -/
 theorem StateGasRelated.reaches_low {fork : Fork} {bound extraGas extraReservoir : Nat}
     {runChild : MessageRunner fork StateGasMeter bound}
     {hi z low s : Evm fork StateGasMeter}
@@ -532,13 +542,14 @@ theorem StateGasRelated.reaches_low {fork : Fork} {bound extraGas extraReservoir
       rw [rel.1] at h
       exact h
     obtain ⟨c, d, nx, ny, cd⟩ :=
-      (rel.stepFails_or_step allowed).resolve_left fun fails => error_ne_none_of_stepFails go fails run clean
+      (rel.stepFails_or_step allowed).resolve_left fun fails =>
+        error_ne_none_of_stepFails go fails run clean
     have eq : d = y := Step.deterministic (.next first.1.running ny) first.1
     subst d
     have edge : Step fork low c := .next go nx
     exact ih cd (Nat.le_trans edge.gasHeld_le w) ((edge.runFrame_eq w).symm.trans run)
 
-/-- A frame that halts with `Q` or gets stuck by allowed steps bounds each clean run with less gas.
+/-- If allowed steps halt with `Q` or get stuck, a poorer clean run ends beside a halt of `Q`.
 
 The run ends at a frame related to a stopped frame of `Q`. -/
 theorem StateGasRelated.low_of_halts_or_stuck {fork : Fork} {bound extraGas extraReservoir : Nat}
@@ -563,7 +574,8 @@ theorem StateGasRelated.low_of_halts_or_stuck {fork : Fork} {bound extraGas extr
   obtain ⟨m, wm, mr, ms⟩ := rel.reaches_low path w run clean
   have same : m.running = z.running := (congrArg Evm.running mr.1).symm
   rcases hz with ⟨stop, q⟩ | ⟨go, stuck⟩
-  · have eq : m = s := Except.ok.inj ((runFrame_of_running_eq_false (same.trans stop)).symm.trans ms)
+  · have eq : m = s :=
+      Except.ok.inj ((runFrame_of_running_eq_false (same.trans stop)).symm.trans ms)
     subst m
     exact ⟨z, mr, stop, q⟩
   · exact absurd clean (error_ne_none_of_stepFails (same.trans go) (stuck m mr) ms)

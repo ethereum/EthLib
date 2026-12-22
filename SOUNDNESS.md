@@ -2989,7 +2989,7 @@ Before Cancun, `runTransaction_removes_selfdestructed` states it for the account
 `Visits` (`Execution/Proofs/Evm/Logic/Marks.lean`) names those frames: the frames that a run reaches, and those of the code of each message on the way that ends without an error.
 `toDeleteLe_of_visits` proves that the frame that ends such a run, without an error, marks every account that a visited frame marks.
 
-The facts of `Logic/GasMono.lean` and `Logic/LessGas.lean` are for the one-counter meter, the meter of every fork before Glamsterdam.
+The facts of `Logic/GasMono.lean` and `Logic/LessGas.lean` are for the one-counter meter, the meter of every fork before Glamsterdam, unless they say otherwise.
 `Logic.addGas k` adds `k` to the gas of a frame.
 `Logic.RunMono` says that an instruction, on each frame, fails or gives a frame `b`.
 On that frame with `k` more gas, it then gives `b` with `k` more gas.
@@ -3023,6 +3023,9 @@ It assumes a specification over `Logic.StepG` to frames with an error, with ever
 `Logic.no_ok_stuck` proves the same for a frame of `At` that reaches a stuck frame with every gas from some bound on.
 `Logic.no_ok_stuck_at` proves the same for a frame of `At` that reaches a stuck frame with its own gas.
 GAS has no rule of this kind, since it pushes the gas left, and no theorem here covers a step that sends a message.
+Under the state gas meter of EIP-8037, `Logic.StateGasRelated.low_of_halts_or_stuck` (`Logic/LessStateGas.lean`) relates the run of a frame with less gas or reservoir to a richer run.
+A clean run of that frame ends beside the halt of the richer frame, and no clean run exists when the richer frame gets stuck.
+It covers no step that runs GAS or sends a message, and it says nothing of a run that reverts.
 `Logic.At.ruleG_of_follows` is the rule of an opcode whose instruction, run on each frame of the rule with less gas, fails or gives its frame with less gas.
 Each instruction that `Logic/RunMono.lean` covers is `RunMono`, such as `Logic.runMono_sstore` for SSTORE.
 `Logic.follows_readFrame` proves that an instruction that pushes a word of the frame, run with less gas, fails or gives its frame with less gas.
@@ -3135,8 +3138,6 @@ So `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-count
 `BeaconRoots.twoRing_of_reaches` (`Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) applies the same chain theorem to the beacon roots contract of EIP-4788.
 From Cancun onward, every slot at or above 16382 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
 `BeaconRoots.framesKeepCode` covers every lawful gas meter.
-`StateGasRelated.low_of_halts_or_stuck` (`Execution/Proofs/Evm/Logic/LessStateGas.lean`) carries a halt or a stuck frame under the state gas meter to a clean run with less gas or reservoir.
-It covers no step that runs GAS or sends a message, and it says nothing of a run that reverts.
 
 ### SHA-256 precompile
 

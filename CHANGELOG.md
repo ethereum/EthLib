@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, under the state gas meter of EIP-8037, a clean run with less gas or reservoir follows a richer run that halts or gets stuck ([#7088](https://github.com/ethereum/EthLib/pull/7088)).
+- In Lean, under the state gas meter of EIP-8037, a clean run with less gas or reservoir ends beside the halt of a richer run ([#7088](https://github.com/ethereum/EthLib/pull/7088)).
+  No such run exists when the richer run gets stuck.
   `StateGasRelated.stepFails_or_step`, `StateGasRelated.reaches_low` and `StateGasRelated.low_of_halts_or_stuck` (new, `Execution/Proofs/Evm/Logic/LessStateGas.lean`) cover every step that runs neither GAS nor a message.
+  `StepFails` now takes any gas meter, and `error_ne_none_of_stepFails` any lawful gas meter.
   `StepFails` and `error_ne_none_of_stepFails` now hold under any gas meter.
 - In Lean, gas monotonicity and stuck-state exclusion hold directly on the EIP-8037 state gas meter across all non-child, non-`GAS` instructions ([#7088](https://github.com/ethereum/EthLib/pull/7088)).
   `StateGasDom`, `StateGasRelated`, `StateGasStepFails`, `StateGasAllowed`, `step_stateGasMono`, `reaches_of_stateGasDom`, and `low_of_halts_or_stuck_stateGas` (new, `Execution/Proofs/Evm/Logic/StateGasMono.lean`) prove two-dimensional spill-absorption monotonicity and carry clean lower-funded runs to halted postconditions.

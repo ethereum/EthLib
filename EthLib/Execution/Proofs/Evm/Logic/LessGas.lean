@@ -11,6 +11,8 @@ A run that reverts fails too, so these facts say nothing of its gas.
 
 The facts here are for the meter of one counter of gas, the meter of every fork before Glamsterdam.
 
+One fact, on a step that fails, holds under any lawful meter.
+
 GAS is not monotone in gas, since it pushes the gas left.
 
 A step that sends a message is no step of the logic.
@@ -35,7 +37,7 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U2
 
 /-- A running frame whose step fails does not run to a frame with no error in the loop.
 
-It holds under any gas meter. -/
+It holds under any lawful gas meter. -/
 theorem error_ne_none_of_stepFails {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     {bound : Nat}
     {runChild : MessageRunner fork Meter bound} {low s : Evm fork Meter}
