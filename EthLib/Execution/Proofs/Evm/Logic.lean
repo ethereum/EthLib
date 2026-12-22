@@ -74,8 +74,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterCost
 public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
 -- A gas-monotone counter specification of a frame carries to any lawful meter.
 public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
--- Two-dimensional spill-absorption monotonicity and stuck-state exclusion for the EIP-8037 meter.
-public import EthLib.Execution.Proofs.Evm.Logic.StateGasMono
+-- Under the state gas meter, a run with less gas follows a richer run, or it fails.
+public import EthLib.Execution.Proofs.Evm.Logic.LessStateGas
 
 /-!
 # `EthLib.Execution.Proofs.Evm.Logic`

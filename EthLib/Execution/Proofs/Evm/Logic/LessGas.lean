@@ -33,12 +33,13 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U2
 
 /-! ## A run with less gas -/
 
-section Loop
+/-- A running frame whose step fails does not run to a frame with no error in the loop.
 
-variable {bound : Nat} {runChild : MessageRunner fork Nat bound}
-
-/-- A running frame whose step fails does not run to a frame with no error in the loop. -/
-theorem error_ne_none_of_stepFails {low s : Evm fork Nat} (running : low.running = true)
+It holds under any gas meter. -/
+theorem error_ne_none_of_stepFails {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {bound : Nat}
+    {runChild : MessageRunner fork Meter bound} {low s : Evm fork Meter}
+    (running : low.running = true)
     (fails : StepFails (step fork low)) {within : GasMeter.gasHeld low.gas ≤ bound}
     (hs : runFrame (step fork) (step_decreases fork) bound runChild low within = .ok s) :
     s.error ≠ none := by
@@ -52,6 +53,10 @@ theorem error_ne_none_of_stepFails {low s : Evm fork Nat} (running : low.running
   · rw [runFrame_of_step_eq_next running hb, runFrame_of_running_eq_false hbr] at hs
     cases hs
     exact hbe
+
+section Loop
+
+variable {bound : Nat} {runChild : MessageRunner fork Nat bound}
 
 /-- A chain of steps from frames monotone in gas, from `low` with `k` more gas to `z`.
 
