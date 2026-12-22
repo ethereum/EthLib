@@ -6801,6 +6801,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the Hegotá fork adds [EIP-8565 VOUCH][vouch8565] at byte `0xa5` ([#6745](https://github.com/ethereum/EthLib/pull/6745)).
+  To vouch for a signature, run `VOUCH` as the signer with the value below the key on the stack.
+  The key is the Keccak-256 hash of the four recovery words, without a prefix.
+  A nonzero value sets the vouch and zero clears it.
+  A write costs 100 gas and fails in a static call.
+  A vouch lasts across successful frames of one transaction, and a rollback restores the earlier vouches.
+  ECRECOVER ignores TSTORE, including a write to the prefixed slot from EIP-8151.
+  In Lean, `TransactionState`, `SameTracker` and `SameWrites` gain a `vouchStorage` field.
+  Handle `Op.vouch` in opcode matches and supply a `vouch` case in `FrameStepRules` and `ChargeRules`.
+  `Ecrecover.VOUCH_PREFIX` is removed.
+  For the code-check and recovery theorems in `Proofs/Transactions/EcdsaDisabled.lean`, use `getVouchStorage` at `vouchSlot`, which now hashes the four words without a prefix, in place of `getTransientStorage`.
+
+[vouch8565]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8565.md#specification
+
 - In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) replaces its `headSource` hypothesis with `window` and `notAnchor` ([#7000](https://github.com/ethereum/EthLib/pull/7000)).
   Migration: replace `headSource` with the two-epoch history bound, which both presets meet.
   Then pass the proviso that the anchor is at genesis or the head state is not the anchor state.

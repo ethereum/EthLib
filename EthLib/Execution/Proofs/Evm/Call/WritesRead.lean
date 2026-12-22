@@ -180,6 +180,7 @@ theorem stepRules_writesRead :
   static h w := w.of_readsMore h.tracker
   sstore _ _ _ _ h hr w := w.setStorage h hr
   tstore _ _ _ w := ⟨w.account, w.slot⟩
+  vouch _ _ _ w := ⟨w.account, w.slot⟩
   log _ hs _ _ _ w := hs ▸ w
   selfdestruct _ _ h w := by
     obtain ⟨⟨-, st, hst⟩, rfl⟩ := finishSelfdestruct_steps h

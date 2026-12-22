@@ -50,6 +50,7 @@ private theorem frameStepRules_logsGrow :
   static h := logsGrow_of_eq h.logs
   sstore _ _ _ _ _ _ := logsGrow_of_eq rfl
   tstore _ _ _ := logsGrow_of_eq rfl
+  vouch _ _ _ := logsGrow_of_eq rfl
   log log _ hs _ _ := ⟨#[log], by rw [hs, Array.push_eq_append]⟩
   incrementNonce _ _ _ _ := logsGrow_of_eq rfl
   selfDelegate _ _ _ _ _ _ _ := logsGrow_of_eq rfl

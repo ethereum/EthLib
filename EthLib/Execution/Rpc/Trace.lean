@@ -100,6 +100,7 @@ def opMnemonic (fork : Fork) : Op → String
   | .jumpdest => "JUMPDEST"
   | .tload => "TLOAD"
   | .tstore => "TSTORE"
+  | .vouch => "VOUCH"
   | .mcopy => "MCOPY"
   | .push n => s!"PUSH{n.val}"
   | .dup n => s!"DUP{n.val + 1}"

@@ -82,6 +82,7 @@ theorem gasSpent_chargeRules : ChargeRules (fork := fork) GasSpent where
     obtain ⟨-, rfl⟩ := FrameGasMeter.charge_eq_ok hm
     exact ⟨rfl, rfl, rfl, rfl, rfl, Nat.sub_le _ _⟩
   tstore _ _ _ _ := gasSpent_refl _
+  vouch _ _ _ _ := gasSpent_refl _
   log _ _ := gasSpent_refl _
 
 /-- A pop spends only execution gas. -/
@@ -162,7 +163,7 @@ theorem gasSpent_accountStep {op : Op}
     (hf : accountStep fork op = some f) (h : f evm = .ok after) : GasSpent evm after :=
   gasSpent_chargeRules.accountStep_keeps hf h
 
-/-- TLOAD and TSTORE spend only execution gas. -/
+/-- TLOAD, TSTORE and VOUCH spend only execution gas. -/
 theorem gasSpent_transientStorageStep {op : Op}
     {f : Evm fork FrameGasMeter → Except EvmError (Evm fork FrameGasMeter)}
     {evm after : Evm fork FrameGasMeter}

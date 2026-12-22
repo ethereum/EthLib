@@ -12,7 +12,7 @@ import EthLib.Execution.Proofs.Evm.Machine.Stack
 /-!
 # Proofs: instructions whose errors halt only the current frame
 
-These are the stack, control flow, memory, return, log and transient storage instructions.
+These are the stack, control flow, memory, return, logs, transient storage and vouches.
 
 The file also covers a charge followed by a push, the body of an instruction that reads a value.
 
@@ -155,12 +155,12 @@ theorem errorsMeet_logOpStep
   simp only [logStep]
   no_abort
 
-/-- With a lawful meter, a transient storage instruction cannot abort the execution. -/
+/-- With a lawful meter, TLOAD, TSTORE and VOUCH cannot abort the run. -/
 theorem errorsMeet_transientStorageStep
     (hstep : transientStorageStep fork op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
     simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
-    simp only [tloadStep, tstoreStep] <;> no_abort
+    simp only [tloadStep, tstoreStep, vouchStep] <;> no_abort
 
 end EthLib.Execution.Evm

@@ -570,6 +570,7 @@ private theorem stepRules_apartKept :
   sstore _ _ _ _ h _ := apartKept_of_same (TransactionState.blockState_setStorage h)
     (TransactionState.pendingCode_setStorage h) (TransactionState.getCode_setStorage h)
   tstore _ _ _ := ⟨rfl, fun _ v => v⟩
+  vouch _ _ _ := ⟨rfl, fun _ v => v⟩
   log _ hs _ _ _ := by
     rw [hs]
     exact ⟨rfl, fun _ v => v⟩
@@ -767,7 +768,7 @@ theorem _root_.EthLib.Execution.Evm.RebuildState.writePendingCode_of
     rw [getCode_adoptCode, ht]
   -- Clearing the pending code hashes changes no account, code or write.
   · intro t ⟨vt, ht⟩
-    exact ⟨vt.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl, ht⟩
+    exact ⟨vt.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl, ht⟩
 
 end Pending
 

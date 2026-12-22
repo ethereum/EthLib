@@ -781,7 +781,19 @@ theorem tstoreStep_pays {evm after : Evm fork Meter} (h : tstoreStep evm = .ok a
     exact ((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).mono
       (m := OPCODE_TSTORE) (by omega)).congr rfl rfl
 
-/-- TLOAD and TSTORE lower the measure. -/
+/-- VOUCH pays its price. -/
+theorem vouchStep_pays {evm after : Evm fork Meter} (h : vouchStep evm = .ok after) :
+    Pays OPCODE_VOUCH evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · cases h
+  · cases h
+    exact ((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).mono
+      (m := OPCODE_VOUCH) (by omega)).congr rfl rfl
+
+/-- TLOAD, TSTORE and VOUCH lower the measure. -/
 theorem transientStorageStep_measure_lt {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : transientStorageStep fork op = some f) (h : f evm = .ok after)
@@ -798,6 +810,12 @@ theorem transientStorageStep_measure_lt {op : Op}
     · simp only [Option.some.injEq] at hf
       subst hf
       exact ((tstoreStep_pays h).mono).measure_lt running
+    · cases hf
+  case vouch =>
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact ((vouchStep_pays h).mono).measure_lt running
     · cases hf
 
 /-! ## The LOG instructions -/

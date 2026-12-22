@@ -126,8 +126,13 @@ structure TransactionState where
   createdAccounts : Std.ExtTreeSet Address
   /-- The addresses whose earlier storage the transaction wiped. -/
   storageClears : Std.ExtTreeSet Address
-  -- Transient storage lives for one transaction: https://eips.ethereum.org/EIPS/eip-1153
-  /-- The transient storage of each address. -/
+  /-- The transient storage of each address.
+
+  It resets at the end of a transaction, by [EIP-1153][eip1153].
+
+  It also resets between the frames of a frame transaction, by EIP-8141.
+
+  [eip1153]: https://eips.ethereum.org/EIPS/eip-1153#specification -/
   transientStorage : StorageMap
   -- A rollback keeps the reads, as EIP-7928 records the accesses of a reverted call.
   /-- The addresses whose account the transaction read. -/
@@ -141,6 +146,15 @@ structure TransactionState where
 
   A rollback restores them. -/
   pendingCode : Std.ExtTreeMap Address Hash32
+  /-- The vouches of each account for ECRECOVER, from [EIP-8565][eip8565].
+
+  A new transaction or system call starts with no vouches.
+
+  They survive a change of frame, and a rollback restores them.
+
+  [eip8565]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8565.md#vouch-storage
+  -/
+  vouchStorage : StorageMap
 
 /-- The state of a transaction that has written and read nothing yet, on the block state given. -/
 def TransactionState.ofBlock (blockState : BlockState) : TransactionState :=
@@ -153,7 +167,8 @@ def TransactionState.ofBlock (blockState : BlockState) : TransactionState :=
     transientStorage := ∅
     accountReads := ∅
     storageReads := ∅
-    pendingCode := ∅ }
+    pendingCode := ∅
+    vouchStorage := ∅ }
 
 namespace TransactionState
 
@@ -253,6 +268,10 @@ def getPreStateAccount (tx : TransactionState) (address : Address) : Account :=
 def getTransientStorage (tx : TransactionState) (address : Address) (key : Bytes32) : U256 :=
   -- EIP-1153: the word at a key of the transient storage, 0 for a key never written.
   (tx.transientStorage.slot address key).getD 0
+
+/-- The value ECRECOVER checks after recovery, zero for an absent vouch. -/
+def getVouchStorage (tx : TransactionState) (address : Address) (key : Bytes32) : U256 :=
+  (tx.vouchStorage.slot address key).getD 0
 
 /-- Whether the address has an account. -/
 def accountExists (tx : TransactionState) (address : Address) : Bool :=
@@ -376,6 +395,15 @@ def setTransientStorage (tx : TransactionState) (address : Address) (key : Bytes
   -- A key at 0 reads as a key never written, so it is dropped.
   { tx with
     transientStorage := tx.transientStorage.insert address
+      (if value = 0 then slots.erase key else slots.insert key value) }
+
+/-- Set a vouch for one signature, or clear it with a zero value. -/
+def setVouchStorage (tx : TransactionState) (address : Address) (key : Bytes32)
+    (value : U256) : TransactionState :=
+  let slots := tx.vouchStorage.getD address ∅
+  -- EIP-8565 keeps vouches separate from both persistent and transient storage.
+  { tx with
+    vouchStorage := tx.vouchStorage.insert address
       (if value = 0 then slots.erase key else slots.insert key value) }
 
 /-- Change the account at an address by `f`, which may fail.
@@ -591,7 +619,7 @@ def incorporateTxIntoBlock (tx : TransactionState) : TransactionState :=
   -- A wipe of the transaction drops the earlier words that the block wrote at its address.
   let storageWrites := tx.storageClears.foldl (fun acc address => acc.erase address)
     block.storageWrites
-  -- The next transaction starts with no write, no read and, by EIP-1153, no transient storage.
+  -- The next transaction starts with no write, no read, no transient storage and no vouch.
   ofBlock {
     preState := block.preState
     -- Each write of the transaction replaces the write of the block at its address or key.

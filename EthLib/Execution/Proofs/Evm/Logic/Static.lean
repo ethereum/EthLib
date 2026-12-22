@@ -9,13 +9,13 @@ public import EthLib.Execution.Proofs.Evm.Logic.Create
 
 EIP-214 forbids SSTORE, LOG0 to LOG4, SELFDESTRUCT, CREATE, CREATE2 and CALL with a value there.
 
-EIP-1153 forbids TSTORE there too.
+EIP-1153 forbids TSTORE there and EIP-8565 forbids VOUCH.
 
 In a static frame, a step at SSTORE or LOGn stops the frame; at the others, it halts with an error.
 
 A failed step that aborts the run gives no step at all, so it is not covered here.
 
-Sources: EIP-214, EIP-1014 and EIP-1153.
+Sources: EIP-214, EIP-1014, EIP-1153 and EIP-8565.
 -/
 
 @[expose] public section
@@ -112,6 +112,30 @@ theorem tstore_halts_of_isStatic (hlt : pc < code.size) (hbyte : code[pc] = 0x5d
     | halt => exact ⟨rfl, rfl⟩
   · exact halts_of_ofByte_eq_none hlt hbyte
       (ofByte_eq_none_of_decode (op := .tstore) rfl hfork) hat hs
+
+/-- In a static frame, a step at VOUCH halts the frame with an error. -/
+theorem vouch_halts_of_isStatic (hlt : pc < code.size) (hbyte : code[pc] = 0xa5)
+    (hstatic : message.isStatic = true) {evm after : Evm fork Nat}
+    (hat : At code message pc stack memory gas state substate returnData evm)
+    (hs : Step fork evm after) :
+    after.running = false ∧ after.error.isSome := by
+  -- Before Hegotá, the byte is no opcode, so the step halts the frame too.
+  by_cases hfork : .hegota ≤ fork
+  · obtain ⟨hin, hdec⟩ := At.decoded hlt hbyte (ofByte_of_decode rfl hfork) hat
+    cases hs with
+    | next _ hstep =>
+      -- EIP-8141 also rejects VOUCH in a pure context.
+      by_cases hpure : evm.message.txEnv.pure = true
+      · simp [step, stepWith, hin, hdec, hpure, Op.pureAdmitted, throw, throwThe,
+          MonadExceptOf.throw] at hstep
+      rw [step_of_instruction hin hdec (instruction_vouch hfork) (by simp [hpure])] at hstep
+      rcases hts : vouchStep evm with _ | after'
+      · rw [hts] at hstep
+        cases hstep
+      · exact absurd hts (vouchStep_ne_ok_of_isStatic (by rw [hat.2.2.1]; exact hstatic))
+    | halt => exact ⟨rfl, rfl⟩
+  · exact halts_of_ofByte_eq_none hlt hbyte
+      (ofByte_eq_none_of_decode (op := .vouch) rfl hfork) hat hs
 
 /-- In a static frame, a step at SELFDESTRUCT halts the frame with an error. -/
 theorem selfdestruct_halts_of_isStatic (hlt : pc < code.size)

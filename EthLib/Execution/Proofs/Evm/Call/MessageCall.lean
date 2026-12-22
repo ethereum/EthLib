@@ -248,42 +248,44 @@ structure SameWrites (tx snapshot : TransactionState) : Prop where
   codeWrites : tx.codeWrites = snapshot.codeWrites
   storageClears : tx.storageClears = snapshot.storageClears
   transientStorage : tx.transientStorage = snapshot.transientStorage
+  /-- Both states hold the same vouches. -/
+  vouchStorage : tx.vouchStorage = snapshot.vouchStorage
 
 /-- A restored snapshot has the writes of the snapshot. -/
 theorem sameWrites_restoreTxState (tx snapshot : TransactionState) :
     SameWrites (tx.restoreTxState snapshot) snapshot :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Same writes are reflexive. -/
 theorem SameWrites.refl (tx : TransactionState) : SameWrites tx tx :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Same writes are symmetric. -/
 theorem SameWrites.symm {a b : TransactionState} (h : SameWrites a b) : SameWrites b a :=
   ⟨h.accountWrites.symm, h.storageWrites.symm, h.codeWrites.symm, h.storageClears.symm,
-    h.transientStorage.symm⟩
+    h.transientStorage.symm, h.vouchStorage.symm⟩
 
 /-- Same writes are transitive. -/
 theorem SameWrites.trans {a b c : TransactionState} (hab : SameWrites a b)
     (hbc : SameWrites b c) : SameWrites a c :=
   ⟨hab.accountWrites.trans hbc.accountWrites, hab.storageWrites.trans hbc.storageWrites,
     hab.codeWrites.trans hbc.codeWrites, hab.storageClears.trans hbc.storageClears,
-    hab.transientStorage.trans hbc.transientStorage⟩
+    hab.transientStorage.trans hbc.transientStorage, hab.vouchStorage.trans hbc.vouchStorage⟩
 
 /-- Recording an account read keeps the writes. -/
 theorem SameWrites.recordAccountRead (tx : TransactionState) (address : Address) :
     SameWrites (tx.recordAccountRead address) tx :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Recording a storage read keeps the writes. -/
 theorem SameWrites.recordStorageRead (tx : TransactionState) (address : Address) (key : Bytes32) :
     SameWrites (tx.recordStorageRead address key) tx :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Copying reads from another transaction keeps the writes. -/
 theorem SameWrites.withReadsOf (tx other : TransactionState) :
     SameWrites (tx.withReadsOf other) tx :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Two states with the same writes and the same block state read the same optional accounts. -/
 theorem SameWrites.getAccountOptional {tx snapshot : TransactionState}
@@ -326,11 +328,12 @@ theorem rollbackOnError_cases (snapshot : TransactionState) (evm : Evm fork Mete
 
 /-- A message that fails leaves the writes of the transaction as they were before it.
 
-Only the record of the created accounts may differ. -/
+The reads and the record of the created accounts may differ. -/
 theorem processMessage_sameWrites_of_error [LawfulGasMeter Meter] {message : Message fork}
-    {state : TransactionState} {substate : Substate} {evm : Evm fork Meter}
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {evm : Evm fork Meter}
     {used : GasMeter.gasHeld evm.gas ≤ message.gas}
-    (h : processMessage fork message state substate = .ok ⟨evm, used⟩)
+    (h : processMessage fork message state substate meter held = .ok ⟨evm, used⟩)
     (failed : evm.error.isSome) : SameWrites evm.state state := by
   rw [processMessage_unfold] at h
   obtain ⟨ended, -, rolled⟩ := Base.map_ok_iff.mp h
@@ -345,9 +348,10 @@ theorem processMessage_sameWrites_of_error [LawfulGasMeter Meter] {message : Mes
 
 It is a rollback, so it keeps the reads of the state that it rolls back. -/
 theorem processMessage_state_of_error [LawfulGasMeter Meter] {message : Message fork}
-    {state : TransactionState} {substate : Substate} {evm : Evm fork Meter}
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {evm : Evm fork Meter}
     {used : GasMeter.gasHeld evm.gas ≤ message.gas}
-    (h : processMessage fork message state substate = .ok ⟨evm, used⟩)
+    (h : processMessage fork message state substate meter held = .ok ⟨evm, used⟩)
     (failed : evm.error.isSome) :
     ∃ ended : TransactionState, evm.state = ended.restoreTxState state := by
   rw [processMessage_unfold] at h
@@ -757,6 +761,58 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact ⟨rfl, rfl, .inr (.inr (.inl (Base.mapError_ok_iff.mp hst)))⟩
+
+/-- A deposit of code that ends with an error puts back the snapshot.
+
+The only deposits that write code end with no error. -/
+theorem depositCode_state_of_error {snapshot : TransactionState} {evm after : Evm fork Meter}
+    (h : depositCode fork snapshot evm = .ok after) (failed : after.error.isSome) :
+    after.state = evm.state.restoreTxState snapshot := by
+  unfold depositCode at h
+  dsimp only at h
+  split at h
+  · cases h
+    rfl
+  rename_i ok
+  split at h
+  · -- A failed deposit of an indicator rolls back, and a successful one has no error.
+    cases h
+    rcases depositIndicator_eq snapshot evm _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
+    · rw [he]
+    · rw [he] at failed
+      exact absurd failed ok
+  split at h
+  · cases h
+    rfl
+  split at h
+  · cases h
+    rfl
+  split at h
+  · cases h
+    split
+    · rfl
+    · rename_i early
+      simp only [early, ↓reduceIte] at failed
+      exact absurd failed ok
+  split at h
+  · cases h
+    rfl
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact absurd failed ok
+
+/-- A creation that fails leaves the writes of the transaction as they were before it.
+
+The reads and the record of the created accounts may differ. -/
+theorem processCreateMessage_sameWrites_of_error [LawfulGasMeter Meter] {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    (h : processCreateMessage fork message state substate meter held = .ok ended)
+    (failed : ended.val.error.isSome) : SameWrites ended.val.state state := by
+  obtain ⟨_, _, -, -, deposit⟩ := processCreateMessage_eq_ok_iff.mp h
+  rw [depositCode_state_of_error deposit failed]
+  exact sameWrites_restoreTxState _ _
 
 /-- A failed init code ends its creation with one rollback, to the state before the creation. -/
 theorem depositCode_rollbackOnError

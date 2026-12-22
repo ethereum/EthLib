@@ -465,7 +465,7 @@ private theorem instruction_keeps {op : Op}
   · keep_dispatch op hf accountStep
       [balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep, readFrame]
   · exact storageStep_keeps hf
-  · keep_dispatch op hf transientStorageStep [tloadStep, tstoreStep]
+  · keep_dispatch op hf transientStorageStep [tloadStep, tstoreStep, vouchStep]
   · keep_dispatch op hf logOpStep [logStep]
   · exact selfdestructOpStep_keeps hf
   · exact frameStep_keeps hf

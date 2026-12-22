@@ -202,6 +202,17 @@ theorem compute_congr {d1 d2 : ByteArray} (h : ∀ i < 128, byteAtOrZero d1 i = 
   unfold compute
   rw [hw 0 (by omega), hw 32 (by omega), hw 64 (by omega), hw 96 (by omega)]
 
+/-- Two inputs that read the same in their first 128 bytes have the same vouch key.
+
+So data past 128 bytes is not part of the key, and a short input is read as if padded with zeros.
+-/
+theorem vouchSlot_congr {d1 d2 : ByteArray}
+    (h : ∀ i < 128, byteAtOrZero d1 i = byteAtOrZero d2 i) : vouchSlot d1 = vouchSlot d2 := by
+  have hw : ∀ k, k ≤ 96 → word d1 k = word d2 k := fun k hk =>
+    Vector.ext fun i hi => by simp only [word, Vector.getElem_ofFn]; exact h _ (by omega)
+  unfold vouchSlot
+  rw [hw 0 (by omega), hw 32 (by omega), hw 64 (by omega), hw 96 (by omega)]
+
 /-- From Hegotá, the two charges of a recovery whose signer is warm add to 3000.
 
 They are the price of the call and the check of the signer's code, and 3000 was the price before. -/

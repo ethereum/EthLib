@@ -415,6 +415,17 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
         obtain ⟨ha, hst⟩ := State.TransactionState.reads_setTransientStorage e3.state
           e3.message.currentTarget (U256.toBeBytes w) v
         exact ⟨ha.trans (by rw [hs]), hst.trans (by rw [hs])⟩
+    · obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨⟨v, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+      split at h
+      · simp [throw, throwThe, MonadExceptOf.throw] at h
+      · cases h
+        have hs := (((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
+          (chargeGas_sameContext h3)).state
+        obtain ⟨ha, hst⟩ := State.TransactionState.reads_setVouchStorage e3.state
+          e3.message.currentTarget (U256.toBeBytes w) v
+        exact ⟨ha.trans (by rw [hs]), hst.trans (by rw [hs])⟩
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨_, -, -, -, -, hs, -⟩ := logStep_eq_ok h

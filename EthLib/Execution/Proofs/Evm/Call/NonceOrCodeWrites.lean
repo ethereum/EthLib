@@ -129,6 +129,12 @@ theorem keepsNonceOrCode_setTransientStorage (tx : TransactionState) (address : 
     KeepsNonceOrCode tx (tx.setTransientStorage address key value) :=
   keepsNonceOrCode_of_getAccountOptional fun _ => rfl
 
+/-- A write of vouch storage keeps each nonce or code. -/
+theorem keepsNonceOrCode_setVouchStorage (tx : TransactionState) (address : Address)
+    (key : Bytes32) (value : U256) :
+    KeepsNonceOrCode tx (tx.setVouchStorage address key value) :=
+  keepsNonceOrCode_of_getAccountOptional fun _ => rfl
+
 /-- A touch of an account keeps each nonce or code. -/
 theorem keepsNonceOrCode_touchAccount (tx : TransactionState) (address : Address) :
     KeepsNonceOrCode tx (tx.touchAccount address) := by

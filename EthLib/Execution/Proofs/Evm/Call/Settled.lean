@@ -247,6 +247,7 @@ theorem stepRules_settledLe :
     (h.state address List.not_mem_nil).1
   sstore _ _ _ _ h _ := settledLe_setStorage h
   tstore _ _ _ := SettledLe.of_getAccountOptional fun _ => rfl
+  vouch _ _ _ := SettledLe.of_getAccountOptional fun _ => rfl
   log _ hs _ _ _ := by rw [hs]; exact SettledLe.refl _
   selfdestruct _ _ h := settledLe_finishSelfdestruct h
   incrementNonce _ _ hn h := settledLe_incrementNonce hn h

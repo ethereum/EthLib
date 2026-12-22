@@ -162,15 +162,15 @@ A Lean module header says in a few lines what its precompile does, and this page
 ## ECRECOVER
 
 ECRECOVER at `0x01` returns the address that signed a 32-byte hash.
-A contract can check a signature with it for 3000 gas, and for 2800 gas from Hegotá.
+From Hegotá on the PQ branch, a successful recovery also checks the signer's code.
 
 ### Source
 
 The source is Appendix E of the Yellow Paper, Shanghai version, in
 [`Paper.tex` at `efc5f9a`](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex).
 The recovery follows SEC 1 v2 §4.1.6, and the address follows Appendix F of the Yellow Paper.
-Every fork from Frontier computes the same result.
-The price is 3000 up to Hegotá, where [EIP-8151](https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#gas-cost) lowers it to 2800.
+Every fork from Frontier uses the same recovery algorithm.
+The base price is 3000 up to Hegotá, where [EIP-8151](https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8151.md#gas-cost) lowers it to 2800.
 
 ### Input and output
 
@@ -185,16 +185,30 @@ The output is empty when `v` is neither 27 nor 28, when `r` or `s` is outside `[
 when no key is recovered.
 A high `s` is accepted, because the low-s rule of EIP-2 applies to transactions only.
 
+From Hegotá, empty code and an exact EIP-7702 delegation indicator pass the [account code check][code8151].
+For any other code, the call returns empty output unless the recovered account has set a [vouch][vouch8565] for this signature.
+A vouch is a nonzero word that the account writes with VOUCH at the Keccak-256 hash of the four
+recovery words.
+Writing zero clears the vouch.
+Only ECRECOVER reads this storage.
+It lasts across frames, rolls back with a failed call or frame, and ends with the transaction.
+
+[code8151]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8151.md#account-code-check
+[vouch8565]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8565.md#ecrecover
+
 ### Errors and price
 
-The price is 3000, and 2800 from Hegotá.
-From Hegotá, the frame that runs the call then pays for a check of the signer's code.
-The call fails only with `outOfGas`, when the gas is below the price.
+Before Hegotá, ECRECOVER costs 3000 gas.
+From Hegotá, recovery costs 2800 gas.
+Only a successful recovery pays the code check, for a total of 3000 gas if the signer is warm or 5900 if cold.
+The vouch lookup adds no charge.
+Gas below 2800 halts the call out of gas before recovery.
+After a successful recovery, gas below the price of the code check halts it before the account is read.
 An empty output is a successful call, and its gas is paid.
 
 ### Proofs
 
-The proofs are in `EthLib/Execution/Proofs/Evm/Precompiles/Ecrecover.lean`.
+The proofs in `EthLib/Execution/Proofs/Evm/Precompiles/Ecrecover.lean` cover recovery before the code check.
 A nonempty output is the address of a key that verifies the signature (`output_verify`).
 Conversely, when `r + n >= p`, every key that verifies a signature has its address returned for
 `v = 27` or `v = 28` (`output_of_verify`).
@@ -204,9 +218,12 @@ Each cause of an empty output gives one (`output_of_bad_v`, `output_of_range`,
 `output_of_recover_error`).
 Only the first 128 bytes count (`compute_congr`), and the output is empty or 32 bytes long
 (`compute_size`).
+The key of a vouch also reads only the first 128 bytes (`vouchSlot_congr`).
 A call fails exactly when the gas is below its price (`ecrecover_outOfGas`, `ecrecover_ok`).
 From Hegotá, a recovery with the check of a warm signer costs 3000 in all, and 5900 for a cold
 one (`ecrecoverGas_add_warm_check`, `ecrecoverGas_add_cold_check`).
+The proofs in `EthLib/Execution/Proofs/Transactions/EcdsaDisabled.lean` cover the code check.
+With enough gas and the signer's code available, a vouch keeps the recovered address (`output_checkSignerCode_of_vouched`).
 
 One case is outside the converse statement.
 When `r < p - n`, the point `R` of a signature may have the x-coordinate `r + n`.
@@ -217,6 +234,7 @@ Only the recovery ids 2 and 3 reach such a point, and the precompile accepts onl
 `bindings/python/tests/precompile/test_ecrecover.py` runs 52 ECRECOVER cases of the execution
 conformance tests.
 The test file names the file they come from.
+`bindings/python/tests/transactions/test_eip8151.py` checks code, gas and vouches in the EVM.
 
 ## SHA256
 

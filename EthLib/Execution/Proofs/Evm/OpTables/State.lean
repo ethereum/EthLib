@@ -161,7 +161,19 @@ theorem tstoreStep_moves {evm after : Evm fork Meter} (h : tstoreStep evm = .ok 
     exact ((((popWord_moves h1).trans (popWord_moves h2)).trans (chargeGas_moves h3)).weaken
       (t' := 2) (l' := 0) (p' := OPCODE_TSTORE)).keep rfl rfl rfl rfl
 
-/-- An instruction of transient storage takes and leaves its words.
+/-- VOUCH takes two words and pays at least its price. -/
+theorem vouchStep_moves {evm after : Evm fork Meter} (h : vouchStep evm = .ok after) :
+    Moves 2 0 OPCODE_VOUCH evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · cases h
+  · cases h
+    exact ((((popWord_moves h1).trans (popWord_moves h2)).trans (chargeGas_moves h3)).weaken
+      (t' := 2) (l' := 0) (p' := OPCODE_VOUCH)).keep rfl rfl rfl rfl
+
+/-- An instruction of transient or vouch storage takes and leaves its words.
 
 It pays at least its constant price. -/
 theorem transientStorageStep_moves {op : Op}
@@ -175,6 +187,7 @@ theorem transientStorageStep_moves {op : Op}
     obtain ⟨rfl, rfl⟩ := hw
   · exact tloadStep_moves h
   · exact tstoreStep_moves h
+  · exact vouchStep_moves h
 
 /-! ## Logs -/
 
