@@ -204,14 +204,12 @@ private theorem getActivationExitChurnLimit_le {fork : Fork} {state : BeaconStat
   simp only [getActivationExitChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
     at computed
   obtain ⟨_, wholeOk, rfl⟩ := computed
-  obtain ⟨total, totalOk, -, rfl⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+  obtain ⟨total, totalOk, -, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
   have totalLe := (getTotalActiveBalance_bounds totalOk).2
-  have remainder : ∀ amount : Gwei, amount % preset.EFFECTIVE_BALANCE_INCREMENT ≤ amount :=
-    fun amount => Base.Uint64.mod_le _ _
   have share : (total / config.CHURN_LIMIT_QUOTIENT).toNat ≤ total.toNat := by
     rw [UInt64.toNat_div]
     exact Nat.div_le_self _ _
-  rw [UInt64.toNat_min, roundToIncrement, UInt64.toNat_sub_of_le _ _ (remainder _), UInt64.max_def]
+  rw [UInt64.toNat_min, toNat_roundToIncrement rounded, UInt64.max_def]
   unfold exitChurnCeiling
   split <;> omega
 

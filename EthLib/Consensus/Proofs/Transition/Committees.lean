@@ -805,13 +805,13 @@ private theorem pendingFrame_processAttesterSlashing {slashing : AttesterSlashin
     (show PendingFrame state (state, false).1 from PendingFrame.refl state) folded
 
 /-- A validator from a deposit is active in no epoch. -/
-theorem isActiveValidator_getValidatorFromDeposit {pubkey : Cryptography.Bls.BLSPubkey}
+theorem isActiveValidator_validatorOfDeposit {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei} (epoch : Epoch) :
-    isActiveValidator (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount)
+    isActiveValidator (validatorOfDeposit preset fork pubkey withdrawalCredentials amount)
       epoch = false := by
   have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   have bounded := epoch.toNat_lt
-  simp only [getValidatorFromDeposit, isActiveValidator, UInt64.le_iff_toNat_le,
+  simp only [validatorOfDeposit, validatorOfRounded, isActiveValidator, UInt64.le_iff_toNat_le,
     UInt64.lt_iff_toNat_lt, farNat, Bool.and_eq_false_iff, decide_eq_false_iff_not]
   omega
 
@@ -829,7 +829,7 @@ theorem activeStep_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
   split
   · rename_i last
     subst last
-    simp [isActiveValidator_getValidatorFromDeposit]
+    simp [isActiveValidator_validatorOfDeposit]
   · rfl
 
 /-- A new validator is never active, so adding it keeps activity, mixes, attestations and slot. -/

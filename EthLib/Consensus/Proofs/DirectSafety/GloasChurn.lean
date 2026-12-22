@@ -219,9 +219,9 @@ theorem exitChurnLimitAtFork_le_gloasExitChurn {fork : Fork} {s : BeaconState pr
     (computed : exitChurnLimitAtFork config s = .ok rate) :
     rate.toNat ≤ gloasExitChurn preset config total.toNat := by
   simp only [exitChurnLimitAtFork, gloas, ↓reduceIte] at computed
-  obtain ⟨_, again, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
+  obtain ⟨_, again, -, rounded⟩ := getExitChurnLimit_ok_iff.mp computed
   cases read.symm.trans again
-  rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
+  rw [toNat_roundToIncrement rounded, UInt64.toNat_max, UInt64.toNat_div]
   exact round_max_le _ _ _
 
 /-- A state's exit churn is at most the exit churn envelope of its total active balance.
@@ -247,11 +247,9 @@ theorem consolidationChurnLimit_eq_gloasConsolidationChurn {fork : Fork}
     (read : getTotalActiveBalance s = .ok total)
     (computed : getConsolidationChurnLimit config s = .ok rate) :
     rate.toNat = gloasConsolidationChurn preset config total.toNat := by
-  simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, liftArith, bind_ok_iff,
-    mapError_ok_iff, divChecked_ok_iff, read, pure, Except.pure, Except.ok.injEq,
-    exists_eq_left'] at computed
-  obtain ⟨share, ⟨-, value⟩, rfl⟩ := computed
-  rw [toNat_roundToIncrement, value]
+  obtain ⟨_, again, -, rounded⟩ := (getConsolidationChurnLimit_ok_iff_of_gloas gloas).mp computed
+  cases read.symm.trans again
+  rw [toNat_roundToIncrement rounded, UInt64.toNat_div]
   unfold gloasConsolidationChurn
   have split := Nat.div_add_mod (total.toNat / config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat)
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat
@@ -269,27 +267,22 @@ theorem consolidationChurnLimit_le {f : Fork} {s : BeaconState preset f}
     (early : f < .glamsterdam) {total rate : Gwei} (read : getTotalActiveBalance s = .ok total)
     (computed : getConsolidationChurnLimit config s = .ok rate) :
     rate.toNat ≤ consolidationChurn preset config total.toNat := by
-  -- The churn is computed, so its quotient is not 0.
-  have quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0 := by
+  -- The churn is computed, so the whole churn is too.
+  obtain ⟨whole, wholeOk⟩ : ∃ whole, getBalanceChurnLimit config s = .ok whole := by
     simp only [getConsolidationChurnLimit, show ¬ .glamsterdam ≤ f from Nat.not_le_of_lt early,
       ↓reduceIte, bind_ok_iff] at computed
-    obtain ⟨_, balanceOk, -⟩ := computed
-    obtain ⟨_, -, quotient, -⟩ := getBalanceChurnLimit_ok_iff.mp balanceOk
-    exact quotient
-  have wholeOk : getBalanceChurnLimit config s = .ok (roundToIncrement preset
-      (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT))) :=
-    getBalanceChurnLimit_ok_iff.mpr ⟨total, read, quotient, rfl⟩
-  have exitOk : getActivationExitChurnLimit config s = .ok
-      (min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT (roundToIncrement preset
-        (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT)))) := by
+    exact computed.imp fun _ parts => parts.1
+  have exitOk : getActivationExitChurnLimit config s =
+      .ok (min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT whole) := by
     simp [getActivationExitChurnLimit, wholeOk, bind, Except.bind, pure, Except.pure]
   have sum := getConsolidationChurnLimit_add early computed exitOk wholeOk
-  rw [UInt64.toNat_min] at sum
+  obtain ⟨_, again, -, wholeRounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+  cases read.symm.trans again
+  rw [UInt64.toNat_min, toNat_roundToIncrement wholeRounded] at sum
   generalize hAmount : max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
     (total / config.CHURN_LIMIT_QUOTIENT) = amount at sum
   have value := congrArg UInt64.toNat hAmount
   rw [UInt64.toNat_max, UInt64.toNat_div] at value
-  rw [toNat_roundToIncrement] at sum
   -- The rounded churn is at most the churn of the formula, which rounds only the share.
   have share := Nat.div_add_mod (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat)
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat

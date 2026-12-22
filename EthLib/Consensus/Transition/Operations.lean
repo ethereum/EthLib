@@ -379,14 +379,14 @@ def processAttestation (config : Config) (checks : SignatureChecks)
 
 /-! ## Deposits -/
 
-/-- The validator that a deposit creates.
+/-- A new validator from an amount that is already rounded down to an increment.
 
 From Electra the largest effective balance depends on its credentials, as [EIP-7251] specifies.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
-def getValidatorFromDeposit (preset : Preset) (fork : Base.Fork) (pubkey : BLSPubkey)
-    (withdrawalCredentials : Bytes32) (amount : Gwei) : Validator :=
+def validatorOfRounded (preset : Preset) (fork : Base.Fork) (pubkey : BLSPubkey)
+    (withdrawalCredentials : Bytes32) (rounded : Gwei) : Validator :=
   -- It is not slashed.
   --
   -- Its eligibility, activation, exit and withdrawable epochs are `FAR_FUTURE_EPOCH`.
@@ -394,16 +394,26 @@ def getValidatorFromDeposit (preset : Preset) (fork : Base.Fork) (pubkey : BLSPu
     { pubkey, withdrawalCredentials, effectiveBalance := 0, slashed := false
       activationEligibilityEpoch := FAR_FUTURE_EPOCH, activationEpoch := FAR_FUTURE_EPOCH
       exitEpoch := FAR_FUTURE_EPOCH, withdrawableEpoch := FAR_FUTURE_EPOCH }
-  -- Its effective balance is `min(a - a mod EFFECTIVE_BALANCE_INCREMENT, M)`.
+  -- Its effective balance is `min(r, M)`, for the rounded amount `r`.
   --
-  -- Here `a` is the amount and `M` the largest effective balance.
+  -- Here `M` is the largest effective balance, by its credentials.
   { validator with
-    effectiveBalance := min (amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT)
-      (maxEffectiveBalanceAtFork preset fork validator) }
+    effectiveBalance := min rounded (maxEffectiveBalanceAtFork preset fork validator) }
+
+/-- The validator that a deposit creates.
+
+An increment of 0 is an error. -/
+def getValidatorFromDeposit (preset : Preset) (fork : Base.Fork) (pubkey : BLSPubkey)
+    (withdrawalCredentials : Bytes32) (amount : Gwei) : Except ArithError Validator :=
+  -- For the amount `a`, the rounded amount is `a - a mod EFFECTIVE_BALANCE_INCREMENT`.
+  return validatorOfRounded preset fork pubkey withdrawalCredentials
+    (← roundToIncrement preset amount)
 
 /-- From Altair: the state with a new validator at the index for a new validator.
 
-A list at its limit is an error, and so is a registry of `2^64` validators or more. -/
+A list at its limit is an error, and so is a registry of `2^64` validators or more.
+
+An increment of 0 is an error too. -/
 def addValidatorToRegistryAltair (state : BeaconState preset fork) (altair : .altair ≤ fork)
     (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei) :
     Except TransitionError (BeaconState preset fork) :=
@@ -411,7 +421,8 @@ def addValidatorToRegistryAltair (state : BeaconState preset fork) (altair : .al
     -- The index is the size of the registry.
     let index ← getIndexForNewValidator state
     -- The validator and its balance go at that index.
-    let validator := getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount
+    let validator ←
+      liftArith (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount)
     let validators ← setOrAppendRooted state.validators index validator
     let balances ← setOrAppendList state.balances index amount
     -- It has no participation flag in either epoch, and an inactivity score of 0.
@@ -426,7 +437,7 @@ def addValidatorToRegistryAltair (state : BeaconState preset fork) (altair : .al
 
 /-- The state with a new validator at the end of the registry, and its balance.
 
-A registry at its limit is an error. -/
+A registry at its limit is an error, and so is an increment of 0. -/
 def addValidatorToRegistry (state : BeaconState preset fork) (pubkey : BLSPubkey)
     (withdrawalCredentials : Bytes32) (amount : Gwei) :
     Except TransitionError (BeaconState preset fork) :=
@@ -434,14 +445,14 @@ def addValidatorToRegistry (state : BeaconState preset fork) (pubkey : BLSPubkey
   if altair : .altair ≤ fork then
     addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount
   -- Before Altair the validator and its balance are appended.
-  else
+  else do
+    let validator ← liftAccessor (liftArith
+      (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount))
     if fits : state.validators.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat ∧
         state.balances.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat then
       .ok { state with
         validators :=
-          state.validators.push
-            (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount)
-            (withinBound_forkLimit_none fun _ => fits.1)
+          state.validators.push validator (withinBound_forkLimit_none fun _ => fits.1)
         balances := ⟨state.balances.data.push amount,
           withinBound_forkLimit_none fun _ => by simp only [Array.size_push]; omega⟩ }
     else .error (.registryFull preset.VALIDATOR_REGISTRY_LIMIT.toNat)

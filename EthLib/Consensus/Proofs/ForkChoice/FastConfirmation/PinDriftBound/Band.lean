@@ -984,7 +984,7 @@ private theorem applyPendingDeposit_frame {s s' : BeaconState preset fork}
     rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨_, added⟩
     · exact ⟨[], by simp⟩
     · exact ⟨[], by rw [increaseBalance_validators raised, List.append_nil]⟩
-    · exact ⟨[getValidatorFromDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
+    · exact ⟨[validatorOfDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
         deposit.amount], by rw [addValidatorToRegistry_validators_eq_push added, Array.toList_push]⟩
 
 /-- From Electra, the pending deposits of an epoch leave a key's balance alone.

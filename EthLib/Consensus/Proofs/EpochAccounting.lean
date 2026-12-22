@@ -44,21 +44,21 @@ That is rounded down to an increment.
 
 That churn is then capped at `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
 
-A quotient of 0 is an error. -/
+A quotient of 0 is an error, and so is an increment of 0. -/
 theorem getActivationExitChurnLimit_ok_iff {config : Config} {state : BeaconState preset fork}
     {churn : Gwei} :
-    getActivationExitChurnLimit config state = .ok churn ↔ ∃ total,
+    getActivationExitChurnLimit config state = .ok churn ↔ ∃ total whole,
       getTotalActiveBalance state = .ok total ∧ config.CHURN_LIMIT_QUOTIENT ≠ 0 ∧
-        churn = min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT (roundToIncrement preset
-          (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-            (total / config.CHURN_LIMIT_QUOTIENT))) := by
+        roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+          (total / config.CHURN_LIMIT_QUOTIENT)) = .ok whole ∧
+        min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT whole = churn := by
   simp only [getActivationExitChurnLimit, bind_ok_iff, getBalanceChurnLimit_ok_iff, pure,
     Except.pure, Except.ok.injEq]
   constructor
-  · rintro ⟨_, ⟨total, totalOk, quotient, rfl⟩, rfl⟩
-    exact ⟨total, totalOk, quotient, rfl⟩
-  · rintro ⟨total, totalOk, quotient, rfl⟩
-    exact ⟨_, ⟨total, totalOk, quotient, rfl⟩, rfl⟩
+  · rintro ⟨whole, ⟨total, totalOk, quotient, rounded⟩, capped⟩
+    exact ⟨total, whole, totalOk, quotient, rounded, capped⟩
+  · rintro ⟨total, whole, totalOk, quotient, rounded, capped⟩
+    exact ⟨whole, ⟨total, totalOk, quotient, rounded⟩, capped⟩
 
 /-- From Electra a validator may join the activation queue exactly when:
 

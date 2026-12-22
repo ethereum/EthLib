@@ -1367,6 +1367,49 @@ theorem setOrAppendRooted_getElem? {switch : Base.Fork} {α : Type} [SszType α]
   rw [computed] at plain
   exact setOrAppendList_getElem? plain.symm i
 
+/-- The validator that a deposit creates when the increment is not zero. -/
+def validatorOfDeposit (preset : Preset) (fork : Fork) (pubkey : BLSPubkey)
+    (withdrawalCredentials : Bytes32) (amount : Gwei) : Validator :=
+  validatorOfRounded preset fork pubkey withdrawalCredentials
+    (amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT)
+
+/-- A validator from a deposit has an effective balance at most the amount of the deposit. -/
+theorem validatorOfDeposit_effectiveBalance_le (pubkey : BLSPubkey) (credentials : Bytes32)
+    (amount : Gwei) :
+    (validatorOfDeposit preset fork pubkey credentials amount).effectiveBalance ≤ amount :=
+  UInt64.le_trans Std.min_le_left (UInt64.sub_le (Base.Uint64.mod_le _ _))
+
+/-- A validator from a deposit has an effective balance at most its largest one.
+
+Its largest one reads only its credentials, which it shares with the record it starts from. -/
+theorem validatorOfDeposit_effectiveBalance_le_maxEffectiveBalanceAtFork (pubkey : BLSPubkey)
+    (credentials : Bytes32) (amount : Gwei) :
+    (validatorOfDeposit preset fork pubkey credentials amount).effectiveBalance ≤
+      maxEffectiveBalanceAtFork preset fork
+        (validatorOfDeposit preset fork pubkey credentials amount) := by
+  simp only [validatorOfDeposit, validatorOfRounded, maxEffectiveBalanceAtFork,
+    getMaxEffectiveBalance, hasCompoundingWithdrawalCredential]
+  exact Std.min_le_right
+
+/-- A deposit creates its validator exactly when the increment is not zero. -/
+theorem getValidatorFromDeposit_ok_iff {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} {validator : Validator} :
+    getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount = .ok validator ↔
+      preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 ∧
+        validatorOfDeposit preset fork pubkey withdrawalCredentials amount = validator := by
+  simp only [getValidatorFromDeposit, validatorOfDeposit, bind_ok_iff, roundToIncrement_ok_iff,
+    pure, Except.pure, Except.ok.injEq, and_assoc, exists_eq_left', exists_and_left]
+
+/-- A deposit fails to create its validator exactly when the increment is zero.
+
+Its only error is division by zero. -/
+theorem getValidatorFromDeposit_error_iff {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} {fault : ArithError} :
+    getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount = .error fault ↔
+      fault = .divisionByZero ∧ preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
+  simp only [getValidatorFromDeposit, bind_eq_error_iff, roundToIncrement_error_iff, pure,
+    Except.pure, reduceCtorEq, and_false, exists_false, or_false]
+
 /-- The index of a new validator is the size of the registry, which must be below `2^64`. -/
 theorem getIndexForNewValidator_ok_iff {index : ValidatorIndex} :
     getIndexForNewValidator state = .ok index ↔
@@ -1390,7 +1433,7 @@ structure AddValidatorRun (state : BeaconState preset fork) (pubkey : BLSPubkey)
   validators : Validators preset fork
   /-- The validator that the deposit gives joins the end of the registry. -/
   validatorsOk : validators.data = state.validators.data.push
-    (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount)
+    (validatorOfDeposit preset fork pubkey withdrawalCredentials amount)
   /-- The position of the new balance. -/
   position : Nat
   /-- From Altair, the position is the size of the registry before the deposit. -/
@@ -1422,6 +1465,8 @@ structure AddValidatorRun (state : BeaconState preset fork) (pubkey : BLSPubkey)
   scoresOk : ∀ altair : .altair ≤ fork, ∀ i : Nat,
     (scores altair).data[i]? = if i = state.validators.data.size then some 0
       else (state.inactivityScores altair).data[i]?
+  /-- The increment that the effective balance is rounded down to is not zero. -/
+  increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0
 
 /-- The state after the deposit: the state before it, with the five lists of the run. -/
 abbrev AddValidatorRun.result {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
@@ -1465,17 +1510,17 @@ theorem addValidatorToRegistry_ok {pubkey : BLSPubkey} {withdrawalCredentials : 
   unfold addValidatorToRegistry at computed
   split at computed
   · rename_i altair
-    simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨index, indexOk, validators, validatorsOk, balances, balancesOk, previous, previousOk,
-      current, currentOk, scores, scoresOk, rfl⟩ := computed
+    simp only [addValidatorToRegistryAltair, liftAccessor_ok, liftArith, mapError_ok_iff,
+      bind_ok_iff, getValidatorFromDeposit_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨index, indexOk, _, ⟨increment, rfl⟩, validators, validatorsOk, balances, balancesOk,
+      previous, previousOk, current, currentOk, scores, scoresOk, rfl⟩ := computed
     -- The index of the new validator is the size of the registry.
     have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
     -- Each list after the deposit is the one that its set or append gives, at that index.
     refine ⟨⟨index, atEnd, validators, ?_, index.toNat, fun _ => atEnd,
       fun early => absurd altair (Nat.not_le_of_lt early), balances,
       setOrAppendList_getElem? balancesOk, fun _ => previous, fun _ i => ?_, fun _ => current,
-      fun _ i => ?_, fun _ => scores, fun _ i => ?_⟩, rfl⟩
+      fun _ i => ?_, fun _ => scores, fun _ i => ?_, increment⟩, rfl⟩
     · simp only [setOrAppendRooted, atEnd, ↓reduceIte] at validatorsOk
       split at validatorsOk
       · cases validatorsOk
@@ -1485,6 +1530,9 @@ theorem addValidatorToRegistry_ok {pubkey : BLSPubkey} {withdrawalCredentials : 
     · rw [setOrAppendList_getElem? currentOk, atEnd]
     · rw [setOrAppendList_getElem? scoresOk, atEnd]
   · rename_i notAltair
+    simp only [liftAccessor_ok, liftArith, mapError_ok_iff, bind_ok_iff,
+      getValidatorFromDeposit_ok_iff] at computed
+    obtain ⟨_, ⟨increment, rfl⟩, computed⟩ := computed
     split at computed
     · rename_i fits
       cases computed
@@ -1497,7 +1545,7 @@ theorem addValidatorToRegistry_ok {pubkey : BLSPubkey} {withdrawalCredentials : 
         fun _ => Array.getElem?_push, state.previousEpochParticipation,
         fun altair => absurd altair notAltair, state.currentEpochParticipation,
         fun altair => absurd altair notAltair, state.inactivityScores,
-        fun altair => absurd altair notAltair⟩, rfl⟩
+        fun altair => absurd altair notAltair, increment⟩, rfl⟩
     · cases computed
 
 /-- Given a run, a new validator succeeds and returns the result of the run. -/
@@ -1505,7 +1553,12 @@ theorem addValidatorToRegistry_eq_result {pubkey : BLSPubkey} {withdrawalCredent
     {amount : Gwei} (run : AddValidatorRun state pubkey withdrawalCredentials amount) :
     addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok run.result := by
   obtain ⟨index, indexOk, validators, validatorsOk, position, positionOk, positionBefore,
-    balances, balancesOk, previous, previousOk, current, currentOk, scores, scoresOk⟩ := run
+    balances, balancesOk, previous, previousOk, current, currentOk, scores, scoresOk,
+    increment⟩ := run
+  -- The increment is not zero, so the deposit creates its validator.
+  have created : getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount =
+      .ok (validatorOfDeposit preset fork pubkey withdrawalCredentials amount) :=
+    getValidatorFromDeposit_ok_iff.mpr ⟨increment, rfl⟩
   -- The registry after the deposit has one more validator, within its limit.
   have room := validators.bound
   rw [validatorsOk, Array.size_push] at room
@@ -1517,7 +1570,7 @@ theorem addValidatorToRegistry_eq_result {pubkey : BLSPubkey} {withdrawalCredent
       getIndexForNewValidator_ok_iff.mpr ⟨indexOk ▸ index.toNat_lt, indexOk⟩
     -- The validator joins the end of the registry, which has room for it.
     have validatorsStep : setOrAppendRooted state.validators index
-        (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) =
+        (validatorOfDeposit preset fork pubkey withdrawalCredentials amount) =
           .ok validators := by
       simp only [setOrAppendRooted, indexOk, ↓reduceIte, dite_eq_left room]
       exact congrArg Except.ok (RootedForkList.ext (by simp [validatorsOk]))
@@ -1534,9 +1587,9 @@ theorem addValidatorToRegistry_eq_result {pubkey : BLSPubkey} {withdrawalCredent
         .ok (scores altair) :=
       setOrAppendList_eq_ok_of_getElem? fun i => by rw [scoresOk altair, indexOk]
     -- Each step gives the value of the run, so the steps return its result.
-    simp only [addValidatorToRegistryAltair, indexStep, validatorsStep, balancesStep,
-      previousStep, currentStep, scoresStep, liftAccessor, bind, Except.bind, pure, Except.pure,
-      Except.mapError]
+    simp only [addValidatorToRegistryAltair, indexStep, created, validatorsStep, balancesStep,
+      previousStep, currentStep, scoresStep, liftAccessor, liftArith, bind, Except.bind, pure,
+      Except.pure, Except.mapError]
   · rename_i notAltair
     have early := Nat.lt_of_not_le notAltair
     -- The balances after the deposit are those before, with the amount pushed.
@@ -1550,6 +1603,7 @@ theorem addValidatorToRegistry_eq_result {pubkey : BLSPubkey} {withdrawalCredent
       rw [validatorsOk, Array.size_push] at validatorsBelow
       rw [pushed, Array.size_push] at balancesBelow
       omega
+    simp only [created, liftArith, liftAccessor, Except.mapError, ok_bind]
     rw [dite_eq_left fits]
     obtain ⟨data, bound⟩ := balances
     subst pushed
@@ -1587,6 +1641,57 @@ theorem balancesMatch_addValidatorToRegistry {pubkey : BLSPubkey}
   -- The registry and the balances each gain one entry.
   rw [pushed, run.validatorsOk, Array.size_push, Array.size_push, holds]
 
+/-- Setting or appending an entry of a list never fails on arithmetic. -/
+private theorem setOrAppendList_ne_arith {switch : Fork} {α : Type} {limit : Nat}
+    {progressive : Option Nat} {list : ForkList switch fork α limit progressive}
+    {index : UInt64} {value : α} {fault : ArithError} :
+    setOrAppendList list index value ≠ .error (.arith fault) := by
+  unfold setOrAppendList appendWithinLimit
+  split
+  · split <;> simp
+  · split <;> simp
+
+/-- Setting or appending an entry of a rooted list never fails on arithmetic. -/
+private theorem setOrAppendRooted_ne_arith {switch : Fork} {α : Type} [SszType α] {limit : Nat}
+    {progressive : Option Nat} {list : RootedForkList switch fork α limit progressive}
+    {index : UInt64} {value : α} {fault : ArithError} :
+    setOrAppendRooted list index value ≠ .error (.arith fault) := fun failed =>
+  setOrAppendList_ne_arith ((setOrAppendRooted_toForkList list index value).symm.trans
+    (map_eq_error_iff.mpr failed))
+
+/-- Adding a validator divides by zero exactly on a zero increment that it reaches.
+
+From Altair its index comes first, which overflows for a registry of `2^64` validators or more. -/
+theorem addValidatorToRegistry_eq_divisionByZero_iff {pubkey : BLSPubkey}
+    {withdrawalCredentials : Bytes32} {amount : Gwei} :
+    addValidatorToRegistry state pubkey withdrawalCredentials amount =
+        .error (.accessor (.arith .divisionByZero)) ↔
+      preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧
+        (.altair ≤ fork → state.validators.data.size < 2 ^ 64) := by
+  unfold addValidatorToRegistry
+  split
+  · rename_i altair
+    simp only [addValidatorToRegistryAltair, liftAccessor, mapError_eq_error_iff,
+      TransitionError.accessor.injEq, exists_eq_right, bind_eq_error_iff, liftArith,
+      mapError_ok_iff, setOrAppendRooted_ne_arith, setOrAppendList_ne_arith, pure, Except.pure,
+      reduceCtorEq, and_false, exists_false, or_false, AccessorError.arith.injEq,
+      getValidatorFromDeposit_error_iff, true_and, getIndexForNewValidator, altair,
+      forall_const]
+    constructor
+    · rintro (overflow | ⟨index, indexOk, zero⟩)
+      · exact absurd (ofNatChecked_error_iff.mp overflow).1 (by simp)
+      · exact ⟨zero, (ofNatChecked_ok_iff.mp indexOk).1⟩
+    · rintro ⟨zero, small⟩
+      exact .inr ⟨_, ofNatChecked_of_lt small, zero⟩
+  · rename_i early
+    simp only [liftAccessor, liftArith, bind_eq_error_iff, mapError_eq_error_iff,
+      getValidatorFromDeposit_error_iff, early, false_implies, and_true]
+    constructor
+    · rintro (⟨_, ⟨_, ⟨-, zero⟩, -⟩, -⟩ | ⟨_, -, failed⟩)
+      · exact zero
+      · split at failed <;> simp at failed
+    · exact fun zero => .inl ⟨_, ⟨_, ⟨rfl, zero⟩, rfl⟩, rfl⟩
+
 /-- From Altair, a new validator keeps one balance for each validator. -/
 theorem balancesMatch_addValidatorToRegistryAltair {altair : .altair ≤ fork} {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
@@ -1600,7 +1705,7 @@ theorem addValidatorToRegistry_validators_eq_push {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     after.validators.data = state.validators.data.push
-      (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) := by
+      (validatorOfDeposit preset fork pubkey withdrawalCredentials amount) := by
   obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   exact run.validatorsOk
 
@@ -1639,7 +1744,7 @@ theorem addValidatorToRegistry_push {pubkey : BLSPubkey}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after)
     (holds : BalancesMatch state) :
     after.validators.data = state.validators.data.push
-        (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) ∧
+        (validatorOfDeposit preset fork pubkey withdrawalCredentials amount) ∧
       after.balances.data = state.balances.data.push amount := by
   obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   -- The balance goes at the size of the registry, which is the size of the balances.
@@ -1706,7 +1811,7 @@ theorem applyDeposit_new_valid {pubkey : BLSPubkey} {withdrawalCredentials : Byt
       applyDeposit config checks state pubkey withdrawalCredentials amount signature = .ok after) :
     -- The registry gets the validator of the deposit at its end.
     after.validators.data = state.validators.data.push
-        (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) ∧
+        (validatorOfDeposit preset fork pubkey withdrawalCredentials amount) ∧
       -- The balances get the amount at their end.
       after.balances.data = state.balances.data.push amount := by
   have notElectra : ¬Fork.pectra ≤ fork := fun le =>
@@ -1758,7 +1863,7 @@ theorem addValidatorToRegistry_validator {pubkey : BLSPubkey} {withdrawalCredent
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after)
     {i : Nat} {validator : Validator} (found : after.validators.data[i]? = some validator) :
     state.validators.data[i]? = some validator ∨
-      validator = getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount := by
+      validator = validatorOfDeposit preset fork pubkey withdrawalCredentials amount := by
   obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   rw [show _ = _ from run.validatorsOk, Array.getElem?_push] at found
   split at found
@@ -1843,7 +1948,7 @@ theorem applyPendingDeposit_new_valid {deposit : PendingDeposit}
     -- The registry and the balances have one entry for each validator.
     (holds : BalancesMatch state) :
     -- The registry gets the validator of the deposit at its end.
-    after.validators.data = state.validators.data.push (getValidatorFromDeposit preset fork
+    after.validators.data = state.validators.data.push (validatorOfDeposit preset fork
         deposit.pubkey deposit.withdrawalCredentials deposit.amount) ∧
       -- The balances get the amount at their end.
       after.balances.data = state.balances.data.push deposit.amount := by

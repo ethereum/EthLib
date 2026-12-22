@@ -265,8 +265,7 @@ theorem Genesis.recentPending_eq {g : ForkedBeaconState preset}
   have activations := foldlM_ok_invariant
     (fun s => ∀ current, recentPending s before current = #[])
     (fun _ _ _ empty ok => by
-      simp only [activateAtGenesis, bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, _, _, set⟩ := ok
+      obtain ⟨_, _, -, -, -, set⟩ := activateAtGenesis_ok_iff.mp ok
       obtain ⟨_, rfl⟩ := setValidatorAt_ok set
       exact empty)
     deposits activatedOk

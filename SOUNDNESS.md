@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1485 | 96 |
-| altair | 1504 | 98 |
-| bellatrix | 1513 | 98 |
-| shapella | 1524 | 98 |
-| dencun | 1536 | 98 |
-| pectra | 1562 | 98 |
-| fusaka | 1569 | 98 |
-| glamsterdam | 1680 | 103 |
+| phase0 | 1485 | 99 |
+| altair | 1504 | 101 |
+| bellatrix | 1513 | 101 |
+| shapella | 1524 | 101 |
+| dencun | 1536 | 101 |
+| pectra | 1562 | 101 |
+| fusaka | 1569 | 101 |
+| glamsterdam | 1680 | 107 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -13195,12 +13195,16 @@ Before that fork a call passes on all the gas it asks for, with the stipend if i
 
 A run of slots of the consensus state transition divides by constants of the preset and of the configuration, such as the slots of an epoch, the increment of an effective balance and the quotient of the churn limit.
 Python's integer division and remainder raise an error on a zero divisor, so the specification fails there.
-In Lean a division of 64-bit integers by zero returns zero and a remainder returns the dividend, so with such constants a step can succeed in EthLib where the specification fails.
+In Lean a division of 64-bit integers by zero returns zero and a remainder returns the dividend.
+EthLib checks some of these divisors, among them the increment and the quotients of the churn limits.
+When one of those is zero, a step that divides by it fails, as in the specification.
+It does not check others, such as the target size of a committee, so there a step can succeed in EthLib where the specification fails.
 `Preset.DivisorsPositive` and `Config.DivisorsPositive` (`Proofs/Transition/Totality/Bound.lean`) name the presets and configurations whose divisors in a run of slots are positive, and the mainnet and minimal ones are proved to be such.
 Block processing divides by further constants, which these predicates do not list.
 The divisors of a slashing have a predicate of their own, which this section describes below.
 A theorem that a step succeeds takes a predicate only where its proof needs a positive divisor.
-For a preset or configuration with a zero divisor, any theorem about a step that divides by it describes EthLib's transition, not the specification's.
+Take a theorem about a step that divides by such a constant without a check.
+For a preset or configuration where that constant is zero, it describes EthLib's transition, not the specification's.
 
 The penalty and the rewards of a slashing check the divisors that they reach, and fail where the specification does.
 The slashing divides the effective balance by the quotient of its first penalty, then by the quotient of the whistleblower reward.
@@ -13231,6 +13235,17 @@ With a positive quotient and a zero increment, both bands of hysteresis are zero
 The update then fails with a division by zero if some balance differs from its effective balance, and otherwise keeps the state (`processEffectiveBalanceUpdates_eq_of_increment_eq_zero`, same file).
 On mainnet and minimal, both divisors are positive.
 With positive divisors, the update succeeds when each balance, each effective balance and both bands are below 2^63 Gwei (`processEffectiveBalanceUpdates_total`, `Consensus/Proofs/Transition/Totality/EffectiveBalances.lean`).
+
+One function rounds an amount down to a whole number of increments, and it fails where the specification does.
+`roundToIncrement` (`Consensus/Churn.lean`) takes the remainder by the increment, so a zero increment is a division by zero.
+The churn limits from Electra and the update of an effective balance round with it.
+So do the validator that a deposit creates and the activation of a validator at genesis.
+A churn limit reads the total active balance first, then divides by its quotient, then rounds.
+So it gives that error exactly when the total computes and its quotient or the increment is zero (`getBalanceChurnLimit_eq_error_iff`, `getExitChurnLimit_eq_error_iff` and `getConsolidationChurnLimit_eq_error_iff`, `Consensus/Proofs/Churn.lean`).
+Before Altair, adding a validator gives it exactly when the increment is zero (`addValidatorToRegistry_eq_divisionByZero_iff`, `Consensus/Proofs/Transition/Operations.lean`).
+From Altair the index of the validator comes first, so a registry of `2^64` validators or more overflows instead.
+The activation at genesis reads the validator, then its balance, then rounds.
+So it gives that error exactly when both are present and the increment is zero (`activateAtGenesis_eq_divisionByZero_iff`, `Consensus/Proofs/Transition/Genesis.lean`).
 
 The accessor that lists the active validators keeps a result where the specification fails.
 The specification lists the active validators of an epoch by their indices, and builds each index as a `ValidatorIndex`, a 64-bit integer.

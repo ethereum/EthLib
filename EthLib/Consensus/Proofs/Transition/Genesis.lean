@@ -62,6 +62,70 @@ theorem EpochFrameLaws.genesisDeposit
     (after := { state with eth1Data := { state.eth1Data with depositRoot } })
     (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) (laws.processDeposit keep deposited)
 
+/-- Activation at genesis sets the effective balance of a validator and may activate it.
+
+It succeeds exactly when the validator has a balance and the increment is not zero. -/
+theorem activateAtGenesis_ok_iff {index : Nat} :
+    -- The step takes `state` to `after` exactly when the facts below hold.
+    activateAtGenesis state index = .ok after ↔ ∃ validator balance,
+      -- The validator at the index is `validator`, and its balance is `balance`.
+      getValidatorAt state index = .ok validator ∧ getBalanceAt state index = .ok balance ∧
+        -- The increment is not zero.
+        preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 ∧
+        -- The effective balance is the balance rounded down to an increment, up to the maximum.
+        let effectiveBalance := min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT)
+          preset.MAX_EFFECTIVE_BALANCE
+        state.setValidatorAt index
+          (if effectiveBalance = preset.MAX_EFFECTIVE_BALANCE then
+            -- At the maximum, the validator is eligible and active from the genesis epoch.
+            { validator with
+              effectiveBalance
+              activationEligibilityEpoch := GENESIS_EPOCH, activationEpoch := GENESIS_EPOCH }
+          -- Below it, only the effective balance changes.
+          else { validator with effectiveBalance }) = .ok after := by
+  simp only [activateAtGenesis, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
+    roundToIncrement_ok_iff, and_assoc, exists_eq_left', exists_and_left]
+
+/-- A position outside a list gives an error other than a division by zero. -/
+private theorem outside_eq_error {α : Type} (position : Nat) :
+    ∃ fault, (do throw (.indexOutOfRange (← liftArith (ofNatChecked position))) :
+      Except AccessorError α) = .error fault ∧ fault ≠ .arith .divisionByZero := by
+  rcases converted : ofNatChecked position with fault | index
+  · refine ⟨.arith fault, rfl, ?_⟩
+    rw [(ofNatChecked_error_iff.mp converted).1]
+    simp
+  · exact ⟨.indexOutOfRange index, rfl, by simp⟩
+
+/-- Activation at genesis divides by zero exactly on a zero increment, after both of its reads.
+
+It reads the validator, then its balance, and a missing one gives another error. -/
+theorem activateAtGenesis_eq_divisionByZero_iff {index : Nat} :
+    activateAtGenesis state index = .error (.accessor (.arith .divisionByZero)) ↔
+      index < state.validators.data.size ∧ index < state.balances.data.size ∧
+        preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
+  -- A missing validator gives its own error, before any other read.
+  by_cases outside : state.validators.data.size ≤ index
+  · obtain ⟨fault, missing, other⟩ := outside_eq_error (α := Validator) index
+    have read : getValidatorAt state index = .error fault := by
+      simpa only [getValidatorAt, Array.getElem?_eq_none outside] using missing
+    simp [activateAtGenesis, read, other, Nat.not_lt.mpr outside, liftAccessor, Except.mapError,
+      bind, Except.bind]
+  have inside := Nat.lt_of_not_le outside
+  have found := getValidatorAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem inside)
+  -- So does a missing balance, before the rounding.
+  by_cases absent : state.balances.data.size ≤ index
+  · obtain ⟨fault, missing, other⟩ := outside_eq_error (α := Gwei) index
+    have read : getBalanceAt state index = .error fault := by
+      simpa only [getBalanceAt, Array.getElem?_eq_none absent] using missing
+    simp [activateAtGenesis, found, read, other, Nat.not_lt.mpr absent, liftAccessor,
+      Except.mapError, bind, Except.bind]
+  have present := Nat.lt_of_not_le absent
+  have read := getBalanceAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem present)
+  by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0 <;>
+    simp [activateAtGenesis, found, read, zero, inside, present, roundToIncrement, modChecked,
+      liftArith, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure,
+      BeaconState.setValidatorAt]
+
 /-- Setting the effective balance and the activation at genesis keeps the key and the flag.
 
 It changes no exit, and the effective balance is a whole number of increments. -/
@@ -69,8 +133,7 @@ theorem EpochFrameLaws.activateAtGenesis
     {R : BeaconState preset fork → BeaconState preset fork → Prop} (laws : EpochFrameLaws R)
     {index : Nat} (computed : Consensus.activateAtGenesis state index = .ok after) :
     R state after := by
-  simp only [Consensus.activateAtGenesis, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, found, _, _, set⟩ := computed
+  obtain ⟨validator, _, found, -, -, set⟩ := activateAtGenesis_ok_iff.mp computed
   refine laws.setValidatorAt set found (by split <;> rfl) (by split <;> rfl) (fun ordered => ?_)
     fun maxAligned _ => ?_
   · have le := ordered validator (mem_of_getValidatorAt found)

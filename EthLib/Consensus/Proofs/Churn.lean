@@ -6,6 +6,7 @@ public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Churn
 import Batteries.Data.UInt
 import EthLib.Base.Proofs.Nat
+import EthLib.Consensus.Proofs.Accessors
 import EthLib.Consensus.Proofs.Time
 
 /-!
@@ -824,82 +825,122 @@ theorem placeInChurnQueue_foldlM_eq_count {earliest first churn left epoch rest 
   subst sameCount
   exact ⟨by omega, spent⟩
 
-/-- From Electra, the churn of the epoch succeeds exactly with a total and a nonzero quotient.
+/-- Rounding down to whole increments succeeds exactly when the increment is not zero.
+
+It then takes off the remainder by the increment. -/
+theorem roundToIncrement_ok_iff {amount rounded : Gwei} :
+    roundToIncrement preset amount = .ok rounded ↔
+      preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 ∧
+        amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT = rounded := by
+  simp only [roundToIncrement, bind_ok_iff, modChecked_ok_iff_mod_eq, pure, Except.pure,
+    Except.ok.injEq, and_assoc, exists_eq_left', exists_and_left]
+
+/-- Rounding down to whole increments fails exactly when the increment is zero.
+
+Its only error is division by zero. -/
+theorem roundToIncrement_error_iff {amount : Gwei} {fault : ArithError} :
+    roundToIncrement preset amount = .error fault ↔
+      fault = .divisionByZero ∧ preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
+  simp only [roundToIncrement, bind_eq_error_iff, modChecked_error_iff, pure, Except.pure,
+    reduceCtorEq, and_false, exists_false, or_false]
+
+/-- A step that starts with the total active balance divides by zero exactly when the rest does.
+
+The total itself never divides by zero. -/
+private theorem bind_total_eq_divisionByZero_iff {α : Type} {state : BeaconState preset fork}
+    {step : Gwei → Except AccessorError α} :
+    getTotalActiveBalance state >>= step = .error (.arith .divisionByZero) ↔
+      ∃ total, getTotalActiveBalance state = .ok total ∧
+        step total = .error (.arith .divisionByZero) := by
+  refine bind_eq_error_iff.trans (or_iff_right fun failed => ?_)
+  rcases getTotalActiveBalance_eq_error_iff.mp failed with ⟨-, other⟩ | ⟨-, -, other⟩ <;>
+    cases other
+
+/-- A rounded share of a total divides by zero exactly at a zero quotient or increment. -/
+private theorem share_eq_divisionByZero_iff {total quotient : Gwei} {raise : Gwei → Gwei} :
+    liftArith (do roundToIncrement preset (raise (← divChecked total quotient))) =
+        .error (.arith .divisionByZero) ↔
+      quotient = 0 ∨ preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
+  by_cases zero : quotient = 0 <;> by_cases increment : preset.EFFECTIVE_BALANCE_INCREMENT = 0 <;>
+    simp [zero, increment, roundToIncrement, divChecked, modChecked, liftArith, bind, Except.bind,
+      Except.mapError, pure, Except.pure]
+
+/-- From Electra, the churn of the epoch succeeds exactly with a total and nonzero divisors.
 
 It is then the share of the total, raised to the least churn and rounded down to an increment. -/
 theorem getBalanceChurnLimit_ok_iff {config : Config} {state : BeaconState preset fork}
     {churn : Gwei} :
     getBalanceChurnLimit config state = .ok churn ↔ ∃ total,
       getTotalActiveBalance state = .ok total ∧ config.CHURN_LIMIT_QUOTIENT ≠ 0 ∧
-        churn = roundToIncrement preset
-          (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA (total / config.CHURN_LIMIT_QUOTIENT)) := by
-  simp only [getBalanceChurnLimit, liftArith, bind_ok_iff, mapError_ok_iff, divChecked_ok_iff,
-    pure, Except.pure, Except.ok.injEq]
-  constructor
-  · rintro ⟨total, totalOk, share, ⟨quotient, value⟩, rfl⟩
-    exact ⟨total, totalOk, quotient, by rw [UInt64.toNat_inj.mp (value.trans
-      (UInt64.toNat_div _ _).symm)]⟩
-  · rintro ⟨total, totalOk, quotient, rfl⟩
-    exact ⟨total, totalOk, _, ⟨quotient, UInt64.toNat_div _ _⟩, rfl⟩
+        roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+          (total / config.CHURN_LIMIT_QUOTIENT)) = .ok churn := by
+  simp only [getBalanceChurnLimit, liftArith, bind_ok_iff, mapError_ok_iff,
+    divChecked_ok_iff_div_eq, and_assoc, exists_and_left, exists_eq_left']
 
-/-- From Electra, with the total computed, the churn of the epoch fails on a zero quotient alone.
+/-- From Electra, the churn of the epoch divides by zero exactly at a zero quotient or increment.
 
-It then fails with a division by zero. -/
-theorem getBalanceChurnLimit_eq_error_iff {config : Config} {state : BeaconState preset fork}
-    {total : Gwei} (totalOk : getTotalActiveBalance state = .ok total) :
+The total active balance must compute first, since a total that fails gives its own error. -/
+theorem getBalanceChurnLimit_eq_error_iff {config : Config} {state : BeaconState preset fork} :
     getBalanceChurnLimit config state = .error (.arith .divisionByZero) ↔
-      config.CHURN_LIMIT_QUOTIENT = 0 := by
-  unfold getBalanceChurnLimit liftArith divChecked
-  by_cases zero : config.CHURN_LIMIT_QUOTIENT = 0 <;>
-    simp [totalOk, zero, bind, Except.bind, Except.mapError, pure, Except.pure]
+      (∃ total, getTotalActiveBalance state = .ok total) ∧
+        (config.CHURN_LIMIT_QUOTIENT = 0 ∨ preset.EFFECTIVE_BALANCE_INCREMENT = 0) := by
+  rw [getBalanceChurnLimit, bind_total_eq_divisionByZero_iff]
+  simp only [share_eq_divisionByZero_iff, exists_and_right]
 
-/-- From Gloas, the churn of exits succeeds exactly with a total and a nonzero quotient.
+/-- From Gloas, the churn of exits succeeds exactly with a total and nonzero divisors.
 
 It is then the share of the total, raised to the least churn and rounded down to an increment. -/
 theorem getExitChurnLimit_ok_iff {config : Config} {state : BeaconState preset fork}
     {churn : Gwei} :
     getExitChurnLimit config state = .ok churn ↔ ∃ total,
       getTotalActiveBalance state = .ok total ∧ config.CHURN_LIMIT_QUOTIENT_GLOAS ≠ 0 ∧
-        churn = roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-          (total / config.CHURN_LIMIT_QUOTIENT_GLOAS)) := by
-  simp only [getExitChurnLimit, liftArith, bind_ok_iff, mapError_ok_iff, divChecked_ok_iff,
-    pure, Except.pure, Except.ok.injEq]
-  constructor
-  · rintro ⟨total, totalOk, share, ⟨quotient, value⟩, rfl⟩
-    exact ⟨total, totalOk, quotient, by rw [UInt64.toNat_inj.mp (value.trans
-      (UInt64.toNat_div _ _).symm)]⟩
-  · rintro ⟨total, totalOk, quotient, rfl⟩
-    exact ⟨total, totalOk, _, ⟨quotient, UInt64.toNat_div _ _⟩, rfl⟩
+        roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+          (total / config.CHURN_LIMIT_QUOTIENT_GLOAS)) = .ok churn := by
+  simp only [getExitChurnLimit, liftArith, bind_ok_iff, mapError_ok_iff, divChecked_ok_iff_div_eq,
+    and_assoc, exists_and_left, exists_eq_left']
 
-/-- From Gloas, with the total computed, the churn of exits fails on a zero quotient alone.
+/-- From Gloas, the churn of exits divides by zero exactly at a zero quotient or increment.
 
-It then fails with a division by zero. -/
-theorem getExitChurnLimit_eq_error_iff {config : Config} {state : BeaconState preset fork}
-    {total : Gwei} (totalOk : getTotalActiveBalance state = .ok total) :
+The total active balance must compute first, since a total that fails gives its own error. -/
+theorem getExitChurnLimit_eq_error_iff {config : Config} {state : BeaconState preset fork} :
     getExitChurnLimit config state = .error (.arith .divisionByZero) ↔
-      config.CHURN_LIMIT_QUOTIENT_GLOAS = 0 := by
-  unfold getExitChurnLimit liftArith divChecked
-  by_cases zero : config.CHURN_LIMIT_QUOTIENT_GLOAS = 0 <;>
-    simp [totalOk, zero, bind, Except.bind, Except.mapError, pure, Except.pure]
+      (∃ total, getTotalActiveBalance state = .ok total) ∧
+        (config.CHURN_LIMIT_QUOTIENT_GLOAS = 0 ∨ preset.EFFECTIVE_BALANCE_INCREMENT = 0) := by
+  rw [getExitChurnLimit, bind_total_eq_divisionByZero_iff]
+  simp only [share_eq_divisionByZero_iff, exists_and_right]
 
-/-- From Electra, with the total computed, the churn of consolidations fails on a zero quotient.
+/-- From Gloas, the churn of consolidations succeeds exactly with a total and nonzero divisors.
+
+It is then the share of the total, rounded down to an increment. -/
+theorem getConsolidationChurnLimit_ok_iff_of_gloas {config : Config}
+    {state : BeaconState preset fork} {churn : Gwei} (gloas : .glamsterdam ≤ fork) :
+    getConsolidationChurnLimit config state = .ok churn ↔ ∃ total,
+      getTotalActiveBalance state = .ok total ∧ config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT ≠ 0 ∧
+        roundToIncrement preset (total / config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT) =
+          .ok churn := by
+  simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, liftArith, bind_ok_iff, mapError_ok_iff,
+    divChecked_ok_iff_div_eq, and_assoc, exists_and_left, exists_eq_left']
+
+/-- The churn of consolidations divides by zero exactly at a zero quotient or increment.
 
 From Gloas the quotient is that of consolidations, and in Electra that of the whole churn.
 
-It then fails with a division by zero. -/
+The total active balance must compute first, since a total that fails gives its own error. -/
 theorem getConsolidationChurnLimit_eq_error_iff {config : Config}
-    {state : BeaconState preset fork} {total : Gwei}
-    (totalOk : getTotalActiveBalance state = .ok total) :
+    {state : BeaconState preset fork} :
     getConsolidationChurnLimit config state = .error (.arith .divisionByZero) ↔
-      (if .glamsterdam ≤ fork then config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT
-        else config.CHURN_LIMIT_QUOTIENT) = 0 := by
-  unfold getConsolidationChurnLimit getActivationExitChurnLimit getBalanceChurnLimit liftArith
-    divChecked
-  by_cases gloas : .glamsterdam ≤ fork
-  · by_cases zero : config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT = 0 <;>
-      simp [gloas, totalOk, zero, bind, Except.bind, Except.mapError, pure, Except.pure]
-  · by_cases zero : config.CHURN_LIMIT_QUOTIENT = 0 <;>
-      simp [gloas, totalOk, zero, bind, Except.bind, Except.mapError, pure, Except.pure]
+      (∃ total, getTotalActiveBalance state = .ok total) ∧
+        ((if .glamsterdam ≤ fork then config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT
+          else config.CHURN_LIMIT_QUOTIENT) = 0 ∨ preset.EFFECTIVE_BALANCE_INCREMENT = 0) := by
+  unfold getConsolidationChurnLimit
+  split
+  · -- From Gloas the share is rounded as it is, with no least churn.
+    rw [bind_total_eq_divisionByZero_iff, ← exists_and_right]
+    exact exists_congr fun _ => and_congr_right fun _ => share_eq_divisionByZero_iff (raise := id)
+  · -- In Electra the first step is the whole churn, and the second reads it again.
+    rw [← getBalanceChurnLimit_eq_error_iff]
+    unfold getActivationExitChurnLimit
+    cases getBalanceChurnLimit config state <;> simp [bind, Except.bind, pure, Except.pure]
 
 /-- In Electra, the churns of consolidations and of activations and exits add up to the whole churn.
 -/
@@ -947,7 +988,8 @@ theorem min_sub_mod_mod_self {cap increment : Gwei} (balance : Gwei)
 theorem getExitChurnLimit_mod {config : Config} {state : BeaconState preset fork} {exit : Gwei}
     (computed : getExitChurnLimit config state = .ok exit) :
     exit % preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
-  obtain ⟨_, _, _, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
+  obtain ⟨_, _, _, rounded⟩ := getExitChurnLimit_ok_iff.mp computed
+  obtain ⟨-, rfl⟩ := roundToIncrement_ok_iff.mp rounded
   exact sub_mod_mod_self _ _
 
 /-- From Gloas, the churn of activations is the churn of exits up to its maximum. -/
@@ -970,24 +1012,26 @@ theorem depositChurnLimitAtFork_of_lt {config : Config} {state : BeaconState pre
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp only [depositChurnLimitAtFork, notGloas, ↓reduceIte]
 
-/-- From Electra, a churn of deposits that succeeds divides by a quotient that is not 0.
+/-- From Electra, a churn of deposits that succeeds has divisors that are not 0.
 
-From Gloas it is the quotient of exits, and before it the quotient of the whole churn. -/
-theorem churnQuotient_ne_zero_of_depositChurnLimitAtFork {config : Config}
+From Gloas its quotient is that of exits, and before it that of the whole churn.
+
+The other divisor is the increment that the churn is rounded down to. -/
+theorem churnDivisors_ne_zero_of_depositChurnLimitAtFork {config : Config}
     {state : BeaconState preset fork} {churn : Gwei}
     (computed : depositChurnLimitAtFork config state = .ok churn) :
     (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
-      else config.CHURN_LIMIT_QUOTIENT) ≠ 0 := by
+      else config.CHURN_LIMIT_QUOTIENT) ≠ 0 ∧ preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 := by
   unfold depositChurnLimitAtFork at computed
   split at computed <;> rename_i gloas <;> simp only [gloas, ↓reduceIte]
   · simp only [getActivationChurnLimit, bind_ok_iff] at computed
     obtain ⟨_, exitOk, -⟩ := computed
-    obtain ⟨_, -, quotient, -⟩ := getExitChurnLimit_ok_iff.mp exitOk
-    exact quotient
+    obtain ⟨_, -, quotient, rounded⟩ := getExitChurnLimit_ok_iff.mp exitOk
+    exact ⟨quotient, (roundToIncrement_ok_iff.mp rounded).1⟩
   · simp only [getActivationExitChurnLimit, bind_ok_iff] at computed
     obtain ⟨_, wholeOk, -⟩ := computed
-    obtain ⟨_, -, quotient, -⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
-    exact quotient
+    obtain ⟨_, -, quotient, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+    exact ⟨quotient, (roundToIncrement_ok_iff.mp rounded).1⟩
 
 /-- From Electra: the values of an exit placed in the queue of exits. -/
 structure ExitChurnRun (config : Config) (state : BeaconState preset fork)
@@ -1233,11 +1277,10 @@ theorem computeConsolidationEpochAndUpdateChurn_first {config : Config}
     omega
 
 /-- An amount rounded down to whole increments has the value of the rounded amount. -/
-theorem toNat_roundToIncrement (preset : Preset) (amount : Gwei) :
-    (roundToIncrement preset amount).toNat =
-      amount.toNat - amount.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
-  unfold roundToIncrement
-  rw [Base.Uint64.toNat_sub_mod]
+theorem toNat_roundToIncrement {amount value : Gwei}
+    (rounded : roundToIncrement preset amount = .ok value) :
+    value.toNat = amount.toNat - amount.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+  rw [← (roundToIncrement_ok_iff.mp rounded).2, Base.Uint64.toNat_sub_mod]
 
 /-- From Gloas, a ceiling on the total active balance bounds the exit churn of a state. -/
 theorem exitChurnLimitAtFork_le_of_total {config : Config} {s : BeaconState preset fork}
@@ -1257,29 +1300,27 @@ theorem exitChurnLimitAtFork_le_of_total {config : Config} {s : BeaconState pres
         (wide / config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) %
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
   simp only [exitChurnLimitAtFork, gloas, ↓reduceIte] at computed
-  obtain ⟨total, read, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
-  rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
+  obtain ⟨total, read, -, rounded⟩ := getExitChurnLimit_ok_iff.mp computed
+  rw [toNat_roundToIncrement rounded, UInt64.toNat_max, UInt64.toNat_div]
   have share :=
     Nat.div_le_div_right (c := config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) (band total read)
   exact Base.rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat (by omega)
 
 /-- A share of a total, raised to the least churn and rounded down to an increment, is bounded. -/
-theorem roundToIncrement_share_bounds {config : Config} (total quotient : Gwei)
-    -- The increment of effective balance is positive.
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
+theorem roundToIncrement_share_bounds {config : Config} {total quotient churn : Gwei}
     -- The least churn is at least one increment.
-    (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA) :
-    -- The rounded share is then at least one increment.
-    preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
-        (roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-          (total / quotient))).toNat ∧
-      -- The rounded share is at most the least churn plus the total.
-      (roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-          (total / quotient))).toNat ≤
-        config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat + total.toNat := by
-  rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
+    (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    -- The rounded share is `churn`, so the increment is not zero.
+    (rounded : roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+      (total / quotient)) = .ok churn) :
+    -- It is then at least one increment.
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ churn.toNat ∧
+      -- It is at most the least churn plus the total.
+      churn.toNat ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat + total.toNat := by
+  rw [toNat_roundToIncrement rounded, UInt64.toNat_max, UInt64.toNat_div]
   have positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
-    UInt64.lt_iff_toNat_lt.mp increment
+    Nat.pos_of_ne_zero fun zero => (roundToIncrement_ok_iff.mp rounded).1
+      (UInt64.toNat_inj.mp zero)
   have minimum := UInt64.le_iff_toNat_le.mp minimum
   have share := Nat.div_le_self total.toNat quotient.toNat
   have amountLower : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤

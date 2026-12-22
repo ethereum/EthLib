@@ -1876,7 +1876,7 @@ private theorem pass_deposit_shape_appended {fork : Fork} {stop : PendingDeposit
         · rename_i atEnd
           cases found
           have capped := UInt64.le_iff_toNat_le.mp
-            (getValidatorFromDeposit_effectiveBalance_le (preset := preset) (fork := fork)
+            (validatorOfDeposit_effectiveBalance_le (preset := preset) (fork := fork)
               deposit.pubkey deposit.withdrawalCredentials deposit.amount)
           have balance : actualBalanceAt (⟨fork, v⟩ : ForkedBeaconState preset) j =
               deposit.amount.toNat := by

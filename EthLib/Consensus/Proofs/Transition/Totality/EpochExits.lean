@@ -262,8 +262,6 @@ theorem processEpoch_exits_of_electra
     (within : state.RegistryWithinLimit)
     -- The effective balances sum to below 2^64.
     (summed : effectiveBalanceSum state < 2 ^ 64)
-    -- The increment is positive.
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The least churn is at least one increment.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
     -- The largest churn of activations and exits is at least one increment.
@@ -309,16 +307,16 @@ theorem processEpoch_exits_of_electra
           by rintro rfl; simp at member, by rintro rfl; simp at member⟩).2.2.2.2
   -- The pending deposits after the registry updates succeed.
   --
-  -- So the churn quotient of deposits, which is that of exits, is not 0.
-  have quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
-      else config.CHURN_LIMIT_QUOTIENT) ≠ 0 := by
+  -- So the churn quotient of deposits, which is that of exits, is not 0, and nor is the increment.
+  obtain ⟨quotient, increment⟩ : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
+      else config.CHURN_LIMIT_QUOTIENT) ≠ 0 ∧ preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 := by
     simp only [List.cons_append, List.nil_append] at tail
     obtain _ | ⟨_, rest⟩ := tail
     obtain _ | ⟨_, rest⟩ := rest
     obtain _ | ⟨deposits, -⟩ := rest
     simp only [action, electra, ↓reduceDIte] at deposits
     obtain ⟨_, _, _, _, _, _, churnOk, -⟩ := processPendingDeposits_pass deposits
-    exact churnQuotient_ne_zero_of_depositChurnLimitAtFork churnOk
+    exact churnDivisors_ne_zero_of_depositChurnLimitAtFork churnOk
   have costSame : exitCost preset before = exitCost preset state := by
     unfold exitCost
     rw [validators]
@@ -348,7 +346,7 @@ theorem processEpoch_exits_of_electra
   obtain ⟨registered, registeredOk, queued, exits, carried', -⟩ :=
     processRegistryUpdates_total_of_electra (config := config) before electra quotient
       (by unfold BeaconState.RegistryWithinLimit; rw [validators]; exact within)
-      (by rw [sumSame]; exact summed) increment minimum maximum ceiling
+      (by rw [sumSame]; exact summed) (UInt64.pos_iff_ne_zero.mpr increment) minimum maximum ceiling
       (by rw [epochSame]; exact first) (by rw [epoch]; exact bounded.1)
       (by rw [validators]; exact bounded.2) (by rw [costSame]; exact room)
       (by rw [churnSame, carry]; exact carried)
