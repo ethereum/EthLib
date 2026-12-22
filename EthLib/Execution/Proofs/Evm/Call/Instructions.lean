@@ -614,9 +614,11 @@ theorem finishCall_of_skip {kind : CallKind} {call : CallOperands}
     obtain ⟨stack, hst, rfl⟩ := skipCall_eq_ok hs
     exact ⟨_, stack, rfl, hst, rfl⟩
 
-/-- A call step that returns a result either runs no message, or sends the message of the call.
+/-- The end of a paid call that returns a result either runs no message, or sends its message.
 
-It runs no message exactly when the account lacks the value or the depth limit stops it. -/
+The call is then no CALL with a value from a static frame.
+
+It runs no message exactly when the current account lacks the value or the depth limit stops it. -/
 theorem finishCall_eq_ok {kind : CallKind} {call : CallOperands}
     -- The callee, the message gas, the state gas of a new account, the memory growth and the frame.
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
@@ -624,12 +626,14 @@ theorem finishCall_eq_ok {kind : CallKind} {call : CallOperands}
     {result : StepResult fork Meter}
     -- The end of the call returns `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The call is no CALL with a value from a static frame.
+    ¬(kind = .call ∧ evm.message.isStatic = true ∧ call.value ≠ 0) ∧
     -- The step sends no message, and the frame goes on with a state `after`.
-    (∃ after, result = .next after ∧
+    ((∃ after, result = .next after ∧
       -- The current account lacks the value, or the call goes past the depth limit.
       ((evm.state.getAccount evm.message.currentTarget).balance < call.value ∨
         evm.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
-      -- The calling frame gets back the gas, the reservoir and the new account state gas.
+      -- The calling frame gets back the message gas, the reservoir and the new account state gas.
       skipCall (refillStateGas (callerFrame evm expandBy) newAccount) subCall
         (GasMeter.reservoir evm.gas) = .ok after) ∨
       -- Or the current account holds the value, and the call stays within the depth limit.
@@ -640,10 +644,12 @@ theorem finishCall_eq_ok {kind : CallKind} {call : CallOperands}
           (callMessage kind call callee subCall (GasMeter.reservoir evm.gas)
             (callerFrame evm expandBy))
           (resumeCall fork (callerFrame evm expandBy) newAccount call.outputStart
-            call.outputSize)) := by
+            call.outputSize))) := by
   unfold finishCall finishCallUsing at h
   split at h
   · cases h
+  rename_i allowed
+  refine ⟨allowed, ?_⟩
   dsimp only at h
   split at h
   · rename_i balance
@@ -844,7 +850,7 @@ theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
         32 = 0 := by
     rw [m4]
     exact size_memoryExtend_mod hmod1 _
-  rcases finishCall_eq_ok hr with ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩
+  rcases finishCall_eq_ok hr with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
   · -- The call is skipped: the frame keeps the memory of the caller, grown for both ranges.
     obtain ⟨stack, -, rfl⟩ := skipCall_eq_ok hs
     exact grown

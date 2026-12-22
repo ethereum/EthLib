@@ -243,7 +243,7 @@ theorem state_finishCall {kind : CallKind} {call : CallOperands} {callee : Calle
     match (generalizing := false) result with
     | .next after | .child after _ _ =>
       after.state = evm.state.recordAccountRead evm.message.currentTarget := by
-  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩
+  rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
   · exact state_skipCall hs
   · rfl
 

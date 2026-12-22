@@ -185,9 +185,10 @@ private theorem finishCall_paysSlots {kind : CallKind} {call : CallOperands} {ca
   have hc := slotSurplus_callerFrame evm expandBy
   have hr := slotSurplus_refillStateGas (callerFrame evm expandBy) newAccount
   have hres : GasMeter.reservoir evm.gas = evm.gas.reservoir := rfl
-  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩
-  · -- A frame that lacks the value, or that is at the greatest depth, gets back the reservoir.
-    -- It also gets back the state gas of the new account.
+  rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
+  · -- The current account lacks the value, or the depth limit stops the call.
+    --
+    -- The frame gets back the reservoir and the state gas of the new account.
     obtain ⟨e1, l1⟩ := skipCall_slotSurplus hs
     exact PaysSlots.of_le running (e1.trans herr) (by omega)
   · refine ⟨PaysSlots.of_le running herr (by omega), fun child after hres hpays => ?_⟩

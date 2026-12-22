@@ -156,7 +156,7 @@ private theorem repaidStep_finishCall {kind : CallKind} {call : CallOperands} {c
     {result : StepResult fork StateGasMeter}
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     RepaidStep evm.gas result := by
-  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩
+  rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
   · obtain ⟨_, -, rfl⟩ := skipCall_eq_ok hs
     -- A call that lacks the value or passes the depth limit gives back the gas and the reservoir.
     exact fun repaid => repaid_credit_refill repaid newAccount subCall

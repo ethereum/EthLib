@@ -96,9 +96,9 @@ private theorem payCallUsing_ok {α : Type}
       · exact Nat.min_le_left _ _
       · exact Nat.le_refl _
 
-/-- Recording each outcome of the end of a call with its reservoir maps the end of the call.
+/-- To end a call and record each outcome with the reservoir is to record the end of the call.
 
-The reservoir that it records is that of the paying frame. -/
+The recorded reservoir is that of the frame before the call passes the reservoir on. -/
 private theorem finishCallUsing_record {α : Type} (record : Nat → StepResult fork Meter → α)
     (kind : CallKind) (call : CallOperands) (callee : Callee)
     (subCall newAccount expandBy : Nat) (evm : Evm fork Meter) :
@@ -144,7 +144,8 @@ private theorem finishCallUsing_ok {α : Type}
           .ok after := by
   rw [finishCallUsing_record] at h
   obtain ⟨step, finished, rfl⟩ := Base.map_ok_iff.mp h
-  rcases finishCall_eq_ok finished with ⟨after, rfl, reason, returned⟩ | ⟨-, -, rfl⟩
+  rcases finishCall_eq_ok finished with
+    ⟨-, ⟨after, rfl, reason, returned⟩ | ⟨-, -, rfl⟩⟩
   · exact ⟨_, rfl, reason, returned⟩
   · exact ⟨_, rfl, rfl, rfl⟩
 
