@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Fulu partial data column sidecars read only their own block root and admit independent prefix checks ([#7093](https://github.com/ethereum/EthLib/pull/7093)).
+  `validatePartialDataColumnSidecar_eq_of_find?_eq` (new, `Consensus/Proofs/Gossip/Sidecar.lean`) shows that two caches agreeing at the block root give the same verdict and post-check header there.
+  Other roots stay unchanged, and an existing cached header at that root is never replaced.
+  `validatePartialDataColumnSidecar_batch_eq_prefix` (new, same file) equates sequential validation of Fulu sidecars and explicit header records to independent checks against prefix-predicted single-entry caches.
 - In Lean, two clock reads determine the full fork-choice tick across any gap of slots ([#7092](https://github.com/ethereum/EthLib/pull/7092)).
   `Store.onTick_eq_endpoints` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) equates the tick to one update that reads the target slot, then the current slot.
   The tick here is the catch-up slot by slot, then the tick at the time itself.
