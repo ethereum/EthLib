@@ -2498,7 +2498,17 @@ That step records the read of the slot in the state, which the model does at eve
 That state differs from the starting one when the slot was not read before, so no rule of this kind covers it.
 `Logic.sstore_low_stuck` (`Proofs/Evm/Logic/LessGas.lean`) states that SSTORE is stuck in the same case, with two words on the stack.
 `Logic.stipend_short_of_sstore` takes any stack, and adds that the error does not abort and that the frame keeps its starting state and substate.
-No rule covers a stack overflow or too little gas at the other instructions, the calls or the creations.
+`Logic.price_short_of_createStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for CREATE, and CREATE2 from Constantinople, with less gas than the price it pays before the message, with the one-counter meter.
+That price is the base price of a creation in the fork and the growth of memory.
+CREATE2 also pays 6 gas a word to hash the init code (EIP-1014; `G_keccak256word`, Yellow Paper Appendix G), and from Shanghai a creation pays 2 gas a word of init code (EIP-3860, Parameters).
+The frame halts out of gas, or from Glamsterdam in a static frame on the error of a write in a static context, and keeps its starting state and substate.
+The step fails with that error (`Logic.createStep_eq_error_of_gas_lt`, `Proofs/Evm/Logic/Create.lean`), and neither error aborts the run.
+The rule needs no premise on the balance, the nonce or the depth: the frame halts whatever they are.
+The rule leaves out a creation that pays the price and then fails: init code over the limit of EIP-3860, before Glamsterdam a static frame (EIP-214), or from Glamsterdam the state gas of a new account (`Logic.createStep_fails_of_newAccount`).
+`Logic.create_halts_of_isStatic` and `Logic.create2_halts_of_isStatic` (`Proofs/Evm/Logic/Static.lean`) state that a step from any static frame at CREATE or CREATE2 halts it with an error, whatever its gas.
+The halt tactic does not apply this rule, since it has no case for an opcode that sends a message.
+A creation pops three or four words and pushes one, so it cannot overflow the stack.
+No rule covers a stack overflow or too little gas at the other instructions or the calls.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic covers a creation with less gas than the price it pays before its message ([#7098](https://github.com/ethereum/EthLib/pull/7098)).
+  `price_shortG_of_createStep` and `price_short_of_createStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, CREATE, or CREATE2 from Constantinople, halts the frame and keeps its starting state and substate.
+  The premise is that the gas is below the sum of the base price of the fork, the price of hashing the init code for CREATE2, the price of the init code from Shanghai and the growth of memory.
+  The error is out of gas, or from Glamsterdam a write in a static context when the frame is static.
+
 - In Lean, of the recorded headers, the check of a Fulu partial column sidecar reads and changes only the one for its block ([#7093](https://github.com/ethereum/EthLib/pull/7093)).
   `validatePartialDataColumnSidecar_map_eq_of_find?_eq` (new, `Consensus/Proofs/Gossip/Sidecar.lean`) shows that two lists of headers that agree for that block give the same outcome, and then the same header for that block.
   `validatePartialDataColumnSidecar_headers_after` (new, same file) shows that the check keeps the headers, or records the header of the sidecar, equal to any header recorded before for its block.
@@ -6368,6 +6373,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the step premise of `At.faultG_of_fails_le_allowed` (`Execution/Proofs/Evm/Logic/FaultTables.lean`) also gives the memory of the frame, which the price of a creation reads ([#7098](https://github.com/ethereum/EthLib/pull/7098)).
+  The step then needs to fail only from frames with that memory, so the theorem asks less.
+  Migration: the step premise takes one more argument, `evm.memory = memory`, after the stack.
 
 - In Lean, `HistoryStorage.goodAt_of_readsAs` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) is removed: `goodAt_of_readsAs` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) states it for every contract ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
   Migration: call `EthLib.Execution.Blocks.goodAt_of_readsAs` with the same arguments.
