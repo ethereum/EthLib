@@ -77,12 +77,6 @@ theorem gindexSibling_odd {index : Nat} (odd : index % 2 = 1) :
   have parity := gindexSibling_parity index
   omega
 
-/-- Climbing one more level is halving what the level below reached. -/
-theorem shiftRight_succ (index level : Nat) : index >>> (level + 1) = index >>> level / 2 := by
-  -- Shifting by a sum is shifting twice, and the last shift by one is a halving.
-  rw [Nat.shiftRight_add]
-  simp [Nat.shiftRight_eq_div_pow]
-
 /-- The turn taken at one level is the parity of what the walk has reached there. -/
 theorem gindexBit_parity (index level : Nat) :
     gindexBit index level = decide (index >>> level % 2 = 1) := by

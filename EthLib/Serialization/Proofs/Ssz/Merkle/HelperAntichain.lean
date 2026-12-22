@@ -69,7 +69,7 @@ theorem shift_below_depth {claim step : Nat} (named : 1 ≤ claim)
   · exact inside
   have upper : (claim >>> Nat.log2 claim) >>> (step - Nat.log2 claim) ≤ 1 := by
     rw [shiftRight_depth named]
-    exact shiftRight_le 1 _
+    exact Nat.shiftRight_le 1 _
   rw [← Nat.shiftRight_add, show Nat.log2 claim + (step - Nat.log2 claim) = step by omega] at upper
   omega
 
@@ -100,7 +100,7 @@ theorem rejectRelated_antichain {indices : List Nat} (accepted : rejectRelated i
   have same := congrArg (positionGindex (gindexHeight indices)) hk
   rw [positionGindex_gindexPosition (by omega) deepA,
     positionGindex_gindexPosition (by omega)
-      (Nat.le_trans (gindexDepthOf_mono (by omega) (shiftRight_le gb k)) deepB)] at same
+      (Nat.le_trans (gindexDepthOf_mono (by omega) (Nat.shiftRight_le gb k)) deepB)] at same
   exact absurd (same ▸ claimedA)
     (rejectRelated_strict_shift accepted claimedB (by omega) short)
 

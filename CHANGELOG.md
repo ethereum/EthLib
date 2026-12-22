@@ -6264,6 +6264,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, four theorems that restated a lemma of a dependency are removed ([#7070](https://github.com/ethereum/EthLib/pull/7070)): `Ssz.shiftRight_succ` (`Serialization/Proofs/Ssz/Merkle/Gindex.lean`) and `Ssz.shiftRight_le` (`Serialization/Proofs/Ssz/Merkle/Verify.lean`) restated `Nat.shiftRight_succ` and `Nat.shiftRight_le` of Lean core; `Char.toLower_toUpper` and `Char.toUpper_toLower` (`Base/Proofs/Hex.lean`) restated `Char.toLower_toUpper_eq_toLower` and `Char.toUpper_toLower_eq_toUpper` of Batteries.
+  Migration: use the dependency lemmas in their place; the named arguments `index` and `level` of the `Ssz` lemmas are `m` and `n` in the `Nat` ones, and the `Char` lemmas need `import Batteries.Data.Char.AsciiCasing`.
+
 - In Lean, five theorems that restated others are removed: `DirectSafety.Apriori.Internal.le_far` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`), `PinDrift.Internal.blockStep_noConsolidations` and `PinDrift.Internal.blockReplay_noConsolidations` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `processBuilderDepositRequest_eq` and `processBuilderExitRequest_eq` (`Consensus/Proofs/Transition/BuilderRequests.lean`) ([#7062](https://github.com/ethereum/EthLib/pull/7062)).
   `le_farFuture` (new, `Consensus/Proofs/Accessors.lean`) states that every epoch is at most the far future one.
   `DirectSafety.cohortCap_mono` (new, `Consensus/Proofs/Transition/DepartureQueue/Charges.lean`) states that the pre-Electra churn limit grows with the active count.

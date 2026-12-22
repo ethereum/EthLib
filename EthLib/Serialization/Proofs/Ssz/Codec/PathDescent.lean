@@ -280,7 +280,7 @@ private theorem concat_left_turn (outer inner index : Nat) (named : 2 ≤ outer)
   have depth := gindexConcat_depth joined
   have remaining : Nat.log2 index - 1 = (Nat.log2 outer - 1) + Nat.log2 inner := by omega
   refine ⟨?_, ?_, remaining⟩
-  · have := shifted ▸ shiftRight_le index (Nat.log2 inner); omega
+  · have := shifted ▸ Nat.shiftRight_le index (Nat.log2 inner); omega
   · rw [remaining, gindexBit_append outer index (Nat.log2 inner) (Nat.log2 outer - 1) shifted, left]
 
 /-- Concatenating a path beneath mixed bounded contents reads the selected nested value. -/
@@ -373,7 +373,7 @@ theorem nodeRoot_progressive_splice
   have shifted : index >>> Nat.log2 inner = outer := by
     rw [combined]; exact gindexSplice_prefix outer inner innerNamed
   have indexNamed : 2 ≤ index := by
-    have := shifted ▸ shiftRight_le index (Nat.log2 inner); omega
+    have := shifted ▸ Nat.shiftRight_le index (Nat.log2 inner); omega
   -- Appending a child path preserves the initial left turn past a mixing word.
   have indexLeft : ∀ word, layout.mixin = some word → gindexBit index (Nat.log2 index - 1) = false :=
     fun word mixed => (concat_left_turn outer inner index outerNamed joined (left word mixed)).2.1

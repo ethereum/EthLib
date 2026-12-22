@@ -28,15 +28,15 @@ theorem closed_branch_climb (read : Nat → Except Err Bytes) (closed : WalkerCl
       simpa only [Nat.add_assoc, Nat.add_comm count 1] using reaches
     -- A valid final ancestor implies every intermediate parent remains at or above the root.
     have above : 1 ≤ index >>> (level + 1) := by
-      have small := shiftRight_le (index >>> (level + 1)) count
+      have small := Nat.shiftRight_le (index >>> (level + 1)) count
       rw [← Nat.shiftRight_add] at small
       exact Nat.le_trans onward small
-    rw [shiftRight_succ] at above
+    rw [Nat.shiftRight_succ] at above
     -- Closure supplies the next sibling and parent from the currently readable child.
     obtain ⟨parent, sibling, parentRead, siblingRead, parentEq⟩ :=
       closed (index >>> level) node (by omega) readable
     obtain ⟨proof, root, proofRead, rootRead, climbed⟩ :=
-      ih index (level + 1) parent onward (by simpa only [shiftRight_succ] using parentRead)
+      ih index (level + 1) parent onward (by simpa only [Nat.shiftRight_succ] using parentRead)
     refine ⟨sibling :: proof, root, ?_, ?_, ?_⟩
     -- Advancing the climb level names exactly the suffix of the original sibling list.
     · simp only [Nat.add_assoc, Nat.add_comm 1] at proofRead

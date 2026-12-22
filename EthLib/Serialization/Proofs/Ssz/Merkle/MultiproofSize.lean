@@ -131,7 +131,7 @@ private theorem claimPaths_lt {indices : List Nat} {depth : Nat}
   obtain ⟨step, _, reached⟩ := List.mem_map.mp stepMember
   have claimDepth : Nat.log2 claim = depth := uniform claim claimed
   have bound : claim < 2 ^ (depth + 1) := claimDepth ▸ Nat.lt_log2_self
-  exact Nat.lt_of_le_of_lt (reached ▸ shiftRight_le claim step) bound
+  exact Nat.lt_of_le_of_lt (reached ▸ Nat.shiftRight_le claim step) bound
 
 private theorem helper_lt {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
@@ -356,7 +356,7 @@ theorem getHelperIndices_length_add_ge {indices helpers : List Nat} {depth : Nat
       have even : (2:Nat) ^ (depth + 1) = 2 * 2 ^ depth := Nat.pow_succ'
       have climbed : claim >>> step ≤ claim >>> 1 := by
         rw [show step = 1 + (step - 1) by omega, Nat.shiftRight_add]
-        exact shiftRight_le _ _
+        exact Nat.shiftRight_le _ _
       rw [Nat.shiftRight_eq_div_pow] at climbed
       omega
   omega
