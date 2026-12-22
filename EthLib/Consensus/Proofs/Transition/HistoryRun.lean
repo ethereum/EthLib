@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Trace
+import EthLib.Consensus.Proofs.Transition.BlockStep
 import EthLib.Consensus.Proofs.Transition.BuilderPayments
 import EthLib.Consensus.Proofs.Transition.EpochUpdates
 import EthLib.Consensus.Proofs.Transition.RegistryWrites
@@ -688,7 +689,6 @@ theorem Run.historicalSummaries_added
   rw [slot, Nat.add_assoc (_ / _)]
   exact slot_shift _ _ _ _ _ _ (by rw [length]) (by unfold historyCount; omega)
 
-
 /-! ## State roots and block roots along a run -/
 
 namespace RootsSlotKept
@@ -803,35 +803,13 @@ private theorem processAttestation {attestation : Attestation preset fork} {pare
       intro current participation
       rw [setEpochParticipation_eq]
       exact ⟨rfl, rfl, rfl⟩
-    exact (flags _ _).trans ((of_writes (writesRegistry_increaseBalance run.raisedOk)).trans last)
+    exact (flags _ _).trans ((increase run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
   have kept := recordPendingAttestation_ok recorded
   split at kept <;>
   · obtain ⟨_, rest⟩ := kept
     rw [← rest]
     exact ⟨rfl, rfl, rfl⟩
-
-/-- Processing a BLS-to-execution change keeps roots and slot. -/
-private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
-    (ok : Consensus.processBlsToExecutionChange config checks s signed = .ok t) :
-    RootsSlotKept s t := by
-  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
-  exact of_writes (writesRegistry_setValidator run.nextOk)
-
-/-- Processing block operations keeps roots and slot. -/
-private theorem processOperations {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    (ok : Consensus.processOperations config checks s body parentSlot = .ok t) :
-    RootsSlotKept s t := by
-  obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
-    processOperations_folds_of RootsSlotKept refl (fun one two => one.trans two)
-      (fun ok => of_writes (writesRegistry_processDeposit ok))
-      (fun exited => of_writes
-        (writesRegistry_initiateValidatorExit (processVoluntaryExit_initiates exited)))
-      (fun ok => processBlsToExecutionChange ok)
-      (fun ok => of_writes (writesRegistry_processExecutionRequests ok)) ok
-  exact (foldlM (fun _ _ _ ok => processProposerSlashing ok) proposersOk).trans <|
-    (foldlM (fun _ _ _ ok => processAttesterSlashing ok) slashingsOk).trans <|
-    (foldlM (fun _ _ _ ok => processAttestation ok) attestedOk).trans rest
 
 /-- Processing block execution keeps roots and slot. -/
 private theorem processBlockExecution {body : BeaconBlockBody preset fork}
@@ -841,30 +819,42 @@ private theorem processBlockExecution {body : BeaconBlockBody preset fork}
   processBlockExecution_of_writes RootsSlotKept (refl _) (fun one two => one.trans two)
     processWithdrawals (fun _ _ => ⟨rfl, rfl, rfl⟩) ok
 
+/-- Each block operation keeps roots and slot. -/
+private theorem operationLaws : BlockOperationLaws config checks (@RootsSlotKept preset fork) :=
+  { refl := refl
+    trans := trans
+    proposerSlashing := fun ok => processProposerSlashing ok
+    attesterSlashing := fun ok => processAttesterSlashing ok
+    attestation := fun ok => processAttestation ok
+    deposit := fun ok => of_writes (writesRegistry_processDeposit ok)
+    initiateValidatorExit := fun ok => exit ok
+    setValidatorAt := fun _ set _ _ => setValidatorAt set
+    executionRequests := fun ok => of_writes (writesRegistry_processExecutionRequests ok) }
+
+/-- Each step before the block operations keeps roots and slot. -/
+private theorem inputLaws : BlockInputLaws config checks (@RootsSlotKept preset fork) :=
+  { refl := refl
+    trans := trans
+    parentPayload := fun paid => processParentExecutionPayload paid
+    header := fun headed => by
+      obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
+      exact ⟨rfl, rfl, rfl⟩
+    execution := fun executed => processBlockExecution executed
+    randao := fun revealed => by
+      obtain ⟨_, rfl⟩ := processRandao_eq revealed
+      exact ⟨rfl, rfl, rfl⟩
+    eth1 := fun voted => by
+      obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
+      rw [← rest]
+      exact ⟨rfl, rfl, rfl⟩ }
+
 /-- Processing a block keeps both circular root buffers and the slot. -/
 private theorem processBlock {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork}
-    (ok : Consensus.processBlock config checks engine s block = .ok t) : RootsSlotKept s t := by
-  obtain ⟨run, rfl⟩ := processBlock_ok ok
-  have head : RootsSlotKept s run.input.result :=
-    OperationsInput.step_of RootsSlotKept refl (fun one two => one.trans two)
-      (fun _ paid => processParentExecutionPayload paid)
-      (fun headed => by
-        obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
-        exact ⟨rfl, rfl, rfl⟩)
-      (fun _ executed => processBlockExecution executed)
-      (fun revealed => by
-        obtain ⟨_, rfl⟩ := processRandao_eq revealed
-        exact ⟨rfl, rfl, rfl⟩)
-      (fun voted => by
-        obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
-        rw [← rest]
-        exact ⟨rfl, rfl, rfl⟩) (.of_run run.input)
-  have tail : RootsSlotKept run.operated run.result :=
-    run.syncedStep_of RootsSlotKept refl fun _ synced => by
-      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact refl _
-  exact head.trans ((processOperations run.operatedOk).trans tail)
+    (ok : Consensus.processBlock config checks engine s block = .ok t) : RootsSlotKept s t :=
+  operationLaws.processBlock (fun started => inputLaws.walk started) (fun synced => by
+    obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    exact refl _) ok
 
 end RootsSlotKept
 
@@ -917,8 +907,7 @@ private theorem advanceSlotAcross_roots {x y : ForkedBeaconState preset}
   obtain rfl : cached = run.cached := Except.ok.inj (cachedOk.symm.trans run.cachedOk)
   have epochSame : RootsSlotKept run.cached run.epoched := by
     obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
-    · exact (processEpoch_trace epochOk).transport RootsSlotKept .refl (fun a b => a.trans b)
-        (fun _ _ _ _ ok => .epochStage ok)
+    · exact (processEpoch_history epochOk).1
     · rw [same]
       exact RootsSlotKept.refl _
   obtain ⟨root, hashed, writtenStates⟩ := processSlot_stateRoots run.cachedOk
@@ -951,16 +940,6 @@ private theorem applySignedBlock_roots {before after : BeaconState preset fork}
   rw [result, ← same] at kept rooted
   exact ⟨kept, rooted⟩
 
-/-- No step of a run lowers the slot. -/
-private theorem step_slot_le {x y : ForkedBeaconState preset} (step : Step config checks x y) :
-    x.state.slot.toNat ≤ y.state.slot.toNat := by
-  cases step with
-  | slot ok =>
-    have := (advanceSlotAcross_roots ok).1
-    omega
-  | block engine signed due ok =>
-    exact Nat.le_of_eq (congrArg UInt64.toNat (applySignedBlock_roots ok).1.2.2).symm
-
 /-- Every slot step in a run starts strictly before the last slot of the run. -/
 private theorem contains_slot_lt {first last : ForkedBeaconState preset}
     (run : Run config checks first last) :
@@ -972,15 +951,15 @@ private theorem contains_slot_lt {first last : ForkedBeaconState preset}
     cases member
   | snoc pre step ih =>
     intro x y ok member
-    have mono := step_slot_le step
+    have mono := step.chainStep.slot_le
     cases member with
     | last =>
       have := (advanceSlotAcross_roots ok).1
       omega
     | earlier member => exact Nat.lt_of_lt_of_le (ih member) mono
 
-/-- Combined induction tracking circular `stateRoots` and `blockRoots` entries along a run. -/
-private theorem run_rootsLedger {first last : ForkedBeaconState preset}
+/-- Each recent entry of both root buffers along a run is kept from the start or set by a slot. -/
+private theorem run_roots {first last : ForkedBeaconState preset}
     -- The run from `first` to `last`.
     (run : Run config checks first last) :
     -- The slot never falls along the run.
@@ -1060,7 +1039,7 @@ private theorem run_rootsLedger {first last : ForkedBeaconState preset}
       cases member' with
       | earlier member' => exact unique x' y' ok' member' same
 
-/-- A recent slot before the run keeps its entry in the state-roots ring buffer. -/
+/-- A recent slot before the run keeps its entry in the circular buffer of state roots. -/
 theorem Run.stateRoots_of_lt {first last : ForkedBeaconState preset}
     -- The run from `first` to `last`.
     (run : Run config checks first last)
@@ -1071,11 +1050,11 @@ theorem Run.stateRoots_of_lt {first last : ForkedBeaconState preset}
     -- The last state reads the same state root at `slot` as the first state.
     readCircular last.state.stateRoots.elements slot =
       readCircular first.state.stateRoots.elements slot := by
-  obtain ⟨forward, held⟩ := run_rootsLedger run
+  obtain ⟨forward, held⟩ := run_roots run
   have early' := UInt64.lt_iff_toNat_lt.mp early
   exact ((held slot (Nat.lt_of_lt_of_le early' forward) window).1 early').1
 
-/-- A recent slot before the run keeps its entry in the block-roots ring buffer. -/
+/-- A recent slot before the run keeps its entry in the circular buffer of block roots. -/
 theorem Run.blockRoots_of_lt {first last : ForkedBeaconState preset}
     -- The run from `first` to `last`.
     (run : Run config checks first last)
@@ -1086,15 +1065,11 @@ theorem Run.blockRoots_of_lt {first last : ForkedBeaconState preset}
     -- The last state reads the same block root at `slot` as the first state.
     readCircular last.state.blockRoots.elements slot =
       readCircular first.state.blockRoots.elements slot := by
-  obtain ⟨forward, held⟩ := run_rootsLedger run
+  obtain ⟨forward, held⟩ := run_roots run
   have early' := UInt64.lt_iff_toNat_lt.mp early
   exact ((held slot (Nat.lt_of_lt_of_le early' forward) window).1 early').2
 
-/-- Each recent slot of a run has its state root and block root set by one unique slot step.
-
-That step writes the pre-state root into the state-roots buffer and fills an empty header root.
-
-It also writes the filled header root into the block-roots buffer, matching checked block roots. -/
+/-- Each recent slot of a run has its state root and block root set by one unique slot step. -/
 theorem Run.roots_of_le {first last : ForkedBeaconState preset}
     -- The run from `first` to `last`.
     (run : Run config checks first last)
@@ -1120,13 +1095,13 @@ theorem Run.roots_of_le {first last : ForkedBeaconState preset}
         -- The root of that header is the entry held in `blockRoots` at `slot`.
         SszType.hashTreeRoot y.state.latestBlockHeader = .ok block ∧
         readCircular last.state.blockRoots.elements slot = .ok block ∧
-        -- Any checked block step ending at `x` carries `root` as its block state root.
+        -- Any checked block whose post-state is `x` carries `root` as its state root.
         ∀ {f : Base.Fork} {b a : BeaconState preset f} (engine : ExecutionEngine preset f)
           (signed : SignedBeaconBlock preset f),
           applySignedBlock config checks engine b signed true = .ok a →
           ({ fork := f, state := a } : ForkedBeaconState preset) = x →
           signed.message.stateRoot = root := by
-  obtain ⟨-, held⟩ := run_rootsLedger run
+  obtain ⟨-, held⟩ := run_roots run
   obtain ⟨x, y, ok, member, slotx, sx, bx, unique⟩ :=
     (held slot (UInt64.lt_iff_toNat_lt.mp recent) window).2 (UInt64.le_iff_toNat_le.mp started)
   obtain ⟨-, root, block, hashed, states, header, blockHashed, blocks⟩ := advanceSlotAcross_roots ok
