@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Evm.Interpreter
+public import EthLib.Execution.Evm.Call.MessageCall
 public import EthLib.Execution.Evm.OpTables
 
 /-!
@@ -146,6 +146,141 @@ private def fixedPrices (fork : Fork) : Array Nat :=
     return Op.constantGas fork op
   prices.eraseDups.mergeSort.toArray
 
+open EthLib.Execution.Evm.Precompiles
+
+private def precompileName : Nat → String
+  | 0x01 => "ecrecover"
+  | 0x02 => "sha256"
+  | 0x03 => "ripemd160"
+  | 0x04 => "identity"
+  | 0x05 => "modexp"
+  | 0x06 => "alt-bn128.ecadd"
+  | 0x07 => "alt-bn128.ecmul"
+  | 0x08 => "alt-bn128.ecpairing"
+  | 0x09 => "blake2f"
+  | 0x0a => "point-evaluation"
+  | 0x0b => "bls12-381.g1add"
+  | 0x0c => "bls12-381.g1msm"
+  | 0x0d => "bls12-381.g2add"
+  | 0x0e => "bls12-381.g2msm"
+  | 0x0f => "bls12-381.pairing"
+  | 0x10 => "bls12-381.map-fp-to-g1"
+  | 0x11 => "bls12-381.map-fp2-to-g2"
+  | 0x100 => "p256verify"
+  | address => s!"{address}"
+
+private def modexpPrices (fork : Fork) (input : Option ByteArray) : Array String := Id.run do
+  let some data := input | do
+    let complexity := if fork ≥ .fusaka then #["complexity.flat", "complexity.double-square"]
+      else if fork ≥ .berlin then #["complexity.word-square"]
+      else #["complexity.up-to-64", "complexity.65-to-1024", "complexity.over-1024"]
+    let price := if fork ≥ .berlin then #["floor", "above-floor"]
+      else #["zero-price", "positive-price"]
+    return complexity ++ price ++ #["iterations.short", "iterations.long", "iterations.zero-head",
+      "iterations.nonzero-head", "iterations.minimum"]
+  let lengths := Modexp.parseLengths data
+  let size := max lengths.base lengths.modulus
+  let complexity := if fork ≥ .fusaka then
+      if size > Modexp.SMALL_LENGTH_BYTES then "complexity.double-square" else "complexity.flat"
+    else if fork ≥ .berlin then "complexity.word-square"
+    else if size ≤ 64 then "complexity.up-to-64"
+    else if size ≤ 1024 then "complexity.65-to-1024"
+    else "complexity.over-1024"
+  let head := Modexp.exponentHead data lengths
+  let short := decide (lengths.exponent ≤ Modexp.EXPONENT_HEAD_BYTES)
+  let mut rules := #[complexity, if short then "iterations.short" else "iterations.long",
+    if head = 0 then "iterations.zero-head" else "iterations.nonzero-head"]
+  if short ∧ head.log2 = 0 then rules := rules.push "iterations.minimum"
+  let cost := Modexp.requiredGas fork data lengths
+  if fork < .berlin then return rules.push (if cost = 0 then "zero-price" else "positive-price")
+  let minimum := if fork ≥ .fusaka then Modexp.MIN_GAS else 200
+  return rules.push (if cost = minimum then "floor" else "above-floor")
+
+private def msmPrices (input : Option ByteArray) (pairSize limit : Nat) : Array String :=
+  match input with
+  | none => ((List.range limit).map fun i => s!"discount.{i + 1}").toArray.push "max-discount"
+  | some data =>
+    let k := data.size / pairSize
+    #[if k ≤ limit then s!"discount.{k}" else "max-discount"]
+
+private def precompilePrices (fork : Fork) (address : Nat) (input : Option ByteArray) :
+    Array String :=
+  let bySize (empty nonempty : String) := match input with
+    | none => #[empty, nonempty]
+    | some data => #[if data.isEmpty then empty else nonempty]
+  match address with
+  | 0x02 | 0x03 | 0x04 => #["base"] ++ bySize "zero-length" "per-word"
+  | 0x05 => modexpPrices fork input
+  | 0x06 => #[s!"fixed-price.{AltBn128.ecaddGas fork}"]
+  | 0x07 => #[s!"fixed-price.{AltBn128.ecmulGas fork}"]
+  | 0x08 =>
+    let base := AltBn128.ecpairingGas fork 0
+    let perPair := AltBn128.ecpairingGas fork 192 - base
+    #[s!"base.{base}"] ++ bySize "zero-pairs" s!"per-pair.{perPair}"
+  | 0x09 =>
+    match input with
+    | none => #["zero-rounds", "per-round"]
+    | some data => #[if Blake2f.gasCost data = 0 then "zero-rounds" else "per-round"]
+  | 0x0c => msmPrices input Bls12381.LENGTH_PER_PAIR_G1 Bls12381.G1_K_DISCOUNT.size
+  | 0x0e => msmPrices input Bls12381.LENGTH_PER_PAIR_G2 Bls12381.G2_K_DISCOUNT.size
+  | 0x0f => #["base", "per-pair"]
+  | _ => #["fixed-price"]
+
+private def precompileInventory (fork : Fork) : Array String := Id.run do
+  let mut rules : Array String := #[]
+  for address in Precompiles.ADDRESSES do
+    if Precompiles.isPrecompile fork address then
+      let mut labels := (precompilePrices fork address none).push "out-of-gas"
+      if address = 0x05 ∧ fork ≥ .fusaka then
+        labels := labels ++ #["oversize-base", "oversize-exponent", "oversize-modulus"]
+      if 0x09 ≤ address ∧ address ≤ 0x11 then labels := labels.push "invalid-length"
+      rules := rules ++ labels.map (fun name => s!"precompile.{precompileName address}.{name}")
+  return rules
+
+private def precompileFailure (fork : Fork) (address : Nat) (data : ByteArray) (gas : Nat) :
+    Array String :=
+  match Precompiles.run fork address data 0 with
+  | some (.error (.modexp (.lengthTooLarge field _))) =>
+    #[match field with
+      | .base => "oversize-base"
+      | .exponent => "oversize-exponent"
+      | .modulus => "oversize-modulus"]
+  | some (.error (.blake2f (.invalidInputLength _)))
+  | some (.error (.pointEvaluation (.invalidInputLength _)))
+  | some (.error (.bls12381 (.invalidInputLength _))) => #["invalid-length"]
+  | _ => if (Precompiles.price fork address data).any (gas < ·) then #["out-of-gas"] else #[]
+
+public def precompileGasRules {fork : Fork} (message : Message fork) (gas : Nat)
+    (error : Option EvmError) : Array String := Id.run do
+  if message.disablePrecompiles then return #[]
+  let some address := precompileAddress fork message | return #[]
+  let labels := if error.isSome then precompileFailure fork address message.calldata gas
+    else precompilePrices fork address (some message.calldata)
+  return labels.map fun name => s!"precompile.{precompileName address}.{name}"
+
+private def frameInventory (fork : Fork) : Array String := Id.run do
+  let mut rules := #["create.code-deposit.empty", "frame.return.after-success",
+    "frame.return.zero-after-success", "frame.return.after-exceptional-halt",
+    "frame.refund.kept", "frame.refund.dropped", "frame.refund.zero",
+    "halt.stack-underflow", "halt.stack-overflow", "halt.out-of-gas", "halt.invalid-opcode",
+    "halt.invalid-jump-dest", "halt.address-collision", "halt.precompile",
+    "halt.after-partial-charge"]
+  if fork < .glamsterdam then
+    rules := rules.push "create.code-deposit.per-byte"
+  else
+    rules := rules ++ #["create.code-deposit.hash-per-word", "create.code-deposit.state-per-byte",
+      "create.code-deposit.hash-out-of-gas", "create.code-deposit.state-out-of-gas",
+      "frame.return.reservoir", "halt.invalid-parameter"]
+  if fork < .homestead then rules := rules.push "create.code-deposit.frontier-out-of-gas"
+  else rules := rules.push "create.code-deposit.out-of-gas"
+  if (maxCodeSize fork).isSome then rules := rules.push "create.code-deposit.over-size-limit"
+  if fork ≥ .byzantium then
+    rules := rules ++ #["frame.return.after-revert", "frame.return.zero-after-revert",
+      "halt.revert", "halt.write-in-static-context", "halt.out-of-bounds-read"]
+  if fork ≥ .london then
+    rules := rules ++ #["create.code-deposit.invalid-prefix", "halt.invalid-contract-prefix"]
+  return rules
+
 /-- The gas rules this observer can distinguish at `fork`. -/
 public def gasRuleInventory (fork : Fork) : Array String := Id.run do
   let mut rules : Array GasRule := ((fixedPrices fork).map .fixedPrice) ++ #[
@@ -177,9 +312,92 @@ public def gasRuleInventory (fork : Fork) : Array String := Id.run do
     rules := rules.push .createInitCode
   if fork ≥ .pectra then
     rules := rules ++ #[.callDelegateAccess false, .callDelegateAccess true]
-  return rules.map GasRule.label
+  return rules.map GasRule.label ++ precompileInventory fork ++ frameInventory fork
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
+
+public def haltRules : Option EvmError → Array String
+  | some .stackUnderflow => #["halt.stack-underflow"]
+  | some .stackOverflow => #["halt.stack-overflow"]
+  | some .outOfGas => #["halt.out-of-gas"]
+  | some (.invalidOpcode _) => #["halt.invalid-opcode"]
+  | some (.invalidJumpDest _) => #["halt.invalid-jump-dest"]
+  | some .writeInStaticContext => #["halt.write-in-static-context"]
+  | some (.outOfBoundsRead ..) => #["halt.out-of-bounds-read"]
+  | some (.invalidParameter _) => #["halt.invalid-parameter"]
+  | some .invalidContractPrefix => #["halt.invalid-contract-prefix"]
+  | some (.addressCollision _) => #["halt.address-collision"]
+  | some (.precompile _) => #["halt.precompile"]
+  | some .revert => #["halt.revert"]
+  | _ => #[]
+
+public def childGasRules (child : Evm fork Meter) : Array String := Id.run do
+  let unused := GasMeter.gasLeft child.gas
+  let returned := match child.error with
+    | none => if unused = 0 then "frame.return.zero-after-success" else "frame.return.after-success"
+    | some .revert =>
+      if unused = 0 then "frame.return.zero-after-revert" else "frame.return.after-revert"
+    | some _ => "frame.return.after-exceptional-halt"
+  let refund := if child.substate.refundCounter = 0 then "frame.refund.zero"
+    else if child.error.isNone then "frame.refund.kept" else "frame.refund.dropped"
+  let mut rules := #[returned, refund] ++ haltRules child.error
+  if GasMeter.reservoir child.gas > 0 then rules := rules.push "frame.return.reservoir"
+  return rules ++ precompileGasRules child.message child.message.gas child.error
+
+/-- Detect a completed positive charge in a failed step or failed first-frame preparation.
+
+Only code deposit sets `invalidContractPrefix`, after the last step (`MessageCall.lean:270,425`).
+
+The probe throws this error as soon as a positive charge succeeds. -/
+public def partialChargeRules {M : Type} (meter : GasMeter M)
+    (run : GasMeter M → Option EvmError) : Array String :=
+  let paid := EvmError.invalidContractPrefix
+  let stop (pay : M → Nat → Except EvmError M) (gas : M) (amount : Nat) :
+      Except EvmError M := do
+    let after ← pay gas amount
+    if amount > 0 then throw paid
+    return after
+  let probe := { meter with
+    charge := stop (@GasMeter.charge M meter)
+    chargeState := stop (@GasMeter.chargeState M meter) }
+  if run probe = some paid then #["halt.after-partial-charge"] else #[]
+
+/-- A step can keep its state reads by returning the error in a halted frame (`Step.lean:162`). -/
+public def failedStepRules (evm : Evm fork Meter) (error : EvmError) : Array String :=
+  if error.aborts || error == .revert then #[] else
+  partialChargeRules (inferInstance : GasMeter Meter) fun probe =>
+    letI := probe
+    match step fork evm with
+    | .error e => some e
+    | .ok (.next after) => after.error
+    | .ok (.child _ _ _) => none
+
+private def depositRules (after : Evm fork Meter) : Array String := Id.run do
+  if after.message.target.isSome then return #[]
+  let code := after.output
+  if code.isEmpty then return #["create.code-deposit.empty"]
+  if fork ≥ .london ∧ code[0]? = some 0xef then return #["create.code-deposit.invalid-prefix"]
+  let tooLarge := (maxCodeSize fork).any (· < code.size)
+  if fork ≥ .glamsterdam ∧ tooLarge then return #["create.code-deposit.over-size-limit"]
+  match chargeCodeDeposit fork after.gas code.size with
+  | .error _ =>
+    if fork < .homestead then return #["create.code-deposit.frontier-out-of-gas"]
+    let failed := #["create.code-deposit.out-of-gas"]
+    if fork < .glamsterdam then return failed
+    if GasMeter.gasLeft after.gas < GasCosts.OPCODE_KECCAK256_PER_WORD * wordCount code.size then
+      return failed.push "create.code-deposit.hash-out-of-gas"
+    return failed ++ #["create.code-deposit.hash-per-word", "create.code-deposit.state-out-of-gas",
+      "halt.after-partial-charge"]
+  | .ok _ =>
+    if tooLarge then return #["create.code-deposit.over-size-limit", "halt.after-partial-charge"]
+    if fork ≥ .glamsterdam then
+      return #["create.code-deposit.hash-per-word", "create.code-deposit.state-per-byte"]
+    return #["create.code-deposit.per-byte"]
+
+public def terminalStepRules (before after : Evm fork Meter) : Array String :=
+  match after.error with
+  | some e => failedStepRules before e
+  | none => depositRules after
 
 private def storageWriteRules (original current new : U256) : Array GasRule :=
   let branch := sstoreCase fork original current new
