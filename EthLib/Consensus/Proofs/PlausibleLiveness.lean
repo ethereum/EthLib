@@ -233,6 +233,58 @@ theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState pres
     size_le_of_getBeaconCommittee_of_length_le before
       fit.target fit.twice (epochEq ▸ few) computed
 
+/-- From PQ with no list of counts, few active validators keep every committee within size. -/
+theorem committeeSizes_of_length_le_of_pq {fork : Base.Fork} (state : BeaconState preset fork)
+    -- Assume the preset meets the committee size bounds.
+    (fit : preset.CommitteeSizesFit)
+    -- Assume the fork is PQ or later.
+    (pq : .pq ≤ fork)
+    -- Assume no list of committee counts is configured.
+    (empty : config.X_COMMITTEE_COUNTS = [])
+    -- Assume few validators are active in the current epoch.
+    (few : (getActiveValidatorIndices state (getCurrentEpoch state)).length ≤
+      preset.SLOTS_PER_EPOCH.toNat * config.X_MAX_COMMITTEE_COUNT_PER_SLOT.toNat *
+        preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) :
+    -- Every committee of the current epoch with a value fits the largest size.
+    ∀ (slot : Slot) (index : CommitteeIndex) committee,
+      -- The slot is in the current epoch.
+      computeEpochAtSlot preset slot = getCurrentEpoch state →
+      -- The index is less than the count of committees of a slot in the current epoch.
+      index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+      -- The committee at that slot and index is `committee`.
+      getBeaconCommittee config state slot index = .ok committee →
+        -- The committee has at most the maximum validators per committee.
+        committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat :=
+  fun _ _ _ epochEq _ computed =>
+    size_le_of_getBeaconCommittee_of_length_le_of_pq pq empty
+      fit.target fit.twice (epochEq ▸ few) computed
+
+/-- From PQ with a list of counts, few active validators keep every committee within size. -/
+theorem committeeSizes_of_committeeCounts_of_pq {fork : Base.Fork} {first : UInt64}
+    {rest : List UInt64} (state : BeaconState preset fork)
+    -- Assume the fork is PQ or later.
+    (pq : .pq ≤ fork)
+    -- Assume the configured list of counts is nonempty.
+    (listed : config.X_COMMITTEE_COUNTS = first :: rest)
+    -- Assume few validators are active in the current epoch.
+    (few : (getActiveValidatorIndices state (getCurrentEpoch state)).length ≤
+      preset.SLOTS_PER_EPOCH.toNat *
+        ((first :: rest)[(getCurrentEpoch state / 8).toNat % (rest.length + 1)]'
+          (Nat.mod_lt _ (Nat.succ_pos _))).toNat *
+        preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) :
+    -- Every committee of the current epoch with a value fits the largest size.
+    ∀ (slot : Slot) (index : CommitteeIndex) committee,
+      -- The slot is in the current epoch.
+      computeEpochAtSlot preset slot = getCurrentEpoch state →
+      -- The index is less than the count of committees of a slot in the current epoch.
+      index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
+      -- The committee at that slot and index is `committee`.
+      getBeaconCommittee config state slot index = .ok committee →
+        -- The committee has at most the maximum validators per committee.
+        committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat :=
+  fun _ _ _ epochEq _ computed =>
+    size_le_of_getBeaconCommittee_of_committeeCounts_of_pq pq listed (epochEq ▸ few) computed
+
 /-- The conditions on a state of the continuation other than its committees, before Gloas. -/
 structure ContinuationSteps (config : Config) (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64)

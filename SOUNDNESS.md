@@ -7521,6 +7521,7 @@ The index of the aggregate is then below the count of its target epoch.
 The count is read in the state of the assignment, while block processing reads it in its own state.
 The two states give the same count when chain steps reach both of them from one common state.
 `getCommitteeCountPerSlot_eq_of_chainSteps` shows this, through `ActiveKept.getCommitteeCountPerSlot_eq`.
+From PQ, `getCommitteeCountPerSlot_eq_of_chainSteps_of_pq` proves the same for a common state at PQ or later.
 A step keeps the active validators of each epoch up to the current epoch plus `MAX_SEED_LOOKAHEAD` of the state it starts from.
 So the theorems ask that the target epoch be at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
 For an honest validator the common state can be the head state from which the duty state is computed.
@@ -7531,6 +7532,7 @@ A block that includes the aggregate starts from a state that later blocks reach 
 So the condition holds when the duty state is at most `MAX_SEED_LOOKAHEAD - 1` epochs after the head state.
 No theorem derives that from the network model.
 `index_lt_of_constructAggregate_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` carry the two bounds above to the state that the block starts from.
+From PQ, `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps_of_pq` carries the bound for a common state at PQ or later.
 They do not reach the state inside the block where the attestation is checked, after the earlier operations of the block.
 A block on another branch, which does not descend from the common state, is not covered.
 The duty state, the attestation data and the aggregate must be at one fork.
@@ -9153,6 +9155,8 @@ A window holds a slot only when the gap is at least the least inclusion delay (`
 `HonestVote.toRecent` and `Step.Honest.toRecent` show that an honest vote of the current epoch, and an honest step, are recent ones for any selector.
 
 `committeeSizes_of_length_le` (`Consensus/Proofs/PlausibleLiveness.lean`) gives the committee size condition of a proposal before PQ from a bound on the active count, on a preset whose committee sizes fit.
+From PQ, `committeeSizes_of_length_le_of_pq` proves the same with no list of counts, using `X_MAX_COMMITTEE_COUNT_PER_SLOT`.
+With a nonempty list of counts, `committeeSizes_of_committeeCounts_of_pq` proves it under the listed stage count.
 The count bound asks that at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
 The preset must have a nonzero target size of a committee, and twice that target at most the largest size (`Preset.CommitteeSizesFit`); `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal do.
 The count bound is an assumption: no rule caps the active validators below the registry limit, `2^40` on mainnet before Gloas; from Gloas the registry has no limit in its type.

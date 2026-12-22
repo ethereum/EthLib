@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, committee size bounds and chain-step committee count stability now cover forks from PQ ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
+  `toNat_getCommitteeCountPerSlot_of_pq`, `getCommitteeCountPerSlot_of_committeeCounts_of_pq`, `length_getActiveValidatorIndices_le_committeeCount_mul_of_pq`, `size_le_of_getBeaconCommittee_of_length_le_of_pq`, and `size_le_of_getBeaconCommittee_of_committeeCounts_of_pq` (new, `Consensus/Proofs/Accessors.lean`) bound committee sizes from PQ with or without a list of counts.
+  `committeeSizes_of_length_le_of_pq` and `committeeSizes_of_committeeCounts_of_pq` (new, `Consensus/Proofs/PlausibleLiveness.lean`) discharge the current-epoch committee size condition from PQ.
+  `getCommitteeCountPerSlot_eq_of_chainSteps_of_pq` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps_of_pq` (new, `Consensus/Proofs/HonestAggregateIndex.lean`) lift committee-count stability and honest aggregate index bounds to PQ.
+
 - In Lean on the PQ branch, an honest payload timeliness committee member keeps its seat across the PQ upgrade exactly when one of its duty positions is below the PQ committee size ([#7111](https://github.com/ethereum/EthLib/pull/7111)).
   `getPtc_take_of_chainSteps` (new, `Consensus/Proofs/Transition/PtcKept.lean`) shows that along chain steps from Gloas, possibly across PQ, the last committee is the first cut to the last fork's size; `getPtc_ok_of_chainSteps` is its case without the upgrade.
   `onPayloadAttestationMessage_of_validatePtcMessage`, `onPayloadAttestationMessage_getPayloadAttestationMessageXmssSignature`, `onPayloadAttestationMessage_notInPtc` and `xmssSignAtEpoch_eq_of_versionAt` (new, `Consensus/Proofs/HonestValidator.lean`) cover the handler for a seated member that passes the wire checks, for a leanXMSS-signed member from PQ and, from Gloas, for an unseated validator; the last equates leanXMSS signatures of two states with one domain.
