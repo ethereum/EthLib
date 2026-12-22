@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, with a lawful gas meter, the first frame of a transaction and its authorizations fail only out of gas from Glamsterdam, on a missing code, or on a collision ([#7105](https://github.com/ethereum/EthLib/pull/7105)).
+  `prepareFirstFrame_call_error` (new, `Execution/Proofs/Transactions/Process.lean`) states that the first frame of a call fails out of gas from Glamsterdam, or on the missing code at some hash.
+  `prepareFirstFrame_create_error` (new) states that the first frame of a creation fails on the collision of EIP-684, or out of gas from Glamsterdam.
+  `chargeAuthorization_error`, `applyAuthorization_error` and `foldlM_applyAuthorization_error` (new, `Execution/Proofs/Transactions/Authorization.lean`) state the same for the authorizations, whose charges come from EIP-2780 from Glamsterdam.
+  Before, only the forks up to BPO5 had such statements, for the authorizations and for the first frame of a call.
+  At every fork, only the state errors of the first frame were known.
+  `processTransaction_of_glamsterdam` and `processTransaction_of_lt_glamsterdam` now hold for every map of precompiles and every choice of lifted rules.
+
 - In Lean, from Glamsterdam, the message of the first frame of a transaction runs as from a fresh state-gas meter ([#7104](https://github.com/ethereum/EthLib/pull/7104)).
   `buyGas_prepareFirstFrame_rebase` and `prepareFirstFrame_rebase` (new, `Execution/Proofs/Transactions/FirstFrameRebase.lean`) state that the run on the meter after the first frame's charges is the run of the same message, with its gas set to the gas left, from a fresh meter with that gas left and the same reservoir.
   Each end of the fresh run adds the spill of the first meter, takes its baseline, committed spill and starting reservoir, and gets the gas of the first message back.

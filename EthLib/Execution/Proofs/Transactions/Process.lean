@@ -162,11 +162,14 @@ theorem startAccessedStorageKeys_of_lt_berlin (h : fork < .berlin) :
   have berlin : ¬Fork.berlin ≤ fork := Nat.not_le_of_lt h
   simp only [startAccessedStorageKeys, berlin, ↓reduceIte]
 
-/-- At Glamsterdam, a transaction runs with the meter of EIP-8037. -/
+/-- At Glamsterdam, a transaction runs with the meter of EIP-8037.
+
+That holds for every map of precompiles and every choice of lifted rules. -/
 theorem processTransaction_of_glamsterdam {env : BlockEnvironment fork}
-    {block : State.BlockState} {included : Included} (h : .glamsterdam ≤ fork) :
-    processTransaction env block included tx =
-      runTransaction StateGasMeter env block included tx := by
+    {block : State.BlockState} {included : Included} {precompiles : Address → Option Address}
+    {lifted : LiftedRules} (h : .glamsterdam ≤ fork) :
+    processTransaction env block included tx precompiles lifted =
+      runTransaction StateGasMeter env block included tx precompiles lifted := by
   simp only [processTransaction_unfold, h, ↓reduceIte, GE.ge]
 
 /-! ## The first frame -/
@@ -423,6 +426,106 @@ theorem aborts_of_prepareFirstFrame_of_lt_glamsterdam (hfork : fork < .glamsterd
     · cases h
   · cases h
 
+omit [GasMeter Meter] [LawfulGasMeter Meter] in
+/-- A step that runs only when `c` holds, under an error map, then the rest: one of them fails. -/
+private theorem ite_mapError_bind_eq_error {c : Prop} [Decidable c] {α β ε ε' : Type}
+    {f : ε → ε'} {x : Except ε α} {a : α} {k : α → Except ε' β} {err : ε'}
+    (h : (if c then x.mapError f >>= k else pure a >>= k) = .error err) :
+    (c ∧ x.mapError f = .error err) ∨ ∃ b, k b = .error err := by
+  split at h
+  · rename_i hc
+    rcases bind_eq_error h with hx | ⟨b, -, hk⟩
+    · exact .inl ⟨hc, hx⟩
+    · exact .inr ⟨b, hk⟩
+  · exact .inr ⟨a, h⟩
+
+/-- The first frame of a call fails only out of gas from Glamsterdam, or when a code is missing.
+
+Its charges are those of [EIP-2780][eip2780], with the state gas of [EIP-8037][eip8037].
+
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification -/
+theorem prepareFirstFrame_call_error {target : Address} {e : EvmError}
+    {read : State.TransactionState}
+    -- The message is a call to `target`.
+    (htarget : message.target = some target)
+    -- The preparation of its first frame fails with `e`, with the state `read` of its reads.
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .error (e, read)) :
+    -- Either the fork is Glamsterdam or later and the gas ran out.
+    (.glamsterdam ≤ fork ∧ e = .outOfGas) ∨
+      -- Or the code at some hash is missing from the state.
+      ∃ codeHash, e = .state (.missingCode codeHash) := by
+  -- From Glamsterdam, the frame and its authorizations pay, and a charge fails only out of gas.
+  have charged : ∀ {x : Except EvmError Meter} {s : State.TransactionState},
+      (∀ {e'}, x = .error e' → e' = .outOfGas) → x.mapError (·, s) = .error (e, read) →
+      e = .outOfGas := by
+    intro x s hcharge hx
+    obtain ⟨e', he', heq⟩ := mapError_eq_error hx
+    cases heq
+    exact hcharge he'
+  -- A read of a code fails only when the code at its hash is missing.
+  have missing : ∀ {tx s : State.TransactionState} {address : Address},
+      (tx.getAccountCode address).mapError (fun e => (EvmError.state e, s)) = .error (e, read) →
+      ∃ codeHash, e = .state (.missingCode codeHash) := by
+    intro tx s address hx
+    obtain ⟨stateError, hcode, heq⟩ := mapError_eq_error hx
+    cases heq
+    exact ⟨_, by rw [State.TransactionState.error_getCode hcode]⟩
+  unfold prepareFirstFrame at h
+  rw [htarget] at h
+  dsimp only at h
+  -- The authorizations fail out of gas from Glamsterdam, or on a missing code.
+  rcases bind_eq_error h with hauth | ⟨done, -, h⟩
+  · exact foldlM_applyAuthorization_error hauth
+  -- From Glamsterdam, a new account's state gas, when the call moves ether to an account not alive.
+  rcases ite_mapError_bind_eq_error h with ⟨hcond, hcharge⟩ | ⟨meter, h⟩
+  · exact .inl ⟨hcond.1, charged LawfulGasMeter.chargeState_error hcharge⟩
+  -- The code of the recipient.
+  rcases bind_eq_error h with hcode | ⟨code, -, h⟩
+  · exact .inr (missing hcode)
+  split at h
+  · -- From Glamsterdam, the access to the delegate.
+    rcases ite_mapError_bind_eq_error h with ⟨hfork, hcharge⟩ | ⟨meter', h⟩
+    · exact .inl ⟨hfork, charged LawfulGasMeter.charge_error hcharge⟩
+    -- The code of the delegate.
+    rcases bind_eq_error h with hcode | ⟨code', -, h⟩
+    · exact .inr (missing hcode)
+    · cases h
+  · cases h
+
+/-- The first frame of a creation fails only on a collision, or out of gas from Glamsterdam.
+
+The collision is that of [EIP-684][eip684], and the charge that of [EIP-2780][eip2780].
+
+[eip684]: https://eips.ethereum.org/EIPS/eip-684#specification
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#account-creation-and-access-charges -/
+theorem prepareFirstFrame_create_error {e : EvmError} {read : State.TransactionState}
+    -- The message is a creation.
+    (htarget : message.target = none)
+    -- The preparation of its first frame fails with `e`, with the state `read` of its reads.
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .error (e, read)) :
+    -- Either the created address has code or a nonce.
+    e = .addressCollision message.currentTarget ∨
+      -- Or the fork is Glamsterdam or later and the gas ran out.
+      (.glamsterdam ≤ fork ∧ e = .outOfGas) := by
+  unfold prepareFirstFrame at h
+  rw [htarget] at h
+  dsimp only at h
+  split at h
+  · -- From Glamsterdam, a new account's state gas, at an address empty before the transaction.
+    --
+    -- The meter's charges fail only out of gas.
+    rcases ite_mapError_bind_eq_error h with ⟨hcond, hcharge⟩ | ⟨meter, h⟩
+    · obtain ⟨e', he', heq⟩ := mapError_eq_error hcharge
+      cases heq
+      exact .inr ⟨hcond.1, LawfulGasMeter.chargeState_error he'⟩
+    · cases h
+  · -- The collision of EIP-684.
+    cases h
+    exact .inl rfl
+
 omit [LawfulGasMeter Meter] in
 /-- The first frame of a call that moves no ether and applies no authorization. -/
 theorem prepareFirstFrame_of_value_eq_zero {target : Address} {c : ByteArray}
@@ -455,10 +558,14 @@ theorem ofHalt_gas (state : State.TransactionState) (reservoir : Nat) (e : EvmEr
       (CallOutput.ofHalt state reservoir e).state = state :=
   ⟨rfl, rfl, rfl, rfl⟩
 
-/-- Up to BPO5, a transaction runs with one counter of the gas left. -/
+/-- Up to BPO5, a transaction runs with one counter of the gas left.
+
+That holds for every map of precompiles and every choice of lifted rules. -/
 theorem processTransaction_of_lt_glamsterdam {env : BlockEnvironment fork}
-    {block : State.BlockState} {included : Included} (h : fork < .glamsterdam) :
-    processTransaction env block included tx = runTransaction Nat env block included tx := by
+    {block : State.BlockState} {included : Included} {precompiles : Address → Option Address}
+    {lifted : LiftedRules} (h : fork < .glamsterdam) :
+    processTransaction env block included tx precompiles lifted =
+      runTransaction Nat env block included tx precompiles lifted := by
   have hpre : ¬Fork.glamsterdam ≤ fork := Nat.not_le_of_lt h
   simp only [processTransaction_unfold, hpre, ↓reduceIte, GE.ge]
 
@@ -1220,79 +1327,20 @@ section FirstFrame
 variable {e : State.StateError} (ne : ∀ c, e ≠ .missingCode c)
 include ne
 
-/-- The charge of an authorization fails with a state error only for a missing code. -/
-private theorem chargeAuthorization_ne_state {done : Delegations Meter} {authority : Address}
-    {auth : Authorization} : chargeAuthorization done authority auth ≠ .error (.state e) := by
-  intro h
-  unfold chargeAuthorization at h
-  repeat' first
-    | (rcases Base.bind_eq_error h with h | ⟨_, -, h⟩)
-    | split at h
-  all_goals first
-    | (cases h; done)
-    | (cases LawfulGasMeter.charge_error h; done)
-    | (cases LawfulGasMeter.chargeState_error h; done)
-    | (obtain ⟨e', he', hee⟩ := Base.mapError_eq_error h
-       cases hee
-       exact ne _ (State.TransactionState.error_getCode he'))
-
-/-- One authorization fails with a state error only for a missing code. -/
-private theorem applyAuthorization_ne_state {done : Delegations Meter} {auth : Authorization}
-    (read : State.TransactionState) :
-    applyAuthorization fork chainId done auth ≠ .error (.state e, read) := by
-  intro h
-  unfold applyAuthorization at h
-  dsimp only at h
-  repeat' first
-    | (rcases Base.bind_eq_error h with h | ⟨_, -, h⟩)
-    | split at h
-  all_goals first
-    | (cases h; done)
-    | (obtain ⟨e', he', hee⟩ := Base.mapError_eq_error h
-       simp only [Function.comp_apply, Prod.mk.injEq, EvmError.state.injEq] at hee
-       obtain ⟨rfl, -⟩ := hee
-       first
-         | (unfold authorityAccepts at he'
-            rcases Base.bind_eq_error he' with he' | ⟨_, -, he'⟩
-            · exact ne _ (State.TransactionState.error_getCode he')
-            · cases he')
-         | (unfold payAuthorization at he'
-            split at he'
-            · rcases Base.bind_eq_error he' with he' | ⟨_, -, he'⟩
-              · exact chargeAuthorization_ne_state ne he'
-              · cases he'
-            · cases he')
-         | (unfold delegate at he'
-            rcases Base.bind_eq_error he' with he' | ⟨_, -, he'⟩
-            · unfold State.TransactionState.setCode at he'
-              cases State.TransactionState.modifyState_eq_error.mp he'
-            rcases Base.bind_eq_error he' with he' | ⟨_, -, he'⟩
-            · cases State.TransactionState.modifyState_eq_error.mp he'
-            · cases he'))
-
 /-- The first frame of a message fails with a state error only for a missing code. -/
 theorem prepareFirstFrame_ne_state (read : State.TransactionState) :
     prepareFirstFrame (Meter := Meter) chainId message state substate auths paid ≠
       .error (.state e, read) := by
-  have applied : ∀ (l : List Authorization) (start : Delegations Meter),
-      l.foldlM (applyAuthorization fork chainId) start ≠ .error (.state e, read) :=
-    fun _ _ => foldlM_ne_error_of_step (fun _ _ => applyAuthorization_ne_state ne read) _ _
   intro h
-  unfold prepareFirstFrame at h
-  split at h <;> dsimp only at h <;>
-  repeat' first
-    | (rcases Base.bind_eq_error h with h | ⟨_, -, h⟩)
-    | split at h
-  all_goals first
-    | (cases h; done)
-    | exact applied _ _ h
-    | (obtain ⟨e', he', hee⟩ := Base.mapError_eq_error h
-       simp only [Prod.mk.injEq, EvmError.state.injEq] at hee
-       obtain ⟨rfl, -⟩ := hee
-       first
-         | (cases LawfulGasMeter.charge_error he'; done)
-         | (cases LawfulGasMeter.chargeState_error he'; done)
-         | exact ne _ (State.TransactionState.error_getCode he'))
+  cases htarget : message.target with
+  -- A creation fails on a collision or out of gas, neither of which is a state error.
+  | none => rcases prepareFirstFrame_create_error htarget h with h | ⟨-, h⟩ <;> cases h
+  -- A call fails out of gas, or on a missing code.
+  | some target =>
+    rcases prepareFirstFrame_call_error htarget h with ⟨-, h⟩ | ⟨codeHash, h⟩
+    · cases h
+    · cases h
+      exact ne codeHash rfl
 
 end FirstFrame
 
