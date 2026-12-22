@@ -5,6 +5,7 @@ public import EthLib.Consensus.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.DataAvailability.Sampling
 public import EthLib.Consensus.Proofs.ForkChoice.Head
 public import EthLib.Consensus.Proofs.Time
+import EthLib.Consensus.Proofs.Preset
 import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
@@ -558,6 +559,175 @@ theorem tickToSlot_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store pre
                 simp only [UInt64.toNat_one] at nextValue
                 omega
       · simp [pure, Except.pure] at stalled
+
+/-- Promote a pending checkpoint when the epoch advances and the pending epoch is greater. -/
+private def selectNewer (before after : Epoch) (current pending : Checkpoint) : Checkpoint :=
+  if before < after ∧ current.epoch < pending.epoch then pending else current
+
+/-- The store after advancing from one slot to another at a given clock time. -/
+private def tickedStore (store : Store preset fork) (old new : Slot) (timeMs : UInt64) :
+    Store preset fork :=
+  let pick := selectNewer (computeEpochAtSlot preset old) (computeEpochAtSlot preset new)
+  { store with
+    timeMs := timeMs
+    proposerBoostRoot := if old < new then Vector.replicate 32 0 else store.proposerBoostRoot
+    justifiedCheckpoint := pick store.justifiedCheckpoint store.unrealizedJustifiedCheckpoint
+    finalizedCheckpoint := pick store.finalizedCheckpoint store.unrealizedFinalizedCheckpoint }
+
+/-- Selecting a newer checkpoint across two adjacent non-decreasing epoch steps collapses. -/
+private theorem selectNewer_twice {a b c : Epoch} (ab : a.toNat ≤ b.toNat)
+    (bc : b.toNat ≤ c.toNat) (current pending : Checkpoint) :
+    selectNewer b c (selectNewer a b current pending) pending =
+      selectNewer a c current pending := by
+  by_cases first : a < b
+  · have last : a < c := UInt64.lt_iff_toNat_lt.mpr
+      (Nat.lt_of_lt_of_le (UInt64.lt_iff_toNat_lt.mp first) bc)
+    by_cases newer : current.epoch < pending.epoch <;> simp [selectNewer, first, last, newer]
+  · have eq : a = b := UInt64.toNat_inj.mp
+      (Nat.le_antisymm ab (Nat.le_of_not_lt (mt UInt64.lt_iff_toNat_lt.mpr first)))
+    subst b
+    simp [selectNewer]
+
+/-- Composing a forward slot step with a non-decreasing slot step collapses to the endpoints. -/
+private theorem tickedStore_twice (store : Store preset fork) {old mid last : Slot}
+    (first : old < mid) (le : mid.toNat ≤ last.toNat) (midTime lastTime : UInt64) :
+    tickedStore (tickedStore store old mid midTime) mid last lastTime =
+      tickedStore store old last lastTime := by
+  have lt := UInt64.lt_iff_toNat_lt.mp first
+  have lastGt : old < last := UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_lt_of_le lt le)
+  have a := epoch_le_of_slot_le (preset := preset) old mid (Nat.le_of_lt lt)
+  have b := epoch_le_of_slot_le (preset := preset) mid last le
+  simp [tickedStore, first, lastGt, selectNewer_twice a b]
+
+/-- For adjacent slots, offset zero is equivalent to crossing an epoch boundary. -/
+private theorem epoch_boundary_iff {old new : Slot} (adjacent : new.toNat = old.toNat + 1) :
+    new - new / preset.SLOTS_PER_EPOCH * preset.SLOTS_PER_EPOCH = 0 ↔
+      computeEpochAtSlot preset old < computeEpochAtSlot preset new := by
+  have starts := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) new
+  have pos : 0 < preset.SLOTS_PER_EPOCH :=
+    UInt64.lt_iff_toNat_lt.mpr preset.slotsPerEpoch_toNat_pos
+  have floor := (computeStartSlotAtEpoch_le_lt pos starts).1
+  constructor
+  · intro zero
+    have eq := epoch_floor_eq_of_sub_eq_zero zero
+    apply UInt64.lt_iff_toNat_lt.mpr
+    apply Nat.lt_of_not_le
+    intro e
+    have h := computeStartSlotAtEpoch_le_of_epoch_le (slot := old) starts e
+    rw [eq] at h
+    have := UInt64.le_iff_toNat_le.mp h
+    omega
+  · intro lt
+    have high : old.toNat < (new / preset.SLOTS_PER_EPOCH * preset.SLOTS_PER_EPOCH).toNat := by
+      apply Nat.lt_of_not_le
+      intro le
+      have h := epoch_le_of_slot_le (preset := preset) _ old le
+      rw [computeEpochAtSlot_computeStartSlotAtEpoch pos starts] at h
+      exact Nat.not_le_of_lt (UInt64.lt_iff_toNat_lt.mp lt) h
+    have eq : new / preset.SLOTS_PER_EPOCH * preset.SLOTS_PER_EPOCH = new :=
+      UInt64.toNat_inj.mp (by omega)
+    rw [eq, UInt64.sub_self]
+
+/-- A single per-slot tick of at most one slot computes the endpoint store. -/
+private theorem onTickPerSlot_eq_tickedStore {old new : Slot} {timeMs : UInt64}
+    (before : store.getCurrentSlot config = .ok old)
+    (after : computeSlotAtTimeMs config store.genesisTimeMs timeMs = .ok new)
+    (step : new.toNat ≤ old.toNat + 1) :
+    store.onTickPerSlot config timeMs = .ok (tickedStore store old new timeMs) := by
+  have current : ({ store with timeMs := timeMs } : Store preset fork).getCurrentSlot config =
+      .ok new :=
+    mapError_ok_iff.mpr after
+  unfold onTickPerSlot
+  simp only [before, ok_bind, current]
+  have boundary := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) new
+  by_cases inc : old < new
+  · have lt := UInt64.lt_iff_toNat_lt.mp inc
+    have ie := epoch_boundary_iff (preset := preset) (old := old) (new := new) (by omega)
+    simp only [computeSlotsSinceEpochStart, boundary, Except.mapError, bind, Except.bind,
+      pure, Except.pure, inc, ite_true, true_and, ie]
+    by_cases e : computeEpochAtSlot preset old < computeEpochAtSlot preset new
+    · by_cases hj :
+        store.justifiedCheckpoint.epoch < store.unrealizedJustifiedCheckpoint.epoch <;>
+        by_cases hf :
+          store.finalizedCheckpoint.epoch < store.unrealizedFinalizedCheckpoint.epoch <;>
+        simp [e, updateCheckpoints, tickedStore, selectNewer, inc, hj, hf]
+    · simp [e, tickedStore, selectNewer, inc]
+  · have le := Nat.le_of_not_lt (mt UInt64.lt_iff_toNat_lt.mpr inc)
+    have stay : ¬computeEpochAtSlot preset old < computeEpochAtSlot preset new :=
+      mt UInt64.lt_iff_toNat_lt.mp
+        (Nat.not_lt_of_le (epoch_le_of_slot_le (preset := preset) new old le))
+    simp [computeSlotsSinceEpochStart, boundary, Except.mapError, bind, Except.bind, pure,
+      Except.pure, tickedStore, inc, selectNewer, stay]
+
+/-- Catching up across any slot gap and ticking once computes the endpoint store. -/
+private theorem tickToSlot_bind_onTickPerSlot {old last : Slot} {timeMs : UInt64}
+    (before : store.getCurrentSlot config = .ok old)
+    (after : computeSlotAtTimeMs config store.genesisTimeMs timeMs = .ok last) :
+    ((tickToSlot config store last).bind fun t => t.onTickPerSlot config timeMs) =
+      .ok (tickedStore store old last timeMs) := by
+  induction store using tickToSlot.induct config last generalizing old with
+  | case1 s ih =>
+    rw [tickToSlot.eq_1, before, ok_bind]
+    by_cases lt : old < last
+    · obtain ⟨add, nextTime, nextOk, _⟩ := nextSlotStart_le_of_slotAtTime after lt
+      have nextNat := (addChecked_ok_iff.mp add).2
+      rw [UInt64.toNat_one] at nextNat
+      have nextSlot := computeSlotAtTimeMs_computeTimeAtSlotMs (slotDuration_pos before) nextOk
+      have one := onTickPerSlot_eq_tickedStore before nextSlot (Nat.le_of_eq nextNat)
+      let mid := tickedStore s old (old + 1) nextTime
+      have midOk : mid.getCurrentSlot config = .ok (old + 1) := mapError_ok_iff.mpr nextSlot
+      have hlt := UInt64.lt_iff_toNat_lt.mp lt
+      have closer : mid.slotsUntil config last < s.slotsUntil config last := by
+        rw [slotsUntil_of_ok midOk, slotsUntil_of_ok before]
+        omega
+      have recurse := ih mid closer midOk after
+      have collapse : tickedStore mid (old + 1) last timeMs = tickedStore s old last timeMs :=
+        tickedStore_twice s (UInt64.lt_iff_toNat_lt.mpr (by omega)) (by omega) nextTime timeMs
+      rw [collapse] at recurse
+      simp only [lt, ite_true, add, nextOk, Except.mapError, ok_bind, one]
+      rw [dite_eq_left closer]
+      exact recurse
+    · simp only [lt, ite_false, pure, Except.pure]
+      exact onTickPerSlot_eq_tickedStore before after (Nat.le_succ_of_le (Nat.le_of_not_lt
+        (mt UInt64.lt_iff_toNat_lt.mpr lt)))
+
+/-- Two clock reads determine the whole tick, including its first error.
+
+A later slot clears the proposer boost.
+
+A later epoch promotes each pending checkpoint whose epoch is greater, across any gap. -/
+theorem onTick_eq_endpoints
+    -- The chain configuration, starting store, and target clock time in milliseconds.
+    (config : Config) (store : Store preset fork) (timeMs : UInt64) :
+    -- Ticking reads the target slot then the current slot, keeping the first arithmetic error.
+    --
+    -- When both succeed, it updates the clock, boost, and checkpoints in one step.
+    store.onTick config timeMs =
+      ((computeSlotAtTimeMs config store.genesisTimeMs timeMs).mapError ForkChoiceError.arith).bind
+        (fun last => (store.getCurrentSlot config).map fun old =>
+          -- Whether the clock crosses into a later epoch.
+          let crossed := computeEpochAtSlot preset old < computeEpochAtSlot preset last
+          -- Promote a pending checkpoint only when the epoch advances and it is newer.
+          let pick := fun (current pending : Checkpoint) =>
+            if crossed ∧ current.epoch < pending.epoch then pending else current
+          { store with
+            timeMs := timeMs
+            proposerBoostRoot :=
+              if old < last then Vector.replicate 32 0 else store.proposerBoostRoot
+            justifiedCheckpoint :=
+              pick store.justifiedCheckpoint store.unrealizedJustifiedCheckpoint
+            finalizedCheckpoint :=
+              pick store.finalizedCheckpoint store.unrealizedFinalizedCheckpoint }) := by
+  unfold onTick
+  cases target : computeSlotAtTimeMs config store.genesisTimeMs timeMs with
+  | error => rfl
+  | ok last =>
+    simp only [Except.mapError, ok_bind, Except.bind]
+    cases start : store.getCurrentSlot config with
+    | error =>
+      rw [tickToSlot.eq_1, start]
+      rfl
+    | ok old => exact tickToSlot_bind_onTickPerSlot start target
 
 /-- Storing a checkpoint state keeps a store that holds it, or inserts the computed state. -/
 theorem storeTargetCheckpointState_eq_ok_iff {checks : SignatureChecks} {target : Checkpoint}
