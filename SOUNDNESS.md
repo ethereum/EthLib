@@ -2612,7 +2612,8 @@ So every code hash that an account takes is written, empty or its own from befor
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
 SETSELFDELEGATE keeps every such account (`ecdsaDisabled_setselfdelegateStep`), and an authorization that such an account signs is skipped (`authorityAccepts_of_ecdsaDisabled`).
 The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCode`), when each code stored under the hash of an indicator is an indicator (`IndicatorsStored`).
-Where each code is under its own hash, that assumption fails only for an explicit collision of Keccak-256 with an indicator.
+Where each code is under its own hash, that assumption fails only for an explicit collision of Keccak-256 with an indicator (`indicatorsStored_iff_apart` and `exists_collision_of_not_indicatorsStored`, `Proofs/Blocks/CodesHashed.lean`).
+Every code table built by `ofAllocEntries` starts keyed by hash (`codesHashed_ofAllocEntries`), and messages, transactions, frame transactions, blocks, and reachable chains keep it (`txCodesHashed_processMessage`, `txCodesHashed_processCreateMessage`, `txCodesHashed_processTransaction`, `txCodesHashed_processFrameTransaction`, `codesHashed_stateTransition`, `codesHashed_reaches`).
 From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
 So an account that holds an indicator of EIP-7851 before a block has its key disabled after it (`stateTransition_ecdsaDisabled`).
 Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
