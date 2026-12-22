@@ -1553,9 +1553,6 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
         HeldStateFinalityEvidence (e := e) pre time := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
-  have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
-    have := parameters.roots
-    omega
   -- Honest validators sign each justified checkpoint after the anchor's epoch.
   have afterAnchor : getCurrentEpoch anchorState ≤ anchorEpoch := by
     obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored

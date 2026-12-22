@@ -190,10 +190,6 @@ private theorem source_surplus_of_sets {ν : Type*} [DecidableEq ν] {J : Set ν
       rw [vDishonest, vStake, ← newSplit, ← repeatSplit] at reserveV
       convert reserveV using 2; ring) reserveAdv aLe
   rw [windowSplit] at weight
-  have parentSmall := stake_mono (w := w) parentIn
-  have advSmall := stake_mono (w := w) advIn
-  have honestSmall := stake_mono (w := w) (Finset.filter_subset (· ∈ J) Sup)
-  have supSmall := stake_mono (w := w) supIn
   nlinarith
 
 /-- A caller margin needs an honest supporter or a parent voter. -/
@@ -444,10 +440,8 @@ private theorem supportersOf_mem_range_of_near_parent
   obtain ⟨lastLe, lastValue⟩ := subChecked_ok_iff.mp lastOk
   have one : (1 : UInt64).toNat = 1 := rfl
   rw [one] at lastLe lastValue
-  have lowNat := UInt64.le_iff_toNat_le.mp low
   have highNat := UInt64.le_iff_toNat_le.mp high
   have headNat := UInt64.le_iff_toNat_le.mp headLe
-  have startNat := UInt64.le_iff_toNat_le.mp startLe
   have lowerNat := UInt64.lt_iff_toNat_lt.mp lower
   have pred := Nat.sub_le currentSlot.toNat 1
   have voteCurrent := epoch_le_of_slot_le (preset := preset) attestation.data.slot currentSlot
@@ -1408,7 +1402,6 @@ private theorem latest_rank_of_signed
     exact fits v honest n dutyTime headBlock (by rw [← sameData, dataRoot]; exact headKnown)
   rw [← sameData]
   rw [← sameData] at nextOk
-  have slotEq := dataSlot
   rcases e.latest_rank_of_voteAt dutyCtx
       anchorCtx chain nonzero honest receiver vote committees
       (dataSlot ▸ nextOk) (dataSlot ▸ (sameData ▸ slotTimeOk)) nextTimeOk deadlineOk started
@@ -1856,7 +1849,6 @@ private theorem caller_supporter_reaches
   obtain ⟨votedBlock, votedFound', votedAbove⟩ := Store.slot_le_of_isAncestor found voteDescends
   rw [votedFound, Option.some.injEq] at votedFound'
   subst votedFound'
-  have pastNat := UInt64.lt_iff_toNat_lt.mp past
   obtain ⟨nextOk, nextTime, nextTimeOk, nextLeNat⟩ := successor_time_of_past past beginOk
   have nextNat := (addChecked_ok_iff.mp nextOk).2
   simp only [UInt64.toNat_one] at nextNat
@@ -2153,7 +2145,6 @@ private theorem caller_parent_voter_reaches
   obtain ⟨voted, votedFound, votedLe⟩ := origin.voted
   rw [votedRoot, parentFound, Option.some.injEq] at votedFound
   subst votedFound
-  have pastNat := UInt64.lt_iff_toNat_lt.mp past
   obtain ⟨nextOk, nextTime, nextTimeOk, nextLeNat⟩ := successor_time_of_past past beginOk
   have nextNat := (addChecked_ok_iff.mp nextOk).2
   simp only [UInt64.toNat_one] at nextNat

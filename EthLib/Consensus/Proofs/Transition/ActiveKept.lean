@@ -866,7 +866,6 @@ private theorem blockKeeps_foldlM_activateValidator :
       mapError_ok_iff] at step
     obtain ⟨validator, found, activation, activationOk, set⟩ := step
     have activationEq := (computeActivationExitEpoch_ok_iff.mp activationOk).2
-    have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     -- Neither the old nor the new activation epoch is at or before the fixed epoch.
     have first : BlockKeeps state middle := blockKeeps_setValidator found set (fun _ le =>
       isActiveValidator_eq_of_activation (pending index List.mem_cons_self validator found)
@@ -887,7 +886,6 @@ private theorem blockKeeps_foldlM_activateValidator :
 
 private theorem blockKeeps_processRegistryUpdates
     (computed : processRegistryUpdates config state = .ok after) : BlockKeeps state after := by
-  have grows := (frame_processRegistryUpdates computed).registryGrows
   by_cases electra : Fork.pectra ≤ fork
   · -- Each step keeps the slot, so the activation epoch stays after the fixed epoch.
     refine (processRegistryUpdates_invariant_of_electra electra

@@ -158,8 +158,6 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     ⟨i.toUInt64, toNat_toUInt64_of_indexable
       (run_justified_separated shared genesis).1.registryIndexable inside⟩
   have altair : .altair ≤ m.fork := fits.elim (Nat.le_trans (by decide)) (·.1)
-  have mn : (getCurrentEpoch m.state).toNat ≤ (getCurrentEpoch n.state).toNat :=
-    UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r.chainSteps)
   have endEpoch : (getCurrentEpoch n.state).toNat ≤ (getCurrentEpoch m.state).toNat + 1 := by
     rcases shape with same | ⟨z, pre, ok, -, -, h1⟩
     · rw [same]; omega
@@ -246,8 +244,6 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
         obtain ⟨epoch, quotientA, regime⟩ := starts pre' step post' split
         have epochs : (getCurrentEpoch a.state).toNat = (getCurrentEpoch m.state).toNat := by
           rw [epoch]
-        have atMost := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
-          ((Run.nil.snoc step).append post').chainSteps)
         refine ⟨Or.inl ?_, ⟨fun clean => ?_, fun slashed => ?_⟩, ?_,
           fun evs hevs => no_crossing_of_regime_any_fork shared pre' genesis caps step regime
             hevs⟩

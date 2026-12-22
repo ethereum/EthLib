@@ -986,7 +986,6 @@ private theorem slashedC_retained
     ⟨_, Array.getElem?_eq_getElem hLt⟩
   have unslashedS : vS.slashed = false := by simpa [foundS] using hSplit
   have slashedAtC : wC.slashed = true := by simpa [foundC] using hCount
-  have finalized := UInt64.le_iff_toNat_le.mp h.finalized
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have finSplit := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
   simp only at finSplit
@@ -1298,7 +1297,6 @@ private theorem newlySlashed_inactive_charged
     omega
   have actC : wc.activationEpoch = u.activationEpoch := lifeC.activationEpoch actAssigned
   have finalized := UInt64.le_iff_toNat_le.mp h.finalized
-  have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have near := h.near
   cases slashedP : w.slashed
   · by_cases early : u.exitEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1
@@ -1307,8 +1305,6 @@ private theorem newlySlashed_inactive_charged
       have delayS := (toFin.append fromFin).withdrawable_eq_exit_delay h.genesis i u foundS cleanU
       have delayP := ((toFin.append fromFin).append tail).withdrawable_eq_exit_delay h.genesis i w
         foundP slashedP
-      have unassigned : u.exitEpoch.toNat ≠ 2 ^ 64 - 1 := fun same =>
-        unset (UInt64.toNat_inj.mp (by rw [same, far]))
       have positive := (Internal.Setting.delay h)
       have openS : (getCurrentEpoch split).toNat < u.withdrawableEpoch.toNat := by
         by_cases exited : u.exitEpoch ≤ getCurrentEpoch split
@@ -1765,11 +1761,6 @@ private theorem newlySlashed_key_round
   obtain ⟨grossP, grossW, grossS, hbC, consBand⟩ :=
     credit_band_bounds h fromFin replayedF' tailC highC endEpochC replayedC small
   -- The deposits of the key are those of its epoch passes and, before Electra, of its blocks.
-  obtain ⟨-, credits⟩ := Internal.creditScan_bounds ∅ UInt64.toNat
-    (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC
-    replayedC (fun e _ _ => by simp)
-  have dep := credits .altair (fun s => decide (s = .deposits))
-    (Or.inl fun _ covered => covered) (Or.inl fun _ covered => covered) h.altair i
   have scans := Internal.creditScan_or (fun s => decide (s = .deposits))
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) (fun _ => false)
     (fun _ => false) (fun s => decide (s = .deposits)) (fun s => by simp) (fun s => by simp)
@@ -1954,9 +1945,6 @@ private theorem newlySlashed_key_round
     by_cases h4 : 4 ≤ SB
     · exact .inr h4
     · left
-      have hup4 : 4 ≤ preset.upwardBand := by
-        have := h.bands.1
-        omega
       have hbC0 := hbC.resolve_left (fun h1 => by omega)
       have hsync0 : Internal.syncCr eventsC i = 0 := grossS.resolve_right (fun h1 => by omega)
       have hbX0 := hbX.resolve_right (fun h1 => by omega)
@@ -1993,7 +1981,6 @@ private theorem newlySlashed_key_round
         omega
       rw [hp0, hd0, hw0, hsync0, hbX0.2, hbC0.2, hbX0.1, hbR0.2.1, huK0.1, ind0,
         ite_eq_right slash0, hE0, hD0]
-      have hds0 : Internal.syncD eventsF i + Internal.syncD events i = 0 := hbR0.1
       omega
   -- The helper's variables are read off the goal and the hypotheses above.
   exact newlySlashed_key_round_arith Q _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
@@ -2396,8 +2383,6 @@ private theorem created_credC_le
     (h : Setting config checks g split fin pulled anc counted V)
     -- C's run goes from the split to the counted state, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
-    -- The epoch of the counted state is at most `highC + 1`.
-    (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     -- The balance events of C's run, for steps starting by epoch `highC + 1`, are `eventsC`.
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     -- The key `i` is beyond the registry of the split.
@@ -2452,9 +2437,6 @@ private theorem created_credC_le
   have aFork : a.fork = fork :=
     Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)
   have aElectra : .pectra ≤ a.fork := by rw [aFork]; exact electra
-  have aEpoch : (getCurrentEpoch a.state).toNat ≤ highC + 1 :=
-    Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
-      ((Run.nil.snoc step).append post).chainSteps)) endEpochC
   -- the key is unslashed at the step that sets its exit
   have cleanA : u.slashed = false := by
     cases s : u.slashed
@@ -2572,7 +2554,7 @@ private theorem createdSlashed_key_round
   have small := insideC.trans_le h.countedIndexable
   obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
   -- the credits of the key and their bands
-  have cred := created_credC_le h tailC highC endEpochC replayedC created slashedC
+  have cred := created_credC_le h tailC highC replayedC created slashedC
   obtain ⟨grossP, grossW, grossS, hbC, hbX⟩ :=
     credit_band_bounds h fromFin replayedF tailC highC endEpochC replayedC small
   -- The credits of a slashed created key are its proposer credits, deposits and consolidations.
@@ -2619,9 +2601,6 @@ private theorem createdSlashed_key_round
     rw [e]
     by_cases high : (pinTerms config pulled anc fin).gainHigh = true
     · rw [ite_eq_left high]
-      have ceilHigh : createdCeil (pinTerms config pulled anc fin) tailC highC eventsC v.toNat =
-          drawCap preset fork := by
-        simp only [createdCeil, high, ↓reduceIte]
       have pM := Nat.mul_le_mul_right (drawCap preset fork) (show 3 ≤ Q by omega)
       omega
     · rw [ite_eq_right high]
@@ -3228,7 +3207,6 @@ private theorem free_slashable
       anc.finalizedCheckpoint.epoch.toNat < w.withdrawableEpoch.toNat := by
   classical
   obtain ⟨rp⟩ := h.toPulled
-  have finSplit := UInt64.le_iff_toNat_le.mp h.finalized
   have near := h.near
   have roundTrip : (UInt64.ofNat i).toNat = i := UInt64.toNat_ofNat_of_lt' below
   have oldFound := Array.getElem?_eq_getElem inside
@@ -3620,8 +3598,6 @@ private theorem whistle_free
         2 * ∑ i ∈ FW, Internal.syncD eventsF i + 2 * ∑ i ∈ FW, Internal.syncD eventsC i) := by
     omega
   push_cast at k7 ⊢
-  have seatsZ : (2 * ∑ i ∈ FW, Internal.syncD eventsC i : ℤ) ≤
-      (pinTerms config pulled anc fin).seatShortfall := by exact_mod_cast seats
   have natZ := (Int.ofNat_le.mpr nat)
   push_cast at natZ
   linarith
@@ -4133,7 +4109,6 @@ theorem flow_close (I WD FP D D2 m OC Wr Wc Wo Ws n df L : ℕ)
       calc D * n * 2 ≤ n * (df * 2) := by
             have := Nat.mul_le_mul_left n (Nat.mul_le_mul_right 2 hD); linarith
         _ ≤ n * (df * f) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ f2)
-    have e : 33 * D * n * (f + 1) = 33 * (D * n * f) + 33 * (D * n) := by ring
     have hN := Nat.zero_le (n * (df * f))
     linarith
   have rnd : 33 * D2 * cg + 11 * D2 * og + 30 * D2 * (f + 1) ≤

@@ -423,7 +423,6 @@ theorem effectiveBalance_le_of_leakEpochs
   -- The validator leaves the active set later, after the exit queue, and pays the leak until then.
   have epochsPos : 0 < epochs :=
     Nat.lt_of_lt_of_le (by unfold leakEpochs; exact Nat.succ_pos _) long
-  have incPos := bands.1
   have floorPos : 0 < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by omega
   have taken := le_leakLoss_leakEpochs (score := score 0) floorPos biasPos divisorPos
     (amount := (balance 0).toNat + preset.downwardBand + 1 -

@@ -786,7 +786,6 @@ private theorem propN_epoch_le
         (T.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) +
         216 * (pinTerms config pulled anc fin).perIncrement := by
   -- The block steps of the run credit at most `54 / 448` of the rate on the active increments.
-  have uFork : u.fork = fork := Internal.fork_eq_of_run inner rest (Nat.le_refl _)
   have within : (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1 :=
     Nat.le_trans (UInt64.le_iff_toNat_le.mp
       (currentEpoch_le_of_chainSteps (inner.append rest).chainSteps)) h.near
@@ -3337,10 +3336,6 @@ theorem slash_floor_across
   -- After it the key is slashed, so its withdrawable epoch is beyond R's horizon.
   classical
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨uB, foundB⟩ : ∃ uB, c.validators.data[v.toNat]? = some uB :=
-    ⟨_, Array.getElem?_eq_getElem inside⟩
-  have cleanB : uB.slashed = false := clean uB foundB
-  have finC := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps toC.chainSteps)
   obtain ⟨val, foundZ⟩ : ∃ val, zs.validators.data[v.toNat]? = some val :=
     ⟨_, Array.getElem?_eq_getElem
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))⟩
@@ -3446,7 +3441,6 @@ theorem slash_floor_across
         m1.state.validators.data[v.toNat]? = some u →
         (getCurrentEpoch mS).toNat - 1 + 1 < u.withdrawableEpoch.toNat := by
       intro m1 toM1 toM u foundU
-      have reach : (getCurrentEpoch mS).toNat ≤ (getCurrentEpoch pulled).toNat := by omega
       by_cases flag : u.slashed = true
       · have := slashed_beyond_horizon h v toC inside clean toM1 u foundU flag
         omega
@@ -3553,8 +3547,6 @@ theorem voter_floorAt
           -- A voter slashed on R's branch adds the largest cap's initial penalty; others add zero.
           Internal.slashW (pinTerms config pulled anc fin) v.toNat := by
   classical
-  have calledNat := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
-  have laterNat := UInt64.le_iff_toNat_le.mp h.later
   -- the key's records at the four states
   have sizeC := registryGrows_of_chainSteps rest.chainSteps
   obtain ⟨uB, foundB⟩ : ∃ uB, c.validators.data[v.toNat]? = some uB :=
@@ -3570,7 +3562,6 @@ theorem voter_floorAt
       cases fw
       exact cu
   have cleanB : uB.slashed = false := clean uB foundB
-  have finC := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps toC.chainSteps)
   intro zs pre after cut' evs ev
   have cut : (toC.append pre).append after = fromFin.append tail := by
     rw [← Run.append_assoc, cut', cutC]

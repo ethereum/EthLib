@@ -864,11 +864,10 @@ theorem activationQueue_nodup (small : state.validators.data.size < 2 ^ 64) :
     exact List.pairwise_map.mp this
   have distinct : entries.Pairwise (fun a b => a.2 ≠ b.2) := by
     apply List.Pairwise.filterMap _ ?_ (List.Pairwise.and_mem.mp base)
-    rintro ⟨v, i⟩ ⟨w, j⟩ ⟨mi, mj, lt⟩ a ha b hb
+    rintro ⟨v, i⟩ ⟨w, j⟩ ⟨-, mj, lt⟩ a ha b hb
     simp only [Option.ite_none_right_eq_some, Option.some.injEq] at ha hb
     obtain ⟨_, rfl⟩ := ha
     obtain ⟨_, rfl⟩ := hb
-    have hi : i < state.validators.data.size := by simpa using (List.mem_zipIdx' mi).1
     have hj : j < state.validators.data.size := by simpa using (List.mem_zipIdx' mj).1
     intro equal
     dsimp only at equal lt

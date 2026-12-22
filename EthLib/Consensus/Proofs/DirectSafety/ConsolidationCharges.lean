@@ -575,7 +575,6 @@ private theorem Ledger.slot {m m' : ForkedBeaconState preset}
     · rw [Nat.min_eq_right (by omega), List.drop_eq_nil_of_le (by omega),
         List.drop_eq_nil_of_le (by omega)]
   have effective := effective_le_entryBound run sub index sources
-  have readLe := Nat.min_le_right n ((tagged w added).drop k).length
   refine ⟨added, k + min n ((tagged w added).drop k).length, by omega, ?_, ?_, index, ?_⟩
   · rw [dropped, dropEq, ← queue, ← List.drop_drop, List.map_drop]
   · exact sub.trans (List.sublist_append_left _ _).subperm

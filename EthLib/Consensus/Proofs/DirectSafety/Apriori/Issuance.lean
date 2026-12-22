@@ -240,10 +240,6 @@ theorem syncCredit_le {fork : Fork} {s : BeaconState preset fork}
   have slot : perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat ≤ perWeight.toNat := by
     rw [perSlotOk.2]
     exact Nat.div_mul_le_self _ _
-  have weight : perWeight.toNat * 32 ≤ base.toNat := by
-    rw [perWeightOk.2, weightedOk.2]
-    have := Nat.div_mul_le_self (base.toNat * 2) 64
-    omega
   have baseLe : base.toNat ≤ preset.epochIssuanceBeforeAltair total.toNat := by
     rw [baseOk.2, incrementsOk.2, Nat.mul_comm]
     exact envelope

@@ -3420,7 +3420,6 @@ private theorem gloasBlockBalanceReplay_no_penalties {fork : Fork}
         .ok post) : ∀ e ∈ post.2, P e :=
     foldlM_ok_invariant (fun pre => ∀ e ∈ pre.2, P e)
       (fun _ _ _ prior ok => record kept prior ok) prior ok
-  have start : ∀ e ∈ (s, ([] : List (BalanceEvent preset))).2, P e := by simp
   -- The passes run in the order of the replay.
   --
   -- The payload of the parent records only events of the excess source.
@@ -5433,8 +5432,6 @@ private theorem intervalGain_excess_sum (x : ForkedBeaconState preset)
   have found := List.mem_zipIdx_iff_getElem?.mp member
   have inside := (List.getElem?_eq_some_iff.mp found).1
   have small : i < 2 ^ 64 := Nat.lt_of_lt_of_le (by simpa using inside) indexable
-  have numeric : i.toUInt64.toNat = i := by
-    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
   dsimp only [Function.comp_def]
   split <;> simp_all
   simp only [Nat.mod_eq_of_lt small]

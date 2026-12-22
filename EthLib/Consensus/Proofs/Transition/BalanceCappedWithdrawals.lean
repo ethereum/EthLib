@@ -532,8 +532,6 @@ private theorem getPendingPartialWithdrawals_loop_ok_mono {state : BeaconState p
     simp only [getPendingPartialWithdrawals.loop]
     split
     · exact ⟨_, rfl, Nat.le_refl _⟩
-    rename_i stop
-    have below : ¬ limit ≤ prior.size + withdrawals.size := fun h => stop (.inr h)
     have here := inside pending List.mem_cons_self
     have later := fun other member => inside other (List.mem_cons_of_mem pending member)
     have validatorOk := getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem here)

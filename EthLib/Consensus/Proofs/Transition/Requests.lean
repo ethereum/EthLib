@@ -326,9 +326,6 @@ theorem balance_passPendingConsolidations {nextEpoch : Epoch} {j : Nat} {validat
         (decreaseBalance_validators (liftAccessor_ok.mp loweredOk))
     obtain ⟨now, nowAt, rose⟩ :=
       balance_passPendingConsolidations waiting recur (by rw [same]; exact found) grownAt
-    have up : kept.toNat ≤ grown.toNat := by
-      rw [grownEq]
-      exact Nat.le_add_right _ _
     exact ⟨now, nowAt, by omega⟩
 
 /-- A step of the pending consolidations that succeeds runs one pass at the next epoch.

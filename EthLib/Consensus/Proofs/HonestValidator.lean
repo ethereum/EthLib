@@ -307,7 +307,6 @@ theorem mem_committeePositions {state : BeaconState preset fork} {epoch : Epoch}
   subst h
   simp only [List.mem_flatMap, List.mem_range, List.mem_map, Prod.mk.injEq] at mem
   obtain ⟨slot', mem', index', indexLt, rfl, rfl⟩ := mem
-  have perSmall := (getCommitteeCountPerSlot state epoch).toNat_lt
   exact ⟨mem_epochSlots sloted mem', Base.Uint64.toUInt64_lt_of_lt indexLt⟩
 
 /-- With a shuffle that has a value, the search over it computes each committee alone. -/

@@ -142,11 +142,7 @@ theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork
     Except.pure]
   by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
       (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-  · have both : (bid.parentBlockRoot == headBlock.parentRoot &&
-        bid.parentBlockHash ==
-          (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) = true := by
-      simpa using onParent
-    simp only [onParent]
+  · simp only [onParent]
     cases added : addChecked headBlock.slot 1 with
     | error e => simp [Except.mapError]
     | ok next =>

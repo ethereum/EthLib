@@ -373,8 +373,6 @@ private theorem charge_flip
       preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := by omega
   have strict : preset.MIN_ACTIVATION_BALANCE.toNat <
       PinTerms.capAt (⟨fork, as⟩ : ForkedBeaconState preset) i := by omega
-  have effC : preset.MIN_ACTIVATION_BALANCE.toNat ≤
-      effectiveAt (⟨fork, cs⟩ : ForkedBeaconState preset) i := by omega
   -- the run splits at the step that makes the key compound
   obtain ⟨m, n, pre, step, post, cut, flatM, largeN, balN, sameEpoch⟩ :=
     Internal.Run.flip_split r electra (Run.invariant (Genesis.invariant h.genesis)
@@ -2704,7 +2702,6 @@ private theorem flow_whist
   have count := Internal.whist_count h tailC highC replayedC
     (whist_created h fromFin high endEpoch replayedF tailC highC endEpochC replayedC)
   set t := pinTerms config pulled anc fin with ht
-  have hdf : t.depthFin = (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat := rfl
   have inc_pos := h.bands.1
   set inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat with hinc
   set M := drawCap preset fork with hM
@@ -2868,15 +2865,12 @@ theorem flow_split_of
   classical
   have incPos := h.bands.1
   obtain ⟨d45, d46, d56, -, -, -⟩ := Internal.classes_disjoint h
-  have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have near := h.near
   -- The consolidations are read at the pulled epoch, where `budget_consolidations_base` holds.
   have whole : (∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
       (∑ v ∈ (joinedKeys pulled counted), Internal.consAmt eventsC v.toNat) +
       3 * (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat) ≤
       3 * (pinTerms config pulled anc fin).consolidationsX := by
-    have finSplit : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
-      UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
     obtain ⟨onF, onR⟩ := Internal.replays_at_pulled tail high endEpoch replayed fromFin replayedF
     have onC := (DirectSafety.Apriori.Internal.balanceEvents_eq_of_endpoint_le tailC
       (high := highC) (localHigh := (getCurrentEpoch pulled).toNat) endEpochC

@@ -1013,7 +1013,6 @@ private theorem keeps_foldlM_activateValidator :
       mapError_ok_iff] at step
     obtain ⟨validator, found, activation, activationOk, set⟩ := step
     have activationEq := (computeActivationExitEpoch_ok_iff.mp activationOk).2
-    have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     -- Neither the old nor the new activation epoch is at or before the fixed epoch.
     have first : Keeps state middle := keeps_setValidator found (fun _ le =>
       isActiveValidator_eq_of_activation (pending index List.mem_cons_self validator found)

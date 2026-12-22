@@ -1641,7 +1641,6 @@ private theorem request {electra : .pectra ≤ fork} {request : ConsolidationReq
     have queued := holds.1.queue accepted.sourceAt active.1 accepted.sourceStays delay queued
     -- The target is found in the registry, by its pubkey.
     obtain ⟨found, -, index⟩ := Option.map_eq_some_iff.mp accepted.targetFirst
-    have targetInside := found.isLt
     -- The request names two different pubkeys, so two different indices.
     exact ⟨queued.1, queued.2 holds.2 (consolidationRequest_indices_ne accepted.different
       accepted.sourceFirst accepted.targetFirst) (by omega)⟩

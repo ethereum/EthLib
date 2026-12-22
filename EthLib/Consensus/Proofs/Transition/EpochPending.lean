@@ -1147,7 +1147,6 @@ theorem processPendingDeposits_finalized
   have before := congrArg (List.count deposit) facts.split
   rw [kept] at fewer
   simp only [List.count_append] at fewer before
-  have bound := facts.movedSublist.count_le deposit
   exact depositWaits_eq_false_iff.mp (facts.noneStop deposit (List.count_pos_iff.mp (by omega)))
 
 /-- A ready first deposit that fits in the churn is applied, and the pass goes on with the rest. -/

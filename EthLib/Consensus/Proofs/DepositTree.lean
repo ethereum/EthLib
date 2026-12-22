@@ -918,7 +918,6 @@ private theorem toList_generateProof {height : Nat} {tree : DepositMerkleTree}
     | succ h => simp [generateProof] at walked
   | @node h left right leftLeaves rightLeaves hl hr packed ihl ihr =>
     have fitsl := hl.length_le
-    have fitsr := hr.length_le
     have split : index % 2 ^ (h + 1) = index % 2 ^ h + 2 ^ h * (index / 2 ^ h % 2) := by
       simpa using Nat.mod_pow_succ (x := index) (b := 2) (k := h)
     have top : index % 2 ^ (h + 1) / 2 ^ h = index / 2 ^ h % 2 := by

@@ -334,10 +334,7 @@ private theorem counted_accepted {g a : ForkedBeaconState preset} (run : Run con
   refine ⟨vote.2, ?_, source, ?_⟩
   · rw [← keyEq]
     exact accept index vote.2 validator validatorFound (by simpa [← indexEq] using cast)
-  · have epochEq := epoch.trans targetEpoch.symm
-    have rootEq : vote.2.target.root = target.root := by
-      rw [epochEq, targetRoot, Except.ok.injEq] at root
-      exact root.symm
+  · -- The vote and the target share their epoch, so they share their root.
     cases h₁ : vote.2.target
     cases h₂ : target
     simp_all

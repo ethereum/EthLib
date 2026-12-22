@@ -375,7 +375,6 @@ private theorem chargesIndices_apply {s t : BeaconState preset fork} {capella : 
       have last := index _ inside
       rw [read] at last
       simp only [liftArith, mapError_ok_iff, Uint64.addChecked_ok_iff] at nextOk
-      have step := nextOk.2
       have unit : (1 : UInt64).toNat = 1 := rfl
       dsimp only
       omega

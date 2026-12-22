@@ -424,14 +424,8 @@ theorem validateBid_badSignature {config : Config} {checks : SignatureChecks}
   by_cases full : signed.message.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
   · have stays := staying full
     rw [full] at fresh
-    by_cases positive : 0 < signed.message.value
-    · have cover := covered positive
-      vsimp
-    · vsimp
-  · by_cases positive : 0 < signed.message.value
-    · have cover := covered positive
-      vsimp
-    · vsimp
+    by_cases positive : 0 < signed.message.value <;> vsimp
+  · by_cases positive : 0 < signed.message.value <;> vsimp
 
 /-- A bid of value zero is never refused for the funds of its builder, whatever the fields. -/
 theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
@@ -447,7 +441,6 @@ theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
     -- The proposer does not refuse the bid because a builder cannot cover a value.
     validateBid config checks store state gloas parentHash preferences parentGasLimit
         parentRequests signed ≠ .error (.cannotCoverBid builderIndex value) := by
-  have hpos : ¬0 < signed.message.value := by simp [zero]
   unfold validateBid
   rcases ha : isActiveBuilder state gloas signed.message.builderIndex with e | _ | _
   · vsimp

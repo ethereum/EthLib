@@ -1715,14 +1715,6 @@ private theorem mem_payloadsOnChain_iff
     obtain ⟨rest, restOk, chained⟩ := chained
     simp only [pure, Except.pure, Except.ok.injEq] at chained
     subst chained
-    -- The roots after the block sit below it, so neither the block nor a later root is among them.
-    have below : ∀ other ∈ rest, ∀ otherBlock : BeaconBlock preset fork,
-        store.blocks[other]? = some otherBlock → otherBlock.slot < block.slot := by
-      intro other mem otherBlock otherFound
-      obtain ⟨b, bFound, le⟩ := chain_slot_le store restOk parentFound other mem
-      rw [otherFound, Option.some.injEq] at bFound
-      subst bFound
-      exact UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_le_of_lt le (UInt64.lt_iff_toNat_lt.mp lower))
     let bid := (block.body.signedExecutionPayloadBid gloas).message
     -- The hash that the chain expects at the parent, and the status the walk gives the parent.
     let next := if expected.all (· == bid.blockHash) then some bid.parentBlockHash else expected

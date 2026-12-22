@@ -1900,7 +1900,6 @@ theorem walk_holds [DecidablePred (· ∈ J)]
       Bad (e := e) pre limit := by
   have rootMem : after.confirmedRoot ∈ chain ++ [after.confirmedRoot] := by simp
   have rootWalked : after.confirmedRoot ∈ chain ++ after.confirmedRoot :: later := by simp
-  have current := ctx.upToDate n (List.mem_of_getElem? calls.1)
   -- The root's realized post-state, from the call's realized guard.
   obtain ⟨-, realized, -, members⟩ :=
     obligations head slot start source chain later headOk slotOk selects sourceOk walked

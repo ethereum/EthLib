@@ -88,7 +88,6 @@ theorem scoreBias_mul_inactivityPenaltyQuotient_mainnet (altair : .altair ≤ fo
     Config.mainnet.INACTIVITY_SCORE_BIAS.toNat *
         (parameters Preset.mainnet fork).INACTIVITY_PENALTY_QUOTIENT.toNat =
       if .bellatrix ≤ fork then 2 ^ 26 else 3 * 2 ^ 26 := by
-  have notPhase0 : ¬ fork < .altair := Nat.not_lt_of_le altair
   -- The quotient is `3 * 2^24` at Altair and `2^24` from Bellatrix, on mainnet.
   --
   -- The score bias is 4 on mainnet.

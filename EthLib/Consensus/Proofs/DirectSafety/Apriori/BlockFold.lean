@@ -950,7 +950,6 @@ private theorem blockReplay_early
       (BlockFrame.foldlM (fun _ _ _ one => frame_processDepositRequest one) requestsList)
     (RegistryLifecycle.foldlM (fun _ _ _ one => registryLifecycle_processDepositRequest one)
           requestsList)
-  have syncFrame := frame_processSyncAggregate syncOk
   have composite :=
     ((operationReplay_header (x := x) (high := high) (rounding := rounding) electra
       headerOk).guarded G).append
