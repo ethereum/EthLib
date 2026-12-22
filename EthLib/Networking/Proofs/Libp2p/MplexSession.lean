@@ -178,9 +178,7 @@ theorem closed_step {remote : Bool} {streams after : Streams} {frame : Frame} {k
     generalize streamKey remote frame = k at h hf hn ⊢
     rcases hfl : frame.flag <;> simp only [hfl, hf] at h <;>
       (try split at h) <;> (try split at h) <;>
-      first
-      | (cases h; done)
-      | (cases h; exact ⟨hf, hn⟩)
+      cases h <;> exact ⟨hf, hn⟩
   · exact ⟨(step_find?_of_ne h hk).trans hf, Nat.lt_of_lt_of_le hn (step_next_le h _)⟩
 
 /-- Along an accepted run, a closed stream stays closed, so its ID never opens again. -/

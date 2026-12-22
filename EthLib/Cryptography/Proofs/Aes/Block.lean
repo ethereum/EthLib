@@ -767,17 +767,7 @@ private theorem mul_eq_spec (b c : UInt8) : mul b c = Spec.mul b c := by
     (fixLeft 0 List.mem_cons_self c) (fun m hm => fixLeft m (List.mem_cons_of_mem _ hm) c) b
 
 private theorem inv_eq_spec (b : UInt8) : Internal.inv b = Spec.inv b := by
-  have go : ∀ (l : List Bool) (acc : UInt8),
-      l.foldl (fun acc bit => if bit then mul (mul acc acc) b else mul acc acc) acc =
-        l.foldl (fun acc bit => if bit then Spec.mul (Spec.mul acc acc) b else Spec.mul acc acc)
-          acc := by
-    intro l
-    induction l with
-    | nil => intro acc; rfl
-    | cons bit rest ih =>
-      intro acc
-      cases bit <;> simp only [List.foldl_cons, ↓reduceIte, Bool.false_eq_true, mul_eq_spec]
-  exact go _ 1
+  simp only [Internal.inv, Spec.inv, mul_eq_spec]
 
 /-- One pass over Table 4 computes each inverse of the model once and checks both affine maps. -/
 private theorem sbox_check (b : UInt8) :
