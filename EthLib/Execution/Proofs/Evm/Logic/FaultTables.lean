@@ -186,15 +186,13 @@ private theorem HaltsOnlyFrame.run {op : Op} (h : HaltsOnlyFrame fork op) :
       rfl
   | returnOp h =>
     refine ⟨_, ?_, errorsMeet_returnOpStep h, fun hw hr => returnOpStep_moves h hw hr⟩
-    cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at h <;>
-      (try split at h) <;> (try simp only [Option.some.injEq, reduceCtorEq] at h) <;> subst h <;>
+    cases op <;> simp only [returnOpStep, reduceCtorEq] at h <;> (try split at h) <;> cases h <;>
       simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
         HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
   | transientStorage h =>
     refine ⟨_, ?_, errorsMeet_transientStorageStep h,
       fun hw hr => transientStorageStep_moves h hw hr⟩
-    cases op <;> simp only [transientStorageStep, reduceCtorEq] at h <;> split at h <;>
-      simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+    cases op <;> simp only [transientStorageStep, reduceCtorEq] at h <;> split at h <;> cases h <;>
       simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
         environmentStep, accountStep, storageStep, transientStorageStep, HOrElse.hOrElse,
         OrElse.orElse, Option.orElse, *]
@@ -329,8 +327,7 @@ private theorem instruction_of_environmentStep {op : Op}
     (htable : environmentStep fork op = some run) : instruction fork op = some run := by
   -- No table before that of the environment gives an instruction to its opcodes.
   cases op <;> simp only [environmentStep, reduceCtorEq] at htable <;>
-    (repeat' split at htable) <;> simp only [Option.some.injEq, reduceCtorEq] at htable <;>
-    subst htable <;>
+    (try split at htable) <;> cases htable <;>
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
 
@@ -373,8 +370,7 @@ private theorem instruction_of_accountStep {op : Op}
     (htable : accountStep fork op = some run) : instruction fork op = some run := by
   -- No table before that of the accounts gives an instruction to its opcodes.
   cases op <;> simp only [accountStep, reduceCtorEq] at htable <;>
-    (repeat' split at htable) <;> simp only [Option.some.injEq, reduceCtorEq] at htable <;>
-    subst htable <;>
+    (try split at htable) <;> cases htable <;>
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
 

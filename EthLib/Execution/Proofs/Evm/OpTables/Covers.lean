@@ -147,10 +147,7 @@ theorem stackOnlyStep_covers {op : Op}
     {f : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
     {evm after : Evm fork StateGasMeter} (hf : stackOnlyStep fork op = some f)
     (h : f evm = .ok after) : op.constantGas fork ≤ GasMeter.gasLeft evm.gas := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals
-    (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf)
-    try subst hf
+  cases op <;> simp only [stackOnlyStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   case push n =>
     rw [constantGas_push]
     obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h
@@ -191,7 +188,6 @@ theorem stackOnlyStep_covers {op : Op}
     obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h
     exact le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
   all_goals first
-    | cases hf
     | exact binaryOp_covers h
     | exact unaryOp_covers h
     | exact ternaryOp_covers h
@@ -278,14 +274,12 @@ theorem environmentStep_covers {op : Op}
     {f : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
     {evm after : Evm fork StateGasMeter} (hf : environmentStep fork op = some f)
     (h : f evm = .ok after) : op.constantGas fork ≤ GasMeter.gasLeft evm.gas := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   case blockhash | blobhash.isTrue =>
     obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h2, -⟩ := Base.bind_ok_iff.mp h
     exact pops_covers (gas_popWord h1) h2
   all_goals first
-    | cases hf
     | exact readFrame_covers h
     | exact readNumber_covers h
 
@@ -296,8 +290,7 @@ theorem accountStep_covers {op : Op}
     {f : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
     {evm after : Evm fork StateGasMeter} (hf : accountStep fork op = some f)
     (h : f evm = .ok after) : op.constantGas fork ≤ GasMeter.gasLeft evm.gas := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  cases op <;> simp only [accountStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   case balance =>
     obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h2, -⟩ := Base.bind_ok_iff.mp h
@@ -326,7 +319,6 @@ theorem accountStep_covers {op : Op}
   case selfbalance.isTrue =>
     dsimp only at h
     exact readFrame_covers (evm := recordAccountRead evm evm.message.currentTarget) h
-  all_goals cases hf
 
 /-- SSTORE from Istanbul costs at most the stipend that it checks first. -/
 theorem constantGas_sstore_le_stipend (h : fork ≥ .istanbul) :
@@ -402,8 +394,7 @@ theorem instruction_covers {op : Op}
       exact Nat.le_trans (sloadCost_le _ _) this
     · exact sstoreStep_covers h
   · left
-    cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
-      simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+    cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;> cases hf
     · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h2, -⟩ := Base.bind_ok_iff.mp h
       exact pops_covers (gas_popWord h1) h2
@@ -496,24 +487,13 @@ theorem messageInstruction_covers {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc
-    all_goals first
-      | (subst hc; exact callStep_covers h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact callStep_covers h
-         · cases hc)
+    cases op <;> simp only [callInstruction, callInstructionFor, reduceCtorEq] at hc
+    all_goals (try split at hc) <;> cases hc
+    all_goals exact callStep_covers h
   | none =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun
-    all_goals first
-      | (subst hrun; exact .inl (createStep_covers h))
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact .inl (createStep_covers h)
-         · cases hrun)
+    cases op <;> simp only [createInstruction, reduceCtorEq] at hrun
+    all_goals (try split at hrun) <;> cases hrun
+    all_goals exact .inl (createStep_covers h)
 
 end EthLib.Execution.Evm

@@ -379,12 +379,9 @@ private theorem logStep_stateFree (n : Nat) :
 private theorem stackOnlyStep_stateFree {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : stackOnlyStep fork op = some run) : StateFree run := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals
-    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
-    try subst hstep
+  cases op <;> simp only [stackOnlyStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
   all_goals first
-    | cases hstep
     | with_reducible exact unaryOp_stateFree _ _
     | with_reducible exact binaryOp_stateFree _ _
     | with_reducible exact ternaryOp_stateFree _ _
@@ -429,22 +426,17 @@ private theorem memoryDataStep_stateFree {op : Op}
 private theorem returnOpStep_stateFree {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : returnOpStep fork op = some run) : StateFree run := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  · subst hstep
-    exact returnStep_stateFree
-  · split at hstep
-    · cases hstep
-      exact revertStep_stateFree
-    · cases hstep
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  · exact returnStep_stateFree
+  · exact revertStep_stateFree
 
 private theorem environmentStep_stateFree {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some run) : StateFree run := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
   all_goals first
-    | cases hstep
     | with_reducible exact blockhashStep_stateFree
     | with_reducible exact blobhashStep_stateFree _
     | with_reducible exact readFrame_stateFree _ _ fun _ _ => rfl
@@ -1194,12 +1186,9 @@ private theorem selfdestructStep_keeps :
 private theorem accountStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) : KeepsAgreement account slot code run := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals
-    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
-    try subst hstep
+  cases op <;> simp only [accountStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
   all_goals first
-    | cases hstep
     | with_reducible exact balanceStep_keeps
     | with_reducible exact selfbalance_keeps
     | with_reducible exact extcodesizeStep_keeps
@@ -1218,7 +1207,7 @@ private theorem transientStorageStep_keeps {op : Op}
     (hstep : transientStorageStep fork op = some run) :
     KeepsAgreement account slot code run := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+    cases hstep
   · exact tloadStep_keeps
   · exact tstoreStep_keeps
 
@@ -1241,13 +1230,9 @@ private theorem instruction_keeps {op : Op}
   · exact keepsAgreement_of_stateFree (memoryDataStep_stateFree hf)
       fun h => (memoryDataStep_sameContext hf h).state
   · refine keepsAgreement_of_stateFree (returnOpStep_stateFree hf) fun h => ?_
-    cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
-    · subst hf
-      exact (returnStep_sameContext h).state
-    · split at hf
-      · cases hf
-        exact (revertStep_sameContext h).state
-      · cases hf
+    cases op <;> simp only [returnOpStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+    · exact (returnStep_sameContext h).state
+    · exact (revertStep_sameContext h).state
   · exact keepsAgreement_of_stateFree (environmentStep_stateFree hf)
       fun h => (environmentStep_sameContext hf h).state
   · exact accountStep_keeps hf

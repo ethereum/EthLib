@@ -183,14 +183,10 @@ theorem size_returnOpStep_mod {op : Op}
     (hstep : returnOpStep fork op = some step) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step evm = .ok after) :
     after.memory.size % 32 = 0 := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  · subst hstep
-    exact size_haltWithOutput_mod hmod h
-  · split at hstep
-    · simp only [Option.some.injEq] at hstep
-      subst hstep
-      obtain ⟨mid, hmid, rfl⟩ := revertStep_eq_ok h
-      exact size_haltWithOutput_mod (after := mid) hmod hmid
-    · cases hstep
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  · exact size_haltWithOutput_mod hmod h
+  · obtain ⟨mid, hmid, rfl⟩ := revertStep_eq_ok h
+    exact size_haltWithOutput_mod (after := mid) hmod hmid
 
 end EthLib.Execution.Evm

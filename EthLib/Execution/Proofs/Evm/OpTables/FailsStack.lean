@@ -170,29 +170,19 @@ theorem stackOnlyStep_fails {op : Op} {f : Evm fork Meter → Except EvmError (E
     (hf : stackOnlyStep fork op = some f)
     (hw : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
     (h : f evm = .error e) : FailsByTables takes leaves evm e := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hf
-  case dupn =>
-    split at hf
-    · cases hf
-      obtain ⟨n, hn, he⟩ := Option.map_eq_some_iff.mp hw
-      cases he
-      exact dupnStep_fails hn h
-    · cases hf
-  case swapn =>
-    split at hf
-    · cases hf
-      obtain ⟨n, hn, he⟩ := Option.map_eq_some_iff.mp hw
-      cases he
-      exact swapnStep_fails hn h
-    · cases hf
-  case exchange =>
-    split at hf
-    · cases hf
-      obtain ⟨⟨n, m⟩, hn, he⟩ := Option.map_eq_some_iff.mp hw
-      cases he
-      exact exchangeStep_fails hn h
-    · cases hf
-  all_goals subst hf
+  cases op <;> simp only [stackOnlyStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+  case dupn.isTrue =>
+    obtain ⟨n, hn, he⟩ := Option.map_eq_some_iff.mp hw
+    cases he
+    exact dupnStep_fails hn h
+  case swapn.isTrue =>
+    obtain ⟨n, hn, he⟩ := Option.map_eq_some_iff.mp hw
+    cases he
+    exact swapnStep_fails hn h
+  case exchange.isTrue =>
+    obtain ⟨⟨n, m⟩, hn, he⟩ := Option.map_eq_some_iff.mp hw
+    cases he
+    exact exchangeStep_fails hn h
   all_goals simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
   all_goals obtain ⟨rfl, rfl⟩ := hw
   case push n => exact pushN_fails h

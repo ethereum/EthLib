@@ -151,12 +151,11 @@ local macro "no_miss" : tactic =>
 private theorem noMiss_environmentStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some run) (evm : Evm fork Meter) : NoMiss (run evm) := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | (simp only [blockhashStep, blobhashStep, readNumber, readFrame]; no_miss)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  all_goals
+    simp only [blockhashStep, blobhashStep, readNumber, readFrame]
+    no_miss
 
 /-- Each instruction of storage has no missing code. -/
 private theorem noMiss_storageStep [LawfulGasMeter Meter] {op : Op}
@@ -221,12 +220,9 @@ private theorem noMiss_accountStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (run evm) := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals
-    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
-    try subst hstep
+  cases op <;> simp only [accountStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
   all_goals first
-    | cases hstep
     | exact noMiss_extcodesizeStep available
     | exact noMiss_extcodecopyStep available
     | (simp only [balanceStep, extcodehashStep, readFrame]; no_miss)

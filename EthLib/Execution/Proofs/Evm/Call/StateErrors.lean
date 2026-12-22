@@ -221,24 +221,21 @@ private theorem cls_sstoreStep [LawfulGasMeter Meter] (evm : Evm fork Meter) :
 private theorem cls_environmentStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some run) (evm : Evm fork Meter) : Cls t o v (run evm) := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | (simp only [blockhashStep, blobhashStep, readNumber, readFrame]; cls)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  all_goals
+    simp only [blockhashStep, blobhashStep, readNumber, readFrame]
+    cls
 
 /-- Each instruction that reads another account is allowed. -/
 private theorem cls_accountStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) (evm : Evm fork Meter) : Cls t o v (run evm) := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
+  cases op <;> simp only [accountStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
   all_goals
-    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
-    try subst hstep
-  all_goals first
-    | cases hstep
-    | (simp only [balanceStep, extcodehashStep, extcodesizeStep, extcodecopyStep, readFrame]; cls)
+    simp only [balanceStep, extcodehashStep, extcodesizeStep, extcodecopyStep, readFrame]
+    cls
 
 /-- Each instruction of storage is allowed, at the target of its frame and the account there. -/
 private theorem cls_storageStep [LawfulGasMeter Meter] {op : Op}

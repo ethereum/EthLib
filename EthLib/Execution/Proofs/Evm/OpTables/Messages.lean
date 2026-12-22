@@ -320,28 +320,17 @@ theorem messageInstruction_follows {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc <;>
+    cases op <;> simp only [callInstruction, callInstructionFor, reduceCtorEq] at hc <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
-    all_goals first
-      | (subst hc; exact callStep_follows h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact callStep_follows h
-         · cases hc)
+    all_goals (try split at hc) <;> cases hc
+    all_goals exact callStep_follows h
   | none =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun <;>
+    cases op <;> simp only [createInstruction, reduceCtorEq] at hrun <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
-    all_goals first
-      | (subst hrun; exact createStep_follows h)
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact createStep_follows h
-         · cases hrun)
+    all_goals (try split at hrun) <;> cases hrun
+    all_goals exact createStep_follows h
 
 end EthLib.Execution.Evm

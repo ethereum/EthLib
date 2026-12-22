@@ -82,11 +82,10 @@ theorem accountStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Evm
     {evm after : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8}
     (hf : accountStep fork op = some f) (hw : op.stackWords immediate = some (takes, leaves))
     (h : f evm = .ok after) : Moves takes leaves (op.constantGas fork) evm after := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf <;>
+  cases op <;> simp only [accountStep, reduceCtorEq] at hf <;>
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;> obtain ⟨rfl, rfl⟩ := hw
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  all_goals (try split at hf) <;> cases hf
   all_goals first
-    | cases hf
     | exact balanceStep_moves h
     | exact extcodesizeStep_moves h
     | exact extcodecopyStep_moves h
@@ -166,8 +165,7 @@ theorem transientStorageStep_moves {op : Op}
     {takes leaves : Nat} {immediate : UInt8} (hf : transientStorageStep fork op = some f)
     (hw : op.stackWords immediate = some (takes, leaves)) (h : f evm = .ok after) :
     Moves takes leaves (op.constantGas fork) evm after := by
-  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
+  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;> cases hf <;>
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
     obtain ⟨rfl, rfl⟩ := hw
   · exact tloadStep_moves h

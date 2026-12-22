@@ -294,15 +294,12 @@ macro_rules
   | `(tactic| keep_dispatch $op $hstep $dispatch [$defs,*]) =>
     `(tactic| (
       cases $op:ident <;>
-        simp only [$dispatch:ident, Option.some.injEq, reduceCtorEq] at $hstep:ident
-      all_goals (try split at $hstep:ident) <;>
-        (try simp only [Option.some.injEq, reduceCtorEq] at $hstep:ident) <;>
-        (try subst $hstep:ident)
-      all_goals first
-        | cases $hstep:ident
-        | (intro logs evm
-           simp only [$defs,*]
-           prepend_free)))
+        simp only [$dispatch:ident, reduceCtorEq] at $hstep:ident
+      all_goals (try split at $hstep:ident) <;> cases $hstep:ident
+      all_goals
+        intro logs evm
+        simp only [$defs,*]
+        prepend_free))
 
 omit [GasMeter Meter] in
 /-- The end of SELFDESTRUCT puts its transfer log after the logs in front. -/

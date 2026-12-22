@@ -2377,7 +2377,7 @@ theorem exitEpoch_toNat_lt_of_ne_far {epoch : Epoch} (assigned : epoch ≠ FAR_F
   omega
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- A key that C's run creates and slashes gets at most its proposer and consolidation credits. -/
+/-- A key created and slashed on C gets at most its proposer, deposit and consolidation credits. -/
 private theorem created_credC_le
     -- The setting of the pin's drift bound holds.
     (h : Setting config checks g split fin pulled anc counted V)

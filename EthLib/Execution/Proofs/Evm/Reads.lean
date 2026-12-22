@@ -146,12 +146,9 @@ theorem reads_selfbalanceStep {run : Evm fork Meter → Except EvmError (Evm for
     after.state.accountReads = evm.state.accountReads.insert evm.message.currentTarget ∧
       after.state.storageReads = evm.state.storageReads := by
   simp only [accountStep] at hstep
-  split at hstep
-  · simp only [Option.some.injEq] at hstep
-    subst hstep
-    rw [(readFrame_sameContext h).state]
-    exact ⟨rfl, rfl⟩
-  · cases hstep
+  split at hstep <;> cases hstep
+  rw [(readFrame_sameContext h).state]
+  exact ⟨rfl, rfl⟩
 
 /-- SLOAD adds its slot to the storage reads of the current account.
 
@@ -372,24 +369,17 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
     exact ⟨by rw [hs], by rw [hs]⟩
   · have hs := (memoryDataStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  · cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
-    case «return» =>
-      subst hf
-      have hs := (returnStep_sameContext h).state
+  · cases op <;> simp only [returnOpStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+    · have hs := (returnStep_sameContext h).state
       exact ⟨by rw [hs], by rw [hs]⟩
-    case revert =>
-      split at hf
-      · cases hf
-        have hs := (revertStep_sameContext h).state
-        exact ⟨by rw [hs], by rw [hs]⟩
-      · cases hf
+    · have hs := (revertStep_sameContext h).state
+      exact ⟨by rw [hs], by rw [hs]⟩
   · have hs := (environmentStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
   · cases op <;> simp only [accountStep, reduceCtorEq] at hf <;> exact absurd (by simp) ordinary
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;>
       exact absurd (by simp) ordinary
-  · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
-      simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;> cases hf
     · have hs := (tloadStep_sameContext h).state
       exact ⟨by rw [hs], by rw [hs]⟩
     · obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h

@@ -137,9 +137,7 @@ set_option hygiene false in
 /-- Pick the instruction of an opcode from a table, for each opcode. -/
 local macro "pick_tac " table:ident : tactic => `(tactic| (
   cases op <;> simp only [$table:ident, reduceCtorEq] at hf
-  all_goals (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf) <;>
-    (try subst hf)
-  all_goals try cases hf))
+  all_goals (try split at hf) <;> cases hf))
 
 /-- Each instruction of the stack, and KECCAK256, keeps the error. -/
 private theorem errKept_stackOnly {op : Op}
