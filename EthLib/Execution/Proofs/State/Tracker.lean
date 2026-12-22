@@ -137,7 +137,6 @@ theorem getStorage_setStorage_of_ne {tx tx' : TransactionState} {address other :
     · subst haddress
       simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
         Ne.symm hne, Std.ExtTreeMap.getD_eq_getD_getElem?]
-      try rfl
       cases tx.storageWrites[other]? <;> simp <;> rfl
     · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
         Ne.symm haddress]

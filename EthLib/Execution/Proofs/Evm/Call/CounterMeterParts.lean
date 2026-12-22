@@ -475,7 +475,6 @@ theorem logOpStep_commutesWithStateGasMeter (op : Op) :
 theorem selfdestructOpStep_commutesWithStateGasMeter (h : fork < .glamsterdam) (op : Op) :
     OptionCommutesWithStateGasMeter (selfdestructOpStep fork op) (selfdestructOpStep fork op) := by
   cases op <;> simp only [selfdestructOpStep, OptionCommutesWithStateGasMeter]
-  try trivial
   exact fun e => selfdestructStep_toStateGasMeter e h
 
 /-- Up to BPO5, every instruction that sends no message agrees on converted frames. -/

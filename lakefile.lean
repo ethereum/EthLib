@@ -24,7 +24,7 @@ package «EthLib» where
   moreLeancArgs := #["-fPIC", "-ffunction-sections", "-fdata-sections"]
   -- Turn on two linters for every library of this package.
   --
-  -- `lake build --wfail` turns each of their warnings into an error.
+  -- `lake build --wfail` fails when one of them warns.
   leanOptions := #[
     -- Warn on each tactic that never runs.
     --
