@@ -150,42 +150,18 @@ private theorem RepaidStep.lift {before meter : StateGasMeter}
     obtain ⟨⟨sender, drained, carried, sent⟩, resumed⟩ := r
     exact ⟨⟨sender, drained, carried, sent ∘ kept⟩, resumed ∘ kept⟩
 
-/-- A paid call, from a drained frame whose reservoir the message carries, gives a repaid result. -/
-private theorem repaidStep_genericCall {evm : Evm fork StateGasMeter} {message : Message fork}
-    {newAccount : Nat} {outputStart outputSize : U256} {result : StepResult fork StateGasMeter}
-    {meter : StateGasMeter} (drained : evm.gas = drain meter)
-    (carried : message.reservoir = meter.reservoir)
-    (h : genericCall evm message newAccount outputStart outputSize = .ok result) :
-    RepaidStep meter result := by
-  unfold genericCall at h
-  split at h
-  · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    obtain ⟨_, -, rfl⟩ := skipCall_eq_ok hs
-    intro repaid
-    -- The depth limit gives back the gas and the reservoir of the message.
-    have credited := repaid_credit_refill repaid newAccount message.gas
-    simp only [refillStateGas, drained, carried]
-    exact credited
-  · cases h
-    exact ⟨⟨meter, drained, carried.symm, id⟩, fun repaid _ _ failed resumed =>
-      repaid_resumeCall drained repaid (carried ▸ failed) resumed⟩
-
 /-- The end of a paid call gives a repaid result. -/
 private theorem repaidStep_finishCall {kind : CallKind} {call : CallOperands} {callee : Callee}
     {subCall newAccount expandBy : Nat} {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter}
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     RepaidStep evm.gas result := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
-  split at h
-  · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    obtain ⟨_, -, rfl⟩ := skipCall_eq_ok hs
-    -- A call that lacks the value gives back the gas and the reservoir of its message.
+  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | rfl
+  · obtain ⟨_, -, rfl⟩ := skipCall_eq_ok hs
+    -- A call that lacks the value or passes the depth limit gives back the gas and the reservoir.
     exact fun repaid => repaid_credit_refill repaid newAccount subCall
-  · exact repaidStep_genericCall rfl rfl h
+  · exact ⟨⟨evm.gas, rfl, rfl, id⟩, fun repaid _ _ failed resumed =>
+      repaid_resumeCall rfl repaid failed resumed⟩
 
 /-- A call instruction gives a repaid result. -/
 private theorem repaidStep_callStep {kind : CallKind} {evm : Evm fork StateGasMeter}
