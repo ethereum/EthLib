@@ -3120,8 +3120,9 @@ So it fails only if a frame of one of those runs outputs, or an authorization se
 When the code is fixed before the chain, as the code of EIP-2935 is, falsifying the hypothesis means finding a second preimage of its hash.
 No theorem bounds the probability of that; the theorems turn each failure into an explicit pair.
 The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block through the predicate of `BlockChain.Reaches`.
-`HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) applies it to the history storage contract of EIP-2935: from Cancun to BPO5, every slot at or above 8191 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
-It covers no fork from Glamsterdam, whose gas meter needs its own proof about the code.
+`HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) applies it to the history storage contract of EIP-2935: from Cancun onward, every slot at or above 8191 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
+`runFrame_of_hoareG` (`Execution/Proofs/Evm/Logic/MeterFrame.lean`) carries gas-monotone counter specifications on supported code to any lawful gas meter.
+`HistoryStorage.framesKeepCode` then covers both the single-counter meter and the state gas meter from Glamsterdam onward.
 
 ### SHA-256 precompile
 
