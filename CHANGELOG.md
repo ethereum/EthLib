@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the ERC-2335 keystore UUID reader accepts exactly strings whose lowercase text matches the UUID ([#7125](https://github.com/ethereum/EthLib/pull/7125)).
+- In Lean, the ERC-2335 keystore UUID reader accepts exactly the strings that lowercase to the canonical text of the UUID ([#7125](https://github.com/ethereum/EthLib/pull/7125)).
   `Keystore.readUuid_eq_ok_iff` (new, `Cryptography/Proofs/Keystore.lean`) characterizes `Keystore.readUuid` over JSON values.
   `Base.hexValue?_toLower` and `Base.hexBytesFrom?_map_toLower` (new, `Base/Proofs/Hex.lean`) prove that lowercasing preserves hex digit and pair decoding.
+  `Char.eq_or_eq_toUpper_of_toLower_eq` (new, same file, formerly private in `Networking/Proofs/Encoding/Multibase.lean`) shows that a character that lowers to `d` is `d` or `d` raised.
 
 - In Lean, the runs of the CREATE2 factory of EIP-7997 on call data of at least 32 bytes are proved, from Constantinople and under every lawful gas meter ([#7121](https://github.com/ethereum/EthLib/pull/7121)).
   `DeterministicFactory.runtimeCode` (new, `Execution/Proofs/Evm/Eip7997Factory.lean`) is its 69-byte runtime code.

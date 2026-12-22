@@ -415,13 +415,17 @@ theorem readKdf_toJson {kdf : Kdf} {password key : ByteArray}
     simp [readKdf, Kdf.toJson, moduleFields_moduleJson, readField_mkObj, readNat_toJson,
       readHexBytes_hexText, long, bind, Except.bind, pure, Except.pure, Base.toList_eq_data_toList]
 
+/-- The bytes of a vector are its entries listed in order. -/
+private theorem toList_eq_ofFn {n : Nat} (bytes : Vector UInt8 n) :
+    bytes.toList = List.ofFn fun i : Fin n => bytes[i] := by
+  rw [← Vector.toList_ofFn]
+  exact congrArg Vector.toList Vector.ofFn_getElem.symm
+
 /-- A UUID written in its text form reads back as itself. -/
 theorem readUuid_uuidText (uuid : Vector UInt8 16) :
     readUuid (.str (uuidText uuid)) = .ok uuid := by
   -- Name the sixteen bytes, so that every digit and hyphen sits at a known place.
-  have bytes : uuid.toList = List.ofFn fun i : Fin 16 => uuid[i] := by
-    rw [← Vector.toList_ofFn]
-    exact congrArg Vector.toList Vector.ofFn_getElem.symm
+  have bytes := toList_eq_ofFn uuid
   -- Each byte is two digits, kept abstract so that the hex reader can be applied at the end.
   obtain ⟨high, low, digits⟩ : ∃ high low : UInt8 → Char,
       ∀ byte, Base.byteHexDigits byte = [high byte, low byte] := ⟨_, _, fun _ => rfl⟩
@@ -473,9 +477,7 @@ private theorem uuidDigits_insertUuidHyphens {digits : List Char} (h : digits.le
 /-- Canonical UUID text is the 32 lowercase hex digits with hyphens inserted. -/
 private theorem toList_uuidText (uuid : Vector UInt8 16) :
     (uuidText uuid).toList = insertUuidHyphens (uuid.toList.flatMap Base.byteHexDigits) := by
-  have bytes : uuid.toList = List.ofFn fun i : Fin 16 => uuid[i] := by
-    rw [← Vector.toList_ofFn]
-    exact congrArg Vector.toList Vector.ofFn_getElem.symm
+  have bytes := toList_eq_ofFn uuid
   simp [uuidText, hexText, bytes, List.ofFn_succ, insertUuidHyphens, Base.byteHexDigits]
 
 /-- Any 36-character string with hyphens at the four RFC 4122 positions rebuilds from its digits. -/
@@ -515,18 +517,11 @@ private theorem uuidDigits_map_toLower (chars : List Char) :
     uuidDigits (chars.map Char.toLower) = (uuidDigits chars).map Char.toLower := by
   simp [uuidDigits, List.map_append, List.map_take, List.map_drop]
 
-/-- Only a hyphen lowercases to a hyphen. -/
-private theorem eq_hyphen_of_toLower {c : Char} (h : c.toLower = '-') : c = '-' := by
-  rcases Char.eq_toLower_or_eq_toUpper_toLower c with hc | hc
-  · exact hc.trans h
-  · rw [hc, h]
-    decide
-
-/-- A JSON value reads as a UUID exactly when it is a string whose lowercase characters match. -/
+/-- A JSON value reads as a UUID exactly when it is a string that lowers to the UUID's text. -/
 theorem readUuid_eq_ok_iff {value : Lean.Json} {uuid : Vector UInt8 16} :
     -- The reader accepts `value` as `uuid`
     readUuid value = .ok uuid ↔
-      -- exactly when `value` is a string whose lowercase characters match its UUID text.
+      -- exactly when `value` is a string that lowers to the canonical text of `uuid`.
       ∃ text : String, value = .str text ∧
         text.toList.map Char.toLower = (uuidText uuid).toList := by
   constructor
@@ -542,13 +537,13 @@ theorem readUuid_eq_ok_iff {value : Lean.Json} {uuid : Vector UInt8 16} :
         obtain ⟨hlen, h8, h13, h18, h23⟩ := form
         cases hhex : Base.hexBytes? (uuidDigits text.toList) with
         | none =>
-          simp [uuidDigits] at hhex
-          simp [hhex] at accepted
+          rw [uuidDigits] at hhex
+          rw [hhex] at accepted
+          cases accepted
         | some data =>
-          have hhex' : Base.hexBytes? (text.toList.take 8 ++ (text.toList.drop 9).take 4 ++
-              (text.toList.drop 14).take 4 ++ (text.toList.drop 19).take 4 ++
-              text.toList.drop 24) = some data := hhex
-          rw [hhex'] at accepted
+          have decoded := hhex
+          rw [uuidDigits] at decoded
+          rw [decoded] at accepted
           obtain ⟨xs, hdata, hmap⟩ := Base.map_toLower_of_hexBytesFrom? hhex
           have hdata' : data = ⟨xs.toArray⟩ := by
             rw [hdata]
@@ -587,7 +582,8 @@ theorem readUuid_eq_ok_iff {value : Lean.Json} {uuid : Vector UInt8 16} :
       | none => simp [hc] at hget
       | some c =>
         simp only [hc, Option.map_some, Option.some.injEq] at hget
-        rw [eq_hyphen_of_toLower hget]
+        exact (Char.eq_or_eq_toUpper_of_toLower_eq hget).elim (congrArg some) fun h =>
+          congrArg some (h.trans (by decide))
     have h8 : text.toList[8]? = some '-' := hyphenAt 8 (by simp [insertUuidHyphens, hlen32])
     have h13 : text.toList[13]? = some '-' := hyphenAt 13 (by simp [insertUuidHyphens, hlen32])
     have h18 : text.toList[18]? = some '-' := hyphenAt 18 (by simp [insertUuidHyphens, hlen32])
@@ -598,8 +594,9 @@ theorem readUuid_eq_ok_iff {value : Lean.Json} {uuid : Vector UInt8 16} :
       rw [uuidDigits_map_toLower, toList_uuidText, uuidDigits_insertUuidHyphens hlen32] at h
       exact h
     have hhex : Base.hexBytes? (uuidDigits text.toList) = some ⟨uuid.toArray⟩ := by
-      rw [Base.hexBytes?, ← Base.hexBytesFrom?_map_toLower, hdig]
-      simpa [Base.hexBytes?] using (Base.hexBytes?_flatMap uuid.toList).trans (by rfl)
+      rw [Base.hexBytes?, ← Base.hexBytesFrom?_map_toLower, hdig, ← Base.hexBytes?,
+        Base.hexBytes?_flatMap]
+      rfl
     simp only [readUuid, readString_str, bind, Except.bind]
     have hform : (decide (text.toList.length = 36) &&
         uuidHyphens.all fun x => text.toList[x]? == some '-') = true := by
@@ -607,10 +604,8 @@ theorem readUuid_eq_ok_iff {value : Lean.Json} {uuid : Vector UInt8 16} :
         decide_eq_true_eq, beq_iff_eq]
       exact ⟨hlen, h8, h13, h18, h23⟩
     rw [ite_eq_left hform]
-    have hhex' : Base.hexBytes? (text.toList.take 8 ++ (text.toList.drop 9).take 4 ++
-        (text.toList.drop 14).take 4 ++ (text.toList.drop 19).take 4 ++
-        text.toList.drop 24) = some ⟨uuid.toArray⟩ := hhex
-    rw [hhex']
+    rw [uuidDigits] at hhex
+    rw [hhex]
     simp [Base.exactBytes, Base.exactArray, Base.exactArray?]
 
 /-- A written path reads back as itself, and the empty string as no path. -/

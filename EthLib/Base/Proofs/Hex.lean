@@ -272,6 +272,13 @@ theorem _root_.Char.eq_toLower_or_eq_toUpper_toLower (c : Char) :
     omega
   · exact .inl (by simp only [Char.toLower, h, ↓reduceDIte])
 
+/-- A character that lowers to `d` is `d`, or `d` raised. -/
+theorem _root_.Char.eq_or_eq_toUpper_of_toLower_eq {c d : Char} (h : c.toLower = d) :
+    c = d ∨ c = d.toUpper := by
+  rcases Char.eq_toLower_or_eq_toUpper_toLower c with h' | h' <;> rw [h] at h'
+  · exact .inl h'
+  · exact .inr h'
+
 /-- Each lowercase digit stays itself when lowered. -/
 private theorem toLower_hexDigitChar (d : Fin 16) : (hexDigitChar d).toLower = hexDigitChar d := by
   revert d; decide
@@ -319,8 +326,7 @@ theorem map_toLower_of_hexBytesFrom? {cs : List Char} {out r : ByteArray}
       simp
     · simp [hhigh, hlow, hmap, byteHexDigits_mul_add]
 
-
-/-- A hex digit has the same value in lowercase, and a character that is not a digit stays one. -/
+/-- A hex digit has the same value in lowercase, and a non-digit stays a non-digit. -/
 theorem hexValue?_toLower (c : Char) : hexValue? c.toLower = hexValue? c := by
   rcases Char.eq_toLower_or_eq_toUpper_toLower c with h | h
   · rw [← h]
