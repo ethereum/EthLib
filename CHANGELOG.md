@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `gasLimitToward` is proved time-optimal for reaching any target gas limit ([#7122](https://github.com/ethereum/EthLib/pull/7122)).
+  `repeat_gasLimitToward_of_checkGasLimit` (new, `Execution/Proofs/Fees/GasLimit.lean`) shows that if any valid `k`-block gas limit chain reaches a target, `k` greedy steps reach it.
+
 - In Lean, one theorem states exactly when the e2hs writer succeeds ([#7107](https://github.com/ethereum/EthLib/pull/7107)).
   The first number must be below `2^64`, and each header and each proof must fit the limit of its SSZ list.
   The compressed body and receipts of each block, each other record and the index must have fewer than `2^32` bytes of data.
