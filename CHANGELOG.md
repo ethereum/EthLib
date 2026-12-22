@@ -6196,7 +6196,7 @@ Not yet released.
   `forkChoiceResponse_exists_ok_of_gloas` (`Consensus/Proofs/BeaconApi/DebugReachable.lean`) drops its `optimistic.blocks = store.blocks` premise.
   Migration: pass `config` to `nodeValidity` and drop the `Except` bind; read `nodeView_execution` with the sides swapped and without `.ok`; use `chainHeads_flag` as an equation; drop the `sameBlocks` argument of `forkChoiceResponse_exists_ok_of_gloas`.
 
-- With a pool, the execution RPC answers `eth_getTransactionByHash` with the pending transaction when only the pool holds it, where it answered `null`.
+- With a pool, the execution RPC answers `eth_getTransactionByHash` with the pending transaction when only the pool holds it, where it answered `null` ([#7057](https://github.com/ethereum/EthLib/pull/7057)).
   The method text of execution-apis asks for this answer, the object `PendingTransactionInfo`.
   `servePool` in Lean and `rpc.serve_pool` in Python take a pool, while `serve` takes none and keeps its answers.
   Migration: to see that no canonical block includes a transaction, check for a `null` `blockHash` as well as a `null` answer.
