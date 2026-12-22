@@ -7,15 +7,11 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 /-!
 # Proofs: the beacon roots contract of EIP-4788 keeps its two rings in every reachable state
 
-The contract keeps timestamps and roots in its first 16382 slots, so every other slot reads 0.
+The contract writes timestamps and roots only to its first 16382 slots, so every other slot stays 0.
 
 Each call that runs its code keeps that, whoever calls it and whatever its gas.
 
 So every state that a chain reaches from Cancun onward keeps it.
-
-The chain must start where the contract holds its code and its storage meets the two-ring property.
-
-No block on the way may output or set another code with the Keccak-256 hash of the code.
 
 Source: [EIP-4788][eip-4788-contract].
 
@@ -88,7 +84,7 @@ private theorem hoare_frame
     (hat : message.currentTarget = BEACON_ROOTS_ADDRESS) {g : Nat}
     -- The gas is at least 50,000 times the storage gas factor of the fork.
     (hg : 50000 * storageGasScale fork ≤ g) :
-    -- From the start of the code, the steps from gas-monotone frames reach a frame `z`.
+    -- Over the steps that are monotone in gas, the run from the first byte ends in a frame `z`.
     HoareG fork (At CODE message 0 [] .empty g state substate .empty) fun z =>
       -- The frame `z` has stopped with the code and the two rings kept, or `z` is stuck.
       (z.running = false ∧ GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing z.state) ∨ Stuck z := by

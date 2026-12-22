@@ -141,7 +141,7 @@ private theorem set_tailG
     (hgas : 25000 * storageGasScale fork ≤ gas)
     -- The slot on the stack.
     (idx : U256) :
-    -- Over the steps that are monotone in gas, the run from byte 87 stops as below.
+    -- Over gas-monotone steps, the run from byte 87, with `idx` alone on the stack, stops as below.
     SpecG fork (At CODE message 87 [idx] .empty gas state substate returnData) fun evm =>
       -- The frame stops with no error.
       evm.error = none ∧

@@ -10,9 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the two-ring storage invariant of the EIP-4788 beacon roots contract holds in every state that a chain reaches from Cancun onward, under every lawful gas meter ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
-  The chain must start where the contract holds its code and meets the invariant, and no block may store a code with the Keccak-256 hash of that code.
+  The chain must start where the contract holds its code and meets the invariant, and no block may store another code with the Keccak-256 hash of that code.
   `BeaconRoots.specG_set` and `BeaconRoots.specG_reads` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) give gas-monotone specifications of system writes and other calls, for any input size.
-  `BeaconRoots.TwoRing`, `BeaconRoots.framesKeepCode` and `BeaconRoots.twoRing_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) prove that every slot at or above 16382 stays 0.
+  `BeaconRoots.TwoRing` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) says that every slot at or above 16382 reads 0, and `BeaconRoots.framesKeepCode` and `BeaconRoots.twoRing_of_reaches` (new, same file) prove that each call and each chain keep it.
   `goodAt_of_readsAs` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) carries the invariant of any contract to a state that reads as one where it holds.
 
 - In Lean, every `stateRoots` and `blockRoots` entry within `SLOTS_PER_HISTORICAL_ROOT` slots of the end of a consensus run is accounted for across forks ([#7082](https://github.com/ethereum/EthLib/pull/7082)).
