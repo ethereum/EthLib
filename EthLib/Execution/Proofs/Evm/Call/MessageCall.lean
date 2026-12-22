@@ -553,11 +553,9 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
   cases h
   exact ⟨rfl, rfl, .inr (.inr (Base.mapError_ok_iff.mp hst))⟩
 
-/-- The frame that ends a creation, after the deposit of code.
+/-- A deposit of code puts back the state with an error, or keeps the substate with no error.
 
-It may put back the state, with an error.
-
-It may keep the state, the substate and no error, and may then store the code. -/
+In the second case it keeps the state, or stores the code. -/
 theorem depositCode_cases_error {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) :
     (after.state = evm.state.restoreTxState snapshot ∧ after.error ≠ none) ∨

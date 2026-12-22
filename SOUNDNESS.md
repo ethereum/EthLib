@@ -3432,7 +3432,7 @@ The sender pays the gas used at the effective gas price and the blob fee, and th
 
 `loggedFrom` and `loggedTo` (`Execution/Proofs/Evm/Call/TransferLog.lean`) add up what a list of logs says left an address and reached it.
 They read the sender and the recipient from the topics of a log, and the amount from its data.
-They skip each log that does not come from the system address.
+They read only logs of the system address with the Transfer topic, two zero-prefixed address topics and 32 bytes of data.
 The theorem compares sums, so it does not say that each move writes exactly one log.
 
 The theorem has premises on the system address, since code there could write a log that reads as a transfer log.
