@@ -4,6 +4,9 @@ public import EthLib.Consensus.Proofs.Transition.ActiveKept
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseBlock
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseChain
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseInvariants
+public import EthLib.Consensus.Proofs.PaymentWeight
+
+import EthLib.Consensus.Proofs.Transition.EffectiveKept
 
 /-!
 # Proofs: runs of steps that pay the bid of a block
@@ -337,5 +340,156 @@ theorem PaymentChain.paymentRun {fork : Base.Fork} (gloas : .glamsterdam ≤ for
       cases same
       exact .step (ih rfl) (.of_release_trans release paid closes)
   exact holds chain rfl
+
+
+/-! ## Exact epoch-boundary payment release -/
+
+-- A successful boundary transition computes a threshold that equals the pre-slot threshold.
+private theorem boundary_quorum (gloas : .glamsterdam ≤ fork)
+    (computed : advanceSlot config checks state = .ok after)
+    (boundary : after.slot % preset.SLOTS_PER_EPOCH = 0) :
+    ∃ cached pending quorum, processSlot state = .ok cached ∧
+      epochBeforePayments config checks cached = .ok pending ∧
+      getBuilderPaymentQuorumThreshold pending = .ok quorum ∧
+      getBuilderPaymentQuorumThreshold state = .ok quorum := by
+  obtain ⟨_, cached, -, cache, -, inside | settled⟩ :=
+    advanceSlot_builderSplit (gloas := gloas) computed
+  · obtain ⟨nonzero, rfl⟩ := inside
+    exact absurd boundary nonzero
+  obtain ⟨-, pending, paid, prefixOk, -, paidOk, -⟩ := settled
+  obtain ⟨quorum, read, -⟩ := processBuilderPendingPayments_spec paidOk
+  have same :=
+    getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments cache prefixOk
+  exact ⟨cached, pending, quorum, cache, prefixOk, read, same.symm.trans read⟩
+
+-- A slot of the previous epoch sits in the first half of the payment window.
+private theorem previousEpoch_position (positive : preset.PaymentQuorumPositive) {slot : Slot}
+    (previous : (getCurrentEpoch state).toNat = (computeEpochAtSlot preset slot).toNat + 1) :
+    slotPaymentPosition state slot = some (slot % preset.SLOTS_PER_EPOCH) ∧
+      (slot % preset.SLOTS_PER_EPOCH).toNat < preset.SLOTS_PER_EPOCH.toNat := by
+  have different : computeEpochAtSlot preset slot ≠ getCurrentEpoch state := by
+    intro same
+    rw [same] at previous
+    omega
+  have prior : computeEpochAtSlot preset slot = getPreviousEpoch state := by
+    apply UInt64.toNat_inj.mp
+    rw [getPreviousEpoch_toNat, previous, Nat.add_sub_cancel]
+  constructor
+  · unfold slotPaymentPosition
+    rw [ite_eq_right different, ite_eq_left prior]
+  · rw [UInt64.toNat_mod]
+    exact Nat.mod_lt _ positive.slotsPerEpoch_bounds.1
+
+-- The existential witnesses of `ReachesQuorum` are fixed by the successful computations.
+private theorem reachesQuorum_iff_weight_ge (gloas : .glamsterdam ≤ fork)
+    {cached pending : BeaconState preset fork} {quorum position : UInt64} {slot : Slot}
+    -- The slot step caches the state root.
+    (cache : processSlot state = .ok cached)
+    -- The epoch stages before payments succeed.
+    (prefixOk : epochBeforePayments config checks cached = .ok pending)
+    -- The quorum threshold is read on the pending state.
+    (read : getBuilderPaymentQuorumThreshold pending = .ok quorum)
+    -- The slot sits at `position` in the first half of the payment window.
+    (located : slotPaymentPosition state slot = some position)
+    -- The position is in the first half of the window.
+    (first : position.toNat < preset.SLOTS_PER_EPOCH.toNat) :
+    -- Quorum is reached exactly when the slot weight meets the threshold.
+    ReachesQuorum config checks state gloas slot ↔
+      quorum.toNat ≤ (⟨fork, state⟩ : ForkedBeaconState preset).slotPaymentWeight slot := by
+  have weight : (⟨fork, state⟩ : ForkedBeaconState preset).slotPaymentWeight slot =
+      (paymentAt state gloas position.toNat).weight.toNat := by
+    simp only [ForkedBeaconState.slotPaymentWeight, gloas, ↓reduceDIte, located]
+  rw [weight, ← UInt64.le_iff_toNat_le]
+  constructor
+  · rintro ⟨_, _, _, _, cache', prefixOk', read', located', -, enough⟩
+    cases cache'.symm.trans cache
+    cases prefixOk'.symm.trans prefixOk
+    cases read'.symm.trans read
+    cases located'.symm.trans located
+    exact enough
+  · exact fun enough => ⟨cached, pending, quorum, position, cache, prefixOk, read, located,
+      first, enough⟩
+
+/-- At an epoch boundary, a previous-epoch slot releases its payment iff its weight meets quorum.
+
+Equality with the pre-slot threshold already queues the withdrawal and closes the payment. -/
+theorem advanceSlot_paymentRelease_iff (gloas : .glamsterdam ≤ fork)
+    -- The preset has positive quorum parameters.
+    (positive : preset.PaymentQuorumPositive)
+    -- The payment invariants hold before the slot.
+    (facts : PaymentFacts state gloas)
+    -- The slot transition succeeds.
+    (computed : advanceSlot config checks state = .ok after)
+    -- The transition lands on an epoch boundary.
+    (boundary : after.slot % preset.SLOTS_PER_EPOCH = 0)
+    -- The slot belongs to the epoch before the current epoch of `state`.
+    {slot : Slot}
+    -- The current epoch is one ahead of the slot's epoch.
+    (previous : (getCurrentEpoch state).toNat = (computeEpochAtSlot preset slot).toNat + 1) :
+    -- Shorthand for the pre-slot payment weight of the slot.
+    let w := (⟨fork, state⟩ : ForkedBeaconState preset).slotPaymentWeight slot
+    -- There exist the quorum threshold and the list of slots released at this boundary.
+    ∃ quorum released,
+      -- The quorum threshold is read directly on `state`.
+      getBuilderPaymentQuorumThreshold state = .ok quorum ∧
+      -- The step releases the slots in `released`.
+      PaymentRelease state after gloas released ∧
+      -- Quorum is reached exactly when the slot weight meets the threshold.
+      (ReachesQuorum config checks state gloas slot ↔ quorum.toNat ≤ w) ∧
+      -- The slot is released exactly when its weight meets the threshold.
+      (slot ∈ released ↔ quorum.toNat ≤ w) ∧
+      -- At equality, the slot is released, its withdrawal is queued, and the payment closes.
+      (w = quorum.toNat →
+        slot ∈ released ∧
+        openWithdrawal state gloas slot ∈ (after.builderPendingWithdrawals gloas).data.toList ∧
+        ¬ PaymentOpen after gloas slot) := by
+  obtain ⟨cached, pending, quorum, cache, prefixOk, read, original⟩ :=
+    boundary_quorum gloas computed boundary
+  obtain ⟨located, first⟩ := previousEpoch_position positive previous
+  have test := reachesQuorum_iff_weight_ge gloas cache prefixOk read located first
+  obtain ⟨released, release, closed, -, atBoundary⟩ :=
+    advanceSlot_release positive facts.covered.parentFresh facts.funded facts.genesis computed
+  have iffReleased := (atBoundary boundary slot).trans test
+  refine ⟨quorum, released, original, release, test, iffReleased, ?_⟩
+  intro equality
+  have member := iffReleased.mpr (Nat.le_of_eq equality.symm)
+  refine ⟨member, ?_, closed slot member⟩
+  rw [release.queue]
+  exact List.mem_append_right _ (List.mem_map_of_mem member)
+
+/-- An epoch-boundary shift removes a previous-epoch slot from the payment window with zero weight.
+
+This does not assert closure of the separate late parent payment path. -/
+theorem advanceSlot_paymentWindow_exit (gloas : .glamsterdam ≤ fork)
+    -- The slot transition succeeds.
+    (computed : advanceSlot config checks state = .ok after)
+    -- The transition lands on an epoch boundary.
+    (boundary : after.slot % preset.SLOTS_PER_EPOCH = 0)
+    -- The slot belongs to the epoch before the current epoch of `state`.
+    {slot : Slot}
+    -- The current epoch is one ahead of the slot's epoch.
+    (previous : (getCurrentEpoch state).toNat = (computeEpochAtSlot preset slot).toNat + 1) :
+    -- After the shift, the slot has no position in the window, is not in it, and has weight 0.
+    slotPaymentPosition after slot = none ∧
+      ¬ PaymentInWindow after gloas slot ∧
+      (⟨fork, after⟩ : ForkedBeaconState preset).slotPaymentWeight slot = 0 := by
+  have advanced : (getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat + 1 := by
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+    exact nextSlot_epoch_of_boundary (advanceSlot_slot computed) boundary
+  have old : computeEpochAtSlot preset slot ≠ getCurrentEpoch after := by
+    intro eq
+    rw [eq] at previous
+    omega
+  have older : computeEpochAtSlot preset slot ≠ getPreviousEpoch after := by
+    intro eq
+    rw [eq, getPreviousEpoch_toNat] at previous
+    omega
+  have gone : slotPaymentPosition after slot = none := by
+    simp only [slotPaymentPosition, old, older, ↓reduceIte]
+  refine ⟨gone, ?_, ?_⟩
+  · rintro ⟨position, found, -⟩
+    rw [gone] at found
+    cases found
+  · simp only [ForkedBeaconState.slotPaymentWeight, gloas, ↓reduceDIte, gone]
 
 end EthLib.Consensus

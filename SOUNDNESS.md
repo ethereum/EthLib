@@ -13451,6 +13451,9 @@ So the weight of its payment grows along the run only by the stake of validators
 An honest validator signs a vote only at that deadline, for the head of its up-to-date store, which is a block that the store holds.
 The model lets an honest validator sign only at the deadline; an attester of the guide that signs earlier, on receipt of the block, is not modelled.
 The theorem assumes `HonestVotesSent`: every vote of an honest validator for the block at its slot that a block of the run carries is a statement of a message sent in the execution.
+`Execution.slotPaymentWeight_le_of_withheld_fixed` (same file) moves every voter's committee seat to the fixed end state `y` along a two-epoch run, bounding each balance by its end-state value plus any effective-balance drop from `x` to `y`.
+`advanceSlot_paymentRelease_iff` and `advanceSlot_paymentWindow_exit` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) characterize epoch-boundary payment release by the pre-slot quorum threshold and show the slot exits the window with weight 0.
+`Execution.builderPayment_forfeited_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) combines them: when starting weight is 0 and dishonest committee stake plus balance drop stays below quorum, the withheld block's payment is not released.
 That bundles four facts that the run does not give, since its signature checks are a parameter.
 Signatures of honest validators are not forged, an honest validator signs only by sending, the index that the run reads is that validator, and a store reachable from the anchor reads the vote.
 A run that carries such an honest vote cast before the start of the execution breaks it.
