@@ -41,6 +41,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.FrameTransientStorage
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
 public import EthLib.Execution.Proofs.Transactions.FrameWitness
+public import EthLib.Execution.Proofs.Transactions.FrameWitnessRun
 public import EthLib.Execution.Proofs.Transactions.Funded
 public import EthLib.Execution.Proofs.Transactions.HasClaim
 public import EthLib.Execution.Proofs.Transactions.IndicatorsKept

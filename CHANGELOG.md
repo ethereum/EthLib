@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, replacing proof bytes while keeping length and claim leaves `processFrameTransaction` unchanged ([#7127](https://github.com/ethereum/EthLib/pull/7127)).
+  `Transactions.processFrameTransaction_replaceProofData` (new, `Execution/Proofs/Transactions/FrameWitnessRun.lean`) covers a proof, verify, and sender frame transaction under the memory-slice `HASCLAIM` instruction.
+
 - In Lean on the PQ branch, along a run from Gloas, payload timeliness committee members are active, except at PQ in epochs up to the minimum seed lookahead after the fork epoch ([#7119](https://github.com/ethereum/EthLib/pull/7119)).
   From PQ, aggregation committee members are active too.
   `Run.getPtc_isActiveAt_or_pq_carried` and `Run.getPtc_isActiveAt_of_not_pq_carried` (new, `Consensus/Proofs/Transition/CommitteeWindowsActive.lean`) cover a current or later slot, with the exception at PQ up to `PQ_FORK_EPOCH + MIN_SEED_LOOKAHEAD`.
