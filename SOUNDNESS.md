@@ -3125,6 +3125,9 @@ The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block th
 `runFrame_of_hoareG` (`Execution/Proofs/Evm/Logic/MeterFrame.lean`) carries a gas-monotone counter specification of a frame that sends no message, on code that passes `SupportedCode`, to any lawful gas meter.
 It says nothing of a frame that ends with an error or a revert.
 So `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-counter meter before Glamsterdam and the state gas meter of EIP-8037 from Glamsterdam.
+`BeaconRoots.twoRing_of_reaches` (`Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) applies the same chain theorem to the beacon roots contract of EIP-4788.
+From Cancun onward, every slot at or above 16382 reads 0 in every state reached from a state where the contract holds its code and that property.
+`BeaconRoots.framesKeepCode` covers every lawful gas meter.
 
 ### SHA-256 precompile
 
