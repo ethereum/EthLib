@@ -129,6 +129,7 @@ directories = ["bindings/python/tests/secp256k1/tiny_secp256k1"]
 
 # bindings/python/tests/transactions/test_eip8141_keyed.py checks keyed accounts.
 # bindings/python/tests/transactions/test_eip8141_selfdestruct.py checks SENDALL of EIP-4758.
+# bindings/python/tests/transactions/test_eip8141_vouch.py checks the vouch operation.
 [repositories."ethereum/EIPs"]
 commit = "255a0b123e449404e1fa8c732cd14a5afda3ca2b"
 

@@ -553,7 +553,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
               state := written,
               journal := { run.journal with
                 warmAddresses := (frameWarm fork blockEnv run).insert env.tx.sender } }⟩ := by
-  obtain ⟨hfork, hnotPre, hnotVer, hcodeHash, hmode, htarget, _, _⟩ :=
+  obtain ⟨hfork, hnotPre, hnotVer, hcodeHash, hmode, htarget, _, selector⟩ :=
     runsSetDelegate_eq_true_iff.mp hruns
   rw [htarget] at hnotVer
   let access := accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run)
@@ -650,6 +650,12 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
     rw [htarget] at direct
     simpa only [runsSetDelegate, state1, TransactionState.getAccount_recordAccountRead,
       htarget, mapped, direct] using hruns
+  have noVouch :
+      runsDefaultOperation fork state1 env frame env.tx.sender precompiles VOUCH_SELECTOR =
+      false := by
+    simp only [runsDefaultOperation, selector,
+      show (SET_DELEGATE_SELECTOR == VOUCH_SELECTOR) = false from rfl,
+      Bool.and_false, Bool.false_and]
   have inactive : runsKeyedSetDelegate fork state1 env frame env.tx.sender precompiles =
       false := by
     have noKey : isKeyedAccount fork state1 env.tx.sender = false := by
@@ -665,6 +671,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
   unfold executeFrame
   simp only [htarget, hnotProof, ↓reduceIte, hnotLt, hnotVerify, false_and, hvalue, ne_eq,
     not_true_eq_false, bind, Except.bind, pure, Except.pure]
+  rw [ite_eq_right (Bool.eq_false_iff.mp noVouch)]
   rw [ite_eq_right (Bool.eq_false_iff.mp inactive)]
   rw [hfirst]
   dsimp only

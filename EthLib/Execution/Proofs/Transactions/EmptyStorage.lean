@@ -260,6 +260,7 @@ private theorem frameSteps_emptyStorage (hfork : .paris ≤ fork) (parent : Bloc
   read other valid :=
     ⟨valid.1, valid.2.1, emptyAccountsHoldNoStorage_recordAccountRead valid.2.2 other⟩
   storageRead _ _ valid := valid
+  vouch _ _ _ valid := valid
   clearTransient valid := valid
   withReads valid _ := ⟨valid.1, valid.2.1, emptyAccountsHoldNoStorage_withReadsOf valid.2.2 _⟩
   claim valid h :=

@@ -65,6 +65,7 @@ theorem frameSteps_supplyAtMost (parent : BlockState) (bound : Nat) :
     FrameSteps fork blockEnv env gasPrice precompiles (SupplyAtMost parent bound) where
   read _ valid := valid
   storageRead _ _ valid := valid
+  vouch _ _ _ valid := valid
   clearTransient valid := valid
   withReads valid _ := valid
   claim valid h := by

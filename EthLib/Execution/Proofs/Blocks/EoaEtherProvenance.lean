@@ -856,6 +856,7 @@ private theorem frameSteps_safe {A : Address} {s0 : TransactionState}
   read _ hP := ⟨hP.1.trans (Safe.of_getAccount_eq (getAccount_recordAccountRead _ _ _)), hP.2.1,
     hP.2.2⟩
   storageRead _ _ hP := ⟨hP.1.trans (Safe.of_getAccount_eq rfl), hP.2.1, hP.2.2⟩
+  vouch _ _ _ hP := ⟨hP.1.trans (Safe.of_getAccount_eq rfl), hP.2.1, hP.2.2⟩
   clearTransient hP := ⟨hP.1.trans (Safe.of_getAccount_eq rfl), hP.2.1, hP.2.2⟩
   withReads hP _ := ⟨hP.1.trans (.of_sameOutside (sameOutside_withReadsOf _ _) List.not_mem_nil),
     hP.2.1, hP.2.2⟩

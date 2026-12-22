@@ -2638,10 +2638,10 @@ After entry and the balance check, a successful replacement proves the current k
 A failed replacement keeps the paid reads and restores the previous journal (`executeFrame_keyedSetDelegate_failure`).
 The write preserves the state gas pool because the sender already holds an indicator (`keyedSetDelegateOperation_written_iff`).
 At an account with ECDSA disabled, a successful non-proof frame needs a successful call (`executeFrame_call_of_ecdsaDisabled`).
-Native verification and wallet replacement at a keyed account are the exceptions.
+At a keyed account, native verification, vouch and wallet replacement are exceptions.
 A `VERIFY` frame at a keyed account that is also an active precompile runs that precompile, so it too needs a successful call.
-EthLib does not model the set-key and vouch operations of the default code yet.
-A `SENDER` frame that selects one of them succeeds as a call to empty code, where EIP-8141 runs the operation.
+EthLib does not model the set-key operation of the default code yet.
+A `SENDER` frame that selects it succeeds as a call to empty code, where EIP-8141 runs the operation.
 The escrow replay theorems of `Proofs/Transactions/FrameReservation.lean` cover a prefix whose `VERIFY` frames run at accounts without code, not at keyed accounts.
 
 [keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code
@@ -2660,6 +2660,17 @@ A fresh transaction or system call starts with zero at every key (`getVouchStora
 The above results assume an unvouched key at the start of the run, which may be later in the transaction.
 
 [vouch8565]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8565.md#specification
+
+A sender without code or with a keyed account can [vouch for a signature][nativeVouch8141] in a `SENDER` frame to itself.
+The frame selects the operation with `0x02` and supplies the 32-byte key and 32-byte value.
+The operation uses the key as supplied, so the caller must compute the hash for ECRECOVER.
+After entry and the balance check, the sender must prove its current key.
+Success also requires enough execution gas for the key reads and the [100-gas write][vouchGas8141] (`executeFrame_vouch_success`, `Proofs/Transactions/Vouch.lean`).
+A wrong length reverts before any key read.
+A failed key check keeps paid reads, and a gas shortfall consumes the execution budget (`executeFrame_vouch_failure`).
+
+[nativeVouch8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation
+[vouchGas8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#constants
 
 A successful VOUCH sets the executing account's value at the key and leaves all other keys and accounts unchanged (`vouchStep_getVouchStorage` and `vouchStep_getVouchStorage_of_ne` in `Proofs/Evm/Instructions/TransientStorage.lean`).
 TSTORE preserves every vouch, and VOUCH preserves transient storage (`tstoreStep_vouchStorage` and `vouchStep_transientStorage`).

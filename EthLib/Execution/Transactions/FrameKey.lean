@@ -118,4 +118,21 @@ def checkAccountKey (fork : Fork) (state : TransactionState) (env : FrameTxEnv) 
     { result := some (provesKey env verifier (data.extract 21 (21 + k))),
       gasLeft := gas - twoWordsCost, slots := [slot0, slot1] }
 
+/-- Check the sender's [current key][key] at the start of an operation of the default code.
+
+The caller has checked that the sender runs the default code: no code, or a keyed account.
+
+[key]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#account-key -/
+def senderKeyCheck (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
+    (target : Address) (gas : Nat) (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :
+    KeyCheck :=
+  if (state.getAccount target).codeHash = EMPTY_CODE_HASH then
+    -- For an account without code, the secp256k1 verifier accepts only the 32-byte digest.
+    let proved := env.provesWordClaim SECP256K1_VERIFIER.toU256 target.toU256
+      (U256.fromBeBytes env.signatureHash)
+    { result := some proved, gasLeft := gas, slots := [] }
+  else
+    -- A wallet could have changed the key since approval, so read it again.
+    checkAccountKey fork state env target gas warm
+
 end EthLib.Execution.Transactions

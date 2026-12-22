@@ -6861,6 +6861,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the Hegotá default code runs the [EIP-8141 vouch operation](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation) in a `SENDER` frame to the sender ([#7117](https://github.com/ethereum/EthLib/pull/7117)).
+  Send `0x02` followed by a 32-byte key and a 32-byte value to set a vouch for later frames, or a zero value to clear it.
+  Prove the sender's current key and allow [100 execution gas](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#constants) for the write in addition to frame entry and any key reads.
+  In Lean, supply `vouch` when constructing `FrameSteps` to show that a vouch write preserves the property.
+  Supply `noVouch` to `executeFrame_call_of_ecdsaDisabled` to exclude the native operation.
+
 - On the PQ branch, the static rules of a Hegotá frame transaction no longer reject frame gas limits that sum to `2^64` or more ([#7124](https://github.com/ethereum/EthLib/pull/7124)).
   [EIP-8141 at `9d3f9505`](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constraints) dropped that check, so such a transaction now fails the first rule it breaks: a frame rule, the signature hash, the intrinsic gas, or else a gas cap as `gasLimitExceeded`.
   The rule `totalGasOverflow` is gone, and `validateFrames` no longer takes the running sum of the gas limits.
@@ -6889,9 +6895,10 @@ Not yet released.
 - On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) checks the verifier and key in the account's storage ([#7065](https://github.com/ethereum/EthLib/pull/7065)).
   Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
   A keyed sender can also replace its indicator with a wallet through a set-delegate frame.
-  Other non-proof frames at a keyed account run empty code without following the indicator, so they no longer pay the access of the default account.
-  The set-key and vouch operations are not modelled yet: a `SENDER` frame that selects one succeeds as empty code.
-  The frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
+  That frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
+  Other `SENDER` and `DEFAULT` frames at a keyed account run empty code, without paying for access to the default account.
+  A `SENDER` frame to the sender that selects vouch runs the vouch operation instead.
+  A `SENDER` frame that selects the set-key operation still runs empty code.
   In Lean, supply `storageRead` when constructing `FrameSteps` to show that recording a storage read preserves the property.
   For `executeFrame_call_of_ecdsaDisabled`, exclude native verification and wallet replacement at a keyed account.
   A simulation that moves a precompile gives it priority over native verification and set-delegate at the new address.

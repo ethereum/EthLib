@@ -228,9 +228,12 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     obtain ⟨hw, hp, hcr⟩ := proveClaim_sameWrites hc
     exact good.of_sameWrites hw hp hcr (proveClaim_pendingCode hc)
   rw [ite_eq_right proof] at h
-  split at h
-  · cases h
+  by_cases short : frame.limits.execution.toNat <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at h
+    cases h
     exact good
+  rw [ite_eq_right short] at h
   split at h
   · split at h
     · -- The default code approves only by an approval.
@@ -246,6 +249,14 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
   split at h
   · cases h
     exact g2
+  -- A native vouch reads the current key and can write only to vouch storage.
+  split at h
+  · unfold Transactions.executeVouch at h
+    dsimp only at h
+    split at h
+    · split at h <;> cases h <;> exact g2
+    · cases h
+      exact g2
   -- The keyed sender holds an indicator, so it cannot be the contract with this code.
   split at h
   · rename_i hruns

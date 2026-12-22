@@ -231,6 +231,7 @@ private theorem frames {env : BlockEnvironment f} {view : FrameTxEnv} {price : N
     {pc : Address → Option Address} : FrameSteps f env view price pc TxCodesHashed where
   read _ ok := ok
   storageRead _ _ ok := ok
+  vouch _ _ _ ok := ok
   clearTransient ok := ok
   withReads ok _ := ok
   claim ok h := by rw [(proveClaim_readsMore h).rest]; exact ok

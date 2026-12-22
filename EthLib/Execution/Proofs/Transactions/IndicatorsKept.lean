@@ -34,7 +34,7 @@ No frame may output a code that collides with an indicator.
 
 A [keyed account][key] can approve a `VERIFY` frame with its stored key.
 
-As the sender, it can also replace its indicator through set-delegate.
+As the sender, it can vouch for a signature or replace its indicator through set-delegate.
 
 Other non-proof frames at an account with ECDSA disabled need a successful call.
 
@@ -363,6 +363,7 @@ private theorem frameSteps_holdsIndicator (parent : BlockState) (address : Addre
   exact {
     read a valid := ⟨N.read a valid.1, valid.2⟩
     storageRead a key valid := ⟨N.storageRead a key valid.1, valid.2⟩
+    vouch a key value valid := ⟨N.vouch a key value valid.1, valid.2⟩
     clearTransient valid := ⟨N.clearTransient valid.1, valid.2⟩
     withReads valid h := ⟨N.withReads valid.1 h, valid.2⟩
     claim valid h :=
@@ -740,9 +741,12 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
     obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites hc
     exact stored.of_sameWrites hw hp
   rw [ite_eq_right proof] at h
-  split at h
-  · cases h
+  by_cases short : frame.limits.execution.toNat <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at h
+    cases h
     exact stored
+  rw [ite_eq_right short] at h
   split at h
   · split at h
     · -- The default code approves only by an approval.
@@ -758,6 +762,14 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
   split at h
   · cases h
     exact g2
+  -- A native vouch reads the current key and can write only to vouch storage.
+  split at h
+  · unfold Transactions.executeVouch at h
+    dsimp only at h
+    split at h
+    · split at h <;> cases h <;> exact g2
+    · cases h
+      exact g2
   -- A keyed replacement stores one indicator or just records the paid reads.
   split at h
   · split at h
@@ -935,7 +947,7 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
 
 /-- A frame at an account whose key is disabled succeeds only when its call ends with no error.
 
-Native verification and wallet replacement at a keyed account are excluded.
+Native verification, vouch and wallet replacement at a keyed account are excluded.
 
 The frame must be no proof frame, and the key disabled in the state where the frame starts. -/
 theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
@@ -950,6 +962,9 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
     -- Replacing a keyed account's indicator also runs outside the EVM.
     (noKeyedSetDelegate : runsKeyedSetDelegate fork run.state env frame
       (env.tx.resolveTarget frame) precompiles = false)
+    -- A native vouch also runs outside the EVM.
+    (noVouch : runsDefaultOperation fork run.state env frame (env.tx.resolveTarget frame)
+      precompiles VOUCH_SELECTOR = false)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     (success : outcome.receipt.status = .success) :
     ∃ first ended,
@@ -969,14 +984,22 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
       (run.state.recordAccountRead (env.tx.resolveTarget frame)).recordAccountRead
         (frameOrigin env frame)
     else run.state.recordAccountRead (env.tx.resolveTarget frame)) = s2 at h ⊢
-  generalize env.tx.resolveTarget frame = target at h hcode notKeyedVerify noKeyedSetDelegate hs
+  generalize env.tx.resolveTarget frame =
+    target at h hcode notKeyedVerify noKeyedSetDelegate noVouch hs
+  have inactiveVouch :
+      runsDefaultOperation fork s2 env frame target precompiles VOUCH_SELECTOR = false := by
+    subst s2
+    split <;> exact noVouch
   have inactive : runsKeyedSetDelegate fork s2 env frame target precompiles = false := by
     subst s2
     split <;> exact noKeyedSetDelegate
   rw [ite_eq_right hmode] at h
-  split at h
-  · cases h
+  by_cases short : frame.limits.execution.toNat <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at h
+    cases h
     simp [failedReceipt] at success
+  rw [ite_eq_right short] at h
   split at h
   · -- A disabled key has an indicator, and this verification does not use the default account.
     rename_i hguard
@@ -994,6 +1017,7 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
   split at h
   · cases h
     simp at success
+  rw [ite_eq_right (Bool.eq_false_iff.mp inactiveVouch)] at h
   rw [ite_eq_right (Bool.eq_false_iff.mp inactive)] at h
   split at h
   · split at h
