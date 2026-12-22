@@ -102,6 +102,20 @@ theorem mem_accountReads_systemCall {env : BlockEnvironment fork} {block : Block
     cases h
     exact mem_accountReads_processMessageCall ho
 
+/-- A system call that gives an output runs on the block state that it is given, at every fork.
+
+So the writes of the call join that same block state.
+
+The call may end with an error that the output records; only an aborting error leaves no output. -/
+theorem blockState_systemCall {env : BlockEnvironment fork} {block : BlockState}
+    {target : Address} {data : ByteArray} {out : SystemCallOutput}
+    (h : systemCall env block target data = .ok out) : out.postState.blockState = block := by
+  rw [systemCall_unfold] at h
+  split at h <;>
+  · obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact Transactions.blockState_processMessageCall ho
+
 /-- A system call with its reads in the sets gives the same output on an agreeing block state. -/
 theorem systemCall_agrees
     -- The environment, two block states, the target and the data of the call.
