@@ -1526,209 +1526,122 @@ end ZeroSlots
 
 section Replay
 
-/-- Each accepted transaction step raises cumulative gas used. -/
-private theorem cumulativeGasUsed_le_of_applyTransactionWith {fork : Fork}
-    (env : Evm.BlockEnvironment fork) (index : Nat) (before after : Blocks.BodyOutput fork)
-    (tx : Transactions.Transaction) (overrides : Blocks.BodyOverrides)
-    (ok : Blocks.applyTransactionWith hashGuardedBody env index before tx overrides = .ok after) :
-    before.cumulativeGasUsed ≤ after.cumulativeGasUsed := by
-  unfold Blocks.applyTransactionWith at ok
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp ok
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  split at h
-  · simp only [bind, Except.bind, pure, Except.pure] at h
-    cases h
-    exact Nat.le_add_right _ _
-  · obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact Nat.le_add_right _ _
-
-/-- One accepted call step appends one transaction-sender pair and conserves gas. -/
-private theorem fillCall_step {fork : Fork} (env : Evm.BlockEnvironment fork) (validation : Bool)
-    (precompiles : Address → Option Address)
-    (before after : Blocks.BodyOutput fork) (filled out : List (Transactions.Transaction × Address))
-    (budget remaining : Nat) (call : GenericTransaction) (index : Nat)
-    -- The call step succeeds with the updated body output, filled list, and remaining budget.
+/-- One accepted call of a block appends the transaction it ran, and charges the gas it used. -/
+private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {validation : Bool}
+    {precompiles : Address → Option Address} {before after : BodyOutput fork}
+    {filled out : List (Transaction × Address)} {budget remaining : Nat}
+    {call : GenericTransaction} {index : Nat}
+    -- The call fills, runs and is charged, with the output, the pairs and the budget after it.
     (ok : fillCall env validation precompiles (before, filled, budget) (call, index) =
       .ok (after, out, remaining)) :
-    -- One transaction-sender pair is appended.
+    -- One pair of a transaction and its sender is appended.
     ∃ tx sender, out = filled ++ [(tx, sender)] ∧
-      -- Running that pair under the hash guard reaches `after`.
-      Blocks.applyTransactionWith hashGuardedBody env index before tx
+      -- That transaction, from that sender, runs under the hash guard to the output after.
+      applyTransactionWith hashGuardedBody env index before tx
         { senders := fun _ => some sender, precompiles, lifted := simulateLifted validation } =
         .ok after ∧
-      -- The remaining budget plus new cumulative gas equals the prior budget plus prior gas.
+      -- The budget falls by exactly the gas that the receipts gain.
       remaining + after.cumulativeGasUsed = budget + before.cumulativeGasUsed := by
-  have finish (build : Except Serialization.JsonRpc.RpcError Transactions.Transaction)
-      (sender : Address)
-      (accepted : (do
-        let tx ← build
-        let ran ← (Blocks.applyTransactionWith hashGuardedBody env index before tx
+  unfold fillCall at ok
+  dsimp only at ok
+  -- With validation, a check of the named gas comes first, and it changes nothing else.
+  have tail : ∀ tx? : Except Serialization.JsonRpc.RpcError Transaction, ∀ sender : Address,
+      (do
+        let tx ← tx?
+        let ran ← (applyTransactionWith hashGuardedBody env index before tx
           { senders := fun _ => some sender, precompiles
-            lifted := simulateLifted validation }).mapError
-          simulateBlockError
-        let used := ran.cumulativeGasUsed - before.cumulativeGasUsed
-        ensure (used ≤ budget)
+            lifted := simulateLifted validation }).mapError simulateBlockError
+        ensure (ran.cumulativeGasUsed - before.cumulativeGasUsed ≤ budget)
           (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
-        return (ran, filled ++ [(tx, sender)], budget - used)) = .ok (after, out, remaining)) :
+        return (ran, filled ++ [(tx, sender)],
+          budget - (ran.cumulativeGasUsed - before.cumulativeGasUsed))) =
+        .ok (after, out, remaining) →
       ∃ tx sender, out = filled ++ [(tx, sender)] ∧
-        Blocks.applyTransactionWith hashGuardedBody env index before tx
+        applyTransactionWith hashGuardedBody env index before tx
           { senders := fun _ => some sender, precompiles, lifted := simulateLifted validation } =
           .ok after ∧
         remaining + after.cumulativeGasUsed = budget + before.cumulativeGasUsed := by
-    obtain ⟨tx, _, h⟩ := bind_ok_iff.mp accepted
+    intro tx? sender h
+    obtain ⟨tx, _, h⟩ := bind_ok_iff.mp h
     obtain ⟨ran, applied, h⟩ := bind_ok_iff.mp h
     obtain ⟨_, fits, h⟩ := bind_ok_iff.mp h
-    have bound := ensure_ok_iff.mp fits
     have success := mapError_ok_iff.mp applied
-    have monotone := cumulativeGasUsed_le_of_applyTransactionWith env index before ran tx _ success
+    have grows := applyTransactionWith_cumulativeGasUsed_le success
+    have bound := ensure_ok_iff.mp fits
     cases h
     exact ⟨tx, sender, rfl, success, by omega⟩
-  unfold fillCall at ok
-  dsimp only at ok
   split at ok
   · obtain ⟨_, _, h⟩ := bind_ok_iff.mp ok
-    exact finish _ _ h
-  · exact finish _ _ ok
+    exact tail _ _ h
+  · exact tail _ _ ok
 
-/-- Fold step that replays one filled transaction/sender pair with an observer. -/
-private def replayStep {fork : Fork} (env : Evm.BlockEnvironment fork) (validation : Bool)
-    (precompiles : Address → Option Address)
-    (observer : Blocks.BodyObserver (Except Evm.EvmError) (Except Blocks.BlockError) fork)
-    (before : Blocks.BodyOutput fork) (entry : (Transactions.Transaction × Address) × Nat) :
-    Except Blocks.BlockError (Blocks.BodyOutput fork) :=
-  Blocks.applyTransactionWith observer env entry.2 before entry.1.1
-    { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation }
+/-- The calls from position `index` on, filled after earlier pairs, replay with all the pairs.
 
-/-- Folding call filling replays under any observer agreeing with the hash guard. -/
-private theorem fillCall_foldlM_replay {fork : Fork} (env : Evm.BlockEnvironment fork)
-    (validation : Bool) (precompiles : Address → Option Address)
-    (observer : Blocks.BodyObserver (Except Evm.EvmError) (Except Blocks.BlockError) fork)
-    -- The observer agrees with the hash guard on every accepted transaction step.
-    (agree : ∀ index before tx overrides after,
-      Blocks.applyTransactionWith hashGuardedBody env index before tx overrides = .ok after →
-      Blocks.applyTransactionWith observer env index before tx overrides = .ok after)
-    (calls : List GenericTransaction) (index : Nat) (initial before : Blocks.BodyOutput fork)
-    (front : List (Transactions.Transaction × Address)) (initialBudget budget : Nat)
-    -- Replaying the prefix already reaches `before`.
-    (replayed : front.zipIdx.foldlM (replayStep env validation precompiles observer) initial =
-      .ok before)
-    -- The next transaction index matches the prefix length.
-    (length : front.length = index)
-    -- The remaining budget plus cumulative gas used matches the starting budget.
-    (balance : budget + before.cumulativeGasUsed = initialBudget)
-    (final : Blocks.BodyOutput fork × List (Transactions.Transaction × Address) × Nat)
-    -- Folding the remaining calls succeeds.
+The budget plus the gas of the receipts stays at its value before the first call. -/
+private theorem fillCall_foldlM_replay {fork : Fork} {env : Evm.BlockEnvironment fork}
+    {validation : Bool} {precompiles : Address → Option Address} {initial : BodyOutput fork}
+    {total : Nat} (calls : List GenericTransaction) (index : Nat) (before : BodyOutput fork)
+    (front : List (Transaction × Address)) (budget : Nat)
+    (final : BodyOutput fork × List (Transaction × Address) × Nat)
+    -- The earlier pairs replay from `initial` to the output `before`.
+    (replayed : front.zipIdx.foldlM (fun before entry =>
+        applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
+          { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
+        initial = .ok before)
+    -- The next call is at the position after the earlier pairs.
+    (frontLength : front.length = index)
+    -- The budget plus the gas of the receipts is `total`.
+    (balance : budget + before.cumulativeGasUsed = total)
+    -- Filling the calls from there succeeds with `final`.
     (ran : (calls.zipIdx index).foldlM (fillCall env validation precompiles)
       (before, front, budget) = .ok final) :
-    -- Replaying all filled pairs reaches the final body output, conserving the starting budget.
-    final.2.1.zipIdx.foldlM (replayStep env validation precompiles observer) initial =
-      .ok final.1 ∧ final.2.2 + final.1.cumulativeGasUsed = initialBudget := by
+    -- All the pairs replay from `initial` to the final output.
+    final.2.1.zipIdx.foldlM (fun before entry =>
+        applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
+          { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
+        initial = .ok final.1 ∧
+      -- The budget left plus the final gas of the receipts is still `total`.
+      final.2.2 + final.1.cumulativeGasUsed = total := by
   induction calls generalizing before index front budget with
   | nil =>
-    simp [List.zipIdx_nil, pure, Except.pure] at ran
+    simp only [List.zipIdx_nil, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at ran
     subst final
     exact ⟨replayed, balance⟩
-  | cons c cs ih =>
+  | cons call calls ih =>
     rw [List.zipIdx_cons, List.foldlM_cons] at ran
-    obtain ⟨step, stepped, continued⟩ := bind_ok_iff.mp ran
-    obtain ⟨after, out, remaining⟩ := step
-    obtain ⟨tx, sender, rfl, hStep, hGas⟩ :=
-      fillCall_step env validation precompiles before after front out budget remaining c index
-        stepped
-    have extended : (front ++ [(tx, sender)]).zipIdx.foldlM
-        (replayStep env validation precompiles observer) initial = .ok after := by
-      simp only [List.zipIdx_append, List.foldlM_append, replayed, Nat.zero_add, length,
+    obtain ⟨⟨after, out, remaining⟩, stepped, continued⟩ := bind_ok_iff.mp ran
+    obtain ⟨tx, sender, rfl, applied, charged⟩ := fillCall_step stepped
+    have extended : (front ++ [(tx, sender)]).zipIdx.foldlM (fun before entry =>
+        applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
+          { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
+        initial = .ok after := by
+      simp only [List.zipIdx_append, List.foldlM_append, replayed, Nat.zero_add, frontLength,
         List.zipIdx_cons, List.zipIdx_nil, List.foldlM_cons, List.foldlM_nil, bind, Except.bind,
-        pure, Except.pure, replayStep, agree _ _ _ _ _ hStep]
-    exact ih (index + 1) after _ remaining extended (by simp [length])
-      (hGas.trans balance) continued
+        pure, Except.pure, applied]
+    exact ih (index + 1) after _ remaining extended (by simp [frontLength])
+      (charged.trans balance) continued
 
-/-- An accepted call-filling pass replays its filled pairs and conserves the gas budget. -/
-theorem fillCalls_replay {fork : Fork} (env : Evm.BlockEnvironment fork) (validation : Bool)
-    (precompiles : Address → Option Address) (body : Blocks.BodyState) (budget : Nat)
-    (calls : List GenericTransaction) (filled : List (Transactions.Transaction × Address))
-    (remaining : Nat)
-    -- Call filling succeeds with the filled pairs and remaining gas budget.
+/-- The calls of a block, once filled, replay as their pairs under the hash guard.
+
+The budget falls by exactly the gas of the receipts of that replay. -/
+theorem fillCalls_replay {fork : Fork} {env : Evm.BlockEnvironment fork} {validation : Bool}
+    {precompiles : Address → Option Address} {body : BodyState} {budget remaining : Nat}
+    {calls : List GenericTransaction} {filled : List (Transaction × Address)}
+    -- Filling the calls succeeds with the pairs `filled` and the budget left `remaining`.
     (ok : fillCalls env validation precompiles body budget calls = .ok (filled, remaining)) :
-    -- There is a transaction-phase body output reached by replaying the filled pairs.
-    ∃ out : Blocks.BodyOutput fork,
-      -- The remaining budget plus cumulative gas used equals the starting budget.
-      remaining + out.cumulativeGasUsed = budget ∧
-      -- Replaying the filled pairs under the hash guard reaches that body output.
+    ∃ out : BodyOutput fork,
+      -- Each pair runs in order from `body`, its transaction from its sender, to the output `out`.
       filled.zipIdx.foldlM (fun before entry =>
-        Blocks.applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
+        applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
           { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
         ⟨body, .zero, 0, [], [], []⟩ = .ok out ∧
-      -- Any observer agreeing with the hash guard reaches the same body output.
-      ∀ observer : Blocks.BodyObserver (Except Evm.EvmError) (Except Blocks.BlockError) fork,
-        (∀ index before tx overrides after,
-          Blocks.applyTransactionWith hashGuardedBody env index before tx overrides = .ok after →
-          Blocks.applyTransactionWith observer env index before tx overrides = .ok after) →
-        filled.zipIdx.foldlM (fun before entry =>
-          Blocks.applyTransactionWith observer env entry.2 before entry.1.1
-            { senders := fun _ => some entry.1.2, precompiles,
-              lifted := simulateLifted validation })
-          ⟨body, .zero, 0, [], [], []⟩ = .ok out := by
-  let initial : Blocks.BodyOutput fork := ⟨body, .zero, 0, [], [], []⟩
+      -- The budget left plus the gas of the receipts of `out` is the budget before the calls.
+      remaining + out.cumulativeGasUsed = budget := by
   unfold fillCalls at ok
   obtain ⟨⟨out, actual, left⟩, ran, returned⟩ := bind_ok_iff.mp ok
   cases returned
-  have replay
-      (observer : Blocks.BodyObserver (Except Evm.EvmError) (Except Blocks.BlockError) fork)
-      (compatible : ∀ index before tx overrides after,
-        Blocks.applyTransactionWith hashGuardedBody env index before tx overrides = .ok after →
-        Blocks.applyTransactionWith observer env index before tx overrides = .ok after) :=
-    fillCall_foldlM_replay env validation precompiles observer compatible calls 0 initial initial
-      [] budget budget rfl rfl (Nat.add_zero budget) (out, filled, remaining) ran
-  have guarded := replay hashGuardedBody (fun _ _ _ _ _ => id)
-  exact ⟨out, guarded.2, guarded.1, fun observer h => (replay observer h).1⟩
-
-/-- An accepted simulated block exposes its filled pairs and conserves the gas budget. -/
-theorem simulateBlock_replay (chain : BlockChain) (base : RecentBlock) (fork : Fork)
-    (number time : Nat) (request : BlockStateCall) (validation : Bool) (budget : Nat)
-    (next : BlockChain) (remaining : Nat) (block : SimulatedBlock)
-    -- Simulating the block succeeds with the updated chain, remaining budget, and block.
-    (ok : simulateBlock chain base fork number time request validation budget =
-      .ok (next, remaining, block)) :
-    -- There are block environment, pre-transaction state, filled pairs, and replayed output.
-    ∃ env : Evm.BlockEnvironment fork, ∃ body : Blocks.BodyState,
-      ∃ filled : List (Transactions.Transaction × Address), ∃ replayed : Blocks.BodyOutput fork,
-      -- The block transactions are the filled transactions in order.
-      block.record.block.transactions = filled.map Prod.fst ∧
-      -- The block senders are the filled senders in order.
-      block.senders = filled.map Prod.snd ∧
-      -- Call filling produced those pairs and the returned remaining budget.
-      fillCalls env validation (simulatedPrecompiles request.stateOverrides) body budget
-        request.calls = .ok (filled, remaining) ∧
-      -- The remaining budget plus cumulative gas used equals the starting budget.
-      remaining + replayed.cumulativeGasUsed = budget ∧
-      -- Replaying the filled pairs under the hash guard reaches that body output.
-      filled.zipIdx.foldlM (fun before entry =>
-        Blocks.applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
-          { senders := fun _ => some entry.1.2
-            precompiles := simulatedPrecompiles request.stateOverrides
-            lifted := simulateLifted validation })
-        ⟨body, .zero, 0, [], [], []⟩ = .ok replayed := by
-  unfold simulateBlock at ok
-  cases parent : chain.recent.getLast? with
-  | none => simp [parent, throw, throwThe, MonadExceptOf.throw] at ok
-  | some p =>
-    simp only [parent] at ok
-    obtain ⟨_, _, h⟩ := bind_ok_iff.mp ok
-    obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-    obtain ⟨body, _, h⟩ := bind_ok_iff.mp h
-    obtain ⟨⟨filled, returned⟩, filling, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-    cases h
-    obtain ⟨replayed, gas, replay, _⟩ := fillCalls_replay _ validation _ body budget _ filled
-      returned filling
-    exact ⟨_, body, filled, replayed, rfl, rfl, filling, gas, replay⟩
+  exact ⟨out, fillCall_foldlM_replay calls 0 _ [] budget (out, filled, remaining) rfl rfl
+    (Nat.add_zero budget) ran⟩
 
 end Replay
 
