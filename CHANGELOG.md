@@ -6866,6 +6866,7 @@ Not yet released.
   Prove the sender's current key and allow [100 execution gas](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#constants) for the write in addition to frame entry and any key reads.
   In Lean, supply `vouch` when constructing `FrameSteps` to show that a vouch write preserves the property.
   Supply `noVouch` to `executeFrame_call_of_ecdsaDisabled` to exclude the native operation.
+
 - On the PQ branch, the static rules of a Hegotá frame transaction no longer reject frame gas limits that sum to `2^64` or more ([#7124](https://github.com/ethereum/EthLib/pull/7124)).
   [EIP-8141 at `9d3f9505`](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constraints) dropped that check, so such a transaction now fails the first rule it breaks: a frame rule, the signature hash, the intrinsic gas, or else a gas cap as `gasLimitExceeded`.
   The rule `totalGasOverflow` is gone, and `validateFrames` no longer takes the running sum of the gas limits.
