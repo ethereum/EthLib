@@ -715,8 +715,8 @@ theorem _root_.EthLib.Execution.State.Account.credit_eq_ok_iff {address : Addres
   · rename_i over
     exact ⟨nofun, fun h => absurd h.1 over⟩
 
-/-- A move of ether succeeds exactly when the debit, then the credit, succeed. -/
-theorem moveEther_eq_ok_iff {fork : Fork} {tx moved : TransactionState}
+/-- A move of ether succeeds exactly when its debit, then its credit, succeed: the definition. -/
+theorem moveEther_eq_ok_iff_debit_credit {fork : Fork} {tx moved : TransactionState}
     {sender recipient : Address} {amount : U256} :
     -- The move of `amount` from the sender to the recipient gives the state `moved` exactly when
     tx.moveEther fork sender recipient amount = .ok moved ↔

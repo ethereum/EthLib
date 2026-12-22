@@ -882,7 +882,7 @@ theorem gas_processMessage_of_revert [LawfulGasMeter Meter] {message : Message f
 
 /-- A call that ends with a revert runs at Byzantium or later.
 
-Only REVERT records that error, and EIP-140 adds REVERT at Byzantium. -/
+With a lawful meter, only REVERT records that error, and EIP-140 adds REVERT at Byzantium. -/
 theorem byzantium_le_of_processMessage_revert [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds no more gas than the message carries.
@@ -920,7 +920,7 @@ theorem gas_processCreateMessage_of_revert [LawfulGasMeter Meter] {message : Mes
 
 /-- A creation that ends with a revert runs at Byzantium or later.
 
-Only REVERT records that error, and EIP-140 adds REVERT at Byzantium. -/
+With a lawful meter, only REVERT records that error, and EIP-140 adds REVERT at Byzantium. -/
 theorem byzantium_le_of_processCreateMessage_revert [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds no more gas than the message carries.

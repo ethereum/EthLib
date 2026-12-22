@@ -232,7 +232,7 @@ private theorem viewOf_moveEther_prepareCreation {fork : Fork}
     -- The reads are those of the creation.
     viewOf prepared =
       createdView fork (viewOf tx) caller target callerAccount (tx.getAccount target) value := by
-  obtain ⟨debited, h1, h2⟩ := moveEther_eq_ok_iff.mp hmove
+  obtain ⟨debited, h1, h2⟩ := moveEther_eq_ok_iff_debit_credit.mp hmove
   have hgc : tx.getAccount caller = callerAccount := by
     rw [getAccount_eq_viewOf]
     simp [viewOf, hcaller]
@@ -451,7 +451,7 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
   generalize message.currentTarget = target at *
   generalize message.value = value at *
   -- Moving first: the debit of the caller, then the credit of the target, which keeps both.
-  obtain ⟨debited, h1, h2⟩ := moveEther_eq_ok_iff.mp hmove
+  obtain ⟨debited, h1, h2⟩ := moveEther_eq_ok_iff_debit_credit.mp hmove
   obtain ⟨acc1, hd, -⟩ := modifyState_eq_ok_iff.mp h1
   obtain ⟨hfunds, rfl⟩ := Account.debit_eq_ok_iff.mp hd
   rw [modifyState_eq_keep hd (not_deletedAsEmpty_of_nonce hnonce), Except.ok.injEq] at h1
