@@ -43,6 +43,7 @@ EthLib.Consensus.mayBuilderSubmitBid EthLib.Consensus.mayBuilderSubmitBid_eq_ok_
 EthLib.Consensus.mayOpenStream EthLib.Consensus.Proofs.ReqResp.Concurrency.mayOpenStream_iff
 EthLib.Consensus.processJustificationAndFinalization EthLib.Consensus.processJustificationAndFinalization_eq_ok_iff
 EthLib.Consensus.processJustificationAndFinalizationAltair EthLib.Consensus.processJustificationAndFinalizationAltair_eq_ok_iff
+EthLib.Consensus.proposerShare EthLib.Consensus.proposerShare_eq_ok_iff
 EthLib.Consensus.shiftJustificationBits EthLib.Consensus.shiftJustificationBits_toList
 EthLib.Consensus.shuffledCommittee EthLib.Consensus.shuffledCommittee_eq_ok_iff
 EthLib.Consensus.Slasher.doubleVoteRecorded EthLib.Consensus.Slasher.doubleVoteRecorded_iff
@@ -109,3 +110,4 @@ EthLib.Consensus.BeaconApi.balanceRise EthLib.Consensus.BeaconApi.balanceRise_ok
 EthLib.Consensus.earliestInclusions EthLib.Consensus.earliestInclusions_eq
 EthLib.Consensus.keepEarliest EthLib.Consensus.keepEarliest_eq_some_iff
 EthLib.Consensus.signerPosition? EthLib.Consensus.signerPosition?_eq_some_iff
+EthLib.Consensus.whistleblowerReward EthLib.Consensus.whistleblowerReward_eq_ok_iff

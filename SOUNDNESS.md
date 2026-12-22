@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1485 | 91 |
-| altair | 1503 | 92 |
-| bellatrix | 1512 | 92 |
-| shapella | 1523 | 92 |
-| dencun | 1535 | 92 |
-| pectra | 1561 | 92 |
-| fusaka | 1568 | 92 |
-| glamsterdam | 1679 | 97 |
+| phase0 | 1485 | 93 |
+| altair | 1503 | 94 |
+| bellatrix | 1512 | 94 |
+| shapella | 1523 | 94 |
+| dencun | 1535 | 94 |
+| pectra | 1561 | 94 |
+| fusaka | 1568 | 94 |
+| glamsterdam | 1679 | 99 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -9331,9 +9331,11 @@ This holds only under the two assumptions of A4, on the accepted checks of the r
 They say that every key of an accepted aggregate or header check of that run signed the message of the check.
 The theorem says nothing about a run whose checks accepted a forgery.
 
-Slashing can fail on checked arithmetic (exit queue, withdrawable epoch, slashings sum, balances) or on the proposer lookup.
+Slashing can fail on checked arithmetic (exit queue, withdrawable epoch, slashings sum, balances), on a zero divisor or on the proposer lookup.
 `slashValidator_total_of_room` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) shows that it succeeds on a state with room for each of those steps (`SlashRoom`), with the proposer as whistleblower; the room is sufficient, not necessary.
+It assumes that the divisors of a slashing are positive at the fork (`Preset.SlashingDivisorsPositive`, same file).
 `slashValidator_total_of_block` (`Consensus/Proofs/Transition/Totality/ChainBlock.lean`) derives that room inside a block and returns the success of slashing.
+Of the divisors, it assumes only that the penalty quotient is not zero, since its other premises give the rest.
 The facts of a chain hold before the slots that lead to the block, and the block is within limits that a block step covers.
 The steps before an attester slashing of the block that names at least one validator succeed (`SlashingTurn`).
 That attester slashing then supplies the budget of one name; the theorem says nothing about the rest of the block, and does not record the count checks of the operations.
@@ -9341,7 +9343,7 @@ It takes the hypotheses of `ChainHolds.of_stateTransitionAcross` except the incl
 The success of the slots and of the steps before the slashing replaces the success of the whole block.
 It also takes a nonzero length of the slashings vector, which no fact of a chain gives.
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) puts the two together at a state `x` of a run from a genesis of deposits.
-The facts of a chain hold at `x`.
+The facts of a chain hold at `x`, and the penalty quotient is not zero at its fork.
 It takes a key whose validator is activated and not yet withdrawable at the epoch of `x`.
 Take a pair of votes (`VotePairAt`), each read at a state of a run from the genesis at the fork of `x`, with a signature on each signing root that verifies for the key alone.
 The theorem takes these signatures and reading states as arguments; `SignedConflict` does not supply them, since it carries a relation of signatures, not the signatures themselves.
@@ -13195,9 +13197,30 @@ A run of slots of the consensus state transition divides by constants of the pre
 Python's integer division and remainder raise an error on a zero divisor, so the specification fails there.
 In Lean a division of 64-bit integers by zero returns zero and a remainder returns the dividend, so with such constants a step can succeed in EthLib where the specification fails.
 `Preset.DivisorsPositive` and `Config.DivisorsPositive` (`Proofs/Transition/Totality/Bound.lean`) name the presets and configurations whose divisors in a run of slots are positive, and the mainnet and minimal ones are proved to be such.
-Block processing divides by further constants, such as the quotients of the slashing penalty and of the whistleblower reward, which these predicates do not list.
+Block processing divides by further constants, which these predicates do not list.
+The divisors of a slashing have a predicate of their own, which this section describes below.
 A theorem that a step succeeds takes a predicate only where its proof needs a positive divisor.
 For a preset or configuration with a zero divisor, any theorem about a step that divides by it describes EthLib's transition, not the specification's.
+
+The penalty and the rewards of a slashing check the divisors that they reach, and fail where the specification does.
+The slashing divides the effective balance by the quotient of its first penalty, then by the quotient of the whistleblower reward.
+Before Altair, it also divides that reward by the quotient of the proposer reward.
+A step before a division can fail first, with its own error.
+For example, a registry that lacks the validator gives the error of the lookup, also with a zero penalty quotient.
+The slashing also divides the slot by `SLOTS_PER_EPOCH` to read the current epoch.
+That division has no check, since each `Preset` holds a proof that this constant is not zero.
+`Preset.SlashingDivisorsPositive` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) names the presets where the divisors that a slashing reads at a fork are positive.
+They are the quotients of the penalty and of the whistleblower reward, and before Altair that of the proposer reward.
+From Altair a slashing does not read that last quotient, so a preset where it is zero can still satisfy the predicate.
+The mainnet and minimal presets are proved to satisfy it at every fork.
+Suppose that the state has room for the steps of the slashing (`SlashRoom`), and that the proposer is the whistleblower.
+This room must be that of the validator which the state holds at the index.
+With positive divisors, the slashing then succeeds (`slashValidator_total_of_room`, same file).
+In a block of a chain within its bounds, the premises on the chain already give the quotients of the two rewards.
+So there only the penalty quotient is a premise (`slashValidator_total_of_block`, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`).
+Suppose instead only that the steps before the last division succeed, for any whistleblower.
+The slashing then divides by zero exactly when one of these divisors is zero (`slashValidator_eq_divisionByZero_iff_of_room`, `Consensus/Proofs/Transition/Totality/SlashValidator.lean`).
+That theorem needs no room for the two credits, since a credit that fails gives another error.
 
 The update of the effective balances checks its two divisors and fails where the specification does.
 It divides the increment of effective balances by the hysteresis quotient, and takes a remainder by the increment when a balance leaves its band.
@@ -13661,7 +13684,7 @@ The protocol caps neither over a chain, so the allowance is an assumption on the
 What a block spends moves from the allowance into the start of the bounds (`RunStart.spend`).
 The conditions read the start raised by the whole allowance (`RunStart.chainTop`), so they hold at every block of the chain.
 The reserve covers the deposits and the load of one more block within the limits (`BlockStep.reserve`), and the whistle and slashed bounds cover its slashings.
-So a slashing in any such block succeeds (`slashValidator_total_of_block`).
+So a slashing in any such block succeeds when the penalty quotient is positive (`slashValidator_total_of_block`).
 On mainnet the allowance is a million ETH of deposits and a load rise of `2^24`.
 The load of `2^14` a block stopped the corollary at 123 epochs; charged over the chain, it does not bind.
 The slashings need no allowance: the chain derives a bound on them from the supply potential (`supplyPotential`).

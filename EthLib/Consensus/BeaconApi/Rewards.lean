@@ -492,8 +492,8 @@ def proposerSlashingReward (config : Config) (checks : SignatureChecks)
   -- That validator is read in the state before the slashing.
   let validator ← liftAccessor (getValidator state slashing.signedHeader1.message.proposerIndex)
   -- The proposer is the whistleblower of the slashings of its block, so it earns the whole reward.
-  let earned ←
-    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
+  let reward ← liftAccessor (whistleblowerReward preset fork validator)
+  let earned ← liftAccessor (liftArith (addChecked earned reward))
   return (after, earned)
 
 /-- A sum of what the proposer earned, with what it earns for a validator of an attester slashing.
@@ -504,7 +504,8 @@ def attesterSlashingIndexReward (state : BeaconState preset fork) (earned : Gwei
   let validator ← liftAccessor (getValidator state index)
   -- A validator that the state cannot slash, such as one already slashed, earns nothing.
   if isSlashableValidator validator (getCurrentEpoch state) then
-    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
+    let reward ← liftAccessor (whistleblowerReward preset fork validator)
+    liftAccessor (liftArith (addChecked earned reward))
   else pure earned
 
 /-- An attester slashing of a block, with what the proposer earns for it added to a sum. -/
