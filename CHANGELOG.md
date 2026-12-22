@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, RFC 8259 value-to-document conversion is characterized for numbers, arrays, and objects ([#7126](https://github.com/ethereum/EthLib/pull/7126)).
+  `Number.toJsonNumber_eq_some_iff` (new, `Base/Proofs/Json/Document.lean`) characterizes the exponent limit and scaled form.
+  `Value.toJson_arr_eq_ok_iff` and `Value.toJson_obj_eq_ok_iff` (new, same file) characterize array order and distinct object member names.
+  `getElem?_of_toJson_obj` (new, same file) characterizes name lookup in a converted object.
 - In Lean, the ERC-2335 keystore UUID reader accepts exactly the strings that lowercase to the canonical text of the UUID ([#7125](https://github.com/ethereum/EthLib/pull/7125)).
   `Keystore.readUuid_eq_ok_iff` (new, `Cryptography/Proofs/Keystore.lean`) characterizes `Keystore.readUuid` over JSON values.
   `Keystore.uuidDigits` (new, `Cryptography/Keystore.lean`) names the 32 digit positions that `Keystore.readUuid` decodes; the reader's behaviour is unchanged.
