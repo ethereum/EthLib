@@ -16,8 +16,6 @@ The write sets the code of the sender to that indicator, and changes no other ac
 
 The write disables the ECDSA key of the sender.
 
-The operation never runs once that key is disabled.
-
 Source: [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation
@@ -45,17 +43,26 @@ The data has its length, the delegate is neither zero nor reserved, and the clai
 The two pools pay their charges, which the outcome subtracts. -/
 theorem setDelegateOperation_eq_written {state state' : TransactionState} {env : FrameTxEnv}
     {frame : Frame} {gasLeft pool gasLeft' pool' : Nat}
+    -- The operation wrote the indicator.
     (h : setDelegateOperation fork state env frame gasLeft pool = .written state' gasLeft' pool') :
+    -- The data has 21 bytes.
     ∃ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
+      -- The delegate differs from zero.
       setDelegateAddress frame.data hsize ≠ NULL_ADDRESS ∧
+      -- The delegate differs from the address reserved for the default code.
       setDelegateAddress frame.data hsize ≠ DEFAULT_ACCOUNT ∧
+      -- The transaction proves the secp256k1 claim of the sender.
       env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
         (U256.fromBeBytes env.signatureHash) = true ∧
+      -- The execution gas covers the write, which consumes its charge.
       SETSELFDELEGATE_WRITE_GAS ≤ gasLeft ∧ gasLeft' = gasLeft - SETSELFDELEGATE_WRITE_GAS ∧
+      -- The state gas covers the indicator and, for a dead sender, a new account.
       (if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
           AUTH_BASE_STATE_GAS ≤ pool ∧
+      -- The operation deducts these state charges.
       pool' = pool - ((if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
         AUTH_BASE_STATE_GAS) ∧
+      -- The write gives the sender the indicator of the delegate in the data.
       state.setCode fork env.tx.sender
         (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) = .ok state' := by
   unfold setDelegateOperation at h

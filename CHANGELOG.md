@@ -6811,7 +6811,7 @@ Not yet released.
 
 - On the PQ branch, a sender without code uses the [EIP-8141 set-delegate operation](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation) to install a wallet at Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Send `0x00` followed by the 20-byte delegate address in a `SENDER` frame to the sender.
-  The old prefix `0xca5eb5e1` leaves the account unchanged.
+  The old prefix `0xca5eb5e1` leaves the code of the sender unchanged: the frame returns as empty code does.
   The new operation reverts for a length other than 21 bytes, the zero address or the reserved default account at `0x8141`.
   In Lean, `SET_DELEGATE_SELECTOR` is now `0x00` and `SET_DELEGATE_DATA_LENGTH` is 21, `DEFAULT_ACCOUNT` (new) is `address(0x8141)`, and `runsSetDelegate_eq_true_iff` tests the first byte.
   `setDelegateOperation_eq_reverted_iff` and `executeFrame_setDelegate_reverted` include the reserved address, and `setDelegateOperation_eq_reverted_of_defaultAccount` (new) proves its revert.

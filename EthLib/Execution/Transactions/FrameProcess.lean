@@ -261,7 +261,7 @@ It gives the sender an indicator of EIP-7851, from `gasLeft` execution gas and `
 def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
     (frame : Frame) (gasLeft pool : Nat) : SetDelegateOutcome :=
   let sender := env.tx.sender
-  -- Step 1: the data is the selector and a 20-byte delegate, neither zero nor reserved.
+  -- Step 1: the data has 21 bytes, and its 20-byte delegate is neither zero nor reserved.
   if h : frame.data.size = SET_DELEGATE_DATA_LENGTH then
     let delegate := setDelegateAddress frame.data h
     if delegate = NULL_ADDRESS ∨ delegate = DEFAULT_ACCOUNT then .reverted
