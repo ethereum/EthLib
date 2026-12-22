@@ -288,13 +288,13 @@ AUTHORITY_KEY = bytes(31) + b"\x02"
 DELEGATE = b"\x22" * 20
 
 
-def _set_code_to_other() -> bytes:
+def _set_code_to_other(gas: int = 100_000, delegate: bytes = DELEGATE) -> bytes:
     """A set-code call of OTHER from the key, whose one authorization the second key signs."""
-    tuple_fields: list[rlp.Item] = [_int(1), DELEGATE, b""]
+    tuple_fields: list[rlp.Item] = [_int(1), delegate, b""]
     signature = sign(AUTHORITY_KEY, keccak256(b"\x05" + rlp.encode(tuple_fields)))
     r, s, v = signature[:32], signature[32:64], signature[64]
     authorization = [*tuple_fields, _int(v), r.lstrip(b"\0"), s.lstrip(b"\0")]
-    fields = [_int(1), b"", _int(1), _int(10), _int(100_000), OTHER, b"", b"", [], [authorization]]
+    fields = [_int(1), b"", _int(1), _int(10), _int(gas), OTHER, b"", b"", [], [authorization]]
     signature = sign(KEY, keccak256(b"\x04" + rlp.encode(fields)))
     r, s, v = signature[:32], signature[32:64], signature[64]
     return b"\x04" + rlp.encode(fields + [_int(v), r.lstrip(b"\0"), s.lstrip(b"\0")])

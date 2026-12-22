@@ -16,15 +16,14 @@ import pytest
 
 from ethlib import JsonValue
 from ethlib.cryptography.keccak import keccak256
-from ethlib.cryptography.secp256k1 import sign
 from ethlib.execution import transactions
 from ethlib.serialization import rlp
 from json_values import as_int, as_list as as_list_json, as_object, as_str, load, parse
 from raising import raises
 from rlp_items import as_list
-from transactions.test_eip3155 import AUTHORITY_KEY
-from transactions.test_run_edges import CREATOR, SENDER, _state
-from transactions.test_set_code_nonce import KEY, OTHER, _int, _signed
+from transactions.test_eip3155 import _set_code_to_other
+from transactions.test_run_edges import CREATOR, SENDER, _legacy, _state
+from transactions.test_set_code_nonce import OTHER
 from transactions.test_typed import ENV
 
 from . import catalogue, gas_coverage, legacy, runners
@@ -1384,10 +1383,7 @@ def _observe_transaction(
     value: int = 0,
     accounts: tuple[tuple[bytes, int, bytes], ...] = (),
 ) -> gas_coverage.StateReply:
-    fields = [b"", _int(10), _int(gas), to, _int(value), data]
-    signature = sign(KEY, keccak256(rlp.encode(fields)))
-    r, s, parity = signature[:32], signature[32:64], signature[64]
-    tx = rlp.encode(fields + [_int(27 + parity), r.lstrip(b"\0"), s.lstrip(b"\0")])
+    tx = _legacy(gas, to, value, data)
     return _observe_signed(observer, fork, tx, _state(*accounts))
 
 
@@ -1540,11 +1536,7 @@ def test_delegation_disables_precompile(observer: gas_coverage.Request) -> None:
 
 
 def test_authorization_halts_after_new_account_charge(observer: gas_coverage.Request) -> None:
-    fields: list[rlp.Item] = [_int(1), OTHER, b""]
-    signature = sign(AUTHORITY_KEY, keccak256(b"\x05" + rlp.encode(fields)))
-    r, s, parity = signature[:32], signature[32:64], signature[64]
-    auth = [*fields, _int(parity), r.lstrip(b"\0"), s.lstrip(b"\0")]
-    tx = _signed(4, [_int(1), b"", _int(1), _int(10), _int(210_000), OTHER, b"", b"", [], [auth]])
+    tx = _set_code_to_other(210_000, OTHER)
     result = _observe_signed(observer, "glamsterdam", tx, _state())
     assert not result.succeeded
     assert result.gas_rules["halt.out-of-gas"] == 1
