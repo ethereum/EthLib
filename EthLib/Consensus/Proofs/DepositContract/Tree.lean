@@ -325,12 +325,12 @@ theorem exists_pushLeaf_eq_ok (contract : DepositContract)
   simp [DepositContract.pushLeaf, notFull, climb]
   rfl
 
-/-- A leaf joins only while the contract holds fewer than `2^32 - 1` deposits.
-
-The count then grows by one. -/
-theorem depositCount_of_pushLeaf_eq_ok {contract next : DepositContract} {node : Root}
+/-- A successful push has room, climbs from level 0 with the new count, and adds one to it. -/
+private theorem insertFrom_of_pushLeaf_eq_ok {contract next : DepositContract} {node : Root}
     (pushed : contract.pushLeaf node = .ok next) :
     contract.depositCount < MAX_DEPOSIT_COUNT ∧
+      DepositContract.insertFrom contract.branch 0 node (contract.depositCount + 1) =
+        some next.branch ∧
       next.depositCount = contract.depositCount + 1 := by
   unfold DepositContract.pushLeaf at pushed
   by_cases full : MAX_DEPOSIT_COUNT ≤ contract.depositCount
@@ -339,10 +339,145 @@ theorem depositCount_of_pushLeaf_eq_ok {contract next : DepositContract} {node :
   | none => simp [full, climb, throw, throwThe, MonadExceptOf.throw] at pushed
   | some branch =>
     simp [full, climb] at pushed
-    have e : (⟨branch, contract.depositCount + 1⟩ : DepositContract) = next :=
-      Except.ok.inj pushed
+    have e : ({ branch := branch, depositCount := contract.depositCount + 1 } : DepositContract)
+        = next := Except.ok.inj pushed
     subst e
-    exact ⟨by omega, rfl⟩
+    exact ⟨by omega, rfl, rfl⟩
+
+/-- A leaf joins only while the contract holds fewer than `2^32 - 1` deposits.
+
+The count then grows by one. -/
+theorem depositCount_of_pushLeaf_eq_ok {contract next : DepositContract} {node : Root}
+    (pushed : contract.pushLeaf node = .ok next) :
+    contract.depositCount < MAX_DEPOSIT_COUNT ∧
+      next.depositCount = contract.depositCount + 1 :=
+  let ⟨room, _, count⟩ := insertFrom_of_pushLeaf_eq_ok pushed
+  ⟨room, count⟩
+
+/-- A successful climb sets one entry: at the first level where the remaining count is odd. -/
+private theorem insertFrom_eq_some_set : ∀ (n h : Nat) (branch : Vector Root D) (node : Root)
+    (size : Nat) (updated : Vector Root D),
+    -- `n` is the remaining height from `h` to the top of the tree.
+    D - h = n →
+    -- The climb succeeds with `updated`.
+    DepositContract.insertFrom branch h node size = some updated →
+    -- Some level below the depth of the tree, and some node `stored` written there.
+    ∃ level, ∃ hl : level < D, ∃ stored : Root,
+      -- The level is at or above `h`.
+      h ≤ level ∧
+      -- The climb writes `stored` at that level and leaves every other entry as it was.
+      updated = branch.set level stored hl ∧
+      -- Bit `level - h` of `size` is set.
+      size.testBit (level - h) ∧
+      -- For each level `j` in `[h, level)`, bit `j - h` of `size` is clear.
+      ∀ j, h ≤ j → j < level → size.testBit (j - h) = false := by
+  intro n
+  induction n with
+  | zero =>
+    intro h branch node size updated hn hsome
+    rw [DepositContract.insertFrom] at hsome
+    simp only [show ¬ h < D by omega, ↓reduceDIte] at hsome
+    exact absurd hsome (by simp)
+  | succ n ih =>
+    intro h branch node size updated hn hsome
+    rw [DepositContract.insertFrom] at hsome
+    by_cases hlt : h < D
+    · rw [dite_eq_left hlt] at hsome
+      by_cases hodd : size % 2 = 1
+      · rw [ite_eq_left hodd] at hsome
+        refine ⟨h, hlt, node, Nat.le_refl h, (Option.some.inj hsome).symm, ?_, ?_⟩
+        · rw [Nat.sub_self, Nat.testBit_zero, hodd]; rfl
+        · intro j hj1 hj2; omega
+      · rw [ite_eq_right hodd] at hsome
+        obtain ⟨level, hl, stored, hle, hbranch, hbit, hbelow⟩ :=
+          ih (h + 1) branch _ (size / 2) updated (by omega) hsome
+        refine ⟨level, hl, stored, by omega, hbranch, ?_, ?_⟩
+        · rw [show level - h = (level - (h + 1)) + 1 by omega, ← Nat.testBit_div_two]
+          exact hbit
+        · intro j hj1 hj2
+          by_cases hjh : j = h
+          · subst hjh
+            rw [Nat.sub_self, Nat.testBit_zero]
+            simpa using hodd
+          · rw [show j - h = (j - (h + 1)) + 1 by omega, ← Nat.testBit_div_two]
+            exact hbelow j (by omega) hj2
+    · rw [dite_eq_right hlt] at hsome
+      exact absurd hsome (by simp)
+
+/-- The root climb from a level reads only the entries where the count has a set bit. -/
+private theorem rootFrom_eq_of_branch_eq_at_set_bits : ∀ (n h : Nat)
+    (branch branch' : Vector Root D) (node : Root) (size : Nat),
+    -- `n` is the remaining height from `h` to the top of the tree.
+    D - h = n →
+    -- The branches agree at each level `level ≥ h` where bit `level - h` of `size` is set.
+    (∀ level (hl : level < D), h ≤ level →
+      size.testBit (level - h) → branch[level]'hl = branch'[level]'hl) →
+    -- Both root climbs return the same root.
+    DepositContract.rootFrom branch h node size = DepositContract.rootFrom branch' h node size := by
+  intro n
+  induction n with
+  | zero =>
+    intro h branch branch' node size hn _
+    rw [DepositContract.rootFrom, DepositContract.rootFrom]
+    simp only [show ¬ h < D by omega, ↓reduceDIte]
+  | succ n ih =>
+    intro h branch branch' node size hn hagree
+    rw [DepositContract.rootFrom, DepositContract.rootFrom]
+    by_cases hlt : h < D
+    · rw [dite_eq_left hlt, dite_eq_left hlt]
+      have hnode : (if size % 2 = 1 then hashPair branch[h] node
+            else hashPair node (zeroNode h)) =
+          (if size % 2 = 1 then hashPair branch'[h] node
+            else hashPair node (zeroNode h)) := by
+        by_cases hodd : size % 2 = 1
+        · rw [ite_eq_left hodd, ite_eq_left hodd]
+          have hbit : size.testBit (h - h) := by rw [Nat.sub_self, Nat.testBit_zero, hodd]; rfl
+          rw [hagree h hlt (Nat.le_refl h) hbit]
+        · rw [ite_eq_right hodd, ite_eq_right hodd]
+      rw [hnode]
+      apply ih (h + 1) branch branch' _ (size / 2) (by omega)
+      intro level hl hle hbit
+      apply hagree level hl (by omega)
+      rw [show level - h = (level - (h + 1)) + 1 by omega, ← Nat.testBit_div_two]
+      exact hbit
+    · rw [dite_eq_right hlt, dite_eq_right hlt]
+
+/-- Pushing a leaf rewrites only the branch entry at the lowest set bit of the new count. -/
+theorem branch_of_pushLeaf_eq_ok {contract next : DepositContract} {node : Root}
+    -- Pushing `node` succeeds with `next`.
+    (pushed : contract.pushLeaf node = .ok next) :
+    -- Some level below the depth of the tree, and some node `stored` written there.
+    ∃ level, ∃ hl : level < D, ∃ stored : Root,
+      -- The new branch is the old one with the entry at that level replaced by `stored`.
+      next.branch = contract.branch.set level stored hl ∧
+      -- That level holds a set bit in the new deposit count.
+      (contract.depositCount + 1).testBit level ∧
+      -- Every lower level holds a clear bit in the new deposit count.
+      ∀ j, j < level → (contract.depositCount + 1).testBit j = false := by
+  obtain ⟨-, climb, -⟩ := insertFrom_of_pushLeaf_eq_ok pushed
+  obtain ⟨level, hl, stored, -, hbranch, hbit, hbelow⟩ :=
+    insertFrom_eq_some_set D 0 contract.branch node (contract.depositCount + 1) next.branch rfl
+      climb
+  simp only [Nat.sub_zero] at hbit hbelow
+  exact ⟨level, hl, stored, hbranch, hbit, fun j hj => hbelow j (Nat.zero_le j) hj⟩
+
+/-- Equal counts and branches that agree at the set bits of the count give one deposit root. -/
+theorem getDepositRoot_eq_of_branch_eq_at_set_bits {contract contract' : DepositContract}
+    -- Both contracts hold the same number of deposits.
+    (sameCount : contract.depositCount = contract'.depositCount)
+    -- The branches agree at each level where the count has a set bit, and may differ at the others.
+    (agree : ∀ level (hl : level < D), contract.depositCount.testBit level →
+      contract.branch[level]'hl = contract'.branch[level]'hl) :
+    -- The deposit roots are equal.
+    contract.getDepositRoot = contract'.getDepositRoot := by
+  obtain ⟨branch', count'⟩ := contract'
+  dsimp only at sameCount agree ⊢
+  subst sameCount
+  have sameRoot := rootFrom_eq_of_branch_eq_at_set_bits D 0 contract.branch branch'
+    (zeroNode 0) contract.depositCount rfl fun level hl _ hbit =>
+      agree level hl (by simpa only [Nat.sub_zero] using hbit)
+  unfold DepositContract.getDepositRoot
+  rw [sameRoot]
 
 end DepositContract
 

@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a leaf push rewrites one entry of the branch of the deposit contract, and the deposit root reads only the entries at the set bits of the count ([#7102](https://github.com/ethereum/EthLib/pull/7102)).
+  `DepositContract.branch_of_pushLeaf_eq_ok` (new, `Consensus/Proofs/DepositContract/Tree.lean`) shows that a leaf push rewrites only the branch entry at the lowest set bit of the new deposit count.
+  `DepositContract.getDepositRoot_eq_of_branch_eq_at_set_bits` (new, same file) shows that two contracts with the same count, whose branches agree at each level where that count has a set bit, have the same deposit root.
+
 - In Lean, a new key in a full discv5 challenge store evicts the earliest challenge ([#7103](https://github.com/ethereum/EthLib/pull/7103)).
   `putChallenge_full` (new, `Networking/Proofs/Discv5/Node.lean`) states that the evicted challenge has the least send time.
   `getElem?_putChallenge_earliest` (new) states that a strictly earliest challenge is dropped from the store, even one still pending.
