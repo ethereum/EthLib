@@ -5,7 +5,6 @@ public import EthLib.Serialization.Proofs.E2store
 public import EthLib.Networking.Proofs.Snappy.FrameEncode
 public import EthLib.Serialization.Proofs.Ssz.Typed.Container
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
-import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the writer of an e2hs file

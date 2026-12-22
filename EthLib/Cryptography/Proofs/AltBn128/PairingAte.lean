@@ -420,12 +420,6 @@ theorem pairingBilinear : PairingBilinear := by
       rw [← Point.toPoint_eq_zero hPc, hPp, ZMod.val_zero, zero_nsmul]
     rw [hi, ZMod.val_zero, zero_mul, pow_zero]
     rfl
-  by_cases hb : b = 0
-  · subst hb
-    have hi : Point2.mulNat (0 : ZMod Fr.modulus).val Point2.generator = .infinity := by
-      rw [← Point2.toPoint_eq_zero hQc, hQp, ZMod.val_zero, zero_nsmul]
-    rw [hi, ZMod.val_zero, mul_zero, pow_zero]
-    cases Point.mulNat a.val Point.generator <;> rfl
   obtain ⟨xp, yp, hxy⟩ : ∃ xp yp, Point.mulNat a.val Point.generator = .affine xp yp := by
     cases h : Point.mulNat a.val Point.generator with
     | infinity =>

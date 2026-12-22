@@ -3,7 +3,6 @@ module
 public import EthLib.Execution.Proofs.History.Era1
 public import EthLib.Serialization.Proofs.E2store
 public import EthLib.Networking.Proofs.Snappy.FrameEncode
-import EthLib.Base.Proofs.List
 import EthLib.Base.Proofs.U256
 
 /-!

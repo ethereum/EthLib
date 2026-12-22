@@ -148,7 +148,7 @@ private theorem runTransaction_eq_error {env : BlockEnvironment fork} {block : B
         (Nat.lt_trans (UInt64.toNat_lt _) (by decide))
       rw [ha] at h
       cases h
-  rcases Base.bind_eq_error h with h | ⟨bought, hBought, h⟩
+  rcases Base.bind_eq_error h with h | ⟨bought, -, h⟩
   · exact mapError_state_eq_error h
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨message, hmessage, h⟩

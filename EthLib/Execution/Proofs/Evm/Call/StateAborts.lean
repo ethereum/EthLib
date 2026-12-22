@@ -202,13 +202,11 @@ private theorem fine_createStep [LawfulGasMeter Meter] {kind : CreateKind} {evm 
   dsimp only
   split
   · exact ErrorsMeet.bind (ErrorsMeet.throw trivial) fun _ h => by cases h
-  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e1⟩ h1 => ?_
-  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e2⟩ h2 => ?_
-  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e3⟩ h3 => ?_
-  refine ErrorsMeet.bind (by unfold CreateKind.popScheme; fine) fun ⟨_, e4⟩ h4 => ?_
-  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
-    fun e5 h5 => ?_
-  dsimp only at h2 h3 h4 h5
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun _ _ => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun _ _ => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun _ _ => ?_
+  refine ErrorsMeet.bind (by unfold CreateKind.popScheme; fine) fun _ _ => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _)) fun _ _ => ?_
   unfold genericCreateUsing
   split
   · exact ErrorsMeet.error trivial

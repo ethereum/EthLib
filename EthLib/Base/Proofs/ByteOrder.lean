@@ -442,6 +442,7 @@ theorem head_toBE_byteLength_ne_zero (x : Nat) :
     subst hb
     have := congrArg UInt8.toNat h0
     rw [UInt8.toNat_ofNat_of_lt' (by omega)] at this
+    -- The digit is at least 1, because `x` is at least `256 ^ k`.
     simp at this
     omega
 

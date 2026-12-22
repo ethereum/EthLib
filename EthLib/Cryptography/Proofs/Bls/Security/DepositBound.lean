@@ -704,7 +704,8 @@ private theorem all_zip_map {α β γ : Type} (l : List α) (f : α → β) (g :
     simp only [List.map_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true]
     exact ⟨h k (List.mem_cons_self ..), ih fun k' hk' => h k' (List.mem_cons_of_mem _ hk')⟩
 
-/-- A winning deposit-game run without zero scalars yields a winning proof-of-possession run. -/
+/-- A winning deposit-game run without zero deposit scalars yields a winning proof-of-possession run.
+-/
 private theorem wins_toPop_of_wins
     -- The test of the scheme decides co-Diffie-Hellman tuples.
     {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
@@ -719,8 +720,6 @@ private theorem wins_toPop_of_wins
       (run adversary (a • scheme.g₁))).run (DummyState.withKey (a • scheme.g₁) t)))
     -- The adversary wins the deposit game in `w`.
     (hwin : wins scheme (a • scheme.g₁) w.2.dep.msg.signed w.1 = true)
-    -- No key in the dummy key table of the final state has the scalar 0.
-    (hzk : ¬ZeroKeyAll w.2)
     -- No deposit pair of the final state has the scalar 0.
     (hzd : ¬ZeroDep w.2) :
     -- `out` is the proof-of-possession output and state that `w` determines.
@@ -736,7 +735,7 @@ private theorem wins_toPop_of_wins
   have hdep := mem_support_impl_of_dummyImpl hw
   obtain ⟨hhs, hlk_dep, -⟩ := mem_support_run_impl hdep
   rcases w with ⟨⟨⟨keys, m, σ⟩, h, hs⟩, st⟩
-  dsimp only at hhs hlk_dep hinv hzk hzd
+  dsimp only at hhs hlk_dep hinv hzd
   simp only [wins, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hwin
   obtain ⟨⟨⟨⟨hmem, hm⟩, -⟩, hdeps⟩, hagg⟩ := hwin
   have hfst_scale : (scaleProofs (projectDummy scheme.g₂ st).1 keys).map Prod.fst =
@@ -907,7 +906,7 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
             Pop.wins scheme (a • scheme.g₁) out.2.msg.signed out.1 = true
         refine (prEvent_mono_of_support _ _ (fun w => P (w.1, projectDummy scheme.g₂ w.2) ∧
           ¬ZeroKeyAll w.2) fun w hw ⟨hwin, hzk', hzd'⟩ =>
-          ⟨wins_toPop_of_wins hsound hgen hw hwin hzk' hzd', hzk'⟩).trans ?_
+          ⟨wins_toPop_of_wins hsound hgen hw hwin hzd', hzk'⟩).trans ?_
         exact (dominatedUntilBad_dummy scheme.g₂ a (a • scheme.g₁) t)
           |>.prEvent_simulateQ_run_map_and_not_bad_le
           (dummyImpl_preservesInv scheme.g₂ a (a • scheme.g₁) t)
