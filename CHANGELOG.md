@@ -10,6 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, full discv5 challenge-store eviction of the earliest challenge is proved ([#7103](https://github.com/ethereum/EthLib/pull/7103)).
+  `putChallenge_full` and `getElem?_putChallenge_earliest` (new, `Networking/Proofs/Discv5/Node.lean`) show that a fresh key in a full challenge store evicts the earliest challenge.
+  A strictly earliest challenge is dropped from the store, even one still pending.
   `putChallenge_full` and `challenge?_putChallenge_earliest` (new, `Networking/Proofs/Discv5/Node.lean`) show that a fresh key in a full challenge store evicts the earliest challenge, dropping a strictly earliest peer's challenge even while it is still live.
 - In Lean, with a lawful gas meter, the first frame of a transaction and its authorizations fail only out of gas from Glamsterdam, on a missing code, or on a collision ([#7105](https://github.com/ethereum/EthLib/pull/7105)).
   `prepareFirstFrame_call_error` (new, `Execution/Proofs/Transactions/Process.lean`) states that the first frame of a call fails out of gas from Glamsterdam, or on the missing code at some hash.

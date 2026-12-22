@@ -279,39 +279,33 @@ theorem putChallenge_full {challenges : Std.TreeMap SessionCacheKey SentChalleng
   unfold putChallenge
   rw [ite_eq_right (by simp only [not_or, Nat.not_lt]; exact ⟨absent, full⟩), hold]
 
-/-- A full store drops the strictly earliest challenge on a fresh arrival, even while it is live. -/
-theorem challenge?_putChallenge_earliest (state : NodeState) (honest fresh : SessionCacheKey)
-    (pending new : SentChallenge)
-    -- The challenge for `honest` is stored in the table.
-    (stored : state.challenges[honest]? = some pending)
+/-- A full store drops the strictly earliest challenge when a new peer arrives.
+
+The challenge goes whether or not it has expired. -/
+theorem getElem?_putChallenge_earliest
+    {challenges : Std.TreeMap SessionCacheKey SentChallenge} {honest fresh : SessionCacheKey}
+    {pending new : SentChallenge}
+    -- The store holds a challenge for `honest`.
+    (stored : challenges[honest]? = some pending)
     -- Every other stored challenge was sent strictly later.
-    (earliest : ∀ key other, state.challenges[key]? = some other → key ≠ honest →
+    (earliest : ∀ key other, challenges[key]? = some other → key ≠ honest →
       pending.sentAt < other.sentAt)
     -- The arriving peer has no entry in the store.
-    (absent : fresh ∉ state.challenges)
+    (absent : fresh ∉ challenges)
     -- The store is already at capacity.
-    (full : MAX_CHALLENGES ≤ state.challenges.size) :
-    -- After storing the fresh challenge, `honest` has no pending challenge at `new.sentAt`.
-    ({ state with challenges := putChallenge state.challenges fresh new }).challenge?
-        new.sentAt honest = none := by
-  have ne : honest ≠ fresh := by
-    intro h
-    refine absent ?_
-    rw [← h]
-    exact Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [stored])
-  obtain ⟨old, sent, found, least, evict⟩ :=
-    putChallenge_full (challenge := new) absent full
-  have same : old = honest := by
-    by_contra hne
-    exact absurd (least honest pending stored) (Nat.not_le_of_lt (earliest old sent found hne))
-  have differ : compare fresh honest ≠ Ordering.eq := by
-    intro h
-    exact ne (Std.LawfulEqCmp.eq_of_compare h).symm
-  have gone : (putChallenge state.challenges fresh new)[honest]? = none := by
-    rw [evict, same, Std.TreeMap.getElem?_insert, ite_eq_right differ,
-      Std.TreeMap.getElem?_erase_self]
-  unfold NodeState.challenge?
-  rw [gone]
+    (full : MAX_CHALLENGES ≤ challenges.size) :
+    -- After the fresh challenge is stored, the store holds nothing for `honest`.
+    (putChallenge challenges fresh new)[honest]? = none := by
+  have differ : fresh ≠ honest := by
+    rintro rfl
+    exact absent (Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [stored]))
+  obtain ⟨old, sent, found, least, evict⟩ := putChallenge_full (challenge := new) absent full
+  obtain rfl : old = honest := by
+    by_contra other
+    have := least honest pending stored
+    have := earliest old sent found other
+    omega
+  simp [evict, Std.LawfulEqCmp.compare_eq_iff_eq, differ]
 
 /-- A pending challenge is the one stored for its peer at its endpoint, and it has not expired. -/
 theorem challenge?_eq_some {state : NodeState} {now : Nat} {key : SessionCacheKey}

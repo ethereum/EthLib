@@ -4004,7 +4004,7 @@ Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an
 `putSession_full` states that a new session in a full cache takes the place of the least recently used one: no session has an earlier time of use.
 `getElem?_putChallenge_of_ne` states that a new challenge keeps the challenges of every other peer while the store has room, so a forged node ID cannot cancel one.
 `putChallenge_full` states that a new key in a full challenge store evicts the earliest challenge.
-`challenge?_putChallenge_earliest` states that a fresh arrival at a full store drops the strictly earliest challenge even while it is still live.
+`getElem?_putChallenge_earliest` states that a new peer at a full store drops the strictly earliest challenge, even one still pending.
 `receivePacket_whoareyou_unsolicited` states that a WHOAREYOU that mirrors no pending request changes nothing, and `receiveHandshake_unchallenged` the same for a handshake packet with no stored challenge.
 `getElem?_challenges_receiveHandshake` states that a handshake that opens removes the challenge it answers.
 `receiveHandshake_replay` follows from it.
