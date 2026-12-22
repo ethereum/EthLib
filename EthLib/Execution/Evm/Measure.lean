@@ -187,32 +187,34 @@ theorem popTopics_pays {evm after : Evm fork Meter} {n : Nat} {topics : List Byt
 /-! ## The prices of the instructions that read an account or storage -/
 
 /-- The price of BALANCE is at least 1 at every fork. -/
-theorem one_le_balanceCost (fork : Fork) (cold : Bool) : 1 ≤ balanceCost fork cold := by
+theorem one_le_balanceCost (fork : Fork) (access : AccessKind) : 1 ≤ balanceCost fork access := by
   unfold balanceCost accountAccessCost
   repeat' split
   all_goals decide
 
 /-- The price of EXTCODESIZE is at least 1 at every fork. -/
-theorem one_le_externalBaseCost (fork : Fork) (cold : Bool) : 1 ≤ externalBaseCost fork cold := by
+theorem one_le_externalBaseCost (fork : Fork) (access : AccessKind) :
+    1 ≤ externalBaseCost fork access := by
   unfold externalBaseCost accountAccessCost
   repeat' split
   all_goals decide
 
 /-- The price of EXTCODEHASH is at least 1 at every fork. -/
-theorem one_le_extcodehashCost (fork : Fork) (cold : Bool) : 1 ≤ extcodehashCost fork cold := by
+theorem one_le_extcodehashCost (fork : Fork) (access : AccessKind) :
+    1 ≤ extcodehashCost fork access := by
   unfold extcodehashCost accountAccessCost
   repeat' split
   all_goals decide
 
 /-- The price of SLOAD is at least 1 at every fork. -/
-theorem one_le_sloadCost (fork : Fork) (cold : Bool) : 1 ≤ sloadCost fork cold := by
+theorem one_le_sloadCost (fork : Fork) (access : AccessKind) : 1 ≤ sloadCost fork access := by
   unfold sloadCost
   repeat' split
   all_goals decide
 
 /-- The price of SSTORE is at least 1 at every fork. -/
-theorem one_le_sstoreCost (fork : Fork) (original current new : U256) (cold : Bool) :
-    1 ≤ sstoreCost fork original current new cold := by
+theorem one_le_sstoreCost (fork : Fork) (original current new : U256) (access : AccessKind) :
+    1 ≤ sstoreCost fork original current new access := by
   unfold sstoreCost sstoreReadCost sstoreResetCost
   unfold sloadCost
   repeat' split

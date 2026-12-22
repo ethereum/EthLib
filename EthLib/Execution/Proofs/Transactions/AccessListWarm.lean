@@ -101,7 +101,7 @@ theorem accessAddress_fst_of_mem_startAccessedAddresses {chainId : Nat}
     -- The address starts warm: from Berlin the sender, the target, the precompiles and listed ones.
     (mem : address ∈ startAccessedAddresses fork coinbase sender target tx) :
     -- An access to the address in the reached frame is warm.
-    (accessAddress reached address).1 = false :=
+    (accessAddress reached address).1 = .warm :=
   accessAddress_fst_of_mem ((accessesLe_of_runReaches prepared starts reach).addresses _ mem)
 
 omit [GasMeter Meter] in
@@ -110,7 +110,7 @@ private theorem accessStorageKey_fst_of_accessesLe {coinbase sender target : Add
     {tx : Transaction} {evm : Evm fork Meter} {access : Access} {key : Bytes32}
     (le : (startSubstate fork coinbase sender target tx).AccessesLe evm.substate)
     (listed : access ∈ tx.accesses) (slot : key ∈ access.slots) :
-    (accessStorageKey evm access.account key).1 = false := by
+    (accessStorageKey evm access.account key).1 = .warm := by
   by_cases hfork : .berlin ≤ fork
   · -- From Berlin the key starts accessed, and the frame keeps it.
     refine accessStorageKey_fst_of_mem (le.storageKeys _ _ ?_)
@@ -123,7 +123,7 @@ omit [GasMeter Meter] in
 private theorem accessAddress_fst_of_accessesLe {coinbase sender target : Address}
     {tx : Transaction} {evm : Evm fork Meter} {access : Access}
     (le : (startSubstate fork coinbase sender target tx).AccessesLe evm.substate)
-    (listed : access ∈ tx.accesses) : (accessAddress evm access.account).1 = false := by
+    (listed : access ∈ tx.accesses) : (accessAddress evm access.account).1 = .warm := by
   by_cases hfork : .berlin ≤ fork
   · -- From Berlin the address starts accessed, and the frame keeps it.
     exact accessAddress_fst_of_mem (le.addresses _ (access_mem_startAccessedAddresses hfork listed))
@@ -151,7 +151,7 @@ theorem accessStorageKey_fst_of_mem_accesses {chainId : Nat} {message : Message 
     -- The entry names the storage key.
     (slot : key ∈ access.slots) :
     -- An access to that key of the entry's account is warm there, at any depth, after any revert.
-    (accessStorageKey reached access.account key).1 = false :=
+    (accessStorageKey reached access.account key).1 = .warm :=
   accessStorageKey_fst_of_accessesLe (accessesLe_of_runReaches prepared starts reach) listed slot
 
 /-- An address that the access list names is warm in every frame of the transaction's message. -/
@@ -173,13 +173,13 @@ theorem accessAddress_fst_of_mem_accesses {chainId : Nat} {message : Message for
     -- The entry is in the access list of the transaction.
     (listed : access ∈ tx.accesses) :
     -- An access to the entry's address is warm there, so instructions that read it price it warm.
-    (accessAddress reached access.account).1 = false :=
+    (accessAddress reached access.account).1 = .warm :=
   accessAddress_fst_of_accessesLe (accessesLe_of_runReaches prepared starts reach) listed
 
 /-- In the frame, each address and each storage key that the transaction lists is warm. -/
 def AccessListWarm (tx : Transaction) (evm : Evm fork Meter) : Prop :=
-  ∀ access ∈ tx.accesses, (accessAddress evm access.account).1 = false ∧
-    ∀ key ∈ access.slots, (accessStorageKey evm access.account key).1 = false
+  ∀ access ∈ tx.accesses, (accessAddress evm access.account).1 = .warm ∧
+    ∀ key ∈ access.slots, (accessStorageKey evm access.account key).1 = .warm
 
 /-- The access list is warm in every frame that a run from a transaction's first frame reaches. -/
 theorem accessListWarm_of_runReaches {chainId : Nat} {message : Message fork}
@@ -338,7 +338,7 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
           tx = .ok target →
       -- If the start addresses are warm at that frame, the step keeps the invariant.
       (∀ a ∈ startAccessedAddresses fork env.coinbase included.sender target tx,
-        (accessAddress evm a).1 = false) → inv s → inv (f (.step evm result) s))
+        (accessAddress evm a).1 = .warm) → inv s → inv (f (.step evm result) s))
     -- At every meter, the end of each message keeps the invariant.
     (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
       inv (f (.ended child) s))

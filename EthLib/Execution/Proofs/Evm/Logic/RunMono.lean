@@ -511,7 +511,7 @@ theorem runMono_sstore : RunMono (fork := fork) sstoreStep := by
     split <;> rfl
   rw [hacc]
   generalize accessStorageKey a2 a2.message.currentTarget word.toBeBytes = p
-  rcases p with ⟨cold, b0⟩
+  rcases p with ⟨access, b0⟩
   have hrec : recordStorageRead (addGas k b0) a2.message.currentTarget word.toBeBytes =
       addGas k (recordStorageRead b0 a2.message.currentTarget word.toBeBytes) := rfl
   simp only [hrec]
@@ -523,7 +523,7 @@ theorem runMono_sstore : RunMono (fork := fork) sstoreStep := by
   simp only [hrefill']
   generalize sstoreCost fork
     (a2.state.getStorageOriginal a2.message.currentTarget word.toBeBytes)
-    (a2.state.getStorage a2.message.currentTarget word.toBeBytes) new cold = c
+    (a2.state.getStorage a2.message.currentTarget word.toBeBytes) new access = c
   by_cases hc : b.gas < c
   · rw [(chargeGas_eq_error_iff).mpr ⟨hc, rfl⟩]
     exact .inl fails_keepReads
@@ -563,16 +563,16 @@ theorem runMono_extcodesize : RunMono (fork := fork) extcodesizeStep := by
     split <;> rfl
   rw [hacc]
   generalize accessAddress a1 (Base.toAddressMasked word) = p
-  rcases p with ⟨cold, b⟩
+  rcases p with ⟨access, b⟩
   simp only
   -- The charge fails with less gas, or leaves `k` more gas.
-  by_cases hc : b.gas < externalBaseCost fork cold
+  by_cases hc : b.gas < externalBaseCost fork access
   · rw [(chargeGas_eq_error_iff).mpr ⟨hc, rfl⟩]
     exact .inl (.inl ⟨_, rfl⟩)
   obtain ⟨h1, h2⟩ := chargeGas_addGas (k := k) hc
   rw [h1, h2]
   simp only
-  generalize ({ b with gas := b.gas - externalBaseCost fork cold } : Evm fork Nat) = c
+  generalize ({ b with gas := b.gas - externalBaseCost fork access } : Evm fork Nat) = c
   -- The read of the account and the lookup of its code ignore the gas.
   have hrec : recordAccountRead (addGas k c) (Base.toAddressMasked word) =
       addGas k (recordAccountRead c (Base.toAddressMasked word)) := rfl

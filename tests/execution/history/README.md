@@ -18,8 +18,8 @@ Three of its lines, with the sources of their values:
 
 | rule | fork | value | source |
 | --- | --- | --- | --- |
-| `Execution.Evm.sloadCost · true` | `istanbul` | 800 | EIP-1884 |
-| `Execution.Evm.sloadCost · true` | `berlin` | 2100 | EIP-2929 |
+| `Execution.Evm.sloadCost · cold` | `istanbul` | 800 | EIP-1884 |
+| `Execution.Evm.sloadCost · cold` | `berlin` | 2100 | EIP-2929 |
 | `Execution.Evm.GasCosts.WARM_ACCESS` | `-` | 100 | EIP-2929 |
 
 `lake exe rule-history` writes the file from the compiled code, and `lake exe rule-history --check` fails when the code computes another value, and prints the changed lines.

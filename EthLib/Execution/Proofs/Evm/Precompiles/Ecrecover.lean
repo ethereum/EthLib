@@ -296,7 +296,7 @@ It adds 101 bytes of call data at 16 gas each, ECRECOVER, a cold access and two 
 theorem executionPerAuthBaseCost_eq :
     EXECUTION_PER_AUTH_BASE_COST =
       101 * 16 + Precompiles.Ecrecover.GAS_ECRECOVER +
-        accountAccessCost .glamsterdam true + 2 * WARM_ACCESS := by
+        accountAccessCost .glamsterdam .cold + 2 * WARM_ACCESS := by
   decide
 
 end EthLib.Execution.Evm

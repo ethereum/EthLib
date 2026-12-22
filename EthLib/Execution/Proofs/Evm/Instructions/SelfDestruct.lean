@@ -180,7 +180,7 @@ theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Mete
     (aborts : e.aborts = false) :
     -- `beneficiary` is the address in the low 160 bits of the word.
     let beneficiary := toAddressMasked word
-    -- `access` is whether the beneficiary was cold, with the popped frame that accesses it.
+    -- `access` is the kind of the access to the beneficiary, and the frame after that access.
     let access := accessAddress { evm with stack := rest } beneficiary
     -- `readFrame` is that frame after it records the read of the beneficiary.
     let readFrame := recordAccountRead access.2 beneficiary
@@ -440,12 +440,12 @@ That price is what a CALL pays for the account that it creates. -/
 theorem selfdestructCost_selfdestructCreatesAccount
     -- The fork is before Glamsterdam.
     (hlt : fork < .glamsterdam)
-    -- Let `cold` say whether the access is cold, and take any state, originator and beneficiary.
-    (cold : Bool) (state : TransactionState) (originator beneficiary : Address) :
+    -- Take a cold or warm access, and any state, originator and beneficiary.
+    (access : AccessKind) (state : TransactionState) (originator beneficiary : Address) :
     -- The price with the flag of a new account for the beneficiary is the following sum.
-    selfdestructCost fork cold (selfdestructCreatesAccount fork state originator beneficiary) =
+    selfdestructCost fork access (selfdestructCreatesAccount fork state originator beneficiary) =
       -- The first term is the price without a new account.
-      selfdestructCost fork cold false +
+      selfdestructCost fork access false +
         -- Before Tangerine Whistle, there is no base price and no charge for the account.
         if selfdestructBaseCost fork = 0 then 0
         -- Otherwise it pays what a CALL of the balance to the beneficiary pays for a new account.

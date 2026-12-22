@@ -46,7 +46,7 @@ The step gives no frame, so the run halts the frame as it was before the step, w
 theorem extcodesizeStep_of_gasLeft_lt (h : fork ≥ .glamsterdam) {evm : Evm fork StateGasMeter}
     {word : U256} {rest : List U256} (hs : evm.stack.val = word :: rest)
     (low : evm.gas.gasLeft < accountAccessCost fork
-      (decide (toAddressMasked word ∉ evm.substate.accessedAddresses)) + WARM_ACCESS) :
+      (AccessKind.of (toAddressMasked word) evm.substate.accessedAddresses) + WARM_ACCESS) :
     extcodesizeStep evm = .error .outOfGas := by
   have hb : fork ≥ .berlin := Nat.le_trans (by decide) h
   obtain ⟨stack, hp⟩ : ∃ stack, evm.stack.pop = .ok (word, stack) := by
@@ -68,7 +68,7 @@ theorem extcodesizeStep_paid (h : fork ≥ .glamsterdam) {evm after : Evm fork S
     {word : U256} {rest : List U256} (hs : evm.stack.val = word :: rest)
     (ok : extcodesizeStep evm = .ok after) :
     let price := accountAccessCost fork
-      (decide (toAddressMasked word ∉ evm.substate.accessedAddresses)) + WARM_ACCESS
+      (AccessKind.of (toAddressMasked word) evm.substate.accessedAddresses) + WARM_ACCESS
     price ≤ evm.gas.gasLeft ∧ after.gas.gasLeft = evm.gas.gasLeft - price ∧
       toAddressMasked word ∈ after.state.accountReads := by
   have hb : fork ≥ .berlin := Nat.le_trans (by decide) h
@@ -115,7 +115,7 @@ theorem extcodecopyStep_of_gasLeft_lt
     (hs : evm.stack.val = word :: start :: offset :: size :: rest)
     -- The gas left is below the sum of the access, a warm access, the copy and the memory growth.
     (low : evm.gas.gasLeft < accountAccessCost fork
-      (decide (toAddressMasked word ∉ evm.substate.accessedAddresses)) + WARM_ACCESS +
+      (AccessKind.of (toAddressMasked word) evm.substate.accessedAddresses) + WARM_ACCESS +
         OPCODE_COPY_PER_WORD * wordCount size.toNat +
         (extendMemory evm.memory.size [(start, size)]).cost) :
     -- The step fails out of gas.
@@ -152,7 +152,7 @@ theorem extcodecopyStep_paid
     (ok : extcodecopyStep evm = .ok after) :
     -- The price is the access to the address, a warm access more, the copy and the memory growth.
     let price := accountAccessCost fork
-      (decide (toAddressMasked word ∉ evm.substate.accessedAddresses)) + WARM_ACCESS +
+      (AccessKind.of (toAddressMasked word) evm.substate.accessedAddresses) + WARM_ACCESS +
         OPCODE_COPY_PER_WORD * wordCount size.toNat +
         (extendMemory evm.memory.size [(start, size)]).cost
     -- The price is at most the gas left.

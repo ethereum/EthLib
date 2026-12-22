@@ -21,23 +21,23 @@ open EthLib.Base (Address Fork U256)
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 private theorem bindDelegation_ok {α : Type}
-    -- The step that takes the callee, the frame and whether the delegate access was cold.
-    {next : Callee → Evm fork Meter → Bool → Except EvmError α}
+    -- The step that takes the callee, the frame and the kind of the delegate access.
+    {next : Callee → Evm fork Meter → AccessKind → Except EvmError α}
     -- The frame, the address called, the price known before the read, and the result.
     {evm : Evm fork Meter} {address : Address} {known : Nat} {result : α}
     -- Resolving the delegation at `address` and then running `next` gives `result`.
     (h : bindDelegation next evm address known = .ok result) :
-    -- Some callee, frame and coldness exist.
-    ∃ callee frame cold,
+    -- Some callee, frame and access kind exist.
+    ∃ callee frame delegateAccess,
       -- The access to the delegation gives that callee and frame.
       accessDelegation evm address known = .ok (callee, frame) ∧
-      -- With a delegation, `cold` is whether the access to the code address was cold.
+      -- With a delegation, `delegateAccess` is the kind of the access to the code address.
       (callee.delegated = true →
-        cold = (accessAddress evm callee.codeAddress).1 ∧
+        delegateAccess = (accessAddress evm callee.codeAddress).1 ∧
         -- With a delegation, the callee pays the price of that cold or warm access.
-        callee.accessCost = accountAccessCost fork cold) ∧
-      -- The step `next` on the callee, the frame and `cold` gives `result`.
-      next callee frame cold = .ok result := by
+        callee.accessCost = accountAccessCost fork delegateAccess) ∧
+      -- The step `next` on the callee, the frame and `delegateAccess` gives `result`.
+      next callee frame delegateAccess = .ok result := by
   unfold bindDelegation at h
   obtain ⟨code, readCode, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
@@ -49,7 +49,7 @@ private theorem bindDelegation_ok {α : Type}
     simp only [accessDelegation, bindDelegation, readCode, resolved, checked, readDelegate,
       bind, Except.bind, pure, Except.pure]
   · rename_i resolved
-    refine ⟨⟨address, code, false, 0⟩, evm, false, ?_, (fun delegated => by cases delegated), h⟩
+    refine ⟨⟨address, code, false, 0⟩, evm, .warm, ?_, (fun delegated => by cases delegated), h⟩
     simp only [accessDelegation, bindDelegation, readCode, resolved, bind, Except.bind,
       pure, Except.pure]
 
@@ -168,9 +168,9 @@ theorem callStepWithCharges_ok
         -- The growth of memory covers the input and the output ranges.
         let growth := extendMemory popped.memory.size
           [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
-        -- The access to the target address gives whether it was cold, and the frame after it.
+        -- The access to the target address gives its kind, cold or warm, and the frame after it.
         let target := accessAddress popped call.address
-        -- The target access costs the base price of a call, for that coldness.
+        -- The target access costs the base price of a call, for that kind of access.
         let targetCost := callBaseCost fork target.1
         -- The value has its price.
         let valueCost := callValueCost fork call.value
@@ -179,12 +179,12 @@ theorem callStepWithCharges_ok
         -- The access to a delegation, with the price known so far, gives the callee and a frame.
         accessDelegation readTarget call.address (targetCost + valueCost + growth.cost) =
             .ok (callee, accessed) ∧
-        -- The target access charge is its price and its coldness.
-        charge.targetAccess = { cost := targetCost, cold := target.1 } ∧
+        -- The target access charge is its price and its kind.
+        charge.targetAccess = { cost := targetCost, kind := target.1 } ∧
         -- With a delegation, the delegate access charge is the price of its cold or warm access.
         charge.delegateAccess = (if callee.delegated then
-          let cold := (accessAddress readTarget callee.codeAddress).1
-          some { cost := accountAccessCost fork cold, cold }
+          let delegateAccess := (accessAddress readTarget callee.codeAddress).1
+          some { cost := accountAccessCost fork delegateAccess, kind := delegateAccess }
           else none) ∧
         -- The value charge is the price of the value.
         charge.valueCost = valueCost ∧
@@ -232,7 +232,7 @@ theorem callStepWithCharges_ok
   · cases h
   obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨error, halted⟩
-  · obtain ⟨callee, accessed, cold, delegation, delegateAccess, h⟩ := bindDelegation_ok h
+  · obtain ⟨callee, accessed, delegateKind, delegation, delegateAccess, h⟩ := bindDelegation_ok h
     rcases keepReads_eq_ok h with h | ⟨error, halted⟩
     · obtain ⟨grant, paid, payment, grantBound, h⟩ := payCallUsing_ok h
       obtain ⟨step, observed, finish⟩ := finishCallUsing_ok h
@@ -241,8 +241,8 @@ theorem callStepWithCharges_ok
         rfl, rfl, rfl, rfl, rfl, grantBound, payment, ?_⟩
       · split
         · rename_i delegated
-          obtain ⟨coldMatches, costMatches⟩ := delegateAccess delegated
-          simp only [costMatches, coldMatches]
+          obtain ⟨kindMatches, costMatches⟩ := delegateAccess delegated
+          simp only [costMatches, kindMatches]
         · rfl
       · cases step with
         | child caller message resume => exact ⟨finish.1, finish.2, rfl⟩
@@ -253,10 +253,10 @@ theorem callStepWithCharges_ok
     exact ⟨_, error, rfl⟩
 
 private theorem map_bindDelegation {α β : Type} (f : α → β)
-    (next : Callee → Evm fork Meter → Bool → Except EvmError α)
+    (next : Callee → Evm fork Meter → AccessKind → Except EvmError α)
     (evm : Evm fork Meter) (address : Address) (known : Nat) :
     f <$> bindDelegation next evm address known =
-      bindDelegation (fun callee frame cold => f <$> next callee frame cold)
+      bindDelegation (fun callee frame access => f <$> next callee frame access)
         evm address known := by
   simp only [bindDelegation, map_bind]
   apply bind_congr
@@ -310,7 +310,7 @@ private theorem callStepWithCharges_fst (kind : CallKind) (evm : Evm fork Meter)
   rw [map_keepReads, map_bindDelegation]
   congr 1
   apply congrArg (fun next => bindDelegation next _ _ _)
-  funext callee frame delegateCold
+  funext callee frame delegateAccess
   rw [map_keepReads, map_payCallUsing]
   congr 1
   apply congrArg (fun next => payCallUsing next _ _ _ _ _ _)

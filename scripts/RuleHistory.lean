@@ -60,8 +60,10 @@ inductive Shape where
   | const
   /-- `Fork → Nat`. -/
   | nat
-  /-- `Fork → Bool → Nat`, at one value of the `Bool`. -/
-  | bool (arg : Bool)
+  /-- `Fork → E → Nat`, where `E` is an enumeration such as `Bool`, at the constructor `ctor`.
+
+  `index` is the position of `ctor` in `E`, which orders the lines. -/
+  | enum (index : Nat) (ctor : Name)
   /-- `Fork → Option Nat`. -/
   | option
   /-- `Fork → S`, one field of `S` of type `Nat` or `UInt64`. -/
@@ -98,10 +100,25 @@ def natFields (env : Environment) (s : Name) : List Name :=
         | _ => none
       | none => none
 
-/-- Whether a type is `Bool → Nat`. -/
-def isBoolToNat : Expr → Bool
-  | .forallE _ (.const ``Bool []) (.const ``Nat []) _ => true
-  | _ => false
+/-- The constructors of `e`, if it is an enumeration: no parameter, no index, no field. -/
+def enumCtors (env : Environment) (e : Name) : Option (List Name) :=
+  match env.find? e with
+  | some (.inductInfo info) =>
+    -- Each constructor of an enumeration has the type itself as its type.
+    let nullary := info.ctors.all fun c => (env.find? c).any (·.type == .const e [])
+    if info.numParams == 0 && info.numIndices == 0 && nullary then some info.ctors else none
+  | _ => none
+
+/-- The shapes of `E → Nat` for an enumeration `E` other than the fork type, one per constructor.
+
+A second fork argument is not an enumeration rule, so a helper of two forks is skipped. -/
+def enumShapes (c : Config) (env : Environment) : Expr → List Shape
+  | .forallE _ (.const e []) (.const ``Nat []) _ =>
+    if e == c.forkType then [] else
+    match enumCtors env e with
+    | some ctors => (List.range ctors.length).zip ctors |>.map fun (i, ctor) => .enum i ctor
+    | none => []
+  | _ => []
 
 /-- The ways to read a declaration of type `ty`, or none if it is not a rule.
 
@@ -119,14 +136,14 @@ def shapesOf (c : Config) (env : Environment) (ty : Expr) : List Shape :=
     if !body.hasLooseBVars then
       -- A rule from the fork to `Nat` gives one value per fork.
       if body == natE then [.nat]
-      -- A rule from the fork and a `Bool` to `Nat` gives two values per fork, one per `Bool`.
-      else if isBoolToNat body then [.bool false, .bool true]
       -- A rule from the fork to `Option Nat` gives one value per fork, or none.
       else if body == optNatE then [.option]
-      else match body with
+      else match enumShapes c env body, body with
+        -- A rule from the fork and an enumeration to `Nat` gives a value per fork and constructor.
+        | shapes@(_ :: _), _ => shapes
         -- A rule from the fork to a structure gives one value per field of type `Nat` or `UInt64`.
-        | .const s [] => (natFields env s).map .field
-        | _ => []
+        | [], .const s [] => (natFields env s).map .field
+        | _, _ => []
     else
       -- `Since first fork S`, where `fork` is the bound variable.
       --
@@ -143,7 +160,8 @@ def shapesOf (c : Config) (env : Environment) (ty : Expr) : List Shape :=
 def shapeKey : Shape → String
   | .const => "0"
   | .nat => "1"
-  | .bool b => s!"2{b}"
+  -- The position, padded to four digits, keeps the order of the constructors.
+  | .enum i _ => s!"2{"".pushn '0' (4 - (toString i).length)}{i}"
   | .option => "3"
   | .field p => s!"4{p}"
   | .since _ p => s!"5{p}"
@@ -191,7 +209,7 @@ def valueTerm (fs : List Name) (r : Rule) (fork : Name) : MetaM Expr := do
   match r.shape with
   | .const => return some_ (← constTerm r.decl)
   | .nat => return some_ at_
-  | .bool b => return some_ (mkApp at_ (toExpr b))
+  | .enum _ c => return some_ (mkApp at_ (mkConst c))
   | .option => return at_
   | .field p => return some_ (← fieldTerm p at_)
   | .since first p =>
@@ -228,7 +246,7 @@ def ruleText (r : Rule) : String :=
   match r.shape with
   | .const => d
   | .nat | .option => s!"{d} ·"
-  | .bool b => s!"{d} · {b}"
+  | .enum _ c => s!"{d} · {lastName c}"
   | .field p => s!"({d} ·).{lastName p}"
   | .since _ p => s!"({d} · _).{lastName p}"
 

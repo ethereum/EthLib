@@ -145,7 +145,7 @@ private theorem callKindPrecompile_route
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access to `to` and the growth of memory.
-    (hgas : (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses))) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses)) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
@@ -155,7 +155,7 @@ private theorem callKindPrecompile_route
     -- Name the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost
-      (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)))
+      (callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses))
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
       -- CALL and CALLCODE pop a value, here 0, and DELEGATECALL and STATICCALL pop none.
@@ -256,7 +256,7 @@ theorem callKindPrecompile
     -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is `byte`.
@@ -273,10 +273,10 @@ theorem callKindPrecompile
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access to `to` and the growth of memory.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
@@ -285,7 +285,7 @@ theorem callKindPrecompile
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
     -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
-    let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
+    let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork access)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
@@ -316,7 +316,7 @@ theorem callKindPrecompile
           -- Its return data is `output`.
           output after := by
   intro expand call data price ran
-  subst hcold
+  subst haccess
   refine (callKindPrecompile_route hfork precompiles hlt hbyte decoded hnone hrun hcode hdel hdepth
     hgas hmap hadded).consequence (fun _ h => h) ?_
   rintro after ⟨caller, msg, sends, hat⟩
@@ -349,7 +349,7 @@ theorem callKindPrecompile_fails
     -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code and the precompile it maps to.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is `byte`.
@@ -366,10 +366,10 @@ theorem callKindPrecompile_fails
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access to `to` and the growth of memory.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
@@ -378,7 +378,7 @@ theorem callKindPrecompile_fails
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
     -- The growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
-    let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
+    let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork access)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     -- Assume the precompile fails with the gas of the message.
@@ -409,7 +409,7 @@ theorem callKindPrecompile_fails
           -- Its return data is empty.
           .empty after := by
   intro expand call data failed
-  subst hcold
+  subst haccess
   -- A price above the gas makes the precompile fail.
   obtain ⟨e, ran⟩ := exists_run_eq_error hadded failed
   refine (callKindPrecompile_route hfork precompiles hlt hbyte decoded hnone hrun hcode hdel hdepth
@@ -442,7 +442,7 @@ theorem callPrecompile
     -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is CALL.
@@ -453,10 +453,10 @@ theorem callPrecompile
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access to `to` and the growth of memory.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
@@ -465,7 +465,7 @@ theorem callPrecompile
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
     -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
-    let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
+    let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork access)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
@@ -497,7 +497,7 @@ theorem callPrecompile
           output after :=
   callKindPrecompile (kind := .call) hfork precompiles hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
-    messageInstruction_call hcode hdel hdepth hcold hgas hmap hadded
+    messageInstruction_call hcode hdel hdepth haccess hgas hmap hadded
 
 /-- CALL with no value to an address that the transaction maps to a precompile, which fails. -/
 theorem callPrecompile_fails
@@ -511,7 +511,7 @@ theorem callPrecompile_fails
     -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code and the precompile it maps to.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is CALL.
@@ -522,10 +522,10 @@ theorem callPrecompile_fails
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access to `to` and the growth of memory.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
@@ -534,7 +534,7 @@ theorem callPrecompile_fails
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
     -- The growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
-    let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
+    let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork access)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     -- Assume the precompile fails with the gas of the message.
@@ -566,7 +566,7 @@ theorem callPrecompile_fails
           .empty after :=
   callKindPrecompile_fails (kind := .call) hfork precompiles hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
-    messageInstruction_call hcode hdel hdepth hcold hgas hmap hadded
+    messageInstruction_call hcode hdel hdepth haccess hgas hmap hadded
 
 /-! ## CALL with a value -/
 
@@ -594,7 +594,7 @@ private theorem callValuePrecompile_route
     -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code and the precompile it maps to.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is CALL.
@@ -614,10 +614,10 @@ private theorem callValuePrecompile_route
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the value, a new account and the growth of memory.
-    (hgas : (callBaseCost fork cold +
+    (hgas : (callBaseCost fork access +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -628,7 +628,7 @@ private theorem callValuePrecompile_route
     -- `expand` and `call` are the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
-      (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
+      (callBaseCost fork access + callNewAccountGas fork state (toAddressMasked to) v +
         callValueCost fork v)
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
@@ -682,7 +682,7 @@ private theorem callValuePrecompile_route
           -- Its return data is the output of the precompile.
           child.output after := by
   intro expand call
-  refine (callValue hfork hlt hbyte hv hstatic hbal hcode hdel hdepth hcold hgas).consequence
+  refine (callValue hfork hlt hbyte hv hstatic hbal hcode hdel hdepth haccess hgas).consequence
     (fun _ h => h) ?_
   rintro after ⟨caller, msg, child, hcallee, -, hcs, hcss, hmg, hmc, hmt, hmtg, hmca, hmcode, hmd,
     hmv, hmtr, hmdep, hmst, hmdis, hmcc, hmtx, hat⟩
@@ -725,7 +725,7 @@ theorem callValuePrecompile
     -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is CALL.
@@ -745,10 +745,10 @@ theorem callValuePrecompile
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the value, a new account and the growth of memory.
-    (hgas : (callBaseCost fork cold +
+    (hgas : (callBaseCost fork access +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -759,7 +759,7 @@ theorem callValuePrecompile
     -- `expand`, `call`, `data` and `price` are memory growth, call gas, data and precompile price.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
-      (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
+      (callBaseCost fork access + callNewAccountGas fork state (toAddressMasked to) v +
         callValueCost fork v)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
@@ -817,7 +817,7 @@ theorem callValuePrecompile
           output after := by
   intro expand call data price ran
   refine (callValuePrecompile_route hfork precompiles hlt hbyte hv hstatic hbal hfit hcode hdel
-    hdepth hcold hgas hmap hadded).consequence (fun _ h => h) ?_
+    hdepth haccess hgas hmap hadded).consequence (fun _ h => h) ?_
   rintro after ⟨caller, msg, entry, entrySubstate, sends, entered, hat⟩
   refine ⟨caller, msg, entry, entrySubstate, sends, entered, ?_⟩
   obtain ⟨-, -, hmg, -, -, -, -, -, hmd, -, -, -, -, hmdis, -, -⟩ := sends
@@ -845,7 +845,7 @@ theorem callValuePrecompile_fails
     -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code and the precompile it maps to.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is CALL.
@@ -865,10 +865,10 @@ theorem callValuePrecompile_fails
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the value, a new account and the growth of memory.
-    (hgas : (callBaseCost fork cold +
+    (hgas : (callBaseCost fork access +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -879,7 +879,7 @@ theorem callValuePrecompile_fails
     -- `expand`, `call` and `data` are the growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
-      (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
+      (callBaseCost fork access + callNewAccountGas fork state (toAddressMasked to) v +
         callValueCost fork v)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
@@ -938,7 +938,7 @@ theorem callValuePrecompile_fails
   -- A price above the gas makes the precompile fail.
   obtain ⟨e, ran⟩ := exists_run_eq_error hadded failed
   refine (callValuePrecompile_route hfork precompiles hlt hbyte hv hstatic hbal hfit hcode hdel
-    hdepth hcold hgas hmap hadded).consequence (fun _ h => h) ?_
+    hdepth haccess hgas hmap hadded).consequence (fun _ h => h) ?_
   rintro after ⟨caller, msg, entry, entrySubstate, sends, entered, hat⟩
   refine ⟨caller, msg, entry, entrySubstate, sends, entered, ?_⟩
   obtain ⟨-, -, hmg, -, -, -, -, -, hmd, -, -, -, -, hmdis, -, -⟩ := sends
@@ -968,7 +968,7 @@ private theorem callcodeValuePrecompile_route
     -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code and the precompile it maps to.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is CALLCODE.
@@ -983,10 +983,10 @@ private theorem callcodeValuePrecompile_route
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the value and the growth of memory.
-    (hgas : (callBaseCost fork cold + callValueCost fork v) +
+    (hgas : (callBaseCost fork access + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
@@ -996,7 +996,7 @@ private theorem callcodeValuePrecompile_route
     -- `expand` and `call` are the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
-      (callBaseCost fork cold + callValueCost fork v)
+      (callBaseCost fork access + callValueCost fork v)
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
       -- The frame is at `pc` with the operands of CALLCODE, the value `v`, on the stack.
@@ -1047,7 +1047,7 @@ private theorem callcodeValuePrecompile_route
           -- Its return data is the output of the precompile.
           child.output after := by
   intro expand call
-  refine (callcodeValue hfork hlt hbyte hbal hcode hdel hdepth hcold hgas).consequence
+  refine (callcodeValue hfork hlt hbyte hbal hcode hdel hdepth haccess hgas).consequence
     (fun _ h => h) ?_
   rintro after ⟨caller, msg, child, hcallee, -, hcs, hcss, hmg, hmc, hmt, hmtg, hmca, hmcode, hmd,
     hmv, hmtr, hmdep, hmst, hmdis, hmcc, hmtx, hat⟩
@@ -1083,7 +1083,7 @@ theorem callcodeValuePrecompile
     -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is CALLCODE.
@@ -1098,10 +1098,10 @@ theorem callcodeValuePrecompile
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the value and the growth of memory.
-    (hgas : (callBaseCost fork cold + callValueCost fork v) +
+    (hgas : (callBaseCost fork access + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
@@ -1111,7 +1111,7 @@ theorem callcodeValuePrecompile
     -- `expand`, `call`, `data` and `price` are memory growth, call gas, data and precompile price.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
-      (callBaseCost fork cold + callValueCost fork v)
+      (callBaseCost fork access + callValueCost fork v)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
@@ -1168,7 +1168,7 @@ theorem callcodeValuePrecompile
           output after := by
   intro expand call data price ran
   refine (callcodeValuePrecompile_route hfork precompiles hlt hbyte hv hbal hcode hdel hdepth
-    hcold hgas hmap hadded).consequence (fun _ h => h) ?_
+    haccess hgas hmap hadded).consequence (fun _ h => h) ?_
   rintro after ⟨caller, msg, entry, entrySubstate, sends, entered, hat⟩
   refine ⟨caller, msg, entry, entrySubstate, sends, entered, ?_⟩
   obtain ⟨-, -, hmg, -, -, -, -, -, hmd, -, -, -, -, hmdis, -, -⟩ := sends
@@ -1196,7 +1196,7 @@ theorem callcodeValuePrecompile_fails
     -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- Take whether `to` is cold, its code and the precompile it maps to.
-    {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
+    {access : AccessKind} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at `pc` is CALLCODE.
@@ -1211,10 +1211,10 @@ theorem callcodeValuePrecompile_fails
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The flag `cold` says whether `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The access to `to` is cold exactly when `to` is not yet an accessed address.
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the value and the growth of memory.
-    (hgas : (callBaseCost fork cold + callValueCost fork v) +
+    (hgas : (callBaseCost fork access + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
@@ -1224,7 +1224,7 @@ theorem callcodeValuePrecompile_fails
     -- `expand`, `call` and `data` are the growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
-      (callBaseCost fork cold + callValueCost fork v)
+      (callBaseCost fork access + callValueCost fork v)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     -- Assume the precompile fails with the gas of the message.
@@ -1282,7 +1282,7 @@ theorem callcodeValuePrecompile_fails
   -- A price above the gas makes the precompile fail.
   obtain ⟨e, ran⟩ := exists_run_eq_error hadded failed
   refine (callcodeValuePrecompile_route hfork precompiles hlt hbyte hv hbal hcode hdel hdepth
-    hcold hgas hmap hadded).consequence (fun _ h => h) ?_
+    haccess hgas hmap hadded).consequence (fun _ h => h) ?_
   rintro after ⟨caller, msg, entry, entrySubstate, sends, entered, hat⟩
   refine ⟨caller, msg, entry, entrySubstate, sends, entered, ?_⟩
   obtain ⟨-, -, hmg, -, -, -, -, -, hmd, -, -, -, -, hmdis, -, -⟩ := sends

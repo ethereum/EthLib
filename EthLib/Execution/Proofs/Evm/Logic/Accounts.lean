@@ -180,21 +180,21 @@ theorem balance_rule
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
     -- The address word, and whether the access to its address is cold.
-    {word : U256} {cold : Bool}
+    {word : U256} {access : AccessKind}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the counter is BALANCE.
     (hbyte : code[pc] = 0x31)
     -- The access is cold when the address, the low 20 bytes of the word, is not yet accessed.
-    (hcold : decide (toAddressMasked word ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked word) substate.accessedAddresses = access)
     -- The frame has the gas for the access, cold or warm.
-    (hgas : balanceCost fork cold ≤ gas) :
+    (hgas : balanceCost fork access ≤ gas) :
     -- The rule starts from the frame at `pc`, with the address word on top of `rest`.
     Hoare fork (At code message pc (word :: rest) memory gas state substate returnData)
       -- The counter moves on, and the balance of the account replaces the word.
       (At code message (pc + 1) ((state.getAccount (toAddressMasked word)).balance :: rest)
         -- Memory stays, and the frame pays the access, cold or warm.
-        memory (gas - balanceCost fork cold)
+        memory (gas - balanceCost fork access)
         -- The state records the read of the account.
         (state.recordAccountRead (toAddressMasked word))
         -- The address joins the accessed set.
@@ -206,7 +206,7 @@ theorem balance_rule
     instruction_balance
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [balanceStep_cons hst]
-  simp only [accessAddress, hfork, ↓reduceIte, hss, hcold, hg, charge_nat hgas]
+  simp only [accessAddress, hfork, ↓reduceIte, hss, haccess, hg, charge_nat hgas]
   exact ⟨_, rfl, hc, hj, hm, by simp [hpc], by simp [hs], hmem, rfl, hrun, herr, hout,
     by simp [hs], by simp, hrd⟩
 
@@ -215,21 +215,21 @@ theorem extcodehash_rule
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
     -- The address word, and whether the access to its address is cold.
-    {word : U256} {cold : Bool}
+    {word : U256} {access : AccessKind}
     -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the counter is EXTCODEHASH.
     (hbyte : code[pc] = 0x3f)
     -- The access is cold when the address, the low 20 bytes of the word, is not yet accessed.
-    (hcold : decide (toAddressMasked word ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked word) substate.accessedAddresses = access)
     -- The frame has the gas for the access, cold or warm.
-    (hgas : extcodehashCost fork cold ≤ gas) :
+    (hgas : extcodehashCost fork access ≤ gas) :
     -- The rule starts from the frame at `pc`, with the address word on top of `rest`.
     Hoare fork (At code message pc (word :: rest) memory gas state substate returnData)
       -- The counter moves on, and the code hash of the account, or 0 if empty, replaces the word.
       (At code message (pc + 1) (codeHashWord (state.getAccount (toAddressMasked word)) :: rest)
         -- Memory stays, and the frame pays the access, cold or warm.
-        memory (gas - extcodehashCost fork cold)
+        memory (gas - extcodehashCost fork access)
         -- The state records the read of the account.
         (state.recordAccountRead (toAddressMasked word))
         -- The address joins the accessed set.
@@ -242,7 +242,7 @@ theorem extcodehash_rule
     (instruction_extcodehash (Nat.le_trans (by decide) hfork))
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [extcodehashStep_cons hst]
-  simp only [accessAddress, hfork, ↓reduceIte, hss, hcold, hg, charge_nat hgas]
+  simp only [accessAddress, hfork, ↓reduceIte, hss, haccess, hg, charge_nat hgas]
   exact ⟨_, rfl, hc, hj, hm, by simp [hpc], by simp [hs], hmem, rfl, hrun, herr, hout,
     by simp [hs], by simp, hrd⟩
 

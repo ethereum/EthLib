@@ -463,15 +463,15 @@ It is 50 at Frontier, 200 from Tangerine Whistle (EIP-150) and 800 from Istanbul
 From Berlin, EIP-2929 charges 2100 for a slot that the transaction has not accessed before, and 100 for a slot that it has:
 
 ```lean
-def sloadCost (fork : Fork) (cold : Bool) : Nat :=
-  if fork ≥ .berlin then (if cold then 2100 else 100)
+def sloadCost (fork : Fork) (access : AccessKind) : Nat :=
+  if fork ≥ .berlin then (match access with | .cold => 2100 | .warm => 100)
   else if fork ≥ .istanbul then 800
   else if fork ≥ .tangerineWhistle then 200
   else 50
 ```
 
 A theorem can then quantify over forks.
-"At every fork from Berlin on, a warm SLOAD costs 100" reads `∀ fork, fork ≥ .berlin → sloadCost fork false = 100`.
+"At every fork from Berlin on, a warm SLOAD costs 100" reads `∀ fork, fork ≥ .berlin → sloadCost fork .warm = 100`.
 
 A rule of one layer does not branch at a fork that changes only the other layer.
 At Altair, an execution rule behaves as at London.

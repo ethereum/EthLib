@@ -39,7 +39,7 @@ theorem baseCost_eq
         -- A call to the sender adds nothing.
         | some to => if to = sender then 0 else
             -- A call to another account adds a cold access, and a value price if it sends value.
-            accountAccessCost fork true + if tx.value = 0 then 0 else TX_VALUE_COST
+            accountAccessCost fork .cold + if tx.value = 0 then 0 else TX_VALUE_COST
       -- Before Glamsterdam, the base is 21000.
       else TX_BASE := by
   by_cases hf : fork ≥ .glamsterdam

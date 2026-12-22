@@ -435,14 +435,14 @@ theorem le_gasLeft_of_payCall {kind : CallKind} {call : CallOperands}
 /-- A call had the gas left for its price, or halted once it read the state. -/
 theorem callStep_covers {kind : CallKind} {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (h : callStep kind evm = .ok result) :
-    callBaseCost fork false ≤ GasMeter.gasLeft evm.gas ∨
+    callBaseCost fork .warm ≤ GasMeter.gasLeft evm.gas ∨
       ∃ mid e, e.aborts = false ∧ result = .next (exceptionalHalt mid e) := by
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
   · cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
   have g2 : e2.gas = evm.gas := by
     have := gas_accessAddress e1 call.address
     rw [hacc] at this
@@ -457,7 +457,7 @@ theorem callStep_covers {kind : CallKind} {evm : Evm fork StateGasMeter}
       left
       have := le_gasLeft_of_payCall h4
       have bounds := callBaseCost_le_callExtraGas (fork := fork) (kind := kind)
-        (state := e3.state) (call := call) (cold := cold) (callee := callee)
+        (state := e3.state) (call := call) (access := access) (callee := callee)
       rw [gas_accessDelegation h3] at this
       change _ ≤ GasMeter.gasLeft e2.gas at this
       rw [g2] at this

@@ -87,9 +87,9 @@ theorem sstoreStatus_witness (status : SstoreStatus) :
   cases status <;> decide
 
 /-- The price of SSTORE is the price of the witness of the class of the write. -/
-theorem sstoreCost_eq_witness (fork : Fork) (original current new : U256) (cold : Bool) :
+theorem sstoreCost_eq_witness (fork : Fork) (original current new : U256) (access : AccessKind) :
     let w := (sstoreStatus original current new).witness
-    sstoreCost fork original current new cold = sstoreCost fork w.1 w.2.1 w.2.2 cold := by
+    sstoreCost fork original current new access = sstoreCost fork w.1 w.2.1 w.2.2 access := by
   unfold sstoreStatus
   by_cases h1 : current = new <;> by_cases h2 : original = current <;>
     by_cases h3 : original = 0 <;> by_cases h4 : current = 0 <;> by_cases h5 : new = 0 <;>
@@ -125,8 +125,9 @@ theorem sstoreStateRefill_eq_witness (fork : Fork) (original current new : U256)
 /-- At every fork, the price of SSTORE depends only on the class of the write. -/
 theorem sstoreCost_eq_of_sstoreStatus_eq {fork : Fork} {original current new original' current'
     new' : U256} (h : sstoreStatus original current new = sstoreStatus original' current' new')
-    (cold : Bool) :
-    sstoreCost fork original current new cold = sstoreCost fork original' current' new' cold := by
+    (access : AccessKind) :
+    sstoreCost fork original current new access =
+      sstoreCost fork original' current' new' access := by
   rw [sstoreCost_eq_witness, sstoreCost_eq_witness fork original', h]
 
 /-- At every fork, the refund of SSTORE depends only on the class of the write. -/
@@ -151,10 +152,10 @@ theorem sstoreStateRefill_eq_of_sstoreStatus_eq {fork : Fork} {original current 
   rw [sstoreStateRefill_eq_witness, sstoreStateRefill_eq_witness fork original', h]
 
 /-- At every fork, the price of SSTORE in execution gas is below `2^15`. -/
-theorem sstoreCost_lt (fork : Fork) (original current new : U256) (cold : Bool) :
-    sstoreCost fork original current new cold < 2 ^ 15 := by
+theorem sstoreCost_lt (fork : Fork) (original current new : U256) (access : AccessKind) :
+    sstoreCost fork original current new access < 2 ^ 15 := by
   rw [sstoreCost_eq_witness]
-  cases sstoreStatus original current new <;> cases fork <;> cases cold <;> decide
+  cases sstoreStatus original current new <;> cases fork <;> cases access <;> decide
 
 /-- At every fork, the refund of SSTORE fits a signed 16-bit integer. -/
 theorem sstoreRefund_mem (fork : Fork) (original current new : U256) :

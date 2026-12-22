@@ -49,7 +49,7 @@ theorem callStep_fails_of_routes
     -- The gas of the frame is less than the price of the call before the gas it passes on.
     (hgas : evm.gas <
       -- That price is the access to the address.
-      callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+      callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
       -- It adds the access to the delegate, if any.
       routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
       -- It adds the growth of memory.
@@ -58,7 +58,7 @@ theorem callStep_fails_of_routes
     StepFails (callStep kind evm) := by
   obtain ⟨stack, -, h⟩ := callStep_of_routes hfork hst hcode hroute rfl rfl rfl
   simp only at h
-  generalize callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) =
+  generalize callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) =
     cb at h hgas
   generalize routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route =
     dc at h hgas
@@ -100,7 +100,7 @@ theorem callStep_deep_of_routes
     -- One more frame would pass the limit on the depth.
     (hdeep : STACK_DEPTH_LIMIT < evm.message.depth + 1)
     -- The gas of the frame covers at least the price of the access, the route and memory.
-    (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
       routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
     -- The step succeeds and the frame goes on with a state `after`.
@@ -124,12 +124,12 @@ theorem callStep_deep_of_routes
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).expandBy ∧
       -- The frame pays only that price, and gets back the gas that it would pass on.
       after.gas = evm.gas -
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
         routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) := by
   obtain ⟨stack, hstack, h⟩ := callStep_of_routes hfork hst hcode hroute rfl rfl rfl
   simp only at h
-  generalize callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) =
+  generalize callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) =
     cb at h hgas ⊢
   generalize routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route =
     dc at h hgas ⊢
@@ -210,7 +210,7 @@ private theorem callStep_fails_of_missing_any_value
     -- `V` is the price of the value that the call pops, or of 0.
     generalize hV : callValueCost fork (if kind.sendsValue then v else 0#256) = V
     by_cases hk1 : gas <
-        callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) + V +
+        callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) + V +
         (extendMemory memory.size [(i, isz), (o, osz)]).cost
     · refine .inl ⟨.outOfGas, ?_⟩
       cases kind <;>
@@ -219,10 +219,10 @@ private theorem callStep_fails_of_missing_any_value
         bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG, hS', hV,
         hk1, GasMeter.gasLeft, throw, throwThe, MonadExceptOf.throw]
     · by_cases hk2 : gas <
-          callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) + V +
+          callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) + V +
           (extendMemory memory.size [(i, isz), (o, osz)]).cost +
           accountAccessCost fork
-            (!decide (toAddressMasked a = d) && !decide (d ∈ substate.accessedAddresses))
+            (AccessKind.of d (substate.accessedAddresses.insert (toAddressMasked a)))
       · refine .inr ?_
         cases kind <;>
         simp only [CallKind.sendsValue, Bool.false_eq_true, ↓reduceIte] at hV <;>

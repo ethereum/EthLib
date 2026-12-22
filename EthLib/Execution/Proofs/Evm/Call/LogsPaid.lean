@@ -147,7 +147,7 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
     cases h
   have l2 := logs_accessAddress e1 call.address
   have g2 := (accessAddress_pays e1 call.address).gasHeld
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
   rw [hacc] at l2 g2
   dsimp only at l2 g2
   simp only [hacc] at h
@@ -160,7 +160,7 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
     rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
       have above : callValueCost fork call.value ≤
-          callExtraGas fork kind e4.state call cold callee := by
+          callExtraGas fork kind e4.state call access callee := by
         unfold callExtraGas
         omega
       obtain ⟨l5, g5⟩ := p.payCall_gasHeld above h5

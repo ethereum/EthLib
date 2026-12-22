@@ -6484,6 +6484,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the cold or warm access of EIP-2929 is the type `AccessKind` (`.cold` or `.warm`) instead of a `Bool` ([#7130](https://github.com/ethereum/EthLib/pull/7130)).
+  `AccessKind` and `AccessKind.of` (new, `Execution/Evm/Gas/Prices.lean`) give the kind of an access: warm when the item is among the accessed ones, cold otherwise.
+  `AccessKind.of_congr` (new, `Execution/Proofs/Evm/Gas/Prices.lean`) states that two accesses have the same kind when their items are accessed in the same cases.
+  `accessAddress` and `accessStorageKey` return an `AccessKind` with the frame, and `.warm` before Berlin.
+  `sloadCost`, `accountAccessCost`, `balanceCost`, `externalBaseCost`, `extcodehashCost`, `callBaseCost`, `sstoreCost`, `selfdestructCost` and `callExtraGas` take an `AccessKind` where they took the `Bool` `cold`.
+  So do `sstoreTotalCost` (`Execution/Proofs/Evm/Instructions/Storage.lean`), `Logic.callCost` and `Logic.callGas` (`Execution/Proofs/Evm/Logic/Effect.lean`), and the continuation of `bindDelegation`.
+  To migrate these, pass `.cold` for `true` and `.warm` for `false`.
+  The field `cold` of `CallAccessCharge` is now `kind : AccessKind`, with the same mapping.
+  The field `warm : Bool` of `Logic.SlotFact` is now `access : AccessKind`, with the opposite mapping: `warm := true` becomes `access := .warm`.
+  Theorem statements that said `if cold then x else y` say `if access = .cold then x else y`, and a hypothesis `decide (a ∉ s) = cold` is now `AccessKind.of a s = access`.
+  `lake exe rule-history` reads a rule of any enumeration argument, not only `Bool`, so the lines of these prices in `tests/execution/history/rules.tsv` name `cold` and `warm`.
+
 - In Lean, the reward and penalty formulas of an epoch fail with a division by zero on a zero divisor that they reach, as the consensus specification does ([#7110](https://github.com/ethereum/EthLib/pull/7110)).
   `proposerReward` (`Consensus/Transition/EpochRewards.lean`) fails on a zero `PROPOSER_REWARD_QUOTIENT`, so it returns `Except ArithError Gwei`.
   Its error is `.divisionByZero`.

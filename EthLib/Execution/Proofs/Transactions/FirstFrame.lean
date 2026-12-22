@@ -213,7 +213,7 @@ structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : Tr
     --
     -- Before Glamsterdam the access is free, so the meter stays the meter after the state gas.
     if fork ≥ .glamsterdam then
-      GasMeter.charge meter (accountAccessCost fork (address ∉ done.accessed)) = .ok charged
+      GasMeter.charge meter (accountAccessCost fork (.of address done.accessed)) = .ok charged
     else charged = meter
   /-- The code of the delegate, unconstrained without a delegate. -/
   delegateCode : ByteArray
@@ -390,7 +390,7 @@ theorem prepareFirstFrame_call_eq_ok {target : Address}
         (if fork ≥ .pectra then delegatedAddress code else none) = some delegate ∧
         -- From Glamsterdam, the access to the delegate is paid.
         (if fork ≥ .glamsterdam then
-          GasMeter.charge meter (accountAccessCost fork (delegate ∉ done.accessed)) = .ok meter'
+          GasMeter.charge meter (accountAccessCost fork (.of delegate done.accessed)) = .ok meter'
         else meter' = meter) ∧
         -- The delegate holds `code'`.
         ((read.recordAccountRead target).recordAccountRead delegate).getCode

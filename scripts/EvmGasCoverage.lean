@@ -29,11 +29,11 @@ private inductive GasRule where
   | exponent (nonzero : Bool)
   | logTopics
   | logData (nonempty : Bool)
-  | accountRead (cold : Bool)
+  | accountRead (access : AccessKind)
   | externalCodeRead
   | sloadFixedPrice
-  | sload (cold : Bool)
-  | sstore (cold : Bool)
+  | sload (access : AccessKind)
+  | sstore (access : AccessKind)
   | sstoreSentry
   | sstoreSet
   | sstoreReset
@@ -45,8 +45,8 @@ private inductive GasRule where
   | sstoreRestoreRefund
   | sstoreStateCharge
   | sstoreStateRefill
-  | callAccess (cold : Bool)
-  | callDelegateAccess (cold : Bool)
+  | callAccess (access : AccessKind)
+  | callDelegateAccess (access : AccessKind)
   | callValue
   | callNewAccount
   | callNewAccountState
@@ -59,7 +59,7 @@ private inductive GasRule where
   | createNewAccountState
   | createCollision
   | createSkipped
-  | selfdestructBeneficiary (cold : Bool)
+  | selfdestructBeneficiary (access : AccessKind)
   | selfdestructNewAccount
   | selfdestructNewAccountState
   | selfdestructRefund
@@ -77,14 +77,14 @@ private def GasRule.label : GasRule → String
   | .logTopics => "opcode.log.per-topic"
   | .logData false => "opcode.log.zero-data"
   | .logData true => "opcode.log.per-data-byte"
-  | .accountRead false => "opcode.account-read.warm"
-  | .accountRead true => "opcode.account-read.cold"
+  | .accountRead .warm => "opcode.account-read.warm"
+  | .accountRead .cold => "opcode.account-read.cold"
   | .externalCodeRead => "opcode.external-code.read-charge"
   | .sloadFixedPrice => "opcode.sload.fixed-price"
-  | .sload false => "opcode.sload.warm"
-  | .sload true => "opcode.sload.cold"
-  | .sstore false => "opcode.sstore.warm"
-  | .sstore true => "opcode.sstore.cold"
+  | .sload .warm => "opcode.sload.warm"
+  | .sload .cold => "opcode.sload.cold"
+  | .sstore .warm => "opcode.sstore.warm"
+  | .sstore .cold => "opcode.sstore.cold"
   | .sstoreSentry => "opcode.sstore.sentry-passed"
   | .sstoreSet => "opcode.sstore.set-execution-charge"
   | .sstoreReset => "opcode.sstore.reset-execution-charge"
@@ -96,10 +96,10 @@ private def GasRule.label : GasRule → String
   | .sstoreRestoreRefund => "opcode.sstore.restore-original-refund"
   | .sstoreStateCharge => "opcode.sstore.new-slot-state-charge"
   | .sstoreStateRefill => "opcode.sstore.clear-new-slot-state-refill"
-  | .callAccess false => "opcode.call.warm-target"
-  | .callAccess true => "opcode.call.cold-target"
-  | .callDelegateAccess false => "opcode.call.warm-delegate"
-  | .callDelegateAccess true => "opcode.call.cold-delegate"
+  | .callAccess .warm => "opcode.call.warm-target"
+  | .callAccess .cold => "opcode.call.cold-target"
+  | .callDelegateAccess .warm => "opcode.call.warm-delegate"
+  | .callDelegateAccess .cold => "opcode.call.cold-delegate"
   | .callValue => "opcode.call.value-charge"
   | .callNewAccount => "opcode.call.new-account-execution-charge"
   | .callNewAccountState => "opcode.call.new-account-state-charge"
@@ -113,8 +113,8 @@ private def GasRule.label : GasRule → String
   | .createNewAccountState => "opcode.create.new-account-state-charge"
   | .createCollision => "opcode.create.grant-spent-on-collision"
   | .createSkipped => "opcode.create.skipped-before-grant"
-  | .selfdestructBeneficiary false => "opcode.selfdestruct.warm-beneficiary"
-  | .selfdestructBeneficiary true => "opcode.selfdestruct.cold-beneficiary-surcharge"
+  | .selfdestructBeneficiary .warm => "opcode.selfdestruct.warm-beneficiary"
+  | .selfdestructBeneficiary .cold => "opcode.selfdestruct.cold-beneficiary-surcharge"
   | .selfdestructNewAccount => "opcode.selfdestruct.new-account-execution-charge"
   | .selfdestructNewAccountState => "opcode.selfdestruct.new-account-state-charge"
   | .selfdestructRefund => "opcode.selfdestruct.refund-credit"
@@ -301,9 +301,9 @@ public def gasRuleInventory (fork : Fork) : Array String := Id.run do
     rules := rules ++ #[.sstoreSentry, .sstoreUnchanged, .sstoreDirty, .sstoreRemoveClearRefund,
       .sstoreRestoreRefund]
   if fork ≥ .berlin then
-    rules := rules ++ #[.accountRead false, .accountRead true, .sload false, .sload true,
-      .sstore false, .sstore true, .callAccess false, .callAccess true,
-      .selfdestructBeneficiary false, .selfdestructBeneficiary true]
+    rules := rules ++ #[.accountRead .warm, .accountRead .cold, .sload .warm, .sload .cold,
+      .sstore .warm, .sstore .cold, .callAccess .warm, .callAccess .cold,
+      .selfdestructBeneficiary .warm, .selfdestructBeneficiary .cold]
   else
     rules := rules.push .sloadFixedPrice
   if fork < .london then
@@ -311,7 +311,7 @@ public def gasRuleInventory (fork : Fork) : Array String := Id.run do
   if fork ≥ .shapella then
     rules := rules.push .createInitCode
   if fork ≥ .pectra then
-    rules := rules ++ #[.callDelegateAccess false, .callDelegateAccess true]
+    rules := rules ++ #[.callDelegateAccess .warm, .callDelegateAccess .cold]
   return rules.map GasRule.label ++ precompileInventory fork ++ frameInventory fork
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -435,18 +435,18 @@ private def storageRules (evm : Evm fork Meter) (write : Bool) : Array GasRule :
   let key := U256.toBeBytes word
   let address := evm.message.currentTarget
   -- EIP-2929, Storage read changes: the price depends on prior access to this account and key.
-  let cold := (accessStorageKey evm address key).1
-  if !write then return #[if fork ≥ .berlin then .sload cold else .sloadFixedPrice]
-  let access := whenRule (fork ≥ .berlin) (.sstore cold)
-  let some new := evm.stack.val[1]? | return access
+  let access := (accessStorageKey evm address key).1
+  if !write then return #[if fork ≥ .berlin then .sload access else .sloadFixedPrice]
+  let accessRules := whenRule (fork ≥ .berlin) (.sstore access)
+  let some new := evm.stack.val[1]? | return accessRules
   let original := evm.state.getStorageOriginal address key
   let current := evm.state.getStorage address key
-  return access ++ storageWriteRules (fork := fork) original current new
+  return accessRules ++ storageWriteRules (fork := fork) original current new
 
 private def callRules (fork : Fork) (charge : CallCharge) : Array GasRule := Id.run do
-  let mut rules := whenRule (fork ≥ .berlin) (.callAccess charge.targetAccess.cold)
-  if let some access := charge.delegateAccess then
-    rules := rules.push (.callDelegateAccess access.cold)
+  let mut rules := whenRule (fork ≥ .berlin) (.callAccess charge.targetAccess.kind)
+  if let some delegateAccess := charge.delegateAccess then
+    rules := rules.push (.callDelegateAccess delegateAccess.kind)
   rules := rules ++ whenRule (charge.valueCost > 0) .callValue
   rules := rules ++ whenRule (charge.newAccountExecutionGas > 0) .callNewAccount
   rules := rules ++ whenRule (charge.newAccountStateGas > 0) .callNewAccountState
@@ -481,10 +481,10 @@ private def creationRules (evm after : Evm fork Meter) (kind : CreateKind)
 private def selfdestructRules (evm after : Evm fork Meter) : Array GasRule := Id.run do
   let some word := evm.stack.val[0]? | return #[]
   let beneficiary := toAddressMasked word
-  let cold := (accessAddress evm beneficiary).1
+  let access := (accessAddress evm beneficiary).1
   let creates := selfdestructCreatesAccount fork evm.state evm.message.currentTarget beneficiary
-  return whenRule (fork ≥ .berlin) (.selfdestructBeneficiary cold) ++
-    whenRule (creates && selfdestructCost fork cold true > selfdestructCost fork cold false)
+  return whenRule (fork ≥ .berlin) (.selfdestructBeneficiary access) ++
+    whenRule (creates && selfdestructCost fork access true > selfdestructCost fork access false)
       .selfdestructNewAccount ++
     whenRule (selfdestructStateGas fork creates > 0) .selfdestructNewAccountState ++
     whenRule (after.substate.refundCounter > evm.substate.refundCounter) .selfdestructRefund

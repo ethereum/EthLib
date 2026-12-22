@@ -445,15 +445,38 @@ open GasCosts
 --
 -- A symbol `G_*` or `R_*` is in Appendix G of the Yellow Paper, Berlin or Shanghai version.
 
+/-- The kind of an access to an address or a storage slot, by [EIP-2929][eip-2929].
+
+An access is cold when its address or slot is not yet among those that the transaction accessed.
+
+Those start with the sender, the target, the precompiles, the access list and the coinbase.
+
+Before Berlin, every access counts as warm: no price depends on earlier accesses.
+
+[eip-2929]: https://eips.ethereum.org/EIPS/eip-2929#specification -/
+inductive AccessKind where
+  /-- An access to an address or a slot that the transaction has not accessed yet, from Berlin. -/
+  | cold
+  /-- An access to an address or a slot that the transaction has accessed, or one before Berlin. -/
+  | warm
+  deriving DecidableEq, Repr
+
+/-- The kind of an access to `item`: warm when `item` is among the `accessed` ones, else cold. -/
+def AccessKind.of {α γ : Type} [Membership α γ] (item : α) (accessed : γ)
+    [Decidable (item ∈ accessed)] : AccessKind :=
+  if item ∈ accessed then .warm else .cold
+
 /-- The price of SLOAD.
 
 From Berlin, it is the price of a cold or a warm access to the slot.
 
 Before Berlin, it does not depend on the access. -/
-def sloadCost (fork : Fork) (cold : Bool) : Nat :=
+def sloadCost (fork : Fork) (access : AccessKind) : Nat :=
   if fork ≥ .berlin then
     -- `G_coldsload` or `G_warmaccess` of Appendix G, which replace 800, by EIP-2929 §Parameters.
-    if cold then COLD_STORAGE_ACCESS else WARM_ACCESS
+    match access with
+    | .cold => COLD_STORAGE_ACCESS
+    | .warm => WARM_ACCESS
   else if fork ≥ .istanbul then
     -- EIP-1884 §Specification raises the price from 200 to 800.
     800
@@ -462,14 +485,15 @@ def sloadCost (fork : Fork) (cold : Bool) : Nat :=
     200
   else 50
 
-/-- The price of an access to an account at `fork`: cold on its first access in a transaction. -/
-def accountAccessCost (fork : Fork) (cold : Bool) : Nat :=
+/-- The price of a cold or a warm access to an account at `fork`. -/
+def accountAccessCost (fork : Fork) (access : AccessKind) : Nat :=
+  match access with
   -- `G_coldaccountaccess`: 2600 from Berlin (EIP-2929, Parameters).
   --
   -- 3000 from Glamsterdam (EIP-8038, Parameters).
-  if cold then (if fork ≥ .glamsterdam then 3000 else 2600)
+  | .cold => if fork ≥ .glamsterdam then 3000 else 2600
   -- `G_warmaccess`, 100 (EIP-2929, Parameters).
-  else WARM_ACCESS
+  | .warm => WARM_ACCESS
 
 /-- `G_expbyte`, the price per byte of the exponent of EXP. -/
 def expPerByteCost (fork : Fork) : Nat :=
@@ -510,7 +534,7 @@ def txDataTokenFloor (fork : Fork) : Nat :=
 /-- `G_accesslistaddress`, the price per address of an access list, read from Berlin. -/
 def accessListAddressCost (fork : Fork) : Nat :=
   -- From Glamsterdam, the cold minus the warm price, 2900 (EIP-8038, Conversion to gas costs).
-  if fork ≥ .glamsterdam then accountAccessCost fork true - WARM_ACCESS
+  if fork ≥ .glamsterdam then accountAccessCost fork .cold - WARM_ACCESS
   -- `ACCESS_LIST_ADDRESS_COST`, 2400, from Berlin (EIP-2930, Parameters).
   else 2400
 
@@ -549,7 +573,7 @@ It reads the cold price of Glamsterdam: a fork that changes that price restates 
 
 [eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#createcreate2
 -/
-def CREATE_ACCESS : Nat := ACCOUNT_WRITE + accountAccessCost .glamsterdam true
+def CREATE_ACCESS : Nat := ACCOUNT_WRITE + accountAccessCost .glamsterdam .cold
 
 end GasCosts
 
@@ -558,10 +582,10 @@ end GasCosts
 From Berlin, it is the price of a cold or a warm access to the account.
 
 Before Berlin, it does not depend on the access. -/
-def balanceCost (fork : Fork) (cold : Bool) : Nat :=
+def balanceCost (fork : Fork) (access : AccessKind) : Nat :=
   if fork ≥ .berlin then
     -- EIP-2929 §Specification replaces the price of 700 with the price of the access.
-    accountAccessCost fork cold
+    accountAccessCost fork access
   else if fork ≥ .istanbul then
     -- EIP-1884 §Specification raises the price from 400 to 700.
     700
@@ -577,13 +601,13 @@ From Berlin, it is the price of a cold or a warm access to the account.
 From Glamsterdam, it adds the price of a warm access for the read of the code.
 
 Before Berlin, it does not depend on the access. -/
-def externalBaseCost (fork : Fork) (cold : Bool) : Nat :=
+def externalBaseCost (fork : Fork) (access : AccessKind) : Nat :=
   if fork ≥ .glamsterdam then
     -- EIP-8038 §EXT* family update adds a warm access for the second read.
-    accountAccessCost fork cold + WARM_ACCESS
+    accountAccessCost fork access + WARM_ACCESS
   else if fork ≥ .berlin then
     -- EIP-2929 §Specification replaces the price of 700 with the price of the access.
-    accountAccessCost fork cold
+    accountAccessCost fork access
   else if fork ≥ .tangerineWhistle then
     -- EIP-150 §Specification raises the price from 20 to 700.
     700
@@ -594,10 +618,10 @@ def externalBaseCost (fork : Fork) (cold : Bool) : Nat :=
 From Berlin, it is the price of a cold or a warm access to the account.
 
 Before Berlin, it does not depend on the access. -/
-def extcodehashCost (fork : Fork) (cold : Bool) : Nat :=
+def extcodehashCost (fork : Fork) (access : AccessKind) : Nat :=
   if fork ≥ .berlin then
     -- EIP-2929 §Specification replaces the price of 700 with the price of the access.
-    accountAccessCost fork cold
+    accountAccessCost fork access
   else if fork ≥ .istanbul then
     -- EIP-1884 §Specification raises the price from 400 to 700.
     700
@@ -608,10 +632,10 @@ def extcodehashCost (fork : Fork) (cold : Bool) : Nat :=
 From Berlin, it is the price of a cold or a warm access to the account.
 
 Before Berlin, it does not depend on the access. -/
-def callBaseCost (fork : Fork) (cold : Bool) : Nat :=
+def callBaseCost (fork : Fork) (access : AccessKind) : Nat :=
   if fork ≥ .berlin then
     -- EIP-2929 §Specification replaces the price of 700 with the price of the access.
-    accountAccessCost fork cold
+    accountAccessCost fork access
   else if fork ≥ .tangerineWhistle then
     -- EIP-150 §Specification raises the price from 40 to 700.
     700

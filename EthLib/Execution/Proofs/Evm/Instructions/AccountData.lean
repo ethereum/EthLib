@@ -31,13 +31,13 @@ variable {fork : Fork} {Meter : Type}
 
 /-- Before Berlin, an access is warm and leaves the frame as it is. -/
 theorem accessAddress_of_lt_berlin (h : fork < .berlin) (evm : Evm fork Meter) (a : Address) :
-    accessAddress evm a = (false, evm) := by
+    accessAddress evm a = (.warm, evm) := by
   have : ¬fork ≥ .berlin := Nat.not_le_of_lt h
   simp [accessAddress, this]
 
 /-- From Berlin, an access is cold exactly when the transaction has not accessed the address. -/
 theorem accessAddress_fst (h : fork ≥ .berlin) (evm : Evm fork Meter) (a : Address) :
-    (accessAddress evm a).1 = decide (a ∉ evm.substate.accessedAddresses) := by
+    (accessAddress evm a).1 = AccessKind.of a evm.substate.accessedAddresses := by
   simp [accessAddress, h]
 
 /-- From Berlin, an access adds the address to the accessed addresses. -/
@@ -47,9 +47,9 @@ theorem mem_accessAddress (h : fork ≥ .berlin) (evm : Evm fork Meter) (a : Add
 
 /-- A second access to the same address is warm. -/
 theorem accessAddress_accessAddress_fst (evm : Evm fork Meter) (a : Address) :
-    (accessAddress (accessAddress evm a).2 a).1 = false := by
+    (accessAddress (accessAddress evm a).2 a).1 = .warm := by
   by_cases h : fork ≥ .berlin
-  · simp [accessAddress, h]
+  · simp [accessAddress, AccessKind.of, h]
   · simp [accessAddress, h]
 
 /-- An access keeps the message, the state and every part of the substate but its addresses. -/

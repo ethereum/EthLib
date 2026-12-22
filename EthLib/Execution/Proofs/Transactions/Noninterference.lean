@@ -399,7 +399,7 @@ private def callRest (message : Message fork) (target : Address) (substate : Sub
   match if fork ≥ .pectra then delegatedAddress code else none with
   | some delegate =>
     let meter ← if fork ≥ .glamsterdam then
-        (GasMeter.charge meter (accountAccessCost fork (delegate ∉ accessed))).mapError
+        (GasMeter.charge meter (accountAccessCost fork (.of delegate accessed))).mapError
           (·, state)
       else pure meter
     let state := state.recordAccountRead delegate
@@ -453,7 +453,7 @@ private theorem readsLe_callRest {message : Message fork} {target : Address}
       have hdg := readsLe_recordAccountRead (state.recordAccountRead target) dg
       by_cases hg : fork ≥ .glamsterdam
       · simp only [hg, ↓reduceIte]
-        cases GasMeter.charge meter (accountAccessCost fork (decide (dg ∉ accessed))) with
+        cases GasMeter.charge meter (accountAccessCost fork (AccessKind.of dg accessed)) with
         | error e => exact .refl _
         | ok m =>
           simp only
@@ -511,7 +511,7 @@ private theorem callRest_framesAgree {block : BlockState}
         horigin
       by_cases hg : fork ≥ .glamsterdam
       · simp only [hg, ↓reduceIte] at hreads ⊢
-        cases hm : GasMeter.charge meter (accountAccessCost fork (decide (dg ∉ accessed))) with
+        cases hm : GasMeter.charge meter (accountAccessCost fork (AccessKind.of dg accessed)) with
         | error e => exact ⟨rfl, hrecord⟩
         | ok m =>
           rw [hm] at hreads

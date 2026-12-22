@@ -191,7 +191,7 @@ theorem accessDelegation_accessCost_of_delegate {evm after : Evm fork Meter}
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
     {delegate : Address} (hd : delegatedAddress code = some delegate) :
     callee.accessCost =
-      accountAccessCost fork (decide (delegate ∉ evm.substate.accessedAddresses)) := by
+      accountAccessCost fork (AccessKind.of delegate evm.substate.accessedAddresses) := by
   obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
   rw [← accessAddress_fst (Nat.le_trans (by decide) pectra)]
 

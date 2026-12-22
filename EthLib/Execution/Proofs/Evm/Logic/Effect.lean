@@ -425,21 +425,21 @@ theorem SlotFact.Holds.of_agrees {touched : List (Address × U256)} {moved remad
     (hu : Untouched touched fact.address (U256.toBeBytes fact.key)) :
     fact.Holds state' substate' :=
   ⟨by rw [h.original]; exact hold.1, by rw [h.storage _ _ hu]; exact hold.2.1,
-    by rw [← hold.2.2]; exact decide_eq_decide.mpr (h.warm _ _ hu)⟩
+    by rw [← hold.2.2]; exact AccessKind.of_congr (h.warm _ _ hu)⟩
 
 /-- The price of a call that sends `value` and grows no memory, from Berlin.
 
 The value may be 0.
 
 It pays the access to the address, and `extra` for the value. -/
-abbrev callCost (fork : Fork) (value asked : U256) (gas extra : Nat) (cold : Bool) : Nat :=
-  (messageCallGas fork value asked.toNat gas 0 (callBaseCost fork cold + extra)).cost
+abbrev callCost (fork : Fork) (value asked : U256) (gas extra : Nat) (access : AccessKind) : Nat :=
+  (messageCallGas fork value asked.toNat gas 0 (callBaseCost fork access + extra)).cost
 
 /-- The gas that a call that sends `value` and grows no memory passes on, from Berlin.
 
 It counts the stipend when the value is not 0. -/
-abbrev callGas (fork : Fork) (value asked : U256) (gas extra : Nat) (cold : Bool) : Nat :=
-  (messageCallGas fork value asked.toNat gas 0 (callBaseCost fork cold + extra)).subCall
+abbrev callGas (fork : Fork) (value asked : U256) (gas extra : Nat) (access : AccessKind) : Nat :=
+  (messageCallGas fork value asked.toNat gas 0 (callBaseCost fork access + extra)).subCall
 
 /-- The message that a call of the kind `kind`, with no value of its own, sends from a frame. -/
 def CallMessage (kind : CallKind) (message : Message fork) (to : Address) (code data : ByteArray)
@@ -472,7 +472,7 @@ def AfterCall (code : ByteArray) (message : Message fork) (pc : Nat) (rest : Lis
     (base : TransactionState) (accessed : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
     (change : Change) (sure : Bool) (evm : Evm fork Nat) : Prop :=
   -- The frame gets back the gas that the callee leaves, at most the gas it passed on.
-  ∃ cold left base' accessed', left ≤ callGas fork value asked gas extra cold ∧
+  ∃ access left base' accessed', left ≤ callGas fork value asked gas extra access ∧
     -- The new base agrees with the old one outside the touched slots and the slots of the facts.
     --
     -- It also agrees on each account outside both the moved and the remade addresses.
@@ -489,7 +489,7 @@ def AfterCall (code : ByteArray) (message : Message fork) (pc : Nat) (rest : Lis
         ((outputStart.toNat, returned.extract 0 (min outputSize.toNat returned.size)) ::
           -- Memory keeps the facts apart from the output range.
           facts.filter (Apart outputStart.toNat outputSize.toNat))
-        (gas - callCost fork value asked gas extra cold + left)
+        (gas - callCost fork value asked gas extra access + left)
         -- The frame knows the facts of the effect and of the slots that it does not touch.
         --
         -- It adds the refund of the effect.
@@ -505,7 +505,7 @@ def AfterCall (code : ByteArray) (message : Message fork) (pc : Nat) (rest : Lis
         -- Either way, memory keeps the facts apart from the output range.
         (facts.filter (Apart outputStart.toNat outputSize.toNat))
         -- The frame keeps its facts of slots and its refund counter.
-        (gas - callCost fork value asked gas extra cold + left) slots refund base' accessed' out
+        (gas - callCost fork value asked gas extra access + left) slots refund base' accessed' out
         evm)
 
 /-- A call whose ranges lie in memory, with an input range of a fact, grows no memory. -/
@@ -549,7 +549,7 @@ private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : 
     -- The output range, the value, the gas asked, and the output on success.
     {outputStart outputSize value asked : U256} {returned : ByteArray}
     -- The failed outputs, the extra price, the access, the change, and whether success is sure.
-    {failed : ByteArray → Prop} {extra : Nat} {cold : Bool} {change : Change} {sure : Bool}
+    {failed : ByteArray → Prop} {extra : Nat} {access : AccessKind} {change : Change} {sure : Bool}
     -- The memory of `evm` has the size `size`.
     (hsize : evm.memory.size = size)
     -- The size is a multiple of 32.
@@ -568,7 +568,7 @@ private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : 
     -- The frame `caller` has the refund counter of `evm`.
     (hcss : caller.substate.refundCounter = evm.substate.refundCounter)
     -- The callee left `child`, with at most the gas that the call passes on.
-    (hle : child.gas ≤ callGas fork value asked gas extra cold)
+    (hle : child.gas ≤ callGas fork value asked gas extra access)
     -- The frame `child` has the effect of the change, as `caller` takes it in.
     (heff : Effects change caller child)
     -- When `sure` is true, `child` ends with no error.
@@ -583,7 +583,7 @@ private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : 
       (memoryWrite evm.memory outputStart.toNat
         (child.output.extract 0 (min outputSize.toNat child.output.size)))
       -- Its gas is the gas less the price of the call, plus the gas that `child` left.
-      (gas - callCost fork value asked gas extra cold + child.gas)
+      (gas - callCost fork value asked gas extra access + child.gas)
       -- Its state and substate are those of `caller` once it takes in `child`.
       (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
       -- Its return data is the output of `child`.
@@ -600,7 +600,7 @@ private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : 
   have hk : Known code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest) size
       ((outputStart.toNat, child.output.extract 0 (min outputSize.toNat child.output.size)) ::
         facts.filter (Apart outputStart.toNat outputSize.toNat))
-      (gas - callCost fork value asked gas extra cold + child.gas)
+      (gas - callCost fork value asked gas extra access + child.gas)
       (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
       child.output final := by
     have hm := hat.2.2.2.2.2.1
@@ -614,7 +614,7 @@ private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : 
       simp only [Apart, Bool.or_eq_true, decide_eq_true_eq, ByteArray.size_extract] at hapart ⊢
       omega
   have hagree' := hagree.trans heff.agrees
-  refine ⟨cold, child.gas, (incorporateChild fork caller child).state,
+  refine ⟨access, child.gas, (incorporateChild fork caller child).state,
     (incorporateChild fork caller child).substate.accessedStorageKeys, hle, ?_, ?_⟩
   · cases hok : child.error.isNone
     · simp only [hok] at hagree'
@@ -685,12 +685,12 @@ theorem callKind_stored
     -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas is at least the base price of a call to a cold address.
-    (hgas : callBaseCost fork true ≤ gas)
+    (hgas : callBaseCost fork .cold ≤ gas)
     -- The assumption `callee` says what each frame that ends such a message from the frame does.
-    (heffect : ∀ caller msg child cold, callee caller msg child →
+    (heffect : ∀ caller msg child access, callee caller msg child →
       -- The message is the one that the call sends, with the gas that the call passes on.
       CallMessage kind message (toAddressMasked to) calleeCode data
-        (callGas fork 0 asked gas 0 cold) msg →
+        (callGas fork 0 asked gas 0 access) msg →
       -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
       -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
@@ -735,7 +735,7 @@ theorem callKind_stored
       rw [hmd, memoryExtend_zero, ← hlen, hold.2]
     obtain ⟨hpre_slots, hpre_agree⟩ := stored_recordAccountRead hslots hagree hcs hcss
     obtain ⟨heff, hsure, hout, hfail⟩ := heffect caller msg child
-      (decide (toAddressMasked to ∉ evm.substate.accessedAddresses)) hc
+      (AccessKind.of (toAddressMasked to) evm.substate.accessedAddresses) hc
       ⟨hmg, hmc, hmt, hmtg, hmca, hmcode, hdata, hmv, hmdep, hmst⟩ hpre_slots hpre_agree
     rw [memoryExtend_zero] at hat'
     exact afterCall_of_at hsize hmod hall hrefund houtput hpre_slots hpre_agree
@@ -771,12 +771,12 @@ theorem call_stored
     -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas is at least the base price of a call to a cold address.
-    (hgas : callBaseCost fork true ≤ gas)
+    (hgas : callBaseCost fork .cold ≤ gas)
     -- The assumption `callee` says what each frame that ends such a message from the frame does.
-    (heffect : ∀ caller msg child cold, callee caller msg child →
+    (heffect : ∀ caller msg child access, callee caller msg child →
       -- The message of CALL runs the code of `to` on `to`, from the current account.
       CallMessage .call message (toAddressMasked to) calleeCode data
-        (callGas fork 0 asked gas 0 cold) msg →
+        (callGas fork 0 asked gas 0 access) msg →
       -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
       -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
@@ -832,12 +832,12 @@ theorem staticcall_stored
     -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas is at least the base price of a call to a cold address.
-    (hgas : callBaseCost fork true ≤ gas)
+    (hgas : callBaseCost fork .cold ≤ gas)
     -- The assumption `callee` says what each frame that ends such a message from the frame does.
-    (heffect : ∀ caller msg child cold, callee caller msg child →
+    (heffect : ∀ caller msg child access, callee caller msg child →
       -- The static message of STATICCALL runs the code of `to` on `to`, from the current account.
       CallMessage .staticcall message (toAddressMasked to) calleeCode data
-        (callGas fork 0 asked gas 0 cold) msg →
+        (callGas fork 0 asked gas 0 access) msg →
       -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
       -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
@@ -894,12 +894,12 @@ theorem delegatecall_stored
     -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas is at least the base price of a call to a cold address.
-    (hgas : callBaseCost fork true ≤ gas)
+    (hgas : callBaseCost fork .cold ≤ gas)
     -- The assumption `callee` says what each frame that ends such a message from the frame does.
-    (heffect : ∀ caller msg child cold, callee caller msg child →
+    (heffect : ∀ caller msg child access, callee caller msg child →
       -- DELEGATECALL runs the code of `to` on the current account, keeping the sender and value.
       CallMessage .delegatecall message (toAddressMasked to) calleeCode data
-        (callGas fork 0 asked gas 0 cold) msg →
+        (callGas fork 0 asked gas 0 access) msg →
       -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
       -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
@@ -956,12 +956,12 @@ theorem callcode_stored
     -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas is at least the base price of a call to a cold address.
-    (hgas : callBaseCost fork true ≤ gas)
+    (hgas : callBaseCost fork .cold ≤ gas)
     -- The assumption `callee` says what each frame that ends such a message from the frame does.
-    (heffect : ∀ caller msg child cold, callee caller msg child →
+    (heffect : ∀ caller msg child access, callee caller msg child →
       -- The message of CALLCODE runs the code of `to` on and from the current account.
       CallMessage .callcode message (toAddressMasked to) calleeCode data
-        (callGas fork 0 asked gas 0 cold) msg →
+        (callGas fork 0 asked gas 0 access) msg →
       -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
       -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
@@ -1037,14 +1037,14 @@ theorem callValue_stored
     -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers a cold access, `v`, and a new account if `to` is dead in the base state.
-    (hgas : callBaseCost fork true +
+    (hgas : callBaseCost fork .cold +
       (callNewAccountGas fork base (toAddressMasked to) v + callValueCost fork v) ≤ gas)
     -- The assumption `callee` says what each frame that ends such a message from the frame does.
-    (heffect : ∀ caller msg child cold, callee caller msg child →
+    (heffect : ∀ caller msg child access, callee caller msg child →
       -- The message of CALL carries and moves `v`, with the gas that the call passes on.
       ValueMessage message (toAddressMasked to) calleeCode data v
         (callGas fork v asked gas
-          (callNewAccountGas fork base (toAddressMasked to) v + callValueCost fork v) cold) msg →
+          (callNewAccountGas fork base (toAddressMasked to) v + callValueCost fork v) access) msg →
       -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
       -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
@@ -1093,7 +1093,7 @@ theorem callValue_stored
     (by
       rw [hext, hnew]
       have := callBaseCost_le_cold fork
-        (decide (toAddressMasked to ∉ evm.substate.accessedAddresses))
+        (AccessKind.of (toAddressMasked to) evm.substate.accessedAddresses)
       dsimp only
       omega)
   rw [hext, hnew, Nat.add_assoc] at hcall
@@ -1105,7 +1105,7 @@ theorem callValue_stored
       rw [hmd, memoryExtend_zero, ← hlen, hold.2]
     obtain ⟨hpre_slots, hpre_agree⟩ := stored_recordAccountRead hslots hagree hcs hcss
     obtain ⟨heff, hsure, hout, hfail⟩ := heffect caller msg child
-      (decide (toAddressMasked to ∉ evm.substate.accessedAddresses)) hc
+      (AccessKind.of (toAddressMasked to) evm.substate.accessedAddresses) hc
       ⟨hmg, hmc, hmt, hmtg, hmca, hmcode, hdata, hmv, hmtr, hmdep, hmst⟩ hpre_slots hpre_agree
     rw [memoryExtend_zero] at hat'
     exact afterCall_of_at hsize hmod hall hrefund houtput hpre_slots hpre_agree

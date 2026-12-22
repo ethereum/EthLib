@@ -61,6 +61,15 @@ RuleHistoryTest.Rules.maxCount | - | 18446744073709551615
 RuleHistoryTest.Rules.target · | early | none
 RuleHistoryTest.Rules.target · | middle | none
 RuleHistoryTest.Rules.target · | late | some 6
+RuleHistoryTest.Rules.weight · small | early | 1
+RuleHistoryTest.Rules.weight · small | middle | 1
+RuleHistoryTest.Rules.weight · small | late | 1
+RuleHistoryTest.Rules.weight · large | early | 3
+RuleHistoryTest.Rules.weight · large | middle | 3
+RuleHistoryTest.Rules.weight · large | late | 3
+RuleHistoryTest.Rules.weight · medium | early | 2
+RuleHistoryTest.Rules.weight · medium | middle | 2
+RuleHistoryTest.Rules.weight · medium | late | 2
 END
 
 if history --file "$WORK/found" >"$WORK/out" && diff -u "$WORK/expected" "$WORK/found"; then
