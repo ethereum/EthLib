@@ -152,7 +152,7 @@ theorem size_builderRecord (read : U256 → U256) (index : U256) :
 
 /-- The storage after the system call of a block, from the storage `read`.
 
-The head moves past at most `max` requests, or the queue empties.
+The head moves past at most `max` requests; when that empties the queue, head and tail go to 0.
 
 Slot 0 then holds the inhibitor when the call has an input, and 0 otherwise. -/
 def afterSystemCall (max : Nat) (input : ByteArray) (read : U256 → U256) : U256 → U256 :=
@@ -163,7 +163,7 @@ variable {fork : Fork} {message : Message fork} {returnData : ByteArray}
 
 /-! ## The start and the end of the call -/
 
-/-- At the loop head at byte 0x193, with all `c` records written, the loop leaves at 0x1e4. -/
+/-- At the loop head at byte 0x193, with the counter at `c`, the loop leaves at 0x1e4. -/
 private theorem validator_loop_exit {M : ByteArray} {g c : Nat} {S : TransactionState}
     {ss : Substate}
     {r2 tail : U256} {Q : Evm fork Nat → Prop} (hg : 30 ≤ g)
@@ -194,7 +194,7 @@ private theorem validator_start {gas : Nat} {state : TransactionState} {substate
     (hgas : 5000 ≤ gas)
     -- From the loop head at 0x193, with 0, the count, the head and the tail, the code ends in `Q`.
     (next : ∀ S' ss' g', WritesStorage message.currentTarget r state S' →
-      -- The new state only records reads of the contract and keeps the pending code hashes.
+      -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       (.hegota ≤ fork → S'.pendingCode = state.pendingCode) → gas ≤ g' + 5000 →
       -- The loop starts with no record written, on at most 5,000 gas less.
       Spec fork (At VALIDATOR_CODE message 0x193 [BitVec.ofNat 256 0,
@@ -275,7 +275,7 @@ private theorem validator_start {gas : Nat} {state : TransactionState} {substate
       r 2, r 3]) (by rw [hn]; rfl) rfl rfl ?_
     exact next _ ss₂ _ hw (fun _ => rfl) (by omega)
 
-/-- At the loop head at byte 0x161, with all `c` records written, the loop leaves at 0x1a2. -/
+/-- At the loop head at byte 0x161, with the counter at `c`, the loop leaves at 0x1a2. -/
 private theorem builder_loop_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss : Substate}
     {r2 tail : U256} {Q : Evm fork Nat → Prop} (hg : 30 ≤ g)
     (next : ∀ g', g ≤ g' + 30 → Spec fork (At BUILDER_CODE message 0x1a2
@@ -305,7 +305,7 @@ private theorem builder_start {gas : Nat} {state : TransactionState} {substate :
     (hgas : 5000 ≤ gas)
     -- From the loop head at 0x161, with 0, the count, the head and the tail, the code ends in `Q`.
     (next : ∀ S' ss' g', WritesStorage message.currentTarget r state S' →
-      -- The new state only records reads of the contract and keeps the pending code hashes.
+      -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       (.hegota ≤ fork → S'.pendingCode = state.pendingCode) → gas ≤ g' + 5000 →
       -- The loop starts with no record written, on at most 5,000 gas less.
       Spec fork (At BUILDER_CODE message 0x161 [BitVec.ofNat 256 0,
@@ -655,7 +655,7 @@ private theorem mstore_grow_words {code : ByteArray} {pc t : Nat} {start value :
     (hgas : 150 ≤ gas)
     -- Take memory `M'`: `M` grown by `e` bytes, with the word written at `t`.
     (next : ∀ M' e g', M' = memoryWrite (memoryExtend M e) t (wordBytes value) →
-      -- The grown memory holds the word, and `M'` ends at the word or at `M`.
+      -- The grown memory holds the word; `M'` ends at the word rounded up to a word, or at `M`.
       t + 32 ≤ M.size + e → M'.size = max M.size (ceil32 (t + 32)) → M'.size % 32 = 0 →
       -- The step spent at most 150 gas, and from `pc + 1` the code ends in `Q`.
       gas ≤ g' + 150 →
@@ -696,7 +696,7 @@ private theorem holds_validatorRecord
     {v₀ v₁ v₂ v₃ v₄ : U256}
     -- Memory holds `pre` from offset 0, and `pre` has `off` bytes.
     (hpre : Holds M 0 pre) (hoff : pre.size = off)
-    -- The first write puts the caller, shifted left by 12 bytes, at `off`.
+    -- The first write puts the first slot, shifted left by 12 bytes, at `off`: the caller leads.
     (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))
     -- The second write puts the first slot at `off + 148`, so its top 2 bytes end the record.
     (hM₂ : M₂ = memoryWrite (memoryExtend M₁ e₂) (off + 148) (wordBytes v₀))
@@ -795,7 +795,7 @@ private theorem validator_body_rest {read : U256 → U256} {S : TransactionState
     (hfork : .shapella ≤ fork) (hpure : message.txEnv.pure = false) (hk : k < 1024)
     -- The storage is `read`, and the record goes at `150 * k`.
     (hread : storageOf S message.currentTarget = read) (hoff : off.toNat = 150 * k)
-    -- Memory has whole words, and ends between that record and 211 bytes past it.
+    -- Memory has whole words, and ends between that record and 211 bytes past its start.
     (hMs : M.size % 32 = 0) (hlo : 150 * k ≤ M.size) (hhi : M.size ≤ 150 * k + 211)
     -- The frame has at least 9,100 gas.
     (hg : 9100 ≤ g)
@@ -811,7 +811,7 @@ private theorem validator_body_rest {read : U256 → U256} {S : TransactionState
       150 * k + 84 + 32 ≤ M₄.size + e₅ → 150 * k + 116 + 32 ≤ M₅.size + e₆ →
       -- Memory keeps whole words, grows, and ends at most 211 bytes past the record.
       M₆.size % 32 = 0 → M.size ≤ M₆.size → M₆.size ≤ 150 * k + 211 →
-      -- The new state only records reads of the contract and keeps the pending code hashes.
+      -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       WritesStorage message.currentTarget read S S' →
       (.hegota ≤ fork → S'.pendingCode = S.pendingCode) →
       -- The writes spent at most 9,100 gas, and from the loop head the code ends in `Q`.
@@ -909,14 +909,14 @@ private theorem validator_body {read : U256 → U256} {S : TransactionState} {ss
     (hread : storageOf S message.currentTarget = read)
     -- Memory holds the first `k` records, in whole words.
     (hM : Holds M 0 (taken validatorRecord read k)) (hMs : M.size % 32 = 0)
-    -- Memory ends at most 192 bytes past those records, and the frame has 12,000 gas.
+    -- Memory ends at most 192 bytes past those records, and the frame has at least 12,000 gas.
     (hMb : M.size ≤ 150 * k + 192) (hg : 12000 ≤ g)
     -- From the loop head with `k + 1`, with one more record in memory, the code ends in `Q`.
     (next : ∀ M' S' g' ss',
       Holds M' 0 (taken validatorRecord read (k + 1)) → M'.size % 32 = 0 →
       -- Memory still ends at most 192 bytes past the records.
       M'.size ≤ 150 * (k + 1) + 192 →
-      -- The new state only records reads of the contract and keeps the pending code hashes.
+      -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       WritesStorage message.currentTarget read S S' →
       (.hegota ≤ fork → S'.pendingCode = S.pendingCode) →
       -- The run spent at most 12,000 gas.
@@ -1080,14 +1080,14 @@ private theorem builder_body {read : U256 → U256} {S : TransactionState} {ss :
     (hread : storageOf S message.currentTarget = read)
     -- Memory holds the first `k` records, in whole words.
     (hM : Holds M 0 (taken builderRecord read k)) (hMs : M.size % 32 = 0)
-    -- Memory ends at most 192 bytes past those records, and the frame has 12,000 gas.
+    -- Memory ends at most 192 bytes past those records, and the frame has at least 12,000 gas.
     (hMb : M.size ≤ 108 * k + 192) (hg : 12000 ≤ g)
     -- From the loop head with `k + 1`, with one more record in memory, the code ends in `Q`.
     (next : ∀ M' S' g' ss',
       Holds M' 0 (taken builderRecord read (k + 1)) → M'.size % 32 = 0 →
       -- Memory still ends at most 192 bytes past the records.
       M'.size ≤ 108 * (k + 1) + 192 →
-      -- The new state only records reads of the contract and keeps the pending code hashes.
+      -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       WritesStorage message.currentTarget read S S' →
       (.hegota ≤ fork → S'.pendingCode = S.pendingCode) →
       -- The run spent at most 12,000 gas.
@@ -1225,7 +1225,7 @@ private theorem spec_validator_dequeue {gas : Nat} {state : TransactionState} {s
     -- The head of the queue is not past the tail.
     (hq : (storageOf state message.currentTarget 2).toNat ≤
       (storageOf state message.currentTarget 3).toNat)
-    -- The input has fewer than `2^256` bytes, and the frame has 20,000,000 gas.
+    -- The input has fewer than `2^256` bytes, and the frame has at least 20,000,000 gas.
     (hdata : message.calldata.size < 2 ^ 256) (hgas : 20000000 ≤ gas) :
     -- From byte 0, the frame ends with no error.
     Spec fork (At VALIDATOR_CODE message 0 [] .empty gas state substate .empty) fun evm =>
@@ -1282,7 +1282,7 @@ private theorem spec_builder_dequeue {gas : Nat} {state : TransactionState} {sub
     -- The head of the queue is not past the tail.
     (hq : (storageOf state message.currentTarget 2).toNat ≤
       (storageOf state message.currentTarget 3).toNat)
-    -- The input has fewer than `2^256` bytes, and the frame has 20,000,000 gas.
+    -- The input has fewer than `2^256` bytes, and the frame has at least 20,000,000 gas.
     (hdata : message.calldata.size < 2 ^ 256) (hgas : 20000000 ≤ gas) :
     -- From byte 0, the frame ends with no error.
     Spec fork (At BUILDER_CODE message 0 [] .empty gas state substate .empty) fun evm =>

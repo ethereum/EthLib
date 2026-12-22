@@ -12,6 +12,7 @@ Not yet released.
 - In Lean on the PQ branch, from Hegotá, the system calls to both EIP-8483 registration contracts succeed ([#7049](https://github.com/ethereum/EthLib/pull/7049)).
   Each returns the records of at most 1,024 requests from the head of its queue, moves the head and sets its inhibitor slot.
   The consensus layer decodes each output as the requests of type 5 or 6.
+  They assume the code that EthLib installs at each address and a queue head not past its tail.
   `systemCall_dequeue_validator` and `systemCall_dequeue_builder` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrations.lean`) state the calls.
   `validatorPqRegistration_systemCall` and `builderPqRegistration_systemCall` (new, `Engine/Proofs/PqRegistrationRequests.lean`) add the decoding.
   No existing public statement changes.

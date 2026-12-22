@@ -373,7 +373,7 @@ private theorem setRequestList_builderPq {preset : Preset} {fork : Fork} (hfork 
     SszType.deserialize_serialize h, bind, Except.bind, Except.mapError, pure, Except.pure,
     gloas, hfork]
 
-/-- From Hegotá, the validator registration call returns requests that the consensus layer reads. -/
+/-- From Hegotá, the validator registration call returns requests the consensus layer decodes. -/
 theorem validatorPqRegistration_systemCall {preset : Preset} {fork : Fork}
     {env : BlockEnvironment fork} {block : BlockState} {data : ByteArray} {read : U256 → U256}
     -- The fork is Hegotá or later.
@@ -409,7 +409,7 @@ theorem validatorPqRegistration_systemCall {preset : Preset} {fork : Fork}
         SszType.serialize request.pqData =
           .ok ((wordBytes (read (slot + 2))).extract 16 32 ++ wordBytes (read (slot + 3)) ++
             wordBytes (read (slot + 4))) ∧
-        -- The sweep threshold is the top 2 bytes of the first slot.
+        -- The bytes of the sweep threshold are the top 2 bytes of the first slot.
         SszType.serialize request.sweepThreshold = .ok ((wordBytes (read slot)).extract 0 2)) ∧
       -- The output is the SSZ of the list.
       SszType.serialize requests = .ok out.returnData ∧
