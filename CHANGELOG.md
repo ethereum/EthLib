@@ -6236,6 +6236,7 @@ Not yet released.
   `Bls.Fp2.fieldOps_square_eq_mul` (new, `Cryptography/Proofs/Bls/Fp2.lean`) and `Secp256k1.Fp.toZ_eq_toZMod` (new, `Cryptography/Proofs/Secp256k1/Curve.lean`) replace private copies in several files.
   `Kzg.evalPolyAt_singleton` moves from `Cryptography/Proofs/Kzg/CellBatchBinding.lean` to `Cryptography/Proofs/Kzg/Polynomials.lean`.
   Migration: use `Bls.Fr.one_eq_one`, `Bls.Fp2.isZero_iff` and `Bls.Fp2.beq_iff_eq` in their place.
+
 - In Lean, `Bls12381.g1_toAffine_one` (`Execution/Proofs/Evm/Precompiles/Bls12381/Encoding.lean`) is removed: it restated `Bls.G1.toAffine_of_z_one` (`Cryptography/Proofs/Bls/Compress.lean`), which is now public ([#7061](https://github.com/ethereum/EthLib/pull/7061)).
   Migration: use `Bls.G1.toAffine_of_z_one` in its place.
   `TransactionState.accountExistsAndIsEmpty_setAccount_self` (`Execution/Proofs/State/Tracker.lean`) is now public too, and replaces a private copy in `Execution/Proofs/Evm/Call/CreateOrder.lean`.
