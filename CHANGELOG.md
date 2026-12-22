@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, two clock reads determine the full fork-choice tick across any gap of slots ([#7092](https://github.com/ethereum/EthLib/pull/7092)).
-  `Store.onTick_eq_endpoints` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) equates the slot-by-slot tick loop to one update that reads the target slot, then the current slot.
+  `Store.onTick_eq_endpoints` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) equates the tick to one update that reads the target slot, then the current slot.
+  The tick here is the catch-up slot by slot, then the tick at the time itself.
   It keeps the first arithmetic error, and a later slot clears the proposer boost.
   A later epoch promotes each unrealized checkpoint with a greater epoch.
   This holds even when the target slot does not start its epoch.

@@ -623,7 +623,7 @@ private theorem startsEpoch_iff_epoch_lt {old new : Slot} (adjacent : new.toNat 
       UInt64.toNat_inj.mp (by rw [rounded, Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero remainder)])
     rw [firstSlot, UInt64.sub_self]
 
-/-- A tick that moves the clock at most one slot forward gives the store moved between them. -/
+/-- A tick to a slot at most one after the current one gives the store moved between them. -/
 private theorem onTickPerSlot_eq_tickedStore {old new : Slot} {timeMs : UInt64}
     (before : store.getCurrentSlot config = .ok old)
     (after : computeSlotAtTimeMs config store.genesisTimeMs timeMs = .ok new)
@@ -692,7 +692,7 @@ theorem onTick_eq_endpoints
       ((computeSlotAtTimeMs config store.genesisTimeMs timeMs).mapError ForkChoiceError.arith).bind
         -- Once both reads succeed, the tick cannot fail.
         (fun last => (store.getCurrentSlot config).map fun old =>
-          -- Whether the target slot is in a later epoch, at any slot of that epoch.
+          -- Whether the target slot is in a later epoch, whether or not it starts that epoch.
           let crossed := computeEpochAtSlot preset old < computeEpochAtSlot preset last
           -- An unrealized checkpoint replaces the current one when it is newer, across an epoch.
           let pick := fun (current unrealized : Checkpoint) =>
