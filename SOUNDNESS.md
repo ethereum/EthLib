@@ -7426,6 +7426,10 @@ It rests on `fastAggregateVerify_sign`: an honest signature passes the fast aggr
 The message names a known block of its slot, and its validator holds a seat in the committee that the state of that block reads.
 The handler then reduces to recording the votes of the message at each position of the validator.
 That recording can still fail when the store holds no votes for the root of the block.
+From PQ, `onPayloadAttestationMessage_getPayloadAttestationMessageXmssSignature` proves the same for a leanXMSS signature, whether the message came from the wire or from a block.
+It assumes that, under the leanXMSS public key of the validator, the verifier accepts every signature that the prover makes with its secret key at that leaf.
+Both rest on `onPayloadAttestationMessage_of_validatePtcMessage`: the handler records the votes of a seated member whose message passes the wire checks.
+From Gloas, `onPayloadAttestationMessage_notInPtc` shows that the handler refuses a validator with no seat in the committee that the state of the block reads.
 
 The validator finds its seat in the state of its duty, while the handler reads the state of the block.
 `getPtc_eq_of_chainSteps` (`Consensus/Proofs/Transition/PtcKept.lean`) shows that two states give a slot the same committee when chain steps reach both from one state from Gloas.
@@ -7434,6 +7438,13 @@ It also assumes that the last epoch of the lookahead of each of the two states, 
 Inside an epoch a step keeps the window.
 At an epoch boundary it drops the first epoch of committees and draws one new last epoch, so each kept committee moves down one epoch of positions.
 `onPayloadAttestationMessage_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) composes the two, before PQ, for a validator that found the slot with `getPtcAssignment`.
+Across the upgrade to PQ, `getPtc_take_of_chainSteps` (`Consensus/Proofs/Transition/PtcKept.lean`) gives the committee at the later state as the committee of the common state, cut to the size at the later fork.
+`getPtc_ok_of_chainSteps` is its case without the upgrade, where the cut keeps the whole committee.
+From PQ, `getPtc_eq_take_of_chainSteps_pq` (`Consensus/Proofs/HonestPtcSeat.lean`) gives the committee of the block state as the duty committee cut to the size at PQ.
+So a seat from a duty state before PQ survives exactly when one of its positions is below that size.
+`onPayloadAttestationMessage_of_getPtcAssignment_pq` shows that the handler records the votes when a seat survives.
+`onPayloadAttestationMessage_of_getPtcAssignment_cut_pq` shows that it refuses the vote otherwise.
+No theorem covers a duty state from PQ with a block state before PQ, for a slot of the epoch before the upgrade.
 A successful assignment already shows that the last epoch of the lookahead of the state of the duty fits in 64 bits.
 So the composed theorem assumes only that the last epoch of the lookahead of the state of the block, and the length of the window, fit in 64 bits.
 It does not cover a common state before Gloas, since the upgrade to Gloas draws a new window.
@@ -7449,7 +7460,9 @@ From the state, a signature reads only the fork version at the epoch of the slot
 Chain steps that start and end at one fork keep both (`SigningContextKept.of_chainSteps`, `Consensus/Proofs/Transition/SigningContextKept.lean`), so the two signatures are equal.
 The theorem takes no premise on the signing context: it builds both contexts from the chain steps that reach the state of the duty and the state of the block.
 The theorem does not apply when an upgrade lies between the common state and either of the two states.
-When both states are past the upgrade, `forkVersions_eq_of_fork` (`Consensus/Proofs/Transition/ForkVersions.lean`) gives them the same versions from a genesis of deposits, but no PTC theorem uses it.
+From PQ, `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned_pq` covers a vote signed under a PQ duty state.
+Both states are at the same fork from PQ, reached from a common state from Gloas after one genesis of deposits.
+It uses `forkVersions_eq_of_fork` (`Consensus/Proofs/Transition/ForkVersions.lean`) and `xmssSignAtEpoch_eq_of_versionAt` to equate the two signatures and record the vote.
 When the state of the duty is before an upgrade and the state of the block after it, the two can read different versions.
 At an epoch from that upgrade, the first reads the version before the upgrade and the second the version of the new fork, so the two signatures can differ.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.

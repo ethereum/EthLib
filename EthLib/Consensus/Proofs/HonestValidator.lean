@@ -86,6 +86,23 @@ theorem signAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork} 
     simp only [getDomain, Option.getD_some, version, root]
   simp only [signAtEpoch, domain]
 
+/-- A leanXMSS signature at an epoch is the same in two states with one domain there. -/
+theorem xmssSignAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset post} {prover : XMSSProver}
+    {domainType : DomainType} {epoch : Epoch} {object : α} {leafIndex : UInt64} {key : Bytes32}
+    -- The two states read one fork version at the epoch.
+    (version : other.forkVersions.versionAt epoch = state.forkVersions.versionAt epoch)
+    -- They have one genesis validators root.
+    (root : other.genesisValidatorsRoot = state.genesisValidatorsRoot) :
+    -- The signature at the epoch in `other` is the one in `state`.
+    xmssSignAtEpoch config other prover domainType epoch object leafIndex key =
+      xmssSignAtEpoch config state prover domainType epoch object leafIndex key := by
+  -- The domain reads the fork version of the epoch and the genesis validators root.
+  have domain : getDomain config other domainType (some epoch) =
+      getDomain config state domainType (some epoch) := by
+    simp only [getDomain, Option.getD_some, version, root]
+  simp only [xmssSignAtEpoch, domain]
+
 /-- A signature at an epoch passes the check of a signature at that epoch, under its public key. -/
 theorem isValidSignatureAtEpoch_of_signAtEpoch {α : Type} [SszType α]
     {config : Config} {state : BeaconState preset fork} {domainType : DomainType}
@@ -1615,6 +1632,40 @@ theorem validatePtcMessage_getPayloadAttestationMessageXmssSignature
     ↓reduceDIte, found, domained, rooted, Except.mapError, pure, Except.pure]
   simp [SignatureChecks.verifyAt, notBefore, signs, keyPair]
 
+/-- From Gloas: the handler records the votes of a member whose message passes the wire checks. -/
+theorem onPayloadAttestationMessage_of_validatePtcMessage
+    -- The fork is Gloas or later.
+    {checks : SignatureChecks} {store : Store preset} {gloas : .glamsterdam ≤ fork}
+    {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
+    -- The message names a known block, whose state is `state`.
+    (known : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
+    -- The message is for the slot of that block.
+    (atSlot : message.data.slot = state.slot) {ptc : PayloadTimelinessCommittee preset fork}
+    -- The committee of that slot, as the state of the block reads it, is `ptc`.
+    (seated : getPtc config state gloas message.data.slot = .ok ptc)
+    -- The validator holds a seat in it.
+    (member : message.validatorIndex ∈ ptc.toList)
+    -- The checks of a message from the wire pass.
+    (valid : ∀ bound, store.validatePtcMessage config checks state message bound = .ok ())
+    -- The message came from the wire or from a block.
+    (isFromBlock : Bool) :
+    -- The handler records the votes of the message at each position of the validator.
+    store.onPayloadAttestationMessage config checks gloas message isFromBlock =
+      store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) := by
+  -- The seat gives a first position.
+  obtain ⟨index, inside, seat⟩ := List.getElem_of_mem member
+  have position : (⟨index, by simpa using inside⟩ : Fin (ptcSize preset fork).toNat) ∈
+      ptcPositions ptc message.validatorIndex := by
+    simp [ptcPositions, ← seat]
+  obtain ⟨first, rest, positions⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem position)
+  have stateOk : store.forkedBlockState message.data.beaconBlockRoot = .ok ⟨fork, state⟩ := by
+    simp [Store.forkedBlockState, known, pure, Except.pure]
+  unfold Store.onPayloadAttestationMessage
+  rw [atSlot] at seated
+  simp only [stateOk, atSlot, gloas, seated, positions, valid, bind, Except.bind, ne_eq,
+    not_true_eq_false, ↓reduceIte, ↓reduceDIte, Except.mapError, List.head?_cons, Option.elim,
+    pure, Except.pure, ite_self]
+
 /-- From Gloas: the handler takes a signed payload attestation message of a committee member. -/
 theorem onPayloadAttestationMessage_getPayloadAttestationMessageSignature
     -- The fork is Gloas or later.
@@ -1640,23 +1691,76 @@ theorem onPayloadAttestationMessage_getPayloadAttestationMessageSignature
     -- The handler records the votes of the message at each position of the validator.
     store.onPayloadAttestationMessage config .bls gloas
         { message with signature := fun _ => signature } false =
-      store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) := by
-  -- The seat gives a first position, which bounds the size of the committee.
-  obtain ⟨index, inside, seat⟩ := List.getElem_of_mem member
-  have position : (⟨index, by simpa using inside⟩ : Fin (ptcSize preset fork).toNat) ∈
-      ptcPositions ptc message.validatorIndex := by
-    simp [ptcPositions, ← seat]
-  obtain ⟨first, rest, positions⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem position)
-  have valid := validatePtcMessage_getPayloadAttestationMessageSignature (store := store)
-    signed found keyed first.pos current before
+      store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) :=
+  onPayloadAttestationMessage_of_validatePtcMessage
+    (message := { message with signature := fun _ => signature }) known atSlot seated member
+    (fun bound => validatePtcMessage_getPayloadAttestationMessageSignature signed found keyed bound
+      current before) false
+
+/-- From PQ: the handler takes a leanXMSS-signed payload attestation message of a member. -/
+theorem onPayloadAttestationMessage_getPayloadAttestationMessageXmssSignature
+    {config : Config} {checks : SignatureChecks} {store : Store preset}
+    -- The fork is PQ or later.
+    {gloas : .glamsterdam ≤ fork} (pq : .pq ≤ fork)
+    {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
+    {prover : Cryptography.Xmss.XMSSProver} {key : Bytes32} {leaf : UInt64}
+    {signature : Cryptography.Xmss.XMSSSignature}
+    -- The message names a known block, whose state is `state`.
+    (known : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
+    -- The message is for the slot of that block.
+    (atSlot : message.data.slot = state.slot) {ptc : PayloadTimelinessCommittee preset fork}
+    -- The committee of that slot, as the state of the block reads it, is `ptc`.
+    (seated : getPtc config state gloas message.data.slot = .ok ptc)
+    -- The validator holds a seat in it.
+    (member : message.validatorIndex ∈ ptc.toList)
+    -- The validator signs the message under the state of the block.
+    (signed : getPayloadAttestationMessageXmssSignature config state prover message key leaf =
+      .ok signature)
+    -- In that state, the registry holds the validator of the message.
+    {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    -- Under the validator's leanXMSS key, the verifier accepts what the prover signs at the leaf.
+    (keyPair : ∀ root,
+      checks.xmss.verify validator.xmssPubkey root (prover.sign key leaf root) = true)
+    -- The message is for the current slot, from the wire or from a block.
+    (current : store.getCurrentSlot config = .ok message.data.slot) (isFromBlock : Bool) :
+    -- The handler records the votes of the message at each position of the validator.
+    store.onPayloadAttestationMessage config checks gloas
+        { message with xmssSignature := fun _ => signature } isFromBlock =
+      store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) :=
+  onPayloadAttestationMessage_of_validatePtcMessage
+    (message := { message with xmssSignature := fun _ => signature }) known atSlot seated member
+    (fun bound => validatePtcMessage_getPayloadAttestationMessageXmssSignature pq signed found
+      keyPair bound current) isFromBlock
+
+/-- From Gloas: the handler refuses a validator without a seat in the committee of its block. -/
+theorem onPayloadAttestationMessage_notInPtc
+    {config : Config} {checks : SignatureChecks} {store : Store preset}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
+    {message : PayloadAttestationMessage fork}
+    -- The message names a known block, whose state is `state`.
+    (known : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
+    -- The message is for the slot of that block.
+    (atSlot : message.data.slot = state.slot) {ptc : PayloadTimelinessCommittee preset fork}
+    -- The committee of that slot, as the state of the block reads it, is `ptc`.
+    (seated : getPtc config state gloas message.data.slot = .ok ptc)
+    -- The validator holds no seat in it.
+    (absent : message.validatorIndex ∉ ptc.toList) (isFromBlock : Bool) :
+    -- The handler refuses the message as not in the committee.
+    store.onPayloadAttestationMessage config checks gloas message isFromBlock =
+      .error (.notInPtc message.validatorIndex) := by
+  have empty : ptcPositions ptc message.validatorIndex = [] := by
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro position mem
+    simp only [ptcPositions, List.mem_filter, List.mem_finRange, decide_eq_true_eq, true_and] at mem
+    exact absent (by rw [← mem]; simp)
   have stateOk : store.forkedBlockState message.data.beaconBlockRoot = .ok ⟨fork, state⟩ := by
     simp [Store.forkedBlockState, known, pure, Except.pure]
   unfold Store.onPayloadAttestationMessage
   rw [atSlot] at seated
-  simp only [stateOk, atSlot, gloas, seated, positions, valid, before, bind, Except.bind, ne_eq,
-    not_true_eq_false, ↓reduceIte, ↓reduceDIte, Except.mapError, List.head?_cons, Option.elim,
-    pure, Except.pure]
-  rfl
+  simp only [stateOk, atSlot, gloas, seated, empty, bind, Except.bind, ne_eq,
+    not_true_eq_false, ↓reduceIte, ↓reduceDIte, Except.mapError, List.head?_nil, Option.elim,
+    pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- The root of preferences reads only the root of the genesis validators of the state. -/
 theorem proposerPreferencesSigningRoot_of_genesisValidatorsRoot {config : Config}
