@@ -120,6 +120,8 @@ private theorem potentialKept_approveStep [LawfulGasMeter Meter] {evm after : Ev
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   -- A revert keeps the memory and the meter, and an approval only charges state gas.
   split at h
   · cases h

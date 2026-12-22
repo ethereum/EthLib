@@ -388,6 +388,9 @@ theorem approveStep_fails {evm : Evm fork Meter} {e : EvmError}
   dsimp only at h
   split at h
   · cases h
+    exact .writeInStaticContext
+  split at h
+  · cases h
   split at h
   · cases h
   split at h

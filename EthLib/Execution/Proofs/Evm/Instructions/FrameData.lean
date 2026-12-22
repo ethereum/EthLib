@@ -113,6 +113,31 @@ theorem frameStep_sameContext {op : Op}
     all_goals exact frameCopy_sameContext h
   · cases hstep
 
+/-- In a static call outside VERIFY, APPROVE halts exceptionally before it can revert or approve. -/
+theorem approveStep_error_of_isStatic_of_ne_verify [LawfulGasMeter Meter]
+    {evm : Evm fork Meter} {view : FrameView} {frame : FrameTransactions.Frame}
+    -- The message identifies the current transaction frame.
+    (inFrameTx : evm.message.txEnv.frame = some view) (atFrame : view.frame? = some frame)
+    -- The frame runs outside VERIFY.
+    (notVerify : frame.mode ≠ .verify)
+    -- The current call runs in a static context.
+    (static : evm.message.isStatic = true) :
+    -- Taking the operands or paying for memory can fail before the static check.
+    ∃ e, approveStep evm = .error e ∧
+      (e = .stackUnderflow ∨ e = .outOfGas ∨ e = .writeInStaticContext) := by
+  -- Fewer than three operands cause a stack underflow.
+  rcases hs : evm.stack with ⟨_ | ⟨start, _ | ⟨size, _ | ⟨scope, rest⟩⟩⟩, bound⟩
+  all_goals
+    simp only [approveStep, popWord, hs, Stack.pop, bind, Except.bind, pure, Except.pure,
+      chargeGasAndMemory, chargeGas, available]
+  all_goals try exact ⟨_, rfl, .inl rfl⟩
+  -- With all three operands, only the memory charge precedes the static check.
+  cases hg : GasMeter.charge evm.gas (0 + (extendMemory evm.memory.size [(start, size)]).cost)
+  · exact ⟨_, rfl, .inr (.inl (LawfulGasMeter.charge_error hg))⟩
+  · simp only [inFrameTx, atFrame]
+    rw [ite_eq_left ⟨static, notVerify⟩]
+    exact ⟨_, rfl, .inr (.inr rfl)⟩
+
 /-- APPROVE stops the frame, and keeps its message, its code and its destinations.
 
 It succeeds only in a frame transaction. -/
@@ -142,6 +167,8 @@ theorem approveStep_eq_ok {evm after : Evm fork Meter} (h : approveStep evm = .o
   have hview : evm.message.txEnv.frame = some view := c.message ▸ available_eq_ok hv
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   split at h
   · cases h
     exact ⟨rfl, c.message, c.code, j4, view, hview⟩
@@ -319,6 +346,8 @@ theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep ev
   dsimp only at h
   split at h
   · cases h
+  split at h
+  · cases h
     exact ⟨by simp only [c.substate], .inl c.state⟩
   split at h
   · cases h
@@ -453,6 +482,8 @@ theorem approveStep_of_keeps {evm after : Evm fork Meter}
   obtain ⟨view, hv, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   have hview : evm.message.txEnv.frame = some view := c.message ▸ available_eq_ok hv
   -- A refusal and a revert keep the state and the substate.
   split at h
@@ -569,6 +600,8 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
       obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
       dsimp only at h
+      split at h
+      · cases h
       split at h
       · cases h
         exact m4

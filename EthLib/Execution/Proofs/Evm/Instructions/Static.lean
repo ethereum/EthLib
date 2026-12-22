@@ -594,9 +594,9 @@ A VERIFY frame is static, and its APPROVE with payment writes the state, by EIP-
 
 It consumes the nonce of the sender and debits the payer.
 
-An approval without payment writes neither, and APPROVE is no instruction before Hegotá.
+In a static call within a frame of any other mode, APPROVE halts and gives no next frame.
 
-So this hypothesis is the narrowest. -/
+An approval without payment writes neither, and APPROVE is no instruction before Hegotá. -/
 theorem staticStep_instruction_of_isStatic {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (static : evm.message.isStatic = true)

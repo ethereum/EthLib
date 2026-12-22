@@ -109,6 +109,8 @@ theorem approveStep_escrow {cost : Nat} {evm after : Evm fork Meter}
   obtain ⟨view, hv, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   -- A revert keeps the state and the substate.
   split at h
   · cases h

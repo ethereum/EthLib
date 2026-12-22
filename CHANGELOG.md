@@ -6809,6 +6809,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Hegotá on the PQ branch, a static call that runs APPROVE outside a VERIFY frame halts exceptionally, as [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa) requires ([#7050](https://github.com/ethereum/EthLib/pull/7050)).
+  The call consumes all its execution gas even when the target or scope would cause a revert.
+  In Lean, `approveStep_error_of_isStatic_of_ne_verify` (new, `Execution/Proofs/Evm/Instructions/FrameData.lean`) proves that the instruction fails before it can approve or revert.
+  A VERIFY frame still permits approval in a static call.
+  Code that runs APPROVE in a static call outside a VERIFY frame must approve from a non-static call instead.
+  Proofs that unfold APPROVE meet one more branch, the static check, right after the lookup of the frame.
+
 - On the PQ branch, the [EIP-8141 calldata floor](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting) charges 48 gas per eligible proof byte from Hegotá ([#7052](https://github.com/ethereum/EthLib/pull/7052), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Only the proof after the claim in a proof frame that explicitly targets the secp256k1 or leanSPHINCS verifier qualifies.
   Fee estimates and gas cap checks must still count every other encoded frame byte at 64 gas.

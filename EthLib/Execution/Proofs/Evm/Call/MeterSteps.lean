@@ -253,6 +253,8 @@ theorem approveStep_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Mete
   dsimp only at h
   split at h
   · cases h
+  split at h
+  · cases h
     exact pre
   split at h
   · cases h

@@ -305,6 +305,8 @@ theorem approveStep_moves {evm after : Evm fork Meter} (h : approveStep evm = .o
   dsimp only at h
   split at h
   · cases h
+  split at h
+  · cases h
     exact m.keep rfl rfl rfl rfl
   split at h
   · cases h

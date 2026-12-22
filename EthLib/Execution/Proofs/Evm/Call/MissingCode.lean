@@ -344,6 +344,8 @@ private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
       · cases h
       split at h
       · cases h
+      split at h
+      · cases h
       · cases h
       · rename_i heq
         cases h

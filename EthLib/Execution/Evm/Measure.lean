@@ -930,6 +930,8 @@ theorem approveStep_stops {evm after : Evm fork Meter}
   dsimp only at h
   split at h
   · cases h
+  split at h
+  · cases h
     exact ⟨paid, rfl⟩
   split at h
   · cases h
