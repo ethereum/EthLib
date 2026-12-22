@@ -50,13 +50,6 @@ theorem foldlM_finRange_eq_foldlM_range {m : Type _ → Type _} [Monad m] [Lawfu
   rw [← Array.foldlM_toList, ← map_val_toList_finRange, List.foldlM_map]
   exact congrArg (fun g => List.foldlM g init _) (funext fun r => funext fun i => hgf r i)
 
-/-- A thrown error skips the rest of an `Except` computation.
-
-The rejection theorems of the KZG operations rewrite with it. -/
-theorem throw_bind {ε α β : Type} (e : ε) (f : α → Except ε β) :
-    (throw e >>= f : Except ε β) = throw e :=
-  rfl
-
 /-- A decoded field element is the big-endian value of its bytes.
 
 That value is below the modulus. -/

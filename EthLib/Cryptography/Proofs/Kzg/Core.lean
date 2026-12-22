@@ -106,7 +106,7 @@ theorem g1LincombPoints_length_mismatch {points : Array Bls.G1}
     {scalars : Array Fr} (h : points.size ≠ scalars.size) :
     g1LincombPoints points scalars
       = throw (.lincombLengthMismatch points.size scalars.size) := by
-  simp [g1LincombPoints, h, throw_bind]
+  simp [g1LincombPoints, h, Base.throw_eq_error, Base.error_bind]
 
 /-- `g1LincombPoints` of nothing is the identity (the point at infinity). -/
 theorem g1LincombPoints_empty :
@@ -137,7 +137,7 @@ theorem verifyBlobKzgProofBatch_commitments_mismatch (setup : TrustedSetup)
     verifyBlobKzgProofBatch setup blobs commitmentsBytes proofsBytes
       = throw (.inputLengthMismatch "commitmentsBytes" blobs.size
           commitmentsBytes.size) := by
-  simp [verifyBlobKzgProofBatch, h, throw_bind]
+  simp [verifyBlobKzgProofBatch, h, Base.throw_eq_error, Base.error_bind]
 
 /-- `verifyBlobKzgProofBatch` rejects a proofs array whose length does not match the blobs array.
 -/
@@ -148,6 +148,6 @@ theorem verifyBlobKzgProofBatch_proofs_mismatch (setup : TrustedSetup)
     verifyBlobKzgProofBatch setup blobs commitmentsBytes proofsBytes
       = throw (.inputLengthMismatch "proofsBytes" blobs.size
           proofsBytes.size) := by
-  simp [verifyBlobKzgProofBatch, hc, h, throw_bind]
+  simp [verifyBlobKzgProofBatch, hc, h, Base.throw_eq_error, Base.error_bind]
 
 end EthLib.Cryptography.Kzg

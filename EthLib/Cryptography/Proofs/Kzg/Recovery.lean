@@ -598,7 +598,7 @@ theorem recoverCellsAndKzgProofs_length_mismatch (setup : TrustedSetup)
     (h : cells.size ≠ cellIndices.size) :
     recoverCellsAndKzgProofs setup cellIndices cells
       = throw (.inputLengthMismatch "cells" cellIndices.size cells.size) := by
-  simp [recoverCellsAndKzgProofs, h, throw_bind]
+  simp [recoverCellsAndKzgProofs, h, Base.throw_eq_error, Base.error_bind]
 
 /-- `recoverCellsAndKzgProofs` rejects fewer than 50% of the cells. -/
 theorem recoverCellsAndKzgProofs_notEnoughCells (setup : TrustedSetup)
@@ -607,7 +607,7 @@ theorem recoverCellsAndKzgProofs_notEnoughCells (setup : TrustedSetup)
     (h : cellIndices.size < CELLS_PER_EXT_BLOB / 2) :
     recoverCellsAndKzgProofs setup cellIndices cells =
       throw (.notEnoughCells cellIndices.size) := by
-  simp [recoverCellsAndKzgProofs, hlen, h, throw_bind]
+  simp [recoverCellsAndKzgProofs, hlen, h, Base.throw_eq_error, Base.error_bind]
 
 /-- `recoverCellsAndKzgProofs` rejects more cells than exist. -/
 theorem recoverCellsAndKzgProofs_tooManyCells (setup : TrustedSetup)
@@ -617,7 +617,7 @@ theorem recoverCellsAndKzgProofs_tooManyCells (setup : TrustedSetup)
     (h : cellIndices.size > CELLS_PER_EXT_BLOB) :
     recoverCellsAndKzgProofs setup cellIndices cells =
       throw (.tooManyCells cellIndices.size) := by
-  simp [recoverCellsAndKzgProofs, hlen, hmin, h, throw_bind]
+  simp [recoverCellsAndKzgProofs, hlen, hmin, h, Base.throw_eq_error, Base.error_bind]
 
 /-- Recovery rejects an out-of-bounds cell index, and names the first one. -/
 theorem recoverCellsAndKzgProofs_cellIndexOutOfBounds
@@ -637,7 +637,7 @@ theorem recoverCellsAndKzgProofs_cellIndexOutOfBounds
       = throw (.cellIndexOutOfBounds index) := by
   have h : cellIndices.any (· ≥ CELLS_PER_EXT_BLOB) = true :=
     Base.any_eq_true_of_find?_eq_some found
-  simp [recoverCellsAndKzgProofs, hlen, hmin, hmax, h, found, throw_bind]
+  simp [recoverCellsAndKzgProofs, hlen, hmin, hmax, h, found, Base.throw_eq_error, Base.error_bind]
 
 /-- The ascending check on pairs of neighbours is the check on their indices. -/
 @[simp] theorem any_zip_extract_one_eq (a : Array CellIndex) :
@@ -681,7 +681,8 @@ theorem recoverCellsAndKzgProofs_indicesNotAscending
   have stop : (cellIndices.zip (cellIndices.extract 1)).size = cellIndices.size - 1 := by
     simp only [Array.size_zip, Array.size_extract, Nat.min_self, Nat.min_eq_right (Nat.sub_le _ _)]
   rw [stop] at h
-  simp [recoverCellsAndKzgProofs, hlen, hmin, hmax, hbound, h, found, throw_bind]
+  simp [recoverCellsAndKzgProofs, hlen, hmin, hmax, hbound, h, found,
+    Base.throw_eq_error, Base.error_bind]
 
 /-- The recovery vanishing polynomial has no coefficient above its mathematical degree bound. -/
 theorem constructVanishingPolynomial_high_zero

@@ -95,14 +95,10 @@ private theorem signingInput_legacy_hashItems {fork : Fork} {tx : LegacyTransact
     {hash : Hash32} {id : Fin 2} (h : signingInput fork (.legacy tx) = .ok (hash, id)) :
     ∃ items, hashItems items = .ok hash := by
   -- The chain that `v` reports picks one of the two legacy hashes, each a hash of items.
-  cases hc : Transaction.chainId fork (.legacy tx) with
-  | error e =>
-    simp only [signingInput, Transaction.chainId, bind, Except.bind] at h hc
-    cases hv : legacyRecovery fork tx.v <;> simp [hv, Functor.map, Except.map] at h hc
-  | ok c =>
-    cases c with
-    | none => exact ⟨_, signingInput_legacy_no_chain h hc⟩
-    | some c => exact ⟨_, signingInput_legacy_chain h hc⟩
+  obtain ⟨chain, hc⟩ := chainId_eq_ok_of_signingInput_eq_ok h
+  cases chain with
+  | none => exact ⟨_, signingInput_legacy_no_chain h hc⟩
+  | some c => exact ⟨_, signingInput_legacy_chain h hc⟩
 
 /-- A signing hash equal to the Keccak-256 hash of signed data names a Keccak-256 collision. -/
 theorem signingInput_eq_keccak256_signedData_collision {fork : Fork} {tx : Transaction}
