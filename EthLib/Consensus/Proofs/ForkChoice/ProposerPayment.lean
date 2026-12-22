@@ -15,9 +15,7 @@ Along a run from Gloas, their votes in the epoch of its slot are same-slot votes
 
 Once their stake reaches the quorum, the end of the next epoch releases the payment of the block.
 
-[EIP-7732] states proposer unconditional payment under "Fork choice".
-
-This lifts its vote premise to the network model.
+[EIP-7732] states this as proposer unconditional payment; here the network model gives its votes.
 
 The duties of honest validators follow §2 of the fast confirmation paper, [arXiv 2405.00549v4][fcr].
 
