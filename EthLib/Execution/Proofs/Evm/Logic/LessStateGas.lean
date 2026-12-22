@@ -5,7 +5,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.LessGas
 /-!
 # Proofs: runs with less gas under the state gas meter
 
-A frame with less gas or a smaller reservoir takes the steps of a richer frame, or it fails.
+A frame related below a richer one, as one with less gas or reservoir, steps alike or fails.
 
 A charge of state gas past the reservoir draws on the gas left ([EIP-8037][eip8037]).
 
@@ -56,7 +56,7 @@ def StateGasAllowed {fork : Fork} (evm : Evm fork StateGasMeter) : Prop :=
     Op.ofByte fork (evm.code.get evm.pc h) = some op →
     op ≠ .gas ∧ (instruction (Meter := StateGasMeter) fork op).isSome = true
 
-/-- A running frame such that the step of every frame related below it fails. -/
+/-- A running frame such that the step of every frame related below it, by these amounts, fails. -/
 def StateGasStuck {fork : Fork} (extraGas extraReservoir : Nat)
     (evm : Evm fork StateGasMeter) : Prop :=
   evm.running = true ∧
@@ -66,10 +66,10 @@ section Laws
 
 variable {fork : Fork} {M : Type} [GasMeter M]
 
-private def Preserves {M : Type} (R : M → M → Prop) (charge : M → Nat → Except EvmError M) : Prop :=
+private def Preserves (R : M → M → Prop) (charge : M → Nat → Except EvmError M) : Prop :=
   ∀ (n : Nat) {a b c : M}, R a b → charge a n = .ok c → ∃ d, charge b n = .ok d ∧ R c d
 
-private structure MeterDomLaws {M : Type} [GasMeter M] (R : M → M → Prop) : Prop where
+private structure MeterDomLaws (R : M → M → Prop) : Prop where
   charge : Preserves R GasMeter.charge
   state : Preserves R GasMeter.chargeState
   refill : ∀ {a b}, R a b → ∀ n, R (GasMeter.refill a n) (GasMeter.refill b n)
@@ -77,7 +77,7 @@ private structure MeterDomLaws {M : Type} [GasMeter M] (R : M → M → Prop) : 
 
 variable {R : M → M → Prop}
 
-private def DomRel {fork : Fork} {M : Type} (R : M → M → Prop) (low hi : Evm fork M) : Prop :=
+private def DomRel (R : M → M → Prop) (low hi : Evm fork M) : Prop :=
   hi = setMeter low hi.gas ∧ R low.gas hi.gas
 
 -- The higher run matches each result of the lower one but an error or a stopped frame with one.

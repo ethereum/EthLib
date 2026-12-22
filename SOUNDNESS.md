@@ -3023,7 +3023,7 @@ It assumes a specification over `Logic.StepG` to frames with an error, with ever
 `Logic.no_ok_stuck` proves the same for a frame of `At` that reaches a stuck frame with every gas from some bound on.
 `Logic.no_ok_stuck_at` proves the same for a frame of `At` that reaches a stuck frame with its own gas.
 GAS has no rule of this kind, since it pushes the gas left, and no theorem here covers a step that sends a message.
-Under the state gas meter of EIP-8037, `Logic.StateGasRelated.low_of_halts_or_stuck` (`Logic/LessStateGas.lean`) relates the run of a frame with less gas or reservoir to a richer run.
+Under the state gas meter of EIP-8037, `Logic.StateGasRelated.low_of_halts_or_stuck` (`Logic/LessStateGas.lean`) relates the run of a frame that starts with less gas or reservoir, or whose meter is related below, to a richer run.
 A clean run of that frame ends beside the halt of the richer frame, and no clean run exists when the richer frame gets stuck.
 It covers no step that runs GAS or sends a message, and it says nothing of a run that reverts.
 `Logic.At.ruleG_of_follows` is the rule of an opcode whose instruction, run on each frame of the rule with less gas, fails or gives its frame with less gas.
