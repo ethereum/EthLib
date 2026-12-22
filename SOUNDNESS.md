@@ -3130,11 +3130,14 @@ No theorem relates the recent blocks of a chain to a real network.
 ### System contracts
 
 The four modules under `Execution/Proofs/Blocks/SystemCall/` for beacon roots, historical block hashes, withdrawal requests and consolidation requests prove the effects of their deployed bytecode.
-`PqRegistrationSystemCalls.validatorPqRegistration_systemCall` and `PqRegistrationSystemCalls.builderPqRegistration_systemCall` (`Consensus/Proofs/Transition/PqRegistrationSystemCalls.lean`) prove the same for the two EIP-8483 registration contracts from Hegotá.
-Each returns up to 1,024 queued requests as SSZ, which `setRequestList` decodes as types 5 and 6.
 Their `systemCall_set` and `systemCall_dequeue` theorems hold from each contract's activation, with the gas meter of the fork, including the state gas meter from Glamsterdam.
 They require the specified bytecode at the contract's address.
 The queue theorems assume bounds on the storage counters, and the history theorem requires a block number from 1 to below `2^256`.
+
+`PqRegistrations.systemCall_dequeue_validator` and `PqRegistrations.systemCall_dequeue_builder` prove the system calls to the two EIP-8483 registration contracts from Hegotá, for the sys-asm code that EthLib installs.
+They assume that the head of each queue is not past its tail.
+`Engine.validatorPqRegistration_systemCall` and `Engine.builderPqRegistration_systemCall` (`Engine/Proofs/PqRegistrationRequests.lean`) add that the consensus layer decodes each output as the requests of type 5 or 6.
+They also assume that the preset accepts 1,024 requests of each type per payload, as both presets do.
 
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.

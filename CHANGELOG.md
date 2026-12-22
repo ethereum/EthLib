@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, from Hegotá, the system calls to both EIP-8483 registration contracts succeed and update queue storage ([#7049](https://github.com/ethereum/EthLib/pull/7049)).
-  Each returns up to 1,024 queued requests as SSZ that the consensus layer decodes as types 5 and 6.
-  `validatorPqRegistration_systemCall` and `builderPqRegistration_systemCall` (new, `Consensus/Proofs/Transition/PqRegistrationSystemCalls.lean`) state them.
+- In Lean on the PQ branch, from Hegotá, the system calls to both EIP-8483 registration contracts succeed ([#7049](https://github.com/ethereum/EthLib/pull/7049)).
+  Each returns the records of at most 1,024 requests from the head of its queue, moves the head and sets its inhibitor slot.
+  The consensus layer decodes each output as the requests of type 5 or 6.
+  `systemCall_dequeue_validator` and `systemCall_dequeue_builder` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrations.lean`) state the calls.
+  `validatorPqRegistration_systemCall` and `builderPqRegistration_systemCall` (new, `Engine/Proofs/PqRegistrationRequests.lean`) add the decoding.
   No existing public statement changes.
 
 - In Lean, the code tables of a genesis allocation stay keyed by their Keccak-256 hash through messages, transactions, frame transactions and blocks ([#7037](https://github.com/ethereum/EthLib/pull/7037)).
