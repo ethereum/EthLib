@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Curve25519 has `8 ℓ` points and its quadratic twist has `4 ℓ'` points, X25519 outputs 32 zero bytes exactly on the five small-order u-coordinates, and two keys share a public key exactly when their clamped scalars are equal or sum to `8 ℓ` ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
+  `ell_prime`, `ellTwist_prime`, `natCard_curve25519`, `natCard_twist`, `x25519_eq_zero_iff` and `publicKey_eq_iff` (new, `Cryptography/Proofs/X25519/Order.lean`) state the group orders, primality, exact all-zero characterization, and public-key equivalence.
 - In Lean, the program logic covers too little gas at SLOAD, and SSTORE with at most 2300 gas from Istanbul ([#7038](https://github.com/ethereum/EthLib/pull/7038)).
   Both hold with the one-counter gas meter: SLOAD below its constant price at every fork, and SSTORE by the stipend check of EIP-2200.
   `gas_shortG_of_sload`, `gas_short_of_sload`, `stipend_shortG_of_sstore` and `stipend_short_of_sstore` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
