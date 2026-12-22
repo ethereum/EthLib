@@ -212,6 +212,7 @@ private theorem ptcSize_eq_of_pqUncrossed {first last : Fork} (within : PqUncros
 theorem ChainStep.getPtc_ok {x y : ForkedBeaconState preset}
     -- A step of a chain leads from `x` to `y`.
     (step : ChainStep config checks x y)
+    -- The step does not cross into PQ.
     (within : PqUncrossed x.fork y.fork)
     -- The fork of `x` is Gloas or later.
     {gloas : .glamsterdam ≤ x.fork}

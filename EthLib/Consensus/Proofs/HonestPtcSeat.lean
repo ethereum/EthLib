@@ -21,7 +21,7 @@ The two states agree on that committee when chain steps reach both from one stat
 
 The epoch of the slot is at most the last epoch of the lookahead of that state.
 
-Across the upgrade to PQ they need not: the block state reads the duty committee cut to its size.
+Across the upgrade to PQ, a block state from PQ reads the duty committee cut to its size.
 
 When all three states are at one fork, the member can sign under the state of its duty.
 -/
@@ -36,9 +36,11 @@ variable {preset : Preset} {fork : Base.Fork}
 
 /-- From Gloas, the state of a block at the slot of a duty has a committee for that slot. -/
 private theorem getPtc_exists_of_getPtcAssignment {config : Config}
+    -- The duty state is at Gloas or later.
     {duty : ForkedBeaconState preset} {dutyGloas : .glamsterdam ≤ duty.fork}
-    {state : BeaconState preset fork} (gloas : .glamsterdam ≤ fork) {epoch : Epoch} {slot : Slot}
-    {validatorIndex : ValidatorIndex}
+    -- The block state is at Gloas or later.
+    {state : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
+    {epoch : Epoch} {slot : Slot} {validatorIndex : ValidatorIndex}
     -- The validator found the slot of its committee in the state of its duty.
     (assigned : getPtcAssignment config duty.state dutyGloas epoch validatorIndex = .ok (some slot))
     -- The block state is at that slot.
@@ -48,6 +50,7 @@ private theorem getPtc_exists_of_getPtcAssignment {config : Config}
     -- The number of slots of the window fits in 64 bits.
     (windowFits :
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    -- The block state has a committee for the slot.
     ∃ ptc, getPtc config state gloas slot = .ok ptc := by
   obtain ⟨-, ⟨assignedPtc, assignedOk, -⟩, -⟩ := getPtcAssignment_sound assigned
   obtain ⟨position, positionOk, inside, -⟩ := getPtc_ok assignedOk
@@ -212,7 +215,8 @@ theorem getPtc_eq_take_of_chainSteps_pq {config : Config} {checks : SignatureChe
       getPtc config duty.state dutyGloas slot = .ok dutyPtc ∧
       ptc.toList = dutyPtc.toList.take (ptcSize preset fork).toNat := by
   obtain ⟨inEpoch, ⟨dutyPtc, dutyOk, -⟩, -⟩ := getPtcAssignment_sound assigned
-  obtain ⟨ptc, ptcOk⟩ := getPtc_exists_of_getPtcAssignment gloas assigned atSlot blockFits windowFits
+  obtain ⟨ptc, ptcOk⟩ :=
+    getPtc_exists_of_getPtcAssignment gloas assigned atSlot blockFits windowFits
   have look : (computeEpochAtSlot preset slot).toNat ≤
       (getCurrentEpoch base.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat := by
     rw [inEpoch]
@@ -274,7 +278,7 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment_pq {config : Config}
       .ok signature)
     -- The block state holds the validator at the index of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
-    -- The verifier accepts signatures made by the prover under that validator's key.
+    -- Under the validator's leanXMSS key, the verifier accepts what the prover signs at the leaf.
     (keyPair : ∀ root,
       checks.xmss.verify validator.xmssPubkey root (prover.sign key leaf root) = true)
     -- The message is for the current slot.
@@ -393,7 +397,7 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned_pq {config
       .ok signature)
     -- The block state holds the validator at the index of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
-    -- The verifier accepts signatures made by the prover under that validator's key.
+    -- Under the validator's leanXMSS key, the verifier accepts what the prover signs at the leaf.
     (keyPair : ∀ root,
       checks.xmss.verify validator.xmssPubkey root (prover.sign key leaf root) = true)
     -- The message is for the current slot, from the wire or from a block.

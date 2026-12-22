@@ -7427,7 +7427,7 @@ The message names a known block of its slot, and its validator holds a seat in t
 The handler then reduces to recording the votes of the message at each position of the validator.
 That recording can still fail when the store holds no votes for the root of the block.
 From PQ, `onPayloadAttestationMessage_getPayloadAttestationMessageXmssSignature` proves the same for a leanXMSS signature, whether the message came from the wire or from a block.
-It assumes that the verifier accepts every signature that the prover makes under the leanXMSS key of the validator at that leaf.
+It assumes that, under the leanXMSS public key of the validator, the verifier accepts every signature that the prover makes with its secret key at that leaf.
 Both rest on `onPayloadAttestationMessage_of_validatePtcMessage`: the handler records the votes of a seated member whose message passes the wire checks.
 From Gloas, `onPayloadAttestationMessage_notInPtc` shows that the handler refuses a validator with no seat in the committee that the state of the block reads.
 

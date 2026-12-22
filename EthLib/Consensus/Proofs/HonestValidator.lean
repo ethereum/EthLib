@@ -86,7 +86,7 @@ theorem signAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork} 
     simp only [getDomain, Option.getD_some, version, root]
   simp only [signAtEpoch, domain]
 
-/-- From PQ, a leanXMSS signature at an epoch is the same in two states with one domain there. -/
+/-- A leanXMSS signature at an epoch is the same in two states with one domain there. -/
 theorem xmssSignAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork}
     {state : BeaconState preset fork} {other : BeaconState preset post} {prover : XMSSProver}
     {domainType : DomainType} {epoch : Epoch} {object : α} {leafIndex : UInt64} {key : Bytes32}
@@ -1634,6 +1634,7 @@ theorem validatePtcMessage_getPayloadAttestationMessageXmssSignature
 
 /-- From Gloas: the handler records the votes of a member whose message passes the wire checks. -/
 theorem onPayloadAttestationMessage_of_validatePtcMessage
+    -- The fork is Gloas or later.
     {checks : SignatureChecks} {store : Store preset} {gloas : .glamsterdam ≤ fork}
     {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
     -- The message names a known block, whose state is `state`.
@@ -1717,7 +1718,7 @@ theorem onPayloadAttestationMessage_getPayloadAttestationMessageXmssSignature
       .ok signature)
     -- In that state, the registry holds the validator of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
-    -- The verifier accepts signatures made by the prover under that validator's key.
+    -- Under the validator's leanXMSS key, the verifier accepts what the prover signs at the leaf.
     (keyPair : ∀ root,
       checks.xmss.verify validator.xmssPubkey root (prover.sign key leaf root) = true)
     -- The message is for the current slot, from the wire or from a block.
