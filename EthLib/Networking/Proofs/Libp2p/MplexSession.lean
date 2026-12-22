@@ -7,13 +7,12 @@ import EthLib.Base.Proofs.CodeInjective
 /-!
 # Proofs: the streams of an mplex connection
 
-- A frame changes the state of its own stream only.
+- A frame changes only its own stream, so the streams of each opener run independently.
 - The next ID of each side never decreases.
 - From an empty table, every stream in the table is not finished, and its ID is below the next.
 - A stream that has left the table stays out, so its ID never opens again.
 - A reset on a stream, or a close each way, takes it out of the table.
 - After a close or reset of the peer, its later data is refused, or dropped once the stream left.
-- The streams that each side opened change independently of those the other side opened.
 -/
 
 @[expose] public section
@@ -429,7 +428,7 @@ theorem _root_.EthLib.Networking.Libp2p.Mplex.MplexSessionError.code_injective
 
 /-! ## The streams of each opener run independently -/
 
-/-- Combine the local-opened streams of one table with the remote-opened streams of another. -/
+/-- Combine our streams of one table with their streams of another. -/
 private def joinStreams (a b : Streams) : Streams :=
   { ours := a.ours, theirs := b.theirs, ourNext := a.ourNext, theirNext := b.theirNext }
 
@@ -439,7 +438,7 @@ def onOurStream (e : Bool × Frame) : Bool := (streamKey e.1 e.2).2
 /-- Whether an event acts on a stream opened by the peer. -/
 def onTheirStream (e : Bool × Frame) : Bool := !onOurStream e
 
-/-- A local-opened event updates only the local-opened side of a combined table. -/
+/-- An event on our streams updates only our half of a combined table. -/
 private theorem step_join_local (a b : Streams) (e : Bool × Frame) (h : onOurStream e = true) :
     step e.1 (joinStreams a b) e.2 = (step e.1 a e.2).map (fun x => joinStreams x b) := by
   rcases e with ⟨r, i, f, d⟩
@@ -450,7 +449,7 @@ private theorem step_join_local (a b : Streams) (e : Bool × Frame) (h : onOurSt
     cases a.ours[i]? <;> simp [Streams.start, Streams.set, Except.map] <;>
       split <;> simp
 
-/-- A remote-opened event updates only the remote-opened side of a combined table. -/
+/-- An event on their streams updates only their half of a combined table. -/
 private theorem step_join_remote (a b : Streams) (e : Bool × Frame) (h : onOurStream e = false) :
     step e.1 (joinStreams a b) e.2 = (step e.1 b e.2).map (joinStreams a) := by
   rcases e with ⟨r, i, f, d⟩
@@ -471,7 +470,7 @@ private def combineTheirsFirst (x y : Except MplexSessionError Streams) :
     Except MplexSessionError Streams :=
   y.bind fun b => x.map (fun a => joinStreams a b)
 
-/-- Running any trace on a combined table matches either the local-first or remote-first order. -/
+/-- Running events on a combined table matches running our events first, or theirs first. -/
 private theorem run_join_eq_serial (events : List (Bool × Frame)) (a b : Streams) :
     run (joinStreams a b) events =
         combineOursFirst (run a (events.filter onOurStream))
@@ -499,7 +498,7 @@ private theorem run_join_eq_serial (events : List (Bool × Frame)) (a b : Stream
       | error => exact Or.inr rfl
       | ok x => exact ih a x
 
-/-- Filtering an event list by opener is idempotent and separates local from remote events. -/
+/-- Filtering events by opener is idempotent and separates our events from theirs. -/
 private theorem filter_opener_parts (events : List (Bool × Frame)) :
     (events.filter onOurStream).filter onOurStream = events.filter onOurStream ∧
       (events.filter onOurStream).filter onTheirStream = [] ∧
@@ -507,7 +506,7 @@ private theorem filter_opener_parts (events : List (Bool × Frame)) :
       (events.filter onTheirStream).filter onTheirStream = events.filter onTheirStream := by
   simp [List.filter_filter, onTheirStream] <;> rfl
 
-/-- Running only local-opened events updates the local-opened half of a combined table. -/
+/-- Running only the events on our streams updates only our half of a combined table. -/
 private theorem run_join_local_only (events : List (Bool × Frame)) (a b : Streams) :
     run (joinStreams a b) (events.filter onOurStream) =
       (run a (events.filter onOurStream)).map (fun x => joinStreams x b) := by
@@ -515,7 +514,7 @@ private theorem run_join_local_only (events : List (Bool × Frame)) (a b : Strea
   rw [(filter_opener_parts events).1, (filter_opener_parts events).2.1] at h
   cases ha : run a (events.filter onOurStream) <;> rw [ha] at h <;> exact h.elim id id
 
-/-- Running only remote-opened events updates the remote-opened half of a combined table. -/
+/-- Running only the events on their streams updates only their half of a combined table. -/
 private theorem run_join_remote_only (events : List (Bool × Frame)) (a b : Streams) :
     run (joinStreams a b) (events.filter onTheirStream) =
       (run b (events.filter onTheirStream)).map (joinStreams a) := by
@@ -523,7 +522,7 @@ private theorem run_join_remote_only (events : List (Bool × Frame)) (a b : Stre
   rw [(filter_opener_parts events).2.2.1, (filter_opener_parts events).2.2.2] at h
   cases hb : run b (events.filter onTheirStream) <;> rw [hb] at h <;> exact h.elim id id
 
-/-- The two serial schedules compute the local-first and remote-first combinations. -/
+/-- The two serial orders compute the combinations with our events first and theirs first. -/
 private theorem run_serial_orders (events : List (Bool × Frame)) (streams : Streams) :
     run streams (events.filter onOurStream ++ events.filter onTheirStream) =
         combineOursFirst (run streams (events.filter onOurStream))
@@ -545,7 +544,7 @@ private theorem run_serial_orders (events : List (Bool × Frame)) (streams : Str
     | error => rfl
     | ok x => exact run_join_local_only events streams x
 
-/-- Orders keeping each opener's events in order give exactly the outcomes of the serial orders. -/
+/-- Keeping each opener's events in order gives exactly the outcomes of the two serial orders. -/
 theorem exists_run_eq_iff_serial (streams : Streams) (events : List (Bool × Frame))
     (out : Except MplexSessionError Streams) :
     -- Some order that keeps the events on each opener's streams in order produces this outcome.
@@ -570,7 +569,7 @@ theorem exists_run_eq_iff_serial (streams : Streams) (events : List (Bool × Fra
     · exact ⟨_, by simp only [List.filter_append, c, a, List.nil_append],
         by simp only [List.filter_append, d, b, List.append_nil], h⟩
 
-/-- A run succeeds exactly when the events on each opener's streams succeed alone and recombine. -/
+/-- A run succeeds exactly when the events on each opener's streams succeed alone. -/
 theorem run_eq_ok_iff_opener_parts (streams : Streams) (events : List (Bool × Frame))
     (after : Streams) :
     -- The full run succeeds with this final stream table.
