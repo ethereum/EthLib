@@ -1214,9 +1214,7 @@ theorem Reachable.transition {start node : Node} (hr : Reachable start node) :
   | getPayload setup version id _ ih => exact ih
   | adoptCustody columns _ ih => exact ih
 
-/-- Every node that the steps reach keeps each build that the node it is reached from stores.
-
-So a request for a payload ID that holds a build answers the same in every later node. -/
+/-- A build stored under a payload ID stays stored in every node that the steps reach. -/
 theorem Reachable.payloadStore_of_some {start node : Node} {id : PayloadId}
     {stored : StoredPayload} (hr : Reachable start node) (h : start.payloadStore id = some stored) :
     node.payloadStore id = some stored := by
@@ -1231,7 +1229,7 @@ theorem Reachable.payloadStore_of_some {start node : Node} {id : PayloadId}
   | getPayload setup version id _ ih => exact ih
   | adoptCustody columns _ ih => exact ih
 
-/-- A node that the steps reach from a node that the steps reach is reached from the first. -/
+/-- Two runs of steps, one after the other, form one run. -/
 theorem Reachable.trans {a b c : Node} (first : Reachable a b) (second : Reachable b c) :
     Reachable a c := by
   induction second with

@@ -4,11 +4,19 @@ public import EthLib.Engine.Proofs.Node.Ancestry
 public import EthLib.Engine.Proofs.Node.Proposal
 
 /-!
-# Proofs: delayed proposal retrieval and resubmission
+# Proofs: a served payload sent back after later calls
 
-A payload served for an ID that held no build at the start can be sent back at any later node.
+A payload served for an ID with no build at a starting node can be sent back at any later node.
 
 The answer is then the verdict of that later node on the payload's block.
+
+Sources, at commit `074c220` of execution-apis:
+
+- the method [`engine_getPayloadV1`][get] of Paris
+- the [payload validation][validation] of Paris
+
+[get]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_getpayloadv1
+[validation]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation
 -/
 
 public section
@@ -28,11 +36,11 @@ private theorem storeBuild_eq_self_or_cons (node : Node) (builder : Builder) (ve
   repeat' split
   all_goals first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
-/-- A build step either keeps the builds of the underlying update or prepends a returned ID. -/
+/-- A build step either gives the node of its update or adds a build under the ID it returns. -/
 private theorem forkchoiceUpdatedBuildStep_builds_cases
     -- Take any node, builder, version, and JSON parameters.
     (node : Node) (builder : Builder) (version : Nat) (params : Lean.Json) :
-    -- Either the step leaves the updated node unchanged.
+    -- Either the step gives the node of the update alone.
     (node.forkchoiceUpdatedBuildStep builder version params).2 =
       (node.forkchoiceUpdatedStep version params).2 ∨
     -- Or it returns a payload ID and prepends the stored build.
@@ -56,7 +64,7 @@ private theorem forkchoiceUpdatedBuildStep_builds_cases
         · exact .inl h
         · exact .inr ⟨status, pid, stored, rfl, h⟩
 
-/-- A build step that fills an empty payload slot returns that payload ID. -/
+/-- A build step that stores a build under an ID that held none returns that ID. -/
 private theorem forkchoiceUpdatedBuildStep_created {node : Node} {builder : Builder}
     {version : Nat} {params : Lean.Json} {pid : PayloadId} {saved : StoredPayload}
     (empty : node.payloadStore pid = none)
@@ -124,7 +132,7 @@ private theorem createdAlong_of_none_of_some {a b : Node} {pid : PayloadId} {sav
 private def Unsettled (node : Node) (hash : Hash32) : Prop :=
   ∀ block, node.blocks[hash]? = some block → block.validity.isAccepted = true
 
-/-- Being unsettled pulls back along reachability. -/
+/-- A hash unsettled in a later node is unsettled in every earlier one. -/
 private theorem Unsettled.pullback {a b : Node} {hash : Hash32} (hr : Reachable a b)
     (unsettled : Unsettled b hash) : Unsettled a hash := by
   intro entry found
@@ -135,12 +143,16 @@ private theorem Unsettled.pullback {a b : Node} {hash : Hash32} (hr : Reachable 
 /-- JSON parameters for submitting a retrieved payload back to `engine_newPayload`. -/
 @[expose] def proposalParams (response : GetPayloadResponse) (version : Nat) : Lean.Json :=
   newPayloadParamsJson version response.payload
+    -- From Glamsterdam, the access list and the slot of the build come with it.
     (if h : .glamsterdam ≤ response.stored.fork then
       some (response.stored.built.blockAccessList h,
         response.stored.built.block.header.slotNumber h)
     else none)
+    -- From version 3, the versioned hashes of the commitments of the bundle follow.
     (response.stored.bundle.commitments.map kzgCommitmentToVersionedHash)
+    -- From version 3, the parent beacon block root follows, or zero before Dencun.
     ((sinceValue response.stored.built.block.header.parentBeaconBlockRoot).getD 0)
+    -- From version 4, the requests of the build follow.
     response.stored.built.requests
 
 /-- The answer of `engine_newPayload` at a node to a payload that runs valid on its parent.
@@ -160,7 +172,7 @@ Otherwise the payload is valid when its parent is the head of the node, and acce
         { status := .invalid, latestValidHash := latestValidHash node.payloadTree hash },
       reason := none }
 
-/-- Replaying an unsettled valid payload at a later reachable node yields `proposalVerdict`. -/
+/-- An unsettled payload that ran valid on the head gets the later node's verdict there. -/
 private theorem newPayloadStep_replay_unsettled {a b : Node} {version : Nat} {params : Lean.Json}
     {checked : CheckedBlock version} {hash root : Hash32}
     -- The later node is reachable from `a`.
@@ -169,7 +181,7 @@ private theorem newPayloadStep_replay_unsettled {a b : Node} {version : Nat} {pa
     (parents : a.ValidParents root)
     -- The root stays absent in `b`.
     (cut : b.blocks[root]? = none)
-    -- The payload parses as `checked`.
+    -- The request passes the checks before execution and gives `checked`.
     (check : checkNewPayload a.config version params = .ok (.ok checked))
     -- The header hash of `checked` is `hash`.
     (key : checked.block.header.hash = .ok hash)
@@ -183,7 +195,7 @@ private theorem newPayloadStep_replay_unsettled {a b : Node} {version : Nat} {pa
     -- Submitting the payload at `a` answered `VALID`.
     (valid : (a.newPayloadStep version params).1 = .ok
       { payloadStatus := { status := .valid, latestValidHash := some hash }, reason := none }) :
-    -- Submitting it at `b` gives the expected verdict.
+    -- Sending it at `b` answers the verdict of `b` on its block.
     (b.newPayloadStep version params).1 =
       .ok (proposalVerdict b hash checked.block.header.parentHash) := by
   have now : checkNewPayload b.config version params = .ok (.ok checked) := by
@@ -214,7 +226,7 @@ private theorem newPayloadStep_replay_unsettled {a b : Node} {version : Nat} {pa
   · rw [newPayloadStep_of_not_head now key unsettled known (.inl ⟨post, ok, same⟩)]
     simp [proposalVerdict, fresh, unseen, same]
 
-/-- Replaying a payload at a later reachable node yields `proposalVerdict` in all cases. -/
+/-- A payload that ran valid on the head whenever unsettled gets the later node's verdict. -/
 private theorem newPayloadStep_replay {a b : Node} {version : Nat} {params : Lean.Json}
     {checked : CheckedBlock version} {hash root : Hash32}
     -- The later node is reachable from `a`.
@@ -223,7 +235,7 @@ private theorem newPayloadStep_replay {a b : Node} {version : Nat} {params : Lea
     (parents : a.ValidParents root)
     -- The root stays absent in `b`.
     (cut : b.blocks[root]? = none)
-    -- The payload parses as `checked`.
+    -- The request passes the checks before execution and gives `checked`.
     (check : checkNewPayload a.config version params = .ok (.ok checked))
     -- The header hash of `checked` is `hash`.
     (key : checked.block.header.hash = .ok hash)
@@ -233,7 +245,7 @@ private theorem newPayloadStep_replay {a b : Node} {version : Nat} {params : Lea
       (∃ post, a.validPostState checked.block.header.parentHash = some post) ∧
       (a.newPayloadStep version params).1 = .ok
         { payloadStatus := { status := .valid, latestValidHash := some hash }, reason := none }) :
-    -- Submitting it at `b` gives the expected verdict.
+    -- Sending it at `b` answers the verdict of `b` on its block.
     (b.newPayloadStep version params).1 =
       .ok (proposalVerdict b hash checked.block.header.parentHash) := by
   have now : checkNewPayload b.config version params = .ok (.ok checked) := by
@@ -264,7 +276,7 @@ private theorem newPayloadStep_replay {a b : Node} {version : Nat} {params : Lea
       cases same
       rfl
 
-/-- Resubmitting a newly built proposal at any later reachable node gives `proposalVerdict`. -/
+/-- A payload built at one step and sent back at any later node gets that node's verdict. -/
 private theorem newPayloadStep_of_created_delayed {a b c : Node} {builder : Builder}
     {version : Nat} {params : Lean.Json} {status : PayloadStatus} {pid : PayloadId} {root : Hash32}
     {setup : TrustedSetup} {getVersion sendVersion : Nat} {response : GetPayloadResponse}
@@ -272,7 +284,7 @@ private theorem newPayloadStep_of_created_delayed {a b c : Node} {builder : Buil
     (consistent : a.Consistent)
     -- Every valid block in `a` descends from `root`.
     (parents : a.ValidParents root)
-    -- The payload slot starts empty at `a`.
+    -- The payload ID holds no build at `a`.
     (empty : a.payloadStore pid = none)
     -- The build step creates the entry at `b`.
     (built : a.forkchoiceUpdatedBuildStep builder version params =
@@ -285,7 +297,7 @@ private theorem newPayloadStep_of_created_delayed {a b c : Node} {builder : Buil
     (delay : Reachable b c)
     -- The root stays absent in `c`.
     (cut : c.blocks[root]? = none) :
-    -- Resubmitting the proposal at `c` gives the expected verdict.
+    -- Sending it at `c` answers the verdict of `c` on its block.
     (c.newPayloadStep sendVersion (proposalParams response sendVersion)).1 =
       .ok (proposalVerdict c response.payload.blockHash
         response.stored.built.block.header.parentHash) := by
@@ -323,18 +335,16 @@ private theorem newPayloadStep_of_created_delayed {a b c : Node} {builder : Buil
   rw [parent]
   exact validPostState_eq_some_iff.mpr ⟨block, found, good⟩
 
-/-- Submitting a retrieved proposal at any later reachable node gives its expected verdict.
-
-Resolved hashes keep their verdict; unresolved ones are valid on head or accepted off head. -/
+/-- A served payload sent back at a later node gets that node's verdict on its block. -/
 theorem Reachable.newPayloadStep_of_getPayloadStep
-    -- Take starting, reading, and later nodes along with the initial chain root and payload ID.
+    -- Take the starting, reading and later nodes, the root hash of the valid blocks and the ID.
     {start reader later : Node} {root : Hash32} {pid : PayloadId}
     {setup : TrustedSetup} {readVersion sendVersion : Nat} {response : GetPayloadResponse}
     -- The starting node is consistent.
     (consistent : start.Consistent)
     -- Every valid block in the starting node descends from `root`.
     (parents : start.ValidParents root)
-    -- The payload slot starts empty at `start`.
+    -- The payload ID holds no build at `start`.
     (empty : start.payloadStore pid = none)
     -- Arbitrary node steps occur before reading the payload.
     (toReader : Reachable start reader)
@@ -342,11 +352,11 @@ theorem Reachable.newPayloadStep_of_getPayloadStep
     (delay : Reachable reader later)
     -- Reading the payload ID at `reader` succeeds.
     (got : (reader.getPayloadStep setup readVersion pid).1 = .ok response)
-    -- The initial chain root stays outside `later`.
+    -- The later node knows no block under the root hash.
     (cut : later.blocks[root]? = none)
     -- The resubmission version accepts the payload's fork.
     (accepted : acceptsNewPayloadFork sendVersion response.stored.fork = true) :
-    -- Resubmitting the proposal parameters at `later` succeeds with the expected verdict.
+    -- Sending the payload at `later` answers the verdict of `later` on its block.
     (later.newPayloadStep sendVersion (proposalParams response sendVersion)).1 =
       .ok (proposalVerdict later response.payload.blockHash
         response.stored.built.block.header.parentHash) := by
