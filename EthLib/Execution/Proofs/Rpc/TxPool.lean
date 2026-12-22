@@ -2,13 +2,16 @@ module
 
 public import EthLib.Execution.Rpc.TxPool
 import EthLib.Base.Proofs.List
+import EthLib.Execution.Proofs.Rpc.TransactionInfo
 
 /-!
-# Proofs: the split of a transaction pool
+# Proofs: the split of a transaction pool, and the lookup by hash with a pool
 
 The pending nonces of a sender run without a gap from the next nonce of its account.
 
 The pool lists one transaction per sender and nonce, and each is pending or queued, never both.
+
+A lookup by hash finds a pool transaction only when no canonical block has one of that hash.
 -/
 
 public section
@@ -184,5 +187,56 @@ theorem exists_pending_of_le {pool : List PoolTransaction} {nextNonceOf : Addres
     exact hall j hj (by omega)
   · rw [hus, hws]
   · rw [hun, hwn]
+
+/-! ## The lookup by hash -/
+
+namespace ChainView
+
+open EthLib.Execution.Transactions (transactionHash)
+
+variable {v : ChainView} {pool : List PoolTransaction} {hash : Hash32}
+
+/-- With a pool, a lookup by hash finds a transaction in a block exactly when it does without one.
+
+So the pool never hides the block that includes a transaction. -/
+theorem transactionByHashWithPool_eq_included_iff {info : TransactionInfo} :
+    v.transactionByHashWithPool pool hash = .ok (some (.included info)) ↔
+      v.transactionByHash hash = .ok (some info) := by
+  unfold transactionByHashWithPool
+  rcases v.transactionByHash hash with _ | _ | _ <;>
+    simp [bind, Except.bind, pure, Except.pure]
+
+/-- With a pool, a lookup by hash finds a pool transaction exactly in one case.
+
+No canonical block has a transaction of that hash, and it is the first of the pool with it. -/
+theorem transactionByHashWithPool_eq_pooled_iff {t : PoolTransaction} :
+    v.transactionByHashWithPool pool hash = .ok (some (.pooled t)) ↔
+      (∀ r ∈ v.canonical, ∀ tx ∈ r.block.transactions, transactionHash tx ≠ .ok hash) ∧
+        t.hash = hash ∧ ∃ front back, pool = front ++ t :: back ∧ ∀ u ∈ front, u.hash ≠ hash := by
+  rw [← transactionByHash_eq_none_iff]
+  unfold transactionByHashWithPool
+  rcases v.transactionByHash hash with _ | _ | _ <;>
+    simp [bind, Except.bind, pure, Except.pure, List.find?_eq_some_iff_append]
+
+/-- With a pool, a lookup by hash finds nothing exactly when nothing has that hash.
+
+No transaction of a canonical block has it, and no transaction of the pool has it. -/
+theorem transactionByHashWithPool_eq_none_iff :
+    v.transactionByHashWithPool pool hash = .ok none ↔
+      (∀ r ∈ v.canonical, ∀ tx ∈ r.block.transactions, transactionHash tx ≠ .ok hash) ∧
+        ∀ t ∈ pool, t.hash ≠ hash := by
+  rw [← transactionByHash_eq_none_iff]
+  unfold transactionByHashWithPool
+  rcases v.transactionByHash hash with _ | _ | _ <;>
+    simp [bind, Except.bind, pure, Except.pure]
+
+/-- With a pool, a lookup by hash fails exactly when the lookup in the canonical blocks fails. -/
+theorem transactionByHashWithPool_eq_error_iff {e : Serialization.JsonRpc.RpcError} :
+    v.transactionByHashWithPool pool hash = .error e ↔ v.transactionByHash hash = .error e := by
+  unfold transactionByHashWithPool
+  rcases v.transactionByHash hash with _ | _ | _ <;>
+    simp [bind, Except.bind, pure, Except.pure]
+
+end ChainView
 
 end EthLib.Execution.Rpc

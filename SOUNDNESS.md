@@ -10021,16 +10021,24 @@ For a pruned chain that context is trusted, and no theorem ties it to the retain
 A signed transaction of every kind reads back from its JSON form (`transactionOfJson_transactionJson`, `Proofs/Rpc/Transaction.lean`).
 A typed transaction holds its parity as a 256-bit number, while the schema types it as a byte, so the round trip asks that parity to be below 256.
 That bound holds for every transaction whose signature names a sender (`parityIsByte_of_recoverSender`).
-The object that the methods return reads back as its transaction too (`transactionOfJson_transactionInfoJson`).
+The object that the methods return for a transaction of a block reads back as its transaction too (`transactionOfJson_transactionInfoJson`).
+So does the object of a transaction of a pool, under the same parity bound (`transactionOfJson_pendingTransactionJson`).
 The object of a transaction of a block holds the context of that block, the sender that its signature names, its hash, and its effective gas price at the base fee of the block (`BlockRecord.transactionInfo_eq_ok`, `Proofs/Rpc/TransactionInfo.lean`).
 A lookup by hash returns only that object for a transaction of that hash, at its index in a canonical block (`transactionByHash_some`).
-It finds nothing only when no canonical block has one (`transactionByHash_none`).
+It finds nothing exactly when no canonical block has one (`transactionByHash_eq_none_iff`).
 The search under it reads the canonical blocks alone (`findTransaction_some`, `findTransaction_eq_none`, `findTransaction_side`).
 So a transaction that only a block off the canonical chain holds has no object and no receipt.
 The [method text](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/transaction.yaml#L1-L8) at commit `074c220` states the canonical part of this rule.
 When a canonical block includes the transaction, the result names that block, and it never names a block off the canonical chain.
 When no canonical block includes it, the method answers the pending transaction from the transaction pool, if the pool holds one, and `null` otherwise.
-The view holds no transaction pool, and EthLib defines no `PendingTransactionInfo` object, so the lookup answers `null` in that case.
+The view holds no transaction pool, so its own lookup answers `null` in that case.
+`servePool` (`Execution/Rpc/TxPool.lean`) takes a pool beside the view, and its lookup follows the whole rule.
+It finds a transaction of a block exactly when the view does, so the pool never hides that block (`transactionByHashWithPool_eq_included_iff`, `Proofs/Rpc/TxPool.lean`).
+When no canonical block has a transaction of the hash, it finds the first one of the pool with that hash (`transactionByHashWithPool_eq_pooled_iff`).
+It compares the hash that each pool entry recorded when it was read, and does not hash the transaction again.
+It reads the whole pool that the caller gives, so that transaction may be neither pending nor queued.
+One example is a transaction whose nonce its account has passed.
+It finds nothing exactly when neither the canonical blocks nor the pool have one (`transactionByHashWithPool_eq_none_iff`).
 A lookup by block and index returns the object of the transaction at that index of the block that the parameter names (`transactionByBlockAndIndex_some`), and finds nothing exactly when that block is unknown or too short (`transactionByBlockAndIndex_none`).
 In a valid view, take a canonical block after the lowest.
 Its run started from the state of the block before, reached each of its transactions after those before it, and the inclusion check passed there.

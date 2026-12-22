@@ -1208,7 +1208,6 @@ Not yet released.
   `mem_queued_iff` (new, same file) shows that a listed transaction is queued exactly when the pool lacks a nonce of its sender from the nonce of the account up to its own, and `not_mem_split_of_lt` (new, same file) that a transaction below the nonce of its account is neither pending nor queued.
   The Python function `rpc.serve_pool` takes the inputs of `rpc.serve` except the pruned access lists, then the pool as texts of signed transaction objects.
   The tests run the three fixtures of the methods, with the transactions of the content file as the pool.
-  The other methods do not read the pool, so `eth_getTransactionByHash` does not find a pool transaction.
   No existing statement changes.
 - In Lean and Python, the chain view serves `testing_buildBlockV1` of execution-apis ([#6557](https://github.com/ethereum/EthLib/pull/6557)).
   `serveTesting` (new, `Engine/Testing.lean`) answers the method and passes every other method to the view.
@@ -6179,6 +6178,19 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- With a pool, the execution RPC answers `eth_getTransactionByHash` with the pending transaction when only the pool holds it, where it answered `null` ([#7057](https://github.com/ethereum/EthLib/pull/7057)).
+  The method text of execution-apis asks for this answer, the object `PendingTransactionInfo`.
+  `servePool` in Lean and `rpc.serve_pool` in Python take a pool, while `serve` takes none and keeps its answers.
+  In Lean, `ChainView.transactionByHashWithPool` (new, `Execution/Rpc/TxPool.lean`) is the lookup that `dispatchPool` now runs for this method.
+  `FoundTransaction` (new, same file) tells a transaction of a block from one of the pool, and `foundTransactionJson` (new, same file) gives the object of each.
+  `transactionByHashWithPool_eq_included_iff` (new, `Execution/Proofs/Rpc/TxPool.lean`) shows that the pool never hides the block of a transaction.
+  `transactionByHashWithPool_eq_pooled_iff` and `transactionByHashWithPool_eq_none_iff` (new, same file) show when the lookup finds a transaction of the pool, and when it finds nothing.
+  `transactionByHashWithPool_eq_error_iff` (new, same file) shows that it fails exactly when the lookup in the canonical blocks fails.
+  `transactionByHash_eq_none_iff` (new, `Execution/Proofs/Rpc/TransactionInfo.lean`) shows when the lookup without a pool finds nothing.
+  It replaces `transactionByHash_none` (removed, same file), which stated one direction of it.
+  `transactionOfJson_pendingTransactionJson` (new, `Execution/Proofs/Rpc/Transaction.lean`) reads a pool transaction back from its object, when its parity is below 256.
+  Migration: to see that no canonical block includes a transaction, check for a `null` `blockHash` as well as a `null` answer; in Lean, use `transactionByHash_eq_none_iff.mp` for `transactionByHash_none`.
 
 - In Lean, `Kzg.throw_bind` (`Cryptography/Proofs/Kzg/Polynomials.lean`) is removed: it restated two general facts about `Except` ([#7045](https://github.com/ethereum/EthLib/pull/7045)).
   Migration: use `Base.throw_eq_error` and `Base.error_bind` (`Base/Proofs/Except.lean`) in its place.
