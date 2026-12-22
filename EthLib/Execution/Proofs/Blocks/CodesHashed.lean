@@ -1,22 +1,28 @@
 module
 
 public import EthLib.Cryptography.Hash.Collision
-public import EthLib.Execution.Proofs.Blocks.IndicatorsKept
 public import EthLib.Execution.Proofs.Blocks.Reaches
-public import EthLib.Execution.State.Alloc
-import EthLib.Base.Proofs.Address
+public import EthLib.Execution.Proofs.Evm.Call.StorageInvariant
+public import EthLib.Execution.Proofs.State.CodeAvailability
+import EthLib.Execution.Proofs.Blocks.BodyInvariant
+import EthLib.Execution.Proofs.Blocks.IndicatorsKept
 import EthLib.Execution.Proofs.Transactions.CodeRules
 import EthLib.Execution.Proofs.Transactions.FirstFrameRel
 
 /-!
 # Proofs: code tables stay keyed by their Keccak-256 hash
 
-Every code table built from allocation stays keyed by hash through execution.
+The state keeps each code under its Keccak-256 hash, by §4.1 of the [Yellow Paper][yp].
 
-Indicator storage then fails only for an explicit Keccak-256 collision.
+Each step of execution keeps every code table keyed so.
 
-Source: [EIP-7851][eip7851].
+On such a state, a code under the hash of an indicator of [EIP-7851][eip7851] is an indicator.
 
+The only exception is an explicit collision of Keccak-256 with that indicator.
+
+A block transition fails from Hegotá, so the statements over blocks cover only earlier forks.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
 [eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#specification
 -/
 
@@ -47,7 +53,7 @@ def TxCodesHashed (x : TransactionState) : Prop :=
 def IndicatorsApartFromState (x : TransactionState) : Prop :=
   ∀ k c, x.getCode k = .ok c → isEcdsaDisabledDelegation c = false → IndicatorsApartFrom c
 
-/-- Preservation of layered code-table hash integrity across a state step. -/
+/-- A step keeps all three code tables keyed by hash. -/
 private def Pres (a b : TransactionState) : Prop := TxCodesHashed a → TxCodesHashed b
 
 private theorem empty : CodesHashed ∅ := by
@@ -76,17 +82,6 @@ private theorem overlay {m n : Std.ExtTreeMap Hash32 ByteArray} (a : CodesHashed
     | some v => rw [hm] at h; cases h; exact a k _ hm
   · intro acc i v j
     simp only [Std.ExtTreeMap.getElem?_insert, Std.LawfulEqCmp.compare_eq_iff_eq]
-
-private theorem allocation {es : List AllocEntry} {w : State} (h : ofAllocEntries es = .ok w) :
-    CodesHashed w.code := by
-  unfold ofAllocEntries at h
-  refine foldlM_ok_invariant_of_mem (fun w : State => CodesHashed w.code) ?_ empty h
-  intro a e b _ ok he
-  unfold addAllocEntry at he
-  split at he
-  · cases he
-  · cases he
-    exact insertCode ok e.code
 
 private theorem same (w : t.codeWrites = s.codeWrites) (p : t.blockState = s.blockState) :
     Pres s t := fun ok => ⟨w.symm ▸ ok.1, p.symm ▸ ok.2⟩
@@ -140,7 +135,6 @@ private theorem enter {m : Message f} {u v : Substate} (e : Entered f m s u t v)
   · exact fun ok => same (codeWrites_moveEther h) (TransactionState.blockState_moveEther h)
       (start ok)
 
--- A rollback takes its writes from the snapshot but its block from the running frame.
 private theorem messages [LawfulGasMeter M] (m : Message f) (x : TransactionState)
     (u : Substate) (gas : M) (held : GasMeter.gasHeld gas ≤ m.gas) :
     (∀ y, processMessage f m x u gas held = .ok y → Pres x y.val.state) ∧
@@ -151,6 +145,7 @@ private theorem messages [LawfulGasMeter M] (m : Message f) (x : TransactionStat
     intro z a b v w y e run ok
     have last := run (enter e ok)
     rcases rollbackOnError_cases a y with ⟨-, h⟩ | ⟨-, h⟩ <;> rw [h]
+    -- On error, the writes come from the snapshot and the block from the running frame.
     · exact ⟨ok.1, last.2⟩
     · exact last
   have create : ∀ {a b : TransactionState} {addr : Address} {y z : Evm f M},
@@ -252,7 +247,7 @@ private theorem frameTx {env : BlockEnvironment f} {v : FrameValidation} {view :
     (h : processFrameTransaction f env v view fees a b s pc = .ok out) : Pres s out.state :=
   frames.processFrameTransaction (fun ok h => change h ok) h
 
--- The transaction overlays the block in exactly the same way as the block overlays the state.
+-- The writes of the transaction overlay the block as the writes of the block overlay the state.
 private theorem merge (ok : TxCodesHashed s) :
     BlockCodesHashed s.incorporateTxIntoBlock.blockState :=
   ⟨overlay ok.1 ok.2.1, ok.2.2⟩
@@ -274,75 +269,29 @@ private theorem system {env : BlockEnvironment f} {b : BlockState} {a : Address}
     cases h
     exact messageCall run ⟨empty, ok⟩
 
-private theorem body {cfg : ChainConfig} {env : BlockEnvironment f} {block : Block f Transaction}
-    {b : BlockState} {out : BlockOutput f} (h : applyBody cfg env block b = .ok out)
-    (ok : BlockCodesHashed b) : BlockCodesHashed out.block := by
-  obtain ⟨dao, start, txs, wd, req, hd, hs, ht, hw, hn, hq, hr, -⟩ := applyBody_eq_ok h
-  have d : BlockCodesHashed dao := by
-    unfold daoTransfer at hd
-    split at hd
-    · obtain ⟨tx, run, rfl⟩ := runAsTransaction_eq_ok hd
-      unfold applyDaoFork at run
-      exact merge (foldlM_ok_invariant_of_mem TxCodesHashed (fun _ _ _ _ x step =>
-        same (codeWrites_moveEther step) (TransactionState.blockState_moveEther step) x)
-        ⟨empty, ok⟩ run)
-    · cases hd; exact ok
-  have initial : BlockCodesHashed start.blockState := by
-    obtain ⟨mid, beacon, noBeacon, history, noHistory⟩ := startSystemCalls_eq_ok hs
-    have middle : BlockCodesHashed mid.blockState := by
-      by_cases hf : .dencun ≤ f
-      · obtain ⟨_, run, hj⟩ := beacon hf
-        exact joinBody hj (system run d)
-      · rw [noBeacon hf]; exact d
-    by_cases hf : .pectra ≤ f
-    · obtain ⟨_, run, hj⟩ := history hf
-      exact joinBody hj (system run middle)
-    · rw [noHistory hf]; exact middle
-  have paid : BlockCodesHashed txs.body.blockState := by
-    refine applyTransactions_invariant (fun o : BodyOutput f => BlockCodesHashed o.body.blockState)
-      (fun _ prev step => ?_) initial ht
-    rcases applyBodyTransaction_cases step with ⟨-, plain⟩ | ⟨_, -, -, frame⟩
-    · obtain ⟨run, rfl⟩ := applyTransaction_steps plain
-      exact joinBody run.bodyOk (plainTx run.outOk prev)
-    · obtain ⟨_, _, check, run, hj, -⟩ := applyFrameTransaction_eq_ok frame
-      obtain ⟨writes, parent⟩ := checkFrameInclusion_sameWrites check
-      exact joinBody hj (frameTx run (same writes.codeWrites parent ⟨empty, prev⟩))
-  have drawn : BlockCodesHashed wd.blockState := by
-    by_cases hf : .shapella ≤ f
-    · obtain ⟨_, run, hj⟩ := hw hf
-      unfold withdrawalState at run
-      exact joinBody hj (foldlM_ok_invariant_of_mem TxCodesHashed
-        (fun _ _ _ _ x step => change step x) ⟨empty, paid⟩ run)
-    · rw [hn hf]; exact paid
-  have requested : BlockCodesHashed req.blockState := by
-    obtain ⟨skip, calls⟩ := blockRequests_eq_ok hq
-    by_cases hf : .pectra ≤ f
-    · obtain ⟨_, _, -, run, e⟩ := calls hf
-      rw [(RequestsOutput.mk.inj e).1]
-      refine foldlM_ok_invariant_of_mem
-        (fun o : RequestsOutput => BlockCodesHashed o.body.blockState)
-        (fun _ _ _ _ prev step => ?_) drawn run
-      obtain ⟨_, checked, hj, -⟩ := readRequest_eq_ok step
-      exact joinBody hj (system (checkedSystemCall_ok checked).2.1 prev)
-    · rw [(RequestsOutput.mk.inj (skip hf)).1]; exact drawn
-  obtain ⟨_, run, e⟩ := runAsTransaction_eq_ok hr
-  rw [e]
-  apply merge
-  unfold payRewards at run
-  split at run
-  · cases run; exact ⟨empty, requested⟩
-  · obtain ⟨_, miner, rest⟩ := bind_ok_iff.mp run
-    exact foldlM_ok_invariant_of_mem TxCodesHashed (fun _ _ _ _ x step => change step x)
-      (change miner ⟨empty, requested⟩) rest
+private theorem bodyRules : BodyInvariant f (fun b => BlockCodesHashed b.blockState) Pres where
+  refl _ := id
+  trans h g x := g (h x)
+  move step := same (codeWrites_moveEther step) (TransactionState.blockState_moveEther step)
+  create step := change step
+  reset _ ok := ok
+  index _ _ ok := ok
+  incorporate ok step := merge (step ⟨empty, ok⟩)
+  join ok step h := joinBody h (step ⟨empty, ok⟩)
+  system h ok := system h ok.2
+  transaction _ h ok := plainTx h ok.2
+  frame check h ok := by
+    obtain ⟨writes, parent⟩ := checkFrameInclusion_sameWrites check
+    exact frameTx h (same writes.codeWrites parent ok)
 
 private theorem transition {ch : BlockChain} {b : Block f Transaction} {check : Bool} {w : State}
     (h : stateTransition ch b check = .ok w) (ok : CodesHashed ch.state.code) :
     CodesHashed w.code := by
   obtain ⟨-, -, _, _, _, -, run, -, -, rfl⟩ := stateTransition_eq_ok h
-  have last := body run ⟨empty, ok⟩
+  have last := bodyRules.applyBody (by exact ⟨empty, ok⟩) run
   exact overlay last.1 last.2
 
--- Empty code is implicit, even if no table contains its key.
+-- The empty code reads under its hash even when no table holds it.
 private theorem lookup (ok : TxCodesHashed s) (k : Hash32) (c : ByteArray)
     (h : s.getCode k = .ok c) :
     k = keccak256 c := by
@@ -365,108 +314,67 @@ private theorem lookup (ok : TxCodesHashed s) (k : Hash32) (c : ByteArray)
       cases hp : s.blockState.preState.code[k]? <;> rw [hp] at h <;> cases h
       exact ok.2.2 k _ hp
 
-private def Apart (x : TransactionState) : Prop :=
-  ∀ k c, x.getCode k = .ok c → isEcdsaDisabledDelegation c = false → IndicatorsApartFrom c
+/-- The state before a block, with no write, has its code tables keyed by hash when its own is. -/
+theorem txCodesHashed_ofBlock {w : State}
+    -- The code table of the state is keyed by hash.
+    (hashed : CodesHashed w.code) :
+    -- The three code tables of the state with no write are keyed by hash.
+    TxCodesHashed (.ofBlock
+      { preState := w, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ }) :=
+  ⟨empty, empty, hashed⟩
 
-private theorem marked (ok : TxCodesHashed s) : IndicatorsStored s ↔ Apart s := by
+/-- A code that a hash-keyed state reads under a key has that key as its Keccak-256 hash. -/
+theorem eq_keccak256_of_getCode {x : TransactionState}
+    -- All three code tables are keyed by hash.
+    (hashed : TxCodesHashed x) {k : Hash32} {c : ByteArray}
+    -- Looking up `k` succeeds with bytecode `c`.
+    (h : x.getCode k = .ok c) :
+    -- The key equals the Keccak-256 hash of `c`.
+    k = keccak256 c :=
+  lookup hashed k c h
+
+/-- A code that a hash-keyed state reads under the hash of an indicator collides with it.
+
+That holds unless the code is itself an indicator. -/
+theorem isCollision_of_getCode_indicator {x : TransactionState}
+    -- All three code tables are keyed by hash.
+    (hashed : TxCodesHashed x) {d : Address} {c : ByteArray}
+    -- The state reads `c` under the hash of the indicator of `d`.
+    (read : x.getCode (keccak256 (ecdsaDisabledIndicator d)) = .ok c)
+    -- The code `c` is not an indicator.
+    (plain : isEcdsaDisabledDelegation c = false) :
+    -- The indicator of `d` and `c` collide under Keccak-256.
+    IsCollision keccak256 (ecdsaDisabledIndicator d, c) := by
+  refine ⟨?_, lookup hashed _ c read⟩
+  intro eq
+  change ecdsaDisabledIndicator d = c at eq
+  exact Bool.false_ne_true (plain.symm.trans
+    (eq ▸ isEcdsaDisabledDelegation_ecdsaDisabledIndicator d))
+
+/-- On a hash-keyed state, each code under an indicator hash is an indicator iff none collides. -/
+theorem indicatorsStored_iff_indicatorsApartFromState {x : TransactionState}
+    -- All three code tables are keyed by hash.
+    (hashed : TxCodesHashed x) :
+    -- Every code stored under an indicator hash is an indicator.
+    IndicatorsStored x ↔
+      -- Every readable non-indicator has a hash distinct from every indicator.
+      IndicatorsApartFromState x := by
   constructor
   · intro stored k c read plain d pair
-    have eq := pair.2.trans (lookup ok k c read).symm
+    have eq := pair.2.trans (lookup hashed k c read).symm
     rw [← eq] at read
     exact Bool.false_ne_true (plain.symm.trans (stored d c read))
   · intro apart d c read
     cases mark : isEcdsaDisabledDelegation c with
     | true => rfl
     | false =>
-      refine False.elim (apart _ c read mark d ⟨?_, lookup ok _ c read⟩)
+      refine False.elim (apart _ c read mark d ⟨?_, lookup hashed _ c read⟩)
       rintro rfl
       exact Bool.false_ne_true
         (mark.symm.trans (isEcdsaDisabledDelegation_ecdsaDisabledIndicator d))
 
--- Finite case distinction for any Boolean property of an address.
-private theorem addressCases (p : Address → Bool) :
-    (∀ a, p a = true) ∨ ∃ a, p a = false := by
-  rcases Decidable.em (∃ i : Fin (256 ^ 20), p (Address.ofNat i.val) = false) with ⟨i, h⟩ | h
-  · exact .inr ⟨_, h⟩
-  · refine .inl fun a => ?_
-    cases bad : p a
-    · apply False.elim
-      apply h
-      have bound := ByteOrder.ofBE_lt a.toList
-      rw [Vector.length_toList] at bound
-      refine ⟨⟨_, bound⟩, ?_⟩
-      change p (ByteOrder.toBE 20 (ByteOrder.ofBE a.toList)) = false
-      rw [ByteOrder.toBE_ofBE, bad]
-    · rfl
-
-private theorem failure (ok : TxCodesHashed s) (bad : ¬IndicatorsStored s) :
-    ∃ d c, s.getCode (keccak256 (ecdsaDisabledIndicator d)) = .ok c ∧
-      isEcdsaDisabledDelegation c = false ∧
-      IsCollision keccak256 (ecdsaDisabledIndicator d, c) := by
-  rcases addressCases (fun d => ((s.getCode (keccak256 (ecdsaDisabledIndicator d))).toOption.map
-      isEcdsaDisabledDelegation).getD true) with all | ⟨d, hit⟩
-  · apply False.elim
-    apply bad
-    intro d c read
-    specialize all d
-    rw [read] at all
-    exact all
-  · cases read : s.getCode (keccak256 (ecdsaDisabledIndicator d)) with
-    | error e => rw [read] at hit; cases hit
-    | ok c =>
-      rw [read] at hit
-      have plain : isEcdsaDisabledDelegation c = false := hit
-      refine ⟨d, c, read, plain, ?_, lookup ok _ c read⟩
-      intro eq
-      change ecdsaDisabledIndicator d = c at eq
-      exact Bool.false_ne_true (plain.symm.trans
-        (eq ▸ isEcdsaDisabledDelegation_ecdsaDisabledIndicator d))
-
-private def initial (w : State) := TransactionState.ofBlock ⟨w, ∅, ∅, ∅, ∅⟩
-
-
-/-- Genesis state allocation produces a code table keyed by bytecode hash. -/
-theorem codesHashed_ofAllocEntries {es : List AllocEntry} {w : State}
-    -- The allocation succeeds with world state `w`.
-    (h : ofAllocEntries es = .ok w) :
-    -- Every code entry in `w` is keyed by its Keccak-256 hash.
-    CodesHashed w.code :=
-  allocation h
-
-/-- Reading code from a hash-keyed transaction state returns bytecode matching the lookup key. -/
-theorem getCode_hash_eq {x : TransactionState}
-    -- All three code tables are keyed by hash.
-    (ok : TxCodesHashed x) {k : Hash32} {c : ByteArray}
-    -- Looking up `k` succeeds with bytecode `c`.
-    (h : x.getCode k = .ok c) :
-    -- The key equals the Keccak-256 hash of `c`.
-    k = keccak256 c :=
-  lookup ok k c h
-
-/-- On a hash-keyed state, indicator storage holds exactly when readable non-indicators stay apart.
--/
-theorem indicatorsStored_iff_apart {x : TransactionState}
-    -- All three code tables are keyed by hash.
-    (ok : TxCodesHashed x) :
-    -- Every code stored under an indicator hash is an indicator.
-    IndicatorsStored x ↔
-      -- Every readable non-indicator has a hash distinct from every indicator.
-      IndicatorsApartFromState x :=
-  marked ok
-
-/-- A failure of indicator storage on a hash-keyed state yields a Keccak-256 collision. -/
-theorem exists_collision_of_not_indicatorsStored {x : TransactionState}
-    -- All three code tables are keyed by hash.
-    (ok : TxCodesHashed x)
-    -- The indicator storage premise fails.
-    (bad : ¬IndicatorsStored x) :
-    -- Some delegate and readable non-indicator collide under Keccak-256.
-    ∃ d c, x.getCode (keccak256 (ecdsaDisabledIndicator d)) = .ok c ∧
-      isEcdsaDisabledDelegation c = false ∧
-      IsCollision keccak256 (ecdsaDisabledIndicator d, c) :=
-  failure ok bad
-
-/-- A call message preserves layered code-table hash integrity. -/
+/-- A call message keeps all three code tables keyed by hash. -/
 theorem txCodesHashed_processMessage [LawfulGasMeter M] {m : Message f}
     {x : TransactionState} {u : Substate} {g : M}
     -- The meter holds no more gas than the message.
@@ -475,12 +383,12 @@ theorem txCodesHashed_processMessage [LawfulGasMeter M] {m : Message f}
     -- The message succeeds.
     (h : processMessage f m x u g held = .ok y)
     -- All three code tables start keyed by hash.
-    (ok : TxCodesHashed x) :
+    (hashed : TxCodesHashed x) :
     -- All three code tables end keyed by hash.
     TxCodesHashed y.val.state :=
-  (messages m x u g held).1 y h ok
+  (messages m x u g held).1 y h hashed
 
-/-- A create message preserves layered code-table hash integrity. -/
+/-- A create message keeps all three code tables keyed by hash. -/
 theorem txCodesHashed_processCreateMessage [LawfulGasMeter M] {m : Message f}
     {x : TransactionState} {u : Substate} {g : M}
     -- The meter holds no more gas than the message.
@@ -489,53 +397,55 @@ theorem txCodesHashed_processCreateMessage [LawfulGasMeter M] {m : Message f}
     -- The creation message succeeds.
     (h : processCreateMessage f m x u g held = .ok y)
     -- All three code tables start keyed by hash.
-    (ok : TxCodesHashed x) :
+    (hashed : TxCodesHashed x) :
     -- All three code tables end keyed by hash.
     TxCodesHashed y.val.state :=
-  (messages m x u g held).2 y h ok
+  (messages m x u g held).2 y h hashed
 
-/-- A plain transaction preserves code-table hash integrity. -/
+/-- A transaction from a hash-keyed block state ends with all three code tables keyed by hash. -/
 theorem txCodesHashed_processTransaction {env : BlockEnvironment f} {b : BlockState}
-    {inc : Included} {tx : Transaction} {pc lift} {out : TransactionOutput}
+    {inc : Included} {tx : Transaction} {pc : Address → Option Address} {lift : LiftedRules}
+    {out : TransactionOutput}
     -- The transaction succeeds.
     (h : processTransaction env b inc tx pc lift = .ok out)
     -- Both block code tables start keyed by hash.
-    (ok : BlockCodesHashed b) :
+    (hashed : BlockCodesHashed b) :
     -- All three transaction code tables end keyed by hash.
     TxCodesHashed out.state :=
-  plainTx h ok
+  plainTx h hashed
 
-/-- A frame transaction preserves layered code-table hash integrity. -/
-theorem txCodesHashed_processFrameTransaction {env : BlockEnvironment f}
-    {v view fees base blob} {x : TransactionState} {pc out}
+/-- A frame transaction keeps all three code tables keyed by hash. -/
+theorem txCodesHashed_processFrameTransaction {env : BlockEnvironment f} {v : FrameValidation}
+    {view : FrameTxEnv} {fees : FrameFees} {base blob : Nat} {x : TransactionState}
+    {pc : Address → Option Address} {out : FrameTxOutput}
     -- The frame transaction succeeds.
     (h : processFrameTransaction f env v view fees base blob x pc = .ok out)
     -- All three code tables start keyed by hash.
-    (ok : TxCodesHashed x) :
+    (hashed : TxCodesHashed x) :
     -- All three code tables end keyed by hash.
     TxCodesHashed out.state :=
-  frameTx h ok
+  frameTx h hashed
 
-/-- A valid block transition preserves world-state code-table hash integrity. -/
+/-- A successful block transition keeps the code table of the state keyed by hash. -/
 theorem codesHashed_stateTransition {ch : BlockChain} {b : Block f Transaction}
-    {check} {post : State}
-    -- The block transition succeeds.
+    {check : Bool} {post : State}
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
     (h : stateTransition ch b check = .ok post)
     -- The pre-block code table is keyed by hash.
-    (ok : CodesHashed ch.state.code) :
+    (hashed : CodesHashed ch.state.code) :
     -- The post-block code table is keyed by hash.
     CodesHashed post.code :=
-  transition h ok
+  transition h hashed
 
-/-- Every reachable chain from a hash-keyed world state keeps its code table keyed by hash. -/
+/-- Every chain that a hash-keyed chain reaches keeps its code table keyed by hash. -/
 theorem codesHashed_reaches {allowed : BlockChain → (f : Fork) → Block f Transaction → Prop}
     {ch last : BlockChain}
-    -- The chain reaches `last` through allowed blocks.
+    -- The chain reaches `last` through allowed blocks, each before Hegotá.
     (run : ch.Reaches allowed last)
     -- The initial code table is keyed by hash.
-    (ok : CodesHashed ch.state.code) :
+    (hashed : CodesHashed ch.state.code) :
     -- The final code table is keyed by hash.
     CodesHashed last.state.code :=
-  run.invariant (P := fun w => CodesHashed w.code) (fun _ h => transition h) ok
+  run.invariant (P := fun w => CodesHashed w.code) (fun _ h => transition h) hashed
 
 end EthLib.Execution.Blocks
