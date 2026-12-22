@@ -5704,6 +5704,10 @@ That span is one period in every preset, since `SLOTS_PER_EPOCH` divides `SLOTS_
 Each added entry comes from the slot step that completed its span, which reaches the first slot of the next span (`Run.historicalRoots_added`, `Run.historicalSummaries_added`).
 It commits to the block roots and state roots of the state that step reaches.
 A historical root is the hash tree root of the batch of both, and a summary holds the hash tree root of each.
+Within `SLOTS_PER_HISTORICAL_ROOT` slots of the end of a run, the length of both circular buffers, slots before the run keep their initial `stateRoots` and `blockRoots` entries (`Run.stateRoots_of_lt`, `Run.blockRoots_of_lt`).
+Each slot from the start of the run to just before its last slot, within that window, is left by one unique slot step (`Run.roots_of_le`).
+The last state reads at that slot the root of the step's pre-state among its state roots.
+Among its block roots it reads there the root of the filled latest block header.
 
 The e2hs document pins an [earlier Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header).
 There the proof from Capella holds the branch in the beacon block as a list of at most 12 nodes, with an offset, and that text has no proof from Gloas.
