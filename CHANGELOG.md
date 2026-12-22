@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the end of a paid call that returns a result either skips the message of the call or sends it ([#7112](https://github.com/ethereum/EthLib/pull/7112)).
+  `finishCall_eq_ok` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) states that a run of `finishCall` that returns `result` comes from a call that is no CALL with a value from a static frame, and splits it into two cases.
+  In the first, `result` is `.next after`, and the current account lacks the value or the depth of the frame plus 1 exceeds `STACK_DEPTH_LIMIT`.
+  There `skipCall` gives back `after`, with the gas of the message, the reservoir and the state gas of a new account.
+  In the second, the account holds the value and the depth plus 1 is at most `STACK_DEPTH_LIMIT`.
+  Then `result` is `.child` of the calling frame, the message of the call and `resumeCall` of that frame.
+
 - In Lean, a run of a message from a given meter does not read the reservoir of that message ([#7106](https://github.com/ethereum/EthLib/pull/7106)).
   `processMessage_message_reservoir` and `processCreateMessage_message_reservoir` (new, `Execution/Proofs/Evm/Call/MessageReservoir.lean`) state that the run of the message with another reservoir is the run of the message, with that reservoir in the message of its end.
   `step_withMessageReservoir` (new) states the same of one step, through `Evm.withMessageReservoir` and `StepResult.withMessageReservoir` (new), which put a reservoir in the message of a frame, and of each frame of a step result and each frame a caller resumes into.

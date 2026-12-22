@@ -243,15 +243,9 @@ theorem state_finishCall {kind : CallKind} {call : CallOperands} {callee : Calle
     match (generalizing := false) result with
     | .next after | .child after _ _ =>
       after.state = evm.state.recordAccountRead evm.message.currentTarget := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
-  split at h
-  · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    have same := state_skipCall hs
-    exact same
-  · exact state_genericCall h
+  rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
+  · exact state_skipCall hs
+  · rfl
 
 /-- A call records its target, a resolved delegate, and then the current account.
 
