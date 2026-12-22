@@ -62,6 +62,7 @@ public import EthLib.Cryptography.Proofs.Bls.PairingLaws
 public import EthLib.Cryptography.Proofs.Bls.Represents
 public import EthLib.Cryptography.Proofs.Bls.KeyValidate
 public import EthLib.Cryptography.Proofs.Bls.MapToG1
+public import EthLib.Cryptography.Proofs.Bls.MapToG1Hom
 public import EthLib.Cryptography.Proofs.Bls.G1Rotation
 public import EthLib.Cryptography.Proofs.Bls.G1CofactorPoints
 public import EthLib.Cryptography.Proofs.Bls.G1CofactorClearing
