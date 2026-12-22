@@ -13,7 +13,7 @@ An error that aborts the whole execution never stops one frame: the run fails wi
 
 So the error of every frame that a call or a creation returns does not abort.
 
-Such a frame records a revert only from Byzantium (EIP-140), and then its meter is rolled back.
+With a lawful meter, its revert comes only from Byzantium (EIP-140), with a rolled-back meter.
 
 When it records any other error, its meter is that of a halt, and a call has no output.
 -/

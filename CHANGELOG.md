@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a call or a creation whose frame ends with a revert runs at Byzantium or later, where EIP-140 adds REVERT ([#7090](https://github.com/ethereum/EthLib/pull/7090)).
+- In Lean, with a lawful gas meter, a call or a creation whose frame ends with a revert runs at Byzantium or later, where EIP-140 adds REVERT ([#7090](https://github.com/ethereum/EthLib/pull/7090)).
   `byzantium_le_of_processMessage_revert` and `byzantium_le_of_processCreateMessage_revert` (new, `Execution/Proofs/Evm/Call/Halts.lean`) state it.
   `Account.debit_eq_ok_iff` and `Account.credit_eq_ok_iff` (new, `Execution/Proofs/State/Tracker.lean`) state when a debit and a credit succeed, and what each gives.
   `TransactionState.moveEther_eq_ok_iff_debit_credit` (new, same file) splits a move of ether into its debit and its credit.
