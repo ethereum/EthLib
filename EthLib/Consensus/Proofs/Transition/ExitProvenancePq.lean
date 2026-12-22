@@ -720,8 +720,7 @@ theorem Run.pq_exit_provenance {x y : ForkedBeaconState preset}
             (Nat.le_trans (by decide) hf)).voluntaryExits hf).data.toList,
           -- Or a voluntary exit request that names its leanXMSS key.
           requestPubkey r.pubkey = before.pubkey))) ∨
-    -- Or at the start of a slot of the run, it is active with an effective balance at most the
-    -- ejection balance.
+    -- Or a slot of the run starts with it active, at or below the ejection balance.
     (∃ (m a : ForkedBeaconState preset) (ok : advanceSlotAcross config checks m = .ok a)
       (u : Validator), run.Contains (Step.slot (config := config) (checks := checks) ok) ∧
         m.state.validators.data[index]? = some u ∧
