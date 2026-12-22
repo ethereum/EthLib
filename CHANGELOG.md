@@ -6144,6 +6144,7 @@ Not yet released.
 
 - In Lean, `ShortWeierstrass.pointCode` and `ShortWeierstrass.pointCode_injective` (`Cryptography/Proofs/ShortWeierstrass.lean`) now take any curve `W` with `a₁ = a₃ = 0` over `ZMod p`, so the count of points of Curve25519 and of its twist reuses them ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
   Migration: replace `(a := a) (b := b)` with `(W := ShortWeierstrass.curve a b)`, and pass `rfl rfl` after the parity hypothesis of `pointCode_injective`.
+
 - In Lean, `BeaconApi.nodeValidity` (`Consensus/BeaconApi/Debug.lean`) now reads a node through `isNodeExecutionOptimistic`, as the other Beacon API answers do ([#7036](https://github.com/ethereum/EthLib/pull/7036)).
   For a block from Gloas it reads the payload by its block hash, so a node shows optimistic when any optimistic block names that hash.
   That follows consensus-specs `specs/gloas/optimistic-sync.md`, which tracks optimistic status per payload.
