@@ -120,6 +120,8 @@ def checkAccountKey (fork : Fork) (state : TransactionState) (env : FrameTxEnv) 
 
 /-- Check the sender's [current key][key] at the start of a default operation.
 
+The caller has checked that the sender runs the default code: no code, or a keyed account.
+
 [key]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#account-key -/
 def senderKeyCheck (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
     (target : Address) (gas : Nat) (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :

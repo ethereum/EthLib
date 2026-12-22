@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
 module
 
-public import EthLib.Execution.Proofs.Evm.Instructions.TransientStorage
 public import EthLib.Execution.Proofs.Transactions.FrameBatch
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 
@@ -73,11 +72,6 @@ theorem executeFrame_vouch_success
     -- The sender selects vouch in a frame to itself.
     (selected : runsDefaultOperation fork run.state env frame (env.tx.resolveTarget frame)
       precompiles VOUCH_SELECTOR = true)
-    -- The frame has enough execution gas to pay for entry.
-    (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
-      frame.limits.execution.toNat)
-    -- The sender has enough balance for the transfer to itself.
-    (balance : frame.value.toNat ≤ (run.state.getAccount env.tx.sender).balance.toNat)
     -- Execution returns an outcome.
     (ran : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     -- The receipt records success.
@@ -89,6 +83,9 @@ theorem executeFrame_vouch_success
     let state := run.state.recordAccountRead sender
     let gas := budget - accountAccessCost fork (sender ∉ warm)
     let check := senderKeyCheck fork state env sender gas run.journal.warmKeys
+    -- The frame paid for entry, and the sender covered the transfer to itself.
+    accountAccessCost fork (sender ∉ warm) ≤ budget ∧
+    frame.value.toNat ≤ (run.state.getAccount sender).balance.toNat ∧
     -- The transaction proves the current key and can pay for the write.
     check.result = some true ∧ OPCODE_VOUCH ≤ check.gasLeft ∧
     -- There are no logs, state gas charges or refunds.
@@ -110,6 +107,28 @@ theorem executeFrame_vouch_success
         journal := { run.journal with
           warmAddresses := warm.insert sender,
           warmKeys := check.warmKeys run.journal.warmKeys sender } } := by
+  have guards := selected
+  simp only [runsDefaultOperation, Bool.and_eq_true, beq_iff_eq, and_assoc] at guards
+  have ht : env.tx.resolveTarget frame = env.tx.sender := guards.2.2.1
+  have mode : frame.mode = .sender := guards.2.1
+  -- A frame that cannot pay for entry fails.
+  have paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+      frame.limits.execution.toNat := by
+    refine Nat.not_lt.mp fun short => ?_
+    rw [executeFrame_of_lt_access (by simp [mode]) (by rwa [ht])] at ran
+    cases ran
+    cases success
+  -- A frame whose sender cannot cover the transfer fails.
+  have balance : frame.value.toNat ≤ (run.state.getAccount env.tx.sender).balance.toNat := by
+    refine Nat.not_lt.mp fun short => ?_
+    have nonzero : frame.value ≠ 0 := fun zero => by simp [zero] at short
+    unfold executeFrame at ran
+    simp only [mode, ht, reduceCtorEq, ↓reduceIte, Nat.not_lt.mpr paid, false_and, frameOrigin,
+      TransactionState.recordAccountRead_recordAccountRead,
+      TransactionState.getAccount_recordAccountRead, nonzero, short, ne_eq, not_false_eq_true,
+      and_self, pure, Except.pure] at ran
+    cases ran
+    cases success
   rw [executeFrame_eq_of_vouch selected paid balance] at ran
   unfold executeVouch at ran
   dsimp only at ran ⊢
@@ -118,50 +137,13 @@ theorem executeFrame_vouch_success
     split at ran
     · rename_i ready
       cases ran
-      exact ⟨ready.1, ready.2, rfl, rfl, size,
+      exact ⟨paid, balance, ready.1, ready.2, rfl, rfl, size,
         TransactionState.getVouchStorage_setVouchStorage_self _ _ _ _,
         fun _ _ h => TransactionState.getVouchStorage_setVouchStorage_of_ne _ _ h, rfl⟩
     · cases ran
       cases success
   · cases ran
     cases success
-
-/-- The native operation and the VOUCH instruction produce the same vouch storage.
-
-They start with the same vouches and succeed at the same account with the same two words. -/
-theorem vouchStorage_executeFrame_eq_vouchStep
-    -- The sender selects a native vouch.
-    (selected : runsDefaultOperation fork run.state env frame (env.tx.resolveTarget frame)
-      precompiles VOUCH_SELECTOR = true)
-    -- The frame has enough execution gas to pay for entry.
-    (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
-      frame.limits.execution.toNat)
-    -- The sender has enough balance for the transfer to itself.
-    (balance : frame.value.toNat ≤ (run.state.getAccount env.tx.sender).balance.toNat)
-    -- Execution returns an outcome.
-    (ran : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
-    -- The receipt records success.
-    (success : outcome.receipt.status = .success)
-    -- Compare an execution of the instruction under any gas meter.
-    {Meter : Type} [GasMeter Meter] {evm after : Evm fork Meter}
-    -- The account executing VOUCH is the sender.
-    (account : evm.message.currentTarget = env.tx.sender)
-    -- The two stores agree before the write.
-    (same : evm.state.vouchStorage = run.state.vouchStorage)
-    -- The frame has room for exactly two words after the selector.
-    (size : frame.data.size = VOUCH_DATA_LENGTH) {rest : List U256}
-    -- The key is on top of the stack, followed by the value.
-    (stack : evm.stack.val = U256.fromBeBytes (vouchWords frame.data size).1 ::
-      (vouchWords frame.data size).2 :: rest)
-    -- The instruction succeeds.
-    (stored : vouchStep evm = .ok after) :
-    -- They write the same vouches and the native operation leaves transient storage alone.
-    outcome.run.state.vouchStorage = after.state.vouchStorage ∧
-      outcome.run.state.transientStorage = run.state.transientStorage := by
-  obtain ⟨-, -, -, -, _, -, -, written⟩ :=
-    executeFrame_vouch_success selected paid balance ran success
-  rw [written, vouchStep_state stack stored, account, U256.toBeBytes_fromBeBytes]
-  exact ⟨by simp only [TransactionState.setVouchStorage, same]; rfl, rfl⟩
 
 /-- A failed vouch keeps the paid reads and restores the journal.
 

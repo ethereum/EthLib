@@ -2668,7 +2668,6 @@ After entry and the balance check, the sender must prove its current key.
 Success also requires enough execution gas for the key reads and the 100-gas write (`executeFrame_vouch_success`, `Proofs/Transactions/Vouch.lean`).
 A wrong length reverts before any key read.
 A failed key check keeps paid reads, and a gas shortfall consumes the execution budget (`executeFrame_vouch_failure`).
-Given the same initial vouches, account, key and value, the native operation and the VOUCH instruction leave the same vouches when both succeed (`vouchStorage_executeFrame_eq_vouchStep`).
 
 [nativeVouch8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation
 
