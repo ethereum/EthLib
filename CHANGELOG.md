@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the deposit contract branch update and stale-entry independence are proved ([#7102](https://github.com/ethereum/EthLib/pull/7102)).
+  `DepositContract.pushLeaf_branch` (new, `Consensus/Proofs/DepositContract/Tree.lean`) shows that a leaf push rewrites only the branch entry at the lowest set bit of the new deposit count.
+  `DepositContract.getDepositRoot_eq_of_branch_eq` (new, same file) shows that `getDepositRoot` depends only on branch entries at set-bit levels of the count, so stale entries never affect the root.
 - In Lean, a new key in a full discv5 challenge store evicts the earliest challenge ([#7103](https://github.com/ethereum/EthLib/pull/7103)).
   `putChallenge_full` (new, `Networking/Proofs/Discv5/Node.lean`) states that the evicted challenge has the least send time.
   `getElem?_putChallenge_earliest` (new) states that a strictly earliest challenge is dropped from the store, even one still pending.

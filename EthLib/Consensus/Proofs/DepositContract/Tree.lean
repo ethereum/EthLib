@@ -344,6 +344,140 @@ theorem depositCount_of_pushLeaf_eq_ok {contract next : DepositContract} {node :
     subst e
     exact ⟨by omega, rfl⟩
 
+
+/-- Shifting by one bit divides the shifted quotient by two. -/
+private theorem bit_shift (size k : Nat) :
+    (size / 2 / 2 ^ k) % 2 = (size / 2 ^ (k + 1)) % 2 := by
+  rw [Nat.div_div_eq_div_mul, show 2 ^ (k + 1) = 2 * 2 ^ k by rw [Nat.pow_succ, Nat.mul_comm]]
+
+/-- A successful branch climb updates only the lowest level at or above `h` with a set bit. -/
+private theorem insertFrom_eq_some_set : ∀ (n h : Nat) (branch : Vector Root D) (node : Root)
+    (size : Nat) (updated : Vector Root D),
+    -- `n` is the remaining height from `h` to the top of the tree.
+    D - h = n →
+    -- The climb succeeds with `updated`.
+    DepositContract.insertFrom branch h node size = some updated →
+    -- Some level in `[h, D)` is updated to `stored`.
+    ∃ level, ∃ hl : level < D, ∃ stored : Root,
+      h ≤ level ∧ updated = branch.set level stored hl ∧
+      -- `level - h` is a set bit of `size`.
+      (size / 2 ^ (level - h)) % 2 = 1 ∧
+      -- Every lower level in `[h, level)` has a zero bit in `size`.
+      ∀ j, h ≤ j → j < level → (size / 2 ^ (j - h)) % 2 = 0 := by
+  intro n
+  induction n with
+  | zero =>
+    intro h branch node size updated hn hsome
+    rw [DepositContract.insertFrom] at hsome
+    simp only [show ¬ h < D by omega, ↓reduceDIte] at hsome
+    exact absurd hsome (by simp)
+  | succ n ih =>
+    intro h branch node size updated hn hsome
+    rw [DepositContract.insertFrom] at hsome
+    by_cases hlt : h < D
+    · rw [dite_eq_left hlt] at hsome
+      by_cases hodd : size % 2 = 1
+      · rw [ite_eq_left hodd] at hsome
+        refine ⟨h, hlt, node, Nat.le_refl h, (Option.some.inj hsome).symm, ?_, ?_⟩
+        · simp [hodd]
+        · intro j hj1 hj2; omega
+      · rw [ite_eq_right hodd] at hsome
+        obtain ⟨level, hl, stored, hle, hbranch, hbit, hbelow⟩ :=
+          ih (h + 1) branch _ (size / 2) updated (by omega) hsome
+        refine ⟨level, hl, stored, by omega, hbranch, ?_, ?_⟩
+        · have hexp : level - h = (level - (h + 1)) + 1 := by omega
+          rw [hexp, ← bit_shift]
+          exact hbit
+        · intro j hj1 hj2
+          by_cases hjh : j = h
+          · subst hjh
+            simp only [Nat.sub_self, Nat.pow_zero, Nat.div_one]
+            omega
+          · have hexp : j - h = (j - (h + 1)) + 1 := by omega
+            rw [hexp, ← bit_shift]
+            exact hbelow j (by omega) hj2
+    · rw [dite_eq_right hlt] at hsome
+      exact absurd hsome (by simp)
+
+/-- The root climb depends only on branch entries at set-bit levels of `size`. -/
+private theorem rootFrom_eq_of_branch_eq : ∀ (n h : Nat) (branch branch' : Vector Root D)
+    (node : Root) (size : Nat),
+    -- `n` is the remaining height from `h` to the top of the tree.
+    D - h = n →
+    -- Both branches agree at every level at or above `h` where `size` has a set bit.
+    (∀ level (hl : level < D), h ≤ level →
+      (size / 2 ^ (level - h)) % 2 = 1 → branch[level]'hl = branch'[level]'hl) →
+    -- Both root climbs return the same root.
+    DepositContract.rootFrom branch h node size = DepositContract.rootFrom branch' h node size := by
+  intro n
+  induction n with
+  | zero =>
+    intro h branch branch' node size hn _
+    rw [DepositContract.rootFrom, DepositContract.rootFrom]
+    simp only [show ¬ h < D by omega, ↓reduceDIte]
+  | succ n ih =>
+    intro h branch branch' node size hn hagree
+    rw [DepositContract.rootFrom, DepositContract.rootFrom]
+    by_cases hlt : h < D
+    · rw [dite_eq_left hlt, dite_eq_left hlt]
+      have hnode : (if size % 2 = 1 then hashPair branch[h] node
+            else hashPair node (zeroNode h)) =
+          (if size % 2 = 1 then hashPair branch'[h] node
+            else hashPair node (zeroNode h)) := by
+        by_cases hodd : size % 2 = 1
+        · rw [ite_eq_left hodd, ite_eq_left hodd]
+          have hbit : (size / 2 ^ (h - h)) % 2 = 1 := by simp [hodd]
+          rw [hagree h hlt (Nat.le_refl h) hbit]
+        · rw [ite_eq_right hodd, ite_eq_right hodd]
+      rw [hnode]
+      apply ih (h + 1) branch branch' _ (size / 2) (by omega)
+      intro level hl hle hbit
+      apply hagree level hl (by omega)
+      have hexp : level - h = (level - (h + 1)) + 1 := by omega
+      rw [hexp, ← bit_shift]
+      exact hbit
+    · rw [dite_eq_right hlt, dite_eq_right hlt]
+
+/-- Pushing a leaf updates only the branch entry at the lowest set bit of the new deposit count. -/
+theorem pushLeaf_branch {contract next : DepositContract} {node : Root}
+    -- Pushing `node` succeeds with `next`.
+    (pushed : contract.pushLeaf node = .ok next) :
+    -- There is a unique lowest set-bit level of `contract.depositCount + 1`.
+    ∃ level, ∃ hl : level < D, ∃ stored : Root,
+      -- Only that entry of the branch changes; every other entry stays as it was.
+      next.branch = contract.branch.set level stored hl ∧
+      -- That level holds a set bit in the new deposit count.
+      ((contract.depositCount + 1) / 2 ^ level) % 2 = 1 ∧
+      -- Every lower level holds a zero bit in the new deposit count.
+      ∀ j, j < level → ((contract.depositCount + 1) / 2 ^ j) % 2 = 0 := by
+  unfold DepositContract.pushLeaf at pushed
+  by_cases full : MAX_DEPOSIT_COUNT ≤ contract.depositCount
+  · simp [full, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at pushed
+  cases climb : DepositContract.insertFrom contract.branch 0 node (contract.depositCount + 1) with
+  | none => simp [full, climb, throw, throwThe, MonadExceptOf.throw] at pushed
+  | some branch =>
+    simp [full, climb] at pushed
+    have eqNext : (⟨branch, contract.depositCount + 1⟩ : DepositContract) = next :=
+      Except.ok.inj pushed
+    subst eqNext
+    obtain ⟨level, hl, stored, -, hbranch, hbit, hbelow⟩ :=
+      insertFrom_eq_some_set D 0 contract.branch node (contract.depositCount + 1) branch rfl climb
+    simp only [Nat.sub_zero] at hbit hbelow
+    exact ⟨level, hl, stored, hbranch, hbit, fun j hj => hbelow j (Nat.zero_le j) hj⟩
+
+/-- Two contracts with the same count and matching active branch entries share a deposit root. -/
+theorem getDepositRoot_eq_of_branch_eq (branch branch' : Vector Root D) (count : Nat)
+    -- Both branches agree at every level where `count` has a set bit.
+    (agree : ∀ level (hl : level < D),
+      (count / 2 ^ level) % 2 = 1 → branch[level]'hl = branch'[level]'hl) :
+    -- Stale entries at zero-bit levels do not affect the deposit root.
+    (⟨branch, count⟩ : DepositContract).getDepositRoot =
+      (⟨branch', count⟩ : DepositContract).getDepositRoot := by
+  unfold DepositContract.getDepositRoot
+  have hroot := rootFrom_eq_of_branch_eq D 0 branch branch' (zeroNode 0) count rfl fun level hl _
+    hbit => agree level hl (by simpa only [Nat.sub_zero] using hbit)
+  rw [hroot]
+
 end DepositContract
 
 end EthLib.Consensus

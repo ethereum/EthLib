@@ -5581,6 +5581,8 @@ The checks run in the order of the source, and a full tree refuses the deposit.
 `DepositContract.exists_pushLeaf_eq_ok` (`Consensus/Proofs/DepositContract/Tree.lean`) shows that a leaf then always finds a level, so the contract never reaches its final assertion.
 `DepositContract.deposit_eq_ok_iff` joins both directions: a deposit succeeds exactly when the call carries a deposit data of at least one ether with its SSZ root, and the tree has room.
 `DepositContract.depositCount_of_pushLeaf_eq_ok` shows that a leaf joins only while the contract holds fewer than `2^32 - 1` deposits, and that the count then grows by one.
+`DepositContract.pushLeaf_branch` shows that a successful push rewrites only the branch entry at the lowest set bit of the new count, leaving every other entry untouched.
+`DepositContract.getDepositRoot_eq_of_branch_eq` shows that `getDepositRoot` reads only branch entries at set-bit levels of the count, so stale entries never affect the root.
 `DepositContract.exists_foldlM_pushLeaf_empty_eq_ok` shows that after up to `2^32 - 1` leaves from the empty contract, the stored nodes climb to the Merkle root of those leaves.
 `DepositContract.mixInCount_rootFrom_eq_getDepositRoot` shows that, for a count below `2^64`, the deposit root of the contract mixes in its count as SSZ does.
 So `DepositContract.getRoot_eq_getDepositRoot` shows that the deposit root of the contract is the deposit root of the tree that a node builds from the same leaves.
