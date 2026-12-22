@@ -68,6 +68,10 @@ theorem embedding : ShortWeierstrass.Embedding Fp.toZMod (0 : ZMod Fp.modulus) 7
   ⟨Fp.toZMod.injective, map_add _, map_sub _, map_mul _, map_neg _, map_zero _, toZMod_two,
     toZMod_three, Fp.toZMod_inv, map_zero _, toZMod_b⟩
 
+/-- The Jacobian and field conversions of a coordinate to `ZMod p` agree. -/
+theorem Fp.toZ_eq_toZMod (x : Fp) : Jacobian.toZ x = Fp.toZMod x :=
+  ZMod.natCast_zmod_val (Fp.toZMod x)
+
 namespace Point
 
 /-- The group element of a point.
@@ -117,17 +121,13 @@ theorem toPoint_add {p q : Point} (hp : p.isOnCurve = true) (hq : q.isOnCurve = 
 The scalar product computes `k P`, and stays on the curve.
 -/
 
-/-- The Jacobian and field conversions of a coordinate to `ZMod p` agree. -/
-theorem toZ_eq (x : Fp) : Jacobian.toZ x = Fp.toZMod x :=
-  ZMod.natCast_zmod_val (Fp.toZMod x)
-
 private theorem two_ne_zero' : (2 : ZMod Fp.modulus) ≠ 0 := by decide
 
 /-- A point of the curve has a Jacobian form on the curve, with the same group element. -/
 theorem toJacobian_spec {p : Point} (hp : p.isOnCurve = true) :
     Jacobian.OnCurve 0 7 (toJacobian p) ∧
       (Jacobian.toPoint 0 7 (toJacobian p) : curve.Point) = toPoint p :=
-  ShortWeierstrass.Point.toJacobian_spec embedding toZ_eq hp
+  ShortWeierstrass.Point.toJacobian_spec embedding Fp.toZ_eq_toZMod hp
 
 /-- The point of a Jacobian form is its affine point, or the point at infinity. -/
 theorem ofJacobian_eq (p : Jacobian Fp.modulus) :
@@ -140,7 +140,7 @@ theorem ofJacobian_eq (p : Jacobian Fp.modulus) :
 /-- A Jacobian form on the curve gives a point of the curve, with the same group element. -/
 theorem ofJacobian_spec {p : Jacobian Fp.modulus} (hp : Jacobian.OnCurve 0 7 p) :
     (ofJacobian p).isOnCurve = true ∧ toPoint (ofJacobian p) = Jacobian.toPoint 0 7 p :=
-  ShortWeierstrass.Point.ofJacobian_spec embedding toZ_eq hp
+  ShortWeierstrass.Point.ofJacobian_spec embedding Fp.toZ_eq_toZMod hp
 
 /-- Reading the Montgomery form back is a change of field representation. -/
 theorem toFin_embedding : Jacobian.Coords.Embedding (Montgomery.toFin : Fp.Montgomery → Fp) :=
@@ -173,7 +173,7 @@ private theorem montgomery :
   ⟨toFin_embedding, Montgomery.toFin_inv, Montgomery.toFin_ofFin⟩
 
 private theorem toZ_a : Jacobian.toZ (Montgomery.toFin (0 : Fp.Montgomery)) = 0 := by
-  rw [toFin_embedding.map_zero, toZ_eq, map_zero]
+  rw [toFin_embedding.map_zero, Fp.toZ_eq_toZMod, map_zero]
 
 /-- The scalar product in Montgomery form is the scalar product on `Fp`, for every input. -/
 theorem mulNat_eq_jacobian (k : Nat) (p : Point) :
@@ -182,12 +182,14 @@ theorem mulNat_eq_jacobian (k : Nat) (p : Point) :
 
 theorem isOnCurve_mulNat (k : Nat) {p : Point} (hp : p.isOnCurve = true) :
     (mulNat k p).isOnCurve = true :=
-  ShortWeierstrass.Point.isOnCurve_mulNat embedding toZ_eq montgomery toZ_a two_ne_zero' k hp
+  ShortWeierstrass.Point.isOnCurve_mulNat embedding Fp.toZ_eq_toZMod montgomery toZ_a two_ne_zero'
+    k hp
 
 /-- The scalar product computes `k P`. -/
 theorem toPoint_mulNat (k : Nat) {p : Point} (hp : p.isOnCurve = true) :
     toPoint (mulNat k p) = k • toPoint p :=
-  ShortWeierstrass.Point.toPoint_mulNat embedding toZ_eq montgomery toZ_a two_ne_zero' k hp
+  ShortWeierstrass.Point.toPoint_mulNat embedding Fp.toZ_eq_toZMod montgomery toZ_a two_ne_zero'
+    k hp
 
 theorem isOnCurve_mul (k : Fn) {p : Point} (hp : p.isOnCurve = true) : (mul k p).isOnCurve = true :=
   isOnCurve_mulNat k.val hp

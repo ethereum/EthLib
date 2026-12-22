@@ -307,7 +307,7 @@ private theorem isoMapG2_jacobian (x t y : Fp2) (ht : t ≠ 0) (h : y * y = swuG
     Bool.eq_false_iff.mpr fun h => hB0 (Fp2.isZero_iff.mp h)
   have hDz : (t ^ 3 * d x ^ 3).isZero = false :=
     Bool.eq_false_iff.mpr fun h => hD0 (Fp2.isZero_iff.mp h)
-  simp only [isoMapG2, square_eq_mul, hA, hB, hC, hD, hBz, hDz, Bool.or_self,
+  simp only [isoMapG2, Fp2.fieldOps_square_eq_mul, hA, hB, hC, hD, hBz, hDz, Bool.or_self,
     Bool.false_eq_true, ↓reduceIte]
   rw [isoMapG2_eq hdx]
   have hv : G2.Valid ⟨xn x / (9 * (d x) ^ 2), y * yn x / (27 * (d x) ^ 3), Fp2.one⟩ :=

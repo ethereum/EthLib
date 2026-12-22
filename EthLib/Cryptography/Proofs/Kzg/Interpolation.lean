@@ -18,12 +18,6 @@ open Bls (Fr)
 open EthLib.Cryptography.Kzg.Constants
 open scoped EthLib.Cryptography.Bls.Fr
 
-/-- A constant polynomial evaluates to its constant. -/
-theorem evalPolyAt_singleton (a x : Fr) : evalPolyAt #[a] x = a := by
-  show Fr.zero + a * Fr.powNat x 0 = a
-  rw [Bls.Fr.powNat_zero]
-  exact (zero_add _).trans (mul_one _)
-
 private theorem eval_linear (w a x : Fr) :
     evalPolyAt #[(-w)*a,w] x = w * (x-a) := by
   simp [evalPolyAt, evalCoeffPoly, evalCoeffPolyAux, Fr.powNat_zero,

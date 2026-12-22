@@ -209,7 +209,7 @@ private theorem affX_of_scaleX {p q : Jacobian Fp.modulus} {s : Fp}
     (hx : q.x = s * p.x) (hz : q.z = p.z) :
     Jacobian.affX q = Fp.toZMod s * Jacobian.affX p := by
   unfold Jacobian.affX
-  rw [hx, hz, Jacobian.toZ_mul, Point.toZ_eq s, mul_div_assoc]
+  rw [hx, hz, Jacobian.toZ_mul, Fp.toZ_eq_toZMod s, mul_div_assoc]
 
 private theorem scaleX_z {F : Type} [Mul F] (factor : F) (p : Jacobian.Coords F) :
     (scaleX factor p).z = p.z := rfl
@@ -3118,7 +3118,7 @@ private theorem jointAction_turn (P : curve.Point) (c : Int × Int) :
   abel
 
 private theorem jointZValue_ofFin (a : Fp) : zValue (Montgomery.ofFin a) = Fp.toZMod a :=
-  (congrArg Jacobian.toZ (readOfFin a)).trans (Point.toZ_eq a)
+  (congrArg Jacobian.toZ (readOfFin a)).trans (Fp.toZ_eq_toZMod a)
 
 section
 attribute [local irreducible] Montgomery.square Montgomery.mul

@@ -373,6 +373,11 @@ theorem evalCoeffPoly_addPolynomialcoeff (a b : PolynomialCoeff) (x : Fr) :
 abbrev evalPolyAt (p : PolynomialCoeff) (x : Fr) : Fr :=
   evalCoeffPoly p x
 
+/-- A constant polynomial evaluates to its constant. -/
+theorem evalPolyAt_singleton (a x : Fr) : evalPolyAt #[a] x = a := by
+  show Fr.zero + a * Fr.powNat x 0 = a
+  rw [Fr.powNat_zero, Fr.mul_one, Fr.zero_add]
+
 /-- Evaluating `addPolynomialcoeff a b` at `x` equals `evalPolyAt a x + evalPolyAt b x`. -/
 theorem evalPolyAt_addPoly (a b : PolynomialCoeff) (x : Fr) :
     evalPolyAt (addPolynomialcoeff a b) x = evalPolyAt a x + evalPolyAt b x :=

@@ -50,7 +50,7 @@ private theorem fpToFp12_eq (a : Fp) : fpToFp12 (Fp.toZMod a) = fp2ToFp12 (Fp2.o
   rfl
 
 /-- The inclusion of `Fp2` into `Fp12` maps nonzero elements to nonzero elements. -/
-theorem fp2ToFp12_ne_zero {a : Fp2} (h : a ≠ 0) : fp2ToFp12 a ≠ 0 :=
+theorem TwistFrobenius.fp2ToFp12_ne_zero {a : Fp2} (h : a ≠ 0) : fp2ToFp12 a ≠ 0 :=
   (map_ne_zero fp2ToFp12).mpr h
 
 private theorem two_ne_zero' : (2 : Fp12) ≠ 0 := by

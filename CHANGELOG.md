@@ -6233,6 +6233,8 @@ Not yet released.
 
 - In Lean, `Bls.Fr.one_def` (`Cryptography/Proofs/Bls/FrZMod.lean`), `Bls.G2.isZero_iff` and `Bls.G2.beq_iff` (`Cryptography/Proofs/Bls/G2Group.lean`) are removed: they restated `Bls.Fr.one_eq_one`, `Bls.Fp2.isZero_iff` and `Bls.Fp2.beq_iff_eq` ([#7063](https://github.com/ethereum/EthLib/pull/7063)).
   `Bls.Fr.one_eq_one` now carries the `simp` attribute that `Bls.Fr.one_def` had.
+  `Bls.Fp2.fieldOps_square_eq_mul` (new, `Cryptography/Proofs/Bls/Fp2.lean`), `Bls.TwistFrobenius.fp2ToFp12_ne_zero` (new, `Cryptography/Proofs/Bls/MillerLoop.lean`) and `Secp256k1.Fp.toZ_eq_toZMod` (new, `Cryptography/Proofs/Secp256k1/Curve.lean`) replace private copies in several files.
+  `Kzg.evalPolyAt_singleton` moves from `Cryptography/Proofs/Kzg/CellBatchBinding.lean` to `Cryptography/Proofs/Kzg/Polynomials.lean`.
   Migration: use `Bls.Fr.one_eq_one`, `Bls.Fp2.isZero_iff` and `Bls.Fp2.beq_iff_eq` in their place.
 - In Lean, `Bls12381.g1_toAffine_one` (`Execution/Proofs/Evm/Precompiles/Bls12381/Encoding.lean`) is removed: it restated `Bls.G1.toAffine_of_z_one` (`Cryptography/Proofs/Bls/Compress.lean`), which is now public ([#7061](https://github.com/ethereum/EthLib/pull/7061)).
   Migration: use `Bls.G1.toAffine_of_z_one` in its place.
