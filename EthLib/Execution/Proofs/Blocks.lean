@@ -24,6 +24,7 @@ public import EthLib.Execution.Proofs.Blocks.CodesHashed
 public import EthLib.Execution.Proofs.Blocks.Codes
 public import EthLib.Execution.Proofs.Blocks.DaoFork
 public import EthLib.Execution.Proofs.Blocks.EmptyStorage
+public import EthLib.Execution.Proofs.Blocks.EoaEtherProvenance
 public import EthLib.Execution.Proofs.Blocks.Difficulty
 public import EthLib.Execution.Proofs.Blocks.Errors
 public import EthLib.Execution.Proofs.Blocks.Failures
@@ -44,7 +45,6 @@ public import EthLib.Execution.Proofs.Blocks.GasLimitChain
 public import EthLib.Execution.Proofs.Blocks.History
 public import EthLib.Execution.Proofs.Blocks.Ommers
 public import EthLib.Execution.Proofs.Blocks.Receipt
-public import EthLib.Execution.Proofs.Blocks.EoaEtherProvenance
 public import EthLib.Execution.Proofs.Blocks.Replay
 public import EthLib.Execution.Proofs.Blocks.Rewards
 public import EthLib.Execution.Proofs.Blocks.Reaches

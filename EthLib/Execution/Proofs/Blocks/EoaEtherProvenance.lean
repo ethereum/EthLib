@@ -2,26 +2,27 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.Reaches
 public import EthLib.Execution.Proofs.Blocks.Replay
-public import EthLib.Execution.Proofs.Network.Pool
 import EthLib.Execution.Proofs.Blocks.StorageInvariant
 
 /-!
-# Proofs: EOA balance and pool-admission provenance from Cancun
+# Proofs: an account that no block lets sign or pay keeps its ether
 
-From Cancun through Hegotá, an active EOA keeps its balance floor, nonce, and empty code.
+From Cancun through Hegotá, take an account with no code and a nonzero nonce.
 
-It also keeps its pool admission unless named by a signature or EIP-8141 frame transaction.
+Suppose no block holds a signature that recovers to it, and no frame transaction lets it pay.
+
+Its balance then never drops, and its nonce and empty code stay the same.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Blocks
 
-
 open EthLib.Base (Address Fork U256 bind_ok_iff foldlM_ok_rel foldlM_ok_invariant_of_visits)
 open EthLib.Execution.Evm
 open EthLib.Execution.State (TransactionState EMPTY_CODE_HASH)
 open EthLib.Execution.State.TransactionState
+open EthLib.Execution.Transactions
 
 /-! ## What stays safe for an account -/
 
@@ -161,16 +162,6 @@ private theorem stepRules_nopend (A : Address) :
     rw [state_incorporateChild]
     exact h.2 hne⟩
 
-private theorem pendingCode_adoptCode (t : TransactionState) (address : Address)
-    (codeHash : EthLib.Base.Hash32) :
-    (t.adoptCode address codeHash).pendingCode = t.pendingCode := by
-  unfold TransactionState.adoptCode
-  cases ho : t.getAccountOptional address with
-  | none => rfl
-  | some account =>
-    simp only
-    split <;> rfl
-
 private theorem safe_adoptClear {A address : Address} (t : TransactionState)
     (codeHash : EthLib.Base.Hash32)
     (h : address ≠ A) : Safe A t ((t.adoptCode address codeHash).clearPendingCode address) :=
@@ -185,29 +176,20 @@ private theorem nopend_adoptClear {A address : Address} {t : TransactionState}
     A ∉ ((t.adoptCode address codeHash).clearPendingCode address).pendingCode := by
   intro hm
   simp only [TransactionState.clearPendingCode, Std.ExtTreeMap.mem_erase] at hm
-  rw [pendingCode_adoptCode] at hm
+  rw [(adoptCode_fields t address codeHash).2.2.2.2.2.2.2.2] at hm
   exact hp hm.2
 
 private def FrameOk (A : Address) (frame : Option FrameView) : Prop :=
   ∀ view, frame = some view → view.env.tx.sender ≠ A ∧
-    ∀ f ∈ view.env.tx.frames, view.env.tx.resolveTarget f ≠ A
+    ∀ f ∈ view.env.tx.frames, f.flags.approvePayment = true → view.env.tx.resolveTarget f ≠ A
 
 private theorem FrameOk.of_none (A : Address) : FrameOk A none := fun _ h => by cases h
-
-private theorem getAccount_setStorage' {tx tx' : TransactionState} {address other : Address}
-    {key : EthLib.Base.Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
-    tx'.getAccount other = tx.getAccount other := by
-  unfold TransactionState.setStorage at h
-  split at h
-  · cases h
-  · cases h
-    simp only [getAccount, getAccountOptional]
-    exact congrArg _ (by simp)
 
 private theorem attemptApproval_payer {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     state' = state ∨ ∃ frame mid value, view.frame? = some frame ∧
+      frame.flags.approvePayment = true ∧
       state.incrementNonce fork view.env.tx.sender = .ok mid ∧
       mid.setAccountBalance fork (view.env.tx.resolveTarget frame) value = .ok state' := by
   unfold attemptApproval at h
@@ -241,7 +223,25 @@ private theorem attemptApproval_payer {state state' : TransactionState} {view : 
           | (simp only [pure] at h; done)
           | (left; simp only [pure, ApprovalOutcome.approved.injEq] at h; exact h.1.symm)
           | (right; simp only [pure, ApprovalOutcome.approved.injEq] at h
-             exact ⟨frame, mid, _, rfl, rfl, by rw [← h.1]; exact hb⟩)
+             exact ⟨frame, mid, _, rfl, by simp_all, rfl, by rw [← h.1]; exact hb⟩)
+
+/-- An approval keeps the account at `A` when `A` neither sends the transaction nor pays for it. -/
+private theorem safe_attemptApproval {A : Address} {state state' : TransactionState}
+    {view : FrameView} {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
+    (hsend : view.env.tx.sender ≠ A)
+    (hframes : ∀ f ∈ view.env.tx.frames, f.flags.approvePayment = true →
+      view.env.tx.resolveTarget f ≠ A)
+    (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
+    Safe A state state' := by
+  rcases attemptApproval_payer h with hs | ⟨frame, mid, value, hfr, hpay, hc, hb⟩
+  · rw [hs]; exact Safe.refl _ _
+  · have hmem : frame ∈ view.env.tx.frames := by
+      unfold FrameView.frame? at hfr
+      exact List.mem_of_getElem? hfr
+    exact (Safe.of_sameOutside (sameOutside_incrementNonce hc)
+      (by simpa using Ne.symm hsend)).trans
+      (.of_sameOutside (sameOutside_setAccountBalance hb)
+      (by simpa using Ne.symm (hframes frame hmem hpay)))
 
 private theorem approve_safe {A : Address} {evm : Evm fork Meter}
     (fo : FrameOk A evm.message.txEnv.frame) :
@@ -251,16 +251,7 @@ private theorem approve_safe {A : Address} {evm : Evm fork Meter}
   refine ⟨(approveStep_eq_ok ha).2.1, fun _ => ?_⟩
   rcases (approveStep_writes_view ha).2 with hs | ⟨view, pool, scope, pool', hv, happ⟩
   · rw [hs]; exact Safe.refl _ _
-  · obtain ⟨hsend, hframes⟩ := fo view hv
-    rcases attemptApproval_payer happ with hs | ⟨frame, mid, value, hfr, hc, hb⟩
-    · rw [hs]; exact Safe.refl _ _
-    · have hmem : frame ∈ view.env.tx.frames := by
-        unfold FrameView.frame? at hfr
-        exact List.mem_of_getElem? hfr
-      exact (Safe.of_sameOutside (sameOutside_incrementNonce hc)
-        (by simpa using Ne.symm hsend)).trans
-        (.of_sameOutside (sameOutside_setAccountBalance hb)
-        (by simpa using Ne.symm (hframes frame hmem)))
+  · exact safe_attemptApproval (fo view hv).1 (fo view hv).2 happ
 
 private theorem approve_nopend {A : Address} {evm : Evm fork Meter} :
     ∀ after, approveStep evm = .ok after → after.message = evm.message ∧
@@ -283,6 +274,50 @@ private def StartOk (A : Address) : BurnStart fork Meter → Prop
   | .create message _ _ _ =>
     (message.shouldTransferValue = true → message.value ≠ 0 → message.caller ≠ A) ∧
       message.currentTarget ≠ A
+
+/-- The child of a call or creation from a frame that does not run at `A` starts as allowed. -/
+private theorem startOk_child {A : Address} {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : step fork evm = .ok (.child caller message resume))
+    (hne : evm.message.currentTarget ≠ A)
+    (codeless : (evm.state.getAccount A).codeHash = EMPTY_CODE_HASH)
+    (hnonce : (evm.state.getAccount A).nonce ≠ 0) :
+    StartOk A (BurnStart.child caller message) := by
+  have hsend : message.shouldTransferValue = true → message.value ≠ 0 → message.caller ≠ A :=
+    fun ht _ hc => hne ((step_eq_child_caller hstep ht).symm.trans hc)
+  cases htarget : message.target with
+  | some target =>
+    simp only [BurnStart.child, htarget, StartOk]
+    refine ⟨hsend, fun hA => ?_⟩
+    have hcalls := step_eq_child_callsCode hstep (by rw [htarget]; exact Option.some_ne_none _)
+      (by rw [hA]; exact Ne.symm hne)
+    rw [hcalls .empty (by rw [hA, codeless]; exact getCode_empty_hash _)
+      (by split <;> simp [delegatedAddress_empty])]
+    rfl
+  | none =>
+    simp only [BurnStart.child, htarget, StartOk]
+    refine ⟨hsend, fun hA => hnonce ?_⟩
+    have hdep := step_eq_child_deployable hstep htarget
+    rw [hA] at hdep
+    exact nonce_eq_zero_of_accountDeployable hdep
+
+/-- The entry of a call keeps the account at `A` when no value leaves `A`. -/
+private theorem safe_entered {A : Address} {message : Message fork}
+    {state entry : TransactionState} {substate entrySubstate : Substate}
+    (entered : Entered fork message state substate entry entrySubstate)
+    (hcaller : message.shouldTransferValue = true → message.value ≠ 0 → message.caller ≠ A) :
+    Safe A state entry := by
+  have hstart : Safe A state (startState fork message state) := by
+    apply Safe.of_getAccount_eq
+    unfold startState
+    split
+    · by_cases ht : A = message.currentTarget
+      · rw [ht]; exact getAccount_touchAccount_self state _
+      · exact getAccount_touchAccount ht
+    · rfl
+  rcases entered with ⟨-, rfl, -⟩ | ⟨⟨ht, hv⟩, moved, -⟩
+  · exact hstart
+  · exact hstart.trans (safe_moveEther moved (hcaller ht hv))
 
 private theorem RunBurns.safe {A : Address} {start : BurnStart fork Meter} {ended : Evm fork Meter}
     {log : BurnLog} (h : RunBurns fork Meter start ended log) (ok : StartOk A start)
@@ -323,24 +358,7 @@ private theorem RunBurns.safe {A : Address} {start : BurnStart fork Meter} {ende
     have kc := (T.step_of_approve (approve_safe plain) hstep).1
     have hs := kc.2 hne
     have henv := (env_of_step_eq_child hstep).2
-    have hsend : message.shouldTransferValue = true → message.value ≠ 0 → message.caller ≠ A :=
-      fun ht _ hc => hne ((step_eq_child_caller hstep ht).symm.trans hc)
-    have childOk : StartOk A (BurnStart.child caller message) := by
-      cases htarget : message.target with
-      | some target =>
-        simp only [BurnStart.child, htarget, StartOk]
-        refine ⟨hsend, fun hA => ?_⟩
-        have hcalls := step_eq_child_callsCode hstep (by rw [htarget]; exact Option.some_ne_none _)
-          (by rw [hA]; exact Ne.symm hne)
-        rw [hcalls .empty (by rw [hA, codeless]; exact getCode_empty_hash _)
-          (by split <;> simp [delegatedAddress_empty])]
-        rfl
-      | none =>
-        simp only [BurnStart.child, htarget, StartOk]
-        refine ⟨hsend, fun hA => hnonce ?_⟩
-        have hdep := step_eq_child_deployable hstep htarget
-        rw [hA] at hdep
-        exact nonce_eq_zero_of_accountDeployable hdep
+    have childOk := startOk_child hstep hne codeless hnonce
     have hrun := ihRun childOk (by rw [BurnStart.message_child, henv]; exact plain)
       (by rw [BurnStart.state_child, hs.2.2]; exact codeless)
       (by rw [BurnStart.state_child, hs.2.1]; exact hnonce)
@@ -359,18 +377,7 @@ private theorem RunBurns.safe {A : Address} {start : BurnStart fork Meter} {ende
   | bodyFrame selected _ _ ih => exact ih ok plain codeless hnonce
   | @call message state entry substate entrySubstate meter ended log entered _ parent ih =>
     simp only [BurnStart.state, BurnStart.message, StartOk] at ok plain codeless hnonce ⊢
-    have hstart : Safe A state (startState fork message state) := by
-      apply Safe.of_getAccount_eq
-      unfold startState
-      split
-      · by_cases ht : A = message.currentTarget
-        · rw [ht]; exact getAccount_touchAccount_self state _
-        · exact getAccount_touchAccount ht
-      · rfl
-    have hentry : Safe A state entry := by
-      rcases entered with ⟨-, rfl, -⟩ | ⟨⟨ht, hv⟩, moved, -⟩
-      · exact hstart
-      · exact hstart.trans (safe_moveEther moved (ok.1 ht hv))
+    have hentry := safe_entered entered ok.1
     have hrun := ih (fun ht => ok.2 ht) plain
       (by simp only [BurnStart.state, startFrame]; rw [hentry.2.2]; exact codeless)
       (by simp only [BurnStart.state, startFrame]; rw [hentry.2.1]; exact hnonce)
@@ -458,24 +465,7 @@ private theorem RunBurns.nopend {A : Address} {start : BurnStart fork Meter}
       (T2.step_of_approve approve_nopend hstep).1
     have hs := kc.2 hne
     have henv := (env_of_step_eq_child hstep).2
-    have hsend : message.shouldTransferValue = true → message.value ≠ 0 → message.caller ≠ A :=
-      fun ht _ hc => hne ((step_eq_child_caller hstep ht).symm.trans hc)
-    have childOk : StartOk A (BurnStart.child caller message) := by
-      cases htarget : message.target with
-      | some target =>
-        simp only [BurnStart.child, htarget, StartOk]
-        refine ⟨hsend, fun hA => ?_⟩
-        have hcalls := step_eq_child_callsCode hstep (by rw [htarget]; exact Option.some_ne_none _)
-          (by rw [hA]; exact Ne.symm hne)
-        rw [hcalls .empty (by rw [hA, codeless]; exact getCode_empty_hash _)
-          (by split <;> simp [delegatedAddress_empty])]
-        rfl
-      | none =>
-        simp only [BurnStart.child, htarget, StartOk]
-        refine ⟨hsend, fun hA => hnonce ?_⟩
-        have hdep := step_eq_child_deployable hstep htarget
-        rw [hA] at hdep
-        exact nonce_eq_zero_of_accountDeployable hdep
+    have childOk := startOk_child hstep hne codeless hnonce
     have hplain : FrameOk A (BurnStart.child caller message).message.txEnv.frame := by
       rw [BurnStart.message_child, henv]; exact plain
     have hcl :
@@ -499,18 +489,7 @@ private theorem RunBurns.nopend {A : Address} {start : BurnStart fork Meter}
   | bodyFrame selected _ _ ih => exact ih ok plain codeless hnonce nopend
   | @call message state entry substate entrySubstate meter ended log entered _ parent ih =>
     simp only [BurnStart.state, BurnStart.message, StartOk] at ok plain codeless hnonce nopend ⊢
-    have hstart : Safe A state (startState fork message state) := by
-      apply Safe.of_getAccount_eq
-      unfold startState
-      split
-      · by_cases ht : A = message.currentTarget
-        · rw [ht]; exact getAccount_touchAccount_self state _
-        · exact getAccount_touchAccount ht
-      · rfl
-    have hentry : Safe A state entry := by
-      rcases entered with ⟨-, rfl, -⟩ | ⟨⟨ht, hv⟩, moved, -⟩
-      · exact hstart
-      · exact hstart.trans (safe_moveEther moved (ok.1 ht hv))
+    have hentry := safe_entered entered ok.1
     have hrun := ih (fun ht => ok.2 ht) plain
       (by simp only [BurnStart.state, startFrame]; rw [hentry.2.2]; exact codeless)
       (by simp only [BurnStart.state, startFrame]; rw [hentry.2.1]; exact hnonce)
@@ -566,11 +545,11 @@ private theorem safe_processCreateMessage {A : Address} {message : Message fork}
 
 private theorem nopend_processMessage {A : Address} {message : Message fork}
     {state : TransactionState}
-    -- Side condition for the invariant.
+    -- The gas held fits the gas of the message.
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
-    -- The execution step succeeds.
+    -- The message succeeds.
     (h : processMessage fork message state substate meter held = .ok ended)
-    -- The starting state is safe for `A`.
+    -- The message starts as allowed, and its frame transaction leaves `A` out.
     (ok : StartOk A (.call message state substate meter)) (plain : FrameOk A message.txEnv.frame)
     -- `A` has empty code.
     (codeless : (state.getAccount A).codeHash = EMPTY_CODE_HASH)
@@ -584,14 +563,14 @@ private theorem nopend_processMessage {A : Address} {message : Message fork}
 
 private theorem nopend_processCreateMessage {A : Address} {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
-    -- Side condition for the invariant.
+    -- The gas held fits the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- Creating a contract succeeds.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
-    -- The start state and frame environment do not involve `A`.
+    -- The message starts as allowed, and its frame transaction leaves `A` out.
     (ok : StartOk A (.create message state substate meter))
     (plain : FrameOk A message.txEnv.frame)
-    -- `A` starts codeless, with nonzero nonce, and with no pending code.
+    -- `A` has empty code.
     (codeless : (state.getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (hnonce : (state.getAccount A).nonce ≠ 0)
@@ -614,30 +593,6 @@ private theorem safe_writePendingCode {A : Address} {s : TransactionState}
       (by simpa using Ne.symm hne))
   · exact ht.trans (.of_getAccount_eq rfl)
 
-
-
-open EthLib.Base (Address Fork U256 bind_ok_iff foldlM_ok_rel foldlM_ok_invariant_of_visits)
-open EthLib.Execution.Evm
-open EthLib.Execution.State (TransactionState EMPTY_CODE_HASH)
-open EthLib.Execution.State.TransactionState
-open EthLib.Execution.Transactions
-
-variable {fork : Fork} {Meter : Type} [GasMeter Meter]
-
-private theorem fields_prepareFirstFrame {chainId : Nat} {message : Message fork}
-    {state : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid = .ok first) :
-    first.message.caller = message.caller ∧ first.message.value = message.value ∧
-      first.message.shouldTransferValue = message.shouldTransferValue := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨⟨-, -, -, -⟩, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact ⟨rfl, rfl, rfl⟩
-  | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    exact ⟨rfl, rfl, rfl⟩
 
 private theorem safe_creditEther {A address : Address} {amount : Nat} {s t : TransactionState}
     (h : creditEther fork s address amount = .ok t) : Safe A s t := by
@@ -663,10 +618,10 @@ private theorem safe_settleGas {A sender : Address}
     exact absurd hfork (Nat.not_le_of_lt hc.2.1)
   · exact safe_creditEther hpay
 
-private theorem safe_processMessageCall [LawfulGasMeter Meter] {A : Address}
+private theorem safe_processMessageCall {A : Address}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
-    -- The frame environment, target, value transfer, and authorizations do not involve `A`.
+    -- The frame transaction, if any, neither comes from `A` nor lets `A` pay.
     (plain : FrameOk A message.txEnv.frame)
     -- Any message target matches the current target.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
@@ -677,15 +632,15 @@ private theorem safe_processMessageCall [LawfulGasMeter Meter] {A : Address}
     -- The message call succeeds.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
-    -- `A` starts codeless, with nonzero nonce, uncreated, and without pending code.
+    -- `A` has empty code.
     (codeless : (state.getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (hnonce : (state.getAccount A).nonce ≠ 0)
-    -- `A` is not in the created accounts set.
+    -- `A` is not among the accounts created so far.
     (fresh : A ∉ state.createdAccounts)
     -- `A` has no pending code.
     (nopend : A ∉ state.pendingCode) :
-    -- The account at `A` is preserved and stays uncreated.
+    -- The account at `A` is kept, and the message creates no account there.
     Safe A state output.state ∧ A ∉ output.state.createdAccounts := by
   rw [processMessageCall_unfold] at h
   cases hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid with
@@ -707,7 +662,7 @@ private theorem safe_processMessageCall [LawfulGasMeter Meter] {A : Address}
     have hnonce1 : (first.state.getAccount A).nonce ≠ 0 := by rw [hs1.2.1]; exact hnonce
     have fresh1 : A ∉ first.state.createdAccounts := by
       rw [createdAccounts_prepareFirstFrame hfirst]; exact fresh
-    obtain ⟨hcl, hval, hst⟩ := fields_prepareFirstFrame hfirst
+    obtain ⟨hcl, hval, hst, -⟩ := transfer_prepareFirstFrame hfirst
     have hsend : first.message.shouldTransferValue = true → first.message.value ≠ 0 →
         first.message.caller ≠ A := by
       rw [hcl, hval, hst]; exact hcaller
@@ -787,22 +742,22 @@ private theorem safe_processMessageCall [LawfulGasMeter Meter] {A : Address}
         · exact hnonce1 h0.1
         · exact h0.elim
 
-private theorem safe_runTransaction [LawfulGasMeter Meter] {A : Address}
+private theorem safe_runTransaction {A : Address}
     -- The fork is at least Cancun.
     (hfork : .dencun ≤ fork)
     {env : BlockEnvironment fork} {block : EthLib.Execution.State.BlockState}
     {included : Included} {tx : Transaction} {out : TransactionOutput}
     -- Running the transaction succeeds.
     (h : runTransaction Meter env block included tx = .ok out)
-    -- Neither sender nor any EIP-7702 authorization names `A`.
+    -- `A` does not send the transaction.
     (hsender : included.sender ≠ A)
     -- No EIP-7702 authorization recovers to `A`.
     (hauth : A ∉ tx.authorizations.filterMap recoverAuthority)
-    -- `A` starts codeless with nonzero nonce.
+    -- `A` has empty code.
     (codeless : ((TransactionState.ofBlock block).getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (hnonce : ((TransactionState.ofBlock block).getAccount A).nonce ≠ 0) :
-    -- The account at `A` is preserved.
+    -- The account at `A` keeps its balance floor, nonce and code hash.
     Safe A (TransactionState.ofBlock block) out.state := by
   obtain ⟨target, bought, message, output, settled, htarget, hbought, hmessage, houtput, hsettle,
     hdelete, same⟩ := runTransaction_deletes_created hfork h
@@ -848,15 +803,15 @@ private theorem safe_processTransaction {A : Address}
     {included : Included} {tx : Transaction} {out : TransactionOutput}
     -- Processing the transaction succeeds.
     (h : processTransaction env block included tx = .ok out)
-    -- Neither sender nor any EIP-7702 authorization names `A`.
+    -- `A` does not send the transaction.
     (hsender : included.sender ≠ A)
     -- No EIP-7702 authorization recovers to `A`.
     (hauth : A ∉ tx.authorizations.filterMap recoverAuthority)
-    -- `A` starts codeless with nonzero nonce.
+    -- `A` has empty code.
     (codeless : ((TransactionState.ofBlock block).getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (hnonce : ((TransactionState.ofBlock block).getAccount A).nonce ≠ 0) :
-    -- The account at `A` is preserved.
+    -- The account at `A` keeps its balance floor, nonce and code hash.
     Safe A (TransactionState.ofBlock block) out.state := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam] at h
@@ -870,26 +825,27 @@ private theorem nopend_writePendingCode {A : Address} {s : TransactionState}
     (hp : A ∉ s.pendingCode) :
     A ∉ (s.writePendingCode fork).pendingCode :=
   TransactionState.writePendingCode_induction (P := fun t => A ∉ t.pendingCode) fork hp
-    (fun t address codeHash _ ht => by rw [pendingCode_adoptCode]; exact ht)
+    (fun t address codeHash _ ht => by
+      rw [(adoptCode_fields t address codeHash).2.2.2.2.2.2.2.2]; exact ht)
     (fun t _ => by simp)
 
 private def FrameGood (A : Address) (s0 s : TransactionState) : Prop :=
   Safe A s0 s ∧ A ∉ s.pendingCode ∧ s.blockState = s0.blockState
 
 private theorem frameSteps_safe {A : Address} {s0 : TransactionState}
-    -- `A` starts codeless with nonzero nonce.
+    -- `A` has empty code.
     (codeless0 : (s0.getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (nonce0 : (s0.getAccount A).nonce ≠ 0)
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address}
-    -- The frame transaction does not name `A` as sender, target, or entry point.
+    -- `A` does not send the frame transaction.
     (hsend : env.tx.sender ≠ A)
-    -- No EIP-8141 frame transaction names `A` as sender or target.
-    (hframes : ∀ f ∈ env.tx.frames, env.tx.resolveTarget f ≠ A)
+    -- No frame that may approve payment resolves to `A`.
+    (hframes : ∀ f ∈ env.tx.frames, f.flags.approvePayment = true → env.tx.resolveTarget f ≠ A)
     -- `A` is not the EIP-8141 entry point.
     (hentry : ENTRY_POINT ≠ A) :
-    -- Every frame step preserves `FrameGood A s0`.
+    -- Every frame step keeps the account at `A`, no pending code there, and the block.
     FrameSteps fork blockEnv env gasPrice precompiles (FrameGood A s0) where
   read _ hP := ⟨hP.1.trans (Safe.of_getAccount_eq (getAccount_recordAccountRead _ _ _)), hP.2.1,
     hP.2.2⟩
@@ -904,27 +860,18 @@ private theorem frameSteps_safe {A : Address} {s0 : TransactionState}
   approve := by
     intro state state' view pool pool' st st' scope hv hP happ
     have hpend : state'.pendingCode = state.pendingCode := by
-      rcases attemptApproval_payer happ with hs | ⟨frame, mid, value, -, hc, hb⟩
+      rcases attemptApproval_payer happ with hs | ⟨frame, mid, value, -, -, hc, hb⟩
       · rw [hs]
       · rw [TransactionState.pendingCode_modifyState hb]
         exact TransactionState.pendingCode_modifyState hc
     have hpar : state'.blockState = state.blockState := by
-      rcases attemptApproval_payer happ with hs | ⟨frame, mid, value, -, hc, hb⟩
+      rcases attemptApproval_payer happ with hs | ⟨frame, mid, value, -, -, hc, hb⟩
       · rw [hs]
       · rw [blockState_setAccountBalance hb]
         exact blockState_incrementNonce hc
     refine ⟨?_, by rw [hpend]; exact hP.2.1, hpar.trans hP.2.2⟩
-    refine hP.1.trans ?_
-    rcases attemptApproval_payer happ with hs | ⟨frame, mid, value, hfr, hc, hb⟩
-    · rw [hs]; exact Safe.refl _ _
-    · have hmem : frame ∈ view.env.tx.frames := by
-        unfold FrameView.frame? at hfr
-        exact List.mem_of_getElem? hfr
-      rw [hv] at hmem hc hb
-      exact (Safe.of_sameOutside (sameOutside_incrementNonce hc)
-        (by simpa using Ne.symm hsend)).trans
-        (.of_sameOutside (sameOutside_setAccountBalance hb)
-        (by simpa using Ne.symm (hframes frame hmem)))
+    exact hP.1.trans (safe_attemptApproval (by rw [hv]; exact hsend) (by rw [hv]; exact hframes)
+      happ)
   call := by
     intro index frame run state first ended hP h1 hrun
     have hs1 : Safe A state first.state :=
@@ -938,7 +885,7 @@ private theorem frameSteps_safe {A : Address} {s0 : TransactionState}
       rw [hs1.2.1, hP.1.2.1]; exact nonce0
     have pend1 : A ∉ first.state.pendingCode := by
       rw [pendingCode_prepareFirstFrame h1]; exact hP.2.1
-    obtain ⟨hcl, hval, hst⟩ := fields_prepareFirstFrame h1
+    obtain ⟨hcl, hval, hst, -⟩ := transfer_prepareFirstFrame h1
     have hsendOk : first.message.shouldTransferValue = true → first.message.value ≠ 0 →
         first.message.caller ≠ A := by
       intro _ _
@@ -980,17 +927,17 @@ private theorem frameSteps_safe {A : Address} {s0 : TransactionState}
       List.not_mem_nil), hPt.2.1, hS.2.2⟩
 
 private theorem safe_processFrameTransaction {A : Address} {s0 : TransactionState}
-    -- `A` starts codeless with nonzero nonce.
+    -- `A` has empty code.
     (codeless0 : (s0.getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (nonce0 : (s0.getAccount A).nonce ≠ 0)
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {out : FrameTxOutput}
-    -- The frame transaction does not name `A` as sender, target, or entry point.
+    -- `A` does not send the frame transaction.
     (hsend : env.tx.sender ≠ A)
-    -- No EIP-8141 frame transaction names `A` as sender or target.
-    (hframes : ∀ f ∈ env.tx.frames, env.tx.resolveTarget f ≠ A)
+    -- No frame that may approve payment resolves to `A`.
+    (hframes : ∀ f ∈ env.tx.frames, f.flags.approvePayment = true → env.tx.resolveTarget f ≠ A)
     -- `A` is not the EIP-8141 entry point.
     (hentry : ENTRY_POINT ≠ A)
     -- Processing the frame transaction succeeds from a valid state.
@@ -1009,20 +956,6 @@ private theorem safe_processFrameTransaction {A : Address} {s0 : TransactionStat
     exact g.2.2
 
 /-! ## Blocks -/
-
-section Blocks
-
-open EthLib.Execution.Blocks
-
-private theorem getAccount_join {body body' : BodyState} {tx : TransactionState} (A : Address)
-    (hj : body.joinCall tx = .ok body') :
-    (TransactionState.ofBlock body'.blockState).getAccount A = tx.getAccount A := by
-  unfold BodyState.joinCall at hj
-  obtain ⟨builder, -, hj⟩ := bind_ok_iff.mp hj
-  cases hj
-  simp only [getAccount]
-  exact congrArg (fun o => Option.getD o EthLib.Execution.State.EMPTY_ACCOUNT)
-    (getAccountOptional_incorporateTxIntoBlock tx A)
 
 private theorem safe_foldlM_createEther {A : Address} {β : Type} (f : β → Address) (g : β → U256) :
     ∀ {l : List β} {tx tx' : TransactionState},
@@ -1059,46 +992,21 @@ private theorem safe_systemCall {A : Address}
       hcall codeless hnonce
       fresh (by simp [TransactionState.ofBlock])).1
 
-end Blocks
-
-section Body
-
-open EthLib.Execution.Blocks
-
-private theorem getAccount_incorporate (tx : TransactionState) (A : Address) :
-    (TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getAccount A =
-      tx.getAccount A := by
-  simp only [getAccount]
-  exact congrArg (fun o => Option.getD o EthLib.Execution.State.EMPTY_ACCOUNT)
-    (getAccountOptional_incorporateTxIntoBlock tx A)
-
-private theorem safe_foldlM_setNonce {A : Address} :
-    ∀ (l : List Address) (_ : A ∉ l) {t t' : TransactionState},
-      l.foldlM (fun tx address => tx.modifyState fork address
-        fun account => .ok { account with nonce := 1 }) t = .ok t' → Safe A t t'
-  | [], _, _, _, h => by cases h; exact Safe.refl _ _
-  | x :: xs, hA, _, _, h => by
-    obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-    have hx : A ≠ x := fun he => hA (by rw [he]; exact List.mem_cons_self)
-    obtain ⟨-, -, -, hrest⟩ := modifyState_eq_ok hmid
-    exact (Safe.of_getAccount_eq (hrest A hx)).trans
-      (safe_foldlM_setNonce xs (fun hm => hA (List.mem_cons_of_mem _ hm)) h)
-
 private theorem safe_applyBody {A : Address}
     -- The fork is at least Cancun.
     (hfork : .dencun ≤ fork)
     {config : EthLib.Base.ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : EthLib.Execution.State.BlockState}
     {output : BlockOutput fork}
-    -- `A` is not the entry point, nor named by any frame transaction or signature in the block.
+    -- `A` is not the EIP-8141 entry point.
     (hentry : ENTRY_POINT ≠ A)
-    -- No EIP-8141 frame transaction names `A` as sender or target.
+    -- No frame transaction of the block has `A` as its sender or as a payer of a frame.
     (frames : ∀ tx ∈ block.transactions, ∀ f, tx = .frame f →
-      f.sender ≠ A ∧ ∀ fr ∈ f.frames, f.resolveTarget fr ≠ A)
+      f.sender ≠ A ∧ ∀ fr ∈ f.frames, fr.flags.approvePayment = true → f.resolveTarget fr ≠ A)
     -- No transaction or authorization recovers to `A`.
     (signed : ∀ tx ∈ block.transactions,
       recoverSender fork tx ≠ .ok A ∧ A ∉ tx.authorizations.filterMap recoverAuthority)
-    -- Applying the block body succeeds from a codeless, nonzero-nonce account at `A`.
+    -- Applying the block body succeeds.
     (h : applyBody config env block start = .ok output)
     -- `A` has empty code.
     (codeless : ((TransactionState.ofBlock start).getAccount A).codeHash = EMPTY_CODE_HASH)
@@ -1117,7 +1025,7 @@ private theorem safe_applyBody {A : Address}
   have join : ∀ {body body' : BodyState} {tx : TransactionState},
       Safe A (TransactionState.ofBlock start) tx → body.joinCall tx = .ok body' →
         P body'.blockState :=
-    fun hs hj => hs.trans (Safe.of_getAccount_eq (getAccount_join A hj))
+    fun hs hj => hs.trans (Safe.of_getAccount_eq (BodyState.getAccount_joinCall hj A))
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
     hRewards, -⟩ := applyBody_eq_ok h
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
@@ -1200,7 +1108,7 @@ private theorem safe_applyBody {A : Address}
   unfold payRewards at htx
   split at htx
   · cases htx
-    exact h₄.trans (Safe.of_getAccount_eq (getAccount_incorporate _ A))
+    exact h₄.trans (Safe.of_getAccount_eq (getAccount_ofBlock_incorporateTxIntoBlock _ A))
   · rename_i hp
     exact absurd (Nat.le_trans (by decide) hfork) hp
 
@@ -1209,15 +1117,15 @@ private theorem safe_stateTransition {A : Address}
     (hfork : .dencun ≤ fork)
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool}
     {post : EthLib.Execution.State.State}
-    -- `A` is not the entry point, nor named by any frame transaction or signature in the block.
+    -- `A` is not the EIP-8141 entry point.
     (hentry : ENTRY_POINT ≠ A)
-    -- No EIP-8141 frame transaction names `A` as sender or target.
+    -- No frame transaction of the block has `A` as its sender or as a payer of a frame.
     (frames : ∀ tx ∈ block.transactions, ∀ f, tx = .frame f →
-      f.sender ≠ A ∧ ∀ fr ∈ f.frames, f.resolveTarget fr ≠ A)
+      f.sender ≠ A ∧ ∀ fr ∈ f.frames, fr.flags.approvePayment = true → f.resolveTarget fr ≠ A)
     -- No transaction or authorization recovers to `A`.
     (signed : ∀ tx ∈ block.transactions,
       recoverSender fork tx ≠ .ok A ∧ A ∉ tx.authorizations.filterMap recoverAuthority)
-    -- The block transition succeeds from a codeless, nonzero-nonce account at `A`.
+    -- The block transition succeeds.
     (h : stateTransition chain block checkSeal = .ok post)
     -- `A` has empty code.
     (codeless : (chain.account A).codeHash = EMPTY_CODE_HASH)
@@ -1235,58 +1143,26 @@ private theorem safe_stateTransition {A : Address}
   rw [hacc]
   exact hs
 
-end Body
-
 /-! ## The theorem -/
 
-open EthLib.Execution.Blocks in
-private theorem run_safe {A : Address}
-    {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
-    -- Every admitted block runs at Cancun or later without naming `A`.
-    (forks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
-    -- No EIP-8141 frame transaction names `A` as sender or target.
-    (frames : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
-      ∀ f, tx = .frame f → f.sender ≠ A ∧ ∀ fr ∈ f.frames, f.resolveTarget fr ≠ A)
-    -- No transaction or authorization recovers to `A`.
-    (unsigned : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
-      recoverSender fork tx ≠ .ok A ∧ A ∉ tx.authorizations.filterMap recoverAuthority)
-    -- The chain reaches `chain'` through admitted blocks.
-    {chain chain' : BlockChain} (run : chain.Reaches allowed chain')
-    -- `A` is not the entry point and starts codeless with nonzero nonce.
-    (hentry : ENTRY_POINT ≠ A)
-    -- `A` has empty code.
-    (codeless : (chain.account A).codeHash = EMPTY_CODE_HASH)
-    -- `A` has a nonzero nonce.
-    (used : (chain.account A).nonce ≠ 0) :
-    -- The account at `A` keeps its balance floor, nonce, and empty code hash.
-    (chain.account A).balance.toNat ≤ (chain'.account A).balance.toNat ∧
-      (chain'.account A).nonce = (chain.account A).nonce ∧
-      (chain'.account A).codeHash = EMPTY_CODE_HASH := by
-  induction run with
-  | refl => exact ⟨Nat.le_refl _, rfl, codeless⟩
-  | @step chain chain' fork block post hallowed checkSeal transition tail ih =>
-    have hd := forks chain fork block hallowed
-    have hb := safe_stateTransition hd hentry (frames chain fork block hallowed)
-      (unsigned chain fork block hallowed) transition codeless used
-    have ht := ih (by rw [hb.2.2]; exact codeless) (by rw [hb.2.1]; exact used)
-    exact ⟨Nat.le_trans hb.1 ht.1, ht.2.1.trans hb.2.1, ht.2.2⟩
+/-- From Cancun, an account that no block lets sign or pay keeps its ether, nonce and empty code.
 
-open EthLib.Execution.Blocks in
-/-- Along any chain run from Cancun, an active EOA keeps its balance floor, nonce, and empty code.
+The account has no code and a nonzero nonce.
 
-No block may contain a transaction or EIP-7702 authorization recovering to the address.
-
-No EIP-8141 frame transaction may name it as sender or resolved frame target. -/
+No signature in a block recovers to it, and no frame transaction lets it send or pay. -/
 theorem eoa_account_kept_of_reaches {address : Address}
     {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
     -- Every admitted block runs at Cancun or later.
     (forks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
-    -- No admitted EIP-8141 frame transaction names `address` as sender or resolved frame target.
-    (frames : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
-      ∀ frameTx, tx = .frame frameTx →
-        frameTx.sender ≠ address ∧ ∀ fr ∈ frameTx.frames, frameTx.resolveTarget fr ≠ address)
+    -- No admitted frame transaction has `address` as its sender or as a payer of a frame.
+    --
+    -- A frame transaction carries no signature to recover, so its sender is named here.
+    (notInFrames : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
+      ∀ frameTx, tx = .frame frameTx → frameTx.sender ≠ address ∧
+        ∀ fr ∈ frameTx.frames, fr.flags.approvePayment = true →
+          frameTx.resolveTarget fr ≠ address)
     -- No admitted transaction or EIP-7702 authorization recovers to `address`.
-    (unsigned : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
+    (notSigner : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
       recoverSender fork tx ≠ .ok address ∧
         address ∉ tx.authorizations.filterMap recoverAuthority)
     -- The chain reaches `chain'` through admitted blocks.
@@ -1295,63 +1171,19 @@ theorem eoa_account_kept_of_reaches {address : Address}
     (notEntry : ENTRY_POINT ≠ address)
     -- The account starts with empty code.
     (codeless : (chain.account address).codeHash = EMPTY_CODE_HASH)
-    -- The account starts with a nonzero nonce.
-    (used : (chain.account address).nonce ≠ 0) :
+    -- The account starts with a nonzero nonce, so no creation can deploy code there.
+    (nonceNonzero : (chain.account address).nonce ≠ 0) :
     -- Its balance does not decrease, and its nonce and empty code hash stay unchanged.
     (chain.account address).balance.toNat ≤ (chain'.account address).balance.toNat ∧
       (chain'.account address).nonce = (chain.account address).nonce ∧
-      (chain'.account address).codeHash = EMPTY_CODE_HASH :=
-  run_safe forks frames unsigned run notEntry codeless used
-
-open EthLib.Execution.Blocks EthLib.Execution.Network in
-/-- Along any chain run from Cancun, a pooled transaction from an uninvolved EOA stays admitted.
-
-No other account can invalidate its pool admission without a signature or frame tx naming it. -/
-theorem eoa_admitToPool_kept_of_reaches {address : Address}
-    {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
-    -- Every admitted block runs at Cancun or later.
-    (forks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
-    -- No admitted EIP-8141 frame transaction names `address` as sender or resolved frame target.
-    (frames : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
-      ∀ frameTx, tx = .frame frameTx →
-        frameTx.sender ≠ address ∧ ∀ fr ∈ frameTx.frames, frameTx.resolveTarget fr ≠ address)
-    -- No admitted transaction or EIP-7702 authorization recovers to `address`.
-    (unsigned : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
-      recoverSender fork tx ≠ .ok address ∧
-        address ∉ tx.authorizations.filterMap recoverAuthority)
-    -- The chain reaches `chain'` through admitted blocks.
-    {chain chain' : BlockChain} (run : chain.Reaches allowed chain')
-    -- The account is not the EIP-8141 entry point.
-    (notEntry : ENTRY_POINT ≠ address)
-    -- The account starts with empty code.
-    (codeless : (chain.account address).codeHash = EMPTY_CODE_HASH)
-    -- The account starts with a nonzero nonce.
-    (used : (chain.account address).nonce ≠ 0)
-    -- The fork, chain ID, and transaction under consideration.
-    (fork : Fork) (chainId : UInt64) (tx : Transaction)
-    -- The transaction is admitted to the pool for `address` at `chain`.
-    (admitted : admitToPool fork chainId
-      (TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) tx = .ok address) :
-    -- The transaction remains admitted to the pool at `chain'`.
-    admitToPool fork chainId
-      (TransactionState.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) tx = .ok address := by
-  have kept := run_safe forks frames unsigned run notEntry codeless used
-  obtain ⟨gas, hc, hn, hb, hcode⟩ := admitToPool_eq_ok_iff.mp admitted
-  refine admitToPool_eq_ok_iff.mpr ⟨gas, hc, ?_, ?_, fun hh => ?_⟩
-  · have e := kept.2.1
-    unfold BlockChain.account at e
-    rw [e]; exact hn
-  · have e := kept.1
-    unfold BlockChain.account at e
-    omega
-  · obtain ⟨code, hcd, hd⟩ := hcode hh
-    have e0 := codeless
-    have e1 := kept.2.2
-    unfold BlockChain.account at e0 e1
-    have g0 : ∀ s : TransactionState, s.getCode EMPTY_CODE_HASH = .ok .empty := fun _ => by
-      simp [TransactionState.getCode]
-    rw [e0, g0] at hcd
-    cases hcd
-    exact ⟨_, by rw [e1, g0], hd⟩
+      (chain'.account address).codeHash = EMPTY_CODE_HASH := by
+  induction run with
+  | refl => exact ⟨Nat.le_refl _, rfl, codeless⟩
+  | @step chain chain' fork block post hallowed checkSeal transition tail ih =>
+    have hb := safe_stateTransition (forks chain fork block hallowed) notEntry
+      (notInFrames chain fork block hallowed) (notSigner chain fork block hallowed) transition
+      codeless nonceNonzero
+    have ht := ih (by rw [hb.2.2]; exact codeless) (by rw [hb.2.1]; exact nonceNonzero)
+    exact ⟨Nat.le_trans hb.1 ht.1, ht.2.1.trans hb.2.1, ht.2.2⟩
 
 end EthLib.Execution.Blocks
