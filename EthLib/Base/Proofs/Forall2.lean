@@ -11,6 +11,8 @@ A successful map over a list in `Except` pairs each input, a member of the list,
 Each member of the left list of a pairing has a partner in the right list.
 
 A pairing implies a second one when the first implies it on members of the left list.
+
+A list whose members each have a partner pairs with a list of partners.
 -/
 
 @[expose] public section
@@ -48,5 +50,15 @@ theorem forall₂_imp_of_mem {α β : Type} {first second : α → β → Prop} 
   | _, _, .cons head tail, implies =>
     .cons (implies _ _ List.mem_cons_self head)
       (forall₂_imp_of_mem tail fun a b member => implies a b (.tail _ member))
+
+/-- A list whose members each have a partner pairs with a list of partners. -/
+theorem exists_forall₂ {α β : Type} {R : α → β → Prop} :
+    ∀ {xs : List α}, (∀ x ∈ xs, ∃ y, R x y) → ∃ ys, List.Forall₂ R xs ys
+  | [], _ => ⟨[], .nil⟩
+  | x :: rest, each => by
+    obtain ⟨y, holds⟩ := each x List.mem_cons_self
+    obtain ⟨ys, tail⟩ := exists_forall₂ (xs := rest)
+      (fun other member => each other (List.mem_cons_of_mem _ member))
+    exact ⟨y :: ys, .cons holds tail⟩
 
 end EthLib.Base

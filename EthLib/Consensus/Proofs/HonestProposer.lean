@@ -1721,6 +1721,46 @@ end Advertise
 
 /-! ## The proof of a block -/
 
+/-- A merge of proofs, each of which proves its own statements, proves them all in order.
+
+The merge must keep proofs valid, and there must be a proof to merge. -/
+theorem verifyAggregates_of_getBlockProof {checks : SignatureChecks} {prover : XMSSProver}
+    -- The merge keeps the claims of valid proofs.
+    (merges : prover.MergeSoundOn checks.xmss)
+    {parts : Array (Array XMSSAggregateStatement × AttestationProof preset)}
+    {proof : AttestationProof preset}
+    -- The proof of each part proves its statements.
+    (proved : ∀ part ∈ parts, checks.xmss.verifyAggregates part.1 ⟨part.2.data⟩ = true)
+    -- There is a part.
+    (nonempty : parts.size ≠ 0)
+    -- The merge of the proofs of the parts is `proof`.
+    (merged : getBlockProof prover (parts.map (·.2)) = .ok proof) :
+    -- That proof proves the statements of the parts, one after another.
+    checks.xmss.verifyAggregates (parts.flatMap (·.1)) ⟨proof.data⟩ = true := by
+  -- The merge of the parts, as bytes, proves their statements one after another.
+  have accepted := merges (parts.map fun part => (part.1, ⟨part.2.data⟩))
+    (by simpa [← Array.size_eq_zero_iff] using nonempty) (by
+    intro part member
+    obtain ⟨original, inParts, rfl⟩ := Array.mem_map.mp member
+    exact proved original inParts)
+  have flat : (parts.map fun part => (part.1, (⟨part.2.data⟩ : ByteArray))).flatMap (·.1) =
+      parts.flatMap (·.1) := by
+    simp [Array.flatMap_map]
+  have bytes : (parts.map fun part => (part.1, (⟨part.2.data⟩ : ByteArray))).map (·.2) =
+      (parts.map (·.2)).map fun proof => ⟨proof.data⟩ := by
+    simp [Array.map_map, Function.comp_def]
+  rw [flat, bytes] at accepted
+  -- The proof of the block is that merge.
+  unfold getBlockProof at merged
+  rw [ite_eq_right (by simpa using nonempty)] at merged
+  dsimp only at merged
+  split at merged
+  · simp only [Except.ok.injEq] at merged
+    rw [← merged]
+    rw [Array.map_map] at accepted
+    simpa using accepted
+  · exact absurd merged (by simp)
+
 /-- From PQ a block whose proof merges proofs of its statements passes the check of its proof.
 
 The proof of each part proves its statements, and the merge proves the claims of the parts.
@@ -1737,35 +1777,16 @@ theorem processStark_ok_of_getBlockProof {config : Config} {checks : SignatureCh
     (statements : getBlockStatements config state body pq = .ok (parts.flatMap (·.1)))
     (merged : getBlockProof prover (parts.map (·.2)) = .ok (body.proof pq)) :
     processStark config checks state body pq = .ok () := by
-  unfold getBlockProof at merged
   unfold processStark
   by_cases none : parts.size = 0
   -- Without parts the block has no attestation, and its proof is the empty proof.
-  · rw [ite_eq_left (by simpa using none)] at merged
+  · unfold getBlockProof at merged
+    rw [ite_eq_left (by simpa using none)] at merged
     rw [ite_eq_left (present.mpr none), ← Except.ok.inj merged]
     rfl
-  -- With parts, the merge of the parts, as bytes, proves their statements one after another.
-  have accepted := merges (parts.map fun part => (part.1, ⟨part.2.data⟩))
-    (by simpa [← Array.size_eq_zero_iff] using none) (by
-    intro part member
-    obtain ⟨original, inParts, rfl⟩ := Array.mem_map.mp member
-    exact proved original inParts)
-  have flat : (parts.map fun part => (part.1, (⟨part.2.data⟩ : ByteArray))).flatMap (·.1) =
-      parts.flatMap (·.1) := by
-    simp [Array.flatMap_map]
-  have bytes : (parts.map fun part => (part.1, (⟨part.2.data⟩ : ByteArray))).map (·.2) =
-      (parts.map (·.2)).map fun proof => ⟨proof.data⟩ := by
-    simp [Array.map_map, Function.comp_def]
-  rw [flat, bytes] at accepted
-  -- The proof of the block is that merge.
-  rw [ite_eq_right (by simpa using none)] at merged
-  dsimp only at merged
-  split at merged
-  · simp only [Except.ok.injEq] at merged
-    rw [ite_eq_right (mt present.mp none), statements]
-    simp only [bind, Except.bind, ensure, ← merged]
-    rw [Array.map_map] at accepted
-    simp [accepted]
-  · exact absurd merged (by simp)
+  -- With parts, the proof of the block proves their statements one after another.
+  rw [ite_eq_right (mt present.mp none), statements]
+  simp only [bind, Except.bind, ensure,
+    verifyAggregates_of_getBlockProof merges proved none merged, ↓reduceIte]
 
 end EthLib.Consensus
