@@ -47,9 +47,11 @@ theorem repaid_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 /-- From Glamsterdam, the message of the first frame runs as from a fresh meter.
 
+The state must have no fresh slot, and a call must run at its recipient.
+
 The fresh message keeps the reservoir of the first message.
 
-The run starts from the fresh meter. -/
+The fresh run starts from a meter with the gas left and the reservoir of the first meter. -/
 private theorem prepareFirstFrame_rebase_firstReservoir
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
@@ -101,7 +103,7 @@ private theorem prepareFirstFrame_rebase_firstReservoir
     exact processCreateMessage_rebase first.meter hfork repaid noSlots (hcur ▸ hcreate htarget)
       first.held
 
-/-- From Glamsterdam, the message of the first frame runs as a fresh message on its own.
+/-- From Glamsterdam, the message of the first frame runs as a fresh message from its own meter.
 
 The state must have no fresh slot, and a call must run at its recipient.
 

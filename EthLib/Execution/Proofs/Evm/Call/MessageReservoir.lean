@@ -10,7 +10,7 @@ A run from a given meter does not read the reservoir of its message.
 
 Two runs from the same meter, of messages that differ only there, end alike up to that reservoir.
 
-Source: [EIP-8037][eip8037], whose reservoir of state gas belongs to the frame.
+Source: [EIP-8037][eip8037], whose reservoir of state gas passes from frame to frame in full.
 
 A message here only seeds the meter of its frame.
 
