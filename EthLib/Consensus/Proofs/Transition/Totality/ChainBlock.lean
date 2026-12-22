@@ -367,8 +367,6 @@ private theorem RunBounded.of_processBlock
       (slashedBalanceSum after - slashedBalanceSum state) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
       blockRewardCap preset state ≤ budget)
-    -- The state before has its shape.
-    (shaped : Shaped state)
     -- The effective balances after the block are within their caps.
     (cappedAfter : EffectiveBalancesCapped after)
     -- The current epoch plus one plus the longest lookahead is at most the exit ceiling.
@@ -811,7 +809,7 @@ theorem ChainHolds.of_processBlock
   have whistle := covers.whistle_le fork (slashedBalanceSum after - slashedBalanceSum state)
   have whistleCover := covers.whistle
   have slashedCover := covers.slashed
-  -- So the whistleblower rewards and the rise of the slashed balances stay within their bounds.
+  -- So the whistleblower rewards stay within their bound.
   have whistledLe : whistled + (slashedBalanceSum after - slashedBalanceSum state) /
       (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤ step.whistle := by
     omega
@@ -857,7 +855,7 @@ theorem ChainHolds.of_processBlock
         (448 * (step.rewards +
           preset.departureReward * departingAt state (getCurrentEpoch state).toNat))
       omega)
-    (by have := charge.slashed; omega) (by omega) holds.shaped shaped.capped
+    (by have := charge.slashed; omega) (by omega) shaped.capped
     (baseRun.first_le_ceilingAt fits started) bounded blockOk
   -- Spending before the blocks is spending after them, so the raised conditions apply.
   rw [← RunStart.spend_afterChain] at raisedRun

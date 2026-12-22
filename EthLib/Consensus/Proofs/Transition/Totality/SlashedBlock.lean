@@ -360,7 +360,7 @@ private theorem potential_slash {a b : BeaconState preset fork} {i : ValidatorIn
   have raised := slashedBalanceSum_slash ok
   have flagged := (slashValidator_slashedFlag ok).1
   refine ⟨sized, ?_⟩
-  -- The validator is now slashed, and keeps its effective balance.
+  -- The validator is now slashed.
   simp only [slashedFlag, getValidator_eq_getValidatorAt, Except.map] at flagged
   rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
   have inside := (Array.getElem?_eq_some_iff.mp found).1

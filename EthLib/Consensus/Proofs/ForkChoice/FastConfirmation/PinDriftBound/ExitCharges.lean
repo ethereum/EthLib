@@ -4011,8 +4011,8 @@ private theorem slashed_deposit_held
         member
       omega
   · have keptM := Run.registryKept (toU.invariant h.genesis.invariant) preR
-    obtain ⟨le1, moved1⟩ := wdKept i au a foundU found unset
-    obtain ⟨le2, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
+    obtain ⟨-, moved1⟩ := wdKept i au a foundU found unset
+    obtain ⟨-, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
     have eq1 : a.withdrawableEpoch = au.withdrawableEpoch := moved1.resolve_left (by simp [clean])
     have eq2 : bm.withdrawableEpoch = au.withdrawableEpoch := moved2.resolve_left (by simp [cleanM])
     have := congrArg UInt64.toNat eq1

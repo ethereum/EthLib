@@ -3336,8 +3336,6 @@ theorem slash_floor_across
   -- After it the key is slashed, so its withdrawable epoch is beyond R's horizon.
   classical
   obtain ⟨shared⟩ := h.toFin
-  obtain ⟨uB, foundB⟩ : ∃ uB, c.validators.data[v.toNat]? = some uB :=
-    ⟨_, Array.getElem?_eq_getElem inside⟩
   obtain ⟨val, foundZ⟩ : ∃ val, zs.validators.data[v.toNat]? = some val :=
     ⟨_, Array.getElem?_eq_getElem
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))⟩

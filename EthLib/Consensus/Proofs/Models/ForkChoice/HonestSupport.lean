@@ -267,8 +267,8 @@ theorem lt_two_mul_honest_support_later [DecidableEq ν] {W W' H K N H' : Finset
     by_contra! none
     have : stake w H' = 0 := by omega
     simp [this] at carried
-  · -- The committees have stake at both slots, so the later threshold scales the ratio.
-    have positive' : 0 < stake w W' := by
+  · -- The later committees have stake, so the later threshold scales the ratio.
+    have positive : 0 < stake w W' := by
       by_contra! none
       have : Φ' * stake w W = 0 := by simp_all
       simp_all
@@ -278,7 +278,7 @@ theorem lt_two_mul_honest_support_later [DecidableEq ν] {W W' H K N H' : Finset
       _ ≤ den * stake w (K ∪ N) * (Φ * stake w W') := Nat.mul_le_mul_left _ thresholds
       _ = stake w W' * (den * Φ * stake w (K ∪ N)) := by ring
       _ < stake w W' * (2 * (den - num) * stake w W * stake w H') :=
-          Nat.mul_lt_mul_of_pos_left carried positive'
+          Nat.mul_lt_mul_of_pos_left carried positive
       _ = stake w W * (2 * (den - num) * stake w W' * stake w H') := by ring
 
 /-- The same, for thresholds that add an amount to the stake of the committees. -/

@@ -328,11 +328,12 @@ theorem le_pinReserve
   have syncPosF : 0 ≤ ∑ x ∈ Internal.stayingKeys pulled counted V,
       (Internal.syncD eventsF x.toNat : ℤ) :=
     nn _ _
-  -- `budget_units` also weighs created slashed keys' units; the drift does not.
+  -- `budget_units` also weighs newly and created slashed keys' units; the drift does not.
   have unitPosCS : 0 ≤ ∑ x ∈ Internal.createdSlashed counted split,
       (Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC events eventsF x.toNat :
         ℤ) :=
     nn _ _
+  -- `budget_credits` compounds to pay a tenth of the shared credits `previousOnlyCost_le` reads.
   have proposerPre : 0 ≤ ∑ x ∈ Internal.previousOnlyKeys counted V,
       (Internal.propN pre highC x.toNat : ℤ) :=
     nn _ _

@@ -1761,9 +1761,6 @@ private theorem newlySlashed_key_round
   obtain ⟨grossP, grossW, grossS, hbC, consBand⟩ :=
     credit_band_bounds h fromFin replayedF' tailC highC endEpochC replayedC small
   -- The deposits of the key are those of its epoch passes and, before Electra, of its blocks.
-  obtain ⟨-, credits⟩ := Internal.creditScan_bounds ∅ UInt64.toNat
-    (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) highC (fun _ => 0) tailC
-    replayedC (fun e _ _ => by simp)
   have scans := Internal.creditScan_or (fun s => decide (s = .deposits))
     (fun s => decide (s = .deposits)) (fun s => decide (s = .deposits)) (fun _ => false)
     (fun _ => false) (fun s => decide (s = .deposits)) (fun s => by simp) (fun s => by simp)
@@ -2386,8 +2383,6 @@ private theorem created_credC_le
     (h : Setting config checks g split fin pulled anc counted V)
     -- C's run goes from the split to the counted state, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
-    -- The epoch of the counted state is at most `highC + 1`.
-    (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
     -- The balance events of C's run, for steps starting by epoch `highC + 1`, are `eventsC`.
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
     -- The key `i` is beyond the registry of the split.
@@ -2559,7 +2554,7 @@ private theorem createdSlashed_key_round
   have small := insideC.trans_le h.countedIndexable
   obtain ⟨eventsF, replayedF⟩ := fromFin.balanceEvents_ok_any_fork (getCurrentEpoch pulled).toNat
   -- the credits of the key and their bands
-  have cred := created_credC_le h tailC highC endEpochC replayedC created slashedC
+  have cred := created_credC_le h tailC highC replayedC created slashedC
   obtain ⟨grossP, grossW, grossS, hbC, hbX⟩ :=
     credit_band_bounds h fromFin replayedF tailC highC endEpochC replayedC small
   -- The credits of a slashed created key are its proposer credits, deposits and consolidations.
