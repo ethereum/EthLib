@@ -5803,9 +5803,13 @@ So they write contents that the reader rejects, such as:
 
 A producer of a file should read the written bytes back with the reader.
 
-`encodeEra1_ok_iff` (`Execution/Proofs/History/Era1Write.lean`) states when the era1 writer succeeds: when the first number is below `2^64` and every record has fewer than `2^32` bytes.
-The e2hs and ere writers return an error for a first number of `2^64` or more, which the 8 bytes of the index cannot hold, and for a record of `2^32` bytes or more.
-The e2hs writer also returns one for a header or a proof over its SSZ limit, and the ere writer for a proof object that RLP cannot hold.
+The following size conditions characterize when each writer returns bytes.
+Every writer needs a first number below `2^64`, so that the 8 bytes of the index hold it.
+It also needs fewer than `2^32` bytes of data in every record.
+`encodeEra1_ok_iff` (`Execution/Proofs/History/Era1Write.lean`) states that the era1 writer needs nothing else.
+`encodeE2hs_ok_iff` (`Execution/Proofs/History/E2hsWrite.lean`) states that the e2hs writer also needs each header and each proof within its SSZ limit.
+A header has at most 2048 bytes, and a proof at most 1024.
+`encodeEre_ok_iff` (`Execution/Proofs/History/EreWrite.lean`) states that the ere writer also needs each typed proof object below `2^64 - 10` bytes, so that RLP can encode it.
 The exports reject a first number of `2^64` or more with code 0, before the writers.
 The era1 and ere exports also reject a total difficulty of `2^256` or more, and the ere export a proof type outside 0 to 4.
 The three exports reject another record whose type is a record type of their document, since the file would not read back with it.

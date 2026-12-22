@@ -114,11 +114,8 @@ theorem ereRuns_ok_iff {blocks : List EreBlock} :
 /-- The dynamic index has three fixed words and one word per offset, at 8 bytes per word. -/
 theorem size_encodeDynamicIndex (index : DynamicIndex) :
     (encodeDynamicIndex index).size = 24 + 8 * index.offsets.flatten.length := by
-  have offsetsSize : (index.offsets.flatten.flatMap E2store.int64Bytes).length =
-      8 * index.offsets.flatten.length :=
-    Base.length_flatMap_eq_mul fun _ _ => by simp [E2store.int64Bytes, E2store.uint64Bytes]
   simp only [encodeDynamicIndex, ByteArray.size, List.size_toArray, List.length_append,
-    offsetsSize, E2store.uint64Bytes, Vector.length_toList]
+    E2store.length_flatMap_int64Bytes, E2store.uint64Bytes, Vector.length_toList]
   omega
 
 /-- The ere writer succeeds exactly when the first number, the proof objects and the records fit. -/

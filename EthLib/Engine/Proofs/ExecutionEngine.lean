@@ -35,18 +35,18 @@ variable {preset : Consensus.Preset} {fork : Fork}
 theorem size_pos_of_decodeTransactions {f : Fork} {index : Nat} {bytes : List ByteArray}
     {txs : List Transaction} (h : decodeTransactions f index bytes = .ok txs) :
     ∀ b ∈ bytes, 0 < b.size := by
-  induction bytes generalizing index txs with
-  | nil => simp
-  | cons bytes rest ih =>
-    simp only [decodeTransactions, bind_ok_iff, mapError_ok_iff] at h
-    obtain ⟨tx, decoded, txs', rest_ok, -⟩ := h
-    intro b mem
-    rcases List.mem_cons.mp mem with rfl | mem
-    · unfold decodeTransaction at decoded
-      split at decoded
-      · assumption
-      · cases decoded
-    · exact ih rest_ok b mem
+  -- The transaction at position `k` decodes, and the error of its step names its index.
+  obtain ⟨_, each⟩ := (indexed_mapM_eq_ok_iff
+    (step := fun index bytes =>
+      (decodeTransaction f bytes).mapError (.invalidTransaction index))
+    (fun _ => rfl) fun _ _ _ => rfl).mp h
+  intro b mem
+  obtain ⟨k, inside, rfl⟩ := List.getElem_of_mem mem
+  have decoded := mapError_ok_iff.mp (each k inside)
+  unfold decodeTransaction at decoded
+  split at decoded
+  · assumption
+  · cases decoded
 
 /-- The transactions of the block of a payload are those of the payload, decoded at its fork. -/
 theorem decodeTransactions_of_toBlock {f : Fork}

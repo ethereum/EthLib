@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, one theorem states exactly when the e2hs writer succeeds.
+  The first number must be below `2^64`, and each header and each proof must fit the limit of its SSZ list.
+  Each record, the index included, must have fewer than `2^32` bytes of data.
+  `encodeE2hs_ok_iff` (new, `Execution/Proofs/History/E2hsWrite.lean`) states it from the contents of the file alone, without the records that the writer makes.
+  The record of a header with its proof needs no condition of its own, since that SSZ has at most 3080 bytes.
+  `e2hsBlocksRecords_ok_iff` (new, same file) states that the writer makes the records of the blocks exactly when each header has at most 2048 bytes and each proof at most 1024.
+  `size_encodeIndex` (new, `Serialization/Proofs/E2store.lean`) gives the size of a block index: 16 bytes plus 8 per offset.
+  `length_flatMap_int64Bytes` (new, same file) gives the size of a list of offsets, which that index and the dynamic index of an ere file share.
+  `indexed_mapM_eq_ok_iff` (new, `Base/Proofs/MapM.lean`) states when a traversal that numbers its items succeeds: when each step does at its own index.
+  The proofs about the e2hs blocks, the slots of `eth_getProof` and the transactions of a payload use it in place of their own inductions.
+  No existing statement changes.
 - In Lean, the end of a paid call that returns a result either skips the message of the call or sends it ([#7112](https://github.com/ethereum/EthLib/pull/7112)).
   `finishCall_eq_ok` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) states that a run of `finishCall` that returns `result` comes from a call that is no CALL with a value from a static frame, and splits it into two cases.
   In the first, `result` is `.next after`, and the current account lacks the value or the depth of the frame plus 1 exceeds `STACK_DEPTH_LIMIT`.

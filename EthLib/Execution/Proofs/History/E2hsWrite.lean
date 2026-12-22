@@ -5,11 +5,15 @@ public import EthLib.Serialization.Proofs.E2store
 public import EthLib.Networking.Proofs.Snappy.FrameEncode
 public import EthLib.Serialization.Proofs.Ssz.Typed.Container
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
+import EthLib.Base.Proofs.MapM
+import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
 
 /-!
 # Proofs: the writer of an e2hs file
 
-Contents that the reader read from a file, written again, read back with the same contents.
+The conditions for writing an e2hs file, and a round trip of contents that the reader accepted.
+
+When the writer succeeds on them, with fewer than `2^63` bytes, the written file reads back.
 
 Only the offsets of the index change, to those of the writer, since it compresses each part anew.
 -/
@@ -23,6 +27,11 @@ open EthLib.Serialization
 /-- A header with its proof reads back from its bytes. -/
 private instance : Ssz.LawfulSszType HeaderWithProof :=
   Ssz.LawfulSszType.container (by simp [Ssz.SszFields.descs]) (fun _ => rfl) (fun _ => rfl)
+
+/-- A header with its proof has at most 3080 bytes of SSZ: two offsets and the two limits. -/
+private theorem maxSize_headerWithProof :
+    (Ssz.SszType.desc HeaderWithProof).maxSize = some 3080 := by
+  decide
 
 /-- The three records of a block, as a list. -/
 private def tripleList (t : E2store.Record × E2store.Record × E2store.Record) :
@@ -93,32 +102,149 @@ private theorem readE2hsBlock_congr {start i : Nat} {h b r h' b' r' : E2store.Re
   unfold readE2hsBlock
   simp only [hh, hb, hr]
 
-/-- The records that the writer makes of a block carry the SSZ of its header with its proof. -/
-private theorem e2hsBlockRecords_spec {i : Nat} {block : E2hsBlock} {recs : List E2store.Record}
-    -- The writer makes records of the block.
-    (h : e2hsBlockRecords i block = .ok recs) :
-    -- Some bytes are the SSZ of a header with its proof.
-    ∃ (data : ByteArray) (withProof : HeaderWithProof),
-      Ssz.SszType.encode withProof = .ok data ∧
-        -- Its header is the header of the block.
-        withProof.header.data = block.header.data ∧
-        -- Its proof is the proof of the block.
-        withProof.proof.data = block.proof.data ∧
-        -- The records hold those bytes, the body and the receipts, each compressed.
-        recs = [⟨COMPRESSED_HEADER_WITH_PROOF, Networking.Snappy.encodeFrames data⟩,
-          ⟨COMPRESSED_BODY, Networking.Snappy.encodeFrames block.body⟩,
-          ⟨COMPRESSED_RECEIPTS, Networking.Snappy.encodeFrames block.receipts⟩] := by
-  unfold e2hsBlockRecords at h
-  simp only [bind, Except.bind, Except.mapError, pure, Except.pure] at h
-  split at h
-  · split at h
-    · split at h
-      · cases h
-      · rename_i data hd
-        cases h
-        exact ⟨data, _, Base.mapError_ok_iff.mp hd, rfl, rfl, rfl⟩
-    · cases h
-  · cases h
+/-- The writer makes the records of a block from the SSZ of its header with its proof.
+
+The place of the block is only part of an error, so the condition does not name it. -/
+private theorem e2hsBlockRecords_eq_ok_iff {i : Nat} {block : E2hsBlock}
+    {recs : List E2store.Record} :
+    -- The writer makes the records `recs` of the block exactly when the facts below hold.
+    e2hsBlockRecords i block = .ok recs ↔
+      -- Some bytes are the SSZ of a header with its proof.
+      ∃ (data : ByteArray) (withProof : HeaderWithProof),
+        Ssz.SszType.encode withProof = .ok data ∧
+          -- Its header is the header of the block.
+          withProof.header.data = block.header.data ∧
+          -- Its proof is the proof of the block.
+          withProof.proof.data = block.proof.data ∧
+          -- The records hold those bytes, the body and the receipts, each compressed.
+          recs = [⟨COMPRESSED_HEADER_WITH_PROOF, Networking.Snappy.encodeFrames data⟩,
+            ⟨COMPRESSED_BODY, Networking.Snappy.encodeFrames block.body⟩,
+            ⟨COMPRESSED_RECEIPTS, Networking.Snappy.encodeFrames block.receipts⟩] := by
+  unfold e2hsBlockRecords
+  constructor
+  · intro made
+    split at made
+    · split at made
+      · obtain ⟨data, encoded, made⟩ := Base.bind_ok_iff.mp made
+        exact ⟨data, _, Base.mapError_ok_iff.mp encoded, rfl, rfl, (Except.ok.inj made).symm⟩
+      · cases made
+    · cases made
+  · rintro ⟨data, ⟨⟨header, headerFits⟩, ⟨proof, proofFits⟩⟩, encoded, rfl, rfl, rfl⟩
+    rw [dite_eq_left headerFits, dite_eq_left proofFits]
+    exact Base.bind_ok_iff.mpr ⟨data, Base.mapError_ok_iff.mpr encoded, rfl⟩
+
+/-- The writer makes the records of a block exactly when its header and its proof fit their limits.
+-/
+private theorem e2hsBlockRecords_ok_iff {i : Nat} {block : E2hsBlock} :
+    (∃ records, e2hsBlockRecords i block = .ok records) ↔
+      block.header.size ≤ MAX_HEADER_LENGTH ∧ block.proof.size ≤ MAX_HEADER_PROOF_LENGTH := by
+  simp only [e2hsBlockRecords_eq_ok_iff]
+  constructor
+  · rintro ⟨_, _, withProof, -, header, proof, -⟩
+    exact ⟨Nat.le_trans (Nat.le_of_eq (congrArg Array.size header.symm)) withProof.header.bound,
+      Nat.le_trans (Nat.le_of_eq (congrArg Array.size proof.symm)) withProof.proof.bound⟩
+  · rintro ⟨header, proof⟩
+    -- Within the limits, the SSZ stays far below the `2^32` bytes that its offsets reach.
+    obtain ⟨data, encoded⟩ := Ssz.SszType.serialize_exists_ok_of_maxSize
+      (⟨⟨block.header.data, header⟩, ⟨block.proof.data, proof⟩⟩ : HeaderWithProof)
+      maxSize_headerWithProof (by decide)
+    exact ⟨_, data, _, encoded, rfl, rfl, rfl⟩
+
+/-- The writer makes the records of each block alone, since its place changes no record. -/
+private theorem e2hsBlocksRecords_eq_ok_iff_mapM {i : Nat} {blocks : List E2hsBlock}
+    {groups : List (List E2store.Record)} :
+    e2hsBlocksRecords i blocks = .ok groups ↔ blocks.mapM (e2hsBlockRecords 0) = .ok groups := by
+  rw [Base.indexed_mapM_eq_ok_iff (step := e2hsBlockRecords) (fun _ => rfl) fun _ _ _ => rfl,
+    Base.mapM_eq_ok_iff]
+  simp only [e2hsBlockRecords_eq_ok_iff]
+
+/-- The writer makes the records of the blocks exactly when each header and proof fits its limit. -/
+theorem e2hsBlocksRecords_ok_iff {i : Nat} {blocks : List E2hsBlock} :
+    (∃ groups, e2hsBlocksRecords i blocks = .ok groups) ↔
+      ∀ block ∈ blocks,
+        block.header.size ≤ MAX_HEADER_LENGTH ∧ block.proof.size ≤ MAX_HEADER_PROOF_LENGTH := by
+  simp only [e2hsBlocksRecords_eq_ok_iff_mapM, ← e2hsBlockRecords_ok_iff (i := 0)]
+  exact ⟨fun ⟨_, made⟩ => Base.mapM_ok_of_mem made, Base.mapM_exists_ok⟩
+
+/-- The records of a block fit e2store exactly when its compressed body and receipts do.
+
+The record of its header with its proof always fits, since that SSZ has at most 3080 bytes. -/
+private theorem e2hsBlockRecords_size_lt_iff {i : Nat} {block : E2hsBlock}
+    {records : List E2store.Record} (made : e2hsBlockRecords i block = .ok records) :
+    (∀ record ∈ records, record.data.size < 2 ^ 32) ↔
+      (Networking.Snappy.encodeFrames block.body).size < 2 ^ 32 ∧
+        (Networking.Snappy.encodeFrames block.receipts).size < 2 ^ 32 := by
+  obtain ⟨data, withProof, encoded, -, -, rfl⟩ := e2hsBlockRecords_eq_ok_iff.mp made
+  have small : data.size ≤ 3080 :=
+    (Ssz.withinBounds_of_serialize (Ssz.LawfulSszType.fits withProof)
+      (Ssz.SszType.serialize_ok_iff.mp encoded)).2 _ maxSize_headerWithProof
+  -- The compressed SSZ is at most its uncompressed framing: 18 bytes more in one chunk.
+  have compressed := Networking.Proofs.Snappy.FrameEncode.size_encodeFrames_le data
+  rw [Networking.Proofs.Snappy.Frame.size_encodeFramesUncompressed] at compressed
+  have fits : (Networking.Snappy.encodeFrames data).size < 2 ^ 32 := by omega
+  simp only [List.forall_mem_cons, fits, true_and, List.not_mem_nil, false_implies, implies_true,
+    and_true]
+
+/-- The records of the blocks fit e2store exactly when each compressed body and receipts do. -/
+private theorem e2hsBlocksRecords_size_lt_iff {i : Nat} {blocks : List E2hsBlock}
+    {groups : List (List E2store.Record)} (made : e2hsBlocksRecords i blocks = .ok groups) :
+    (∀ record ∈ groups.flatten, record.data.size < 2 ^ 32) ↔
+      ∀ block ∈ blocks, (Networking.Snappy.encodeFrames block.body).size < 2 ^ 32 ∧
+        (Networking.Snappy.encodeFrames block.receipts).size < 2 ^ 32 := by
+  rw [e2hsBlocksRecords_eq_ok_iff_mapM] at made
+  constructor
+  · intro fits block mem
+    obtain ⟨records, inside, one⟩ := Base.exists_mem_of_mapM_ok made mem
+    exact (e2hsBlockRecords_size_lt_iff one).mp fun record held =>
+      fits record (List.mem_flatten_of_mem inside held)
+  · intro fits record mem
+    obtain ⟨records, inside, held⟩ := List.mem_flatten.mp mem
+    obtain ⟨block, member, one⟩ := Base.mapM_ok_mem made records inside
+    exact (e2hsBlockRecords_size_lt_iff one).mpr (fits block member) record held
+
+/-- The e2hs writer succeeds exactly when the first number and the parts of each record fit. -/
+theorem encodeE2hs_ok_iff {e2hs : E2hs} :
+    -- The writer gives bytes exactly when the facts below hold.
+    (∃ out, encodeE2hs e2hs = .ok out) ↔
+      -- The first number fits the 8 bytes of the index.
+      e2hs.startingNumber < 2 ^ 64 ∧
+      -- Each header and each proof fits the limit of its SSZ list, so the writer makes the records.
+      (∀ block ∈ e2hs.blocks,
+        block.header.size ≤ MAX_HEADER_LENGTH ∧ block.proof.size ≤ MAX_HEADER_PROOF_LENGTH) ∧
+      -- Each body and each receipts, compressed, has fewer than `2^32` bytes.
+      (∀ block ∈ e2hs.blocks, (Networking.Snappy.encodeFrames block.body).size < 2 ^ 32 ∧
+        (Networking.Snappy.encodeFrames block.receipts).size < 2 ^ 32) ∧
+      -- So has the data of each other record.
+      (∀ record ∈ e2hs.others, record.data.size < 2 ^ 32) ∧
+      -- So has the index: 8 bytes for the first number, for each block and for the count.
+      16 + 8 * e2hs.blocks.length < 2 ^ 32 := by
+  by_cases start : e2hs.startingNumber < 2 ^ 64
+  · simp only [encodeE2hs, start, ↓reduceIte, true_and, Base.bind_ok_iff, Base.mapError_ok_iff,
+      E2store.encode_eq_ok_iff, ← e2hsBlocksRecords_ok_iff (i := 0)]
+    -- For the records of the blocks, the size of each record of the file is one of those sizes.
+    have sizes {groups : List (List E2store.Record)}
+        (made : e2hsBlocksRecords 0 e2hs.blocks = .ok groups) :
+        (∀ record ∈ (⟨E2store.VERSION, .empty⟩ :: groups.flatten) ++ e2hs.others ++
+          [⟨BLOCK_INDEX, E2store.encodeIndex ⟨e2hs.startingNumber, e2hsOffsets groups⟩⟩],
+          record.data.size < 2 ^ 32) ↔
+        (∀ block ∈ e2hs.blocks, (Networking.Snappy.encodeFrames block.body).size < 2 ^ 32 ∧
+          (Networking.Snappy.encodeFrames block.receipts).size < 2 ^ 32) ∧
+        (∀ record ∈ e2hs.others, record.data.size < 2 ^ 32) ∧
+        16 + 8 * e2hs.blocks.length < 2 ^ 32 := by
+      -- The index has one offset per block.
+      have count : (e2hsOffsets groups).length = e2hs.blocks.length := by
+        rw [e2hsOffsets, List.length_map, E2store.length_groupStarts,
+          Base.mapM_ok_length (e2hsBlocksRecords_eq_ok_iff_mapM.mp made)]
+      simp only [List.cons_append, List.forall_mem_cons, List.forall_mem_append,
+        e2hsBlocksRecords_size_lt_iff made, E2store.size_encodeIndex, count, and_assoc]
+      -- The Version record has no data.
+      simp
+    constructor
+    · rintro ⟨_, groups, made, fits, -⟩
+      exact ⟨⟨groups, made⟩, (sizes made).mp fits⟩
+    · rintro ⟨⟨groups, made⟩, fits⟩
+      exact ⟨_, groups, made, (sizes made).mpr fits, rfl⟩
+  · simp [encodeE2hs, start, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- The block that the writer made of a read block reads back as that block. -/
 private theorem readE2hsBlock_of_write {start i : Nat} {h b r : E2store.Record}
@@ -216,7 +342,7 @@ private theorem e2hsBlocksRecords_spec {start : Nat}
     simp only [hbr, hrs, pure, Except.pure, Except.ok.injEq] at hw
     subst hw
     obtain ⟨ts, hrecs, hread, hlen, htypes⟩ := ih hbs hrs
-    obtain ⟨data, wp, henc, hh, hp, rfl⟩ := e2hsBlockRecords_spec hbr
+    obtain ⟨data, wp, henc, hh, hp, rfl⟩ := e2hsBlockRecords_eq_ok_iff.mp hbr
     obtain ⟨h0, b0, r0⟩ := r
     refine ⟨(⟨COMPRESSED_HEADER_WITH_PROOF, Networking.Snappy.encodeFrames data⟩,
       ⟨COMPRESSED_BODY, Networking.Snappy.encodeFrames block.body⟩,
