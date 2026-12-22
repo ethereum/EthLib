@@ -269,7 +269,7 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
         · cases h
         · rename_i hw
           cases h
-          obtain ⟨_, -, -, hwrite, -, hcharge, hpool', -⟩ := setDelegateOperation_eq_written hw
+          obtain ⟨_, -, -, -, hwrite, -, hcharge, hpool', -⟩ := setDelegateOperation_eq_written hw
           have hmul2 : frameStateRatio * SETSELFDELEGATE_WRITE_GAS ≤
               frameStateRatio * GasMeter.gasLeft ended.val.gas := Nat.mul_le_mul_left _ hwrite
           have hc : NEW_ACCOUNT_STATE_GAS + AUTH_BASE_STATE_GAS ≤

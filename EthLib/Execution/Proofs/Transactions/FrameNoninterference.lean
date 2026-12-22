@@ -389,10 +389,11 @@ theorem setDelegateOperation_agrees {state other : TransactionState}
   · rw [dite_eq_right hsize, dite_eq_right hsize]
     exact .reverted
   rw [dite_eq_left hsize, dite_eq_left hsize]
-  by_cases hzero : setDelegateAddress frame.data hsize = NULL_ADDRESS
-  · rw [ite_eq_left hzero, ite_eq_left hzero]
+  by_cases hbad : setDelegateAddress frame.data hsize = NULL_ADDRESS ∨
+      setDelegateAddress frame.data hsize = DEFAULT_ACCOUNT
+  · rw [ite_eq_left hbad, ite_eq_left hbad]
     exact .reverted
-  rw [ite_eq_right hzero, ite_eq_right hzero]
+  rw [ite_eq_right hbad, ite_eq_right hbad]
   cases hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash)
   · simp only [Bool.not_false, ↓reduceIte]
@@ -582,7 +583,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
           · cases h'
           · rename_i hw
             cases h'
-            obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+            obtain ⟨_, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
             exact (hle.trans (readsLe_writePendingCode _)).trans (readsLe_setCode hset)
         · cases h'
           exact hle.trans (readsLe_writePendingCode _)
@@ -639,7 +640,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
           · cases h'
           · rename_i hw
             cases h'
-            obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+            obtain ⟨_, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
             exact (readsLe_writePendingCode _).trans (readsLe_setCode hset)
         · cases h'
           exact readsLe_writePendingCode _

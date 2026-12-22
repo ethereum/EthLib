@@ -1432,7 +1432,7 @@ Execution.Fees.GasLimit.LIMIT_ADJUSTMENT_FACTOR	-	1024
 Execution.Fees.GasLimit.LIMIT_MINIMUM	-	5000
 Execution.FrameTransactions.EXPIRY_DATA_LENGTH	-	8
 Execution.FrameTransactions.MAX_FRAMES	-	64
-Execution.FrameTransactions.SET_DELEGATE_DATA_LENGTH	-	24
+Execution.FrameTransactions.SET_DELEGATE_DATA_LENGTH	-	21
 Execution.History.ACCUMULATOR_PROOF_DEPTH	-	15
 Execution.History.E2HS_BLOCKS	-	8192
 Execution.History.EPOCH_SIZE	-	8192

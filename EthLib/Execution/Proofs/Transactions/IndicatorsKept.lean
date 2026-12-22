@@ -777,7 +777,7 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
         · cases h
         · rename_i hw
           cases h
-          obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+          obtain ⟨_, -, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
           exact ⟨indicatorsStored_setCode hset g4.1,
             (TransactionState.blockState_setCode hset).trans g4.2⟩
       · cases h
