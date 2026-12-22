@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, mplex session runs are serializable across local-opened and remote-opened streams ([#7054](https://github.com/ethereum/EthLib/pull/7054)).
+  `exists_run_eq_iff_serial` (new, `Networking/Proofs/Libp2p/MplexSession.lean`) proves that every outcome reachable while preserving both opener subsequences is reached by one of the two serial schedules.
+  `run_eq_ok_iff_opener_parts` (new, same file) proves that a run succeeds exactly when both opener subsequences succeed and their stream tables recombine.
 - In Lean, tracing a transaction by hash agrees with tracing its whole block ([#7053](https://github.com/ethereum/EthLib/pull/7053)).
   When the block where the view finds the transaction traces without error, the answer is the trace at the index of that transaction.
   `ChainView.traceTransactionByHash_of_traceBlockRecord` (new, `Execution/Proofs/Rpc/TraceView.lean`) proves this for both the opcode logger and the call tracer.
