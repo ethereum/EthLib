@@ -270,7 +270,9 @@ theorem frameIntrinsicGas_execution_eq {fork1 fork2 : Fork} {tx : FrameTransacti
   obtain ⟨-, -, he2, -⟩ := frameIntrinsicGas_ok h2
   rw [he1, he2]
 
-/-- The floor does not fall as the token price rises, unless more proof bytes get the lower rate. -/
+/-- The floor does not fall as the token price rises, unless more proof bytes get the lower rate.
+
+The count of those bytes stays the same when both forks are on the same side of Hegotá. -/
 theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTransaction}
     {g1 g2 : FrameIntrinsicGas}
     -- Both gas computations succeed.

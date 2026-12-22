@@ -112,6 +112,8 @@ def proofFloorBytes (fork : Fork) (frame : Frame) : Nat :=
 
 /-- The floor charge for the encoded frames, of which `proofBytes` pay the proof rate. -/
 def frameFloorGas (fork : Fork) (contentBytes proofBytes : Nat) : Nat :=
+  -- The proof bytes lie in the encoded frames, so the subtraction below never truncates.
+  --
   -- EIP-7976 counts 4 tokens per byte, or 64 gas from Glamsterdam.
   txDataTokenFloor fork * (TX_DATA_TOKEN_STANDARD * (contentBytes - proofBytes))
     -- EIP-8141, Gas Accounting prices only the selected proof bytes at 48 gas each.

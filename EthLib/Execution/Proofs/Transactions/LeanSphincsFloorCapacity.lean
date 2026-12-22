@@ -18,7 +18,7 @@ From Hegotá, a proof frame that the leanSPHINCS verifier proves has exactly tha
 
 Its data is a claim of 82 bytes, a 40-byte key and a 40-byte message, then the 6772-byte signature.
 
-Sources: [EIP-8141][eip-8141], its [gas accounting][gas], [EIP-7976][eip-7976], [EIP-7825][eip-7825].
+Sources: [EIP-8141][eip-8141], [gas accounting][gas], [EIP-7976][eip-7976] and [EIP-7825][eip-7825].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#protocol-verifiers
 [gas]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting
@@ -60,6 +60,7 @@ private theorem filter_length_mul_le (fork : Fork) (price : Nat) (frames : List 
       have := proofFloorBytes_le_data_size fork f
       omega
 
+/-- The floor covers the base and a given price for each frame of 6854 data bytes or more. -/
 private theorem calldataFloor_ge_of_frame_bound {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (price : Nat)
     -- The transaction passes its checks from Glamsterdam.
@@ -163,7 +164,9 @@ theorem sphincsSizedFrames_le_50 {fork : Fork} {tx : FrameTransaction} {v : Fram
   rw [FRAME_TX_INTRINSIC_COST] at hfloor
   omega
 
-/-- At most 38 frames of 6854 data bytes or more fit if they all pay the full rate. -/
+/-- At most 38 frames of 6854 data bytes or more fit if they all pay the full rate.
+
+From Hegotá this excludes the proof frames of the leanSPHINCS verifier, which pay the lower rate. -/
 theorem sphincsSizedFrames_le_38 {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
     (glamsterdam : .glamsterdam ≤ fork) (valid : validateFrameTransaction fork tx = .ok v)
     -- No frame of that size pays the lower proof rate.
