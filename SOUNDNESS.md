@@ -9831,6 +9831,9 @@ From Glamsterdam, a build also gives its block access list: the RLP form of the 
 The update stores a build at every fork.
 The stored build has no blobs, so a request from version 3 fails for a build with blob transactions.
 `newPayloadStep_of_getPayloadStep` (`Proofs/Node/Proposal.lean`) composes the update, the request for its payload ID and `engine_newPayload` into one `VALID` answer, with the payload's own hash.
+`Reachable.getPayloadStep_eq` (`Proofs/Node/ProposalReplay.lean`) shows that once a payload ID is read, every later reachable node answers the same.
+`Reachable.newPayloadStep_of_getPayloadStep` (same file) extends resubmission across arbitrary intervening calls when the slot started empty and the initial root stays absent.
+Resolved hashes keep their verdict, while an unresolved hash is `VALID` on its original parent head and `ACCEPTED` off that head (`proposalVerdict`).
 The payload sits on the head of the update, and carries the timestamp, the RANDAO mix, the withdrawals, the parent beacon block root and the slot of its attributes.
 The theorem asks that the node be consistent, with each known block under its own hash and sound totals of proof of work.
 `Reachable.consistent` shows that every node the steps reach from a consistent node is consistent, and `consistent_of_ofAnchor` that a starting node is.

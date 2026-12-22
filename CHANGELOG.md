@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, retrieving and resubmitting a proposal works across arbitrary intervening Engine API calls ([#7067](https://github.com/ethereum/EthLib/pull/7067)).
+  `Reachable.getPayloadStep_eq` (new, `Engine/Proofs/Node/ProposalReplay.lean`) proves that once a payload ID is read, every later reachable node returns the same response.
+  `Reachable.newPayloadStep_of_getPayloadStep` (new, same file) proves that resubmitting `proposalParams` (new) at any later reachable node returns `proposalVerdict` (new).
+  Resolved hashes keep their verdict, while unresolved hashes are `VALID` on their original head and `ACCEPTED` off head.
 - In Lean, from Gloas on, the serialized SSZ size of an execution payload has an exact formula ([#7069](https://github.com/ethereum/EthLib/pull/7069)).
   `ExecutionPayload.serialize_size_of_ge_glamsterdam` (new, `Consensus/Proofs/Containers/Execution.lean`) gives the exact byte length at every preset with a nonempty Bloom filter, from the extra data, the transactions, the withdrawals and the block access list.
   No existing public statement changes.
