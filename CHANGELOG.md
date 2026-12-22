@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, an honest payload timeliness committee member keeps its seat across the PQ upgrade exactly when a duty position is below the PQ committee size ([#7111](https://github.com/ethereum/EthLib/pull/7111)).
+  `getPtc_take_of_chainSteps` (new, `Consensus/Proofs/Transition/PtcKept.lean`) shows that along chain steps from Gloas, possibly across PQ, the last committee is the first cut to the last fork's size.
+  `onPayloadAttestationMessage_getPayloadAttestationMessageXmssSignature` and `onPayloadAttestationMessage_notInPtc` (new, `Consensus/Proofs/HonestValidator.lean`) cover the PQ handler for seated and unseated validators, from the wire or from a block.
+  `getPtc_mem_iff_of_chainSteps_pq`, `onPayloadAttestationMessage_of_getPtcAssignment_pq`, `onPayloadAttestationMessage_of_getPtcAssignment_cut_pq`, and `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned_pq` (new, `Consensus/Proofs/HonestPtcSeat.lean`) lift the seat-transfer and duty-signed theorems to PQ.
 - In Lean on the PQ branch, for a slot before the parent slot, the latest block slot is shown to be the start of the run of slots that hold that slot's root ([#7114](https://github.com/ethereum/EthLib/pull/7114)).
   `getLatestBlockSlot_le` (new, `Consensus/Proofs/Participation.lean`) shows that the returned slot is at most the queried slot.
   `getBlockRootAtSlot_of_getLatestBlockSlot` (new, same file) shows that, before the parent slot, every slot from the returned slot up to the queried slot holds the queried slot's root.

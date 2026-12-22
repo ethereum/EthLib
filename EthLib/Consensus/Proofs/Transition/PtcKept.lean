@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.PayloadTimeliness
 public import EthLib.Consensus.Proofs.Transition.Chain
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
+import EthLib.Consensus.Proofs.Transition.UpgradePq
 
 /-!
 # Proofs: chain steps keep the payload timeliness committee of a slot
@@ -18,7 +19,7 @@ Take a common state from Gloas, and a slot whose epoch is at most the last of it
 
 Two states that chain steps reach from it give that slot the committee of the common state.
 
-This holds when the steps do not cross into PQ, whose upgrade cuts each committee.
+Across the upgrade to PQ, the committee at the last state is a prefix of the first one.
 -/
 
 @[expose] public section
@@ -239,5 +240,152 @@ theorem getPtc_eq_of_chainSteps {base duty last : ForkedBeaconState preset}
     ((getPtc_ok_of_chainSteps toLast lastWithin gloas lookahead lastFits windowFits
       lastOk).symm.trans
       (getPtc_ok_of_chainSteps toDuty dutyWithin gloas lookahead dutyFits windowFits dutyOk))
+
+
+/-- Cutting a committee keeps its first members. -/
+private theorem toList_cutPtc {post : Fork}
+    (fits : (ptcSize preset post).toNat ≤ (ptcSize preset fork).toNat)
+    (committee : PayloadTimelinessCommittee preset fork) :
+    (cutPtc post fits committee).toList = committee.toList.take (ptcSize preset post).toNat := by
+  unfold cutPtc
+  rw [Vector.toList_cast, Vector.toList_take]
+
+/-- An upgrade from Gloas gives each slot a prefix of its previous committee. -/
+private theorem upgradeNext_getPtc_prefix {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post) (gloas : .glamsterdam ≤ pre.fork)
+    {gloas' : .glamsterdam ≤ post.val.fork} {slot : Slot}
+    {committee : PayloadTimelinessCommittee preset post.val.fork}
+    (read : getPtc config post.val.state gloas' slot = .ok committee) :
+    ∃ prev, getPtc config pre.state gloas slot = .ok prev ∧ committee.toList <+: prev.toList := by
+  by_cases before : post.val.fork < .pq
+  · obtain ⟨prev, prevOk, same⟩ := map_ok_iff.mp (getPtc_toList_of_window
+      (by simp only [getCurrentEpoch, (upgradeFrame_upgradeNext computed).slot])
+      (upgradeNext_ptcWindow computed gloas before) read)
+    exact ⟨prev, prevOk, same ▸ List.prefix_refl _⟩
+  · obtain ⟨preFork, preState⟩ := pre
+    obtain ⟨⟨postFork, after⟩, lt⟩ := post
+    cases preFork
+    case hegota =>
+      simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+      obtain ⟨after', upgraded, same⟩ := computed
+      cases same
+      rw [upgradeToPq_getPtc upgraded] at read
+      obtain ⟨prev, prevOk, cut⟩ := map_ok_iff.mp read
+      refine ⟨prev, prevOk, ?_⟩
+      rw [← cut, toList_cutPtc]
+      exact List.take_prefix _ _
+    case glamsterdam =>
+      simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+      obtain ⟨_, _, same⟩ := computed
+      cases same
+      exact absurd (show Fork.hegota < Fork.pq by decide) before
+    all_goals first
+      | exact absurd gloas (by dsimp only; decide)
+      | (simp only [upgradeNext] at computed; cases computed)
+
+/-- A chain step from Gloas gives each covered slot a prefix of its previous committee. -/
+private theorem ChainStep.getPtc_prefix {x y : ForkedBeaconState preset}
+    -- One step of the chain from `x` to `y`.
+    (step : ChainStep config checks x y)
+    -- The fork before the step is Gloas or later.
+    (gloas : .glamsterdam ≤ x.fork) {gloas' : .glamsterdam ≤ y.fork} {slot : Slot}
+    {committee : PayloadTimelinessCommittee preset y.fork}
+    -- The epoch of the slot is within the lookahead of `x`.
+    (lookahead : (computeEpochAtSlot preset slot).toNat ≤
+      (getCurrentEpoch x.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The last epoch of the lookahead of `x` fits in 64 bits.
+    (fits : (getCurrentEpoch x.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- The number of slots of the window fits in 64 bits.
+    (windowFits :
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The state `y` gives `committee` for the slot.
+    (computed : getPtc config y.state gloas' slot = .ok committee) :
+    -- The state `x` gives a committee of which `committee` is a prefix.
+    ∃ prev, getPtc config x.state gloas slot = .ok prev ∧ committee.toList <+: prev.toList := by
+  cases step with
+  | slot ok =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
+    have back := processUpgrades_induction (config := config) (checks := checks)
+      (forked := ⟨x.fork, advanced⟩)
+      (property := fun u => ∃ late : .glamsterdam ≤ u.fork,
+        ∀ c : PayloadTimelinessCommittee preset u.fork,
+          getPtc config u.state late slot = .ok c →
+          ∃ prev, getPtc config advanced gloas slot = .ok prev ∧ c.toList <+: prev.toList)
+      (by
+        intro pre post ⟨late, held⟩ stepOk
+        refine ⟨Nat.le_trans late (Nat.le_of_lt post.property), fun c read => ?_⟩
+        obtain ⟨c', read', prefixC⟩ := upgradeNext_getPtc_prefix stepOk late read
+        obtain ⟨prev, prevOk, prefixPrev⟩ := held c' read'
+        exact ⟨prev, prevOk, prefixC.trans prefixPrev⟩)
+      ⟨gloas, fun c read => ⟨c, read, List.prefix_refl _⟩⟩ upgraded
+    obtain ⟨_, held⟩ := back
+    obtain ⟨prev, read, prefixPrev⟩ := held _ computed
+    exact ⟨prev, getPtc_ok_of_advanceSlot advancedOk lookahead fits windowFits read, prefixPrev⟩
+  | block engine signed validated ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have processed := blockRun.processedOk
+    exact ⟨committee, getPtc_ok_of_window
+      (by simp only [getCurrentEpoch, (frame_processBlock processed).slot])
+      (congrFun (processBlock_ptcWindow processed) gloas) computed, List.prefix_refl _⟩
+
+/-- Along chain steps from Gloas, a committee at the end is a prefix of the first one. -/
+private theorem getPtc_prefix_of_chainSteps {first last : ForkedBeaconState preset}
+    -- Chain steps lead from `first` to `last`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- The fork of `first` is Gloas or later.
+    (gloas : .glamsterdam ≤ first.fork) {gloas' : .glamsterdam ≤ last.fork} {slot : Slot}
+    {committee : PayloadTimelinessCommittee preset last.fork}
+    -- The epoch of the slot is within the lookahead of `first`.
+    (lookahead : (computeEpochAtSlot preset slot).toNat ≤
+      (getCurrentEpoch first.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The last epoch of the lookahead of `last` fits in 64 bits.
+    (fits : (getCurrentEpoch last.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- The number of slots of the window fits in 64 bits.
+    (windowFits :
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The state `last` gives `committee` for the slot.
+    (computed : getPtc config last.state gloas' slot = .ok committee) :
+    -- The state `first` gives a committee of which `committee` is a prefix.
+    ∃ prev, getPtc config first.state gloas slot = .ok prev ∧
+      committee.toList <+: prev.toList := by
+  induction steps using Relation.ReflTransGen.head_induction_on with
+  | refl => exact ⟨committee, computed, List.prefix_refl _⟩
+  | head step more held =>
+    have later := UInt64.le_iff_toNat_le.mp step.currentEpoch_le
+    have rest := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps more)
+    obtain ⟨mid, read, prefixMid⟩ :=
+      held (Nat.le_trans gloas step.fork_le) (by omega)
+    obtain ⟨prev, prevOk, prefixPrev⟩ := step.getPtc_prefix gloas lookahead (by omega)
+      windowFits read
+    exact ⟨prev, prevOk, prefixMid.trans prefixPrev⟩
+
+/-- Along chain steps from Gloas, a committee at the end is the first one cut to its size. -/
+theorem getPtc_take_of_chainSteps {first last : ForkedBeaconState preset}
+    -- Chain steps lead from `first` to `last`, possibly crossing into PQ.
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- The fork of `first` is Gloas or later.
+    (gloas : .glamsterdam ≤ first.fork)
+    -- The fork of `last` is Gloas or later.
+    {gloas' : .glamsterdam ≤ last.fork} {slot : Slot}
+    {committee : PayloadTimelinessCommittee preset last.fork}
+    -- The epoch of the slot is at most the last epoch of the lookahead of `first`.
+    (lookahead : (computeEpochAtSlot preset slot).toNat ≤
+      (getCurrentEpoch first.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The last epoch of the lookahead of `last` fits in 64 bits.
+    (fits : (getCurrentEpoch last.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- The number of slots in `MIN_SEED_LOOKAHEAD + 2` epochs fits in 64 bits.
+    (windowFits :
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The state `last` gives `committee` for the slot.
+    (computed : getPtc config last.state gloas' slot = .ok committee) :
+    -- The state `first` gives a committee whose prefix of the last fork's size is `committee`.
+    ∃ firstCommittee, getPtc config first.state gloas slot = .ok firstCommittee ∧
+      committee.toList = firstCommittee.toList.take (ptcSize preset last.fork).toNat := by
+  obtain ⟨prev, prevOk, pref⟩ :=
+    getPtc_prefix_of_chainSteps steps gloas lookahead fits windowFits computed
+  have taken := List.prefix_iff_eq_take.mp pref
+  rw [Vector.length_toList] at taken
+  exact ⟨prev, prevOk, taken⟩
 
 end EthLib.Consensus
