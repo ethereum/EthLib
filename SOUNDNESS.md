@@ -9167,7 +9167,7 @@ Take a run from a genesis state built from deposits to a state `x`, and a run fr
 `committeeSizes_of_length_le` does not use it, and no theorem derives the count bound from it.
 
 From PQ with no list of counts, `committeeSizes_of_length_le_of_pq` gives the same condition, with `X_MAX_COMMITTEE_COUNT_PER_SLOT` of the configuration in place of `MAX_COMMITTEES_PER_SLOT`.
-That cap is 16 in the mainnet configuration, so the bound is `32 * 16 * 2048 = 1,048,576` active validators, a quarter of the bound before PQ.
+That cap is 16 in `Config.mainnet`, so the bound is `32 * 16 * 2048 = 1,048,576` active validators, a quarter of the bound before PQ.
 With a nonempty list of `L` counts, `committeeSizes_of_rotation` takes the bound with the count that the list gives epoch `e`, its entry at `floor(e / 8) mod L`.
 Their conclusion is the committee size condition that the PQ continuation of `Consensus/Proofs/LivenessPqLate.lean` assumes.
 
@@ -9175,6 +9175,7 @@ The proof of `committeeSizes_of_length_le` reads the committee formula.
 Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).
 `length_getActiveValidatorIndices_le_committeeCount_mul` (same file) gives `n <= c * b` from the count bound with `b` in place of the largest size, for `n` below `2^64`.
 Below the most committees of a slot, the committee count keeps `n` below `c` times twice the target size; at the most committees, the count bound is `n <= c * b`.
+From PQ with no list of counts, `length_getActiveValidatorIndices_le_committeeCount_mul_of_pq` gives the same with `X_MAX_COMMITTEE_COUNT_PER_SLOT` as the most committees.
 `size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two before PQ for a committee that has a value, at any slot, since such a committee counts fewer than `2^64` active validators.
 When either bound on the preset is dropped, some preset has a committee of more than `b` members under the count bound.
 Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.

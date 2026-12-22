@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, committee sizes are bounded from PQ by the configured committee counts ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
+- In Lean on the PQ branch, from PQ, a bound on the active validators that uses the configured committee counts keeps each committee within `MAX_VALIDATORS_PER_COMMITTEE` ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
   `committeeSizes_of_length_le_of_pq` and `committeeSizes_of_rotation` (new, `Consensus/Proofs/PlausibleLiveness.lean`) give the committee size condition of a state from PQ, with no list of counts or with one.
   `size_le_of_getBeaconCommittee_of_length_le_of_pq`, `length_getActiveValidatorIndices_le_committeeCount_mul_of_pq` and `toNat_getCommitteeCountPerSlot_of_static` (new, `Consensus/Proofs/Accessors.lean`) are the steps with no list.
   `getCommitteeCountPerSlot_of_rotation` and `getCommitteeCountPerSlot_of_static` now take the fork whose rules the count follows.

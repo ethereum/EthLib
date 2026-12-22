@@ -259,7 +259,9 @@ theorem committeeSizes_of_length_le_of_pq {fork : Base.Fork} (state : BeaconStat
     size_le_of_getBeaconCommittee_of_length_le_of_pq pq empty
       fit.target fit.twice (epochEq ▸ few) computed
 
-/-- From PQ with a list of counts, few active validators keep every committee within size. -/
+/-- From PQ with a list of counts, committees fit the largest size for few active validators.
+
+Few means at most the listed count of the epoch times its slots and the largest size. -/
 theorem committeeSizes_of_rotation {fork : Base.Fork} {first : UInt64}
     {rest : List UInt64} (state : BeaconState preset fork)
     -- Assume the fork is PQ or later.

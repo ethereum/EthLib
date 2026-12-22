@@ -987,6 +987,7 @@ theorem getCommitteeCountPerSlot_of_rotation {rulesFork : Fork}
     -- The configuration lists the counts `first :: rest`.
     {rest : List UInt64} (listed : config.X_COMMITTEE_COUNTS = first :: rest)
     (state : BeaconState preset fork) (epoch : Epoch) :
+    -- The count is the entry at `floor(epoch / 8) mod L`, for the `L` listed counts.
     getCommitteeCountPerSlot config state epoch rulesFork =
       (first :: rest)[(epoch / 8).toNat % (rest.length + 1)]'(Nat.mod_lt _ (Nat.succ_pos _)) := by
   simp [getCommitteeCountPerSlot, committeeCountOf, pq, listed]
@@ -997,6 +998,7 @@ theorem getCommitteeCountPerSlot_of_static {rulesFork : Fork}
     (pq : .pq ≤ rulesFork)
     -- The configuration lists no counts.
     (empty : config.X_COMMITTEE_COUNTS = []) (state : BeaconState preset fork) (epoch : Epoch) :
+    -- The count is `max(1, min(X_MAX_COMMITTEE_COUNT_PER_SLOT, q))` for the 64-bit active count.
     getCommitteeCountPerSlot config state epoch rulesFork =
       max 1 (min config.X_MAX_COMMITTEE_COUNT_PER_SLOT
         ((getActiveValidatorIndices state epoch).length.toUInt64 / preset.SLOTS_PER_EPOCH /
@@ -2413,12 +2415,17 @@ theorem size_le_of_getBeaconCommittee {rulesFork : Fork} {state : BeaconState pr
       (Nat.le_of_eq (Nat.add_mul_div_left _ _ positive))
   omega
 
-/-- `n` is at most `max(1, min(cap, floor(floor(n / slots) / target)))` times `slots` and `bound`.
+/-- `n` is at most `max(1, min(maxCount, q))` times `slots` and `bound`, for few `n`.
 
-That holds when `bound` is at least twice the target and `n` at most `slots * cap * bound`. -/
+Here `q = floor(floor(n / slots) / targetSize)`. -/
 private theorem length_le_of_div_cap {n slots maxCount targetSize bound : Nat}
-    (target : 0 < targetSize) (twice : 2 * targetSize ≤ bound)
+    -- The target size is positive.
+    (target : 0 < targetSize)
+    -- Twice the target size is at most `bound`.
+    (twice : 2 * targetSize ≤ bound)
+    -- `n` is at most `slots * maxCount * bound`.
     (few : n ≤ slots * maxCount * bound) :
+    -- `n` is at most the capped count times `slots` and `bound`.
     n ≤ max 1 (min maxCount (n / slots / targetSize)) * slots * bound := by
   -- With no slot in an epoch, the assumption leaves `n` at zero.
   rcases Nat.eq_zero_or_pos slots with zero | positive
@@ -2476,7 +2483,7 @@ theorem toNat_getCommitteeCountPerSlot_of_static {rulesFork : Fork}
     (state : BeaconState preset fork) (epoch : Epoch)
     -- Fewer than `2^64` validators are active in the epoch.
     (small : (getActiveValidatorIndices state epoch).length < 2 ^ 64) :
-    -- The count is `max(1, min(X_MAX_COMMITTEE_COUNT_PER_SLOT, q))`, with `q` as before PQ.
+    -- The count is the rule from PQ with no list, computed on natural numbers.
     (getCommitteeCountPerSlot config state epoch rulesFork).toNat =
       max 1 (min config.X_MAX_COMMITTEE_COUNT_PER_SLOT.toNat
         ((getActiveValidatorIndices state epoch).length / preset.SLOTS_PER_EPOCH.toNat /

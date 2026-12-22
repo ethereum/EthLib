@@ -132,8 +132,11 @@ Neither run may cross into PQ, whose upgrade changes the registry and the rule o
 -/
 theorem getCommitteeCountPerSlot_eq_of_chainSteps {config : Config} {checks : SignatureChecks}
     {base duty last : ForkedBeaconState preset} {epoch : Epoch}
+    -- The epoch is at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
     (fixed : epoch ≤ activityFixedEpoch base.state)
+    -- Chain steps reach the duty state from the common state.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) base duty)
+    -- Chain steps reach the later state from the common state.
     (toLast : Relation.ReflTransGen (ChainStep config checks) base last)
     -- The run to the duty state does not cross into PQ.
     (dutyWithin : PqUncrossed base.fork duty.fork)
