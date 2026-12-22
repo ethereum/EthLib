@@ -117,7 +117,8 @@ theorem toPoint_add {p q : Point} (hp : p.isOnCurve = true) (hq : q.isOnCurve = 
 The scalar product computes `k P`, and stays on the curve.
 -/
 
-private theorem toZ_eq (x : Fp) : Jacobian.toZ x = Fp.toZMod x :=
+/-- The Jacobian and field conversions of a coordinate to `ZMod p` agree. -/
+theorem toZ_eq (x : Fp) : Jacobian.toZ x = Fp.toZMod x :=
   ZMod.natCast_zmod_val (Fp.toZMod x)
 
 private theorem two_ne_zero' : (2 : ZMod Fp.modulus) ≠ 0 := by decide

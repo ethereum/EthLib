@@ -423,7 +423,8 @@ private theorem y2_aux (Zc u t g y1 : Fp2) (h1 : t = Zc * (u * u)) (hy : y1 * y1
   subst h1
   linear_combination (Zc * Zc * (u * u) * (u * u) * (u * u)) * hy
 
-private theorem square_eq_mul (a : Fp2) : FieldOps.square a = a * a := by
+/-- The square of an element of `Fp2` is its product with itself. -/
+theorem square_eq_mul (a : Fp2) : FieldOps.square a = a * a := by
   rw [Cryptography.Fp2.fieldOps_square, Cryptography.Fp2.square_eq Fp.embedding]
 
 /-- The denominator `tv4 = A' * (tv2 = 0 ? Z : -tv2)` is not 0. -/

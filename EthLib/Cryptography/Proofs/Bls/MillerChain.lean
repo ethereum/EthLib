@@ -129,9 +129,6 @@ theorem finalExponentiation_vertical {T : G2} (hT : G2.Valid T) (hz : T.z ≠ 0)
   rw [hg, Miller.line_neg_self, untwist, vertical_eq]
   exact finalExponentiation_fp6 (vertical_ne_zero (twist_x_ne_zero h) xp)
 
-private theorem fp2ToFp12_ne_zero {a : Fp2} (h : a ≠ 0) : fp2ToFp12 a ≠ 0 :=
-  (map_ne_zero fp2ToFp12).mpr h
-
 private theorem two_ne_zero_fp12 : (2 : Fp12) ≠ 0 := by
   rw [← map_ofNat fp2ToFp12 2]
   exact fp2ToFp12_ne_zero (by decide_eq_at_model [])

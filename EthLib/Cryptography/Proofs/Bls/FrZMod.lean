@@ -119,7 +119,7 @@ scoped instance instField : Field Fr :=
 
 @[simp] theorem zero_def : Fr.zero = (0 : Fr) := rfl
 
-@[simp] theorem one_def : Fr.one = (1 : Fr) := rfl
+attribute [simp] one_eq_one
 
 /-- The spec's `Fr.ofNat` is Mathlib's `Nat.cast`. -/
 theorem ofNat_eq_natCast (n : Nat) : Fr.ofNat n = (n : Fr) := rfl

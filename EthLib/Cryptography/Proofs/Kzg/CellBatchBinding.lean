@@ -146,12 +146,6 @@ theorem size_of_interpolateCosetEvals {h : Fr} {evals : CosetEvals} {p : Polynom
   · rw [interpolateCosetEvals_inputLengthMismatch hsz] at hp
     cases hp
 
-/-- A constant polynomial evaluates to its constant. -/
-theorem evalPolyAt_singleton (a x : Fr) : evalPolyAt #[a] x = a := by
-  show Fr.zero + a * Fr.powNat x 0 = a
-  rw [Bls.Fr.powNat_zero]
-  exact (zero_add _).trans (mul_one _)
-
 /-- The value of an interpolation of the check at `x`, or zero if it fails. -/
 def interpolationValue (x shift : Fr) (evals : CosetEvals) : Fr :=
   match interpolateCosetEvals shift evals with

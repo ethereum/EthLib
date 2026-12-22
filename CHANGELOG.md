@@ -6231,6 +6231,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Bls.Fr.one_def` (`Cryptography/Proofs/Bls/FrZMod.lean`), `Bls.G2.isZero_iff` and `Bls.G2.beq_iff` (`Cryptography/Proofs/Bls/G2Group.lean`) are removed: they restated `Bls.Fr.one_eq_one`, `Bls.Fp2.isZero_iff` and `Bls.Fp2.beq_iff_eq`.
+  `Bls.Fr.one_eq_one` now carries the `simp` attribute that `Bls.Fr.one_def` had.
+  Migration: use `Bls.Fr.one_eq_one`, `Bls.Fp2.isZero_iff` and `Bls.Fp2.beq_iff_eq` in their place.
 - In Lean, `Bls12381.g1_toAffine_one` (`Execution/Proofs/Evm/Precompiles/Bls12381/Encoding.lean`) is removed: it restated `Bls.G1.toAffine_of_z_one` (`Cryptography/Proofs/Bls/Compress.lean`), which is now public ([#7061](https://github.com/ethereum/EthLib/pull/7061)).
   Migration: use `Bls.G1.toAffine_of_z_one` in its place.
   `TransactionState.accountExistsAndIsEmpty_setAccount_self` (`Execution/Proofs/State/Tracker.lean`) is now public too, and replaces a private copy in `Execution/Proofs/Evm/Call/CreateOrder.lean`.

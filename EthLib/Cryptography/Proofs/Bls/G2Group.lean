@@ -51,12 +51,6 @@ Singular triples map to `0`, so group homomorphisms require `Valid` inputs.
 noncomputable def toPoint (P : G2) : curve.toAffine.Point :=
   WeierstrassCurve.Jacobian.Point.toAffine curve (rep P)
 
-/-! ## Boolean-test bridges -/
-
-theorem isZero_iff {a : Fp2} : a.isZero = true ↔ a = 0 := Fp2.isZero_iff
-
-theorem beq_iff {a b : Fp2} : a.beq b = true ↔ a = b := Fp2.beq_iff_eq
-
 private theorem two_ne_zero' : (2 : Fp2) ≠ 0 := by decide_eq_at_model []
 
 /-! ## The group law, from the formulas over any field -/

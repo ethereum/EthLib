@@ -710,15 +710,6 @@ theorem vanishingPolynomialcoeff_ok_iff {xs : Array Fr} :
   ⟨fun ⟨_, hp⟩ => vanishingPolynomialcoeff_lt_of_ok hp,
    fun h => let ⟨p, hp, _, _⟩ := vanishingPolynomialcoeff_ok_of_lt h; ⟨p, hp⟩⟩
 
-private theorem fr_powNat_add (x : Fr) (a b : Nat) :
-    Fr.powNat x (a + b) = Fr.powNat x a * Fr.powNat x b := by
-  induction b with
-  | zero =>
-    rw [Nat.add_zero, Fr.powNat_zero, Fr.mul_one]
-  | succ b ih =>
-    rw [Nat.add_succ, Fr.powNat_succ, Fr.powNat_succ, ih,
-        ← Fr.mul_assoc, Fr.mul_comm x (Fr.powNat x a), Fr.mul_assoc]
-
 private theorem map_mul_getElem! (b : PolynomialCoeff) (c : Fr) (n : Nat) :
     (b.map (· * c))[n]! = b[n]! * c := by
   by_cases hn : n < b.size
@@ -774,7 +765,7 @@ private theorem evalCoeffPolyAux_replicate_zero_append_add (q : PolynomialCoeff)
   | succ m ih =>
     rw [Nat.add_succ, evalCoeffPolyAux, ih, evalCoeffPolyAux,
         replicate_zero_append_getElem!_add, Fr.add_mul,
-        fr_powNat_add x k m, Fr.mul_comm (Fr.powNat x k) (Fr.powNat x m),
+        Fr.powNat_add x k m, Fr.mul_comm (Fr.powNat x k) (Fr.powNat x m),
         ← Fr.mul_assoc]
 
 private theorem evalCoeffPoly_replicate_zero_append (q : PolynomialCoeff) (x : Fr) (k : Nat) :
