@@ -136,8 +136,6 @@ theorem stateTransition_baseFee_mul_txGas_lt {chain : BlockChain} {fork : Fork}
   simp only [Transactions.baseFeeOf, hLondon, ↓reduceDIte, blockEnvironment] at hBase
   -- The sender holds the gas limit at the price, which is at least the base fee.
   have hPaid := Transactions.checkInclusion_no_overdraw hIncluded
-  -- The balance is a word.
-  have hBalance := BitVec.isLt (state.getAccount included.sender).balance
   have hMul := Nat.mul_le_mul_right tx.gas.toNat hBase
   rw [Nat.mul_comm included.gasPrice] at hMul
   omega

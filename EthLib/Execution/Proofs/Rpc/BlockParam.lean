@@ -265,8 +265,6 @@ theorem blockNumberOrTagOrHash_hash (what : String) (h : Hash32) (c : Bool) :
 /-- A number has 64 hex digits exactly when it lies in `[2^252, 2^256)`. -/
 private theorem length_toDigits_eq_64_iff {n : Nat} :
     (Nat.toDigits 16 n).length = 64 ↔ 2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
-  have h63 : (16 : Nat) ^ 63 = 2 ^ 252 := by decide
-  have h64 : (16 : Nat) ^ 64 = 2 ^ 256 := by decide
   have le63 := Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 63) (by omega) (by omega)
   have le64 := Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 64) (by omega) (by omega)
   omega

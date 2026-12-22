@@ -162,15 +162,12 @@ def fftG1Vector : (k : Nat) → Vector Bls.G1 (2 ^ k) → Vector Fr (2 ^ k) → 
     let tasks := Vector.ofFn (n := 2 ^ k) fun i => Task.spawn fun _ =>
       Bls.G1.mul r[i] (rootsOfUnity[i.val]'(by
         have hlt := i.isLt
-        have hpow : 2 ^ (k + 1) = 2 ^ k * 2 := Nat.pow_succ ..
         omega))
     let t := tasks.map Task.get
     Vector.ofFn fun i =>
       if h : i.val < 2 ^ k then Bls.G1.add l[i.val] t[i.val]
       else
         have hi : i.val - 2 ^ k < 2 ^ k := by
-          have hlt := i.isLt
-          have hpow : 2 ^ (k + 1) = 2 ^ k * 2 := Nat.pow_succ ..
           omega
         Bls.G1.add l[i.val - 2 ^ k] (Bls.G1.neg t[i.val - 2 ^ k])
 

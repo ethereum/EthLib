@@ -169,7 +169,6 @@ theorem mul_choose_add_one_sub_capProd_le (a b X : ℝ) (ha : 1 ≤ a) (hb : 1 �
     X * (N.choose 2 : ℕ) + (1 - capProd a 1 N) ≤
       ((1 - 1 / b) * (N : ℝ) ^ 2 + (1 + 1 / b) * N) / (2 * a) := by
   have ha0 : 0 < a := by linarith
-  have hb0 : 0 < b := by linarith
   induction N with
   | zero => simp [capProd_zero]
   | succ N ih =>
@@ -216,7 +215,6 @@ theorem mul_choose_add_one_sub_capProd_le (a b X : ℝ) (ha : 1 ≤ a) (hb : 1 �
             have : 1 / a ≤ 1 := by rw [div_le_one ha0]; exact ha
             linarith
           nlinarith
-        have hNpos : (1 : ℝ) ≤ N := by exact_mod_cast hpos
         have key : X * N + N / (a * b) ≤ ((N : ℝ) + 1) / a ^ 2 := by
           have : (N : ℝ) * (X + 1 / (a * b)) ≤ (N : ℝ) * (1 / a ^ 2) :=
             mul_le_mul_of_nonneg_left hX (by positivity)

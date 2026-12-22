@@ -209,7 +209,6 @@ theorem legacyRecovery_eq_ok_some_iff {fork : Fork} {v c : U256} {id : Fin 2} :
       · nomatch h
     · nomatch h
   · rintro ⟨hFork, h35, h64, hc, hid⟩
-    have hidLt := id.isLt
     have he : v = BitVec.ofNat 256 (35 + 2 * c.toNat + id.val) := by
       apply BitVec.eq_of_toNat_eq
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]

@@ -754,8 +754,6 @@ private theorem wins_toPop_of_wins
     have hmem_dp : ((k₁.1, k₁.2.1), r) ∈ st.dep.dep.table :=
       List.mem_of_getElem? (getElem?_of_lookup hdp)
     obtain ⟨i, s, hkx⟩ := hinv.2.1 _ hmem_dp
-    have hs0 : s ≠ 0 := fun h0 =>
-      hzk ⟨(k₁.1, s), List.mem_of_getElem? (getElem?_of_lookup hkx), h0⟩
     have hr0 : r ≠ 0 := fun h0 => hzd ⟨((k₁.1, k₁.2.1), r), hmem_dp, h0⟩
     have hsc_dummy : scalarLookup k₁.1 st.key.table = s := by simp [scalarLookup, hkx]
     have hsc_pop : scalarLookup k₁.1 (projectDummy scheme.g₂ st).2.key.table = s := by

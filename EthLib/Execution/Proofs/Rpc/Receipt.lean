@@ -343,7 +343,6 @@ private theorem logIndex_receiptInfosFrom {r : BlockRecord} {config : ChainConfi
     have h : info :: rest = infos := by simpa [pure, Except.pure] using h
     subst h
     obtain ⟨-, -, -, -, -, hlog, hidx, -⟩ := receiptInfo_eq_ok hinfo
-    have hlen : info.logs.length = receipt.logs.length := by simpa using congrArg List.length hlog
     simp only [List.flatMap_cons, List.map_append, hidx, ih hrest, List.map_cons, List.sum_cons,
       List.range_add, List.map_map]
     congr 1

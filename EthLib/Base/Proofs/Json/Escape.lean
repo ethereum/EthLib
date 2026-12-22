@@ -127,7 +127,6 @@ private theorem toNat_ofNat {n : Nat} (h : n < 0xd800 ∨ (0xe000 ≤ n ∧ n < 
   have hvalid : n.isValidChar := by
     simp only [Nat.isValidChar]
     omega
-  have h32 : n < 2 ^ 32 := by omega
   simp [Char.ofNat, hvalid, Char.ofNatAux, Char.toNat]
 
 /-- A value outside the surrogate range is returned as the code point it names.

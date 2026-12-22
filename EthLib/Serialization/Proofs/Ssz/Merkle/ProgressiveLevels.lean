@@ -70,7 +70,6 @@ theorem progressiveChunkGindex_closed :
     grind
   | level + 1, position, depth, spine, inside => by
     -- The first level the walk sees is one width wide, and the rest is the same problem.
-    have width : (1:Nat) ≤ 2 ^ depth := Nat.one_le_two_pow
     have one : (1:Nat) ≤ 2 ^ level := Nat.one_le_two_pow
     have grow : (2:Nat) ^ (depth + 2) = 4 * 2 ^ depth := by
       rw [Nat.pow_add]

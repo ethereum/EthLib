@@ -177,7 +177,6 @@ theorem size_putSession_le {sessions : Std.TreeMap SessionCacheKey (Session × N
     have mem : old ∈ sessions := Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [mem'])
     rw [hold]
     simp only
-    have ne : old ≠ key := fun e => full.1 (e ▸ mem)
     rw [Std.TreeMap.size_insert, Std.TreeMap.size_erase]
     have : (sessions.erase old).contains key = false := by
       rw [Std.TreeMap.contains_erase]
@@ -238,7 +237,6 @@ theorem size_putChallenge_le {challenges : Std.TreeMap SessionCacheKey SentChall
     simp only
     have hm : challenges.contains old = true := by
       rw [Std.TreeMap.contains_eq_isSome_getElem?, stored]; rfl
-    have ne : old ≠ key := fun e => full.1 (e ▸ Std.TreeMap.contains_iff_mem.mp hm)
     have : (challenges.erase old).contains key = false := by
       rw [Std.TreeMap.contains_erase]
       simp only [Bool.and_eq_false_iff]

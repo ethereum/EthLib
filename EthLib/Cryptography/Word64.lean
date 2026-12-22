@@ -271,7 +271,6 @@ theorem mac_spec (a b w cin : UInt64) :
 /-- A word difference and the subtrahend give the minuend, plus `2^64` on a borrow. -/
 theorem sub_split (a b : UInt64) :
     (a-b).toNat + b.toNat = a.toNat + wordRadix * (yes (a < b)).toNat := by
-  have ha : a.toNat < wordRadix := a.toNat_lt
   have hb : b.toNat < wordRadix := b.toNat_lt
   simp only [wordRadix] at *
   by_cases h : a < b

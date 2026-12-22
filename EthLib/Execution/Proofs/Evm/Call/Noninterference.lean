@@ -853,7 +853,6 @@ private theorem launchFrom_sim {g1 g2 : Evm fork Meter}
     rw [Base.ok_bind, Base.ok_bind, accessAddress_withState g1 s address]
     dsimp only
     have hqs : (accessAddress g1 address).2.state = g1.state := state_accessAddress _ _
-    have hqm : (accessAddress g1 address).2.message = g1.message := accessAddress_message _ _
     have hframe : FrameAgrees account slot code
         (recordAccountRead (accessAddress g1 address).2 address)
         (recordAccountRead { (accessAddress g1 address).2 with state := s } address) :=

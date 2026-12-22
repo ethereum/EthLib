@@ -410,10 +410,6 @@ theorem pairingBilinear : PairingBilinear := by
   have hP : Ate.frobenius (g1Hom Point.generator.toPoint) = g1Hom Point.generator.toPoint :=
     frobenius_g1Hom _
   have hQ : g2Point ∈ g2Subgroup := AddSubgroup.mem_zmultiples _
-  have hG0 : g2Point ≠ 0 := fun h => by
-    have h' := addOrderOf_g2Point
-    rw [h, addOrderOf_zero] at h'
-    exact absurd h' (by decide)
   have hPc := Point.isOnCurve_mulNat a.val hg1
   have hPp := Point.toPoint_mulNat a.val hg1
   have hQc := Point2.isOnCurve_mulNat b.val hg2
@@ -440,8 +436,6 @@ theorem pairingBilinear : PairingBilinear := by
   have hQ' : untwist (Point2.mulNat b.val Point2.generator).toPoint = b.val • g2Point := by
     rw [hQp, map_nsmul]
     rfl
-  have hQ0 : b.val • g2Point ≠ 0 := fun h =>
-    hb (val_eq_zero_of_nsmul addOrderOf_g2Point b h)
   have hgg : pairing Point.generator Point2.generator =
       ateValue (g1Hom Point.generator.toPoint) g2Point :=
     pairing_eq_ateValue (xp := 1) (yp := 2) hg1 hg2 hQ

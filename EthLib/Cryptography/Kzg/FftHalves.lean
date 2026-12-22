@@ -18,7 +18,6 @@ def everyOther {α : Type _} {k : Nat} (xs : Vector α (2 ^ (k + 1))) (start : F
   Vector.ofFn fun i => xs[start.val + 2 * i.val]'(by
     have hi := i.isLt
     have hs := start.isLt
-    have hpow : 2 ^ (k + 1) = 2 ^ k * 2 := Nat.pow_succ ..
     omega)
 
 end EthLib.Cryptography.Kzg

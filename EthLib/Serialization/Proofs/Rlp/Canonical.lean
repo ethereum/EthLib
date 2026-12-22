@@ -174,7 +174,6 @@ theorem readItem_canonical {input : ByteArray} {pos stop : Nat} (hStop : stop �
     -- No byte is left, so there is no item.
     simp [hPos, Except.map] at h
   simp only [← getElem!_pos, hPos, dite_true] at h
-  have hCons := extract_toList_cons input pos stop hPos hStop
   by_cases hLow : input[pos]! < 0x80
   · -- A single byte below `0x80` is its own encoding.
     simp only [hLow, ite_true, Except.map, Except.ok.injEq, Prod.mk.injEq] at h

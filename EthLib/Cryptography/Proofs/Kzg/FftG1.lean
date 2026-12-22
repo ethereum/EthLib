@@ -239,7 +239,6 @@ theorem toPoint_getElem!_fftG1
     have hpk : 0 < 2 ^ k := Nat.two_pow_pos k
     have h2 : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [pow_succ]; ring
     have hhalf : vals.size / 2 = 2 ^ k := by rw [hn, h2]; omega
-    have hsz : 1 < vals.size := by rw [hn, h2]; omega
     have hω2 : IsPrimitiveRoot (ω ^ 2) (2 ^ k) :=
       hω.pow (Nat.two_pow_pos (k + 1)) h2
     have hpow1 : ω ^ (2 ^ (k + 1)) = 1 := hω.pow_eq_one

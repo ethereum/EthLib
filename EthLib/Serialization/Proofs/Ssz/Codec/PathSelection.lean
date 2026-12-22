@@ -118,8 +118,6 @@ theorem PathSelects.reads {shape : Desc} {value : Value} {path : List PathStep} 
       (gindexConcat_root_right (Nat.le_trans (by decide : 1 ≤ 2) (mixed_leaf_named _ _))), ?_⟩
     exact nodeRoot_mixed_leaf laid materialized bounded mixed fits inside
   | packedProgressive laid materialized packed progressive mixed inside resolved =>
-    -- Materialization preserves the chunk count needed to locate the occupied progressive segment.
-    have count := layoutChunksAt_size _ _ _ materialized
     obtain ⟨_, positive, _⟩ := progressiveChunkGindex_selection _ _ (by omega : _ < _)
     refine ⟨_, getGeneralizedIndex_step resolved rfl (gindexConcat_root_right (by omega)), ?_⟩
     exact nodeRoot_progressive_leaf laid materialized progressive mixed inside

@@ -150,7 +150,6 @@ private theorem runTransaction_eq_error {env : BlockEnvironment fork} {block : B
       cases h
   rcases Base.bind_eq_error h with h | ⟨bought, hBought, h⟩
   · exact mapError_state_eq_error h
-  have hbought := Base.mapError_ok_iff.mp hBought
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨message, hmessage, h⟩
   · rw [transactionMessage_eq] at h

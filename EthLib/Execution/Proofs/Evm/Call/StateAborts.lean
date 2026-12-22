@@ -209,14 +209,6 @@ private theorem fine_createStep [LawfulGasMeter Meter] {kind : CreateKind} {evm 
   refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
     fun e5 h5 => ?_
   dsimp only at h2 h3 h4 h5
-  have salted : SameContext e3 e4 := by
-    unfold CreateKind.popScheme at h4
-    split at h4
-    · cases h4
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain ⟨⟨_, _⟩, hp, h4⟩ := Base.bind_ok_iff.mp h4
-      cases h4
-      exact popWord_sameContext hp
   unfold genericCreateUsing
   split
   · exact ErrorsMeet.error trivial

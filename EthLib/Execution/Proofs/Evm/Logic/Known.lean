@@ -167,7 +167,6 @@ theorem holdsAll_memoryWrite_keep {memory value : ByteArray} {start : Nat}
   · exact holds_memoryWrite hw
   obtain ⟨whole, hmem, hpart⟩ := List.mem_flatMap.mp hfact
   have hold := h whole hmem
-  have fit := hold.1
   unfold outside at hpart
   split at hpart
   · next hapart =>

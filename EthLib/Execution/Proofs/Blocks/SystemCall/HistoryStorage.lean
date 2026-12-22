@@ -209,7 +209,6 @@ theorem spec_set
 /-- SUB of a word `n` from a number at least `n` gives their difference. -/
 private theorem toNat_sub_of_le {number : Nat} {n : U256} (hle : n.toNat ≤ number)
     (hbound : number < 2 ^ 256) : (sub (BitVec.ofNat 256 number) n).toNat = number - n.toNat := by
-  have hn := n.isLt
   simp only [sub, BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbound]
   rw [show 2 ^ 256 - n.toNat + number = (number - n.toNat) + 2 ^ 256 by omega, Nat.add_mod_right,
     Nat.mod_eq_of_lt (by omega)]

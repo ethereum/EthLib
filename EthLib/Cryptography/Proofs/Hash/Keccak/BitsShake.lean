@@ -130,7 +130,6 @@ theorem shake256_getElem (msg : ByteArray) {n : Nat} (i : Nat) (h : i < n) :
     apply Vector.ext
     intro k hk
     simp only [blockBits, Vector.getElem_ofFn, messageBits_getD]
-    have hk' : k < 1088 := hk
     have e1 : (1088 * j + k) / 8 = 0 + Keccak.RATE_256 * j + k / 8 := by
       simp only [Keccak.RATE_256]
       omega

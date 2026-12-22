@@ -80,7 +80,6 @@ theorem Represents.neg {P : Point} {a : ZMod Fr.modulus} (h : P.Represents a) :
     P.neg.Represents (-a) := by
   have hg := isOnCurve_generator
   have hP : P.isOnCurve = true := h ▸ isOnCurve_mulNat _ hg
-  have hlt (c : ZMod Fr.modulus) : c.val < 2 ^ 256 := lt_trans (ZMod.val_lt c) (by decide)
   rw [Represents, ← toPoint_inj (isOnCurve_neg hP) (isOnCurve_mulNat _ hg), toPoint_neg hP,
     h, toPoint_mulNat _ hg, toPoint_mulNat _ hg]
   -- The two multiples add to `((-a).val + a.val) P1`, and `q` divides that scalar.
