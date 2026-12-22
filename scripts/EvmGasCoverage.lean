@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Evm.Call.MessageCall
 public import EthLib.Execution.Evm.OpTables
+public import EthLib.Execution.Rpc.Config
 
 /-!
 # Opcode gas coverage
@@ -148,27 +149,11 @@ private def fixedPrices (fork : Fork) : Array Nat :=
 
 open EthLib.Execution.Evm.Precompiles
 
-private def precompileName : Nat → String
-  | 0x01 => "ecrecover"
-  | 0x02 => "sha256"
-  | 0x03 => "ripemd160"
-  | 0x04 => "identity"
-  | 0x05 => "modexp"
-  | 0x06 => "alt-bn128.ecadd"
-  | 0x07 => "alt-bn128.ecmul"
-  | 0x08 => "alt-bn128.ecpairing"
-  | 0x09 => "blake2f"
-  | 0x0a => "point-evaluation"
-  | 0x0b => "bls12-381.g1add"
-  | 0x0c => "bls12-381.g1msm"
-  | 0x0d => "bls12-381.g2add"
-  | 0x0e => "bls12-381.g2msm"
-  | 0x0f => "bls12-381.pairing"
-  | 0x10 => "bls12-381.map-fp-to-g1"
-  | 0x11 => "bls12-381.map-fp2-to-g2"
-  | 0x100 => "p256verify"
-  | address => s!"{address}"
+/-- The rule label of a precompile, from its name in EIP-7910. -/
+private def precompileLabel (address : Nat) : String :=
+  s!"precompile.{EthLib.Execution.Rpc.precompileName address}"
 
+/-- The MODEXP pricing rules of `input`, or all of them at `fork` when it is absent. -/
 private def modexpPrices (fork : Fork) (input : Option ByteArray) : Array String := Id.run do
   let some data := input | do
     let complexity := if fork ≥ .fusaka then #["complexity.flat", "complexity.double-square"]
@@ -196,6 +181,7 @@ private def modexpPrices (fork : Fork) (input : Option ByteArray) : Array String
   let minimum := if fork ≥ .fusaka then Modexp.MIN_GAS else 200
   return rules.push (if cost = minimum then "floor" else "above-floor")
 
+/-- The discount rule of a multi-scalar multiplication, or all of them when `input` is absent. -/
 private def msmPrices (input : Option ByteArray) (pairSize limit : Nat) : Array String :=
   match input with
   | none => ((List.range limit).map fun i => s!"discount.{i + 1}").toArray.push "max-discount"
@@ -203,6 +189,7 @@ private def msmPrices (input : Option ByteArray) (pairSize limit : Nat) : Array 
     let k := data.size / pairSize
     #[if k ≤ limit then s!"discount.{k}" else "max-discount"]
 
+/-- The pricing rules of a precompile call, or all of them when `input` is absent. -/
 private def precompilePrices (fork : Fork) (address : Nat) (input : Option ByteArray) :
     Array String :=
   let bySize (empty nonempty : String) := match input with
@@ -226,6 +213,7 @@ private def precompilePrices (fork : Fork) (address : Nat) (input : Option ByteA
   | 0x0f => #["base", "per-pair"]
   | _ => #["fixed-price"]
 
+/-- The precompile rules at `fork`. -/
 private def precompileInventory (fork : Fork) : Array String := Id.run do
   let mut rules : Array String := #[]
   for address in Precompiles.ADDRESSES do
@@ -234,9 +222,10 @@ private def precompileInventory (fork : Fork) : Array String := Id.run do
       if address = 0x05 ∧ fork ≥ .fusaka then
         labels := labels ++ #["oversize-base", "oversize-exponent", "oversize-modulus"]
       if 0x09 ≤ address ∧ address ≤ 0x11 then labels := labels.push "invalid-length"
-      rules := rules ++ labels.map (fun name => s!"precompile.{precompileName address}.{name}")
+      rules := rules ++ labels.map (fun name => s!"{precompileLabel address}.{name}")
   return rules
 
+/-- The rule of a failed precompile call: a length error, or out of gas. -/
 private def precompileFailure (fork : Fork) (address : Nat) (data : ByteArray) (gas : Nat) :
     Array String :=
   match Precompiles.run fork address data 0 with
@@ -258,8 +247,9 @@ public def precompileGasRules {fork : Fork} (message : Message fork)
   let labels := if error.isSome then
       precompileFailure fork address message.calldata executionGasAtPrecompileStart
     else precompilePrices fork address (some message.calldata)
-  return labels.map fun name => s!"precompile.{precompileName address}.{name}"
+  return labels.map fun name => s!"{precompileLabel address}.{name}"
 
+/-- The code deposit, child return, refund and halt rules at `fork`. -/
 private def frameInventory (fork : Fork) : Array String := Id.run do
   let mut rules := #["create.code-deposit.empty", "frame.return.after-success",
     "frame.return.zero-after-success", "frame.return.after-exceptional-halt",
@@ -332,7 +322,9 @@ public def haltRules : Option EvmError → Array String
   | some (.addressCollision _) => #["halt.address-collision"]
   | some (.precompile _) => #["halt.precompile"]
   | some .revert => #["halt.revert"]
-  | _ => #[]
+  -- No error, or an error that aborts the whole run, halts no frame.
+  | none | some (.state _) | some (.unspecifiedOpcode _) | some (.encoding _)
+  | some (.wordOverflow _) | some (.unknownBlockHash _) => #[]
 
 /-- The gas return, refund, halt and precompile rules for a completed child frame. -/
 public def childGasRules (child : Evm fork Meter) : Array String := Id.run do
@@ -348,11 +340,11 @@ public def childGasRules (child : Evm fork Meter) : Array String := Id.run do
   if GasMeter.reservoir child.gas > 0 then rules := rules.push "frame.return.reservoir"
   return rules ++ precompileGasRules child.message child.message.gas child.error
 
-/-- Detect a completed positive charge in a failed step or failed first-frame preparation.
+/-- The partial-charge rule, if `run` fails after a positive charge succeeds.
 
-Only code deposit sets `invalidContractPrefix`, after the last step (`MessageCall.lean:270,425`).
+The probe raises the error of an invalid code prefix after such a charge.
 
-The probe throws this error as soon as a positive charge succeeds. -/
+Elsewhere only the prefix check of a code deposit raises that error, and no probe runs it. -/
 public def partialChargeRules {M : Type} (meter : GasMeter M)
     (run : GasMeter M → Option EvmError) : Array String :=
   let paid := EvmError.invalidContractPrefix
@@ -366,7 +358,9 @@ public def partialChargeRules {M : Type} (meter : GasMeter M)
     chargeState := stop (@GasMeter.chargeState M meter) }
   if run probe = some paid then #["halt.after-partial-charge"] else #[]
 
-/-- A step can keep its state reads by returning the error in a halted frame (`Step.lean:162`). -/
+/-- The partial-charge rule of a step that fails, unless its error is a revert or aborts the run.
+
+A step that keeps its state reads returns its error in a halted frame. -/
 public def failedStepRules (evm : Evm fork Meter) (error : EvmError) : Array String :=
   if error.aborts || error == .revert then #[] else
   partialChargeRules (inferInstance : GasMeter Meter) fun probe =>
@@ -376,6 +370,7 @@ public def failedStepRules (evm : Evm fork Meter) (error : EvmError) : Array Str
     | .ok (.next after) => after.error
     | .ok (.child _ _ _) => none
 
+/-- The code deposit rules of a creation frame that stops without error. -/
 private def depositRules (after : Evm fork Meter) : Array String := Id.run do
   if after.message.target.isSome then return #[]
   let code := after.output
@@ -388,10 +383,15 @@ private def depositRules (after : Evm fork Meter) : Array String := Id.run do
     if fork < .homestead then return #["create.code-deposit.frontier-out-of-gas"]
     let failed := #["create.code-deposit.out-of-gas"]
     if fork < .glamsterdam then return failed
-    if GasMeter.gasLeft after.gas < GasCosts.OPCODE_KECCAK256_PER_WORD * wordCount code.size then
-      return failed.push "create.code-deposit.hash-out-of-gas"
-    return failed ++ #["create.code-deposit.hash-per-word", "create.code-deposit.state-out-of-gas",
-      "halt.after-partial-charge"]
+    -- From Glamsterdam, the deposit charges the hash cost, then the state gas.
+    let paidHash := partialChargeRules (inferInstance : GasMeter Meter) fun probe =>
+      letI := probe
+      match chargeCodeDeposit fork after.gas code.size with
+      | .error e => some e
+      | .ok _ => none
+    if paidHash.isEmpty then return failed.push "create.code-deposit.hash-out-of-gas"
+    return failed ++ #["create.code-deposit.hash-per-word", "create.code-deposit.state-out-of-gas"]
+      ++ paidHash
   | .ok _ =>
     if tooLarge then
       return #["create.code-deposit.per-byte", "create.code-deposit.over-size-limit",

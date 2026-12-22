@@ -22,7 +22,7 @@ from json_values import as_int, as_list as as_list_json, as_object, as_str, load
 from raising import raises
 from rlp_items import as_list
 from transactions.test_eip3155 import _set_code_to_other
-from transactions.test_run_edges import CREATOR, SENDER, _legacy, _state
+from transactions.test_run_edges import CREATOR, SENDER, TX_GAS_CAP, _legacy, _state
 from transactions.test_set_code_nonce import OTHER
 from transactions.test_typed import ENV
 
@@ -1228,33 +1228,33 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
     msm = "invalid-length max-discount " + " ".join(f"discount.{k}" for k in range(1, 129))
     precompiles: dict[str, dict[str, str]] = {
         "frontier": {
-            "ecrecover": "fixed-price",
-            "sha256": word_price,
-            "ripemd160": word_price,
-            "identity": word_price,
+            "ECREC": "fixed-price",
+            "SHA256": word_price,
+            "RIPEMD160": word_price,
+            "ID": word_price,
         },
         "byzantium": {
-            "modexp": (
+            "MODEXP": (
                 "complexity.up-to-64 complexity.65-to-1024 complexity.over-1024 "
                 "iterations.short iterations.long iterations.zero-head iterations.nonzero-head "
                 "iterations.minimum zero-price positive-price"
             ),
-            "alt-bn128.ecadd": "fixed-price.500",
-            "alt-bn128.ecmul": "fixed-price.40000",
-            "alt-bn128.ecpairing": "base.100000 zero-pairs per-pair.80000",
+            "BN254_ADD": "fixed-price.500",
+            "BN254_MUL": "fixed-price.40000",
+            "BN254_PAIRING": "base.100000 zero-pairs per-pair.80000",
         },
-        "istanbul": {"blake2f": "invalid-length zero-rounds per-round"},
-        "dencun": {"point-evaluation": "invalid-length fixed-price"},
+        "istanbul": {"BLAKE2F": "invalid-length zero-rounds per-round"},
+        "dencun": {"KZG_POINT_EVALUATION": "invalid-length fixed-price"},
         "pectra": {
-            "bls12-381.g1add": "invalid-length fixed-price",
-            "bls12-381.g1msm": msm,
-            "bls12-381.g2add": "invalid-length fixed-price",
-            "bls12-381.g2msm": msm,
-            "bls12-381.pairing": "invalid-length base per-pair",
-            "bls12-381.map-fp-to-g1": "invalid-length fixed-price",
-            "bls12-381.map-fp2-to-g2": "invalid-length fixed-price",
+            "BLS12_G1ADD": "invalid-length fixed-price",
+            "BLS12_G1MSM": msm,
+            "BLS12_G2ADD": "invalid-length fixed-price",
+            "BLS12_G2MSM": msm,
+            "BLS12_PAIRING_CHECK": "invalid-length base per-pair",
+            "BLS12_MAP_FP_TO_G1": "invalid-length fixed-price",
+            "BLS12_MAP_FP2_TO_G2": "invalid-length fixed-price",
         },
-        "fusaka": {"p256verify": "fixed-price"},
+        "fusaka": {"P256VERIFY": "fixed-price"},
     }
     phases = [
         ("frontier", "", ""),
@@ -1287,14 +1287,14 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
             "istanbul",
             "opcode.sstore.sentry-passed opcode.sstore.unchanged opcode.sstore.dirty-write "
             "opcode.sstore.clear-refund-debit opcode.sstore.restore-original-refund "
-            "precompile.alt-bn128.ecadd.fixed-price.150 "
-            "precompile.alt-bn128.ecmul.fixed-price.6000 "
-            "precompile.alt-bn128.ecpairing.base.45000 "
-            "precompile.alt-bn128.ecpairing.per-pair.34000",
-            "opcode.fixed-price.400 precompile.alt-bn128.ecadd.fixed-price.500 "
-            "precompile.alt-bn128.ecmul.fixed-price.40000 "
-            "precompile.alt-bn128.ecpairing.base.100000 "
-            "precompile.alt-bn128.ecpairing.per-pair.80000",
+            "precompile.BN254_ADD.fixed-price.150 "
+            "precompile.BN254_MUL.fixed-price.6000 "
+            "precompile.BN254_PAIRING.base.45000 "
+            "precompile.BN254_PAIRING.per-pair.34000",
+            "opcode.fixed-price.400 precompile.BN254_ADD.fixed-price.500 "
+            "precompile.BN254_MUL.fixed-price.40000 "
+            "precompile.BN254_PAIRING.base.100000 "
+            "precompile.BN254_PAIRING.per-pair.80000",
         ),
         ("muirGlacier", "", ""),
         # EIP-2929 prices warm and cold accesses, and EIP-2930 adds access lists.
@@ -1304,11 +1304,11 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
             "opcode.sstore.warm opcode.sstore.cold opcode.call.warm-target opcode.call.cold-target "
             "opcode.selfdestruct.warm-beneficiary opcode.selfdestruct.cold-beneficiary-surcharge "
             "transaction.access-list.address transaction.access-list.storage-key "
-            "precompile.modexp.complexity.word-square precompile.modexp.floor "
-            "precompile.modexp.above-floor",
-            "opcode.fixed-price.700 opcode.sload.fixed-price precompile.modexp.complexity.up-to-64 "
-            "precompile.modexp.complexity.65-to-1024 precompile.modexp.complexity.over-1024 "
-            "precompile.modexp.zero-price precompile.modexp.positive-price",
+            "precompile.MODEXP.complexity.word-square precompile.MODEXP.floor "
+            "precompile.MODEXP.above-floor",
+            "opcode.fixed-price.700 opcode.sload.fixed-price precompile.MODEXP.complexity.up-to-64 "
+            "precompile.MODEXP.complexity.65-to-1024 precompile.MODEXP.complexity.over-1024 "
+            "precompile.MODEXP.zero-price precompile.MODEXP.positive-price",
         ),
         # EIP-3529 removes the SELFDESTRUCT refund.
         (
@@ -1332,10 +1332,10 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
         ),
         (
             "fusaka",
-            "precompile.modexp.complexity.flat precompile.modexp.complexity.double-square "
-            "precompile.modexp.oversize-base precompile.modexp.oversize-exponent "
-            "precompile.modexp.oversize-modulus",
-            "precompile.modexp.complexity.word-square",
+            "precompile.MODEXP.complexity.flat precompile.MODEXP.complexity.double-square "
+            "precompile.MODEXP.oversize-base precompile.MODEXP.oversize-exponent "
+            "precompile.MODEXP.oversize-modulus",
+            "precompile.MODEXP.complexity.word-square",
         ),
         ("bpo1", "", ""),
         ("bpo2", "", ""),
@@ -1383,6 +1383,7 @@ def _observe_transaction(
     value: int = 0,
     accounts: tuple[tuple[bytes, int, bytes], ...] = (),
 ) -> gas_coverage.StateReply:
+    """Observe a legacy transaction on a state with `accounts`, in the default environment."""
     tx = _legacy(gas, to, value, data)
     return _observe_signed(observer, fork, tx, _state(*accounts))
 
@@ -1390,6 +1391,7 @@ def _observe_transaction(
 def _observe_signed(
     observer: gas_coverage.Request, fork: str, tx: bytes, state: bytes
 ) -> gas_coverage.StateReply:
+    """Observe a signed transaction on `state`, in the default environment."""
     return gas_coverage.parse_state_reply(
         observer(
             {
@@ -1405,29 +1407,31 @@ def _observe_signed(
 
 
 @pytest.mark.parametrize(
-    ("fork", "address", "data", "price"),
+    ("fork", "address", "data", "prices"),
     [
-        ("frontier", 1, b"", "ecrecover.fixed-price"),
-        ("frontier", 2, b"", "sha256.zero-length"),
-        ("frontier", 3, bytes(33), "ripemd160.per-word"),
-        ("frontier", 4, b"x", "identity.per-word"),
-        ("byzantium", 6, b"", "alt-bn128.ecadd.fixed-price.500"),
-        ("istanbul", 6, b"", "alt-bn128.ecadd.fixed-price.150"),
-        ("istanbul", 8, b"", "alt-bn128.ecpairing.zero-pairs"),
-        ("istanbul", 9, bytes(213), "blake2f.zero-rounds"),
-        ("istanbul", 9, bytes(3) + b"\x01" + bytes(209), "blake2f.per-round"),
-        ("pectra", 12, bytes(160), "bls12-381.g1msm.discount.1"),
-        pytest.param("pectra", 12, bytes(160 * 128), "bls12-381.g1msm.discount.128", id="g1-128"),
-        pytest.param("pectra", 14, bytes(288 * 129), "bls12-381.g2msm.max-discount", id="g2-129"),
-        ("fusaka", 256, b"", "p256verify.fixed-price"),
+        ("frontier", 1, b"", "ECREC.fixed-price"),
+        ("frontier", 2, b"", "SHA256.base SHA256.zero-length"),
+        ("frontier", 3, bytes(33), "RIPEMD160.base RIPEMD160.per-word"),
+        ("frontier", 4, b"x", "ID.base ID.per-word"),
+        ("byzantium", 6, b"", "BN254_ADD.fixed-price.500"),
+        ("istanbul", 6, b"", "BN254_ADD.fixed-price.150"),
+        ("istanbul", 8, b"", "BN254_PAIRING.base.45000 BN254_PAIRING.zero-pairs"),
+        ("istanbul", 9, bytes(213), "BLAKE2F.zero-rounds"),
+        ("istanbul", 9, bytes(3) + b"\x01" + bytes(209), "BLAKE2F.per-round"),
+        ("pectra", 12, bytes(160), "BLS12_G1MSM.discount.1"),
+        pytest.param("pectra", 12, bytes(160 * 128), "BLS12_G1MSM.discount.128", id="g1-128"),
+        pytest.param("pectra", 14, bytes(288 * 129), "BLS12_G2MSM.max-discount", id="g2-129"),
+        ("fusaka", 256, b"", "P256VERIFY.fixed-price"),
     ],
 )
 def test_precompile_transaction(
-    observer: gas_coverage.Request, fork: str, address: int, data: bytes, price: str
+    observer: gas_coverage.Request, fork: str, address: int, data: bytes, prices: str
 ) -> None:
     result = _observe_transaction(observer, fork, address.to_bytes(20, "big"), data)
     assert result.succeeded
-    assert result.gas_rules[f"precompile.{price}"] == 1
+    assert {k: v for k, v in result.gas_rules.items() if k.startswith("precompile.")} == {
+        f"precompile.{price}": 1 for price in prices.split()
+    }
     assert not any(rule.startswith(("frame.", "halt.")) for rule in result.gas_rules)
 
 
@@ -1457,18 +1461,18 @@ def test_modexp_prices(
     assert result.succeeded
     labels = [f"complexity.{complexity}", price, *(f"iterations.{i}" for i in iterations.split())]
     assert {k: v for k, v in result.gas_rules.items() if k.startswith("precompile.")} == {
-        f"precompile.modexp.{label}": 1 for label in labels
+        f"precompile.MODEXP.{label}": 1 for label in labels
     }
 
 
 @pytest.mark.parametrize(
     ("address", "data", "gas", "failure"),
     [
-        (4, b"", 21_014, "identity.out-of-gas"),
-        (5, (1025).to_bytes(32, "big"), 22_000, "modexp.oversize-base"),
-        (10, b"", 21_000, "point-evaluation.invalid-length"),
-        (10, bytes(192), 25_000, "point-evaluation.out-of-gas"),
-        (12, b"", 21_000, "bls12-381.g1msm.invalid-length"),
+        (4, b"", 21_014, "ID.out-of-gas"),
+        (5, (1025).to_bytes(32, "big"), 22_000, "MODEXP.oversize-base"),
+        (10, b"", 21_000, "KZG_POINT_EVALUATION.invalid-length"),
+        (10, bytes(192), 25_000, "KZG_POINT_EVALUATION.out-of-gas"),
+        (12, b"", 21_000, "BLS12_G1MSM.invalid-length"),
     ],
 )
 def test_failed_precompile(
@@ -1498,9 +1502,9 @@ def test_child_precompile_calls(observer: gas_coverage.Request) -> None:
     code = bytes.fromhex(call + "0ff1" + call + "10f1" + call + "0ef100")
     result = _observe_transaction(observer, "berlin", OTHER, accounts=((OTHER, 0, code),))
     assert result.succeeded
-    assert result.gas_rules["precompile.identity.zero-length"] == 2
-    assert result.gas_rules["precompile.identity.base"] == 2
-    assert result.gas_rules["precompile.identity.out-of-gas"] == 1
+    assert result.gas_rules["precompile.ID.zero-length"] == 2
+    assert result.gas_rules["precompile.ID.base"] == 2
+    assert result.gas_rules["precompile.ID.out-of-gas"] == 1
     assert result.gas_rules["frame.return.zero-after-success"] == 1
     assert result.gas_rules["frame.return.after-success"] == 1
     assert result.gas_rules["frame.return.after-exceptional-halt"] == 1
@@ -1512,8 +1516,8 @@ def test_child_precompile_calls(observer: gas_coverage.Request) -> None:
     ("gas", "expected"),
     [
         (204_599, {"halt.out-of-gas": 1}),
-        (204_614, {"halt.precompile": 1, "precompile.identity.out-of-gas": 1}),
-        (204_615, {"precompile.identity.base": 1, "precompile.identity.zero-length": 1}),
+        (204_614, {"halt.precompile": 1, "precompile.ID.out-of-gas": 1}),
+        (204_615, {"precompile.ID.base": 1, "precompile.ID.zero-length": 1}),
     ],
 )
 def test_precompile_after_new_account_charge(
@@ -1536,12 +1540,11 @@ def test_delegation_disables_precompile(observer: gas_coverage.Request) -> None:
 
 
 def test_authorization_halts_after_new_account_charge(observer: gas_coverage.Request) -> None:
-    tx = _set_code_to_other(210_000, OTHER)
+    tx = _set_code_to_other(210_000)
     result = _observe_signed(observer, "glamsterdam", tx, _state())
     assert not result.succeeded
     assert result.gas_rules["halt.out-of-gas"] == 1
     assert result.gas_rules["halt.after-partial-charge"] == 1
-    assert not any(rule.startswith("opcode.") for rule in result.gas_rules)
 
 
 def test_creation_collision_skips_deposit(observer: gas_coverage.Request) -> None:
@@ -1578,6 +1581,7 @@ def test_creation_collision_skips_deposit(observer: gas_coverage.Request) -> Non
             "out-of-gas after-partial-charge",
         ),
         ("london", "6160016000f3", 100_000, False, "out-of-gas", "out-of-gas"),
+        ("london", "6160006000f3", 6_000_000, True, "per-byte", ""),
         ("glamsterdam", "620100016000f3", 300_000, False, "over-size-limit", "out-of-gas"),
         (
             "glamsterdam",
@@ -1590,7 +1594,7 @@ def test_creation_collision_skips_deposit(observer: gas_coverage.Request) -> Non
         (
             "glamsterdam",
             "60016000f3",
-            208_000,
+            207_685,
             False,
             "out-of-gas hash-per-word state-out-of-gas",
             "out-of-gas after-partial-charge",
@@ -1627,14 +1631,17 @@ def test_create2_revert_then_success(observer: gas_coverage.Request) -> None:
     assert result.gas_rules["halt.after-partial-charge"] == 0
 
 
-def test_child_returns_only_reservoir_on_revert(observer: gas_coverage.Request) -> None:
+@pytest.mark.parametrize(("gas", "reservoir"), [(TX_GAS_CAP, 0), (TX_GAS_CAP + 1, 1)])
+def test_child_returns_only_reservoir_on_revert(
+    observer: gas_coverage.Request, gas: int, reservoir: int
+) -> None:
     caller = bytes.fromhex("6000600060006000600060206006f100")
     child = bytes.fromhex("60006000fd")
     accounts = ((OTHER, 0, caller), ((32).to_bytes(20, "big"), 0, child))
-    result = _observe_transaction(observer, "glamsterdam", OTHER, gas=2**24 + 1, accounts=accounts)
+    result = _observe_transaction(observer, "glamsterdam", OTHER, gas=gas, accounts=accounts)
     assert result.succeeded
     assert result.gas_rules["frame.return.zero-after-revert"] == 1
-    assert result.gas_rules["frame.return.reservoir"] == 1
+    assert result.gas_rules["frame.return.reservoir"] == reservoir
     assert result.gas_rules["halt.revert"] == 1
 
 

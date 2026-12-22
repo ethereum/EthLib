@@ -84,6 +84,7 @@ def transactionGasRules (fork : Fork) (included : Included) (tx : Transaction)
     | .atCap _ => "transaction.refund.at-cap"
     | .capped _ => "transaction.refund.capped"
 
+/-- The precompile or partial-charge rules of the first frame of a transaction. -/
 private def firstFrameRules {fork : Fork} (env : BlockEnvironment fork) (included : Included)
     (tx : Transaction) (output : TransactionOutput) : Except EvmError (Array String) := do
   let some target := tx.to | return #[]
@@ -112,12 +113,14 @@ private def firstFrameRules {fork : Fork} (env : BlockEnvironment fork) (include
       | .error (e, _) => some e
       | .ok _ => none
 
+/-- Add the transaction, halt and first-frame rules of a transaction that has run. -/
 private def finishTransaction {fork : Fork} (env : BlockEnvironment fork) (included : Included)
     (tx : Transaction) (output : TransactionOutput) (counts : Counts) : Except EvmError Counts := do
   let first ← firstFrameRules env included tx output
   return addRules counts (transactionGasRules fork included tx output ++ haltRules output.error ++
     first)
 
+/-- Record the gas rules of each step, each failed step and each ended child frame. -/
 def observeStep {fork : Fork} {Meter : Type} [GasMeter Meter] :
     RunObserver (StateT Counts (Except EvmError)) fork Meter
   | .step evm (.ok result) => do
