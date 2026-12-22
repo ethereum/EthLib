@@ -3424,11 +3424,11 @@ No theorem gives both bounds for such a block whose parent has a gas limit of `2
 
 ### Transfer logs and balances
 
-From Glamsterdam, a message or a SELFDESTRUCT that moves ether to another account writes a transfer log, by [EIP-7708](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification).
+From Glamsterdam, a message or a SELFDESTRUCT that moves a positive amount of ether to another account writes a transfer log, by [EIP-7708](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification).
 `processTransaction_balanceOf_add_loggedFrom` (`Execution/Proofs/Transactions/LoggedMoves.lean`) proves that these logs and the fees give the change of every balance over a transaction.
 The balance after it, plus what the logs say left the address, is the balance before, plus what they say reached it.
-The theorem adds the fees, which the EIP [leaves out of the logs](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#rationale).
-The sender pays the gas used at its price per gas and the blob fee, and the fee recipient gets the priority fee.
+The theorem adds the fees, which no transfer log records; the EIP [leaves out](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#rationale) the priority fee and the base fee burn.
+The sender pays the gas used at the effective gas price and the blob fee, and the fee recipient gets the priority fee.
 
 `loggedFrom` and `loggedTo` (`Execution/Proofs/Evm/Call/TransferLog.lean`) add up what a list of logs says left an address and reached it.
 They read the sender and the recipient from the topics of a log, and the amount from its data.

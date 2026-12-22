@@ -3,18 +3,18 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaidSteps
 public import EthLib.Execution.Proofs.Evm.Call.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.TransferLog
-public import EthLib.Execution.Proofs.State.Supply
+public import EthLib.Execution.Proofs.Evm.Call.Supply
 
 /-!
 # Proofs: the transfer logs of a message give the change of every balance
 
-From Glamsterdam, a message or SELFDESTRUCT that moves ether to another account logs the move.
+From Glamsterdam, a message or SELFDESTRUCT that moves a positive amount elsewhere logs it.
 
 [EIP-7708][e7708] specifies this log.
 
 So the logs that a call or a creation passes on say how the balance of every address changed.
 
-That needs the system address to end with no nonce and no code.
+That needs the system address to end with nonce 0 and no code.
 
 Code that runs there could write a log that reads as a transfer log.
 
@@ -71,7 +71,8 @@ private theorem movesLogged_moveEther (hfork : .glamsterdam ≤ fork)
   -- A move that writes no log keeps every balance.
   · rw [pushTransferLog_eq_self logs silent]
     rcases silent with rfl | rfl
-    · simp at move
+    · simp only [BitVec.ofNat_eq_ofNat, BitVec.toNat_ofNat, Nat.zero_mod, ite_self,
+        Nat.add_zero] at move
       omega
     · omega
   -- A move that writes its log says in it what left the sender and what reached the recipient.
@@ -93,7 +94,7 @@ def passedLogs (ended : Evm fork Meter) : Array Log :=
   if ended.error.isSome then #[] else ended.substate.logs
 
 /-- A caller that takes in a child adds the logs that the child passes on to its own. -/
-private theorem logs_incorporateChild (caller child : Evm fork Meter) :
+theorem logs_incorporateChild (caller child : Evm fork Meter) :
     (incorporateChild fork caller child).substate.logs =
       caller.substate.logs ++ passedLogs child := by
   unfold passedLogs
@@ -228,21 +229,6 @@ private theorem sameMoves_step {evm : Evm fork Meter} {result : StepResult fork 
 /-! ## The balances after a step -/
 
 omit [GasMeter Meter] in
-/-- Each write of a step other than SELFDESTRUCT keeps the balance of every address. -/
-private theorem frameStepRules_balanceOf :
-    FrameStepRules fork (fun a b : Evm fork Meter =>
-      ∀ address, b.state.balanceOf address = a.state.balanceOf address) where
-  trans hab hbc address := (hbc address).trans (hab address)
-  static h address :=
-    TransactionState.balanceOf_eq_of_getAccountOptional (h.state address List.not_mem_nil).1
-  sstore _ _ _ _ h _ :=
-    TransactionState.balanceOf_eq_of_getAccountOptional
-      (TransactionState.getAccountOptional_setStorage h)
-  tstore _ _ _ _ _ := rfl
-  log _ hs _ _ _ _ := by rw [hs]
-  incrementNonce _ _ _ h := TransactionState.balanceOf_incrementNonce h
-
-omit [GasMeter Meter] in
 /-- A step that only adds reads keeps every balance and every log. -/
 private theorem MovesLogged.of_static {a b : Evm fork Meter} (h : StaticStep a b) :
     MovesLogged a.state a.substate.logs b.state b.substate.logs :=
@@ -266,7 +252,7 @@ private theorem movesLogged_selfdestructStep (hfork : .glamsterdam ≤ fork)
 
 /-- What a run keeps from one frame to a later one: the settled accounts, the message, the code.
 
-The logs also account for the balances when the system address has no nonce and no code. -/
+The logs also account for the balances when the system address has nonce 0 and no code. -/
 private def FrameLogged (a b : Evm fork Meter) : Prop :=
   (SettledStep a b ∧ b.message = a.message ∧ b.code = a.code) ∧
     (¬Settled fork b.state SYSTEM_ADDRESS →
@@ -285,7 +271,7 @@ private theorem FrameLogged.trans {a b c : Evm fork Meter} (hab : FrameLogged a 
 
 /-- What a call gives when it runs code only at a settled address: its logs explain its balances.
 
-It must start with no log, and leave the system address with no nonce and no code. -/
+It must start with no log, and leave the system address with nonce 0 and no code. -/
 private def CallLogged (message : Message fork) (state : TransactionState) (substate : Substate)
     (meter : Meter) (ended : Evm fork Meter) : Prop :=
   Hosts fork message state → CallSettled message state substate meter ended ∧
@@ -303,11 +289,11 @@ private def CreateLogged (message : Message fork) (state : TransactionState) (su
 private theorem frameLogged_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hosts : FrameHosts evm) (h : step fork evm = .ok result) :
     result.Keeps FrameLogged (ChildRelByKind CallLogged CreateLogged) evm := by
-  have T := (stepRules_settledStep (fork := fork) (Meter := Meter)).and stepRules_messageCode
-  rcases T.toFrameStepRules.step (C := fun caller _ child => SettledStep caller child)
+  have rules := (stepRules_settledStep (fork := fork) (Meter := Meter)).and stepRules_messageCode
+  rcases rules.toFrameStepRules.step (C := fun caller _ child => SettledStep caller child)
       (fun hc => ⟨stepRules_settledStep.incorporate hc, message_incorporateChild _ _,
         code_incorporateChild _ _⟩) h with ⟨-, after, rfl, hsd⟩ | ⟨ordinary, frame⟩
-  · exact ⟨T.selfdestructStep hsd, fun _ => movesLogged_selfdestructStep hfork hsd⟩
+  · exact ⟨rules.selfdestructStep hsd, fun _ => movesLogged_selfdestructStep hfork hsd⟩
   have balances := ((frameStepRules_balanceOf.step (C := fun _ _ _ => False)
     (fun no => no.elim) h).resolve_left fun hsd => ordinary hsd.1).2
   -- A frame that runs code runs at a settled address, so not at the system address.
@@ -454,7 +440,7 @@ private theorem processMessage_logged [LawfulGasMeter Meter] (hfork : .glamsterd
 
 The call must start with no log, and run code only at an address that has a nonce or code.
 
-The system address must end with no nonce and no code. -/
+The system address must end with nonce 0 and no code. -/
 theorem processMessage_balanceOf_add_loggedFrom [LawfulGasMeter Meter]
     -- The fork is Glamsterdam or later, where EIP-7708 applies.
     (hfork : .glamsterdam ≤ fork)
@@ -468,9 +454,9 @@ theorem processMessage_balanceOf_add_loggedFrom [LawfulGasMeter Meter]
     (empty : substate.logs = #[])
     -- The call returns the frame `ended`, which may have failed.
     {ended} (h : processMessage fork message state substate meter held = .ok ended)
-    -- The system address ends with no nonce and no code.
+    -- The system address ends with nonce 0 and no code.
     (system : ¬Settled fork ended.val.state SYSTEM_ADDRESS) (address : Address) :
-    -- The balance after plus what the logs say left is the balance before plus what they say came.
+    -- The balance after plus what the logs say left is the balance before plus what reached it.
     ended.val.state.balanceOf address + loggedFrom address (passedLogs ended.val).toList =
       state.balanceOf address + loggedTo address (passedLogs ended.val).toList :=
   ((processMessage_logged hfork message.gas).1 message state substate meter held rfl ended h
@@ -480,7 +466,7 @@ theorem processMessage_balanceOf_add_loggedFrom [LawfulGasMeter Meter]
 
 The creation must start with no log, at an address whose nonce is not the greatest.
 
-The system address must end with no nonce and no code. -/
+The system address must end with nonce 0 and no code. -/
 theorem processCreateMessage_balanceOf_add_loggedFrom [LawfulGasMeter Meter]
     -- The fork is Glamsterdam or later, where EIP-7708 applies.
     (hfork : .glamsterdam ≤ fork)
@@ -494,9 +480,9 @@ theorem processCreateMessage_balanceOf_add_loggedFrom [LawfulGasMeter Meter]
     (empty : substate.logs = #[])
     -- The creation returns the frame `ended`, which may have failed.
     {ended} (h : processCreateMessage fork message state substate meter held = .ok ended)
-    -- The system address ends with no nonce and no code.
+    -- The system address ends with nonce 0 and no code.
     (system : ¬Settled fork ended.val.state SYSTEM_ADDRESS) (address : Address) :
-    -- The balance after plus what the logs say left is the balance before plus what they say came.
+    -- The balance after plus what the logs say left is the balance before plus what reached it.
     ended.val.state.balanceOf address + loggedFrom address (passedLogs ended.val).toList =
       state.balanceOf address + loggedTo address (passedLogs ended.val).toList :=
   ((processMessage_logged hfork message.gas).2 message state substate meter held rfl ended h

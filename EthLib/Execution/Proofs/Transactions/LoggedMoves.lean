@@ -8,13 +8,15 @@ public import EthLib.Execution.Proofs.Transactions.Supply
 /-!
 # Proofs: the transfer logs of a transaction and its fees give the change of every balance
 
-From Glamsterdam, a message or SELFDESTRUCT that moves ether to another account logs the move.
+From Glamsterdam, a message or SELFDESTRUCT that moves a positive amount elsewhere logs it.
 
 [EIP-7708][e7708] specifies these logs, and [leaves out the fees][fees].
 
 So the logs, the fee of the sender and the priority fee give the change of every balance.
 
-That needs a system address with no nonce and no code, where the transaction started no creation.
+That needs a system address with nonce 0 and no code, where the transaction started no creation.
+
+It also needs a gas limit that covers the least gas.
 
 [e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 [fees]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#rationale
@@ -26,64 +28,14 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base
 open EthLib.Execution.Evm
-open State.TransactionState (balanceOf balanceOf_eq_of_getAccountOptional)
+open State.TransactionState (balanceOf)
 
 variable {fork : Fork} {tx : Transaction}
-
-/-! ## The steps around the message -/
-
-/-- Buying the gas takes the price of the gas limit and the blob fee from the sender only. -/
-theorem balanceOf_buyGas {env : BlockEnvironment fork} {state bought : State.TransactionState}
-    {sender : Address}
-    -- The purchase gives the state `bought`.
-    (h : buyGas env state sender tx = .ok bought) (address : Address) :
-    -- The balance after plus what the address paid is the balance before.
-    bought.balanceOf address +
-        (if sender = address then tx.gas.toNat * effectiveGasPrice (baseFeeOf env) tx +
-          calculateTotalBlobGas tx * blobGasPriceOf env else 0) =
-      state.balanceOf address := by
-  split
-  · subst sender
-    obtain ⟨funds, paid, -⟩ := buyGas_sender rfl h
-    unfold balanceOf
-    omega
-  · exact balanceOf_eq_of_getAccountOptional
-      (sameOutside_buyGas h address (by simpa using Ne.symm ‹_›)).1
-
-/-- From Glamsterdam, the deletions at the end of a transaction keep every balance.
-
-An account to delete keeps its balance, by EIP-8246, and a touched account that goes is empty. -/
-theorem balanceOf_deleteAccounts
-    -- The fork is Glamsterdam or later, where EIP-8246 applies.
-    (hfork : .glamsterdam ≤ fork)
-    {state final : State.TransactionState} {output : CallOutput}
-    -- The deletions give the state `final`.
-    (h : deleteAccounts fork state output = .ok final) (address : Address) :
-    -- Any address holds the same balance before and after.
-    final.balanceOf address = state.balanceOf address := by
-  have read := getAccountOptional_deleteAccounts h address
-  simp only [ge_iff_le, hfork, true_and] at read
-  have after : final.getAccount address =
-      (final.getAccountOptional address).getD State.EMPTY_ACCOUNT := rfl
-  split at read
-  · unfold balanceOf
-    split at read
-    · rw [after, read]
-      rfl
-    · rename_i spent
-      rw [after, read, Decidable.not_not.mp spent]
-      rfl
-  · split at read
-    · rename_i gone
-      unfold balanceOf
-      rw [after, read, State.TransactionState.eq_empty_of_accountExistsAndIsEmpty gone.2.2]
-      rfl
-    · exact balanceOf_eq_of_getAccountOptional read
 
 /-! ## The message -/
 
 /-- The output of a transaction holds the logs that its message passes on. -/
-private theorem logs_ofFrame {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) (refund : Nat)
+theorem logs_ofFrame {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) (refund : Nat)
     (touched : Std.ExtTreeSet Address) :
     (CallOutput.ofFrame evm refund touched).logs = passedLogs evm := by
   unfold CallOutput.ofFrame passedLogs
@@ -94,7 +46,7 @@ private theorem logs_ofFrame {Meter : Type} [GasMeter Meter] (evm : Evm fork Met
 
 The message must start with no log, and a message with a target must run at that target.
 
-The system address must end with no nonce and no code. -/
+The system address must end with nonce 0 and no code. -/
 theorem processMessageCall_balanceOf_add_loggedFrom {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter]
     -- The fork is Glamsterdam or later, where EIP-7708 applies.
@@ -110,9 +62,9 @@ theorem processMessageCall_balanceOf_add_loggedFrom {Meter : Type} [GasMeter Met
     (target : ∀ to, message.target = some to → to = message.currentTarget)
     -- The message starts with no log.
     (empty : substate.logs = #[])
-    -- The system address ends with no nonce and no code.
+    -- The system address ends with nonce 0 and no code.
     (system : ¬Settled fork output.state SYSTEM_ADDRESS) (address : Address) :
-    -- The balance after plus what the logs say left is the balance before plus what they say came.
+    -- The balance after plus what the logs say left is the balance before plus what reached it.
     output.state.balanceOf address + loggedFrom address output.logs.toList =
       state.balanceOf address + loggedTo address output.logs.toList := by
   rcases processMessageCall_ok_cases h with ⟨_, _, _, _, rfl⟩ | ⟨first, prepared, ran⟩
@@ -165,13 +117,13 @@ theorem processTransaction_balanceOf_add_loggedFrom
       -- The sum is the balance before, plus what the logs say reached the address.
       (State.TransactionState.ofBlock block).balanceOf address +
           loggedTo address out.logs.toList +
-        -- At the beneficiary of the block, it also counts the priority fee.
+        -- At the beneficiary of the block, add the priority fee.
         (if env.coinbase = address then priorityFeeOf (baseFeeOf env) out.gasUsed tx else 0) := by
   rw [processTransaction_of_glamsterdam hfork] at h
   obtain ⟨target, bought, message, output, settled, used, final, targeted, purchased, sent, ran,
     paid, deleted, rfl⟩ := runTransaction_eq_ok_iff.mp h
   dsimp only at nonce code uncreated ⊢
-  -- The message already ends with no nonce and no code at the system address.
+  -- The message already ends with nonce 0 and no code at the system address.
   --
   -- The settlement keeps both, and the deletions change only accounts that the transaction created.
   have unsettled : ¬Settled fork output.state SYSTEM_ADDRESS := by
