@@ -42,7 +42,7 @@ theorem getHelperIndices_singleton (index : Nat) :
       obtain ⟨later, _, picked⟩ := List.mem_drop_iff_getElem.mp member
       simp only [List.getElem_range] at picked
       subst picked
-      have shrinks := shiftRight_le (index >>> 1) later
+      have shrinks := Nat.shiftRight_le (index >>> 1) later
       have half : index >>> 1 = index / 2 := by simp [Nat.shiftRight_eq_div_pow]
       rw [← Nat.shiftRight_add, same, half] at shrinks
       omega

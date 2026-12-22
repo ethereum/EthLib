@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.Hex
 public import EthLib.Networking.Proofs.Encoding.Base32
 public import EthLib.Networking.Proofs.Encoding.Base36
 public import EthLib.Networking.Proofs.Encoding.Base58
+import Batteries.Data.Char.AsciiCasing
 
 /-!
 # Proofs: each base that EthLib writes reads back
@@ -92,7 +93,7 @@ private theorem base32_of_decode {data : List Char} {bytes : List UInt8}
     simp only [hd, Except.mapError, Except.ok.injEq] at h
     subst h
     rw [Base32.encodeList_of_decodeList hd, List.map_map]
-    exact List.map_congr_left fun c _ => (Char.toLower_toUpper c).symm
+    exact List.map_congr_left fun c _ => (Char.toLower_toUpper_eq_toLower c).symm
 
 /-- Base36 that reads as bytes, lowered, is the base36 of those bytes. -/
 private theorem base36_of_decode {data : List Char} {bytes : List UInt8}
@@ -152,7 +153,7 @@ private theorem eq_or_eq_of_toLower {c d : Char} (h : c.toLower = d) : c = d ∨
 private theorem map_toUpper_eq {data : List Char} :
     data.map Char.toUpper = (data.map Char.toLower).map Char.toUpper := by
   rw [List.map_map]
-  exact List.map_congr_left fun c _ => (Char.toUpper_toLower c).symm
+  exact List.map_congr_left fun c _ => (Char.toUpper_toLower_eq_toUpper c).symm
 
 /-- A text that lowers to an encoding in base16, base32 or base36 decodes to its bytes. -/
 theorem decode_of_map_toLower {chars : List Char} {bytes : List UInt8} {base : Base}

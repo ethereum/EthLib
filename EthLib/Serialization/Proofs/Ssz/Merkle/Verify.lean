@@ -69,16 +69,10 @@ theorem climbBranch_step {node : Nat → Bytes} (tree : MerkleTree node) (index 
       else combine (node (index >>> level)) (node (gindexSibling (index >>> level))))
       = node (index >>> (level + 1)) := by
   -- Climbing one level is halving, and the turn taken is the parity of what is halved.
-  rw [shiftRight_succ] at named ⊢
+  rw [Nat.shiftRight_succ] at named ⊢
   rw [gindexBit_parity]
   simp only [decide_eq_true_eq]
   exact combine_sibling tree (index >>> level) named
-
-/-- A node shifted further up is no larger than the same node shifted less. -/
-theorem shiftRight_le (index level : Nat) : index >>> level ≤ index := by
-  -- Shifting is dividing by a power of two, which never grows a number.
-  rw [Nat.shiftRight_eq_div_pow]
-  exact Nat.div_le_self index (2 ^ level)
 
 /--
 Climbing a branch of a Merkle tree arrives at the node above every level it climbed.
@@ -106,7 +100,7 @@ theorem climbBranch_folds {node : Nat → Bytes} (tree : MerkleTree node) :
       rwa [Nat.add_assoc, Nat.add_comm 1]
     -- One level of the climb is a node joined with its sibling, which is the node above.
     have above : 1 ≤ index >>> (level + 1) :=
-      Nat.le_trans onward (by rw [Nat.shiftRight_add]; exact shiftRight_le _ _)
+      Nat.le_trans onward (by rw [Nat.shiftRight_add]; exact Nat.shiftRight_le _ _)
     rw [climbBranch_step tree index level above]
     simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using ih index (level + 1) onward
 

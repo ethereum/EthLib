@@ -70,7 +70,7 @@ private theorem progressive_selection :
         simp [Nat.add_div width, Nat.div_eq_of_lt fits, Nat.mod_eq_of_lt fits, Nat.two_pow_pos]
         exact fits
       have ancestor : (spine * 2 * 2 ^ depth + chunk) >>> (depth + 1) = spine := by
-        rw [shiftRight_succ, Nat.shiftRight_eq_div_pow, parent]
+        rw [Nat.shiftRight_succ, Nat.shiftRight_eq_div_pow, parent]
         omega
       have turn : gindexBit (spine * 2 * 2 ^ depth + chunk) depth = false := by
         simp [gindexBit, Nat.testBit_eq_decide_div_mod_eq, parent]
@@ -89,7 +89,7 @@ private theorem progressive_selection :
       have turn : gindexBit (progressiveChunkGindex chunk depth spine) turns = true := by
         rw [gindexBit_parity, index, ancestor]; simp
       refine ⟨turns + 1, stop, by omega, ?_, ?_, left, capacity, ?_, reached⟩
-      · rw [index, shiftRight_succ, ancestor]
+      · rw [index, Nat.shiftRight_succ, ancestor]
         omega
       · rw [spineWalk]
         simp only [show ¬start ≥ count by omega, ite_false, turn, Bool.not_true, Bool.false_eq_true]

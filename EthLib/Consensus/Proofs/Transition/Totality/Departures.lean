@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.FlagsActive
 import EthLib.Consensus.Proofs.Transition.Totality.Supply
+import Mathlib.Data.Nat.ModEq
 
 /-!
 # Proofs: the validators that leave the active set, and the weight of the flags
@@ -330,19 +331,6 @@ private theorem div_mul_blockPerIncrement_le {state : BeaconState preset fork} {
               (Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.sqrt_le_sqrt totalLe) 2)))
   · simp [altair]
 
-/-- A sum over a divisor is at most the sum of the quotients plus one. -/
-private theorem add_div_le (a b c : Nat) : (a + b) / c ≤ a / c + b / c + 1 := by
-  rcases Nat.eq_zero_or_pos c with zero | positive
-  · simp [zero]
-  · have ha := Nat.div_add_mod a c
-    have hb := Nat.div_add_mod b c
-    have ra := Nat.mod_lt a positive
-    have rb := Nat.mod_lt b positive
-    refine Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul positive).mpr ?_)
-    show a + b < (a / c + b / c + 2) * c
-    rw [Nat.add_mul, Nat.add_mul, Nat.mul_comm (a / c), Nat.mul_comm (b / c)]
-    omega
-
 /-- The arithmetic of the weight bound: each departure counts its rounded-up increments. -/
 private theorem weight_arith {W Ap Ac inc D L b P F : Nat}
     (weight : W ≤ (Ap / inc + Ac / inc) * b * 54) (previous : Ap ≤ Ac + D * L)
@@ -359,7 +347,8 @@ private theorem weight_arith {W Ap Ac inc D L b P F : Nat}
       rw [Nat.mul_left_comm] at this
       omega
   have previousLe : Ap / inc ≤ Ac / inc + D * ((L + inc - 1) / inc) + 1 :=
-    (Nat.div_le_div_right previous).trans ((add_div_le _ _ _).trans (by omega))
+    (Nat.div_le_div_right previous).trans
+      ((Nat.add_div_le_div_add_div_add_one _ _ _).trans (by omega))
   generalize Ac / inc = x at *
   generalize (L + inc - 1) / inc = c at *
   generalize Ap / inc = y at *
