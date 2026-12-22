@@ -13465,7 +13465,8 @@ Then the slot step that ends that epoch releases the payment: it appends the pay
 A later payload then pays that withdrawal; no theorem here states that the queue drains.
 The theorem assumes the facts on the payments at the last state.
 `PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
-No theorem yet derives the other premises from the network model, which #6515 tracks.
+`Execution.slotPaymentWeight_ge_of_honest` and `Execution.slotPaymentReleased_of_honest` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) lift the same-slot vote premise into the network model.
+Honest committee members whose up-to-date stores head the block at its attestation deadline cast only same-slot votes for it in that epoch, weighing the payment and releasing it at the epoch boundary once their stake reaches the quorum.
 The honest same-slot votes need the block to head every honest store at the attestation deadline, which no theorem derives yet.
 Their inclusion must come in time to set a flag.
 The stake of the voters reaching the quorum is a premise even with full honest participation.
