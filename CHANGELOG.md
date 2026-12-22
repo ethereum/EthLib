@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `debug_traceTransaction` returns the same trace entry as `debug_traceBlock` for any transaction the view locates in a block that traces without error ([#7053](https://github.com/ethereum/EthLib/pull/7053)).
+  `ChainView.traceTransactionByHash_eq_of_traceBlockRecord` (new, `Execution/Proofs/Rpc/TraceView.lean`) proves this for both the opcode logger and the call tracer.
+  No existing public statement changes.
+
 - In Lean, the libp2p Noise payload decoder skips a record written before an accepted payload when the record sets none of its fields ([#7048](https://github.com/ethereum/EthLib/pull/7048)).
   `decodePayload_encodeRecord_append` (new, `Networking/Proofs/Noise/Identity.lean`) proves it while the input has at most 65535 bytes.
   `records_encodeRecord_append` (new, `Networking/Proofs/Encoding/Protobuf.lean`) proves that the protobuf reader reads a well-formed record written before a message first, then the records of the message.

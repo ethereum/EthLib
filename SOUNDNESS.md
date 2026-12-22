@@ -10618,6 +10618,7 @@ A block whose transactions run after the start of its body has a trace (`traceBl
 So a block that passes its transition has a trace with one entry per receipt, and from Byzantium each entry failed exactly when its receipt says so (`stateTransition_traceBlock`).
 Before it traces, a method runs the transactions once more with the observer `hashGuard`.
 When BLOCKHASH there reads a hash of its window that the view lacks, the method answers `4444`, as `eth_call` does.
+When tracing a block succeeds for either tracer, tracing any transaction the view finds in that block returns the entry at its index (`ChainView.traceTransactionByHash_eq_of_traceBlockRecord`, `Proofs/Rpc/TraceView.lean`).
 The Python suite runs the 15 fixtures of the opcode logger of these three methods, under `bindings/python/tests/rpc/fixtures/`, and EthLib matches each success fixture field for field, `speconly` or not, apart from the text of an error.
 The [schema of an entry](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
