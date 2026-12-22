@@ -1617,9 +1617,7 @@ A value of fields 1, 2 or 4 with another wire type is skipped, like an unknown f
 `encodePayload_eq_ok_iff` proves that the encoder writes fields 1 and 2, then field 4 only when there are extensions.
 It returns the encoding exactly when it has at most 65535 bytes.
 `decodePayload_encodePayload` proves that decoding an encoded payload returns that payload.
-`encodePayload_injective` proves that distinct payloads never encode to the same bytes.
-`exists_decodePayload_encodePayload_too_long` proves that an accepted 65535-byte payload can fail re-encoding with 65539 bytes.
-`decodePayload_malleable_swap`, `decodePayload_malleable_overlong_varint`, `decodePayload_malleable_unknown_field`, `decodePayload_malleable_duplicate_field` and `decodePayload_malleable_split_extensions` prove five classes of wire malleability for accepted payloads.
+`decodePayload_encodeRecord_append` proves that a well-formed record of another field, written before an accepted payload, leaves the payload unchanged while the input still fits in 65535 bytes.
 The decoder is not strict, so many byte strings decode to one payload, and no theorem says that an accepted string is an encoding.
 No theorem reads the fields of the extension message.
 

@@ -126,7 +126,7 @@ theorem two_le_length_encodeRecord (r : Record) : 2 ≤ (encodeRecord r).length 
   | i32 bytes => simp only [encodeValue, Vector.length_toList]; omega
 
 /-- If skipping open groups succeeds within some steps, one more step gives the same bytes. -/
-theorem skipGroup_succ_of_ok {fuel : Nat} {groups : List Nat} {bytes rest : List UInt8}
+private theorem skipGroup_succ_of_ok {fuel : Nat} {groups : List Nat} {bytes rest : List UInt8}
     (h : skipGroup fuel groups bytes = .ok rest) :
     skipGroup (fuel + 1) groups bytes = .ok rest := by
   induction fuel generalizing groups bytes with
@@ -313,6 +313,69 @@ theorem records_encodeRecords {rs : List Record} (h : ∀ r ∈ rs, r.WellFormed
     records (encodeRecords rs) = .ok rs := by
   have := records_go_encodeRecords h _ (Nat.le_refl _) []
   simpa [records] using this
+
+/-- If reading a record succeeds within some steps, any more steps give the same record. -/
+private theorem readRecord_add_of_ok {fuel : Nat} (k : Nat) {bytes rest : List UInt8} {r : Record}
+    (h : readRecord fuel bytes = .ok (r, rest)) : readRecord (fuel + k) bytes = .ok (r, rest) := by
+  unfold readRecord at h ⊢
+  cases hk : readKey bytes with
+  | error e => simp [hk, bind, Except.bind] at h
+  | ok key =>
+    obtain ⟨field, wire, after⟩ := key
+    simp only [hk, bind, Except.bind] at h ⊢
+    by_cases hw : wire = 3
+    · simp only [hw, ite_true] at h ⊢
+      cases hg : skipGroup fuel [field] after with
+      | error e => simp [hg] at h
+      | ok skipped => simp only [hg] at h; rw [skipGroup_add_of_ok k hg]; exact h
+    · simpa only [hw, ite_false] using h
+
+/-- A successful loop gives its accumulator, then records kept by more steps or another one. -/
+private theorem records_go_add_of_ok {fuel : Nat} {bytes : List UInt8} {acc out : List Record}
+    (h : records.go fuel bytes acc = .ok out) :
+    ∃ rs, out = acc.reverse ++ rs ∧
+      ∀ k acc', records.go (fuel + k) bytes acc' = .ok (acc'.reverse ++ rs) := by
+  induction fuel generalizing bytes acc out with
+  | zero =>
+    cases bytes with
+    | nil =>
+      simp only [records.go, Except.ok.injEq] at h
+      exact ⟨[], by simp [h], fun k acc' => by cases k <;> simp [records.go]⟩
+    | cons _ _ => simp [records.go] at h
+  | succ n ih =>
+    cases bytes with
+    | nil =>
+      simp only [records.go, Except.ok.injEq] at h
+      exact ⟨[], by simp [h], fun k acc' => by simp [records.go]⟩
+    | cons b bs =>
+      simp only [records.go] at h
+      cases hr : readRecord n (b :: bs) with
+      | error e => simp [hr, bind, Except.bind] at h
+      | ok res =>
+        obtain ⟨r, rest⟩ := res
+        simp only [hr, bind, Except.bind] at h
+        obtain ⟨rs, hout, hgo⟩ := ih h
+        refine ⟨r :: rs, by simp [hout], fun k acc' => ?_⟩
+        rw [Nat.add_right_comm]
+        simp only [records.go, readRecord_add_of_ok k hr, bind, Except.bind, hgo]
+        simp
+
+/-- A well-formed record before a message is read first, then the records of the message. -/
+theorem records_encodeRecord_append {r : Record} (hr : r.WellFormed) {bytes : List UInt8}
+    {rs : List Record} (h : records bytes = .ok rs) :
+    records (encodeRecord r ++ bytes) = .ok (r :: rs) := by
+  obtain ⟨rs', hout, hgo⟩ := records_go_add_of_ok (h : records.go bytes.length bytes [] = .ok rs)
+  have h2 := two_le_length_encodeRecord r
+  obtain ⟨c, cs, hc⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega) :
+    encodeRecord r ≠ [])
+  have hlen : (encodeRecord r ++ bytes).length = (cs.length + bytes.length) + 1 := by
+    simp [hc]
+  unfold records
+  rw [hlen, hc, List.cons_append, records.go, ← List.cons_append, ← hc,
+    readRecord_encodeRecord hr bytes (by simp [hc])]
+  simp only [bind, Except.bind]
+  rw [Nat.add_comm, hgo cs.length [r]]
+  simp [hout]
 
 /-- The bytes of a serialized message are the encoding of its records. -/
 theorem toList_serialize (rs : List Record) :

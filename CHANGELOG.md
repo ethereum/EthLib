@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the libp2p Noise payload decoder skips a record of an unknown field written before an accepted payload ([#7048](https://github.com/ethereum/EthLib/pull/7048)).
+  `decodePayload_encodeRecord_append` (new, `Networking/Proofs/Noise/Identity.lean`) proves it while the input fits in 65535 bytes.
+  `records_encodeRecord_append` (new, `Networking/Proofs/Encoding/Protobuf.lean`) proves that the protobuf reader reads a well-formed record written before a message first, then the records of the message.
 - In Lean, libp2p Noise payload encoding is injective, re-encoding is not total on accepted payloads, and decoding exhibits five classes of wire malleability ([#7048](https://github.com/ethereum/EthLib/pull/7048)).
   `encodePayload_injective`, `exists_decodePayload_encodePayload_too_long`, `decodePayload_malleable_swap`, `decodePayload_malleable_overlong_varint`, `decodePayload_malleable_unknown_field`, `decodePayload_malleable_duplicate_field` and `decodePayload_malleable_split_extensions` (new, `Networking/Proofs/Noise/Identity.lean`) state them.
   `skipGroup_succ_of_ok` (`Networking/Proofs/Encoding/Protobuf.lean`, formerly private) is now public.
