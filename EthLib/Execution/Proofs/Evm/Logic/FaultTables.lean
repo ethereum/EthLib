@@ -19,15 +19,15 @@ Those two rules hold for the opcodes of six tables, whose errors never abort the
 
 The gas rule also holds for SLOAD and for the opcodes that read the environment or an account.
 
-A full stack halts the frame at the environment opcodes that push a word the frame fixes.
-
 From Istanbul, at most 2300 gas at SSTORE halts the frame too.
 
 From Berlin, less than 2100 gas at SLOAD of a cold slot halts the frame too.
 
 So does a creation with less gas than its price before the message.
 
-The halt tactic applies all these rules but those for a cold slot, a creation and a full stack.
+So does a full stack with gas for the price, at an environment opcode that reads a word.
+
+The halt tactic applies all these rules but the last three.
 -/
 
 @[expose] public section
@@ -369,7 +369,24 @@ theorem gas_short_of_environmentStep {byte : UInt8} {op : Op}
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG_of_environmentStep hlt hbyte hop htable hgas).toSpec
 
-/-- A full stack halts the frame at an environment opcode that pushes a word the frame fixes.
+/-- On a full stack, an environment opcode that reads a word fails, out of gas below its price. -/
+private theorem step_of_environmentStep_full {byte : UInt8} {op : Op} {cost : Nat}
+    {value : Evm fork Nat → U256} {evm : Evm fork Nat} (hlt : pc < code.size)
+    (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
+    (htable : environmentStep fork op = some (readFrame cost value))
+    (hfull : stack.length = STACK_LIMIT) (hcode : evm.code = code) (hpc : evm.pc = pc)
+    (hst : evm.stack.val = stack) :
+    step fork evm = .error (if cost ≤ evm.gas then .stackOverflow else .outOfGas) := by
+  subst hcode hpc
+  rw [step_of_instruction hlt (by rw [hbyte]; exact hop) (instruction_of_environmentStep htable),
+    readFrame_of_length_eq (by rw [hst]; exact hfull)]
+  by_cases hg : cost ≤ evm.gas
+  · simp [GasMeter.charge, hg, Nat.not_lt.mpr hg, Except.bind, Functor.map, Except.map]
+  · simp [GasMeter.charge, hg, Nat.lt_of_not_le hg, Except.bind, Functor.map, Except.map]
+
+/-- With the one-counter meter, a full stack halts the frame on an overflow at its price.
+
+The opcode reads the environment, pays its price, then pushes a word that it reads from the frame.
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem stack_overflowG_of_environmentStep {byte : UInt8} {op : Op}
@@ -381,54 +398,36 @@ theorem stack_overflowG_of_environmentStep {byte : UInt8} {op : Op}
     (hbyte : code[pc] = byte)
     -- The byte decodes to the opcode `op` at this fork.
     (hop : Op.ofByte fork byte = some op)
-    -- The opcode pays `cost`, then pushes a word that the frame fixes.
+    -- The opcode pays `cost`, then pushes a word that it reads from the frame.
     (htable : environmentStep fork op = some (readFrame cost value))
     -- The stack is full.
-    (hfull : STACK_LIMIT ≤ stack.length) :
+    (hfull : stack.length = STACK_LIMIT)
+    -- The frame holds at least the price.
+    (hgas : cost ≤ gas) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc stack memory gas state substate returnData)
-      -- The frame is out of gas below the price, and overflows the stack from the price on.
-      (fun evm => ∃ e, (e = .outOfGas ∨ e = .stackOverflow) ∧
-        -- The frame halted on `e`, with no output, no gas, and its starting state and substate.
-        Faulted e state substate evm) :=
-  At.faultG_of_fails_le_allowed fun evm hcode _ hpc hst _ _ _ => by
-    subst hcode hpc
-    rw [step_of_instruction hlt (by rw [hbyte]; exact hop) (instruction_of_environmentStep htable)]
-    -- No stack holds more than `STACK_LIMIT` words, so the stack of the frame holds that many.
-    have hlen : evm.stack.val.length = STACK_LIMIT := by
-      have hmax := evm.stack.property
-      rw [hst] at hmax ⊢
-      omega
-    rw [readFrame_of_length_eq hlen]
-    by_cases hg : cost ≤ evm.gas
-    -- With gas for the price, the push fails on the full stack.
-    · refine ⟨_, .inr rfl, rfl, ?_⟩
-      simp [GasMeter.charge, Nat.not_lt.mpr hg, Except.bind]
-      rfl
-    -- Below the price, the charge fails out of gas.
-    · refine ⟨_, .inl rfl, rfl, ?_⟩
-      simp [GasMeter.charge, Nat.lt_of_not_le hg, Except.bind]
-      rfl
+      -- It halted on a stack overflow, with no output, no gas, and its starting state and substate.
+      (Faulted .stackOverflow state substate) := by
+  apply Triple.of_step
+  intro evm hat
+  obtain ⟨hcode, -, -, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
+  -- With gas for the price, the push fails on the full stack.
+  have hstep : step fork evm = .error .stackOverflow := by
+    rw [step_of_environmentStep_full hlt hbyte hop htable hfull hcode hpc hst, hg, ite_eq_left hgas]
+  refine ⟨_, ⟨Step.halt hrun hstep rfl, ?_⟩, rfl, rfl, rfl, rfl, rfl, hs, hss⟩
+  -- With less gas, the step fails too: on the charge, or on the push.
+  rintro k low rfl
+  exact .inl (.inl ⟨_, step_of_environmentStep_full hlt hbyte hop htable hfull hcode hpc hst⟩)
 
-/-- A full stack halts the frame at an environment opcode that pushes a word the frame fixes. -/
+/-- With the one-counter meter, a full stack halts the frame on an overflow at its price. -/
 theorem stack_overflow_of_environmentStep {byte : UInt8} {op : Op}
-    -- The price of the opcode, and the word that it pushes.
-    {cost : Nat} {value : Evm fork Nat → U256}
-    -- The program counter is inside the code.
-    (hlt : pc < code.size)
-    -- The code holds `byte` at the program counter.
-    (hbyte : code[pc] = byte)
-    -- The byte decodes to the opcode `op` at this fork.
+    {cost : Nat} {value : Evm fork Nat → U256} (hlt : pc < code.size) (hbyte : code[pc] = byte)
     (hop : Op.ofByte fork byte = some op)
-    -- The opcode pays `cost`, then pushes a word that the frame fixes.
     (htable : environmentStep fork op = some (readFrame cost value))
-    -- The stack is full.
-    (hfull : STACK_LIMIT ≤ stack.length) :
-    -- The frame at `pc` stops.
+    (hfull : stack.length = STACK_LIMIT) (hgas : cost ≤ gas) :
     Spec fork (At code message pc stack memory gas state substate returnData)
-      -- It is out of gas below the price, and overflows the stack from the price on.
-      (fun evm => ∃ e, (e = .outOfGas ∨ e = .stackOverflow) ∧ Faulted e state substate evm) :=
-  (stack_overflowG_of_environmentStep hlt hbyte hop htable hfull).toSpec
+      (Faulted .stackOverflow state substate) :=
+  (stack_overflowG_of_environmentStep hlt hbyte hop htable hfull hgas).toSpec
 
 /-- An opcode that reads an account runs its entry. -/
 private theorem instruction_of_accountStep {op : Op}

@@ -2473,9 +2473,9 @@ It holds at every fork with the one-counter meter, and needs no bound on that va
 The opcode pays its price before a value of `2^256` or more aborts the run.
 So below the price its error halts only the frame (`errorsMeet_environmentStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsMemory.lean`).
 `Logic.stack_overflow_of_environmentStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a full stack at ADDRESS, ORIGIN, CALLER, CALLVALUE, COINBASE and TIMESTAMP, PREVRANDAO from Paris, CHAINID from Istanbul and SLOTNUM from Glamsterdam, with the one-counter meter.
-Each of these opcodes pays its price, then pushes a word that the frame fixes, so its errors never abort the run.
-The frame halts out of gas below the price, and on a stack overflow from the price on (`readFrame_of_length_eq`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
-The rule holds for every gas, so it states only that the error is one of these two.
+Each of these opcodes pays its price, then pushes a word that it reads from the frame (`readFrame_of_length_eq`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
+With at least the price in gas, the frame halts on a stack overflow, and keeps its starting state and substate.
+Below the price, `Logic.gas_short_of_environmentStep` applies instead.
 No rule covers a stack overflow at NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY before Paris.
 With gas for the price, a value of `2^256` or more aborts the run there, so such a rule would need the value to fit a word.
 BLOCKHASH and BLOBHASH pop one word and push one, so they cannot overflow the stack.

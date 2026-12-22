@@ -9,12 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the program logic covers a full stack at the environment opcodes that push a word the frame fixes ([#7099](https://github.com/ethereum/EthLib/pull/7099)).
-  `stack_overflowG_of_environmentStep` and `stack_overflow_of_environmentStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts and keeps its starting state and substate.
-  One premise is that the table entry of the opcode pays a price, then pushes a word that the frame fixes.
+- In Lean, the program logic covers a full stack at the environment opcodes that push a word they read from the frame ([#7099](https://github.com/ethereum/EthLib/pull/7099)).
+  `stack_overflowG_of_environmentStep` and `stack_overflow_of_environmentStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter meter, the frame halts on a stack overflow and keeps its starting state and substate.
+  The premises are that the table entry of the opcode pays a price, then pushes a word that it reads from the frame, that the stack holds `STACK_LIMIT` words, and that the frame holds at least the price.
   That covers ADDRESS, ORIGIN, CALLER, CALLVALUE, COINBASE and TIMESTAMP, PREVRANDAO from Paris, CHAINID from Istanbul and SLOTNUM from Glamsterdam.
-  The other premise is that the stack holds at least `STACK_LIMIT` words.
-  The error is out of gas below the price, and a stack overflow from the price on.
   `readFrame_of_length_eq` (new, `Execution/Proofs/Evm/Instructions/EnvironmentData.lean`) states that, for any gas meter, such an entry on a full stack pays the price and then fails with a stack overflow.
 
 - In Lean, the reader of the number fields of a genesis file accepts exactly three forms, and reads each to the value it writes ([#7097](https://github.com/ethereum/EthLib/pull/7097)).
