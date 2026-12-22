@@ -521,6 +521,29 @@ theorem applyTransaction_eq_result {env : BlockEnvironment fork} {index : Nat}
     simp only [ApplyTransactionRun.result, rootOk, outcomeEq, Functor.map, Except.map]
     rfl
 
+/-- A transaction that enters the body never lowers the cumulative gas of the receipts.
+
+This holds for any observer whose monads are those of EVM errors and of block errors. -/
+theorem applyTransactionWith_cumulativeGasUsed_le
+    {obs : BodyObserver (Except EvmError) (Except BlockError) fork}
+    {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
+    {tx : Transaction} {overrides : BodyOverrides}
+    (h : applyTransactionWith obs env index before tx overrides = .ok after) :
+    before.cumulativeGasUsed ≤ after.cumulativeGasUsed := by
+  unfold applyTransactionWith at h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  -- Before and from Byzantium, the output adds the gas used of the run.
+  split at h
+  · simp only [bind, Except.bind, pure, Except.pure] at h
+    cases h
+    exact Nat.le_add_right _ _
+  · obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact Nat.le_add_right _ _
+
 /-- A transaction that enters the body adds one receipt, with the new cumulative gas. -/
 theorem applyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction}
