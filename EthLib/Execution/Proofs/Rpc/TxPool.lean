@@ -193,7 +193,6 @@ theorem exists_pending_of_le {pool : List PoolTransaction} {nextNonceOf : Addres
 namespace ChainView
 
 open EthLib.Execution.Transactions (transactionHash)
-open EthLib.Serialization.JsonRpc (optionJson)
 
 variable {v : ChainView} {pool : List PoolTransaction} {hash : Hash32}
 
@@ -204,19 +203,19 @@ theorem transactionByHashWithPool_eq_included_iff {info : TransactionInfo} :
     v.transactionByHashWithPool pool hash = .ok (some (.included info)) ↔
       v.transactionByHash hash = .ok (some info) := by
   unfold transactionByHashWithPool
-  rcases v.transactionByHash hash with _ | _ | found <;>
+  rcases v.transactionByHash hash with _ | _ | _ <;>
     simp [bind, Except.bind, pure, Except.pure]
 
-/-- With a pool, a lookup by hash finds a pool transaction exactly when no canonical block has it.
+/-- With a pool, a lookup by hash finds a pool transaction exactly in one case.
 
-The transaction is then the first of the pool with that hash. -/
+No canonical block has a transaction of that hash, and it is the first of the pool with it. -/
 theorem transactionByHashWithPool_eq_pooled_iff {t : PoolTransaction} :
     v.transactionByHashWithPool pool hash = .ok (some (.pooled t)) ↔
       (∀ r ∈ v.canonical, ∀ tx ∈ r.block.transactions, transactionHash tx ≠ .ok hash) ∧
         t.hash = hash ∧ ∃ front back, pool = front ++ t :: back ∧ ∀ u ∈ front, u.hash ≠ hash := by
   rw [← transactionByHash_eq_none_iff]
   unfold transactionByHashWithPool
-  rcases v.transactionByHash hash with _ | _ | found <;>
+  rcases v.transactionByHash hash with _ | _ | _ <;>
     simp [bind, Except.bind, pure, Except.pure, List.find?_eq_some_iff_append]
 
 /-- With a pool, a lookup by hash finds nothing exactly when nothing has that hash.
@@ -228,15 +227,8 @@ theorem transactionByHashWithPool_eq_none_iff :
         ∀ t ∈ pool, t.hash ≠ hash := by
   rw [← transactionByHash_eq_none_iff]
   unfold transactionByHashWithPool
-  rcases v.transactionByHash hash with _ | _ | found <;>
+  rcases v.transactionByHash hash with _ | _ | _ <;>
     simp [bind, Except.bind, pure, Except.pure]
-
-/-- With a pool, a request for a transaction by hash runs this lookup. -/
-theorem dispatchPool_getTransactionByHash (v : ChainView) (pool : List PoolTransaction)
-    (j : Lean.Json) :
-    v.dispatchPool pool "eth_getTransactionByHash" [j] =
-      some (readParam (hash32 "transaction hash") j >>= fun hash =>
-        optionJson foundTransactionJson <$> v.transactionByHashWithPool pool hash) := rfl
 
 end ChainView
 

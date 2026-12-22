@@ -10022,7 +10022,7 @@ A signed transaction of every kind reads back from its JSON form (`transactionOf
 A typed transaction holds its parity as a 256-bit number, while the schema types it as a byte, so the round trip asks that parity to be below 256.
 That bound holds for every transaction whose signature names a sender (`parityIsByte_of_recoverSender`).
 The object that the methods return for a transaction of a block reads back as its transaction too (`transactionOfJson_transactionInfoJson`).
-So does the object of a transaction of a pool (`transactionOfJson_pendingTransactionJson`).
+So does the object of a transaction of a pool, under the same parity bound (`transactionOfJson_pendingTransactionJson`).
 The object of a transaction of a block holds the context of that block, the sender that its signature names, its hash, and its effective gas price at the base fee of the block (`BlockRecord.transactionInfo_eq_ok`, `Proofs/Rpc/TransactionInfo.lean`).
 A lookup by hash returns only that object for a transaction of that hash, at its index in a canonical block (`transactionByHash_some`).
 It finds nothing exactly when no canonical block has one (`transactionByHash_eq_none_iff`).
@@ -10035,6 +10035,7 @@ The view holds no transaction pool, so its own lookup answers `null` in that cas
 `servePool` (`Execution/Rpc/TxPool.lean`) takes a pool beside the view, and its lookup follows the whole rule.
 It finds a transaction of a block exactly when the view does, so the pool never hides that block (`transactionByHashWithPool_eq_included_iff`, `Proofs/Rpc/TxPool.lean`).
 When no canonical block has a transaction of the hash, it finds the first one of the pool with that hash (`transactionByHashWithPool_eq_pooled_iff`).
+It compares the hash that each pool entry recorded when it was read, and does not hash the transaction again.
 It reads the whole pool that the caller gives, so that transaction may be neither pending nor queued.
 One example is a transaction whose nonce its account has passed.
 It finds nothing exactly when neither the canonical blocks nor the pool have one (`transactionByHashWithPool_eq_none_iff`).

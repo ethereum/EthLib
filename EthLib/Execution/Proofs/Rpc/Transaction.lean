@@ -361,16 +361,13 @@ theorem transactionOfJson_transactionInfoJson {r : BlockRecord} {index : Nat} {t
   exact transactionOfJson_extra _ _ tx (by simp) (by simp [txNames])
     (by rintro t rfl; rfl) (by rintro t rfl; rfl) hpar
 
-/-- The reader of transactions reads the transaction back from the object of a pool transaction. -/
-theorem transactionOfJson_pendingTransactionJson {v : ChainView} {tx : Transaction}
-    {t : PoolTransaction} (h : v.poolTransaction tx = .ok t) :
-    transactionOfJson (pendingTransactionJson t) = .ok tx := by
-  unfold ChainView.poolTransaction at h
-  obtain ⟨sender, hs, h⟩ := bind_ok_iff.mp h
-  obtain ⟨hash, -, h⟩ := bind_ok_iff.mp h
-  cases h
-  have hpar := parityIsByte_of_recoverSender (mapError_ok_iff.mp hs)
+/-- The reader of transactions reads the transaction back from the object of a pool transaction.
+
+A typed transaction needs a parity below 256. -/
+theorem transactionOfJson_pendingTransactionJson (t : PoolTransaction) (h : ParityIsByte t.tx) :
+    transactionOfJson (pendingTransactionJson t) = .ok t.tx := by
+  obtain ⟨sender, hash, tx⟩ := t
   exact transactionOfJson_extra _ _ tx (by simp) (by simp [txNames])
-    (by rintro t rfl; rfl) (by rintro t rfl; rfl) hpar
+    (by rintro t rfl; rfl) (by rintro t rfl; rfl) h
 
 end EthLib.Execution.Rpc

@@ -150,12 +150,6 @@ theorem transactionByHash_eq_none_iff {v : ChainView} {hash : Hash32} :
   · simp
   · cases hi : r.transactionInfo index tx <;> simp [hi, Functor.map, Except.map]
 
-/-- A lookup by hash finds nothing only when no canonical block has a transaction of it. -/
-theorem transactionByHash_none {v : ChainView} {hash : Hash32}
-    (h : v.transactionByHash hash = .ok none) :
-    ∀ r ∈ v.canonical, ∀ tx ∈ r.block.transactions, transactionHash tx ≠ .ok hash :=
-  transactionByHash_eq_none_iff.mp h
-
 /-- A lookup by block and index returns the transaction at that index of the block it names. -/
 theorem transactionByBlockAndIndex_some {v : ChainView} {p : BlockParam} {index : Nat}
     {info : TransactionInfo} (h : v.transactionByBlockAndIndex p index = .ok (some info)) :
