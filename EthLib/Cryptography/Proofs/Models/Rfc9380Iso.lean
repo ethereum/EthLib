@@ -16,7 +16,7 @@ In a field of the characteristic `p` of [§8.8.2][suite] with `I^2 = -1`, it sen
 
 Where a denominator is `0`, [§6.6.3][ab] asks for the identity point instead.
 
-No theorem here shows that the map is a group homomorphism, or that its degree is 3.
+Another module proves that the map is then a group homomorphism; no theorem states its degree.
 
 [iso]: https://www.rfc-editor.org/rfc/rfc9380#appendix-E.3
 [suite]: https://www.rfc-editor.org/rfc/rfc9380#section-8.8.2
