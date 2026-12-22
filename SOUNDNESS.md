@@ -14287,6 +14287,12 @@ So the check does not rest on one CPU architecture.
 On `master` and `pq` a running replay finishes, and a newer push replaces only a run that has not started.
 So a replay can skip a commit, but the latest commit on each of the two branches is always replayed.
 
+Two commits were also replayed outside this CI, from source and with `scripts/replay.sh`, on x86-64 and on arm64 (Fujitsu A64FX).
+On `master` at `c4474ed4`, 2,329 modules replayed, and on `pq` at `246adf33`, 2,670 modules replayed.
+No replay failed, and the other modules declare nothing.
+The records, logs and build trees are public: [independent replays](https://github.com/Echo-Merlini/independent-runs).
+These replays cover only those two commits, and they also use Lean's own kernel.
+
 ## Gap D: does the use of EthLib hold together?
 
 ### D1. The client's obligations
