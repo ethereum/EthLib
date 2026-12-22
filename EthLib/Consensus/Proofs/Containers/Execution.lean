@@ -9,6 +9,7 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.ForkKind
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 public import EthLib.Serialization.Proofs.Ssz.Typed.Since
 public import EthLib.Serialization.Proofs.Ssz.Type.Legality
+import EthLib.Serialization.Proofs.Ssz.Codec.Bounds
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootUnfold
 public import EthLib.Serialization.Proofs.Ssz.Codec.Summary
 
@@ -361,5 +362,204 @@ theorem ExecutionPayload.hashTreeRoot_header {preset : Preset} {fork : Fork}
     simp [SszType.desc, SszType.toValue, SszFields.descs, SszFields.toValues,
       ExecutionPayload.fieldDescs, ExecutionPayload.fieldValues, capella, deneb,
           gloas]
+
+
+/-- Any fixed-size SSZ type contributes its static width to a container. -/
+private theorem staticFieldSize {α : Type} [SszType α] [LawfulSszType α]
+    {a : α} {n w : Nat} (hw : (desc α).fixedSize = some w)
+    (h : Representable (desc α) (toValue a) n) : fieldSize (desc α) n = w := by
+  have bounds := withinBounds_of_representable h (LawfulSszType.fits a)
+  have eq := bounds_of_fixedSize (desc α) hw
+  have lo := bounds.1
+  have hi := bounds.2 w eq.2
+  rw [eq.1] at lo
+  simp only [fieldSize, offsetWidth_of_fixedSize hw, Nat.add_zero]
+  exact Nat.le_antisymm hi lo
+
+/-- A progressive list's encoded size is the sum of its element field sizes. -/
+private theorem progressiveList_size {α : Type} [SszType α] {limit : Option Nat}
+    {xs : List α} {n : Nat} (f : α → Nat)
+    (hn : Representable (.progressiveList (desc α) limit) (.seq (xs.map toValue)) n)
+    (he : ∀ (a : α) (k : Nat), Representable (desc α) (toValue a) k →
+      fieldSize (desc α) k = f a) :
+    n = (xs.map f).sum := by
+  cases hn with
+  | @progressiveList _ _ _ sizes each _ =>
+    rw [List.map_map]
+    congr 1
+    apply List.map_congr_left
+    intro a ha
+    exact he a _ (each _ (List.mem_map_of_mem ha))
+
+/-- Summing a constant over a list multiplies by its length. -/
+private theorem sum_map_const {α : Type} (xs : List α) (w : Nat) :
+    (xs.map (fun _ => w)).sum = w * xs.length := by
+  induction xs with
+  | nil => simp
+  | cons _ _ ih => simp [ih, Nat.mul_succ, Nat.add_comm]
+
+/-- A bounded byte list occupies its byte count plus its 4-byte container offset. -/
+private theorem byteListFieldSize {bound n : Nat} {a : SszList UInt8 bound}
+    (h : Representable (desc (SszList UInt8 bound)) (toValue a) n) :
+    fieldSize (desc (SszList UInt8 bound)) n = a.data.size + 4 := by
+  change Representable (.byteList bound) (.bytes ⟨a.data⟩) n at h
+  cases h
+  rfl
+
+/-- A progressive byte list occupies its byte count plus its 4-byte container offset. -/
+private theorem progressiveBytesFieldSize {a : ProgressiveList UInt8} {n : Nat}
+    (h : Representable (desc (ProgressiveList UInt8)) (toValue a) n) :
+    fieldSize (desc (ProgressiveList UInt8)) n = a.data.size + 4 := by
+  have he := progressiveList_size (α := UInt8) (xs := a.data.toList) (fun _ => 1) h
+    (fun _ _ hv => staticFieldSize (by decide) hv)
+  rw [sum_map_const] at he
+  change n + 4 = _
+  simpa using he
+
+/-- A fixed-width byte vector occupies its declared length in a container. -/
+private theorem byteVectorFieldSize {m n : Nat} [NeZero m] {v : Vector UInt8 m}
+    (h : Representable (desc (Vector UInt8 m)) (toValue v) n) :
+    fieldSize (desc (Vector UInt8 m)) n = m := by
+  have hw : (desc (Vector UInt8 m)).fixedSize = some m := by
+    simp [desc, Desc.fixedSize]
+  exact staticFieldSize hw h
+
+/-- From Gloas, a payload's transaction list occupies 4 bytes plus raw bytes per transaction. -/
+private theorem transactionsSize_of_ge {preset : Preset} {fork : Fork}
+    (glam : .glamsterdam ≤ fork) {payload : ExecutionPayload preset fork} {n : Nat}
+    (h : Representable
+      (desc (LimitedProgressiveList (ProgressiveList UInt8)
+        preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat))
+      (toValue payload.transactions) n) :
+    n = ((payload.transactions.data.toList).map (fun a => a.data.size + 4)).sum := by
+  have hval : toValue payload.transactions =
+      .seq ((payload.transactions.data.toList.map fun a => (⟨a.data⟩ : ProgressiveList UInt8)).map
+        toValue) := by
+    simp only [toValue, List.map_map]
+    congr 1
+    apply List.map_congr_left
+    intro a _
+    simp [Function.comp, glam]
+  rw [hval] at h
+  have he := progressiveList_size (α := ProgressiveList UInt8)
+    (xs := payload.transactions.data.toList.map fun a => (⟨a.data⟩ : ProgressiveList UInt8))
+    (fun a => a.data.size + 4) h (fun a _ ha => progressiveBytesFieldSize ha)
+  rw [List.map_map] at he
+  exact he
+
+/-- From Gloas, a payload's withdrawal list occupies 44 bytes per withdrawal. -/
+private theorem withdrawalsSize_of_ge {preset : Preset} {fork : Fork}
+    (glam : .glamsterdam ≤ fork) {payload : ExecutionPayload preset fork} {n : Nat}
+    (h : Representable
+      (desc (LimitedProgressiveList Withdrawal preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat))
+      (toValue (payload.withdrawals (Nat.le_trans (by decide) glam))) n) :
+    n = 44 * (payload.withdrawals (Nat.le_trans (by decide) glam)).data.size := by
+  have he := progressiveList_size (α := Withdrawal)
+    (xs := (payload.withdrawals (Nat.le_trans (by decide) glam)).data.toList)
+    (fun _ => 44) h (fun _ _ hw => staticFieldSize (by decide) hw)
+  simpa [sum_map_const] using he
+
+/-- Unpack a progressive container representation into per-field sizes summing to `n`. -/
+private theorem unpackProgressiveContainer {active : List Bool} {names : List String}
+    {fields : List Desc} {values : List Value} {n : Nat}
+    (h : Representable (.progressiveContainer active names fields) (.seq values) n) :
+    ∃ sizes : Desc → Value → Nat,
+      (∀ pair ∈ fields.zip values, Representable pair.1 pair.2 (sizes pair.1 pair.2)) ∧
+      n = ((fields.zip values).map fun pair => fieldSize pair.1 (sizes pair.1 pair.2)).sum := by
+  cases h with
+  | progressiveContainer each _ => exact ⟨_, each, rfl⟩
+
+/-- Normalize the sum of the nineteen Gloas execution-payload field widths. -/
+private theorem normalizePayloadWidth (bloom extra txCount txBody wd bal : Nat) :
+    32 + (20 + (32 + (32 + (bloom + (32 + (8 + (8 + (8 + (8 + (extra + 4 + (32 + (32 +
+      (txBody + 4 * txCount + 4 + (44 * wd + 4 + (8 + (8 + (bal + 4 + (8 + 0)))))))))))))))))) =
+    284 + bloom + extra + 4 * txCount + txBody + 44 * wd + bal := by omega
+
+/-- Exact SSZ serialized byte length of an execution payload from Gloas on.
+
+Every transaction contributes its raw bytes plus a 4-byte list offset, even when empty. -/
+theorem ExecutionPayload.serialize_size_of_ge_glamsterdam {preset : Preset} {fork : Fork}
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    -- The fork is Gloas (Glamsterdam) or later.
+    (glam : .glamsterdam ≤ fork)
+    -- Take any execution payload and byte array.
+    {payload : ExecutionPayload preset fork} {bytes : ByteArray}
+    -- The payload serializes to `bytes`.
+    (serialized : SszType.serialize payload = .ok bytes) :
+    -- The serialized size is 284 bytes plus the bloom width and all four variable fields.
+    bytes.size = 284 + preset.BYTES_PER_LOGS_BLOOM.toNat + payload.extraData.data.size +
+      4 * payload.transactions.data.size +
+      (payload.transactions.data.toList.map (fun a => a.data.size)).sum +
+      44 * (payload.withdrawals (Nat.le_trans (by decide) glam)).data.size +
+      (payload.blockAccessList glam).data.size := by
+  rw [ExecutionPayload.serialize_eq payload] at serialized
+  have hr := representable_of_serialize _ _ _ serialized
+  have hf : ExecutionPayload.fieldsDesc preset fork =
+      .progressiveContainer ExecutionPayload.activeFields (ExecutionPayload.names fork)
+        (ExecutionPayload.fieldDescs preset fork) := by
+    simp [ExecutionPayload.fieldsDesc, glam]
+  rw [hf] at hr
+  obtain ⟨sizes, each, hs⟩ := unpackProgressiveContainer hr
+  rw [hs]
+  have d : Fork.dencun ≤ fork := Nat.le_trans (by decide) glam
+  have c : Fork.shapella ≤ fork := Nat.le_trans (by decide) glam
+  simp only [ExecutionPayload.fieldDescs, ExecutionPayload.fieldValues, glam, d, c, ite_true,
+    dite_eq_left, List.cons_append, List.nil_append, List.zip_cons_cons, List.zip_nil_left,
+    List.forall_mem_cons, List.not_mem_nil] at each
+  simp only [ExecutionPayload.fieldDescs, ExecutionPayload.fieldValues, glam, d, c, ite_true,
+    dite_eq_left, List.cons_append, List.nil_append, List.zip_cons_cons, List.zip_nil_left,
+    List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  rcases each with ⟨v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16,
+    v17, v18, _⟩
+  have h0 := staticFieldSize (w := 32) (by decide) v0
+  have h1 := staticFieldSize (w := 20) (by decide) v1
+  have h2 := staticFieldSize (w := 32) (by decide) v2
+  have h3 := staticFieldSize (w := 32) (by decide) v3
+  have h4 := byteVectorFieldSize v4
+  have h5 := staticFieldSize (w := 32) (by decide) v5
+  have h6 := staticFieldSize (w := 8) (by decide) v6
+  have h7 := staticFieldSize (w := 8) (by decide) v7
+  have h8 := staticFieldSize (w := 8) (by decide) v8
+  have h9 := staticFieldSize (w := 8) (by decide) v9
+  have h10 := byteListFieldSize v10
+  have h11 := staticFieldSize (w := 32) (by decide) v11
+  have h12 := staticFieldSize (w := 32) (by decide) v12
+  have h13 := transactionsSize_of_ge glam (payload := payload) v13
+  have h14 := withdrawalsSize_of_ge glam (payload := payload) v14
+  have h15 := staticFieldSize (w := 8) (by decide) v15
+  have h16 := staticFieldSize (w := 8) (by decide) v16
+  have h17 := progressiveBytesFieldSize v17
+  have h18 := staticFieldSize (w := 8) (by decide) v18
+  have ot : offsetWidth (desc (LimitedProgressiveList (ProgressiveList UInt8)
+      preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat)) = 4 := rfl
+  have ow : offsetWidth (desc (LimitedProgressiveList Withdrawal
+      preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)) = 4 := rfl
+  simp only [h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h15, h16, h17, h18]
+  simp only [fieldSize, h13, h14, ot, ow, Base.sum_map_add, sum_map_const, Array.length_toList]
+  exact normalizePayloadWidth _ _ _ _ _ _
+
+/-- From Gloas on, a payload has minimum serialized length iff all variable fields are empty. -/
+theorem ExecutionPayload.serialize_size_eq_min_iff_of_ge_glamsterdam {preset : Preset} {fork : Fork}
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    -- The fork is Gloas (Glamsterdam) or later.
+    (glam : .glamsterdam ≤ fork)
+    -- Take any execution payload and byte array.
+    {payload : ExecutionPayload preset fork} {bytes : ByteArray}
+    -- The payload serializes to `bytes`.
+    (serialized : SszType.serialize payload = .ok bytes) :
+    -- The serialized size equals the minimum `284 + BYTES_PER_LOGS_BLOOM`.
+    bytes.size = 284 + preset.BYTES_PER_LOGS_BLOOM.toNat ↔
+      -- Exactly when extra data, transactions, withdrawals, and the access list are all empty.
+      payload.extraData.data.size = 0 ∧ payload.transactions.data.size = 0 ∧
+      (payload.withdrawals (Nat.le_trans (by decide) glam)).data.size = 0 ∧
+      (payload.blockAccessList glam).data.size = 0 := by
+  rw [ExecutionPayload.serialize_size_of_ge_glamsterdam glam serialized]
+  constructor
+  · intro he
+    omega
+  · rintro ⟨he, ht, hw, hb⟩
+    have empty : payload.transactions.data.toList = [] :=
+      List.length_eq_zero_iff.mp (by simpa using ht)
+    simp [he, ht, hw, hb, empty]
 
 end EthLib.Consensus
