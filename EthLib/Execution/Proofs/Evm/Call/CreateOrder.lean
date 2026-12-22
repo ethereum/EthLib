@@ -461,7 +461,7 @@ private theorem eq_of_fields {a b : TransactionState} (h1 : a.blockState = b.blo
     (h4 : a.codeWrites = b.codeWrites) (h5 : a.createdAccounts = b.createdAccounts)
     (h6 : a.storageClears = b.storageClears) (h7 : a.transientStorage = b.transientStorage)
     (h8 : a.accountReads = b.accountReads) (h9 : a.storageReads = b.storageReads)
-    (h10 : a.pendingCode = b.pendingCode) : a = b := by
+    (h10 : a.pendingCode = b.pendingCode) (h11 : a.vouchStorage = b.vouchStorage) : a = b := by
   cases a
   cases b
   simp_all

@@ -86,6 +86,8 @@ theorem stepRules_keepsPlain : StepRules fork (KeepsPlain (fork := fork) (Meter 
       createsPlain_of_eq (TransactionState.createdAccounts_setStorage h)⟩
   tstore evm key value :=
     ⟨stepRules_keepsNonceOrCodeFrame.tstore evm key value, createsPlain_of_eq rfl⟩
+  vouch evm key value :=
+    ⟨stepRules_keepsNonceOrCodeFrame.vouch evm key value, createsPlain_of_eq rfl⟩
   log log hs hsub hm hc :=
     ⟨stepRules_keepsNonceOrCodeFrame.log log hs hsub hm hc, createsPlain_of_eq (by rw [hs])⟩
   selfdestruct beneficiary refund h :=

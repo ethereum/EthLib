@@ -544,6 +544,9 @@ theorem stepRules_keepsCodeOrigin :
   tstore _ _ _ :=
     ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
       .of_sub fun _ _ h => h⟩
+  vouch _ _ _ :=
+    ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
+      .of_sub fun _ _ h => h⟩
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := keepsCodeOrigin_finishSelfdestruct h
   incrementNonce _ _ _ h := .incrementNonce h

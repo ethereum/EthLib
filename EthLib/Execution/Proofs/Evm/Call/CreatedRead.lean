@@ -79,6 +79,9 @@ private theorem stepRules_createdRel : StepRules fork (CreatedRel (fork := fork)
   tstore evm key value :=
     ⟨stepRules_readsLe.tstore evm key value,
       CreatedRead.of_readsLe (stepRules_readsLe.tstore evm key value) rfl⟩
+  vouch evm key value :=
+    ⟨stepRules_readsLe.vouch evm key value,
+      CreatedRead.of_readsLe (stepRules_readsLe.vouch evm key value) rfl⟩
   log _ hs _ _ _ := by
     unfold CreatedRel
     rw [hs]

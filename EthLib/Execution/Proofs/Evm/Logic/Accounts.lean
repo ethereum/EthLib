@@ -68,6 +68,13 @@ theorem instruction_tstore (h : .dencun ≤ fork) :
     environmentStep, accountStep, storageStep, transientStorageStep, h, HOrElse.hOrElse,
     OrElse.orElse, Option.orElse]
 
+/-- From Hegotá, VOUCH runs the write of a word of vouch storage. -/
+theorem instruction_vouch (h : .hegota ≤ fork) :
+    instruction (Meter := Meter) fork .vouch = some vouchStep := by
+  simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
+    environmentStep, accountStep, storageStep, transientStorageStep, h, HOrElse.hOrElse,
+    OrElse.orElse, Option.orElse]
+
 /-- SELFDESTRUCT runs the step that moves the balance and stops the frame. -/
 theorem instruction_selfdestruct :
     instruction (Meter := Meter) fork .selfdestruct = some (selfdestructStep fork) :=
@@ -158,6 +165,35 @@ theorem tstore_rule (hfork : .dencun ≤ fork) {key value : U256} (hlt : pc < co
     exact charge_nat hgas
   have hstatic' : evm.message.isStatic = false := hm ▸ hstatic
   simp only [tstoreStep, popWord, hstack, Stack.pop, chargeGas, hcharge, bind, Except.bind,
+    pure, Except.pure, hstatic', Bool.false_eq_true, ↓reduceIte]
+  exact ⟨_, rfl, hc, hj, hm, by simp [advance, hpc], rfl, hmem, rfl, hrun, herr, hout,
+    by rw [← hs, ← hm]; rfl, hss, hrd⟩
+
+/-- From Hegotá, VOUCH writes a word of vouch storage of the current account at a key.
+
+It pops the key, then the word, and costs 100 gas, by EIP-8565.
+
+The frame must be able to change the state. -/
+theorem vouch_rule (hfork : .hegota ≤ fork) {key value : U256} (hlt : pc < code.size)
+    -- The opcode is VOUCH, the call is writable and the frame can pay.
+    (hbyte : code[pc] = 0xa5) (hstatic : message.isStatic = false) (hgas : 100 ≤ gas)
+    -- The frame is not the pure context of a proof frame, where EIP-8141 does not admit VOUCH.
+    (hpure : message.txEnv.pure = false) :
+    -- VOUCH reads the key and value from the top of the stack.
+    Hoare fork (At code message pc (key :: value :: rest) memory gas state substate returnData)
+      -- It pops both words, advances one byte, spends 100 gas and records the vouch.
+      (At code message (pc + 1) rest memory (gas - 100)
+        (state.setVouchStorage message.currentTarget (U256.toBeBytes key) value) substate
+        returnData) := by
+  apply At.rule hlt hbyte (ofByte_of_decode (op := .vouch) rfl hfork) (instruction_vouch hfork)
+    (by simp [hpure])
+  rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
+  have hstack : evm.stack = ⟨key :: value :: rest, hst ▸ evm.stack.property⟩ := Subtype.ext hst
+  have hcharge : GasMeter.charge evm.gas OPCODE_VOUCH = .ok (gas - 100) := by
+    rw [hg]
+    exact charge_nat hgas
+  have hstatic' : evm.message.isStatic = false := hm ▸ hstatic
+  simp only [vouchStep, popWord, hstack, Stack.pop, chargeGas, hcharge, bind, Except.bind,
     pure, Except.pure, hstatic', Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, rfl, hc, hj, hm, by simp [advance, hpc], rfl, hmem, rfl, hrun, herr, hout,
     by rw [← hs, ← hm]; rfl, hss, hrd⟩

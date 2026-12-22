@@ -127,7 +127,7 @@ local macro "errkept_tac" : tactic => `(tactic| (
     calldataloadStep, copyToMemory, returndatacopyStep, haltWithOutput, returnStep, revertStep,
     blockhashStep, blobhashStep, balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
     accessAddress, accessStorageKey, TransactionState.getAccountCode, sloadStep, tloadStep,
-    tstoreStep,
+    tstoreStep, vouchStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, txparamStep, framedataloadStep,
     frameCopy, frameparamStep, hasclaimStep,
     approveStep, available, setselfdelegateStep,
@@ -227,7 +227,7 @@ private theorem errKept_storage {op : Op}
       split <;> exact pops
     · exact .inr ⟨rfl, e, rfl, keep, .inr ⟨⟨_, rfl⟩, rfl⟩⟩
 
-/-- TLOAD and TSTORE keep the error. -/
+/-- TLOAD, TSTORE and VOUCH keep the error. -/
 private theorem errKept_transient {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hf : transientStorageStep fork op = some f) {evm after : Evm fork Meter}

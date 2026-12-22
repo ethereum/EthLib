@@ -101,6 +101,8 @@ private theorem stepRules_keepsEmpty (hfork : .paris ≤ fork) :
     exact empty address hempty' other
   tstore _ _ _ := ⟨⟨SettledLe.of_getAccountOptional fun _ => rfl, rfl, rfl⟩,
     fun empty _ => empty⟩
+  vouch _ _ _ := ⟨⟨SettledLe.of_getAccountOptional fun _ => rfl, rfl, rfl⟩,
+    fun empty _ => empty⟩
   log _ hs _ hm hc := ⟨⟨by rw [hs]; exact SettledLe.refl _, hm, hc⟩, fun empty _ => by
     rw [hs]
     exact empty⟩

@@ -148,44 +148,9 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   obtain ⟨prepared, ran, hp, hrun, hdeposit⟩ := processCreateMessage_eq_ok_iff.mp h
   have hblockState : ran.val.state.blockState = state.blockState :=
     (blockState_processMessage hrun).trans (blockState_prepareCreation hp)
-  generalize ended.val = after at hdeposit herr ⊢
-  unfold depositCode at hdeposit
-  dsimp only at hdeposit
   -- Each way the deposit fails rolls back to the snapshot, code included.
-  --
-  -- The one way that writes the code ends with no error.
-  have restored := State.TransactionState.readsAs_restoreTxState hblockState
-  split at hdeposit
-  · cases hdeposit
-    exact restored
-  rename_i hok
-  split at hdeposit
-  · -- A failed deposit of an indicator rolls back too, and a successful one has no error.
-    cases hdeposit
-    rcases depositIndicator_eq _ ran.val _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
-    · rw [he]
-      exact restored
-    · rw [he] at herr
-      exact absurd herr hok
-  split at hdeposit
-  · cases hdeposit
-    exact restored
-  split at hdeposit
-  · cases hdeposit
-    exact restored
-  split at hdeposit
-  · cases hdeposit
-    split
-    · exact restored
-    · rename_i hfork
-      simp only [hfork, ↓reduceIte] at herr
-      exact absurd herr hok
-  split at hdeposit
-  · cases hdeposit
-    exact restored
-  obtain ⟨_, -, hdeposit⟩ := bind_ok_iff.mp hdeposit
-  cases hdeposit
-  exact absurd herr hok
+  rw [depositCode_state_of_error hdeposit herr]
+  exact State.TransactionState.readsAs_restoreTxState hblockState
 
 /-- A creation that ends with an error reads as the state it is sent from, at every address.
 

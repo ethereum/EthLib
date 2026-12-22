@@ -20,7 +20,7 @@ A rejected signature gives empty output, and the call still succeeds.
 
 From Hegotá, the frame that runs it also checks the code of the account that signed.
 
-A signer whose code fails the check may vouch for a call at a slot of its transient storage.
+A signer whose code fails the check may vouch for a call in its vouch storage.
 -/
 
 @[expose] public section
@@ -51,7 +51,7 @@ def GAS_ECRECOVER : Nat := 3000
 
 From Hegotá, it is 3000 less two warm accesses, by [EIP-8151][eip8151].
 
-[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#gas-cost
+[eip8151]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8151.md#gas-cost
 -/
 def ecrecoverGas (fork : Fork) : Nat :=
   -- EIP-8151, Rationale: `3000 - 2 * WARM_ACCESS = 2800`, so a warm signer costs 3000 in all.
@@ -89,28 +89,14 @@ def compute (data : ByteArray) : ByteArray :=
   output (word data 0) (Base.ByteOrder.ofBE (word data 32).toList)
     (Base.ByteOrder.ofBE (word data 64).toList) (Base.ByteOrder.ofBE (word data 96).toList)
 
-/-- The prefix of the slots of vouches: the Keccak-256 hash of the text `EIP-8151 vouch`.
+/-- The key of a vouch for the four words that recovery used, from [EIP-8565][eip8565].
 
-[EIP-8151][eip8151] gives it, from Hegotá.
-
-[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#vouched-signatures
--/
-def VOUCH_PREFIX : Vector UInt8 32 :=
-  -- `VOUCH_PREFIX = keccak256(b"EIP-8151 vouch")`.
-  Cryptography.Hash.Keccak.keccak256 "EIP-8151 vouch".toUTF8
-
-/-- The slot of transient storage where a signer vouches for a call on `data`, from Hegotá.
-
-The slot covers the four words that the recovery reads, so a vouch holds for one signature.
-
-[EIP-8151][eip8151] defines it.
-
-[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#vouched-signatures
+[eip8565]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8565.md#ecrecover
 -/
 def vouchSlot (data : ByteArray) : Vector UInt8 32 :=
-  -- `slot = keccak256(VOUCH_PREFIX + hash + v + r + s)`, with the words zero-padded as read.
+  -- Hash exactly the first 128 bytes, right-padded with zeros.
   Cryptography.Hash.Keccak.keccak256
-    ⟨VOUCH_PREFIX.toArray ++ (word data 0).toArray ++ (word data 32).toArray ++
+    ⟨(word data 0).toArray ++ (word data 32).toArray ++
       (word data 64).toArray ++ (word data 96).toArray⟩
 
 /-- Run the precompile at `fork` on `data` with `gas` available.

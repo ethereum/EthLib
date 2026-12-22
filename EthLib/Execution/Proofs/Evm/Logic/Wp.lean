@@ -166,11 +166,12 @@ def wp (fork : Fork) (runChild : MessageRunner fork Meter bound) (op : Op)
   | .extcodesize => Ends evm Q (extcodesizeStep evm)
   | .extcodecopy => Ends evm Q (extcodecopyStep evm)
   | .extcodehash => .constantinople ≤ fork ∧ Ends evm Q (extcodehashStep evm)
-  -- The opcodes of storage, transient storage and logs.
+  -- The opcodes of storage, transient storage, vouches and logs.
   | .sload => Ends evm Q (sloadStep evm)
   | .sstore => Ends evm Q (sstoreStep evm)
   | .tload => .dencun ≤ fork ∧ Ends evm Q (tloadStep evm)
   | .tstore => .dencun ≤ fork ∧ Ends evm Q (tstoreStep evm)
+  | .vouch => .hegota ≤ fork ∧ Ends evm Q (vouchStep evm)
   | .log n => Ends evm Q (logStep n.val evm)
   | .selfdestruct => Ends evm Q (selfdestructStep fork evm)
   -- The opcodes of a frame transaction, from Hegotá.

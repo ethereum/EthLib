@@ -220,6 +220,7 @@ private theorem stepRules_sameCodes :
   static h := sameCodes_of_eq (getAccount_of_staticStep h) h.tracker.getCode
   sstore _ _ _ _ h _ := sameCodes_setStorage h
   tstore _ _ _ := sameCodes_of_eq (fun _ => rfl) (fun _ => rfl)
+  vouch _ _ _ := sameCodes_of_eq (fun _ => rfl) (fun _ => rfl)
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
     obtain ⟨⟨-, st, hst⟩, rfl⟩ := finishSelfdestruct_steps h
@@ -235,6 +236,7 @@ private theorem stepRules_keepsIndicators :
   static h := (stepRules_sameCodes.static h).keeps
   sstore e k v st h hr := (stepRules_sameCodes.sstore e k v st h hr).keeps
   tstore e k v := (stepRules_sameCodes.tstore e k v).keeps
+  vouch e k v := (stepRules_sameCodes.vouch e k v).keeps
   log l hs hsub hm hc := (stepRules_sameCodes.log l hs hsub hm hc).keeps
   selfdestruct b r h := (stepRules_sameCodes.selfdestruct b r h).keeps
   incrementNonce e st hn h := (stepRules_sameCodes.incrementNonce e st hn h).keeps

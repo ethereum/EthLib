@@ -280,6 +280,8 @@ private theorem frameStepRules_held : FrameStepRules fork (Held (fork := fork)) 
       fun x => ((stepRules_keptOrWipedEmpty x).sstore evm key value state h hr).2
     tstore := fun evm key value => conv (T.tstore evm key value)
       fun x => ((stepRules_keptOrWipedEmpty x).tstore evm key value).2
+    vouch := fun evm key value => conv (T.vouch evm key value)
+      fun x => ((stepRules_keptOrWipedEmpty x).vouch evm key value).2
     log := fun log hs hsub hm hc => conv (T.log log hs hsub hm hc)
       fun x => ((stepRules_keptOrWipedEmpty x).log log hs hsub hm hc).2
     incrementNonce := fun evm state hn h => conv (T.incrementNonce evm state hn h)

@@ -24,7 +24,7 @@ The comments write the paper's symbols in ASCII: `sigma` is the state, `A` the s
 [eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 [eip7954]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7954.md#specification
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
-[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#specification
+[eip8151]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8151.md#specification
 [simulate]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
 -/
 
@@ -87,11 +87,15 @@ The frame pays for the access to the account and for its code, then reads the co
 
 It keeps the address as its output when that code is empty or a delegation indicator.
 
-It keeps it too when the account vouches for the call in its own transient storage.
+It keeps it too when the account vouches for the call in its own vouch storage.
 
-[EIP-8151][eip8151] adds the check and the vouch.
+[EIP-8151][eip8151] adds the code check.
 
-[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#modified-ecrecover-behavior
+[EIP-8565][eip8565] lets the signer vouch when its code fails the check.
+
+[eip8565]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8565.md#ecrecover
+
+[eip8151]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8151.md#modified-ecrecover-behavior
 -/
 def checkSignerCode (signer : Address) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :=
   -- Step 3: cold or warm comes from the accessed addresses, before the account is read.
@@ -110,12 +114,12 @@ def checkSignerCode (signer : Address) (evm : Evm fork Meter) : Except EvmError 
     --
     -- That indicator is `0xef0100 || address` exactly, so one of EIP-7851 fails this check.
     if code.isEmpty || isValidDelegation code then return paid
-    -- Step 7: the address stays when the account vouches for the call in its transient storage.
+    -- EIP-8565 extends step 7 with a lookup in the recovered account's vouch storage.
     --
     -- The read adds no gas, no accessed address and no record to the block access list.
-    else if paid.state.getTransientStorage signer
+    else if paid.state.getVouchStorage signer
         (Precompiles.Ecrecover.vouchSlot evm.message.calldata) ≠ 0 then return paid
-    -- Step 8: otherwise the output is empty.
+    -- Otherwise the output is empty: step 7 of EIP-8151, with the vouch of EIP-8565.
     else return { paid with output := .empty }
 
 /-- The frame after the precompile `Xi_PRE` at `address` runs, or none (Appendix E).
@@ -183,7 +187,7 @@ theorem checkSignerCode_eq_ok {signer : Address} {evm after : Evm fork Meter}
     rw [hcost] at hg
     refine .inr ⟨gas, (accessAddress evm signer).2.substate.accessedAddresses, ?_, hg, ?_⟩
     · exact if code.isEmpty || isValidDelegation code then evm.output
-        else if (evm.state.recordAccountRead signer).getTransientStorage signer
+        else if (evm.state.recordAccountRead signer).getVouchStorage signer
           (Precompiles.Ecrecover.vouchSlot evm.message.calldata) ≠ 0 then evm.output else .empty
     · have hs : (accessAddress evm signer).2 = { evm with substate := { evm.substate with
           accessedAddresses := (accessAddress evm signer).2.substate.accessedAddresses } } := by

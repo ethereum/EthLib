@@ -430,6 +430,15 @@ theorem RebuildState.setTransientStorage {block : BlockState} {tx : TransactionS
       valid.delegations.congr (fun _ => rfl) fun _ => rfl⟩, valid.created⟩,
     keepsNonceOrCode_setTransientStorage tx address key value⟩
 
+/-- Writing vouch storage keeps the rebuild property. -/
+theorem RebuildState.setVouchStorage {block : BlockState} {tx : TransactionState}
+    (valid : RebuildState fork block tx) (address : Address) (key : Bytes32) (value : U256) :
+    RebuildState fork block (tx.setVouchStorage address key value) ∧
+      KeepsNonceOrCode tx (tx.setVouchStorage address key value) :=
+  ⟨⟨⟨valid.blockState, valid.code, valid.plain, valid.clears,
+      valid.delegations.congr (fun _ => rfl) fun _ => rfl⟩, valid.created⟩,
+    keepsNonceOrCode_setVouchStorage tx address key value⟩
+
 /-- Touching an account keeps the rebuild property. -/
 theorem RebuildState.touchAccount {block : BlockState} {tx : TransactionState}
     (valid : RebuildState fork block tx) (address : Address) :
@@ -1120,6 +1129,9 @@ private theorem frameStepRules_rebuildStep (block : BlockState) :
     exact ⟨valid, keeps.2 _ ha.2⟩
   tstore evm key value ha := by
     obtain ⟨valid, keeps⟩ := ha.1.setTransientStorage evm.message.currentTarget key value
+    exact ⟨valid, keeps.2 _ ha.2⟩
+  vouch evm key value ha := by
+    obtain ⟨valid, keeps⟩ := ha.1.setVouchStorage evm.message.currentTarget key value
     exact ⟨valid, keeps.2 _ ha.2⟩
   log _ hs _ hm _ ha := by rw [hs, hm]; exact ha
   incrementNonce _ _ hn h ha := by

@@ -20,7 +20,7 @@ public import EthLib.Execution.Proofs.State.Frame
 
 A step of such a frame leaves its state as it was, up to the records of its reads.
 
-The instructions that write fail in such a frame: SSTORE, TSTORE, LOG and SELFDESTRUCT.
+SSTORE, TSTORE, VOUCH, LOG and SELFDESTRUCT fail in a static frame.
 
 The calls and the creations are not here.
 -/
@@ -525,7 +525,7 @@ theorem staticStep_selfdestructStep_of_isStatic {evm after : Evm fork Meter}
   · obtain ⟨error, rfl⟩ := halted
     exact hpaid.trans (staticStep_exceptionalHalt _ _)
 
-/-- Each instruction of transient storage is a static step in a static frame. -/
+/-- Each instruction of transient or vouch storage is a static step in a static frame. -/
 theorem staticStep_transientStorageStep_of_isStatic {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : transientStorageStep fork op = some step) {evm after : Evm fork Meter}
@@ -534,6 +534,7 @@ theorem staticStep_transientStorageStep_of_isStatic {op : Op}
     simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
   case tload => exact StaticStep.of_sameContext (tloadStep_sameContext h)
   case tstore => exact absurd h (tstoreStep_ne_ok_of_isStatic static)
+  case vouch => exact absurd h (vouchStep_ne_ok_of_isStatic static)
 
 /-- RETURN and REVERT are static steps. -/
 theorem staticStep_returnOpStep {op : Op}

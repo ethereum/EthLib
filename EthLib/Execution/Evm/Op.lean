@@ -96,6 +96,8 @@ inductive Op where
   | jumpdest
   | tload
   | tstore
+  /-- VOUCH writes a vouch for ECRECOVER under EIP-8565. -/
+  | vouch
   | mcopy
   /-- PUSHn, which pushes the next `n` bytes of code, for `n` from 0 to 32. -/
   | push (n : Fin 33)
@@ -218,6 +220,8 @@ def toByte : Op → UInt8
   -- EIP-1153 §Specification.
   | .tload => 0x5c
   | .tstore => 0x5d
+  -- EIP-8565 §Parameters.
+  | .vouch => 0xa5
   -- EIP-5656 §Specification.
   | .mcopy => 0x5e
   -- Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
@@ -273,6 +277,8 @@ def since : Op → Fork
   --
   -- EIP-1153 adds TLOAD and TSTORE, at Dencun too.
   | .blobhash | .blobbasefee | .tload | .tstore | .mcopy => .dencun
+  -- EIP-8565 adds VOUCH at Hegotá.
+  | .vouch => .hegota
   -- EIP-7939 adds CLZ at Fusaka.
   | .clz => .fusaka
   -- EIP-7843 adds SLOTNUM, and EIP-8024 DUPN, SWAPN and EXCHANGE, at Glamsterdam.
@@ -368,6 +374,7 @@ def decode (byte : UInt8) : Option Op :=
     | 0x5b => some .jumpdest
     | 0x5c => some .tload
     | 0x5d => some .tstore
+    | 0xa5 => some .vouch
     | 0x5e => some .mcopy
     | 0xe6 => some .dupn
     | 0xe7 => some .swapn

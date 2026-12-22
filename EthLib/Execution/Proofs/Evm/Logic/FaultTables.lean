@@ -148,7 +148,7 @@ inductive HaltsOnlyFrame (fork : Fork) (op : Op) : Prop where
   /-- RETURN or REVERT. -/
   | returnOp {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
       (h : returnOpStep fork op = some run)
-  /-- TLOAD or TSTORE. -/
+  /-- TLOAD, TSTORE or VOUCH. -/
   | transientStorage {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
       (h : transientStorageStep fork op = some run)
   /-- A log. -/
@@ -429,7 +429,7 @@ macro_rules
       | exact .returnOp rfl
       | exact .transientStorage rfl
       | exact .logOp rfl
-      -- The tables of DUPN, SWAPN, EXCHANGE, REVERT, TLOAD and TSTORE check the fork.
+      -- The tables of DUPN, SWAPN, EXCHANGE, REVERT, TLOAD, TSTORE and VOUCH check the fork.
       | exact .stackOnly (ite_eq_left (by evm_fork))
       | exact .returnOp (ite_eq_left (by evm_fork))
       | exact .transientStorage (ite_eq_left (by evm_fork)))

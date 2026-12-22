@@ -62,6 +62,7 @@ theorem stepRules_blockState :
   static h := h.blockState
   sstore _ _ _ _ h _ := TransactionState.blockState_setStorage h
   tstore _ _ _ := rfl
+  vouch _ _ _ := rfl
   log _ hs _ _ _ := by rw [hs]
   selfdestruct _ _ h := blockState_finishSelfdestruct h
   incrementNonce _ _ _ h := TransactionState.blockState_incrementNonce h

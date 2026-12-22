@@ -112,6 +112,7 @@ private theorem rules : StepRules f (fun a b : Evm f M => Pres a.state b.state) 
   static h := by rw [h.tracker.rest]; exact id
   sstore _ _ _ _ h _ := same (codeWrites_setStorage h) (TransactionState.blockState_setStorage h)
   tstore _ _ _ := id
+  vouch _ _ _ := id
   log _ h _ _ _ := by rw [h]; exact id
   selfdestruct _ _ h := by
     obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h

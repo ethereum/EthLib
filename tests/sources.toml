@@ -159,10 +159,10 @@ directories = ["bindings/python/tests/eth/frame_hashes"]
 commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
 directories = ["bindings/python/tests/transactions/eip8141_mixed_signatures"]
 
-# The EIP-8151 text with the precompile base of 2800 gas at Hegotá.
-# bindings/python/tests/transactions/test_eip8151.py checks it.
-[repositories."ethereum/EIPs, EIP-8151 base 2800"]
-commit = "aa898f9d7fb96663cb153d90f97319749a0bffa0"
+# EIP-8151 sets the price and code check, and EIP-8565 adds vouch storage.
+# bindings/python/tests/transactions/test_eip8151.py checks both.
+[repositories."ethereum/EIPs, EIP-8151 and EIP-8565"]
+commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
 
 # The EIP-7851 text that lets init code run SETSELFDELEGATE and deposit the indicator.
 # bindings/python/tests/transactions/test_eip7851.py checks the instruction against it.

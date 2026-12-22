@@ -394,6 +394,12 @@ def OPCODE_TLOAD : Nat := WARM_ACCESS
 [eip-1153]: https://eips.ethereum.org/EIPS/eip-1153#specification -/
 def OPCODE_TSTORE : Nat := WARM_ACCESS
 
+/-- The price of VOUCH, from [EIP-8565][eip8565].
+
+[eip8565]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8565.md#parameters
+-/
+def OPCODE_VOUCH : Nat := 100
+
 /-- The price of TXPARAM, from EIP-8141. -/
 def OPCODE_TXPARAM : Nat := BASE
 /-- The price of FRAMEDATALOAD, from EIP-8141, that of CALLDATALOAD. -/
