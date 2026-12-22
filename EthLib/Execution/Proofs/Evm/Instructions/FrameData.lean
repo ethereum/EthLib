@@ -113,14 +113,14 @@ theorem frameStep_sameContext {op : Op}
     all_goals exact frameCopy_sameContext h
   · cases hstep
 
-/-- In a static call outside VERIFY, APPROVE halts exceptionally before any refusal. -/
+/-- In a static call outside VERIFY, APPROVE halts exceptionally before it can revert or approve. -/
 theorem approveStep_error_of_isStatic_of_ne_verify [LawfulGasMeter Meter]
     {evm : Evm fork Meter} {view : FrameView} {frame : FrameTransactions.Frame}
     -- The message identifies the current transaction frame.
-    (hv : evm.message.txEnv.frame = some view) (hf : view.frame? = some frame)
+    (inFrameTx : evm.message.txEnv.frame = some view) (atFrame : view.frame? = some frame)
     -- The frame runs outside VERIFY.
     (mode : frame.mode ≠ .verify)
-    -- The call is static at its own depth.
+    -- The current call runs in a static context.
     (static : evm.message.isStatic = true) :
     -- Taking the operands or paying for memory can fail before the static check.
     ∃ e, approveStep evm = .error e ∧
@@ -134,7 +134,7 @@ theorem approveStep_error_of_isStatic_of_ne_verify [LawfulGasMeter Meter]
   -- With all three operands, only the memory charge precedes the static check.
   cases hg : GasMeter.charge evm.gas (0 + (extendMemory evm.memory.size [(start, size)]).cost)
   · exact ⟨_, rfl, .inr (.inl (LawfulGasMeter.charge_error hg))⟩
-  · simp only [hv, hf]
+  · simp only [inFrameTx, atFrame]
     rw [ite_eq_left ⟨static, mode⟩]
     exact ⟨_, rfl, .inr (.inr rfl)⟩
 

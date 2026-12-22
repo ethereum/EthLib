@@ -117,11 +117,11 @@ def hasclaimStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
 
 A refused approval reverts the call instead.
 
-In a static call, only a VERIFY frame permits [approval][approve].
+In a static call, only a VERIFY frame permits [approval][approve], which then writes the state.
 
 The pure context of a proof frame forbids it.
 
-[approve]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#approve-instruction-0xaa
+[approve]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa
 -/
 def approveStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let (start, evm) ← popWord evm
@@ -133,7 +133,7 @@ def approveStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let view ← available evm.message.txEnv.frame
   -- The loop runs only the frames of the transaction, so the frame always exists.
   let frame ← available view.frame?
-  -- EIP-8141, APPROVE, Behavior. A static call outside VERIFY halts before the target check.
+  -- EIP-8141, `APPROVE`: a static call outside VERIFY halts before the target check.
   if evm.message.isStatic ∧ frame.mode ≠ .verify then throw .writeInStaticContext
   -- A revert keeps the gas left and gives no output.
   let reverted := { evm with running := false, error := some .revert }

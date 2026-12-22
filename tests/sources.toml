@@ -159,6 +159,8 @@ commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
 # bindings/python/tests/transactions/test_eip8141_limits.py checks its fee limits and gas caps.
 # It also sets the proof floor price of three tests.
 # They are test_eip8141.py, test_eip8141_mixed_signatures.py and test_proof_frames.py.
+# bindings/python/tests/transactions/test_eip8141_static_approve.py checks its static APPROVE rule,
+# with the EIP-8038 access charges at the same commit.
 [repositories."ethereum/EIPs, EIP-8141 frame hashes"]
 commit = "9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1"
 directories = [
@@ -180,10 +182,6 @@ commit = "870c91f28b184b0d2202b796a16a3b32ec56d355"
 # bindings/python/tests/transactions/test_eip8141_verifier_addresses.py checks that removal.
 [repositories."ethereum/EIPs, EIP-8141 two verifiers"]
 commit = "2a8d5a46622e01fe04eb602965c33fdd1cc6d57f"
-
-# EIP-8141 specifies the proof floor, frame limits and static APPROVE rule here.
-[repositories."ethereum/EIPs, EIP-8141 frame rules"]
-commit = "fe87cdec84fe63ad65fe6976fb9268d81a1beb0c"
 
 [repositories."ethereum/ERCs"]
 commit = "d2a890e9f118f2faf784d842fb9b8cc0c9645836"
