@@ -51,8 +51,8 @@ def HonestEpochVotesSent {x y : ForkedBeaconState preset} (e : Execution (honest
       computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
         ∃ n, ∃ m ∈ (e.world n).sent, (v, data) ∈ statements config checks anchorState anchorBlock m
 
-/-- Every vote of a timely honest committee member in the slot's epoch is a same-slot vote. -/
-theorem Execution.sameSlot_of_timely {x y : ForkedBeaconState preset}
+/-- An honest committee member whose stores head a block at its deadline votes same-slot for it. -/
+theorem Execution.sameSlot_of_headAtDeadline {x y : ForkedBeaconState preset}
     -- A run of states, with the slot and the root of the block.
     (run : Run config checks x y) {slot : Slot} {root : Root}
     -- The run starts after the slot.
@@ -68,7 +68,7 @@ theorem Execution.sameSlot_of_timely {x y : ForkedBeaconState preset}
     -- Every tracked voter is assigned to a committee of `slot`.
     (assigned : ∀ v ∈ voters, ∃ index, assignment.committee v slot = some index)
     -- Every up-to-date store of a tracked voter heads `root` at the attestation deadline of `slot`.
-    (timely : ∀ v ∈ voters, ∀ k,
+    (heads : ∀ v ∈ voters, ∀ k,
       IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
       UpToDate config checks sources (e.world k).time ((e.world k).view v) ((e.world k).state v) →
       ∀ head, Store.getHead config ((e.world k).state v) = .ok head → head.root = root)
@@ -92,7 +92,7 @@ theorem Execution.sameSlot_of_timely {x y : ForkedBeaconState preset}
   have slotEq : data.slot = slot :=
     assignment.once i data.slot slot idx' idx sits' sits epochEq
   have headRootEq : head.root = root :=
-    timely i member k (slotEq ▸ deadline) upToDate head headOk
+    heads i member k (slotEq ▸ deadline) upToDate head headOk
   have blockRootEq : data.beaconBlockRoot = root :=
     (getAttestationData_eq_ok_iff.mp made).2.2.2.1.trans headRootEq
   refine ⟨slotEq, ?_⟩
@@ -108,10 +108,12 @@ theorem Execution.sameSlot_of_timely {x y : ForkedBeaconState preset}
       pure, Except.pure, Except.ok.injEq, beq_self_eq_true, Bool.true_and, bne_iff_ne]
     exact prevNe.symm
 
-/-- From Gloas, timely honest votes that reach the quorum release the payment of their slot.
+/-- From Gloas, honest votes for the head at the deadline release the payment of their slot.
+
+Their inclusion must set their flags, and their stake must reach the quorum.
 
 The release comes at the end of the epoch after the slot. -/
-theorem Execution.slotPaymentReleased_of_timely
+theorem Execution.slotPaymentReleased_of_headAtDeadline
     -- The preset has a payment quorum of at least one gwei.
     (positive : preset.PaymentQuorumPositive)
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
@@ -140,7 +142,7 @@ theorem Execution.slotPaymentReleased_of_timely
     -- Every tracked voter is assigned to a committee of `slot`.
     (assigned : ∀ v ∈ voters, ∃ index, assignment.committee v slot = some index)
     -- Every up-to-date store of a tracked voter heads `root` at the attestation deadline of `slot`.
-    (timely : ∀ v ∈ voters, ∀ k,
+    (heads : ∀ v ∈ voters, ∀ k,
       IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
       UpToDate config checks sources (e.world k).time ((e.world k).view v) ((e.world k).state v) →
       ∀ head, Store.getHead config ((e.world k).state v) = .ok head → head.root = root)
@@ -170,7 +172,7 @@ theorem Execution.slotPaymentReleased_of_timely
     ∃ released, PaymentRelease middle next gloas released ∧ slot ∈ released :=
   run.slotPaymentReleased_of_quorum positive apart slot gloasStart started funded voters balance
     unflagged flagged
-    (e.sameSlot_of_timely run started atSlot voters honest assigned timely signedVotes)
+    (e.sameSlot_of_headAtDeadline run started atSlot voters honest assigned heads signedVotes)
     balanceLe holds computed ends following reaches
 
 end EthLib.Consensus.Models.Network
