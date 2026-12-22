@@ -111,7 +111,7 @@ theorem shake256_getElem (msg : ByteArray) {n : Nat} (i : Nat) (h : i < n) :
       ((List.range (i / 136)).foldl (fun S _ => Keccak.keccakF S)
         (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) Keccak.RATE_256
           0x1F msg.size (Keccak.Internal.laneAt msg)))).byte (i % 136) := by
-  -- The model pads the message bits and the suffix to the bits of the padded bytes.
+  -- The message bits, the suffix and pad10*1 are the bits of the padded bytes.
   have hP : messageBits msg ++ [true, true, true, true] ++
       padding 1088 (messageBits msg ++ [true, true, true, true]).length =
       messageBits (Keccak.padShake Keccak.RATE_256 msg) := by

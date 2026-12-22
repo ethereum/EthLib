@@ -14,7 +14,7 @@ Not yet released.
   `Models.KeccakBits.shake256` (new, `Cryptography/Proofs/Models/KeccakBits.lean`) is the model, written from §6.2 and Algorithm 8.
   `paddingShakeBits_eq` and `padShakeBits_eq` (new, `Cryptography/Proofs/Hash/Keccak/BitsShake.lean`) state that the padding bytes of SHAKE256 spell the bits `1111` and then pad10*1.
   `shake256_getElem` (new, same file) gives the state and the byte that each output byte of the model comes from.
-  `toList_data_squeezeBytes` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) gives them for each byte that the code squeezes, for any permutation and any positive rate.
+  `toList_data_squeezeBytes` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) gives the same for each byte that the code squeezes, for any state function and any positive rate.
   `messageBits_getD`, `ofLanes_zero` and `outputByte_eq_byte` (new, `Cryptography/Proofs/Hash/Keccak/BitsSponge.lean`) read the bits of a byte string, of the zero state and of an output byte.
   `size_paddingShake` (`Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) becomes public.
   No existing public statement changes.

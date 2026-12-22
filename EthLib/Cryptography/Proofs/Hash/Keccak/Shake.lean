@@ -171,9 +171,11 @@ theorem squeezeBytes_add_of_add_eq (f : State → State) (rate n p r : Nat) (S :
       subst n
       cases r <;> simp [hlt, Internal.squeezeBytes]
 
-/-- Squeezing `n` bytes from the start of a block appends byte `i % rate` of a state for byte `i`.
+/-- Squeezing `n` bytes from the start of a block appends them in order.
 
-That state is the given one after `i / rate` more permutations. -/
+Byte `i` is byte `i % rate` of the given state after `i / rate` more calls of `f`.
+
+The rate must be positive. -/
 theorem toList_data_squeezeBytes (f : State → State) {rate : Nat} (hr : 0 < rate) (n : Nat)
     (S : State) (out : ByteArray) :
     (Internal.squeezeBytes f rate n S 0 out).data.toList =

@@ -228,7 +228,7 @@ def shake256 (msg : ByteArray) (outBytes : Nat) : Vector UInt8 outBytes :=
   let N := messageBits msg ++ [true, true, true, true]
   -- Algorithm 8, step 1: `P = N || pad(r, m)` for the `m` bits of `N`, with `r = 1600 - 512`.
   let P := N ++ padding 1088 N.length
-  -- Steps 2 to 6: from `S = 0^b`, `S = f(S ^ (P_i || 0^c))` for each block `P_i` of `r` bits.
+  -- Steps 2 to 6: from `S = 0^b`, `S = f(S ⊕ (P_i || 0^c))` for each block `P_i` of `r` bits.
   --
   -- Step 1 fills the last block, so no read goes past the end of `P`.
   let S := (List.range (P.length / 1088)).foldl (fun S i =>
