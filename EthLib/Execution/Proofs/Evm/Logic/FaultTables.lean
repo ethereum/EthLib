@@ -40,12 +40,10 @@ variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {s
 
 A frame like it has its code, message, pc, stack and substate.
 
-Each such step fails on an error that `allowed` admits.
-
-That error must not abort the run.
+Each such step fails on an admitted error that does not abort the run, and the frame halts on it.
 
 The step is monotone in gas, since it also fails from the frame with less gas. -/
-theorem At.faultG_of_fails_at {allowed : EvmError → Prop}
+theorem At.faultG_of_fails_le_allowed {allowed : EvmError → Prop}
     (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.message = message → evm.pc = pc →
       evm.stack.val = stack → evm.substate = substate → evm.gas ≤ gas →
       ∃ e, allowed e ∧ e.aborts = false ∧ step fork evm = .error e) :
@@ -76,7 +74,7 @@ theorem At.faultG_of_fails_le
       evm.gas ≤ gas → ∃ e, e.aborts = false ∧ step fork evm = .error e) :
     SpecG fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
-  At.faultG_of_fails_at fun evm hcode _ hpc hst _ hle =>
+  At.faultG_of_fails_le_allowed fun evm hcode _ hpc hst _ hle =>
     let ⟨e, he, h⟩ := fails evm hcode hpc hst hle
     ⟨e, he, he, h⟩
 
@@ -450,7 +448,9 @@ theorem gas_short_of_sload (hlt : pc < code.size) (hbyte : code[pc] = 0x54)
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem cold_shortG_of_sload
-    -- The fork is Berlin or later, where a cold read costs 2100 (EIP-2929).
+    -- The fork is Berlin or later, where a cold read costs 2100 (EIP-2929 §Parameters).
+    --
+    -- EIP-8038 §Parameters keeps that price at Glamsterdam.
     (hfork : .berlin ≤ fork)
     -- Take the key on top of the stack and the rest of the stack.
     {key : U256} {rest : List U256}
@@ -458,7 +458,7 @@ theorem cold_shortG_of_sload
     (hlt : pc < code.size)
     -- The code holds SLOAD at the program counter.
     (hbyte : code[pc] = 0x54)
-    -- The slot is cold: the transaction has not accessed it yet, by EIP-2929.
+    -- The slot is cold: the transaction has not accessed it yet (EIP-2929, Storage read changes).
     (hcold : U256.toBeBytes key ∉ substate.accessedStorageKeys.getD message.currentTarget ∅)
     -- The frame holds less than the price of a cold read.
     (hgas : gas < 2100) :
@@ -466,16 +466,17 @@ theorem cold_shortG_of_sload
     SpecG fork (At code message pc (key :: rest) memory gas state substate returnData)
       -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
       (Faulted .outOfGas state substate) :=
-  (At.faultG_of_fails_at (allowed := (· = .outOfGas)) fun evm hcode hm hpc hst hss hle => by
+  (At.faultG_of_fails_le_allowed (allowed := (· = .outOfGas))
+    fun evm hcode hm hpc hst hss hle => by
     subst hcode hm hpc hss
     rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
       instruction_sload]
-    -- The charge of 2100 fails before the step records the read of the slot.
+    -- The charge of 2100 fails, so the step fails.
     have h := sloadStep_of_cold_of_charge_eq_error hfork hst hcold
       -- One counter of gas fails out of gas on a charge above it.
       (ite_eq_left (Nat.lt_of_le_of_lt hle hgas))
     exact ⟨_, rfl, rfl, by rw [h]; rfl⟩).consequence (fun _ h => h)
-    -- The error that the step admits is out of gas.
+    -- The only admitted error is out of gas.
     fun _ ⟨_, he, h⟩ => he ▸ h
 
 /-- With the one-counter meter, from Berlin, a cold SLOAD below 2100 gas halts the frame. -/

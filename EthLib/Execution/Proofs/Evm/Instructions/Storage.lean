@@ -369,18 +369,18 @@ theorem sloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
 
 /-- From Berlin, a cold SLOAD fails with the error of the charge when the meter cannot pay 2100. -/
 theorem sloadStep_of_cold_of_charge_eq_error
-    -- The fork is Berlin or later, where a cold read costs 2100 (EIP-2929).
+    -- The fork is Berlin or later, where a cold read costs 2100 (EIP-2929 §Parameters).
     (hfork : .berlin ≤ fork)
     -- Take a frame, the key on top of its stack, the rest of the stack and an error.
     {evm : Evm fork Meter} {word : U256} {rest : List U256} {e : EvmError}
     -- The stack holds the key on top of `rest`.
     (h : evm.stack.val = word :: rest)
-    -- The slot is cold: the transaction has not accessed it yet, by EIP-2929.
+    -- The slot is cold: the transaction has not accessed it yet (EIP-2929, Storage read changes).
     (hcold : U256.toBeBytes word ∉
       evm.substate.accessedStorageKeys.getD evm.message.currentTarget ∅)
     -- The meter cannot pay the price of a cold read.
     (hc : GasMeter.charge evm.gas COLD_STORAGE_ACCESS = .error e) :
-    -- SLOAD fails with the error of the charge, before it records the read of the slot.
+    -- SLOAD fails with the error of the charge.
     sloadStep evm = .error e := by
   rw [sloadStep_cons h]
   simp [accessStorageKey, hfork, hcold, sloadCost, hc, Except.map]

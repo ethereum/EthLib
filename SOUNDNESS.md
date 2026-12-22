@@ -2466,10 +2466,10 @@ SELFBALANCE is the only one of these that can overflow the stack, and no rule co
 `Logic.gas_short_of_sload` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for too little gas at SLOAD, at every fork with the one-counter meter.
 Its constant price is 50, then 200 from Tangerine Whistle (EIP-150) and 800 from Istanbul (EIP-1884).
 From Berlin, it is 100, the price of a warm read, and a cold read costs more by EIP-2929.
-`Logic.cold_short_of_sload` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a cold read from Berlin with less than 2100 gas, with the one-counter meter.
+`Logic.cold_short_of_sload` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a cold read from Berlin with less than its price of 2100 (EIP-2929 §Parameters), with the one-counter meter.
 The slot is cold when the transaction has not accessed it yet, and the frame then halts out of gas.
-The step fails on its charge before it records the read (`sloadStep_of_cold_of_charge_eq_error`, `Proofs/Evm/Instructions/Storage.lean`).
-The halt drops the access to the slot, so the frame keeps its starting state and substate.
+The step fails on its charge (`sloadStep_of_cold_of_charge_eq_error`, `Proofs/Evm/Instructions/Storage.lean`).
+The halt keeps the frame from before the step, so it keeps the starting state and substate, without the access to the slot.
 The halt tactic does not apply this rule, since the coldness of the slot is a premise on the substate.
 No error of SLOAD aborts the run (`errorsMeet_sloadStep`, `Proofs/Evm/Instructions/Errors.lean`).
 `Logic.stipend_short_of_sstore` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for SSTORE from Istanbul in a frame with at most 2300 gas, with the one-counter meter.
