@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from PQ, a bound on the active validators that uses the configured committee counts keeps each committee within `MAX_VALIDATORS_PER_COMMITTEE` ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
+  `committeeSizes_of_length_le_of_pq` and `committeeSizes_of_rotation` (new, `Consensus/Proofs/PlausibleLiveness.lean`) give the committee size condition of a state from PQ, with no list of counts or with one.
+  `size_le_of_getBeaconCommittee_of_length_le_of_pq`, `length_getActiveValidatorIndices_le_committeeCount_mul_of_pq` and `toNat_getCommitteeCountPerSlot_of_static` (new, `Consensus/Proofs/Accessors.lean`) are the steps with no list.
+  `getCommitteeCountPerSlot_of_rotation` and `getCommitteeCountPerSlot_of_static` now take the fork whose rules the count follows.
+
 - In Lean on the PQ branch, an honest payload timeliness committee member keeps its seat across the PQ upgrade exactly when one of its duty positions is below the PQ committee size ([#7111](https://github.com/ethereum/EthLib/pull/7111)).
   `getPtc_take_of_chainSteps` (new, `Consensus/Proofs/Transition/PtcKept.lean`) shows that along chain steps from Gloas, possibly across PQ, the last committee is the first cut to the last fork's size; `getPtc_ok_of_chainSteps` is its case without the upgrade.
   `onPayloadAttestationMessage_of_validatePtcMessage`, `onPayloadAttestationMessage_getPayloadAttestationMessageXmssSignature`, `onPayloadAttestationMessage_notInPtc` and `xmssSignAtEpoch_eq_of_versionAt` (new, `Consensus/Proofs/HonestValidator.lean`) cover the handler for a seated member that passes the wire checks, for a leanXMSS-signed member from PQ and, from Gloas, for an unseated validator; the last equates leanXMSS signatures of two states with one domain.
@@ -6832,6 +6837,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `getCommitteeCountPerSlot_eq_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` (`Consensus/Proofs/HonestAggregateIndex.lean`) now also hold from PQ ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
+  In place of the two forks before PQ, pass that neither run crosses into PQ (`PqUncrossed`), for example `.of_lt_pq` of each old hypothesis.
 
 - In Lean on the PQ branch, the full exit case of `withdrawalRequest_cases_owed` (`Consensus/Proofs/Transition/Requests.lean`) now also states that the request asks for a full exit ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
   A pattern that takes that case apart needs one more component, before the accepted request.

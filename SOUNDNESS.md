@@ -7521,6 +7521,8 @@ The index of the aggregate is then below the count of its target epoch.
 The count is read in the state of the assignment, while block processing reads it in its own state.
 The two states give the same count when chain steps reach both of them from one common state.
 `getCommitteeCountPerSlot_eq_of_chainSteps` shows this, through `ActiveKept.getCommitteeCountPerSlot_eq`.
+It holds before PQ and from PQ, but neither run may cross into PQ (`PqUncrossed`).
+The upgrade to PQ changes the registry and the rule of the count, so the two states can then give different counts.
 A step keeps the active validators of each epoch up to the current epoch plus `MAX_SEED_LOOKAHEAD` of the state it starts from.
 So the theorems ask that the target epoch be at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
 For an honest validator the common state can be the head state from which the duty state is computed.
@@ -9153,7 +9155,7 @@ A window holds a slot only when the gap is at least the least inclusion delay (`
 `HonestVote.toRecent` and `Step.Honest.toRecent` show that an honest vote of the current epoch, and an honest step, are recent ones for any selector.
 
 `committeeSizes_of_length_le` (`Consensus/Proofs/PlausibleLiveness.lean`) gives the committee size condition of a proposal before PQ from a bound on the active count, on a preset whose committee sizes fit.
-The count bound asks that at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
+Before PQ, the count bound asks that at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
 The preset must have a nonzero target size of a committee, and twice that target at most the largest size (`Preset.CommitteeSizesFit`); `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal do.
 The count bound is an assumption: no rule caps the active validators below the registry limit, `2^40` on mainnet before Gloas; from Gloas the registry has no limit in its type.
 A genesis state takes any list of fewer than `2^64` deposits that pass and that the registry has room for, and each of its validators with an effective balance of `MAX_EFFECTIVE_BALANCE` is active at genesis.
@@ -9164,10 +9166,16 @@ Take a run from a genesis state built from deposits to a state `x`, and a run fr
 `activeCount_le_countPath` (`Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the validators active in the current epoch of that state by a count path from the validators active or scheduled at `x`, at the epochs since `x`.
 `committeeSizes_of_length_le` does not use it, and no theorem derives the count bound from it.
 
+From PQ with no list of counts, `committeeSizes_of_length_le_of_pq` gives the same condition, with `X_MAX_COMMITTEE_COUNT_PER_SLOT` of the configuration in place of `MAX_COMMITTEES_PER_SLOT`.
+That cap is 16 in `Config.mainnet`, so the bound is `32 * 16 * 2048 = 1,048,576` active validators, a quarter of the bound before PQ.
+With a nonempty list of `L` counts, `committeeSizes_of_rotation` takes the bound with the count that the list gives epoch `e`, its entry at `floor(e / 8) mod L`.
+Their conclusion is the committee size condition that the PQ continuation of `Consensus/Proofs/LivenessPqLate.lean` assumes.
+
 The proof of `committeeSizes_of_length_le` reads the committee formula.
 Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).
 `length_getActiveValidatorIndices_le_committeeCount_mul` (same file) gives `n <= c * b` from the count bound with `b` in place of the largest size, for `n` below `2^64`.
 Below the most committees of a slot, the committee count keeps `n` below `c` times twice the target size; at the most committees, the count bound is `n <= c * b`.
+From PQ with no list of counts, `length_getActiveValidatorIndices_le_committeeCount_mul_of_pq` gives the same with `X_MAX_COMMITTEE_COUNT_PER_SLOT` as the most committees.
 `size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two before PQ for a committee that has a value, at any slot, since such a committee counts fewer than `2^64` active validators.
 When either bound on the preset is dropped, some preset has a committee of more than `b` members under the count bound.
 Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.
