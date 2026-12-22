@@ -6182,9 +6182,11 @@ Not yet released.
 - With a pool, the execution RPC answers `eth_getTransactionByHash` with the pending transaction when only the pool holds it, where it answered `null` ([#7057](https://github.com/ethereum/EthLib/pull/7057)).
   The method text of execution-apis asks for this answer, the object `PendingTransactionInfo`.
   `servePool` in Lean and `rpc.serve_pool` in Python take a pool, while `serve` takes none and keeps its answers.
-  In Lean, `ChainView.transactionByHashWithPool` (new, `Execution/Rpc/TxPool.lean`) is the lookup, and `FoundTransaction` (new, same file) tells a transaction of a block from one of the pool.
+  In Lean, `ChainView.transactionByHashWithPool` (new, `Execution/Rpc/TxPool.lean`) is the lookup that `dispatchPool` now runs for this method.
+  `FoundTransaction` (new, same file) tells a transaction of a block from one of the pool, and `foundTransactionJson` (new, same file) gives the object of each.
   `transactionByHashWithPool_eq_included_iff` (new, `Execution/Proofs/Rpc/TxPool.lean`) shows that the pool never hides the block of a transaction.
   `transactionByHashWithPool_eq_pooled_iff` and `transactionByHashWithPool_eq_none_iff` (new, same file) show when the lookup finds a transaction of the pool, and when it finds nothing.
+  `transactionByHashWithPool_eq_error_iff` (new, same file) shows that it fails exactly when the lookup in the canonical blocks fails.
   `transactionByHash_eq_none_iff` (new, `Execution/Proofs/Rpc/TransactionInfo.lean`) shows when the lookup without a pool finds nothing.
   It replaces `transactionByHash_none` (removed, same file), which stated one direction of it.
   `transactionOfJson_pendingTransactionJson` (new, `Execution/Proofs/Rpc/Transaction.lean`) reads a pool transaction back from its object, when its parity is below 256.

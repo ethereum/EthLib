@@ -230,6 +230,13 @@ theorem transactionByHashWithPool_eq_none_iff :
   rcases v.transactionByHash hash with _ | _ | _ <;>
     simp [bind, Except.bind, pure, Except.pure]
 
+/-- With a pool, a lookup by hash fails exactly when the lookup in the canonical blocks fails. -/
+theorem transactionByHashWithPool_eq_error_iff {e : Serialization.JsonRpc.RpcError} :
+    v.transactionByHashWithPool pool hash = .error e ↔ v.transactionByHash hash = .error e := by
+  unfold transactionByHashWithPool
+  rcases v.transactionByHash hash with _ | _ | _ <;>
+    simp [bind, Except.bind, pure, Except.pure]
+
 end ChainView
 
 end EthLib.Execution.Rpc

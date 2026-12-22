@@ -13,6 +13,8 @@ The source tells pending from queued transactions by a nonce gap, read here from
 
 Sources: [`pool.yaml`][pool], [`txpool.yaml`][schema] and [`transaction.yaml`][transaction].
 
+The lookup by hash with a pool follows its [method text][lookup].
+
 All four are at commit `074c220` of execution-apis.
 
 [pool]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/txpool/pool.yaml
@@ -151,7 +153,7 @@ def poolContentFromJson (s : PoolSplit) (sender : Address) : Json :=
 inductive FoundTransaction where
   /-- A transaction of a canonical block. -/
   | included (info : TransactionInfo)
-  /-- A transaction of the pool that no canonical block includes. -/
+  /-- A transaction of the pool, found when no canonical block has one of the hash searched for. -/
   | pooled (t : PoolTransaction)
 
 /-- The object of a transaction that a lookup by hash finds.
