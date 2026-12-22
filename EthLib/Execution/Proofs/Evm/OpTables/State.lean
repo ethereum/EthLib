@@ -235,12 +235,12 @@ theorem logOpStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Evm f
 
 /-- SELFDESTRUCT takes a word and pays at least its price, or halts once it has read the state. -/
 theorem selfdestructStep_follows {evm after : Evm fork Meter}
-    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
-    (plain : evm.message.txEnv.frame = none)
+    -- Exclude a frame environment before Hegotá, which gives an immediate revert.
+    (plain : ¬ (fork < .hegota ∧ evm.message.txEnv.frame.isSome = true))
     (h : selfdestructStep fork evm = .ok after) :
     FollowsTables 1 0 (selfdestructBaseCost fork) evm after := by
   unfold selfdestructStep at h
-  simp only [plain, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [plain, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

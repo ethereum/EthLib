@@ -57,8 +57,9 @@ theorem step_keepsCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
         rw [he] at h
         cases h
       | some words =>
-        by_cases framed : op = .selfdestruct ∧ evm.message.txEnv.frame.isSome = true
-        · -- In a frame transaction, SELFDESTRUCT reverts with the code it has.
+        by_cases framed : op = .selfdestruct ∧
+            fork < .hegota ∧ evm.message.txEnv.frame.isSome = true
+        · -- The revert before Hegotá keeps the code.
           obtain ⟨rfl, framed⟩ := framed
           have hi : instruction (Meter := Meter) fork .selfdestruct =
               some (selfdestructStep fork) := rfl
@@ -67,9 +68,10 @@ theorem step_keepsCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
           simp only [hlt, ↓reduceDIte, hop, hi, selfdestructStep_of_frame evm framed] at h
           split at h <;> cases h
           exact ⟨rfl, rfl⟩
-        have plain : op = .selfdestruct → evm.message.txEnv.frame = none := fun hsd => by
-          simpa [hsd] using framed
-        have hf := step_followsTables hlt hop hw plain h
+        have plain : op = .selfdestruct →
+            ¬ (fork < .hegota ∧ evm.message.txEnv.frame.isSome = true) :=
+          fun hsd hframe => framed ⟨hsd, hframe⟩
+        have hf := step_followsTables_of_allowed hlt hop hw plain h
         cases result with
         | next after => exact ⟨hf.code, hf.jumps⟩
         | child caller _ resume =>

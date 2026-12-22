@@ -236,12 +236,12 @@ private theorem allowance_le_selfdestructCost (cold createsAccount : Bool) :
 private theorem potential_selfdestructStep [LawfulGasMeter Meter] {evm after : Evm fork Meter}
     (h : selfdestructStep fork evm = .ok after) : p.potential after ≤ p.potential evm := by
   unfold selfdestructStep at h
-  by_cases hframe : evm.message.txEnv.frame.isSome = true
-  · -- In a frame transaction, SELFDESTRUCT reverts with no output.
-    simp only [hframe, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+  by_cases hframe : fork < .hegota ∧ evm.message.txEnv.frame.isSome = true
+  · -- With a frame environment before Hegotá, SELFDESTRUCT reverts with no output.
+    simp only [hframe, and_self, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
     subst h
     exact potential_le_of_logs p rfl (Nat.le_refl _)
-  simp only [hframe, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [hframe, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

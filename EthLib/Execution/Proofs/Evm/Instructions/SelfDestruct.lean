@@ -13,9 +13,7 @@ This file proves what SELFDESTRUCT deletes, where its ether goes and what it cos
 
 It also proves what SELFDESTRUCT reads and what it logs.
 
-Its rules change at Tangerine Whistle, Spurious Dragon, London, Paris, Cancun and Glamsterdam.
-
-In a frame transaction of EIP-8141, it reverts the current call before any of them.
+From Hegotá, SENDALL transfers the balance and marks no account for deletion.
 -/
 
 @[expose] public section
@@ -51,12 +49,12 @@ abbrev FinishSelfdestructRun.result {beneficiary : Address} {refund : Nat}
     substate := { evm.substate with
       -- Before Cancun, the current account joins the accounts to delete.
       --
-      -- From Cancun, it joins only if the transaction created it, by EIP-6780.
+      -- From Cancun until Hegotá, it joins only if the transaction created it, by EIP-6780.
       --
-      -- From the provisional fork, SENDALL of EIP-4758 deletes no account.
+      -- From Hegotá, SENDALL of EIP-4758 marks no account for deletion.
       accountsToDelete :=
         if fork < .dencun ∨
-            (fork < .provisional ∧ evm.message.currentTarget ∈ run.state.createdAccounts) then
+            (fork < .hegota ∧ evm.message.currentTarget ∈ run.state.createdAccounts) then
           evm.substate.accountsToDelete.insert evm.message.currentTarget
         else evm.substate.accountsToDelete
       -- From Glamsterdam, a move of a positive balance to another account adds a log, by EIP-7708.
@@ -139,15 +137,23 @@ theorem finishSelfdestruct_deletes {beneficiary : Address} {refund : Nat}
   simp [early]
 
 omit [GasMeter Meter] in
-/-- From the provisional fork, SENDALL adds no account to those marked for deletion. -/
+/-- From Hegotá, SENDALL adds no account to those marked for deletion. -/
+theorem finishSelfdestruct_keeps_of_hegota {beneficiary : Address} {refund : Nat}
+    {evm after : Evm fork Meter} (hegota : fork ≥ .hegota)
+    (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    after.substate.accountsToDelete = evm.substate.accountsToDelete := by
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  have : ¬ (fork < .dencun) := Nat.not_lt.mpr (Nat.le_trans (by decide) hegota)
+  have : ¬ (fork < .hegota) := Nat.not_lt.mpr hegota
+  simp_all
+
+omit [GasMeter Meter] in
+/-- SENDALL also leaves the deletion set unchanged at the provisional fork. -/
 theorem finishSelfdestruct_keeps_of_provisional {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (provisional : fork ≥ .provisional)
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.substate.accountsToDelete = evm.substate.accountsToDelete := by
-  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
-  have : ¬ (fork < .dencun) := Nat.not_lt.mpr (Nat.le_trans (by decide) provisional)
-  have : ¬ (fork < .provisional) := Nat.not_lt.mpr provisional
-  simp_all
+  exact finishSelfdestruct_keeps_of_hegota (Nat.le_trans (by decide) provisional) h
 
 /-- From London, SELFDESTRUCT gives no refund. -/
 theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
@@ -156,15 +162,11 @@ theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
 
 /-! ## The order of the errors -/
 
-/-- In a frame transaction, SELFDESTRUCT reverts the current call with no output.
-
-It reverts at any depth, before the static check, the pop and any charge.
-
-It keeps the state, the substate, the stack and the gas, so no ether moves. -/
+/-- A frame environment passed directly to the EVM before Hegotá gives an empty revert. -/
 theorem selfdestructStep_of_frame (evm : Evm fork Meter)
-    (framed : evm.message.txEnv.frame.isSome = true) :
+    (framed : fork < .hegota ∧ evm.message.txEnv.frame.isSome = true) :
     selfdestructStep fork evm = .ok (revertWithoutOutput evm) := by
-  simp [selfdestructStep, framed, pure, Except.pure]
+  simp [selfdestructStep, framed.1, framed.2, pure, Except.pure]
 
 /-- From Glamsterdam, outside a frame transaction, a static frame fails before the pop. -/
 theorem selfdestructStep_eq_error_of_isStatic (evm : Evm fork Meter)
@@ -173,6 +175,15 @@ theorem selfdestructStep_eq_error_of_isStatic (evm : Evm fork Meter)
     selfdestructStep fork evm = .error .writeInStaticContext := by
   simp [selfdestructStep, plain, late, static, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
+
+/-- SENDALL fails before the pop in every static frame, including those in frame transactions. -/
+theorem selfdestructStep_eq_error_of_hegota_isStatic (evm : Evm fork Meter)
+    (late : fork ≥ .hegota) (static : evm.message.isStatic = true) :
+    selfdestructStep fork evm = .error .writeInStaticContext := by
+  have since : fork ≥ .glamsterdam := Nat.le_trans (by decide) late
+  have active : ¬ (fork < .hegota) := Nat.not_lt.mpr late
+  simp [selfdestructStep, active, since, static, throw, throwThe,
+    MonadExceptOf.throw, bind, Except.bind]
 
 /-- Outside a frame transaction, an empty stack fails once the static check has passed. -/
 theorem selfdestructStep_eq_error_of_stack_eq_nil (evm : Evm fork Meter)
@@ -398,6 +409,19 @@ theorem selfdestructTransfer_balance_of_glamsterdam
         after.getAccount other = state.getAccount other := by
   rw [selfdestructTransfer_of_glamsterdam h] at ht
   exact TransactionState.moveEther_balance ht
+
+omit [GasMeter Meter] in
+/-- From Hegotá, SENDALL keeps every account's nonce and code hash. -/
+theorem finishSelfdestruct_nonce_codeHash_of_hegota
+    {beneficiary : Address} {refund : Nat} {evm after : Evm fork Meter}
+    (late : fork ≥ .hegota)
+    (hf : finishSelfdestruct fork beneficiary refund evm = .ok after) (address : Address) :
+    (after.state.getAccount address).nonce = (evm.state.getAccount address).nonce ∧
+      (after.state.getAccount address).codeHash = (evm.state.getAccount address).codeHash := by
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps hf
+  have moved := run.stateOk
+  rw [selfdestructTransfer_of_glamsterdam (Nat.le_trans (by decide) late)] at moved
+  exact TransactionState.moveEther_nonce_codeHash moved address
 
 /-- From Glamsterdam, an account that names itself as beneficiary reads as before.
 

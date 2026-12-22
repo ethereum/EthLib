@@ -280,7 +280,7 @@ private theorem cls_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
   cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
   unfold selfdestructStep
-  -- In a frame transaction, SELFDESTRUCT reverts without an error of the state.
+  -- With a frame environment before Hegotá, the revert has no state error.
   split
   · exact ErrorsMeet.pure _
   split

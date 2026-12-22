@@ -121,7 +121,7 @@ theorem supply_selfdestructStep {evm after : Evm fork Meter}
     after.state.supply + (selfdestructStepLog evm after).total = evm.state.supply := by
   obtain ⟨-, rfl⟩ | ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
     selfdestructStep_eq_ok h
-  · -- In a frame transaction, the revert keeps the state, so it burns nothing.
+  · -- The revert before Hegotá keeps the state, so it burns nothing.
     simp only [selfdestructStepLog]
     split
     · rfl

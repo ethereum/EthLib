@@ -18,14 +18,12 @@ Set-delegate installs a wallet for a sender without code or replaces a keyed acc
 
 A failed claim or `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
 
-SELFDESTRUCT reverts in a frame transaction, by [EIP-8141][eip-8141-selfdestruct].
-
-So no account is deleted at its end.
+SENDALL marks no account for deletion, by [EIP-4758][sendall].
 
 Its proof frames send the resolved claim and the proof, by [EIP-8141][claims].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#behavior
-[eip-8141-selfdestruct]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#selfdestruct
+[eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
+[sendall]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification
 [claims]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#proof-frames
 -/
 
@@ -672,7 +670,7 @@ def processFrameTransaction (fork : Fork) (blockEnv : BlockEnvironment fork)
     (.aborted ∘ .state)
   let state ← (state.createEther fork blockEnv.coinbase
     (BitVec.ofNat 256 split.priorityFee)).mapError (.aborted ∘ .state)
-  -- No account is deleted: SELFDESTRUCT reverts in a frame transaction, by EIP-8141.
+  -- EIP-4758 leaves no account to delete after the frames.
   return ⟨state, payer, run.receipts, settlement, (run.receipts.map (·.logs)).flatten⟩
 
 end EthLib.Execution.Transactions

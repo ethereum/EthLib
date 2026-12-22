@@ -28,7 +28,11 @@ open EthLib.Execution.Transactions
 
 /-- The mnemonic of an opcode at `fork`.
 
-PREVRANDAO is DIFFICULTY before Paris, by EIP-4399. -/
+PREVRANDAO is DIFFICULTY before Paris, by EIP-4399.
+
+SELFDESTRUCT becomes SENDALL at Hegotá, by [EIP-4758][sendall].
+
+[sendall]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification -/
 def opMnemonic (fork : Fork) : Op → String
   | .stop => "STOP"
   | .add => "ADD"
@@ -118,7 +122,7 @@ def opMnemonic (fork : Fork) : Op → String
   | .create2 => "CREATE2"
   | .staticcall => "STATICCALL"
   | .revert => "REVERT"
-  | .selfdestruct => "SELFDESTRUCT"
+  | .selfdestruct => if fork ≥ .hegota then "SENDALL" else "SELFDESTRUCT"
   | .approve => "APPROVE"
   | .txparam => "TXPARAM"
   | .framedataload => "FRAMEDATALOAD"

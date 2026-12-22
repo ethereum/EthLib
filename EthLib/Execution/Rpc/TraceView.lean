@@ -166,7 +166,9 @@ def blockTraceJson (traces : List (Hash32 × Json)) : Json :=
 
 /-! ## The JSON of the call tracer -/
 
-/-- The name of the type of a frame: the mnemonic of its opcode. -/
+/-- The [call tracer][calls] uses SELFDESTRUCT as the frame type even for SENDALL.
+
+[calls]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml#L48-L59 -/
 def frameKindName : FrameKind → String
   | .call => "CALL"
   | .callcode => "CALLCODE"

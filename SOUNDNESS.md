@@ -3054,8 +3054,12 @@ A transaction deletes its marked accounts by one definition, `deleteMarkedAccoun
 From Cancun, `runTransaction_deleteMarkedAccounts` proves that a transaction that runs ends with that deletion of its accounts to delete.
 `sameOutside_deleteMarkedAccounts` proves that the deletion changes no address outside the marked accounts.
 From Glamsterdam, `deleteMarkedAccounts_clears` proves that each marked account ends with nonce 0, no code and no storage, and keeps its balance.
-In a frame transaction of EIP-8141, SELFDESTRUCT reverts the current call before it reads the stack or charges gas, and keeps the state (`selfdestructStep_of_frame`, `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`).
-So a frame transaction deletes no account: `processFrameTransaction_eq_ok` (`Execution/Proofs/Transactions/FramePaid.lean`) proves that its state at the end is the state after its frames and the two credits of the fees (`FramePaid`).
+From Hegotá, EIP-4758 replaces SELFDESTRUCT with SENDALL.
+`finishSelfdestruct_keeps_of_hegota` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) proves that SENDALL leaves the set of accounts to delete unchanged, even for an account created in the same transaction.
+`finishSelfdestruct_nonce_codeHash_of_hegota` proves that the transfer keeps every nonce and code hash.
+`noNewMarks_processMessage` and `noNewMarks_processCreateMessage` (`Execution/Proofs/Evm/Call/ToDelete.lean`) extend the result about deletions to calls and creations.
+A frame transaction therefore has no account marked for deletion at finalization.
+`processFrameTransaction_eq_ok` (`Execution/Proofs/Transactions/FramePaid.lean`) proves that its state at the end is the state after its frames and the two credits of the fees (`FramePaid`).
 `processFrameTransaction_hasNonceOrCode` (`Execution/Proofs/Transactions/FrameNoAccount.lean`) proves that an account with a nonce or code in the block keeps one, since no call creates it.
 
 `runFrames_clearTransient` (`Execution/Proofs/Transactions/FrameTransientStorage.lean`) compares two loop states, from any frame index, that are equal once the transient storage of their run and of their checkpoints is cleared.

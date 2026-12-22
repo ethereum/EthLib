@@ -150,8 +150,7 @@ commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 [repositories."ethereum/EIPs, EIP-8141 frame gas"]
 commit = "cd68a8f704038dd75361225044e852582f1d4ed1"
 
-# An earlier EIP-8141 text with the SHAKE256 signature hash, for SELFDESTRUCT and claim resolution.
-# bindings/python/tests/transactions/test_eip8141_selfdestruct.py checks its SELFDESTRUCT rule.
+# An earlier EIP-8141 text with the SHAKE256 signature hash, for claim resolution.
 # bindings/python/tests/transactions/test_eip8141_claim_resolution.py checks its resolved claims.
 [repositories."ethereum/EIPs, EIP-8141 devnet-1"]
 commit = "e20631d9bdb1971a07c4670519237f5477c8d6cf"

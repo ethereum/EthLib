@@ -292,8 +292,8 @@ theorem accountReads_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
     -- The list `rest` is the rest of the stack.
     {rest : List U256}
-    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
-    (plain : evm.message.txEnv.frame = none)
+    -- Exclude a frame environment before Hegotá, which gives an immediate revert.
+    (plain : ¬ (fork < .hegota ∧ evm.message.txEnv.frame.isSome = true))
     -- The stack holds the word of the beneficiary on top.
     (hs : evm.stack.val = word :: rest)
     -- The SELFDESTRUCT step gives the frame `after`.
@@ -326,7 +326,7 @@ theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
         -- In that case the frame keeps its error.
         after.error = evm.error) := by
   obtain ⟨framed, -⟩ | ⟨w, _, paid, hw, hpaid, hstate, herr, hrest⟩ := selfdestructStep_eq_ok h
-  · simp [plain] at framed
+  · exact False.elim (plain framed)
   obtain rfl : w = word := (List.cons.inj (hw.symm.trans hs)).1
   rcases hrest with ⟨refund, finished⟩ | ⟨e, rfl⟩
   · right
@@ -344,8 +344,8 @@ theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
 theorem accountReads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
     -- The list `rest` is the rest of the stack.
     {rest : List U256}
-    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
-    (plain : evm.message.txEnv.frame = none)
+    -- Exclude a frame environment before Hegotá, which gives an immediate revert.
+    (plain : ¬ (fork < .hegota ∧ evm.message.txEnv.frame.isSome = true))
     -- The stack holds the word of the beneficiary on top.
     (hs : evm.stack.val = word :: rest)
     -- The SELFDESTRUCT step gives the frame `after`.

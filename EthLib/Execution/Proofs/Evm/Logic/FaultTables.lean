@@ -79,7 +79,7 @@ theorem stack_shortG {byte : UInt8} {op : Op} {takes leaves : Nat}
     (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
     -- The opcode takes `takes` words, by its tables and its immediate byte.
     (hwords : op.stackWords (immediateByte code pc) = some (takes, leaves))
-    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
+    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
     (plain : op = .selfdestruct → message.txEnv.frame = none)
     -- The stack holds fewer than `takes` words.
     (hlen : stack.length < takes) :
@@ -99,7 +99,7 @@ theorem stack_short {byte : UInt8} {op : Op} {takes leaves : Nat}
     (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
     -- The opcode takes `takes` words, by its tables and its immediate byte.
     (hwords : op.stackWords (immediateByte code pc) = some (takes, leaves))
-    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
+    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
     (plain : op = .selfdestruct → message.txEnv.frame = none)
     -- The stack holds fewer than `takes` words.
     (hlen : stack.length < takes) :

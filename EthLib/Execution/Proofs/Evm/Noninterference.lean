@@ -1159,13 +1159,20 @@ private def selfdestructWrite (beneficiary : Address) (cold : Bool) (evm : Evm f
   finishSelfdestruct fork beneficiary refund evm
 
 private theorem selfdestructStep_eq (evm : Evm fork Meter)
-    (plain : evm.message.txEnv.frame.isSome = false) : selfdestructStep fork evm = (do
-    if fork ≥ .glamsterdam ∧ evm.message.isStatic then throw .writeInStaticContext
-    let (word, evm) ← popWord evm
-    let (cold, evm) := accessAddress evm (toAddressMasked word)
-    checkGas evm (selfdestructCost fork cold false)
-    let evm := recordAccountRead evm (toAddressMasked word)
-    keepReads evm id (selfdestructWrite (toAddressMasked word) cold evm)) := by
+    -- Only a frame environment before Hegotá gives an immediate revert.
+    (plain : ¬ (fork < .hegota ∧ evm.message.txEnv.frame.isSome = true)) :
+    -- Separate the step into the read and the write.
+    selfdestructStep fork evm = (do
+      -- From Glamsterdam, a static frame fails before the pop.
+      if fork ≥ .glamsterdam ∧ evm.message.isStatic then throw .writeInStaticContext
+      -- Pop the beneficiary and warm its address.
+      let (word, evm) ← popWord evm
+      let (cold, evm) := accessAddress evm (toAddressMasked word)
+      -- The frame must have the price of a transfer to an existing account.
+      checkGas evm (selfdestructCost fork cold false)
+      -- Keep the read even if the write fails.
+      let evm := recordAccountRead evm (toAddressMasked word)
+      keepReads evm id (selfdestructWrite (toAddressMasked word) cold evm)) := by
   simp [selfdestructStep, plain, selfdestructWrite]
 
 private theorem selfdestructWrite_keeps {beneficiary : Address} {cold : Bool}
@@ -1219,14 +1226,14 @@ private theorem selfdestructStep_keeps :
     KeepsAgreement account slot code (selfdestructStep (Meter := Meter) fork) := by
   intro e1 e2 hrel _ hcurrent
   obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
-  -- In a frame transaction, both frames revert with no output.
-  by_cases framed : e1.message.txEnv.frame.isSome = true
+  -- With a frame environment before Hegotá, both frames revert with no output.
+  by_cases framed : fork < .hegota ∧ e1.message.txEnv.frame.isSome = true
   · rw [selfdestructStep_of_frame _ framed, selfdestructStep_of_frame { e1 with state := s } framed]
     refine ⟨fun _ h _ => ?_, fun _ h _ => ?_⟩
     · cases h
     · cases h
       exact ⟨_, rfl, ⟨rfl, hrel.state⟩⟩
-  have plain : e1.message.txEnv.frame.isSome = false := by simpa using framed
+  have plain := framed
   by_cases static : fork ≥ .glamsterdam ∧ e1.message.isStatic = true
   · exact keeps_of_error (error := .writeInStaticContext) fun s' => by
       simp [selfdestructStep, plain, static, throw, throwThe, MonadExceptOf.throw, bind,
@@ -1277,7 +1284,7 @@ private theorem selfdestructStep_keeps :
     cases nab
   · have hb : account (toAddressMasked word) := by
       refine reads.account _ ?_
-      rcases accountReads_selfdestructStep (by simpa using plain) hs h with ⟨ha, -⟩ | ha <;>
+      rcases accountReads_selfdestructStep plain hs h with ⟨ha, -⟩ | ha <;>
         rw [ha] <;> simp [Std.ExtTreeSet.mem_insert]
     rw [k1] at h
     rw [k2]

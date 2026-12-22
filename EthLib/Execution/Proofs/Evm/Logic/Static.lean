@@ -154,7 +154,7 @@ theorem selfdestruct_halts_of_isStatic (hlt : pc < code.size)
       cases hstep
       rcases selfdestructStep_eq_ok hsd with
         ⟨-, rfl⟩ | ⟨_, _, paid, -, hpaid, -, -, ⟨refund, finished⟩ | ⟨error, rfl⟩⟩
-      -- A frame transaction reverts at SELFDESTRUCT.
+      -- With a frame environment before Hegotá, SELFDESTRUCT reverts.
       · exact ⟨rfl, rfl⟩
       · have dynamic := isStatic_eq_false_of_finishSelfdestruct finished
         rw [hpaid.message, hat.2.2.1, hstatic] at dynamic
