@@ -6,9 +6,9 @@ public import EthLib.Engine.Proofs.Node.Proposal
 /-!
 # Proofs: delayed proposal retrieval and resubmission
 
-Starting with an empty slot for a payload ID, any successful read fixes all later reads.
+A payload served for an ID that held no build at the start can be sent back at any later node.
 
-Resubmitting the payload after arbitrary intervening calls gives the verdict of the later node.
+The answer is then the verdict of that later node on the payload's block.
 -/
 
 public section
@@ -24,32 +24,9 @@ private theorem storeBuild_eq_self_or_cons (node : Node) (builder : Builder) (ve
     node.storeBuild builder version params pid = node ∨
     ∃ stored, node.storeBuild builder version params pid =
       { node with builds := (pid, stored) :: node.builds } := by
-  delta storeBuild
-  by_cases present : (node.builds.lookup pid).isSome = true
-  · rw [ite_eq_left present]
-    exact .inl rfl
-  rw [ite_eq_right present]
-  cases forkchoiceUpdatedParams version params with
-  | error _ => exact .inl rfl
-  | ok pair =>
-    obtain ⟨state, attrs⟩ := pair
-    cases attrs with
-    | none => exact .inl rfl
-    | some j =>
-      dsimp only
-      cases payloadAttributesOfVersion version j with
-      | error _ => exact .inl rfl
-      | ok decoded =>
-        cases node.validPostState state.headBlockHash with
-        | none => exact .inl rfl
-        | some post =>
-          dsimp only
-          cases buildPayloadOnChain (node.chainAt state.headBlockHash post) version decoded
-              (builder decoded).1 (builder decoded).2 with
-          | error _ => exact .inl rfl
-          | ok entry =>
-            obtain ⟨fork, result⟩ := entry
-            exact .inr ⟨⟨fork, result, ⟨[], [], []⟩, false⟩, rfl⟩
+  simp only [storeBuild]
+  repeat' split
+  all_goals first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
 /-- A build step either keeps the builds of the underlying update or prepends a returned ID. -/
 private theorem forkchoiceUpdatedBuildStep_builds_cases
@@ -78,70 +55,6 @@ private theorem forkchoiceUpdatedBuildStep_builds_cases
         rcases storeBuild_eq_self_or_cons next builder version params pid with h | ⟨stored, h⟩
         · exact .inl h
         · exact .inr ⟨status, pid, stored, rfl, h⟩
-
-/-- Reachability is transitive across consecutive node paths. -/
-private theorem Reachable.trans {a b c : Node} (first : Reachable a b) (second : Reachable b c) :
-    Reachable a c := by
-  induction second with
-  | refl => exact first
-  | newPayload v p _ ih => exact ih.newPayload v p
-  | forkchoiceUpdated v p _ ih => exact ih.forkchoiceUpdated v p
-  | forkchoiceUpdatedBuild f v p _ ih => exact ih.forkchoiceUpdatedBuild f v p
-  | getPayload s v i _ ih => exact ih.getPayload s v i
-  | adoptCustody k _ ih => exact ih.adoptCustody k
-
-/-- A new-payload step keeps both the build table and the transition configuration. -/
-private theorem newPayloadStep_builds_transition (node : Node) (version : Nat)
-    (params : Lean.Json) :
-    (node.newPayloadStep version params).2.builds = node.builds ∧
-    (node.newPayloadStep version params).2.transition = node.transition := by
-  have step := newPayloadStep_with_blocks node version params
-  have keep := congrArg Node.builds step
-  have same := congrArg Node.transition step
-  exact ⟨keep, same⟩
-
-/-- A fork-choice update keeps the transition configuration. -/
-private theorem forkchoiceUpdatedStep_transition (node : Node) (version : Nat)
-    (params : Lean.Json) :
-    (node.forkchoiceUpdatedStep version params).2.transition = node.transition := by
-  have keep := validateHead_transition node version params
-  delta forkchoiceUpdatedStep
-  by_cases h : (node.validateHead version params).headAccepted version params = true
-  · rw [ite_eq_left h]
-    exact keep
-  rw [ite_eq_right h]
-  delta forkchoiceUpdatedOnValidatedHead
-  cases (node.validateHead version params).appliedForkchoiceState version params <;> exact keep
-
-/-- Reachable nodes keep the transition configuration of the starting node. -/
-private theorem Reachable.transition_eq {a b : Node} (hr : Reachable a b) :
-    b.transition = a.transition := by
-  induction hr with
-  | refl => rfl
-  | newPayload v p _ ih => exact (newPayloadStep_builds_transition _ v p).2.trans ih
-  | forkchoiceUpdated v p _ ih => exact (forkchoiceUpdatedStep_transition _ v p).trans ih
-  | @forkchoiceUpdatedBuild n f v p _ ih =>
-    have keep := (forkchoiceUpdatedStep_transition n v p).trans ih
-    rcases forkchoiceUpdatedBuildStep_builds_cases n f v p with h | ⟨_, _, _, _, h⟩
-    · rw [h, keep]
-    · rw [h]
-      exact keep
-  | getPayload _ _ _ _ ih => exact ih
-  | adoptCustody _ _ ih => exact ih
-
-/-- Once a payload ID is stored, every later reachable node keeps the same entry. -/
-private theorem Reachable.payloadStore_of_some {a b : Node} {pid : PayloadId}
-    {saved : StoredPayload} (hr : Reachable a b) (hs : a.payloadStore pid = some saved) :
-    b.payloadStore pid = some saved := by
-  induction hr with
-  | refl => exact hs
-  | @newPayload n v p _ ih =>
-    simpa only [payloadStore, (newPayloadStep_builds_transition n v p).1] using ih
-  | forkchoiceUpdated v p _ ih =>
-    simpa only [payloadStore, forkchoiceUpdatedStep_builds] using ih
-  | forkchoiceUpdatedBuild _ _ _ _ ih => exact forkchoiceUpdatedBuildStep_payloadStore_of_some ih
-  | getPayload _ _ _ _ ih => exact ih
-  | adoptCustody _ _ ih => exact ih
 
 /-- A build step that fills an empty payload slot returns that payload ID. -/
 private theorem forkchoiceUpdatedBuildStep_created {node : Node} {builder : Builder}
@@ -188,7 +101,7 @@ private theorem createdAlong_of_none_of_some {a b : Node} {pid : PayloadId} {sav
   | refl => simp [miss] at hit
   | @newPayload n v p _ ih =>
     apply (ih (by
-      simpa only [payloadStore, (newPayloadStep_builds_transition n v p).1] using hit)).extend
+      simpa only [payloadStore, newPayloadStep_builds] using hit)).extend
     exact Reachable.newPayload v p (.refl (start := n))
   | @forkchoiceUpdated n v p _ ih =>
     apply (ih (by simpa only [payloadStore, forkchoiceUpdatedStep_builds] using hit)).extend
@@ -230,7 +143,11 @@ private theorem Unsettled.pullback {a b : Node} {hash : Hash32} (hr : Reachable 
     ((sinceValue response.stored.built.block.header.parentBeaconBlockRoot).getD 0)
     response.stored.built.requests
 
-/-- Expected `engine_newPayload` verdict for a resubmitted proposal at a later node. -/
+/-- The answer of `engine_newPayload` at a node to a payload that runs valid on its parent.
+
+A block known as valid or invalid keeps its verdict.
+
+Otherwise the payload is valid when its parent is the head of the node, and accepted when not. -/
 @[expose] def proposalVerdict (node : Node) (hash parent : Hash32) : NewPayloadAnswer :=
   let record := node.blocks[hash]?
   let fresh := record.all (·.validity.isAccepted)
@@ -291,7 +208,7 @@ private theorem newPayloadStep_replay_unsettled {a b : Node} {version : Nat} {pa
     have td : b.totalDifficulty checked.block.header.parentHash =
         a.totalDifficulty checked.block.header.parentHash := by
       simp only [totalDifficulty, old, known]
-    rw [hr.transition_eq, td, hr.keeps.chainAt_eq parents cut parent post, valid]
+    rw [hr.transition, td, hr.keeps.chainAt_eq parents cut parent post, valid]
     simp only [proposalVerdict, fresh, same, beq_self_eq_true, Bool.and_self, Bool.or_true,
       ite_true]
   · rw [newPayloadStep_of_not_head now key unsettled known (.inl ⟨post, ok, same⟩)]
@@ -405,28 +322,6 @@ private theorem newPayloadStep_of_created_delayed {a b c : Node} {builder : Buil
   change b.validPostState response.stored.built.block.header.parentHash = _
   rw [parent]
   exact validPostState_eq_some_iff.mpr ⟨block, found, good⟩
-
-/-- Once a proposal is read under a payload ID, every later reachable node answers the same. -/
-theorem Reachable.getPayloadStep_eq
-    -- Take two reachable nodes, a payload ID, and a successful read at the first node.
-    {reader later : Node} {pid : PayloadId} {setup : TrustedSetup} {readVersion : Nat}
-    {response : GetPayloadResponse}
-    -- The later node is reachable from the reader.
-    (delay : Reachable reader later)
-    -- The reader returns a proposal under `pid`.
-    (got : (reader.getPayloadStep setup readVersion pid).1 = .ok response)
-    -- Take any setup and version queried at the later node.
-    (laterSetup : TrustedSetup) (version : Nat) :
-    -- The later node gives the same answer and stays unchanged.
-    later.getPayloadStep laterSetup version pid =
-      ((reader.getPayloadStep laterSetup version pid).1, later) := by
-  have served : Engine.getPayload reader.config setup reader.payloadStore readVersion pid =
-      .ok response := got
-  have present := (of_getPayload_eq_ok served).1
-  rw [Node.getPayloadStep_eq, Node.getPayloadStep_eq]
-  congr 1
-  delta Engine.getPayload
-  rw [delay.config, delay.payloadStore_of_some present, present]
 
 /-- Submitting a retrieved proposal at any later reachable node gives its expected verdict.
 

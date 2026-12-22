@@ -9831,9 +9831,6 @@ From Glamsterdam, a build also gives its block access list: the RLP form of the 
 The update stores a build at every fork.
 The stored build has no blobs, so a request from version 3 fails for a build with blob transactions.
 `newPayloadStep_of_getPayloadStep` (`Proofs/Node/Proposal.lean`) composes the update, the request for its payload ID and `engine_newPayload` into one `VALID` answer, with the payload's own hash.
-`Reachable.getPayloadStep_eq` (`Proofs/Node/ProposalReplay.lean`) shows that once a payload ID is read, every later reachable node answers the same.
-`Reachable.newPayloadStep_of_getPayloadStep` (same file) extends resubmission across arbitrary intervening calls when the slot started empty and the initial root stays absent.
-Resolved hashes keep their verdict, while an unresolved hash is `VALID` on its original parent head and `ACCEPTED` off that head (`proposalVerdict`).
 The payload sits on the head of the update, and carries the timestamp, the RANDAO mix, the withdrawals, the parent beacon block root and the slot of its attributes.
 The theorem asks that the node be consistent, with each known block under its own hash and sound totals of proof of work.
 `Reachable.consistent` shows that every node the steps reach from a consistent node is consistent, and `consistent_of_ofAnchor` that a starting node is.
@@ -9842,6 +9839,12 @@ The parameters of `engine_newPayload` are the payload of the response, with the 
 From Glamsterdam, the access list and the slot of the build come with the payload.
 `checkNewPayload_of_getPayload` (`Proofs/GetPayload.lean`) shows that these parameters pass the checks before execution and give the stored block, at any version of `engine_newPayload` that takes its fork.
 It needs the stored block to come back from its payload form, which `toBlock_of_buildPayload` (`Proofs/BuildPayload.lean`) shows for every built block.
+`Reachable.payloadStore_of_some` shows that every node the steps reach keeps a stored build, so a request for its ID answers the same there.
+The model never drops a build; the sources do not say how long a client keeps one.
+`Reachable.newPayloadStep_of_getPayloadStep` (`Proofs/Node/ProposalReplay.lean`) sends the payload of a request back after any calls, when its ID held no build at the start.
+It asks that the later node know no block under the root hash of the valid blocks, the parent of the anchor for a node from `ofAnchor`.
+A block known as valid or invalid keeps its verdict (`proposalVerdict`).
+Otherwise the payload is `VALID` when its parent is the head of the later node, and `ACCEPTED` when not.
 A block is valid only on a valid parent, so a payload whose parent the node knows as invalid is `INVALID`, and the node keeps it as invalid (`newPayloadStep_of_invalid_parent`).
 That covers step 2 of payload validation, which asks `INVALID` for each descendant of an invalid terminal block.
 Its latest valid hash is the latest valid block of the parent's chain, or zero when that block is of proof of work, as step 3 asks; `latestValidHash_eq_some_iff` (`Proofs/ForkchoiceUpdated.lean`) states that function.

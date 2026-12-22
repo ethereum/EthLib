@@ -504,16 +504,8 @@ theorem Grounded.forkchoiceUpdatedStep (hg : node.Grounded) (hc : node.Consisten
 theorem Grounded.forkchoiceUpdatedBuildStep (hg : node.Grounded) (hc : node.Consistent)
     (builder : Builder) : (node.forkchoiceUpdatedBuildStep builder version params).2.Grounded := by
   -- The build changes neither the known blocks nor the configuration of the transition.
-  have ht : (node.forkchoiceUpdatedBuildStep builder version params).2.transition =
-      (node.forkchoiceUpdatedStep version params).2.transition := by
-    simp only [Node.forkchoiceUpdatedBuildStep]
-    split
-    · rename_i h
-      rw [h]
-      exact storeBuild_transition _ _ _ _ _
-    · rfl
   exact (hg.forkchoiceUpdatedStep hc).of_blocks
-    (forkchoiceUpdatedBuildStep_keeps _ _ _ _).1 ht
+    (forkchoiceUpdatedBuildStep_keeps _ _ _ _).1 (forkchoiceUpdatedBuildStep_transition _ _ _ _)
 
 /-- Every node that the steps reach from a grounded and consistent node is grounded. -/
 theorem Reachable.grounded {start : Node} (hg : start.Grounded) (hc : start.Consistent)

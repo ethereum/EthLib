@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a payload that a node serves can be sent back to `engine_newPayload` after any later calls ([#7067](https://github.com/ethereum/EthLib/pull/7067)).
+  `Reachable.newPayloadStep_of_getPayloadStep` (new, `Engine/Proofs/Node/ProposalReplay.lean`) gives the answer, `proposalVerdict` (new), when the payload ID held no build at the start.
+  A block known as valid or invalid keeps its verdict; otherwise the payload is `VALID` when its parent is the head of the later node, and `ACCEPTED` when not.
+  `Reachable.payloadStore_of_some`, `Reachable.transition` and `Reachable.trans` (new, `Engine/Proofs/Node.lean`) show that every later node keeps the stored builds and the configuration of the transition, and that reachability composes.
+  The private copies of the fact that a build keeps the configuration of the transition become the public `forkchoiceUpdatedBuildStep_transition`.
 - In Lean, retrieving and resubmitting a proposal works across arbitrary intervening Engine API calls ([#7067](https://github.com/ethereum/EthLib/pull/7067)).
   `Reachable.getPayloadStep_eq` (new, `Engine/Proofs/Node/ProposalReplay.lean`) proves that once a payload ID is read, every later reachable node returns the same response.
   `Reachable.newPayloadStep_of_getPayloadStep` (new, same file) proves that resubmitting `proposalParams` (new) at any later reachable node returns `proposalVerdict` (new).
