@@ -3135,6 +3135,7 @@ So `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-count
 `BeaconRoots.twoRing_of_reaches` (`Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) applies the same chain theorem to the beacon roots contract of EIP-4788.
 From Cancun onward, every slot at or above 16382 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
 `BeaconRoots.framesKeepCode` covers every lawful gas meter.
+`StateGasDom`, `step_stateGasMono`, `reaches_of_stateGasDom`, and `low_of_halts_or_stuck_stateGas` (`Execution/Proofs/Evm/Logic/StateGasMono.lean`) prove direct gas monotonicity and stuck-state exclusion on the EIP-8037 state gas meter across all non-child, non-GAS instructions.
 
 ### SHA-256 precompile
 

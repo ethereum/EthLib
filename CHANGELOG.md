@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, gas monotonicity and stuck-state exclusion hold directly on the EIP-8037 state gas meter across all non-child, non-`GAS` instructions ([#7088](https://github.com/ethereum/EthLib/pull/7088)).
+  `StateGasDom`, `StateGasRelated`, `StateGasStepFails`, `StateGasAllowed`, `step_stateGasMono`, `reaches_of_stateGasDom`, and `low_of_halts_or_stuck_stateGas` (new, `Execution/Proofs/Evm/Logic/StateGasMono.lean`) prove two-dimensional spill-absorption monotonicity and carry clean lower-funded runs to halted postconditions.
 - In Lean, the 11-isogeny map of RFC 9380 Appendix E.2 for BLS12-381 G1 extends to a group homomorphism, with a dual ([#7089](https://github.com/ethereum/EthLib/pull/7089)).
   `isoG1Curve`, `isoG1Hom` and `dualG1Hom` (new, `Cryptography/Proofs/Bls/MapToG1Hom.lean`) are `E'`, the map and its dual, and `isoG1Curve_eq` and `isoG1Curve_nonsingular` (same file) tie `E'` to `A'` and `B'`.
   `isoG1Hom_eq_toPoint_isoMapG1`, `toPoint_add_isoMapG1` and `isoMapG1_eq_zero_iff` (same file) tie the homomorphism to the map as written.
