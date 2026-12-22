@@ -387,13 +387,14 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     """The frame tip uses the gas charged at settlement and excludes the blob fee."""
     # EIP-8141, Gas Accounting. The claim has 44 zero and 22 nonzero bytes.
     # All 65 bytes of the proof count as nonzero.
-    # The base of 9000 gas is FRAME_TX_INTRINSIC_COST at the EIP-8141 commit below.
+    # EIP-8141 sets the base at 9000 gas and the proof floor rate at 48 gas per byte.
+    # The other floor rate, 64 gas per byte, is the EIP-7976 rate that EIP-8141 lists.
     # Repository: ethereum/EIPs
-    # Commit: cd68a8f704038dd75361225044e852582f1d4ed1
+    # Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
     intrinsic = 9_000 + 2 * 475 + 4 * (44 + 4 * (22 + 65))
     max_gas = intrinsic + 10_000 + 50_000
     # The proof costs its limit and VERIFY pays only the warm access to the sender.
-    # Both totals exceed the calldata floor of 9000 + 64 * (164 + 11) gas.
+    # Both totals exceed the calldata floor of 9000 + 64 * (164 + 11 - 65) + 48 * 65 gas.
     used = intrinsic + 10_000 + 100
     # EIP-1559 sets the base fee one eighth below that of genesis, which used no gas.
     base_fee = 875_000_000

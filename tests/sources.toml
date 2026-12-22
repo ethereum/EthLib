@@ -141,7 +141,7 @@ directories = [
 [repositories."ethereum/EIPs, Hegota rules"]
 commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 
-# The frame base price for test_eip8141.py and test_proof_frames.py.
+# The frame base price for test_eip8141.py.
 [repositories."ethereum/EIPs, EIP-8141 frame gas"]
 commit = "cd68a8f704038dd75361225044e852582f1d4ed1"
 
@@ -157,6 +157,8 @@ commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
 
 # The EIP-8141 text of hegota-devnet-1, with its hash vectors and its mixed signature vector.
 # bindings/python/tests/transactions/test_eip8141_limits.py checks its fee limits and gas caps.
+# It also sets the proof floor price of three tests.
+# They are test_eip8141.py, test_eip8141_mixed_signatures.py and test_proof_frames.py.
 [repositories."ethereum/EIPs, EIP-8141 frame hashes"]
 commit = "9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1"
 directories = [
