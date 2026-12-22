@@ -1,7 +1,8 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.G1Group
-public import EthLib.Cryptography.Proofs.Bls.MapToG1
+public import EthLib.Cryptography.Bls.MapToCurve
+public import EthLib.Cryptography.Proofs.ScaledCurve
 
 /-!
 # Proofs: the RFC 9380 G1 11-isogeny is a group homomorphism with a dual
@@ -17,6 +18,7 @@ namespace EthLib.Cryptography.Bls.MapToCurve
 
 open EthLib.Cryptography.Bls
 open WeierstrassCurve.Affine
+open EthLib.Cryptography.ShortWeierstrass (curve discriminant_eq negY_eq nonsingular_of_eq some_congr)
 
 noncomputable section
 
@@ -26,8 +28,6 @@ noncomputable section
 --
 -- It then uses the resulting group laws to compare the two composites with [11].
 private abbrev K := ZMod Fp.modulus
-
-private def curve (A B : K) : WeierstrassCurve.Affine K := ⟨0, 0, 0, A, B⟩
 
 private abbrev Pt (A B : K) := (curve A B).Point
 
@@ -42,28 +42,13 @@ private def py : Pt A B → K
   | .some _ y _ => y
 
 private theorem eqn (h : (curve A B).Nonsingular x y) : y ^ 2 = x ^ 3 + A * x + B := by
-  simpa only [equation_iff, curve, zero_mul, add_zero] using h.1
+  linear_combination (ShortWeierstrass.equation_iff x y).mp h.1
 
 private theorem smooth (hd : 4 * A ^ 3 + 27 * B ^ 2 ≠ 0)
     (e : y ^ 2 = x ^ 3 + A * x + B) : (curve A B).Nonsingular x y := by
-  rw [nonsingular_iff, equation_iff]
-  simp only [curve, zero_mul, mul_zero, add_zero, sub_zero]
-  refine ⟨e, or_iff_not_imp_left.mpr ?_⟩
-  intro hx hy
-  have ha : A = -3 * x ^ 2 := by linear_combination -(not_not.mp hx)
-  have hb : B = y ^ 2 + 2 * x ^ 3 := by rw [ha] at e; linear_combination -e
-  apply hd
-  rw [ha, hb]
-  apply mul_left_cancel₀ (show (2 : K) ≠ 0 by decide)
-  linear_combination 27 * y * (y ^ 2 + 4 * x ^ 3) * hy
-
-private theorem negOrd (A B x y : K) : (curve A B).negY x y = -y := by
-  simp only [negY, curve, zero_mul, sub_zero]
-
-private theorem samePt {h : (curve A B).Nonsingular x y} {j : (curve A B).Nonsingular z t}
-    (hx : x = z) (hy : y = t) : Point.some x y h = Point.some z t j := by
-  subst z t
-  rfl
+  have : (curve A B).IsElliptic :=
+    ⟨isUnit_iff_ne_zero.mpr (by rw [discriminant_eq]; exact mul_ne_zero (by decide) hd)⟩
+  exact nonsingular_of_eq (by linear_combination e)
 
 private theorem abscissa {P Q : Pt A B} (hp : P ≠ 0) (hq : Q ≠ 0) :
     px P = px Q ↔ P = Q ∨ P = -Q := by
@@ -77,7 +62,7 @@ private theorem abscissa {P Q : Pt A B} (hp : P ≠ 0) (hq : Q ≠ 0) :
 private theorem opposite {P : Pt A B} : px (-P) = px P ∧ py (-P) = -py P := by
   cases P with
   | zero => exact ⟨rfl, (neg_zero : -(0 : K) = 0).symm⟩
-  | some x y h => exact ⟨rfl, negOrd A B x y⟩
+  | some x y h => exact ⟨rfl, negY_eq x y⟩
 
 private theorem onCurve {P : Pt A B} (hp : P ≠ 0) :
     py P ^ 2 = px P ^ 3 + A * px P + B := by
@@ -133,8 +118,7 @@ private theorem neg (P : Pt A B) : f.send (-P) = -f.send P := by
     by_cases hg : ev f.g x = 0
     · rw [f.pole _ hg, f.pole _ hg, neg_zero]
     rw [f.regular _ hg, f.regular _ hg, Point.neg_some]
-    apply samePt rfl
-    rw [negOrd, negOrd, neg_mul, neg_div]
+    exact some_congr rfl (by rw [negY_eq, negY_eq, neg_mul, neg_div]) _ _
 
 end Formula
 
@@ -281,7 +265,7 @@ private theorem interpolate {T : Pt A B} (ht : Long T) {r n d : ℕ}
       | some x y j =>
         change y = 0 at hy
         rw [Point.neg_some]
-        exact samePt rfl (by rw [negOrd, hy, neg_zero])
+        exact some_congr rfl (by rw [negY_eq, hy, neg_zero]) _ _
     rw [he _ (nz i)] at e
     rw [he _ (neg_ne_zero.mpr (nz i)), ho.1, ho.2] at k
     unfold w
@@ -805,7 +789,7 @@ private theorem dbl (h : PairOn D n f) (hp : ∀ P, D P → f P ≠ 0)
     | zero => exact (u he).elim
     | some x y j =>
       rw [he] at v
-      exact sub_ne_zero.mpr fun e => v (Point.add_self_of_Y_eq (e.trans (negOrd a b x y).symm))
+      exact sub_ne_zero.mpr fun e => v (Point.add_self_of_Y_eq (e.trans (negY_eq x y).symm))
   have s := (((RatOn.const 3).mul (h.1.pow 2)).add (RatOn.const a)).div
     (h.2.sub h.2.neg) nz
   have r := h.sum h (s := fun P => (3 * px (f P) ^ 2 + a) / (py (f P) - -py (f P))) s
@@ -819,7 +803,7 @@ private theorem dbl (h : PairOn D n f) (hp : ∀ P, D P → f P ≠ 0)
       rw [he] at v
       have hn : y ≠ (curve a b).negY x y := fun e => v (Point.add_self_of_Y_eq e)
       rw [Point.add_self_of_Y_ne hn]
-      simp only [px, py, addY, negOrd, negAddY, addX, slope_of_Y_ne rfl hn]
+      simp only [px, py, addY, negY_eq, negAddY, addX, slope_of_Y_ne rfl hn]
       simp only [curve, zero_mul, mul_zero, add_zero, sub_zero, and_self])
   exact ⟨r.1.up (by omega), r.2.up (by omega)⟩
 
@@ -845,7 +829,7 @@ private theorem chord (h : PairOn D n f) (k : PairOn D m g)
       | some z t m =>
         change x ≠ z at hx
         rw [Point.add_of_X_ne hx]
-        simp only [px, py, addY, negOrd, negAddY, addX, slope_of_X_ne hx]
+        simp only [px, py, addY, negY_eq, negAddY, addX, slope_of_X_ne hx]
         simp only [curve, zero_mul, add_zero, sub_zero, and_self])
   exact ⟨r.1.up (by omega), r.2.up (by omega)⟩
 
@@ -957,7 +941,7 @@ private theorem extendEleven (q : Pt A B →+ Pt A B) {T : Pt A B} (ht : Long T)
     | some _ _ _ =>
       cases M with
       | zero => exact (h2 rfl).elim
-      | some _ _ _ => exact samePt hx hy
+      | some _ _ _ => exact some_congr hx hy _ _
   have avoid (k : ℕ) (hk : 0 < k) (hl : k ≤ 27720) (S : Pt A B) :
       Most 1 (fun i => S + k • (i • T) ≠ 0) := by
     apply Most.single
@@ -1096,11 +1080,11 @@ private theorem verifyStep {p q r : Coord} (h : (curve A B).Nonsingular p.1 p.2)
   obtain ⟨he, hd, hx, hy⟩ := w
   have hn : ¬(p.1 = q.1 ∧ p.2 = (curve A B).negY q.1 q.2) := by
     rintro ⟨eq, t⟩
-    rw [negOrd, ← he eq] at t
+    rw [negY_eq, ← he eq] at t
     exact hd (by rw [show d = p.2 - -p.2 from ite_eq_left eq, sub_eq_zero]; exact t)
   have hl : (curve A B).slope p.1 q.1 p.2 q.2 = m / d := by
     by_cases eq : p.1 = q.1
-    · rw [slope_of_Y_ne eq (fun e => hn ⟨eq, e⟩), negOrd]
+    · rw [slope_of_Y_ne eq (fun e => hn ⟨eq, e⟩), negY_eq]
       simp only [m, d, ite_eq_left eq, curve, zero_mul, mul_zero, add_zero, sub_zero]
     rw [slope_of_X_ne eq]
     simp only [m, d, ite_eq_right eq]
@@ -1110,11 +1094,11 @@ private theorem verifyStep {p q r : Coord} (h : (curve A B).Nonsingular p.1 p.2)
     field_simp
     linear_combination -hx
   have hv : (curve A B).addY p.1 q.1 p.2 ((curve A B).slope p.1 q.1 p.2 q.2) = r.2 := by
-    rw [addY, negOrd, negAddY, hu, hl]
+    rw [addY, negY_eq, negAddY, hu, hl]
     field_simp
     linear_combination -hy
   rw [Point.add_some hn]
-  exact ⟨hu ▸ hv ▸ nonsingular_add h k hn, samePt hu hv⟩
+  exact ⟨hu ▸ hv ▸ nonsingular_add h k hn, some_congr hu hv _ _⟩
 
 private theorem AtPt.next {P Q : Pt A B} {p q r : Coord} (h : AtPt P p) (k : AtPt Q q)
     (e : step A p q r = true) : AtPt (P + Q) r := by
@@ -1132,7 +1116,7 @@ private theorem AtPt.minus {P Q : Pt A B} {p q : Coord} (h : AtPt P p) (k : AtPt
   obtain ⟨j, rfl⟩ := h
   obtain ⟨l, rfl⟩ := k
   rw [Point.neg_some]
-  exact samePt e.1 (e.2.trans (negOrd _ _ _ _).symm)
+  exact some_congr e.1 (e.2.trans (negY_eq _ _).symm) _ _
 
 private theorem primeLong : Nat.Prime 52437899 := by norm_num
 
@@ -1164,8 +1148,8 @@ private theorem linked {f : Formula A B a b} {P : Pt A B} {Q : Pt a b} {p q : Co
   dsimp only at e
   obtain ⟨v, x, y⟩ := of_decide_eq_true e
   rw [f.regular j v]
-  exact samePt ((div_eq_iff (pow_ne_zero _ v)).mpr x.symm)
-    ((div_eq_iff (pow_ne_zero _ v)).mpr y.symm)
+  exact some_congr ((div_eq_iff (pow_ne_zero _ v)).mpr x.symm)
+    ((div_eq_iff (pow_ne_zero _ v)).mpr y.symm) _ _
 
 end Formula
 
@@ -3331,10 +3315,10 @@ private theorem addBridge (x y z t : Fp) (h : (curve ca cb).Nonsingular (Fp.toZM
 private theorem negBridge (x y : Fp) (h : (curve ca cb).Nonsingular (Fp.toZMod x) (Fp.toZMod y)) :
     G1.toPoint (isoMapG1 x (-y)) = G1.toPoint (G1.neg (isoMapG1 x y)) := by
   have e : Fp.toZMod (-y) = (curve ca cb).negY (Fp.toZMod x) (Fp.toZMod y) := by
-    rw [Fp.toZMod_neg, negOrd]
+    rw [Fp.toZMod_neg, negY_eq]
   have k : (curve ca cb).Nonsingular (Fp.toZMod x) (Fp.toZMod (-y)) := by
     rw [e]; exact (nonsingular_neg ..).mpr h
-  have ho : Point.some _ _ k = -Point.some _ _ h := by rw [Point.neg_some]; exact samePt rfl e
+  have ho : Point.some _ _ k = -Point.some _ _ h := by rw [Point.neg_some]; exact some_congr rfl e _ _
   rw [G1.toPoint_neg (deployed x y h).1, ← agree x _ k, ← agree x y h, ho, map_neg]
   rfl
 
