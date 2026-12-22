@@ -11,7 +11,7 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalCredentials
 
 Along a run from PQ, a validator of the first state that starts to exit ends slashed.
 
-Otherwise its balance fell to the ejection balance, or an execution-layer request named it.
+Otherwise it was active at or below the ejection balance as a slot began, or a request named it.
 
 From PQ a block carries no signed voluntary exits, since [EIP-8531] moves them to such requests.
 
@@ -507,47 +507,53 @@ private theorem exitsWithReason_otherStage {k : EpochStage}
     exact .setValidatorAt found set rfl rfl id (fun far exited => absurd far exited)
   all_goals exact .of_data (congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩))
 
-/-- The ejection reason: an effective balance at or below the ejection balance. -/
-private def EjectionReason (config : Config) : Nat → Validator → Prop := fun _ v =>
-  v.effectiveBalance ≤ config.EJECTION_BALANCE
+/-- The ejection reason: active at the epoch, with an effective balance at most the ejection one. -/
+private def EjectionReason (config : Config) (epoch : Epoch) : Nat → Validator → Prop := fun _ v =>
+  isActiveValidator v epoch = true ∧ v.effectiveBalance ≤ config.EJECTION_BALANCE
 
 /-- From Electra, the registry updates start an exit only by an ejection, read at their start. -/
 private theorem exitsWithReason_processRegistryUpdates (electra : .pectra ≤ fork)
     (computed : processRegistryUpdates config state = .ok after) :
-    ExitsWithReason (EjectionReason config) state after where
+    ExitsWithReason (EjectionReason config (getCurrentEpoch state)) state after where
   validators i v found := by
     obtain ⟨_, -, outcomes⟩ := processRegistryUpdates_cases_of_electra electra computed
     obtain ⟨w, wFound, outcome⟩ := outcomes i v found
     refine ⟨w, wFound, ?_⟩
     -- Only an ejection sets the exit epoch, and no outcome changes the key or the credentials.
-    rcases outcome with ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, rfl⟩ | ⟨-, -, low, -, -, -, rfl, -⟩ |
+    rcases outcome with ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, rfl⟩ | ⟨-, active, low, -, -, -, rfl, -⟩ |
       ⟨-, -, -, rfl⟩ | ⟨-, -, -, rfl⟩
     · exact ⟨rfl, rfl, id, fun far exited => absurd far exited⟩
     · exact ⟨rfl, rfl, id, fun far exited => absurd far exited⟩
-    · exact ⟨rfl, rfl, id, fun _ _ => .inr low⟩
+    · exact ⟨rfl, rfl, id, fun _ _ => .inr ⟨active, low⟩⟩
     · exact ⟨rfl, rfl, id, fun far exited => absurd far exited⟩
     · exact ⟨rfl, rfl, id, fun far exited => absurd far exited⟩
 
-/-- Two states with the same validators. -/
-private def SameValidators (a b : BeaconState preset fork) : Prop := b.validators = a.validators
+/-- Two states with the same validators and slot. -/
+private def SameValidatorsAndSlot (a b : BeaconState preset fork) : Prop :=
+  b.validators = a.validators ∧ b.slot = a.slot
 
 /-- From Electra, an epoch transition starts an exit only by a slash or an ejection. -/
 private theorem exitsWithReason_processEpoch (electra : .pectra ≤ fork)
     (computed : processEpoch config checks state = .ok after) :
-    ExitsWithReason (EjectionReason config) state after := by
+    ExitsWithReason (EjectionReason config (getCurrentEpoch state)) state after := by
   obtain ⟨before, next, head, regOk, tail⟩ := processEpoch_cut .registry computed
-  have same : before.validators = state.validators :=
-    head.transport SameValidators (fun _ => rfl)
-      (fun {_ _ _} one two => Eq.trans two one) fun _ member _ _ ok =>
-        (EpochStage.action_cases.mp ok).validators_eq
+  -- The stages before the registry updates keep the validators and the slot.
+  have same : SameValidatorsAndSlot state before :=
+    head.transport SameValidatorsAndSlot (fun _ => ⟨rfl, rfl⟩)
+      (fun {_ _ _} one two => ⟨two.1.trans one.1, two.2.trans one.2⟩) fun _ member _ _ ok =>
+        ⟨(EpochStage.action_cases.mp ok).validators_eq
           ⟨ne_of_mem_of_not_mem member (by decide), ne_of_mem_of_not_mem member (by decide),
-            ne_of_mem_of_not_mem member (by decide)⟩
+            ne_of_mem_of_not_mem member (by decide)⟩,
+          (EpochStage.action_cases.mp ok).slot_eq⟩
+  have epochEq : getCurrentEpoch before = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, same.2]
   have reg := exitsWithReason_processRegistryUpdates electra (EpochStage.action_cases.mp regOk)
+  rw [epochEq] at reg
   have rest : ExitsWithReason (fun _ _ => False) next after :=
     tail.transport (ExitsWithReason (fun _ _ => False)) .refl (fun a b => a.trans stable_none b)
       fun _ member _ _ ok => exitsWithReason_otherStage (EpochStage.action_cases.mp ok)
         (ne_of_mem_of_not_mem member (by decide))
-  exact (ExitsWithReason.congr_left (congrArg (·.data) same) reg).trans stable_none rest
+  exact (ExitsWithReason.congr_left (congrArg (·.data) same.1) reg).trans stable_none rest
 
 /-- The reasons a block from PQ gives: one of its parent-payload requests. -/
 private def BlockReason {f : Base.Fork} (gloas : .glamsterdam ≤ f) (pq : .pq ≤ f)
@@ -603,13 +609,19 @@ private theorem slotAcross_pq {m a : ForkedBeaconState preset} (pq : .pq ≤ m.f
 /-- A slot from Electra starts an exit only by a slash or an ejection, read at its start. -/
 private theorem exitsWithReason_advanceSlot (electra : .pectra ≤ fork)
     (computed : advanceSlot config checks state = .ok after) :
-    ExitsWithReason (EjectionReason config) state after := by
+    ExitsWithReason (EjectionReason config (getCurrentEpoch state)) state after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨w, cachedEq⟩ := processSlot_ok run.cachedOk
   have cachedSame : run.cached.validators = state.validators := by rw [cachedEq]
   rcases processEpochIfLastSlot_cases run.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩
-  · exact ExitsWithReason.congr_left (congrArg (·.data) cachedSame)
-      ((exitsWithReason_processEpoch electra epochOk).trans stable_none (.of_data rfl))
+  · -- Caching the slot keeps the slot, so the epoch of the ejection is that of the start.
+    have epochEq : getCurrentEpoch run.cached = getCurrentEpoch state := by
+      rw [cachedEq]
+      rfl
+    have epoched := exitsWithReason_processEpoch electra epochOk
+    rw [epochEq] at epoched
+    exact ExitsWithReason.congr_left (congrArg (·.data) cachedSame)
+      (epoched.trans stable_none (.of_data rfl))
   · exact .of_data (by show run.epoched.validators.data = _; rw [same, cachedSame])
 
 variable {x : ForkedBeaconState preset}
@@ -626,7 +638,9 @@ private def RunReason {y : ForkedBeaconState preset} (path : Run config checks x
         BlockReason (Nat.le_trans (by decide) hf) hf signed.message.body i v) ∨
     (∃ (m a : ForkedBeaconState preset) (ok : advanceSlotAcross config checks m = .ok a)
       (u : Validator), path.Contains (Step.slot (config := config) (checks := checks) ok) ∧
-        m.state.validators.data[i]? = some u ∧ u.effectiveBalance ≤ config.EJECTION_BALANCE)
+        m.state.validators.data[i]? = some u ∧
+        isActiveValidator u (getCurrentEpoch m.state) = true ∧
+        u.effectiveBalance ≤ config.EJECTION_BALANCE)
 
 private theorem stable_run {y : ForkedBeaconState preset} (path : Run config checks x y) :
     ReadsKeyAndAddress (RunReason path) := by
@@ -664,7 +678,7 @@ private theorem exitsWithReason_run (pq : .pq ≤ x.fork) :
 
 /-- Along a run from PQ, a validator of the first state that starts to exit ends slashed.
 
-Otherwise a slot of the run starts with its balance at most the ejection balance.
+Otherwise it was active at or below the ejection balance as a slot of the run began.
 
 Or the parent payload of a block of the run carries a request for its exit.
 
@@ -706,10 +720,12 @@ theorem Run.pq_exit_provenance {x y : ForkedBeaconState preset}
             (Nat.le_trans (by decide) hf)).voluntaryExits hf).data.toList,
           -- Or a voluntary exit request that names its leanXMSS key.
           requestPubkey r.pubkey = before.pubkey))) ∨
-    -- Or at the start of a slot of the run, its effective balance is at most the ejection balance.
+    -- Or at the start of a slot of the run, it is active with an effective balance at most the
+    -- ejection balance.
     (∃ (m a : ForkedBeaconState preset) (ok : advanceSlotAcross config checks m = .ok a)
       (u : Validator), run.Contains (Step.slot (config := config) (checks := checks) ok) ∧
         m.state.validators.data[index]? = some u ∧
+        isActiveValidator u (getCurrentEpoch m.state) = true ∧
         u.effectiveBalance ≤ config.EJECTION_BALANCE) := by
   obtain ⟨after', afterFound', -, -, -, reason⟩ :=
     (exitsWithReason_run pq run).validators index before beforeFound

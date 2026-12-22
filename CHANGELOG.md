@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, a validator that starts to exit along a run from PQ ends slashed, or the run gives a reason ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
-  The reason is a slot that starts with its effective balance at most the ejection balance, or a request for its exit in the parent payload of a block.
+  The reason is a slot that starts with it active at or below the ejection balance, or a request for its exit in the parent payload of a block.
   The request is a full withdrawal or a consolidation into another key, from its withdrawal address.
   It may also be a voluntary exit request of [EIP-8531](https://github.com/ethereum/EIPs/blob/caebdb20acad081f068a882f6b834838aa5fe421/EIPS/eip-8531.md#request-processing) that names its leanXMSS key.
   `Run.pq_exit_provenance` (new, `Consensus/Proofs/Transition/ExitProvenancePq.lean`) proves this for a validator of the first state of the run.
