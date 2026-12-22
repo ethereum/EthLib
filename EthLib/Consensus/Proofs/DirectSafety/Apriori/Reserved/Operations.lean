@@ -4147,11 +4147,6 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
     -- The reserve cut holds at `v` for the current epoch of `u`, `suffix` and `o`.
     ReserveCut x high ⟨fork, v⟩ (getCurrentEpoch u) suffix o := by
   -- The step may assign an activation, an exit and a withdrawable epoch, or set a slashed flag.
-  have far : ∀ e : Epoch, e ≤ FAR_FUTURE_EPOCH := fun e => by
-    rw [UInt64.le_iff_toNat_le]
-    have := e.toNat_lt
-    have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-    omega
   -- Each validator after the step is one before it, with the same fields that matter.
   have lookup : ∀ (i : Nat) (w : Validator), v.validators.data[i]? = some w →
       ∃ w₀, u.validators.data[i]? = some w₀ ∧ w.pubkey = w₀.pubkey ∧
@@ -4205,7 +4200,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
     have exitLe : w.exitEpoch ≤ w₀.exitEpoch := by
       by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
       · rw [unset]
-        exact far _
+        exact ActivationExitOrder.far_max _
       · rw [life.exitEpoch unset]
         exact UInt64.le_refl _
     have keep : ∀ e', isActiveValidator w e' = true → isActiveValidator w₀ e' = true := by
@@ -4276,7 +4271,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
       intro a b same late
       by_cases unset : b = FAR_FUTURE_EPOCH
       · rw [unset]
-        exact UInt64.lt_of_lt_of_le late (far _)
+        exact UInt64.lt_of_lt_of_le late (ActivationExitOrder.far_max _)
       · rw [← same unset]
         exact late
     have support₀ : SupportedAt (getCurrentEpoch u) w₀ ∨

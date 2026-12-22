@@ -6231,6 +6231,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, five theorems that restated others are removed: `DirectSafety.Apriori.Internal.le_far` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`), `PinDrift.Internal.blockStep_noConsolidations` and `PinDrift.Internal.blockReplay_noConsolidations` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `processBuilderDepositRequest_eq` and `processBuilderExitRequest_eq` (`Consensus/Proofs/Transition/BuilderRequests.lean`) ([#7062](https://github.com/ethereum/EthLib/pull/7062)).
+  `ActivationExitOrder.far_max` (`Consensus/Proofs/Transition/ActivationExitOrder.lean`) is now public.
+  Migration: use `ActivationExitOrder.far_max`, `Step.block_balanceEvents_no_consolidations` and `blockBalanceReplay_no_consolidations` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`), `processBuilderDepositRequest_builders` and `processBuilderExitRequest_builders` in their place; `blockBalanceReplay_no_consolidations` takes the state as an implicit argument before `early`.
 - In Lean, `Bls.Fr.one_def` (`Cryptography/Proofs/Bls/FrZMod.lean`), `Bls.G2.isZero_iff` and `Bls.G2.beq_iff` (`Cryptography/Proofs/Bls/G2Group.lean`) are removed: they restated `Bls.Fr.one_eq_one`, `Bls.Fp2.isZero_iff` and `Bls.Fp2.beq_iff_eq` ([#7063](https://github.com/ethereum/EthLib/pull/7063)).
   `Bls.Fr.one_eq_one` now carries the `simp` attribute that `Bls.Fr.one_def` had.
   `Bls.Fp2.fieldOps_square_eq_mul` (new, `Cryptography/Proofs/Bls/Fp2.lean`) and `Secp256k1.Fp.toZ_eq_toZMod` (new, `Cryptography/Proofs/Secp256k1/Curve.lean`) replace private copies in several files.
@@ -6270,10 +6273,6 @@ Not yet released.
   `chainHeads_flag` no longer gives a validity; it states that the flag equals `isNodeExecutionOptimistic` at the node of the chain head.
   `forkChoiceResponse_exists_ok_of_gloas` (`Consensus/Proofs/BeaconApi/DebugReachable.lean`) drops its `optimistic.blocks = store.blocks` premise.
   Migration: pass `config` to `nodeValidity` and drop the `Except` bind; read `nodeView_execution` with the sides swapped and without `.ok`; use `chainHeads_flag` as an equation; drop the `sameBlocks` argument of `forkChoiceResponse_exists_ok_of_gloas`.
-
-- In Lean, five theorems that restated others are removed: `DirectSafety.Apriori.Internal.le_far` (`Consensus/Proofs/DirectSafety/Apriori/Reserved/Operations.lean`), `PinDrift.Internal.blockStep_noConsolidations` and `PinDrift.Internal.blockReplay_noConsolidations` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `processBuilderDepositRequest_eq` and `processBuilderExitRequest_eq` (`Consensus/Proofs/Transition/BuilderRequests.lean`) ([#7062](https://github.com/ethereum/EthLib/pull/7062)).
-  `ActivationExitOrder.far_max` (`Consensus/Proofs/Transition/ActivationExitOrder.lean`) is now public.
-  Migration: use `ActivationExitOrder.far_max`, `Step.block_balanceEvents_no_consolidations` and `blockBalanceReplay_no_consolidations` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`), `processBuilderDepositRequest_builders` and `processBuilderExitRequest_builders` in their place; `blockBalanceReplay_no_consolidations` takes the state as an implicit argument before `early`.
 
 - In Lean, from Glamsterdam, the receipts of a block that passes its transition pass every check of EIP-7975, so these checks drop none of them ([#7041](https://github.com/ethereum/EthLib/pull/7041)).
   `checkPartialReceipts_of_stateTransitionWith` and `receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) take the bound on the total size only before Glamsterdam.
@@ -8518,7 +8517,7 @@ Not yet released.
   New: `stakeCeilingAtWith_mono`, `stakeFloorAtWith_anti`, `pinFlag_eq_false` (`Band.lean`) and `PinDrift.Internal.Setting.small` (`Setting.lean`); `run_validators_size_le_of_gloas` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) is no longer private.
 
 - In Lean, the pin drift of the fast confirmation rule reads the events of a block step at every fork, through the Gloas block replay from Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
-  `blockStep_unconditional` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `Step.block_balanceEvents_no_consolidations` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`), `gloasBlockReplay_sync_split` and `blockStep_sync_split` (new, `PinDriftBound/SeatDebits.lean`) state the block facts it reads on the block step.
+  `blockStep_unconditional`, `blockStep_noConsolidations` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`), `gloasBlockReplay_sync_split` and `blockStep_sync_split` (new, `PinDriftBound/SeatDebits.lean`) state the block facts it reads on the block step.
   `PinDrift.Internal.step_topUp_of_electra`, `topUpScan_of_electra`, `topUpC_of_electra`, `topUpC_eq_or_pre`, `step_credit_le_sources`, `block_balance_le_gross`, `block_credit_le_gross`, `block_gross_keys`, `block_step_gross_keys`, `credits_le_sources`, `flip_credits_le_sources` (`PinDriftBound/Setting.lean`), `run_located`, `Run.exiting_deposit_credit_zero_of_exited` (`PinDriftBound/Keys.lean`), `block_deposit_zero`, `slot_noSync`, `slot_syncDebit_zero` (`PinDriftBound/SeatDebits.lean`) and `Run.flip_split` (`PinDriftBound/ExitCharges.lean`) drop the premise that the run or step ends before Gloas.
   `epochRewards_le` (`PinDriftBound/Keys.lean`) and `step_flip_min` (`PinDriftBound/ExitCharges.lean`) take `RegistryIndexable` of the step's first state in its place.
 
@@ -8684,6 +8683,7 @@ Not yet released.
   `PinDrift.Internal.block_credit_le_gross` and `block_balance_le_gross` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) drop their `electra` argument and add the block deposits of the step to their bound, and `step_credit_le_sources` does the same.
   `PinDrift.Internal.credits_le_sources` drops its `electra` argument, and its second conjunct reads `netScan ≤ grossScan + topUpScan`: the block deposits enter uncut, since the cut at `MAX_EFFECTIVE_BALANCE` bounds only effective balances.
   A caller from Electra rewrites the deposit term to zero with `topUpScan_of_electra` or `step_topUp_of_electra`.
+  `PinDrift.Internal.blockReplay_noConsolidations` (`Keys.lean`) drops its `electra` argument.
   The pin drift reads `Run.departureCharges_epoch_ge_start_of_lt_glamsterdam` in place of the Electra form, and 17 lemmas that read Electra only through these drop their `electra` argument.
 
 - In Lean, the effective-balance bounds of the fast confirmation rule's pin drift hold from Altair, where a key's cap does not rise (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
