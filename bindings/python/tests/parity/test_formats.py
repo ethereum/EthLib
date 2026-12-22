@@ -145,6 +145,10 @@ _FRAME_ERRORS = "EthLib.Execution.FrameTransactions"
     [
         ("NONCE_MISMATCH_TOO_LOW", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooLow 2 1)"),
         ("NONCE_MISMATCH_TOO_HIGH", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooHigh 0 1)"),
+        (
+            "GAS_LIMIT_EXCEEDS_MAXIMUM",
+            f"frame ({_FRAME_ERRORS}.FrameError.gasLimitExceeded {2**32})",
+        ),
         ("TYPE_6_INVALID_FRAME_FORMAT", f"frame ({_FRAME_ERRORS}.FrameError.reservedNonceKeys)"),
         (
             "TYPE_6_INVALID_SIGNATURE",
@@ -155,6 +159,14 @@ _FRAME_ERRORS = "EthLib.Execution.FrameTransactions"
 )
 def test_frame_exceptions_name_the_frame_errors(exception: str, message: str):
     assert runners.names_in_block(f"TransactionException.{exception}", message)
+
+
+@pytest.mark.parametrize("rule, matches", [("totalGasOverflow", True), ("proofStateGas", False)])
+def test_frame_gas_limit_exception(rule: str, matches: bool) -> None:
+    exception = "TransactionException.GAS_LIMIT_EXCEEDS_MAXIMUM"
+    reason = f"({_FRAME_ERRORS}.FrameRule.{rule})"
+    message = f"frame ({_FRAME_ERRORS}.FrameError.invalidFrame 2 {reason})"
+    assert runners.names_in_block(exception, message) == matches
 
 
 def test_a_frame_execution_error_is_not_a_format_error():
