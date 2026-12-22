@@ -999,7 +999,7 @@ theorem Valid.exists_transactionHash {v : ChainView} {checkSeal : Bool} (hv : v.
   -- A frame transaction uses its canonical signature hash.
   | frame f =>
     obtain ⟨sh, hsh⟩ := hv.exists_frameSignatureHash hi f htx
-    exact frameTransactionHash_of_signatureHash hsh
+    exact ⟨sh, transactionHash_frame_of_signatureHash hsh⟩
   | _ =>
     obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
     obtain ⟨-, -, -, hroots⟩ := Blocks.runBody_eq_ok.mp hrun

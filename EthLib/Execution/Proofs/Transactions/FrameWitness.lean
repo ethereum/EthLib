@@ -137,13 +137,6 @@ theorem frameSignatureHash40_replaceProofData {tx : FrameTransaction} {data : Fr
       frameSignatureHash40 tx := by
   exact frameSignatureHash40_of_proofReplacements (proofReplacements_map hshape)
 
-/-- New proof bytes of the same length and claim keep the transaction identifier. -/
-theorem frameTransactionHash_replaceProofData {tx : FrameTransaction} {data : Frame → ByteArray}
-    (hshape : ProofDataKeepsClaim data tx.frames) :
-    frameTransactionHash { tx with frames := tx.frames.map (replaceProofData data) } =
-      frameTransactionHash tx :=
-  frameTransactionHash_of_proofReplacements (proofReplacements_map hshape)
-
 private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTransaction}
     {data : Frame → ByteArray} (hshape : ProofDataKeepsClaim data tx.frames) :
     frameIntrinsicGas fork { tx with frames := tx.frames.map (replaceProofData data) } =

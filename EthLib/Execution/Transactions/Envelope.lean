@@ -21,14 +21,15 @@ A typed transaction is its type, then the RLP list of its fields.
 
 So the first byte tells the two forms apart.
 
-The signing input replaces each proof with its byte length ([EIP-8141][claims]).
+The signing input sets flag `0x40` on each proof frame ([EIP-8141][claims]).
+
+It replaces the proof with its length, in four big-endian bytes.
 
 The [transaction hash][tx] is the first 32 bytes of the 40-byte SHAKE256 signature hash.
 
-[tx]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash
-
 [eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions
 [claims]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash
+[tx]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash
 -/
 
 @[expose] public section
@@ -321,7 +322,9 @@ open FrameTransactions
 /-- The bit that marks a proof frame in the signing input.
 
 The transaction decoder rejects it in every mode. -/
-def ELIDED_FLAG : Nat := 0x40
+def ELIDED_FLAG : Nat :=
+  -- EIP-8141, Flags: bit 6, valid with no mode, so a transaction that sets it is invalid.
+  0x40
 
 /-- Check the encoded claim of a proof frame before computing a signature hash.
 
@@ -341,7 +344,9 @@ def validateProofClaim (index : Nat) (data : ByteArray) : Except FrameError Unit
 
 /-- The flags and data of a proof frame in the signing input.
 
-A signer may already have elided the proof. -/
+Flags that already carry the elision bit stay as they are, with their data.
+
+The flags of a frame never carry that bit, so only raw inputs reach this case. -/
 def elideProofData (index flags : Nat) (data : ByteArray) : Except FrameError (Nat × ByteArray) :=
   -- EIP-8141, Signature Hash: leave an already elided proof unchanged.
   if flags &&& ELIDED_FLAG ≠ 0 then .ok (flags, data)
@@ -386,7 +391,7 @@ def frameSignatureHash40 (tx : FrameTransaction) : Except FrameError (Vector UIn
 def frameSignatureHash (tx : FrameTransaction) : Except FrameError Hash32 :=
   signatureHashPrefix <$> frameSignatureHash40 tx
 
-/-- The identifying hash of a frame transaction, shared by proofs of the same length. -/
+/-- The identifying hash of a frame transaction, shared by variants in proof bytes of one length. -/
 def frameTransactionHash (tx : FrameTransaction) : Except FrameError Hash32 :=
   -- EIP-8141, Transaction Hash: RPC and receipts use the canonical signature hash.
   frameSignatureHash tx
@@ -395,7 +400,9 @@ end FrameHashes
 
 /-- The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction.
 
-The claim of every proof frame must be valid and each proof length must fit in four bytes. -/
+It fails on a frame transaction with an invalid claim or a proof of `2^32` bytes or more.
+
+It fails on any other transaction that has no RLP encoding. -/
 def transactionHash : Transaction → Except TransactionError Hash32
   | .frame tx => (frameTransactionHash tx).mapError .frame
   -- The Keccak-256 hash of the bytes above, type byte included.

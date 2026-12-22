@@ -221,12 +221,11 @@ private theorem encodeTransaction_of_bodyItem {tx : Transaction} {item : Seriali
     obtain ⟨bytes, hb, -⟩ := EthLib.Base.map_ok_iff.mp h
     exact ⟨bytes, hb⟩
 
-/-- A frame transaction with a signature hash has a hash. -/
-theorem _root_.EthLib.Execution.Transactions.frameTransactionHash_of_signatureHash
+/-- The hash of a frame transaction is its canonical signature hash. -/
+theorem _root_.EthLib.Execution.Transactions.transactionHash_frame_of_signatureHash
     {tx : FrameTransactions.FrameTransaction}
-    {sh : Hash32} (h : frameSignatureHash tx = .ok sh) :
-    ∃ hash, transactionHash (.frame tx) = .ok hash := by
-  exact ⟨sh, EthLib.Base.mapError_ok_iff.mpr h⟩
+    {sh : Hash32} (h : frameSignatureHash tx = .ok sh) : transactionHash (.frame tx) = .ok sh :=
+  EthLib.Base.mapError_ok_iff.mpr h
 
 /-- A block with an RLP form has a hash for each of its ommers and each of its transactions.
 
@@ -258,7 +257,7 @@ private theorem hashes_of_rawBlock {r : BlockRecord} {raw : ByteArray} (h : r.ra
     cases tx with
     | frame f =>
       obtain ⟨sh, hsh⟩ := hframe f htxm
-      exact frameTransactionHash_of_signatureHash hsh
+      exact ⟨sh, transactionHash_frame_of_signatureHash hsh⟩
     | _ =>
       obtain ⟨item, hitem, hb⟩ := EthLib.Base.exists_mem_of_mapM_ok htx htxm
       obtain ⟨e, he⟩ := encode_of_mem_list het item (by simpa [Serialization.Rlp.Codec.toItem])

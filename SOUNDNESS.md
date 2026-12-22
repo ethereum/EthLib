@@ -10464,7 +10464,7 @@ For regular transactions this follows from the transactions root (`transactionsR
 A frame transaction uses the first 32 bytes of the 40-byte signature hash as its [identifier](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash).
 Before signing, each proof frame passes the same claim checks as in static validation (`validateProofClaim_ok_iff`, `Proofs/Transactions/FrameValidity.lean`).
 Replacing proof bytes at any frame positions while keeping each claim and proof length preserves this identifier (`frameTransactionHash_of_proofReplacements`, `Proofs/Transactions/FrameWitness.lean`).
-Equal identifiers imply equal signing items or a collision on that 32-byte prefix (`frameTransactionHash_binding`, `Proofs/Transactions/FrameHashBinding.lean`).
+Conversely, two transactions with one identifier differ at most in such proof bytes, or the 32-byte prefix collides (`frameTransactionHash_binding`, `Proofs/Transactions/FrameHashBinding.lean`).
 Peers use the [payload hash](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking) for requests.
 It covers the full typed transaction including the proofs, and excludes any blob wrapper (`wireHash_of_decodeTransaction_frame`, `wireHash_of_decodeNetwork_frame`, `Proofs/Network/Transactions.lean`).
 Equal payload hashes imply equal transactions or a Keccak-256 collision (`framePayloadHash_binding`).

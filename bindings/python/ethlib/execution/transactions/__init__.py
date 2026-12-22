@@ -14,12 +14,7 @@ def tx_type(fork: str, tx: bytes) -> int:
 
 
 def tx_hash(fork: str, tx: bytes) -> bytes:
-    """
-    The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction.
-
-    An invalid claim or a proof length outside uint32 prevents hashing.
-    Use `check` for the static rules and `network.wire_hash` for peer requests.
-    """
+    """The canonical signature hash of a frame transaction, or Keccak-256 of any other one."""
     return _native.tx_hash(fork, tx)
 
 

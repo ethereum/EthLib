@@ -6809,15 +6809,17 @@ Not yet released.
 
 ### Changes that break callers
 
-- On the PQ branch, [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash) changes the signing bytes and identifiers of frame transactions.
+- On the PQ branch, [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash) changes the signing bytes and identifiers of frame transactions ([#7044](https://github.com/ethereum/EthLib/pull/7044)).
   Signers set bit `0x40` on the signing copy of each proof frame and replace its proof with its length in four big-endian bytes.
   Re-sign transactions with proofs and recompute all type 6 identifiers, including those with no proofs.
   For RPC use `tx_hash`, the first 32 bytes of the 40-byte SHAKE256 signature hash.
   For peer requests use `wire_hash`, Keccak-256 of the full typed transaction with its proofs and without the blob wrapper.
   In Lean, pass a frame index to `elidedFrameItem` or use `frameSigningItem` for the transaction.
   Handle `FrameError` for the frame hashes and `TransactionError` for `transactionHash`, which now reject malformed claims before hashing.
-  Use `frameTransactionHash_binding` for equal signing items and `framePayloadHash_binding` for equal full transactions, each subject to its stated collision alternative.
-  The witness hash and its collision theorems are removed.
+  `frameTransactionHash_binding` now concludes that two transactions with one identifier differ at most in proof bytes of the same length, unless the signing hash collides.
+  `framePayloadHash_binding` (`Proofs/Network/Transactions.lean`) gives equal transactions for one payload hash, unless Keccak-256 collides.
+  `frameTransactionHash_of_signatureHash` becomes `transactionHash_frame_of_signatureHash` and returns the signature hash itself.
+  The witness hash, its collision theorems and `frameSignatureHash_binding` are removed; use `frameTransactionHash_binding`.
 
 - On the PQ branch, the Hegotá fork adds [EIP-8565 VOUCH][vouch8565] at byte `0xa5` ([#6745](https://github.com/ethereum/EthLib/pull/6745)).
   To vouch for a signature, run `VOUCH` as the signer with the value below the key on the stack.

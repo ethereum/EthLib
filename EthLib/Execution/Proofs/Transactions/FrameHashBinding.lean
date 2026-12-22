@@ -2,23 +2,21 @@ module
 
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Cryptography.Hash.Collision
+public import EthLib.Execution.Proofs.Transactions.FrameWitness
 public import EthLib.Serialization.Proofs.Rlp.RoundTrip
 import EthLib.Base.Proofs.ByteOrder
 import EthLib.Base.Proofs.Bytes
 import EthLib.Execution.Proofs.FrameTransactions.Claims
 
 /-!
-# Proofs: frame transaction identifiers and payload hashes
+# Proofs: frame transaction identifiers
 
 An identifier covers each claim and the length of its proof.
 
-The payload hash also covers the proof bytes.
+So two transactions with one identifier differ at most in proof bytes, unless the hash collides.
 
-Each binding theorem states the alternative of a collision on the corresponding bytes.
+The sources are [Signature Hash][sig] and [Transaction Hash][tx] in EIP-8141.
 
-The sources are [Signature Hash][sig], [Transaction Hash][tx] and [Networking][net] in EIP-8141.
-
-[net]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking
 [sig]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash
 [tx]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash
 -/
@@ -44,42 +42,20 @@ theorem Frame.eq_of_itemWith {f1 f2 : Frame} {x1 x2 : Item} (h : f1.itemWith x1 
   rw [hi, Frame.ofItem_toItem] at this
   exact (Except.ok.inj this).symm
 
-/-- Two equal frame items have the same data item. -/
-theorem Frame.dataItem_eq_of_itemWith {f1 f2 : Frame} {x1 x2 : Item}
-    (h : f1.itemWith x1 = f2.itemWith x2) : x1 = x2 := by
-  unfold Frame.itemWith at h
+/-- Two transactions with one item, whatever frame items each carries, differ only in frames. -/
+theorem FrameTransaction.eq_withFrames_of_itemWithFrames {tx1 tx2 : FrameTransaction}
+    {items1 items2 : List Item} (h : tx1.itemWithFrames items1 = tx2.itemWithFrames items2) :
+    tx2 = { tx1 with frames := tx2.frames } := by
+  unfold FrameTransaction.itemWithFrames at h
   simp only [Item.list.injEq, List.cons.injEq] at h
-  exact h.2.2.2.2.2.1
-
-/-- Two equal frame items have the same mode. -/
-theorem Frame.mode_eq_of_itemWith {f1 f2 : Frame} {x1 x2 : Item}
-    (h : f1.itemWith x1 = f2.itemWith x2) : f1.mode = f2.mode := by
-  unfold Frame.itemWith at h
-  simp only [Item.list.injEq, List.cons.injEq] at h
-  have := congrArg FrameMode.ofItem h.1
-  rw [FrameMode.ofItem_scalar, FrameMode.ofItem_scalar] at this
-  exact Except.ok.inj this
-
-/-- Two transactions with one item, under one map of frames, have the same frame items. -/
-theorem FrameTransaction.frameItems_eq_of_itemWith {g : Frame → Item}
-    {tx1 tx2 : FrameTransaction} (h : tx1.itemWith g = tx2.itemWith g) :
-    tx1.frames.map g = tx2.frames.map g := by
-  unfold FrameTransaction.itemWith FrameTransaction.itemWithFrames at h
-  simp only [Item.list.injEq, List.cons.injEq] at h
-  exact h.2.2.2.2.1
-
-/-- Two transactions with the same frames and one item, under one map of frames, are equal. -/
-theorem FrameTransaction.eq_of_itemWith {g : Frame → Item} {tx1 tx2 : FrameTransaction}
-    (h : tx1.itemWith g = tx2.itemWith g) (hf : tx1.frames = tx2.frames) : tx1 = tx2 := by
-  have hi : tx1.toItem = tx2.toItem := by
-    unfold FrameTransaction.itemWith FrameTransaction.itemWithFrames at h
-    simp only [Item.list.injEq, List.cons.injEq] at h
-    obtain ⟨hc, hk, hn, hs, -, hfee, hb, -⟩ := h
+  obtain ⟨hc, hk, hn, hs, -, hfee, hb, -⟩ := h
+  have hi : ({ tx1 with frames := tx2.frames } : FrameTransaction).toItem = tx2.toItem := by
     unfold FrameTransaction.toItem FrameTransaction.itemWith FrameTransaction.itemWithFrames
-    rw [hc, hk, hn, hs, hfee, hb, hf]
+    dsimp only
+    rw [hc, hk, hn, hs, hfee, hb]
   -- The decoder reads each transaction back from its item.
-  have := FrameTransaction.ofItem_toItem tx1
-  rw [hi, FrameTransaction.ofItem_toItem] at this
+  have := FrameTransaction.ofItem_toItem tx2
+  rw [← hi, FrameTransaction.ofItem_toItem] at this
   exact (Except.ok.inj this).symm
 
 end EthLib.Execution.FrameTransactions
@@ -91,20 +67,6 @@ open EthLib.Execution.FrameTransactions
 open EthLib.Serialization.Rlp
 open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak
-
-/-! ## Bytes -/
-
-/-- Two lists of chunks of one positive length that join to the same bytes are equal. -/
-theorem eq_of_foldl_append_chunks_eq {n : Nat} (hn : 0 < n) : ∀ {l1 l2 : List (Vector UInt8 n)},
-    l1.foldl (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty =
-      l2.foldl (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty → l1 = l2 := by
-  intro l1 l2 h
-  -- The chunks join to the same bytes, so their byte arrays agree one by one.
-  have hmap := EthLib.Base.map_eq_of_foldl_append_eq (f := fun d : Vector UInt8 n => ⟨d.toArray⟩)
-    hn (fun d => Vector.size_toArray d) h
-  -- A chunk is determined by its byte array.
-  exact (List.map_inj_right fun a b hab => Vector.toArray_inj.mp (congrArg ByteArray.data hab)).mp
-    hmap
 
 /-! ## Elided frames -/
 
@@ -176,8 +138,10 @@ private theorem elidedFrameItem_eq (index : Nat) (f : Frame) :
   · cases validateProofClaim index f.data with
     | error => rfl
     | ok =>
-      by_cases h : f.data.size - claimLength f.data < 2 ^ 32 <;>
-        simp only [h, ↓reduceIte, bind, Except.bind] <;> rfl
+      by_cases h : f.data.size - claimLength f.data < 2 ^ 32
+      · simp only [h, ↓reduceIte, bind, Except.bind]
+        rfl
+      · simp only [h, ↓reduceIte, bind, Except.bind]
   · rfl
 
 /-- Recover the mode of a frame from a signing item. -/
@@ -265,6 +229,71 @@ theorem eq_of_elidedFrameItem {index : Nat} {f1 f2 : Frame} {item : Item}
     rw [he, Frame.ofItem_toItem] at this
     exact (Except.ok.inj this).symm
 
+/-- Two frames with one signing item differ at most in proof bytes of the same length. -/
+theorem proofReplacement_of_elidedFrameItem {index : Nat} {f g : Frame} {item : Item}
+    (h1 : elidedFrameItem index f = .ok item) (h2 : elidedFrameItem index g = .ok item) :
+    ProofReplacement f g := by
+  by_cases hp : f.mode = .proof
+  case neg => exact .inl (eq_of_elidedFrameItem h1 h2 fun h => absurd h hp)
+  have hpg : g.mode = .proof := mode_eq_of_elidedFrameItem h1 h2 ▸ hp
+  obtain ⟨hc, hs⟩ := claim_eq_of_elidedFrameItem h1 h2 hp
+  -- A checked claim lies within the data, so its length is the size of the claim.
+  have claimSize : ∀ {h : Frame} {i : Item}, elidedFrameItem index h = .ok i →
+      h.mode = .proof → h.claim.size = claimLength h.data := fun hi hm => by
+    have hv := (elidedFrameItem_of_proof hi hm).1
+    simp only [validateProofClaim, bind_unit_ok_iff, ensure_ok_iff] at hv
+    simp only [Frame.claim, ByteArray.size_extract]
+    omega
+  have hl : claimLength g.data = claimLength f.data := by
+    rw [← claimSize h1 hp, ← claimSize h2 hpg, hc]
+  have hsize : g.data.size = f.data.size := by
+    rw [← g.claim_size_add_proof_size, ← f.claim_size_add_proof_size, hc, hs]
+  have hext : g.data.extract 0 (claimLength f.data) = f.claim := by
+    rw [← hl, hc]
+    rfl
+  -- The frame with the new data has the signing item of the old one, and the data of `g`.
+  have hnew := (elidedFrameItem_eq_of_proofData index hp hsize hext).trans h1
+  exact .inr ⟨hp, g.data, (eq_of_elidedFrameItem hnew h2 fun _ => rfl).symm, hsize, hext⟩
+
+private theorem proofReplacements_of_mapM : ∀ {fs gs : List Frame} {start : Nat} {items : List Item},
+    (fs.zipIdx start).mapM (fun (f, i) => elidedFrameItem i f) = .ok items →
+    (gs.zipIdx start).mapM (fun (f, i) => elidedFrameItem i f) = .ok items →
+    List.Forall₂ ProofReplacement fs gs
+  | [], [], _, _, _, _ => .nil
+  | [], g :: gs, start, items, h1, h2 => by
+    simp only [List.zipIdx_nil, List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h1
+    subst h1
+    simp only [List.zipIdx_cons, List.mapM_cons, bind_ok_iff] at h2
+    obtain ⟨_, -, _, -, h2⟩ := h2
+    cases h2
+  | f :: fs, [], start, items, h1, h2 => by
+    simp only [List.zipIdx_nil, List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h2
+    subst h2
+    simp only [List.zipIdx_cons, List.mapM_cons, bind_ok_iff] at h1
+    obtain ⟨_, -, _, -, h1⟩ := h1
+    cases h1
+  | f :: fs, g :: gs, start, items, h1, h2 => by
+    simp only [List.zipIdx_cons, List.mapM_cons, bind_ok_iff] at h1 h2
+    obtain ⟨a, ha, as, has, h1⟩ := h1
+    obtain ⟨b, hb, bs, hbs, h2⟩ := h2
+    simp only [pure, Except.pure, Except.ok.injEq] at h1 h2
+    obtain ⟨rfl, rfl⟩ := List.cons.inj (h1.trans h2.symm)
+    exact .cons (proofReplacement_of_elidedFrameItem ha hb) (proofReplacements_of_mapM has hbs)
+
+/-- Two transactions with one signing item differ at most in proof bytes of the same length. -/
+theorem proofReplacements_of_frameSigningItem {tx1 tx2 : FrameTransaction} {item : Item}
+    (h1 : frameSigningItem tx1 = .ok item) (h2 : frameSigningItem tx2 = .ok item) :
+    tx2 = { tx1 with frames := tx2.frames } ∧ List.Forall₂ ProofReplacement tx1.frames tx2.frames := by
+  unfold frameSigningItem at h1 h2
+  obtain ⟨items1, hm1, h1⟩ := bind_ok_iff.mp h1
+  obtain ⟨items2, hm2, h2⟩ := bind_ok_iff.mp h2
+  have he := (Except.ok.inj h1).trans (Except.ok.inj h2).symm
+  refine ⟨FrameTransaction.eq_withFrames_of_itemWithFrames he, ?_⟩
+  unfold FrameTransaction.itemWithFrames at he
+  simp only [Item.list.injEq, List.cons.injEq] at he
+  rw [← he.2.2.2.2.1] at hm2
+  exact proofReplacements_of_mapM hm1 hm2
+
 /-! ## The hashes -/
 
 /-- A collision between two encodings of elided transactions under the given signing hash. -/
@@ -308,35 +337,42 @@ private theorem signing_binding {α : Type} {hash : ByteArray → α} {s : α}
   -- RLP is injective, so the two signing items agree.
   exact .inl (by rw [hi1, hi2, encode_injective _ _ _ hp1 hp2])
 
-/-- Two frame transactions with one signature hash have one signing item, or the hash collides. -/
-theorem frameSignatureHash_binding {tx1 tx2 : FrameTransaction} {s : Hash32}
-    (hash1 : frameSignatureHash tx1 = .ok s) (hash2 : frameSignatureHash tx2 = .ok s) :
-    frameSigningItem tx1 = frameSigningItem tx2 ∨ FrameSigningCollision frameSigningHash tx1 tx2 :=
-  signing_binding (exists_encode_of_frameSignatureHash hash1)
-    (exists_encode_of_frameSignatureHash hash2)
+/-- A transaction has no signing collision with itself, so the collision case can fail. -/
+theorem not_frameSigningCollision_self {α : Type} (hash : ByteArray → α) (tx : FrameTransaction) :
+    ¬FrameSigningCollision hash tx tx := by
+  rintro ⟨i1, i2, p1, p2, hi1, hi2, hp1, hp2, hne, -⟩
+  rw [hi1] at hi2
+  cases hi2
+  rw [hp1] at hp2
+  cases hp2
+  exact hne rfl
 
-/-- Equal 40-byte signature hashes give equal signing items or a collision on all 40 bytes. -/
+/-- Equal 40-byte signature hashes give variants in proof bytes, or a collision on all 40 bytes. -/
 theorem frameSignatureHash40_binding {tx1 tx2 : FrameTransaction} {s : Vector UInt8 40}
     (hash1 : frameSignatureHash40 tx1 = .ok s) (hash2 : frameSignatureHash40 tx2 = .ok s) :
-    frameSigningItem tx1 = frameSigningItem tx2 ∨
-      FrameSigningCollision frameSigningHash40 tx1 tx2 :=
-  signing_binding (exists_encode_of_frameSignatureHash40 hash1)
-    (exists_encode_of_frameSignatureHash40 hash2)
+    -- The same fields, and frames that keep each claim and each proof length.
+    (tx2 = { tx1 with frames := tx2.frames } ∧
+      List.Forall₂ ProofReplacement tx1.frames tx2.frames) ∨
+    -- Or two different signing inputs with one 40-byte hash.
+    FrameSigningCollision frameSigningHash40 tx1 tx2 := by
+  obtain ⟨i1, p1, hi1, hp1, hs1⟩ := exists_encode_of_frameSignatureHash40 hash1
+  rcases signing_binding ⟨i1, p1, hi1, hp1, hs1⟩ (exists_encode_of_frameSignatureHash40 hash2)
+    with he | collision
+  · exact .inl (proofReplacements_of_frameSigningItem hi1 (he ▸ hi1))
+  · exact .inr collision
 
-/-- Equal identifiers give equal signing items or a collision on the 32-byte signature hash. -/
+/-- Equal identifiers give variants in proof bytes, or a collision on the 32-byte signature hash. -/
 theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}
     (hash1 : frameTransactionHash tx1 = .ok d) (hash2 : frameTransactionHash tx2 = .ok d) :
-    frameSigningItem tx1 = frameSigningItem tx2 ∨ FrameSigningCollision frameSigningHash tx1 tx2 :=
-  frameSignatureHash_binding hash1 hash2
-
-/-- Equal payload hashes give equal transactions, proofs included, or a Keccak-256 collision. -/
-theorem framePayloadHash_binding {tx1 tx2 : FrameTransaction} {b1 b2 : ByteArray}
-    (h1 : encodeTransaction (.frame tx1) = .ok b1)
-    (h2 : encodeTransaction (.frame tx2) = .ok b2)
-    (hash : keccak256 b1 = keccak256 b2) : tx1 = tx2 ∨ IsCollision keccak256 (b1, b2) := by
-  by_cases h : b1 = b2
-  · subst h
-    exact .inl (Transaction.frame.inj (encodeTransaction_injective h1 h2))
-  · exact .inr ⟨h, hash⟩
+    -- The same fields, and frames that keep each claim and each proof length.
+    (tx2 = { tx1 with frames := tx2.frames } ∧
+      List.Forall₂ ProofReplacement tx1.frames tx2.frames) ∨
+    -- Or two different signing inputs with one 32-byte hash.
+    FrameSigningCollision frameSigningHash tx1 tx2 := by
+  obtain ⟨i1, p1, hi1, hp1, hs1⟩ := exists_encode_of_frameSignatureHash hash1
+  rcases signing_binding ⟨i1, p1, hi1, hp1, hs1⟩ (exists_encode_of_frameSignatureHash hash2)
+    with he | collision
+  · exact .inl (proofReplacements_of_frameSigningItem hi1 (he ▸ hi1))
+  · exact .inr collision
 
 end EthLib.Execution.Transactions

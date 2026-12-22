@@ -86,11 +86,7 @@ def verify_cells(
 
 
 def wire_hash(fork: str, tx: bytes) -> bytes:
-    """
-    The hash at `fork` of the RLP item `tx` of a transaction, as it crosses the wire.
-
-    From Hegotá, a frame transaction hashes its typed payload, including proofs, without a wrapper.
-    """
+    """The hash at `fork` of the RLP item `tx` of a transaction, as it crosses the wire."""
     return _native.eth_wire_hash(fork, tx)
 
 

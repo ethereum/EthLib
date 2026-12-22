@@ -4,7 +4,8 @@ Each complete transaction has a signing preimage, both signature hashes, a trans
 Three cases also list their resolved claims.
 
 Two inputs set `ELIDED_FLAG`, so the transaction decoder rejects them.
-The signer can hash the partially elided `mixed-stripped` input, which shares its identifier with `mixed`.
+The partially elided `mixed-stripped` input hashes to the identifier of `mixed`.
+Only the Python helper of the tests hashes it, since an EthLib frame cannot carry that flag.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs).
 - Commit: `9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1`.

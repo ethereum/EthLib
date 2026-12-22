@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Hash.Collision
 public import EthLib.Execution.Network.Transactions
 public import EthLib.Execution.Transactions.Network
 public import EthLib.Serialization.Proofs.Rlp.Codec
@@ -20,6 +21,8 @@ A transaction in its network form hashes the encoding of its body, cut from its 
 The wire hash of a frame transaction that the envelope decodes is its payload hash.
 
 That holds for the form of a block and for the network form.
+
+Two frame transactions with one payload hash are equal, unless Keccak-256 collides on their bytes.
 
 From Hegotá, bytes of type 6 that the frame decoder of the envelope rejects hash as bytes.
 
@@ -261,6 +264,21 @@ theorem wireHash_of_decodeNetwork_frame {fork : Fork} {b bytes : ByteArray}
   refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec
   · simp [hw, Transactions.BlobCarrier.type, FRAME_TX_TYPE, ByteArray.data_append]
   · simp [networkBody_of_encode_list hp hBody]
+
+/-- Two frame transactions with one payload hash are equal, or their typed bytes collide. -/
+theorem framePayloadHash_binding {fork : Fork} {b1 b2 r1 r2 : ByteArray}
+    {tx1 tx2 : FrameTransactions.FrameTransaction}
+    (hd1 : Transactions.decodeTransaction fork b1 = .ok (.frame tx1))
+    (hd2 : Transactions.decodeTransaction fork b2 = .ok (.frame tx2))
+    (hash : wireHash fork { item := .bytes b1, bytes := r1 } =
+      wireHash fork { item := .bytes b2, bytes := r2 }) :
+    tx1 = tx2 ∨ Cryptography.Hash.IsCollision Cryptography.Hash.Keccak.keccak256 (b1, b2) := by
+  rw [wireHash_of_decodeTransaction_frame hd1, wireHash_of_decodeTransaction_frame hd2] at hash
+  by_cases h : b1 = b2
+  · subst h
+    rw [hd1] at hd2
+    exact .inl (Transactions.Transaction.frame.inj (Except.ok.inj hd2))
+  · exact .inr ⟨h, hash⟩
 
 /-- From Hegotá, bytes of type 6 whose payload holds no frame transaction stay back.
 
