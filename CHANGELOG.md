@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Hegotá, the system calls to both EIP-8483 registration contracts succeed and update queue storage ([#7049](https://github.com/ethereum/EthLib/pull/7049)).
+  Each returns up to 1,024 queued requests as SSZ that the consensus layer decodes as types 5 and 6.
+  `validatorPqRegistration_systemCall` and `builderPqRegistration_systemCall` (new, `Consensus/Proofs/Transition/PqRegistrationSystemCalls.lean`) state them.
+  No existing public statement changes.
+
 - In Lean, the code tables of a genesis allocation stay keyed by their Keccak-256 hash through messages, transactions, frame transactions and blocks ([#7037](https://github.com/ethereum/EthLib/pull/7037)).
   On such states, a code under the hash of an indicator of EIP-7851 is an indicator, unless it collides with that indicator under Keccak-256.
   `CodesHashed`, `BlockCodesHashed`, `TxCodesHashed` and `IndicatorsApartFromState` (new, `Execution/Proofs/Blocks/CodesHashed.lean`) state the hash-keyed tables and the separation from indicators.
