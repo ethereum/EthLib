@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a BaseX alphabet makes its decoder undo its encoder and accepted texts write back exactly when the alphabet is lawful ([#7047](https://github.com/ethereum/EthLib/pull/7047)).
-  `Alphabet.lawful_iff_roundtrip` (new, `Networking/Proofs/Encoding/BaseX.lean`) states it.
+- In Lean, a big-number alphabet is lawful exactly when its decoder undoes its encoder and its encoder writes back every text that the decoder accepts ([#7047](https://github.com/ethereum/EthLib/pull/7047)).
+  `BaseX.Alphabet.lawful_iff_roundtrip` (new, `Networking/Proofs/Encoding/BaseX.lean`) states it.
   No existing public statement changes.
 
 - In Lean, a gas limit covers the least gas limit of a transaction exactly when it covers the intrinsic gas and, from Pectra, the call data floor ([#7045](https://github.com/ethereum/EthLib/pull/7045)).

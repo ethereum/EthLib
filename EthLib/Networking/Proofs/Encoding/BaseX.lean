@@ -14,6 +14,8 @@ The decoder undoes the encoder, so every byte string reads back from its text.
 The encoder writes back every text that the decoder accepts, so each byte string has one text.
 
 The decoder refuses a text only at a character outside the alphabet, so it accepts all others.
+
+Both round trips hold only for a lawful alphabet.
 -/
 
 @[expose] public section
@@ -357,140 +359,114 @@ theorem encodeList_of_decodeList (hA : A.Lawful) {start : Nat} {chars : List Cha
     rw [← List.takeWhile_beq_eq_replicate (A.encodeDigit 0) chars]
     exact List.takeWhile_append_dropWhile
 
-/-- A positive digit below the radix has a one-character representation. -/
+/-! ## Lawful alphabets -/
+
+/-- A positive number below the radix has one digit, its own character. -/
 private theorem digits_of_lt_radix {v : Nat} (lt : v < A.radix) (nonzero : v ≠ 0) :
     digits A v = [A.encodeDigit v] := by
-  rw [digits_of_ne_zero nonzero, Nat.div_eq_of_lt lt, digits_zero, Nat.mod_eq_of_lt lt]
-  rfl
+  rw [digits_of_ne_zero nonzero, Nat.div_eq_of_lt lt, digits_zero, Nat.mod_eq_of_lt lt,
+    List.nil_append]
 
-/-- Encoding the minimal big-endian bytes of a positive number produces its base-radix digits. -/
-private theorem encodeList_toBE_byteLength {v : Nat} (nonzero : v ≠ 0) :
+/-- The text of the fewest big-endian bytes of a number is its digits. -/
+private theorem encodeList_toBE_byteLength (v : Nat) :
     encodeList A (ByteOrder.toBE (ByteOrder.byteLength v) v).toList = digits A v := by
-  have length : (ByteOrder.toBE (ByteOrder.byteLength v) v).toList.length =
-      ByteOrder.byteLength v := ByteOrder.length_toList_toBE _ _
-  have pos : 0 < ByteOrder.byteLength v := ByteOrder.byteLength_pos nonzero
-  obtain ⟨head, rest, split⟩ : ∃ head rest,
-      (ByteOrder.toBE (ByteOrder.byteLength v) v).toList = head :: rest := by
-    cases eq : (ByteOrder.toBE (ByteOrder.byteLength v) v).toList with
-    | nil =>
-      simp [eq] at length
-      omega
-    | cons head rest => exact ⟨head, rest, rfl⟩
-  have headNeZero : head ≠ 0 :=
-    ByteOrder.head_toBE_byteLength_ne_zero v head (by rw [split]; simp)
-  have beqFalse : (head == (0 : UInt8)) = false := by simp [headNeZero]
-  simp [encodeList, split, beqFalse]
-  rw [← split, ByteOrder.ofBE_toBE_byteLength]
+  have noZero : ∀ a ∈ ([] : List UInt8), (a == 0) = true := by simp
+  have stop : ∀ a ∈ (ByteOrder.toBE (ByteOrder.byteLength v) v).toList.head?, (a == 0) = false :=
+    fun a ha => by simpa using ByteOrder.head_toBE_byteLength_ne_zero v a ha
+  have kept := List.takeWhile_append_of_head? noZero stop
+  have dropped := List.dropWhile_append_of_head? noZero stop
+  rw [List.nil_append] at kept dropped
+  rw [encodeList, kept, dropped, ByteOrder.ofBE_toBE_byteLength, List.length_nil,
+    List.replicate_zero, List.nil_append]
 
-/-- Decoding a single character other than the zero digit yields its big-endian bytes. -/
-private theorem decodeList_singleton {c : Char} {d : Nat}
-    (neZero : c ≠ A.encodeDigit 0) (decoded : A.decodeDigit c = some d) :
-    decodeList A 0 [c] = .ok (ByteOrder.toBE (ByteOrder.byteLength d) d).toList := by
-  have beqFalse : (c == A.encodeDigit 0) = false := by simp [neZero]
-  simp [decodeList, value, beqFalse, decoded, bind, Except.bind, pure, Except.pure]
+/-- A text that does not start with the zero digit decodes as its number, in the fewest bytes. -/
+private theorem decodeList_cons_of_ne_zero {c : Char} {rest : List Char} (h : c ≠ A.encodeDigit 0) :
+    decodeList A 0 (c :: rest) = (value A 0 0 (c :: rest)).bind
+      fun n => .ok (ByteOrder.toBE (ByteOrder.byteLength n) n).toList := by
+  simp [decodeList, h, bind, pure, Except.pure]
 
-/-- Decoding the two-digit representation of the radix yields its big-endian bytes. -/
-private theorem decodeList_pair_one_zero {d1 d0 : Nat}
-    (neZero : A.encodeDigit 1 ≠ A.encodeDigit 0)
-    (decoded1 : A.decodeDigit (A.encodeDigit 1) = some d1)
-    (decoded0 : A.decodeDigit (A.encodeDigit 0) = some d0) :
-    decodeList A 0 [A.encodeDigit 1, A.encodeDigit 0] =
-      .ok (ByteOrder.toBE (ByteOrder.byteLength (d1 * A.radix + d0))
-        (d1 * A.radix + d0)).toList := by
-  have beqFalse : (A.encodeDigit 1 == A.encodeDigit 0) = false := by simp [neZero]
-  simp [decodeList, value, beqFalse, decoded1, decoded0, bind, Except.bind, pure, Except.pure]
+/-- Both round trips from position 0 make an alphabet lawful. -/
+private theorem lawful_of_roundtrip
+    (decodes : ∀ bytes, decodeList A 0 (encodeList A bytes) = .ok bytes)
+    (encodes : ∀ chars bytes, decodeList A 0 chars = .ok bytes → encodeList A bytes = chars) :
+    A.Lawful := by
+  have twoLe := A.two_le_radix
+  -- The fewest big-endian bytes of two numbers agree only when the numbers do.
+  have bytesInj : ∀ {m n : Nat}, (ByteOrder.toBE (ByteOrder.byteLength m) m).toList =
+      (ByteOrder.toBE (ByteOrder.byteLength n) n).toList → m = n := fun same => by
+    simpa only [ByteOrder.ofBE_toBE_byteLength] using congrArg ByteOrder.ofBE same
+  -- Each positive digit below the radix reads back, and its character is not that of zero.
+  have posDigit : ∀ v, 0 < v → v < A.radix →
+      A.encodeDigit v ≠ A.encodeDigit 0 ∧ A.decodeDigit (A.encodeDigit v) = some v := by
+    intro v vPos vLt
+    have roundtrip := decodes (ByteOrder.toBE (ByteOrder.byteLength v) v).toList
+    rw [encodeList_toBE_byteLength, digits_of_lt_radix vLt (by omega)] at roundtrip
+    -- The character of zero alone decodes to one zero byte, which does not start the bytes of v.
+    have neZero : A.encodeDigit v ≠ A.encodeDigit 0 := fun same => by
+      rw [same] at roundtrip
+      have zeroByte : [0] = (ByteOrder.toBE (ByteOrder.byteLength v) v).toList := by
+        simpa [decodeList, value, bind, pure, Except.pure, Except.bind] using roundtrip
+      exact ByteOrder.head_toBE_byteLength_ne_zero v 0 (by rw [← zeroByte]; rfl) rfl
+    refine ⟨neZero, ?_⟩
+    cases decoded : A.decodeDigit (A.encodeDigit v) with
+    | none =>
+      simp [decodeList_cons_of_ne_zero neZero, value, decoded, throw, throwThe,
+        MonadExceptOf.throw, Except.bind] at roundtrip
+    | some d =>
+      simp only [decodeList_cons_of_ne_zero neZero, value, decoded, pure, Except.pure,
+        Except.bind, Except.ok.injEq, Nat.zero_mul, Nat.zero_add] at roundtrip
+      rw [bytesInj roundtrip]
+  -- Zero reads back: the radix is written with the characters of one then zero.
+  have zeroDigit : A.decodeDigit (A.encodeDigit 0) = some 0 := by
+    obtain ⟨oneNeZero, decodedOne⟩ := posDigit 1 (by omega) (by omega)
+    have roundtrip := decodes (ByteOrder.toBE (ByteOrder.byteLength A.radix) A.radix).toList
+    rw [encodeList_toBE_byteLength, digits_of_ne_zero (by omega), Nat.div_self (by omega),
+      Nat.mod_self, digits_of_lt_radix (by omega) (by omega), List.singleton_append] at roundtrip
+    cases decoded : A.decodeDigit (A.encodeDigit 0) with
+    | none =>
+      simp [decodeList_cons_of_ne_zero oneNeZero, value, decodedOne, decoded, throw, throwThe,
+        MonadExceptOf.throw, Except.bind] at roundtrip
+    | some d =>
+      simp only [decodeList_cons_of_ne_zero oneNeZero, value, decodedOne, decoded, pure,
+        Except.pure, Except.bind, Except.ok.injEq] at roundtrip
+      have := bytesInj roundtrip
+      rw [show d = 0 by omega]
+  refine ⟨fun v vLt => ?_, fun {c} {v} decoded => ?_⟩
+  · rcases Nat.eq_zero_or_pos v with rfl | vPos
+    · exact zeroDigit
+    · exact (posDigit v vPos vLt).2
+  · by_cases sameZero : c = A.encodeDigit 0
+    · -- The character of zero reads as zero.
+      rw [sameZero, zeroDigit, Option.some.injEq] at decoded
+      exact ⟨by omega, by rw [← decoded, sameZero]⟩
+    · -- The character alone writes back from the bytes of its value, so it is one digit of it.
+      have encoded := encodes [c] (ByteOrder.toBE (ByteOrder.byteLength v) v).toList
+        (by simp [decodeList_cons_of_ne_zero sameZero, value, decoded, pure, Except.pure,
+          Except.bind])
+      rw [encodeList_toBE_byteLength] at encoded
+      have vNe : v ≠ 0 := by
+        rintro rfl
+        simp [digits_zero] at encoded
+      rw [digits_of_ne_zero vNe, List.append_eq_singleton_iff] at encoded
+      rcases encoded with ⟨quotient, last⟩ | ⟨-, empty⟩
+      · rw [List.singleton_inj] at last
+        have quotientZero : v / A.radix = 0 := by
+          refine Classical.byContradiction fun quotientNe => ?_
+          rw [digits_of_ne_zero quotientNe] at quotient
+          simp at quotient
+        have vLt := (Nat.div_eq_zero_iff_lt (by omega)).mp quotientZero
+        exact ⟨vLt, by rwa [Nat.mod_eq_of_lt vLt] at last⟩
+      · simp at empty
 
-/-- An alphabet is lawful exactly when both round trips hold. -/
-theorem Alphabet.lawful_iff_roundtrip :
+/-- An alphabet is lawful exactly when both round trips hold from position 0. -/
+theorem Alphabet.lawful_iff_roundtrip (A : Alphabet) :
     -- The alphabet is lawful.
     A.Lawful ↔
       -- The decoder undoes the encoder on every byte string.
       (∀ bytes, decodeList A 0 (encodeList A bytes) = .ok bytes) ∧
-        -- The encoder writes back every character list that the decoder accepts.
-        ∀ chars bytes, decodeList A 0 chars = .ok bytes → encodeList A bytes = chars := by
-  constructor
-  · intro hA
-    exact ⟨fun bytes => decodeList_encodeList hA 0 bytes,
-      fun _ _ decoded => encodeList_of_decodeList hA decoded⟩
-  · rintro ⟨decodes, encodes⟩
-    have twoLe : 2 ≤ A.radix := A.two_le_radix
-    -- Every positive digit below the radix reads back and differs from the zero digit.
-    have posDigit : ∀ v : Nat, 0 < v → v < A.radix →
-        A.decodeDigit (A.encodeDigit v) = some v ∧ A.encodeDigit v ≠ A.encodeDigit 0 := by
-      intro v pos lt
-      have roundtrip := decodes (ByteOrder.toBE (ByteOrder.byteLength v) v).toList
-      rw [encodeList_toBE_byteLength (Nat.pos_iff_ne_zero.mp pos),
-        digits_of_lt_radix lt (Nat.pos_iff_ne_zero.mp pos)] at roundtrip
-      by_cases sameZero : A.encodeDigit v = A.encodeDigit 0
-      · rw [sameZero] at roundtrip
-        simp [decodeList, value, bind, Except.bind, pure, Except.pure] at roundtrip
-        have valEq := congrArg ByteOrder.ofBE roundtrip
-        rw [ByteOrder.ofBE_toBE_byteLength] at valEq
-        have zeroVal : ByteOrder.ofBE [0] = 0 := ByteOrder.ofBE_eq_zero_iff.mpr (by simp)
-        rw [zeroVal] at valEq
-        omega
-      · refine ⟨?_, sameZero⟩
-        cases decoded : A.decodeDigit (A.encodeDigit v) with
-        | none =>
-          have beqFalse : (A.encodeDigit v == A.encodeDigit 0) = false := by simp [sameZero]
-          simp [decodeList, value, beqFalse, decoded, bind, Except.bind,
-            throw, throwThe, MonadExceptOf.throw] at roundtrip
-        | some d =>
-          rw [decodeList_singleton sameZero decoded] at roundtrip
-          have valEq := congrArg ByteOrder.ofBE (Except.ok.inj roundtrip)
-          rw [ByteOrder.ofBE_toBE_byteLength, ByteOrder.ofBE_toBE_byteLength] at valEq
-          rw [valEq]
-    have decodeEncode : ∀ v < A.radix, A.decodeDigit (A.encodeDigit v) = some v := by
-      intro v lt
-      by_cases zero : v = 0
-      · subst zero
-        obtain ⟨decoded1, neZero⟩ := posDigit 1 (by omega) (by omega)
-        have roundtrip := decodes (ByteOrder.toBE (ByteOrder.byteLength A.radix) A.radix).toList
-        have radixDigits : digits A A.radix = [A.encodeDigit 1, A.encodeDigit 0] := by
-          rw [digits_of_ne_zero (by omega : A.radix ≠ 0), Nat.div_self (by omega),
-            Nat.mod_self, digits_of_lt_radix (by omega) (by omega)]
-          rfl
-        rw [encodeList_toBE_byteLength (by omega : A.radix ≠ 0), radixDigits] at roundtrip
-        cases decoded0 : A.decodeDigit (A.encodeDigit 0) with
-        | none =>
-          have beqFalse : (A.encodeDigit 1 == A.encodeDigit 0) = false := by simp [neZero]
-          simp [decodeList, value, beqFalse, decoded1, decoded0, bind, Except.bind,
-            throw, throwThe, MonadExceptOf.throw] at roundtrip
-        | some d0 =>
-          rw [decodeList_pair_one_zero neZero decoded1 decoded0] at roundtrip
-          have valEq := congrArg ByteOrder.ofBE (Except.ok.inj roundtrip)
-          rw [ByteOrder.ofBE_toBE_byteLength, ByteOrder.ofBE_toBE_byteLength] at valEq
-          have d0Zero : d0 = 0 := by omega
-          subst d0Zero
-          rfl
-      · exact (posDigit v (Nat.pos_of_ne_zero zero) lt).1
-    refine ⟨decodeEncode, fun {c} {v} decoded => ?_⟩
-    by_cases sameZero : c = A.encodeDigit 0
-    · have decoded0 := decodeEncode 0 (by omega)
-      rw [sameZero] at decoded
-      rw [decoded0] at decoded
-      have vZero : v = 0 := (Option.some.inj decoded).symm
-      subst vZero
-      exact ⟨by omega, sameZero.symm⟩
-    · have single := decodeList_singleton sameZero decoded
-      have encoded := encodes [c] _ single
-      by_cases vZero : v = 0
-      · subst vZero
-        simp [encodeList, digits_zero] at encoded
-      · rw [encodeList_toBE_byteLength vZero] at encoded
-        have lt : v < A.radix := by
-          rcases Nat.lt_or_ge v A.radix with lt | ge
-          · exact lt
-          · have quotNeZero : v / A.radix ≠ 0 :=
-              Nat.pos_iff_ne_zero.mp (Nat.div_pos ge (by omega))
-            rw [digits_of_ne_zero vZero] at encoded
-            have lenEq := congrArg List.length encoded
-            simp only [List.length_append, List.length_singleton] at lenEq
-            have nonEmpty : (digits A (v / A.radix)).length ≠ 0 := by
-              rw [digits_of_ne_zero quotNeZero]
-              simp
-            omega
-        rw [digits_of_lt_radix lt vZero] at encoded
-        exact ⟨lt, (List.cons.inj encoded).1⟩
+        -- The encoder writes back every list of characters that the decoder accepts.
+        ∀ chars bytes, decodeList A 0 chars = .ok bytes → encodeList A bytes = chars :=
+  ⟨fun hA => ⟨decodeList_encodeList hA 0, fun _ _ => encodeList_of_decodeList hA⟩,
+    fun ⟨decodes, encodes⟩ => lawful_of_roundtrip decodes encodes⟩
 
 end EthLib.Networking.Encoding.BaseX
