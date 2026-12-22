@@ -246,7 +246,8 @@ theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {cha
     · exact Nat.two_pow_pos 256
   have hprice : included.fees.gasPrice < 2 ^ 256 :=
     frameFees_gasPrice_lt (checkFrameInclusion_frameFees hcheck)
-      (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hcheck).1) hbase
+      (Nat.lt_trans (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hcheck).1) (by decide))
+      hbase
   rcases FrameSteps.always.processFrameTransaction_error h trivial with
     aborts | ⟨_, _, _, e', -, -, he⟩
   · rcases aborts with ⟨_, _, _, _, -, -, ⟨read, prepared, hab⟩ |

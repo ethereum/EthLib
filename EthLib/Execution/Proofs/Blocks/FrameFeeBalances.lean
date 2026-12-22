@@ -49,7 +49,7 @@ theorem applyFrameTransaction_feeBalances {fork : Fork} {env : BlockEnvironment 
   obtain ⟨included, out, hi, ho, hj, _, hc, _⟩ := applyFrameTransaction_eq_ok h
   have hcap : included.fees.maxCost < 2 ^ 256 :=
     Nat.lt_of_le_of_lt (maxCost_le_maxFee (checkFrameInclusion_frameFees hi))
-      (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hi).1)
+      (Nat.lt_trans (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hi).1) (by decide))
   have hcharged : after.cumulativeGasUsed - before.cumulativeGasUsed = out.settlement.gasUsed := by
     rw [hc]
     omega

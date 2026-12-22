@@ -6809,6 +6809,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Hegotá on the PQ branch, Lean and Python reject a frame transaction whose fee fields reach `2^128` or whose total gas exceeds `2^32 - 1`, as [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constraints) requires ([#7051](https://github.com/ethereum/EthLib/pull/7051)).
+  The total is the execution budget, at least the calldata floor, plus all the state limits; the execution budget alone must still fit in `2^24` gas.
+  Keep both fees below `2^128` and the total within `2^32 - 1`.
+  New: `validateFrameTransaction_eq_ok_iff` (`Execution/Proofs/Transactions/FrameValidity.lean`) gives the exact static checks.
+  In Lean, `validateFrameTransaction_ok` and `checkFrameTransaction_maxFee_lt` now bound the fees below `2^128`, not `2^256`.
+  `applyFrameTransaction_gasUsed_le` (`Execution/Proofs/Blocks/BodyGas.lean`) now bounds the gas a frame transaction adds by `TX_MAX_TOTAL_GAS_LIMIT`, and `applyTransactions_cumulativeGasUsed_le_weights` weighs each frame transaction by it.
+  `frameGasBound` (`Execution/Proofs/Transactions/FrameStateGas.lean`) is removed.
+
 - On the PQ branch, [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash) changes the signing bytes and identifiers of frame transactions ([#7044](https://github.com/ethereum/EthLib/pull/7044)).
   Signers set bit `0x40` on the signing copy of each proof frame and replace its proof with its length in four big-endian bytes.
   Re-sign transactions with proofs and recompute all type 6 identifiers, including those with no proofs.
