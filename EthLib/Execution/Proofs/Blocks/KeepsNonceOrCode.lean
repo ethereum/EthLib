@@ -94,7 +94,7 @@ theorem startSystemCalls_hasNonceOrCode
 
 /-- From Hegotá, a transaction that enters the body keeps a nonce or code.
 
-No indicator of EIP-7851 may have the hash of the empty code. -/
+It assumes that no indicator of EIP-7851 has the hash of the empty code. -/
 theorem applyTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
     {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
     {tx : Transaction} (h : applyTransaction env index before tx = .ok after)

@@ -159,7 +159,7 @@ def finishSelfdestruct (fork : Fork) (beneficiary : Address) (refund : Nat)
 
 /-- Pop the beneficiary, pay, move the balance and stop.
 
-The same rules apply in a frame transaction. -/
+From Hegotá, it is SENDALL of EIP-4758. -/
 def selfdestructStep (fork : Fork) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   -- From Glamsterdam, a static frame fails first, before the pop.
   --

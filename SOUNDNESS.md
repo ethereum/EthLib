@@ -3057,7 +3057,8 @@ From Glamsterdam, `deleteMarkedAccounts_clears` proves that each marked account 
 From Hegotá, EIP-4758 replaces SELFDESTRUCT with SENDALL.
 `finishSelfdestruct_keeps_of_hegota` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) proves that SENDALL leaves the set of accounts to delete unchanged, even for an account created in the same transaction.
 `noNewMarks_processMessage` and `noNewMarks_processCreateMessage` (`Execution/Proofs/Evm/Call/ToDelete.lean`) extend the result about deletions to calls and creations.
-A frame transaction deletes no account at its end: `processFrameTransaction_eq_ok` (`Execution/Proofs/Transactions/FramePaid.lean`) proves that its state at the end is the state after its frames and the two credits of the fees (`FramePaid`).
+A frame transaction runs no deletion at its end: `processFrameTransaction_eq_ok` (`Execution/Proofs/Transactions/FramePaid.lean`) proves that its state at the end is the state after its frames and the two credits of the fees (`FramePaid`).
+From Hegotá, the only fork with frame transactions, each frame starts with no account to delete and, by `not_mem_accountsToDelete_processMessage`, ends with none.
 `processFrameTransaction_hasNonceOrCode` (`Execution/Proofs/Transactions/FrameNoAccount.lean`) proves that an account with a nonce or code in the block keeps one, since no call creates it.
 
 `runFrames_clearTransient` (`Execution/Proofs/Transactions/FrameTransientStorage.lean`) compares two loop states, from any frame index, that are equal once the transient storage of their run and of their checkpoints is cleared.

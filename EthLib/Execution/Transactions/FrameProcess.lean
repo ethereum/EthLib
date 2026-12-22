@@ -670,7 +670,7 @@ def processFrameTransaction (fork : Fork) (blockEnv : BlockEnvironment fork)
     (.aborted ∘ .state)
   let state ← (state.createEther fork blockEnv.coinbase
     (BitVec.ofNat 256 split.priorityFee)).mapError (.aborted ∘ .state)
-  -- EIP-4758 leaves no account to delete after the frames.
+  -- From Hegotá, the only fork with frame transactions, EIP-4758 leaves no account to delete.
   return ⟨state, payer, run.receipts, settlement, (run.receipts.map (·.logs)).flatten⟩
 
 end EthLib.Execution.Transactions

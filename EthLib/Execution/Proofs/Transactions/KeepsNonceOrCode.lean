@@ -170,7 +170,7 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
     -- The nonce of the sender is not the greatest nonce of EIP-2681.
     (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠
       State.MAX_NONCE)
-    -- No indicator of EIP-7851 has the hash of the empty code.
+    -- Assumption on Keccak-256: no indicator of EIP-7851 has the hash of the empty code.
     (nonempty : IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
@@ -221,7 +221,7 @@ theorem processTransaction_hasNonceOrCode (hfork : .hegota ≤ fork)
     -- The nonce of the sender is not the greatest nonce of EIP-2681.
     (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠
       State.MAX_NONCE)
-    -- No indicator of EIP-7851 has the hash of the empty code.
+    -- Assumption on Keccak-256: no indicator of EIP-7851 has the hash of the empty code.
     (nonempty : IndicatorsNotEmpty) {address : Address}
     (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
