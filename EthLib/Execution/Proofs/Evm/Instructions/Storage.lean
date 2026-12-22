@@ -367,6 +367,23 @@ theorem sloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
   simp only [bind, Except.bind, pure, Except.pure, hacc]
   rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
 
+/-- From Berlin, a cold SLOAD fails with the error of the charge when the meter cannot pay 2100.
+
+It fails before it records the read of the slot. -/
+theorem sloadStep_of_cold_of_charge_eq_error (hfork : .berlin ≤ fork) {evm : Evm fork Meter}
+    {word : U256} {rest : List U256} {e : EvmError}
+    -- The stack holds the key on top of `rest`.
+    (h : evm.stack.val = word :: rest)
+    -- The slot is cold: the transaction has not accessed it yet, by EIP-2929.
+    (hcold : U256.toBeBytes word ∉
+      evm.substate.accessedStorageKeys.getD evm.message.currentTarget ∅)
+    -- The meter cannot pay the price of a cold read.
+    (hc : GasMeter.charge evm.gas COLD_STORAGE_ACCESS = .error e) :
+    -- SLOAD fails with the error of the charge.
+    sloadStep evm = .error e := by
+  rw [sloadStep_cons h]
+  simp [accessStorageKey, hfork, hcold, sloadCost, hc, Except.map]
+
 /-- SSTORE never completes in a static frame, or when the current address has no account.
 
 It fails, or it halts with an error. -/

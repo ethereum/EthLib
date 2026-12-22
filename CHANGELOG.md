@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic covers a cold SLOAD from Berlin with less than 2100 gas.
+  `cold_shortG_of_sload` and `cold_short_of_sload` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
+  `At.faultG_of_fails_at` (new, same file) gives that halt from a step that fails on every frame with the code, message, program counter, stack and substate of the frame.
+  `At.faultG_of_fails_le` now follows from it.
+  `sloadStep_of_cold_of_charge_eq_error` (new, `Execution/Proofs/Evm/Instructions/Storage.lean`) states that from Berlin SLOAD of a cold slot fails with the error of its charge of 2100.
+
 - In Lean, from Glamsterdam, the transfer logs of a transaction and its fees give the change of every balance ([#7059](https://github.com/ethereum/EthLib/pull/7059)).
   `processTransaction_balanceOf_add_loggedFrom` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) proves it, with the fee at the sender and the priority fee at the fee recipient.
   The system address must end with nonce 0 and no code, and the transaction must start no creation there, not even one that then reverts.
