@@ -70,9 +70,10 @@ public import EthLib.Execution.Proofs.Evm.Logic.Marks
 public import EthLib.Execution.Proofs.Evm.Logic.MeterRun
 -- A cost over one counter bounds the execution gas and the reservoir under that meter.
 public import EthLib.Execution.Proofs.Evm.Logic.MeterCost
-public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 -- STATICCALL to no code fails closed under that meter.
 public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
+-- A gas-monotone counter specification of a frame carries to any lawful meter.
+public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 
 /-!
 # `EthLib.Execution.Proofs.Evm.Logic`

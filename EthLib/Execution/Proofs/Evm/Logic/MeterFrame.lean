@@ -15,12 +15,8 @@ Each successful step under the meter is matched by a counter step for every larg
 
 namespace EthLib.Execution.Evm.Logic
 
-open EthLib.Base (Fork byteAtOrZero)
-open EthLib.Execution.Evm
+open EthLib.Base (Address Bytes32 Fork U256 bind_ok_iff byteAtOrZero)
 open EthLib.Execution.State
-
-
-open EthLib.Base (U256 Address Bytes32 bind_ok_iff)
 open GasCosts
 
 variable {fork : Fork} {M : Type}
@@ -33,6 +29,7 @@ private def counter (s : Evm fork M) (g : Nat) : Evm fork Nat :=
     message := s.message, output := s.output, returnData := s.returnData,
     state := s.state, substate := s.substate, error := s.error }
 
+-- A result with its frame moved to a counter of `g` gas.
 private def pair {A : Type} (p : A × Evm fork M) (g : Nat) := (p.1, counter p.2 g)
 
 -- Any requested lower bound on the remaining counter can be met by funding the input.
@@ -40,12 +37,14 @@ private def SimUp (P : α → Nat → Except EvmError β → Prop) (x : Except E
     (y : Nat → Except EvmError β) : Prop :=
   ∀ a, x = .ok a → ∀ b, ∃ c : Nat, ∀ g ≥ c, P a b (y g)
 
+-- The counter side succeeds with some counter of at least `b`, mapped by `f`.
 private def Hit (f : α → Nat → β) (x : α) (b : Nat) (y : Except EvmError β) : Prop :=
   ∃ g ≥ b, y = .ok (f x g)
 
 -- A successful run can cross a running frame or finish in a stopped frame without error.
 private def Live (s : Evm fork M) : Prop := s.running = true ∨ s.error = none
 
+-- A live frame under the meter has a counter frame with at least `b` gas.
 private def FrameHit (s : Evm fork M) (b : Nat) (y : Except EvmError (Evm fork Nat)) : Prop :=
   Live s → Hit counter s b y
 
@@ -146,19 +145,23 @@ private theorem memoryUp (s : Evm fork M) (n : Nat) (rs : List (U256 × U256)) :
   refine chainUp (payUp s _) fun t _ => ?_
   exact pureUp _ _
 
+/-- Lift each pop, payment, push and growth of memory in turn, then the end of the frame. -/
+local macro "lift_chain" : tactic => `(tactic| repeat (first
+  | exact doneUp _
+  | refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
+  | refine chainUp (payUp _ _) fun _ _ => ?_
+  | refine chainUp (pushUp _ _) fun _ _ => ?_
+  | refine chainUp (memoryUp _ _ _) fun _ _ => ?_
+  | exact failUp))
+
+-- An instruction under the meter lifts to the same instruction under a counter.
 private def LiftsRun (l : Evm fork M → Except EvmError (Evm fork M))
     (r : Evm fork Nat → Except EvmError (Evm fork Nat)) : Prop :=
   ∀ s, SimUp FrameHit (l s) (fun g => r (counter s g))
 
 private theorem binaryUp (n : Nat) (f : U256 → U256 → U256) :
     LiftsRun (fork := fork) (M := M) (binaryOp n f) (binaryOp n f) := by
-  intro s
-  unfold binaryOp
-  refine chainUp (popUp _) fun ⟨x, t⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨y, u⟩ _ => ?_
-  refine chainUp (payUp _ _) fun v _ => ?_
-  refine chainUp (pushUp _ _) fun w _ => ?_
-  exact doneUp _
+  intro s; unfold binaryOp; lift_chain
 
 omit [GasMeter M] in
 private theorem topicsUp (s : Evm fork M) (n : Nat) :
@@ -186,59 +189,27 @@ private theorem accessKeyUp (s : Evm fork M) (g : Nat) (a : Address) (k : Bytes3
 
 private theorem unaryOpUp (n : Nat) (f : U256 → U256) :
     LiftsRun (fork := fork) (M := M) (unaryOp n f) (unaryOp n f) := by
-  intro s
-  unfold unaryOp
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold unaryOp; lift_chain
 
 private theorem ternaryOpUp (n : Nat) (f : U256 → U256 → U256 → U256) :
     LiftsRun (fork := fork) (M := M) (ternaryOp n f) (ternaryOp n f) := by
-  intro s
-  unfold ternaryOp
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold ternaryOp; lift_chain
 
 private theorem expStepUp :
     LiftsRun (fork := fork) (M := M) (expStep fork) (expStep fork) := by
-  intro s
-  unfold expStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold expStep; lift_chain
 
 private theorem keccak256StepUp :
     LiftsRun (fork := fork) (M := M) keccak256Step keccak256Step := by
-  intro s
-  unfold keccak256Step
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (memoryUp _ _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold keccak256Step; lift_chain
 
 private theorem popStepUp :
     LiftsRun (fork := fork) (M := M) popStep popStep := by
-  intro s
-  unfold popStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold popStep; lift_chain
 
 private theorem pushNUp (n : Fin 33) :
     LiftsRun (fork := fork) (M := M) (pushN n) (pushN n) := by
-  intro s
-  unfold pushN
-  refine chainUp (payUp s _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold pushN; lift_chain
 
 private theorem dupNUp (n : Fin 16) :
     LiftsRun (fork := fork) (M := M) (dupN n) (dupN n) := by
@@ -313,90 +284,46 @@ private theorem stopStepUp :
 private theorem jumpStepUp :
     LiftsRun (fork := fork) (M := M) jumpStep jumpStep := by
   intro s
-  unfold jumpStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
+  unfold jumpStep; lift_chain
   dsimp only [counter, pair]
-  split
-  · exact doneUp _
-  · exact failUp
+  split <;> lift_chain
 
 private theorem jumpiStepUp :
     LiftsRun (fork := fork) (M := M) jumpiStep jumpiStep := by
   intro s
-  unfold jumpiStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
+  unfold jumpiStep; lift_chain
   dsimp only [counter, pair]
-  split
-  · exact doneUp _
-  · split
-    · exact doneUp _
-    · exact failUp
+  repeat' split
+  all_goals lift_chain
 
 private theorem jumpdestStepUp :
     LiftsRun (fork := fork) (M := M) jumpdestStep jumpdestStep := by
-  intro s
-  unfold jumpdestStep
-  refine chainUp (payUp s _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold jumpdestStep; lift_chain
 
 private theorem mloadStepUp :
     LiftsRun (fork := fork) (M := M) mloadStep mloadStep := by
-  intro s
-  unfold mloadStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (memoryUp _ _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold mloadStep; lift_chain
 
 private theorem mstoreStepUp :
     LiftsRun (fork := fork) (M := M) mstoreStep mstoreStep := by
-  intro s
-  unfold mstoreStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (memoryUp _ _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold mstoreStep; lift_chain
 
 private theorem mstore8StepUp :
     LiftsRun (fork := fork) (M := M) mstore8Step mstore8Step := by
-  intro s
-  unfold mstore8Step
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (memoryUp _ _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold mstore8Step; lift_chain
 
 private theorem mcopyStepUp :
     LiftsRun (fork := fork) (M := M) mcopyStep mcopyStep := by
-  intro s
-  unfold mcopyStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (memoryUp _ _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold mcopyStep; lift_chain
 
 private theorem calldataloadStepUp :
     LiftsRun (fork := fork) (M := M) calldataloadStep calldataloadStep := by
-  intro s
-  unfold calldataloadStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold calldataloadStep; lift_chain
 
 private theorem copyToMemoryUp (n : Nat) (data : ByteArray) (s : Evm fork M) :
     SimUp FrameHit (copyToMemory n data s)
       (fun g => copyToMemory n data (counter s g)) := by
-  unfold copyToMemory
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (memoryUp _ _ _) fun _ _ => ?_
-  exact doneUp _
+  unfold copyToMemory; lift_chain
 
 private theorem returndatacopyStepUp :
     LiftsRun (fork := fork) (M := M) returndatacopyStep returndatacopyStep := by
@@ -413,41 +340,22 @@ private theorem returndatacopyStepUp :
 
 private theorem blockhashStepUp :
     LiftsRun (fork := fork) (M := M) blockhashStep blockhashStep := by
-  intro s
-  unfold blockhashStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold blockhashStep; lift_chain
 
 private theorem blobhashStepUp (h : .dencun ≤ fork) :
     LiftsRun (fork := fork) (M := M) (blobhashStep h) (blobhashStep h) := by
-  intro s
-  unfold blobhashStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold blobhashStep; lift_chain
 
 private theorem tloadStepUp :
     LiftsRun (fork := fork) (M := M) tloadStep tloadStep := by
-  intro s
-  unfold tloadStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
-  refine chainUp (pushUp _ _) fun _ _ => ?_
-  exact doneUp _
+  intro s; unfold tloadStep; lift_chain
 
 private theorem tstoreStepUp :
     LiftsRun (fork := fork) (M := M) tstoreStep tstoreStep := by
   intro s
-  unfold tstoreStep
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  refine chainUp (payUp _ _) fun _ _ => ?_
+  unfold tstoreStep; lift_chain
   dsimp only [counter, pair]
-  split <;> try exact failUp
-  exact doneUp _
+  split <;> lift_chain
 
 private theorem logStepUp (n : Nat) :
     LiftsRun (fork := fork) (M := M) (logStep n) (logStep n) := by
@@ -739,6 +647,7 @@ private theorem delegationUp (s : Evm fork M) (a : Address) (n : Nat) :
 private def grant (call : CallOperands) : Nat :=
   call.gas.toNat + (if call.value = 0 then 0 else CALL_STIPEND)
 
+-- The gas that the counter grants to the call, with the frame moved to a counter.
 private def funded (call : CallOperands) (p : Nat × Evm fork M) (g : Nat) :=
   (grant call, counter p.2 g)
 
@@ -763,7 +672,7 @@ private theorem grantUp (s : Evm fork M) (call : CallOperands) (mem extra : Nat)
     unfold maxMessageCallGas
     omega
   have cost : messageCallGas fork call.value n g mem extra =
-      ⟨n + extra, grant call⟩ := by
+      { cost := n + extra, subCall := grant call } := by
     unfold messageCallGas messageCallGasUsing
     dsimp only
     split <;> first | rfl | rw [cap]; rfl
@@ -825,18 +734,15 @@ private theorem callUp (s : Evm fork M) (kind : CallKind) :
   refine chainUp (payCallUp u _ _ _ _ _) fun ⟨lo, v⟩ _ => ?_
   exact endCallUp v kind call callee lo (grant call) _ _
 
--- Combine the ten dispatch tables before looking up the current instruction.
-private def Both : Option (Evm fork M → Except EvmError (Evm fork M)) →
-    Option (Evm fork Nat → Except EvmError (Evm fork Nat)) → Prop
-  | some l, some r => LiftsRun l r
-  | none, none => True
-  | _, _ => False
-
+-- The two tables lift together: the first present instruction of each is the same.
 omit [GasMeter M] in
 private theorem mergeUp {a b : Option (Evm fork M → Except EvmError (Evm fork M))}
     {c d : Option (Evm fork Nat → Except EvmError (Evm fork Nat))}
-    (x : Both a c) (y : Both b d) : Both (a <|> b) (c <|> d) := by
-  cases a <;> cases c <;> simp_all only [Both, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+    (x : Option.Rel LiftsRun a c) (y : Option.Rel LiftsRun b d) :
+    Option.Rel LiftsRun (a <|> b) (c <|> d) := by
+  cases x with
+  | some h => exact .some h
+  | none => exact y
 
 private theorem balanceReadUp :
     -- SELFBALANCE reads the current target's balance identically under any gas meter.
@@ -853,11 +759,11 @@ private theorem balanceReadUp :
     (h := fun t => (t.state.getAccount t.message.currentTarget).balance)
     (fun _ _ => rfl) (recordAccountRead s s.message.currentTarget)
 
-private theorem stackOnlyStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (stackOnlyStep fork op) (stackOnlyStep fork op) := by
+private theorem stackOnlyStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (stackOnlyStep fork op) (stackOnlyStep fork op) := by
   cases op
   all_goals simp only [stackOnlyStep]
-  all_goals (try split) <;> simp only [Both]
+  all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact unaryOpUp _ _
     | with_reducible exact binaryUp _ _
@@ -872,11 +778,11 @@ private theorem stackOnlyStepBoth (op : Op) :
     | with_reducible exact swapnStepUp
     | with_reducible exact exchangeStepUp
 
-private theorem controlFlowStepBoth (op : Op) (ok : meterSupported op = true) :
-    Both (M := M) (fork := fork) (controlFlowStep op) (controlFlowStep op) := by
+private theorem controlFlowStep_lifts (op : Op) (ok : meterSupported op = true) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (controlFlowStep op) (controlFlowStep op) := by
   cases op <;> simp only [meterSupported] at ok <;> try contradiction
   all_goals simp only [controlFlowStep]
-  all_goals simp only [Both]
+  all_goals simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact stopStepUp
     | with_reducible exact jumpStepUp
@@ -884,11 +790,11 @@ private theorem controlFlowStepBoth (op : Op) (ok : meterSupported op = true) :
     | with_reducible exact jumpdestStepUp
     | with_reducible exact readUp fun _ _ => rfl
 
-private theorem memoryDataStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (memoryDataStep op) (memoryDataStep op) := by
+private theorem memoryDataStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (memoryDataStep op) (memoryDataStep op) := by
   cases op
   all_goals simp only [memoryDataStep]
-  all_goals simp only [Both]
+  all_goals simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact mloadStepUp
     | with_reducible exact mstoreStepUp
@@ -899,31 +805,31 @@ private theorem memoryDataStepBoth (op : Op) :
     | with_reducible exact readUp fun _ _ => rfl
     | intro s; exact copyToMemoryUp _ _ s
 
-private theorem returnOpStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (returnOpStep fork op) (returnOpStep fork op) := by
+private theorem returnOpStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (returnOpStep fork op) (returnOpStep fork op) := by
   cases op
   all_goals simp only [returnOpStep]
-  all_goals (try split) <;> simp only [Both]
+  all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact returnUp
     | with_reducible exact revertUp
 
-private theorem environmentStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (environmentStep fork op) (environmentStep fork op) := by
+private theorem environmentStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (environmentStep fork op) (environmentStep fork op) := by
   cases op
   all_goals simp only [environmentStep]
-  all_goals (try split) <;> simp only [Both]
+  all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact blockhashStepUp
     | with_reducible exact blobhashStepUp _
     | with_reducible exact readUp fun _ _ => rfl
     | with_reducible exact numberUp fun _ _ => rfl
 
-private theorem accountStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (accountStep fork op) (accountStep fork op) := by
+private theorem accountStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (accountStep fork op) (accountStep fork op) := by
   cases op
   all_goals simp only [accountStep]
-  all_goals (try split) <;> simp only [Both]
+  all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact balanceStepUp
     | with_reducible exact balanceReadUp
@@ -931,37 +837,37 @@ private theorem accountStepBoth (op : Op) :
     | with_reducible exact extcodecopyStepUp
     | with_reducible exact extcodehashStepUp
 
-private theorem storageStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (storageStep op) (storageStep op) := by
+private theorem storageStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (storageStep op) (storageStep op) := by
   cases op
   all_goals simp only [storageStep]
-  all_goals simp only [Both]
+  all_goals simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact sloadStepUp
     | with_reducible exact sstoreUp
 
-private theorem transientStorageStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (transientStorageStep fork op) (transientStorageStep fork op) := by
+private theorem transientStorageStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (transientStorageStep fork op) (transientStorageStep fork op) := by
   cases op
   all_goals simp only [transientStorageStep]
-  all_goals (try split) <;> simp only [Both]
+  all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact tloadStepUp
     | with_reducible exact tstoreStepUp
 
-private theorem logOpStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (logOpStep op) (logOpStep op) := by
+private theorem logOpStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (logOpStep op) (logOpStep op) := by
   cases op
   all_goals simp only [logOpStep]
-  all_goals simp only [Both]
+  all_goals simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact logStepUp _
 
-private theorem selfdestructOpStepBoth (op : Op) :
-    Both (M := M) (fork := fork) (selfdestructOpStep fork op) (selfdestructOpStep fork op) := by
+private theorem selfdestructOpStep_lifts (op : Op) :
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (selfdestructOpStep fork op) (selfdestructOpStep fork op) := by
   cases op
   all_goals simp only [selfdestructOpStep]
-  all_goals simp only [Both]
+  all_goals simp only [Option.rel_some_some, Option.rel_none_none]
   all_goals first
     | with_reducible exact destroyUp
 
@@ -969,23 +875,23 @@ private theorem dispatchUp {op : Op} (ok : meterSupported op = true)
     (since : op.since ≤ fork) (ordinary : callKindOf op = none) :
     ∃ l r, instruction (Meter := M) fork op = some l ∧
       instruction (Meter := Nat) fork op = some r ∧ LiftsRun l r := by
-  have both : Both (M := M) (instruction fork op) (instruction fork op) :=
-    mergeUp (stackOnlyStepBoth op) <|
-    mergeUp (controlFlowStepBoth op ok) <|
-    mergeUp (memoryDataStepBoth op) <|
-    mergeUp (returnOpStepBoth op) <|
-    mergeUp (environmentStepBoth op) <|
-    mergeUp (accountStepBoth op) <|
-    mergeUp (storageStepBoth op) <|
-    mergeUp (transientStorageStepBoth op) <|
-    mergeUp (logOpStepBoth op) <|
-    selfdestructOpStepBoth op
+  have both : Option.Rel (LiftsRun (M := M)) (instruction fork op) (instruction fork op) :=
+    mergeUp (stackOnlyStep_lifts op) <|
+    mergeUp (controlFlowStep_lifts op ok) <|
+    mergeUp (memoryDataStep_lifts op) <|
+    mergeUp (returnOpStep_lifts op) <|
+    mergeUp (environmentStep_lifts op) <|
+    mergeUp (accountStep_lifts op) <|
+    mergeUp (storageStep_lifts op) <|
+    mergeUp (transientStorageStep_lifts op) <|
+    mergeUp (logOpStep_lifts op) <|
+    selfdestructOpStep_lifts op
   obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp
     (instruction_isSome_of_meterSupported ok ordinary since)
   rw [hr] at both
   cases hl : instruction (Meter := M) fork op with
-  | none => rw [hl] at both; exact False.elim both
-  | some l => rw [hl] at both; exact ⟨l, r, rfl, hr, both⟩
+  | none => rw [hl] at both; cases both
+  | some l => rw [hl] at both; exact ⟨l, r, rfl, hr, Option.rel_some_some.mp both⟩
 
 -- Two small counter runs suffice: GAS pushes zero with two units and one with three.
 omit [GasMeter M] in
@@ -1079,6 +985,7 @@ private theorem stepUp {s : Evm fork M} (running : s.running = true)
 
 variable {Q : TransactionState → ByteArray → Substate → Prop}
 
+-- A counter frame that stopped, meeting `Q` with no error, or that is stuck.
 private def Post (Q : TransactionState → ByteArray → Substate → Prop) (z : Evm fork Nat) :=
   (z.running = false ∧ (z.error = none → Q z.state z.output z.substate)) ∨ Stuck z
 
@@ -1117,7 +1024,9 @@ private theorem noChild {s : Evm fork M} (running : s.running = true)
     · exact absurd running (by rw [show s.running = false from stop]; decide)
     · rcases stuck.2 0 (counter s n) rfl with ⟨_, e⟩ | ⟨_, e, _⟩ <;> rw [he] at e <;> cases e
 
--- The high step cannot be stuck if it reflects a live result. Determinism fixes the suffix.
+-- The step under the meter cannot be stuck when its result is live.
+--
+-- The counter step is deterministic, so the rest of the counter run follows it.
 private theorem traceNext {s t : Evm fork M} (running : s.running = true)
     (tr : Traces Q s) (next : step fork s = .ok (.next t))
     (live : Live t) : Traces Q t := by
@@ -1143,7 +1052,9 @@ private theorem traceNext {s t : Evm fork M} (running : s.running = true)
 
 variable [LawfulGasMeter M] {bound : Nat} {runChild : MessageRunner fork M bound}
 
--- Follow the concrete loop. Only a non-child next step can require an induction hypothesis.
+-- Follow the loop under the meter.
+--
+-- Only a step to a next frame calls for the induction hypothesis.
 private theorem runUp {s after : Evm fork M} {within : GasMeter.gasHeld s.gas ≤ bound}
     (tr : Traces Q s)
     (run : runFrame (step fork) (step_decreases fork) bound runChild s within = .ok after)
@@ -1180,19 +1091,23 @@ private theorem runUp {s after : Evm fork M} {within : GasMeter.gasHeld s.gas �
           have lower : measure t < measure s := step_decreases fork running hs
           exact ih _ (h ▸ lower) (traceNext running tr hs live) run rfl
 
-/-- A gas-monotone counter specification on supported code carries to any lawful gas meter.
+/-- A gas-monotone counter specification of a frame that sends no message carries to any meter.
 
-When a frame stops with no error under any lawful meter, it meets the counter postcondition. -/
+The meter must be lawful.
+
+When the run of the frame ends with no error, the frame has stopped and meets the postcondition. -/
 theorem runFrame_of_hoareG {code : ByteArray} {B : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {meter : M} {after : Evm fork M}
     -- The gas held by the frame fits the run bound.
     (within : GasMeter.gasHeld meter ≤ bound)
     -- The code passes the meter-support scan.
-    (supp : SupportedCode code = true)
+    (supported : SupportedCode code = true)
     -- The message runs `code`.
-    (hc : message.code = code)
-    -- From `B` gas upward, a counter run from the start stops meeting `Q` or gets stuck.
+    (hcode : message.code = code)
+    -- From `B` gas upward, a counter run from the start stops, meeting `Q` with no error.
+    --
+    -- Or it gets stuck.
     (spec : ∀ g, B ≤ g → HoareG fork (At code message 0 [] .empty g state substate .empty)
       fun z => (z.running = false ∧ (z.error = none → Q z.state z.output z.substate)) ∨ Stuck z)
     -- The frame run under `M` ends in `after`.
@@ -1209,9 +1124,8 @@ theorem runFrame_of_hoareG {code : ByteArray} {B : Nat}
   have start : At message.code message 0 [] .empty g state substate .empty
       (counter (startFrame message state substate meter) g) :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨hs, flags, pos, _⟩ := start.ready supp (zero_boundary _)
+  obtain ⟨hs, flags, pos, _⟩ := start.ready supported (zero_boundary _)
   exact ⟨g, Nat.le_add_left _ _, ⟨hs, flags, fun _ => pos⟩,
     spec g (Nat.le_add_right _ _) _ start⟩
-
 
 end EthLib.Execution.Evm.Logic
