@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Cancun through Hegotá (including EIP-8141), an active EOA keeps its balance floor, nonce, empty code, and pool admission unless named by a block ([#7095](https://github.com/ethereum/EthLib/pull/7095)).
+  `eoa_account_kept_of_reaches` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) proves that balance never drops, nonce stays fixed, and code stays empty whenever no block holds a signature, EIP-7702 authorization, or EIP-8141 frame transaction naming the account.
+  `eoa_admitToPool_kept_of_reaches` (new, same file) proves that any transaction admitted to the pool for that EOA stays admitted at the end of the run.
 - In Lean on the PQ branch, a validator that starts to exit along a run from PQ ends slashed, or the run gives a reason ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
   The reason is a slot that starts with it active at or below the ejection balance, or a request for its exit in the parent payload of a block.
   The request is a full withdrawal or a consolidation into another key, from its withdrawal address.
