@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the code tables of a genesis allocation stay keyed by their Keccak-256 hash through messages, transactions, frame transactions and blocks ([#7037](https://github.com/ethereum/EthLib/pull/7037)).
+  On such states, a code under the hash of an indicator of EIP-7851 is an indicator, unless it collides with that indicator under Keccak-256.
+  `CodesHashed`, `BlockCodesHashed`, `TxCodesHashed` and `IndicatorsApartFromState` (new, `Execution/Proofs/Blocks/CodesHashed.lean`) state the hash-keyed tables and the separation from indicators.
+  `ofAllocEntries_code_hash` (new, `Execution/Proofs/State/Alloc.lean`) and `txCodesHashed_ofBlock` (new) give the genesis case and the state before a block.
+  `eq_keccak256_of_getCode`, `isCollision_of_getCode_indicator` and `indicatorsStored_iff_indicatorsApartFromState` (new) read a code back under its hash and reduce `IndicatorsStored` to that collision.
+  `txCodesHashed_processMessage`, `txCodesHashed_processCreateMessage`, `txCodesHashed_processTransaction`, `txCodesHashed_processFrameTransaction`, `codesHashed_stateTransition` and `codesHashed_reaches` (new) carry the tables through execution.
+
 - In Lean, an exit that the Keymanager API signs at Deneb or later, for a client whose keys match their secrets, verifies in every later state of a run before PQ ([#7022](https://github.com/ethereum/EthLib/pull/7022)).
   `verify_of_signVoluntaryExit_of_run_lt_pq` (new, `Consensus/Proofs/KeymanagerApi/VoluntaryExitRun.lean`) derives that each validator keeps its key along the run, with no assumption on the registry.
   From PQ, no BLS signature verifies under a validator key of a state reached from genesis (`verify_pubkey_eq_false_of_pq`, new), so such a client signs no exit (`signVoluntaryExit_ne_ok_of_pq`, new).

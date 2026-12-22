@@ -240,6 +240,18 @@ theorem ofAllocEntries_code {entries : List AllocEntry} {state : State}
   obtain ⟨hhash, other, hother, rfl⟩ := i2 _ _ hc
   exact ⟨other, hother, hc, hhash⟩
 
+/-- The state of a list of accounts holds each code under its own Keccak-256 hash. -/
+theorem ofAllocEntries_code_hash {entries : List AllocEntry} {state : State}
+    -- The list of accounts makes the state.
+    (h : ofAllocEntries entries = .ok state) :
+    -- Each code that the state holds sits under its hash.
+    ∀ (codeHash : Hash32) (code : ByteArray), state.code[codeHash]? = some code →
+      codeHash = keccak256 code := by
+  rw [ofAllocEntries_eq] at h
+  intro codeHash code hcode
+  exact ((foldlM_addAllocEntry_code (fun _ => True) entries _ state (fun _ _ => trivial)
+    (by simp) h).2.1 codeHash code hcode).1.symm
+
 /-- The state of a list of accounts has an account only at an address of the list. -/
 theorem mem_accounts_ofAllocEntries {entries : List AllocEntry} {state : State}
     (h : ofAllocEntries entries = .ok state) (address : Address) :
