@@ -255,7 +255,8 @@ theorem proofReplacement_of_elidedFrameItem {index : Nat} {f g : Frame} {item : 
   have hnew := (elidedFrameItem_eq_of_proofData index hp hsize hext).trans h1
   exact .inr ⟨hp, g.data, (eq_of_elidedFrameItem hnew h2 fun _ => rfl).symm, hsize, hext⟩
 
-private theorem proofReplacements_of_mapM : ∀ {fs gs : List Frame} {start : Nat} {items : List Item},
+private theorem proofReplacements_of_mapM :
+    ∀ {fs gs : List Frame} {start : Nat} {items : List Item},
     (fs.zipIdx start).mapM (fun (f, i) => elidedFrameItem i f) = .ok items →
     (gs.zipIdx start).mapM (fun (f, i) => elidedFrameItem i f) = .ok items →
     List.Forall₂ ProofReplacement fs gs
@@ -283,7 +284,8 @@ private theorem proofReplacements_of_mapM : ∀ {fs gs : List Frame} {start : Na
 /-- Two transactions with one signing item differ at most in proof bytes of the same length. -/
 theorem proofReplacements_of_frameSigningItem {tx1 tx2 : FrameTransaction} {item : Item}
     (h1 : frameSigningItem tx1 = .ok item) (h2 : frameSigningItem tx2 = .ok item) :
-    tx2 = { tx1 with frames := tx2.frames } ∧ List.Forall₂ ProofReplacement tx1.frames tx2.frames := by
+    tx2 = { tx1 with frames := tx2.frames } ∧
+      List.Forall₂ ProofReplacement tx1.frames tx2.frames := by
   unfold frameSigningItem at h1 h2
   obtain ⟨items1, hm1, h1⟩ := bind_ok_iff.mp h1
   obtain ⟨items2, hm2, h2⟩ := bind_ok_iff.mp h2
