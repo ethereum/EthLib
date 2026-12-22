@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Proofs.ChainConfig.Basic
 public import EthLib.Execution.Rpc.Fees
 public import EthLib.Execution.Proofs.Rpc.View
 import EthLib.Base.Proofs.ListChain
@@ -386,5 +387,147 @@ theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {ps : List Percentil
     fun j hj => by simpa using hearlier j hj⟩
 
 end BlockRecord
+
+
+/-! ## Next-block fork readings -/
+
+/-- The next-block fork at any timestamp never precedes the fork of the block itself. -/
+private theorem BlockRecord.fork_le_forkAfter (r : BlockRecord) (config : ChainConfig)
+    (time : Nat) : r.fork ≤ r.forkAfter config time := by
+  unfold BlockRecord.forkAfter
+  cases config.activeFork (r.block.header.number + 1) time with
+  | none => exact Nat.le_refl _
+  | some f =>
+    by_cases h : r.fork ≤ f
+    · simp [h]
+    · simp [h]
+
+/-- Any fork active at the next block number and timestamp is at most the resolved next fork. -/
+private theorem BlockRecord.le_forkAfter_of_activeFork {r : BlockRecord} {config : ChainConfig}
+    {time : Nat} {f : Fork}
+    (active : config.activeFork (r.block.header.number + 1) time = some f) :
+    f ≤ r.forkAfter config time := by
+  unfold BlockRecord.forkAfter
+  rw [active]
+  by_cases h : r.fork ≤ f
+  · simp [h]
+  · simp [h]
+    exact Nat.le_of_not_le h
+
+/-- The fee-history fork of a block never precedes the fork of the block itself. -/
+theorem BlockRecord.fork_le_feeHistoryFork (r : BlockRecord) (config : ChainConfig) :
+    r.fork ≤ r.feeHistoryFork config :=
+  r.fork_le_forkAfter config r.block.header.timestamp.toNat
+
+/-- The fee-history fork of a block never follows its submission fork. -/
+theorem BlockRecord.feeHistoryFork_le_submissionFork (r : BlockRecord) (config : ChainConfig) :
+    r.feeHistoryFork config ≤ r.submissionFork config := by
+  unfold BlockRecord.feeHistoryFork BlockRecord.submissionFork
+  cases h1 : config.activeFork (r.block.header.number + 1) r.block.header.timestamp.toNat with
+  | none =>
+    simp only [BlockRecord.forkAfter, h1]
+    exact r.fork_le_forkAfter config (r.block.header.timestamp.toNat + 1)
+  | some f =>
+    obtain ⟨⟨a, ha, hr⟩, -⟩ := ChainConfig.activeFork_eq_some_iff.mp h1
+    have hr' : a.reached (r.block.header.number + 1) (r.block.header.timestamp.toNat + 1) := by
+      cases a with
+      | block m => exact hr
+      | time u =>
+        simp only [Activation.reached, decide_eq_true_eq] at hr ⊢
+        omega
+    cases h2 : config.activeFork (r.block.header.number + 1)
+        (r.block.header.timestamp.toNat + 1) with
+    | none =>
+      have hfalse := ChainConfig.activeFork_eq_none_iff.mp h2 f a ha
+      rw [hr'] at hfalse
+      cases hfalse
+    | some f' =>
+      have hff' : f ≤ f' := (ChainConfig.activeFork_eq_some_iff.mp h2).2 f a ha hr'
+      by_cases hrf : r.fork ≤ f
+      · have h1eq : r.forkAfter config r.block.header.timestamp.toNat = f := by
+          simp [BlockRecord.forkAfter, h1, hrf]
+        rw [h1eq]
+        exact Nat.le_trans hff' (BlockRecord.le_forkAfter_of_activeFork h2)
+      · have h1eq : r.forkAfter config r.block.header.timestamp.toNat = r.fork := by
+          simp [BlockRecord.forkAfter, h1, hrf]
+        rw [h1eq]
+        exact r.fork_le_forkAfter config (r.block.header.timestamp.toNat + 1)
+
+/-- If the fee-history fork lags the submission fork, the latter activates one second later. -/
+theorem BlockRecord.submissionFork_mem_activations_of_lt (r : BlockRecord) (config : ChainConfig)
+    -- The fee-history fork is strictly below the submission fork.
+    (lt : r.feeHistoryFork config < r.submissionFork config) :
+    -- The submission fork activates by time at exactly one second after the block.
+    (r.submissionFork config, Activation.time (r.block.header.timestamp.toNat + 1)) ∈
+      config.activations := by
+  unfold BlockRecord.feeHistoryFork at lt
+  unfold BlockRecord.submissionFork at lt ⊢
+  cases h2 : config.activeFork (r.block.header.number + 1)
+      (r.block.header.timestamp.toNat + 1) with
+  | none =>
+    have hEq : r.forkAfter config (r.block.header.timestamp.toNat + 1) = r.fork := by
+      simp [BlockRecord.forkAfter, h2]
+    rw [hEq] at lt
+    exact absurd lt (Nat.not_lt_of_le (r.fork_le_forkAfter config r.block.header.timestamp.toNat))
+  | some s =>
+    have hSub : r.forkAfter config (r.block.header.timestamp.toNat + 1) = s := by
+      by_cases hfs : r.fork ≤ s
+      · simp [BlockRecord.forkAfter, h2, hfs]
+      · have hEq : r.forkAfter config (r.block.header.timestamp.toNat + 1) = r.fork := by
+          simp [BlockRecord.forkAfter, h2, hfs]
+        rw [hEq] at lt
+        exact absurd lt
+          (Nat.not_lt_of_le (r.fork_le_forkAfter config r.block.header.timestamp.toNat))
+    rw [hSub] at lt ⊢
+    obtain ⟨⟨a, ha, hr⟩, -⟩ := ChainConfig.activeFork_eq_some_iff.mp h2
+    have hNot : a.reached (r.block.header.number + 1) r.block.header.timestamp.toNat = false := by
+      cases h : a.reached (r.block.header.number + 1) r.block.header.timestamp.toNat with
+      | false => rfl
+      | true =>
+        cases h1 : config.activeFork (r.block.header.number + 1)
+            r.block.header.timestamp.toNat with
+        | none =>
+          have hfalse := ChainConfig.activeFork_eq_none_iff.mp h1 s a ha
+          rw [h] at hfalse
+          cases hfalse
+        | some g =>
+          have hsg : s ≤ g := (ChainConfig.activeFork_eq_some_iff.mp h1).2 s a ha h
+          have hgle := BlockRecord.le_forkAfter_of_activeFork h1
+          exact absurd lt (Nat.not_lt_of_le (Nat.le_trans hsg hgle))
+    cases a with
+    | block m =>
+      change (Activation.block m).reached (r.block.header.number + 1)
+        (r.block.header.timestamp.toNat + 1) = false at hNot
+      rw [hr] at hNot
+      cases hNot
+    | time u =>
+      simp only [Activation.reached, decide_eq_true_eq] at hr
+      simp only [Activation.reached, decide_eq_false_iff_not] at hNot
+      have hu : u = r.block.header.timestamp.toNat + 1 := by omega
+      rwa [hu] at ha
+
+/-- The fee-history fork lags the submission fork iff a later fork activates in one second. -/
+theorem BlockRecord.feeHistoryFork_lt_submissionFork_iff (r : BlockRecord) (config : ChainConfig) :
+    -- The fee-history fork is strictly below the submission fork.
+    r.feeHistoryFork config < r.submissionFork config ↔
+      -- Some later fork activates by time at exactly one second after the block.
+      ∃ f, r.feeHistoryFork config < f ∧
+        (f, Activation.time (r.block.header.timestamp.toNat + 1)) ∈ config.activations := by
+  constructor
+  · intro lt
+    exact ⟨r.submissionFork config, lt, r.submissionFork_mem_activations_of_lt config lt⟩
+  · rintro ⟨f, hlt, hm⟩
+    have hr : (Activation.time (r.block.header.timestamp.toNat + 1)).reached
+        (r.block.header.number + 1) (r.block.header.timestamp.toNat + 1) := by
+      simp [Activation.reached]
+    cases h2 : config.activeFork (r.block.header.number + 1)
+        (r.block.header.timestamp.toNat + 1) with
+    | none =>
+      have hfalse := ChainConfig.activeFork_eq_none_iff.mp h2 f _ hm
+      rw [hr] at hfalse
+      cases hfalse
+    | some s =>
+      have hfs : f ≤ s := (ChainConfig.activeFork_eq_some_iff.mp h2).2 f _ hm hr
+      exact Nat.lt_of_lt_of_le hlt (Nat.le_trans hfs (BlockRecord.le_forkAfter_of_activeFork h2))
 
 end EthLib.Execution.Rpc
