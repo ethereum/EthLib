@@ -14,8 +14,6 @@ There the map of [Appendix E.3][iso], with the identity at its pole, is a group 
 
 A second homomorphism from `E` back to `E'` composes with it to tripling, in both orders.
 
-Every fiber has at most 3 points of the field.
-
 The kernel has 3 points when `4 (1 + I)` is a square, and only the identity otherwise.
 
 [iso]: https://www.rfc-editor.org/rfc/rfc9380#appendix-E.3
@@ -954,7 +952,11 @@ variable [DecidableEq F] {I : F}
 def isoHom (hI : I * I = -1) : (isoCurve I).Point →+ (twistCurve I).Point :=
   (isoData hI).hom
 
-/-- A group homomorphism from `E` to `E'` whose composition with the 3-isogeny is tripling. -/
+/-- A group homomorphism from `E` to `E'` whose composition with the 3-isogeny is tripling.
+
+RFC 9380 has no such map: this one follows Vélu's formulas, for the kernel above `x = 2 - 2 I`.
+
+The source is Vélu, *Isogénies entre courbes elliptiques*, C. R. Acad. Sci. Paris 273 (1971). -/
 def dualHom (hI : I * I = -1) : (twistCurve I).Point →+ (isoCurve I).Point :=
   (dualData hI).hom
 
@@ -970,24 +972,21 @@ theorem isoHom_eq_some_of_isoMap_eq_some (hI : I * I = -1) {x y a b : F}
     ∃ hE : (twistCurve I).Nonsingular a b, isoHom hI (.some x y h) = .some a b hE :=
   (isoMap_agreement hI x y h).2 a b hsome
 
-/-- A point is in the kernel exactly when it is `0` or a point of `E'` above `x' = -6 + 6 I`.
-
-Such a point has `y'^2 = 4 (1 + I)`. -/
+/-- A point is in the kernel exactly when it is `0` or a point of `E'` above `x' = -6 + 6 I`. -/
 theorem isoHom_eq_zero_iff (hI : I * I = -1) (P : (isoCurve I).Point) :
     isoHom hI P = 0 ↔
       P = 0 ∨ ∃ (y : F) (h : (isoCurve I).Nonsingular (-6 + 6 * I) y),
-        y * y = 4 * (1 + I) ∧ P = .some (-6 + 6 * I) y h := by
+        P = .some (-6 + 6 * I) y h := by
   rw [isoHom, (isoData hI).map_eq_zero_iff P]
-  refine or_congr_right (exists_congr fun y => exists_congr fun h => and_congr_left fun _ => ?_)
-  dsimp only [isoData]
-  constructor <;> intro hy <;> linear_combination hy
+  exact or_congr_right ⟨fun ⟨y, h, _, hP⟩ => ⟨y, h, hP⟩,
+    fun ⟨y, h, hP⟩ => ⟨y, h, (curve_eq h).trans (isoData hI).he.symm, hP⟩⟩
 
 /-- When `4 (1 + I)` is a square in the field, the kernel has 3 points of the field. -/
 theorem card_ker_isoHom_of_isSquare (hI : I * I = -1) (hs : IsSquare (4 * (1 + I))) :
     Nat.card (isoHom hI).ker = 3 :=
   (isoData hI).card_ker_eq_three (iso_discriminant_ne_zero hI) hs
 
-/-- When `4 (1 + I)` is not a square in the field, as in `Fp2`, the homomorphism is injective. -/
+/-- When `4 (1 + I)` is not a square in the field, the homomorphism is injective. -/
 theorem isoHom_injective (hI : I * I = -1) (hn : ¬IsSquare (4 * (1 + I))) :
     Function.Injective (isoHom hI) :=
   (isoData hI).map_injective hn
@@ -1000,14 +999,11 @@ theorem encard_fiber_isoHom_le (hI : I * I = -1) (Q : (twistCurve I).Point) :
   rw [← hS.cast_ncard_eq, ← Nat.card_coe_set_eq]
   exact_mod_cast hcard
 
-/-- The second homomorphism sends a point of `E` above `x = 2 - 2 I` to the identity. -/
-theorem dualHom_some_eq_zero (hI : I * I = -1) {y : F}
-    (h : (twistCurve I).Nonsingular (2 - 2 * I) y) : dualHom hI (.some (2 - 2 * I) y h) = 0 :=
-  (dualData hI).map_pole h (sub_self _)
-
 /-- Away from `x = 2 - 2 I`, the second homomorphism is a rational map with these coordinates. -/
 theorem dualHom_some_eq_some (hI : I * I = -1) {x y : F}
+    -- A point of `E` away from the pole of the second homomorphism.
     (h : (twistCurve I).Nonsingular x y) (hx : x ≠ 2 - 2 * I) :
+    -- Its image is the point of `E'` with these two coordinates.
     ∃ hE : (isoCurve I).Nonsingular
         (x - 48 * I / (x - (2 - 2 * I)) - 48 * (1 + I) / (x - (2 - 2 * I)) ^ 2)
         (-y * (1 + 48 * I / (x - (2 - 2 * I)) ^ 2 + 96 * (1 + I) / (x - (2 - 2 * I)) ^ 3)),
@@ -1022,17 +1018,14 @@ theorem dualHom_some_eq_some (hI : I * I = -1) {x y : F}
   rw [← hX, ← hY]
   exact ⟨(dualData hI).map_nonsingular h hu, (dualData hI).map_off_pole h hu⟩
 
-/-- A point is in the kernel of the second homomorphism exactly when it is `0` or above `2 - 2 I`.
-
-Such a point has `y^2 = -12 (1 + I)`. -/
+/-- A point is in the kernel of the second map exactly when it is `0` or above `2 - 2 I`. -/
 theorem dualHom_eq_zero_iff (hI : I * I = -1) (Q : (twistCurve I).Point) :
     dualHom hI Q = 0 ↔
       Q = 0 ∨ ∃ (y : F) (h : (twistCurve I).Nonsingular (2 - 2 * I) y),
-        y * y = -12 * (1 + I) ∧ Q = .some (2 - 2 * I) y h := by
+        Q = .some (2 - 2 * I) y h := by
   rw [dualHom, (dualData hI).map_eq_zero_iff Q]
-  refine or_congr_right (exists_congr fun y => exists_congr fun h => and_congr_left fun _ => ?_)
-  dsimp only [dualData]
-  constructor <;> intro hy <;> linear_combination hy
+  exact or_congr_right ⟨fun ⟨y, h, _, hP⟩ => ⟨y, h, hP⟩,
+    fun ⟨y, h, hP⟩ => ⟨y, h, (curve_eq h).trans (dualData hI).he.symm, hP⟩⟩
 
 /-- The second homomorphism after the 3-isogeny is tripling on `E'`. -/
 theorem dualHom_comp_isoHom (hI : I * I = -1) (P : (isoCurve I).Point) :
