@@ -6233,7 +6233,7 @@ Not yet released.
 
 - In Lean, `Bls12381.g1_toAffine_one` (`Execution/Proofs/Evm/Precompiles/Bls12381/Encoding.lean`) is removed: it restated `Bls.G1.toAffine_of_z_one` (`Cryptography/Proofs/Bls/Compress.lean`), which is now public ([#7061](https://github.com/ethereum/EthLib/pull/7061)).
   Migration: use `Bls.G1.toAffine_of_z_one` in its place.
-  `TransactionState.accountExistsAndIsEmpty_setAccount_self` (`Execution/Proofs/State/Tracker.lean`) is now public too, and replaces a private copy of the same statement.
+  `TransactionState.accountExistsAndIsEmpty_setAccount_self` (`Execution/Proofs/State/Tracker.lean`) is now public too, and replaces a private copy in `Execution/Proofs/Evm/Call/CreateOrder.lean`.
 
 - With a pool, the execution RPC answers `eth_getTransactionByHash` with the pending transaction when only the pool holds it, where it answered `null` ([#7057](https://github.com/ethereum/EthLib/pull/7057)).
   The method text of execution-apis asks for this answer, the object `PendingTransactionInfo`.
