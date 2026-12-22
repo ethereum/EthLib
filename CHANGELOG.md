@@ -8,13 +8,14 @@ The version is the same in `pyproject.toml` and `lakefile.lean`.
 Not yet released.
 
 ### Proof additions
-- In Lean, each number of a genesis file reads exactly in its three forms, and to the value it writes.
-  `readNat_eq_ok_iff` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) states the whole reader.
+
+- In Lean, each number of a genesis file reads exactly in its three forms, and to the value it writes ([#7097](https://github.com/ethereum/EthLib/pull/7097)).
+  `readNat_eq_ok_iff` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) states the whole reader, and `readNat_num_eq_ok_iff` (new) its JSON numbers.
   A number is hex digits after `0x` or `0X`, at least one, in either case, or decimal digits, the empty string being 0.
   It may also be a JSON number whose value, the mantissa over `10^exponent`, is that natural number.
   So `0x` alone, a negative number and a fraction such as `1.5` are refused, and `1.0` and `1e3` read as 1 and 1000.
   Before, no statement covered the reader of the numbers, which every balance, nonce, difficulty, gas limit and timestamp of the file goes through.
-
+  `le_log2_of_ten_pow_dvd` (new, `Base/Proofs/Nat.lean`) is the bound on `log2` that this reader and the JSON-RPC integer reader share.
 
 - In Lean, the program logic covers a creation with less gas than the price it pays before its message ([#7098](https://github.com/ethereum/EthLib/pull/7098)).
   `price_shortG_of_createStep` and `price_short_of_createStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, CREATE, or CREATE2 from Constantinople, halts the frame and keeps its starting state and substate.

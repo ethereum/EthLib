@@ -246,6 +246,11 @@ theorem log2_small (index : Nat) (small : index ≤ 1) : Nat.log2 index = 0 := b
   -- The definition stops at once below two.
   simp [show ¬ 2 ≤ index by omega]
 
+/-- A multiple of `10^e` other than 0 has a `log2` of at least `e`, as `10^e` is at least `2^e`. -/
+theorem le_log2_of_ten_pow_dvd {n e : Nat} (pos : n ≠ 0) (dvd : 10 ^ e ∣ n) : e ≤ n.log2 :=
+  (Nat.le_log2 pos).2 <|
+    Nat.le_trans (Nat.pow_le_pow_left (by decide) e) (Nat.le_of_dvd (Nat.pos_of_ne_zero pos) dvd)
+
 /-- The quotient rounded up is at most `c` exactly when `c` blocks of `b` cover `a`. -/
 theorem _root_.Nat.ceilDiv_le_iff {a : Nat} {b : Nat} (pos : 0 < b) {c : Nat} :
     a.ceilDiv b ≤ c ↔ a ≤ b * c := by

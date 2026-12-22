@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Blocks.GenesisFile
 public import EthLib.Execution.Proofs.State.Alloc
 import EthLib.Base.Proofs.HexDigits
+import EthLib.Base.Proofs.Nat
 
 /-!
 # Proofs: the allocation of a genesis file
@@ -122,11 +123,10 @@ theorem read_alloc {file : Json} {params : GenesisParams} {state : State.State}
           exact ⟨alloc, rfl, ha⟩
   | _ => simp [read, throw, throwThe, MonadExceptOf.throw] at h
 
-
 /-- A JSON number reads as a natural number exactly when its value is that number.
 
 Its value is the mantissa over `10^exponent`, so `1.0` and `1e3` read, and `1.5` and `-1` do not. -/
-private theorem readNat_num_eq_ok_iff {field : String} {m : Lean.JsonNumber} {n : Nat} :
+theorem readNat_num_eq_ok_iff {field : String} {m : Lean.JsonNumber} {n : Nat} :
     readNat field (.num m) = .ok n ↔ m.mantissa = ((n * 10 ^ m.exponent : Nat) : Int) := by
   have hpow : 0 < 10 ^ m.exponent := Nat.pow_pos (by decide)
   simp only [readNat, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
@@ -142,20 +142,15 @@ private theorem readNat_num_eq_ok_iff {field : String} {m : Lean.JsonNumber} {n 
       rcases Nat.mul_eq_zero.1 this with h | h
       · exact h.symm
       · omega
-  -- From here the mantissa is positive, and its natural value `M` is not zero.
+  -- From here the mantissa is positive, so its natural value is not zero.
   have hM : (m.mantissa.toNat : Int) = m.mantissa := Int.toNat_of_nonneg (by omega)
   have hM0 : m.mantissa.toNat ≠ 0 := by omega
   by_cases hlog : m.mantissa.toNat.log2 < m.exponent
   · simp only [hneg, hzero, hlog, ↓reduceIte, reduceCtorEq, false_iff]
     intro h
-    -- A multiple of `10^exponent` that is not zero is at least `2^exponent`.
-    have hn : n ≠ 0 := by rintro rfl; simp at h; omega
-    have h2 : 2 ^ m.exponent ≤ m.mantissa.toNat := by
-      have : m.mantissa.toNat = n * 10 ^ m.exponent := by omega
-      rw [this]
-      exact Nat.le_trans (Nat.pow_le_pow_left (by decide) _)
-        (Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hn))
-    exact absurd ((Nat.le_log2 hM0).2 h2) (Nat.not_le.2 hlog)
+    -- A multiple of `10^exponent` that is not zero has a `log2` of at least the exponent.
+    have hdvd : 10 ^ m.exponent ∣ m.mantissa.toNat := ⟨n, by rw [Nat.mul_comm]; omega⟩
+    exact absurd (le_log2_of_ten_pow_dvd hM0 hdvd) (Nat.not_le.2 hlog)
   by_cases hdvd : m.mantissa.toNat % 10 ^ m.exponent = 0
   · simp only [hneg, hzero, hlog, hdvd, ↓reduceIte, Except.ok.injEq]
     constructor
@@ -169,6 +164,17 @@ private theorem readNat_num_eq_ok_iff {field : String} {m : Lean.JsonNumber} {n 
     intro h
     have : m.mantissa.toNat = n * 10 ^ m.exponent := by omega
     exact hdvd (by rw [this, Nat.mul_mod_left])
+
+/-- A string of decimal digits has no `0x` or `0X` marker. -/
+private theorem hexDigits?_eq_none_of_isDigit {s : String} (h : ∀ c ∈ s.toList, c.isDigit) :
+    hexDigits? s = none := by
+  unfold hexDigits?
+  split
+  · rename_i digits heq
+    simpa using h 'x' (by simp [heq])
+  · rename_i digits heq
+    simpa using h 'X' (by simp [heq])
+  · rfl
 
 /-- Each number of a genesis file reads in one of three forms, and to the value it writes.
 
@@ -185,8 +191,7 @@ theorem readNat_eq_ok_iff {field : String} {j : Json} {n : Nat} :
         digits.mapM (fun c => (hexValue? c).map UInt8.toNat) = some values ∧
         n = values.foldl (fun n d => 16 * n + d) 0) ∨
       -- Decimal digits, the empty string being 0.
-      (∃ s, j = .str s ∧ hexDigits? s = none ∧ (∀ c ∈ s.toList, c.isDigit) ∧
-        n = s.toList.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0) ∨
+      (∃ s, j = .str s ∧ (∀ c ∈ s.toList, c.isDigit) ∧ n = Nat.ofDigitChars 10 s.toList 0) ∨
       -- A JSON number whose value, the mantissa over `10^exponent`, is `n`.
       (∃ m : Lean.JsonNumber, j = .num m ∧ m.mantissa = ((n * 10 ^ m.exponent : Nat) : Int)) := by
   cases j with
@@ -199,16 +204,19 @@ theorem readNat_eq_ok_iff {field : String} {j : Json} {n : Nat} :
     cases hd : hexDigits? s with
     | none =>
       simp only [readNat, hd, throw, throwThe, MonadExceptOf.throw, pure, Except.pure,
-        reduceCtorEq, false_and, exists_false, true_and, false_or]
+        reduceCtorEq, false_and, exists_false, false_or]
       by_cases hall : s.toList.all Char.isDigit
       · have hall' : ∀ c ∈ s.toList, c.isDigit = true := List.all_eq_true.1 hall
-        simp only [hall, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq]
+        simp only [hall, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq,
+          Nat.ofDigitChars_eq_foldl]
         exact ⟨fun h => ⟨hall', h.symm⟩, fun h => h.2.symm⟩
       · have hall' : ¬ ∀ c ∈ s.toList, c.isDigit = true := fun h => hall (List.all_eq_true.2 h)
         simp [hall, hall']
     | some digits =>
-      simp only [readNat, hd, throw, throwThe, MonadExceptOf.throw, pure, Except.pure,
-        reduceCtorEq, false_and, or_false, Option.some.injEq, exists_eq_left']
+      have hnd : ¬ ∀ c ∈ s.toList, c.isDigit = true := fun h => by
+        simp [hexDigits?_eq_none_of_isDigit h] at hd
+      simp only [readNat, hd, hnd, throw, throwThe, MonadExceptOf.throw, pure, Except.pure,
+        false_and, or_false, Option.some.injEq, exists_eq_left']
       cases hm : digits.mapM (fun c => (hexValue? c).map UInt8.toNat) with
       | none => simp
       | some values =>

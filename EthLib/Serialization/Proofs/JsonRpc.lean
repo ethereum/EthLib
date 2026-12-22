@@ -1384,9 +1384,7 @@ private theorem le_log2_of_emod_eq_zero {m : Int} {e : Nat} (hm : m ≠ 0) (h : 
   have hn : 10 ^ e ∣ m.natAbs := by
     have := Int.natAbs_dvd_natAbs.mpr hd
     simpa [Int.natAbs_pow] using this
-  have hle : 10 ^ e ≤ m.natAbs := Nat.le_of_dvd (Int.natAbs_pos.mpr hm) hn
-  rw [Nat.le_log2 (by omega)]
-  exact Nat.le_trans (Nat.pow_le_pow_left (by decide) e) hle
+  exact Base.le_log2_of_ten_pow_dvd (Int.natAbs_ne_zero.mpr hm) hn
 
 /-- The integer reader on a number tests only whether `10^e` divides the mantissa. -/
 theorem integer_num (what : String) (m : Int) (e : Nat) :
