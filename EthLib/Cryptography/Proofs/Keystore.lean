@@ -433,6 +433,186 @@ theorem readUuid_uuidText (uuid : Vector UInt8 16) :
   simp [readUuid, uuidText, hexText, bytes, List.ofFn_succ, readString_str, bind, Except.bind,
     digits, uuidHyphens, read, Base.exactBytes]
 
+/-- The 32 digit positions around the four hyphens of an RFC 4122 UUID string. -/
+private def uuidDigits (chars : List Char) : List Char :=
+  chars.take 8 ++ (chars.drop 9).take 4 ++ (chars.drop 14).take 4 ++
+    (chars.drop 19).take 4 ++ chars.drop 24
+
+/-- Insert the four RFC 4122 hyphens into 32 digit characters. -/
+private def insertUuidHyphens (digits : List Char) : List Char :=
+  digits.take 8 ++ '-' :: (digits.drop 8).take 4 ++ '-' :: (digits.drop 12).take 4 ++
+    '-' :: (digits.drop 16).take 4 ++ '-' :: digits.drop 20
+
+/-- Removing the four hyphens from a 36-character string leaves 32 characters. -/
+private theorem length_uuidDigits {chars : List Char} (h : chars.length = 36) :
+    (uuidDigits chars).length = 32 := by
+  simp [uuidDigits, h]
+
+/-- Inserting the four hyphens into 32 digits produces 36 characters. -/
+private theorem length_insertUuidHyphens {digits : List Char} (h : digits.length = 32) :
+    (insertUuidHyphens digits).length = 36 := by
+  simp [insertUuidHyphens, h]
+
+/-- Extracting the digit positions after inserting hyphens recovers the 32 digits. -/
+private theorem uuidDigits_insertUuidHyphens {digits : List Char} (h : digits.length = 32) :
+    uuidDigits (insertUuidHyphens digits) = digits := by
+  apply List.ext_getElem?
+  intro i
+  by_cases hi : i < 32
+  · have cases32 : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨
+      i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨
+      i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨
+      i = 29 ∨ i = 30 ∨ i = 31 := by omega
+    rcases cases32 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl <;>
+      simp [uuidDigits, insertUuidHyphens, h]
+  · have hlen := length_uuidDigits (length_insertUuidHyphens h)
+    rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+
+/-- Canonical UUID text is the 32 lowercase hex digits with hyphens inserted. -/
+private theorem toList_uuidText (uuid : Vector UInt8 16) :
+    (uuidText uuid).toList = insertUuidHyphens (uuid.toList.flatMap Base.byteHexDigits) := by
+  have bytes : uuid.toList = List.ofFn fun i : Fin 16 => uuid[i] := by
+    rw [← Vector.toList_ofFn]
+    exact congrArg Vector.toList Vector.ofFn_getElem.symm
+  simp [uuidText, hexText, bytes, List.ofFn_succ, insertUuidHyphens, Base.byteHexDigits]
+
+/-- Any 36-character string with hyphens at the four RFC 4122 positions rebuilds from its digits. -/
+private theorem chars_eq_insertUuidHyphens {chars : List Char} (hlen : chars.length = 36)
+    (h8 : chars[8]? = some '-') (h13 : chars[13]? = some '-')
+    (h18 : chars[18]? = some '-') (h23 : chars[23]? = some '-') :
+    chars = insertUuidHyphens (uuidDigits chars) := by
+  have c8 : chars[8]'(by omega) = '-' :=
+    Option.some.inj ((List.getElem?_eq_getElem (by omega)).symm.trans h8)
+  have c13 : chars[13]'(by omega) = '-' :=
+    Option.some.inj ((List.getElem?_eq_getElem (by omega)).symm.trans h13)
+  have c18 : chars[18]'(by omega) = '-' :=
+    Option.some.inj ((List.getElem?_eq_getElem (by omega)).symm.trans h18)
+  have c23 : chars[23]'(by omega) = '-' :=
+    Option.some.inj ((List.getElem?_eq_getElem (by omega)).symm.trans h23)
+  apply List.ext_getElem?
+  intro i
+  by_cases hi : i < 36
+  · have cases36 : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨
+      i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨
+      i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨
+      i = 29 ∨ i = 30 ∨ i = 31 ∨ i = 32 ∨ i = 33 ∨ i = 34 ∨ i = 35 := by omega
+    rcases cases36 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp [uuidDigits, insertUuidHyphens, hlen, c8, c13, c18, c23]
+  · rw [List.getElem?_eq_none (by omega),
+      List.getElem?_eq_none (by rw [length_insertUuidHyphens (length_uuidDigits hlen)]; omega)]
+
+/-- Lowercasing commutes with inserting the four RFC 4122 hyphens. -/
+private theorem map_toLower_insertUuidHyphens (digits : List Char) :
+    (insertUuidHyphens digits).map Char.toLower = insertUuidHyphens (digits.map Char.toLower) := by
+  simp [insertUuidHyphens, List.map_append, List.map_take, List.map_drop]
+
+/-- Lowercasing commutes with extracting the 32 digit positions. -/
+private theorem uuidDigits_map_toLower (chars : List Char) :
+    uuidDigits (chars.map Char.toLower) = (uuidDigits chars).map Char.toLower := by
+  simp [uuidDigits, List.map_append, List.map_take, List.map_drop]
+
+/-- Only a hyphen lowercases to a hyphen. -/
+private theorem eq_hyphen_of_toLower {c : Char} (h : c.toLower = '-') : c = '-' := by
+  rcases Char.eq_toLower_or_eq_toUpper_toLower c with hc | hc
+  · exact hc.trans h
+  · rw [hc, h]
+    decide
+
+/-- A JSON value reads as a UUID exactly when it is a string whose lowercase characters match. -/
+theorem readUuid_eq_ok_iff {value : Lean.Json} {uuid : Vector UInt8 16} :
+    -- The reader accepts `value` as `uuid`
+    readUuid value = .ok uuid ↔
+      -- exactly when `value` is a string whose lowercase characters match its UUID text.
+      ∃ text : String, value = .str text ∧
+        text.toList.map Char.toLower = (uuidText uuid).toList := by
+  constructor
+  · intro accepted
+    cases value with
+    | str text =>
+      refine ⟨text, rfl, ?_⟩
+      simp only [readUuid, readString_str, bind, Except.bind] at accepted
+      split at accepted
+      · rename_i form
+        simp only [Bool.and_eq_true, decide_eq_true_eq, uuidHyphens, List.all_cons, List.all_nil,
+          Bool.and_true, beq_iff_eq] at form
+        obtain ⟨hlen, h8, h13, h18, h23⟩ := form
+        cases hhex : Base.hexBytes? (uuidDigits text.toList) with
+        | none =>
+          simp [uuidDigits] at hhex
+          simp [hhex] at accepted
+        | some data =>
+          have hhex' : Base.hexBytes? (text.toList.take 8 ++ (text.toList.drop 9).take 4 ++
+              (text.toList.drop 14).take 4 ++ (text.toList.drop 19).take 4 ++
+              text.toList.drop 24) = some data := hhex
+          rw [hhex'] at accepted
+          obtain ⟨xs, hdata, hmap⟩ := Base.map_toLower_of_hexBytesFrom? hhex
+          have hdata' : data = ⟨xs.toArray⟩ := by
+            rw [hdata]
+            apply ByteArray.ext
+            simp
+          subst hdata'
+          simp only [Base.exactBytes, Base.exactArray, Base.exactArray?] at accepted
+          split at accepted
+          · rename_i hxs16
+            cases accepted
+            split at hxs16
+            · cases hxs16
+              rw [chars_eq_insertUuidHyphens hlen h8 h13 h18 h23, map_toLower_insertUuidHyphens,
+                hmap, toList_uuidText]
+              rfl
+            · cases hxs16
+          · cases accepted
+      · cases accepted
+    | null | bool _ | num _ | arr _ | obj _ =>
+      simp [readUuid, readString, Base.Toolchain.Json.getStr?_eq, bind, Except.bind,
+        Except.mapError] at accepted
+  · rintro ⟨text, rfl, hlower⟩
+    have hlen32 : (uuid.toList.flatMap Base.byteHexDigits).length = 32 := by
+      rw [Base.length_flatMap_byteHexDigits]
+      simp
+    have hlen : text.toList.length = 36 := by
+      have h := congrArg List.length hlower
+      simp only [List.length_map, toList_uuidText, length_insertUuidHyphens hlen32] at h
+      exact h
+    have hyphenAt : ∀ i : Nat, (insertUuidHyphens (uuid.toList.flatMap Base.byteHexDigits))[i]? =
+        some '-' → text.toList[i]? = some '-' := by
+      intro i hi
+      have hget := congrArg (fun l : List Char => l[i]?) hlower
+      rw [List.getElem?_map, toList_uuidText, hi] at hget
+      cases hc : text.toList[i]? with
+      | none => simp [hc] at hget
+      | some c =>
+        simp only [hc, Option.map_some, Option.some.injEq] at hget
+        rw [eq_hyphen_of_toLower hget]
+    have h8 : text.toList[8]? = some '-' := hyphenAt 8 (by simp [insertUuidHyphens, hlen32])
+    have h13 : text.toList[13]? = some '-' := hyphenAt 13 (by simp [insertUuidHyphens, hlen32])
+    have h18 : text.toList[18]? = some '-' := hyphenAt 18 (by simp [insertUuidHyphens, hlen32])
+    have h23 : text.toList[23]? = some '-' := hyphenAt 23 (by simp [insertUuidHyphens, hlen32])
+    have hdig : (uuidDigits text.toList).map Char.toLower =
+        uuid.toList.flatMap Base.byteHexDigits := by
+      have h := congrArg uuidDigits hlower
+      rw [uuidDigits_map_toLower, toList_uuidText, uuidDigits_insertUuidHyphens hlen32] at h
+      exact h
+    have hhex : Base.hexBytes? (uuidDigits text.toList) = some ⟨uuid.toArray⟩ := by
+      rw [Base.hexBytes?, ← Base.hexBytesFrom?_map_toLower, hdig]
+      simpa [Base.hexBytes?] using (Base.hexBytes?_flatMap uuid.toList).trans (by rfl)
+    simp only [readUuid, readString_str, bind, Except.bind]
+    have hform : (decide (text.toList.length = 36) &&
+        uuidHyphens.all fun x => text.toList[x]? == some '-') = true := by
+      simp only [uuidHyphens, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+        decide_eq_true_eq, beq_iff_eq]
+      exact ⟨hlen, h8, h13, h18, h23⟩
+    rw [ite_eq_left hform]
+    have hhex' : Base.hexBytes? (text.toList.take 8 ++ (text.toList.drop 9).take 4 ++
+        (text.toList.drop 14).take 4 ++ (text.toList.drop 19).take 4 ++
+        text.toList.drop 24) = some ⟨uuid.toArray⟩ := hhex
+    rw [hhex']
+    simp [Base.exactBytes, Base.exactArray, Base.exactArray?]
+
 /-- A written path reads back as itself, and the empty string as no path. -/
 theorem readPath_elim (path : Option Bls.KeyPath.Path) :
     readPath (.str (path.elim "" Bls.KeyPath.Path.toString)) = .ok path := by

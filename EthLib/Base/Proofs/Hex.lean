@@ -319,4 +319,20 @@ theorem map_toLower_of_hexBytesFrom? {cs : List Char} {out r : ByteArray}
       simp
     · simp [hhigh, hlow, hmap, byteHexDigits_mul_add]
 
+
+/-- A hex digit has the same value in lowercase, and a character that is not a digit stays one. -/
+theorem hexValue?_toLower (c : Char) : hexValue? c.toLower = hexValue? c := by
+  rcases Char.eq_toLower_or_eq_toUpper_toLower c with h | h
+  · rw [← h]
+  · exact (hexValue?_toUpper c.toLower).symm.trans (congrArg (hexValue? ·) h.symm)
+
+/-- Pairs of digits decode to the same bytes with every digit in lowercase. -/
+theorem hexBytesFrom?_map_toLower :
+    ∀ (digits : List Char) (out : ByteArray),
+      hexBytesFrom? (digits.map Char.toLower) out = hexBytesFrom? digits out
+  | [], _ => rfl
+  | [_], _ => rfl
+  | high :: low :: rest, out => by
+    simp only [List.map_cons, hexBytesFrom?, hexValue?_toLower, hexBytesFrom?_map_toLower rest]
+
 end EthLib.Base
