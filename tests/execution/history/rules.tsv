@@ -1472,6 +1472,7 @@ Execution.Network.STATUS_ID	-	0
 Execution.Network.TRANSACTIONS_ID	-	2
 Execution.Rpc.ChainView.maxProofKeys	-	1024
 Execution.State.MAX_NONCE	-	18446744073709551615
+Execution.Transactions.ELIDED_FLAG	-	64
 Execution.Transactions.FRAME_TX_INTRINSIC_COST	-	9000
 Execution.Transactions.FRAME_TX_PER_FRAME_COST	-	475
 Execution.Transactions.MAX_BLOBS_PER_TRANSACTION	-	6
