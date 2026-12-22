@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a BaseX alphabet makes its decoder undo its encoder and accepted texts write back exactly when the alphabet is lawful ([#7047](https://github.com/ethereum/EthLib/pull/7047)).
+  `Alphabet.lawful_iff_roundtrip` (new, `Networking/Proofs/Encoding/BaseX.lean`) states it.
+  No existing public statement changes.
+
 - In Lean, a gas limit covers the least gas limit of a transaction exactly when it covers the intrinsic gas and, from Pectra, the call data floor ([#7045](https://github.com/ethereum/EthLib/pull/7045)).
   `minimumGas_le_iff` (new, `Execution/Proofs/Transactions/Validity.lean`) states it at every fork; EIP-7623 sets the rule from Pectra.
   `chainId_eq_ok_of_signingInput_eq_ok` (new, `Execution/Proofs/Transactions/Signature.lean`) shows that a transaction whose signing input reads without error has a chain id that reads without error.
