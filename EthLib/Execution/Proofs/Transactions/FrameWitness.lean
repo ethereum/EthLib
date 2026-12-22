@@ -155,7 +155,7 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
     split
     · rename_i h
       obtain ⟨hsize, hprefix⟩ := hshape f hf h
-      simp only [proofFloorBytes_eq, Frame.proof_size_withData hsize hprefix]
+      simp only [proofFloorBytes, hsize, claimLength_eq_of_extract hprefix]
     · rfl)
   have htransferLen :
       ((tx.frames.map (replaceProofData data)).filter (paysTransfer tx)).length =
