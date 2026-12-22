@@ -211,7 +211,8 @@ theorem verifySlots_eq_ok_iff {storageRoot : Hash32} :
       verifySlots hash storageRoot index slots = .ok outcomes ↔
         ∃ hlen : outcomes.length = slots.length, ∀ (i : Nat) (hi : i < slots.length),
           verifySlot hash storageRoot (index + i) slots[i] = .ok (outcomes[i]'(hlen ▸ hi)) :=
-  indexed_mapM_eq_ok_iff (step := verifySlot hash storageRoot) (fun _ => rfl) fun _ _ _ => rfl
+  eq_ok_iff_of_indexed_recursion (step := verifySlot hash storageRoot) (fun _ => rfl)
+    fun _ _ _ => rfl
 
 /-- The slot checks of an absent account pass exactly when each slot gives the word `0`.
 

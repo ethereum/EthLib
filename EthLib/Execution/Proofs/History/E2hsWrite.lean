@@ -152,7 +152,8 @@ private theorem e2hsBlockRecords_ok_iff {i : Nat} {block : E2hsBlock} :
 private theorem e2hsBlocksRecords_eq_ok_iff_mapM {i : Nat} {blocks : List E2hsBlock}
     {groups : List (List E2store.Record)} :
     e2hsBlocksRecords i blocks = .ok groups ↔ blocks.mapM (e2hsBlockRecords 0) = .ok groups := by
-  rw [Base.indexed_mapM_eq_ok_iff (step := e2hsBlockRecords) (fun _ => rfl) fun _ _ _ => rfl,
+  rw [Base.eq_ok_iff_of_indexed_recursion (step := e2hsBlockRecords) (fun _ => rfl)
+      fun _ _ _ => rfl,
     Base.mapM_eq_ok_iff]
   simp only [e2hsBlockRecords_eq_ok_iff]
 

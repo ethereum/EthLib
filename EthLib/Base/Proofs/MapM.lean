@@ -313,7 +313,7 @@ theorem mapM_eq_ok_iff {xs : List α} {ys : List β} :
 /-- A traversal that numbers its items succeeds exactly when each step does, at its own index.
 
 The items are numbered from `i`, and there is one output for each item, in order. -/
-theorem indexed_mapM_eq_ok_iff {step : Nat → α → Except ε β}
+theorem eq_ok_iff_of_indexed_recursion {step : Nat → α → Except ε β}
     {go : Nat → List α → Except ε (List β)}
     -- On no item, the traversal returns no output.
     (nil : ∀ i, go i [] = .ok [])

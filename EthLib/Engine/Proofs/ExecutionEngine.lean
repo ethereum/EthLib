@@ -36,7 +36,7 @@ theorem size_pos_of_decodeTransactions {f : Fork} {index : Nat} {bytes : List By
     {txs : List Transaction} (h : decodeTransactions f index bytes = .ok txs) :
     ∀ b ∈ bytes, 0 < b.size := by
   -- Each transaction decodes; its index only labels the error of its step.
-  obtain ⟨_, each⟩ := (indexed_mapM_eq_ok_iff
+  obtain ⟨_, each⟩ := (eq_ok_iff_of_indexed_recursion
     (step := fun index bytes =>
       (decodeTransaction f bytes).mapError (.invalidTransaction index))
     (fun _ => rfl) fun _ _ _ => rfl).mp h
