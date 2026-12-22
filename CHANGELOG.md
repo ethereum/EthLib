@@ -52,7 +52,6 @@ Not yet released.
 - In Lean, a run of a message from a given meter does not read the reservoir of that message ([#7106](https://github.com/ethereum/EthLib/pull/7106)).
   `processMessage_message_reservoir` and `processCreateMessage_message_reservoir` (new, `Execution/Proofs/Evm/Call/MessageReservoir.lean`) state that the run of the message with another reservoir is the run of the message, with that reservoir in the message of its end.
   `step_withMessageReservoir` (new) states the same of one step, through `Evm.withMessageReservoir` and `StepResult.withMessageReservoir` (new), which put a reservoir in the message of a frame, and of each frame of a step result and each frame a caller resumes into.
-  `prepareFirstFrame_rebase` and `buyGas_prepareFirstFrame_rebase` of #7104 now run the fresh message from its own meter, and the #7104 entry describes their new form.
 
 - In Lean, the transactions that `eth_simulateV1` fills from the calls of a block run in order as a body, each from its filled sender, under the hash guard of the filling pass ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
   The gas budget falls by exactly the cumulative gas used of that replay.
