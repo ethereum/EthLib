@@ -6861,6 +6861,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, opcode `0xff` becomes [SENDALL](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification) from Hegotá, including in [frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior) ([#7116](https://github.com/ethereum/EthLib/pull/7116)).
+  It moves the balance of the executing account to the beneficiary and stops, with the gas of SELFDESTRUCT.
+  It marks no account for deletion, so even a contract created in the same transaction keeps its nonce, code and storage, and a later `CREATE2` at its address fails.
+  The revert of SELFDESTRUCT in a frame transaction is gone.
+  Opcode traces name it `SENDALL` from Hegotá; the call tracer keeps the frame type `SELFDESTRUCT`.
+  In Lean, `selfdestructStep_eq_ok` loses its revert case, and `selfdestructStep_of_frame` and `revertWithoutOutput` are removed.
+  `step_followsTables`, `step_eq_error_of_length_lt`, `step_halts_of_gasHeld_lt`, `step_halts_of_gasLeft_lt`, `instruction_follows`, `instruction_covers`, `selfdestructStep_follows`, `selfdestructStep_covers`, `stack_shortG`, `stack_short`, `reads_selfdestructStep`, `accountReads_selfdestructStep` and the `selfdestructStep_eq_error_of_*` theorems no longer take a hypothesis that excludes a frame transaction.
+  `finishSelfdestruct_keeps_of_provisional` is renamed back to `finishSelfdestruct_keeps_of_hegota`.
+  `stepRules_noNewMarks`, the `noNewMarks_*` theorems, `not_mem_accountsToDelete_processMessage`, `processTransaction_hasNonceOrCode` and `applyTransaction_hasNonceOrCode` now hold from Hegotá in place of the provisional fork.
+  The last two take `IndicatorsNotEmpty` itself in place of an implication from Hegotá.
 - In Lean on the PQ branch, `processEpoch_ptcWindow_cut` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) now also states that the epoch ends with the registry of the state before the window update ([#7119](https://github.com/ethereum/EthLib/pull/7119)).
   A pattern that takes it apart needs one more component, at the end.
 
@@ -6885,15 +6895,6 @@ Not yet released.
   Without overrides, use `frameHasPrecompile_some_eq_false_iff` to discharge the new conditions from the fork's list.
   For `FirstFrameCallRun.delegateOk`, `FirstFrameCallRun.result_of`, `prepareFirstFrame_call_eq_ok` and `processMessageCall_of_delegatedPrecompile`, use `firstFrameCode` to select the code before looking up the delegate.
   It returns empty code for native execution at a keyed account and otherwise keeps the recipient's code.
-
-- On the PQ branch, opcode `0xff` becomes [SENDALL](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification) from Hegotá, including in [frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior).
-  Allow for the transfer of the executing account's balance and the cost of a new beneficiary.
-  A static call fails and consumes the forwarded gas.
-  Even a contract created in the same transaction keeps its nonce, code and storage, so a later `CREATE2` at the same address fails.
-  Read `SENDALL` in opcode traces and `SELFDESTRUCT` for the call tracer's frame type.
-  In Lean, `selfdestructStep_of_frame` and the revert case of `selfdestructStep_eq_ok` now require a frame environment before Hegotá.
-  Exclude that combination for `reads_selfdestructStep`, `accountReads_selfdestructStep`, `selfdestructStep_follows` and `instruction_follows`.
-  For the proofs that messages add no deletion marks, `processTransaction_hasNonceOrCode` and `applyTransaction_hasNonceOrCode`, show that the fork is at least Hegotá in place of the provisional fork.
 
 - On the PQ branch, a sender without code uses the [EIP-8141 set-delegate operation](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation) to install a wallet at Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Send `0x00` followed by the 20-byte delegate address in a `SENDER` frame to the sender.

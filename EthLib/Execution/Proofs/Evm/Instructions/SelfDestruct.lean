@@ -147,14 +147,6 @@ theorem finishSelfdestruct_keeps_of_hegota {beneficiary : Address} {refund : Nat
   have : ¬ (fork < .hegota) := Nat.not_lt.mpr hegota
   simp_all
 
-omit [GasMeter Meter] in
-/-- SENDALL also leaves the deletion set unchanged at the provisional fork. -/
-theorem finishSelfdestruct_keeps_of_provisional {beneficiary : Address} {refund : Nat}
-    {evm after : Evm fork Meter} (provisional : fork ≥ .provisional)
-    (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
-    after.substate.accountsToDelete = evm.substate.accountsToDelete := by
-  exact finishSelfdestruct_keeps_of_hegota (Nat.le_trans (by decide) provisional) h
-
 /-- From London, SELFDESTRUCT gives no refund. -/
 theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
     selfdestructRefund fork = 0 := by
@@ -162,54 +154,37 @@ theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
 
 /-! ## The order of the errors -/
 
-/-- A frame environment passed directly to the EVM before Hegotá gives an empty revert. -/
-theorem selfdestructStep_of_frame (evm : Evm fork Meter)
-    (framed : fork < .hegota ∧ evm.message.txEnv.frame.isSome = true) :
-    selfdestructStep fork evm = .ok (revertWithoutOutput evm) := by
-  simp [selfdestructStep, framed.1, framed.2, pure, Except.pure]
-
-/-- From Glamsterdam, outside a frame transaction, a static frame fails before the pop. -/
+/-- From Glamsterdam, a static frame fails before SELFDESTRUCT reads the stack. -/
 theorem selfdestructStep_eq_error_of_isStatic (evm : Evm fork Meter)
-    (plain : evm.message.txEnv.frame = none) (late : fork ≥ .glamsterdam)
-    (static : evm.message.isStatic = true) :
+    (late : fork ≥ .glamsterdam) (static : evm.message.isStatic = true) :
     selfdestructStep fork evm = .error .writeInStaticContext := by
-  simp [selfdestructStep, plain, late, static, throw, throwThe, MonadExceptOf.throw, bind,
+  simp [selfdestructStep, late, static, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
-/-- SENDALL fails before the pop in every static frame, including those in frame transactions. -/
-theorem selfdestructStep_eq_error_of_hegota_isStatic (evm : Evm fork Meter)
-    (late : fork ≥ .hegota) (static : evm.message.isStatic = true) :
-    selfdestructStep fork evm = .error .writeInStaticContext := by
-  have since : fork ≥ .glamsterdam := Nat.le_trans (by decide) late
-  have active : ¬ (fork < .hegota) := Nat.not_lt.mpr late
-  simp [selfdestructStep, active, since, static, throw, throwThe,
-    MonadExceptOf.throw, bind, Except.bind]
-
-/-- Outside a frame transaction, an empty stack fails once the static check has passed. -/
+/-- An empty stack fails once the static check of Glamsterdam has passed. -/
 theorem selfdestructStep_eq_error_of_stack_eq_nil (evm : Evm fork Meter)
-    (plain : evm.message.txEnv.frame = none) (empty : evm.stack.val = [])
+    (empty : evm.stack.val = [])
     (allowed : ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic = true)) :
     selfdestructStep fork evm = .error .stackUnderflow := by
-  simp [selfdestructStep, plain, allowed, popWord_of_nil empty, bind, Except.bind]
+  simp [selfdestructStep, allowed, popWord_of_nil empty, bind, Except.bind]
 
 /-- From Glamsterdam, a frame without the price for a beneficiary with an account fails.
 
-It fails before the read of the beneficiary, outside a frame transaction. -/
+It fails before the read of the beneficiary. -/
 theorem selfdestructStep_eq_error_of_gasLeft_lt (evm : Evm fork Meter) (word : U256)
-    (rest : Stack) (plain : evm.message.txEnv.frame = none)
-    (stack : evm.stack.val = word :: rest.val)
+    (rest : Stack) (stack : evm.stack.val = word :: rest.val)
     (late : fork ≥ .glamsterdam) (dynamic : evm.message.isStatic = false)
     (short : let access := accessAddress { evm with stack := rest } (toAddressMasked word)
       GasMeter.gasLeft access.2.gas < selfdestructCost fork access.1 false) :
     selfdestructStep fork evm = .error .outOfGas := by
   simp only at short
   have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
-  simp [selfdestructStep, plain, dynamic, pop, bind, Except.bind, checkGas, late, short, throw,
+  simp [selfdestructStep, dynamic, pop, bind, Except.bind, checkGas, late, short, throw,
     throwThe, MonadExceptOf.throw]
 
 /-- Once the gas check has passed, a failed charge halts the frame that read the beneficiary. -/
 theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Meter)
-    (word : U256) (rest : Stack) (plain : evm.message.txEnv.frame = none)
+    (word : U256) (rest : Stack)
     -- The stack holds the word of the beneficiary on top of `rest`.
     (stack : evm.stack.val = word :: rest.val)
     -- From Glamsterdam, the frame is not static.
@@ -235,8 +210,7 @@ theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Mete
   intro beneficiary access readFrame creates checked failed
   have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
   simp only [beneficiary, access, readFrame, creates] at checked failed ⊢
-  simp only [selfdestructStep, plain, Option.isSome_none, Bool.false_eq_true, allowed, ite_false,
-    bind, Except.bind, pop, checked]
+  simp only [selfdestructStep, allowed, ite_false, bind, Except.bind, pop, checked]
   simp only [bind, Except.bind] at failed
   split at failed
   · cases failed
@@ -409,19 +383,6 @@ theorem selfdestructTransfer_balance_of_glamsterdam
         after.getAccount other = state.getAccount other := by
   rw [selfdestructTransfer_of_glamsterdam h] at ht
   exact TransactionState.moveEther_balance ht
-
-omit [GasMeter Meter] in
-/-- From Hegotá, SENDALL keeps every account's nonce and code hash. -/
-theorem finishSelfdestruct_nonce_codeHash_of_hegota
-    {beneficiary : Address} {refund : Nat} {evm after : Evm fork Meter}
-    (late : fork ≥ .hegota)
-    (hf : finishSelfdestruct fork beneficiary refund evm = .ok after) (address : Address) :
-    (after.state.getAccount address).nonce = (evm.state.getAccount address).nonce ∧
-      (after.state.getAccount address).codeHash = (evm.state.getAccount address).codeHash := by
-  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps hf
-  have moved := run.stateOk
-  rw [selfdestructTransfer_of_glamsterdam (Nat.le_trans (by decide) late)] at moved
-  exact TransactionState.moveEther_nonce_codeHash moved address
 
 /-- From Glamsterdam, an account that names itself as beneficiary reads as before.
 
@@ -743,9 +704,6 @@ theorem memory_selfdestructOpStep {op : Op}
   cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
   unfold selfdestructStep at h
-  split at h
-  · cases h
-    rfl
   split at h
   · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h

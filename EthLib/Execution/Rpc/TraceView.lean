@@ -166,9 +166,11 @@ def blockTraceJson (traces : List (Hash32 × Json)) : Json :=
 
 /-! ## The JSON of the call tracer -/
 
-/-- The [call tracer][calls] uses SELFDESTRUCT as the frame type even for SENDALL.
+/-- The name of the type of a frame, from the types that the [call tracer][calls] lists.
 
-[calls]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml#L48-L59 -/
+That list has SELFDESTRUCT and no SENDALL, so EthLib keeps SELFDESTRUCT for SENDALL.
+
+[calls]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml#L50-L63 -/
 def frameKindName : FrameKind → String
   | .call => "CALL"
   | .callcode => "CALLCODE"

@@ -371,13 +371,10 @@ theorem sstoreStep_covers {evm after : Evm fork StateGasMeter} (h : sstoreStep e
 
 /-- SELFDESTRUCT had the gas left for its price, or halted once it read the beneficiary. -/
 theorem selfdestructStep_covers {evm after : Evm fork StateGasMeter}
-    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
-    (plain : evm.message.txEnv.frame = none)
     (h : selfdestructStep fork evm = .ok after) :
     selfdestructBaseCost fork ≤ GasMeter.gasLeft evm.gas ∨
       ∃ mid e, e.aborts = false ∧ after = exceptionalHalt mid e := by
   unfold selfdestructStep at h
-  simp only [plain, Option.isSome_none, Bool.false_eq_true, and_false, ↓reduceIte] at h
   split at h
   · cases h
   obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -451,8 +448,6 @@ theorem setselfdelegateStep_covers {evm after : Evm fork StateGasMeter}
 theorem instruction_covers {op : Op}
     {run : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
     {evm after : Evm fork StateGasMeter} (hrun : instruction fork op = some run)
-    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
-    (plain : op = .selfdestruct → evm.message.txEnv.frame = none)
     (h : run evm = .ok after) :
     op.constantGas fork ≤ GasMeter.gasLeft evm.gas ∨
       ∃ mid e, e.aborts = false ∧ after = exceptionalHalt mid e := by
@@ -494,7 +489,7 @@ theorem instruction_covers {op : Op}
     omega
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
-    exact selfdestructStep_covers (plain rfl) h
+    exact selfdestructStep_covers h
   · exact .inl (frameStep_covers hf h)
   · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf

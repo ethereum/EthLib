@@ -22,8 +22,6 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
 theorem instruction_follows {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter} {takes leaves : Nat} (hrun : instruction fork op = some run)
     (hw : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
-    -- Exclude a frame environment before Hegotá, which gives an immediate revert.
-    (plain : op = .selfdestruct → ¬ (fork < .hegota ∧ evm.message.txEnv.frame.isSome = true))
     (h : run evm = .ok after) : FollowsTables takes leaves (op.constantGas fork) evm after := by
   apply instruction_cases hrun <;> intro hf
   · exact (stackOnlyStep_moves hf hw h).toFollows
@@ -43,7 +41,7 @@ theorem instruction_follows {op : Op} {run : Evm fork Meter → Except EvmError 
     subst hf
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
-    exact selfdestructStep_follows (plain rfl) h
+    exact selfdestructStep_follows h
   · exact (frameStep_moves hf hw h).toFollows
   · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf

@@ -159,12 +159,8 @@ def finishSelfdestruct (fork : Fork) (beneficiary : Address) (refund : Nat)
 
 /-- Pop the beneficiary, pay, move the balance and stop.
 
-From Hegotá the same rules apply to frame transactions. -/
+The same rules apply in a frame transaction. -/
 def selfdestructStep (fork : Fork) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
-  -- A frame environment before Hegotá can only come from a direct call to the EVM.
-  --
-  -- Keep the empty revert for that input, which no earlier fork admits as a transaction.
-  if fork < .hegota ∧ evm.message.txEnv.frame.isSome then return revertWithoutOutput evm
   -- From Glamsterdam, a static frame fails first, before the pop.
   --
   -- So a static frame records no read for EIP-7928.
@@ -218,11 +214,6 @@ theorem selfdestructOpStep_measure_lt [LawfulGasMeter Meter] {op : Op}
   cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
   subst hf
   unfold selfdestructStep at h
-  by_cases hframe : fork < .hegota ∧ evm.message.txEnv.frame.isSome = true
-  · simp only [hframe, and_self, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    exact measure_lt_of_stop (Nat.le_refl _) rfl running
-  simp only [hframe, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

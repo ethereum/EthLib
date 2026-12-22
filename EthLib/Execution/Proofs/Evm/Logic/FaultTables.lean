@@ -79,17 +79,14 @@ theorem stack_shortG {byte : UInt8} {op : Op} {takes leaves : Nat}
     (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
     -- The opcode takes `takes` words, by its tables and its immediate byte.
     (hwords : op.stackWords (immediateByte code pc) = some (takes, leaves))
-    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
-    (plain : op = .selfdestruct → message.txEnv.frame = none)
     -- The stack holds fewer than `takes` words.
     (hlen : stack.length < takes) :
     -- The frame halts exceptionally, with an error that does not abort the run.
     SpecG fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
-  At.faultG_of_fails fun evm hcode hm hpc hst => by
+  At.faultG_of_fails fun evm hcode _ hpc hst => by
     subst hcode hpc
-    exact step_eq_error_of_length_lt hlt (by rw [hbyte]; exact hop) hwords
-      (by rw [hm]; exact plain) (by rw [hst]; exact hlen)
+    exact step_eq_error_of_length_lt hlt (by rw [hbyte]; exact hop) hwords (by rw [hst]; exact hlen)
 
 /-- A stack with fewer words than the opcode takes halts the frame exceptionally. -/
 theorem stack_short {byte : UInt8} {op : Op} {takes leaves : Nat}
@@ -99,14 +96,12 @@ theorem stack_short {byte : UInt8} {op : Op} {takes leaves : Nat}
     (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
     -- The opcode takes `takes` words, by its tables and its immediate byte.
     (hwords : op.stackWords (immediateByte code pc) = some (takes, leaves))
-    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
-    (plain : op = .selfdestruct → message.txEnv.frame = none)
     -- The stack holds fewer than `takes` words.
     (hlen : stack.length < takes) :
     -- The frame halts exceptionally, with an error that does not abort the run.
     Spec fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
-  (stack_shortG hlt hbyte hop hwords plain hlen).toSpec
+  (stack_shortG hlt hbyte hop hwords hlen).toSpec
 
 /-- An immediate byte that encodes no depth or pair halts the frame exceptionally.
 
@@ -449,13 +444,11 @@ macro_rules
 -- The halt tactic also tries these cases, besides those of the other halt rules.
 macro_rules
   | `(tactic| evm_fault [$ls,*]) => `(tactic| first
-      | (refine' stack_short ?lt ?op ?dec ?words ?plain ?len
+      | (refine' stack_short ?lt ?op ?dec ?words ?len
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case words => evm_immediate [$ls,*]
-         -- A frame transaction is excluded by `plain`, or the opcode is no SELFDESTRUCT.
-         case plain => (intro h; first | cases h | assumption)
          -- The words of DUPN, SWAPN and EXCHANGE come from the byte, so they are evaluated here.
          case len => ((try simp only [List.length_cons, List.length_nil, UInt8.reduceToNat,
            Nat.reduceAdd, Nat.reduceMod, Nat.reduceDiv, Nat.reduceXor]) <;> evm_omega))

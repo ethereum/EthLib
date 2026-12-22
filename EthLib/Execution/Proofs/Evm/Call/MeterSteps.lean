@@ -202,12 +202,6 @@ theorem selfdestructOpStep_keeps (rules : FrameMeterRules Q) {op : Op}
   cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
   subst hf
   unfold selfdestructStep at h
-  by_cases hframe : fork < .hegota ∧ evm.message.txEnv.frame.isSome = true
-  · -- With a frame environment before Hegotá, SELFDESTRUCT reverts with no output.
-    simp only [hframe, and_self, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    exact rules.refl _
-  simp only [hframe, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

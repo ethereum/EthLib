@@ -18,8 +18,6 @@ So a step fails, or halts with an error, when the stack holds too few words or w
 It does so too when the frame holds less gas than the price.
 
 A stack error comes only from the words of the tables, and a short stack never aborts the run.
-
-Only a frame environment before Hegotá makes SELFDESTRUCT revert before the stack and gas checks.
 -/
 
 @[expose] public section
@@ -30,47 +28,28 @@ open EthLib.Base (Fork)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
 
-/-- A step that passes the frame check follows the tables of its opcode. -/
-theorem step_followsTables_of_allowed {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
-    -- The program counter points into the code.
+/-- The step of a frame follows the tables of its opcode, at every fork.
+
+The byte at the program counter decodes to `op`, whose immediate byte gives the words of the tables.
+
+A step that succeeds takes those words and keeps the code.
+
+It leaves its words and pays at least the constant price, or it halts with an error. -/
+theorem step_followsTables {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
     {result : StepResult fork Meter} (hlt : evm.pc < evm.code.size)
-    -- The byte there decodes to the opcode.
     (hop : Op.ofByte fork evm.code[evm.pc] = some op)
-    -- The immediate byte gives the counts of words taken and left.
     (hwords : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
-    -- Exclude a frame environment before Hegotá, which gives an immediate revert.
-    (plain : op = .selfdestruct → ¬ (fork < .hegota ∧ evm.message.txEnv.frame.isSome = true))
-    -- The step gives a result.
     (h : step fork evm = .ok result) :
-    -- The step keeps the code and meets the stack and gas bounds, or halts with an error.
     result.FollowsTables takes leaves (op.constantGas fork) evm := by
   rcases step_of_ofByte_eq_some hlt hop
     (pureAdmitted_of_step_eq_ok hlt hop h) with ⟨run, hrun, he⟩ | ⟨run, -, hrun, he⟩
   · -- An instruction that gives the next frame.
     rw [he] at h
     obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    exact instruction_follows hrun hwords plain hr
+    exact instruction_follows hrun hwords hr
   · -- A call or a creation.
     rw [he] at h
     exact messageInstruction_follows hrun hwords h
-
-/-- The tables apply when SELFDESTRUCT runs without a frame environment. -/
-theorem step_followsTables {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
-    -- The program counter points into the code.
-    {result : StepResult fork Meter} (hlt : evm.pc < evm.code.size)
-    -- The byte there decodes to the opcode.
-    (hop : Op.ofByte fork evm.code[evm.pc] = some op)
-    -- The immediate byte gives the counts of words taken and left.
-    (hwords : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
-    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
-    (plain : op = .selfdestruct → evm.message.txEnv.frame = none)
-    -- The step gives a result.
-    (h : step fork evm = .ok result) :
-    -- The step keeps the code and meets the stack and gas bounds, or halts with an error.
-    result.FollowsTables takes leaves (op.constantGas fork) evm := by
-  apply step_followsTables_of_allowed hlt hop hwords _ h
-  intro heq
-  simp [plain heq]
 
 /-- A step fails when the immediate byte of its opcode encodes no words for the tables.
 
@@ -149,15 +128,13 @@ theorem step_failsByTables {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
 theorem step_eq_error_of_length_lt {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
     (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
     (hwords : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
-    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
-    (plain : op = .selfdestruct → evm.message.txEnv.frame = none)
     (hlen : evm.stack.val.length < takes) :
     ∃ e, e.aborts = false ∧ step fork evm = .error e := by
   cases h : step fork evm with
   | error e => exact ⟨e, (step_failsByTables hlt hop hwords h).short hlen, rfl⟩
   | ok result =>
     -- Every result that succeeds has taken the words, which the stack lacks.
-    have hf := step_followsTables hlt hop hwords plain h
+    have hf := step_followsTables hlt hop hwords h
     cases result with
     | next after => exact absurd hf.enough (Nat.not_le.mpr hlen)
     | child caller _ resume =>
@@ -188,18 +165,10 @@ theorem step_halts_of_overflow {evm : Evm fork Meter} {op : Op} {takes leaves : 
     (hover : STACK_LIMIT + takes < evm.stack.val.length + leaves) :
     (∃ e, step fork evm = .error e) ∨
       ∃ mid e, e.aborts = false ∧ step fork evm = .ok (.next (exceptionalHalt mid e)) := by
-  -- SELFDESTRUCT takes one word and leaves none, so its words never overflow the stack.
-  have plain : op = .selfdestruct → evm.message.txEnv.frame = none := by
-    rintro rfl
-    simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hwords
-    obtain ⟨rfl, rfl⟩ := hwords
-    have := evm.stack.property
-    unfold STACK_LIMIT at hover this
-    omega
   cases h : step fork evm with
   | error e => exact .inl ⟨e, rfl⟩
   | ok result =>
-    have hf := step_followsTables hlt hop hwords plain h
+    have hf := step_followsTables hlt hop hwords h
     cases result with
     | next after =>
       rcases hf.goesOn with ⟨hlen, -⟩ | ⟨mid, e, he, -, -, rfl⟩
@@ -219,8 +188,6 @@ theorem step_halts_of_overflow {evm : Evm fork Meter} {op : Op} {takes leaves : 
 The gas held is the gas left and what a rollback of state gas gives back. -/
 theorem step_halts_of_gasHeld_lt {evm : Evm fork Meter} {op : Op}
     (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
-    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
-    (plain : op = .selfdestruct → evm.message.txEnv.frame = none)
     (hgas : GasMeter.gasHeld evm.gas < op.constantGas fork) :
     (∃ e, step fork evm = .error e) ∨
       ∃ mid e, e.aborts = false ∧ step fork evm = .ok (.next (exceptionalHalt mid e)) := by
@@ -232,7 +199,7 @@ theorem step_halts_of_gasHeld_lt {evm : Evm fork Meter} {op : Op}
     cases h : step fork evm with
     | error e => exact .inl ⟨e, rfl⟩
     | ok result =>
-      have hf := step_followsTables hlt hop hw plain h
+      have hf := step_followsTables hlt hop hw h
       cases result with
       | next after =>
         rcases hf.goesOn with ⟨-, hpay⟩ | ⟨mid, e, he, -, -, rfl⟩
@@ -249,8 +216,6 @@ So a step that goes on had the gas left for its constant price.
 The meter is that of Glamsterdam, whose gas held can exceed its gas left. -/
 theorem step_halts_of_gasLeft_lt {evm : Evm fork StateGasMeter} {op : Op}
     (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
-    -- This version of the bound assumes that SELFDESTRUCT has no frame environment.
-    (plain : op = .selfdestruct → evm.message.txEnv.frame = none)
     (hgas : GasMeter.gasLeft evm.gas < op.constantGas fork) :
     (∃ e, step fork evm = .error e) ∨
       ∃ mid e, e.aborts = false ∧ step fork evm = .ok (.next (exceptionalHalt mid e)) := by
@@ -263,7 +228,7 @@ theorem step_halts_of_gasLeft_lt {evm : Evm fork StateGasMeter} {op : Op}
     · -- An instruction that gives the next frame charges its price first, or halts.
       rw [hs] at h
       obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-      rcases instruction_covers hrun plain hr with hc | ⟨mid, e, he, rfl⟩
+      rcases instruction_covers hrun hr with hc | ⟨mid, e, he, rfl⟩
       · omega
       · exact ⟨mid, e, he, rfl⟩
     · -- A call or a creation charges its price first, or halts.

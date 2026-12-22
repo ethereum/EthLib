@@ -71,12 +71,6 @@ theorem selfdestructStep_bridge :
   change KeptLifts start startMeter (start.pc + 1) _ _
   unfold selfdestructStep
   simp only [message_withStateGas]
-  -- With a frame environment before Hegotá, both revert with no output.
-  by_cases framed : fork < .hegota ∧ start.message.txEnv.frame.isSome = true
-  · simp only [framed, and_self, ↓reduceIte]
-    refine (Sim.ok ⟨⟨_, below, rfl⟩, Nat.le_refl _, rfl, rfl, ?_, ?_, ?_⟩).kept <;>
-      simp [revertWithoutOutput]
-  simp only [framed, ↓reduceIte]
   by_cases static : fork ≥ .glamsterdam ∧ start.message.isStatic = true
   · simp only [static, and_self, ↓reduceIte]
     exact KeptLifts.error

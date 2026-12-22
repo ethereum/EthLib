@@ -3056,7 +3056,6 @@ From Cancun, `runTransaction_deleteMarkedAccounts` proves that a transaction tha
 From Glamsterdam, `deleteMarkedAccounts_clears` proves that each marked account ends with nonce 0, no code and no storage, and keeps its balance.
 From Hegotá, EIP-4758 replaces SELFDESTRUCT with SENDALL.
 `finishSelfdestruct_keeps_of_hegota` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) proves that SENDALL leaves the set of accounts to delete unchanged, even for an account created in the same transaction.
-`finishSelfdestruct_nonce_codeHash_of_hegota` proves that the transfer keeps every nonce and code hash.
 `noNewMarks_processMessage` and `noNewMarks_processCreateMessage` (`Execution/Proofs/Evm/Call/ToDelete.lean`) extend the result about deletions to calls and creations.
 A frame transaction therefore has no account marked for deletion at finalization.
 `processFrameTransaction_eq_ok` (`Execution/Proofs/Transactions/FramePaid.lean`) proves that its state at the end is the state after its frames and the two credits of the fees (`FramePaid`).

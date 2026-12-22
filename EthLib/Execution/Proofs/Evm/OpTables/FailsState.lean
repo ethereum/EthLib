@@ -297,9 +297,6 @@ omit [LawfulGasMeter Meter] in
 theorem selfdestructStep_fails {evm : Evm fork Meter} {e : EvmError}
     (h : selfdestructStep fork evm = .error e) : FailsByTables 1 0 evm e := by
   unfold selfdestructStep at h
-  -- With a frame environment before Hegotá, SELFDESTRUCT reverts.
-  split at h
-  · cases h
   split at h
   · cases h
     exact .writeInStaticContext

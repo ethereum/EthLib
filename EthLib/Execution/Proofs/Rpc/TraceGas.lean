@@ -295,12 +295,6 @@ theorem gasHeld_selfdestructStep
       GasMeter.gasHeld evm.gas := by
   -- The state gas of a new account for the beneficiary keeps the gas held, even when it spills.
   unfold selfdestructStep at h
-  -- With a frame environment before Hegotá, the revert sets an error.
-  by_cases hframe : fork < .hegota ∧ evm.message.txEnv.frame.isSome = true
-  · simp only [hframe, and_self, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    simp [revertWithoutOutput] at ok
-  simp only [hframe, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h
