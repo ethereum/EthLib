@@ -102,7 +102,7 @@ private theorem freshSlots_foldlM_applyAuthorization {Meter : Type} [GasMeter Me
     (fun _ _ _ h => freshSlots_applyAuthorization h)
 
 /-- The first frame of a message has no new fresh slot, and runs at the address of the message. -/
-private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId : Nat}
+theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId : Nat}
     -- Take the message, its states, the authorizations, the paid first writes and the first frame.
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
@@ -245,8 +245,9 @@ theorem processMessageCall_stateGasUsed_nonneg
     exact hcall target htgt hsz
 
 /-- Buying gas adds no fresh slot, since it raises a nonce and takes a fee. -/
-private theorem freshSlots_buyGas {env : BlockEnvironment fork} {state state' : TransactionState}
-    {sender : Address} {tx : Transaction} (h : buyGas env state sender tx = .ok state') :
+theorem freshSlots_buyGas {env : BlockEnvironment fork} {state state' : TransactionState}
+    {sender : Address} {tx : Transaction} {lifted : LiftedRules}
+    (h : buyGas env state sender tx lifted = .ok state') :
     state'.freshSlots ⊆ state.freshSlots := by
   unfold buyGas at h
   obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h

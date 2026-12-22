@@ -32,51 +32,51 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 With a lawful meter, no part of a step fails with a revert: REVERT records it in the frame. -/
 
 /-- The result fails with no revert. -/
-private abbrev NoRevert {α : Type} (r : Except EvmError α) : Prop :=
+abbrev NoRevert {α : Type} (r : Except EvmError α) : Prop :=
   ErrorsMeet (· ≠ .revert) r
 
 /-- The error of a result that fails with no revert is no revert. -/
-private theorem NoRevert.ne {α : Type} {r : Except EvmError α} {e : EvmError}
+theorem NoRevert.ne {α : Type} {r : Except EvmError α} {e : EvmError}
     (h : r = .error e) (hr : NoRevert r) : e ≠ .revert :=
   hr e h
 
 /-- A pop fails only on an empty stack. -/
-private theorem noRevert_pop (stack : Stack) : NoRevert stack.pop := fun _ h => by
+theorem noRevert_pop (stack : Stack) : NoRevert stack.pop := fun _ h => by
   rw [(Stack.pop_eq_error_iff.mp h).2]
   nofun
 
 /-- A push fails only on a full stack. -/
-private theorem noRevert_push (stack : Stack) (x : Base.U256) : NoRevert (stack.push x) :=
+theorem noRevert_push (stack : Stack) (x : Base.U256) : NoRevert (stack.push x) :=
   fun _ h => by
     rw [(Stack.push_eq_error_iff.mp h).2]
     nofun
 
 /-- A lawful meter fails a charge only for lack of gas. -/
-private theorem noRevert_charge [LawfulGasMeter Meter] (meter : Meter) (amount : Nat) :
+theorem noRevert_charge [LawfulGasMeter Meter] (meter : Meter) (amount : Nat) :
     NoRevert (GasMeter.charge meter amount) := fun _ h => by
   rw [LawfulGasMeter.charge_error h]
   nofun
 
 /-- A lawful meter fails a charge of state gas only for lack of gas. -/
-private theorem noRevert_chargeState [LawfulGasMeter Meter] (meter : Meter) (amount : Nat) :
+theorem noRevert_chargeState [LawfulGasMeter Meter] (meter : Meter) (amount : Nat) :
     NoRevert (GasMeter.chargeState meter amount) := fun _ h => by
   rw [LawfulGasMeter.chargeState_error h]
   nofun
 
 omit [GasMeter Meter] in
 /-- A pop of a word fails only on an empty stack. -/
-private theorem noRevert_popWord (evm : Evm fork Meter) : NoRevert (popWord evm) :=
+theorem noRevert_popWord (evm : Evm fork Meter) : NoRevert (popWord evm) :=
   ErrorsMeet.bind (noRevert_pop _) fun _ _ => ErrorsMeet.pure _
 
 omit [GasMeter Meter] in
 /-- A push of a word fails only on a full stack. -/
-private theorem noRevert_pushWord (evm : Evm fork Meter) (x : Base.U256) :
+theorem noRevert_pushWord (evm : Evm fork Meter) (x : Base.U256) :
     NoRevert (pushWord evm x) :=
   ErrorsMeet.bind (noRevert_push _ _) fun _ _ => ErrorsMeet.pure _
 
 omit [GasMeter Meter] in
 /-- The pops of the topics of a log fail only on an empty stack. -/
-private theorem noRevert_popTopics (n : Nat) :
+theorem noRevert_popTopics (n : Nat) :
     ∀ evm : Evm fork Meter, NoRevert (popTopics evm n) := by
   induction n with
   | zero => exact fun _ => ErrorsMeet.pure _
@@ -85,7 +85,7 @@ private theorem noRevert_popTopics (n : Nat) :
       ErrorsMeet.bind (ih _) fun _ _ => ErrorsMeet.pure _
 
 /-- A check of gas fails only for lack of gas. -/
-private theorem noRevert_checkGas (evm : Evm fork Meter) (amount : Nat) :
+theorem noRevert_checkGas (evm : Evm fork Meter) (amount : Nat) :
     NoRevert (checkGas evm amount) := by
   unfold checkGas
   split
@@ -93,29 +93,29 @@ private theorem noRevert_checkGas (evm : Evm fork Meter) (amount : Nat) :
   · exact ErrorsMeet.pure _
 
 /-- A lawful meter fails a charge of gas only for lack of gas. -/
-private theorem noRevert_chargeGas [LawfulGasMeter Meter] (evm : Evm fork Meter) (amount : Nat) :
+theorem noRevert_chargeGas [LawfulGasMeter Meter] (evm : Evm fork Meter) (amount : Nat) :
     NoRevert (chargeGas evm amount) :=
   ErrorsMeet.bind (noRevert_charge _ _) fun _ _ => ErrorsMeet.pure _
 
 /-- A lawful meter fails a charge of state gas only for lack of gas. -/
-private theorem noRevert_chargeStateGas [LawfulGasMeter Meter] (evm : Evm fork Meter)
+theorem noRevert_chargeStateGas [LawfulGasMeter Meter] (evm : Evm fork Meter)
     (amount : Nat) : NoRevert (chargeStateGas evm amount) :=
   ErrorsMeet.bind (noRevert_chargeState _ _) fun _ _ => ErrorsMeet.pure _
 
 /-- A lawful meter fails a charge of gas and memory only for lack of gas. -/
-private theorem noRevert_chargeGasAndMemory [LawfulGasMeter Meter] (evm : Evm fork Meter)
+theorem noRevert_chargeGasAndMemory [LawfulGasMeter Meter] (evm : Evm fork Meter)
     (cost : Nat) (ranges : List (Base.U256 × Base.U256)) :
     NoRevert (chargeGasAndMemory evm cost ranges) :=
   ErrorsMeet.bind (noRevert_chargeGas _ _) fun _ _ => ErrorsMeet.pure _
 
 /-- The rest of an instruction that keeps its reads fails only as the rest fails. -/
-private theorem noRevert_keepReads {α : Type} {evm : Evm fork Meter}
+theorem noRevert_keepReads {α : Type} {evm : Evm fork Meter}
     {halted : Evm fork Meter → α} {rest : Except EvmError α} (h : NoRevert rest) :
     NoRevert (keepReads evm halted rest) :=
   fun e he => h e (keepReads_eq_error.mp he).1
 
 /-- Walk the parts of an instruction, each of which fails with no revert. -/
-local macro "no_revert" : tactic =>
+scoped macro "no_revert" : tactic =>
   `(tactic| repeat' (first
     | with_reducible exact ErrorsMeet.ok _
     | with_reducible exact ErrorsMeet.pure _
@@ -594,7 +594,7 @@ private theorem noRevert_selfdestruct [LawfulGasMeter Meter] {op : Op}
   no_revert
 
 /-- Each instruction that gives the next frame fails with no revert. -/
-private theorem noRevert_instruction [LawfulGasMeter Meter] {op : Op}
+theorem noRevert_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) (evm : Evm fork Meter) : NoRevert (run evm) := by
   apply instruction_cases hrun <;> intro hf
@@ -610,7 +610,7 @@ private theorem noRevert_instruction [LawfulGasMeter Meter] {op : Op}
   · exact noRevert_selfdestruct hf evm
 
 /-- Each instruction that may send a message fails with no revert. -/
-private theorem noRevert_messageInstruction [LawfulGasMeter Meter] {op : Op}
+theorem noRevert_messageInstruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     (hrun : messageInstruction fork op = some run) (evm : Evm fork Meter) :
     NoRevert (run evm) := by
@@ -623,7 +623,7 @@ private theorem noRevert_messageInstruction [LawfulGasMeter Meter] {op : Op}
     no_revert
 
 /-- A step fails with no revert: REVERT records its error in the frame instead. -/
-private theorem noRevert_step [LawfulGasMeter Meter] (evm : Evm fork Meter) :
+theorem noRevert_step [LawfulGasMeter Meter] (evm : Evm fork Meter) :
     NoRevert (step fork evm) :=
   errorsMeet_step (fun _ => nofun) (noRevert_instruction · evm)
     (noRevert_messageInstruction · evm)

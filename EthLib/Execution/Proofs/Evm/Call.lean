@@ -52,6 +52,12 @@ public import EthLib.Execution.Proofs.Evm.Call.Reads
 public import EthLib.Execution.Proofs.Evm.Call.Refund
 public import EthLib.Execution.Proofs.Evm.Call.ReadsGrow
 public import EthLib.Execution.Proofs.Evm.Call.ReachedRun
+public import EthLib.Execution.Proofs.Evm.Call.RebaseCalls
+public import EthLib.Execution.Proofs.Evm.Call.RebaseInstructions
+public import EthLib.Execution.Proofs.Evm.Call.RebaseMessage
+public import EthLib.Execution.Proofs.Evm.Call.RebaseParts
+public import EthLib.Execution.Proofs.Evm.Call.RebaseRun
+public import EthLib.Execution.Proofs.Evm.Call.RebaseTop
 public import EthLib.Execution.Proofs.Evm.Call.Rebuild
 public import EthLib.Execution.Proofs.Evm.Call.Run
 public import EthLib.Execution.Proofs.Evm.Call.Settled
