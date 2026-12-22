@@ -16,9 +16,9 @@ from .test_typed import ENV
 SENDER = address(KEY)
 
 
-def _legacy(gas: int) -> bytes:
-    """A signed legacy call of no value to the other account, at 10 wei per gas, before EIP-155."""
-    fields = [b"", _int(10), _int(gas), OTHER, b"", b""]
+def _legacy(gas: int, to: bytes = OTHER, value: int = 0, data: bytes = b"") -> bytes:
+    """A legacy transaction at 10 wei per gas, signed without a chain ID."""
+    fields = [b"", _int(10), _int(gas), to, _int(value), data]
     signature = sign(KEY, keccak256(rlp.encode(fields)))
     r, s, v = signature[:32], signature[32:64], signature[64]
     return rlp.encode(fields + [_int(27 + v), r.lstrip(b"\0"), s.lstrip(b"\0")])

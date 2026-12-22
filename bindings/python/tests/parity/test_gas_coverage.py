@@ -15,11 +15,16 @@ from typing import NoReturn, TypeAlias
 import pytest
 
 from ethlib import JsonValue
+from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import transactions
 from ethlib.serialization import rlp
 from json_values import as_int, as_list as as_list_json, as_object, as_str, load, parse
 from raising import raises
 from rlp_items import as_list
+from transactions.test_eip3155 import _set_code_to_other
+from transactions.test_run_edges import CREATOR, SENDER, TX_GAS_CAP, _legacy, _state
+from transactions.test_set_code_nonce import OTHER
+from transactions.test_typed import ENV
 
 from . import catalogue, gas_coverage, legacy, runners
 from .catalogue import Case
@@ -1052,6 +1057,21 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
         assert report.counts[fork].gas_rules[label] == 1
 
 
+def test_pinned_block_counts_push0_halt_in_paris(observer: gas_coverage.Request) -> None:
+    path = "Cancun/BlockchainTests/GeneralStateTests/Shanghai/stEIP3855-push0/push0Gas.json"
+    case = Case(
+        gas_coverage.LEGACY,
+        "",
+        "Paris",
+        gas_coverage.LEGACY_FORMAT,
+        f"{path}::push0Gas_d0g0v0_Paris",
+        path,
+    )
+    counts = gas_coverage.replay_blockchain(gas_coverage.VENDORED_LEGACY, case, observer)["paris"]
+    assert counts.blocks == 1
+    assert counts.gas_rules["halt.invalid-opcode"] == 1
+
+
 @pytest.mark.archive(
     catalogue.EXECUTION,
     BERLIN_SELFDESTRUCT_WARM,
@@ -1196,12 +1216,54 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
         transaction.base.fixed transaction.data.zero-byte transaction.data.nonzero-byte
         transaction.refund.none transaction.refund.below-cap transaction.refund.at-cap
         transaction.refund.capped
+        create.code-deposit.empty create.code-deposit.per-byte
+        create.code-deposit.frontier-out-of-gas frame.return.after-success
+        frame.return.zero-after-success frame.return.after-exceptional-halt
+        frame.refund.kept frame.refund.dropped frame.refund.zero
+        halt.stack-underflow halt.stack-overflow halt.out-of-gas halt.invalid-opcode
+        halt.invalid-jump-dest halt.address-collision halt.precompile halt.after-partial-charge
     """.split()
     )
+    word_price = "base zero-length per-word"
+    msm = "invalid-length max-discount " + " ".join(f"discount.{k}" for k in range(1, 129))
+    precompiles: dict[str, dict[str, str]] = {
+        "frontier": {
+            "ECREC": "fixed-price",
+            "SHA256": word_price,
+            "RIPEMD160": word_price,
+            "ID": word_price,
+        },
+        "byzantium": {
+            "MODEXP": (
+                "complexity.up-to-64 complexity.65-to-1024 complexity.over-1024 "
+                "iterations.short iterations.long iterations.zero-head iterations.nonzero-head "
+                "iterations.minimum zero-price positive-price"
+            ),
+            "BN254_ADD": "fixed-price.500",
+            "BN254_MUL": "fixed-price.40000",
+            "BN254_PAIRING": "base.100000 zero-pairs per-pair.80000",
+        },
+        "istanbul": {"BLAKE2F": "invalid-length zero-rounds per-round"},
+        "dencun": {"KZG_POINT_EVALUATION": "invalid-length fixed-price"},
+        "pectra": {
+            "BLS12_G1ADD": "invalid-length fixed-price",
+            "BLS12_G1MSM": msm,
+            "BLS12_G2ADD": "invalid-length fixed-price",
+            "BLS12_G2MSM": msm,
+            "BLS12_PAIRING_CHECK": "invalid-length base per-pair",
+            "BLS12_MAP_FP_TO_G1": "invalid-length fixed-price",
+            "BLS12_MAP_FP2_TO_G2": "invalid-length fixed-price",
+        },
+        "fusaka": {"P256VERIFY": "fixed-price"},
+    }
     phases = [
         ("frontier", "", ""),
         # EIP-2 adds the base for a transaction that creates a contract.
-        ("homestead", "transaction.creation.base", ""),
+        (
+            "homestead",
+            "transaction.creation.base create.code-deposit.out-of-gas",
+            "create.code-deposit.frontier-out-of-gas",
+        ),
         ("daoFork", "", ""),
         # EIP-150 reprices BALANCE and EXTCODESIZE, caps grants and prices new accounts.
         (
@@ -1210,8 +1272,13 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
             "opcode.selfdestruct.new-account-execution-charge",
             "",
         ),
-        ("spuriousDragon", "", ""),
-        ("byzantium", "", ""),
+        ("spuriousDragon", "create.code-deposit.over-size-limit", ""),
+        (
+            "byzantium",
+            "frame.return.after-revert frame.return.zero-after-revert halt.revert "
+            "halt.write-in-static-context halt.out-of-bounds-read",
+            "",
+        ),
         # EIP-1014 adds the init-code hash charge.
         ("constantinople", "opcode.create2.init-code-hash-per-word", ""),
         ("petersburg", "", ""),
@@ -1219,8 +1286,15 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
         (
             "istanbul",
             "opcode.sstore.sentry-passed opcode.sstore.unchanged opcode.sstore.dirty-write "
-            "opcode.sstore.clear-refund-debit opcode.sstore.restore-original-refund",
-            "opcode.fixed-price.400",
+            "opcode.sstore.clear-refund-debit opcode.sstore.restore-original-refund "
+            "precompile.BN254_ADD.fixed-price.150 "
+            "precompile.BN254_MUL.fixed-price.6000 "
+            "precompile.BN254_PAIRING.base.45000 "
+            "precompile.BN254_PAIRING.per-pair.34000",
+            "opcode.fixed-price.400 precompile.BN254_ADD.fixed-price.500 "
+            "precompile.BN254_MUL.fixed-price.40000 "
+            "precompile.BN254_PAIRING.base.100000 "
+            "precompile.BN254_PAIRING.per-pair.80000",
         ),
         ("muirGlacier", "", ""),
         # EIP-2929 prices warm and cold accesses, and EIP-2930 adds access lists.
@@ -1229,11 +1303,19 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
             "opcode.account-read.warm opcode.account-read.cold opcode.sload.warm opcode.sload.cold "
             "opcode.sstore.warm opcode.sstore.cold opcode.call.warm-target opcode.call.cold-target "
             "opcode.selfdestruct.warm-beneficiary opcode.selfdestruct.cold-beneficiary-surcharge "
-            "transaction.access-list.address transaction.access-list.storage-key",
-            "opcode.fixed-price.700 opcode.sload.fixed-price",
+            "transaction.access-list.address transaction.access-list.storage-key "
+            "precompile.MODEXP.complexity.word-square precompile.MODEXP.floor "
+            "precompile.MODEXP.above-floor",
+            "opcode.fixed-price.700 opcode.sload.fixed-price precompile.MODEXP.complexity.up-to-64 "
+            "precompile.MODEXP.complexity.65-to-1024 precompile.MODEXP.complexity.over-1024 "
+            "precompile.MODEXP.zero-price precompile.MODEXP.positive-price",
         ),
         # EIP-3529 removes the SELFDESTRUCT refund.
-        ("london", "", "opcode.selfdestruct.refund-credit"),
+        (
+            "london",
+            "create.code-deposit.invalid-prefix halt.invalid-contract-prefix",
+            "opcode.selfdestruct.refund-credit",
+        ),
         ("arrowGlacier", "", ""),
         ("grayGlacier", "", ""),
         ("paris", "", ""),
@@ -1248,7 +1330,13 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
             "transaction.calldata-floor.at-floor transaction.calldata-floor.above-floor",
             "",
         ),
-        ("fusaka", "", ""),
+        (
+            "fusaka",
+            "precompile.MODEXP.complexity.flat precompile.MODEXP.complexity.double-square "
+            "precompile.MODEXP.oversize-base precompile.MODEXP.oversize-exponent "
+            "precompile.MODEXP.oversize-modulus",
+            "precompile.MODEXP.complexity.word-square",
+        ),
         ("bpo1", "", ""),
         ("bpo2", "", ""),
         ("bpo3", "", ""),
@@ -1262,14 +1350,19 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
             "opcode.call.new-account-state-charge opcode.create.new-account-state-charge "
             "opcode.selfdestruct.new-account-state-charge transaction.base.creation "
             "transaction.base.self transaction.base.other-no-value transaction.base.other-value "
-            "transaction.access-list.data",
+            "transaction.access-list.data create.code-deposit.hash-per-word "
+            "create.code-deposit.state-per-byte create.code-deposit.hash-out-of-gas "
+            "create.code-deposit.state-out-of-gas frame.return.reservoir halt.invalid-parameter",
             "opcode.sstore.set-execution-charge opcode.sstore.reset-execution-charge "
             "opcode.call.new-account-execution-charge transaction.base.fixed "
-            "transaction.creation.base",
+            "transaction.creation.base create.code-deposit.per-byte",
         ),
     ]
     index = -1
     for fork, added, removed in phases:
+        for name, prices in precompiles.get(fork, {}).items():
+            expected.add(f"precompile.{name}.out-of-gas")
+            expected.update(f"precompile.{name}.{price}" for price in prices.split())
         expected.difference_update(removed.split())
         expected.update(added.split())
         observed = observer({"kind": "inventory", "fork": fork})
@@ -1280,6 +1373,343 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
         index = rank
 
 
+def _observe_transaction(
+    observer: gas_coverage.Request,
+    fork: str,
+    to: bytes,
+    data: bytes = b"",
+    *,
+    gas: int = 6_000_000,
+    value: int = 0,
+    accounts: tuple[tuple[bytes, int, bytes], ...] = (),
+) -> gas_coverage.StateReply:
+    """Observe a legacy transaction on a state with `accounts`, in the default environment."""
+    tx = _legacy(gas, to, value, data)
+    return _observe_signed(observer, fork, tx, _state(*accounts))
+
+
+def _observe_signed(
+    observer: gas_coverage.Request, fork: str, tx: bytes, state: bytes
+) -> gas_coverage.StateReply:
+    """Observe a signed transaction on `state`, in the default environment."""
+    return gas_coverage.parse_state_reply(
+        observer(
+            {
+                "kind": "state",
+                "fork": fork,
+                "chainId": 1,
+                "tx": tx.hex(),
+                "state": state.hex(),
+                "env": ENV.hex(),
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("fork", "address", "data", "prices"),
+    [
+        ("frontier", 1, b"", "ECREC.fixed-price"),
+        ("frontier", 2, b"", "SHA256.base SHA256.zero-length"),
+        ("frontier", 3, bytes(33), "RIPEMD160.base RIPEMD160.per-word"),
+        ("frontier", 4, b"x", "ID.base ID.per-word"),
+        ("byzantium", 6, b"", "BN254_ADD.fixed-price.500"),
+        ("istanbul", 6, b"", "BN254_ADD.fixed-price.150"),
+        ("istanbul", 8, b"", "BN254_PAIRING.base.45000 BN254_PAIRING.zero-pairs"),
+        ("istanbul", 9, bytes(213), "BLAKE2F.zero-rounds"),
+        ("istanbul", 9, bytes(3) + b"\x01" + bytes(209), "BLAKE2F.per-round"),
+        ("pectra", 12, bytes(160), "BLS12_G1MSM.discount.1"),
+        pytest.param("pectra", 12, bytes(160 * 128), "BLS12_G1MSM.discount.128", id="g1-128"),
+        pytest.param("pectra", 14, bytes(288 * 129), "BLS12_G2MSM.max-discount", id="g2-129"),
+        ("fusaka", 256, b"", "P256VERIFY.fixed-price"),
+    ],
+)
+def test_precompile_transaction(
+    observer: gas_coverage.Request, fork: str, address: int, data: bytes, prices: str
+) -> None:
+    result = _observe_transaction(observer, fork, address.to_bytes(20, "big"), data)
+    assert result.succeeded
+    assert {k: v for k, v in result.gas_rules.items() if k.startswith("precompile.")} == {
+        f"precompile.{price}": 1 for price in prices.split()
+    }
+    assert not any(rule.startswith(("frame.", "halt.")) for rule in result.gas_rules)
+
+
+@pytest.mark.parametrize(
+    ("fork", "base", "exponent", "complexity", "iterations", "price"),
+    [
+        ("byzantium", 64, b"", "up-to-64", "short zero-head minimum", "positive-price"),
+        ("byzantium", 65, b"\x01", "65-to-1024", "short nonzero-head minimum", "positive-price"),
+        ("byzantium", 1025, b"\x04", "over-1024", "short nonzero-head", "positive-price"),
+        ("berlin", 32, b"\x02", "word-square", "short nonzero-head", "floor"),
+        ("fusaka", 32, b"", "flat", "short zero-head minimum", "floor"),
+        ("fusaka", 64, bytes(33), "double-square", "long zero-head", "above-floor"),
+    ],
+)
+def test_modexp_prices(
+    observer: gas_coverage.Request,
+    fork: str,
+    base: int,
+    exponent: bytes,
+    complexity: str,
+    iterations: str,
+    price: str,
+) -> None:
+    lengths = base.to_bytes(32, "big") + len(exponent).to_bytes(32, "big") + bytes(32)
+    data = lengths + bytes(base) + exponent
+    result = _observe_transaction(observer, fork, (5).to_bytes(20, "big"), data)
+    assert result.succeeded
+    labels = [f"complexity.{complexity}", price, *(f"iterations.{i}" for i in iterations.split())]
+    assert {k: v for k, v in result.gas_rules.items() if k.startswith("precompile.")} == {
+        f"precompile.MODEXP.{label}": 1 for label in labels
+    }
+
+
+@pytest.mark.parametrize(
+    ("address", "data", "gas", "failure"),
+    [
+        (4, b"", 21_014, "ID.out-of-gas"),
+        (5, (1025).to_bytes(32, "big"), 22_000, "MODEXP.oversize-base"),
+        (10, b"", 21_000, "KZG_POINT_EVALUATION.invalid-length"),
+        (10, bytes(192), 25_000, "KZG_POINT_EVALUATION.out-of-gas"),
+        (12, b"", 21_000, "BLS12_G1MSM.invalid-length"),
+    ],
+)
+def test_failed_precompile(
+    observer: gas_coverage.Request, address: int, data: bytes, gas: int, failure: str
+) -> None:
+    result = _observe_transaction(observer, "fusaka", address.to_bytes(20, "big"), data, gas=gas)
+    assert not result.succeeded
+    assert {
+        k: v for k, v in result.gas_rules.items() if k.startswith(("precompile.", "halt."))
+    } == {
+        f"precompile.{failure}": 1,
+        "halt.precompile": 1,
+    }
+
+
+def test_blake2f_invalid_flag_with_enough_gas(observer: gas_coverage.Request) -> None:
+    data = (1).to_bytes(4, "big") + bytes(208) + b"\x02"
+    result = _observe_transaction(observer, "istanbul", (9).to_bytes(20, "big"), data, gas=22_000)
+    assert not result.succeeded
+    assert {
+        k: v for k, v in result.gas_rules.items() if k.startswith(("precompile.", "halt."))
+    } == {"halt.precompile": 1}
+
+
+def test_child_precompile_calls(observer: gas_coverage.Request) -> None:
+    call = "60006000600060006000600460"
+    code = bytes.fromhex(call + "0ff1" + call + "10f1" + call + "0ef100")
+    result = _observe_transaction(observer, "berlin", OTHER, accounts=((OTHER, 0, code),))
+    assert result.succeeded
+    assert result.gas_rules["precompile.ID.zero-length"] == 2
+    assert result.gas_rules["precompile.ID.base"] == 2
+    assert result.gas_rules["precompile.ID.out-of-gas"] == 1
+    assert result.gas_rules["frame.return.zero-after-success"] == 1
+    assert result.gas_rules["frame.return.after-success"] == 1
+    assert result.gas_rules["frame.return.after-exceptional-halt"] == 1
+    assert result.gas_rules["frame.refund.zero"] == 3
+    assert result.gas_rules["halt.precompile"] == 1
+
+
+@pytest.mark.parametrize(
+    ("gas", "expected"),
+    [
+        (204_599, {"halt.out-of-gas": 1}),
+        (204_614, {"halt.precompile": 1, "precompile.ID.out-of-gas": 1}),
+        (204_615, {"precompile.ID.base": 1, "precompile.ID.zero-length": 1}),
+    ],
+)
+def test_precompile_after_new_account_charge(
+    observer: gas_coverage.Request, gas: int, expected: dict[str, int]
+) -> None:
+    result = _observe_transaction(
+        observer, "glamsterdam", (4).to_bytes(20, "big"), gas=gas, value=1
+    )
+    assert {
+        k: v for k, v in result.gas_rules.items() if k.startswith(("precompile.", "halt."))
+    } == expected
+
+
+def test_delegation_disables_precompile(observer: gas_coverage.Request) -> None:
+    target = (4).to_bytes(20, "big")
+    delegation = b"\xef\x01\x00" + (1).to_bytes(20, "big")
+    result = _observe_transaction(observer, "pectra", target, accounts=((target, 0, delegation),))
+    assert result.succeeded
+    assert not any(rule.startswith("precompile.") for rule in result.gas_rules)
+
+
+def test_authorization_halts_after_new_account_charge(observer: gas_coverage.Request) -> None:
+    tx = _set_code_to_other(210_000)
+    result = _observe_signed(observer, "glamsterdam", tx, _state())
+    assert not result.succeeded
+    assert result.gas_rules["halt.out-of-gas"] == 1
+    assert result.gas_rules["halt.after-partial-charge"] == 1
+
+
+def test_creation_collision_skips_deposit(observer: gas_coverage.Request) -> None:
+    target = keccak256(rlp.encode([SENDER, b""]))[12:]
+    result = _observe_transaction(observer, "berlin", b"", accounts=((target, 0, b"\x00"),))
+    assert not result.succeeded
+    assert result.gas_rules["halt.address-collision"] == 1
+    assert not any(rule.startswith(("create.", "frame.")) for rule in result.gas_rules)
+
+
+@pytest.mark.parametrize(
+    ("fork", "init", "gas", "succeeded", "deposits", "halts"),
+    [
+        ("frontier", "", 30_000, True, "empty", ""),
+        ("frontier", "60016000f3", 21_484, True, "frontier-out-of-gas", ""),
+        ("homestead", "60016000f3", 53_484, False, "out-of-gas", "out-of-gas"),
+        ("homestead", "60016000f3", 53_485, True, "per-byte", ""),
+        ("byzantium", "60016000fd", 60_000, False, "", "revert"),
+        ("berlin", "60ef60005360016000f3", 60_000, True, "per-byte", ""),
+        (
+            "london",
+            "60ef60005360016000f3",
+            60_000,
+            False,
+            "invalid-prefix",
+            "invalid-contract-prefix",
+        ),
+        (
+            "london",
+            "6160016000f3",
+            6_000_000,
+            False,
+            "per-byte over-size-limit",
+            "out-of-gas after-partial-charge",
+        ),
+        ("london", "6160016000f3", 100_000, False, "out-of-gas", "out-of-gas"),
+        ("london", "6160006000f3", 6_000_000, True, "per-byte", ""),
+        ("glamsterdam", "620100016000f3", 300_000, False, "over-size-limit", "out-of-gas"),
+        (
+            "glamsterdam",
+            "60016000f3",
+            207_684,
+            False,
+            "out-of-gas hash-out-of-gas",
+            "out-of-gas",
+        ),
+        (
+            "glamsterdam",
+            "60016000f3",
+            207_685,
+            False,
+            "out-of-gas hash-per-word state-out-of-gas",
+            "out-of-gas after-partial-charge",
+        ),
+        ("glamsterdam", "60016000f3", 300_000, True, "hash-per-word state-per-byte", ""),
+    ],
+)
+def test_transaction_deposit(
+    observer: gas_coverage.Request,
+    fork: str,
+    init: str,
+    gas: int,
+    succeeded: bool,
+    deposits: str,
+    halts: str,
+) -> None:
+    result = _observe_transaction(observer, fork, b"", bytes.fromhex(init), gas=gas)
+    assert result.succeeded is succeeded
+    assert {
+        k: v for k, v in result.gas_rules.items() if k.startswith(("create.", "halt.", "frame."))
+    } == {
+        **{f"create.code-deposit.{label}": 1 for label in deposits.split()},
+        **{f"halt.{label}": 1 for label in halts.split()},
+    }
+
+
+def test_create2_revert_then_success(observer: gas_coverage.Request) -> None:
+    result = _observe_transaction(observer, "berlin", OTHER, accounts=((OTHER, 1, CREATOR),))
+    assert result.succeeded
+    assert result.gas_rules["create.code-deposit.empty"] == 1
+    assert result.gas_rules["frame.return.after-revert"] == 1
+    assert result.gas_rules["frame.return.after-success"] == 1
+    assert result.gas_rules["halt.revert"] == 1
+    assert result.gas_rules["halt.after-partial-charge"] == 0
+
+
+@pytest.mark.parametrize(("gas", "reservoir"), [(TX_GAS_CAP, 0), (TX_GAS_CAP + 1, 1)])
+def test_child_returns_only_reservoir_on_revert(
+    observer: gas_coverage.Request, gas: int, reservoir: int
+) -> None:
+    caller = bytes.fromhex("6000600060006000600060206006f100")
+    child = bytes.fromhex("60006000fd")
+    accounts = ((OTHER, 0, caller), ((32).to_bytes(20, "big"), 0, child))
+    result = _observe_transaction(observer, "glamsterdam", OTHER, gas=gas, accounts=accounts)
+    assert result.succeeded
+    assert result.gas_rules["frame.return.zero-after-revert"] == 1
+    assert result.gas_rules["frame.return.reservoir"] == reservoir
+    assert result.gas_rules["halt.revert"] == 1
+
+
+@pytest.mark.parametrize(
+    ("end", "outcome", "refund"),
+    [
+        ("00", "success", "kept"),
+        ("60006000fd", "revert", "dropped"),
+        ("fe", "exceptional-halt", "dropped"),
+    ],
+)
+def test_child_refund(observer: gas_coverage.Request, end: str, outcome: str, refund: str) -> None:
+    caller = bytes.fromhex("60006000600060006000602061fffff100")
+    child = bytes.fromhex("60016000556000600055" + end)
+    accounts = ((OTHER, 0, caller), ((32).to_bytes(20, "big"), 0, child))
+    result = _observe_transaction(observer, "berlin", OTHER, accounts=accounts)
+    assert result.succeeded
+    assert result.gas_rules["opcode.sstore.restore-original-refund"] == 1
+    assert {k: v for k, v in result.gas_rules.items() if k.startswith("frame.")} == {
+        f"frame.return.after-{outcome}": 1,
+        f"frame.refund.{refund}": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("fork", "partial"),
+    [("berlin", 1), ("glamsterdam", 0)],
+)
+def test_static_sstore_charge_order(
+    observer: gas_coverage.Request, fork: str, partial: int
+) -> None:
+    caller = bytes.fromhex("6000600060006000602061fffffa00")
+    child = bytes.fromhex("6001600055")
+    accounts = ((OTHER, 0, caller), ((32).to_bytes(20, "big"), 0, child))
+    result = _observe_transaction(observer, fork, OTHER, accounts=accounts)
+    assert result.succeeded
+    assert result.gas_rules["frame.return.after-exceptional-halt"] == 1
+    assert result.gas_rules["halt.write-in-static-context"] == 1
+    assert result.gas_rules["halt.after-partial-charge"] == partial
+    assert not any(rule.startswith("opcode.sstore.") for rule in result.gas_rules)
+
+
+@pytest.mark.parametrize(
+    ("fork", "code", "gas", "halt", "partial"),
+    [
+        ("frontier", "50", 22_000, "stack-underflow", 0),
+        ("frontier", "80", 22_000, "stack-underflow", 1),
+        ("frontier", "80", 21_002, "out-of-gas", 0),
+        pytest.param("frontier", "6000" * 1025, 30_000, "stack-overflow", 1, id="stack-overflow"),
+        ("frontier", "fe", 22_000, "invalid-opcode", 0),
+        ("frontier", "600056", 22_000, "invalid-jump-dest", 1),
+        ("byzantium", "6001600060003e", 21_017, "out-of-gas", 0),
+        ("byzantium", "6001600060003e", 21_018, "out-of-bounds-read", 1),
+        ("glamsterdam", "e65b", 22_000, "invalid-parameter", 1),
+        ("glamsterdam", "6001600055", 50_000, "out-of-gas", 1),
+    ],
+)
+def test_halt_after_charge(
+    observer: gas_coverage.Request, fork: str, code: str, gas: int, halt: str, partial: int
+) -> None:
+    accounts = ((OTHER, 0, bytes.fromhex(code)),)
+    result = _observe_transaction(observer, fork, OTHER, gas=gas, accounts=accounts)
+    assert not result.succeeded
+    assert result.gas_rules[f"halt.{halt}"] == 1
+    assert result.gas_rules["halt.after-partial-charge"] == partial
+    assert result.gas_rules["opcode.memory.expand"] == 0
+
+
 @pytest.mark.archive(catalogue.EXECUTION, BERLIN_CALL)
 def test_berlin_skipped_call_returns_capped_grant(
     archive: Path, observer: gas_coverage.Request
@@ -1288,6 +1718,7 @@ def test_berlin_skipped_call_returns_capped_grant(
     (name,) = as_object(load(archive / BERLIN_CALL))
     case = Case("execution-spec-tests", "", "Berlin", "state_test", name, BERLIN_CALL)
     rules = gas_coverage.replay_state(archive, case, observer)["berlin"].gas_rules
+    assert not any(rule.startswith("frame.") for rule in rules)
     assert {
         rule: count
         for rule, count in rules.items()
