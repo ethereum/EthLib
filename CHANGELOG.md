@@ -6290,6 +6290,25 @@ Not yet released.
   The other 6 are the proofs of the first experiment that unfold the step, all but `noMiss_createStep` and `cls_createStep`.
   No other existing statement changes.
 
+### Additions
+
+- The Python package installs the `ethlib-statetest` and `ethlib-t8n` commands ([#6878](https://github.com/ethereum/EthLib/pull/6878)).
+  `ethlib-statetest` runs the state tests of fixture files and writes their results.
+  It reads each transaction from `txbytes`, or else from `transaction` and `indexes`, signed with its `secretKey`.
+  An entry that expects an exception passes only when the transaction is refused for an exception that it names, with the state root and the logs of the state before.
+  It declines a test whose `config.blobSchedule` is not an object, or, from Cancun, lacks an entry for the fork or gives another blob schedule than the fork's.
+  With `--trace` it writes the EIP-3155 lines of each run to standard error, or the line of the root alone for a refused transaction, and it exits with 1 when an entry or a file fails.
+  `ethlib-t8n` runs a block body on a state, with the arguments, the `result.json` and the `alloc.json` of the t8n tool interface.
+  Without `--state.reward` it pays the fork's block reward; it has no `--trace`, and it recovers each sender from its signature.
+  A transaction that may not enter the block is listed in `rejected` with its error, and the block goes on.
+  A block that `blockHashes` leaves out has the Keccak-256 hash of the decimal text of its number.
+  It declines Amsterdam, whose result needs a block access list.
+  It also declines an environment with ommers or with withdrawals before Shanghai, a block reward other than the fork's, and a reward of -1 with transactions or withdrawals.
+  Both commands decline a transaction with the fields of two types.
+  `state_test` and `t8n` (new, `ethlib.execution.transactions`) take the files as texts.
+  The exports `eth_state_test` and `eth_t8n` (new, `Execution/Exports/StateTest.lean` and `Execution/Exports/T8n.lean`) read them in Lean.
+  `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
+
 ### Changes that break callers
 
 - In Lean, four theorems that restated a lemma of a dependency are removed ([#7070](https://github.com/ethereum/EthLib/pull/7070)): `Ssz.shiftRight_succ` (`Serialization/Proofs/Ssz/Merkle/Gindex.lean`) and `Ssz.shiftRight_le` (`Serialization/Proofs/Ssz/Merkle/Verify.lean`) restated `Nat.shiftRight_succ` and `Nat.shiftRight_le` of Lean core; `Char.toLower_toUpper` and `Char.toUpper_toLower` (`Base/Proofs/Hex.lean`) restated `Char.toLower_toUpper_eq_toLower` and `Char.toUpper_toLower_eq_toUpper` of Batteries.
