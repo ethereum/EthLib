@@ -10564,6 +10564,9 @@ The text at `074c220` fixes the blob parameters of the entry of the next block: 
 It holds even when the newest block has a child, whose own time is later.
 So when a fork or a blob schedule activates by time at that child, the last entry can differ from the base fee per blob gas of the child, as that text says.
 That is exact for a fork that activates by number, as London does.
+A submission is checked at the fork of the next block one second after the newest block, the earliest time of a child (`BlockRecord.submissionFork`).
+The fee-history fork lies between the fork of the newest block and that fork (`BlockRecord.fork_le_feeHistoryFork`, `BlockRecord.feeHistoryFork_le_submissionFork`, `Proofs/Rpc/Fees.lean`).
+The two differ exactly when a fork after the fee-history fork activates by time at that second (`BlockRecord.feeHistoryFork_lt_submissionFork_iff`, `BlockRecord.submissionFork_mem_activations_of_lt`).
 The next base fee per blob gas uses the excess blob gas that the header rule gives to that block, under the blob schedule at the time of the newest block.
 A percentile is a JSON number from 0 to 100, and the list must strictly increase; otherwise the request gets `-32602`.
 The range holds the blocks that the node has, so it is shorter than the count when the node holds fewer blocks, as the source allows.
