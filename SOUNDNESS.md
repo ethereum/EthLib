@@ -13471,7 +13471,8 @@ The effective balances of the validators of the start state change only at an ep
 `Execution.slotPaymentNotReleased_of_withheld` (same file) puts that bound against the quorum of the slot step that ends the epoch after the slot.
 Take a set that holds each committee member of the slot outside the honest set, on the end state.
 If the weight at the start plus the stake of that set, each member at its larger balance, is below the quorum, that step does not release the payment.
-The theorem assumes three of the facts on the payments at the end state; `PaymentFacts.chainSteps` gives them from the facts at a Gloas state.
+The theorem assumes three of the facts on the payments at the end state, which hold on a chain from Gloas.
+`PaymentFacts.chainSteps` carries them along chain steps within one fork, with at least two slots in an epoch and at most `2^40` entries in each registry.
 `advanceSlot_paymentRelease_iff` (`Consensus/Proofs/ProposerPayment.lean`) gives the test of that step.
 It releases the slot exactly when the weight before the step reaches the quorum read on that state.
 The withhold theorem covers only that release by quorum.
