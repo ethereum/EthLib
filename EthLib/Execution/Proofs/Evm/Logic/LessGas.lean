@@ -343,12 +343,9 @@ theorem sstore_low_stuck (hist : Fork.istanbul ≤ fork) {key new : U256} {rest 
     HoareG fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
       Stuck := by
   refine At.stuck hlt hbyte (ofByte_of_decode (op := .sstore) rfl (Fork.frontier_le _))
-    instruction_sstore fun l _ hst _ hg => .inl ?_
-  by_cases first : fork ≥ .glamsterdam ∧ l.message.isStatic = true
-  · exact ⟨_, sstoreStep_of_isStatic first.1 first.2⟩
-  · refine ⟨_, sstoreStep_of_gasLeft_le hist hst (by simp only [GasMeter.gasLeft]; omega) ?_⟩
-    by_cases hg : fork ≥ .glamsterdam
-    · exact .inr (by simpa [hg] using first)
-    · exact .inl (Nat.lt_of_not_le hg)
+    instruction_sstore fun l _ _ _ hg => .inl ?_
+  obtain ⟨e, -, he⟩ :=
+    sstoreStep_fails_of_gasLeft_le (evm := l) hist (by simp only [GasMeter.gasLeft]; omega)
+  exact ⟨e, he⟩
 
 end EthLib.Execution.Evm.Logic

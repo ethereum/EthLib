@@ -18,7 +18,9 @@ Those two rules hold for the opcodes of six tables, whose errors never abort the
 
 The gas rule also holds for SLOAD and for the opcodes that read the environment or an account.
 
-At SSTORE from Istanbul, at most 2300 gas halts the frame, and the halt tactic applies all rules.
+From Istanbul, at most 2300 gas at SSTORE halts the frame too.
+
+The halt tactic applies these rules.
 -/
 
 @[expose] public section
@@ -408,8 +410,8 @@ theorem gas_shortG_of_sload
       (fun evm => ∃ e, e.aborts = false ∧
         -- The frame halted on `e`, with no output, no gas, and its starting state and substate.
         Faulted e state substate evm) :=
-  gas_shortG_of_instruction hlt hbyte (ofByte_of_decode rfl (by evm_fork)) instruction_sload
-    (fun evm _ => errorsMeet_sloadStep evm) (fun hw hrun => by
+  gas_shortG_of_instruction hlt hbyte (ofByte_of_decode rfl (Fork.frontier_le _))
+    instruction_sload (fun evm _ => errorsMeet_sloadStep evm) (fun hw hrun => by
       -- SLOAD takes one word and leaves one, whatever its immediate byte.
       cases hw
       exact sloadStep_moves hrun) hgas
@@ -420,32 +422,6 @@ theorem gas_short_of_sload (hlt : pc < code.size) (hbyte : code[pc] = 0x54)
     Spec fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG_of_sload hlt hbyte hgas).toSpec
-
-/-- From Istanbul, SSTORE fails without aborting when the frame holds at most the stipend. -/
-private theorem sstoreStep_fails_of_stipend {evm : Evm fork Nat} (hfork : .istanbul ≤ fork)
-    (hgas : evm.gas ≤ CALL_STIPEND) : ∃ e, e.aborts = false ∧ sstoreStep evm = .error e := by
-  -- With fewer than two words, the step fails on an error that halts only the frame.
-  by_cases short : evm.stack.val.length < 2
-  · cases h : sstoreStep evm with
-    | ok after =>
-      -- A step that goes on popped two words.
-      obtain ⟨-, _, _, _, _, h1, h2, -⟩ := sstoreStep_eq_ok h
-      have := ((popWord_moves h1).trans (popWord_moves h2)).enough
-      omega
-    | error e => exact ⟨e, (sstoreStep_fails h).short short, rfl⟩
-  obtain ⟨key, new, rest, hs⟩ : ∃ key new rest, evm.stack.val = key :: new :: rest := by
-    match evm.stack.val, short with
-    | key :: new :: rest, _ => exact ⟨key, new, rest, rfl⟩
-    | [], h => exact absurd Nat.zero_lt_two h
-    | [_], h => exact absurd Nat.one_lt_two h
-  -- From Glamsterdam, a static frame fails first, on a write in a static context.
-  by_cases first : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · exact ⟨_, rfl, sstoreStep_of_isStatic first.1 first.2⟩
-  -- Otherwise the stipend check of EIP-2200 fails out of gas, before the slot is read.
-  refine ⟨_, rfl, sstoreStep_of_gasLeft_le hfork hs hgas ?_⟩
-  by_cases hg : fork ≥ .glamsterdam
-  · exact .inr (Bool.eq_false_iff.mpr fun static => first ⟨hg, static⟩)
-  · exact .inl (Nat.lt_of_not_le hg)
 
 /-- With the one-counter meter, from Istanbul, at most 2300 gas halts a frame at SSTORE.
 
@@ -471,9 +447,10 @@ theorem stipend_shortG_of_sstore
         Faulted e state substate evm) :=
   At.faultG_of_fails_le fun evm hcode hpc _ hle => by
     subst hcode hpc
-    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (by evm_fork))
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
       instruction_sstore]
-    obtain ⟨e, he, h⟩ := sstoreStep_fails_of_stipend hfork (Nat.le_trans hle hgas)
+    obtain ⟨e, he, h⟩ :=
+      sstoreStep_fails_of_gasLeft_le (evm := evm) hfork (Nat.le_trans hle hgas)
     exact ⟨e, he, by rw [h]; rfl⟩
 
 /-- With the one-counter meter, from Istanbul, at most 2300 gas halts a frame at SSTORE. -/
