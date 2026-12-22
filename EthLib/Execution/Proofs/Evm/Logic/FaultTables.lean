@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Logic.Fault
 public import EthLib.Execution.Proofs.Evm.OpTables
 import EthLib.Execution.Proofs.Evm.Instructions.Errors
+import EthLib.Execution.Proofs.Evm.Logic.Create
 import EthLib.Execution.Proofs.Evm.Logic.Rules
 
 /-!
@@ -22,7 +23,9 @@ From Istanbul, at most 2300 gas at SSTORE halts the frame too.
 
 From Berlin, less than 2100 gas at SLOAD of a cold slot halts the frame too.
 
-The halt tactic applies all these rules but the one for a cold slot.
+So does a creation with less gas than its price before the message.
+
+The halt tactic applies all these rules but those for a cold slot and a creation.
 -/
 
 @[expose] public section
@@ -38,28 +41,28 @@ variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {s
 
 /-- A frame halts exceptionally when its step fails from each frame like it with at most its gas.
 
-A frame like it has its code, message, pc, stack and substate.
+A frame like it has its code, message, pc, stack, memory and substate.
 
 Each such step fails on an admitted error that does not abort the run, and the frame halts on it.
 
 The step is monotone in gas, since it also fails from the frame with less gas. -/
 theorem At.faultG_of_fails_le_allowed {allowed : EvmError → Prop}
     (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.message = message → evm.pc = pc →
-      evm.stack.val = stack → evm.substate = substate → evm.gas ≤ gas →
+      evm.stack.val = stack → evm.memory = memory → evm.substate = substate → evm.gas ≤ gas →
       ∃ e, allowed e ∧ e.aborts = false ∧ step fork evm = .error e) :
     SpecG fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, allowed e ∧ Faulted e state substate evm) := by
   apply Triple.of_step
   intro evm hat
-  obtain ⟨hcode, -, hm, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
-  obtain ⟨e, ha, he, hstep⟩ := fails evm hcode hm hpc hst hss (Nat.le_of_eq hg)
+  obtain ⟨hcode, -, hm, hpc, hst, hmem, hg, hrun, -, -, hs, hss, -⟩ := hat
+  obtain ⟨e, ha, he, hstep⟩ := fails evm hcode hm hpc hst hmem hss (Nat.le_of_eq hg)
   refine ⟨_, ⟨Step.halt hrun hstep he, ?_⟩, rfl, e, ha, rfl, rfl, rfl, rfl, hs, hss⟩
-  -- The frame with less gas has the same code, message, program counter, stack and substate.
+  -- The frame with less gas has the same code, message, pc, stack, memory and substate.
   --
   -- So its step fails too.
   rintro k low rfl
   have hk : low.gas + k = gas := hg
-  obtain ⟨e', -, -, hlow⟩ := fails low hcode hm hpc hst hss (by omega)
+  obtain ⟨e', -, -, hlow⟩ := fails low hcode hm hpc hst hmem hss (by omega)
   exact .inl (.inl ⟨e', hlow⟩)
 
 /-- A frame halts exceptionally when its step fails from each frame like it with at most its gas.
@@ -74,7 +77,7 @@ theorem At.faultG_of_fails_le
       evm.gas ≤ gas → ∃ e, e.aborts = false ∧ step fork evm = .error e) :
     SpecG fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
-  At.faultG_of_fails_le_allowed fun evm hcode _ hpc hst _ hle =>
+  At.faultG_of_fails_le_allowed fun evm hcode _ hpc hst _ _ hle =>
     let ⟨e, he, h⟩ := fails evm hcode hpc hst hle
     ⟨e, he, he, h⟩
 
@@ -463,7 +466,7 @@ theorem cold_shortG_of_sload
       -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
       (Faulted .outOfGas state substate) :=
   (At.faultG_of_fails_le_allowed (allowed := (· = .outOfGas))
-    fun evm hcode hm hpc hst hss hle => by
+    fun evm hcode hm hpc hst _ hss hle => by
     subst hcode hm hpc hss
     rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
       instruction_sload]
@@ -520,6 +523,71 @@ theorem stipend_short_of_sstore (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
     Spec fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (stipend_shortG_of_sstore hlt hbyte hfork hgas).toSpec
+
+/-- With the one-counter meter, a creation short of its price before the message halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem gas_shortG_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op}
+    -- The operands, and the stack below them.
+    {value start size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The opcode is no instruction of the frame alone.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- It runs the step of that creation.
+    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
+    -- The frame holds less gas than the base price of a creation in the fork and the terms below.
+    (hgas : gas < createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
+        scheme.kind.hashCost size.toNat +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
+        (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
+      (extendMemory memory.size [(start, size)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (value :: start :: size :: (scheme.words ++ rest))
+        memory gas state substate returnData)
+      -- From Glamsterdam a static frame halts on the write, and otherwise the frame is out of gas.
+      --
+      -- The frame halted with no output, no gas, and its starting state and substate.
+      (Faulted (if fork ≥ .glamsterdam ∧ message.isStatic then .writeInStaticContext else .outOfGas)
+        state substate) :=
+  (At.faultG_of_fails_le_allowed (allowed := (· = if fork ≥ .glamsterdam ∧ message.isStatic then
+      .writeInStaticContext else .outOfGas))
+    fun evm hcode hm hpc hst hmem _ hle => by
+    subst hcode hm hpc hmem
+    rw [step_of_messageInstruction hlt (by rw [hbyte]; exact hop) hnone hrun]
+    -- The charge fails with the gas of the frame, or with less.
+    have h := createStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)
+    -- Neither error aborts the run.
+    refine ⟨_, rfl, by split <;> rfl, by rw [h]⟩).consequence (fun _ h => h)
+    -- The only admitted error is the one of the conclusion.
+    fun _ ⟨_, he, h⟩ => he ▸ h
+
+/-- With the one-counter meter, a creation short of its price before the message halts the frame. -/
+theorem gas_short_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op}
+    -- The operands, and the stack below them.
+    {value start size : U256} {rest : List U256}
+    -- The code holds `byte` inside it at the program counter.
+    (hlt : pc < code.size) (hbyte : code[pc] = byte)
+    -- The byte decodes to `op`, which runs the step of that creation.
+    (hop : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
+    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
+    -- The frame holds less gas than the price before the message.
+    (hgas : gas < createBaseCost fork + scheme.kind.hashCost size.toNat +
+        (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      (extendMemory memory.size [(start, size)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (value :: start :: size :: (scheme.words ++ rest))
+        memory gas state substate returnData)
+      -- It halts out of gas, or from Glamsterdam on the write in a static frame.
+      (Faulted (if fork ≥ .glamsterdam ∧ message.isStatic then .writeInStaticContext else .outOfGas)
+        state substate) :=
+  (gas_shortG_of_createStep hlt hbyte hop hnone hrun hgas).toSpec
 
 open Lean.Parser.Tactic
 

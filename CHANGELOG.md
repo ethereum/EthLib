@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic covers a creation with less gas than the price it pays before its message.
+  `gas_shortG_of_createStep` and `gas_short_of_createStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, CREATE, or CREATE2 from Constantinople, halts the frame and keeps its starting state and substate.
+  The premise is that the gas is below the base price of the fork, the hash of the init code for CREATE2, the init code from Shanghai and the growth of memory.
+  The error is out of gas, or from Glamsterdam a write in a static context when the frame is static.
+  `At.faultG_of_fails_le_allowed` (same file) now asks the step to fail only from frames that also have the memory of the frame, which the price of a creation reads.
+  Migration: a caller of `At.faultG_of_fails_le_allowed` takes one more argument in its step premise, after the stack.
+
 - In Lean, of the recorded headers, the check of a Fulu partial column sidecar reads and changes only the one for its block ([#7093](https://github.com/ethereum/EthLib/pull/7093)).
   `validatePartialDataColumnSidecar_map_eq_of_find?_eq` (new, `Consensus/Proofs/Gossip/Sidecar.lean`) shows that two lists of headers that agree for that block give the same outcome, and then the same header for that block.
   `validatePartialDataColumnSidecar_headers_after` (new, same file) shows that the check keeps the headers, or records the header of the sidecar, equal to any header recorded before for its block.
