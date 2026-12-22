@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the latest-block-slot search is characterized as the exact start of the run carrying the queried slot's root ([#7114](https://github.com/ethereum/EthLib/pull/7114)).
+  `getLatestBlockSlot_le` (new, `Consensus/Proofs/Participation.lean`) shows that before the parent slot, the returned slot is at most the queried slot.
+  `getBlockRootAtSlot_of_getLatestBlockSlot` (new, same file) shows that every slot after it up to the queried slot has the same root at its predecessor.
+  `getLatestBlockSlot_stop` (new, same file) shows that the search stops at slot 0, at the historical root window edge, or where the predecessor root differs or fails.
+
 - In Lean on the PQ branch, from Cancun on, an account that no block lets sign or pay keeps its ether ([#7095](https://github.com/ethereum/EthLib/pull/7095)).
   `eoa_account_kept_of_reaches` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) takes an account with no code and a nonzero nonce, other than the EIP-8141 entry point.
   No transaction or EIP-7702 authorization recovers to it.

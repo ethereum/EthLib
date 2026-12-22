@@ -271,6 +271,132 @@ theorem getLatestBlockSlot_congr {state other : BeaconState preset fork}
   simp only [getLatestBlockSlot, getBlockRootAtSlot_congr slot roots,
     latestBlockSlotSearch_congr slot roots]
 
+/-- Backtracking for the latest block slot returns the start of the run carrying `root`. -/
+private theorem latestBlockSlotSearch_spec {state : BeaconState preset fork} {root : Root} :
+    -- For every starting slot and returned slot of the backtracking search:
+    ∀ (count : Nat) (start : Slot), start.toNat = count → ∀ found : Slot,
+      -- The search returns `found`.
+      latestBlockSlotSearch state root start = .ok found →
+      -- The returned slot is at most `start`.
+      found ≤ start ∧
+        -- Every slot after `found` up to `start` has `root` at its predecessor.
+        (∀ u : Slot, found < u → u ≤ start → getBlockRootAtSlot state (u - 1) = .ok root) ∧
+        -- The search stops at slot 0, the historical window edge, or a differing predecessor.
+        (found = 0 ∨
+          found.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ state.slot.toNat ∨
+          getBlockRootAtSlot state (found - 1) ≠ .ok root) := by
+  intro count
+  induction count with
+  | zero =>
+    intro start counted found searchOk
+    rw [latestBlockSlotSearch.eq_def] at searchOk
+    have outside : ¬ (0 < start.toNat ∧
+        state.slot.toNat < start.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat) := by omega
+    rw [dite_eq_right outside] at searchOk
+    cases Except.ok.inj searchOk
+    refine ⟨UInt64.le_iff_toNat_le.mpr (Nat.le_refl _), fun u gt le =>
+      absurd (UInt64.le_iff_toNat_le.mp le) (Nat.not_le.mpr (UInt64.lt_iff_toNat_lt.mp gt)),
+      Or.inl (UInt64.toNat.inj (by simp [counted]))⟩
+  | succ count ih =>
+    intro start counted found searchOk
+    rw [latestBlockSlotSearch.eq_def] at searchOk
+    by_cases inside : 0 < start.toNat ∧
+        state.slot.toNat < start.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat
+    · rw [dite_eq_left inside] at searchOk
+      cases prevOk : getBlockRootAtSlot state (start - 1) with
+      | error e =>
+        rw [prevOk] at searchOk
+        change Except.error e = Except.ok found at searchOk
+        cases searchOk
+      | ok prev =>
+        rw [prevOk] at searchOk
+        change (if prev = root then latestBlockSlotSearch state root (start - 1)
+          else Except.ok start) = Except.ok found at searchOk
+        by_cases same : prev = root
+        · rw [ite_eq_left same] at searchOk
+          have predCount : (start - 1).toNat = count := by
+            rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+            simp
+            omega
+          obtain ⟨lePred, runPred, stopPred⟩ := ih (start - 1) predCount found searchOk
+          refine ⟨UInt64.le_iff_toNat_le.mpr (by
+            have leNat := UInt64.le_iff_toNat_le.mp lePred
+            omega), fun u gt le => ?_, stopPred⟩
+          by_cases atStart : u = start
+          · subst atStart
+            rw [prevOk, same]
+          · exact runPred u gt (by
+              rw [UInt64.le_iff_toNat_le, predCount]
+              have leNat := UInt64.le_iff_toNat_le.mp le
+              have neNat : u.toNat ≠ start.toNat := fun eq => atStart (UInt64.toNat.inj eq)
+              omega)
+        · rw [ite_eq_right same] at searchOk
+          cases Except.ok.inj searchOk
+          refine ⟨UInt64.le_iff_toNat_le.mpr (Nat.le_refl _), fun u gt le =>
+            absurd (UInt64.le_iff_toNat_le.mp le) (Nat.not_le.mpr (UInt64.lt_iff_toNat_lt.mp gt)),
+            Or.inr (Or.inr ?_)⟩
+          rw [prevOk]
+          exact fun eq => same (Except.ok.inj eq)
+    · rw [dite_eq_right inside] at searchOk
+      cases Except.ok.inj searchOk
+      refine ⟨UInt64.le_iff_toNat_le.mpr (Nat.le_refl _), fun u gt le =>
+        absurd (UInt64.le_iff_toNat_le.mp le) (Nat.not_le.mpr (UInt64.lt_iff_toNat_lt.mp gt)), ?_⟩
+      by_cases zero : start.toNat = 0
+      · exact Or.inl (UInt64.toNat.inj (by simp [zero]))
+      · exact Or.inr (Or.inl (by
+          have out : ¬ state.slot.toNat <
+              start.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat :=
+            fun lt => inside ⟨by omega, lt⟩
+          omega))
+
+/-- Before the parent slot, the latest block slot is at most the queried slot. -/
+theorem getLatestBlockSlot_le {state : BeaconState preset fork} {start parentSlot found : Slot}
+    -- The queried slot precedes the parent slot.
+    (before : start < parentSlot)
+    -- The lookup returns `found`.
+    (computed : getLatestBlockSlot state start parentSlot = .ok found) :
+    -- The returned slot is at most `start`.
+    found ≤ start := by
+  unfold getLatestBlockSlot at computed
+  have notLe : ¬ parentSlot ≤ start := UInt64.not_le.mpr before
+  rw [ite_eq_right notLe] at computed
+  obtain ⟨root, _, searchOk⟩ := bind_ok_iff.mp computed
+  exact (latestBlockSlotSearch_spec start.toNat start rfl found searchOk).1
+
+/-- Every slot strictly between the latest block slot and the queried slot shares its root. -/
+theorem getBlockRootAtSlot_of_getLatestBlockSlot {state : BeaconState preset fork}
+    {start parentSlot found : Slot} {root : Root}
+    -- The queried slot precedes the parent slot.
+    (before : start < parentSlot)
+    -- The state holds `root` at `start`.
+    (atStart : getBlockRootAtSlot state start = .ok root)
+    -- The lookup returns `found`.
+    (computed : getLatestBlockSlot state start parentSlot = .ok found) :
+    -- Every slot after `found` up to `start` has `root` at its predecessor.
+    ∀ u : Slot, found < u → u ≤ start → getBlockRootAtSlot state (u - 1) = .ok root := by
+  unfold getLatestBlockSlot at computed
+  have notLe : ¬ parentSlot ≤ start := UInt64.not_le.mpr before
+  rw [ite_eq_right notLe, atStart] at computed
+  exact (latestBlockSlotSearch_spec start.toNat start rfl found computed).2.1
+
+/-- Before the parent slot, the latest block slot stops at genesis, window edge, or a new root. -/
+theorem getLatestBlockSlot_stop {state : BeaconState preset fork}
+    {start parentSlot found : Slot} {root : Root}
+    -- The queried slot precedes the parent slot.
+    (before : start < parentSlot)
+    -- The state holds `root` at `start`.
+    (atStart : getBlockRootAtSlot state start = .ok root)
+    -- The lookup returns `found`.
+    (computed : getLatestBlockSlot state start parentSlot = .ok found) :
+    -- Either `found` is slot 0, lies outside the root window, or its predecessor differs.
+    found = 0 ∨
+      found.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ state.slot.toNat ∨
+      getBlockRootAtSlot state (found - 1) ≠ .ok root := by
+  unfold getLatestBlockSlot at computed
+  have notLe : ¬ parentSlot ≤ start := UInt64.not_le.mpr before
+  rw [ite_eq_right notLe, atStart] at computed
+  exact (latestBlockSlotSearch_spec start.toNat start rfl found computed).2.2
+
 /-- The root of the block at the start of an epoch reads only the slot and the block roots. -/
 theorem getBlockRoot_congr {state other : BeaconState preset fork}
     (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots)
