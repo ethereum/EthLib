@@ -11764,7 +11764,8 @@ The API shows every node of a block from Gloas, and only the pending node of a b
 The counts of the payload committee, the execution block hash and the validity of a view also follow the fork of its block.
 `nodeView_execution` shows that the block hash and the validity of a view read the status that the API names.
 So the full view of a block before Gloas ends at the payload of the block.
-The heads endpoint reads the optimistic flag of a leaf at that status too: `chainHeads_flag` shows that the flag of a chain head equals `isNodeExecutionOptimistic` at its own node.
+The heads endpoint reads the optimistic flag of a leaf at that status too.
+`chainHeads_flag` shows that the flag of a chain head is the optimistic check of the other API answers at its own node, read by the fork of its block.
 In a store from Gloas, EthLib reads that payload hash from the bid of the block, since the store holds every block in the Gloas form.
 The heads endpoint lists the leaves of the tree that the view shows, one entry per node, with the status that the API names.
 A node of a block from Gloas is a leaf when it has no child in the tree; the single node of a block before Gloas is a leaf when no block builds on that block.
@@ -12083,8 +12084,8 @@ Points that remain open:
 - The fork choice answer fails with code 500 when the store lacks a state after a block, the justified checkpoint state, or another input of the weights of the head computation.
   When the justified checkpoint state is missing, `forkChoiceResponse_eq_error_iff_of_missing_justified` proves the code-500 failure exactly on the stores that hold a block, and `Store.getHead_root_of_missing_justified` proves that any head is a node of the justified block.
   Before Gloas, on a store that the handlers build, only the justified checkpoint state can be missing, under the bounds of the head computation (`forkChoiceResponse_exists_ok`).
-  From Gloas, `forkChoiceResponse_exists_ok_of_gloas` also assumes that the committee windows and the head reads fit, every weight of the weak-head test at most the cap, the registries of the held states within the limit, every active equivocator registered in the justified state, and an optimistic store with the blocks of the store.
-  The heads answer fails only when the optimistic store cannot read the payload chain of a block; the exports build that store from the blocks of the store.
+  From Gloas, `forkChoiceResponse_exists_ok_of_gloas` also assumes that the committee windows and the head reads fit, every weight of the weak-head test at most the cap, the registries of the held states within the limit, and every active equivocator registered in the justified state.
+  The optimistic flag and the validity never fail, so the optimistic store cannot make either answer fail.
 - The store holds the blocks of one fork, so a store at the Gloas transition, with a full node for each block before Gloas, is out of reach.
 - The extra data "may differ between clients"; EthLib gives an empty object.
 - The source does not say whether a gossip `ignore` counts as a failure of a pool submission; EthLib counts it, since an ignored object is not published.

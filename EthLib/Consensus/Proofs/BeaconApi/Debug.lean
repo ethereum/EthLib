@@ -580,7 +580,7 @@ theorem chainHeads_ne_pending {heads : List ChainHead}
   -- The API names the node of a block before Gloas full.
   · simp [viewStatus, gloasBlock] at pending
 
-/-- The optimistic flag of a chain head reads the execution payload of its own node. -/
+/-- The optimistic flag of a chain head is the optimistic check of its own node. -/
 theorem chainHeads_flag {heads : List ChainHead}
     (listed : chainHeads config store optimistic = .ok heads) {chainHead : ChainHead}
     (mem : chainHead ∈ heads) :
