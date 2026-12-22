@@ -355,8 +355,8 @@ theorem processFrameTransaction_supply_of_inclusion {chainId : UInt64} {used : B
   have hfork : .glamsterdam ≤ fork := Nat.le_trans (by decide) included.since
   have fees := checkFrameInclusion_frameFees hinc
   -- The escrow is at most the maximum fee, which fits in a word.
-  have hcap := Nat.lt_of_le_of_lt (maxCost_le_maxFee fees)
-    (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hinc).1)
+  have hcap : included.fees.maxCost < 2 ^ 256 := Nat.lt_of_le_of_lt (maxCost_le_maxFee fees)
+    (Nat.lt_trans (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hinc).1) (by decide))
   -- The gas used is at most the maximum gas, whose fee the escrow covers.
   have hburn :=
     frameDisbursement_burned_le fees (processFrameTransaction_gasUsed_le_of_inclusion hinc h)

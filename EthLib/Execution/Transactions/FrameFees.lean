@@ -51,7 +51,7 @@ structure FrameFees where
 
 It returns the escrow and the price per unit of gas.
 
-The maximum gas of a valid frame transaction is at least 12475, so it never divides by zero. -/
+The maximum gas of a valid frame transaction is at least 9475, so it never divides by zero. -/
 def frameFees (tx : FrameTransaction) (maxGas baseFee blobBaseFee : Nat) :
     Except InsufficientMaxFee FrameFees :=
   let required := requiredMaxFee tx maxGas baseFee blobBaseFee

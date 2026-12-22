@@ -57,12 +57,6 @@ def frameStateAllowance : Nat :=
 def frameStateBound (frame : Frame) : Nat :=
   frameStateRatio * frame.limits.execution.toNat + frameStateAllowance
 
-/-- The gas that a frame transaction may settle: its execution gas and its state gas at most.
-
-The execution gas is at most the cap of EIP-7825, and the state gas within its ratio. -/
-def frameGasBound : Nat :=
-  (frameStateRatio + 1) * TX_MAX_GAS_LIMIT + MAX_FRAMES * frameStateAllowance
-
 /-- Each run of a frame at `fork` records at most the bound of the frame in state gas. -/
 def FrameStatePaid (fork : Fork) : Prop :=
   ∀ (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)

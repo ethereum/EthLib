@@ -8,9 +8,11 @@ import EthLib.Base.Proofs.MapM
 /-!
 # Proofs: the static rules of a frame transaction
 
-A frame transaction that passes the static rules has one to 64 frames and no nonce key.
+A frame transaction that passes the static rules meets the fee limits and both gas caps.
 
-Its blob hashes start with the KZG version byte, and the full check adds the chain ID.
+It has one to 64 frames, no nonce key and the KZG version byte on each blob hash.
+
+The full check adds the chain ID.
 
 The intrinsic gas and the floor never fall below the gas that their side pays for any bytes.
 
@@ -117,6 +119,63 @@ theorem validateFrameTransaction_of_check {fork : Fork} {validation : FrameValid
     validateFrameTransaction fork tx = .ok validation :=
   (checkFrameTransaction_eq_ok_iff.mp h).2
 
+/-- The static checks succeed exactly when the fields and frames pass and both gas caps hold. -/
+theorem validateFrameTransaction_eq_ok_iff {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} :
+    -- The static checks return this validation.
+    validateFrameTransaction fork tx = .ok v ↔
+      -- The list of nonce keys is empty.
+      tx.nonceKeys = [] ∧
+      -- The nonce leaves room for one increment.
+      tx.nonce.toNat < State.MAX_NONCE.toNat ∧
+      -- The fee budget fits in 128 bits.
+      tx.fees.maxFee < 2 ^ 128 ∧
+      -- The priority fee per gas also fits in 128 bits.
+      tx.fees.maxPriorityFeePerGas < 2 ^ 128 ∧
+      -- The number of blobs fits the transaction limit.
+      tx.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION ∧
+      -- Each blob hash has the required version.
+      checkBlobVersions tx.blobVersionedHashes 0 = .ok () ∧
+      -- The frame count is between one and 64.
+      (1 ≤ tx.frames.length ∧ tx.frames.length ≤ MAX_FRAMES) ∧
+      -- The frames pass in order.
+      validateFrames tx tx.frames 0 0 false = .ok () ∧
+      -- Validation returns the signature hash.
+      frameSignatureHash40 tx = .ok v.signatureHash40 ∧
+      -- Validation returns the intrinsic gas and the floor.
+      frameIntrinsicGas fork tx = .ok v.intrinsic ∧
+      -- The execution limit fits the cap of EIP-7825.
+      max (v.intrinsic.execution + executionLimits tx) v.intrinsic.calldataFloor ≤
+        TX_MAX_GAS_LIMIT ∧
+      -- The settlement budget counts all gas before applying the floor.
+      v.standardGasLimit = v.intrinsic.execution + executionLimits tx + stateLimits tx ∧
+      -- The inclusion budget adds state gas after applying the floor to execution alone.
+      v.maxGas = max (v.intrinsic.execution + executionLimits tx) v.intrinsic.calldataFloor +
+        stateLimits tx ∧
+      -- The inclusion budget fits the cap of EIP-8037.
+      v.maxGas ≤ TX_MAX_TOTAL_GAS_LIMIT := by
+  unfold validateFrameTransaction
+  simp only [bind_unit_ok_iff, ensure_ok_iff]
+  constructor
+  · rintro ⟨keys, nonce, fee, priority, count, blobs, length, frames, h⟩
+    obtain ⟨_, hash, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, gas, h⟩ := bind_ok_iff.mp h
+    simp only [bind_unit_ok_iff, ensure_ok_iff] at h
+    obtain ⟨execution, total, result⟩ := h
+    cases result
+    exact ⟨keys, nonce, fee, priority, count, blobs, length, frames, hash,
+      mapError_ok_iff.mp gas, execution, rfl, rfl, total⟩
+  · rintro ⟨keys, nonce, fee, priority, count, blobs, length, frames, hash, gas, execution,
+      standard, maximum, total⟩
+    refine ⟨keys, nonce, fee, priority, count, blobs, length, frames,
+      bind_ok_iff.mpr ⟨_, hash,
+        bind_ok_iff.mpr ⟨_, mapError_ok_iff.mpr gas, ?_⟩⟩⟩
+    simp only [bind_unit_ok_iff, ensure_ok_iff]
+    rw [maximum] at total
+    refine ⟨execution, total, ?_⟩
+    rw [← standard, ← maximum]
+    rfl
+
 /-- What a frame transaction that passes the static rules satisfies, and what they return. -/
 theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
     (h : validateFrameTransaction fork tx = .ok v) :
@@ -124,11 +183,11 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
     1 ≤ tx.frames.length ∧ tx.frames.length ≤ MAX_FRAMES ∧
       -- No nonce key, and a nonce below `2^64 - 1`.
       tx.nonceKeys = [] ∧ tx.nonce.toNat < State.MAX_NONCE.toNat ∧
-      -- Fees below `2^256`, and at most 6 blobs.
-      tx.fees.maxFee < 2 ^ 256 ∧ tx.fees.maxPriorityFeePerGas < 2 ^ 256 ∧
+      -- Fees below `2^128`, and at most 6 blobs.
+      tx.fees.maxFee < 2 ^ 128 ∧ tx.fees.maxPriorityFeePerGas < 2 ^ 128 ∧
       tx.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION ∧
-      -- The gas limits of the frames sum below `2^64`.
-      executionLimits tx + stateLimits tx < 2 ^ 64 ∧
+      -- The gas limits of the frames sum within the total gas cap.
+      executionLimits tx + stateLimits tx ≤ TX_MAX_TOTAL_GAS_LIMIT ∧
       -- The 40-byte signature hash and the intrinsic gas of the transaction.
       frameSignatureHash40 tx = .ok v.signatureHash40 ∧
       frameIntrinsicGas fork tx = .ok v.intrinsic ∧
@@ -138,46 +197,13 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
       -- The two anchors.
       v.standardGasLimit = v.intrinsic.execution + executionLimits tx + stateLimits tx ∧
       v.maxGas = max v.standardGasLimit (v.intrinsic.calldataFloor + stateLimits tx) := by
-  unfold validateFrameTransaction at h
-  -- The nonce keys and the nonce.
-  rw [bind_unit_ok_iff, ensure_ok_iff] at h
-  obtain ⟨hk, h⟩ := h
-  rw [bind_unit_ok_iff, ensure_ok_iff] at h
-  obtain ⟨hn, h⟩ := h
-  rw [bind_unit_ok_iff, ensure_ok_iff] at h
-  obtain ⟨hmf, h⟩ := h
-  rw [bind_unit_ok_iff, ensure_ok_iff] at h
-  obtain ⟨hpf, h⟩ := h
-  rw [bind_unit_ok_iff, ensure_ok_iff] at h
-  obtain ⟨hb, h⟩ := h
-  rw [bind_unit_ok_iff] at h
-  obtain ⟨_, h⟩ := h
-  rw [bind_unit_ok_iff, ensure_ok_iff] at h
-  obtain ⟨hf, h⟩ := h
-  cases hvf : validateFrames tx tx.frames 0 0 false with
-  | error e => rw [hvf] at h; cases h
-  | ok u =>
-    simp only [hvf, bind, Except.bind] at h
-    cases hsh : frameSignatureHash40 tx with
-    | error e => simp [hsh] at h
-    | ok sh =>
-      simp only [hsh, Except.mapError] at h
-      cases hi : frameIntrinsicGas fork tx with
-      | error e => simp [hi] at h
-      | ok gi =>
-        simp only [hi] at h
-        split at h
-        · cases h
-        · rename_i hc
-          have hcap := ensure_ok_iff.mp hc
-          have hv := Except.ok.inj h
-          subst hv
-          have htot := validateFrames_total hvf (List.ne_nil_of_length_pos (by omega))
-          refine ⟨hf.1, hf.2, hk, hn, hmf, hpf, hb, ?_, rfl, rfl, hcap, rfl, rfl⟩
-          rw [sum_map_add (fun f : Frame => f.limits.execution.toNat)
-            (fun f => f.limits.state.toNat)] at htot
-          unfold executionLimits stateLimits
-          omega
+  obtain ⟨keys, nonce, fee, priority, count, -, length, -, hash, gas, execution, standard,
+    maximum, total⟩ := validateFrameTransaction_eq_ok_iff.mp h
+  -- The total gas cap also bounds the sum of the frame limits.
+  refine ⟨length.1, length.2, keys, nonce, fee, priority, count, by omega,
+    hash, gas, execution, standard, ?_⟩
+  -- Adding the state limits to both choices gives the same maximum.
+  omega
 
 /-- The canonical signature hash of a valid frame transaction is the prefix of its 40-byte one. -/
 theorem frameSignatureHash_of_validate {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
@@ -254,16 +280,8 @@ private theorem validateFrames_each_ok (tx : FrameTransaction) :
 private theorem validateFrameTransaction_frames_ok {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
     validateFrames tx tx.frames 0 0 false = .ok () := by
-  unfold validateFrameTransaction at h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨⟩, hFrames, -⟩ := bind_ok_iff.mp h
-  exact hFrames
+  obtain ⟨-, -, -, -, -, -, -, frames, -⟩ := validateFrameTransaction_eq_ok_iff.mp h
+  exact frames
 
 /-- In a frame transaction that passes the static rules, the proof frames come first.
 
@@ -336,14 +354,8 @@ theorem validateFrameTransaction_blobVersions {fork : Fork} {tx : FrameTransacti
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
     ∀ hash ∈ tx.blobVersionedHashes,
       hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG := by
-  unfold validateFrameTransaction at h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨⟩, hblobs, -⟩ := bind_ok_iff.mp h
-  exact (checkBlobVersions_eq_ok_iff _ 0).mp hblobs
+  obtain ⟨-, -, -, -, -, blobs, -⟩ := validateFrameTransaction_eq_ok_iff.mp h
+  exact (checkBlobVersions_eq_ok_iff _ 0).mp blobs
 
 /-! ## The expiry, batch and approval rules -/
 

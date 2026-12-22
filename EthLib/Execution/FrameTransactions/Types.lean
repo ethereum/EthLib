@@ -173,7 +173,10 @@ structure Frame where
 
 /-- The fees of a frame transaction.
 
-Both decode at any size, and the static rules bound them below `2^256`. -/
+Both decode at any size, and the [static rules][limits] bound them below `2^128`.
+
+[limits]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constraints
+-/
 structure TransactionFees where
   /-- The most wei that the transaction pays for its execution, state and blob gas together. -/
   maxFee : Nat

@@ -73,7 +73,7 @@ _RULES = {
     "TYPE_6_INVALID_FRAME_FORMAT": r"frameDecoding|FrameError\.",
     # A signature lives in a proof frame of EIP-8141, so a bad one is a claim that fails.
     "TYPE_6_INVALID_SIGNATURE": r"frameExecution .*FrameInvalidity\.claimFailed",
-    # A fee of a frame transaction of 2^256 or more.
+    # A fee of a frame transaction of 2^128 or more.
     "GASPRICE_OVERFLOW": r"FrameError\.maxFeeOverflow",
     "PRIORITY_OVERFLOW": r"FrameError\.priorityFeeOverflow",
     # A frame transaction that is invalid once its frames run, by EIP-8141.

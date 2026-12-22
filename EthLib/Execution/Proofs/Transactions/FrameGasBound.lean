@@ -495,11 +495,11 @@ theorem checkFrameTransaction_maxGas {chainId : UInt64} {tx : FrameTransaction}
       max validation.standardGasLimit (validation.intrinsic.calldataFloor + stateLimits tx) := by
   exact (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.2.2
 
-/-- A frame transaction that passes its checks has a maximum fee below `2^256`. -/
+/-- A frame transaction that passes its checks has a maximum fee below `2^128`. -/
 theorem checkFrameTransaction_maxFee_lt {chainId : UInt64}
     {tx : FrameTransactions.FrameTransaction} {validation : FrameValidation}
     (h : checkFrameTransaction fork chainId tx = .ok validation) :
-    tx.fees.maxFee < 2 ^ 256 :=
+    tx.fees.maxFee < 2 ^ 128 :=
   (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.1
 
 end EthLib.Execution.Transactions

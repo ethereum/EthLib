@@ -12,7 +12,7 @@ Why a frame transaction fails: at decoding, the static rules, the nonce check or
 
 The claim errors follow [EIP-8141][claims].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constraints
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constraints
 [claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
@@ -78,9 +78,9 @@ inductive FrameError where
   | reservedNonceKeys
   /-- The nonce of the transaction is `2^64 - 1`. -/
   | nonceOverflow
-  /-- The maximum fee `fee` is `2^256` or more. -/
+  /-- The maximum fee `fee` is `2^128` or more. -/
   | maxFeeOverflow (fee : Nat)
-  /-- The priority fee per gas `fee` is `2^256` or more. -/
+  /-- The priority fee per gas `fee` is `2^128` or more. -/
   | priorityFeeOverflow (fee : Nat)
   /-- The transaction carries `count` blobs, more than 6. -/
   | blobCountExceeded (count : Nat)
@@ -92,7 +92,7 @@ inductive FrameError where
   | encoding (error : RlpError)
   /-- The frame at `index`, counted from 0, breaks a rule. -/
   | invalidFrame (index : Nat) (rule : FrameRule)
-  /-- The execution gas `gas` that the cap of EIP-7825 bounds is above `2^24`. -/
+  /-- The execution gas or the total gas `gas` exceeds its cap, of EIP-7825 or EIP-8037. -/
   | gasLimitExceeded (gas : Nat)
   deriving DecidableEq, Repr
 

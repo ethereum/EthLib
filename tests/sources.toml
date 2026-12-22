@@ -156,6 +156,7 @@ commit = "e20631d9bdb1971a07c4670519237f5477c8d6cf"
 commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
 
 # The EIP-8141 text of hegota-devnet-1, with its hash vectors and its mixed signature vector.
+# bindings/python/tests/transactions/test_eip8141_limits.py checks its fee limits and gas caps.
 [repositories."ethereum/EIPs, EIP-8141 frame hashes"]
 commit = "9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1"
 directories = [
