@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, under the state gas meter of EIP-8037, a clean run that starts with less gas or reservoir ends beside a richer halt ([#7088](https://github.com/ethereum/EthLib/pull/7088)).
+  No such run exists when the richer run gets stuck.
+  `StateGasRelated.stepFails_or_step`, `StateGasRelated.reaches_low` and `StateGasRelated.low_of_halts_or_stuck` (new, `Execution/Proofs/Evm/Logic/LessStateGas.lean`) cover every step that runs neither GAS nor a message.
+  `StepFails` now takes any meter type, and `error_ne_none_of_stepFails` any lawful gas meter.
+
 - In Lean, the 11-isogeny map of RFC 9380 Appendix E.2 for BLS12-381 G1 extends to a group homomorphism, with a dual ([#7089](https://github.com/ethereum/EthLib/pull/7089)).
   `isoG1Curve`, `isoG1Hom` and `dualG1Hom` (new, `Cryptography/Proofs/Bls/MapToG1Hom.lean`) are `E'`, the map and its dual, and `isoG1Curve_eq` and `isoG1Curve_nonsingular` (same file) tie `E'` to `A'` and `B'`.
   `isoG1Hom_eq_toPoint_isoMapG1`, `toPoint_add_isoMapG1` and `isoMapG1_eq_zero_iff` (same file) tie the homomorphism to the map as written.
