@@ -315,14 +315,21 @@ theorem prepareFirstFrame_of_applyAuthorizations {target : Address} {c : ByteArr
         (GasMeter.commit done.meter)) := by
   have hcode' : (done.state.recordAccountRead target).getCode
       ((done.state.recordAccountRead target).getAccount target).codeHash = .ok c := hcode
-  have hnone : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then delegatedAddress fork c
+  have plain : firstFrameCode fork message.txEnv.frame.isSome target c = c := by
+    by_cases hp : fork ≥ .pectra
+    · exact firstFrameCode_eq_of_ne_default (by rw [hdelegate hp]; nofun) _ _
+    have hlt : ¬.hegota ≤ fork := fun hh => hp (Nat.le_trans (by decide) hh)
+    simp [firstFrameCode, isKeyedCode, hlt]
+  have hnone : (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
+      delegatedAddress fork (firstFrameCode fork message.txEnv.frame.isSome target c)
       else none) = none := by
+    rw [plain]
     split
     · exact hdelegate (‹_ ∧ _›).1
     · rfl
   -- A call that moves no ether keeps the state of `done`, pays no state gas and names no delegate.
   -- With no delegate, the meter and the code of the recipient stand in for those of a delegate.
-  exact prepareFirstFrame_call_eq_result
+  simpa only [FirstFrameCallRun.result, plain] using prepareFirstFrame_call_eq_result
     { targetOk := htarget, done, doneOk := hdone, read := done.state, readOk := by simp [hvalue],
       meter := GasMeter.commit done.meter, meterOk := by simp [hvalue], code := c,
       codeOk := hcode', delegate := none, delegateOk := hnone,

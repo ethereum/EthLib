@@ -23,7 +23,7 @@ The sets play the part of a block access list in [EIP-7928, Scope and Inclusion]
 The frames follow [EIP-8141][eip-8141].
 
 [bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -156,6 +156,9 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
   read _ valid := ⟨valid.1.trans (.of_readsMore (.recordAccountRead _ _)),
     valid.2.1.of_readsMore (.recordAccountRead _ _),
     pendingRead_of_readsMore (.recordAccountRead _ _) valid.2.2⟩
+  storageRead _ _ valid := ⟨valid.1.trans (.of_readsMore (.recordStorageRead _ _ _)),
+    valid.2.1.of_readsMore (.recordStorageRead _ _ _),
+    pendingRead_of_readsMore (.recordStorageRead _ _ _) valid.2.2⟩
   clearTransient valid := ⟨valid.1.trans ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h,
     fun _ => .inr (.inr (.inl rfl)), .of_sub fun _ _ h => h⟩, ⟨valid.2.1.account,
     valid.2.1.slot⟩, valid.2.2⟩
@@ -239,6 +242,119 @@ theorem defaultVerifyCode_agrees {s1 s2 : TransactionState} (h : AgreesOn accoun
   split
   · exact attemptApproval_agrees h hframe htarget hsender _ _ _
   · rfl
+
+/-- An approval agrees when both forms of the default code see the same key check. -/
+private theorem verifyApproval_agrees {s1 s2 : TransactionState}
+    -- The states agree on the three sets.
+    (h : AgreesOn account slot code s1 s2)
+    -- The view selects this frame.
+    {view : FrameView} {frame : Frame} (hframe : view.frame? = some frame)
+    -- The target belongs to the agreed accounts.
+    (htarget : account (view.env.tx.resolveTarget frame))
+    -- So does the sender.
+    (hsender : account view.env.tx.sender)
+    -- Both runs use the same state gas, approvals, code category and key check.
+    (pool : Nat) (st : FrameTxState) (empty : Bool) (check : KeyCheck) :
+    -- Each approval outcome other than an abort has a matching outcome.
+    ApprovalAgrees account slot code (verifyApproval fork s1 view pool st frame empty check)
+      (verifyApproval fork s2 view pool st frame empty check) := by
+  unfold verifyApproval
+  split
+  · exact defaultVerifyCode_agrees h hframe htarget hsender _ _
+  split
+  · rfl
+  · rfl
+  · exact attemptApproval_agrees h hframe htarget hsender _ _ _
+
+/-- Recording the same key slots in both states keeps their agreement. -/
+private theorem KeyCheck.record_agrees (check : KeyCheck) {s1 s2 : TransactionState}
+    (h : AgreesOn account slot code s1 s2) (target : Address) :
+    AgreesOn account slot code (check.record s1 target) (check.record s2 target) := by
+  rw [KeyCheck.record_eq, KeyCheck.record_eq]
+  generalize check.slots = keys
+  induction keys generalizing s1 s2 with
+  | nil => exact h
+  | cons k rest ih => exact ih (h.recordStorageRead target k)
+
+/-- If the sets cover the recorded reads, they cover every slot of the key check. -/
+private theorem KeyCheck.slots_of_readsIn (check : KeyCheck) {s : TransactionState}
+    {target : Address} (h : ReadsIn account slot (check.record s target)) :
+    ∀ k ∈ check.slots, slot target k := by
+  rw [KeyCheck.record_eq] at h
+  generalize check.slots = keys at h ⊢
+  -- Each step keeps the earlier reads and records its own slot.
+  suffices ReadsIn account slot s ∧ ∀ k ∈ keys, slot target k from this.2
+  induction keys generalizing s with
+  | nil => exact ⟨h, by simp⟩
+  | cons k rest ih =>
+    rw [List.foldl_cons] at h
+    obtain ⟨hread, hall⟩ := ih h
+    refine ⟨ReadsIn.of_readsLe (TransactionState.ReadsMore.recordStorageRead s target k).readsLe
+      hread, ?_⟩
+    intro j hj
+    rcases List.mem_cons.mp hj with rfl | hrest
+    · exact hread.slot _ _ ((TransactionState.mem_storageReads_recordStorageRead _ _ _ _ _).mpr
+        (.inl ⟨rfl, rfl⟩))
+    · exact hall j hrest
+
+/-- The result, cost and slots of an account key check depend only on the slots it paid for. -/
+private theorem checkAccountKey_agrees {s1 s2 : TransactionState}
+    -- The states agree on the three sets.
+    (h : AgreesOn account slot code s1 s2)
+    -- Both checks use the same transaction, target, execution gas and warm slots.
+    {env : FrameTxEnv} {target : Address} {gas : Nat}
+    {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
+    -- Every slot paid for by the first check belongs to the agreed slots.
+    (hp : ∀ k ∈ (checkAccountKey fork s1 env target gas warm).slots, slot target k) :
+    -- The second check gives exactly the same result.
+    checkAccountKey fork s2 env target gas warm = checkAccountKey fork s1 env target gas warm := by
+  unfold checkAccountKey at hp ⊢
+  dsimp only at hp ⊢
+  -- Both runs halt at the same point if gas cannot cover the first two words.
+  split
+  · rfl
+  rename_i hfirst
+  rw [ite_eq_right hfirst] at hp
+  split
+  · rfl
+  rename_i hboth
+  rw [ite_eq_right hboth] at hp
+  -- Every later outcome has read both words, even for a malformed length.
+  have ha := hp KEY_SLOT.toBeBytes (by (repeat' split) <;> simp)
+  have hb := hp (U256.toBeBytes (KEY_SLOT + 1)) (by (repeat' split) <;> simp)
+  rw [h.getStorage_eq (.inr (.inr ha)), h.getStorage_eq (.inr (.inr hb))]
+  split
+  · rfl
+  rename_i hvalid
+  split
+  · rename_i hlong
+    split
+    · rfl
+    rename_i hall
+    -- Only a long key with enough gas depends on the third word.
+    rw [ite_eq_right hvalid, ite_eq_left hlong, ite_eq_right hall] at hp
+    have hc := hp (U256.toBeBytes (KEY_SLOT + 2)) (by simp)
+    rw [h.getStorage_eq (.inr (.inr hc))]
+  · rfl
+
+/-- The preliminary checks of a VERIFY frame read no storage. -/
+private theorem verifyKeyCheck_agrees {s1 s2 : TransactionState}
+    -- The states agree on the three sets.
+    (h : AgreesOn account slot code s1 s2)
+    -- The inputs apart from the state agree.
+    {env : FrameTxEnv} {frame : Frame} {target : Address} {empty : Bool} {gas : Nat}
+    {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
+    -- The first run records every paid slot in the sets.
+    (hp : ∀ k ∈ (verifyKeyCheck fork s1 env frame target empty gas warm).slots, slot target k) :
+    -- Both runs perform the same check.
+    verifyKeyCheck fork s2 env frame target empty gas warm =
+      verifyKeyCheck fork s1 env frame target empty gas warm := by
+  unfold verifyKeyCheck at hp ⊢
+  split
+  · rfl
+  rename_i hcheck
+  rw [ite_eq_right hcheck] at hp
+  exact checkAccountKey_agrees h hp
 
 /-- The claim of a proof frame with its reads in the sets holds alike on an agreeing state.
 
@@ -374,6 +490,31 @@ inductive SetDelegateAgrees (account : Address → Prop) (slot : Address → Byt
     AgreesOn account slot code state state' →
     SetDelegateAgrees account slot code (.written state gasLeft pool) (.written state' gasLeft pool)
 
+/-- Both forms of set-delegate write the same indicator on agreeing states. -/
+private theorem SetDelegateAgrees.of_setCode {state other : TransactionState}
+    -- The states agree on the three sets.
+    (hagree : AgreesOn account slot code state other)
+    -- The sender belongs to the agreed accounts.
+    {sender : Address} (hsender : account sender)
+    -- Both writes have the same delegate and remaining gas.
+    (delegate : Address) (gasLeft pool : Nat) :
+    -- The outcomes agree, including any error of the write.
+    SetDelegateAgrees account slot code
+      (match state.setCode fork sender (ecdsaDisabledIndicator delegate) with
+        | .error e => .aborted e
+        | .ok updated => .written updated gasLeft pool)
+      (match other.setCode fork sender (ecdsaDisabledIndicator delegate) with
+        | .error e => .aborted e
+        | .ok updated => .written updated gasLeft pool) := by
+  have hset := hagree.setCode fork (.inr hsender) (ecdsaDisabledIndicator delegate)
+  revert hset
+  cases state.setCode fork sender (ecdsaDisabledIndicator delegate) <;>
+    cases other.setCode fork sender (ecdsaDisabledIndicator delegate) <;>
+    intro hset <;> simp only [ExceptRel] at hset
+  · subst hset
+    exact .aborted _
+  · exact .written _ _ hset
+
 /-- The set-delegate operation gives agreeing outcomes on agreeing states, at an agreed sender. -/
 theorem setDelegateOperation_agrees {state other : TransactionState}
     (hagree : AgreesOn account slot code state other) {env : FrameTxEnv}
@@ -406,18 +547,46 @@ theorem setDelegateOperation_agrees {state other : TransactionState}
   · rw [ite_eq_left hpay, ite_eq_left hpay]
     exact .halted
   rw [ite_eq_right hpay, ite_eq_right hpay]
-  -- Both writes of the indicator agree.
-  have hset := hagree.setCode fork (.inr hsender)
-    (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize))
-  revert hset
-  cases state.setCode fork env.tx.sender
-      (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) <;>
-    cases other.setCode fork env.tx.sender
-      (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) <;>
-    intro hset <;> simp only [ExceptRel] at hset
-  · subst hset
-    exact .aborted _
-  · exact .written _ _ hset
+  exact SetDelegateAgrees.of_setCode (fork := fork) hagree hsender
+    (setDelegateAddress frame.data hsize) _ _
+
+/-- The set-delegate key check depends only on the slots it paid to read. -/
+private theorem keyedSetDelegateCheck_agrees {s1 s2 : TransactionState}
+    -- The states agree on the three sets.
+    (h : AgreesOn account slot code s1 s2)
+    -- Both runs receive the same delegation request and gas.
+    {env : FrameTxEnv} {target : Address} {delegate : Option WalletDelegate} {gas : Nat}
+    {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
+    -- The sets cover the first run's paid reads.
+    (hp : ∀ k ∈ (keyedSetDelegateCheck fork s1 env target delegate gas warm).slots, slot target k) :
+    -- Both key checks give the same result and read the same slots.
+    keyedSetDelegateCheck fork s2 env target delegate gas warm =
+      keyedSetDelegateCheck fork s1 env target delegate gas warm := by
+  cases delegate with
+  | none => rfl
+  | some _ => exact checkAccountKey_agrees h hp
+
+/-- For a keyed sender, the same key check gives agreeing set-delegate outcomes. -/
+private theorem keyedSetDelegateOperation_agrees {state other : TransactionState}
+    -- The states agree on the three sets.
+    (hagree : AgreesOn account slot code state other) {env : FrameTxEnv}
+    -- The sender belongs to the agreed accounts.
+    (hsender : account env.tx.sender)
+    -- The request, key check and state gas agree.
+    (delegate : Option WalletDelegate) (check : KeyCheck) (pool : Nat) :
+    -- The two operations give agreeing outcomes.
+    SetDelegateAgrees account slot code
+      (keyedSetDelegateOperation fork state env delegate check pool)
+      (keyedSetDelegateOperation fork other env delegate check pool) := by
+  unfold keyedSetDelegateOperation
+  split
+  · exact .reverted
+  · exact .reverted
+  · exact .halted
+  · rename_i address _
+    split
+    · exact .halted
+    · exact SetDelegateAgrees.of_setCode (fork := fork) hagree hsender address.val _ _
 
 /-- A frame with its reads in the sets gives the same outcome on an agreeing state.
 
@@ -471,54 +640,60 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     cases h
     exact ⟨_, rfl, rfl, hagree⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)] at h ⊢
-  by_cases hv : frame.mode = FrameMode.verify ∧ ¬target ∈ precompileAddresses fork ∧
+  -- Once the target is covered, both runs see the same delegation indicator.
+  have hkey : account target → isKeyedAccount fork (other.recordAccountRead target) target =
+      isKeyedAccount fork (run.state.recordAccountRead target) target := by
+    intro ht
+    unfold isKeyedAccount TransactionState.getAccountCode
+    rw [getCode_getAccount_eq covers hag1 (horigin.of_readsMore (.recordAccountRead _ _)) ht]
+  by_cases hv : frame.mode = FrameMode.verify ∧ frameHasPrecompile fork precompiles target = false ∧
       (!isProtocolVerifier fork target) = true ∧
-      ((run.state.recordAccountRead target).getAccount target).codeHash = EMPTY_CODE_HASH
-  -- The default code of a `VERIFY` frame.
+      (((run.state.recordAccountRead target).getAccount target).codeHash = EMPTY_CODE_HASH ∨
+        isKeyedAccount fork (run.state.recordAccountRead target) target = true)
+  -- The default code of a VERIFY frame reads the target and possibly its stored key.
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hv)] at h
-    have hdv := fun ht : account target => defaultVerifyCode_agrees (fork := fork) hag1
+    generalize he : (((run.state.recordAccountRead target).getAccount target).codeHash ==
+      EMPTY_CODE_HASH) = empty at h
+    generalize hc : verifyKeyCheck fork (run.state.recordAccountRead target) env frame target
+      empty _ run.journal.warmKeys = check at h
+    -- Each outcome keeps the target read and all the paid key reads.
+    have covered : account target ∧ ∀ k ∈ check.slots, slot target k := by
+      have h' := h
+      split at h'
+      · rename_i hd
+        cases h'
+        obtain ⟨scope, ha⟩ := verifyApproval_approved hd
+        have hle : TransactionState.ReadsLe _ _ := rel_of_approved TransactionState.ReadsLe.refl
+          (fun hab hbc => hab.trans hbc) (fun h => readsLe_modifyState h)
+          (fun h => readsLe_modifyState h) ha
+        exact ⟨hreads.account _ (hle.accountReads _ hmem1), check.slots_of_readsIn hreads⟩
+      · cases h'
+        exact ⟨hreads.account _ hmem1, check.slots_of_readsIn hreads⟩
+      · cases h'
+        exact ⟨hreads.account _ hmem1, check.slots_of_readsIn hreads⟩
+      · cases h'
+    obtain ⟨ht, hp⟩ := covered
+    rw [← hc] at hp
+    -- Both runs dispatch alike and check exactly the same key.
+    rw [hkey ht, hag1.getAccount_eq (.inr ht), ite_eq_left_of_eq_true _ _ (eq_true hv),
+      he, verifyKeyCheck_agrees hag1 hp, hc]
+    have hdv := verifyApproval_agrees (fork := fork) hag1
       (view := ⟨env, index, run.receipts⟩) hframe (htdef ▸ ht) hsender
-      frame.limits.state.toNat run.st
-    have hgoal : ∀ ht : account target, ((other.recordAccountRead target).getAccount
-        target).codeHash = EMPTY_CODE_HASH := fun ht => by
-      rw [hag1.getAccount_eq (.inr ht)]
-      exact hv.2.2.2
-    cases hd : defaultVerifyCode fork (run.state.recordAccountRead target)
-      ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame with
+      frame.limits.state.toNat run.st empty check
+    cases hd : verifyApproval fork (run.state.recordAccountRead target)
+      ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame empty check with
     | approved st' pool' stt =>
-      rw [hd] at h
+      rw [hd] at h hdv
       cases h
-      obtain ⟨scope, ha⟩ := defaultVerifyCode_approved hd
-      have hle : TransactionState.ReadsLe _ _ := rel_of_approved TransactionState.ReadsLe.refl
-        (fun hab hbc => hab.trans hbc) (fun h => readsLe_modifyState h)
-        (fun h => readsLe_modifyState h) ha
-      have ht : account target := hreads.account _ (hle.accountReads _ hmem1)
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hv.2.2.1, hgoal ht⟩)]
-      have hd2 := hdv ht
-      rw [hd] at hd2
-      obtain ⟨state', heq, hagS⟩ := hd2
+      obtain ⟨state', heq, hagS⟩ := hdv
       rw [heq]
-      exact ⟨_, rfl, rfl, hagS⟩
-    | refused =>
-      rw [hd] at h
+      exact ⟨_, rfl, rfl, check.record_agrees hagS target⟩
+    | refused | halted =>
+      rw [hd] at h hdv
       cases h
-      have ht : account target := hreads.account _ hmem1
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hv.2.2.1, hgoal ht⟩)]
-      have hd2 := hdv ht
-      rw [hd] at hd2
-      change _ = _ at hd2
-      rw [hd2]
-      exact ⟨_, rfl, rfl, hag1⟩
-    | halted =>
-      rw [hd] at h
-      cases h
-      have ht : account target := hreads.account _ hmem1
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hv.2.2.1, hgoal ht⟩)]
-      have hd2 := hdv ht
-      rw [hd] at hd2
-      change _ = _ at hd2
-      rw [hd2]
-      exact ⟨_, rfl, rfl, hag1⟩
+      change _ = _ at hdv
+      rw [hdv]
+      exact ⟨_, rfl, rfl, check.record_agrees hag1 target⟩
     | aborted e =>
       rw [hd] at h
       cases h
@@ -560,6 +735,20 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     · cases h'
       exact .refl _
     split at h'
+    -- A keyed sender keeps the entry reads whether it writes a new indicator or fails.
+    · have steps := FrameSteps.readsLe (blockEnv := blockEnv) (env := env)
+        (gasPrice := gasPrice) (precompiles := precompiles) s2
+      split at h'
+      · cases h'
+        exact steps.keyReads _ _ (.refl _)
+      · cases h'
+        exact steps.keyReads _ _ (.refl _)
+      · cases h'
+      · rename_i hw
+        cases h'
+        obtain ⟨_, -, hset⟩ := keyedSetDelegateOperation_eq_written hw
+        exact steps.keyReads _ _ (readsLe_setCode hset)
+    split at h'
     · rename_i read hprep
       split at h'
       · cases h'
@@ -594,7 +783,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     hreads.account _ (hgrow.accountReads _ (ho2 hne))
   have hacc : (other.recordAccountRead target).getAccount target =
       (run.state.recordAccountRead target).getAccount target := hag1.getAccount_eq (.inr ht)
-  rw [hacc, ite_eq_right_of_eq_false _ _ (eq_false hv)]
+  rw [hkey ht, hacc, ite_eq_right_of_eq_false _ _ (eq_false hv)]
   -- The caller pays the value alike.
   have hpay : (frame.value ≠ 0 ∧ (s2'.getAccount origin).balance.toNat < frame.value.toNat) ↔
       (frame.value ≠ 0 ∧ (s2.getAccount origin).balance.toNat < frame.value.toNat) := by
@@ -611,7 +800,40 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     cases h
     exact ⟨_, rfl, rfl, hag2⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false hval)] at h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (mt hpay.mp hval)), frameCall_state s2' s2]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (mt hpay.mp hval))]
+  -- Both runs agree on whether the target holds the default indicator.
+  have hdispatch : runsKeyedSetDelegate fork s2' env frame target precompiles =
+      runsKeyedSetDelegate fork s2 env frame target precompiles := by
+    unfold runsKeyedSetDelegate isKeyedAccount TransactionState.getAccountCode
+    rw [getCode_getAccount_eq covers hag2 horigin2 ht]
+  rw [hdispatch]
+  by_cases hk : runsKeyedSetDelegate fork s2 env frame target precompiles = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hk)] at h ⊢
+    generalize setDelegateRecipient frame.data = delegate at h ⊢
+    generalize hc : keyedSetDelegateCheck fork s2 env target delegate _
+      run.journal.warmKeys = check at h
+    -- Even a revert or a halt records every paid slot.
+    have hp : ∀ k ∈ check.slots, slot target k := by
+      have h' := h
+      split at h' <;> cases h' <;> exact check.slots_of_readsIn hreads
+    rw [← hc] at hp
+    rw [keyedSetDelegateCheck_agrees hag2 hp, hc]
+    have hsd := keyedSetDelegateOperation_agrees (fork := fork) hag2 hsender delegate check
+      frame.limits.state.toNat
+    generalize keyedSetDelegateOperation fork s2 env delegate check frame.limits.state.toNat =
+      a at h hsd
+    generalize keyedSetDelegateOperation fork s2' env delegate check frame.limits.state.toNat =
+      b at hsd ⊢
+    cases hsd with
+    | reverted | halted =>
+      cases h
+      exact ⟨_, rfl, rfl, check.record_agrees hag2 target⟩
+    | aborted e => cases h
+    | written gasLeft pool hag =>
+      cases h
+      exact ⟨_, rfl, rfl, check.record_agrees hag target⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hk)] at h ⊢
+  rw [frameCall_state s2' s2]
   split at h
   -- The call fails to start.
   · rename_i e read hprep
@@ -676,7 +898,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
       have hwp := hstate.writePendingCode fork fun hf a ha => .inr (hreadsE.account a
         (pendingRead_frameCall hprep hrun (pendingRead_of_readsMore hm2 hpending hf) a ha))
       by_cases hr : runsSetDelegate fork env frame
-          ((run.state.recordAccountRead target).getAccount target) = true
+          ((run.state.recordAccountRead target).getAccount target) precompiles = true
       -- The set-delegate operation runs alike on both states.
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hr)] at h
         rw [ite_eq_left_of_eq_true _ _ (eq_true hr)]

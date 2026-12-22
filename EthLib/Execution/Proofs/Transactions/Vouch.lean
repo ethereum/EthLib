@@ -41,10 +41,12 @@ theorem vouchStorage_executeFrame_of_failure {blockEnv : BlockEnvironment fork}
   have unchanged : state.vouchStorage = run.state.vouchStorage := by
     subst state
     split <;> rfl
-  split at ran
-  · obtain ⟨⟨_, _⟩, claim, ran⟩ := bind_ok_iff.mp ran
+  by_cases proof : frame.mode = .proof
+  · rw [ite_eq_left proof] at ran
+    obtain ⟨⟨_, _⟩, claim, ran⟩ := bind_ok_iff.mp ran
     cases ran
     exact (congrArg TransactionState.vouchStorage (proveClaim_readsMore claim).rest).trans rfl
+  rw [ite_eq_right proof] at ran
   split at ran
   · cases ran
     rfl
@@ -53,6 +55,9 @@ theorem vouchStorage_executeFrame_of_failure {blockEnv : BlockEnvironment fork}
   split at ran
   · cases ran
     exact unchanged
+  -- A failed replacement keeps the paid reads and leaves the vouches unchanged.
+  split at ran
+  · split at ran <;> cases ran <;> first | exact unchanged | cases failed
   split at ran
   · split at ran <;> cases ran
     exact unchanged

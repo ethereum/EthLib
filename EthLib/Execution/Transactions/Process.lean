@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Evm.Call.ContractAddress
 public import EthLib.Execution.Evm.Call.MessageCall
 public import EthLib.Execution.Transactions.Authorization
+public import EthLib.Execution.Transactions.FrameKey
 public import EthLib.Execution.Transactions.Inclusion
 
 /-!
@@ -327,6 +328,8 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     -- The resolution of a delegation reads the code of the recipient.
     let state := state.recordAccountRead target
     let code ← (state.getAccountCode target).mapError (.state ·, state)
+    -- A keyed frame skips the access to the default account, including its warmth and reads.
+    let code := firstFrameCode fork message.txEnv.frame.isSome target code
     -- From Pectra, a code that is a delegation indicator names a delegate.
     --
     -- From Hegotá, an indicator at a protocol verifier names none, by EIP-8141.

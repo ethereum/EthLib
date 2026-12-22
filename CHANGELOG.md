@@ -6809,6 +6809,22 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) checks the verifier and key in the account's storage ([#7065](https://github.com/ethereum/EthLib/pull/7065)).
+  Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
+  A keyed sender can also replace its indicator with a wallet through a set-delegate frame.
+  Other non-proof frames at a keyed account run empty code without following the indicator, so they no longer pay the access of the default account.
+  The set-key and vouch operations are not modelled yet: a `SENDER` frame that selects one succeeds as empty code.
+  The frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
+  In Lean, supply `storageRead` when constructing `FrameSteps` to show that recording a storage read preserves the property.
+  For `executeFrame_call_of_ecdsaDisabled`, exclude native verification and wallet replacement at a keyed account.
+  A simulation that moves a precompile gives it priority over native verification and set-delegate at the new address.
+  Pass the precompile map, `some` without overrides, as the last argument of `runsSetDelegate`.
+  For `executeFrame_eq_of_defaultVerify` and the `executeFrame_defaultVerify_*` theorems, show that `frameHasPrecompile` returns false for the target under that map.
+  In `runFrames_escrow_replay_of_le`, `runFrames_escrow_replay_of_lt` and `runFrames_all_baseFees_iff`, show this for each default verification at an account without code in both runs.
+  Without overrides, use `frameHasPrecompile_some_eq_false_iff` to discharge the new conditions from the fork's list.
+  For `FirstFrameCallRun.delegateOk`, `FirstFrameCallRun.result_of`, `prepareFirstFrame_call_eq_ok` and `processMessageCall_of_delegatedPrecompile`, use `firstFrameCode` to select the code before looking up the delegate.
+  It returns empty code for native execution at a keyed account and otherwise keeps the recipient's code.
+
 - On the PQ branch, a sender without code uses the [EIP-8141 set-delegate operation](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation) to install a wallet at Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Send `0x00` followed by the 20-byte delegate address in a `SENDER` frame to the sender.
   The old prefix `0xca5eb5e1` leaves the code of the sender unchanged: the frame returns as empty code does.

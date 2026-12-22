@@ -123,6 +123,8 @@ theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bloc
       (fun s => RebuildState fork block s ∧ PendingRebuild fork s) where
   read _ valid := ⟨valid.1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl,
     valid.2.of_same rfl fun _ => rfl⟩
+  storageRead _ _ valid := ⟨valid.1.of_sameWrites (SameWrites.recordStorageRead _ _ _) rfl rfl,
+    valid.2.of_same rfl fun _ => rfl⟩
   clearTransient valid := ⟨valid.1.clearTransient, valid.2.of_same rfl fun _ => rfl⟩
   withReads valid _ := ⟨valid.1.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl,
     valid.2.of_same rfl fun _ => rfl⟩

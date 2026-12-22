@@ -58,10 +58,13 @@ private theorem sameCodes_of_approved {state state' : TransactionState} {view : 
     (fun h => sameCodes_modifyState (fun _ _ e => by cases e; rfl) h)
     (fun h => sameCodes_modifyState (fun _ _ e => by cases e; rfl) h) h
 
-/-- Whether a frame uses a protocol verifier or the default `VERIFY` code. -/
-private def Shape (fork : Fork) (env : FrameTxEnv) (s : TransactionState) (f : Frame) : Prop :=
+/-- Whether both runs use a protocol verifier or the `VERIFY` default code of a codeless account. -/
+private def Shape (fork : Fork) (env : FrameTxEnv) (pc1 pc2 : Address → Option Address)
+    (s : TransactionState) (f : Frame) : Prop :=
   (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-    (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
+    (f.mode = .verify ∧
+      frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
+      frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
       isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
       (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH)
 
@@ -168,22 +171,34 @@ private def granted (be : BlockEnvironment fork) (env : FrameTxEnv) (f : Frame) 
 /-- Each outcome of the default `VERIFY` code fixes one step of the frame loop. -/
 private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv} {gp i : Nat}
     {pc : Address → Option Address} {f : Frame} {run : FrameRun}
-    (rest : List Frame) (mode : f.mode = .verify) (nb : f.flags.atomicBatch = false)
-    (hpre : env.tx.resolveTarget f ∉ precompileAddresses fork)
+    (rest : List Frame)
+    -- The frame requests verification.
+    (mode : f.mode = .verify)
+    -- No atomic batch includes it.
+    (nb : f.flags.atomicBatch = false)
+    -- No precompile takes the call in this run.
+    (hpre : frameHasPrecompile fork pc (env.tx.resolveTarget f) = false)
+    -- The target is outside the protocol verifiers.
     (hnp : isProtocolVerifier fork (env.tx.resolveTarget f) = false)
+    -- The target has no code.
     (hcode : (run.state.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH) :
+    -- The frame starts with empty transient storage.
     let base : FrameRun := { run with state := { run.state with transientStorage := ∅ } }
     let t := env.tx.resolveTarget f
+    -- The default code sees the state after the target read.
     let code := defaultVerifyCode fork (base.state.recordAccountRead t) ⟨env, i, run.receipts⟩
       f.limits.state.toNat run.st f
+    -- A successful run paid for access and obtained approval.
     (∀ r, runFrames fork be env gp pc (f :: rest) i ⟨run, none, false⟩ = .ok r →
       accountAccessCost fork (t ∉ frameWarm fork be base) ≤ f.limits.execution.toNat ∧
         ∃ state pool st, code = .approved state pool st) ∧
+    -- Once the frame can pay for access, approval advances the loop.
     (accountAccessCost fork (t ∉ frameWarm fork be base) ≤ f.limits.execution.toNat →
       (∀ state pool st, code = .approved state pool st →
         runFrames fork be env gp pc (f :: rest) i ⟨run, none, false⟩ =
           runFrames fork be env gp pc rest (i + 1)
             ⟨granted be env f run state pool st, none, false⟩) ∧
+      -- Refusal invalidates the transaction at this frame.
       (code = .refused → runFrames fork be env gp pc (f :: rest) i ⟨run, none, false⟩ =
         .error (.invalid (.verifyFailed i)))) := by
   intro base t code
@@ -298,14 +313,27 @@ private theorem sameCodes_granted {s0 : TransactionState} {run : FrameRun} {env 
 
 /-- After payment, replay preserves the payer, approvals, receipts and journal. -/
 private theorem runFrames_paid {be1 be2 : BlockEnvironment fork}
-    (hver : be1.verifiers = be2.verifiers) (hcb : be1.coinbase = be2.coinbase) {env : FrameTxEnv}
+    -- Both blocks use the same verifiers.
+    (hver : be1.verifiers = be2.verifiers)
+    -- The same beneficiary starts warm.
+    (hcb : be1.coinbase = be2.coinbase) {env : FrameTxEnv}
     (c : Nat) {gp1 gp2 : Nat} {pc1 pc2 : Address → Option Address} (s0 : TransactionState) :
     ∀ (frames : List Frame) (i : Nat) (run1 run2 r1 : FrameRun),
-      (∀ f ∈ frames, f.flags.atomicBatch = false) → (∀ f ∈ frames, Shape fork env s0 f) →
+      -- No frame belongs to an atomic batch.
+      (∀ f ∈ frames, f.flags.atomicBatch = false) →
+      -- Both maps leave verification to the same default code or protocol verifier.
+      (∀ f ∈ frames, Shape fork env pc1 pc2 s0 f) →
+      -- The runs agree on approvals, receipts and journal.
       run2.st = run1.st → run2.receipts = run1.receipts → run2.journal = run1.journal →
-      run1.st.payer.isSome = true → SameCodes s0 run1.state → SameCodes s0 run2.state →
+      -- The first run already has a payer.
+      run1.st.payer.isSome = true →
+      -- Neither run has changed an account's code hash.
+      SameCodes s0 run1.state → SameCodes s0 run2.state →
+      -- The first run succeeds.
       runFrames fork be1 env gp1 pc1 frames i ⟨run1, none, false⟩ = .ok r1 →
+      -- The payer stays the same.
       r1.st.payer = run1.st.payer ∧ ∃ r2,
+        -- The replay succeeds with the same approvals, receipts and journal.
         runFrames fork be2 (withEscrow env c) gp2 pc2 frames i ⟨run2, none, false⟩ = .ok r2 ∧
           r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal
   | [], i, run1, run2, r1, _, _, h1, h2, h3, _, _, _, ok => by
@@ -319,7 +347,7 @@ private theorem runFrames_paid {be1 be2 : BlockEnvironment fork}
     obtain ⟨state2, st2, rs2, j2⟩ := run2
     dsimp only at h1 h2 h3 k2
     subst h1 h2 h3
-    rcases hsh f List.mem_cons_self with ⟨mode, hp⟩ | ⟨mode, hpre, hnp, hcode⟩
+    rcases hsh f List.mem_cons_self with ⟨mode, hp⟩ | ⟨mode, hpre1, hpre2, hnp, hcode⟩
     · obtain ⟨receipt, steps⟩ := runFrames_proof (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver c rest
         mode nb hp ok
       obtain ⟨e1, -⟩ := steps run1
@@ -336,10 +364,10 @@ private theorem runFrames_paid {be1 be2 : BlockEnvironment fork}
       · exact k1
       · exact k2
     · have v1 := runFrames_verify (be := be1) (env := env) (gp := gp1) (pc := pc1) (i := i)
-        (run := run1) rest mode nb hpre hnp ((k1 _).trans hcode)
+        (run := run1) rest mode nb hpre1 hnp ((k1 _).trans hcode)
       have v2 := runFrames_verify (be := be2) (env := withEscrow env c) (gp := gp2) (pc := pc2)
         (i := i) (run := ⟨state2, run1.st, run1.receipts, run1.journal⟩) rest mode nb
-        hpre hnp ((k2 _).trans hcode)
+        hpre2 hnp ((k2 _).trans hcode)
       obtain ⟨cost, state, pool, st, code⟩ := v1.1 r1 ok
       have e1 := (v1.2 cost).1 state pool st code
       have warm : ∀ a b : TransactionState,
@@ -374,16 +402,29 @@ private theorem runFrames_paid {be1 be2 : BlockEnvironment fork}
 
 /-- Both runs agree up to payment, where the payer's initial balance determines the outcome. -/
 private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
-    (hver : be1.verifiers = be2.verifiers) (hcb : be1.coinbase = be2.coinbase) {env : FrameTxEnv}
+    -- Both blocks use the same verifiers.
+    (hver : be1.verifiers = be2.verifiers)
+    -- The same beneficiary starts warm.
+    (hcb : be1.coinbase = be2.coinbase) {env : FrameTxEnv}
     (c : Nat) {gp1 gp2 : Nat} {pc1 pc2 : Address → Option Address} (s0 : TransactionState) :
     ∀ (frames : List Frame) (i : Nat) (run r1 : FrameRun),
-      (∀ f ∈ frames, f.flags.atomicBatch = false) → (∀ f ∈ frames, Shape fork env s0 f) →
-      run.st.payer = none → (∀ x, run.state.getAccount x = s0.getAccount x) →
+      -- No frame belongs to an atomic batch.
+      (∀ f ∈ frames, f.flags.atomicBatch = false) →
+      -- Both maps leave verification to the same default code or protocol verifier.
+      (∀ f ∈ frames, Shape fork env pc1 pc2 s0 f) →
+      -- No payer has approved yet.
+      run.st.payer = none →
+      -- Every account still has its initial value.
+      (∀ x, run.state.getAccount x = s0.getAccount x) →
+      -- The first run succeeds.
       runFrames fork be1 env gp1 pc1 frames i ⟨run, none, false⟩ = .ok r1 →
+      -- The first run selects P as payer.
       ∀ P, r1.st.payer = some P →
+        -- The replay agrees if P can cover the new escrow.
         (c ≤ funds s0 P → ∃ r2,
           runFrames fork be2 (withEscrow env c) gp2 pc2 frames i ⟨run, none, false⟩ = .ok r2 ∧
             r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal) ∧
+        -- Otherwise a verification in the prefix fails.
         (funds s0 P < c → ∃ j,
           runFrames fork be2 (withEscrow env c) gp2 pc2 frames i ⟨run, none, false⟩ =
             .error (.invalid (.verifyFailed j)))
@@ -397,7 +438,7 @@ private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
     have hnb' := fun g hg => hnb g (List.mem_cons_of_mem f hg)
     have hsh' := fun g hg => hsh g (List.mem_cons_of_mem f hg)
     have codes : SameCodes s0 run.state := fun x => congrArg Account.codeHash (same x)
-    rcases hsh f List.mem_cons_self with ⟨mode, hp⟩ | ⟨mode, hpre, hnp, hcode⟩
+    rcases hsh f List.mem_cons_self with ⟨mode, hp⟩ | ⟨mode, hpre1, hpre2, hnp, hcode⟩
     · obtain ⟨receipt, steps⟩ := runFrames_proof (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver c rest
         mode nb hp ok
       obtain ⟨e1, e2⟩ := steps run
@@ -407,9 +448,9 @@ private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
       · exact unpaid
       · exact same
     · have v1 := runFrames_verify (be := be1) (env := env) (gp := gp1) (pc := pc1) (i := i)
-        (run := run) rest mode nb hpre hnp ((codes _).trans hcode)
+        (run := run) rest mode nb hpre1 hnp ((codes _).trans hcode)
       have v2 := runFrames_verify (be := be2) (env := withEscrow env c) (gp := gp2) (pc := pc2)
-        (i := i) (run := run) rest mode nb hpre hnp ((codes _).trans hcode)
+        (i := i) (run := run) rest mode nb hpre2 hnp ((codes _).trans hcode)
       have warm : ∀ a : FrameRun, frameWarm fork be2 a = frameWarm fork be1 a := fun _ => by
         unfold frameWarm
         rw [hcb]
@@ -604,10 +645,12 @@ theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre rest : List Frame}
     -- It can also take another gas price and other precompiles.
     {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
     {s : TransactionState}
-    -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
+    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
+      (f.mode = .verify ∧
+        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
+        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
         isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
     -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
@@ -642,10 +685,12 @@ theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre rest : List Frame}
     -- It can also take another gas price and other precompiles.
     {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
     {s : TransactionState}
-    -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
+    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
+      (f.mode = .verify ∧
+        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
+        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
         isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
     -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
@@ -678,10 +723,12 @@ theorem runFrames_all_baseFees_iff
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
     {be1 : BlockEnvironment fork} {gp1 : Nat} {pc1 : Address → Option Address}
     (pc2 : Address → Option Address) {s : TransactionState}
-    -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
+    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
+      (f.mode = .verify ∧
+        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
+        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
         isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
     -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.

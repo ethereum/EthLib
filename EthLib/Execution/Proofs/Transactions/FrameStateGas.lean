@@ -20,7 +20,7 @@ Each message does, at every fork.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#frame-gas-pools
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#frame-gas-pools
 -/
 
 @[expose] public section
@@ -212,10 +212,12 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
     exact Nat.le_refl _
   unfold frameStateAllowance at hBound
   -- A proof frame records no state gas.
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  by_cases proof : frame.mode = .proof
+  · rw [ite_eq_left proof] at h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact Nat.zero_le _
+  rw [ite_eq_right proof] at h
   split at h
   · cases h
     exact Nat.zero_le _
@@ -224,8 +226,10 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
     · -- The default code of a `VERIFY` frame draws at most its approval allowance.
       rename_i hverify
       cases h
-      have := defaultVerifyCode_pool_ge hverify
-      dsimp only
+      obtain ⟨scope, grant⟩ := verifyApproval_approved hverify
+      have paidNonce := attemptApproval_pool_ge grant
+      have bound := nonceStateGas_le (state := run.state.recordAccountRead target) (tx := env.tx)
+      dsimp only at paidNonce ⊢
       omega
     · cases h
       exact Nat.zero_le _
@@ -235,6 +239,9 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
   split at h
   · cases h
     exact Nat.zero_le _
+  -- A keyed sender replaces an existing indicator and uses no state gas.
+  split at h
+  · split at h <;> cases h <;> exact Nat.zero_le _
   split at h
   · split at h
     · cases h

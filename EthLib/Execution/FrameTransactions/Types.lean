@@ -56,12 +56,17 @@ def LEANSPHINCS_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a3)
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
 def DEFAULT_ACCOUNT : Address := toAddressMasked (BitVec.ofNat 256 0x8141)
 
+/-- The first storage slot of a keyed account's key, from [EIP-8141][eip-8141].
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
+def KEY_SLOT : U256 := 0x4cf110af0614b7abfdf5bfd60516d2af6541bc1d8bea938b4179b8d8c495c500
+
 /-- The first byte of a set-delegate frame's data, from [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
 def SET_DELEGATE_SELECTOR : ByteArray := ⟨#[0x00]⟩
 
-/-- The set-delegate data in [EIP-8141][eip-8141] takes one selector byte and a 20-byte address.
+/-- The length of set-delegate data in [EIP-8141][eip-8141]: a selector byte and a 20-byte address.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
 def SET_DELEGATE_DATA_LENGTH : Nat := 21

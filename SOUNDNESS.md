@@ -2607,6 +2607,7 @@ That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never de
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
 That covers the frame transactions of EIP-8141, whose frames write code through their calls.
 From Hegotá, the set-delegate operation of their default code also writes code: an indicator of EIP-7851 at the sender, whose delegate is neither the zero address nor the address reserved for the default code (`setDelegateOperation_eq_written`, `Proofs/Transactions/SetDelegate.lean`).
+A keyed sender's replacement of its indicator meets the same rule (`keyedSetDelegateOperation_written_iff`).
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
 So every code hash that an account takes is written, empty or its own from before (`HashFrom`, `Proofs/Evm/Call/CodeOrigin.lean`), and the statement over blocks keeps its form at every fork.
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
@@ -2618,10 +2619,33 @@ Messages, transactions and frame transactions keep every code table so (`txCodes
 So do a block and a run of blocks (`codesHashed_stateTransition`, `codesHashed_reaches`).
 From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
 So an account that holds an indicator of EIP-7851 before a block has its key disabled after it (`stateTransition_ecdsaDisabled`).
-Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
-For a frame transaction, that holds because the default code runs only at an account with no code.
-A frame at such an account succeeds only when its call to the account starts and ends with no error, never by the default code (`executeFrame_call_of_ecdsaDisabled`).
-The set-delegate operation never runs at such an account (`runsSetDelegate_eq_false_of_ecdsaDisabled`), and it leaves the key of the sender disabled (`ecdsaDisabled_of_setDelegateOperation`).
+An account with ECDSA disabled cannot use that key to sign an ordinary transaction or an authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
+
+From Hegotá a [keyed account][keyed8141] holds the indicator `0xef0101` followed by the reserved default account address.
+At such an account, outside the precompiles and protocol verifiers, a `VERIFY` frame runs natively.
+On success it pays for the key reads, keeps the slots warm and grants the scope in its flags (`executeFrame_keyedVerify_success`, `Proofs/Transactions/FrameKey.lean`).
+The key check succeeds exactly when the stored length is 32 to 64 bytes, the execution gas covers the reads and a proof frame states the required claim (`checkAccountKey_eq_some_true_iff`).
+That frame must target the stored verifier and its resolved claim must pair the complete key with the 32-byte or 40-byte signature hash (`provesKey_eq_true_iff`).
+The check records the slots it paid to read, even when it cannot afford the next one (`checkAccountKey_paid_reads`).
+After entry, a failed verification leaves the account values, approvals and warm sets unchanged (`executeFrame_keyedVerify_failure`).
+An account without code uses its address and the secp256k1 verifier instead.
+
+A keyed sender can replace its indicator with a wallet delegation.
+The default code checks the same precompile map as a message call (`frameHasPrecompile_eq_precompileAddress`, `Proofs/Transactions/SetDelegate.lean`).
+Without overrides this check agrees with the fork's list of precompiles (`frameHasPrecompile_some_eq_false_iff`).
+At an active precompile, even one moved by a simulation, neither form of set-delegate runs (`runsSetDelegate_eq_false_of_precompile`).
+After entry and the balance check, a successful replacement proves the current key, charges for the reads and writes the new indicator (`executeFrame_keyedSetDelegate_success`).
+A failed replacement keeps the paid reads and restores the previous journal (`executeFrame_keyedSetDelegate_failure`).
+The write preserves the state gas pool because the sender already holds an indicator (`keyedSetDelegateOperation_written_iff`).
+At an account with ECDSA disabled, a successful non-proof frame needs a successful call (`executeFrame_call_of_ecdsaDisabled`).
+Native verification and wallet replacement at a keyed account are the exceptions.
+A `VERIFY` frame at a keyed account that is also an active precompile runs that precompile, so it too needs a successful call.
+EthLib does not model the set-key and vouch operations of the default code yet.
+A `SENDER` frame that selects one of them succeeds as a call to empty code, where EIP-8141 runs the operation.
+The escrow replay theorems of `Proofs/Transactions/FrameReservation.lean` cover a prefix whose `VERIFY` frames run at accounts without code, not at keyed accounts.
+
+[keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code
+
 From Hegotá, ECRECOVER checks the code of the recovered signer under EIP-8151.
 Empty code and EIP-7702 delegation indicators pass the check directly.
 For other code, ECRECOVER returns the address only if the signer vouched for that signature under [EIP-8565][vouch8565] (`output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation`).
@@ -2964,6 +2988,7 @@ A message to a precompile address with precompiles off ends with no error, no ou
 `processMessage_callMessage_of_delegatedPrecompile` (`Proofs/Evm/Call/Instructions.lean`) proves it for the message of a call that follows a delegation.
 `processMessageCall_of_delegatedPrecompile` (`Proofs/Transactions/PrecompileDelegation.lean`) proves it, from Pectra, for a call transaction whose recipient delegates: it ends with no error and no output.
 The precompile is the one that the transaction maps the address to.
+The premise checks for a delegation after frame dispatch, since a top-level frame at a keyed account skips the delegate lookup.
 In a simulated block, a delegation to an address that a move or a code override takes out of the map runs the code at that address, as any delegation does.
 While the transaction maps the address to a precompile, the code that the state holds there never runs through a delegation, even when it is not empty.
 So code that an earlier simulated block set there stays in the state, and a delegation to it in a later block still runs nothing.

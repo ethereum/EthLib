@@ -215,21 +215,26 @@ theorem executeFrame_of_lt_access {blockEnv : BlockEnvironment fork} {env : Fram
   unfold executeFrame
   simp only [hmode, ↓reduceIte, hlt, pure, Except.pure]
 
-/-- A default-code `VERIFY` frame that pays its target access returns what the default code gives.
-
-Its target is no precompile and no protocol verifier, and holds the empty code hash. -/
+/-- Once the frame pays for access, its outcome follows the default verification code. -/
 theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
+    -- The frame requests verification.
     (hmode : frame.mode = .verify)
-    (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    -- The precompile map selects no precompile at the target.
+    (hnotPre : frameHasPrecompile fork precompiles (env.tx.resolveTarget frame) = false)
+    -- The target is outside the protocol verifiers.
     (hnotVer : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
+    -- The execution limit covers target access.
     (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat) :
+    -- The default code determines the outcome after target access.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       match defaultVerifyCode fork (run.state.recordAccountRead (env.tx.resolveTarget frame))
           ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame with
+      -- Approval keeps the state changes and warms the target.
       | .approved state pool st =>
         .ok ⟨⟨.success,
           ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run),
@@ -239,13 +244,16 @@ theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env
             journal := { run.journal with
               warmAddresses :=
                 (frameWarm fork blockEnv run).insert (env.tx.resolveTarget frame) } }⟩
+      -- Refusal charges only access and keeps the read.
       | .refused =>
         .ok ⟨⟨.failure,
           ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run), 0⟩,
           []⟩, 0, { run with state := run.state.recordAccountRead (env.tx.resolveTarget frame) }⟩
+      -- A halt charges the full execution limit and keeps the read.
       | .halted =>
         .ok ⟨failedReceipt frame.limits.execution.toNat, 0,
           { run with state := run.state.recordAccountRead (env.tx.resolveTarget frame) }⟩
+      -- A state error stops execution.
       | .aborted e => .error (.state e) := by
   have hnotLt : ¬frame.limits.execution.toNat <
       accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) :=
@@ -253,24 +261,30 @@ theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env
   unfold executeFrame
   simp only [hnotLt, hmode, hnotPre, hnotVer,
     TransactionState.getAccount_recordAccountRead, hcode, Bool.not_false, and_self, ↓reduceIte,
-    pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+    pure, Except.pure, throw, throwThe, MonadExceptOf.throw, true_or, beq_self_eq_true,
+    verifyApproval, verifyKeyCheck, Nat.sub_sub_self hbudget]
   cases defaultVerifyCode fork (run.state.recordAccountRead (env.tx.resolveTarget frame))
       ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame <;> rfl
 
-/-- A refused default-code `VERIFY` frame fails and charges only target access.
-
-It uses no state gas and leaves account state unchanged beyond the read of its target. -/
+/-- A refused default-code `VERIFY` frame fails and charges only target access. -/
 theorem executeFrame_defaultVerify_refused {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
+    -- The frame requests verification.
     (hmode : frame.mode = .verify)
-    (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    -- The precompile map selects no precompile at the target.
+    (hnotPre : frameHasPrecompile fork precompiles (env.tx.resolveTarget frame) = false)
+    -- The target is outside the protocol verifiers.
     (hnotVer : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
+    -- The execution limit covers target access.
     (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
+    -- The default code refuses approval.
     (href : defaultVerifyCode fork (run.state.recordAccountRead (env.tx.resolveTarget frame))
       ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame = .refused) :
+    -- The failed frame charges only for access and keeps only the target read.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨⟨.failure,
         ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run), 0⟩,
@@ -278,54 +292,71 @@ theorem executeFrame_defaultVerify_refused {blockEnv : BlockEnvironment fork} {e
         { run with state := run.state.recordAccountRead (env.tx.resolveTarget frame) }⟩ := by
   rw [executeFrame_eq_of_defaultVerify hmode hnotPre hnotVer hcode hbudget, href]
 
-/-- A halted default-code `VERIFY` frame consumes its full execution budget and no state gas.
-
-It leaves account state unchanged beyond the read of its target. -/
+/-- A halt consumes the execution budget and no state gas. -/
 theorem executeFrame_defaultVerify_halted {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
+    -- The frame requests verification.
     (hmode : frame.mode = .verify)
-    (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    -- The precompile map selects no precompile at the target.
+    (hnotPre : frameHasPrecompile fork precompiles (env.tx.resolveTarget frame) = false)
+    -- The target is outside the protocol verifiers.
     (hnotVer : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
+    -- The execution limit covers target access.
     (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
+    -- The default code halts.
     (hhalt : defaultVerifyCode fork (run.state.recordAccountRead (env.tx.resolveTarget frame))
       ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame = .halted) :
+    -- The failed frame keeps only the target read.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨failedReceipt frame.limits.execution.toNat, 0,
         { run with state := run.state.recordAccountRead (env.tx.resolveTarget frame) }⟩ := by
   rw [executeFrame_eq_of_defaultVerify hmode hnotPre hnotVer hcode hbudget, hhalt]
 
-/-- An execution-only default-code `VERIFY` frame approves execution and charges target access.
-
-It charges no state gas, emits no logs, gives zero refund, and warms its target.
-
-It leaves account state unchanged beyond the read of its target. -/
+/-- Approval of execution alone costs the access to the sender. -/
 theorem executeFrame_defaultVerify_approved_execution {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat}
     {frame : Frame} {run : FrameRun}
+    -- The frame requests verification.
     (hmode : frame.mode = .verify)
-    (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    -- The precompile map selects no precompile at the target.
+    (hnotPre : frameHasPrecompile fork precompiles (env.tx.resolveTarget frame) = false)
+    -- The target is outside the protocol verifiers.
     (hnotVer : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
+    -- The execution limit covers target access.
     (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
+    -- The frame occupies this position in the transaction.
     (hframe : env.tx.frames[index]? = some frame)
+    -- The frame cannot approve payment.
     (hnoPay : frame.flags.approvePayment = false)
+    -- The frame can approve execution.
     (hexec : frame.flags.approveExecution = true)
+    -- The frame supplies no data.
     (hdata : frame.data.size = 0)
+    -- A proof binds the target address to the signature hash.
     (hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 (env.tx.resolveTarget frame).toU256
       (U256.fromBeBytes env.signatureHash) = true)
+    -- The sender has yet to approve execution.
     (hnot : run.st.senderApproved = false)
+    -- The target is the sender.
     (hsender : env.tx.resolveTarget frame = env.tx.sender) :
+    -- The frame pays only for access and leaves the sender account unchanged.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
+      -- Success emits no logs and gives no refund.
       .ok ⟨⟨.success,
         ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run), 0⟩,
         []⟩, 0,
         { run with
           state := run.state.recordAccountRead (env.tx.resolveTarget frame),
+          -- The sender approves execution.
           st := { run.st with senderApproved := true },
+          -- The target stays warm.
           journal := { run.journal with
             warmAddresses :=
               (frameWarm fork blockEnv run).insert (env.tx.resolveTarget frame) } }⟩ := by
@@ -337,48 +368,65 @@ theorem executeFrame_defaultVerify_approved_execution {blockEnv : BlockEnvironme
   rw [happ]
   simp only [Nat.sub_self]
 
-/-- A payment default-code `VERIFY` frame charges target access and the nonce state gas.
-
-It increments the nonce, collects escrow, records the payer, emits no logs and warms its target.
-
-Its nonce increment and escrow run on the state after the read of the target. -/
+/-- Payment approval charges target access and the state gas for the nonce. -/
 theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat}
     {frame : Frame} {run : FrameRun} {state1 state2 : TransactionState}
+    -- The frame requests verification.
     (hmode : frame.mode = .verify)
-    (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    -- The precompile map selects no precompile at the target.
+    (hnotPre : frameHasPrecompile fork precompiles (env.tx.resolveTarget frame) = false)
+    -- The target is outside the protocol verifiers.
     (hnotVer : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
+    -- The execution limit covers target access.
     (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
+    -- The frame occupies this position in the transaction.
     (hframe : env.tx.frames[index]? = some frame)
+    -- The frame can approve payment.
     (hpay : frame.flags.approvePayment = true)
+    -- The frame supplies no data.
     (hdata : frame.data.size = 0)
+    -- A proof binds the target address to the signature hash.
     (hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 (env.tx.resolveTarget frame).toU256
       (U256.fromBeBytes env.signatureHash) = true)
+    -- Only the sender can grant execution approval, and only once.
     (hexec : frame.flags.approveExecution = true →
       run.st.senderApproved = false ∧ env.tx.resolveTarget frame = env.tx.sender)
+    -- The transaction has no payer yet.
     (hpayer : run.st.payer = none)
+    -- Execution approval precedes or accompanies payment.
     (horder : run.st.senderApproved = true ∨ frame.flags.approveExecution = true)
+    -- The target can fund the escrow.
     (hbal : env.maxCost ≤
       (run.state.getAccount (env.tx.resolveTarget frame)).balance.toNat)
+    -- The sender has room to increment its nonce.
     (hnonce : (run.state.getAccount env.tx.sender).nonce < MAX_NONCE)
+    -- The state gas covers the nonce charge.
     (hpool : nonceStateGas run.state env.tx ≤ frame.limits.state.toNat)
+    -- The nonce increment succeeds after the target read.
     (hincrement : (run.state.recordAccountRead (env.tx.resolveTarget frame)).incrementNonce fork
       env.tx.sender = .ok state1)
+    -- The payer pays the escrow from its balance.
     (hsetBal : state1.setAccountBalance fork (env.tx.resolveTarget frame)
       (BitVec.ofNat 256
         ((run.state.getAccount (env.tx.resolveTarget frame)).balance.toNat - env.maxCost)) =
       .ok state2) :
+    -- The receipt charges target access and the state gas for the nonce.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
+      -- Success emits no logs and gives no refund.
       .ok ⟨⟨.success,
         ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run),
          nonceStateGas run.state env.tx⟩,
         []⟩, 0,
         { run with
           state := state2,
+          -- The target pays and grants any execution approval in the flags.
           st := { (if frame.flags.approveExecution then { run.st with senderApproved := true }
             else run.st) with payer := some (env.tx.resolveTarget frame) },
+          -- The target stays warm.
           journal := { run.journal with
             warmAddresses :=
               (frameWarm fork blockEnv run).insert (env.tx.resolveTarget frame) } }⟩ := by

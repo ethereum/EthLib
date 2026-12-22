@@ -47,6 +47,7 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
     FrameSteps fork blockEnv env gasPrice precompiles (FrameNonceLe start) where
   read _ valid := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
+  storageRead _ _ valid := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
   clearTransient valid := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
   withReads valid _ := FrameNonceLe.of_getAccountOptional (fun _ => rfl) rfl valid
   claim valid h :=

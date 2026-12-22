@@ -32,13 +32,16 @@ That needs no authorization to store a code under such a hash.
 
 No frame may output a code that collides with an indicator.
 
-The default code of a `VERIFY` frame runs only at an account with no code.
+A [keyed account][key] can approve a `VERIFY` frame with its stored key.
 
-So a frame at an account whose key is disabled succeeds only by its call, which runs its delegate.
+As the sender, it can also replace its indicator through set-delegate.
+
+Other non-proof frames at an account with ECDSA disabled need a successful call.
 
 [EIP-7851][eip7851] makes a disabled key final.
 
 [eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#specification
+[key]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key
 -/
 
 @[expose] public section
@@ -359,6 +362,7 @@ private theorem frameSteps_holdsIndicator (parent : BlockState) (address : Addre
     address fun _ => nonempty
   exact {
     read a valid := ⟨N.read a valid.1, valid.2⟩
+    storageRead a key valid := ⟨N.storageRead a key valid.1, valid.2⟩
     clearTransient valid := ⟨N.clearTransient valid.1, valid.2⟩
     withReads valid h := ⟨N.withReads valid.1 h, valid.2⟩
     claim valid h :=
@@ -729,11 +733,13 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
     · exact g1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl
     · exact g1
   -- A proof frame only reads.
-  split at h
-  · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
+  by_cases proof : frame.mode = .proof
+  · rw [ite_eq_left proof] at h
+    obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
     cases h
     obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites hc
     exact stored.of_sameWrites hw hp
+  rw [ite_eq_right proof] at h
   split at h
   · cases h
     exact stored
@@ -742,16 +748,30 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
     · -- The default code approves only by an approval.
       rename_i hd
       cases h
-      obtain ⟨scope, ha⟩ := defaultVerifyCode_approved hd
-      exact g1.attemptApproval ha
+      obtain ⟨scope, ha⟩ := verifyApproval_approved hd
+      exact (g1.attemptApproval ha).of_sameWrites (KeyCheck.sameWrites _ _ _) rfl
     · cases h
-      exact g1
+      exact g1.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl
     · cases h
-      exact g1
+      exact g1.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl
     · cases h
   split at h
   · cases h
     exact g2
+  -- A keyed replacement stores one indicator or just records the paid reads.
+  split at h
+  · split at h
+    · cases h
+      exact g2.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl
+    · cases h
+      exact g2.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl
+    · cases h
+    · rename_i hw
+      cases h
+      obtain ⟨_, _, hset⟩ := keyedSetDelegateOperation_eq_written hw
+      have kept : FrameStored parent _ :=
+        ⟨indicatorsStored_setCode hset g2.1, (TransactionState.blockState_setCode hset).trans g2.2⟩
+      exact kept.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl
   split at h
   · split at h
     · cases h
@@ -915,15 +935,21 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
 
 /-- A frame at an account whose key is disabled succeeds only when its call ends with no error.
 
-The default code of a `VERIFY` frame runs only at an account with no code, so never there.
-
-So such a key approves no frame through the default code, as EIP-7851 makes it final.
+Native verification and wallet replacement at a keyed account are excluded.
 
 The frame must be no proof frame, and the key disabled in the state where the frame starts. -/
 theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun} {outcome : FrameOutcome} (hmode : frame.mode ≠ .proof)
     (disabled : EcdsaDisabled run.state (env.tx.resolveTarget frame))
+    -- A precompile or protocol verifier takes precedence over the stored key.
+    (notKeyedVerify : frame.mode = .verify →
+      frameHasPrecompile fork precompiles (env.tx.resolveTarget frame) = false →
+      isProtocolVerifier fork (env.tx.resolveTarget frame) = false →
+      isKeyedAccount fork run.state (env.tx.resolveTarget frame) = false)
+    -- Replacing a keyed account's indicator also runs outside the EVM.
+    (noKeyedSetDelegate : runsKeyedSetDelegate fork run.state env frame
+      (env.tx.resolveTarget frame) precompiles = false)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     (success : outcome.receipt.status = .success) :
     ∃ first ended,
@@ -939,20 +965,27 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
   unfold executeFrame at h
   dsimp only at h
   -- The frame reads its target, then its caller when it sends value.
-  generalize (if frame.value ≠ 0 then
+  generalize hs : (if frame.value ≠ 0 then
       (run.state.recordAccountRead (env.tx.resolveTarget frame)).recordAccountRead
         (frameOrigin env frame)
     else run.state.recordAccountRead (env.tx.resolveTarget frame)) = s2 at h ⊢
-  generalize env.tx.resolveTarget frame = target at h hcode
-  split at h
-  · exact absurd ‹_› hmode
+  generalize env.tx.resolveTarget frame = target at h hcode notKeyedVerify noKeyedSetDelegate hs
+  have inactive : runsKeyedSetDelegate fork s2 env frame target precompiles = false := by
+    subst s2
+    split <;> exact noKeyedSetDelegate
+  rw [ite_eq_right hmode] at h
   split at h
   · cases h
     simp [failedReceipt] at success
   split at h
-  · -- The default code needs the hash of the empty code, under which no indicator is stored.
+  · -- A disabled key has an indicator, and this verification does not use the default account.
     rename_i hguard
-    obtain ⟨-, -, -, hempty⟩ := hguard
+    obtain ⟨hv, hp, hproto, hempty | hk⟩ := hguard
+    case inr =>
+      have inactive : isKeyedAccount fork (run.state.recordAccountRead target) target = false :=
+        notKeyedVerify hv hp (by simpa using hproto)
+      rw [inactive] at hk
+      cases hk
     simp only [TransactionState.getAccount_recordAccountRead] at hempty
     rw [hempty] at hcode
     simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
@@ -961,6 +994,7 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
   split at h
   · cases h
     simp at success
+  rw [ite_eq_right (Bool.eq_false_iff.mp inactive)] at h
   split at h
   · split at h
     · cases h

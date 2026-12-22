@@ -30,7 +30,7 @@ Each abort of the frames comes from one of these steps, on a state with the prop
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -92,7 +92,32 @@ theorem defaultVerifyCode_approved {state state' : TransactionState} {view : Fra
     ∃ scope, attemptApproval fork state view pool st scope = .approved state' pool' st' :=
   ⟨_, (defaultVerifyCode_eq_approved_iff.mp h).2.2.2⟩
 
-/-- The default code of a `VERIFY` frame refuses it when no proof frame states its secp256k1 claim.
+/-- Approval by either form of the default code requires the approval step itself. -/
+theorem verifyApproval_approved {state state' : TransactionState} {view : FrameView}
+    {pool pool' : Nat} {st st' : FrameTxState} {frame : Frame} {empty : Bool} {check : KeyCheck}
+    (h : verifyApproval fork state view pool st frame empty check = .approved state' pool' st') :
+    ∃ scope, attemptApproval fork state view pool st scope = .approved state' pool' st' := by
+  unfold verifyApproval at h
+  split at h
+  · exact defaultVerifyCode_approved h
+  split at h <;> first | cases h | exact ⟨_, h⟩
+
+/-- The reads of an account key keep every write. -/
+theorem KeyCheck.sameWrites (check : KeyCheck) (state : TransactionState) (target : Address) :
+    SameWrites (check.record state target) state :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Recording the paid slots is a sequence of individual storage reads. -/
+theorem KeyCheck.record_eq (check : KeyCheck) (state : TransactionState) (target : Address) :
+    check.record state target =
+      check.slots.foldl (fun s key => s.recordStorageRead target key) state := by
+  unfold KeyCheck.record
+  generalize check.slots = slots
+  induction slots generalizing state with
+  | nil => rfl
+  | cons slot rest ih => exact ih (state.recordStorageRead target slot)
+
+/-- An account without code refuses `VERIFY` without its secp256k1 claim.
 
 A claim of another verifier, such as the leanSPHINCS one, does not count. -/
 theorem defaultVerifyCode_refused_of_provesWordClaim_eq_false {state : TransactionState}
@@ -167,6 +192,9 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
   /-- A record of a read keeps it. -/
   read : ∀ {state : TransactionState} (address : Address), P state →
     P (state.recordAccountRead address)
+  /-- The default code can read the storage of a keyed account. -/
+  storageRead : ∀ {state : TransactionState} (address : Address) (key : Bytes32), P state →
+    P (state.recordStorageRead address key)
   /-- Emptying the transient storage keeps it. -/
   clearTransient : ∀ {state : TransactionState}, P state →
     P { state with transientStorage := ∅ }
@@ -217,6 +245,7 @@ variable {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
 /-- Every step keeps the property that always holds. -/
 theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True where
   read _ _ := trivial
+  storageRead _ _ _ := trivial
   clearTransient _ := trivial
   withReads _ _ := trivial
   claim _ _ := trivial
@@ -227,6 +256,16 @@ theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True
   restore _ _ _ := trivial
 
 /-! ## One frame -/
+
+/-- Recording a key check preserves a property closed under storage reads. -/
+theorem keyReads (steps : FrameSteps fork blockEnv env gasPrice precompiles P)
+    (check : KeyCheck) (target : Address) {state : TransactionState} (valid : P state) :
+    P (check.record state target) := by
+  rw [KeyCheck.record_eq]
+  generalize check.slots = slots
+  induction slots generalizing state with
+  | nil => exact valid
+  | cons slot rest ih => exact ih (steps.storageRead _ slot valid)
 
 /-- One frame keeps the property of the loop state. -/
 theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles P)
@@ -248,10 +287,12 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
     · exact steps.read _ v1
     · exact v1
   -- A proof frame keeps only the state of its claim.
-  split at h
-  · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
+  by_cases proof : frame.mode = .proof
+  · rw [ite_eq_left proof] at h
+    obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
     cases h
     exact steps.claim valid hc
+  rw [ite_eq_right proof] at h
   split at h
   · cases h
     exact valid
@@ -259,16 +300,30 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
   · split at h
     · rename_i hd
       cases h
-      obtain ⟨scope, ha⟩ := defaultVerifyCode_approved hd
-      exact steps.approve rfl v1 ha
+      obtain ⟨scope, ha⟩ := verifyApproval_approved hd
+      exact steps.keyReads _ _ (steps.approve rfl v1 ha)
     · cases h
-      exact v1
+      exact steps.keyReads _ _ v1
     · cases h
-      exact v1
+      exact steps.keyReads _ _ v1
     · cases h
   split at h
   · cases h
     exact v2
+  -- A keyed sender pays for its reads whether the write succeeds or fails.
+  split at h
+  · rename_i hruns
+    split at h
+    · cases h
+      exact steps.keyReads _ _ v2
+    · cases h
+      exact steps.keyReads _ _ v2
+    · cases h
+    · rename_i hw
+      cases h
+      obtain ⟨_, hzero, hset⟩ := keyedSetDelegateOperation_eq_written hw
+      exact steps.keyReads _ _
+        (steps.setDelegate (hegota_le_of_runsKeyedSetDelegate hruns) hzero v2 hset)
   split at h
   · rename_i hprep
     split at h
@@ -307,6 +362,7 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
 theorem readsLe (base : TransactionState) :
     FrameSteps fork blockEnv env gasPrice precompiles (base.ReadsLe ·) where
   read _ valid := valid.trans ((TransactionState.ReadsMore.recordAccountRead _ _).readsLe)
+  storageRead _ _ valid := valid.trans (TransactionState.ReadsMore.recordStorageRead _ _ _).readsLe
   clearTransient valid := ⟨valid.accountReads, valid.storageReads⟩
   withReads valid hprep := valid.trans (by
     have hr := readsLe_prepareFirstFrame_error hprep
@@ -387,10 +443,12 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
     · exact steps.read _ v1
     · exact v1
   -- The claim of a proof frame aborts from the loop state.
-  split at h
-  · rcases bind_eq_error h with hc | ⟨_, -, h⟩
+  by_cases proof : frame.mode = .proof
+  · rw [ite_eq_left proof] at h
+    rcases bind_eq_error h with hc | ⟨_, -, h⟩
     · exact .inr ⟨_, _, _, valid, hc⟩
     · cases h
+  rw [ite_eq_right proof] at h
   split at h
   · cases h
   split at h
@@ -399,7 +457,10 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
     · cases h
     · cases h
     · rename_i hd
-      exact (defaultVerifyCode_aborted hd).elim
+      unfold verifyApproval at hd
+      split at hd
+      · exact (defaultVerifyCode_aborted hd).elim
+      split at hd <;> first | cases hd | exact (attemptApproval_aborted hd).elim
   split at h
   · cases h
   rename_i hpays
@@ -408,6 +469,14 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
       frame.value.toNat ≤ (s2.getAccount (frameOrigin env frame)).balance.toNat := fun hv => by
     rw [horigin]
     exact Nat.le_of_not_lt fun hlt => hpays ⟨hv, hlt⟩
+  -- Replacing a keyed indicator never aborts.
+  split at h
+  · split at h
+    · cases h
+    · cases h
+    · rename_i habort
+      exact absurd habort (keyedSetDelegateOperation_ne_aborted _ _ _ _ _ _)
+    · cases h
   split at h
   · rename_i read hprep
     split at h

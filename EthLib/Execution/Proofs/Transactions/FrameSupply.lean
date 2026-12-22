@@ -21,7 +21,7 @@ At the end, the payer gets back what the fee leaves of the escrow, and the coinb
 
 So the supply goes down by the fee at the base fees, by [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -69,11 +69,13 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
     subst hs2
     split <;> exact ⟨rfl, rfl⟩
   -- A proof frame only reads, and keeps the approval context of the loop.
-  split at h
-  · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
+  by_cases proof : frame.mode = .proof
+  · rw [ite_eq_left proof] at h
+    obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
     cases h
     obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites hc
     exact ⟨by rw [TransactionState.supply_eq_of_getAccountOptional (hw.getAccountOptional hp)], hp⟩
+  rw [ite_eq_right proof] at h
   split at h
   · cases h
     exact ⟨rfl, rfl⟩
@@ -82,7 +84,7 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
     -- The default code approves by an approval of the frame view, whose escrow is that of `env`.
     · rename_i hd
       cases h
-      obtain ⟨scope, ha⟩ := defaultVerifyCode_approved hd
+      obtain ⟨scope, ha⟩ := verifyApproval_approved hd
       have h1 := attemptApproval_escrow ha
       have h2 := rel_of_approved (P := fun a b => b.blockState = a.blockState)
         (fun _ => rfl) (fun hab hbc => hbc.trans hab) TransactionState.blockState_incrementNonce
@@ -96,6 +98,19 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
   split at h
   · cases h
     exact ⟨by rw [v2.1], v2.2⟩
+  -- Key reads and a replacement of the indicator preserve all balances and the escrow.
+  split at h
+  · split at h
+    · cases h
+      exact ⟨congrArg (· + _) v2.1, v2.2⟩
+    · cases h
+      exact ⟨congrArg (· + _) v2.1, v2.2⟩
+    · cases h
+    · rename_i hw
+      cases h
+      obtain ⟨_, -, hset⟩ := keyedSetDelegateOperation_eq_written hw
+      exact ⟨congrArg (· + _) ((TransactionState.supply_setCode hset).trans v2.1),
+        (TransactionState.blockState_setCode hset).trans v2.2⟩
   split at h
   · split at h
     · cases h

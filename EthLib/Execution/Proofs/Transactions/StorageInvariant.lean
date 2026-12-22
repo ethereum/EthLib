@@ -149,15 +149,17 @@ theorem prepareFirstFrame_keepsAt
       cases hc
       exact ⟨rfl, rfl⟩
     -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    have plain : ∀ framed t, firstFrameCode fork framed t code = code :=
+      firstFrameCode_eq_of_ne_default (by rw [hyp.noDelegate fork]; nofun)
     refine run.result_of (fun _ => ?_) fun delegate _ hdel => ?_
     · refine ⟨base', fun hold hat => ?_, nofun⟩
       obtain ⟨rfl, rfl⟩ := hcode hat hold
-      exact ⟨rfl, by simp [FirstFrame.ofMeter, htarget]⟩
+      exact ⟨by simp [FirstFrame.ofMeter, plain], by simp [FirstFrame.ofMeter, htarget]⟩
     · refine ⟨base'.trans (keepsAt_recordAccountRead _ _), fun hold hat => ?_, nofun⟩
       -- A call to `address` finds no delegate, since its code names none.
       obtain ⟨rfl, rfl⟩ := hcode hat hold
       split at hdel
-      · rw [hyp.noDelegate fork] at hdel
+      · rw [plain, hyp.noDelegate fork] at hdel
         cases hdel
       · cases hdel
 
