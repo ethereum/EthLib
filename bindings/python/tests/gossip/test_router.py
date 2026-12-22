@@ -443,8 +443,8 @@ def test_full_mesh_admits_only_outbound_peers() -> None:
     graft = Rpc(control=Control(graft=(Graft(topic_id=TOPIC),)))
     inbound, out = _receive(C, graft, JOINED, params=params)
     assert _mesh(inbound) == (A, B)
-    # v1.0 answers a GRAFT that the router does not take with a PRUNE, so C drops its link.
-    # The pruning backoff of 60 s, from now at 1 s, and the score reads no arrival in the mesh.
+    # EthLib's choice: a declined GRAFT gets a PRUNE, as v1.0 answers one for a left topic.
+    # Now is 1 s, the backoff ends 60 s later, and no arrival in the mesh is named.
     assert inbound.backoff == (((TOPIC, C), 61_000),)
     assert out == Out(control=((C, Control(prune=(Prune(topic_id=TOPIC, backoff=60),))),))
     outbound, out = _receive(C, graft, replace(JOINED, outbound=(C,)), params=params)
