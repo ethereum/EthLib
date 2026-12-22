@@ -205,7 +205,7 @@ structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : Tr
       ((read.recordAccountRead target).getAccount target).codeHash = .ok code
   /-- The delegate that the code of the recipient names, if any. -/
   delegate : Option Address
-  /-- A delegation indicator names a delegate after the frame selects any native code. -/
+  /-- After a frame swaps in empty code for native execution, an indicator names its delegate. -/
   delegateOk :
     -- Before Pectra no code names one, and from Hegotá a protocol verifier names none.
     --

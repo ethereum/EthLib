@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Evm.Delegation
 public import EthLib.Execution.Evm.FrameApproval
 public import EthLib.Execution.Evm.Gas.Prices
+public import EthLib.Execution.Evm.ProtocolVerifiers
 
 /-!
 # `Transactions.FrameKey`
@@ -22,12 +23,7 @@ open EthLib.Execution.Evm
 open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State
 
-/-- The first storage slot of the key, from [EIP-8141][constants].
-
-[constants]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
-def KEY_SLOT : U256 := 0x4cf110af0614b7abfdf5bfd60516d2af6541bc1d8bea938b4179b8d8c495c500
-
-/-- Only the indicator with ECDSA disabled selects the default code, from Hegotá. -/
+/-- Whether a code is the keyed indicator, which selects the default code from Hegotá. -/
 def isKeyedCode (fork : Fork) (code : ByteArray) : Bool :=
   -- EIP-8141, Delegation to the default code: `0xef0101 || DEFAULT_ACCOUNT`.
   decide (.hegota ≤ fork) && code == ecdsaDisabledIndicator DEFAULT_ACCOUNT
@@ -37,6 +33,18 @@ def isKeyedCode (fork : Fork) (code : ByteArray) : Bool :=
 A missing code takes the ordinary call path, which reports the state error. -/
 def isKeyedAccount (fork : Fork) (state : TransactionState) (target : Address) : Bool :=
   (state.getAccountCode target).toOption.any (isKeyedCode fork)
+
+/-- The recipient code to resolve at the start of a transaction or one of its frames.
+
+Only a top-level frame uses the native [default code][default] at a keyed account.
+
+[default]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code -/
+def firstFrameCode (fork : Fork) (framed : Bool) (target : Address) (code : ByteArray) :
+    ByteArray :=
+  -- EIP-8141, Delegation to the default code: a frame that runs it does not follow the indicator.
+  --
+  -- Keeping the original code address lets an active precompile run before the default code.
+  if framed ∧ !isProtocolVerifier fork target ∧ isKeyedCode fork code then .empty else code
 
 /-- The result of checking a stored key, with the gas left and the slots read. -/
 structure KeyCheck where
@@ -83,30 +91,31 @@ The first two words hold a key of up to 43 bytes, after the verifier and the len
 def checkAccountKey (fork : Fork) (state : TransactionState) (env : FrameTxEnv) (target : Address)
     (gas : Nat) (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) : KeyCheck :=
   -- EIP-8141, Account key: read the first two words in order, charging each before the read.
-  let a := KEY_SLOT.toBeBytes
-  let b := U256.toBeBytes (KEY_SLOT + 1)
-  let c := U256.toBeBytes (KEY_SLOT + 2)
-  let first := keyReadCost fork warm target a
-  if gas < first then { result := none, gasLeft := 0, slots := [] } else
-  let both := first + keyReadCost fork warm target b
-  if gas < both then { result := none, gasLeft := 0, slots := [a] } else
-  let word := (state.getStorage target a).toBeBytes
+  let slot0 := KEY_SLOT.toBeBytes
+  let slot1 := U256.toBeBytes (KEY_SLOT + 1)
+  let slot2 := U256.toBeBytes (KEY_SLOT + 2)
+  let oneWordCost := keyReadCost fork warm target slot0
+  if gas < oneWordCost then { result := none, gasLeft := 0, slots := [] } else
+  let twoWordsCost := oneWordCost + keyReadCost fork warm target slot1
+  if gas < twoWordsCost then { result := none, gasLeft := 0, slots := [slot0] } else
+  let word := (state.getStorage target slot0).toBeBytes
   -- The first 20 bytes name the verifier.
   let verifier : Address := Vector.ofFn fun i => word[i.val]
   -- The next byte gives the key length k, with 32 <= k <= 64.
   let k := word[20].toNat
-  if k < 32 ∨ 64 < k then { result := some false, gasLeft := gas - both, slots := [a, b] } else
-  let data := bytesOfVector word ++ bytesOfVector (state.getStorage target b).toBeBytes
+  if k < 32 ∨ 64 < k then
+    { result := some false, gasLeft := gas - twoWordsCost, slots := [slot0, slot1] } else
+  let data := bytesOfVector word ++ bytesOfVector (state.getStorage target slot1).toBeBytes
   -- Only a longer key needs a third read.
   if 43 < k then
-    let all := both + keyReadCost fork warm target c
-    if gas < all then { result := none, gasLeft := 0, slots := [a, b] } else
-    let data := data ++ bytesOfVector (state.getStorage target c).toBeBytes
+    let threeWordsCost := twoWordsCost + keyReadCost fork warm target slot2
+    if gas < threeWordsCost then { result := none, gasLeft := 0, slots := [slot0, slot1] } else
+    let data := data ++ bytesOfVector (state.getStorage target slot2).toBeBytes
     -- The key starts at byte 21 and excludes right padding.
     { result := some (provesKey env verifier (data.extract 21 (21 + k))),
-      gasLeft := gas - all, slots := [a, b, c] }
+      gasLeft := gas - threeWordsCost, slots := [slot0, slot1, slot2] }
   else
     { result := some (provesKey env verifier (data.extract 21 (21 + k))),
-      gasLeft := gas - both, slots := [a, b] }
+      gasLeft := gas - twoWordsCost, slots := [slot0, slot1] }
 
 end EthLib.Execution.Transactions

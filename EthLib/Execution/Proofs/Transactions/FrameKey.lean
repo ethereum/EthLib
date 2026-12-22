@@ -30,7 +30,7 @@ variable {fork : Fork}
 
 /-- The proof frame must name the verifier and bind the key to one of the two digest widths. -/
 theorem provesKey_eq_true_iff
-    -- The verifier and key come from the account.
+    -- Any verifier and key.
     {env : FrameTxEnv} {verifier : Address} {key : ByteArray} :
     -- The key matches exactly when the transaction contains a matching claim.
     provesKey env verifier key = true ↔
@@ -56,27 +56,27 @@ theorem provesKey_eq_true_iff
 
 /-- Authentication requires all the reads for the stored key and a claim under its verifier. -/
 theorem checkAccountKey_eq_some_true_iff
-    -- Read the slots of the target at their entry prices.
+    -- The state, transaction, target, execution gas and warm slots at entry.
     (state : TransactionState) (env : FrameTxEnv) (target : Address) (gas : Nat)
     (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :
     -- The key occupies up to three consecutive slots.
-    let a := KEY_SLOT.toBeBytes
-    let b := U256.toBeBytes (KEY_SLOT + 1)
-    let c := U256.toBeBytes (KEY_SLOT + 2)
+    let slot0 := KEY_SLOT.toBeBytes
+    let slot1 := U256.toBeBytes (KEY_SLOT + 1)
+    let slot2 := U256.toBeBytes (KEY_SLOT + 2)
     -- The first word gives the verifier and the length of the key.
-    let word := (state.getStorage target a).toBeBytes
+    let word := (state.getStorage target slot0).toBeBytes
     let verifier : Address := Vector.ofFn fun i => word[i.val]
     let k := word[20].toNat
     -- Two words hold up to 43 bytes of key after the 21 bytes of metadata.
-    let twoWords := bytesOfVector word ++ bytesOfVector (state.getStorage target b).toBeBytes
-    let data := if 43 < k then twoWords ++ bytesOfVector (state.getStorage target c).toBeBytes
+    let twoWords := bytesOfVector word ++ bytesOfVector (state.getStorage target slot1).toBeBytes
+    let data := if 43 < k then twoWords ++ bytesOfVector (state.getStorage target slot2).toBeBytes
       else twoWords
     (checkAccountKey fork state env target gas warm).result = some true ↔
       -- The length is valid.
       32 ≤ k ∧ k ≤ 64 ∧
       -- The budget pays for precisely the required words.
-      keyReadCost fork warm target a + keyReadCost fork warm target b +
-        (if 43 < k then keyReadCost fork warm target c else 0) ≤ gas ∧
+      keyReadCost fork warm target slot0 + keyReadCost fork warm target slot1 +
+        (if 43 < k then keyReadCost fork warm target slot2 else 0) ≤ gas ∧
       -- The verifier and key match a claim, ignoring padding after the key.
       provesKey env verifier (data.extract 21 (21 + k)) = true := by
   unfold checkAccountKey
@@ -101,22 +101,22 @@ theorem checkAccountKey_paid_reads
     (state : TransactionState) (env : FrameTxEnv) (target : Address) (gas : Nat)
     (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :
     -- The consecutive slots have independent access prices.
-    let a := KEY_SLOT.toBeBytes
-    let b := U256.toBeBytes (KEY_SLOT + 1)
-    let c := U256.toBeBytes (KEY_SLOT + 2)
-    let first := keyReadCost fork warm target a
-    let both := first + keyReadCost fork warm target b
+    let slot0 := KEY_SLOT.toBeBytes
+    let slot1 := U256.toBeBytes (KEY_SLOT + 1)
+    let slot2 := U256.toBeBytes (KEY_SLOT + 2)
+    let oneWordCost := keyReadCost fork warm target slot0
+    let twoWordsCost := oneWordCost + keyReadCost fork warm target slot1
     -- Only a valid length above 43 requires a third word.
-    let k := (state.getStorage target a).toBeBytes[20].toNat
+    let k := (state.getStorage target slot0).toBeBytes[20].toNat
     let third := 43 < k ∧ k ≤ 64
-    let price := if third then both + keyReadCost fork warm target c else both
+    let price := if third then twoWordsCost + keyReadCost fork warm target slot2 else twoWordsCost
     let check := checkAccountKey fork state env target gas warm
     -- The check covers only the slots that the budget paid for.
-    check.slots = (if gas < first then [] else if gas < both then [a]
-      else if third ∧ price ≤ gas then [a, b, c] else [a, b]) ∧
-    -- An exceptional halt leaves no gas.
+    check.slots = (if gas < oneWordCost then [] else if gas < twoWordsCost then [slot0]
+      else if third ∧ price ≤ gas then [slot0, slot1, slot2] else [slot0, slot1]) ∧
+    -- The gas left is the budget less the price, so a halt leaves none.
     check.gasLeft = gas - price ∧
-    -- A malformed length with two paid reads reverts instead of halting.
+    -- The check halts exactly when the budget falls short of the price.
     (check.result = none ↔ gas < price) := by
   unfold checkAccountKey
   dsimp only
@@ -235,7 +235,7 @@ theorem executeFrame_keyedVerify_failure
     (mode : frame.mode = .verify)
     -- The frame runs to completion.
     (ran : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
-    -- Entry succeeded, so the target is among the reads.
+    -- The execution limit covers the target access.
     (paid : accountAccessCost fork (target ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
     -- Verification failed after entry.
@@ -285,11 +285,6 @@ theorem executeFrame_keyedSetDelegate_success
     (ht : env.tx.resolveTarget frame = env.tx.sender)
     -- The keyed sender selects the set-delegate operation.
     (keyed : runsKeyedSetDelegate fork run.state env frame env.tx.sender precompiles = true)
-    -- The frame pays for entry.
-    (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
-      frame.limits.execution.toNat)
-    -- The sender can cover the transfer to itself.
-    (balance : frame.value.toNat ≤ (run.state.getAccount env.tx.sender).balance.toNat)
     -- The frame returns a receipt.
     (ran : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     -- The replacement succeeds.
@@ -300,6 +295,8 @@ theorem executeFrame_keyedSetDelegate_success
     let access := accountAccessCost fork (sender ∉ frameWarm fork blockEnv run)
     let state := run.state.recordAccountRead sender
     let check := checkAccountKey fork state env sender (budget - access) run.journal.warmKeys
+    -- The frame paid for entry, and the sender covered the transfer to itself.
+    access ≤ budget ∧ frame.value.toNat ≤ (run.state.getAccount sender).balance.toNat ∧
     -- The data names an allowed wallet.
     ∃ address : WalletDelegate, setDelegateRecipient frame.data = some address ∧
       -- The transaction proves the key and can pay for the write.
@@ -325,11 +322,30 @@ theorem executeFrame_keyedSetDelegate_success
     exact keyed.2.1
   have hk : runsKeyedSetDelegate fork (run.state.recordAccountRead env.tx.sender)
       env frame env.tx.sender precompiles = true := keyed
+  -- A frame that cannot pay for entry fails.
+  have paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+      frame.limits.execution.toNat := by
+    refine Nat.not_lt.mp fun short => ?_
+    rw [executeFrame_of_lt_access (by simp [mode]) (by rwa [ht])] at ran
+    cases ran
+    cases success
+  -- A frame whose sender cannot cover the transfer fails.
+  have balance : frame.value.toNat ≤ (run.state.getAccount env.tx.sender).balance.toNat := by
+    refine Nat.not_lt.mp fun short => ?_
+    have nonzero : frame.value ≠ 0 := fun zero => by simp [zero] at short
+    unfold executeFrame at ran
+    simp only [mode, ht, reduceCtorEq, ↓reduceIte, Nat.not_lt.mpr paid, false_and, frameOrigin,
+      TransactionState.recordAccountRead_recordAccountRead,
+      TransactionState.getAccount_recordAccountRead, nonzero, short, ne_eq, not_false_eq_true,
+      and_self, pure, Except.pure] at ran
+    cases ran
+    cases success
   unfold executeFrame at ran
   simp only [mode, ht, reduceCtorEq, ↓reduceIte, Nat.not_lt.mpr paid, false_and, frameOrigin,
     TransactionState.recordAccountRead_recordAccountRead, ite_self,
     TransactionState.getAccount_recordAccountRead, Nat.not_lt.mpr balance, and_false, hk] at ran
   dsimp only
+  refine ⟨paid, balance, ?_⟩
   split at ran
   · cases ran
     cases success

@@ -106,9 +106,9 @@ def defaultVerifyCode (fork : Fork) (state : TransactionState) (view : FrameView
 
 /-- The stored key check of a `VERIFY` frame, after the checks that need no storage.
 
-An account with no code authenticates through its secp256k1 claim, without storage reads.
+An account with no code reads no storage, so its result is unused and the approval checks its claim.
 
-[Source][default].
+It follows the [default code][default] of EIP-8141.
 
 [default]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#default-code -/
 def verifyKeyCheck (fork : Fork) (state : TransactionState) (env : FrameTxEnv) (frame : Frame)
@@ -119,7 +119,7 @@ def verifyKeyCheck (fork : Fork) (state : TransactionState) (env : FrameTxEnv) (
     { result := some false, gasLeft := gas, slots := [] }
   else checkAccountKey fork state env target gas warm
 
-/-- A keyed account grants an approval only on a claim for its stored key. -/
+/-- A native `VERIFY` approval: by the secp256k1 claim without code, else by the stored key. -/
 def verifyApproval (fork : Fork) (state : TransactionState) (view : FrameView) (pool : Nat)
     (st : FrameTxState) (frame : Frame) (empty : Bool) (check : KeyCheck) : ApprovalOutcome :=
   if empty then defaultVerifyCode fork state view pool st frame else
@@ -270,7 +270,7 @@ The check of Hegotá only mirrors the fork of the frame transaction, which start
 
 [default]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#default-code -/
 def runsSetDelegate (fork : Fork) (env : FrameTxEnv) (frame : Frame) (account : Account)
-    (precompiles : Address → Option Address := some) : Bool :=
+    (precompiles : Address → Option Address) : Bool :=
   let target := env.tx.resolveTarget frame
   -- Frame transactions, and the indicators of EIP-7851, start at Hegotá.
   decide (.hegota ≤ fork) &&
@@ -300,6 +300,8 @@ def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTx
     let delegate := setDelegateAddress frame.data h
     if delegate = NULL_ADDRESS ∨ delegate = DEFAULT_ACCOUNT then .reverted
     -- Step 2: the 66-byte secp256k1 claim of the sender, left-padded, on the signature hash.
+    --
+    -- The secp256k1 verifier accepts only a 32-byte message, so the 40-byte claim never holds.
     else if !env.provesWordClaim SECP256K1_VERIFIER.toU256 sender.toU256
         (U256.fromBeBytes env.signatureHash) then .reverted
     else
@@ -321,7 +323,7 @@ def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTx
 
 [op]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation -/
 def runsKeyedSetDelegate (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
-    (frame : Frame) (target : Address) (precompiles : Address → Option Address := some) : Bool :=
+    (frame : Frame) (target : Address) (precompiles : Address → Option Address) : Bool :=
   -- EIP-8141, Default code: a sender frame to the sender with the one-byte selector.
   decide (.hegota ≤ fork) && frame.mode == .sender && target == env.tx.sender &&
     decide (1 ≤ frame.data.size) && frame.data.extract 0 1 == SET_DELEGATE_SELECTOR &&
@@ -332,7 +334,7 @@ def runsKeyedSetDelegate (fork : Fork) (state : TransactionState) (env : FrameTx
 /-- A wallet address allowed by step 1 of the set-delegate operation. -/
 abbrev WalletDelegate := { a : Address // a ≠ NULL_ADDRESS ∧ a ≠ DEFAULT_ACCOUNT }
 
-/-- Reject a malformed or reserved destination before charging for any key reads. -/
+/-- Reject a malformed, zero or reserved destination before any key read. -/
 def setDelegateRecipient (data : ByteArray) : Option WalletDelegate :=
   if h : data.size = SET_DELEGATE_DATA_LENGTH then
     let address := setDelegateAddress data h
@@ -429,7 +431,7 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
     return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
   -- EIP-8141, Set-delegate operation: a keyed sender can replace its own indicator.
   --
-  -- A transfer to itself passes the balance check above and changes no balance.
+  -- After the balance check above, a transfer to itself changes no balance.
   if runsKeyedSetDelegate fork state env frame target precompiles then
     let delegate := setDelegateRecipient frame.data
     let check := keyedSetDelegateCheck fork state env target delegate (budget - access)

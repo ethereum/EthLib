@@ -58,7 +58,7 @@ private theorem sameCodes_of_approved {state state' : TransactionState} {view : 
     (fun h => sameCodes_modifyState (fun _ _ e => by cases e; rfl) h)
     (fun h => sameCodes_modifyState (fun _ _ e => by cases e; rfl) h) h
 
-/-- Whether both runs use a protocol verifier or both use the default `VERIFY` code. -/
+/-- Whether both runs use a protocol verifier or the `VERIFY` default code of a codeless account. -/
 private def Shape (fork : Fork) (env : FrameTxEnv) (pc1 pc2 : Address → Option Address)
     (s : TransactionState) (f : Frame) : Prop :=
   (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨

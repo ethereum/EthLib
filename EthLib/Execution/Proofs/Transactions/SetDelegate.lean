@@ -16,6 +16,8 @@ The write sets the code of the sender to that indicator, and changes no other ac
 
 The write disables the ECDSA key of the sender.
 
+A keyed sender can also replace its indicator, after a fresh check of its stored key.
+
 Source: [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation
@@ -430,7 +432,7 @@ theorem ecdsaDisabled_of_setDelegateOperation (nonempty : IndicatorsNotEmpty)
 /-- When a frame runs set-delegate at a sender without code and without overrides. -/
 theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account : Account} :
     -- The operation runs exactly when all these conditions hold.
-    runsSetDelegate fork env frame account = true ↔
+    runsSetDelegate fork env frame account some = true ↔
       -- The fork is Hegotá or later.
       .hegota ≤ fork ∧
       -- The target is no precompile.
@@ -452,7 +454,7 @@ theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account 
 
 /-- With no override of the precompiles, the sender of a set-delegate frame maps to none. -/
 theorem isPrecompile_eq_false_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame}
-    {account : Account} (h : runsSetDelegate fork env frame account = true) :
+    {account : Account} (h : runsSetDelegate fork env frame account some = true) :
     ∀ address, some env.tx.sender = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false := by
   obtain ⟨_, hnotPre, _, _, _, htarget, _, _⟩ := runsSetDelegate_eq_true_iff.mp h
@@ -488,9 +490,11 @@ theorem sender_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame} {account : 
 Such an account holds an indicator, so its code hash is not that of the empty code. -/
 theorem runsSetDelegate_eq_false_of_ecdsaDisabled {state : TransactionState} {env : FrameTxEnv}
     {frame : Frame} (disabled : EcdsaDisabled state (env.tx.resolveTarget frame)) :
-    runsSetDelegate fork env frame (state.getAccount (env.tx.resolveTarget frame)) = false := by
+    runsSetDelegate fork env frame (state.getAccount (env.tx.resolveTarget frame)) some =
+      false := by
   obtain ⟨code, hcode, hd⟩ := disabled
   cases hruns : runsSetDelegate fork env frame (state.getAccount (env.tx.resolveTarget frame))
+      some
   · rfl
   -- The code under the hash of the empty code is empty, which is no indicator.
   rw [codeHash_of_runsSetDelegate hruns] at hcode
@@ -506,7 +510,7 @@ theorem runsSetDelegate_eq_false_of_ecdsaDisabled_read {state : TransactionState
     (disabled : EcdsaDisabled state (env.tx.resolveTarget frame)) :
     runsSetDelegate fork env frame
       ((state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
-        (env.tx.resolveTarget frame)) = false := by
+        (env.tx.resolveTarget frame)) some = false := by
   rw [TransactionState.getAccount_recordAccountRead]
   exact runsSetDelegate_eq_false_of_ecdsaDisabled disabled
 
@@ -518,8 +522,8 @@ Its call to empty code stops with no error and keeps all remaining execution and
 theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
-    (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame)) =
-      true)
+    (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame))
+      some = true)
     (hvalue : frame.value = 0)
     (hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
@@ -678,8 +682,8 @@ theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {en
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
     -- The frame runs set-delegate.
-    (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame)) =
-      true)
+    (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame))
+      some = true)
     -- It transfers no value.
     (hvalue : frame.value = 0)
     -- The execution gas covers the target access.
@@ -711,8 +715,8 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
     -- The frame runs set-delegate.
-    (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame)) =
-      true)
+    (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame))
+      some = true)
     -- It transfers no value.
     (hvalue : frame.value = 0)
     -- The execution gas covers the target access.
@@ -760,8 +764,8 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
     -- The frame runs set-delegate.
-    (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame)) =
-      true)
+    (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame))
+      some = true)
     -- It transfers no value.
     (hvalue : frame.value = 0)
     -- The precompile map, which a simulation can override, sends the sender to no precompile.

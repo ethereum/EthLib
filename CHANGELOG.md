@@ -6809,6 +6809,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) checks the verifier and key in the account's storage ([#7065](https://github.com/ethereum/EthLib/pull/7065)).
+  Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
+  A keyed sender can also replace its indicator with a wallet through a set-delegate frame.
+  The frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
+  In Lean, supply `storageRead` when constructing `FrameSteps` to show that recording a storage read preserves the property.
+  For `executeFrame_call_of_ecdsaDisabled`, exclude native verification and wallet replacement at a keyed account.
+  A simulation that moves a precompile gives it priority over native verification and set-delegate at the new address.
+  Pass the precompile map, `some` without overrides, as the last argument of `runsSetDelegate`.
+  For `executeFrame_eq_of_defaultVerify` and the `executeFrame_defaultVerify_*` theorems, show that `frameHasPrecompile` returns false for the target under that map.
+  In `runFrames_escrow_replay_of_le`, `runFrames_escrow_replay_of_lt` and `runFrames_all_baseFees_iff`, show this for each default verification at an account without code in both runs.
+  Without overrides, use `frameHasPrecompile_some_eq_false_iff` to discharge the new conditions from the fork's list.
+  For `FirstFrameCallRun.delegateOk`, `FirstFrameCallRun.result_of`, `prepareFirstFrame_call_eq_ok` and `processMessageCall_of_delegatedPrecompile`, use `firstFrameCode` to select the code before looking up the delegate.
+  It returns empty code for native execution at a keyed account and otherwise keeps the recipient's code.
+
 - On the PQ branch, a sender without code uses the [EIP-8141 set-delegate operation](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation) to install a wallet at Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Send `0x00` followed by the 20-byte delegate address in a `SENDER` frame to the sender.
   The old prefix `0xca5eb5e1` leaves the code of the sender unchanged: the frame returns as empty code does.
@@ -6817,20 +6831,6 @@ Not yet released.
   `setDelegateOperation_eq_reverted_iff` and `executeFrame_setDelegate_reverted` include the reserved address, and `setDelegateOperation_eq_reverted_of_defaultAccount` (new) proves its revert.
   `setDelegateOperation_eq_written` concludes that the delegate is not the reserved address.
   `setDelegateOperation_eq_halted_iff`, `setDelegateOperation_eq_written_iff`, `setDelegateOperation_eq_written_of`, `executeFrame_setDelegate_halted` and `executeFrame_setDelegate_written` require that the delegate is not the reserved address.
-
-- On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) now checks the verifier and key in the account's storage.
-  Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
-  A keyed sender can also replace its indicator with a wallet through a set-delegate frame.
-  The frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
-  In Lean, supply `storageRead` when constructing `FrameSteps` to show that recording a storage read preserves the property.
-  For `executeFrame_call_of_ecdsaDisabled`, exclude native verification and wallet replacement at a keyed account.
-  A simulation that moves a precompile now gives it priority over verification and set-delegate at the new address.
-  Pass the simulation's precompile map as the last argument to `runsSetDelegate` and `runsKeyedSetDelegate` when using overrides.
-  In `DefaultVerify.lean` and `FrameKey.lean`, show that `frameHasPrecompile` returns false for the target under that map.
-  In `runFrames_escrow_replay_of_le`, `runFrames_escrow_replay_of_lt` and `runFrames_all_baseFees_iff`, show this for each default verification in both runs.
-  Without overrides, use `frameHasPrecompile_some_eq_false_iff` to discharge the new conditions from the fork's list.
-  For `FirstFrameCallRun.delegateOk`, `FirstFrameCallRun.result_of`, `prepareFirstFrame_call_eq_ok` and `processMessageCall_of_delegatedPrecompile`, use `firstFrameCode` to select the code before looking up the delegate.
-  It returns empty code for native execution at a keyed account and otherwise keeps the recipient's code.
 
 - From Hegotá on the PQ branch, a static call that runs APPROVE outside a VERIFY frame halts exceptionally, as [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa) requires ([#7050](https://github.com/ethereum/EthLib/pull/7050)).
   The call consumes all its execution gas even when the target or scope would cause a revert.

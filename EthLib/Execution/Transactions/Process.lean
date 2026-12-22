@@ -251,18 +251,6 @@ def FirstFrame.ofMeter {fork : Fork} (message : Message fork) (state : Transacti
     (substate : Substate) (refund : Nat) (meter : Meter) : FirstFrame fork Meter :=
   ⟨{ message with gas := GasMeter.gasHeld meter }, state, substate, refund, meter, Nat.le_refl _⟩
 
-/-- The recipient code to resolve at the start of a transaction or one of its frames.
-
-Only a top-level frame uses the native [default code][default] at a keyed account.
-
-[default]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code -/
-def firstFrameCode (fork : Fork) (framed : Bool) (target : Address) (code : ByteArray) :
-    ByteArray :=
-  -- EIP-8141, Behavior: a frame never follows the keyed indicator.
-  --
-  -- Keeping the original code address lets an active precompile run before the default code.
-  if framed ∧ !isProtocolVerifier fork target ∧ isKeyedCode fork code then .empty else code
-
 /-- The first frame of a transaction at `fork`, on the chain `chainId`, or the error that stops it.
 
 Its sources:

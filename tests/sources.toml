@@ -162,7 +162,7 @@ commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
 # bindings/python/tests/transactions/test_eip8141_static_approve.py checks its static APPROVE rule,
 # with the EIP-8038 access charges at the same commit.
 # test_eip8141.py also checks the one-byte set-delegate selector and the reserved default account.
-# test_eip8141_keyed.py checks key reads, approval and wallet replacement at keyed accounts.
+# bindings/python/tests/transactions/test_eip8141_keyed.py checks keyed accounts.
 [repositories."ethereum/EIPs, EIP-8141 frame hashes"]
 commit = "9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1"
 directories = [

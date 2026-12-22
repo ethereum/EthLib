@@ -34,7 +34,7 @@ No frame may output a code that collides with an indicator.
 
 A [keyed account][key] can approve a `VERIFY` frame with its stored key.
 
-It can also replace the indicator in a frame sent to itself.
+As the sender, it can also replace its indicator through set-delegate.
 
 Other non-proof frames at an account with ECDSA disabled need a successful call.
 
@@ -935,7 +935,7 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
 
 /-- A frame at an account whose key is disabled succeeds only when its call ends with no error.
 
-Exclude native verification and wallet replacement at keyed accounts.
+Native verification and wallet replacement at a keyed account are excluded.
 
 The frame must be no proof frame, and the key disabled in the state where the frame starts. -/
 theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}

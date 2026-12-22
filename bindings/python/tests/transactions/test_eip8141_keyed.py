@@ -78,7 +78,7 @@ def _account(
 
 
 def _state(key: bytes = KEY, *, code: bytes = KEYED, verifier: bytes = VERIFIER) -> bytes:
-    """A STOP verifier accepts any claim, so only the account's own check can reject it."""
+    """The keyed sender and a STOP verifier that accepts any claim."""
     return rlp.encode(
         [_account(key, code=code, verifier=verifier), [VERIFIER, b"", b"", b"\0", []]]
     )
@@ -183,7 +183,7 @@ def test_keyed_sender_pays_no_delegation_access() -> None:
 
 
 # EIP-8141, Behavior, gives an active precompile priority over the keyed indicator.
-# IDENTITY costs 15 gas for empty input after 100 for warm access (Yellow Paper, Appendix E).
+# IDENTITY costs 15 gas for empty input (Yellow Paper, Appendix E), after 100 for warm access.
 # Repository: ethereum/yellowpaper
 # Commit: efc5f9a1f356cba376c978eedb63cb0363c2aa85
 @pytest.mark.parametrize("limit, status", [(115, 1), (114, 0)])

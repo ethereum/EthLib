@@ -2621,7 +2621,8 @@ So an account that holds an indicator of EIP-7851 before a block has its key dis
 An account with ECDSA disabled cannot use that key to sign an ordinary transaction or an authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
 
 From Hegotá a [keyed account][keyed8141] holds the indicator `0xef0101` followed by the reserved default account address.
-At such an account, outside the precompiles and protocol verifiers, a successful `VERIFY` frame pays for the key reads, keeps the slots warm and grants the scope in the flags (`executeFrame_keyedVerify_success`, `Proofs/Transactions/FrameKey.lean`).
+At such an account, outside the precompiles and protocol verifiers, a `VERIFY` frame runs natively.
+On success it pays for the key reads, keeps the slots warm and grants the scope in its flags (`executeFrame_keyedVerify_success`, `Proofs/Transactions/FrameKey.lean`).
 The key check succeeds exactly when the stored length is 32 to 64 bytes, the execution gas covers the reads and a proof frame states the required claim (`checkAccountKey_eq_some_true_iff`).
 That frame must target the stored verifier and its resolved claim must pair the complete key with the 32-byte or 40-byte signature hash (`provesKey_eq_true_iff`).
 The check records the slots it paid to read, even when it cannot afford the next one (`checkAccountKey_paid_reads`).
@@ -2635,11 +2636,13 @@ At an active precompile, even one moved by a simulation, neither form of set-del
 After entry and the balance check, a successful replacement proves the current key, charges for the reads and writes the new indicator (`executeFrame_keyedSetDelegate_success`).
 A failed replacement keeps the paid reads and restores the previous journal (`executeFrame_keyedSetDelegate_failure`).
 The write preserves the state gas pool because the sender already holds an indicator (`keyedSetDelegateOperation_written_iff`).
-At an account with ECDSA disabled, a successful non-proof frame requires a successful call except for native verification or wallet replacement at a keyed account (`executeFrame_call_of_ecdsaDisabled`).
-This includes a successful `VERIFY` call to a precompile at a keyed account.
-The default code does not yet install or rotate a stored key.
+At an account with ECDSA disabled, a successful non-proof frame needs a successful call (`executeFrame_call_of_ecdsaDisabled`).
+Native verification and wallet replacement at a keyed account are the exceptions.
+A `VERIFY` frame at a keyed account that is also an active precompile runs that precompile, so it too needs a successful call.
+EthLib does not model the set-key and vouch operations of the default code yet.
+A `SENDER` frame that selects one of them succeeds as a call to empty code, where EIP-8141 runs the operation.
 
-[keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key
+[keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code
 
 From Hegotá, ECRECOVER checks the code of the recovered signer under EIP-8151.
 Empty code and EIP-7702 delegation indicators pass the check directly.
