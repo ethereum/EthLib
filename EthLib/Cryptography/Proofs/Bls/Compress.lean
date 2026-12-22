@@ -851,8 +851,8 @@ private theorem signBit_select {yPos : Fp} (hypos : yPos ≠ 0)
   -- Signs agree: keep the root.
   · rw [ite_eq_left (by simp [hP, hs]), Bool.eq_false_iff.mpr hs, decide_eq_false hP]
 
-/-- A point with `z = 1` is already affine. -/
-private theorem toAffine_of_z_one (x y : Fp) :
+/-- The affine coordinates of a point with `z = 1` are its `x` and `y`. -/
+theorem toAffine_of_z_one (x y : Fp) :
     ({ x, y, z := Fp.one } : G1).toAffine = (x, y) :=
   Law.toAffine_mk_one Fp.embedding x y
 

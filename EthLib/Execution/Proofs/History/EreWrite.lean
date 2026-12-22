@@ -692,17 +692,6 @@ private theorem foldr_rows (run : UInt16 → List Nat) (f : Nat → Int) (n : Na
       | zero => simp [hst]
       | succ k => simpa using hk k (by simpa using hk')
 
-/-- The list of the parts that an index names tells which parts a file holds. -/
-private theorem componentTypes_inj :
-    ∀ {r t p r' t' p' : Bool}, componentTypes r t p = componentTypes r' t' p' →
-      r = r' ∧ t = t' ∧ p = p' := by
-  decide
-
-/-- An index names 2 to 5 parts. -/
-private theorem length_componentTypes (r t p : Bool) :
-    2 ≤ (componentTypes r t p).length ∧ (componentTypes r t p).length ≤ 5 := by
-  cases r <;> cases t <;> cases p <;> decide
-
 /-- A place in rows of one length, joined, is a place in one row. -/
 private theorem getElem?_flatten_mul_add {α : Type} {c : Nat} :
     -- The statement holds for every list `rows` of rows.
@@ -982,7 +971,7 @@ private theorem decodeEre_encodeEre_runs {bytes out : ByteArray} {ere : Ere}
         b.receipts.isSome = r0 ∧ b.totalDifficulty.isSome = t0 ∧ b.proof.isSome = p0 := by
     have h0 := decodeEre_components decoded (List.getElem_mem hnpos)
     exact ⟨_, _, _, h0, fun b hb =>
-      componentTypes_inj ((decodeEre_components decoded hb).symm.trans h0)⟩
+      componentTypes_injective ((decodeEre_components decoded hb).symm.trans h0)⟩
   generalize hHg : List.map (fun block =>
     (⟨COMPRESSED_HEADER, Networking.Snappy.encodeFrames block.header⟩ : E2store.Record))
     ere.blocks = H' at written
@@ -1215,7 +1204,7 @@ private theorem decodeEre_encodeEre_runs {bytes out : ByteArray} {ere : Ere}
   -- The index that the writer made reads back as itself.
   obtain ⟨hlo, hhi⟩ : 2 ≤ ere.components.length ∧ ere.components.length ≤ 5 := by
     rw [hcomp]
-    exact length_componentTypes r0 t0 p0
+    exact componentTypes_length r0 t0 p0
   have hrows : ∀ r ∈ offs, r.length = ere.components.length := by
     intro r hr
     obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hr

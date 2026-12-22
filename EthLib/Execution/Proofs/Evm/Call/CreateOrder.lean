@@ -108,17 +108,6 @@ private instance (fork : Fork) (account : Account) : Decidable (DeletedAsEmpty f
   unfold DeletedAsEmpty
   infer_instance
 
-/-- A new account is empty exactly when it is the empty account. -/
-private theorem accountExistsAndIsEmpty_setAccount_self (tx : TransactionState)
-    (address : Address) (account : Account) :
-    (tx.setAccount address (some account)).accountExistsAndIsEmpty address =
-      decide (account = EMPTY_ACCOUNT) := by
-  obtain ⟨nonce, balance, codeHash⟩ := account
-  simp only [accountExistsAndIsEmpty, getAccountOptional_setAccount_self, EMPTY_ACCOUNT,
-    Account.mk.injEq]
-  by_cases h1 : nonce = 0 <;> by_cases h2 : codeHash = EMPTY_CODE_HASH <;>
-    by_cases h3 : balance = 0 <;> simp [h1, h2, h3]
-
 /-- A change sets the new account, or deletes it with its storage when it is deleted as empty. -/
 private theorem viewOf_modifyState {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {f : Account → Except StateError Account} {account : Account}

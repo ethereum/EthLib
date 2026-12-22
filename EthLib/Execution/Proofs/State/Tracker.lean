@@ -1389,7 +1389,7 @@ theorem reads_setStorage {tx tx' : TransactionState} {address : Address} {key : 
   exact ⟨rfl, rfl⟩
 
 /-- A written account exists, so it is empty exactly when it is the empty account. -/
-private theorem accountExistsAndIsEmpty_setAccount_self (tx : TransactionState)
+theorem accountExistsAndIsEmpty_setAccount_self (tx : TransactionState)
     (address : Address) (account : Account) :
     (tx.setAccount address (some account)).accountExistsAndIsEmpty address =
       decide (account = EMPTY_ACCOUNT) := by
