@@ -391,7 +391,7 @@ theorem noNewMarks_processMessage_induction [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation returns a frame.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- Each address marked after creation was already marked before it.
+        -- Every address marked at its end was marked at its start.
         ∀ address ∈ ended.val.substate.accountsToDelete, address ∈ substate.accountsToDelete) :=
   (stepRules_noNewMarks hfork).processMessage_of_approve
     (fun h x hx => by rwa [(approveStep_writes h).1] at hx)

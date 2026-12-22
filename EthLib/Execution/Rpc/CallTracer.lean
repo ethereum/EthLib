@@ -30,7 +30,9 @@ open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState MAX_NONCE)
 open EthLib.Execution.Transactions
 
-/-- The type of a call trace frame. SENDALL shares its type with SELFDESTRUCT. -/
+/-- The type of a call trace frame.
+
+SENDALL shares its type with SELFDESTRUCT. -/
 inductive FrameKind where
   | call
   | callcode

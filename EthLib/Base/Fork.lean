@@ -200,6 +200,8 @@ inductive Fork where
 
   [ACDC 194][acdc] of 2026-12-22 also schedules EIP-4758, which replaces SELFDESTRUCT with SENDALL.
 
+  EIP-8081 at the pinned commit still lists it as Considered.
+
   On the execution layer EthLib holds EIP-8141 with its proof frames and its reserved nonce keys.
 
   It also holds EIP-4758, EIP-7851, EIP-8151 and the execution side of EIP-8483.

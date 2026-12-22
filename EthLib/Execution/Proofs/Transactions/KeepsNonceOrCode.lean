@@ -108,7 +108,7 @@ theorem processMessageCall_hasNonceOrCode {Meter : Type} [GasMeter Meter] [Lawfu
 private theorem not_mem_accountsToDelete_processMessageCall {Meter : Type} [GasMeter Meter]
     -- The meter is lawful and the fork is Hegotá or later.
     [LawfulGasMeter Meter] (hfork : .hegota ≤ fork) {chainId : Nat} {message : Message fork}
-    -- Take the state, the substate, the authorizations and the paid addresses of the message.
+    -- Take the state, the substate, the authorizations, the paid addresses and the output.
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput}
     -- The message runs to completion.
