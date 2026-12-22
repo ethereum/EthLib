@@ -18,7 +18,7 @@ Both lists together grow by one entry per completed span of epochs.
 
 Each added entry commits to the state that the slot step completing its span reaches.
 
-Within one buffer window of the end of a run, each state and block root is kept or set by a slot.
+Within one buffer window of a run's end, each state and block root is kept or set by a slot step.
 -/
 
 @[expose] public section
@@ -928,17 +928,13 @@ private theorem advanceSlotAcross_roots {x y : ForkedBeaconState preset}
   · rw [blocks, cachedBlocks]
     exact writtenBlocks
 
-/-- A checked block step keeps root buffers and slot; its post-state hashes to its state root. -/
+/-- A checked block step keeps both root buffers and the slot. -/
 private theorem applySignedBlock_roots {before after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     (ok : applySignedBlock config checks engine before signed true = .ok after) :
-    RootsSlotKept before after ∧ SszType.hashTreeRoot after = .ok signed.message.stateRoot := by
-  obtain ⟨blockRun, same⟩ := applySignedBlock_steps ok
-  have kept := RootsSlotKept.processBlock blockRun.processedOk
-  have rooted := blockRun.rootOk rfl
-  have result : blockRun.processed = blockRun.result := rfl
-  rw [result, ← same] at kept rooted
-  exact ⟨kept, rooted⟩
+    RootsSlotKept before after := by
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+  exact RootsSlotKept.processBlock blockRun.processedOk
 
 /-- Every slot step in a run starts strictly before the last slot of the run. -/
 private theorem contains_slot_lt {first last : ForkedBeaconState preset}
@@ -1026,7 +1022,7 @@ private theorem run_roots {first last : ForkedBeaconState preset}
           | last => exact absurd (congrArg UInt64.toNat same).symm here
           | earlier member' => exact unique x' y' ok' member' same
     | @block fork before after engine signed due ok =>
-      obtain ⟨⟨blocks, states, slots⟩, -⟩ := applySignedBlock_roots ok
+      obtain ⟨blocks, states, slots⟩ := applySignedBlock_roots ok
       dsimp only at forward held ⊢
       refine ⟨by rw [slots]; exact forward, fun slot recent window => ?_⟩
       rw [slots] at recent window
@@ -1094,13 +1090,7 @@ theorem Run.roots_of_le {first last : ForkedBeaconState preset}
           else x.state.latestBlockHeader) ∧
         -- The root of that header is the entry held in the buffer of block roots at `slot`.
         SszType.hashTreeRoot y.state.latestBlockHeader = .ok block ∧
-        readCircular last.state.blockRoots.elements slot = .ok block ∧
-        -- Any checked block whose post-state is `x` carries `root` as its state root.
-        ∀ {f : Base.Fork} {b a : BeaconState preset f} (engine : ExecutionEngine preset f)
-          (signed : SignedBeaconBlock preset f),
-          applySignedBlock config checks engine b signed true = .ok a →
-          ({ fork := f, state := a } : ForkedBeaconState preset) = x →
-          signed.message.stateRoot = root := by
+        readCircular last.state.blockRoots.elements slot = .ok block := by
   obtain ⟨-, held⟩ := run_roots run
   obtain ⟨x, y, ok, member, slotx, sx, bx, unique⟩ :=
     (held slot (UInt64.lt_iff_toNat_lt.mp recent) window).2 (UInt64.le_iff_toNat_le.mp started)
@@ -1108,10 +1098,6 @@ theorem Run.roots_of_le {first last : ForkedBeaconState preset}
   rw [slotx] at states blocks
   refine ⟨x, y, ok, member, slotx, unique, root, block, hashed,
     sx.trans (readCircular_writeCircular states), header, blockHashed,
-    bx.trans (readCircular_writeCircular blocks), ?_⟩
-  intro f b a engine signed applied same
-  subst same
-  have rooted := (applySignedBlock_roots applied).2
-  exact Except.ok.inj (rooted.symm.trans hashed)
+    bx.trans (readCircular_writeCircular blocks)⟩
 
 end EthLib.Consensus

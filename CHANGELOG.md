@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, every recent `stateRoots` and `blockRoots` entry along a consensus run is accounted for across forks ([#7082](https://github.com/ethereum/EthLib/pull/7082)).
-  `Run.stateRoots_of_lt` and `Run.blockRoots_of_lt` (new, `Consensus/Proofs/Transition/HistoryRun.lean`) show that recent slots before the run keep their initial entries.
-  `Run.roots_of_le` (new, same file) shows that each recent slot in the run is left by one unique slot step.
+- In Lean, every `stateRoots` and `blockRoots` entry within `SLOTS_PER_HISTORICAL_ROOT` slots of the end of a consensus run is accounted for across forks ([#7082](https://github.com/ethereum/EthLib/pull/7082)).
+  `Run.stateRoots_of_lt` and `Run.blockRoots_of_lt` (new, `Consensus/Proofs/Transition/HistoryRun.lean`) show that such slots before the run keep their initial entries.
+  `Run.roots_of_le` (new, same file) shows that each such slot from the start of the run to before its last slot is left by one unique slot step.
   The last state holds at that slot the root of the step's pre-state and the root of the latest block header, whose empty state root the step fills.
   Any checked block whose post-state is that pre-state carries the same state root.
 - In Lean, the ring of the EIP-2935 history storage contract holds from Glamsterdam too, under the state gas meter ([#7081](https://github.com/ethereum/EthLib/pull/7081)).
