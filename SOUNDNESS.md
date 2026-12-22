@@ -4069,6 +4069,7 @@ An error of the key keeps the code of `IdentityError`, 1 or 2; the other errors 
 `BaseX.decodeList_eq_error` proves that a refused text has a character outside the alphabet at the position of the error, and `BaseX.exists_decodeList_eq_ok` that a text of the alphabet is accepted.
 Together they make the encoding a bijection between byte strings and texts of its alphabet.
 `Base58.alphabet_lawful` and `Base36.alphabet_lawful` apply them to base58 and to lowercase base36, and `Base58.decode_encode` and `Base58.encode_decode` state the round trips on strings.
+`BaseX.Alphabet.lawful_iff_roundtrip` proves that lawfulness is also necessary: an alphabet with both round trips from position 0 is lawful.
 Sections 3 and 4 of the draft do not compute a base conversion as written, and section 4 has no rule for a leading 1.
 So the encoder follows the steps of the [multibase base36 RFC](https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/rfcs/Base36.md), and the decoder is defined as its inverse; these theorems pin both.
 `BaseX.length_encodeList_le` bounds the length of a text, which shows that every peer ID of at most 44 bytes has texts within the bound.
