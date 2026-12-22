@@ -6521,6 +6521,7 @@ Not yet released.
   Two more take that premise only at some forks: `processPendingBalances_total` from Electra, and `upgradeNext_exists_ok` for the upgrade to Electra.
   Give each `fun _ => positive.increment`.
   Drop the total from a use of the three churn error theorems, and the increment from a use of `processEpoch_exits_of_electra`.
+
 - In Lean, the cold or warm access of EIP-2929 is the type `AccessKind` (`.cold` or `.warm`) instead of a `Bool` ([#7130](https://github.com/ethereum/EthLib/pull/7130)).
   `AccessKind` and `AccessKind.of` (new, `Execution/Evm/Gas/Prices.lean`) give the kind of an access: warm when the item is among the accessed ones, cold otherwise.
   `AccessKind.of_congr` (new, `Execution/Proofs/Evm/Gas/Prices.lean`) states that two accesses have the same kind when their items are accessed in the same cases.
