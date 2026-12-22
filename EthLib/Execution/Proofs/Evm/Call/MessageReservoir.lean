@@ -209,18 +209,19 @@ private theorem checkGas_reservoir (evm : Evm fork Meter) (amount : Nat) :
 /-- The rest of an instruction that keeps its reads keeps the reservoir when the rest does.
 
 The result of a halt must carry the reservoir through the map. -/
-private theorem keepReads_reservoir {α : Type} (g : α → α) (halted halted' : Evm fork Meter → α)
-    (hh : ∀ e, halted' (e.withMessageReservoir reservoir) = g (halted e)) (evm : Evm fork Meter)
-    (rest rest' : Except EvmError α) (h : rest' = g <$> rest) :
+private theorem keepReads_reservoir {α : Type} (mark : α → α)
+    (halted halted' : Evm fork Meter → α)
+    (haltedKeeps : ∀ e, halted' (e.withMessageReservoir reservoir) = mark (halted e))
+    (evm : Evm fork Meter) (rest rest' : Except EvmError α) (restKeeps : rest' = mark <$> rest) :
     keepReads (evm.withMessageReservoir reservoir) halted' rest' =
-      g <$> keepReads evm halted rest := by
-  subst h
+      mark <$> keepReads evm halted rest := by
+  subst restKeeps
   cases rest with
   | error e =>
     simp only [keepReads, Functor.map, Except.map]
     split
     · rfl
-    · rw [exceptionalHalt_reservoir, hh]
+    · rw [exceptionalHalt_reservoir, haltedKeeps]
   | ok a => rfl
 
 omit [GasMeter Meter] in
@@ -522,10 +523,10 @@ private theorem runFrameWith_reservoir [LawfulGasMeter Meter] (reservoir : Nat)
     -- The start frame, which holds at most the gas bound.
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
     -- The frame with the reservoir holds at most the gas bound too.
-    (within' : GasMeter.gasHeld (evm.withMessageReservoir reservoir).gas ≤ bound) :
+    (withinReservoir : GasMeter.gasHeld (evm.withMessageReservoir reservoir).gas ≤ bound) :
     -- Take the run of the frame with the reservoir.
     runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound runChild
-        (evm.withMessageReservoir reservoir) within' =
+        (evm.withMessageReservoir reservoir) withinReservoir =
       -- It ends as the run of the plain frame, with the reservoir put in its message.
       reservoirEnded reservoir <$>
         runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound runChild evm
@@ -534,7 +535,7 @@ private theorem runFrameWith_reservoir [LawfulGasMeter Meter] (reservoir : Nat)
   | _ n ih =>
   subst h
   generalize hl : runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound
-    runChild (evm.withMessageReservoir reservoir) within' = l
+    runChild (evm.withMessageReservoir reservoir) withinReservoir = l
   generalize hr : runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound
     runChild evm within = r
   rw [runFrameWith] at hl hr
@@ -599,10 +600,10 @@ private theorem precompileAddress_reservoir (reservoir : Nat) (message : Message
 private theorem map_reservoirEnded (reservoir : Nat) {bound bound' : Nat}
     (r : { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } →
       { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound' })
-    (hr : ∀ x, r (reservoirEnded reservoir x) = reservoirEnded reservoir (r x))
+    (mapKeeps : ∀ x, r (reservoirEnded reservoir x) = reservoirEnded reservoir (r x))
     (x : Except EvmError { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound }) :
     r <$> (reservoirEnded reservoir <$> x) = reservoirEnded reservoir <$> (r <$> x) := by
-  cases x <;> simp [Functor.map, Except.map, hr]
+  cases x <;> simp [Functor.map, Except.map, mapKeeps]
 
 /-- The rollback of a failed frame keeps the reservoir of the message. -/
 private theorem rollbackOnError_reservoir (reservoir : Nat) (snapshot : TransactionState)

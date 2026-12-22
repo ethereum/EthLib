@@ -11,7 +11,9 @@ Not yet released.
 
 - In Lean, a run of a message from a given meter does not read the reservoir of that message ([#7106](https://github.com/ethereum/EthLib/pull/7106)).
   `processMessage_message_reservoir` and `processCreateMessage_message_reservoir` (new, `Execution/Proofs/Evm/Call/MessageReservoir.lean`) state that the run of the message with another reservoir is the run of the message, with that reservoir in the message of its end.
-  `prepareFirstFrame_rebase_meterReservoir` and `buyGas_prepareFirstFrame_rebase_meterReservoir` (new, `Execution/Proofs/Transactions/FirstFrameRebase.lean`) state that, from Glamsterdam, the first frame runs as the fresh message with the gas left and the reservoir of the first meter, from its own meter.
+  `prepareFirstFrame_rebase` and `buyGas_prepareFirstFrame_rebase` (`Execution/Proofs/Transactions/FirstFrameRebase.lean`, from #7104) now use it.
+  Their fresh message carries the reservoir of the fresh meter and runs from its own meter.
+  Each end then also gets the reservoir of the first message back.
 
 - In Lean, the transactions that `eth_simulateV1` fills from the calls of a block run in order as a body, each from its filled sender, under the hash guard of the filling pass ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
   The gas budget falls by exactly the cumulative gas used of that replay.
@@ -41,8 +43,10 @@ Not yet released.
   `processTransaction_of_glamsterdam` and `processTransaction_of_lt_glamsterdam` now hold for every map of precompiles and every choice of lifted rules.
 
 - In Lean, from Glamsterdam, the message of the first frame of a transaction runs as from a fresh state-gas meter ([#7104](https://github.com/ethereum/EthLib/pull/7104)).
-  `buyGas_prepareFirstFrame_rebase` and `prepareFirstFrame_rebase` (new, `Execution/Proofs/Transactions/FirstFrameRebase.lean`) state that the run on the meter after the first frame's charges is the run of the same message, with its gas set to the gas left, from a fresh meter with that gas left and the same reservoir.
-  Each end of the fresh run adds the spill of the first meter, takes its baseline, committed spill and starting reservoir, and gets the gas of the first message back.
+  `buyGas_prepareFirstFrame_rebase` and `prepareFirstFrame_rebase` (new, `Execution/Proofs/Transactions/FirstFrameRebase.lean`) state that the run on the meter after the first frame's charges is the run of the same message from its own fresh meter.
+  The fresh message has the gas left and the reservoir of the first meter, and each end gets the reservoir of the first message back.
+  The general form needs a state with no fresh slot and a call that runs at its recipient; the form after buying gas meets both.
+  Each end of the fresh run also adds the spill of the first meter, takes its baseline, committed spill and starting reservoir, and gets the gas of the first message back.
   That end is then rolled back after a revert, or halted after another error.
   `processMessage_rebase` and `processCreateMessage_rebase` (new, `Execution/Proofs/Evm/Call/RebaseTop.lean`) state the same from Glamsterdam, for any repaid meter, on a state that counts no fresh slot of an account with a nonce or code.
   A call must run its code at an account with a nonce or code, and a creation must run at an address with neither.
