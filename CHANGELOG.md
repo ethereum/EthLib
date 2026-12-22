@@ -6142,7 +6142,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, from Glamsterdam, the receipts of a block that passes its transition pass every check of EIP-7975, so these checks drop none of them.
+- In Lean, from Glamsterdam, the receipts of a block that passes its transition pass every check of EIP-7975, so these checks drop none of them ([#7041](https://github.com/ethereum/EthLib/pull/7041)).
   `checkPartialReceipts_of_stateTransitionWith` and `receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) take the bound on the total size only before Glamsterdam.
   They read the block gas limit from the header instead of a supplied one.
   `WireReceipt.sum_encode_size_le_of_stateTransitionWith` (new, same file) bounds the total size of the encoded wire forms, from Glamsterdam, by the gas used of the header divided by 8, rounded down.
