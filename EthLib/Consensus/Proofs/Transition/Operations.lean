@@ -1367,7 +1367,9 @@ theorem setOrAppendRooted_getElem? {switch : Base.Fork} {α : Type} [SszType α]
   rw [computed] at plain
   exact setOrAppendList_getElem? plain.symm i
 
-/-- The validator that a deposit creates when the increment is not zero. -/
+/-- The validator that a deposit creates when the increment is not zero.
+
+At a zero increment the deposit fails, and this value means nothing. -/
 def validatorOfDeposit (preset : Preset) (fork : Fork) (pubkey : BLSPubkey)
     (withdrawalCredentials : Bytes32) (amount : Gwei) : Validator :=
   validatorOfRounded preset fork pubkey withdrawalCredentials

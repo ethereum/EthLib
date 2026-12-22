@@ -865,7 +865,7 @@ private theorem share_eq_divisionByZero_iff {total quotient : Gwei} {raise : Gwe
     simp [zero, increment, roundToIncrement, divChecked, modChecked, liftArith, bind, Except.bind,
       Except.mapError, pure, Except.pure]
 
-/-- From Electra, the churn of the epoch succeeds exactly with a total and nonzero divisors.
+/-- From Electra, the epoch churn succeeds exactly with a total, a nonzero quotient and a rounding.
 
 It is then the share of the total, raised to the least churn and rounded down to an increment. -/
 theorem getBalanceChurnLimit_ok_iff {config : Config} {state : BeaconState preset fork}
@@ -887,7 +887,7 @@ theorem getBalanceChurnLimit_eq_error_iff {config : Config} {state : BeaconState
   rw [getBalanceChurnLimit, bind_total_eq_divisionByZero_iff]
   simp only [share_eq_divisionByZero_iff, exists_and_right]
 
-/-- From Gloas, the churn of exits succeeds exactly with a total and nonzero divisors.
+/-- From Gloas, the churn of exits succeeds exactly with a total, a nonzero quotient and a rounding.
 
 It is then the share of the total, raised to the least churn and rounded down to an increment. -/
 theorem getExitChurnLimit_ok_iff {config : Config} {state : BeaconState preset fork}
@@ -909,7 +909,7 @@ theorem getExitChurnLimit_eq_error_iff {config : Config} {state : BeaconState pr
   rw [getExitChurnLimit, bind_total_eq_divisionByZero_iff]
   simp only [share_eq_divisionByZero_iff, exists_and_right]
 
-/-- From Gloas, the churn of consolidations succeeds exactly with a total and nonzero divisors.
+/-- From Gloas, consolidation churn succeeds exactly with a total, a nonzero quotient, a rounding.
 
 It is then the share of the total, rounded down to an increment. -/
 theorem getConsolidationChurnLimit_ok_iff_of_gloas {config : Config}
@@ -1012,26 +1012,40 @@ theorem depositChurnLimitAtFork_of_lt {config : Config} {state : BeaconState pre
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp only [depositChurnLimitAtFork, notGloas, ↓reduceIte]
 
-/-- From Electra, a churn of deposits that succeeds has divisors that are not 0.
+/-- From Electra, a churn of deposits that succeeds divides by a quotient that is not 0.
 
-From Gloas its quotient is that of exits, and before it that of the whole churn.
-
-The other divisor is the increment that the churn is rounded down to. -/
-theorem churnDivisors_ne_zero_of_depositChurnLimitAtFork {config : Config}
+From Gloas it is the quotient of exits, and before it the quotient of the whole churn. -/
+theorem churnQuotient_ne_zero_of_depositChurnLimitAtFork {config : Config}
     {state : BeaconState preset fork} {churn : Gwei}
     (computed : depositChurnLimitAtFork config state = .ok churn) :
     (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
-      else config.CHURN_LIMIT_QUOTIENT) ≠ 0 ∧ preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 := by
+      else config.CHURN_LIMIT_QUOTIENT) ≠ 0 := by
   unfold depositChurnLimitAtFork at computed
   split at computed <;> rename_i gloas <;> simp only [gloas, ↓reduceIte]
   · simp only [getActivationChurnLimit, bind_ok_iff] at computed
     obtain ⟨_, exitOk, -⟩ := computed
-    obtain ⟨_, -, quotient, rounded⟩ := getExitChurnLimit_ok_iff.mp exitOk
-    exact ⟨quotient, (roundToIncrement_ok_iff.mp rounded).1⟩
+    obtain ⟨_, -, quotient, -⟩ := getExitChurnLimit_ok_iff.mp exitOk
+    exact quotient
   · simp only [getActivationExitChurnLimit, bind_ok_iff] at computed
     obtain ⟨_, wholeOk, -⟩ := computed
-    obtain ⟨_, -, quotient, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
-    exact ⟨quotient, (roundToIncrement_ok_iff.mp rounded).1⟩
+    obtain ⟨_, -, quotient, -⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+    exact quotient
+
+/-- From Electra, a churn of deposits that succeeds rounds down to an increment that is not 0. -/
+theorem increment_ne_zero_of_depositChurnLimitAtFork {config : Config}
+    {state : BeaconState preset fork} {churn : Gwei}
+    (computed : depositChurnLimitAtFork config state = .ok churn) :
+    preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 := by
+  unfold depositChurnLimitAtFork at computed
+  split at computed
+  · simp only [getActivationChurnLimit, bind_ok_iff] at computed
+    obtain ⟨_, exitOk, -⟩ := computed
+    obtain ⟨_, -, -, rounded⟩ := getExitChurnLimit_ok_iff.mp exitOk
+    exact (roundToIncrement_ok_iff.mp rounded).1
+  · simp only [getActivationExitChurnLimit, bind_ok_iff] at computed
+    obtain ⟨_, wholeOk, -⟩ := computed
+    obtain ⟨_, -, -, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+    exact (roundToIncrement_ok_iff.mp rounded).1
 
 /-- From Electra: the values of an exit placed in the queue of exits. -/
 structure ExitChurnRun (config : Config) (state : BeaconState preset fork)

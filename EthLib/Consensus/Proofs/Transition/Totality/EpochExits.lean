@@ -316,7 +316,8 @@ theorem processEpoch_exits_of_electra
     obtain _ | ⟨deposits, -⟩ := rest
     simp only [action, electra, ↓reduceDIte] at deposits
     obtain ⟨_, _, _, _, _, _, churnOk, -⟩ := processPendingDeposits_pass deposits
-    exact churnDivisors_ne_zero_of_depositChurnLimitAtFork churnOk
+    exact ⟨churnQuotient_ne_zero_of_depositChurnLimitAtFork churnOk,
+      increment_ne_zero_of_depositChurnLimitAtFork churnOk⟩
   have costSame : exitCost preset before = exitCost preset state := by
     unfold exitCost
     rw [validators]

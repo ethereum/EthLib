@@ -245,7 +245,8 @@ theorem divChecked_error_iff {a b : UInt64} {fault : ArithError} :
   by_cases h : b = 0 <;> simp [divChecked, h, eq_comm]
 
 /-- The remainder succeeds exactly when `b ≠ 0`, and then it is that of 64-bit integers. -/
-theorem modChecked_ok_iff_mod_eq {a b c : UInt64} : modChecked a b = .ok c ↔ b ≠ 0 ∧ a % b = c := by
+theorem modChecked_ok_iff_mod_eq {a b c : UInt64} :
+    modChecked a b = .ok c ↔ b ≠ 0 ∧ a % b = c := by
   by_cases h : b = 0 <;> simp [modChecked, h]
 
 /-- A checked remainder fails exactly when the divisor is zero.

@@ -6504,7 +6504,7 @@ Not yet released.
   `getBalanceChurnLimit_ok_iff`, `getExitChurnLimit_ok_iff` (`Consensus/Proofs/Churn.lean`) and `getActivationExitChurnLimit_ok_iff` (`Consensus/Proofs/EpochAccounting.lean`) give the churn by an equation of `roundToIncrement`.
   `getBalanceChurnLimit_eq_error_iff`, `getExitChurnLimit_eq_error_iff` and `getConsolidationChurnLimit_eq_error_iff` (`Consensus/Proofs/Churn.lean`) also name the zero increment.
   They no longer take the total active balance as a premise, and state instead that it computes.
-  `churnDivisors_ne_zero_of_depositChurnLimitAtFork` (same file) replaces `churnQuotient_ne_zero_of_depositChurnLimitAtFork`, and gives both divisors of a churn that computes.
+  `increment_ne_zero_of_depositChurnLimitAtFork` (new, same file) states that a churn of deposits that computes has an increment that is not zero.
   So `processEpoch_exits_of_electra` (`Consensus/Proofs/Transition/Totality/EpochExits.lean`) no longer takes the premise that the increment is positive.
   `toNat_roundToIncrement` and `roundToIncrement_share_bounds` (`Consensus/Proofs/Churn.lean`) take an equation of `roundToIncrement`, and the second needs no positive increment.
   The theorems that wrote the validator of a deposit as `getValidatorFromDeposit` write it as `validatorOfDeposit`.
