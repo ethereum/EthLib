@@ -569,7 +569,7 @@ theorem exists_run_eq_iff_serial (streams : Streams) (events : List (Bool × Fra
     · exact ⟨_, by simp only [List.filter_append, c, a, List.nil_append],
         by simp only [List.filter_append, d, b, List.append_nil], h⟩
 
-/-- A run succeeds exactly when the events on each opener's streams succeed alone. -/
+/-- A run succeeds exactly when each opener's events succeed alone, and its table joins the two. -/
 theorem run_eq_ok_iff_opener_parts (streams : Streams) (events : List (Bool × Frame))
     (after : Streams) :
     -- The full run succeeds with this final stream table.

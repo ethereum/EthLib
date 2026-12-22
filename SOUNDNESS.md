@@ -4811,7 +4811,6 @@ An event of `run` is a frame paired with whether this side received it or sends 
 The events on streams that this side opened never change the streams that the peer opened, and the reverse holds too.
 So any order that keeps in order the events on each opener's streams ends as a serial order does (`exists_run_eq_iff_serial`).
 A serial order runs first every event on the streams of one opener: this side, or the peer.
-The two serial orders differ only in which error they report when the events on both openers' streams fail.
 A run succeeds exactly when the events on each opener's streams succeed alone, and the final table takes each opener's streams from its own run (`run_eq_ok_iff_opener_parts`).
 
 The source leaves several cases open, and EthLib reads them as follows.
