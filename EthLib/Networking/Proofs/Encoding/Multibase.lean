@@ -143,12 +143,6 @@ theorem encode_of_decode {chars : List Char} {bytes : List UInt8} (h : decode ch
   · cases h
   · cases h
 
-/-- A character that lowers to `d` is `d`, or `d` raised. -/
-private theorem eq_or_eq_of_toLower {c d : Char} (h : c.toLower = d) : c = d ∨ c = d.toUpper := by
-  rcases Char.eq_toLower_or_eq_toUpper_toLower c with h' | h' <;> rw [h] at h'
-  · exact .inl h'
-  · exact .inr h'
-
 /-- Raising characters raises their lowered form. -/
 private theorem map_toUpper_eq {data : List Char} :
     data.map Char.toUpper = (data.map Char.toLower).map Char.toUpper := by
@@ -171,7 +165,7 @@ theorem decode_of_map_toLower {chars : List Char} {bytes : List UInt8} {base : B
         rw [hexBytes?, ← hexBytesFrom?_map_toUpper, map_toUpper_eq, hdata, encodeData,
           hexBytesFrom?_map_toUpper, ← hexBytes?, hexBytes?_flatMap]
       simp only [Base.prefixChar] at hc
-      rcases eq_or_eq_of_toLower hc with rfl | rfl
+      rcases Char.eq_or_eq_toUpper_of_toLower_eq hc with rfl | rfl
       · simp [decode, hhex]
       · rw [show Char.toUpper 'f' = 'F' by decide]
         simp [decode, hhex]
@@ -180,14 +174,14 @@ theorem decode_of_map_toLower {chars : List Char} {bytes : List UInt8} {base : B
         rw [map_toUpper_eq, hdata, encodeData, List.map_map]
         exact map_eq_self fun c hc => (Base32.toUpper_of_mem_encodeList hc).2
       simp only [Base.prefixChar] at hc
-      rcases eq_or_eq_of_toLower hc with rfl | rfl
+      rcases Char.eq_or_eq_toUpper_of_toLower_eq hc with rfl | rfl
       · simp [decode, hupper, Base32.decodeList_encodeList, Except.mapError]
       · rw [show Char.toUpper 'b' = 'B' by decide]
         simp [decode, hupper, Base32.decodeList_encodeList, Except.mapError]
     -- After `k` or `K`, the text lowered is the base36 of the bytes.
     · simp only [Base.prefixChar] at hc
       simp only [encodeData] at hdata
-      rcases eq_or_eq_of_toLower hc with rfl | rfl
+      rcases Char.eq_or_eq_toUpper_of_toLower_eq hc with rfl | rfl
       · simp [decode, hdata, BaseX.decodeList_encodeList Base36.alphabet_lawful, Except.mapError]
       · rw [show Char.toUpper 'k' = 'K' by decide]
         simp [decode, hdata, BaseX.decodeList_encodeList Base36.alphabet_lawful, Except.mapError]

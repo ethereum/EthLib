@@ -220,6 +220,11 @@ def readPath (value : Json) : Except KeystoreError (Option Bls.KeyPath.Path) := 
 /-- The positions of the four hyphens in the text form of a UUID, RFC 4122 §3. -/
 def uuidHyphens : List Nat := [8, 13, 18, 23]
 
+/-- The 32 digit positions around the four hyphens of a UUID text, RFC 4122 §3. -/
+def uuidDigits (chars : List Char) : List Char :=
+  chars.take 8 ++ (chars.drop 9).take 4 ++ (chars.drop 14).take 4 ++
+    (chars.drop 19).take 4 ++ chars.drop 24
+
 /-- A UUID in the text form of RFC 4122 §3: hex digit groups of 8, 4, 4, 4 and 12, with hyphens.
 
 The digits may be in either letter case, as the RFC allows on input.
@@ -231,9 +236,8 @@ def readUuid (value : Json) : Except KeystoreError (Vector UInt8 16) := do
   unless chars.length = 36 && uuidHyphens.all (chars[·]? == some '-') do
     throw (.invalidField "uuid" "not the 8-4-4-4-12 form of RFC 4122")
   -- The 32 digits around the hyphens; a hyphen elsewhere is not a hex digit.
-  let digits := chars.take 8 ++ (chars.drop 9).take 4 ++ (chars.drop 14).take 4 ++
-    (chars.drop 19).take 4 ++ chars.drop 24
-  let some data := Base.hexBytes? digits | throw (.invalidField "uuid" "not a hex digit")
+  let some data := Base.hexBytes? (uuidDigits chars)
+    | throw (.invalidField "uuid" "not a hex digit")
   Base.exactBytes 16 data fun _ => .invalidField "uuid" "expected 16 bytes"
 
 /-- The metadata of a keystore ("JSON schema"): its path, UUID, public key and description. -/
