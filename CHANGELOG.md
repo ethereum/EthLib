@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, successive `eth_getFilterChanges` polls report the logs of a block once each time it enters or leaves the canonical chain, with alternating `removed` flags ([#7073](https://github.com/ethereum/EthLib/pull/7073)).
-  `Filter.changes_trace_filter_blockHash` (new, `Execution/Proofs/Rpc/FilterLogReplay.lean`) proves it along the changes from each view to the next.
-  The block is at or above the lowest block of every view, its hash names no other canonical record, and the chain configuration stays the same.
-  The parity of the switches gives whether it ends canonical.
-  `FilterTable.poll_fst` and `FilterTable.find_poll` (new, `Execution/Proofs/Rpc/FilterChanges.lean`) prove that a poll answers with the report of its filter, which then holds the view and arrivals of that poll.
+- In Lean, the changes of a log filter from each view to the next give the selected logs of a block once each time it enters or leaves the canonical chain, with alternating `removed` flags ([#7073](https://github.com/ethereum/EthLib/pull/7073)).
+  `Filter.changes_trace_filter_blockHash` (new, `Execution/Proofs/Rpc/FilterLogReplay.lean`) proves it for a block at or above the lowest block of every view, under one chain configuration.
+  In every view, its hash names that exact record or no canonical record.
+  For a range that ends at `earliest`, the block is at the lowest height in every view or in none.
+  `FilterTable.poll_fst` and `FilterTable.find_poll` (new, `Execution/Proofs/Rpc/FilterChanges.lean`) prove that a poll answers with the report of its filter, which then holds the view and the number of arrivals of that poll, so successive polls report these changes.
   `BlockRecord.receiptInfo_blockHash` (now public, moved to `Execution/Proofs/Rpc/Receipt.lean`) and `BlockRecord.receiptInfos_blockHash` (new, same file) prove that each log object of a block has the hash of that block.
 
 - In Lean, a message call and a system call that give an output run on the block state that they start from ([#7071](https://github.com/ethereum/EthLib/pull/7071)).

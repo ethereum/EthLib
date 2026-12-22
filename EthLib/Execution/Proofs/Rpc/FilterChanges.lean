@@ -254,7 +254,7 @@ theorem poll_fst {s : FilterTable} {id : Nat} {g : InstalledFilter} (hf : s.find
   dsimp only
   cases g.report v arrivals <;> rfl
 
-/-- After a poll that succeeds, the filter of the identifier holds the view and arrivals of it. -/
+/-- After a poll that succeeds, its filter holds the view and the number of arrivals of it. -/
 theorem find_poll {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
     {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) :
     s'.find id = (s.find id).map fun g =>

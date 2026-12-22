@@ -9,7 +9,7 @@ Successive polls of a log filter report the changes from each view to the next.
 
 Each time a block enters or leaves the canonical chain, they report its selected logs once.
 
-The `removed` flags alternate, and the parity of the switches gives whether it ends canonical.
+The `removed` flags alternate, and the first is set when the block starts canonical.
 -/
 
 public section
@@ -308,38 +308,37 @@ private theorem trace_filter_blockHash (f : Filter) (r : BlockRecord) (first : C
 
 end Helpers
 
-/-- Along successive views, the changes report a block's logs once per switch, flags alternating. -/
+/-- Along successive views, the changes give a block's selected logs once per switch. -/
 theorem Filter.changes_trace_filter_blockHash (f : Filter) (first : ChainView)
     -- The views after the first.
     (views : List ChainView)
-    -- The change lists between each view and the next, and a block.
-    (rows : List (List LogChange)) (r : BlockRecord)
+    -- The change lists between each view and the next.
+    (rows : List (List LogChange))
+    -- The block.
+    (r : BlockRecord)
     -- Each list is the changes from one view to the next, from the first view on.
     (trace : ((first :: views).zip views).mapM (fun e => f.changes e.1 e.2) = .ok rows)
     -- Every view has the chain configuration of the first.
     (sameConfig : ∀ v ∈ first :: views, v.config = first.config)
-    -- In every view the hash names at most this block, at or above the lowest block.
+    -- In every view the hash names this exact record or none, at or above the lowest block.
     (retained : ∀ v ∈ first :: views,
       (v.canonical.filter (·.hash == r.hash) = [] ∨
         v.canonical.filter (·.hash == r.hash) = [r]) ∧
       v.lowest.block.header.number ≤ r.block.header.number)
-    -- If the range ends at `earliest`, the block is the lowest block in every view or in none.
+    -- If the range ends at `earliest`, the block is at the lowest height in every view or in none.
     (earliestStable : ∀ lo, f.blocks = .range lo (some (.tag .earliest)) →
       ∀ v ∈ first :: views,
         (r.block.header.number ≤ v.lowest.block.header.number ↔
           r.block.header.number ≤ first.lowest.block.header.number)) :
-    -- Whether the block is canonical, its switches, its selected logs (read when a switch exists).
+    -- Whether the block is canonical, its switches, its selected logs (read at any switch).
     let present := fun v : ChainView => (v.canonicalByHash r.hash).isSome
     let switches := ((first :: views).zip views).countP (fun e => present e.1 != present e.2)
     let selected := if f.reads first r then (first.matchingLogs f [r]).toOption.getD [] else []
-    -- The block ends canonical as it started, flipped when the switches are odd.
-    present (views.getLastD first) = (present first != (switches % 2 == 1)) ∧
     -- The changes of this block are its selected logs once per switch, flags alternating.
     rows.flatten.filter (·.log.blockHash == r.hash) =
       (List.range switches).flatMap fun i =>
         selected.map fun l => { log := l, removed := present first != (i % 2 == 1) } := by
-  apply trace_filter_blockHash f r first views rows trace
-  intro v hv
+  refine (trace_filter_blockHash f r first views rows trace fun v hv => ?_).2
   obtain ⟨fix, bound⟩ := retained v hv
   exact ⟨fix, bound, reads_eq_of_lowest f v first r bound (retained first (by simp)).2
     (fun lo h => earliestStable lo h v hv), sameConfig v hv⟩
