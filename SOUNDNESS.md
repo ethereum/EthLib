@@ -717,6 +717,13 @@ So the sum of two points of `E'` maps to the sum of their images, as §6.6.3 sta
 No theorem states the degree of the map as a rational map.
 These theorems are about the model; no theorem yet connects the homomorphism to the specification's map over `Fp2`.
 
+For G1, `MapToCurve.isoG1Hom` (`Proofs/Bls/MapToG1Hom.lean`) is the 11-isogeny of RFC 9380 Appendix E.2 as a group homomorphism over `ZMod p`.
+`isoG1Hom_eq_toPoint_isoMapG1` proves that it is the map as written at every point of `E'`, and `isoMapG1_eq_zero_iff` that the map returns the identity exactly on its kernel.
+`toPoint_add_isoMapG1` proves that the sum of two outputs is the image of the sum on `E'`, as §6.6.3 states.
+`MapToCurve.dualG1Hom` maps back, and `dualG1Hom_comp_isoG1Hom` and `isoG1Hom_comp_dualG1Hom` prove that both compositions are multiplication by 11.
+`card_ker_isoG1Hom` and `card_ker_dualG1Hom` prove that both kernels have 11 points.
+No theorem states the degree of the map as a rational map.
+
 `discreteTVDist_fpFromBytesL` (`Proofs/Bls/HashToFieldUniform.lean`) proves that a coordinate that the hash to the field reads from 64 uniform bytes is at statistical distance `b (p - b) / (p 2^512)` from uniform, with `b = 2^512 mod p`, and `discreteTVDist_fpFromBytesL_lt` that this is below `2^-134`.
 RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharper bound holds only for this `p`.
 The hash to the field is the expansion of the message followed by `elementsFromUniform`, which reads `count` elements from the expanded bytes (`hashToFieldFp2_eq_map`).

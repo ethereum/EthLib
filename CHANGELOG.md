@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the 11-isogeny map of RFC 9380 Appendix E.2 for BLS12-381 G1 extends to a group homomorphism, with a dual ([#7089](https://github.com/ethereum/EthLib/pull/7089)).
+  `isoG1Curve`, `isoG1Hom` and `dualG1Hom` (new, `Cryptography/Proofs/Bls/MapToG1Hom.lean`) are `E'`, the map and its dual, and `isoG1Curve_eq` and `isoG1Curve_nonsingular` (same file) tie `E'` to `A'` and `B'`.
+  `isoG1Hom_eq_toPoint_isoMapG1`, `toPoint_add_isoMapG1` and `isoMapG1_eq_zero_iff` (same file) tie the homomorphism to the map as written.
+  `dualG1Hom_comp_isoG1Hom` and `isoG1Hom_comp_dualG1Hom` (same file) prove that both compositions are multiplication by 11.
+  `card_ker_isoG1Hom` and `card_ker_dualG1Hom` (same file) prove that both kernels have 11 points.
+
 - In Lean, the two-ring storage invariant of the EIP-4788 beacon roots contract holds in every state that a chain reaches from Cancun onward, under every lawful gas meter ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
   The chain must start where the contract holds its code and meets the invariant, and no block may store another code with the Keccak-256 hash of that code.
   `BeaconRoots.specG_set` and `BeaconRoots.specG_reads` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) give gas-monotone specifications of system writes and other calls, for any input size.
