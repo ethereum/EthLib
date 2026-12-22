@@ -1661,6 +1661,147 @@ theorem validatePartialDataColumnSidecar_records_header {after : PartialHeaders 
       store group.beaconBlockRoot sidecar currentTimeMs columnIndex <;>
       simp_all [Except.map]
 
+/-- The check of a partial sidecar keeps the headers, or records its own header for its block.
+
+That header equals any header recorded for the block before. -/
+theorem validatePartialDataColumnSidecar_headers_after {after : PartialHeaders preset fork}
+    -- The rule gives the outcome `outcome` and the headers `after`.
+    (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
+      currentTimeMs group columnIndex = .ok (outcome, after)) :
+    -- Either `after` is `headers`, or `headers` with the first header of the sidecar recorded.
+    after = headers ∨ ∃ header, sidecar.headers[0]? = some header ∧
+      after = headers.record group.beaconBlockRoot header ∧
+      -- And `header` equals the header that `headers` records for the block, if any.
+      ∀ prior, headers.find? group.beaconBlockRoot = some prior → prior = header := by
+  by_cases counts : partialCountsOutcome sidecar = .accept
+  case neg =>
+    rw [validatePartialDataColumnSidecar_of_counts counts] at run
+    cases run
+    exact .inl rfl
+  cases present : sidecar.headers[0]? with
+  | none =>
+    rw [validatePartialDataColumnSidecar_of_no_header counts present] at run
+    left
+    split at run
+    · simp_all [Except.map]
+    · cases cells : partialCellsOutcome config setup headers store group.beaconBlockRoot sidecar
+        currentTimeMs columnIndex <;> simp_all [Except.map]
+  | some header =>
+    cases checked : partialHeaderOutcome config checks headers store group.beaconBlockRoot header
+        currentTimeMs with
+    | error =>
+      simp [validatePartialDataColumnSidecar, counts, present, checked, bind, Except.bind] at run
+    | ok verdict =>
+      by_cases accepted : verdict = .accept
+      case neg =>
+        rw [validatePartialDataColumnSidecar_of_header_not_accept counts present checked
+          accepted] at run
+        cases run
+        exact .inl rfl
+      subst verdict
+      refine .inr ⟨header, rfl, validatePartialDataColumnSidecar_records_header counts present
+        checked run, fun prior found => ?_⟩
+      cases agrees : (headers.find? group.beaconBlockRoot).all (· == header)
+      · simp [partialHeaderOutcome, agrees, rejectUnless, ValidationResult.andThenM, pure,
+          Except.pure] at checked
+      · simpa [found] using agrees
+
+/-- The check of a partial sidecar keeps the header recorded for every other block. -/
+theorem validatePartialDataColumnSidecar_find?_of_ne {after : PartialHeaders preset fork}
+    -- The rule gives the outcome `outcome` and the headers `after`.
+    (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
+      currentTimeMs group columnIndex = .ok (outcome, after))
+    -- The block `other` is not the block of the group.
+    (ne : other ≠ group.beaconBlockRoot) :
+    -- The header recorded for `other` in `after` is the one in `headers`, or none in both.
+    after.find? other = headers.find? other := by
+  rcases validatePartialDataColumnSidecar_headers_after run with rfl | ⟨header, -, rfl, -⟩
+  · rfl
+  · exact PartialHeaders.find?_record_of_ne ne
+
+/-- The check of a partial sidecar keeps the header already recorded for its block. -/
+theorem validatePartialDataColumnSidecar_find?_of_find?_eq_some
+    {after : PartialHeaders preset fork} {prior : PartialDataColumnHeader preset fork}
+    -- The rule gives the outcome `outcome` and the headers `after`.
+    (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
+      currentTimeMs group columnIndex = .ok (outcome, after))
+    -- The header `prior` is recorded for the block of the group.
+    (found : headers.find? group.beaconBlockRoot = some prior) :
+    -- The header recorded for the block in `after` is still `prior`.
+    after.find? group.beaconBlockRoot = some prior := by
+  rcases validatePartialDataColumnSidecar_headers_after run with rfl | ⟨header, -, rfl, agrees⟩
+  · exact found
+  · rw [agrees prior found, PartialHeaders.find?_record_self]
+
+/-- Of the recorded headers, the check of a partial sidecar reads only the one for its block. -/
+theorem validatePartialDataColumnSidecar_map_eq_of_find?_eq
+    {otherHeaders : PartialHeaders preset fork}
+    -- The two lists record the same header, or none, for the block of the group.
+    (same : headers.find? group.beaconBlockRoot = otherHeaders.find? group.beaconBlockRoot) :
+    -- The rule gives the same error, or the same outcome and then the same header for the block.
+    (validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
+        currentTimeMs group columnIndex).map
+        (fun pair => (pair.1, pair.2.find? group.beaconBlockRoot)) =
+      (validatePartialDataColumnSidecar config checks setup otherHeaders store fulu sidecar
+        currentTimeMs group columnIndex).map
+        (fun pair => (pair.1, pair.2.find? group.beaconBlockRoot)) := by
+  by_cases counts : partialCountsOutcome sidecar = .accept
+  case neg =>
+    simp [validatePartialDataColumnSidecar_of_counts counts, Except.map, same]
+  cases present : sidecar.headers[0]? with
+  | none =>
+    rw [validatePartialDataColumnSidecar_of_no_header counts present,
+      validatePartialDataColumnSidecar_of_no_header counts present]
+    -- The cells read the headers only through the header recorded for the block.
+    have cells : partialCellsOutcome config setup headers store group.beaconBlockRoot sidecar
+          currentTimeMs columnIndex =
+        partialCellsOutcome config setup otherHeaders store group.beaconBlockRoot sidecar
+          currentTimeMs columnIndex := by
+      simp only [partialCellsOutcome, same]
+    rw [cells]
+    split
+    · simp [Except.map, same]
+    · cases partialCellsOutcome config setup otherHeaders store group.beaconBlockRoot sidecar
+        currentTimeMs columnIndex <;> simp [Except.map, same]
+  | some header =>
+    -- So does the check of the header.
+    have headerSame : partialHeaderOutcome config checks headers store group.beaconBlockRoot
+          header currentTimeMs =
+        partialHeaderOutcome config checks otherHeaders store group.beaconBlockRoot header
+          currentTimeMs := by
+      simp only [partialHeaderOutcome, same]
+    cases checked : partialHeaderOutcome config checks headers store group.beaconBlockRoot header
+        currentTimeMs with
+    | error =>
+      have otherChecked := headerSame.symm.trans checked
+      simp [validatePartialDataColumnSidecar, counts, present, checked, otherChecked, bind,
+        Except.bind, Except.map]
+    | ok verdict =>
+      have otherChecked := headerSame.symm.trans checked
+      by_cases accepted : verdict = .accept
+      case neg =>
+        simp [
+          validatePartialDataColumnSidecar_of_header_not_accept counts present checked accepted,
+          validatePartialDataColumnSidecar_of_header_not_accept counts present otherChecked
+            accepted, Except.map, same]
+      subst verdict
+      rw [validatePartialDataColumnSidecar_of_header_accept counts present checked,
+        validatePartialDataColumnSidecar_of_header_accept counts present otherChecked]
+      -- After the header is recorded, both lists hold it for the block.
+      have cells : partialCellsOutcome config setup
+            (headers.record group.beaconBlockRoot header) store group.beaconBlockRoot sidecar
+            currentTimeMs columnIndex =
+          partialCellsOutcome config setup
+            (otherHeaders.record group.beaconBlockRoot header) store group.beaconBlockRoot
+            sidecar currentTimeMs columnIndex := by
+        simp only [partialCellsOutcome, PartialHeaders.find?_record_self]
+      rw [cells]
+      split
+      · simp [Except.map, PartialHeaders.find?_record_self]
+      · cases partialCellsOutcome config setup (otherHeaders.record group.beaconBlockRoot header)
+          store group.beaconBlockRoot sidecar currentTimeMs columnIndex <;>
+          simp [Except.map, PartialHeaders.find?_record_self]
+
 end Partial
 
 /-! ## Partial column sidecars, from Gloas
