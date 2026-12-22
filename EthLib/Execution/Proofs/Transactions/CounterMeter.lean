@@ -181,11 +181,9 @@ theorem processTransaction_eq_runTransaction_stateGasMeter
       runTransaction StateGasMeter env block included tx precompiles lifted := by
   by_cases hfork : fork < .glamsterdam
   -- Up to BPO5, the transaction runs under one counter, which runs as the state gas meter.
-  · have hpre : ¬Fork.glamsterdam ≤ fork := Nat.not_le_of_lt hfork
-    simp only [processTransaction_unfold, hpre, GE.ge, ↓reduceIte,
+  · rw [processTransaction_of_lt_glamsterdam hfork,
       runTransaction_stateGasMeter_of_lt_glamsterdam hfork]
   -- From Glamsterdam, the transaction runs under the state gas meter.
-  · have hpost : Fork.glamsterdam ≤ fork := Nat.le_of_not_lt hfork
-    simp only [processTransaction_unfold, hpost, GE.ge, ↓reduceIte]
+  · exact processTransaction_of_glamsterdam (Nat.le_of_not_lt hfork)
 
 end EthLib.Execution.Transactions

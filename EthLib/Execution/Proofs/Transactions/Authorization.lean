@@ -1120,6 +1120,108 @@ theorem aborts_of_foldlM_applyAuthorization_of_lt_glamsterdam (hfork : fork < .g
     · exact aborts_of_applyAuthorization_of_lt_glamsterdam hfork hstep
     · exact aborts_of_foldlM_applyAuthorization_of_lt_glamsterdam hfork h
 
+/-- The charge of an authorization fails out of gas, or on the missing code of the authority.
+
+That code is the one before the transaction.
+
+It charges with a lawful meter, whose charges fail only out of gas. -/
+theorem chargeAuthorization_error [Evm.LawfulGasMeter Meter] {e : Evm.EvmError}
+    (h : chargeAuthorization done authority auth = .error e) :
+    e = .outOfGas ∨
+      e = .state (.missingCode (done.state.getPreStateAccount authority).codeHash) := by
+  unfold chargeAuthorization at h
+  dsimp only [bind, Except.bind, pure, Except.pure] at h
+  -- Each failed step is a charge of the lawful meter, or the read of the code before.
+  repeat' split at h
+  all_goals first | (cases h; done) | skip
+  all_goals
+    try simp only [Except.error.injEq] at h
+    try subst h
+    first
+    | exact .inl (Evm.LawfulGasMeter.chargeState_error (by assumption))
+    | exact .inl (Evm.LawfulGasMeter.charge_error (by assumption))
+    | (obtain ⟨stateError, hcode, rfl⟩ := mapError_eq_error (by assumption)
+       rw [error_getCode hcode]
+       exact .inr rfl)
+
+/-- An authorization fails only out of gas from Glamsterdam, or when a code is missing.
+
+Its charges come from [EIP-2780][eip2780], from Glamsterdam; before, it pays nothing.
+
+It charges with a lawful meter, whose charges fail only out of gas.
+
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing -/
+theorem applyAuthorization_error [Evm.LawfulGasMeter Meter]
+    {e : Evm.EvmError × TransactionState}
+    -- The authorization fails with the error `e.1`, with the state `e.2`.
+    (h : applyAuthorization fork chainId done auth = .error e) :
+    -- Either the fork is Glamsterdam or later and the gas ran out.
+    (.glamsterdam ≤ fork ∧ e.1 = .outOfGas) ∨
+      -- Or the code at some hash is missing from the state.
+      ∃ codeHash, e.1 = .state (.missingCode codeHash) := by
+  cases hscope : authorizationInScope chainId auth
+  · rw [applyAuthorization_of_not_inScope hscope] at h
+    cases h
+  cases hrecover : recoverAuthority auth with
+  | none =>
+    rw [applyAuthorization_of_recoverAuthority_none hrecover] at h
+    cases h
+  | some authority =>
+    cases haccept : authorityAccepts done.state authority auth with
+    | error stateError =>
+      rw [applyAuthorization_of_authorityAccepts_error hscope hrecover haccept] at h
+      cases h
+      -- The authority's code is missing.
+      unfold authorityAccepts at haccept
+      rcases bind_eq_error haccept with hcode | ⟨_, -, haccept⟩
+      · exact .inr ⟨_, by rw [error_getCode hcode]⟩
+      · cases haccept
+    | ok accepts =>
+      cases accepts
+      · rw [applyAuthorization_of_refused hscope hrecover haccept] at h
+        cases h
+      -- The payment fails, or the delegation fails on a missing code.
+      cases hpay : payAuthorization fork { done with
+          state := done.state.recordAccountRead authority
+          accessed := done.accessed.insert authority } authority auth with
+      | error payError =>
+        rw [applyAuthorization_of_payAuthorization_error hscope hrecover haccept hpay] at h
+        cases h
+        -- Before Glamsterdam the payment never fails, and from it only its charge fails.
+        by_cases hfork : .glamsterdam ≤ fork
+        · simp only [payAuthorization, hfork, ↓reduceIte] at hpay
+          rcases bind_eq_error hpay with hcharge | ⟨_, -, hpay⟩
+          · rcases chargeAuthorization_error hcharge with hgas | hstate
+            · exact .inl ⟨hfork, hgas⟩
+            · exact .inr ⟨_, hstate⟩
+          · cases hpay
+        · rw [payAuthorization_of_lt_glamsterdam (Nat.lt_of_not_le hfork)] at hpay
+          cases hpay
+      | ok paid =>
+        obtain ⟨state, hdelegate⟩ := delegate_isOk (fork := fork) (authority := authority)
+          (auth := auth) paid.state
+        rw [applyAuthorization_of_accepts_of_pay hscope hrecover haccept hpay, hdelegate] at h
+        cases h
+
+/-- The authorizations of a list fail only out of gas from Glamsterdam, or when a code is missing.
+
+They charge with a lawful meter, whose charges fail only out of gas. -/
+theorem foldlM_applyAuthorization_error [Evm.LawfulGasMeter Meter] :
+    -- For every list of authorizations, start and error.
+    ∀ {auths : List Authorization} {start : Delegations Meter}
+      {e : Evm.EvmError × TransactionState},
+      -- The authorizations, from `start`, fail with the error `e.1`.
+      auths.foldlM (applyAuthorization fork chainId) start = .error e →
+      -- Either the fork is Glamsterdam or later and the gas ran out.
+      (.glamsterdam ≤ fork ∧ e.1 = .outOfGas) ∨
+        -- Or the code at some hash is missing from the state.
+        ∃ codeHash, e.1 = .state (.missingCode codeHash)
+  | [], _, _, h => by cases h
+  | auth :: rest, start, e, h => by
+    rcases bind_eq_error h with hstep | ⟨next, -, h⟩
+    · exact applyAuthorization_error hstep
+    · exact foldlM_applyAuthorization_error h
+
 /-! ## One authority across a list
 
 An authority whose code is empty or a delegation indicator keeps code of that kind.
