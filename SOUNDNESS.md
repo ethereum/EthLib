@@ -7908,6 +7908,13 @@ On the kept votes, only the greatest span of the list rule may still report such
 `record_comm` shows that recording two votes in either order yields the same stored spans, and `record_record_self` that recording a vote twice yields the spans of one recording.
 `recordAll_eq_of_mem_iff` follows: from one first epoch, two lists of the same votes yield the same stored spans, whatever their order and repeats.
 These are facts about the stored spans: of two conflicting votes, the checks still report the one that arrives second.
+
+Two-epoch windows also determine every wider window.
+At each epoch, `Spans.leftMin` reads the least target and `Spans.rightMax` reads the greatest target one epoch later (`Consensus/Proofs/Slasher.lean`).
+`Spans.minDistances_recordAll_eq_leftMin` rebuilds every stored least distance from `Spans.leftMin`.
+`Spans.maxDistances_recordAll_eq_sweepMax` rebuilds every stored greatest distance by sweeping `Spans.rightMax` forward (`Spans.sweepMax`).
+`Spans.recordAll_eq_interval_iff` shows these two-epoch reads agree on an interval exactly when every window inside it stays identical after any further votes.
+`Spans.recordAll_eq_iff` states the same equivalence across all epochs.
 The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.
 
 ### Optimistic sync

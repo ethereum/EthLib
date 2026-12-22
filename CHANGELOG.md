@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two-epoch slasher windows determine every wider slasher window ([#7066](https://github.com/ethereum/EthLib/pull/7066)).
+  `Spans.leftMin`, `Spans.rightMax`, `Spans.advanceMax`, and `Spans.sweepMax` (new, `Consensus/Proofs/Slasher.lean`) read the two-epoch summaries and sweep the crossing maximum forward.
+  `Spans.minDistances_recordAll_eq_leftMin` and `Spans.maxDistances_recordAll_eq_sweepMax` (new, same file) reconstruct both stored distance vectors of any window from those reads.
+  `Spans.recordAll_eq_interval_iff` and `Spans.recordAll_eq_iff` (new, same file) prove that agreement on the two-epoch reads holds exactly when every window stays identical after any further votes.
+  No existing public statement changes.
+
 - In Lean, from Glamsterdam, the transfer logs of a transaction and its fees give the change of every balance ([#7059](https://github.com/ethereum/EthLib/pull/7059)).
   `processTransaction_balanceOf_add_loggedFrom` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) proves it, with the fee at the sender and the priority fee at the fee recipient.
   The system address must end with nonce 0 and no code, and the transaction must start no creation there, not even one that then reverts.

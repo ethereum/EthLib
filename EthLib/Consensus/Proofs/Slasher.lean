@@ -674,6 +674,327 @@ theorem recordAll_eq_of_mem_iff {first : Epoch} {votes votes' : List Attestation
     (recordAll_perm List.perm_append_comm).trans
       (recordAll_append_of_subset fun vote member => (same vote).mp member)
 
+
+/-- Least target read at the start epoch of a two-epoch window. -/
+def leftMin (votes : List AttestationData) (start : Epoch) : Option Epoch :=
+  (recordAll start votes : Spans 2).minTarget start
+
+/-- Greatest target read one epoch after the start of a two-epoch window. -/
+def rightMax (votes : List AttestationData) (start : Epoch) : Option Epoch :=
+  (recordAll start votes : Spans 2).maxTarget (start + 1)
+
+/-- Drop targets that end by `next`, then keep the larger survivor. -/
+def advanceMax (next : Epoch) (old fresh : Option Epoch) : Option Epoch :=
+  (([old, fresh].filterMap id).filter fun t => next < t).max?
+
+/-- Sweep the greatest crossing target forward from `first` for `steps` epochs. -/
+def sweepMax (samples : Epoch → Option Epoch) (first : Epoch) (steps : Nat) : Option Epoch :=
+  (List.range' first.toNat steps).foldl
+    (fun old i => advanceMax (i + 1).toUInt64 old (samples i.toUInt64)) none
+
+/-- Converting a natural number below `2^64` to an epoch keeps its value. -/
+private theorem toNat_toUInt64_of_lt {i : Nat} (bound : i < 2 ^ 64) : i.toUInt64.toNat = i :=
+  Nat.mod_eq_of_lt bound
+
+/-- Kept least targets equal the two-epoch left read at `max epoch (first - 1)`. -/
+private theorem minSpan_kept_eq_leftMin (votes : List AttestationData) (first epoch : Epoch) :
+    minSpan (kept first votes) epoch =
+      leftMin votes (max epoch.toNat (first.toNat - 1)).toUInt64 := by
+  let i := max epoch.toNat (first.toNat - 1)
+  have bound : i < 2 ^ 64 := by
+    have := first.toNat_lt
+    have := epoch.toNat_lt
+    unfold i
+    omega
+  have exact := toNat_toUInt64_of_lt bound
+  have inside : i.toUInt64 ≤ i.toUInt64 ∧ (i.toUInt64 - i.toUInt64).toNat < 2 := by
+    simp
+  unfold leftMin
+  rw [minTarget_recordAll inside]
+  unfold minSpan kept recent
+  simp only [List.filter_filter]
+  congr 3
+  funext v
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
+    UInt64.lt_iff_toNat_lt, exact]
+  unfold i at *
+  omega
+
+/-- A monotone predicate on the greatest element of a list holds iff some element satisfies it. -/
+private theorem exists_max?_and_iff (ts : List Epoch) (p : Epoch → Prop)
+    (mono : ∀ a b, a ≤ b → p a → p b) :
+    (∃ t, ts.max? = some t ∧ p t) ↔ ∃ t ∈ ts, p t := by
+  cases hx : ts.max? with
+  | none =>
+    have := List.max?_eq_none_iff.mp hx
+    simp [this]
+  | some t =>
+    obtain ⟨mem, greatest⟩ := List.max?_eq_some_iff.mp hx
+    simp only [Option.some.injEq, exists_eq_left']
+    exact ⟨fun h => ⟨t, mem, h⟩, fun ⟨u, hu, hp⟩ => mono u t (greatest u hu) hp⟩
+
+/-- Two optional epochs agree when they satisfy the same lower-bound tests. -/
+private theorem option_eq_of_le_iff (a b : Option Epoch)
+    (tests : ∀ z : Epoch, (∃ t, a = some t ∧ z ≤ t) ↔ ∃ t, b = some t ∧ z ≤ t) : a = b := by
+  cases a <;> cases b <;> simp at tests ⊢
+  case none.some t => exact UInt64.not_lt.mpr (UInt64.le_refl _) (tests t)
+  case some.none t => exact UInt64.not_lt.mpr (UInt64.le_refl _) (tests t)
+  case some.some t u =>
+    exact UInt64.le_antisymm ((tests t).mp (UInt64.le_refl _))
+      ((tests u).mpr (UInt64.le_refl _))
+
+/-- Greatest target among kept votes whose source is before `epoch` and target is after `epoch`. -/
+private def crossingMax (votes : List AttestationData) (first epoch : Epoch) : Option Epoch :=
+  maxSpan ((kept first votes).filter fun v => epoch < v.target.epoch) epoch
+
+/-- A monotone predicate on the greatest crossing target holds iff a crossing vote satisfies it. -/
+private theorem exists_crossingMax_and_iff (votes : List AttestationData) (first epoch : Epoch)
+    (p : Epoch → Prop) (mono : ∀ a b, a ≤ b → p a → p b) :
+    (∃ t, crossingMax votes first epoch = some t ∧ p t) ↔
+      ∃ v ∈ votes, first ≤ v.source.epoch ∧ v.source.epoch < epoch ∧
+        epoch < v.target.epoch ∧ p v.target.epoch := by
+  unfold crossingMax maxSpan
+  rw [exists_max?_and_iff _ _ mono]
+  simp only [kept, recent, List.mem_map, List.mem_filter, decide_eq_true_eq]
+  constructor
+  · rintro ⟨_, ⟨v, ⟨⟨⟨⟨mem, _⟩, start⟩, ends⟩, begins⟩, rfl⟩, test⟩
+    exact ⟨v, mem, start, begins, ends, test⟩
+  · rintro ⟨v, mem, start, begins, ends, test⟩
+    have order := UInt64.le_trans (UInt64.le_of_lt begins) (UInt64.le_of_lt ends)
+    exact ⟨_, ⟨v, ⟨⟨⟨⟨mem, order⟩, start⟩, ends⟩, begins⟩, rfl⟩, test⟩
+
+/-- No kept vote crosses an epoch at or before `first`. -/
+private theorem crossingMax_of_le (votes : List AttestationData) (first epoch : Epoch)
+    (le : epoch ≤ first) : crossingMax votes first epoch = none := by
+  apply option_eq_of_le_iff
+  intro z
+  rw [exists_crossingMax_and_iff _ _ _ _ (fun _ _ h e => UInt64.le_trans e h)]
+  constructor
+  · rintro ⟨v, _, start, begins, _⟩
+    exact False.elim (UInt64.not_lt.mpr (UInt64.le_trans le start) begins)
+  · rintro ⟨_, eq, _⟩
+    contradiction
+
+/-- Lower-bound characterization of one step of the crossing-target sweep. -/
+private theorem exists_advanceMax_le_iff (next z : Epoch) (old fresh : Option Epoch) :
+    (∃ t, advanceMax next old fresh = some t ∧ z ≤ t) ↔
+      (∃ t, old = some t ∧ next < t ∧ z ≤ t) ∨
+      (∃ t, fresh = some t ∧ next < t ∧ z ≤ t) := by
+  unfold advanceMax
+  rw [exists_max?_and_iff _ _ (fun _ _ h e => UInt64.le_trans e h)]
+  simp only [List.mem_filter, List.mem_filterMap, List.mem_cons, List.not_mem_nil,
+    or_false, id_eq, decide_eq_true_eq, or_and_right, exists_or, exists_eq_left, and_assoc]
+
+/-- The two-epoch right read at `cur` equals the greatest target crossing `cur + 1`. -/
+private theorem rightMax_eq_crossingMax (votes : List AttestationData) (cur next : Epoch)
+    (adj : next.toNat = cur.toNat + 1) : rightMax votes cur = crossingMax votes cur next := by
+  have eq : cur + 1 = next := by
+    apply UInt64.toNat_inj.mp
+    have bound := next.toNat_lt
+    rw [UInt64.toNat_add, adj]
+    exact Nat.mod_eq_of_lt (by change cur.toNat + 1 < 2 ^ 64; omega)
+  have le : cur ≤ next := UInt64.le_iff_toNat_le.mpr (by omega)
+  unfold rightMax crossingMax
+  rw [eq, maxTarget_recordAll]
+  exact ⟨le, by rw [UInt64.toNat_sub_of_le _ _ le]; omega⟩
+
+/-- One step of the crossing-target recurrence from `cur` to `next = cur + 1`. -/
+private theorem crossingMax_step (votes : List AttestationData) (first cur next : Epoch)
+    (start : first ≤ cur) (adj : next.toNat = cur.toNat + 1) :
+    crossingMax votes first next =
+      advanceMax next (crossingMax votes first cur) (rightMax votes cur) := by
+  rw [rightMax_eq_crossingMax votes cur next adj]
+  apply option_eq_of_le_iff
+  intro z
+  have mono : ∀ a b : Epoch, a ≤ b → next < a ∧ z ≤ a → next < b ∧ z ≤ b :=
+    fun _ _ h e => ⟨UInt64.lt_of_lt_of_le e.1 h, UInt64.le_trans e.2 h⟩
+  rw [exists_advanceMax_le_iff,
+    exists_crossingMax_and_iff _ _ _ _ (fun _ _ h e => UInt64.le_trans e h),
+    exists_crossingMax_and_iff _ _ _ _ mono, exists_crossingMax_and_iff _ _ _ _ mono]
+  simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le] at start ⊢
+  constructor
+  · rintro ⟨v, mem, kept, beforeNext, ends, test⟩
+    by_cases early : v.source.epoch.toNat < cur.toNat
+    · exact .inl ⟨v, mem, kept, early, by omega, ends, test⟩
+    · exact .inr ⟨v, mem, by omega, beforeNext, ends, ends, test⟩
+  · rintro (⟨v, mem, kept, early, _, ends, test⟩ | ⟨v, mem, after, late, _, ends, test⟩)
+    · exact ⟨v, mem, kept, by omega, ends, test⟩
+    · exact ⟨v, mem, by omega, late, ends, test⟩
+
+/-- Sweeping `steps` epochs from `first` yields the greatest crossing target at `first + steps`. -/
+private theorem crossingMax_add_eq_sweepMax (votes : List AttestationData) (first : Epoch)
+    (steps : Nat) (bound : first.toNat + steps < 2 ^ 64) :
+    crossingMax votes first (first.toNat + steps).toUInt64 =
+      sweepMax (rightMax votes) first steps := by
+  induction steps with
+  | zero =>
+    simp only [Nat.add_zero, Nat.toUInt64_eq, UInt64.ofNat_toNat]
+    rw [crossingMax_of_le _ _ _ (UInt64.le_refl _)]
+    rfl
+  | succ steps ih =>
+    have prev : first.toNat + steps < 2 ^ 64 := by omega
+    have le : first ≤ (first.toNat + steps).toUInt64 := by
+      rw [UInt64.le_iff_toNat_le, toNat_toUInt64_of_lt prev]
+      omega
+    have adj := toNat_toUInt64_of_lt bound
+    rw [← Nat.add_assoc] at adj ⊢
+    rw [crossingMax_step _ _ _ _ le (by rw [toNat_toUInt64_of_lt prev, adj]), ih prev]
+    simp only [sweepMax, List.range'_concat, Nat.one_mul, List.foldl_append,
+      List.foldl_cons, List.foldl_nil]
+
+/-- At any epoch, the greatest crossing target equals the sweep of two-epoch right reads. -/
+private theorem crossingMax_eq_sweepMax (votes : List AttestationData) (first epoch : Epoch) :
+    crossingMax votes first epoch =
+      sweepMax (rightMax votes) first (epoch.toNat - first.toNat) := by
+  by_cases le : first.toNat ≤ epoch.toNat
+  · have cut := Nat.add_sub_of_le le
+    have h := crossingMax_add_eq_sweepMax votes first (epoch.toNat - first.toNat)
+      (by rw [cut]; exact epoch.toNat_lt)
+    rwa [cut, Nat.toUInt64_eq, UInt64.ofNat_toNat] at h
+  · have back := Nat.le_of_not_ge le
+    rw [crossingMax_of_le _ _ _ (UInt64.le_iff_toNat_le.mpr back), Nat.sub_eq_zero_of_le back]
+    rfl
+
+/-- Appending further votes preserves equality of recorded spans. -/
+private theorem recordAll_append_congr {xs ys : List AttestationData} {first : Epoch} {n : Nat}
+    (same : (recordAll first xs : Spans n) = recordAll first ys)
+    (added : List AttestationData) :
+    (recordAll first (added ++ xs) : Spans n) = recordAll first (added ++ ys) := by
+  unfold recordAll at *
+  rw [List.foldr_append, List.foldr_append, same]
+
+/-- Two sweeps over `[first, first + steps)` agree when their samples agree on `[a, b)`. -/
+private theorem sweepMax_congr {xs ys : List AttestationData} {a b first : Epoch}
+    (hi : ∀ s, a ≤ s → s < b → rightMax xs s = rightMax ys s) (start : a ≤ first)
+    (steps : Nat) (finish : first.toNat + steps ≤ b.toNat) :
+    sweepMax (rightMax xs) first steps = sweepMax (rightMax ys) first steps := by
+  induction steps with
+  | zero => rfl
+  | succ steps ih =>
+    have prev := ih (by omega)
+    have h : (first.toNat + steps).toUInt64.toNat = first.toNat + steps := by
+      have := b.toNat_lt
+      exact toNat_toUInt64_of_lt (by omega)
+    have lo := UInt64.le_iff_toNat_le.mp start
+    have agree := hi (first.toNat + steps).toUInt64
+      (UInt64.le_iff_toNat_le.mpr (by omega)) (UInt64.lt_iff_toNat_lt.mpr (by omega))
+    unfold sweepMax at *
+    simp only [List.range'_concat, Nat.one_mul, List.foldl_append, List.foldl_cons,
+      List.foldl_nil, prev, agree]
+
+/-- Every index of a window inside `[a, b]` maps to an epoch within `[first, b]` and `[a, b]`. -/
+private theorem epoch_bounds_of_window {a b first : Epoch} (start : a ≤ first) {n : Nat}
+    (finish : first.toNat + n ≤ b.toNat + 1) (i : Fin n) :
+    a ≤ first + i.val.toUInt64 ∧ first ≤ first + i.val.toUInt64 ∧
+      first + i.val.toUInt64 ≤ b := by
+  have bound := b.toNat_lt
+  have lo := UInt64.le_iff_toNat_le.mp start
+  have pos := i.isLt
+  have atIndex := toNat_toUInt64_of_lt (i := i.val) (by omega)
+  have sum : first.toNat + i.val < 2 ^ 64 := by omega
+  simp only [UInt64.le_iff_toNat_le, UInt64.toNat_add, atIndex, Nat.mod_eq_of_lt sum]
+  omega
+
+/-- Every entry of the stored least-distance vector is read from a two-epoch window. -/
+theorem minDistances_recordAll_eq_leftMin
+    -- Take any list of votes, first epoch, window width, and slot index.
+    (votes : List AttestationData) (first : Epoch) {n : Nat} (i : Fin n) :
+    -- The entry at `i` is the distance from its epoch to the two-epoch left read.
+    (recordAll first votes : Spans n).minDistances[i] =
+      (leftMin votes (max (first + i.val.toUInt64).toNat (first.toNat - 1)).toUInt64).map
+        (· - (first + i.val.toUInt64)) := by
+  rw [minDistances_recordAll, minSpan_kept_eq_leftMin]
+
+/-- Every entry of the stored greatest-distance vector is rebuilt by sweeping two-epoch reads. -/
+theorem maxDistances_recordAll_eq_sweepMax
+    -- Take any list of votes, first epoch, window width, and slot index.
+    (votes : List AttestationData) (first : Epoch) {n : Nat} (i : Fin n) :
+    -- The entry at `i` is the distance from its epoch to the swept crossing maximum.
+    (recordAll first votes : Spans n).maxDistances[i] =
+      (sweepMax (rightMax votes) first ((first + i.val.toUInt64).toNat - first.toNat)).map
+        (· - (first + i.val.toUInt64)) := by
+  rw [maxDistances_recordAll]
+  exact congrArg (Option.map (· - (first + i.val.toUInt64)))
+    (crossingMax_eq_sweepMax votes first (first + i.val.toUInt64))
+
+/-- Two-epoch reads on an interval agree exactly when every window inside it stays identical. -/
+theorem recordAll_eq_interval_iff
+    -- Take two vote histories and the endpoints of the epoch interval.
+    (xs ys : List AttestationData) (a b : Epoch) :
+    -- Left reads agree on `[a, b]` and right reads agree on `[a, b)`.
+    ((∀ s, a ≤ s → s ≤ b → leftMin xs s = leftMin ys s) ∧
+      (∀ s, a ≤ s → s < b → rightMax xs s = rightMax ys s)) ↔
+    -- Exactly when every window within `[a, b]` agrees after any further votes.
+    ∀ (added : List AttestationData) (first : Epoch) (n : Nat),
+      a ≤ first → first.toNat + n ≤ b.toNat + 1 →
+      (recordAll first (added ++ xs) : Spans n) = recordAll first (added ++ ys) := by
+  constructor
+  · rintro ⟨lo, hi⟩ added first n start finish
+    apply recordAll_append_congr
+    apply ext_of_getElem
+    · rw [first_recordAll, first_recordAll]
+    · intro i
+      let epoch := first + i.val.toUInt64
+      obtain ⟨l, f, r⟩ := epoch_bounds_of_window start finish i
+      have le : first.toNat ≤ epoch.toNat := UInt64.le_iff_toNat_le.mp f
+      have eq : max epoch.toNat (first.toNat - 1) = epoch.toNat := by omega
+      rw [minDistances_recordAll_eq_leftMin, minDistances_recordAll_eq_leftMin]
+      change (leftMin xs (max epoch.toNat (first.toNat - 1)).toUInt64).map (· - epoch) =
+        (leftMin ys (max epoch.toNat (first.toNat - 1)).toUInt64).map (· - epoch)
+      rw [eq, Nat.toUInt64_eq (n := epoch.toNat), UInt64.ofNat_toNat, lo epoch l r]
+    · intro i
+      let epoch := first + i.val.toUInt64
+      obtain ⟨_, f, r⟩ := epoch_bounds_of_window start finish i
+      have le : first.toNat ≤ epoch.toNat := UInt64.le_iff_toNat_le.mp f
+      have endLe : epoch.toNat ≤ b.toNat := UInt64.le_iff_toNat_le.mp r
+      rw [maxDistances_recordAll_eq_sweepMax, maxDistances_recordAll_eq_sweepMax]
+      change (sweepMax (rightMax xs) first (epoch.toNat - first.toNat)).map (· - epoch) =
+        (sweepMax (rightMax ys) first (epoch.toNat - first.toNat)).map (· - epoch)
+      rw [sweepMax_congr hi start _ (by omega)]
+  · intro windows
+    constructor
+    · intro s start finish
+      have same : (recordAll s xs : Spans 1) = recordAll s ys :=
+        windows [] s 1 start (Nat.add_le_add_right (UInt64.le_iff_toNat_le.mp finish) 1)
+      have test := congrArg (fun (w : Spans 1) => w.minTarget s) same
+      change (recordAll s xs : Spans 1).minTarget s = (recordAll s ys : Spans 1).minTarget s
+        at test
+      rw [minTarget_recordAll (by simp), minTarget_recordAll (by simp)] at test
+      unfold leftMin
+      rwa [minTarget_recordAll (by simp), minTarget_recordAll (by simp)]
+    · intro s start finish
+      have lt := UInt64.lt_iff_toNat_lt.mp finish
+      have same : (recordAll s xs : Spans 2) = recordAll s ys :=
+        windows [] s 2 start (by omega)
+      unfold rightMax
+      rw [same]
+
+/-- Two-epoch reads agree everywhere exactly when every window agrees after any further votes. -/
+theorem recordAll_eq_iff
+    -- Take two vote histories.
+    (xs ys : List AttestationData) :
+    -- Both two-epoch reads agree at every epoch.
+    (∀ s, leftMin xs s = leftMin ys s ∧ rightMax xs s = rightMax ys s) ↔
+    -- Exactly when every window at every width agrees after any further votes.
+    ∀ (added : List AttestationData) (first : Epoch) (n : Nat),
+      (recordAll first (added ++ xs) : Spans n) = recordAll first (added ++ ys) := by
+  constructor
+  · intro agree added first n
+    have lo : leftMin xs = leftMin ys := funext fun s => (agree s).1
+    have hi : rightMax xs = rightMax ys := funext fun s => (agree s).2
+    apply recordAll_append_congr
+    apply ext_of_getElem
+    · rw [first_recordAll, first_recordAll]
+    · intro i
+      rw [minDistances_recordAll_eq_leftMin, minDistances_recordAll_eq_leftMin, lo]
+    · intro i
+      rw [maxDistances_recordAll_eq_sweepMax, maxDistances_recordAll_eq_sweepMax, hi]
+  · intro agree s
+    have pair : (recordAll s xs : Spans 2) = recordAll s ys := agree [] s 2
+    exact ⟨congrArg (fun spans => spans.minTarget s) pair,
+      congrArg (fun spans => spans.maxTarget (s + 1)) pair⟩
+
 end Spans
 
 end EthLib.Consensus.Slasher
