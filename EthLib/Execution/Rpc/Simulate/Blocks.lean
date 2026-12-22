@@ -251,6 +251,55 @@ def defaultCallGas (fork : Fork) (validation : Bool) (gasLimit : Nat) (used : Bl
   -- Never above the budget that the simulation has left.
   min left budget
 
+/-- Fill one call of a simulated block, run it under the hash guard, and charge its gas. -/
+def fillCall {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
+    (precompiles : Address → Option Address)
+    (acc : BodyOutput fork × List (Transaction × Address) × Nat)
+    (indexed : GenericTransaction × Nat) :
+    Except RpcError (BodyOutput fork × List (Transaction × Address) × Nat) := do
+  let lifted := simulateLifted validation
+  let (before, filled, budget) := acc
+  let (call, index) := indexed
+  let sender := call.sender.getD (Vector.replicate 20 0)
+  -- Before London a call without a type or a fee cap is legacy, or type 1 with an access list.
+  let call := if fork < .london ∧ call.type.isNone ∧ call.simulateKind = .feeMarket ∧
+      call.maxFeePerGas.isNone ∧ call.maxPriorityFeePerGas.isNone then
+      { call with
+        type := some (if fork ≥ .berlin ∧ call.accessList.isSome then TxType.accessList
+          else .legacy).toByte }
+    else call
+  -- The nonce of the sender after the earlier calls, and the default gas of the call.
+  let nonce := ((TransactionState.ofBlock before.block).getAccount sender).nonce.toNat
+  let gas := defaultCallGas fork validation env.gasLimit before.gas budget
+  let call := call.withDefaults nonce gas
+  -- A blob fee cap on a call without blobs is dropped, as the fixtures show.
+  let call := if call.kind = some .blob then call else { call with maxFeePerBlobGas := none }
+  -- The notes say that a simulation cannot exceed its global gas limit over its lifespan.
+  --
+  -- They do not say what a call that names more gas than the budget left gets.
+  --
+  -- EthLib's choice, with validation: code -38026 before the call runs, and before its checks.
+  --
+  -- Validation checks the call as the request names it, so its gas is not changed.
+  let named := call.gas.getD gas
+  if validation then
+    ensure (named ≤ budget) (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
+  -- Without validation: a named gas above the budget left is lowered to it, as the default is.
+  let limit := min named budget
+  let tx ← call.toTransaction env.chainId (call.nonce.getD nonce) limit
+    (call.maxFeePerGas.getD 0)
+  -- The call runs as a transaction from its given sender, with no signature.
+  --
+  -- It stops when BLOCKHASH reads a hash of its window that the node does not hold.
+  let after ← (applyTransactionWith hashGuardedBody env index before tx
+    { senders := fun _ => some sender, precompiles, lifted }).mapError simulateBlockError
+  -- The gas that the call used comes off the global budget, as the notes say.
+  --
+  -- The gas limit is at most the budget left, so this check guards the subtraction only.
+  let used := after.cumulativeGasUsed - before.cumulativeGasUsed
+  ensure (used ≤ budget) (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
+  return (after, filled ++ [(tx, sender)], budget - used)
+
 /-- The calls of a block filled with their defaults, as unsigned transactions with their senders.
 
 The gas that each call uses comes off the `budget` of the simulation, which is returned.
@@ -260,51 +309,8 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
     (precompiles : Address → Option Address) (body : BodyState) (budget : Nat)
     (calls : List GenericTransaction) :
     Except RpcError (List (Transaction × Address) × Nat) := do
-  let lifted := simulateLifted validation
-  let step := fun (acc : BodyOutput fork × List (Transaction × Address) × Nat)
-      (call : GenericTransaction × Nat) => do
-    let (before, filled, budget) := acc
-    let (call, index) := call
-    let sender := call.sender.getD (Vector.replicate 20 0)
-    -- Before London a call without a type or a fee cap is legacy, or type 1 with an access list.
-    let call := if fork < .london ∧ call.type.isNone ∧ call.simulateKind = .feeMarket ∧
-        call.maxFeePerGas.isNone ∧ call.maxPriorityFeePerGas.isNone then
-        { call with
-          type := some (if fork ≥ .berlin ∧ call.accessList.isSome then TxType.accessList
-            else .legacy).toByte }
-      else call
-    -- The nonce of the sender after the earlier calls, and the default gas of the call.
-    let nonce := ((TransactionState.ofBlock before.block).getAccount sender).nonce.toNat
-    let gas := defaultCallGas fork validation env.gasLimit before.gas budget
-    let call := call.withDefaults nonce gas
-    -- A blob fee cap on a call without blobs is dropped, as the fixtures show.
-    let call := if call.kind = some .blob then call else { call with maxFeePerBlobGas := none }
-    -- The notes say that a simulation cannot exceed its global gas limit over its lifespan.
-    --
-    -- They do not say what a call that names more gas than the budget left gets.
-    --
-    -- EthLib's choice, with validation: code -38026 before the call runs, and before its checks.
-    --
-    -- Validation checks the call as the request names it, so its gas is not changed.
-    let named := call.gas.getD gas
-    if validation then
-      ensure (named ≤ budget) (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
-    -- Without validation: a named gas above the budget left is lowered to it, as the default is.
-    let limit := min named budget
-    let tx ← call.toTransaction env.chainId (call.nonce.getD nonce) limit
-      (call.maxFeePerGas.getD 0)
-    -- The call runs as a transaction from its given sender, with no signature.
-    --
-    -- It stops when BLOCKHASH reads a hash of its window that the node does not hold.
-    let after ← (applyTransactionWith hashGuardedBody env index before tx
-      { senders := fun _ => some sender, precompiles, lifted }).mapError simulateBlockError
-    -- The gas that the call used comes off the global budget, as the notes say.
-    --
-    -- The gas limit is at most the budget left, so this check guards the subtraction only.
-    let used := after.cumulativeGasUsed - before.cumulativeGasUsed
-    ensure (used ≤ budget) (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
-    return (after, filled ++ [(tx, sender)], budget - used)
-  let (_, filled, budget) ← calls.zipIdx.foldlM step (⟨body, .zero, 0, [], [], []⟩, [], budget)
+  let (_, filled, budget) ← calls.zipIdx.foldlM (fillCall env validation precompiles)
+    (⟨body, .zero, 0, [], [], []⟩, [], budget)
   return (filled, budget)
 
 /-! ## The blocks -/

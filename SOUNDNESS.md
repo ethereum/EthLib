@@ -10575,6 +10575,8 @@ The first has the hash of the base block as parent hash, and each other the hash
 Without validation, a block whose base fee is not overridden has a base fee of 0, whatever the base fee of the block before it (`simulateBlock_baseFee`).
 Its body runs in the environment of its header, whose base fee is then 0, and BASEFEE reads it (`simulateBlock_environment_baseFee`).
 With validation off, every block of a simulation whose base fee is not overridden has a base fee of 0, gap blocks included (`simulateBlocks_baseFee`).
+Every accepted call-filling pass replays its filled transactions and senders under the hash guard, or any compatible observer, and accounts for every gas unit deducted from the simulation budget (`fillCalls_replay`).
+Every accepted simulated block exposes those filled transactions and senders and conserves the simulation gas budget across its guarded replay (`simulateBlock_replay`).
 With validation and no overrides, a simulated block agrees with the state transition (`stateTransition_of_simulateBlock`).
 The fork must be active at the block.
 Its calls must be signed transactions whose signatures give their senders and name the chain.

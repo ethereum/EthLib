@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `eth_simulateV1` call filling and block simulation conserve the simulation gas budget under guarded replay ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
+  `fillCall` (new, `Execution/Rpc/Simulate/Blocks.lean`) names the single-call step of `fillCalls`.
+  `fillCalls_replay` and `simulateBlock_replay` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) show that an accepted call-filling pass and simulated block expose their filled transaction-sender pairs, replay them under the hash guard (or any compatible observer), and deduct exactly the replayed cumulative gas used from the simulation budget.
 - In Lean, the signers of the previous epoch hold at most the total active balance even when validators exit at the boundary, if, for each flag, the active validators outside its unslashed signers weigh at least the signers that left ([#7100](https://github.com/ethereum/EthLib/pull/7100)).
   `SignersWithinActive.of_stake_sdiff_le` (new, `Consensus/Proofs/Transition/Totality/Signers.lean`) states it for a state from Altair.
   `Run.signersWithinActive_of_departureAllowance` (new, `Consensus/Proofs/Transition/DepartureQueue/Signers.lean`) gives it at the end of a run from Electra.
