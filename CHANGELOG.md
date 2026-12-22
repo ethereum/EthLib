@@ -13,7 +13,7 @@ Not yet released.
   `stack_overflowG_of_environmentStep` and `stack_overflow_of_environmentStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter meter, the frame halts on a stack overflow and keeps its starting state and substate.
   The premises are that the table entry of the opcode pays a price, then pushes a word that it reads from the frame, that the stack holds `STACK_LIMIT` words, and that the frame holds at least the price.
   That covers ADDRESS, ORIGIN, CALLER, CALLVALUE, COINBASE and TIMESTAMP, PREVRANDAO from Paris, CHAINID from Istanbul and SLOTNUM from Glamsterdam.
-  `readFrame_of_length_eq` (new, `Execution/Proofs/Evm/Instructions/EnvironmentData.lean`) states that, for any gas meter, such an entry on a full stack pays the price and then fails with a stack overflow.
+  `readFrame_of_length_eq` (new, `Execution/Proofs/Evm/Instructions/EnvironmentData.lean`) states that, for any gas meter, such an entry on a full stack fails with the error of its charge, or else with a stack overflow.
 
 - In Lean, the reader of the number fields of a genesis file accepts exactly three forms, and reads each to the value it writes ([#7097](https://github.com/ethereum/EthLib/pull/7097)).
   `readNat_eq_ok_iff` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) states which inputs the reader of those fields accepts and to which value, and `readNat_num_eq_ok_iff` (new) does so for JSON numbers.

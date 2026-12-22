@@ -384,7 +384,7 @@ private theorem step_of_environmentStep_full {byte : UInt8} {op : Op} {cost : Na
   · simp [GasMeter.charge, hg, Nat.not_lt.mpr hg, Except.bind, Functor.map, Except.map]
   · simp [GasMeter.charge, hg, Nat.lt_of_not_le hg, Except.bind, Functor.map, Except.map]
 
-/-- With the one-counter meter, a full stack halts the frame on an overflow at its price.
+/-- With the one-counter meter and gas for the price, a full stack overflows and halts the frame.
 
 The opcode reads the environment, pays its price, then pushes a word that it reads from the frame.
 
@@ -419,7 +419,7 @@ theorem stack_overflowG_of_environmentStep {byte : UInt8} {op : Op}
   rintro k low rfl
   exact .inl (.inl ⟨_, step_of_environmentStep_full hlt hbyte hop htable hfull hcode hpc hst⟩)
 
-/-- With the one-counter meter, a full stack halts the frame on an overflow at its price. -/
+/-- With the one-counter meter and gas for the price, a full stack overflows and halts the frame. -/
 theorem stack_overflow_of_environmentStep {byte : UInt8} {op : Op}
     {cost : Nat} {value : Evm fork Nat → U256} (hlt : pc < code.size) (hbyte : code[pc] = byte)
     (hop : Op.ofByte fork byte = some op)
