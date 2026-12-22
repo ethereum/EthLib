@@ -15,9 +15,7 @@ Not yet released.
   `advanceSlot_paymentRelease_iff` (new, `Consensus/Proofs/ProposerPayment.lean`) shows that the slot step that ends an epoch releases a payment of the previous epoch exactly when its weight reaches the quorum read before the step.
   `Step.mixesKeptBut` and `Run.readCircular_randaoMixes` (new, `Consensus/Proofs/Transition/RandaoRun.lean`) show that a run writes no RANDAO mix outside the positions of its epochs.
   `getSeed_eq_of_mixes_apart` (new, `Consensus/Proofs/Transition/RunKept.lean`) keeps a seed under that condition.
-- In Lean, a withheld block's EIP-7732 payment weight is bounded by dishonest committee members on the fixed end state, and its payment is forfeited at the epoch boundary when their stake plus effective-balance drop stays below quorum ([#7087](https://github.com/ethereum/EthLib/pull/7087)).
-  `advanceSlot_paymentRelease_iff` and `advanceSlot_paymentWindow_exit` (new, `Consensus/Proofs/Transition/PaymentReleaseRun.lean`) characterize epoch-boundary payment release by the pre-slot quorum threshold and show the slot exits the window with weight 0.
-  `Execution.slotPaymentWeight_le_of_withheld_fixed` and `Execution.builderPayment_forfeited_of_withheld` (new, `Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) fix voter committees on the end state and prove payment forfeiture below quorum.
+
 - In Lean, under the state gas meter of EIP-8037, a clean run that starts with less gas or reservoir ends beside a richer halt ([#7088](https://github.com/ethereum/EthLib/pull/7088)).
   No such run exists when the richer run gets stuck.
   `StateGasRelated.stepFails_or_step`, `StateGasRelated.reaches_low` and `StateGasRelated.low_of_halts_or_stuck` (new, `Execution/Proofs/Evm/Logic/LessStateGas.lean`) cover every step that runs neither GAS nor a message.
