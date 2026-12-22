@@ -30,7 +30,9 @@ package «EthLib» where
     --
     -- Such a tactic is dead code, and it hides which step closes a goal.
     ⟨`linter.extra.unreachableTactic, true⟩,
-    -- Warn on each `t <;> s` where `t` leaves one goal, so that `s` can be the next step.
+    -- Warn on each `t <;> s` where `t` always leaves one goal, so `s` can be the next step.
+    --
+    -- Such a combinator makes a reader look for cases that do not exist.
     ⟨`linter.extra.unnecessarySeqFocus, true⟩]
 
 require "leanprover-community" / "mathlib" @ git "v4.36.0"

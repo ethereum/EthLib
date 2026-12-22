@@ -257,7 +257,7 @@ theorem upgradeFrame_upgradeNext {pre : ForkedBeaconState preset}
   case altair | bellatrix | shapella =>
     simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
-    refine upgradeFrame_carryFields state ?_ ?_
+    refine upgradeFrame_carryFields state _ ?_
     dsimp only
     decide
   case dencun =>
