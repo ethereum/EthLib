@@ -1523,7 +1523,6 @@ theorem overrideState_zero_slots {fork : Fork}
 
 end ZeroSlots
 
-
 section Replay
 
 /-- One accepted call of a block appends the transaction it ran, and charges the gas it used. -/
@@ -1575,9 +1574,9 @@ private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {v
     exact tail _ _ h
   · exact tail _ _ ok
 
-/-- The calls from position `index` on, filled after earlier pairs, replay with all the pairs.
+/-- Fill the calls from position `index` on, after earlier pairs that already replay.
 
-The budget plus the gas of the receipts stays at its value before the first call. -/
+Then all the pairs replay, and the budget plus the gas of the receipts keeps its value. -/
 private theorem fillCall_foldlM_replay {fork : Fork} {env : Evm.BlockEnvironment fork}
     {validation : Bool} {precompiles : Address → Option Address} {initial : BodyOutput fork}
     {total : Nat} (calls : List GenericTransaction) (index : Nat) (before : BodyOutput fork)
@@ -1629,12 +1628,14 @@ theorem fillCalls_replay {fork : Fork} {env : Evm.BlockEnvironment fork} {valida
     {calls : List GenericTransaction} {filled : List (Transaction × Address)}
     -- Filling the calls succeeds with the pairs `filled` and the budget left `remaining`.
     (ok : fillCalls env validation precompiles body budget calls = .ok (filled, remaining)) :
+    -- Some output ends the replay of the filled pairs.
     ∃ out : BodyOutput fork,
       -- Each pair runs in order from `body`, its transaction from its sender, to the output `out`.
       filled.zipIdx.foldlM (fun before entry =>
         applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
           { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
-        ⟨body, .zero, 0, [], [], []⟩ = .ok out ∧
+        { body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
+          transactionResults := [] } = .ok out ∧
       -- The budget left plus the gas of the receipts of `out` is the budget before the calls.
       remaining + out.cumulativeGasUsed = budget := by
   unfold fillCalls at ok

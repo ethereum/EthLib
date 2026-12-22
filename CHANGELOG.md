@@ -9,10 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the filled calls of an `eth_simulateV1` block replay in order as their transactions and senders ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
+  The gas budget falls by exactly the cumulative gas used of that replay.
+  `fillCall` (new, `Execution/Rpc/Simulate/Blocks.lean`) is the step that fills, runs and charges one call, and the behaviour is unchanged.
+  `fillCalls_replay` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states that filled calls replay in order, and that the budget falls by the cumulative gas used of that replay.
+  `applyTransactionWith_cumulativeGasUsed_le` (new, `Execution/Proofs/Blocks/Transition.lean`) states that a transaction that enters the body never lowers the cumulative gas used of the receipts, under any observer in the error monads.
 - In Lean, the calls of an `eth_simulateV1` block, once filled, replay in order as their transactions and senders, and the gas budget falls by exactly the cumulative gas used of that replay ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
   `fillCall` (new, `Execution/Rpc/Simulate/Blocks.lean`) names the step of call filling for one call, with no change of behaviour.
   `fillCalls_replay` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states the replay under the hash guard and the gas of the budget.
-  `applyTransactionWith_cumulativeGasUsed_le` (new, `Execution/Proofs/Blocks/Transition.lean`) states that a transaction that enters the body, under any observer, never lowers the cumulative gas used of the receipts.
 - In Lean, `eth_simulateV1` call filling and block simulation conserve the simulation gas budget under guarded replay ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
   `fillCall` (new, `Execution/Rpc/Simulate/Blocks.lean`) names the single-call step of `fillCalls`.
   `fillCalls_replay` and `simulateBlock_replay` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) show that an accepted call-filling pass and simulated block expose their filled transaction-sender pairs, replay them under the hash guard (or any compatible observer), and deduct exactly the replayed cumulative gas used from the simulation budget.

@@ -10575,7 +10575,8 @@ The first has the hash of the base block as parent hash, and each other the hash
 Without validation, a block whose base fee is not overridden has a base fee of 0, whatever the base fee of the block before it (`simulateBlock_baseFee`).
 Its body runs in the environment of its header, whose base fee is then 0, and BASEFEE reads it (`simulateBlock_environment_baseFee`).
 With validation off, every block of a simulation whose base fee is not overridden has a base fee of 0, gap blocks included (`simulateBlocks_baseFee`).
-When the calls of a simulated block fill, their transactions and senders replay in order under the hash guard, from the state after the first system calls (`fillCalls_replay`).
+When the calls of a simulated block fill, their transactions and senders replay in order from the state after the first system calls (`fillCalls_replay`).
+The replay stops a call when BLOCKHASH reads a hash that the node lacks, as the filling does.
 The gas budget of the simulation then falls by exactly the cumulative gas used of the receipts of that replay.
 That replay is the pass that fills the calls, not the run of the block body that gives the header and the results.
 With validation and no overrides, a simulated block agrees with the state transition (`stateTransition_of_simulateBlock`).

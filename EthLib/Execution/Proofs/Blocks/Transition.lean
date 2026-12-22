@@ -521,7 +521,9 @@ theorem applyTransaction_eq_result {env : BlockEnvironment fork} {index : Nat}
     simp only [ApplyTransactionRun.result, rootOk, outcomeEq, Functor.map, Except.map]
     rfl
 
-/-- A transaction that enters the body, under any observer, never lowers the gas of the receipts. -/
+/-- A transaction that enters the body never lowers the cumulative gas of the receipts.
+
+This holds for any observer in the error monads. -/
 theorem applyTransactionWith_cumulativeGasUsed_le
     {obs : BodyObserver (Except EvmError) (Except BlockError) fork}
     {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
@@ -533,7 +535,7 @@ theorem applyTransactionWith_cumulativeGasUsed_le
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  -- In both branches of the outcome, the output adds the gas used of the run.
+  -- Before and from Byzantium, the output adds the gas used of the run.
   split at h
   · simp only [bind, Except.bind, pure, Except.pure] at h
     cases h
