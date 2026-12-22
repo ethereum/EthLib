@@ -2983,7 +2983,6 @@ Before Cancun, `runTransaction_removes_selfdestructed` states it for the account
 `toDeleteLe_of_visits` proves that the frame that ends such a run, without an error, marks every account that a visited frame marks.
 
 The facts of `Logic/GasMono.lean` and `Logic/LessGas.lean` are for the one-counter meter, the meter of every fork before Glamsterdam.
-`runFrame_of_hoareG` carries a counter specification built from them to any lawful meter, for a frame that sends no message.
 `Logic.addGas k` adds `k` to the gas of a frame.
 `Logic.RunMono` says that an instruction, on each frame, fails or gives a frame `b`.
 On that frame with `k` more gas, it then gives `b` with `k` more gas.
@@ -2991,6 +2990,7 @@ A frame that reverts counts as failed, so these facts say nothing of the gas of 
 `Logic.GasMono` says the same of the step from every frame with less gas than a frame.
 `Logic.HoareG` and `Logic.SpecG` are triples over the steps of `Step` from frames that are `GasMono`.
 `Logic.HoareG.toHoare` proves that such a triple is a triple over `Step`.
+`runFrame_of_hoareG` (`Logic/MeterFrame.lean`) carries a `Logic.HoareG` triple of a frame that sends no message, on code that passes `SupportedCode`, to any lawful meter.
 `Logic.At.ruleG` is the rule of an opcode whose instruction is `RunMono`.
 `Logic.invalidG` (`Logic/Fault.lean`) is the rule for a byte that is no opcode at the fork, and `Logic.invalid` follows from it.
 `Logic.stack_shortG` and `Logic.immediate_invalidG` are the rules for a short stack and for an immediate byte that encodes no depth or pair.
@@ -3122,7 +3122,7 @@ When the code is fixed before the chain, as the code of EIP-2935 is, falsifying 
 No theorem bounds the probability of that; the theorems turn each failure into an explicit pair.
 The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block through the predicate of `BlockChain.Reaches`.
 `HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) applies it to the history storage contract of EIP-2935: from Cancun onward, every slot at or above 8191 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
-`runFrame_of_hoareG` (`Execution/Proofs/Evm/Logic/MeterFrame.lean`) carries a gas-monotone counter specification of a frame that sends no message to any lawful gas meter.
+`runFrame_of_hoareG` (`Execution/Proofs/Evm/Logic/MeterFrame.lean`) carries a gas-monotone counter specification of a frame that sends no message, on code that passes `SupportedCode`, to any lawful gas meter.
 It says nothing of a frame that ends with an error or a revert.
 So `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-counter meter before Glamsterdam and the state gas meter of EIP-8037 from Glamsterdam.
 

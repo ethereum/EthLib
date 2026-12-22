@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the ring of the EIP-2935 history storage contract holds from Glamsterdam too, under the state gas meter ([#7081](https://github.com/ethereum/EthLib/pull/7081)).
-  `runFrame_of_hoareG` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) lifts a gas-monotone `HoareG` specification of a frame that sends no message to any `LawfulGasMeter`.
+  `runFrame_of_hoareG` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) lifts a gas-monotone `HoareG` specification of a frame that sends no message, on code that passes `SupportedCode`, to any `LawfulGasMeter`.
   `HistoryStorage.framesKeepCode` and `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) now cover every fork from Cancun onward.
 
 - In Lean, the requests that the contracts of a block return are their request lists in contract order, each from the return data of its own call ([#7080](https://github.com/ethereum/EthLib/pull/7080)).

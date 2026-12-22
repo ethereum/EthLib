@@ -1098,7 +1098,7 @@ private theorem runUp {s after : Evm fork M} {within : GasMeter.gasHeld s.gas �
 
 /-- A gas-monotone counter specification of a frame that sends no message carries to any meter.
 
-The meter must be lawful.
+The meter must be lawful, and the code must pass the meter-support scan.
 
 When the run of the frame ends with no error, the frame has stopped and meets the postcondition. -/
 theorem runFrame_of_hoareG {code : ByteArray} {B : Nat}
@@ -1110,7 +1110,7 @@ theorem runFrame_of_hoareG {code : ByteArray} {B : Nat}
     (supported : SupportedCode code = true)
     -- The message runs `code`.
     (hcode : message.code = code)
-    -- From `B` gas upward, a counter run from the start stops, meeting `Q` with no error.
+    -- From `B` gas upward, a counter run from the start stops, and meets `Q` if it has no error.
     --
     -- Or it gets stuck.
     (spec : ∀ g, B ≤ g → HoareG fork (At code message 0 [] .empty g state substate .empty)
