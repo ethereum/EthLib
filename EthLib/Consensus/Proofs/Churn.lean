@@ -1031,7 +1031,7 @@ theorem churnQuotient_ne_zero_of_depositChurnLimitAtFork {config : Config}
     obtain ⟨_, -, quotient, -⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
     exact quotient
 
-/-- From Electra, a churn of deposits that succeeds rounds down to an increment that is not 0. -/
+/-- A churn of deposits that succeeds rounds down to an increment that is not 0. -/
 theorem increment_ne_zero_of_depositChurnLimitAtFork {config : Config}
     {state : BeaconState preset fork} {churn : Gwei}
     (computed : depositChurnLimitAtFork config state = .ok churn) :
@@ -1043,6 +1043,19 @@ theorem increment_ne_zero_of_depositChurnLimitAtFork {config : Config}
     obtain ⟨_, -, -, rounded⟩ := getExitChurnLimit_ok_iff.mp exitOk
     exact (roundToIncrement_ok_iff.mp rounded).1
   · simp only [getActivationExitChurnLimit, bind_ok_iff] at computed
+    obtain ⟨_, wholeOk, -⟩ := computed
+    obtain ⟨_, -, -, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+    exact (roundToIncrement_ok_iff.mp rounded).1
+
+/-- A churn of consolidations that succeeds rounds down to an increment that is not 0. -/
+theorem increment_ne_zero_of_getConsolidationChurnLimit {config : Config}
+    {state : BeaconState preset fork} {churn : Gwei}
+    (computed : getConsolidationChurnLimit config state = .ok churn) :
+    preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0 := by
+  by_cases gloas : .glamsterdam ≤ fork
+  · obtain ⟨_, -, -, rounded⟩ := (getConsolidationChurnLimit_ok_iff_of_gloas gloas).mp computed
+    exact (roundToIncrement_ok_iff.mp rounded).1
+  · simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, bind_ok_iff] at computed
     obtain ⟨_, wholeOk, -⟩ := computed
     obtain ⟨_, -, -, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
     exact (roundToIncrement_ok_iff.mp rounded).1

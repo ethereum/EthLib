@@ -64,7 +64,7 @@ theorem EpochFrameLaws.genesisDeposit
 
 /-- Activation at genesis sets the effective balance of a validator and may activate it.
 
-It succeeds exactly when the validator has a balance and the increment is not zero. -/
+It reads the validator and its balance, needs a nonzero increment, and sets the new record. -/
 theorem activateAtGenesis_ok_iff {index : Nat} :
     -- The step takes `state` to `after` exactly when the facts below hold.
     activateAtGenesis state index = .ok after ↔ ∃ validator balance,

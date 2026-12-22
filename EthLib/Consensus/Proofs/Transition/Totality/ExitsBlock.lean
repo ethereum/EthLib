@@ -749,8 +749,6 @@ private theorem depositRequests_balanceSum {electra : .pectra ≤ fork}
 
 /-- A consolidation churn above the activation balance places its source within its cost. -/
 private theorem consolidationChurn_bound
-    -- The increment is positive.
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The increment is at most the least balance to activate.
     (activation : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- Two states, from Electra, an amount, the churn, an epoch and a bound.
@@ -773,8 +771,10 @@ private theorem consolidationChurn_bound
   -- The churn of the run is the one given.
   have used : run.perEpochChurn = churn := Except.ok.inj (run.perEpochChurnOk.symm.trans churnOk)
   have firstLe := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
+  -- The churn computes, so the increment is not zero.
   have positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
-    UInt64.lt_iff_toNat_lt.mp increment
+    Nat.pos_of_ne_zero fun zero =>
+      increment_ne_zero_of_getConsolidationChurnLimit churnOk (UInt64.toNat_inj.mp zero)
   have lower : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ run.perEpochChurn.toNat := by
     have := UInt64.le_iff_toNat_le.mp activation
     have := UInt64.lt_iff_toNat_lt.mp above
@@ -804,7 +804,7 @@ private theorem moves_queueConsolidation
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   have fits := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).1
   intro r u holds
-  have epochLe := consolidationChurn_bound rates.increment rates.activation
+  have epochLe := consolidationChurn_bound rates.activation
     holds.opens (holds.consolidationQueue _) churnOk above run.churned
   have set := run.writtenOk
   rw [setValidator_eq_setValidatorAt] at set

@@ -1369,7 +1369,7 @@ theorem setOrAppendRooted_getElem? {switch : Base.Fork} {α : Type} [SszType α]
 
 /-- The validator that a deposit creates when the increment is not zero.
 
-At a zero increment the deposit fails, and this value means nothing. -/
+At a zero increment the deposit fails, where this validator has an effective balance of 0. -/
 def validatorOfDeposit (preset : Preset) (fork : Fork) (pubkey : BLSPubkey)
     (withdrawalCredentials : Bytes32) (amount : Gwei) : Validator :=
   validatorOfRounded preset fork pubkey withdrawalCredentials
