@@ -9,12 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the end of a call that succeeds either skips the message of the call or sends it ([#7112](https://github.com/ethereum/EthLib/pull/7112)).
-  `finishCall_eq_ok` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) gives a caller of `finishCall` that succeeds with `result` one of two cases.
-  In the first, `result` is `.next after`, and the calling frame lacks the value or its depth plus 1 exceeds `STACK_DEPTH_LIMIT`.
+- In Lean, a call step that returns a result either skips the message of the call or sends it ([#7112](https://github.com/ethereum/EthLib/pull/7112)).
+  `finishCall_eq_ok` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) gives a caller of `finishCall` that returns `result` one of two cases.
+  In the first, `result` is `.next after`, and the current account lacks the value or the depth of the frame plus 1 exceeds `STACK_DEPTH_LIMIT`.
   There `skipCall` gives back `after`, with the gas, the reservoir and the state gas of a new account.
-  In the second, `result` is `.child` of the calling frame, the message of the call and `resumeCall` of that frame.
-  `finishCallUsing_ok` and the proofs that walked `finishCall` by hand in `ChildGas.lean`, `LogsPaid.lean`, `SlotSurplusCalls.lean`, `Reads.lean`, `StateGasRepaid.lean`, `OpTables/Messages.lean` and `Logic/MeterRun.lean`, and `memoryAligned_callStep`, now read it, and their statements do not change.
+  In the second, the account holds the value, the depth plus 1 is at most `STACK_DEPTH_LIMIT`, and `result` is `.child` of the calling frame, the message of the call and `resumeCall` of that frame.
+  `finishCallUsing_ok` and the proofs that walked `finishCall` by hand in `Execution/Proofs/Evm/Call/` (`ChildGas.lean`, `LogsPaid.lean`, `SlotSurplusCalls.lean`, `Reads.lean`, `StateGasRepaid.lean`, `Instructions.lean`) and `Execution/Proofs/Evm/` (`OpTables/Messages.lean`, `Logic/MeterRun.lean`) now read it, and their statements do not change.
 
 - In Lean, a run of a message from a given meter does not read the reservoir of that message ([#7106](https://github.com/ethereum/EthLib/pull/7106)).
   `processMessage_message_reservoir` and `processCreateMessage_message_reservoir` (new, `Execution/Proofs/Evm/Call/MessageReservoir.lean`) state that the run of the message with another reservoir is the run of the message, with that reservoir in the message of its end.

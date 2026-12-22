@@ -102,7 +102,7 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
         (if call.value = 0 then 0 else p.allowance fork) ≤ GasMeter.gasHeld evm.gas)
     (h : finishCall kind call callee subCall newAccount expandBy e = .ok result) :
     StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
-  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | rfl
+  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩
   · show p.potential after ≤ p.potential evm
     rw [p.potential_skipCall hs]
     refine Nat.le_trans (Nat.add_le_add_right (p.potential_refillStateGas _ _) _) ?_

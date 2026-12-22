@@ -83,7 +83,7 @@ private theorem finishCall_child_pays {kind : CallKind} {call : CallOperands} {c
       -- The resume is that of a call from `caller`, for some output range.
       ∃ newAccount outputStart outputSize,
         resume = resumeCall fork caller newAccount outputStart outputSize := by
-  rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | hc
+  rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | ⟨-, -, hc⟩
   · cases hc
   · cases hc
     exact ⟨(paid.callerFrame expandBy).mono (by simp only [callMessage]; omega), _, _, _, rfl⟩

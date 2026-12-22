@@ -144,7 +144,7 @@ private theorem finishCallUsing_ok {α : Type}
           .ok after := by
   rw [finishCallUsing_record] at h
   obtain ⟨step, finished, rfl⟩ := Base.map_ok_iff.mp h
-  rcases finishCall_eq_ok finished with ⟨after, rfl, reason, returned⟩ | rfl
+  rcases finishCall_eq_ok finished with ⟨after, rfl, reason, returned⟩ | ⟨-, -, rfl⟩
   · exact ⟨_, rfl, reason, returned⟩
   · exact ⟨_, rfl, rfl, rfl⟩
 

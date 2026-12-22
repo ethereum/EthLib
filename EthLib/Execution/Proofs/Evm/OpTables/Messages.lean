@@ -192,7 +192,7 @@ theorem finishCall_follows {kind : CallKind} {call : CallOperands} {callee : Cal
     result.FollowsTables takes 1 (callBaseCost fork false) before := by
   have caller := (paid.trans (callerFrame_moves evm expandBy)).weaken (t' := takes) (l' := 0)
     (p' := subCall + callBaseCost fork false)
-  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | rfl
+  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩
   · exact (skipCall_moves ((caller.trans (refillStateGas_moves _ _)).weaken) hs).toFollows
   · exact followsTablesChild_of_moves caller.weaken pos fun _ _ hr => resumeCall_code_stack hr
 

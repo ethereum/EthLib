@@ -41,7 +41,7 @@ theorem callStep_child_depth {kind : CallKind} {evm caller : Evm fork Meter}
     dsimp only at h
     rcases keepReads_eq_ok h with h | ⟨_, hc⟩
     · obtain ⟨⟨subCall, e5⟩, -, h⟩ := Base.bind_ok_iff.mp h
-      rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | hc
+      rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | ⟨-, -, hc⟩
       · cases hc
       · cases hc
         rfl
@@ -149,7 +149,7 @@ private theorem finishCall_child_gas {kind : CallKind} {call : CallOperands} {ca
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : finishCall kind call callee subCall newAccount expandBy evm =
       .ok (.child caller message resume)) : message.gas = subCall := by
-  rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | hc
+  rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | ⟨-, -, hc⟩
   · cases hc
   · cases hc
     rfl

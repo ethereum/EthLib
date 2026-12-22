@@ -185,7 +185,7 @@ private theorem finishCall_paysSlots {kind : CallKind} {call : CallOperands} {ca
   have hc := slotSurplus_callerFrame evm expandBy
   have hr := slotSurplus_refillStateGas (callerFrame evm expandBy) newAccount
   have hres : GasMeter.reservoir evm.gas = evm.gas.reservoir := rfl
-  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | rfl
+  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩
   · -- A frame that lacks the value, or that is at the greatest depth, gets back the reservoir.
     -- It also gets back the state gas of the new account.
     obtain ⟨e1, l1⟩ := skipCall_slotSurplus hs
