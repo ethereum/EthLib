@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the 3-isogeny of BLS12-381 G2 in RFC 9380 Appendix E.3 is a group homomorphism, as §6.6.3 states ([#7074](https://github.com/ethereum/EthLib/pull/7074)).
+  `Rfc9380Iso.isoHom` (new, `Cryptography/Proofs/Models/Rfc9380IsoHom.lean`) is the map as a homomorphism between the new curves `isoCurve` and `twistCurve`.
+  `isoHom_eq_zero_of_isoMap_eq_none` and `isoHom_eq_some_of_isoMap_eq_some` prove that it is `Rfc9380Iso.isoMap`, with the identity at the pole.
+  `Rfc9380Iso.dualHom` (new) maps back, with its formula in `dualHom_some_eq_zero` and `dualHom_some_eq_some`; `dualHom_comp_isoHom` and `isoHom_comp_dualHom` prove that both compositions are tripling.
+  `isoHom_eq_zero_iff` and `dualHom_eq_zero_iff` describe both kernels; `card_ker_isoHom_of_isSquare`, `isoHom_injective` and `encard_fiber_isoHom_le` count the kernel and bound every fiber by 3 points.
 - In Lean, the RFC 9380 Appendix E.3 3-isogeny for BLS12-381 G2 lifts to a group homomorphism with an explicit dual and degree bound ([#7074](https://github.com/ethereum/EthLib/pull/7074)).
   `Rfc9380Iso.isoHom` and `Rfc9380Iso.dualHom` (new, `Cryptography/Proofs/Models/Rfc9380IsoHom.lean`) define the forward and dual homomorphisms between `isoCurve` and `twistCurve` (new).
   `isoHom_eq_zero_of_isoMap_eq_none` and `isoHom_eq_some_of_isoMap_eq_some` match `isoHom` to `Rfc9380Iso.isoMap`; `dualHom_eq_zero_of_eq` and `dualHom_affine` give the explicit dual formula.

@@ -698,17 +698,24 @@ In such a field, `Rfc9380Iso.isoMap_curve` proves that it sends every other poin
 `Rfc9380Iso.ne_pole_of_not_isSquare` proves that no point of `E'` has that abscissa when `4 (1 + I)` is not a square.
 `Fp2` meets the two premises on the field, by `charP_fp2` (`Proofs/Bls/Isogeny.lean`) and `Fp2.i_sq`.
 There `4 (1 + I)` has the norm 32 and is not a square, which `Affine.isoMapG2_curve_eq` (same file) uses.
-
-`Rfc9380Iso.isoHom` (`Proofs/Models/Rfc9380IsoHom.lean`) lifts `Rfc9380Iso.isoMap` to an additive group homomorphism from `isoCurve` to `twistCurve` (`isoHom_eq_zero_of_isoMap_eq_none`, `isoHom_eq_some_of_isoMap_eq_some`).
-`Rfc9380Iso.dualHom` gives the explicit dual 3-isogeny (`dualHom_eq_zero_of_eq`, `dualHom_affine`), and both compositions equal tripling (`dualHom_comp_isoHom`, `isoHom_comp_dualHom`).
-Every fiber is finite of size at most 3 (`finite_fiber_isoHom`, `card_fiber_isoHom_le`), and the rational kernel has size 3 when `4 (1 + I)` is a square and 1 otherwise (`isoHom_eq_zero_iff`, `card_ker_isoHom_of_isSquare`, `card_ker_isoHom_of_not_isSquare`).
 `k10_eq_spec` to `k42_eq_spec` (`Proofs/Bls/Isogeny.lean`) prove that the 13 constants of the implementation are those of the model.
 `Affine.isoMapG2_eq_spec` (same file) proves that the isogeny as written is the model's map over `Fp2`, with the point at infinity where the model returns no point.
 `toPoint_isoMapG2_simpleSwu_eq_spec` (`Proofs/Bls/SimpleSwuModel.lean`) joins the two models, for every choice of square root.
 The specification's map before cofactor clearing gives the point of the model's isogeny at the point of the model's SWU map.
 It compares the two points through `G2.toPoint`, and both points are valid.
 The left one is valid by `simpleSwu_isoMapG2_valid`, and the right one, the isogeny as written at the point of the map as written, by `Affine.simpleSwu_isoMapG2_valid` (both in `Proofs/Bls/Isogeny.lean`).
-No theorem shows that the model's map is a group homomorphism, or that its degree is 3.
+
+`Rfc9380Iso.isoHom` (`Proofs/Models/Rfc9380IsoHom.lean`) is the model's map as a group homomorphism from `E'` to `E`, with the identity at the pole.
+It needs the same two premises on the field.
+`isoHom_eq_zero_of_isoMap_eq_none` and `isoHom_eq_some_of_isoMap_eq_some` (same file) prove that it is the model's map.
+So the sum of two points of `E'` maps to the sum of their images, as §6.6.3 states.
+`Rfc9380Iso.dualHom` maps `E` back to `E'`, and `dualHom_comp_isoHom` and `isoHom_comp_dualHom` prove that both compositions are tripling.
+`isoHom_eq_zero_iff` and `dualHom_eq_zero_iff` describe both kernels.
+`card_ker_isoHom_of_isSquare` proves that the kernel has 3 points when `4 (1 + I)` is a square.
+`isoHom_injective` proves that the map is injective otherwise, as in `Fp2`.
+`encard_fiber_isoHom_le` bounds every fiber by 3 points of the field.
+No theorem states the degree of the map as a rational map.
+These theorems are about the model; no theorem yet connects the homomorphism to the specification's map over `Fp2`.
 
 `discreteTVDist_fpFromBytesL` (`Proofs/Bls/HashToFieldUniform.lean`) proves that a coordinate that the hash to the field reads from 64 uniform bytes is at statistical distance `b (p - b) / (p 2^512)` from uniform, with `b = 2^512 mod p`, and `discreteTVDist_fpFromBytesL_lt` that this is below `2^-134`.
 RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharper bound holds only for this `p`.
