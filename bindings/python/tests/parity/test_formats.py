@@ -5,8 +5,8 @@ import pytest
 from ethlib import JsonValue
 from raising import raises
 
-from . import catalogue, runners
-from .catalogue import EXCLUDED_FORMATS, HEGOTA_DEVNET, HEGOTA_DEVNET_1, HEZE_DEVNET, Case, in_scope
+from . import runners
+from .catalogue import EXCLUDED_FORMATS, HEGOTA_DEVNET, HEZE_DEVNET, Case, in_scope
 from .harness import unplaced_formats
 from .runners import FORMAT_RUNNERS
 
@@ -46,7 +46,7 @@ def test_a_format_that_runs_or_is_new_gives_cases(name: str):
     assert in_scope(name)
 
 
-_ENGINE_PLAN = "EthLib has no engine_newPayload version for Hegotá (#5694)"
+_ENGINE_PLAN = "the Engine API of Hegotá, which names no version of engine_newPayload yet"
 _HEZE_PLAN = "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"
 
 
@@ -54,13 +54,11 @@ _HEZE_PLAN = "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"
     ("suite", "group", "run", "planned"),
     [
         *(
-            pytest.param(suite, name, FORMAT_RUNNERS[name], None, id=f"{suite}-{name}")
-            for suite in (HEGOTA_DEVNET, HEGOTA_DEVNET_1)
+            pytest.param(HEGOTA_DEVNET, name, FORMAT_RUNNERS[name], None, id=f"hegota-{name}")
             for name in ("state_test", "transaction_test", "blockchain_test")
         ),
         *(
-            pytest.param(suite, name, None, _ENGINE_PLAN, id=f"{suite}-{name}")
-            for suite in (HEGOTA_DEVNET, HEGOTA_DEVNET_1)
+            pytest.param(HEGOTA_DEVNET, name, None, _ENGINE_PLAN, id=f"hegota-{name}")
             for name in (
                 "blockchain_test_engine",
                 "blockchain_test_engine_x",
@@ -71,29 +69,11 @@ _HEZE_PLAN = "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"
         pytest.param(HEZE_DEVNET, "blockchain_test", None, _HEZE_PLAN, id="heze-blockchain_test"),
     ],
 )
-def test_bogota_networks_run_only_on_the_hegota_devnets(
+def test_bogota_networks_run_only_on_the_hegota_devnet(
     suite: str, group: str, run: object, planned: str | None
 ):
     case = Case(suite, "", "Bogota", group, "id", "fixtures/x.json")
     assert (runners.runner(case), runners.plan(case)) == (run, planned)
-
-
-def test_devnet_1_keeps_the_bogota_networks_in_their_own_suite():
-    # A fixture that keeps its ID on both devnets can have two different expected results.
-    index: list[dict[str, JsonValue]] = [
-        {"id": "same", "format": "blockchain_test", "fork": fork, "json_path": f"{fork}.json"}
-        for fork in ("Amsterdam", *catalogue.BOGOTA_NETWORKS)
-    ]
-    index.append({"id": "sync", "format": "blockchain_test_sync", "fork": "Bogota"})
-    cases = catalogue.hegota_devnet_1_cases(index)
-    assert cases == [
-        Case(HEGOTA_DEVNET_1, "", fork, "blockchain_test", "same", f"fixtures/{fork}.json")
-        for fork in catalogue.BOGOTA_NETWORKS
-    ]
-    for case in cases:
-        old = Case(HEGOTA_DEVNET, "", case.fork, case.group, case.id, case.path)
-        assert case.row != old.row
-        assert case.rank == old.rank
 
 
 def test_bogota_of_a_suite_without_a_plan_fails():
@@ -115,7 +95,7 @@ def test_a_bogota_blob_scenario_keeps_the_forks_of_bogota():
         },
     }
     config, activations = runners.chain_of(fixture, fork_of=runners.network_forks(HEGOTA_DEVNET))
-    # The Bogota of hegota-devnet-0 is Hegotá, after Glamsterdam.
+    # The Bogota of hegota-devnet-1 is Hegotá, after Glamsterdam.
     assert activations[-2:] == [("glamsterdam", "time", 0), ("hegota", "time", 0)]
     assert config["blobSchedules"] == [
         ["time", 0, 1, 2, 16],

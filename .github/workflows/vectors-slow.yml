@@ -119,7 +119,7 @@ jobs:
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_compliance.py
           # The cases of the execution-spec-tests devnets that the pinned release lacks.
-          # In December 2026 they were 136,574 runnable cases, 2.7 times those of one of the seven
+          # In December 2026 they were 147,903 runnable cases, 2.9 times those of one of the seven
           # shards of the execution cases, so they run in three shards.
           - suite: parity-devnets
             shard: 1/3

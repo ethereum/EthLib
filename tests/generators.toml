@@ -255,14 +255,9 @@ computes = "EELS, the Python execution specification, run as the transition tool
 version = "ethereum-execution 2.19.0 at execution-specs 0548fdc5, read from a sample of the fixtures"
 source = "_info of each fixture"
 
-[generators."EELS 2.19.0, hegota devnet 0"]
-computes = "EELS, run as the transition tool by the execution-specs filler"
-version = "ethereum-execution 2.19.0, read from _info of the fixtures, at execution-specs 58942c65b3, as the release notes record"
-source = "https://github.com/ethereum/execution-specs/releases/tag/tests-hegota-devnet%40v0.1.0, and _info of each fixture"
-
 [generators."EELS 2.19.0, hegota devnet 1"]
 computes = "EELS, run as the transition tool by the execution-specs filler"
-version = "ethereum-execution 2.19.0 at execution-specs 370d8cba, from a sample of fixture _info records"
+version = "ethereum-execution 2.19.0, read from _info of every fixture, at execution-specs 370d8cba, the target of the release"
 source = "https://github.com/ethereum/execution-specs/releases/tag/tests-hegota-devnet%40v1.0.0, and _info of each fixture"
 
 [generators."execution-specs filler, hegota devnet 1"]
@@ -891,10 +886,6 @@ generator = "execution-specs filler, no transition tool"
 [[archives."execution-specs/tests-heze-devnet@v3.0.0/fixtures"]]
 cases = ["**"]
 generator = "EELS 2.19.0, heze devnet"
-
-[[archives."execution-specs/tests-hegota-devnet@v0.1.0/fixtures"]]
-cases = ["**"]
-generator = "EELS 2.19.0, hegota devnet 0"
 
 [[archives."execution-specs/tests-hegota-devnet@v1.0.0/fixtures"]]
 cases = [

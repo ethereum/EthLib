@@ -829,20 +829,6 @@ They also run the fork choice compliance tests of the pinned release of consensu
 A case passes, fails, waits for a runner, or disagrees for a reason listed in `tests/parity/disagreements.toml`.
 Set `ETHLIB_PARITY_REPORT` to a file name to get the report of these outcomes for each fork and runner.
 
-Run the [Hegotá devnet-1 fixtures](https://github.com/ethereum/execution-specs/releases/tag/tests-hegota-devnet%40v1.0.0) separately on `pq`.
-The two Hegotá devnets can give the same test different expected results.
-The scheduled devnet suite keeps devnet-0.
-The command below runs the block, state and transaction tests of all six Bogota networks of devnet-1.
-It reports every mismatch as a failure, including differences in frame transactions and the effect of `SELFDESTRUCT`.
-
-```bash
-ETHLIB_ARCHIVES=~/.cache/ethlib/archives ETHLIB_PARITY_REPORT=/tmp/hegota-devnet-1.md \
-  uv run --no-sync pytest -m archive --tb=line bindings/python/tests/parity/hegota_devnet_1.py
-```
-
-The report lists the Engine API cases as waiting for [Hegotá payload support](https://github.com/ethereum/EthLib/issues/5694).
-As in the other execution suites, the catalogue omits the sync tests that need a client.
-
 A gas rule is a named case in the calculation of a gas charge or refund.
 At each fork, the gas coverage report lists the instrumented rules that fixtures exercise or miss.
 From Berlin, for example, it counts warm and cold `SLOAD` separately.
