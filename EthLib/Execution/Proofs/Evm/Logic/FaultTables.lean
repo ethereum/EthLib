@@ -20,7 +20,9 @@ The gas rule also holds for SLOAD and for the opcodes that read the environment 
 
 From Istanbul, at most 2300 gas at SSTORE halts the frame too.
 
-The halt tactic applies these rules.
+From Berlin, less than 2100 gas at SLOAD of a cold slot halts the frame too.
+
+The halt tactic applies all these rules but the one for a cold slot.
 -/
 
 @[expose] public section
@@ -36,6 +38,32 @@ variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {s
 
 /-- A frame halts exceptionally when its step fails from each frame like it with at most its gas.
 
+A frame like it has its code, message, pc, stack and substate.
+
+Each such step fails on an admitted error that does not abort the run, and the frame halts on it.
+
+The step is monotone in gas, since it also fails from the frame with less gas. -/
+theorem At.faultG_of_fails_le_allowed {allowed : EvmError → Prop}
+    (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.message = message → evm.pc = pc →
+      evm.stack.val = stack → evm.substate = substate → evm.gas ≤ gas →
+      ∃ e, allowed e ∧ e.aborts = false ∧ step fork evm = .error e) :
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, allowed e ∧ Faulted e state substate evm) := by
+  apply Triple.of_step
+  intro evm hat
+  obtain ⟨hcode, -, hm, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
+  obtain ⟨e, ha, he, hstep⟩ := fails evm hcode hm hpc hst hss (Nat.le_of_eq hg)
+  refine ⟨_, ⟨Step.halt hrun hstep he, ?_⟩, rfl, e, ha, rfl, rfl, rfl, rfl, hs, hss⟩
+  -- The frame with less gas has the same code, message, program counter, stack and substate.
+  --
+  -- So its step fails too.
+  rintro k low rfl
+  have hk : low.gas + k = gas := hg
+  obtain ⟨e', -, -, hlow⟩ := fails low hcode hm hpc hst hss (by omega)
+  exact .inl (.inl ⟨e', hlow⟩)
+
+/-- A frame halts exceptionally when its step fails from each frame like it with at most its gas.
+
 A frame like it has its code, pc and stack.
 
 The error of each such step must not abort the run.
@@ -45,17 +73,10 @@ theorem At.faultG_of_fails_le
     (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.pc = pc → evm.stack.val = stack →
       evm.gas ≤ gas → ∃ e, e.aborts = false ∧ step fork evm = .error e) :
     SpecG fork (At code message pc stack memory gas state substate returnData)
-      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) := by
-  apply Triple.of_step
-  intro evm hat
-  obtain ⟨hcode, -, -, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
-  obtain ⟨e, he, hstep⟩ := fails evm hcode hpc hst (Nat.le_of_eq hg)
-  refine ⟨_, ⟨Step.halt hrun hstep he, ?_⟩, rfl, e, he, rfl, rfl, rfl, rfl, hs, hss⟩
-  -- The frame with less gas has the same code, program counter and stack, so its step fails too.
-  rintro k low rfl
-  have hk : low.gas + k = gas := hg
-  obtain ⟨e', -, hlow⟩ := fails low hcode hpc hst (by omega)
-  exact .inl (.inl ⟨e', hlow⟩)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  At.faultG_of_fails_le_allowed fun evm hcode _ hpc hst _ hle =>
+    let ⟨e, he, h⟩ := fails evm hcode hpc hst hle
+    ⟨e, he, he, h⟩
 
 /-- A frame halts exceptionally when its step fails from each frame with its code, pc and stack.
 
@@ -422,6 +443,50 @@ theorem gas_short_of_sload (hlt : pc < code.size) (hbyte : code[pc] = 0x54)
     Spec fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG_of_sload hlt hbyte hgas).toSpec
+
+/-- With the one-counter meter, from Berlin, a cold SLOAD below 2100 gas halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem cold_shortG_of_sload
+    -- The fork is Berlin or later, where a cold read costs 2100 (EIP-2929 §Parameters).
+    --
+    -- EIP-8038 §Parameters keeps that price at Glamsterdam.
+    (hfork : .berlin ≤ fork)
+    -- Take the key on top of the stack and the rest of the stack.
+    {key : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds SLOAD at the program counter.
+    (hbyte : code[pc] = 0x54)
+    -- The slot is cold: the transaction has not accessed it yet (EIP-2929, Storage read changes).
+    (hcold : U256.toBeBytes key ∉ substate.accessedStorageKeys.getD message.currentTarget ∅)
+    -- The frame holds less than the price of a cold read.
+    (hgas : gas < 2100) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (key :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (At.faultG_of_fails_le_allowed (allowed := (· = .outOfGas))
+    fun evm hcode hm hpc hst hss hle => by
+    subst hcode hm hpc hss
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      instruction_sload]
+    -- The charge of 2100 fails, so the step fails.
+    have h := sloadStep_of_cold_of_charge_eq_error hfork hst hcold
+      -- One counter of gas fails out of gas on a charge above it.
+      (ite_eq_left (Nat.lt_of_le_of_lt hle hgas))
+    exact ⟨_, rfl, rfl, by rw [h]; rfl⟩).consequence (fun _ h => h)
+    -- The only admitted error is out of gas.
+    fun _ ⟨_, he, h⟩ => he ▸ h
+
+/-- With the one-counter meter, from Berlin, a cold SLOAD below 2100 gas halts the frame. -/
+theorem cold_short_of_sload (hfork : .berlin ≤ fork) {key : U256} {rest : List U256}
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x54)
+    (hcold : U256.toBeBytes key ∉ substate.accessedStorageKeys.getD message.currentTarget ∅)
+    (hgas : gas < 2100) :
+    Spec fork (At code message pc (key :: rest) memory gas state substate returnData)
+      (Faulted .outOfGas state substate) :=
+  (cold_shortG_of_sload hfork hlt hbyte hcold hgas).toSpec
 
 /-- With the one-counter meter, from Istanbul, at most 2300 gas halts a frame at SSTORE.
 
