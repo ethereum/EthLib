@@ -480,7 +480,7 @@ private theorem writeKeyWords_storage {state written : TransactionState}
 theorem storeKey_storage {state written : TransactionState} {verifier : Address} {key : ByteArray}
     -- The indicator and words were committed.
     (ok : storeKey fork state sender (keyWords verifier key) = .ok written)
-    -- An indicator cannot have the empty code hash.
+    -- Assumed: no indicator has the Keccak-256 hash of the empty code.
     (indicators : IndicatorsNotEmpty) (slot : Bytes32) :
     -- The packed bytes begin with the verifier and the one-byte length.
     let data := bytesOfVector verifier ++ (⟨#[key.size.toUInt8]⟩ : ByteArray) ++ key

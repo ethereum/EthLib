@@ -236,9 +236,9 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
   restore : ∀ {state point : TransactionState}, P state → P point → point.ReadsLe state →
     P (state.restoreTxState point)
 
-/-- A frame result comes from one of the two branches of its dispatch. -/
-theorem frameResult_cases {c : Prop} [Decidable c]
-    {yes no result : Except EvmError FrameOutcome} (h : (if c then yes else no) = result) :
+/-- An `if` equals one of its two branches. -/
+theorem frameResult_cases {α : Sort _} {c : Prop} [Decidable c]
+    {yes no result : α} (h : (if c then yes else no) = result) :
     (c ∧ yes = result) ∨ (¬c ∧ no = result) := by
   by_cases selected : c
   · rw [ite_eq_left selected] at h

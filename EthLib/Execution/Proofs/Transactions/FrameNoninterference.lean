@@ -611,22 +611,6 @@ private theorem keyedSetDelegateOperation_agrees {state other : TransactionState
     · exact .halted
     · exact SetDelegateAgrees.of_setCode (fork := fork) hagree hsender address.val _ _
 
-/-- Checking the sender's key depends only on the sender and its paid slots. -/
-private theorem senderKeyCheck_agrees {s1 s2 : TransactionState}
-    (h : AgreesOn account slot code s1 s2)
-    {env : FrameTxEnv} {target : Address} {gas : Nat}
-    {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
-    (ht : account target)
-    (hp : ∀ k ∈ (senderKeyCheck fork s1 env target gas warm).slots, slot target k) :
-    senderKeyCheck fork s2 env target gas warm = senderKeyCheck fork s1 env target gas warm := by
-  unfold senderKeyCheck at hp ⊢
-  rw [h.getAccount_eq (.inr ht)]
-  split
-  · rfl
-  rename_i keyed
-  rw [ite_eq_right keyed] at hp
-  exact checkAccountKey_agrees h hp
-
 /-- Pricing ordered writes consults only the slots visited before the first halt. -/
 private theorem priceKeyWords_agrees {s t : TransactionState}
     (h : AgreesOn account slot code s t) {sender : Address} {index : Nat}

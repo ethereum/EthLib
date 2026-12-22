@@ -34,7 +34,7 @@ No frame may output a code that collides with an indicator.
 
 A [keyed account][key] can approve a `VERIFY` frame with its stored key.
 
-As the sender, it can vouch for a signature, rotate its key or replace its indicator through set-delegate.
+As the sender, it can vouch, rotate its key or replace its indicator through set-delegate.
 
 Other non-proof frames at an account with ECDSA disabled need a successful call.
 

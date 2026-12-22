@@ -276,7 +276,9 @@ private theorem senderKeyCheck_gasLeft_le (state : TransactionState) (env : Fram
     dsimp only
     split_ifs <;> first | exact Nat.zero_le _ | exact Nat.sub_le _ _
 
-/-- The state gas of a successful set-key frame fits its bound. Failures use none. -/
+/-- The state gas of a successful set-key frame fits its bound.
+
+A failed frame records no state gas. -/
 theorem executeSetKey_stateGas {env : FrameTxEnv} {index : Nat} {frame : Frame} {run : FrameRun}
     {gas : Nat} {warm : Std.ExtTreeSet Address} (entry : gas ≤ frame.limits.execution.toNat) :
     (executeSetKey fork env index frame run gas warm).receipt.gasUsed.state ≤

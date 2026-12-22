@@ -653,7 +653,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
   have noVouch :
       runsDefaultOperation fork state1 env frame env.tx.sender precompiles VOUCH_SELECTOR =
       false := by
-    simp only [runsDefaultOperation, selector,
+    simp only [runsDefaultOperation, hselector,
       show (SET_DELEGATE_SELECTOR == VOUCH_SELECTOR) = false from rfl,
       Bool.and_false, Bool.false_and]
   have inactive : runsKeyedSetDelegate fork state1 env frame env.tx.sender precompiles =

@@ -90,15 +90,6 @@ theorem FrameTxState.refillSlot_zero (st : FrameTxState) (address : Base.Address
     (key : Base.Bytes32) (index : Nat) :
     st.refillSlot address key index 0 = (st, 0) := rfl
 
-/-- A refill clears the owner and credits only the frame that paid for the slot. -/
-theorem FrameTxState.refillSlot_of_owner {st : FrameTxState} {address : Base.Address}
-    {key : Base.Bytes32} {owner amount : Nat} (index : Nat)
-    (owns : st.owner? address key = some owner) (positive : amount ≠ 0) :
-    st.refillSlot address key index amount =
-      if owner = index then (st.eraseOwner address key, amount)
-      else ((st.eraseOwner address key).addRefund owner amount, 0) := by
-  simp only [FrameTxState.refillSlot, positive, owns, ↓reduceIte]
-
 /-- A refill keeps approvals and gives the current frame either zero or the full amount. -/
 theorem FrameTxState.refillSlot_facts (st : FrameTxState) (address : Base.Address)
     (key : Base.Bytes32) (index amount : Nat) :

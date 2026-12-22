@@ -434,6 +434,7 @@ def applySetKey (fork : Fork) (sender : Address) (budget stateBudget : Nat) (run
   | none => failed (budget - plan.gasLeft)
   | some (paid, words) =>
     match storeKey fork state sender words with
+    -- Unreachable unless an indicator hashes to the empty code, since it makes the sender exist.
     | .error _ => failed budget
     | .ok written =>
       let st := { run.st with owners := paid.st.owners, refunds := paid.st.refunds }

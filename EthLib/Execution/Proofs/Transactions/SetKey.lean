@@ -9,8 +9,6 @@ public import EthLib.Execution.Transactions.FrameProcess
 
 A [set-key frame][set] checks both keys and writes the paid words.
 
-Only the first installation writes the indicator.
-
 A failed frame keeps only its reads.
 
 [set]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
@@ -51,7 +49,9 @@ theorem runsDefaultOperation_sender {state : TransactionState} {frame : Frame} {
   obtain ⟨active, _, rfl, _, _, _, _, code⟩ := runs
   exact ⟨active, rfl, code⟩
 
-/-- A write of the indicator gives the sender an account for every subsequent word. -/
+/-- The commit of set-key never fails.
+
+It assumes that no indicator has the Keccak-256 hash of the empty code. -/
 theorem storeKey_isOk (fork : Fork) (state : TransactionState) (sender : Address)
     (words : List (Bytes32 × U256)) (indicators : IndicatorsNotEmpty) :
     ∃ written, storeKey fork state sender words = .ok written := by

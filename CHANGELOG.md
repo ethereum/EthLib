@@ -6861,6 +6861,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, a Hegotá sender can [set or rotate its key](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation) in a `SENDER` frame to itself ([#7118](https://github.com/ethereum/EthLib/pull/7118)).
+  Send `0x01`, the 20-byte verifier and a key of 32 to 64 bytes.
+  Prove both the current and proposed keys.
+  Allow gas for each storage write and, on first installation, for the indicator that disables ECDSA.
+  In Lean, supply `setKeyWord` when constructing `FrameSteps` to show that writing a key word keeps the property.
+  Supply `noSetKey` to `executeFrame_call_of_ecdsaDisabled` to exclude the native operation.
+
 - On the PQ branch, the Hegotá default code runs the [EIP-8141 vouch operation](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation) in a `SENDER` frame to the sender ([#7117](https://github.com/ethereum/EthLib/pull/7117)).
   Send `0x02` followed by a 32-byte key and a 32-byte value to set a vouch for later frames, or a zero value to clear it.
   Prove the sender's current key and allow [100 execution gas](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#constants) for the write in addition to frame entry and any key reads.
@@ -6891,13 +6898,6 @@ Not yet released.
 
 - In Lean on the PQ branch, the full exit case of `withdrawalRequest_cases_owed` (`Consensus/Proofs/Transition/Requests.lean`) now also states that the request asks for a full exit ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
   A pattern that takes that case apart needs one more component, before the accepted request.
-
-- On the PQ branch, a Hegotá sender can [set or rotate its key](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation) in a `SENDER` frame to itself (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
-  Send `0x01`, the 20-byte verifier and a key of 32 to 64 bytes.
-  Prove both the current and proposed keys.
-  Allow gas for each storage write and, on first installation, for the indicator that disables ECDSA.
-  In Lean, supply `setKeyWord` when constructing `FrameSteps` to show that writing a key word keeps the property.
-  Supply `noSetKey` to `executeFrame_call_of_ecdsaDisabled` to exclude the native operation.
 
 - On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) checks the verifier and key in the account's storage ([#7065](https://github.com/ethereum/EthLib/pull/7065)).
   Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
