@@ -11975,8 +11975,9 @@ The state of the justified checkpoint stays a hypothesis of both.
 The handlers store the state of a checkpoint only for the anchor and when an attestation targets it.
 A block, or the pull-up at the start of an epoch, can move the justified checkpoint to one whose state no handler stored.
 That happens even when each attestation of the blocks goes through the attestation handler, when each attestation with that target votes for a head block that the store lacks, since the handler then refuses it.
-Before Gloas, `getHead_of_missing_justified_of_lt_gloas` (`Consensus/Proofs/ForkChoice/Head.lean`) shows that the head then fails exactly when the viable tree holds a node of a block other than the justified one.
-From Gloas, `getHead_eq_error_of_missing_justified_of_gloas` (same file) shows that it fails when the viable tree holds a node and the justified block is not from the previous slot.
+Before Gloas, `getHead_of_missing_justified_of_lt_gloas` (`Consensus/Proofs/ForkChoice/Head.lean`) takes a viable tree that is computed.
+It shows that the head then fails exactly when that tree holds a node of a block other than the justified one, and is the justified block otherwise.
+From Gloas, `getHead_eq_error_of_missing_justified_of_gloas` (same file) shows that the head fails when the viable tree holds a node and the store reads that the justified block is not from the previous slot.
 `forkChoiceResponse_eq_error_iff_of_missing_justified` (`Consensus/Proofs/BeaconApi/Debug.lean`) shows that the answer then gets code 500 exactly when the store holds a block.
 The source has the same gap, reported as [consensus-specs#5865](https://github.com/ethereum/consensus-specs/issues/5865); EthLib keeps the reading of the source until it is settled.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_debug.py`) builds the stores of pinned fork choice cases of Capella, Deneb and Gloas.
