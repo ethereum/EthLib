@@ -314,6 +314,15 @@ theorem stateTransition_txGas_le {chain : BlockChain} {block : Block fork Transa
   obtain ⟨state, body, txs, -, -, hTxs, -⟩ := applyBody_receipts hApply
   exact applyTransactions_txGas_le hTxs
 
+/-- A block that passes its transition uses at most its gas limit. -/
+theorem stateTransition_gasUsed_le {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
+    block.header.gasUsed ≤ block.header.gasLimit := by
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨_, _, _, hHead⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
+  obtain ⟨-, -, -, used, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hHead
+  exact used
+
 /-- Up to BPO5, each receipt of a body that runs records at most the gas limit of its block. -/
 theorem applyTransactions_cumulativeGasUsed_le_of_lt {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
