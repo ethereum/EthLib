@@ -2297,7 +2297,7 @@ private theorem QuietStep.initiateValidatorExit {fork : Fork} {electra : .pectra
     have oldLate : getCurrentEpoch s < v.withdrawableEpoch := by
       have order := ordered v (Array.mem_of_getElem? read)
       rw [far] at order
-      rw [UInt64.le_antisymm (ActivationExitOrder.far_max _) order]
+      rw [UInt64.le_antisymm (le_farFuture _) order]
       exact finite
     have first : RegistryStep s queued := .of_validators data (by rw [shape]) ordered
     have second : RegistryStep queued t := RegistryStep.set readQ set

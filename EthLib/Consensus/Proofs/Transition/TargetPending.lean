@@ -65,7 +65,7 @@ theorem PendingVoted.mono {votes votes' : Set (ValidatorIndex × AttestationData
 /-! ## Blocks -/
 
 /-- The current or the previous epoch is at most the current one, and at most one before it. -/
-theorem recent_bounds (state : BeaconState preset fork) (current : Bool) :
+theorem recentEpoch_bounds (state : BeaconState preset fork) (current : Bool) :
     (if current then getCurrentEpoch state else getPreviousEpoch state) ≤
         getCurrentEpoch state ∧
       (getCurrentEpoch state).toNat ≤
@@ -134,7 +134,7 @@ theorem PendingVoted.of_pendingFrame {votes : Set (ValidatorIndex × Attestation
   have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
     unfold getPreviousEpoch
     rw [currentEq]
-  obtain ⟨low, high⟩ := recent_bounds state current
+  obtain ⟨low, high⟩ := recentEpoch_bounds state current
   have committees := CommitteesKept.of_activeKept apart (frame.active.mono low) frame.mixes low high
   rw [← epoch] at committees
   exact ⟨by rw [currentEq, previousEq]; exact epoch, slot,
@@ -338,7 +338,7 @@ theorem PendingVoted.of_advanceSlot {votes : Set (ValidatorIndex × AttestationD
     · simp [emptied] at member
   · rw [lists] at member
     obtain ⟨epoch, slot, source, voted⟩ := holds before current pending member
-    obtain ⟨low, high⟩ := recent_bounds state current
+    obtain ⟨low, high⟩ := recentEpoch_bounds state current
     have kept : CommitteesKept pending.data.target.epoch state after := by
       rw [epoch]
       refine committees ?_ low

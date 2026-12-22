@@ -4047,8 +4047,8 @@ theorem endpointCover_of_kept {x : ForkedBeaconState preset} {fork : Fork}
   have exits : getCurrentEpoch x.state < w₀.exitEpoch ∧ getCurrentEpoch u ≤ w₀.exitEpoch := by
     by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact ⟨UInt64.lt_of_lt_of_le notExited (ActivationExitOrder.far_max _),
-        ActivationExitOrder.far_max _⟩
+      exact ⟨UInt64.lt_of_lt_of_le notExited (le_farFuture _),
+        le_farFuture _⟩
     · rw [← life.exitEpoch unset]
       exact ⟨notExited, epoch ▸ current⟩
   refine ⟨w₀, foundU, slashed clean, exits.1, exits.2, key.symm, ?_⟩
@@ -4074,12 +4074,12 @@ theorem futureCover_of_kept {x : ForkedBeaconState preset} {fork : Fork}
   refine ⟨w₀, foundU, ?_, slashed clean, ?_, key.symm, ?_⟩
   · by_cases unset : w₀.activationEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact UInt64.lt_of_lt_of_le laterU (ActivationExitOrder.far_max _)
+      exact UInt64.lt_of_lt_of_le laterU (le_farFuture _)
     · rw [← life.activationEpoch unset]
       exact laterU
   · by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact UInt64.lt_of_lt_of_le notExited (ActivationExitOrder.far_max _)
+      exact UInt64.lt_of_lt_of_le notExited (le_farFuture _)
     · rw [← life.exitEpoch unset]
       exact notExited
   · simp only [effectiveAt, found, foundU, effective, Option.map_some, Option.getD_some, le_refl]
@@ -4200,7 +4200,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
     have exitLe : w.exitEpoch ≤ w₀.exitEpoch := by
       by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
       · rw [unset]
-        exact ActivationExitOrder.far_max _
+        exact le_farFuture _
       · rw [life.exitEpoch unset]
         exact UInt64.le_refl _
     have keep : ∀ e', isActiveValidator w e' = true → isActiveValidator w₀ e' = true := by
@@ -4271,7 +4271,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
       intro a b same late
       by_cases unset : b = FAR_FUTURE_EPOCH
       · rw [unset]
-        exact UInt64.lt_of_lt_of_le late (ActivationExitOrder.far_max _)
+        exact UInt64.lt_of_lt_of_le late (le_farFuture _)
       · rw [← same unset]
         exact late
     have support₀ : SupportedAt (getCurrentEpoch u) w₀ ∨

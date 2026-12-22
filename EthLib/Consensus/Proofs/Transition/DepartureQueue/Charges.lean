@@ -36,6 +36,13 @@ def cohortCap (config : Config) (size : Nat) : Nat :=
   -- Before Electra, this validator-count churn bounds the stake that joins a window.
   max config.MIN_PER_EPOCH_CHURN_LIMIT.toNat (size / config.CHURN_LIMIT_QUOTIENT.toNat)
 
+/-- The pre-Electra churn limit cannot decrease as the number of active validators grows. -/
+theorem cohortCap_mono {n m : Nat} (le : n ≤ m) :
+    cohortCap config n ≤ cohortCap config m := by
+  unfold cohortCap
+  exact Nat.max_le.mpr ⟨Nat.le_max_left _ _,
+    Nat.le_trans (Nat.div_le_div_right le) (Nat.le_max_right _ _)⟩
+
 /-- A departure: a validator, its new exit epoch and its effective balance before the step. -/
 structure DepartureCharge where
   /-- The position of the validator in the registry. -/

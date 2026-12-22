@@ -900,7 +900,7 @@ private theorem parent_floor {f : Fork} {s parented t : BeaconState preset f}
   have exitP : getCurrentEpoch s < wp.exitEpoch := by
     by_cases far : wp.exitEpoch = FAR_FUTURE_EPOCH
     · rw [far]
-      exact UInt64.lt_of_lt_of_le later (ActivationExitOrder.far_max _)
+      exact UInt64.lt_of_lt_of_le later (le_farFuture _)
     · obtain ⟨wt, foundT, lifeT⟩ := life.validators v.toNat wp foundP
       rw [← lifeT.exitEpoch far]
       exact exiting wt foundT

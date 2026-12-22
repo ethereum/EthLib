@@ -57,7 +57,7 @@ private theorem PendingFrame.committeesKept
     (frame : PendingFrame state after) (current : Bool) :
     CommitteesKept (if current then getCurrentEpoch state else getPreviousEpoch state)
       state after := by
-  obtain ⟨low, high⟩ := recent_bounds state current
+  obtain ⟨low, high⟩ := recentEpoch_bounds state current
   exact CommitteesKept.of_activeKept apart (frame.active.mono low) frame.mixes low high
 
 /-- A pending frame keeps the recent pending attestations well formed. -/

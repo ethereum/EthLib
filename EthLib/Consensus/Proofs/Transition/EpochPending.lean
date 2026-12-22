@@ -88,11 +88,7 @@ theorem depositTargetStatus_applyPendingDeposit {deposit : PendingDeposit}
   · simp only [depositTargetStatus, getValidator, increaseBalance_validators raised]
   · have pushed := addValidatorToRegistry_validators_eq_push added
     -- The new validator has no exit before the far future, and no epoch passes the far future.
-    have far : ¬FAR_FUTURE_EPOCH < nextEpoch := by
-      rw [UInt64.lt_iff_toNat_lt]
-      have := nextEpoch.toNat_lt
-      have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-      omega
+    have far : ¬FAR_FUTURE_EPOCH < nextEpoch := UInt64.not_lt.mpr (le_farFuture nextEpoch)
     have small := addValidatorToRegistry_size_lt added
     simp only [depositTargetStatus, getValidator, pushed, Array.findIdx?_push]
     cases found : state.validators.data.findIdx? (·.pubkey == pubkey) with
