@@ -1007,7 +1007,7 @@ private theorem gossip_pq {config : Config} {checks : SignatureChecks}
         .ok statements ∧
       -- The proof of the aggregate proves them.
       checks.xmss.verifyAggregates statements ⟨(signed.message.proof pq).data⟩ = true := by
-  obtain ⟨small, index, one, inCommittee⟩ :=
+  obtain ⟨indexBound, index, one, inCommittee⟩ :=
     (validateAggregateAndProof_eq_accept_iff_of_pq pq).mp accepted
   obtain ⟨_, _, st, active, shuffled, committee, participants, -, -, -, -, -, -, -, -,
     slotEpoch, stOk, inRange, shuffleOk, cut, sized, attesting, nonempty, -, -,
@@ -1015,7 +1015,7 @@ private theorem gossip_pq {config : Config} {checks : SignatureChecks}
     (validateAggregateInCommittee_eq_accept_iff_exists_of_pq pq).mp inCommittee
   rw [voteOk, Except.ok.injEq] at stOk
   subst stOk
-  exact ⟨small, index, active, shuffled, committee, participants, statements, one, slotEpoch,
+  exact ⟨indexBound, index, active, shuffled, committee, participants, statements, one, slotEpoch,
     inRange, shuffleOk, cut, sized, attesting, nonempty, stated, verified⟩
 
 /-- From PQ, a single-committee aggregate passing gossip checks passes the committee check. -/
@@ -1026,7 +1026,7 @@ private theorem checkAttestationCommittees_single_pq {config : Config}
     {active : Array ValidatorIndex} {shuffled : Array UInt64} {committee : Array ValidatorIndex}
     {participants : List ValidatorIndex}
     -- The data index is at most 1.
-    (small : aggregate.data.index ≤ 1)
+    (indexBound : aggregate.data.index ≤ 1)
     -- The aggregate names one committee `index`.
     (one : getCommitteeIndices (aggregate.committeeBits (Nat.le_trans (by decide) pq)) = [index])
     -- The target epoch is the epoch of the slot.
@@ -1053,7 +1053,7 @@ private theorem checkAttestationCommittees_single_pq {config : Config}
   have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) pq
   -- The shuffle reads the committee and the attesters, and from Gloas the index may be 1.
   refine checkAttestationCommittees_of_single (Nat.le_trans (by decide) pq)
-    ((isValidDataIndex_of_gloas gloas).mpr small) one slotEpoch inRange ?_ sized ?_ nonempty
+    ((isValidDataIndex_of_gloas gloas).mpr indexBound) one slotEpoch inRange ?_ sized ?_ nonempty
   · rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk]
     exact cut
   · rw [getAttestingIndices_of_attesterShuffle shuffleOk]
@@ -1192,9 +1192,6 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
       validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
         .ok .accept ∧
       store.voteState config fork checks data.beaconBlockRoot data.target.epoch = .ok vote)
-    -- The aggregates cover distinct committees.
-    (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
-        getCommitteeIndices (aggregate.committeeBits (Nat.le_trans (by decide) pq))).Nodup)
     -- Joining them yields `attestation`.
     (joined : computeOnChainAggregate (Nat.le_trans (by decide) pq)
       (signedAggregates.map (·.message.aggregate)) = .ok (some attestation))
@@ -1219,6 +1216,11 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
       getAttestationStatements config vote pq attestation =
         .ok (statements.flatMap (·.toList)).toArray := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
+  -- Committees that strictly increase in some order differ.
+  have distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
+      getCommitteeIndices (aggregate.committeeBits electra)).Nodup := by
+    rw [List.flatMap_map]
+    exact (permuted.flatMap_right _).nodup_iff.mp (increasing.imp UInt64.ne_of_lt)
   have each : ∀ signed ∈ signedAggregates,
       data.index ≤ 1 ∧
       ∃ index active shuffled committee participants statements,
@@ -1265,10 +1267,10 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
       obtain ⟨-, index, -, -, -, -, -, one, -⟩ := each signed signedMember
       exact ⟨index, one⟩
     · obtain ⟨signed, signedMember, rfl⟩ := List.mem_map.mp member
-      obtain ⟨small, index, active, shuffled, committee, participants, _, one, slotEpoch, inRange,
-        shuffleOk, cut, sized, attesting, nonempty, -⟩ := each signed signedMember
+      obtain ⟨indexBound, index, active, shuffled, committee, participants, _, one, slotEpoch,
+        inRange, shuffleOk, cut, sized, attesting, nonempty, -⟩ := each signed signedMember
       have dataOf := sameData signed signedMember
-      exact checkAttestationCommittees_single_pq pq (by rw [dataOf]; exact small) one
+      exact checkAttestationCommittees_single_pq pq (by rw [dataOf]; exact indexBound) one
         (by rw [dataOf]; exact slotEpoch) (by rw [dataOf]; exact inRange)
         (by rw [dataOf]; exact shuffleOk) (by rw [dataOf]; exact cut) sized
         (by rw [dataOf]; exact attesting) nonempty
@@ -1537,7 +1539,7 @@ private theorem attesters_of_statements_pq {config : Config}
     bind, Except.bind, pure, Except.pure]
 
 open Cryptography.Xmss in
-/-- From PQ, a merged block proof covers the statements of a gossip-accepted on-chain aggregate. -/
+/-- From PQ, merged proofs of gossip aggregates prove their on-chain aggregate at a second state. -/
 theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : SignatureChecks}
     -- The fork is PQ or later.
     (pq : .pq ≤ fork)
@@ -1552,9 +1554,6 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
       validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
         .ok .accept ∧
       store.voteState config fork checks data.beaconBlockRoot data.target.epoch = .ok vote)
-    -- The aggregates cover distinct committees.
-    (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
-        getCommitteeIndices (aggregate.committeeBits (Nat.le_trans (by decide) pq))).Nodup)
     -- Joining them yields `attestation`.
     (joined : computeOnChainAggregate (Nat.le_trans (by decide) pq)
       (signedAggregates.map (·.message.aggregate)) = .ok (some attestation))
@@ -1579,7 +1578,7 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
     -- The slot's epoch is within the seed lookahead of `common`.
     (final : (computeEpochAtSlot preset data.slot).toNat ≤
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The minimum seed lookahead is at most the maximum seed lookahead.
+    -- The preset fixes activity at least as far ahead, as mainnet and minimal do.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The run to `vote` ends before the mix that the seed of that epoch reads is written again.
     (voteInRing : (getCurrentEpoch vote).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
@@ -1587,7 +1586,7 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
     -- The run to `stark` ends before the mix that the seed of that epoch reads is written again.
     (starkInRing : (getCurrentEpoch stark).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    -- Each aggregate's proof verifies its statements, concatenating to `attestation`'s.
+    -- The aggregates have statements `statements`, one array per aggregate of `ordered`.
     ∃ statements : List (Array XMSSAggregateStatement),
       -- Each aggregate's proof verifies its own statements.
       List.Forall₂ (fun signed own =>
@@ -1609,7 +1608,7 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
       (perm.subset (List.mem_map_of_mem (List.mem_of_mem_head? firstHead)))
     exact List.ne_nil_of_mem member
   obtain ⟨attestationData, -, -, statements, verified, statedVote⟩ :=
-    join_at_vote_pq (config := config) (checks := checks) pq sameData accepted distinct joined
+    join_at_vote_pq (config := config) (checks := checks) pq sameData accepted joined
       permuted increasing
   refine ⟨statements, verified, getAttestationStatements_of_runKept_pq pq voteRun starkRun
     voteContext starkContext voteKeys starkKeys (by rw [attestationData]; exact final)
@@ -1663,7 +1662,7 @@ theorem checkAttestationCommittees_onChainAggregate_of_gossip_pq {config : Confi
     -- The slot's epoch is within the seed lookahead of `common`.
     (final : (computeEpochAtSlot preset data.slot).toNat ≤
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The minimum seed lookahead is at most the maximum seed lookahead.
+    -- The preset fixes activity at least as far ahead, as mainnet and minimal do.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The run to `vote` ends before the mix that the seed of that epoch reads is written again.
     (voteInRing : (getCurrentEpoch vote).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
@@ -1681,7 +1680,7 @@ theorem checkAttestationCommittees_onChainAggregate_of_gossip_pq {config : Confi
       obtain ⟨-, index, -, -, -, -, -, one, -⟩ := gossip_pq pq acceptedOne voteOk
       exact ⟨index, one⟩) distinct
   obtain ⟨attestationData, slotEpoch, checkedVote, -⟩ :=
-    join_at_vote_pq (config := config) (checks := checks) pq sameData accepted distinct joined
+    join_at_vote_pq (config := config) (checks := checks) pq sameData accepted joined
       sortedPerm sortedIncreasing
   subst attestationData
   obtain ⟨kept, count⟩ := voteRun.committees_agree (config := config) blockRun final fixed
@@ -1690,7 +1689,7 @@ theorem checkAttestationCommittees_onChainAggregate_of_gossip_pq {config : Confi
 
 /-- From PQ, the attestation step accepts the on-chain aggregate of gossip-accepted aggregates. -/
 theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
-    {checks : SignatureChecks}
+    {checks blockChecks : SignatureChecks}
     -- The fork is PQ or later.
     (pq : .pq ≤ fork)
     {signedAggregates : List (SignedAggregateAndProof preset fork)}
@@ -1717,7 +1716,7 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
     -- The slot's epoch is within the seed lookahead of `common`.
     (final : (computeEpochAtSlot preset data.slot).toNat ≤
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The minimum seed lookahead is at most the maximum seed lookahead.
+    -- The preset fixes activity at least as far ahead, as mainnet and minimal do.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The run to `vote` ends before the mix that the seed of that epoch reads is written again.
     (voteInRing : (getCurrentEpoch vote).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
@@ -1759,8 +1758,8 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
     -- The proposer of `block`'s slot is in its validator registry.
     (proposer : ∃ index, getBeaconProposerIndex block = .ok index ∧
       index.toNat < block.validators.data.size) :
-    -- The attestation step with `checks` accepts `attestation` at `block`, with a state `after`.
-    ∃ after, processAttestation config checks block parentSlot attestation = .ok after ∧
+    -- The step with any checks `blockChecks` accepts `attestation` at `block`, giving `after`.
+    ∃ after, processAttestation config blockChecks block parentSlot attestation = .ok after ∧
       -- For every attester of `attestation` when the target root matches, the target flag is set.
       ∀ attesters, getAttestingIndices config block attestation = .ok attesters →
         getBlockRoot block data.target.epoch = .ok data.target.root →
@@ -1774,7 +1773,7 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
       obtain ⟨-, index, -, -, -, -, -, one, -⟩ := gossip_pq pq acceptedOne voteOk
       exact ⟨index, one⟩) distinct
   obtain ⟨attestationData, slotEpoch, -, statements, -, statedVote⟩ :=
-    join_at_vote_pq (config := config) (checks := checks) pq sameData accepted distinct joined
+    join_at_vote_pq (config := config) (checks := checks) pq sameData accepted joined
       sortedPerm sortedIncreasing
   have committees := checkAttestationCommittees_onChainAggregate_of_gossip_pq pq sameData accepted
     distinct joined voteRun blockRun final lookahead voteInRing blockInRing

@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, the on-chain aggregate of aggregates that gossip accepted passes the attestation step when runs keep the committees, and a merge of their proofs that keeps proofs valid proves its statements ([#7115](https://github.com/ethereum/EthLib/pull/7115)).
-  `checkAttestationCommittees_onChainAggregate_of_gossip_pq` and `processAttestation_onChainAggregate_of_gossip_pq` (new, `Consensus/Proofs/OnChainAggregate.lean`) show that from PQ the committee check and the attestation step accept that aggregate, from the vote state that gossip read.
+  `checkAttestationCommittees_onChainAggregate_of_gossip_pq` and `processAttestation_onChainAggregate_of_gossip_pq` (new, `Consensus/Proofs/OnChainAggregate.lean`) show that from PQ the committee check and the attestation step accept that aggregate at the state of the block, given acceptance by gossip at its vote state.
   `onChainAggregate_statements_of_gossip_pq` (new, same file) reads its statements at a second state of the same runs, through `getAttestationStatements_of_runKept_pq` (new, same file).
   `verifyAggregates_of_getBlockProof` (new, `Consensus/Proofs/HonestProposer.lean`) is the merge step that `processStark_ok_of_getBlockProof` now uses.
   `RunKept.seedKept` (`Consensus/Proofs/Transition/RunKept.lean`) is now public, and `exists_forall₂` (new, `Base/Proofs/Forall2.lean`) pairs a list with a partner for each member.
