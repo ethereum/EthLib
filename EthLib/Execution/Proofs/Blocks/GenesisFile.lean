@@ -7,13 +7,13 @@ import EthLib.Base.Proofs.HexDigits
 import EthLib.Base.Proofs.Nat
 
 /-!
-# Proofs: the allocation of a genesis file
+# Proofs: reading a genesis file
 
 The state of a genesis file that reads is the state of its allocation.
 
 That state holds the account that each key of the allocation reads, and no other account.
 
-Each number of the file reads in hex, in decimal or as a JSON number, to the value it writes.
+A number field, such as a balance or a gas limit, reads in hex, in decimal or as a JSON number.
 -/
 
 @[expose] public section
@@ -148,9 +148,10 @@ theorem readNat_num_eq_ok_iff {field : String} {m : Lean.JsonNumber} {n : Nat} :
   by_cases hlog : m.mantissa.toNat.log2 < m.exponent
   · simp only [hneg, hzero, hlog, ↓reduceIte, reduceCtorEq, false_iff]
     intro h
-    -- A multiple of `10^exponent` that is not zero has a `log2` of at least the exponent.
+    -- A multiple of `10^exponent` that is not zero is at least `10^exponent`.
     have hdvd : 10 ^ m.exponent ∣ m.mantissa.toNat := ⟨n, by rw [Nat.mul_comm]; omega⟩
-    exact absurd (le_log2_of_ten_pow_dvd hM0 hdvd) (Nat.not_le.2 hlog)
+    exact absurd (le_log2_of_ten_pow_le (Nat.le_of_dvd (Nat.pos_of_ne_zero hM0) hdvd))
+      (Nat.not_le.2 hlog)
   by_cases hdvd : m.mantissa.toNat % 10 ^ m.exponent = 0
   · simp only [hneg, hzero, hlog, hdvd, ↓reduceIte, Except.ok.injEq]
     constructor
@@ -176,17 +177,13 @@ private theorem hexDigits?_eq_none_of_isDigit {s : String} (h : ∀ c ∈ s.toLi
     simpa using h 'X' (by simp [heq])
   · rfl
 
-/-- Each number of a genesis file reads in one of three forms, and to the value it writes.
+/-- A number field of a genesis file reads in one of three forms, and to the value it writes.
 
-Hex digits after `0x` or `0X`, at least one, each in either case, the first the most significant.
-
-Decimal digits, the empty string being 0, or a JSON number whose value is a natural number.
-
-So `0x` alone, a sign, a fraction such as `1.5` and a negative number are refused. -/
+So `0x` alone, a sign in a string, a fraction such as `1.5` and a negative number are refused. -/
 theorem readNat_eq_ok_iff {field : String} {j : Json} {n : Nat} :
     -- The reader reads `j` as `n` exactly when `j` has one of the three forms below.
     readNat field j = .ok n ↔
-      -- Hex digits after `0x` or `0X`, at least one, the first the most significant.
+      -- At least one hex digit after `0x` or `0X`, in either case, the most significant first.
       (∃ s digits values, j = .str s ∧ hexDigits? s = some digits ∧ digits ≠ [] ∧
         digits.mapM (fun c => (hexValue? c).map UInt8.toNat) = some values ∧
         n = values.foldl (fun n d => 16 * n + d) 0) ∨
