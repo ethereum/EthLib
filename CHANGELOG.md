@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, payload timeliness committee members are active except in PQ-carried epochs ([#7119](https://github.com/ethereum/EthLib/pull/7119)).
+  `Run.getPtc_isActiveAt_or_pq_carried` and `Run.getPtc_isActiveAt_of_pq_lookahead_lt` (new, `Consensus/Proofs/Transition/PtcActive.lean`) prove activity for current or later slots, except at PQ up to `PQ_FORK_EPOCH + MIN_SEED_LOOKAHEAD`.
+  `Run.getAggregationCommittee_isActiveAt` (new, same file) proves that from PQ every aggregation committee member for a current or later slot is active.
+  `upgradeToPq_ptcWindow_carried_inactive` (new, same file) proves that at the PQ upgrade, an unregistered validator keeps its carried seat and becomes inactive.
 - In Lean on the PQ branch, queued builder withdrawals match distinct earlier bids through PQ ([#7120](https://github.com/ethereum/EthLib/pull/7120)).
   `builderWithdrawals_matchDistinctBids` (new, `Consensus/Proofs/Transition/PaymentReleasePq.lean`) proves it along any chain that starts before Gloas, on a preset with a positive payment quorum.
   Each queued withdrawal is the one that the bid of positive value of a distinct earlier block owes.
