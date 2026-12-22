@@ -9,9 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, payload timeliness committee members are active except in PQ-carried epochs ([#7119](https://github.com/ethereum/EthLib/pull/7119)).
-  `Run.getPtc_isActiveAt_or_pq_carried` and `Run.getPtc_isActiveAt_of_pq_lookahead_lt` (new, `Consensus/Proofs/Transition/PtcActive.lean`) prove activity for current or later slots, except at PQ up to `PQ_FORK_EPOCH + MIN_SEED_LOOKAHEAD`.
+- In Lean on the PQ branch, along a run from Gloas, payload timeliness committee members are active, except at PQ in epochs up to the minimum seed lookahead after the fork epoch ([#7119](https://github.com/ethereum/EthLib/pull/7119)).
+  From PQ, aggregation committee members are active too.
+  `Run.getPtc_isActiveAt_or_pq_carried` and `Run.getPtc_isActiveAt_of_not_pq_carried` (new, `Consensus/Proofs/Transition/CommitteeWindowsActive.lean`) cover a current or later slot, with the exception at PQ up to `PQ_FORK_EPOCH + MIN_SEED_LOOKAHEAD`.
   `Run.getAggregationCommittee_isActiveAt` (new, same file) proves that from PQ every aggregation committee member for a current or later slot is active.
+  `upgradeToPq_ptcWindow_inactive_of_unregistered` (new, same file) shows why that exception is there: at the PQ upgrade an unregistered validator keeps its seat while inactive.
+  `isActiveAt_of_computePtc` and `isActiveAt_of_computeAggregationCommittees` (new, same file), `isActiveAt_of_getBeaconCommittee` (new, `Consensus/Proofs/Accessors.lean`), `upgradeToPq_isActiveAt_eq_false_of_unregistered` (new, `Consensus/Proofs/Transition/UpgradePq.lean`), and `processBlock_aggregationCommitteeWindow` and `processEpoch_aggregationWindow_cut` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) state the steps.
+  `PqCarried` and `crossing_pq_epoch` (`Consensus/Proofs/Transition/LookaheadActivePq.lean`) are now public, for the payload committee window.
   `upgradeToPq_ptcWindow_carried_inactive` (new, same file) proves that at the PQ upgrade, an unregistered validator keeps its carried seat and becomes inactive.
 - In Lean on the PQ branch, queued builder withdrawals match distinct earlier bids through PQ ([#7120](https://github.com/ethereum/EthLib/pull/7120)).
   `builderWithdrawals_matchDistinctBids` (new, `Consensus/Proofs/Transition/PaymentReleasePq.lean`) proves it along any chain that starts before Gloas, on a preset with a positive payment quorum.
@@ -6856,6 +6860,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `processEpoch_ptcWindow_cut` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) now also states that the epoch ends with the registry of the state before the window update ([#7119](https://github.com/ethereum/EthLib/pull/7119)).
+  A pattern that takes it apart needs one more component, at the end.
 
 - In Lean on the PQ branch, `getCommitteeCountPerSlot_eq_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` (`Consensus/Proofs/HonestAggregateIndex.lean`) now also hold from PQ ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
   In place of the two forks before PQ, pass that neither run crosses into PQ (`PqUncrossed`), for example `.of_lt_pq` of each old hypothesis.

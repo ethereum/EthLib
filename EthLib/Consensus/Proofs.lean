@@ -409,6 +409,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderRequests
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.Transition.Committees
+public import EthLib.Consensus.Proofs.Transition.CommitteeWindowsActive
 public import EthLib.Consensus.Proofs.Transition.ConsolidationReplay
 public import EthLib.Consensus.Proofs.Transition.ConsolidationWindow
 public import EthLib.Consensus.Proofs.Transition.DepositCarry
@@ -497,7 +498,6 @@ public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLiveRun
 public import EthLib.Consensus.Proofs.Transition.RequestKeys
 public import EthLib.Consensus.Proofs.Transition.ProposerBalance
 public import EthLib.Consensus.Proofs.Transition.ProposerLookahead
-public import EthLib.Consensus.Proofs.Transition.PtcActive
 public import EthLib.Consensus.Proofs.Transition.PtcKept
 public import EthLib.Consensus.Proofs.Transition.RandaoRun
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits

@@ -19,7 +19,7 @@ open EthLib.Base
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
 /-- At PQ, an epoch at most the minimum seed lookahead after the fork epoch is carried over. -/
-private def PqCarried (config : Config) (fork : Fork) (epoch : Epoch) : Prop :=
+def PqCarried (config : Config) (fork : Fork) (epoch : Epoch) : Prop :=
   Fork.pq ≤ fork ∧ epoch.toNat ≤ config.PQ_FORK_EPOCH.toNat + preset.MIN_SEED_LOOKAHEAD.toNat
 
 /-- Each lookahead entry is active in its epoch, or that epoch is carried over at PQ. -/
@@ -37,7 +37,7 @@ private theorem lookaheadCarried_of_pq_epoch {s : BeaconState preset fork} (pq :
   omega
 
 /-- Upgrades that cross into PQ finish in the PQ fork epoch. -/
-private theorem crossing_pq_epoch {forked after : ForkedBeaconState preset}
+theorem crossing_pq_epoch {forked after : ForkedBeaconState preset}
     (early : forked.fork < .pq) (late : Fork.pq ≤ after.fork)
     (ok : processUpgrades config checks forked = .ok after) :
     getCurrentEpoch after.state = config.PQ_FORK_EPOCH := by
@@ -129,16 +129,7 @@ theorem upgradeToPq_lookahead_inactive_of_unregistered
   have look : post.proposerLookahead (by decide) = pre.proposerLookahead (by decide) := by
     obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp ok
     rfl
-  rw [upgradeToPq_isActiveAt ok, look]
-  have notBefore : decide (epoch < getCurrentEpoch pre) = false :=
-    decide_eq_false (UInt64.not_lt.mpr late)
-  have none : (getValidatorPqRegistrations pre).any
-      (·.validatorIndex == ((pre.proposerLookahead (by decide))[k]'inside).toNat.toUInt64) =
-      false := by
-    rw [Array.any_eq_false']
-    intro registration member same
-    exact unnamed registration member (by simpa using same)
-  rw [notBefore, none]
-  simp
+  rw [look]
+  exact upgradeToPq_isActiveAt_eq_false_of_unregistered ok (by simpa using unnamed) late
 
 end EthLib.Consensus
