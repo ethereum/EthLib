@@ -10,6 +10,8 @@ The gas limit toward a target stays within one step of the parent's limit.
 
 A target within that step is the gas limit itself.
 
+A target farther away gives the parent's limit plus or minus one step.
+
 The highest limit after a parent's limit is that limit plus one step.
 
 It fits in 64 bits exactly for a parent's limit up to 18428747250223005712.
@@ -36,6 +38,32 @@ theorem gasLimitToward_of_le_of_le {parentGasLimit target : Nat}
     (low : parentGasLimit - (parentGasLimit / 1024 - 1) ≤ target)
     (high : target ≤ parentGasLimit + (parentGasLimit / 1024 - 1)) :
     gasLimitToward parentGasLimit target = target := by
+  unfold gasLimitToward
+  dsimp only
+  split
+  · omega
+  · split <;> omega
+
+/-- Toward a target at or above the parent's limit, the gas limit is that limit plus one step.
+
+It is capped at the target. -/
+theorem gasLimitToward_eq_min_of_le {parentGasLimit target : Nat}
+    (rising : parentGasLimit ≤ target) :
+    gasLimitToward parentGasLimit target =
+      min target (parentGasLimit + (parentGasLimit / 1024 - 1)) := by
+  unfold gasLimitToward
+  dsimp only
+  split
+  · omega
+  · split <;> omega
+
+/-- Toward a target at or below the parent's limit, the gas limit is that limit minus one step.
+
+It is floored at the target. -/
+theorem gasLimitToward_eq_max_of_le {parentGasLimit target : Nat}
+    (falling : target ≤ parentGasLimit) :
+    gasLimitToward parentGasLimit target =
+      max target (parentGasLimit - (parentGasLimit / 1024 - 1)) := by
   unfold gasLimitToward
   dsimp only
   split
