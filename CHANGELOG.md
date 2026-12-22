@@ -15,6 +15,7 @@ Not yet released.
   `errorsMeet_sloadStep` (new, `Execution/Proofs/Evm/Instructions/Errors.lean`) states that SLOAD cannot abort with a lawful meter, and `noAbort_sload` now follows from it.
   `sstoreStep_fails_of_gasLeft_le` (new, `Execution/Proofs/Evm/Instructions/Storage.lean`) states that SSTORE fails without an abort in that case, and `sstore_low_stuck` now follows from it.
   The tactic `evm_fault` applies both rules.
+
 - In Lean, from Electra, a consolidation request that succeeds leaves the state unchanged when the first validator with its source or target key has an exit epoch set ([#7039](https://github.com/ethereum/EthLib/pull/7039)).
   `processConsolidationRequest_eq_of_source_exitEpoch_ne` and `processConsolidationRequest_eq_of_target_exitEpoch_ne` (new, `Consensus/Proofs/Transition/Requests.lean`) state it.
 
