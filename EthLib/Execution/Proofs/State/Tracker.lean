@@ -129,18 +129,14 @@ theorem getStorage_setStorage_of_ne {tx tx' : TransactionState} {address other :
     (hne : other ≠ address ∨ otherKey ≠ key) :
     tx'.getStorage other otherKey = tx.getStorage other otherKey := by
   obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
-  rcases hne with hne | hne
+  by_cases haddress : other = address
+  · subst haddress
+    simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
+      Ne.symm (hne.resolve_left (· rfl)), Std.ExtTreeMap.getD_eq_getD_getElem?]
+    cases tx.storageWrites[other]? <;> simp <;> rfl
   · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-      Ne.symm hne]
+      Ne.symm haddress]
     rfl
-  · by_cases haddress : other = address
-    · subst haddress
-      simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-        Ne.symm hne, Std.ExtTreeMap.getD_eq_getD_getElem?]
-      cases tx.storageWrites[other]? <;> simp <;> rfl
-    · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-        Ne.symm haddress]
-      rfl
 
 /-- A storage write leaves every word of the transient storage. -/
 theorem getTransientStorage_setStorage {tx tx' : TransactionState} {address : Address}
