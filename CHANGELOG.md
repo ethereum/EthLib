@@ -15,7 +15,7 @@ Not yet released.
   `natCard_curve25519`, `natCard_curve25519Twist`, `twistSubgroupOrder_prime`, `x25519_eq_encodeUCoordinate_zero_iff` and `publicKey_eq_iff` (new, `Cryptography/Proofs/X25519/Order.lean`) state them.
   `encodeUCoordinate_injective` (new, `Cryptography/Proofs/X25519.lean`), `twistUCoord_neg` (`Cryptography/Proofs/MontgomeryCurve.lean`, formerly private in `X25519/Ladder.lean`) and `sq_add_mul_add_one_ne_zero` (`Cryptography/Proofs/X25519/Torsion.lean`, formerly the private `factor_ne_zero`) are now public.
   `ShortWeierstrass.finite_point_of_a₁_a₃` and `ShortWeierstrass.natCard_point_le_of_a₁_a₃` (new, `Cryptography/Proofs/ShortWeierstrass.lean`) bound the points of any curve with `a₁ = a₃ = 0` over `ZMod p`.
-  `ell_prime`, `ellTwist_prime`, `natCard_curve25519`, `natCard_twist`, `x25519_eq_zero_iff` and `publicKey_eq_iff` (new, `Cryptography/Proofs/X25519/Order.lean`) state the group orders, primality, exact all-zero characterization, and public-key equivalence.
+
 - In Lean, the program logic covers too little gas at SLOAD, and SSTORE with at most 2300 gas from Istanbul ([#7038](https://github.com/ethereum/EthLib/pull/7038)).
   Both hold with the one-counter gas meter: SLOAD below its constant price at every fork, and SSTORE by the stipend check of EIP-2200.
   `gas_shortG_of_sload`, `gas_short_of_sload`, `stipend_shortG_of_sstore` and `stipend_short_of_sstore` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
