@@ -101,12 +101,12 @@ NOT_YET = {
 _GLOAS: dict[str, str] = {}
 _HEZE: dict[str, str] = {}
 # The fork of EthLib that the Bogota of a devnet runs at, by suite.
-# The Bogota of hegota-devnet-0 holds EIP-8141, 7851, 8151 and the execution side of 8483.
-# That is the scope of EthLib's Hegotá.
+# The Bogota of hegota-devnet-1 runs at EthLib's Hegotá.
+# Of the EIPs of that Bogota, Hegotá does not hold EIP-4758 yet.
 _BOGOTA_FORK = {HEGOTA_DEVNET: "hegota"}
 # The plan for the Bogota networks of every other suite, by suite.
 _OTHER_BOGOTA = {HEZE_DEVNET: "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"}
-# The plan for the formats of hegota-devnet-0 that no runner covers at Hegotá yet.
+# The plan for the formats of hegota-devnet-1 that no runner covers at Hegotá yet.
 _BOGOTA: dict[str, str] = dict.fromkeys(
     ("blockchain_test_engine", "blockchain_test_engine_x", "blockchain_test_engine_reorg"),
     "the Engine API of Hegotá, which names no version of engine_newPayload yet",

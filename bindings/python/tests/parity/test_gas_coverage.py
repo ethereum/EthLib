@@ -617,7 +617,7 @@ def test_later_block_failure_discards_earlier_events(monkeypatch: pytest.MonkeyP
         ("execution-spec-tests", "Amsterdam", "glamsterdam"),
         ("execution-spec-tests", "AmsterdamToBPOIncreaseAtTime15k", "glamsterdam"),
         ("execution-spec-tests", "BPO2ToAmsterdamAtTime15k", None),
-        # The Bogota of hegota-devnet-0 is Hegotá, and no other suite places it.
+        # The Bogota of hegota-devnet-1 is Hegotá, and no other suite places it.
         (catalogue.HEGOTA_DEVNET, "Bogota", "hegota"),
         (catalogue.HEGOTA_DEVNET, "BogotaBPOIncrease", "hegota"),
         (catalogue.HEZE_DEVNET, "Bogota", None),

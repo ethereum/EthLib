@@ -69,7 +69,7 @@ _HEZE_PLAN = "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"
         pytest.param(HEZE_DEVNET, "blockchain_test", None, _HEZE_PLAN, id="heze-blockchain_test"),
     ],
 )
-def test_bogota_networks_run_only_on_hegota_devnet_0(
+def test_bogota_networks_run_only_on_the_hegota_devnet(
     suite: str, group: str, run: object, planned: str | None
 ):
     case = Case(suite, "", "Bogota", group, "id", "fixtures/x.json")
@@ -95,7 +95,7 @@ def test_a_bogota_blob_scenario_keeps_the_forks_of_bogota():
         },
     }
     config, activations = runners.chain_of(fixture, fork_of=runners.network_forks(HEGOTA_DEVNET))
-    # The Bogota of hegota-devnet-0 is Hegotá, after Glamsterdam.
+    # The Bogota of hegota-devnet-1 is Hegotá, after Glamsterdam.
     assert activations[-2:] == [("glamsterdam", "time", 0), ("hegota", "time", 0)]
     assert config["blobSchedules"] == [
         ["time", 0, 1, 2, 16],
