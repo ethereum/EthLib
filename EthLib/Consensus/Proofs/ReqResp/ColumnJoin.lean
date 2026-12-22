@@ -9,13 +9,9 @@ import Mathlib.Data.List.SplitBy
 
 Replies to column sidecars by range, for parts of the columns of one request, as one reply.
 
-A valid reply is fixed by the slots and block roots of any column that it holds.
+A valid reply is fixed by the slots and block roots of one requested column.
 
-When the parts cover the requested columns, the parts combine into a valid reply exactly when:
-
-- each part is valid for its own sub-request;
-- every column of every part gives one list of slots and block roots;
-- that list times the requested columns stays within the request limit.
+Parts that cover the requested columns combine into at most one valid reply.
 -/
 
 @[expose] public section
@@ -27,7 +23,8 @@ universe u
 open EthLib.Consensus EthLib.Consensus.Proofs.ReqResp.Validity
 
 /-- The slots and block roots of the sidecars of one column, in the order of the reply. -/
-def columnKeys (column : UInt64) (sidecars : List ResponseSidecar) : List (Slot × Root) :=
+def columnKeys (column : DataAvailability.ColumnIndex) (sidecars : List ResponseSidecar) :
+    List (Slot × Root) :=
   (sidecars.filter (fun s => s.index == column)).map (fun s => (s.slot, s.blockRoot))
 
 /-- One row per slot and block root, each with the requested columns in ascending order.
@@ -125,9 +122,15 @@ private theorem mem_columnKeys (valid : ValidReply config request xs) {index : U
     exact List.mem_map.mpr ⟨t, List.mem_filter.mpr ⟨ht, beq_iff_eq.mpr hsIdx⟩,
       Prod.ext hsSlot hsRoot⟩
 
-/-- Any two requested columns of a valid reply carry the same ordered slot-root list. -/
-private theorem columnKeys_eq (valid : ValidReply config request xs) {i j : UInt64}
-    (hi : i ∈ request.columns.data) (hj : j ∈ request.columns.data) :
+/-- Any two requested columns of a valid reply carry the same slots and block roots. -/
+theorem columnKeys_eq
+    -- The reply is valid for the request.
+    (valid : isValidDataColumnSidecarsByRangeResponse preset config request xs = true)
+    -- A first requested column.
+    {i j : DataAvailability.ColumnIndex} (hi : i ∈ request.columns.data)
+    -- A second requested column.
+    (hj : j ∈ request.columns.data) :
+    -- Their slots and block roots are the same list.
     columnKeys i xs = columnKeys j xs := by
   apply eq_of_pairwise_asymm (fun _ _ h => UInt64.lt_asymm h)
     (columnKeys_pairwise valid i) (columnKeys_pairwise valid j)
@@ -439,43 +442,43 @@ private theorem columnKeys_of_isColumnJoinResponse {J : Sort u}
 
 end Helpers
 
-/-- A valid reply is the join of the slot-root list of any column that it requests. -/
+/-- A valid reply is the join of the slots and block roots of any column that the request names. -/
 theorem joinColumnSidecars_columnKeys {preset : Preset} {config : Config}
     {request : DataColumnSidecarsByRangeRequest preset} {sidecars : List ResponseSidecar}
     -- The reply is valid for the request.
     (valid : isValidDataColumnSidecarsByRangeResponse preset config request sidecars = true)
     -- A requested column.
-    {column : UInt64} (requested : column ∈ request.columns.data) :
-    -- The join of the slot-root list of that column is the reply.
+    {column : DataAvailability.ColumnIndex} (requested : column ∈ request.columns.data) :
+    -- The join of the slots and block roots of that column is the reply.
     joinColumnSidecars request (columnKeys column sidecars) = sidecars := by
   refine eq_of_pairwise_before
     (joinColumnSidecars_pairwise request (columnKeys_pairwise valid column))
     (pairwise_of_isValidDataColumnSidecarsByRangeResponse valid) fun s => ?_
   rw [mem_joinColumnSidecars, mem_of_valid valid requested]
 
-/-- A combined reply is the join of any slot-root list that every column of every part gives. -/
-theorem eq_joinColumnSidecars_of_isColumnJoinResponse (preset : Preset) (config : Config)
+/-- Parts that cover the requested columns combine into at most one valid reply. -/
+theorem eq_of_isColumnJoinResponse (preset : Preset) (config : Config)
     -- The full by-range request, the sub-requests, and their parts of the reply.
     (request : DataColumnSidecarsByRangeRequest preset)
     {J : Sort u} (sub : J → DataColumnSidecarsByRangeRequest preset)
     (data : J → List ResponseSidecar)
     -- Together the sub-requests cover every column of the full request.
     (cover : ∀ c ∈ request.columns.data, ∃ j, c ∈ (sub j).columns.data)
-    -- Every column of every part gives the slots and block roots `keys`.
-    (keys : List (Slot × Root))
-    (agree : ∀ j, ∀ c ∈ (sub j).columns.data, columnKeys c (data j) = keys)
-    -- The combined reply is valid and its sidecars of each sub-request are that part.
-    {joined : List ResponseSidecar}
-    (isJoin : IsColumnJoinResponse preset config request sub data joined) :
-    -- The combined reply is the join of `keys`.
-    joined = joinColumnSidecars request keys := by
+    -- Two combined replies of those parts.
+    {first second : List ResponseSidecar}
+    (isFirst : IsColumnJoinResponse preset config request sub data first)
+    (isSecond : IsColumnJoinResponse preset config request sub data second) :
+    -- They are the same reply.
+    first = second := by
   by_cases some : ∃ c, c ∈ request.columns.data
   · obtain ⟨c, requested⟩ := some
     obtain ⟨j, inSub⟩ := cover c requested
-    rw [← agree j c inSub, columnKeys_of_isColumnJoinResponse isJoin j inSub,
-      joinColumnSidecars_columnKeys isJoin.1 requested]
+    rw [← joinColumnSidecars_columnKeys isFirst.1 requested,
+      ← joinColumnSidecars_columnKeys isSecond.1 requested,
+      ← columnKeys_of_isColumnJoinResponse isFirst j inSub,
+      columnKeys_of_isColumnJoinResponse isSecond j inSub]
   · have none : ∀ c, c ∉ request.columns.data := fun c hc => some ⟨c, hc⟩
-    rw [eq_nil_of_valid isJoin.1 none, joinColumnSidecars_eq_nil none]
+    rw [eq_nil_of_valid isFirst.1 none, eq_nil_of_valid isSecond.1 none]
 
 /-- A combined reply exists exactly when the parts are valid, agree, and fit the limit. -/
 theorem exists_isColumnJoinResponse_iff (preset : Preset) (config : Config)

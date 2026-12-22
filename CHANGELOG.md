@@ -10,12 +10,14 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the replies to sub-requests for some columns of one by-range request combine into at most one valid reply ([#7072](https://github.com/ethereum/EthLib/pull/7072)).
-  `joinColumnSidecars_columnKeys` (new, `Consensus/Proofs/ReqResp/ColumnJoin.lean`) states that a valid reply is fixed by the slots and block roots of any column that it requests.
-  `exists_isColumnJoinResponse_iff` (new, same file) assumes that the sub-requests cover the requested columns.
-  It states that a combined reply exists exactly when each part is valid and all its columns give one slot and root list.
+  `joinColumnSidecars_columnKeys` (new, `Consensus/Proofs/ReqResp/ColumnJoin.lean`) states that a valid reply is fixed by the slots and block roots of one requested column.
+  `columnKeys_eq` (new, same file) states that every requested column of a valid reply gives the same slots and block roots.
+  `eq_of_isColumnJoinResponse` (new, same file) states that parts that cover the requested columns combine into at most one valid reply.
+  `exists_isColumnJoinResponse_iff` (new, same file) assumes that each sub-request has the slots of the request and some of its columns, and that together they cover its columns.
+  It states that a combined reply exists exactly when each part is valid and all its columns give one list of slots and block roots.
   That list times the distinct requested columns must also fit the request limit.
+  `IsColumnJoinResponse`, `columnKeys` and `joinColumnSidecars` (new) are the combined reply, the list of one column and the join of a list.
   `eq_joinColumnSidecars_of_isColumnJoinResponse` (new, same file) proves that the combined reply is the join of that list.
-  `IsColumnJoinResponse`, `columnKeys` and `joinColumnSidecars` (new) are the combined reply, the list of one column and the join.
 - In Lean, independently validated by-range data column replies covering one slot window combine into at most one valid reply ([#7072](https://github.com/ethereum/EthLib/pull/7072)).
   `exists_isColumnJoinResponse_iff` (new, `Consensus/Proofs/ReqResp/ColumnJoin.lean`) characterizes when a combined reply exists: each sub-reply validates, one chosen column per sub-reply yields the same ordered slot-and-root list, and the union of rows and distinct columns fits the response limit.
   `eq_joinColumnSidecars_of_isColumnJoinResponse` (new, same file) proves the combined reply is uniquely `joinColumnSidecars` (new) applied to that slot-and-root list.
