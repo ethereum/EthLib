@@ -39,26 +39,26 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- Whether an access to a slot of an address is cold, and the frame after the access.
+/-- The kind of an access to a slot of an address, and the frame after the access.
 
 From Berlin, the access is cold when the transaction has not yet accessed the slot.
 
 It then adds the slot to the accessed storage keys.
 
-Before Berlin, no access is cold, and the frame stays as it is. -/
+Before Berlin, every access is warm, and the frame stays as it is. -/
 def accessStorageKey (evm : Evm fork Meter) (address : Address) (key : Bytes32) :
-    Bool × Evm fork Meter :=
+    AccessKind × Evm fork Meter :=
   -- EIP-2929: a pair not yet in the accessed storage keys is a cold access.
   --
   -- The pair then joins the accessed storage keys.
   if fork ≥ .berlin then
     let accessed := evm.substate.accessedStorageKeys
     let keys := accessed.getD address ∅
-    (key ∉ keys,
+    (AccessKind.of key keys,
       { evm with
         substate := { evm.substate with
           accessedStorageKeys := accessed.insert address (keys.insert key) } })
-  else (false, evm)
+  else (.warm, evm)
 
 /-- The price of SSTORE when the write leaves the slot as it is, or the slot is already dirty.
 
@@ -67,7 +67,7 @@ def sstoreReadCost (fork : Fork) : Nat :=
   -- `WARM_STORAGE_READ_COST` from Berlin (EIP-2929, SSTORE changes).
   if fork ≥ .berlin then WARM_ACCESS
   -- Before, the price of SLOAD, `SLOAD_GAS` from Istanbul (EIP-2200, Specification).
-  else sloadCost fork false
+  else sloadCost fork .warm
 
 /-- The price of SSTORE to change a slot whose original value is not zero.
 
@@ -163,21 +163,26 @@ def sstoreCase (fork : Fork) (original current new : U256) : SstoreCase :=
 
 /-- The price of SSTORE in execution gas, from the original, current and new values of the slot.
 
-The flag says whether the access to the slot is cold. -/
-def sstoreCost (fork : Fork) (original current new : U256) (cold : Bool) : Nat :=
+The access to the slot is cold or warm. -/
+def sstoreCost (fork : Fork) (original current new : U256) (access : AccessKind) : Nat :=
   -- From Glamsterdam, EIP-8038: the access, 2100 when cold and 100 when warm.
-  let access := if cold then COLD_STORAGE_ACCESS else WARM_ACCESS
+  let accessCost := match access with
+    | .cold => COLD_STORAGE_ACCESS
+    | .warm => WARM_ACCESS
   -- From Berlin to BPO5, EIP-2929: a cold pair costs an additional `COLD_SLOAD_COST` gas, 2100.
   --
   -- The access is cold when it is the first access to the slot in the transaction.
   --
   -- No access is cold before Berlin, and the rule before EIP-2200 has no surcharge.
-  let surcharge := if fork ≥ .istanbul ∧ cold then COLD_STORAGE_ACCESS else 0
+  let surcharge := match access with
+    | .cold => if fork ≥ .istanbul then COLD_STORAGE_ACCESS else 0
+    | .warm => 0
   match (sstoreCase fork original current new).write with
   -- EIP-2200: the no-op and the dirty slot cost `SLOAD_GAS`, as much as a read.
   --
   -- From Glamsterdam, EIP-8038: they cost only the access.
-  | .unchanged | .dirty => if fork ≥ .glamsterdam then access else surcharge + sstoreReadCost fork
+  | .unchanged | .dirty =>
+    if fork ≥ .glamsterdam then accessCost else surcharge + sstoreReadCost fork
   -- `G_sset` of the paper, `SSTORE_SET_GAS` from Istanbul: 20000.
   | .set => surcharge + STORAGE_SET
   -- `G_sreset` of the paper, `SSTORE_RESET_GAS` from Istanbul: 5000, and 2900 from Berlin.
@@ -185,7 +190,7 @@ def sstoreCost (fork : Fork) (original current new : U256) (cold : Bool) : Nat :
   -- EIP-8038: the access, and `STORAGE_WRITE`, 10000 more, for a write that moves the slot.
   --
   -- The state gas of a new slot is charged apart.
-  | .clean => access + STORAGE_WRITE
+  | .clean => accessCost + STORAGE_WRITE
 
 /-- The change of the refund counter by SSTORE, from the original, current and new values. -/
 def sstoreRefund (fork : Fork) (original current new : U256) : Int :=
@@ -228,9 +233,9 @@ def sloadStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let key := U256.toBeBytes word
   let address := evm.message.currentTarget
   -- `A'_K = A_K union {(I_a, mu_s[0])}`, from Berlin.
-  let (cold, evm) := accessStorageKey evm address key
+  let (access, evm) := accessStorageKey evm address key
   -- The price of a cold or a warm read.
-  let evm ← chargeGas evm (sloadCost fork cold)
+  let evm ← chargeGas evm (sloadCost fork access)
   -- The read, which EIP-7928 records.
   let evm := recordStorageRead evm address key
   let evm ← pushWord evm (evm.state.getStorage address key)
@@ -259,7 +264,7 @@ def sstoreStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
     let original := evm.state.getStorageOriginal address key
     let current := evm.state.getStorage address key
     -- EIP-2929: the pair joins the accessed storage keys, before the charge.
-    let (cold, evm) := accessStorageKey evm address key
+    let (access, evm) := accessStorageKey evm address key
     -- The read of the slot, which EIP-7928 records once the stipend check passes.
     --
     -- That read stays even when the write then lacks gas.
@@ -273,7 +278,7 @@ def sstoreStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
       --
       -- The order does not show: a refill write is warm, and pays 100 of the 2300 left.
       let evm := refillStateGas evm (sstoreStateRefill fork original current new)
-      let evm ← chargeGas evm (sstoreCost fork original current new cold)
+      let evm ← chargeGas evm (sstoreCost fork original current new access)
       let evm ← chargeStateGas evm (sstoreStateGas fork original current new)
       -- Before Glamsterdam, the static check of EIP-214 comes after the price.
       if evm.message.isStatic then

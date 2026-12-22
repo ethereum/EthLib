@@ -267,8 +267,8 @@ theorem returndatacopy
 theorem extcodecopy_of_berlin_le
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The operands, the stack below them, whether the address is cold, and its code.
-    {word start offset size : U256} {rest : List U256} {cold : Bool} {c : ByteArray}
+    -- The operands, the stack below them, whether the address is cold or warm, and its code.
+    {word start offset size : U256} {rest : List U256} {access : AccessKind} {c : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is EXTCODECOPY, 0x3c.
@@ -276,9 +276,9 @@ theorem extcodecopy_of_berlin_le
     -- The address is the low 20 bytes of the word, and the state holds the code `c` of its account.
     (hcode : state.getCode (state.getAccount (Base.toAddressMasked word)).codeHash = .ok c)
     -- The address is cold when the transaction has not accessed it yet, by EIP-2929.
-    (hcold : decide (Base.toAddressMasked word ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (Base.toAddressMasked word) substate.accessedAddresses = access)
     -- The gas covers the access, a warm read from Glamsterdam by EIP-8038, 3 gas a word and memory.
-    (hgas : externalBaseCost fork cold + 3 * wordCount size.toNat +
+    (hgas : externalBaseCost fork access + 3 * wordCount size.toNat +
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
     -- From each frame of the first condition, the steps reach a frame of the second.
     Hoare fork
@@ -291,7 +291,7 @@ theorem extcodecopy_of_berlin_le
         (memoryWrite (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
           start.toNat ⟨(bufferRead c offset.toNat size.toNat).toArray⟩)
         -- The frame pays the access price, 3 gas a word and the growth of memory.
-        (gas - (externalBaseCost fork cold + 3 * wordCount size.toNat +
+        (gas - (externalBaseCost fork access + 3 * wordCount size.toNat +
           (extendMemory memory.size [(start, size)]).cost))
         -- The state records the read of the account.
         (state.recordAccountRead (Base.toAddressMasked word))
@@ -309,7 +309,7 @@ theorem extcodecopy_of_berlin_le
     simp [TransactionState.getAccountCode, hs, hcode, Except.mapError]
   have hword : OPCODE_COPY_PER_WORD = 3 := rfl
   rw [extcodecopyStep_of_getAccountCode hst found]
-  simp only [accessAddress, hfork, ↓reduceIte, hss, hcold, hword, hg, hmem, charge_nat hgas]
+  simp only [accessAddress, hfork, ↓reduceIte, hss, haccess, hword, hg, hmem, charge_nat hgas]
   exact ⟨_, rfl, hc, hj, hm, by simp [hpc], rfl, rfl, rfl, hrun, herr, hout, by simp [hs],
     by simp, hrd⟩
 
@@ -319,8 +319,8 @@ theorem extcodecopy
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam, so the copy pays no warm read of the code.
     (hglam : fork < .glamsterdam)
-    -- The operands, the stack below them, whether the address is cold, and its code.
-    {word start offset size : U256} {rest : List U256} {cold : Bool} {c : ByteArray}
+    -- The operands, the stack below them, whether the address is cold or warm, and its code.
+    {word start offset size : U256} {rest : List U256} {access : AccessKind} {c : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is EXTCODECOPY, 0x3c.
@@ -328,9 +328,9 @@ theorem extcodecopy
     -- The address is the low 20 bytes of the word, and the state holds the code `c` of its account.
     (hcode : state.getCode (state.getAccount (Base.toAddressMasked word)).codeHash = .ok c)
     -- The address is cold when the transaction has not accessed it yet, by EIP-2929.
-    (hcold : decide (Base.toAddressMasked word ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (Base.toAddressMasked word) substate.accessedAddresses = access)
     -- The frame holds 2600 if cold or 100 if warm, by EIP-2929, 3 gas a word and memory growth.
-    (hgas : (if cold then 2600 else 100) + 3 * wordCount size.toNat +
+    (hgas : (if access = .cold then 2600 else 100) + 3 * wordCount size.toNat +
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
     -- From each frame of the first condition, the steps reach a frame of the second.
     Hoare fork
@@ -343,7 +343,7 @@ theorem extcodecopy
         (memoryWrite (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
           start.toNat ⟨(bufferRead c offset.toNat size.toNat).toArray⟩)
         -- The frame pays 2600 or 100 for the access, 3 gas a word and the growth of memory.
-        (gas - ((if cold then 2600 else 100) + 3 * wordCount size.toNat +
+        (gas - ((if access = .cold then 2600 else 100) + 3 * wordCount size.toNat +
           (extendMemory memory.size [(start, size)]).cost))
         -- The state records the read of the account.
         (state.recordAccountRead (Base.toAddressMasked word))
@@ -353,7 +353,7 @@ theorem extcodecopy
             substate.accessedAddresses.insert (Base.toAddressMasked word) }
         -- The return data stays.
         returnData) := by
-  rw [← externalBaseCost_of_berlin hfork hglam cold] at hgas ⊢
-  exact extcodecopy_of_berlin_le hfork hlt hbyte hcode hcold hgas
+  rw [← externalBaseCost_of_berlin hfork hglam access] at hgas ⊢
+  exact extcodecopy_of_berlin_le hfork hlt hbyte hcode haccess hgas
 
 end EthLib.Execution.Evm.Logic

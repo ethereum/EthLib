@@ -27,7 +27,7 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
 
 /-- BALANCE takes a word, leaves one and pays at least its price. -/
 theorem balanceStep_moves {evm after : Evm fork Meter} (h : balanceStep evm = .ok after) :
-    Moves 1 1 (balanceCost fork false) evm after := by
+    Moves 1 1 (balanceCost fork .warm) evm after := by
   obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -38,7 +38,7 @@ theorem balanceStep_moves {evm after : Evm fork Meter} (h : balanceStep evm = .o
 
 /-- EXTCODESIZE takes a word, leaves one and pays at least its price. -/
 theorem extcodesizeStep_moves {evm after : Evm fork Meter} (h : extcodesizeStep evm = .ok after) :
-    Moves 1 1 (externalBaseCost fork false) evm after := by
+    Moves 1 1 (externalBaseCost fork .warm) evm after := by
   obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
@@ -50,7 +50,7 @@ theorem extcodesizeStep_moves {evm after : Evm fork Meter} (h : extcodesizeStep 
 
 /-- EXTCODECOPY takes four words and pays at least its price. -/
 theorem extcodecopyStep_moves {evm after : Evm fork Meter} (h : extcodecopyStep evm = .ok after) :
-    Moves 4 0 (externalBaseCost fork false) evm after := by
+    Moves 4 0 (externalBaseCost fork .warm) evm after := by
   obtain ⟨⟨word, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -62,13 +62,13 @@ theorem extcodecopyStep_moves {evm after : Evm fork Meter} (h : extcodecopyStep 
     (popWord_moves h4)).trans (accessAddress_moves _ _)).trans
     (chargeGasAndMemory_moves h5)).trans
     (recordAccountRead_moves _ (Base.toAddressMasked word))).weaken (t' := 4)
-    (l' := 0) (p' := externalBaseCost fork false) (hp := by
+    (l' := 0) (p' := externalBaseCost fork .warm) (hp := by
       simp only [Nat.add_zero, Nat.zero_add]
       exact Nat.le_trans (externalBaseCost_le _ _) (Nat.le_add_right _ _))).keep rfl rfl rfl rfl
 
 /-- EXTCODEHASH takes a word, leaves one and pays at least its price. -/
 theorem extcodehashStep_moves {evm after : Evm fork Meter} (h : extcodehashStep evm = .ok after) :
-    Moves 1 1 (extcodehashCost fork false) evm after := by
+    Moves 1 1 (extcodehashCost fork .warm) evm after := by
   obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -95,8 +95,8 @@ theorem accountStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Evm
 /-! ## Storage -/
 
 /-- SSTORE costs at least its constant price, at every fork. -/
-theorem constantGas_sstore_le (fork : Fork) (original current new : U256) (cold : Bool) :
-    Op.constantGas fork .sstore ≤ sstoreCost fork original current new cold := by
+theorem constantGas_sstore_le (fork : Fork) (original current new : U256) (access : AccessKind) :
+    Op.constantGas fork .sstore ≤ sstoreCost fork original current new access := by
   unfold Op.constantGas sstoreCost sstoreCase sstoreReadCost sstoreResetCost
   dsimp only [sloadCost]
   cases fork <;> simp (config := { decide := true }) only [ite_true, ite_false]
@@ -108,7 +108,7 @@ theorem constantGas_sstore_le (fork : Fork) (original current new : U256) (cold 
 
 /-- SLOAD takes a word, leaves one and pays at least its price. -/
 theorem sloadStep_moves {evm after : Evm fork Meter} (h : sloadStep evm = .ok after) :
-    Moves 1 1 (sloadCost fork false) evm after := by
+    Moves 1 1 (sloadCost fork .warm) evm after := by
   obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h

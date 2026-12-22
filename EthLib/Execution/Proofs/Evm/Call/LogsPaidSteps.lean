@@ -201,8 +201,8 @@ theorem weightOf_pushTransferLog (logs : Array Blocks.Log) (sender recipient : A
   · omega
 
 /-- SELFDESTRUCT pays at least the allowance of one transfer log. -/
-private theorem allowance_le_selfdestructCost (cold createsAccount : Bool) :
-    p.allowance fork ≤ selfdestructCost fork cold createsAccount := by
+private theorem allowance_le_selfdestructCost (access : AccessKind) (createsAccount : Bool) :
+    p.allowance fork ≤ selfdestructCost fork access createsAccount := by
   have hle := p.transfer_le
   unfold allowance
   split
@@ -224,7 +224,7 @@ private theorem potential_selfdestructStep [LawfulGasMeter Meter] {evm after : E
   dsimp only at h
   have ha := logs_accessAddress e1 (toAddressMasked w)
   have pa := accessAddress_pays e1 (toAddressMasked w)
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨access, e2⟩
   rw [hacc] at ha pa
   simp only [hacc] at h
   have l2 := ha.trans (popWord_sameContext h1).logs
@@ -244,7 +244,7 @@ private theorem potential_selfdestructStep [LawfulGasMeter Meter] {evm after : E
       e4.message.currentTarget (toAddressMasked w)
       (e4.state.getAccount e4.message.currentTarget).balance
     -- Its price of at least 5000 covers that log.
-    have hc := p.allowance_le_selfdestructCost (fork := fork) cold
+    have hc := p.allowance_le_selfdestructCost (fork := fork) access
       (selfdestructCreatesAccount fork (recordAccountRead e2 (toAddressMasked w)).state
         (recordAccountRead e2 (toAddressMasked w)).message.currentTarget (toAddressMasked w))
     have l4' : p.factor * p.weightOf e4.substate.logs.toList =
@@ -436,9 +436,9 @@ theorem logsWeight_pushTransferLog (logs : Array Blocks.Log) (sender recipient :
   LogPrice.four.weightOf_pushTransferLog logs sender recipient amount
 
 /-- SELFDESTRUCT pays at least the allowance of one transfer log. -/
-theorem transferAllowance_le_selfdestructCost (cold createsAccount : Bool) :
-    transferAllowance fork ≤ selfdestructCost fork cold createsAccount :=
-  LogPrice.four.allowance_le_selfdestructCost cold createsAccount
+theorem transferAllowance_le_selfdestructCost (access : AccessKind) (createsAccount : Bool) :
+    transferAllowance fork ≤ selfdestructCost fork access createsAccount :=
+  LogPrice.four.allowance_le_selfdestructCost access createsAccount
 
 /-- SELFDESTRUCT pays for its transfer log, so it raises no potential. -/
 theorem logsPotential_selfdestructStep [LawfulGasMeter Meter] {evm after : Evm fork Meter}

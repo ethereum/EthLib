@@ -52,8 +52,8 @@ def CallKind.sendsValue : CallKind → Bool
 structure CallAccessCharge where
   /-- The access gas: for the target 40, 700 from EIP-150, `C_aaccess` from Berlin (EIP-2929). -/
   cost : Nat
-  /-- Whether the access was cold, by EIP-2929; false before Berlin. -/
-  cold : Bool
+  /-- The kind of the access, by EIP-2929; warm before Berlin. -/
+  kind : AccessKind
 
 /-- The code that a call runs, once it follows a delegation (EIP-7702). -/
 structure Callee where
@@ -66,9 +66,9 @@ structure Callee where
   /-- The price of the access to the delegate (EIP-7702, Gas Costs), or 0 with no delegate. -/
   accessCost : Nat
 
-/-- Pass to `next` the callee at `address` after delegation (EIP-7702), its frame and coldness. -/
+/-- Pass to `next` the callee at `address` after delegation (EIP-7702), its frame and access. -/
 @[inline] def bindDelegation {α : Type}
-    (next : Callee → Evm fork Meter → Bool → Except EvmError α)
+    (next : Callee → Evm fork Meter → AccessKind → Except EvmError α)
     (evm : Evm fork Meter) (address : Address) (known : Nat) : Except EvmError α := do
   -- The code of the account at the address `t`.
   let code ← (evm.state.getAccountCode address).mapError .state
@@ -79,9 +79,9 @@ structure Callee where
   -- With a delegate `d`, the call accesses `d`, then runs its code (EIP-7702).
   | some delegate =>
     -- `C_aaccess(d, A)`: cold when `d` is not in `A_a`, then `d` joins `A_a` (EIP-7702, Gas Costs).
-    let (cold, evm) := accessAddress evm delegate
+    let (access, evm) := accessAddress evm delegate
     -- The price of that access, by EIP-2929.
-    let cost := accountAccessCost fork cold
+    let cost := accountAccessCost fork access
     -- From Glamsterdam, the frame must hold `known` and this price before it reads `d` (EIP-7928).
     checkGas evm (known + cost)
     -- EIP-7928 records the read of the delegate.
@@ -89,17 +89,17 @@ structure Callee where
     -- The code of the delegate, one delegation deep even for an indicator (EIP-7702, Loops).
     let code ← (evm.state.getAccountCode delegate).mapError .state
     -- The callee runs the code of the delegate, at the price of its access.
-    next { codeAddress := delegate, code, delegated := true, accessCost := cost } evm cold
+    next { codeAddress := delegate, code, delegated := true, accessCost := cost } evm access
   -- With no delegate, and before Pectra, the callee runs the code at `t`, with no delegate access.
-  | none => next { codeAddress := address, code, delegated := false, accessCost := 0 } evm false
+  | none => next { codeAddress := address, code, delegated := false, accessCost := 0 } evm .warm
 
 /-- The callee of a call to `address` after any delegation (EIP-7702), and the frame after it. -/
 def accessDelegation (evm : Evm fork Meter) (address : Address) (known : Nat) :
     Except EvmError (Callee × Evm fork Meter) :=
-  -- The continuation keeps the callee and the frame, and drops whether the delegate was cold.
+  -- The continuation keeps the callee and the frame, and drops the kind of the delegate access.
   bindDelegation (fun callee frame _ => pure (callee, frame)) evm address known
 
-/-- The delegation with a continuation that ignores the coldness is the access, then that step. -/
+/-- A delegation whose continuation ignores the access kind is the access, then that step. -/
 private theorem bindDelegation_eq {α : Type} (next : Callee → Evm fork Meter → Except EvmError α)
     (evm : Evm fork Meter) (address : Address) (known : Nat) :
     bindDelegation (fun callee frame _ => next callee frame) evm address known =
@@ -212,9 +212,9 @@ def callNewAccountExecutionGas (fork : Fork) (kind : CallKind) (state : State.Tr
 
 /-- The extra price `C_EXTRA` of a call at fork `fork` (H.2), with a delegate access (EIP-7702). -/
 def callExtraGas (fork : Fork) (kind : CallKind) (state : State.TransactionState)
-    (call : CallOperands) (cold : Bool) (callee : Callee) : Nat :=
+    (call : CallOperands) (access : AccessKind) (callee : Callee) : Nat :=
   -- `C_EXTRA = C_aaccess(t, A) + C_XFER + C_NEW` (H.2), plus a delegate's access (EIP-7702).
-  callBaseCost fork cold + callee.accessCost + callNewAccountExecutionGas fork kind state call +
+  callBaseCost fork access + callee.accessCost + callNewAccountExecutionGas fork kind state call +
     callValueCost fork call.value
 
 /-- The state gas that a call of kind `kind` pays for the account it creates (EIP-8037). -/
@@ -449,9 +449,9 @@ structure CallCharge where
   -- The price and the size of the growth of memory, a cost known before any read (EIP-7928).
   let growth := extendMemory evm.memory.size ranges
   -- `C_aaccess(t, A)`: cold if `t` is not in `A_a`; then `A*_a = A_a union {t}` (Appendix H.2).
-  let (cold, evm) := accessAddress evm call.address
+  let (targetAccessKind, evm) := accessAddress evm call.address
   -- The price of the access to `t`, the first term of `C_EXTRA`.
-  let targetCost := callBaseCost fork cold
+  let targetCost := callBaseCost fork targetAccessKind
   -- `C_XFER(mu)`, the price of the value.
   let valueCost := callValueCost fork call.value
   -- The price known before the read of `t`: access, value and memory (EIP-7928, Gas Validation).
@@ -463,11 +463,11 @@ structure CallCharge where
   -- A halt from here on keeps the reads of `t` and of a delegate (EIP-7928).
   keepReads evm halted <|
     -- The callee, once the call follows any delegation.
-    bindDelegation (fun callee evm delegateCold => keepReads evm halted do
+    bindDelegation (fun callee evm delegateAccessKind => keepReads evm halted do
       -- `C_NEW`, the execution gas of an account that CALL creates.
       let newAccountExecution := callNewAccountExecutionGas fork kind evm.state call
       -- `C_EXTRA`, with the access to a delegate.
-      let extraGas := callExtraGas fork kind evm.state call cold callee
+      let extraGas := callExtraGas fork kind evm.state call targetAccessKind callee
       -- The state gas of an account that CALL creates, from Glamsterdam (EIP-8037).
       let newAccount := callNewAccountStateGas fork kind evm.state call
       -- The call pays, then finishes with the grant and the stipend.
@@ -476,10 +476,10 @@ structure CallCharge where
         finishCallUsing (fun reservoir outcome =>
           finished outcome fun result => {
             -- The access to `t`.
-            targetAccess := { cost := targetCost, cold }
+            targetAccess := { cost := targetCost, kind := targetAccessKind }
             -- The access to the delegate, when `t` names one.
             delegateAccess := if callee.delegated then
-                some { cost := callee.accessCost, cold := delegateCold }
+                some { cost := callee.accessCost, kind := delegateAccessKind }
               else none
             -- `C_XFER`.
             valueCost
@@ -526,10 +526,10 @@ theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) :
     let ranges := [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
     -- The growth of memory covers both ranges.
     let growth := extendMemory evm.memory.size ranges
-    -- The access to the address gives the flag `cold`, which says whether that access is cold.
-    let (cold, evm) := accessAddress evm call.address
+    -- The access to the address is cold or warm.
+    let (targetAccessKind, evm) := accessAddress evm call.address
     -- The known price is the access, the price of the value and the growth of memory.
-    let known := callBaseCost fork cold + callValueCost fork call.value + growth.cost
+    let known := callBaseCost fork targetAccessKind + callValueCost fork call.value + growth.cost
     -- From Glamsterdam, the frame must hold that price before it reads the address.
     checkGas evm known
     -- The read of the address is recorded for EIP-7928.
@@ -541,7 +541,7 @@ theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) :
       -- A halt from here on also keeps the read of a delegate.
       keepReads evm .next do
         -- The extra price covers the accesses, the value, and the account that CALL may create.
-        let extraGas := callExtraGas fork kind evm.state call cold callee
+        let extraGas := callExtraGas fork kind evm.state call targetAccessKind callee
         -- The state gas `newAccount` is that of an account that CALL creates, from Glamsterdam.
         let newAccount := callNewAccountStateGas fork kind evm.state call
         -- The call pays, which gives the gas `subCall` of the callee and the frame after.
@@ -765,19 +765,21 @@ private theorem finishCall_decreases [LawfulGasMeter Meter] {kind : CallKind} {c
     · exact genericCall_decreases caller lt running h
 
 /-- The price of the access of a call is at least 1 at every fork. -/
-private theorem one_le_callBaseCost (fork : Fork) (cold : Bool) : 1 ≤ callBaseCost fork cold := by
-  -- Each price of the access, at each fork and either coldness, is a positive constant.
+private theorem one_le_callBaseCost (fork : Fork) (access : AccessKind) :
+    1 ≤ callBaseCost fork access := by
+  -- Each price of the access, at each fork and of either kind, is a positive constant.
   unfold callBaseCost accountAccessCost
   repeat' split
   all_goals decide
 
 /-- The extra price of a call is positive, and exceeds the stipend when the call sends value. -/
 theorem callExtraGas_bounds {kind : CallKind} {state : State.TransactionState}
-    {call : CallOperands} {cold : Bool} {callee : Callee} :
-    0 < callExtraGas fork kind state call cold callee ∧
-      (call.value ≠ 0 → GasCosts.CALL_STIPEND < callExtraGas fork kind state call cold callee) := by
+    {call : CallOperands} {access : AccessKind} {callee : Callee} :
+    0 < callExtraGas fork kind state call access callee ∧
+      (call.value ≠ 0 →
+        GasCosts.CALL_STIPEND < callExtraGas fork kind state call access callee) := by
   -- The access alone costs at least 1.
-  have := one_le_callBaseCost fork cold
+  have := one_le_callBaseCost fork access
   refine ⟨by unfold callExtraGas; omega, fun hv => ?_⟩
   -- With a value, the price of the value alone exceeds the stipend.
   have := stipend_lt_callValueCost (fork := fork) hv
@@ -821,7 +823,7 @@ theorem callStep_decreases [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm f
   -- The static check is an error, so it gives no result.
   · cases h
   -- The access to the address gives the frame `e2`, and pays nothing.
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
   have p2 : Pays 0 e1 e2 := by
     have := accessAddress_pays e1 call.address
     rwa [hacc] at this
@@ -844,7 +846,7 @@ theorem callStep_decreases [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm f
     -- The payment gives the frame `e4`, and pays more than the callee gets.
     · obtain ⟨⟨subCall, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨pos, above⟩ := callExtraGas_bounds (fork := fork) (kind := kind) (state := e3.state)
-        (call := call) (cold := cold) (callee := callee)
+        (call := call) (access := access) (callee := callee)
       obtain ⟨cost, lt, p4⟩ := payCall_pays pos above h4
       -- From the start of the step, the frame has paid at least that much.
       have paid := ((((popCallOperands_pays h1).trans p2).trans

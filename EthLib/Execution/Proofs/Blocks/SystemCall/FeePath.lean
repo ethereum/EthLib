@@ -169,10 +169,11 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop}
     (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER])
     (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]) rfl
     (Nat.le_trans (sloadPrice_le _) (by omega))) ?_
-  have hle := sloadPrice_le (decide (U256.toBeBytes 0 ∉
-    substate.accessedStorageKeys.getD message.currentTarget ∅))
-  generalize (if decide (U256.toBeBytes 0 ∉
-    substate.accessedStorageKeys.getD message.currentTarget ∅) then 2100 else 100) = price at hle ⊢
+  have hle := sloadPrice_le (AccessKind.of (U256.toBeBytes 0)
+    (substate.accessedStorageKeys.getD message.currentTarget ∅))
+  generalize (if AccessKind.of (U256.toBeBytes 0)
+    (substate.accessedStorageKeys.getD message.currentTarget ∅) = .cold then 2100 else 100) =
+    price at hle ⊢
   change Spec fork (At code message 30 (storageOf state message.currentTarget 0 ::
     [BitVec.ofNat 256 fraction]) _ _ _ _ _) Q
   generalize hx : storageOf state message.currentTarget 0 = x at hfits hcont

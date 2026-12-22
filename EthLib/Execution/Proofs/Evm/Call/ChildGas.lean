@@ -158,10 +158,10 @@ private theorem finishCall_child_gas {kind : CallKind} {call : CallOperands} {ca
 
 With value, it is at least 9100. -/
 private theorem callExtraGas_ge (hfork : .tangerineWhistle ≤ fork) {kind : CallKind}
-    {state : State.TransactionState} {call : CallOperands} {cold : Bool} {callee : Callee} :
-    100 ≤ callExtraGas fork kind state call cold callee ∧
-      (call.value ≠ 0 → 9100 ≤ callExtraGas fork kind state call cold callee) := by
-  have base : 100 ≤ callBaseCost fork cold := by
+    {state : State.TransactionState} {call : CallOperands} {access : AccessKind} {callee : Callee} :
+    100 ≤ callExtraGas fork kind state call access callee ∧
+      (call.value ≠ 0 → 9100 ≤ callExtraGas fork kind state call access callee) := by
+  have base : 100 ≤ callBaseCost fork access := by
     unfold callBaseCost accountAccessCost
     by_cases berlin : .berlin ≤ fork
     · simp only [ge_iff_le, berlin, ite_true]
@@ -201,7 +201,7 @@ private theorem callStep_child_gas
   dsimp only at h
   split at h
   · cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
   have p2 : Pays 0 e1 e2 := by
     have := accessAddress_pays e1 call.address
     rwa [hacc] at this
@@ -219,7 +219,7 @@ private theorem callStep_child_gas
       rw [finishCall_child_gas h]
       obtain ⟨x, hx, hs⟩ := payCall_subCall_le hfork charge h4
       obtain ⟨base, value⟩ := callExtraGas_ge hfork (kind := kind) (state := e3.state)
-        (call := call) (cold := cold) (callee := callee)
+        (call := call) (access := access) (callee := callee)
       have bound := maxMessageCallGas_add_le (x := x) (held := GasMeter.gasHeld evm.gas)
         (stipend := if call.value = 0 then 0 else CALL_STIPEND) (by omega) base (by
           by_cases hv : call.value = 0

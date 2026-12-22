@@ -330,8 +330,8 @@ theorem accessDelegation (t : Tracks start meter low high) (address : Base.Addre
   split
   · rename_i delegate _
     have t' := (Tracks.accessAddress ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ delegate)
-    obtain ⟨cold, t'⟩ := t'
-    rw [cold]
+    obtain ⟨access, t'⟩ := t'
+    rw [access]
     refine (t'.checkGas _).bind fun _ _ _ => ?_
     refine ((t'.recordAccountRead delegate).getAccountCode delegate).bind ?_
     rintro code' _ rfl
@@ -771,8 +771,8 @@ private theorem callStep_kept (kind : CallKind) {low : Evm fork Nat}
   simp only [static, ↓reduceIte]
   have t : Tracks low high.gas l (withStateGas l meter) :=
     ⟨⟨meter, below, rfl⟩, keeps, hc, hf, hp, he⟩
-  obtain ⟨cold, ta⟩ := t.accessAddress call.address
-  rw [cold]
+  obtain ⟨access, ta⟩ := t.accessAddress call.address
+  rw [access]
   refine (ta.checkGas _).bindStepKept fun _ _ _ => ?_
   refine (ta.recordAccountRead call.address).keepReadsStepKept ?_
   refine (((ta.recordAccountRead call.address).accessDelegation call.address _).and

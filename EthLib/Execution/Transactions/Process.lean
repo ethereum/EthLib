@@ -326,7 +326,7 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
       --
       -- Only from Glamsterdam; before, that access is free.
       let meter ← if fork ≥ .glamsterdam then
-          (GasMeter.charge meter (accountAccessCost fork (delegate ∉ done.accessed))).mapError
+          (GasMeter.charge meter (accountAccessCost fork (.of delegate done.accessed))).mapError
             (·, state)
         else pure meter
       -- The message runs the code of the delegate.

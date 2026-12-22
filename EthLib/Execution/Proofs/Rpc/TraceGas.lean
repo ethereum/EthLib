@@ -213,7 +213,7 @@ theorem stepCost_sstore_fill
     (set : new ≠ 0) :
     -- The cost is the access of EIP-8038, 2100 when cold and 100 when warm, plus the write, 10000.
     stepCost evm (.ok (.next after)) =
-      (if (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 then
+      (if (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 = .cold then
         GasCosts.COLD_STORAGE_ACCESS else GasCosts.WARM_ACCESS) + GasCosts.STORAGE_WRITE := by
   -- The state gas of the new slot does not count, even when it spills into the gas left.
   have writes : (0 : U256) = 0 ∧ (0 : U256) ≠ new := ⟨rfl, Ne.symm set⟩
@@ -241,7 +241,7 @@ theorem stepCost_sstore_refill
     -- The new value is 0.
     (cleared : new = 0)
     -- The access to the slot is warm, as the earlier write that set it makes it in a run.
-    (warm : (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 = false) :
+    (warm : (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 = .warm) :
     -- The cost is the warm access, 100, without the state gas that the write refills.
     stepCost evm (.ok (.next after)) = GasCosts.WARM_ACCESS := by
   have dirty :

@@ -456,8 +456,8 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
     obtain ⟨s, rfl⟩ : ∃ s, after = { evm with stack := s } := ⟨_, popCallOperands_eq_ok hp⟩
     simp only [callStep_eq]
     simp only [hp, bind, Except.bind]
-    obtain ⟨cold, gas⟩ := accessAddress_of_stack evm s call.address
-    rw [cold]
+    obtain ⟨access, gas⟩ := accessAddress_of_stack evm s call.address
+    rw [access]
     by_cases hs : fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
       rw [show (throw .writeInStaticContext : Except EvmError Unit) = .error .writeInStaticContext
