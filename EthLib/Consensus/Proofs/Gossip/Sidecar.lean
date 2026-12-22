@@ -1661,460 +1661,146 @@ theorem validatePartialDataColumnSidecar_records_header {after : PartialHeaders 
       store group.beaconBlockRoot sidecar currentTimeMs columnIndex <;>
       simp_all [Except.map]
 
-/-- The validation outcome and updated partial-header cache for one partial sidecar. -/
-private abbrev PartialAnswer (preset : Preset) (fork : Fork) :=
-  Except ForkChoiceError (ValidationResult × PartialHeaders preset fork)
-
-/-- Read the validation verdict and the cached header at one block root. -/
-private def readPartialAnswerAt (key : Root) (answer : PartialAnswer preset fork) :
-    Except ForkChoiceError (ValidationResult × Option (PartialDataColumnHeader preset fork)) :=
-  answer.map fun pair => (pair.1, pair.2.find? key)
-
-/-- Two partial-sidecar checks agree at `key`, keep every other root, and never overwrite `key`. -/
-private def PartialReadsLocal (key : Root) (headers : PartialHeaders preset fork)
-    (left right : PartialAnswer preset fork) : Prop :=
-  readPartialAnswerAt key left = readPartialAnswerAt key right ∧
-    ∀ outcome after, left = .ok (outcome, after) →
-      (∀ other : Root, other ≠ key → after.find? other = headers.find? other) ∧
-      (∀ existing, headers.find? key = some existing → after.find? key = some existing)
-
-/-- Keeping the cache unchanged preserves locality when both caches agree at `key`. -/
-private theorem partialReadsLocal_keep {otherHeaders : PartialHeaders preset fork} {key : Root}
-    (same : headers.find? key = otherHeaders.find? key)
-    (result : Except ForkChoiceError ValidationResult) :
-    PartialReadsLocal key headers (result.map (·, headers)) (result.map (·, otherHeaders)) := by
-  cases result <;> simp [PartialReadsLocal, readPartialAnswerAt, Except.map, same]
-
-/-- Recording a header compatible with the cached entry preserves locality at `key`. -/
-private theorem partialReadsLocal_record {otherHeaders : PartialHeaders preset fork} {key : Root}
-    {recorded : PartialDataColumnHeader preset fork}
-    (result : Except ForkChoiceError ValidationResult)
-    (agrees : (headers.find? key).all (· == recorded) = true) :
-    PartialReadsLocal key headers (result.map (·, headers.record key recorded))
-      (result.map (·, otherHeaders.record key recorded)) := by
-  cases result with
-  | error => simp [PartialReadsLocal, readPartialAnswerAt, Except.map]
-  | ok verdict =>
-    refine ⟨?_, ?_⟩
-    · simp [readPartialAnswerAt, Except.map, PartialHeaders.find?_record_self]
-    · intro outcome after eq
-      change Except.ok (verdict, headers.record key recorded) =
-        Except.ok (ε := ForkChoiceError) (outcome, after) at eq
-      cases eq
-      refine ⟨fun _ ne => PartialHeaders.find?_record_of_ne ne, ?_⟩
-      intro existing found
-      rw [found, Option.all_some, beq_iff_eq] at agrees
-      rw [agrees, PartialHeaders.find?_record_self]
-
-/-- Validating a Fulu partial sidecar reads and writes only its own block root. -/
-private theorem validatePartialDataColumnSidecar_local {otherHeaders : PartialHeaders preset fork}
-    (same : headers.find? group.beaconBlockRoot = otherHeaders.find? group.beaconBlockRoot) :
-    PartialReadsLocal group.beaconBlockRoot headers
-      (validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
-        currentTimeMs group columnIndex)
-      (validatePartialDataColumnSidecar config checks setup otherHeaders store fulu sidecar
-        currentTimeMs group columnIndex) := by
+/-- The rule keeps the headers, or records for its block a header that agrees with the old one. -/
+private theorem validatePartialDataColumnSidecar_headers_after
+    {after : PartialHeaders preset fork}
+    -- The rule gives the outcome `outcome` and the headers `after`.
+    (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
+      currentTimeMs group columnIndex = .ok (outcome, after)) :
+    -- Either `after` is `headers`, or `headers` with `header` recorded for the block.
+    after = headers ∨ ∃ header, after = headers.record group.beaconBlockRoot header ∧
+      -- And then `header` equals the header recorded for the block before, if any.
+      ∀ prior, headers.find? group.beaconBlockRoot = some prior → prior = header := by
   by_cases counts : partialCountsOutcome sidecar = .accept
   case neg =>
-    rw [validatePartialDataColumnSidecar_of_counts counts,
-      validatePartialDataColumnSidecar_of_counts counts]
-    exact partialReadsLocal_keep same (.ok _)
+    rw [validatePartialDataColumnSidecar_of_counts counts] at run
+    cases run
+    exact .inl rfl
   cases present : sidecar.headers[0]? with
   | none =>
-    rw [validatePartialDataColumnSidecar_of_no_header counts present,
-      validatePartialDataColumnSidecar_of_no_header counts present]
-    have cells : partialCellsOutcome config setup headers store group.beaconBlockRoot sidecar
-          currentTimeMs columnIndex =
-        partialCellsOutcome config setup otherHeaders store group.beaconBlockRoot sidecar
-          currentTimeMs columnIndex := by
-      unfold partialCellsOutcome
-      rw [same]
-    rw [cells]
-    exact partialReadsLocal_keep same _
-  | some firstHeader =>
-    have headerSame : partialHeaderOutcome config checks headers store group.beaconBlockRoot
-          firstHeader currentTimeMs =
-        partialHeaderOutcome config checks otherHeaders store group.beaconBlockRoot
-          firstHeader currentTimeMs := by
-      unfold partialHeaderOutcome
-      rw [same]
-    cases checked : partialHeaderOutcome config checks headers store group.beaconBlockRoot
-        firstHeader currentTimeMs with
-    | error err =>
-      have otherErr := headerSame.symm.trans checked
-      simp only [validatePartialDataColumnSidecar, counts, present, checked, otherErr, bind,
-        Except.bind]
-      simp [PartialReadsLocal, readPartialAnswerAt, Except.map]
+    rw [validatePartialDataColumnSidecar_of_no_header counts present] at run
+    left
+    split at run
+    · simp_all [Except.map]
+    · cases cells : partialCellsOutcome config setup headers store group.beaconBlockRoot sidecar
+        currentTimeMs columnIndex <;> simp_all [Except.map]
+  | some header =>
+    cases checked : partialHeaderOutcome config checks headers store group.beaconBlockRoot header
+        currentTimeMs with
+    | error =>
+      simp [validatePartialDataColumnSidecar, counts, present, checked, bind, Except.bind] at run
     | ok verdict =>
-      have otherChecked := headerSame.symm.trans checked
       by_cases accepted : verdict = .accept
       case neg =>
-        rw [validatePartialDataColumnSidecar_of_header_not_accept counts present checked accepted,
-          validatePartialDataColumnSidecar_of_header_not_accept counts present otherChecked
-            accepted]
-        exact partialReadsLocal_keep same (.ok verdict)
+        rw [validatePartialDataColumnSidecar_of_header_not_accept counts present checked
+          accepted] at run
+        cases run
+        exact .inl rfl
       subst verdict
-      have agrees : (headers.find? group.beaconBlockRoot).all (· == firstHeader) = true := by
-        cases h : (headers.find? group.beaconBlockRoot).all (· == firstHeader)
-        · simp only [partialHeaderOutcome, h, rejectUnless, Bool.false_eq_true, ↓reduceIte,
-            ValidationResult.andThenM, pure, Except.pure] at checked
-          cases checked
-        · rfl
-      rw [validatePartialDataColumnSidecar_of_header_accept counts present checked,
-        validatePartialDataColumnSidecar_of_header_accept counts present otherChecked]
-      have cells : partialCellsOutcome config setup
-            (headers.record group.beaconBlockRoot firstHeader) store group.beaconBlockRoot
-            sidecar currentTimeMs columnIndex =
-          partialCellsOutcome config setup
-            (otherHeaders.record group.beaconBlockRoot firstHeader) store group.beaconBlockRoot
-            sidecar currentTimeMs columnIndex := by
-        unfold partialCellsOutcome
-        rw [PartialHeaders.find?_record_self, PartialHeaders.find?_record_self]
-      rw [cells]
-      exact partialReadsLocal_record _ agrees
+      refine .inr ⟨header, validatePartialDataColumnSidecar_records_header counts present checked
+        run, fun prior found => ?_⟩
+      cases agrees : (headers.find? group.beaconBlockRoot).all (· == header)
+      · simp [partialHeaderOutcome, agrees, rejectUnless, ValidationResult.andThenM, pure,
+          Except.pure] at checked
+      · simpa [found] using agrees
 
-/-- A lookup view of cached partial headers by block root. -/
-private abbrev HeaderView (preset : Preset) (fork : Fork) :=
-  Root → Option (PartialDataColumnHeader preset fork)
+/-- A partial sidecar keeps the header recorded for every other block. -/
+theorem validatePartialDataColumnSidecar_find?_of_ne {after : PartialHeaders preset fork}
+    -- The rule gives the outcome `outcome` and the headers `after`.
+    (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
+      currentTimeMs group columnIndex = .ok (outcome, after))
+    -- The block `other` is not the block of the group.
+    (ne : other ≠ group.beaconBlockRoot) :
+    -- The header recorded for `other` in `after` is the one in `headers`, or none in both.
+    after.find? other = headers.find? other := by
+  rcases validatePartialDataColumnSidecar_headers_after run with rfl | ⟨header, rfl, -⟩
+  · rfl
+  · exact PartialHeaders.find?_record_of_ne ne
 
-/-- Read a partial-header cache as a lookup function. -/
-private def headerView (cache : PartialHeaders preset fork) : HeaderView preset fork :=
-  fun root => cache.find? root
+/-- A partial sidecar keeps the header already recorded for its block. -/
+theorem validatePartialDataColumnSidecar_find?_of_find?_eq_some
+    {after : PartialHeaders preset fork} {prior : PartialDataColumnHeader preset fork}
+    -- The rule gives the outcome `outcome` and the headers `after`.
+    (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
+      currentTimeMs group columnIndex = .ok (outcome, after))
+    -- The header `prior` is recorded for the block of the group.
+    (found : headers.find? group.beaconBlockRoot = some prior) :
+    -- The header recorded for the block in `after` is still `prior`.
+    after.find? group.beaconBlockRoot = some prior := by
+  rcases validatePartialDataColumnSidecar_headers_after run with rfl | ⟨header, rfl, agrees⟩
+  · exact found
+  · rw [agrees prior found, PartialHeaders.find?_record_self]
 
-/-- Build a single-entry partial-header cache for one root from a lookup view. -/
-private def singleHeaderCache (key : Root) (view : HeaderView preset fork) :
-    PartialHeaders preset fork :=
-  ((view key).map (key, ·)).toList
+/-- A partial sidecar reads only the header recorded for its block.
 
-/-- Looking up the root of a single-entry cache returns the view at that root. -/
-private theorem find?_singleHeaderCache (key : Root) (view : HeaderView preset fork) :
-    (singleHeaderCache key view).find? key = view key := by
-  unfold singleHeaderCache
-  cases view key <;> simp [PartialHeaders.find?]
-
-/-- The header inserted by checking one event against an empty cache. -/
-private def freshHeader {α : Type}
-    (test : α → PartialHeaders preset fork → PartialAnswer preset fork) (item : α) :
-    HeaderView preset fork :=
-  fun root => (test item []).toOption.bind fun pair => pair.2.find? root
-
-/-- A per-event check reads and writes only its own block root. -/
-private def LocalPartialTest {α : Type} (key : α → Root)
-    (test : α → PartialHeaders preset fork → PartialAnswer preset fork) : Prop :=
-  ∀ (item : α) (left right : PartialHeaders preset fork),
-    left.find? (key item) = right.find? (key item) →
-    PartialReadsLocal (key item) left (test item left) (test item right)
-
-/-- A local check gives the same verdict on the full cache as on its single-entry cache. -/
-private theorem localPartialTest_verdict {α : Type} {key : α → Root}
-    {test : α → PartialHeaders preset fork → PartialAnswer preset fork}
-    (localTest : LocalPartialTest key test) (item : α) (cache : PartialHeaders preset fork) :
-    (test item cache).map Prod.fst =
-      (test item (singleHeaderCache (key item) (headerView cache))).map Prod.fst := by
-  have eq := (localTest item cache _ (find?_singleHeaderCache (key item) (headerView cache)).symm).1
-  have eq := congrArg (Except.map Prod.fst) eq
-  unfold readPartialAnswerAt at eq
-  cases left : test item cache <;>
-    cases right : test item (singleHeaderCache (key item) (headerView cache)) <;>
-    rw [left, right] at eq <;> exact eq
-
-/-- A succeeding local check fills a missing header at its root and leaves all other roots alone. -/
-private theorem localPartialTest_deposit {α : Type} {key : α → Root}
-    {test : α → PartialHeaders preset fork → PartialAnswer preset fork}
-    (localTest : LocalPartialTest key test) {item : α} {verdict : ValidationResult}
-    {after : PartialHeaders preset fork} (ok : test item headers = .ok (verdict, after)) :
-    headerView after = fun root => (headerView headers root).or (freshHeader test item root) := by
-  funext root
-  have frame := (localTest item headers headers rfl).2 _ _ ok
-  by_cases hit : root = key item
-  · subst root
-    unfold headerView
-    cases old : headers.find? (key item) with
-    | some existing => exact frame.2 existing old
-    | none =>
-      have equal := (localTest item headers [] old).1
-      rw [ok] at equal
-      have seen := congrArg
-        (fun z : Except ForkChoiceError (ValidationResult ×
-            Option (PartialDataColumnHeader preset fork)) => z.toOption.bind Prod.snd) equal
-      unfold freshHeader
-      cases probe : test item [] <;> rw [probe] at seen <;> exact seen
-  · rw [show headerView after root = headerView headers root from frame.1 root hit]
-    have empty : freshHeader test item root = none := by
-      unfold freshHeader
-      cases probe : test item [] with
-      | error => rfl
-      | ok pair =>
-        obtain ⟨verdict', after'⟩ := pair
-        exact ((localTest item [] [] rfl).2 verdict' after' probe).1 root hit
-    rw [empty]
-    cases headerView headers root <;> rfl
-
-/-- The explicit header replacement for an event at a root, if any. -/
-private def resetHeaderAt {α : Type} (key : α → Root)
-    (override : α → Option (PartialDataColumnHeader preset fork))
-    (item : α) (root : Root) :
-    Option (PartialDataColumnHeader preset fork) :=
-  if root = key item then override item else none
-
-/-- The header inserted by validation when no explicit header is given. -/
-private def insertHeaderAt {α : Type}
-    (override : α → Option (PartialDataColumnHeader preset fork))
-    (test : α → PartialHeaders preset fork → PartialAnswer preset fork)
-    (item : α) (root : Root) :
-    Option (PartialDataColumnHeader preset fork) :=
-  (override item).elim (freshHeader test item root) fun _ => none
-
-/-- Predict the header lookup view after a sequence of events. -/
-private def predictHeaderView {α : Type} (key : α → Root)
-    (override : α → Option (PartialDataColumnHeader preset fork))
-    (test : α → PartialHeaders preset fork → PartialAnswer preset fork)
-    (initial : HeaderView preset fork) (items : List α) : HeaderView preset fork :=
-  fun root =>
-    (items.reverse.findSome? fun item =>
-      resetHeaderAt key override item root).or
-      ((initial root).or
-        (items.findSome? fun item => insertHeaderAt override test item root))
-
-/-- Advance a predicted header lookup view by one event. -/
-private def advanceHeaderView {α : Type} (key : α → Root)
-    (override : α → Option (PartialDataColumnHeader preset fork))
-    (test : α → PartialHeaders preset fork → PartialAnswer preset fork)
-    (initial : HeaderView preset fork) (item : α) : HeaderView preset fork :=
-  fun root =>
-    (resetHeaderAt key override item root).or
-      ((initial root).or (insertHeaderAt override test item root))
-
-/-- Predicting over an empty event list returns the initial view. -/
-private theorem predictHeaderView_nil {α : Type} {key : α → Root}
-    {override : α → Option (PartialDataColumnHeader preset fork)}
-    {test : α → PartialHeaders preset fork → PartialAnswer preset fork}
-    (initial : HeaderView preset fork) :
-    predictHeaderView key override test initial [] = initial := by
-  funext root
-  simp [predictHeaderView]
-
-/-- Predicting over a non-empty event list advances the initial view by the first event. -/
-private theorem predictHeaderView_cons {α : Type} {key : α → Root}
-    {override : α → Option (PartialDataColumnHeader preset fork)}
-    {test : α → PartialHeaders preset fork → PartialAnswer preset fork}
-    (initial : HeaderView preset fork) (item : α) (rest : List α) :
-    predictHeaderView key override test initial (item :: rest) =
-      predictHeaderView key override test
-        (advanceHeaderView key override test initial item) rest := by
-  funext root
-  simp only [predictHeaderView, advanceHeaderView, List.reverse_cons, List.findSome?_append,
-    List.findSome?_cons, List.findSome?_nil]
-  cases resetHeaderAt key override item root <;>
-    cases insertHeaderAt override test item root <;> simp
-
-/-- Recording an explicit header matches advancing the predicted view. -/
-private theorem headerView_record_eq_advance {α : Type} {key : α → Root}
-    {override : α → Option (PartialDataColumnHeader preset fork)}
-    {test : α → PartialHeaders preset fork → PartialAnswer preset fork}
-    (initial : PartialHeaders preset fork) (item : α)
-    {recorded : PartialDataColumnHeader preset fork} (present : override item = some recorded) :
-    headerView (initial.record (key item) recorded) =
-      advanceHeaderView key override test (headerView initial) item := by
-  funext root
-  by_cases eq : root = key item
-  · subst root
-    simp [headerView, advanceHeaderView, resetHeaderAt, present, PartialHeaders.find?_record_self]
-  · simp [headerView, advanceHeaderView, resetHeaderAt, insertHeaderAt, eq, present,
-      PartialHeaders.find?_record_of_ne eq]
-
-/-- Validating a sidecar with no explicit header matches advancing the predicted view. -/
-private theorem headerView_test_eq_advance {α : Type} {key : α → Root}
-    {override : α → Option (PartialDataColumnHeader preset fork)}
-    {test : α → PartialHeaders preset fork → PartialAnswer preset fork}
-    (localTest : LocalPartialTest key test) (item : α) (absent : override item = none)
-    {verdict : ValidationResult} {after : PartialHeaders preset fork}
-    (ok : test item headers = .ok (verdict, after)) :
-    headerView after = advanceHeaderView key override test (headerView headers) item := by
-  rw [localPartialTest_deposit localTest ok]
-  funext root
-  simp [advanceHeaderView, resetHeaderAt, insertHeaderAt, absent]
-
-/-- Result of running a batch of partial-sidecar validations and explicit header records. -/
-private abbrev PartialBatch (preset : Preset) (fork : Fork) :=
-  Except ForkChoiceError (List ValidationResult × HeaderView preset fork)
-
-/-- Run a sequence of partial-sidecar events sequentially over a shared header cache. -/
-private def runPartialSerial {α : Type} (key : α → Root)
-    (override : α → Option (PartialDataColumnHeader preset fork))
-    (test : α → PartialHeaders preset fork → PartialAnswer preset fork) (items : List α) :
-    PartialHeaders preset fork → PartialBatch preset fork :=
-  items.foldr (fun item next cache =>
-    (override item).elim ((test item cache).bind fun pair =>
-      (next pair.2).map fun rest => (pair.1 :: rest.1, rest.2))
-      (fun recorded => next (cache.record (key item) recorded)))
-    (fun cache => .ok ([], headerView cache))
-
-/-- Validate one event against a single-entry cache from a predicted view. -/
-private def probePartialEvent {α : Type} (key : α → Root)
-    (override : α → Option (PartialDataColumnHeader preset fork))
-    (test : α → PartialHeaders preset fork → PartialAnswer preset fork)
-    (view : HeaderView preset fork) (item : α) :
-    Except ForkChoiceError (List ValidationResult) :=
-  (override item).elim
-    (((test item (singleHeaderCache (key item) view)).map Prod.fst).map fun v => [v])
-    fun _ => .ok []
-
-/-- Validate each event independently from the view predicted by its prefix. -/
-private def probePartialPrefix {α : Type} (key : α → Root)
-    (override : α → Option (PartialDataColumnHeader preset fork))
-    (test : α → PartialHeaders preset fork → PartialAnswer preset fork)
-    (view : HeaderView preset fork) (items : List α) :
-    List (Except ForkChoiceError (List ValidationResult)) :=
-  items.mapIdx fun index item =>
-    probePartialEvent key override test
-      (predictHeaderView key override test view (items.take index)) item
-
-/-- Combine independent event verdicts in order with a final lookup view. -/
-private def gatherPartialVerdicts (parts : List (Except ForkChoiceError (List ValidationResult)))
-    (finalView : HeaderView preset fork) : PartialBatch preset fork :=
-  parts.foldr (fun part tail => part.bind fun verdicts => tail.map fun z => (verdicts ++ z.1, z.2))
-    (.ok ([], finalView))
-
-/-- Splitting the first event out of prefix probing advances the view by that event. -/
-private theorem probePartialPrefix_cons {α : Type} {key : α → Root}
-    {override : α → Option (PartialDataColumnHeader preset fork)}
-    {test : α → PartialHeaders preset fork → PartialAnswer preset fork}
-    -- The starting lookup view, leading event, and remaining events.
-    (view : HeaderView preset fork) (item : α) (rest : List α) :
-    -- Prefix probing splits into the leading probe followed by probing from the advanced view.
-    probePartialPrefix key override test view (item :: rest) =
-      probePartialEvent key override test view item ::
-        probePartialPrefix key override test
-          (advanceHeaderView key override test view item) rest := by
-  simp only [probePartialPrefix, List.mapIdx_cons, List.take_zero, predictHeaderView_nil,
-    List.take_succ_cons, predictHeaderView_cons]
-
-/-- Prepending an empty verdict list leaves a gathered batch result unchanged. -/
-private theorem gatherPartialVerdicts_skip (rest : PartialBatch preset fork) :
-    rest = (Except.ok ([] : List ValidationResult)).bind
-      (fun verdicts => rest.map fun z => (verdicts ++ z.1, z.2)) := by
-  cases rest <;> rfl
-
-/-- Sequential execution of local partial-sidecar checks equals independent prefix probing. -/
-private theorem runPartialSerial_eq_gather {α : Type} {key : α → Root}
-    {override : α → Option (PartialDataColumnHeader preset fork)}
-    {test : α → PartialHeaders preset fork → PartialAnswer preset fork}
-    -- Each single-event check reads and updates only its own block root.
-    (localTest : LocalPartialTest key test)
-    -- The ordered event list and starting partial-header cache.
-    (items : List α) (initial : PartialHeaders preset fork) :
-    -- Sequential execution agrees with ordered collection of independent prefix probes.
-    runPartialSerial key override test items initial =
-      gatherPartialVerdicts (probePartialPrefix key override test (headerView initial) items)
-        (predictHeaderView key override test (headerView initial) items) := by
-  induction items generalizing initial with
-  | nil =>
-    rw [predictHeaderView_nil]
-    rfl
-  | cons item rest ih =>
-    rw [probePartialPrefix_cons, predictHeaderView_cons]
-    unfold runPartialSerial gatherPartialVerdicts
-    rw [List.foldr_cons, List.foldr_cons]
-    unfold probePartialEvent
-    cases present : override item with
-    | some recorded =>
-      rw [← headerView_record_eq_advance initial item present]
-      have tail := ih (initial.record (key item) recorded)
-      unfold runPartialSerial gatherPartialVerdicts at tail
-      rw [← tail]
-      exact gatherPartialVerdicts_skip _
-    | none =>
-      rw [← localPartialTest_verdict localTest item initial]
-      cases step : test item initial with
-      | error => rfl
-      | ok pair =>
-        obtain ⟨verdict, after⟩ := pair
-        rw [← headerView_test_eq_advance localTest item present step]
-        have tail := ih after
-        unfold runPartialSerial gatherPartialVerdicts at tail
-        rw [← tail]
-        rfl
-
-/-- Validating a Fulu partial sidecar reads and updates only its own block root.
-
-Two caches that agree at that root give the same verdict and post-check header there.
-
-No other root changes, and an existing cached header at that root is never replaced. -/
-theorem validatePartialDataColumnSidecar_eq_of_find?_eq
+Two lists of headers that agree there give the same outcome, and the same header there after. -/
+theorem validatePartialDataColumnSidecar_map_eq_of_find?_eq
     {otherHeaders : PartialHeaders preset fork}
-    -- The two partial-header caches agree at the group's block root.
+    -- The two lists record the same header, or none, for the block of the group.
     (same : headers.find? group.beaconBlockRoot = otherHeaders.find? group.beaconBlockRoot) :
-    -- Both caches yield the same verdict and post-check header at the group's block root.
+    -- The rule gives the same outcome on both, and the same header for that block after.
     (validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
         currentTimeMs group columnIndex).map
         (fun pair => (pair.1, pair.2.find? group.beaconBlockRoot)) =
       (validatePartialDataColumnSidecar config checks setup otherHeaders store fulu sidecar
         currentTimeMs group columnIndex).map
-        (fun pair => (pair.1, pair.2.find? group.beaconBlockRoot)) ∧
-    -- Whenever validation succeeds, other roots stay unchanged and an existing header stays.
-    ∀ outcome after,
-      validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
-        currentTimeMs group columnIndex = .ok (outcome, after) →
-      (∀ other : Root, other ≠ group.beaconBlockRoot → after.find? other = headers.find? other) ∧
-      (∀ existing, headers.find? group.beaconBlockRoot = some existing →
-        after.find? group.beaconBlockRoot = some existing) :=
-  validatePartialDataColumnSidecar_local same
-
-/-- Fulu partial sidecars admit independent checks from prefix-predicted single-entry caches.
-
-The last explicit header wins, then the initial header, then the first header recorded by a check.
-
-Collecting the independent verdicts in order gives the first error or final verdicts and view. -/
-theorem validatePartialDataColumnSidecar_batch_eq_prefix {α : Type}
-    -- The fork is Fulu, before Gloas.
-    (fulu : .fusaka ≤ fork ∧ fork < .glamsterdam)
-    -- Per-event configuration, signature checks, KZG setup, store, group, time, column, sidecar.
-    (cfg : α → Config) (sigChecks : α → SignatureChecks) (params : α → TrustedSetup)
-    (stores : α → Store preset fork) (groups : α → PartialDataColumnGroupID fork)
-    (times : α → UInt64) (columns : α → DataAvailability.ColumnIndex)
-    (sidecars : α → PartialDataColumnSidecar preset fork)
-    -- Optional explicit header record for each event; `none` validates the sidecar instead.
-    (override : α → Option (PartialDataColumnHeader preset fork))
-    -- The starting partial-header cache and the ordered event list.
-    (initial : PartialHeaders preset fork) (events : List α) :
-    -- The block root keyed by each event.
-    let key := fun item => (groups item).beaconBlockRoot
-    -- Single-event Fulu partial sidecar validation.
-    let run := fun item cache =>
-      validatePartialDataColumnSidecar (cfg item) (sigChecks item) (params item) cache
-        (stores item) fulu (sidecars item) (times item) (groups item) (columns item)
-    -- The result type: first error, or all verdicts and the final root-to-header view.
-    let batch := Except ForkChoiceError
-      (List ValidationResult × (Root → Option (PartialDataColumnHeader preset fork)))
-    -- Sequential validation carrying the full cache and stopping at the first error.
-    let serial : PartialHeaders preset fork → batch :=
-      events.foldr (fun item next cache =>
-        (override item).elim ((run item cache).bind fun pair =>
-          (next pair.2).map fun rest => (pair.1 :: rest.1, rest.2))
-          (fun recorded => next (cache.record (key item) recorded)))
-        (fun cache => .ok ([], fun root => cache.find? root))
-    -- Predicted header lookup after a prefix of events using explicit records and empty checks.
-    let lookup := fun (earlier : List α) (root : Root) =>
-      let replace :=
-        earlier.reverse.findSome? fun item => if root = key item then override item else none
-      let insert := earlier.findSome? fun item =>
-        (override item).elim ((run item []).toOption.bind fun pair => pair.2.find? root)
-          fun _ => none
-      replace.or ((initial.find? root).or insert)
-    -- Independent validation of each event against its single-entry predicted cache.
-    let parts : List (Except ForkChoiceError (List ValidationResult)) :=
-      events.mapIdx fun index item =>
-        let one := ((lookup (events.take index) (key item)).map (key item, ·)).toList
-        (override item).elim (((run item one).map Prod.fst).map fun v => [v]) fun _ => .ok []
-    -- Sequential execution equals ordered collection of the independent prefix checks.
-    serial initial =
-      parts.foldr (fun part tail => part.bind fun vs => tail.map fun z => (vs ++ z.1, z.2))
-        (.ok ([], lookup events)) := by
-  intro key run batch serial lookup parts
-  have localTest : LocalPartialTest key run := fun _ _ _ same =>
-    validatePartialDataColumnSidecar_local same
-  exact runPartialSerial_eq_gather (override := override) localTest events initial
+        (fun pair => (pair.1, pair.2.find? group.beaconBlockRoot)) := by
+  by_cases counts : partialCountsOutcome sidecar = .accept
+  case neg =>
+    simp [validatePartialDataColumnSidecar_of_counts counts, Except.map, same]
+  cases present : sidecar.headers[0]? with
+  | none =>
+    rw [validatePartialDataColumnSidecar_of_no_header counts present,
+      validatePartialDataColumnSidecar_of_no_header counts present]
+    -- The cells read the headers only through the header recorded for the block.
+    have cells : partialCellsOutcome config setup headers store group.beaconBlockRoot sidecar
+          currentTimeMs columnIndex =
+        partialCellsOutcome config setup otherHeaders store group.beaconBlockRoot sidecar
+          currentTimeMs columnIndex := by
+      simp only [partialCellsOutcome, same]
+    rw [cells]
+    split
+    · simp [Except.map, same]
+    · cases partialCellsOutcome config setup otherHeaders store group.beaconBlockRoot sidecar
+        currentTimeMs columnIndex <;> simp [Except.map, same]
+  | some header =>
+    -- So does the check of the header.
+    have headerSame : partialHeaderOutcome config checks headers store group.beaconBlockRoot
+          header currentTimeMs =
+        partialHeaderOutcome config checks otherHeaders store group.beaconBlockRoot header
+          currentTimeMs := by
+      simp only [partialHeaderOutcome, same]
+    cases checked : partialHeaderOutcome config checks headers store group.beaconBlockRoot header
+        currentTimeMs with
+    | error =>
+      have otherChecked := headerSame.symm.trans checked
+      simp [validatePartialDataColumnSidecar, counts, present, checked, otherChecked, bind,
+        Except.bind, Except.map]
+    | ok verdict =>
+      have otherChecked := headerSame.symm.trans checked
+      by_cases accepted : verdict = .accept
+      case neg =>
+        simp [
+          validatePartialDataColumnSidecar_of_header_not_accept counts present checked accepted,
+          validatePartialDataColumnSidecar_of_header_not_accept counts present otherChecked
+            accepted, Except.map, same]
+      subst verdict
+      rw [validatePartialDataColumnSidecar_of_header_accept counts present checked,
+        validatePartialDataColumnSidecar_of_header_accept counts present otherChecked]
+      -- After the header is recorded, both lists hold it for the block.
+      have cells : partialCellsOutcome config setup
+            (headers.record group.beaconBlockRoot header) store group.beaconBlockRoot sidecar
+            currentTimeMs columnIndex =
+          partialCellsOutcome config setup
+            (otherHeaders.record group.beaconBlockRoot header) store group.beaconBlockRoot
+            sidecar currentTimeMs columnIndex := by
+        simp only [partialCellsOutcome, PartialHeaders.find?_record_self]
+      rw [cells]
+      split
+      · simp [Except.map, PartialHeaders.find?_record_self]
+      · cases partialCellsOutcome config setup (otherHeaders.record group.beaconBlockRoot header)
+          store group.beaconBlockRoot sidecar currentTimeMs columnIndex <;>
+          simp [Except.map, PartialHeaders.find?_record_self]
 
 end Partial
 
