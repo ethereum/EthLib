@@ -605,7 +605,8 @@ private theorem fromSnapshotParts_spec {roots : List Root} {count height : Nat}
       intro count rest fits zero
       rw [Nat.mod_eq_of_lt fits] at zero
       subst zero
-      cases rest <;> rw [fromSnapshotParts.eq_def] <;> simp
+      cases rest <;> rw [fromSnapshotParts.eq_def]
+      simp
     by_cases bit : count.testBit height
     · match upper, high with
       | [last], high =>

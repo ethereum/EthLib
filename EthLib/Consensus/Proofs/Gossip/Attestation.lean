@@ -91,11 +91,11 @@ theorem voteTimeOutcome_ne_reject {slot : Slot} {futureReason epochReason reason
       cases future <;>
         cases store.isCurrentOrPreviousEpoch config (computeEpochAtSlot preset slot)
           currentTimeMs <;>
-        simp [bind, Except.bind, pure, Except.pure, ignoreUnless, ValidationResult.andThenM] <;>
-        split <;> simp
-  · cases store.isWithinSlotRange config slot config.ATTESTATION_PROPAGATION_SLOT_RANGE
-      currentTimeMs <;> simp [bind, Except.bind, pure, Except.pure, ignoreUnless] <;>
+        simp [bind, Except.bind, pure, Except.pure, ignoreUnless, ValidationResult.andThenM]
       split <;> simp
+  · cases store.isWithinSlotRange config slot config.ATTESTATION_PROPAGATION_SLOT_RANGE
+      currentTimeMs <;> simp [bind, Except.bind, pure, Except.pure, ignoreUnless]
+    split <;> simp
 
 /-- The last checks of a vote reject a wrong target and ignore a block off the finalized chain. -/
 theorem voteAncestryOutcome_eq {root targetBlock finalizedBlock : Root} {target : Checkpoint}

@@ -129,8 +129,9 @@ private theorem fine_accountStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
   cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  all_goals
+    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
+    try subst hstep
   all_goals first
     | cases hstep
     | (simp only [balanceStep, extcodehashStep, extcodesizeStep, extcodecopyStep,

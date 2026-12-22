@@ -71,8 +71,8 @@ theorem instruction_or_messageInstruction_isSome {op : Op} (h : op.since ≤ for
     simp [instruction, messageInstruction, stackOnlyStep, controlFlowStep, memoryDataStep,
       returnOpStep, environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
       selfdestructOpStep, callInstruction, callInstructionFor, createInstruction, h,
-      HOrElse.hOrElse, OrElse.orElse, Option.orElse] <;>
-    by_cases hp : Fork.paris ≤ fork <;> simp [hp]
+      HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+  by_cases hp : Fork.paris ≤ fork <;> simp [hp]
 
 /-- A byte decodes at a fork only to an opcode that the fork has. -/
 theorem since_le_of_ofByte_eq_some {b : UInt8} {op : Op} (h : Op.ofByte fork b = some op) :

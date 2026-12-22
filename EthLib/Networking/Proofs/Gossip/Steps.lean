@@ -156,7 +156,8 @@ theorem steps_join_mesh_nodup (steps : List (RouterState → RouterState))
     · rw [List.mem_singleton.1 h]
       exact RouterStep.join p sel standing now topic hsel
   refine (steps_nodup_of_empty (s := (join p sel standing now topic s).1) _ hj hm hf hk ?_).1 t
-  rw [List.foldl_append, ← hs] <;> rfl
+  rw [List.foldl_append, ← hs]
+  rfl
 
 /-- One step keeps the explicit peers.
 

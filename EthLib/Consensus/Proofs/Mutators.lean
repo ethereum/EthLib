@@ -505,7 +505,8 @@ theorem le_foldl_maxExitEpoch (validators : List Validator) (start : Epoch) :
     obtain ⟨startLe, restLe⟩ := ih (max start first.exitEpoch)
     have leMax : start ≤ max start first.exitEpoch ∧ first.exitEpoch ≤ max start first.exitEpoch := by
       simp only [max]
-      split <;> simp_all [UInt64.le_iff_toNat_le] <;> omega
+      split <;> simp_all [UInt64.le_iff_toNat_le]
+      omega
     have trans : ∀ a b c : UInt64, a ≤ b → b ≤ c → a ≤ c := fun a b c ab bc => by
       rw [UInt64.le_iff_toNat_le] at *; omega
     refine ⟨trans _ _ _ leMax.1 startLe, fun validator mem => ?_⟩

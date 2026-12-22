@@ -36,7 +36,8 @@ theorem compute_data (data : ByteArray) (l : Lengths) :
           (if readNat data l.modulusStart l.modulus = 0 then 0
            else powMod (readNat data BASE_OFFSET l.base) (readNat data l.exponentStart l.exponent)
                   (readNat data l.modulusStart l.modulus))).toList := by
-  simp [compute] <;> rfl
+  simp [compute]
+  rfl
 
 /-- The output has exactly `len_mod` bytes.
 

@@ -131,14 +131,16 @@ theorem getStorage_setStorage_of_ne {tx tx' : TransactionState} {address other :
   obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
   rcases hne with hne | hne
   · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-      Ne.symm hne] <;> rfl
+      Ne.symm hne]
+    rfl
   · by_cases haddress : other = address
     · subst haddress
       simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-        Ne.symm hne, Std.ExtTreeMap.getD_eq_getD_getElem?] <;> try rfl
+        Ne.symm hne, Std.ExtTreeMap.getD_eq_getD_getElem?]
       cases tx.storageWrites[other]? <;> simp <;> rfl
     · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-        Ne.symm haddress] <;> rfl
+        Ne.symm haddress]
+      rfl
 
 /-- A storage write leaves every word of the transient storage. -/
 theorem getTransientStorage_setStorage {tx tx' : TransactionState} {address : Address}
@@ -1205,7 +1207,8 @@ theorem getAccount_foldlM_createEther {α : Type} {fork : Fork} (target : α →
     obtain ⟨hb', hn', hc'⟩ := ih h address
     refine ⟨?_, hn'.trans hn, hc'.trans hc⟩
     rw [hb', hb]
-    by_cases hsame : target x = address <;> simp [hsame] <;> omega
+    by_cases hsame : target x = address <;> simp [hsame]
+    omega
 
 /-- Creating ether for each item of a list succeeds exactly when no balance would reach 2^256.
 
@@ -1242,7 +1245,8 @@ theorem foldlM_createEther_isOk_iff {α : Type} {fork : Fork} (target : α → A
       rw [ih]
       refine forall_congr' fun address => ?_
       rw [(getAccount_createEther hmid address).1]
-      by_cases hsame : target x = address <;> simp [hsame] <;> omega
+      by_cases hsame : target x = address <;> simp [hsame]
+      omega
 
 /-- Creating ether for each item of a list fails only at an address whose balance overflows.
 

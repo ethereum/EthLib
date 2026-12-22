@@ -371,7 +371,8 @@ theorem countP_committeeSize_eq_zero (size count : Nat) :
   rw [Nat.sub_eq_zero_of_le atLeast, List.countP_eq_zero]
   intro i _
   rcases committeeSize_eq_div_or_add_one (size := size) (count := count) i with sized | sized <;>
-    simp [sized] <;> omega
+    simp [sized]
+  omega
 
 private theorem le_div_of_le {size index count : Nat} (positive : 0 < count)
     (past : count ≤ index) : size ≤ size * index / count :=

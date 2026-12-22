@@ -326,8 +326,8 @@ theorem validateElided_eq_ok_iff (w : NetworkBlobTransaction) :
     cases hc : (w.commitments.length == w.tx.blobVersionedHashes.length &&
       w.proofs.length == proofCount .fusaka w.tx.blobVersionedHashes.length) <;>
     cases hm : firstHashMismatch w.tx.blobVersionedHashes w.commitments <;>
-    simp_all [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] <;>
-    split <;> simp
+    simp_all [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+  split <;> simp
 
 /-- The check of the elided form rejects a form that holds blobs. -/
 theorem validateElided_of_blobs_ne_nil {w : NetworkBlobTransaction} (hb : w.blobs ≠ []) :

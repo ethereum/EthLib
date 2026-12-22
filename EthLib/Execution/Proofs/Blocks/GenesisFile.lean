@@ -30,7 +30,8 @@ private theorem readAlloc_eq (accounts : Std.TreeMap.Raw String Json) :
 /-- A pair that reads is read as an account. -/
 private theorem readAllocEntry_ok {key : String} {account : Json} {entry : AllocEntry}
     (h : readAllocEntry (key, account) = .ok entry) : readAccount key account = .ok entry := by
-  cases account <;> simp [readAllocEntry] at h ⊢ <;> exact h
+  cases account <;> simp [readAllocEntry] at h ⊢
+  exact h
 
 /-- An allocation that reads comes from entries that its pairs read and that make the state. -/
 private theorem readAlloc_ok {accounts : Std.TreeMap.Raw String Json} {state : State.State}

@@ -1832,7 +1832,8 @@ private theorem traceWindows_drain {frames : List Frame} {log : List (Bool × Bo
   unfold traceWindows traceDebit traceGrant
   cases dir <;> simp [(eventFrames_receiveAll frames).1, (eventFrames_receiveAll frames).2,
     kindBytes_perm perm, activeWindows, settledWindow, mirrorWindows,
-    show ∀ k, kindBytes k [] = 0 from fun _ => rfl] <;> omega
+    show ∀ k, kindBytes k [] = 0 from fun _ => rfl]
+  omega
 
 /-- Both sides' runs of a causal joint log succeed exactly when each stays within its send window.
 

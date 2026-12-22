@@ -782,7 +782,9 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
       · have hzero : output.refund = 0 := by
           rw [processMessageCall_unfold] at houtput
           rw [hprep] at houtput
-          cases he : e.aborts <;> simp [he] at houtput <;> cases houtput <;> rfl
+          cases he : e.aborts <;> simp [he] at houtput
+          cases houtput
+          rfl
         exact hzero
     · have hprep := prepareFirstFrame_reads hfirst
       cases hto : tx.to with

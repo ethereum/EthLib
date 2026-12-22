@@ -100,9 +100,15 @@ theorem readMessage_ok {s next : HandshakeState} {message payload : ByteArray}
   · cases h
   cases h
   split at hv
-  next _ _ hi hs => (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl, .inl ⟨hi, hs⟩⟩
-  next _ _ hi hs => (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl, .inr (.inl ⟨hi, hs⟩)⟩
-  next _ _ hi hs => (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl, .inr (.inr ⟨hi, hs⟩)⟩
+  next _ _ hi hs =>
+    (repeat' split at hv) <;> cases hv
+    exact ⟨rfl, rfl, .inl ⟨hi, hs⟩⟩
+  next _ _ hi hs =>
+    (repeat' split at hv) <;> cases hv
+    exact ⟨rfl, rfl, .inr (.inl ⟨hi, hs⟩)⟩
+  next _ _ hi hs =>
+    (repeat' split at hv) <;> cases hv
+    exact ⟨rfl, rfl, .inr (.inr ⟨hi, hs⟩)⟩
   next => cases hv
 
 /-- Writing keeps the local keys and the remote ephemeral key. -/

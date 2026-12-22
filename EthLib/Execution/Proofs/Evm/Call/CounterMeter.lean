@@ -132,7 +132,9 @@ theorem runPrecompile_toStateGasMeter (address : Nat) (e : Evm fork Nat) :
   · rfl
   · simp [exceptionalHalt_toStateGasMeter]
   · cases GasMeter.charge e.gas _ <;>
-      simp [Base.map_ok, Base.map_error, exceptionalHalt_toStateGasMeter] <;> cases e <;> rfl
+      simp [Base.map_ok, Base.map_error, exceptionalHalt_toStateGasMeter]
+    cases e
+    rfl
 
 /-- The start frame with the state gas meter of a counter is the converted start frame. -/
 theorem startFrame_start_zero (message : Message fork) (state : TransactionState)

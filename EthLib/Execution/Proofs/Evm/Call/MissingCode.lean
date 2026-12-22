@@ -222,8 +222,9 @@ private theorem noMiss_accountStep [LawfulGasMeter Meter] {op : Op}
     (hstep : accountStep fork op = some run) {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (run evm) := by
   cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  all_goals
+    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
+    try subst hstep
   all_goals first
     | cases hstep
     | exact noMiss_extcodesizeStep available

@@ -41,7 +41,7 @@ theorem isEligibleForBid_ok_true_iff {state : BeaconState preset fork}
     cases hi : getBeaconProposerIndex state <;>
     (try rename_i index; cases hv : getValidator state index) <;>
     (try rename_i proposer; by_cases hk : pubkey = proposer.pubkey) <;>
-    simp [*, bind, Except.bind, pure, Except.pure] <;>
+    simp [*, bind, Except.bind, pure, Except.pure]
     exact fun same => absurd same.symm hk
   · simp only [ne_eq, hs, not_false_eq_true, ↓reduceIte]
     simp [pure, Except.pure]

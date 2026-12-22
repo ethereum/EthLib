@@ -138,7 +138,8 @@ theorem unicodeEscape_eq_of_not_surrogate {p q : text.Pos} {n : Nat}
   have hlt := hex4_lt hh
   refine ⟨?_, toNat_ofNat (by omega)⟩
   rcases h with h | h
-  · simp [unicodeEscape, hh, bind, Option.bind, Nat.not_le.mpr h] <;> omega
+  · simp [unicodeEscape, hh, bind, Option.bind, Nat.not_le.mpr h]
+    omega
   · simp [unicodeEscape, hh, bind, Option.bind, Nat.not_lt.mpr h,
       show ¬ (0xd800 ≤ n ∧ n < 0xdc00) from by omega]
 

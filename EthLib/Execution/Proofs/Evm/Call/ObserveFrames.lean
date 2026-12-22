@@ -131,7 +131,8 @@ private theorem deposit_match_state {α : Type} {x : Except EvmError (Evm fork M
     (h : processCreateMessageWith.match_1 fork (fun _ => StateT σ (Except EvmError) α) x
       (fun e _ => throw e) (fun after h => StateT.pure (g after h)) s = .ok r) :
     r.2 = s := by
-  cases x <;> cases h <;> rfl
+  cases x <;> cases h
+  rfl
 
 /-- An observed run that succeeds keeps an invariant that the record keeps at frames with `G`. -/
 theorem process_inv_of_frames

@@ -738,8 +738,8 @@ theorem forkchoiceUpdatedParamsWithCustody_eq_ok_iff {version : Nat} {params : L
       · simp [paramsArray, h4, bind, Except.bind, pure, Except.pure]
     | [stateJson] =>
       cases hs : forkchoiceStateOfJson stateJson <;>
-        simp [paramsArray, hs, hNull, bind, Except.bind, pure, Except.pure, and_assoc] <;>
-        exact eq_comm
+        simp [paramsArray, hs, hNull, bind, Except.bind, pure, Except.pure, and_assoc]
+      exact eq_comm
     | [] => simp [paramsArray, bind, Except.bind, pure, Except.pure]
     | _ :: _ :: _ :: _ :: _ => simp [paramsArray, bind, Except.bind, pure, Except.pure]
   | _ => simp [paramsArray, bind, Except.bind]

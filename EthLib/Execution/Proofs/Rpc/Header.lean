@@ -64,8 +64,9 @@ private theorem present {fork : Fork} (hash : Hash32) (h : Header fork) :
   rcases hp with (((((((((hp | hp) | hp) | hp) | hp) | hp) | hp) | hp) | hp)) <;>
     first
     | ((repeat' rcases hp with rfl | hp) <;> exact Base.Toolchain.Json.isNull_str _)
-    | (split at hp <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hp <;>
-        (subst hp; exact Base.Toolchain.Json.isNull_str _))
+    | (split at hp <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+       subst hp
+       exact Base.Toolchain.Json.isNull_str _)
 
 /-- The writer succeeds only on a header with a hash, and then writes the object of the fields. -/
 private theorem headerJson_ok {fork : Fork} {h : Header fork} {j : Lean.Json}

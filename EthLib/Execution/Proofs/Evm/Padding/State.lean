@@ -22,8 +22,9 @@ theorem accountStep_swapsCode {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) : SwapsCode run := by
   cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  all_goals
+    (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
+    try subst hstep
   all_goals first
     | cases hstep
     | (intro evm code jumps _ _

@@ -127,8 +127,8 @@ theorem isSome_environmentStep {op : Op} :
         .number, .prevrandao, .gaslimit, .chainid, .basefee, .blobhash, .blobbasefee,
         .slotnum] ∧
       op.since ≤ fork := by
-  cases op <;> simp [environmentStep, Op.since, Fork.frontier_le] <;> split <;>
-    simp_all
+  cases op <;> simp [environmentStep, Op.since, Fork.frontier_le]
+  split <;> simp_all
 
 /-- CHAINID, from Istanbul, on a stack with room: pay the base price, push the chain id. -/
 theorem environmentStep_chainid

@@ -101,7 +101,8 @@ theorem balanceStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U256} {
   simp only [balanceStep, popWord, chargeGas, recordAccountRead, pushWord, advance, hstack,
     Stack.pop]
   simp only [bind, Except.bind, pure, Except.pure, hacc]
-  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
+  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room]
+  rfl
 
 /-- EXTCODEHASH on an address word: access, pay, read, push the code hash of its account. -/
 theorem extcodehashStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U256}
@@ -137,7 +138,8 @@ theorem extcodehashStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U25
   simp only [extcodehashStep, popWord, chargeGas, recordAccountRead, pushWord, advance, hstack,
     Stack.pop]
   simp only [bind, Except.bind, pure, Except.pure, hacc]
-  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
+  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room]
+  rfl
 
 /-- A failed read of an account's code aborts the whole execution. -/
 theorem aborts_of_getAccountCode {evm : Evm fork Meter} {address : Address} {e : EvmError}

@@ -546,7 +546,8 @@ theorem applyAccountOverride_codeHash_of_none (s : State) (a : Address) {o : Acc
     (h : o.code = none) :
     (accountAt (applyAccountOverride s a o) a).codeHash = (accountAt s a).codeHash := by
   unfold applyAccountOverride
-  split <;> simp [accountAt, State.getAccountOptional, h] <;> rfl
+  split <;> simp [accountAt, State.getAccountOptional, h]
+  rfl
 
 /-- An override keeps the storage that it does not set. -/
 theorem applyAccountOverride_storage_of_none (s : State) (a : Address) {o : AccountOverride}

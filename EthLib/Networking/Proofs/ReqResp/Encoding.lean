@@ -360,7 +360,8 @@ theorem ofByte_toByte_eq_iff (c : ResponseCode) :
     have h3 : k = 3 ↔ k.toNat = 3 := by rw [← UInt8.toNat_inj]; rfl
     simp only [ResponseCode.ofByte, ResponseCode.toByte, h0, h1, h2, h3, UInt8.lt_iff_toNat_lt]
     by_cases a : k.toNat = 0 <;> by_cases b : k.toNat = 1 <;> by_cases c : k.toNat = 2 <;>
-      by_cases d : k.toNat = 3 <;> by_cases e : k.toNat < 128 <;> simp [a, b, c, d, e] <;> omega
+      by_cases d : k.toNat = 3 <;> by_cases e : k.toNat < 128 <;> simp [a, b, c, d, e]
+    omega
   | _ => simp [ResponseCode.ofByte, ResponseCode.toByte]
 
 /-- A code byte, the context bytes and payload bytes that decode back make a chunk that decodes. -/
