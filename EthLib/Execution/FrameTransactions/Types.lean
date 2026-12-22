@@ -51,19 +51,20 @@ def SECP256K1_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a1)
 /-- The leanSPHINCS protocol verifier of EIP-8141: `LEANSPHINCS_VERIFIER`, a provisional address. -/
 def LEANSPHINCS_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a3)
 
-/-- The selector of a set-delegate frame: `SET_DELEGATE_SELECTOR` of [EIP-8141][eip-8141].
+/-- The provisional address that [EIP-8141][eip-8141] reserves for the default code.
 
-It leads the data of the frame.
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
+def DEFAULT_ACCOUNT : Address := toAddressMasked (BitVec.ofNat 256 0x8141)
 
-It is the first four bytes of `keccak256("setDelegate(address)")`.
+/-- The first byte of a set-delegate frame's data, from [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constants -/
-def SET_DELEGATE_SELECTOR : ByteArray := ⟨#[0xca, 0x5e, 0xb5, 0xe1]⟩
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
+def SET_DELEGATE_SELECTOR : ByteArray := ⟨#[0x00]⟩
 
-/-- The length of the data of a set-delegate frame: `SET_DELEGATE_DATA_LENGTH` of EIP-8141.
+/-- The set-delegate data in [EIP-8141][eip-8141] takes one selector byte and a 20-byte address.
 
-It is the selector, then a delegate of 20 bytes. -/
-def SET_DELEGATE_DATA_LENGTH : Nat := 24
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
+def SET_DELEGATE_DATA_LENGTH : Nat := 21
 
 /-! ## Modes and flags -/
 

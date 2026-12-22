@@ -6809,6 +6809,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, a sender without code uses the [EIP-8141 set-delegate operation](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation) to install a wallet at Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Send `0x00` followed by the 20-byte delegate address in a `SENDER` frame to the sender.
+  The old prefix `0xca5eb5e1` leaves the account unchanged.
+  The new operation reverts for a length other than 21 bytes, the zero address or the reserved default account at `0x8141`.
+  In Lean, `runsSetDelegate_eq_true_iff` tests the first byte.
+  `setDelegateOperation_eq_reverted_iff` and `executeFrame_setDelegate_reverted` include the reserved address.
+  Exclude it in `setDelegateOperation_eq_halted_iff`, `setDelegateOperation_eq_written_iff`, `setDelegateOperation_eq_written_of`, `executeFrame_setDelegate_halted` and `executeFrame_setDelegate_written`.
+
 - From Hegotá on the PQ branch, a static call that runs APPROVE outside a VERIFY frame halts exceptionally, as [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa) requires ([#7050](https://github.com/ethereum/EthLib/pull/7050)).
   The call consumes all its execution gas even when the target or scope would cause a revert.
   In Lean, `approveStep_error_of_isStatic_of_ne_verify` (new, `Execution/Proofs/Evm/Instructions/FrameData.lean`) proves that the instruction fails before it can approve or revert.

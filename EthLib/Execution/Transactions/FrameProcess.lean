@@ -229,11 +229,13 @@ inductive SetDelegateOutcome where
 
 /-- Whether a frame runs the set-delegate operation of the default code, at a target `account`.
 
-It is a `SENDER` frame to the sender, whose data starts with the selector.
+The [default code][default] checks the first byte of a `SENDER` frame to the sender.
 
 The target runs the default code: it is no precompile and no protocol verifier, and has no code.
 
-The check of Hegotá only mirrors the fork of the frame transaction, which starts there. -/
+The check of Hegotá only mirrors the fork of the frame transaction, which starts there.
+
+[default]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#default-code -/
 def runsSetDelegate (fork : Fork) (env : FrameTxEnv) (frame : Frame) (account : Account) : Bool :=
   let target := env.tx.resolveTarget frame
   -- Frame transactions, and the indicators of EIP-7851, start at Hegotá.
@@ -243,11 +245,11 @@ def runsSetDelegate (fork : Fork) (env : FrameTxEnv) (frame : Frame) (account : 
     account.codeHash == EMPTY_CODE_HASH &&
     -- EIP-8141, Default code: a `SENDER` frame to the sender, with the selector.
     frame.mode == .sender && target == env.tx.sender &&
-    decide (4 ≤ frame.data.size) && frame.data.extract 0 4 == SET_DELEGATE_SELECTOR
+    decide (1 ≤ frame.data.size) && frame.data.extract 0 1 == SET_DELEGATE_SELECTOR
 
 /-- The delegate that the data of a set-delegate frame names: the 20 bytes after the selector. -/
 def setDelegateAddress (data : ByteArray) (h : data.size = SET_DELEGATE_DATA_LENGTH) : Address :=
-  Vector.ofFn fun i : Fin 20 => data[4 + i.val]'(by rw [h, SET_DELEGATE_DATA_LENGTH]; omega)
+  Vector.ofFn fun i : Fin 20 => data[1 + i.val]'(by rw [h, SET_DELEGATE_DATA_LENGTH]; omega)
 
 /-- The set-delegate operation of the default code, once the frame has entered.
 
@@ -255,14 +257,14 @@ It gives the sender an indicator of EIP-7851, from `gasLeft` execution gas and `
 
 [EIP-8141][eip-8141] defines it.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#set-delegate-operation -/
+[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation -/
 def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
     (frame : Frame) (gasLeft pool : Nat) : SetDelegateOutcome :=
   let sender := env.tx.sender
-  -- Step 1: the data is the selector and a delegate, which is not the zero address.
+  -- Step 1: after the selector, the 20-byte address must differ from zero and DEFAULT_ACCOUNT.
   if h : frame.data.size = SET_DELEGATE_DATA_LENGTH then
     let delegate := setDelegateAddress frame.data h
-    if delegate = NULL_ADDRESS then .reverted
+    if delegate = NULL_ADDRESS ∨ delegate = DEFAULT_ACCOUNT then .reverted
     -- Step 2: the 66-byte secp256k1 claim of the sender, left-padded, on the signature hash.
     else if !env.provesWordClaim SECP256K1_VERIFIER.toU256 sender.toU256
         (U256.fromBeBytes env.signatureHash) then .reverted

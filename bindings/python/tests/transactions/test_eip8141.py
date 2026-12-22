@@ -63,8 +63,13 @@ SETSELFDELEGATE_WRITE_GAS: Final = 9_000
 STANDARD_TOKEN_COST: Final = 4
 FLOOR_GAS_PER_BYTE: Final = 64
 PROOF_FLOOR_GAS_PER_BYTE: Final = 48
-SET_DELEGATE_SELECTOR: Final = bytes.fromhex("ca5eb5e1")
-SET_DELEGATE_DATA_LENGTH: Final = 24
+
+# EIP-8141, Constants and Set-delegate operation for a sender with no code.
+# Repository: ethereum/EIPs
+# Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
+SET_DELEGATE_SELECTOR: Final = b"\x00"
+SET_DELEGATE_DATA_LENGTH: Final = 21
+DEFAULT_ACCOUNT: Final = (0x8141).to_bytes(20, "big")
 
 # EIP-8141, Behavior: each frame is first charged the access of its resolved target.
 # EIP-8141, Cross-frame interactions: the sender is warm.
@@ -165,23 +170,29 @@ def _set_delegate(
 
 
 def _payload(size: int, *, target: bytes = b"") -> list[Item]:
-    """A SENDER frame of `size` zero bytes, whose default code returns at once."""
-    return frame(Mode.SENDER, execution=SENDER_ACCESS, target=target, data=bytes(size))
+    """A DEFAULT frame of zero bytes, so a leading zero cannot select set-delegate."""
+    return frame(Mode.DEFAULT, execution=SENDER_ACCESS, target=target, data=bytes(size))
 
 
 SET_TO_DELEGATE: Final = SET_DELEGATE_SELECTOR + DELEGATE
 
 
-def test_set_delegate_writes_the_disabled_indicator() -> None:
-    entry = _set_delegate(SET_TO_DELEGATE)
+# Either target resolves to the sender and the address follows the selector in byte order.
+@pytest.mark.parametrize(
+    "target, delegate",
+    [(b"", DELEGATE), (SENDER, bytes(range(1, 21)))],
+    ids=["implicit", "explicit"],
+)
+def test_set_delegate_writes_the_disabled_indicator(target: bytes, delegate: bytes) -> None:
+    entry = _set_delegate(SET_DELEGATE_SELECTOR + delegate, target=target)
     result = run(frame_tx([entry]), state())
     receipts = [*APPROVED, FrameReceipt(1, SET_DELEGATE_EXECUTION, SET_DELEGATE_STATE)]
     assert frame_receipts(result) == receipts
     assert result.gas_used == _gas_used(_all_frames(entry), receipts)
     sender = account_of(result, SENDER)
-    # EIP-8141, APPROVE Behavior: the approval of execution increments the nonce.
+    # EIP-8141, APPROVE Behavior: the approval of payment increments the nonce.
     # EIP-8141, Set-delegate operation, step 5: the code of the sender.
-    assert (sender.nonce, sender.code) == (1, DISABLED + DELEGATE)
+    assert (sender.nonce, sender.code) == (1, DISABLED + delegate)
 
 
 # EIP-8141, Set-delegate operation, step 1: each case reverts after the entry charge.
@@ -192,8 +203,9 @@ def test_set_delegate_writes_the_disabled_indicator() -> None:
         SET_TO_DELEGATE[: SET_DELEGATE_DATA_LENGTH - 1],
         SET_TO_DELEGATE + b"\x00",
         SET_DELEGATE_SELECTOR + bytes(20),
+        SET_DELEGATE_SELECTOR + DEFAULT_ACCOUNT,
     ],
-    ids=["selector-alone", "23-bytes", "25-bytes", "zero-delegate"],
+    ids=["selector-alone", "20-bytes", "22-bytes", "zero-delegate", "default-account"],
 )
 def test_set_delegate_reverts(data: bytes) -> None:
     entry = _set_delegate(data)
@@ -229,9 +241,11 @@ def test_set_delegate_halts_one_gas_short(execution: int, state_gas: int) -> Non
     "entry",
     [
         _set_delegate(SET_TO_DELEGATE, mode=Mode.DEFAULT, target=SENDER),
-        _set_delegate(bytes.fromhex("ca5eb5e0") + DELEGATE),
+        _set_delegate(b""),
+        _set_delegate(b"\xff" + DELEGATE),
+        _set_delegate(bytes.fromhex("ca5eb5e1") + DELEGATE),
     ],
-    ids=["default-mode", "other-selector"],
+    ids=["default-mode", "empty-data", "other-selector", "old-selector"],
 )
 def test_set_delegate_needs_a_sender_frame_and_the_selector(entry: list[Item]) -> None:
     result = run(frame_tx([entry]), state())
