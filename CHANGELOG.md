@@ -6454,7 +6454,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the reward and penalty formulas of an epoch fail with a division by zero on a zero divisor that they reach, as the consensus specification does.
+- In Lean, the reward and penalty formulas of an epoch fail with a division by zero on a zero divisor that they reach, as the consensus specification does ([#7110](https://github.com/ethereum/EthLib/pull/7110)).
   `proposerReward` (`Consensus/Transition/EpochRewards.lean`) fails on a zero `PROPOSER_REWARD_QUOTIENT`, so it returns `Except ArithError Gwei`.
   Its error is `.divisionByZero`.
   From Altair, `getBaseReward` (`Consensus/Participation.lean`) fails on a zero `EFFECTIVE_BALANCE_INCREMENT`, with `.arith .divisionByZero`.
