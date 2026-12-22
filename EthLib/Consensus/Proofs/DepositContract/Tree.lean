@@ -325,7 +325,7 @@ theorem exists_pushLeaf_eq_ok (contract : DepositContract)
   simp [DepositContract.pushLeaf, notFull, climb]
   rfl
 
-/-- A successful push checks the room, climbs to a branch, and stores it with the count plus one. -/
+/-- A successful push has room, climbs from level 0 with the new count, and adds one to it. -/
 private theorem insertFrom_of_pushLeaf_eq_ok {contract next : DepositContract} {node : Root}
     (pushed : contract.pushLeaf node = .ok next) :
     contract.depositCount < MAX_DEPOSIT_COUNT ∧
@@ -354,19 +354,22 @@ theorem depositCount_of_pushLeaf_eq_ok {contract next : DepositContract} {node :
   let ⟨room, _, count⟩ := insertFrom_of_pushLeaf_eq_ok pushed
   ⟨room, count⟩
 
-/-- A successful climb from a level sets one entry: the first level from there with a set bit. -/
+/-- A successful climb sets one entry: at the first level where the remaining count is odd. -/
 private theorem insertFrom_eq_some_set : ∀ (n h : Nat) (branch : Vector Root D) (node : Root)
     (size : Nat) (updated : Vector Root D),
     -- `n` is the remaining height from `h` to the top of the tree.
     D - h = n →
     -- The climb succeeds with `updated`.
     DepositContract.insertFrom branch h node size = some updated →
-    -- Some level in `[h, D)` is updated to `stored`.
+    -- Some level below the depth of the tree, and some node `stored` written there.
     ∃ level, ∃ hl : level < D, ∃ stored : Root,
-      h ≤ level ∧ updated = branch.set level stored hl ∧
-      -- `level - h` is a set bit of `size`.
+      -- The level is at or above `h`.
+      h ≤ level ∧
+      -- The climb writes `stored` at that level and leaves every other entry as it was.
+      updated = branch.set level stored hl ∧
+      -- Bit `level - h` of `size` is set.
       size.testBit (level - h) ∧
-      -- Every lower level in `[h, level)` has a clear bit in `size`.
+      -- For each level `j` in `[h, level)`, bit `j - h` of `size` is clear.
       ∀ j, h ≤ j → j < level → size.testBit (j - h) = false := by
   intro n
   induction n with
@@ -406,7 +409,7 @@ private theorem rootFrom_eq_of_branch_eq_at_set_bits : ∀ (n h : Nat)
     (branch branch' : Vector Root D) (node : Root) (size : Nat),
     -- `n` is the remaining height from `h` to the top of the tree.
     D - h = n →
-    -- Both branches agree at every level at or above `h` where `size` has a set bit.
+    -- The branches agree at each level `level ≥ h` where bit `level - h` of `size` is set.
     (∀ level (hl : level < D), h ≤ level →
       size.testBit (level - h) → branch[level]'hl = branch'[level]'hl) →
     -- Both root climbs return the same root.
@@ -443,9 +446,9 @@ private theorem rootFrom_eq_of_branch_eq_at_set_bits : ∀ (n h : Nat)
 theorem branch_of_pushLeaf_eq_ok {contract next : DepositContract} {node : Root}
     -- Pushing `node` succeeds with `next`.
     (pushed : contract.pushLeaf node = .ok next) :
-    -- The changed level is the lowest set bit of `contract.depositCount + 1`.
+    -- Some level below the depth of the tree, and some node `stored` written there.
     ∃ level, ∃ hl : level < D, ∃ stored : Root,
-      -- Only that entry of the branch changes; every other entry stays as it was.
+      -- The new branch is the old one with the entry at that level replaced by `stored`.
       next.branch = contract.branch.set level stored hl ∧
       -- That level holds a set bit in the new deposit count.
       (contract.depositCount + 1).testBit level ∧
@@ -458,13 +461,11 @@ theorem branch_of_pushLeaf_eq_ok {contract next : DepositContract} {node : Root}
   simp only [Nat.sub_zero] at hbit hbelow
   exact ⟨level, hl, stored, hbranch, hbit, fun j hj => hbelow j (Nat.zero_le j) hj⟩
 
-/-- Two contracts with one count share a deposit root when their branches agree at its set bits.
-
-So stale entries, at the levels where the count has a clear bit, never change the root. -/
+/-- Equal counts and branches that agree at the set bits of the count give one deposit root. -/
 theorem getDepositRoot_eq_of_branch_eq_at_set_bits {contract contract' : DepositContract}
     -- Both contracts hold the same number of deposits.
     (sameCount : contract.depositCount = contract'.depositCount)
-    -- Both branches agree at every level where the count has a set bit.
+    -- The branches agree at each level where the count has a set bit, and may differ at the others.
     (agree : ∀ level (hl : level < D), contract.depositCount.testBit level →
       contract.branch[level]'hl = contract'.branch[level]'hl) :
     -- The deposit roots are equal.
