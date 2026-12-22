@@ -233,11 +233,11 @@ theorem nodeView_execution {tally : Except ForkChoiceError VoteTally} {node : Fo
     {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
     ∃ block, store.blocks[node.root]? = some block ∧
       view.executionBlockHash = nodeBlockHash (viewStatus store config node) block ∧
-      nodeValidity optimistic { root := node.root, payloadStatus := viewStatus store config node } =
-          .ok view.validity := by
+      view.validity = nodeValidity config optimistic
+        { root := node.root, payloadStatus := viewStatus store config node } := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
-  obtain ⟨block, blockOk, _, -, _, -, _, validityOk, rfl⟩ := made
-  exact ⟨block, Store.block_ok_iff.mp blockOk, rfl, validityOk⟩
+  obtain ⟨block, blockOk, _, -, _, -, _, rfl⟩ := made
+  exact ⟨block, Store.block_ok_iff.mp blockOk, rfl, rfl⟩
 
 /-- In a store before Gloas the views are one per block, in the order of roots, and each is full.
 -/
@@ -580,21 +580,21 @@ theorem chainHeads_ne_pending {heads : List ChainHead}
   -- The API names the node of a block before Gloas full.
   · simp [viewStatus, gloasBlock] at pending
 
-/-- The optimistic flag of a chain head reads the validity of its own node alone. -/
+/-- The optimistic flag of a chain head is the optimistic check of its own node. -/
 theorem chainHeads_flag {heads : List ChainHead}
     (listed : chainHeads config store optimistic = .ok heads) {chainHead : ChainHead}
     (mem : chainHead ∈ heads) :
-    ∃ validity, nodeValidity optimistic
-        { root := chainHead.root, payloadStatus := chainHead.payloadStatus } = .ok validity ∧
-      chainHead.executionOptimistic = (validity == .optimistic) := by
+    chainHead.executionOptimistic =
+      isNodeExecutionOptimistic config optimistic
+        { root := chainHead.root, payloadStatus := chainHead.payloadStatus } := by
   unfold chainHeads at listed
   rw [bind_ok_iff] at listed
   obtain ⟨_, -, listed⟩ := listed
   obtain ⟨leaf, -, step⟩ := mapM_ok_mem listed chainHead mem
-  -- The row takes the status of its leaf and the validity of that same node.
+  -- The row takes the status of its leaf and the optimistic flag of that same node.
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-  obtain ⟨_, -, validity, validityOk, rfl⟩ := step
-  exact ⟨validity, validityOk, rfl⟩
+  obtain ⟨_, -, rfl⟩ := step
+  rfl
 
 /-- The views follow the nodes that the API shows, by root and by the status that it names. -/
 theorem nodeViews_nodes {views : List ForkChoiceNodeView}
