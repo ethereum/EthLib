@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the execution deposit requests of a run of deposits decode, within limits, to the consensus requests of its calls ([#7068](https://github.com/ethereum/EthLib/pull/7068)).
+  `exists_depositRequests_of_foldlM_deposit` (new, `Engine/Proofs/DepositContract.lean`) proves it for any logs whose deposit logs carry the events of the run.
+  The bytes decode as `DepositRequests` exactly when they stay below 2^32 bytes and, before Glamsterdam, within the count limit of the preset.
+  The decoded requests carry the calls in order, with consecutive indices.
+  `depositEventBytes` and `depositStepWithEvent` (new, same file) name the log data of an event and a deposit that records its event.
+
 - In Lean, a payload that a node serves can be sent back to `engine_newPayload` after any later calls ([#7067](https://github.com/ethereum/EthLib/pull/7067)).
   `Reachable.newPayloadStep_of_getPayloadStep` (new, `Engine/Proofs/Node/ProposalReplay.lean`) gives the answer, `proposalVerdict` (new), to the parameters `proposalParams` (new).
   It holds when the starting node is consistent, the payload ID held no build there, and the later node knows no block under the root hash of the valid blocks.
