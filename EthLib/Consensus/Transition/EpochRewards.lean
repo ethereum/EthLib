@@ -41,10 +41,12 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The share of a base reward that goes to the proposer that includes the vote. -/
-def proposerReward (preset : Preset) (baseReward : Gwei) : Gwei :=
+/-- The share of a base reward that goes to the proposer that includes the vote.
+
+A quotient of 0 is an error. -/
+def proposerReward (preset : Preset) (baseReward : Gwei) : Except ArithError Gwei :=
   -- `floor(b / PROPOSER_REWARD_QUOTIENT)` of the base reward `b`.
-  baseReward / preset.PROPOSER_REWARD_QUOTIENT
+  divChecked baseReward preset.PROPOSER_REWARD_QUOTIENT
 
 /-- The number of epochs since the finalized epoch, counted from the previous epoch. -/
 def getFinalityDelay (state : BeaconState preset fork) : Except TransitionError Epoch :=
@@ -103,7 +105,9 @@ structure RewardsAndPenalties where
 
 /-- The reward and the penalty of one eligible validator for one kind of vote.
 
-The leak is read only for a vote that matches. -/
+The leak is read only for a vote that matches.
+
+Outside a leak, such a vote fails on an increment of 0, or on a total below one increment. -/
 def componentDelta (state : BeaconState preset fork) (matched : Bool)
     (base attestingBalance totalActiveBalance : Gwei) : Except TransitionError (Gwei × Gwei) :=
   if matched then do
@@ -117,8 +121,10 @@ def componentDelta (state : BeaconState preset fork) (matched : Bool)
       --
       -- Counting in increments keeps the product within 64 bits.
       let increment := preset.EFFECTIVE_BALANCE_INCREMENT
-      let numerator ← liftAccessor (liftArith (mulChecked base (attestingBalance / increment)))
-      return (numerator / (totalActiveBalance / increment), 0)
+      let reward ← liftAccessor (liftArith do
+        let numerator ← mulChecked base (← divChecked attestingBalance increment)
+        divChecked numerator (← divChecked totalActiveBalance increment))
+      return (reward, 0)
   -- A vote that does not match costs `b`.
   else pure (0, base)
 
@@ -197,18 +203,18 @@ def earliestInclusions (size : Nat)
 
 /-- The part of an inclusion reward that goes to the attester, for some base reward and delay.
 
-A zero delay is an error. -/
+A zero delay is an error, and so is a proposer reward quotient of 0. -/
 def inclusionAttesterReward (preset : Preset) (base : Gwei) (inclusionDelay : Slot) :
     Except TransitionError Gwei := do
   -- The base reward less the proposer share.
-  let maxAttesterReward ← liftAccessor (liftArith (subChecked base (proposerReward preset base)))
+  let maxAttesterReward ← liftAccessor (liftArith do subChecked base (← proposerReward preset base))
   -- Divided by the inclusion delay `d`, rounded down; `d = 0` is a division by zero.
   ensure (inclusionDelay ≠ 0) .zeroInclusionDelay
   return maxAttesterReward / inclusionDelay
 
 /-- The inclusion rewards of one attester, under the attestation that first included its vote.
 
-A zero delay is an error. -/
+A zero delay is an error, and so is a proposer reward quotient of 0. -/
 def addInclusionReward (state : BeaconState preset fork) (totalActiveBalance : Gwei)
     (earliest : Array (Option (PendingAttestation preset))) (rewards : Array Gwei)
     (index : ValidatorIndex) : Except TransitionError (Array Gwei) := do
@@ -219,7 +225,8 @@ def addInclusionReward (state : BeaconState preset fork) (totalActiveBalance : G
     | throw (.accessor (.indexOutOfRange index))
   let base ← liftAccessor (getBaseReward state totalActiveBalance index)
   -- The proposer that included it earns the proposer share of the base reward of the attester.
-  let rewards ← addDelta rewards attestation.proposerIndex (proposerReward preset base)
+  let share ← liftAccessor (liftArith (proposerReward preset base))
+  let rewards ← addDelta rewards attestation.proposerIndex share
   -- The attester earns the rest, divided by the inclusion delay.
   addDelta rewards index (← inclusionAttesterReward preset base attestation.inclusionDelay)
 
@@ -243,14 +250,18 @@ def getInclusionDelayDeltas (state : BeaconState preset fork) (before : fork < .
   -- There are no penalties.
   return { rewards, penalties := Array.replicate size 0 }
 
-/-- The inactivity penalty of one eligible validator in a leak. -/
+/-- The inactivity penalty of one eligible validator in a leak.
+
+A proposer reward quotient of 0 is an error.
+
+For a validator that missed the target, so is an inactivity penalty quotient of 0. -/
 def addInactivityPenalty (state : BeaconState preset fork) (totalActiveBalance : Gwei)
     (finalityDelay : Epoch) (targetMatched : Array Bool) (penalties : Array Gwei)
     (index : ValidatorIndex) : Except TransitionError (Array Gwei) := do
   -- It pays back `BASE_REWARDS_PER_EPOCH * b` less the proposer share: what optimal votes earn.
   let base ← liftAccessor (getBaseReward state totalActiveBalance index)
   let full ← liftAccessor (liftArith (mulChecked BASE_REWARDS_PER_EPOCH base))
-  let paidBack ← liftAccessor (liftArith (subChecked full (proposerReward preset base)))
+  let paidBack ← liftAccessor (liftArith do subChecked full (← proposerReward preset base))
   let penalties ← addDelta penalties index paidBack
   if targetMatched.getD index.toNat false then pure penalties
   else do
@@ -258,8 +269,10 @@ def addInactivityPenalty (state : BeaconState preset fork) (totalActiveBalance :
     --
     -- Here `e` is its effective balance and the delay is the finality delay.
     let validator ← liftAccessor (getValidator state index)
-    let scaled ← liftAccessor (liftArith (mulChecked validator.effectiveBalance finalityDelay))
-    addDelta penalties index (scaled / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT)
+    let penalty ← liftAccessor (liftArith do
+      divChecked (← mulChecked validator.effectiveBalance finalityDelay)
+        (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT)
+    addDelta penalties index penalty
 
 /-- From Altair: the inactivity penalty of one eligible validator that missed the target. -/
 def addInactivityScorePenalty (config : Config) (state : BeaconState preset fork)
@@ -344,7 +357,9 @@ def addFlagDelta (state : BeaconState preset fork)
 
 /-- From Altair: the rewards and penalties of each validator for one participation flag.
 
-The flag is the one that the votes of the previous epoch set. -/
+The flag is the one that the votes of the previous epoch set.
+
+An increment of 0 is an error. -/
 def getFlagIndexDeltas (state : BeaconState preset fork) (altair : .altair ≤ fork)
     (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) :
     Except TransitionError RewardsAndPenalties := do
@@ -353,13 +368,16 @@ def getFlagIndexDeltas (state : BeaconState preset fork) (altair : .altair ≤ f
   let participating ← liftAccessor (getUnslashedParticipatingIndices state altair
     flagIndex.val.toUInt64 (getPreviousEpoch state))
   let participatingBalance ← liftAccessor (getTotalBalance state participating)
-  let total ← liftAccessor (getTotalActiveBalance state)
+  -- That balance and the total active balance, each in whole increments.
   let increment := preset.EFFECTIVE_BALANCE_INCREMENT
+  let participatingIncrements ← liftAccessor (liftArith (divChecked participatingBalance increment))
+  let total ← liftAccessor (getTotalActiveBalance state)
+  let activeIncrements ← liftAccessor (liftArith (divChecked total increment))
   let zeros : Array Gwei := Array.replicate size 0
-  -- Each eligible validator gets its reward or its penalty, with balances in whole increments.
+  -- Each eligible validator gets its reward or its penalty.
   (← getEligibleValidatorIndices state).foldlM
     (addFlagDelta state flagIndex (markIndices size participating) total
-      (participatingBalance / increment) (total / increment))
+      participatingIncrements activeIncrements)
     { rewards := zeros, penalties := zeros }
 
 /-- The sums of four lists of deltas at each position below a size; a missing entry is an error. -/

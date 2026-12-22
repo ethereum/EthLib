@@ -283,12 +283,7 @@ theorem attesterInclusionRewards_split
       simp only [found, based, liftAccessor_ok, bind_ok_iff, Except.ok.injEq,
         exists_eq_left'] at stepped
       obtain ⟨reward, rewardOk, added⟩ := stepped
-      obtain ⟨_, rfl⟩ := inclusionAttesterReward_ok_iff.mp rewardOk
-      have shareLe : (proposerReward preset share.2.2).toNat ≤ share.2.2.toNat := by
-        rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
-      rw [addDelta_getD added, UInt64.toNat_div,
-        UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
-        UInt64.toNat_div]) folded
+      rw [addDelta_getD added, (inclusionAttesterReward_ok_iff.mp rewardOk).2.2]) folded
   refine ⟨attestations, signers, attesters, total, attestationsOk, signersOk, attestersOk,
     totalOk, shares, named, facts, fun j => ⟨?_, ?_⟩⟩
   · rw [own j, replicate_getD_zero, UInt64.toNat_zero, Nat.zero_add]
@@ -420,9 +415,8 @@ private theorem getFlagIndexDeltas_reward_of_eligible
           base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
             (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat /
             ((total / preset.EFFECTIVE_BALANCE_INCREMENT).toNat * WEIGHT_DENOMINATOR.toNat)) := by
-  simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨participating, flagged, participatingBalance, weighed, total, active, eligible',
-    listed', folded⟩ := computed
+  obtain ⟨participating, participatingBalance, total, eligible', flagged, weighed, active, -,
+    listed', folded⟩ := getFlagIndexDeltas_ok_iff.mp computed
   obtain rfl := Except.ok.inj (listed.symm.trans listed')
   refine ⟨participating, participatingBalance, total, flagged, weighed, active, fun present => ?_⟩
   have distinct := (getEligibleValidatorIndices_ok listed).1
@@ -441,6 +435,23 @@ private theorem getFlagIndexDeltas_reward_of_eligible
   simp only at start result
   rw [result, addFlagDelta_reward_of_set stepped set based leaking, start, replicate_getD_zero,
     UInt64.toNat_zero, Nat.zero_add]
+
+/-- With a zero increment, the ideal reward of a flag divides by zero once its balance is read. -/
+theorem idealFlagReward_eq_of_increment_eq_zero {altair : .altair ≤ fork}
+    {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {index : ValidatorIndex}
+    {participating : List ValidatorIndex} {participatingBalance : Gwei}
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The active unslashed validators that set the flag are `participating`.
+    (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+      (getPreviousEpoch state) = .ok participating)
+    -- Their balance is `participatingBalance`.
+    (weighed : getTotalBalance state participating = .ok participatingBalance) :
+    -- The ideal reward fails with a division by zero.
+    idealFlagReward state altair flagIndex index =
+      .error (.accessor (.arith .divisionByZero)) := by
+  simp only [idealFlagReward, flagged, weighed, zero, Uint64.divChecked, ↓reduceIte, liftAccessor,
+    liftArith, Except.mapError, bind, Except.bind]
 
 /-- From Altair, the ideal reward of one flag, at a validator of the registry. -/
 private theorem idealFlagReward_eq
@@ -469,9 +480,10 @@ private theorem idealFlagReward_eq
           base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
             (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat /
             ((total / preset.EFFECTIVE_BALANCE_INCREMENT).toNat * WEIGHT_DENOMINATOR.toNat) := by
-  simp only [idealFlagReward, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨participating, flagged, participatingBalance, weighed, total, active, ⟨rewards, _⟩,
-    stepped, read⟩ := computed
+  simp only [idealFlagReward, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
+    Uint64.divChecked_eq_ok_iff] at computed
+  obtain ⟨participating, flagged, participatingBalance, weighed, _, ⟨-, rfl⟩, total, active, _,
+    ⟨-, rfl⟩, ⟨rewards, _⟩, stepped, read⟩ := computed
   obtain rfl := rewardEntry_value read
   have set : (Array.replicate state.validators.data.size true).getD index.toNat false = true := by
     simp [Array.getD_eq_getD_getElem?, inside]
@@ -760,15 +772,11 @@ private theorem attesterInclusionRewards_getD
     · rename_i earliest found
       simp only [bind_ok_iff, liftAccessor_ok] at stepped
       obtain ⟨base, baseOk, reward, rewardOk, added⟩ := stepped
-      obtain ⟨nonzero, rfl⟩ := inclusionAttesterReward_ok_iff.mp rewardOk
-      have shareLe : (proposerReward preset base).toNat ≤ base.toNat := by
-        rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
+      obtain ⟨-, nonzero, value⟩ := inclusionAttesterReward_ok_iff.mp rewardOk
       refine ⟨earliest, base, by rw [Array.getD_eq_getD_getElem?, found]; rfl, baseOk, nonzero,
         ?_⟩
       rw [result, addDelta_getD_self added, start, replicate_getD_zero, UInt64.toNat_zero,
-        Nat.zero_add, UInt64.toNat_div,
-        UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
-        UInt64.toNat_div]
+        Nat.zero_add, value]
     · cases stepped
 
 /-- Before Altair, an eligible validator whose vote matched gets the ideal reward of its balance. -/
@@ -972,12 +980,8 @@ theorem idealRewardsOf_parts_of_lt_altair
       exact ⟨targetAttestations, matched, targetListed, matchedOk, value⟩
     · obtain ⟨matched, matchedOk, value⟩ := part headIdeal
       exact ⟨headAttestations, matched, headListed, matchedOk, value⟩
-  · obtain ⟨-, rfl⟩ := inclusionAttesterReward_ok_iff.mp inclusionOk
-    have shareLe : (proposerReward preset base).toNat ≤ base.toNat := by
-      rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
-    rw [Option.map_some, UInt64.toNat_div, UInt64.toNat_one, Nat.div_one,
-      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
-      UInt64.toNat_div]
+  · rw [Option.map_some, (inclusionAttesterReward_ok_iff.mp inclusionOk).2.2, UInt64.toNat_one,
+      Nat.div_one]
   · simp only [idealInactivityPenalty, bind_ok_iff, leakOk] at penaltyIdeal
     obtain ⟨leak', leakOk', penaltyIdeal⟩ := penaltyIdeal
     obtain rfl := Except.ok.inj leakOk'
@@ -1098,18 +1102,14 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config}
   have delay := prompt attestations signers earliest sourceListed'' signersOk found'
   rw [getBaseReward_congr_of_getValidator firstRead read same, baseOk', Except.ok.injEq] at baseOk
   subst baseOk
-  obtain ⟨-, rfl⟩ := inclusionAttesterReward_ok_iff.mp inclusionOk
-  have shareLe : (proposerReward preset base').toNat ≤ base'.toNat := by
-    rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
+  obtain ⟨-, -, inclusionValue⟩ := inclusionAttesterReward_ok_iff.mp inclusionOk
   refine ⟨_, ratesMember, by rw [found, Option.map_some], ?_, ?_, ?_, ?_, ?_⟩
   · rw [part _ (by simp) headListed headOk headIdeal, netDelta_value headed]
   · rw [part _ (by simp) targetListed targetOk targetIdeal, netDelta_value targeted]
   · rw [part _ (by simp) sourceListed sourceOk sourceIdeal, netDelta_value sourced]
   · rw [included, Option.some.injEq]
     apply UInt64.toNat_inj.mp
-    rw [partValue, delay, UInt64.toNat_div, UInt64.toNat_one, Nat.div_one, Nat.div_one,
-      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
-      UInt64.toNat_div]
+    rw [partValue, delay, inclusionValue, UInt64.toNat_one]
   · rw [netDelta_value inactive]
     exact idealInactivityPenalty_eq_netDelta before within penalized listed eligibleMember read
       firstRead same (fun attestations attesters attested signed =>
@@ -1343,7 +1343,7 @@ private theorem attesterInclusionRewards_exists_ok (before : fork < .altair)
   split at computed
   · rename_i attestation found
     simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨base, baseOk, raised, raisedOk, reward, rewardOk, added⟩ := computed
+    obtain ⟨base, baseOk, _, -, raised, raisedOk, reward, rewardOk, added⟩ := computed
     have inside : index.toNat < low.size := by
       rw [sized, ← addDelta_size raisedOk]; exact lt_size_of_addDelta added
     have fits := (next.getD index.toNat 0).toNat_lt
@@ -1501,8 +1501,9 @@ private theorem idealFlagReward_exists_ok {config : Config} {budget scoreBound :
     rw [sizeRewards]
     exact zeros
   refine ⟨next.rewards.getD index.toNat 0, ?_⟩
-  simp only [idealFlagReward, liftAccessor, participatingOk, balanceOk, totalOk, stepped,
-    rewardEntry_of_lt readable 0, Except.mapError, bind, Except.bind]
+  simp only [idealFlagReward, liftAccessor, liftArith, participatingOk, balanceOk, totalOk,
+    Uint64.divChecked, positive, ↓reduceIte, stepped, rewardEntry_of_lt readable 0,
+    Except.mapError, bind, Except.bind]
 
 /-- The distinct eligible balances compute when every eligible index names a validator. -/
 private theorem idealBalances_ok_of_eligible {eligible : List ValidatorIndex}
@@ -1562,7 +1563,7 @@ theorem idealAttestationRewards_ok_of_altair {config : Config} {budget scoreBoun
     (f := fun pair => idealRewardsOf state pair.1 pair.2) fun pair member => by
       obtain ⟨validator, read, -⟩ := idealBalances_named balanced pair member
       have found := getValidator_eq_ok_iff.mp read
-      obtain ⟨base, based, baseLe⟩ := getBaseReward_le altair perOk perLe
+      obtain ⟨base, based, baseLe⟩ := getBaseReward_le altair positive perOk perLe
         (fit.baseRewardCeiling_lt positive) found (capped validator (Array.mem_of_getElem? found))
       have flag := idealFlagReward_exists_ok altair positive fit within summed finalized sized
         totalOk low high (Array.getElem?_eq_some_iff.mp found).1 based baseLe
@@ -1760,7 +1761,7 @@ private theorem idealFlagReward_lt {altair : .altair ≤ fork}
     (computed : idealFlagReward state altair flagIndex index = .ok reward) :
     reward.toNat < 2 ^ 58 := by
   simp only [idealFlagReward, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, -, _, -, _, -, ⟨rewards, _⟩, stepped, read⟩ := computed
+  obtain ⟨_, -, _, -, _, -, _, -, _, -, ⟨rewards, _⟩, stepped, read⟩ := computed
   obtain rfl := rewardEntry_value read
   -- One step of the flag deltas from zero entries adds less than `2^58`.
   have bound := (addFlagDelta_getD_self_lt stepped).1
@@ -1936,7 +1937,8 @@ private theorem addInactivityPenalty_le_of_lt_altair
         (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
   simp only [addInactivityPenalty, bind_ok_iff, liftAccessor_ok, liftArith,
     mapError_ok_iff] at computed
-  obtain ⟨base, baseOk, full, fullOk, paidBack, paidBackOk, paid, paidOk, computed⟩ := computed
+  obtain ⟨base, baseOk, full, fullOk, paidBack, ⟨_, -, paidBackOk⟩, paid, paidOk, computed⟩ :=
+    computed
   rw [Uint64.mulChecked_ok_iff] at fullOk
   rw [Uint64.subChecked_ok_iff] at paidBackOk
   have first := addDelta_getD_self paidOk
@@ -1955,9 +1957,9 @@ private theorem addInactivityPenalty_le_of_lt_altair
   cases matched : targetMatched.getD index.toNat false
   · simp only [matched, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, liftAccessor_ok,
       mapError_ok_iff] at computed
-    obtain ⟨validator, -, scaled, -, added⟩ := computed
+    obtain ⟨validator, -, penalty, ⟨scaled, -, penaltyOk⟩, added⟩ := computed
     have second := addDelta_getD_self added
-    rw [UInt64.toNat_div] at second
+    rw [(Uint64.divChecked_ok_iff.mp penaltyOk).2] at second
     have := scaledLe scaled
     omega
   · simp only [matched, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed

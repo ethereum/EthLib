@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1485 | 93 |
-| altair | 1503 | 94 |
-| bellatrix | 1512 | 94 |
-| shapella | 1523 | 94 |
-| dencun | 1535 | 94 |
-| pectra | 1561 | 94 |
-| fusaka | 1568 | 94 |
-| glamsterdam | 1679 | 99 |
+| phase0 | 1485 | 94 |
+| altair | 1504 | 96 |
+| bellatrix | 1513 | 96 |
+| shapella | 1524 | 96 |
+| dencun | 1536 | 96 |
+| pectra | 1562 | 96 |
+| fusaka | 1569 | 96 |
+| glamsterdam | 1680 | 101 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -13358,6 +13358,20 @@ A proposer can earn a share of the base reward of each signer that it included.
 So the bound on its reward is the bound on base rewards at the whole budget, as the effective balances of its signers sum to at most that.
 On mainnet and minimal these bounds hold for a budget of `2^57` Gwei and `2^21` epochs.
 The bound on the current epoch multiplies it by the largest cap at any fork, 2048 ETH, so it is conservative before Altair, where the cap is 32 ETH.
+
+The reward and penalty formulas of an epoch that this paragraph names check their divisors, and fail where the specification does.
+From Altair, a base reward counts the whole increments of an effective balance, so it divides by the increment.
+The deltas of a flag count the whole increments of two balances, so they divide by it too.
+Before Altair, so does the reward of a matching vote outside a leak, which also divides by the whole increments of the total.
+The proposer share of a base reward divides by the quotient of the proposer reward.
+The penalty for a missed target divides by the inactivity penalty quotient of the fork.
+A step before a division can fail first with its own error, such as a missing validator or a product of `2^64` or more.
+The zero divisor after it is then never read.
+Four theorems state when the part of one validator divides by zero, each from the reads that it takes as premises on.
+They are `getBaseReward_eq_divisionByZero_iff` (`Consensus/Proofs/Participation.lean`), and `componentDelta_eq_divisionByZero_iff`, `inclusionAttesterReward_eq_divisionByZero_iff` and `addInactivityPenalty_eq_divisionByZero_iff` (`Consensus/Proofs/Transition/RewardDeltas.lean`).
+Where a product or a sum comes before a division, the condition that it fits is part of the statement.
+With a zero increment, the deltas of a flag divide by zero once the balance of its validators is read (`getFlagIndexDeltas_eq_of_increment_eq_zero`, `Consensus/Proofs/Transition/EpochRewards.lean`).
+`Preset.DivisorsPositive` lists each of these preset constants, so the theorems that a whole rewards step succeeds keep their premises.
 
 Before Electra, registry updates need a ceiling for the first activation epoch and every exit epoch other than `FAR_FUTURE_EPOCH`.
 The ceiling plus the registry size and the withdrawability delay must be below `2^64`.

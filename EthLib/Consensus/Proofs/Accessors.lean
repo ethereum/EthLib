@@ -2931,6 +2931,17 @@ theorem writeCircularRooted_of_eq_zero {α : Type} [SszType α] {n : UInt64}
     writeCircularRooted buffer i value = .error (.arith .divisionByZero) := by
   simp [writeCircularRooted, zero]
 
+/-- A read of a circular buffer returns the entry at `i mod n`, which a buffer of length 0 lacks. -/
+theorem readCircular_ok_iff {α : Type} {n : UInt64} {buffer : Vector α n.toNat} {i : UInt64}
+    {value : α} : readCircular buffer i = .ok value ↔ buffer[(i % n).toNat]? = some value := by
+  unfold readCircular
+  split
+  · rename_i zero
+    subst zero
+    simp
+  · rename_i nonzero
+    rw [Except.ok.injEq, Vector.getElem?_eq_getElem (toNat_mod_lt nonzero), Option.some.injEq]
+
 /-- A read of a circular buffer of positive length succeeds. -/
 theorem readCircular_total {α : Type} {n : UInt64} [NeZero n.toNat] (buffer : Vector α n.toNat)
     (i : UInt64) : ∃ value, readCircular buffer i = .ok value :=
