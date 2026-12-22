@@ -5,7 +5,7 @@ public import EthLib.Execution.Rpc.Methods
 /-!
 # `Execution.Rpc.TxPool`
 
-The methods `txpool_status`, `txpool_content` and `txpool_contentFrom` of execution JSON-RPC.
+The txpool methods of execution JSON-RPC, and [`eth_getTransactionByHash`][lookup] with a pool.
 
 Which transactions a pool keeps is the choice of the node, so the pool is an input here.
 
@@ -13,11 +13,12 @@ The source tells pending from queued transactions by a nonce gap, read here from
 
 Sources: [`pool.yaml`][pool], [`txpool.yaml`][schema] and [`transaction.yaml`][transaction].
 
-All three are at commit `074c220` of execution-apis.
+All four are at commit `074c220` of execution-apis.
 
 [pool]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/txpool/pool.yaml
 [schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/txpool.yaml
 [transaction]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/transaction.yaml
+[lookup]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/transaction.yaml#L1-L21
 -/
 
 @[expose] public section
@@ -146,6 +147,22 @@ def poolContentFromJson (s : PoolSplit) (sender : Address) : Json :=
   Json.mkObj [("pending", byNonceJson (s.pending.filter (·.sender == sender))),
     ("queued", byNonceJson (s.queued.filter (·.sender == sender)))]
 
+/-- A transaction that a lookup by hash finds, in a canonical block or in a pool. -/
+inductive FoundTransaction where
+  /-- A transaction of a canonical block. -/
+  | included (info : TransactionInfo)
+  /-- A transaction of the pool that no canonical block includes. -/
+  | pooled (t : PoolTransaction)
+
+/-- The object of a transaction that a lookup by hash finds.
+
+`txpool.yaml`: `PendingTransactionInfo` is a transaction in the pool, not yet included in a block.
+
+So a queued transaction has this object too. -/
+def foundTransactionJson : FoundTransaction → Json
+  | .included info => transactionInfoJson info
+  | .pooled t => pendingTransactionJson t
+
 namespace ChainView
 
 /-- A transaction of a pool, with its sender at the fork of the head and its hash.
@@ -163,7 +180,20 @@ def poolTransaction (v : ChainView) (tx : Transaction) : Except String PoolTrans
 def poolSplitAtHead (v : ChainView) (pool : List PoolTransaction) : PoolSplit :=
   poolSplit pool fun a => (v.head.account a).nonce.toNat
 
-/-- The answer of a method of the pool, or none for any other method. -/
+/-- The transaction of a hash in a canonical block, else the first of the pool with that hash.
+
+It reads the whole pool, so that transaction may be neither pending nor queued.
+
+It fails as the lookup in the canonical blocks does. -/
+def transactionByHashWithPool (v : ChainView) (pool : List PoolTransaction) (hash : Hash32) :
+    Except RpcError (Option FoundTransaction) := do
+  match ← v.transactionByHash hash with
+  -- The method text: when a canonical block includes the transaction, the result names it.
+  | some info => return some (.included info)
+  -- The method text: otherwise the result is the transaction of the pool, or `null`.
+  | none => return (pool.find? (·.hash == hash)).map .pooled
+
+/-- The answer of a method that reads the pool, or none for any other method. -/
 def dispatchPool (v : ChainView) (pool : List PoolTransaction) (method : String)
     (params : List Json) : Option (Except RpcError Json) :=
   match method with
@@ -177,16 +207,20 @@ def dispatchPool (v : ChainView) (pool : List PoolTransaction) (method : String)
   | "txpool_contentFrom" => some <| oneParam params fun a => do
     let sender ← readParam (address "address") a
     return poolContentFromJson (v.poolSplitAtHead pool) sender
+  -- The method text: the transaction of a canonical block, else of the pool, else `null`.
+  | "eth_getTransactionByHash" => some <| oneParam params fun h => do
+    let hash ← readParam (hash32 "transaction hash") h
+    optionJson foundTransactionJson <$> v.transactionByHashWithPool pool hash
   | _ => none
 
-/-- The response of the view to a request, with the methods of a pool. -/
+/-- The response of the view to a request, with the methods that read a pool. -/
 def answerPool (v : ChainView) (pool : List PoolTransaction) (r : Request) : Response :=
   { id := r.id,
     outcome := (v.dispatchPool pool r.method r.params).getD (v.dispatchMethod r.method r.params) }
 
-/-- The response of the view to a request or a batch, with the methods of a pool, as JSON.
+/-- The response of the view to a request or a batch, with the methods that read a pool, as JSON.
 
-The other methods read only the chain: `eth_getTransactionByHash` does not look in the pool. -/
+The other methods read only the chain. -/
 def servePool (v : ChainView) (pool : List PoolTransaction) (request : Except String Json) :
     Option Json :=
   serveWith (m := Id) (fun r => pure (v.answerPool pool r)) request

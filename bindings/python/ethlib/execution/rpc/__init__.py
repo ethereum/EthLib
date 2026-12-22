@@ -178,6 +178,7 @@ def serve_pool(
     """
     Answer the texts of JSON-RPC requests as serve does, with the txpool methods over a pool.
 
+    eth_getTransactionByHash also finds a transaction of the pool that no canonical block includes.
     Each entry of pool is the JSON text of a signed transaction object, in the order of the pool.
     The chain and the errors are those of serve, without pruned access lists.
     A pool entry that does not read, or has no sender or no hash, raises RpcError with code 32602.

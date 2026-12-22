@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Rpc.Transaction
 public import EthLib.Execution.Proofs.Rpc.Base
 public import EthLib.Execution.Rpc.TransactionInfo
+public import EthLib.Execution.Rpc.TxPool
 public import EthLib.Base.Except
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Execution.Proofs.Rpc.Json
@@ -19,7 +20,7 @@ So the round trip needs the parity of a typed transaction to be below 256.
 
 A transaction whose signature names a sender has a parity of 0 or 1, so it meets that bound.
 
-The object of a transaction of a block, which the methods return, reads back as the transaction.
+The object of a transaction of a block or of a pool reads back as that transaction.
 -/
 
 public section
@@ -356,6 +357,18 @@ theorem transactionOfJson_transactionInfoJson {r : BlockRecord} {index : Nat} {t
   obtain ⟨hash, -, h⟩ := bind_ok_iff.mp h
   have hinfo := Except.ok.inj h
   subst hinfo
+  have hpar := parityIsByte_of_recoverSender (mapError_ok_iff.mp hs)
+  exact transactionOfJson_extra _ _ tx (by simp) (by simp [txNames])
+    (by rintro t rfl; rfl) (by rintro t rfl; rfl) hpar
+
+/-- The reader of transactions reads the transaction back from the object of a pool transaction. -/
+theorem transactionOfJson_pendingTransactionJson {v : ChainView} {tx : Transaction}
+    {t : PoolTransaction} (h : v.poolTransaction tx = .ok t) :
+    transactionOfJson (pendingTransactionJson t) = .ok tx := by
+  unfold ChainView.poolTransaction at h
+  obtain ⟨sender, hs, h⟩ := bind_ok_iff.mp h
+  obtain ⟨hash, -, h⟩ := bind_ok_iff.mp h
+  cases h
   have hpar := parityIsByte_of_recoverSender (mapError_ok_iff.mp hs)
   exact transactionOfJson_extra _ _ tx (by simp) (by simp [txNames])
     (by rintro t rfl; rfl) (by rintro t rfl; rfl) hpar

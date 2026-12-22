@@ -1208,7 +1208,6 @@ Not yet released.
   `mem_queued_iff` (new, same file) shows that a listed transaction is queued exactly when the pool lacks a nonce of its sender from the nonce of the account up to its own, and `not_mem_split_of_lt` (new, same file) that a transaction below the nonce of its account is neither pending nor queued.
   The Python function `rpc.serve_pool` takes the inputs of `rpc.serve` except the pruned access lists, then the pool as texts of signed transaction objects.
   The tests run the three fixtures of the methods, with the transactions of the content file as the pool.
-  The other methods do not read the pool, so `eth_getTransactionByHash` does not find a pool transaction.
   No existing statement changes.
 - In Lean and Python, the chain view serves `testing_buildBlockV1` of execution-apis ([#6557](https://github.com/ethereum/EthLib/pull/6557)).
   `serveTesting` (new, `Engine/Testing.lean`) answers the method and passes every other method to the view.
@@ -6196,6 +6195,18 @@ Not yet released.
   `chainHeads_flag` no longer gives a validity; it states that the flag equals `isNodeExecutionOptimistic` at the node of the chain head.
   `forkChoiceResponse_exists_ok_of_gloas` (`Consensus/Proofs/BeaconApi/DebugReachable.lean`) drops its `optimistic.blocks = store.blocks` premise.
   Migration: pass `config` to `nodeValidity` and drop the `Except` bind; read `nodeView_execution` with the sides swapped and without `.ok`; use `chainHeads_flag` as an equation; drop the `sameBlocks` argument of `forkChoiceResponse_exists_ok_of_gloas`.
+
+- With a pool, the execution RPC answers `eth_getTransactionByHash` with the pending transaction when only the pool holds it, where it answered `null`.
+  The method text of execution-apis asks for this answer, the object `PendingTransactionInfo`.
+  `servePool` in Lean and `rpc.serve_pool` in Python take a pool, while `serve` takes none and keeps its answers.
+  Migration: to see that no canonical block includes a transaction, check for a `null` `blockHash` as well as a `null` answer.
+  In Lean, `ChainView.transactionByHashWithPool` (new, `Execution/Rpc/TxPool.lean`) is the lookup, and `FoundTransaction` (new, same file) tells a transaction of a block from one of the pool.
+  `transactionByHashWithPool_eq_included_iff` (new, `Execution/Proofs/Rpc/TxPool.lean`) shows that the pool never hides the block of a transaction.
+  `transactionByHashWithPool_eq_pooled_iff` and `transactionByHashWithPool_eq_none_iff` (new, same file) show when the lookup finds a transaction of the pool, and when it finds nothing.
+  `dispatchPool_getTransactionByHash` (new, same file) shows that a request with a pool runs this lookup.
+  `transactionByHash_eq_none_iff` (new, `Execution/Proofs/Rpc/TransactionInfo.lean`) shows when the lookup without a pool finds nothing.
+  `transactionOfJson_pendingTransactionJson` (new, `Execution/Proofs/Rpc/Transaction.lean`) reads a pool transaction back from its object.
+  No existing public statement changes.
 
 - In Lean, from Glamsterdam, the receipts of a block that passes its transition pass every check of EIP-7975, so these checks drop none of them ([#7041](https://github.com/ethereum/EthLib/pull/7041)).
   `checkPartialReceipts_of_stateTransitionWith` and `receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) take the bound on the total size only before Glamsterdam.
