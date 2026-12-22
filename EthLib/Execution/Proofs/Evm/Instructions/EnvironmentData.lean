@@ -40,6 +40,15 @@ theorem readFrame_of_length_lt {cost : Nat} {value : Evm fork Meter → U256}
   rcases hc : GasMeter.charge evm.gas cost with _ | _ <;>
     simp [bind, Except.bind, pure, Except.pure, Except.map, full]
 
+/-- An instruction that reads the frame, on a full stack: pay, then fail on the push. -/
+theorem readFrame_of_length_eq {cost : Nat} {value : Evm fork Meter → U256}
+    {evm : Evm fork Meter} (full : evm.stack.val.length = STACK_LIMIT) :
+    readFrame cost value evm =
+      (GasMeter.charge evm.gas cost).bind fun _ => .error .stackOverflow := by
+  simp only [readFrame, chargeGas, pushWord, Stack.push]
+  rcases hc : GasMeter.charge evm.gas cost with _ | _ <;>
+    simp [bind, Except.bind, pure, Except.pure, full]
+
 /-- A hash is unknown exactly when its block is in the window and the list has no entry for it.
 
 That entry is the one that BLOCKHASH reads, which gives 0 when it is missing. -/

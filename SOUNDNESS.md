@@ -2472,8 +2472,13 @@ These four rules state only that the error does not abort, since the check that 
 It holds at every fork with the one-counter meter, and needs no bound on that value.
 The opcode pays its price before a value of `2^256` or more aborts the run.
 So below the price its error halts only the frame (`errorsMeet_environmentStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsMemory.lean`).
-No rule covers a stack overflow at those opcodes.
-For NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY before Paris, such a rule would need the value to fit a word.
+`Logic.stack_overflow_of_environmentStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a full stack at ADDRESS, ORIGIN, CALLER, CALLVALUE, COINBASE and TIMESTAMP, PREVRANDAO from Paris, CHAINID from Istanbul and SLOTNUM from Glamsterdam, with the one-counter meter.
+Each of these opcodes pays its price, then pushes a word that the frame fixes, so its errors never abort the run.
+The frame halts out of gas below the price, and on a stack overflow from the price on (`readFrame_of_length_eq`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
+The rule holds for every gas, so it states only that the error is one of these two.
+No rule covers a stack overflow at NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY before Paris.
+With gas for the price, a value of `2^256` or more aborts the run there, so such a rule would need the value to fit a word.
+BLOCKHASH and BLOBHASH pop one word and push one, so they cannot overflow the stack.
 `Logic.gas_short_of_accountStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for too little gas at BALANCE, EXTCODESIZE, EXTCODECOPY, EXTCODEHASH and SELFBALANCE.
 It holds at every fork that has the opcode, with the one-counter meter: EXTCODEHASH from Constantinople, SELFBALANCE from Istanbul.
 From Berlin, the constant price of BALANCE, EXTCODESIZE, EXTCODECOPY and EXTCODEHASH is that of a warm access, and a cold access costs more by EIP-2929.
