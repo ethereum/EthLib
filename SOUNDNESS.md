@@ -14287,6 +14287,15 @@ So the check does not rest on one CPU architecture.
 On `master` and `pq` a running replay finishes, and a newer push replaces only a run that has not started.
 So a replay can skip a commit, but the latest commit on each of the two branches is always replayed.
 
+Two commits were also built from source and replayed with `scripts/replay.sh` outside the `replay` workflow.
+Each ran on x86-64 and on arm64 (Fujitsu A64FX).
+On `master` at `c4474ed4`, 2,329 of 2,413 modules replayed, and on `pq` at `246adf33`, 2,670 of 2,760.
+The script skips the other modules because they declare nothing, and no replay failed.
+The records, logs and build trees of the four runs are public in a [dataset of third-party replays][replays].
+These replays say nothing about any later commit, and they also use Lean's own kernel.
+
+[replays]: https://huggingface.co/datasets/Vertice-Criativo/lean-proof-replays/tree/ffe97bf50c4e8f7eb4d4af3427db001184ab7efc
+
 ## Gap D: does the use of EthLib hold together?
 
 ### D1. The client's obligations
