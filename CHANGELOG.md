@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, one theorem states exactly when the e2hs writer succeeds.
+- In Lean, one theorem states exactly when the e2hs writer succeeds ([#7107](https://github.com/ethereum/EthLib/pull/7107)).
   The first number must be below `2^64`, and each header and each proof must fit the limit of its SSZ list.
   Each record, the index included, must have fewer than `2^32` bytes of data.
   `encodeE2hs_ok_iff` (new, `Execution/Proofs/History/E2hsWrite.lean`) states it from the contents of the file alone, without the records that the writer makes.
