@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, gossip-accepted aggregates join into an on-chain aggregate that the block step accepts and a merged proof covers ([#7115](https://github.com/ethereum/EthLib/pull/7115)).
+  `getAttestationStatements_of_runKept_pq` and `verifyAggregates_of_getBlockProof` (new, `Consensus/Proofs/OnChainAggregate.lean`) carry attestation statements across runs from a common state and verify merged proofs from `getBlockProof`.
+  `onChainAggregate_statements_of_gossip_pq`, `checkAttestationCommittees_onChainAggregate_of_gossip_pq`, and `processAttestation_onChainAggregate_of_gossip_pq` (new, same file) lift the gossip-to-block on-chain aggregate theorems to PQ.
+
 - In Lean on the PQ branch, from PQ, a bound on the active validators that uses the configured committee counts keeps each committee within `MAX_VALIDATORS_PER_COMMITTEE` ([#7113](https://github.com/ethereum/EthLib/pull/7113)).
   `committeeSizes_of_length_le_of_pq` and `committeeSizes_of_rotation` (new, `Consensus/Proofs/PlausibleLiveness.lean`) give the committee size condition of a state from PQ, with no list of counts or with one.
   `size_le_of_getBeaconCommittee_of_length_le_of_pq`, `length_getActiveValidatorIndices_le_committeeCount_mul_of_pq` and `toNat_getCommitteeCountPerSlot_of_static` (new, `Consensus/Proofs/Accessors.lean`) are the steps with no list.

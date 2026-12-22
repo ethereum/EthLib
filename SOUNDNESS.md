@@ -7687,6 +7687,9 @@ Every other premise of that theorem reads the attestation only through its data.
 On the data they are the inclusion window, that the target epoch is the previous or the current epoch and is the epoch of the slot, the source checkpoint, and from Gloas the index of a vote for its own slot.
 The aggregate has the shared data (`computeOnChainAggregate_data`, `Consensus/Proofs/HonestProposer.lean`), so those premises on the shared data are premises on the aggregate.
 From Electra, before PQ and within one fork, `processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`) composes these results: under the premises below, the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted.
+From PQ, `checkAttestationCommittees_onChainAggregate_of_gossip_pq` and `processAttestation_onChainAggregate_of_gossip_pq` (`Consensus/Proofs/OnChainAggregate.lean`) prove the same for gossip-accepted aggregates.
+`onChainAggregate_statements_of_gossip_pq` (same file) shows that at any reached state, the attestation's statements concatenate the per-aggregate statements.
+Any sound merge of their proofs via `getBlockProof` verifies those concatenated statements (`verifyAggregates_of_getBlockProof`).
 It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs, and those of `processAttestation_exists_ok` on the shared data and on the state of the block.
 It drops two of the premises of `processAttestation_exists_ok` on the data and the state.
 Gossip already checks that the target epoch is the epoch of the slot (`slotEpoch_of_gossip`, same file).
