@@ -4333,9 +4333,12 @@ The theorems state these properties.
 - A peer below the gossip threshold that is not explicit gets no IWANT and no IWANT answer.
 - A GRAFT from an explicit peer, or within the backoff for a joined topic, gets a PRUNE.
 - A GRAFT for a joined topic from a peer with a negative score gets a PRUNE (`receiveRpc_graft_negative_prune`).
+  So does a GRAFT from an inbound peer when the mesh holds `D_hi` peers or more (`receiveRpc_graft_quota_prune`).
   The PRUNE carries the pruning backoff of the client choices.
   This holds for a peer that is neither explicit nor graylisted, out of its backoff for the topic, and outside the mesh of the topic.
   The backoff of the peer for the topic then ends at now plus the pruning backoff or later.
+- A GRAFT for a joined topic, in an RPC that the graylist does not drop, is never declined in silence (`receiveRpc_graft_answered`).
+  Its sender was already in the mesh, joins it and the RPC names its arrival, or gets a PRUNE.
 - An RPC from a peer with a negative score names no arrival in a mesh (`receiveRpc_graft_negative_event`).
 - No explicit peer enters a mesh.
 - An IWANT is answered only with messages that it named and that the message cache holds after the RPC.
@@ -4442,7 +4445,12 @@ The sources leave these points open, and the router takes one reading of each.
 - v1.0 does not forward a message that the router published itself.
   Under `StrictNoSign` a message names no sender, so the router knows its own messages only by the seen cache, which a publish must fill.
 - The ID of a message that fails validation stays in the seen cache.
-- A GRAFT declined under the outbound quota gets no answer.
+- A GRAFT declined under the outbound quota gets the PRUNE and the backoff of a GRAFT from a peer with a negative score.
+  [Gossipsub v1.0](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#gossipsub-the-gossiping-mesh-router) keeps mesh links bidirectional.
+  Its [Message Processing](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#message-processing) answers a GRAFT for a topic that the router left with a PRUNE, so that the sender removes its mesh link.
+  A GRAFT that the quota declines leaves the same one-sided link.
+  The router of [go-libp2p-pubsub](https://github.com/libp2p/go-libp2p-pubsub/blob/1ea9b5857a04af60ccfa3aee4d937be5142058d8/gossipsub.go#L1132-L1139) also answers with a PRUNE and records the backoff.
+  Its PRUNE may offer peers; this one offers none, as v1.1 "PRUNE Backoff and Peer Exchange" allows.
 - v1.1 says to extend the backoff on an early GRAFT, with no amount, so the caller passes it.
 - A received PRUNE without a backoff sets the backoff that the caller passes; v1.1 recommends one minute for `PruneBackoff`.
 - A received PRUNE never shortens a backoff, and the peers it offers are not recorded: connecting to them is a client choice.

@@ -16,7 +16,8 @@ Each step names the events of the peer score that it saw, for the score to count
 
 The sources are these sections of gossipsub v1.0 to v1.3, and of the pubsub interface.
 
-- v1.0: [Message Processing][proc], [Topic Membership][member] and [Heartbeat][heartbeat].
+- v1.0: [The gossiping mesh router][meshrouter] and [Message Processing][proc].
+- v1.0: [Topic Membership][member] and [Heartbeat][heartbeat].
 - v1.1: [Extended Validators][ext] and [Explicit Peering Agreements][explicit].
 - v1.1: [PRUNE Backoff and Peer Exchange][backoff] and [Outbound Mesh Quotas][quota].
 - v1.1: [Spam Protection Measures][spam], [Score Thresholds][thr] and [Flood Publishing][flood].
@@ -35,6 +36,7 @@ Each step comment names the section that it follows, or one of its subsections.
 
 Where the sources leave a case open, the comment says how EthLib reads it.
 
+[meshrouter]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.0.md#gossipsub-the-gossiping-mesh-router
 [proc]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.0.md#message-processing
 [ext]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#extended-validators
 [explicit]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#explicit-peering-agreements
@@ -223,7 +225,9 @@ structure ClientChoices where
   floodPublish : Bool
   /-- The backoff that a PRUNE carries when a mesh is pruned.
 
-  A PRUNE that refuses a GRAFT because the score of its sender is negative carries it too. -/
+  A PRUNE that refuses a GRAFT because the score of its sender is negative carries it too.
+
+  So does a PRUNE that refuses a GRAFT under the outbound quota. -/
   pruneBackoffS : UInt64
   /-- The backoff that a PRUNE carries when this node leaves a topic. -/
   unsubscribeBackoffS : UInt64
@@ -506,13 +510,23 @@ def receiveGraft (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs n
   -- Score Thresholds also emits no peer exchange towards such a peer.
   --
   -- EthLib's choice: the backoff of the peer on the topic ends at now plus that backoff, or later.
-  else if negative then
-    ({ s with backoff := extendBackoff s.backoff t src (now + pruneBackoffS.toNat * 1000) },
-      { out with control := out.control ++ [(src, pruneOf t pruneBackoffS)] })
+  --
   -- Outbound Mesh Quotas: with a mesh degree at `D_hi` or higher, only an outbound peer joins.
   --
-  -- EthLib sends no answer to a GRAFT that the quota declines.
-  else if p.D_high ≤ mesh.length ∧ src ∉ s.outbound then (s, out)
+  -- v1.1 does not say how to answer a GRAFT that the quota declines.
+  --
+  -- v1.0, The gossiping mesh router: mesh links are bidirectional.
+  --
+  -- v1.0, Message Processing: a router that left the topic answers a GRAFT with a PRUNE.
+  --
+  -- The sender then removes its mesh link.
+  --
+  -- EthLib's choice: a GRAFT that the quota declines gets the PRUNE and backoff above.
+  --
+  -- PRUNE Backoff: such a PRUNE may offer peers; EthLib's choice is to offer none.
+  else if negative ∨ (p.D_high ≤ mesh.length ∧ src ∉ s.outbound) then
+    ({ s with backoff := extendBackoff s.backoff t src (now + pruneBackoffS.toNat * 1000) },
+      { out with control := out.control ++ [(src, pruneOf t pruneBackoffS)] })
   -- Message Processing: the router adds the sender to `mesh[topic]`, here at its end.
   else
     ({ s with mesh := setPeers s.mesh t (mesh ++ [src]) },
