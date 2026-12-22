@@ -191,7 +191,7 @@ theorem runKept_of_processSlots_of_stateTransition {middle : Slot}
     midOk atOrAfter computed
 
 /-- A run keeps the active indices and the attester seed of each early enough epoch. -/
-private theorem RunKept.seedKept
+theorem RunKept.seedKept
     -- The state `after` follows `state` by a run of slots and blocks within one fork.
     (run : RunKept state after)
     {epoch : Epoch}

@@ -6,7 +6,6 @@ public import EthLib.Consensus.Proofs.Gossip.Attestation
 public import EthLib.Consensus.Proofs.Transition.AttestationAccepted
 public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.SigningContextKept
-public import EthLib.Cryptography.Proofs.Xmss.Checks
 import Batteries.Data.UInt
 import EthLib.Base.Proofs.Forall2
 import EthLib.Consensus.Proofs.Accessors
@@ -35,6 +34,12 @@ When each passes the committee check at a state, so does that attestation.
 The step of a later state of the same fork accepts it, under sufficient conditions.
 
 Gossip accepted the aggregates, runs keep committees and keys, and the data passes its checks there.
+
+From PQ the step checks no signature, and the same holds without the bounds of the indexed check.
+
+The statements of the on-chain aggregate at a later state are those of its network aggregates.
+
+A merge of their proofs, by increasing committee, proves them.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/
@@ -174,6 +179,8 @@ private theorem committees_of_ordered
       (getCommitteeIndices (keyed.2.committeeBits electra)).head? = some keyed.1) :
     -- Each aggregate of `ordered` names the committee of its entry alone.
     (∀ keyed ∈ ordered, getCommitteeIndices (keyed.2.committeeBits electra) = [keyed.1]) ∧
+      -- The committees of the entries increase strictly.
+      (ordered.map (·.1)).Pairwise (· < ·) ∧
       -- The on-chain aggregate names the committees of the entries, in order.
       getCommitteeIndices (attestation.committeeBits electra) = ordered.map (·.1) := by
   have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
@@ -199,7 +206,7 @@ private theorem committees_of_ordered
   have increasing : (ordered.map (·.1)).Pairwise (· < ·) :=
     ((List.pairwise_map.mpr sorted).and keysNodup).imp fun ⟨le, ne⟩ => UInt64.lt_of_le_of_ne le ne
   -- The committee bits mark exactly those committees, so they name them in order.
-  refine ⟨named, List.Pairwise.eq_of_mem_iff (getCommitteeIndices_sorted _
+  refine ⟨named, increasing, List.Pairwise.eq_of_mem_iff (getCommitteeIndices_sorted _
     (Nat.le_of_lt (UInt64.toNat_lt _))) increasing fun index => ?_⟩
   rw [BeaconApi.mem_getCommitteeIndices_iff (Nat.le_of_lt (UInt64.toNat_lt _)), List.mem_map]
   constructor
@@ -313,7 +320,7 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
   have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
     fun keyed member => permuted.mem_iff.mp (List.mem_map_of_mem member)
   -- Each sorted aggregate names its key alone, and the aggregate names the keys in order.
-  obtain ⟨named, committeesEq⟩ := committees_of_ordered
+  obtain ⟨named, -, committeesEq⟩ := committees_of_ordered
     (fun aggregate member => by
       obtain ⟨index, -, one, -, -⟩ := single aggregate member
       exact ⟨index, one⟩)
@@ -493,7 +500,7 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate
     computeOnChainAggregate_spec joined
   have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
     fun keyed member => permuted.mem_iff.mp (List.mem_map_of_mem member)
-  obtain ⟨named, committeesEq⟩ :=
+  obtain ⟨named, -, committeesEq⟩ :=
     committees_of_ordered one distinct joined permuted sorted heads
   have firstMember : first ∈ ordered := List.mem_of_head? firstHead
   have attestationData : attestation.data = data :=
@@ -522,27 +529,35 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate
     exact (each first firstMember).1
   · simpa [List.map_map, Function.comp_def, committeesEq, attestationData] using walked
 
-/-- From Electra, an aggregate passing its checks in one committee passes the committee check. -/
-theorem AggregateChecksPass.checkAttestationCommittees
+/-- From Electra, an aggregate of one committee, sized to it and with an attester, passes it. -/
+private theorem checkAttestationCommittees_of_single
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    {config : Config} {checks : SignatureChecks} {aggregate : Attestation preset fork}
-    {index : CommitteeIndex}
+    {config : Config} {aggregate : Attestation preset fork} {index : CommitteeIndex}
+    {committee : Array ValidatorIndex} {participants : List ValidatorIndex}
     -- The data index is allowed for the fork.
     (validIndex : isValidDataIndex fork aggregate.data.index = true)
     -- The committee bits name that one committee.
     (one : getCommitteeIndices (aggregate.committeeBits electra) = [index])
-    -- The aggregate passes its checks in the committee at `index`.
-    (pass : AggregateChecksPass config checks state aggregate index) :
+    -- The target is the epoch of the slot.
+    (slotEpoch : aggregate.data.target.epoch = computeEpochAtSlot preset aggregate.data.slot)
+    -- The committee index is below the count of committees in each slot of the target epoch.
+    (inRange : index < getCommitteeCountPerSlot config state aggregate.data.target.epoch)
+    -- The committee at `index` is `committee`.
+    (committeeOk : getBeaconCommittee config state aggregate.data.slot index = .ok committee)
+    -- The bits have one bit per member of it.
+    (sized : aggregate.aggregationBits.bits.size = committee.size)
+    -- The attesters of the aggregate are `participants`.
+    (participantsOk : getAttestingIndices config state aggregate = .ok participants)
+    -- There is one.
+    (nonempty : participants ≠ []) :
     -- The committee check passes.
     checkAttestationCommittees config state aggregate = .ok () := by
-  obtain ⟨committee, committeeOk, sized⟩ := pass.sized
-  obtain ⟨participants, participantsOk, nonempty⟩ := pass.attested
   -- The participants are read from the shuffle of the epoch of the slot, which checked the count.
   obtain ⟨active, shuffled, shuffleOk, -⟩ :=
     (getAttestingIndices_ok participantsOk).resolve_left nonempty
   have countOk := getCommitteeCountPerSlotChecked_of_attesterShuffle (config := config) shuffleOk
-  rw [← pass.slotEpoch] at countOk
+  rw [← slotEpoch] at countOk
   -- The committee alone has the participants as its attesters, so it has one.
   obtain ⟨attesters, attestersOk⟩ := committeeAttesters_ok sized
   have someAttester : attesters ≠ [] := by
@@ -560,9 +575,28 @@ theorem AggregateChecksPass.checkAttestationCommittees
     · rw [ite_eq_right gloas]
       exact (isValidDataIndex_of_lt_gloas gloas).mp validIndex
   · rw [one, attestationCommitteesSize_cons, countOk, committeeOk]
-    simp only [liftAccessor, mapError_ok_bind, ensure, pass.inRange, ↓reduceIte, ok_bind,
+    simp only [liftAccessor, mapError_ok_bind, ensure, inRange, ↓reduceIte, ok_bind,
       attestersOk, someAttester, attestationCommitteesSize_nil, ne_eq, not_false_eq_true,
       Nat.zero_add, sized]
+
+/-- From Electra, an aggregate passing its checks in one committee passes the committee check. -/
+theorem AggregateChecksPass.checkAttestationCommittees
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    {config : Config} {checks : SignatureChecks} {aggregate : Attestation preset fork}
+    {index : CommitteeIndex}
+    -- The data index is allowed for the fork.
+    (validIndex : isValidDataIndex fork aggregate.data.index = true)
+    -- The committee bits name that one committee.
+    (one : getCommitteeIndices (aggregate.committeeBits electra) = [index])
+    -- The aggregate passes its checks in the committee at `index`.
+    (pass : AggregateChecksPass config checks state aggregate index) :
+    -- The committee check passes.
+    checkAttestationCommittees config state aggregate = .ok () :=
+  let ⟨_, committeeOk, sized⟩ := pass.sized
+  let ⟨_, participantsOk, nonempty⟩ := pass.attested
+  checkAttestationCommittees_of_single electra validIndex one pass.slotEpoch pass.inRange
+    committeeOk sized participantsOk nonempty
 
 /-- The active validators of an aggregate passing its checks, times its committees, fit 64 bits. -/
 theorem AggregateChecksPass.length_mul_lt {config : Config} {checks : SignatureChecks}
@@ -918,31 +952,17 @@ theorem processAttestation_onChainAggregate_of_gossip
 
 /-! ## From PQ: gossip aggregates to block step and merged proof -/
 
-open Cryptography.Xmss in
-/-- A run keeps the active indices and attester seed of an early enough epoch. -/
-private theorem runKept_seedKept {after : BeaconState preset fork}
-    -- A run from `state` to `after` keeps active validators and mixes.
-    (run : RunKept state after) {epoch : Epoch}
-    -- The epoch is within the seed lookahead of `state`.
+/-- An epoch within the seed lookahead of a state has its activity fixed there. -/
+private theorem le_activityFixedEpoch_of_final {epoch : Epoch}
+    -- The epoch is at most the current epoch of `state` plus `MIN_SEED_LOOKAHEAD`.
     (final : epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- Activity for the epoch is fixed at `state`.
-    (fixed : epoch ≤ activityFixedEpoch state)
-    -- The mix read by the epoch stays inside the historical ring at `after`.
-    (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
-      epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    -- Both states share active indices, checked active indices, and the attester seed.
-    getActiveValidatorIndices after epoch = getActiveValidatorIndices state epoch ∧
-      getActiveValidatorIndicesChecked after epoch = getActiveValidatorIndicesChecked state epoch ∧
-      getSeed after epoch DOMAIN_BEACON_ATTESTER = getSeed state epoch DOMAIN_BEACON_ATTESTER := by
-  refine ⟨run.active.getActiveValidatorIndices_eq fixed,
-    run.active.getActiveValidatorIndicesChecked_eq fixed,
-    getSeed_eq_of_mix _ fun shifted reads => run.mixes shifted fun written low high same => ?_⟩
-  have lowLe := UInt64.le_iff_toNat_le.mp low
-  have highLe := UInt64.le_iff_toNat_le.mp high
-  have same := congrArg UInt64.toNat same
-  rw [UInt64.toNat_mod, UInt64.toNat_mod] at same
-  exact Nat.mod_ne_of_sub_lt (low := written.toNat) (high := shifted.toNat)
-    (length := preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (by omega) (by omega) same.symm
+    -- The preset fixes activity at least as far ahead, as mainnet and minimal do.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat) :
+    -- The activity of the epoch is fixed in `state`.
+    epoch ≤ activityFixedEpoch state := by
+  rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
+  have := epoch.toNat_lt
+  omega
 
 open Cryptography.Xmss in
 /-- From PQ, gossip acceptance at the vote state gives the aggregate checks and proof. -/
@@ -1025,33 +1045,14 @@ private theorem checkAttestationCommittees_single_pq {config : Config}
     (nonempty : participants ≠ []) :
     -- The aggregate passes the committee check at `state`.
     checkAttestationCommittees config state aggregate = .ok () := by
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
-  have committeeOk : getBeaconCommittee config state aggregate.data.slot index = .ok committee := by
-    rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk]
+  have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) pq
+  -- The shuffle reads the committee and the attesters, and from Gloas the index may be 1.
+  refine checkAttestationCommittees_of_single (Nat.le_trans (by decide) pq)
+    ((isValidDataIndex_of_gloas gloas).mpr small) one slotEpoch inRange ?_ sized ?_ nonempty
+  · rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk]
     exact cut
-  have participantsOk : getAttestingIndices config state aggregate = .ok participants := by
-    rw [getAttestingIndices_of_attesterShuffle shuffleOk]
+  · rw [getAttestingIndices_of_attesterShuffle shuffleOk]
     exact attesting
-  have countOk :=
-    getCommitteeCountPerSlotChecked_of_attesterShuffle (config := config) shuffleOk
-  rw [← slotEpoch] at countOk
-  obtain ⟨attesters, attestersOk⟩ := committeeAttesters_ok sized
-  have someAttester : attesters ≠ [] := by
-    obtain ⟨validator, member⟩ := List.exists_mem_of_ne_nil _ nonempty
-    obtain ⟨committee', here, committeeOk', hereOk, inHere⟩ :=
-      (mem_getAttestingIndices_of_single electra shuffleOk one participantsOk validator).mp member
-    rw [committeeOk, Except.ok.injEq] at committeeOk'
-    subst committeeOk'
-    rw [attestersOk, Except.ok.injEq] at hereOk
-    exact hereOk ▸ List.ne_nil_of_mem inHere
-  refine (checkAttestationCommittees_eq_ok_iff_of_electra electra).mpr ⟨?_, ?_⟩
-  · have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) pq
-    rw [ite_eq_left gloas]
-    exact UInt64.lt_of_le_of_lt small (by decide)
-  · rw [one, attestationCommitteesSize_cons, countOk, committeeOk]
-    simp only [liftAccessor, mapError_ok_bind, ensure, inRange, ↓reduceIte, ok_bind,
-      attestersOk, someAttester, attestationCommitteesSize_nil, ne_eq, not_false_eq_true,
-      Nat.zero_add, sized]
 
 /-- One committee block gives a singleton list of attester groups. -/
 private theorem groups_single {slot : Slot} {perSlot : UInt64} {active : Array ValidatorIndex}
@@ -1163,16 +1164,6 @@ private theorem attestationStatementsOf_join {config : Config}
   intro statement member
   exact messages statement (by simpa using member)
 
-/-- A pointwise existential over a list lifts to a `List.Forall₂` witness. -/
-private theorem exists_forall₂ {α β : Type} {R : α → β → Prop} :
-    ∀ {xs : List α}, (∀ x ∈ xs, ∃ y, R x y) → ∃ ys, List.Forall₂ R xs ys
-  | [], _ => ⟨[], .nil⟩
-  | x :: rest, each => by
-    obtain ⟨y, holds⟩ := each x List.mem_cons_self
-    obtain ⟨ys, tail⟩ := exists_forall₂ (xs := rest)
-      (fun other member => each other (List.mem_cons_of_mem _ member))
-    exact ⟨y :: ys, .cons holds tail⟩
-
 open Cryptography.Xmss in
 /-- From PQ, gossip-accepted aggregates join into an attestation checked at the vote state. -/
 private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
@@ -1266,7 +1257,8 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
         (by rw [dataOf]; exact shuffleOk) (by rw [dataOf]; exact cut) sized
         (by rw [dataOf]; exact attesting) nonempty
   · obtain ⟨keyed, keyedPerm, keyedSorted, heads, bitsEq, -⟩ := computeOnChainAggregate_spec joined
-    obtain ⟨named, committeesEq⟩ := committees_of_ordered (fun aggregate member => by
+    obtain ⟨named, keysIncreasing, committeesEq⟩ := committees_of_ordered
+      (fun aggregate member => by
         obtain ⟨signed, signedMember, rfl⟩ := List.mem_map.mp member
         obtain ⟨-, index, -, -, -, -, -, one, -⟩ := each signed signedMember
         exact ⟨index, one⟩) distinct joined keyedPerm keyedSorted heads
@@ -1282,18 +1274,7 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
         (key signed.message.aggregate, signed.message.aggregate) := by
       refine List.Perm.eq_of_pairwise (le := fun a b => a.1 < b.1)
         (fun a b _ _ ab ba => absurd (UInt64.lt_trans ab ba) (UInt64.lt_irrefl _)) ?_ ?_ ?_
-      · have keysNodup : (keyed.map (·.1)).Nodup := by
-          have flat : keyed.flatMap (fun k => getCommitteeIndices (k.2.committeeBits electra)) =
-              keyed.map (·.1) :=
-            (List.flatMap_congr named).trans (List.flatMap_pure_eq_map Prod.fst keyed)
-          have reordered : (keyed.map (·.2)).flatMap (fun aggregate =>
-              getCommitteeIndices (aggregate.committeeBits electra)) =
-              keyed.flatMap fun k => getCommitteeIndices (k.2.committeeBits electra) := by
-            simp [List.flatMap_map]
-          rw [← flat, ← reordered]
-          exact (keyedPerm.flatMap_right _).nodup_iff.mpr distinct
-        exact List.pairwise_map.mp (((List.pairwise_map.mpr keyedSorted).and keysNodup).imp
-          fun ⟨le, ne⟩ => UInt64.lt_of_le_of_ne le ne)
+      · exact List.pairwise_map.mp keysIncreasing
       · have flat : ordered.flatMap (fun signed =>
             getCommitteeIndices (signed.message.aggregate.committeeBits electra)) =
             ordered.map (fun signed => key signed.message.aggregate) :=
@@ -1352,10 +1333,14 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
 /-- From PQ, two states keeping the keys of a common state agree on each leanXMSS public key. -/
 private theorem xmssPubkey_eq_of_common (pq : .pq ≤ fork)
     {common one other : BeaconState preset fork}
-    -- Both states keep the signing context of `common`.
-    (toOne : SigningContextKept common one) (toOther : SigningContextKept common other)
-    -- Both registries hold the keys of their fork.
-    (oneKeys : KeysOfFork one) (otherKeys : KeysOfFork other) {position : Nat}
+    -- The state `one` keeps the signing context of `common`.
+    (toOne : SigningContextKept common one)
+    -- The state `other` keeps the signing context of `common`.
+    (toOther : SigningContextKept common other)
+    -- The registry of `one` holds the keys of its fork.
+    (oneKeys : KeysOfFork one)
+    -- The registry of `other` holds the keys of its fork.
+    (otherKeys : KeysOfFork other) {position : Nat}
     -- The position is inside `common`'s validator registry.
     (inside : position < common.validators.data.size) :
     -- Both states hold the same leanXMSS key at `position`.
@@ -1375,8 +1360,10 @@ private theorem xmssPubkey_eq_of_common (pq : .pq ≤ fork)
 
 /-- Two runs from a common state agree on attester shuffle and committee count for an epoch. -/
 private theorem shuffle_count_agree {config : Config} {common one other : BeaconState preset fork}
-    -- Both states keep active validators and mixes from `common`.
-    (oneRun : RunKept common one) (otherRun : RunKept common other) {epoch : Epoch}
+    -- The state `one` keeps active validators and mixes from `common`.
+    (oneRun : RunKept common one)
+    -- The state `other` keeps active validators and mixes from `common`.
+    (otherRun : RunKept common other) {epoch : Epoch}
     -- The epoch is within the seed lookahead of `common`.
     (final : epoch.toNat ≤ (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- Activity for the epoch is fixed at `common`.
@@ -1391,8 +1378,8 @@ private theorem shuffle_count_agree {config : Config} {common one other : Beacon
     attesterShuffle other epoch = attesterShuffle one epoch ∧
       getCommitteeCountPerSlot config other epoch = getCommitteeCountPerSlot config one epoch ∧
       getActiveValidatorIndices one epoch = getActiveValidatorIndices common epoch := by
-  obtain ⟨activeOne, checkedOne, seedOne⟩ := runKept_seedKept oneRun final fixed oneInRing
-  obtain ⟨activeOther, checkedOther, seedOther⟩ := runKept_seedKept otherRun final fixed otherInRing
+  obtain ⟨activeOne, checkedOne, seedOne⟩ := oneRun.seedKept final fixed oneInRing
+  obtain ⟨activeOther, checkedOther, seedOther⟩ := otherRun.seedKept final fixed otherInRing
   refine ⟨?_, ?_, activeOne⟩
   · unfold attesterShuffle
     rw [seedOne, seedOther, checkedOne, checkedOther]
@@ -1406,17 +1393,17 @@ theorem getAttestationStatements_of_runKept_pq {config : Config}
     (pq : .pq ≤ fork)
     {common one other : BeaconState preset fork} {attestation : Attestation preset fork}
     {statements : Array XMSSAggregateStatement}
-    -- Both states keep active validators and mixes from `common`.
+    -- The state `one` keeps active validators and mixes from `common`.
     (oneRun : RunKept common one)
-    -- The second state keeps active validators and mixes from `common`.
+    -- The state `other` keeps active validators and mixes from `common`.
     (otherRun : RunKept common other)
-    -- The first state keeps the signing context of `common`.
+    -- The state `one` keeps the signing context of `common`.
     (oneContext : SigningContextKept common one)
-    -- The second state keeps the signing context of `common`.
+    -- The state `other` keeps the signing context of `common`.
     (otherContext : SigningContextKept common other)
-    -- Both registries hold the keys of their fork.
+    -- The registry of `one` holds the keys of its fork.
     (oneKeys : KeysOfFork one)
-    -- The second registry holds the keys of its fork.
+    -- The registry of `other` holds the keys of its fork.
     (otherKeys : KeysOfFork other)
     -- The attestation's epoch is within the seed lookahead of `common`.
     (final : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
@@ -1466,82 +1453,6 @@ theorem getAttestationStatements_of_runKept_pq {config : Config}
   rw [activeEq] at active
   exact (xmssPubkey_eq_of_common pq oneContext otherContext oneKeys otherKeys
     (lt_size_of_mem_getActiveValidatorIndices active)).symm
-
-open Cryptography.Xmss in
-/-- Pair verified statements with their aggregate proof bytes. -/
-private theorem parts_of_forall₂ {checks : SignatureChecks}
-    {ordered : List (SignedAggregateAndProof preset fork)}
-    -- The fork is PQ or later.
-    (pq : .pq ≤ fork)
-    {statements : List (Array XMSSAggregateStatement)} :
-    -- Each aggregate's proof verifies its own statements.
-    List.Forall₂ (fun signed own =>
-      checks.xmss.verifyAggregates own ⟨(signed.message.proof pq).data⟩ = true) ordered
-      statements →
-    -- The statements and proof bytes pair into verified parts.
-    ∃ parts : List (Array XMSSAggregateStatement × ByteArray),
-      -- The first projections recover `statements`.
-      parts.map (·.1) = statements ∧
-      -- The second projections recover the proof bytes.
-      parts.map (·.2) = ordered.map (fun signed => ⟨(signed.message.proof pq).data⟩) ∧
-      -- Every pair passes verification.
-      ∀ part ∈ parts, checks.xmss.verifyAggregates part.1 part.2 = true
-  | .nil => ⟨[], rfl, rfl, by simp⟩
-  | .cons (a := signed) (b := own) head tail => by
-    obtain ⟨parts, firsts, seconds, verified⟩ := parts_of_forall₂ pq tail
-    refine ⟨(own, ⟨(signed.message.proof pq).data⟩) :: parts, by simp [firsts],
-      by simp [seconds], ?_⟩
-    intro part member
-    rcases List.mem_cons.mp member with rfl | member
-    · exact head
-    · exact verified part member
-
-open Cryptography.Xmss in
-/-- From PQ, merging verified aggregate proofs in order verifies their concatenated statements. -/
-theorem verifyAggregates_of_getBlockProof {checks : SignatureChecks}
-    -- The fork is PQ or later.
-    (pq : .pq ≤ fork) {merger : XMSSProver}
-    -- The merger is sound for the verifier checks.
-    (merges : merger.MergeSoundOn checks.xmss)
-    {ordered : List (SignedAggregateAndProof preset fork)}
-    {statements : List (Array XMSSAggregateStatement)}
-    -- Each aggregate's proof verifies its statements.
-    (verified : List.Forall₂ (fun signed own =>
-      checks.xmss.verifyAggregates own ⟨(signed.message.proof pq).data⟩ = true) ordered
-      statements)
-    -- At least one aggregate is present.
-    (nonempty : ordered ≠ []) {proof : AttestationProof preset}
-    -- Merging the ordered proofs succeeds with `proof`.
-    (merged : getBlockProof merger (ordered.map (·.message.proof pq)).toArray = .ok proof) :
-    -- The merged proof verifies the concatenated statements.
-    checks.xmss.verifyAggregates (statements.flatMap (·.toList)).toArray ⟨proof.data⟩ = true := by
-  obtain ⟨parts, firsts, seconds, partsVerified⟩ := parts_of_forall₂ pq verified
-  have partsNonempty : parts ≠ [] := by
-    intro empty
-    rw [empty, List.map_nil] at seconds
-    exact nonempty (List.map_eq_nil_iff.mp seconds.symm)
-  have accepted := merges parts.toArray (by simpa using partsNonempty)
-    (fun part member => partsVerified part (List.mem_toArray.mp member))
-  unfold getBlockProof at merged
-  have sizeNe : (ordered.map (·.message.proof pq)).toArray.size ≠ 0 := by
-    simpa using nonempty
-  rw [ite_eq_right sizeNe] at merged
-  dsimp only at merged
-  split at merged
-  · simp only [Except.ok.injEq] at merged
-    subst merged
-    have flat : parts.toArray.flatMap (·.1) = (statements.flatMap (·.toList)).toArray := by
-      rw [← firsts]
-      apply Array.toList_inj.mp
-      simp [List.flatMap_map]
-    have bytes : parts.toArray.map (·.2) =
-        (ordered.map (·.message.proof pq)).toArray.map fun proof => ⟨proof.data⟩ := by
-      apply Array.toList_inj.mp
-      simp only [List.map_toArray, seconds, List.map_map]
-      rfl
-    rw [flat, bytes] at accepted
-    exact accepted
-  · exact absurd merged (by simp)
 
 /-- Single-committee aggregates with distinct committees can be ordered by increasing committee. -/
 private theorem exists_sorted_pq (pq : .pq ≤ fork)
@@ -1639,9 +1550,9 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
     (voteContext : SigningContextKept common vote)
     -- `stark` keeps the signing context of `common`.
     (starkContext : SigningContextKept common stark)
-    -- Both registries hold the keys of their fork.
+    -- The registry of `vote` holds the keys of its fork.
     (voteKeys : KeysOfFork vote)
-    -- The target registry holds the keys of its fork.
+    -- The registry of `stark` holds the keys of its fork.
     (starkKeys : KeysOfFork stark)
     -- The slot's epoch is within the seed lookahead of `common`.
     (final : (computeEpochAtSlot preset data.slot).toNat ≤
@@ -1669,10 +1580,7 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
         getBlockProof merger (ordered.map (·.message.proof pq)).toArray = .ok proof →
         checks.xmss.verifyAggregates (statements.flatMap (·.toList)).toArray ⟨proof.data⟩ =
           true := by
-  have fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common := by
-    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-    have := (computeEpochAtSlot preset data.slot).toNat_lt
-    omega
+  have fixed := le_activityFixedEpoch_of_final final lookahead
   have nonempty : signedAggregates ≠ [] := by
     obtain ⟨_, perm, -, -, -, -, first, firstHead, -⟩ := computeOnChainAggregate_spec joined
     obtain ⟨signed, member, -⟩ := List.mem_map.mp
@@ -1685,8 +1593,24 @@ theorem onChainAggregate_statements_of_gossip_pq {config : Config} {checks : Sig
     voteContext starkContext voteKeys starkKeys (by rw [attestationData]; exact final)
     (by rw [attestationData]; exact fixed) (by rw [attestationData]; exact voteInRing)
     (by rw [attestationData]; exact starkInRing) statedVote,
-    fun merger proof merges merged => verifyAggregates_of_getBlockProof pq merges verified
-      (fun empty => nonempty (List.Perm.eq_nil (empty ▸ permuted.symm))) merged⟩
+    fun merger proof merges merged => ?_⟩
+  -- Pair the statements of each aggregate with its proof, in order.
+  have paired : List.Forall₂ (fun own (part : AttestationProof preset) =>
+      checks.xmss.verifyAggregates own ⟨part.data⟩ = true) statements
+      (ordered.map (·.message.proof pq)) :=
+    List.forall₂_map_right_iff.mpr verified.flip
+  have lengths := paired.length_eq
+  have orderedNonempty : ordered ≠ [] := fun empty =>
+    nonempty (List.Perm.eq_nil (empty ▸ permuted.symm))
+  have mergedValid := verifyAggregates_of_getBlockProof merges
+    (parts := (statements.zip (ordered.map (·.message.proof pq))).toArray)
+    (fun ⟨own, part⟩ member => List.forall₂_zip paired (List.mem_toArray.mp member))
+    (by simpa [lengths] using orderedNonempty)
+    (by simpa [List.map_snd_zip, lengths] using merged)
+  have firsts : (statements.zip (ordered.map (·.message.proof pq))).map (·.1) = statements :=
+    List.map_fst_zip (Nat.le_of_eq lengths)
+  rw [← firsts, List.flatMap_map]
+  simpa using mergedValid
 
 /-- From PQ, the on-chain aggregate of gossip-accepted aggregates passes committees at `block`. -/
 theorem checkAttestationCommittees_onChainAggregate_of_gossip_pq {config : Config}
@@ -1728,10 +1652,7 @@ theorem checkAttestationCommittees_onChainAggregate_of_gossip_pq {config : Confi
     -- The joined attestation passes the committee check at `block`.
     checkAttestationCommittees config block attestation = .ok () := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
-  have fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common := by
-    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-    have := (computeEpochAtSlot preset data.slot).toNat_lt
-    omega
+  have fixed := le_activityFixedEpoch_of_final final lookahead
   obtain ⟨sorted, sortedPerm, sortedIncreasing⟩ := exists_sorted_pq pq (fun signed member => by
       obtain ⟨_, _, _, _, acceptedOne, voteOk⟩ := accepted signed member
       rw [← sameData signed member] at voteOk
@@ -1752,7 +1673,7 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
     (pq : .pq ≤ fork)
     {signedAggregates : List (SignedAggregateAndProof preset fork)}
     {data : AttestationData} {attestation : Attestation preset fork}
-    {common vote block : BeaconState preset fork} {budget scoreBound : Nat} {parentSlot : Slot}
+    {common vote block : BeaconState preset fork} {budget scoreBound : Nat} (parentSlot : Slot)
     -- Every aggregate carries the shared data.
     (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
     -- Gossip accepts each aggregate at a store whose vote state is `vote`.
@@ -1771,14 +1692,6 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
     (voteRun : RunKept common vote)
     -- `block` keeps active validators and mixes from `common`.
     (blockRun : RunKept common block)
-    -- `vote` keeps the signing context of `common`.
-    (voteContext : SigningContextKept common vote)
-    -- `block` keeps the signing context of `common`.
-    (blockContext : SigningContextKept common block)
-    -- Both registries hold the keys of their fork.
-    (voteKeys : KeysOfFork vote)
-    -- The block registry holds the keys of its fork.
-    (blockKeys : KeysOfFork block)
     -- The slot's epoch is within the seed lookahead of `common`.
     (final : (computeEpochAtSlot preset data.slot).toNat ≤
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
@@ -1790,9 +1703,9 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
     -- The mix stays in the ring at `block`.
     (blockInRing : (getCurrentEpoch block).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The historical roots ring reaches the previous epoch.
+    -- The buffer of block roots reaches the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The historical roots ring holds at least two epochs.
+    -- It reaches the slot before the first slot of the previous epoch.
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- Adding the historical root window to the block slot fits in 64 bits.
     (slotRoom : block.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
@@ -1832,10 +1745,7 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
         ∀ attester ∈ attesters, TargetFlagAt (recentParticipation after
           (Nat.le_trans (by decide) pq) (data.target.epoch == getCurrentEpoch block))
           attester.toNat := by
-  have fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common := by
-    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-    have := (computeEpochAtSlot preset data.slot).toNat_lt
-    omega
+  have fixed := le_activityFixedEpoch_of_final final lookahead
   obtain ⟨sorted, sortedPerm, sortedIncreasing⟩ := exists_sorted_pq pq (fun signed member => by
       obtain ⟨_, _, _, _, acceptedOne, voteOk⟩ := accepted signed member
       rw [← sameData signed member] at voteOk
@@ -1847,9 +1757,12 @@ theorem processAttestation_onChainAggregate_of_gossip_pq {config : Config}
   have committees := checkAttestationCommittees_onChainAggregate_of_gossip_pq pq sameData accepted
     distinct joined voteRun blockRun final lookahead voteInRing blockInRing
   subst attestationData
-  have statedBlock := getAttestationStatements_of_runKept_pq pq voteRun blockRun voteContext
-    blockContext voteKeys blockKeys final fixed voteInRing blockInRing statedVote
-  obtain ⟨attesters, attestersOk⟩ := attesters_of_statements_pq pq statedBlock
+  -- The attesters read at `vote` are those at `common`, and so those at `block`.
+  obtain ⟨attesters, attestersVote⟩ := attesters_of_statements_pq pq statedVote
+  have attestersOk : getAttestingIndices config block attestation = .ok attesters := by
+    rw [blockRun.getAttestingIndices_eq final fixed blockInRing,
+      ← voteRun.getAttestingIndices_eq final fixed voteInRing]
+    exact attestersVote
   exact processAttestation_exists_ok (Nat.le_trans (by decide) pq) parentSlot roots
     (fun _ => gloasRoots) slotRoom increment scaled holds participation room recent slotEpoch past
     (fun before => absurd pq (Nat.not_le_of_lt before)) (fun _ => earlyPq)
