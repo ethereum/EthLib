@@ -842,6 +842,21 @@ theorem ProposalAt.mem_view {J : Set ValidatorIndex}
   rw [proposal.atTime, Nat.max_zero]
   exact late
 
+/-- The proposed block has a root, and the store of the proposer holds no block there. -/
+theorem ProposalAt.rooted {J : Set ValidatorIndex}
+    {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
+      genesisTimeMs) J} {v : ValidatorIndex} {slot : Slot} {time n : ℕ}
+    {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed) :
+    ∃ root, SszType.hashTreeRoot signed.message = .ok root ∧
+      ¬ ((e.world n).state v).blocks.contains root := by
+  obtain ⟨after, added⟩ := proposal.accepted
+  -- The block handler accepts the block only once its root is computed.
+  obtain ⟨root, rooted⟩ : ∃ root, SszType.hashTreeRoot signed.message = .ok root := by
+    revert added
+    unfold Store.onBlock
+    cases SszType.hashTreeRoot signed.message <;> simp [Except.mapError, bind, Except.bind]
+  exact ⟨root, rooted, by simp [proposal.fresh root rooted]⟩
+
 end Duty
 
 /-! ## An execution where an honest validator proposes -/

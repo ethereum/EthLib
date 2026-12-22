@@ -6484,6 +6484,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `ProposalAt.extendsPayload_of_timely` and `ProposalAt.paymentRelease_of_timely` no longer take proofs of a positive slot duration and of the verification of the parent payload, and `VoteAt.head_full_of_timely` no longer takes the second ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  Omit the `slots` and `verified` arguments; the conclusions are unchanged.
+  `ProposalAt.rooted` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) gives the fresh root of an accepted proposal.
+  `Store.isPayloadVerified_of_mem_getNodeChildren` (new, `Consensus/Proofs/ForkChoice/Head.lean`) gives payload verification for a full child.
+
 - In Lean, rounding an amount down to an increment fails with a division by zero on a zero increment, as the consensus specification does.
   `roundToIncrement` (`Consensus/Churn.lean`) and `getValidatorFromDeposit` (`Consensus/Transition/Operations.lean`) return an `Except ArithError`, and give `.error .divisionByZero`.
   The churn limits `getBalanceChurnLimit`, `getActivationExitChurnLimit`, `getExitChurnLimit`, `getActivationChurnLimit` and `getConsolidationChurnLimit` (`Consensus/Churn.lean`) give `.error (.arith .divisionByZero)`, an `AccessorError`.

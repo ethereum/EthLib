@@ -554,12 +554,8 @@ theorem ProposalAt.finalizedOnChain {v : ValidatorIndex} {slot : Slot} {time n :
     ((e.world n).state v).FinalizedOnChain signed.message.parentRoot
       ((e.world n).state v).finalizedCheckpoint slot := by
   obtain ⟨after, step⟩ := proposal.accepted
-  obtain ⟨root, rooted⟩ : ∃ root, SszType.hashTreeRoot signed.message = .ok root := by
-    revert step
-    unfold Store.onBlock
-    cases SszType.hashTreeRoot signed.message <;> simp [Except.mapError, bind, Except.bind]
-  obtain ⟨run⟩ := Store.addBlock_run
-    (Store.onBlock_addBlock rooted (by simp [proposal.fresh root rooted]) step)
+  obtain ⟨root, rooted, new⟩ := proposal.rooted
+  obtain ⟨run⟩ := Store.addBlock_run (Store.onBlock_addBlock rooted new step)
   obtain ⟨-, ⟨finalizedSlot, ok, lt⟩, onChain⟩ := Store.validateOnBlock_checks run.validOk
   exact ⟨finalizedSlot, ok, proposal.inSlot ▸ lt, onChain⟩
 

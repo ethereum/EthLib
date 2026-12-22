@@ -369,6 +369,32 @@ theorem mem_getNodeChildren_of_gloas {node child : ForkChoiceNode}
     rw [empty] at built
     cases built
 
+/-- From Gloas, a full child of a node has a root whose payload the store has verified. -/
+theorem isPayloadVerified_of_mem_getNodeChildren (gloas : .glamsterdam ≤ fork)
+    {node child : ForkChoiceNode} {children : List ForkChoiceNode}
+    -- The children of the node are `children`.
+    (found : store.getNodeChildren node = .ok children)
+    -- The child is one of them, and it is full.
+    (mem : child ∈ children) (full : child.payloadStatus = .full) :
+    store.isPayloadVerified gloas child.root = true := by
+  by_cases pending : node.payloadStatus = .pending
+  · -- A pending node has its full node as a child only once the payload is verified.
+    rw [getNodeChildren_of_pending gloas pending, Except.ok.injEq] at found
+    subst found
+    simp only [List.mem_cons] at mem
+    rcases mem with same | rest
+    · rw [same] at full
+      cases full
+    · split at rest
+      · rename_i verified
+        rw [List.mem_singleton.mp rest]
+        exact verified
+      · cases rest
+  · -- A node that is not pending has only pending children.
+    have := ((mem_getNodeChildren_of_gloas gloas pending found).mp mem).1
+    rw [full] at this
+    cases this
+
 /-- The children of a node can be computed when the store holds its block. -/
 theorem getNodeChildren_ok_of_known {root : Root} {status : PayloadStatus}
     {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
@@ -1339,22 +1365,8 @@ private theorem getHeadFrom_full_verified (gloas : .glamsterdam ≤ fork)
   obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
   obtain ⟨source, member, pair⟩ := mapM_ok_mem weightedOk _ mem
   obtain ⟨rfl, -⟩ := Store.weighNode_ok_iff.mp pair
-  have inChildren := (List.mem_filter.mp member).1
-  by_cases pending : start.payloadStatus = .pending
-  · rw [Store.getNodeChildren_of_pending gloas pending, Except.ok.injEq] at childrenOk
-    subst childrenOk
-    simp only [List.mem_cons] at inChildren
-    rcases inChildren with same | rest
-    · rw [same] at childFull
-      cases childFull
-    · split at rest
-      · rename_i verified
-        rw [List.mem_singleton.mp rest]
-        exact verified
-      · cases rest
-  · have := ((Store.mem_getNodeChildren_of_gloas gloas pending childrenOk).mp inChildren).1
-    rw [childFull] at this
-    cases this
+  exact Store.isPayloadVerified_of_mem_getNodeChildren gloas childrenOk
+    (List.mem_filter.mp member).1 childFull
 
 /-- From Gloas, a full head of a store is a node whose payload the store has verified. -/
 theorem isPayloadVerified_of_getHead (gloas : .glamsterdam ≤ fork) {head : ForkChoiceNode}
