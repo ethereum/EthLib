@@ -3523,6 +3523,10 @@ It does not show which accounts a given contract or transaction reads, such as t
 `sameOutside_delegate` proves that a delegation changes no account, storage or transient storage but the authority's.
 `getCode_delegate_of_ne` proves that a delegation keeps the code under every hash but the hash of the code it sets.
 `getCode_delegate_self` proves that a delegation stores the code it sets under its hash, when that hash is not the hash of the empty code.
+Up to BPO5, EthLib refunds an authority that has an account, as the rationale of [EIP-7702](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#charge-maximum-cost-upfront) says.
+Step 7 of [its behavior](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior) refunds one that is not empty.
+`refund_applyAuthorization_of_not_empty` (`Execution/Proofs/Transactions/NoEmptyAccount.lean`) proves that the two agree for an accepted authorization, from Paris on.
+It assumes that the authority holds no empty account before the first authorization of the list.
 
 Real code is neither empty nor a delegation indicator.
 `authorityAccepts_of_code` proves that an authority with real code refuses every authorization.
@@ -13158,7 +13162,16 @@ Empty accounts in the state before a block are a case that no source after Paris
 [EIP-7523](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification) states that none exists on a chain past Paris.
 From Paris, EthLib keeps an empty account that a call of no value touches, as execution-specs does.
 The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification) deletes it, and implementations apply that rule, so a state test with such an account before the block gets other states from them.
-No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
+From Paris, a block that passes its transition adds no empty account to the state before it (`emptyAccount_of_stateTransition`, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
+So a chain whose state holds none never reaches one by blocks from Paris (`BlockChain.Reaches.noEmptyAccount`, same file).
+EIP-7523 requires that the state before the Merge block holds none, and that a chain merged at genesis has none in its genesis.
+No theorem proves either, so both stay assumptions about the chain.
+The state root tells an empty account from no account, up to a hash collision.
+The rebuild from the block access list (see A2) reads both as the empty account.
+If the state before the block holds no empty account, that state and the list also tell which addresses have no account after it (`stateTransition_absent_iff_of_wipeAllowed`, `Execution/Proofs/Blocks/BodyFollow.lean`).
+This takes the premises of the rebuild.
+A theorem that needs a state with no empty account takes that as a hypothesis.
+The other theorems describe EthLib's reading of a state that holds one.
 
 ### A2. Hypotheses inside theorems
 
