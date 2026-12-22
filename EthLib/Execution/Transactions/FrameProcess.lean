@@ -253,6 +253,13 @@ inductive SetDelegateOutcome where
   /-- The indicator is written, with the execution gas left and the state gas left. -/
   | written (state : TransactionState) (gasLeft pool : Nat)
 
+/-- Whether the frame's call selects a precompile at its target.
+
+A simulation can move a precompile, so use the same map as the message call. -/
+def frameHasPrecompile (fork : Fork) (precompiles : Address → Option Address)
+    (target : Address) : Bool :=
+  (precompiles target).any fun address => Precompiles.isPrecompile fork address.toU256.toNat
+
 /-- Whether a sender without code runs set-delegate at a target `account`.
 
 The [default code][default] checks the first byte of a `SENDER` frame to the sender.
@@ -262,12 +269,13 @@ A keyed account takes the separate path that reads its stored key.
 The check of Hegotá only mirrors the fork of the frame transaction, which starts there.
 
 [default]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#default-code -/
-def runsSetDelegate (fork : Fork) (env : FrameTxEnv) (frame : Frame) (account : Account) : Bool :=
+def runsSetDelegate (fork : Fork) (env : FrameTxEnv) (frame : Frame) (account : Account)
+    (precompiles : Address → Option Address := some) : Bool :=
   let target := env.tx.resolveTarget frame
   -- Frame transactions, and the indicators of EIP-7851, start at Hegotá.
   decide (.hegota ≤ fork) &&
   -- EIP-8141, Behavior: the default code runs at an empty code hash, after the other targets.
-  decide (target ∉ precompileAddresses fork) && !isProtocolVerifier fork target &&
+  !frameHasPrecompile fork precompiles target && !isProtocolVerifier fork target &&
     account.codeHash == EMPTY_CODE_HASH &&
     -- EIP-8141, Default code: a `SENDER` frame to the sender, with the selector.
     frame.mode == .sender && target == env.tx.sender &&
@@ -313,12 +321,12 @@ def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTx
 
 [op]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#set-delegate-operation -/
 def runsKeyedSetDelegate (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
-    (frame : Frame) (target : Address) : Bool :=
+    (frame : Frame) (target : Address) (precompiles : Address → Option Address := some) : Bool :=
   -- EIP-8141, Default code: a sender frame to the sender with the one-byte selector.
   decide (.hegota ≤ fork) && frame.mode == .sender && target == env.tx.sender &&
     decide (1 ≤ frame.data.size) && frame.data.extract 0 1 == SET_DELEGATE_SELECTOR &&
     -- Precompiles and protocol verifiers take precedence over the default code.
-    decide (target ∉ precompileAddresses fork) && !isProtocolVerifier fork target &&
+    !frameHasPrecompile fork precompiles target && !isProtocolVerifier fork target &&
     isKeyedAccount fork state target
 
 /-- A wallet address allowed by step 1 of the set-delegate operation. -/
@@ -388,7 +396,7 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   -- EIP-8141, Default code: an account without code or a keyed account runs it natively.
   --
   -- Precompiles and protocol verifiers take precedence.
-  if frame.mode = .verify ∧ target ∉ precompileAddresses fork ∧
+  if frame.mode = .verify ∧ frameHasPrecompile fork precompiles target = false ∧
       !isProtocolVerifier fork target ∧
       (account.codeHash = EMPTY_CODE_HASH ∨ isKeyedAccount fork state target) then
     let empty := account.codeHash == EMPTY_CODE_HASH
@@ -422,7 +430,7 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   -- EIP-8141, Set-delegate operation: a keyed sender can replace its own indicator.
   --
   -- A transfer to itself passes the balance check above and changes no balance.
-  if runsKeyedSetDelegate fork state env frame target then
+  if runsKeyedSetDelegate fork state env frame target precompiles then
     let delegate := setDelegateRecipient frame.data
     let check := keyedSetDelegateCheck fork state env target delegate (budget - access)
       run.journal.warmKeys
@@ -465,7 +473,7 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
       -- The default code of a `SENDER` frame to the sender may run the set-delegate operation.
       --
       -- It runs once the entry succeeds, as a call to empty code does.
-      if runsSetDelegate fork env frame account then
+      if runsSetDelegate fork env frame account precompiles then
         match setDelegateOperation fork (evm.state.writePendingCode fork) env frame
             (GasMeter.gasLeft evm.gas) (GasMeter.reservoir evm.gas) with
         -- A revert keeps the reads and the execution gas used, and nothing else.

@@ -2629,10 +2629,14 @@ After entry, a failed verification leaves the account values, approvals and warm
 An account without code uses its address and the secp256k1 verifier instead.
 
 A keyed sender can replace its indicator with a wallet delegation.
+The default code checks the same precompile map as a message call (`frameHasPrecompile_eq_precompileAddress`, `Proofs/Transactions/SetDelegate.lean`).
+Without overrides this check agrees with the fork's list of precompiles (`frameHasPrecompile_some_eq_false_iff`).
+At an active precompile, even one moved by a simulation, neither form of set-delegate runs (`runsSetDelegate_eq_false_of_precompile`).
 After entry and the balance check, a successful replacement proves the current key, charges for the reads and writes the new indicator (`executeFrame_keyedSetDelegate_success`).
 A failed replacement keeps the paid reads and restores the previous journal (`executeFrame_keyedSetDelegate_failure`).
 The write preserves the state gas pool because the sender already holds an indicator (`keyedSetDelegateOperation_written_iff`).
 At an account with ECDSA disabled, a successful non-proof frame requires a successful call except for native verification or wallet replacement at a keyed account (`executeFrame_call_of_ecdsaDisabled`).
+This includes a successful `VERIFY` call to a precompile at a keyed account.
 The default code does not yet install or rotate a stored key.
 
 [keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key

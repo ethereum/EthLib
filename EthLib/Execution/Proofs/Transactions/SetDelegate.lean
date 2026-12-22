@@ -34,19 +34,52 @@ open EthLib.Execution.State
 
 variable {fork : Fork}
 
+/-! ## Precompile dispatch -/
+
+/-- The frame's precompile check agrees with the message call for every precompile map. -/
+theorem frameHasPrecompile_eq_precompileAddress {message : Message fork} {target : Address}
+    (h : message.codeAddress = some target) :
+    frameHasPrecompile fork message.txEnv.precompiles target =
+      (precompileAddress fork message).isSome := by
+  simp only [frameHasPrecompile, precompileAddress, h, Option.bind_some]
+  cases message.txEnv.precompiles target with
+  | none => rfl
+  | some address => cases h : Precompiles.isPrecompile fork address.toU256.toNat <;>
+      simp [Option.any, h]
+
+/-- Without overrides the map selects exactly the precompiles of the fork. -/
+theorem frameHasPrecompile_some_eq_false_iff {target : Address} :
+    frameHasPrecompile fork some target = false ↔ target ∉ precompileAddresses fork := by
+  simp [frameHasPrecompile, mem_precompileAddresses_iff]
+
+/-- A call to an active precompile skips both forms of set-delegate. -/
+theorem runsSetDelegate_eq_false_of_precompile
+    {env : FrameTxEnv} {frame : Frame} {precompiles : Address → Option Address}
+    {address : Address} (state : TransactionState)
+    -- The simulation or the ordinary map sends the target to this address.
+    (mapped : precompiles (env.tx.resolveTarget frame) = some address)
+    -- The fork has a precompile there.
+    (active : Precompiles.isPrecompile fork address.toU256.toNat = true) :
+    -- The call cannot install a wallet at a sender without code.
+    runsSetDelegate fork env frame (state.getAccount (env.tx.resolveTarget frame))
+      precompiles = false ∧
+    -- It cannot replace the indicator of a keyed sender either.
+    runsKeyedSetDelegate fork state env frame (env.tx.resolveTarget frame) precompiles = false := by
+  simp [runsSetDelegate, runsKeyedSetDelegate, frameHasPrecompile, mapped, active]
+
 /-! ## A keyed sender -/
 
 /-- A keyed sender can replace its indicator only from Hegotá. -/
 theorem hegota_le_of_runsKeyedSetDelegate {state : TransactionState} {env : FrameTxEnv}
-    {frame : Frame} {target : Address}
-    (h : runsKeyedSetDelegate fork state env frame target = true) : .hegota ≤ fork := by
+    {frame : Frame} {target : Address} {precompiles : Address → Option Address}
+    (h : runsKeyedSetDelegate fork state env frame target precompiles = true) : .hegota ≤ fork := by
   simp only [runsKeyedSetDelegate, Bool.and_eq_true, decide_eq_true_eq, and_assoc] at h
   exact h.1
 
 /-- The sender itself holds the default indicator when the keyed operation runs. -/
 theorem isKeyedAccount_of_runsKeyedSetDelegate {state : TransactionState} {env : FrameTxEnv}
-    {frame : Frame} {target : Address}
-    (h : runsKeyedSetDelegate fork state env frame target = true) :
+    {frame : Frame} {target : Address} {precompiles : Address → Option Address}
+    (h : runsKeyedSetDelegate fork state env frame target precompiles = true) :
     isKeyedAccount fork state env.tx.sender = true := by
   simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at h
   obtain ⟨_, _, heq, _, _, _, _, hk⟩ := h
@@ -394,7 +427,7 @@ theorem ecdsaDisabled_of_setDelegateOperation (nonempty : IndicatorsNotEmpty)
 
 /-! ## When the branch for a sender without code runs -/
 
-/-- When a frame runs the set-delegate operation at a target `account`. -/
+/-- When a frame runs set-delegate at a sender without code and without overrides. -/
 theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account : Account} :
     -- The operation runs exactly when all these conditions hold.
     runsSetDelegate fork env frame account = true ↔
@@ -415,7 +448,7 @@ theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account 
       -- Its first byte selects set-delegate.
       frame.data.extract 0 1 = SET_DELEGATE_SELECTOR := by
   simp only [runsSetDelegate, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
-    beq_iff_eq, and_assoc]
+    frameHasPrecompile_some_eq_false_iff, beq_iff_eq, and_assoc]
 
 /-- With no override of the precompiles, the sender of a set-delegate frame maps to none. -/
 theorem isPrecompile_eq_false_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame}
@@ -429,19 +462,23 @@ theorem isPrecompile_eq_false_of_runsSetDelegate {env : FrameTxEnv} {frame : Fra
 
 /-- The operation runs only from Hegotá. -/
 theorem hegota_le_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame} {account : Account}
-    (h : runsSetDelegate fork env frame account = true) : .hegota ≤ fork := by
+    {precompiles : Address → Option Address}
+    (h : runsSetDelegate fork env frame account precompiles = true) : .hegota ≤ fork := by
   simp only [runsSetDelegate, Bool.and_eq_true, decide_eq_true_eq] at h
   exact h.1.1.1.1.1.1.1
 
 /-- The empty-code branch requires the target to have the hash of the empty code. -/
 theorem codeHash_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame} {account : Account}
-    (h : runsSetDelegate fork env frame account = true) : account.codeHash = EMPTY_CODE_HASH := by
+    {precompiles : Address → Option Address}
+    (h : runsSetDelegate fork env frame account precompiles = true) :
+    account.codeHash = EMPTY_CODE_HASH := by
   simp only [runsSetDelegate, Bool.and_eq_true, beq_iff_eq] at h
   exact h.1.1.1.1.2
 
 /-- The operation runs only in a `SENDER` frame to the sender. -/
 theorem sender_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame} {account : Account}
-    (h : runsSetDelegate fork env frame account = true) :
+    {precompiles : Address → Option Address}
+    (h : runsSetDelegate fork env frame account precompiles = true) :
     frame.mode = .sender ∧ env.tx.resolveTarget frame = env.tx.sender := by
   simp only [runsSetDelegate, Bool.and_eq_true, beq_iff_eq] at h
   exact ⟨h.1.1.1.2, h.1.1.2⟩
@@ -508,7 +545,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
               state := written,
               journal := { run.journal with
                 warmAddresses := (frameWarm fork blockEnv run).insert env.tx.sender } }⟩ := by
-  obtain ⟨hfork, _, hnotVer, hcodeHash, hmode, htarget, _, _⟩ :=
+  obtain ⟨hfork, hnotPre, hnotVer, hcodeHash, hmode, htarget, _, _⟩ :=
     runsSetDelegate_eq_true_iff.mp hruns
   rw [htarget] at hnotVer
   let access := accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run)
@@ -594,9 +631,19 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
       have heq := Except.ok.inj hpm
       simpa [rollbackOnError, advance, startFrame, hstart] using heq
   obtain ⟨ended, hproc, hended⟩ := hproc
-  have hruns' : runsSetDelegate fork env frame (state1.getAccount env.tx.sender) = true := by
-    simpa [state1, TransactionState.getAccount_recordAccountRead, htarget] using hruns
-  have inactive : runsKeyedSetDelegate fork state1 env frame env.tx.sender = false := by
+  have hruns' : runsSetDelegate fork env frame (state1.getAccount env.tx.sender)
+      precompiles = true := by
+    have mapped : frameHasPrecompile fork precompiles env.tx.sender = false := by
+      have same := frameHasPrecompile_eq_precompileAddress (message := first.message)
+        (target := env.tx.sender) (by simp [first, FirstFrame.ofMeter, frameCall, htarget])
+      rw [hnoPre] at same
+      exact same
+    have direct := frameHasPrecompile_some_eq_false_iff.mpr hnotPre
+    rw [htarget] at direct
+    simpa only [runsSetDelegate, state1, TransactionState.getAccount_recordAccountRead,
+      htarget, mapped, direct] using hruns
+  have inactive : runsKeyedSetDelegate fork state1 env frame env.tx.sender precompiles =
+      false := by
     have noKey : isKeyedAccount fork state1 env.tx.sender = false := by
       simp only [isKeyedAccount, TransactionState.getAccountCode, hcode, Except.toOption,
         Option.any, isKeyedCode]

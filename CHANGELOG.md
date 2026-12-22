@@ -6824,6 +6824,11 @@ Not yet released.
   The frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
   In Lean, supply `storageRead` when constructing `FrameSteps` to show that recording a storage read preserves the property.
   For `executeFrame_call_of_ecdsaDisabled`, exclude native verification and wallet replacement at a keyed account.
+  A simulation that moves a precompile now gives it priority over verification and set-delegate at the new address.
+  Pass the simulation's precompile map as the last argument to `runsSetDelegate` and `runsKeyedSetDelegate` when using overrides.
+  In `DefaultVerify.lean` and `FrameKey.lean`, show that `frameHasPrecompile` returns false for the target under that map.
+  In `runFrames_escrow_replay_of_le`, `runFrames_escrow_replay_of_lt` and `runFrames_all_baseFees_iff`, show this for each default verification in both runs.
+  Without overrides, use `frameHasPrecompile_some_eq_false_iff` to discharge the new conditions from the fork's list.
   For `FirstFrameCallRun.delegateOk`, `FirstFrameCallRun.result_of`, `prepareFirstFrame_call_eq_ok` and `processMessageCall_of_delegatedPrecompile`, use `firstFrameCode` to select the code before looking up the delegate.
   It returns empty code for native execution at a keyed account and otherwise keeps the recipient's code.
 

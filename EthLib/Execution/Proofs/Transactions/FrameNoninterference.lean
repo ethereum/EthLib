@@ -646,7 +646,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     intro ht
     unfold isKeyedAccount TransactionState.getAccountCode
     rw [getCode_getAccount_eq covers hag1 (horigin.of_readsMore (.recordAccountRead _ _)) ht]
-  by_cases hv : frame.mode = FrameMode.verify ∧ ¬target ∈ precompileAddresses fork ∧
+  by_cases hv : frame.mode = FrameMode.verify ∧ frameHasPrecompile fork precompiles target = false ∧
       (!isProtocolVerifier fork target) = true ∧
       (((run.state.recordAccountRead target).getAccount target).codeHash = EMPTY_CODE_HASH ∨
         isKeyedAccount fork (run.state.recordAccountRead target) target = true)
@@ -802,12 +802,12 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
   rw [ite_eq_right_of_eq_false _ _ (eq_false hval)] at h
   rw [ite_eq_right_of_eq_false _ _ (eq_false (mt hpay.mp hval))]
   -- Both runs agree on whether the target holds the default indicator.
-  have hdispatch : runsKeyedSetDelegate fork s2' env frame target =
-      runsKeyedSetDelegate fork s2 env frame target := by
+  have hdispatch : runsKeyedSetDelegate fork s2' env frame target precompiles =
+      runsKeyedSetDelegate fork s2 env frame target precompiles := by
     unfold runsKeyedSetDelegate isKeyedAccount TransactionState.getAccountCode
     rw [getCode_getAccount_eq covers hag2 horigin2 ht]
   rw [hdispatch]
-  by_cases hk : runsKeyedSetDelegate fork s2 env frame target = true
+  by_cases hk : runsKeyedSetDelegate fork s2 env frame target precompiles = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hk)] at h ⊢
     generalize setDelegateRecipient frame.data = delegate at h ⊢
     generalize hc : keyedSetDelegateCheck fork s2 env target delegate _
@@ -898,7 +898,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
       have hwp := hstate.writePendingCode fork fun hf a ha => .inr (hreadsE.account a
         (pendingRead_frameCall hprep hrun (pendingRead_of_readsMore hm2 hpending hf) a ha))
       by_cases hr : runsSetDelegate fork env frame
-          ((run.state.recordAccountRead target).getAccount target) = true
+          ((run.state.recordAccountRead target).getAccount target) precompiles = true
       -- The set-delegate operation runs alike on both states.
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hr)] at h
         rw [ite_eq_left_of_eq_true _ _ (eq_true hr)]

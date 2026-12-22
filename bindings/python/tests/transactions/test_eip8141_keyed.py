@@ -195,6 +195,20 @@ def test_precompile_takes_priority_over_the_keyed_indicator(limit: int, status: 
     assert frame_receipts(result)[2] == FrameReceipt(status, limit, 0)
 
 
+def test_verify_calls_identity_even_with_a_keyed_indicator() -> None:
+    # The sender has already approved. A native verification would reject the empty scope.
+    identity = (4).to_bytes(20, "big")
+    pre = state(Account(identity, code=KEYED))
+    entry = frame(Mode.VERIFY, execution=115, target=identity)
+    assert frame_receipts(run(frame_tx([entry]), pre))[2] == FrameReceipt(1, 115, 0)
+
+    # One gas short, IDENTITY fails and the failed VERIFY invalidates the transaction.
+    short = frame(Mode.VERIFY, execution=114, target=identity)
+    message = "frameExecution (EthLib.Execution.FrameTransactions.FrameInvalidity.verifyFailed 2)"
+    with raises(transactions.TransactionError, message):
+        run(frame_tx([short]), pre)
+
+
 def test_enabled_delegation_does_not_authorize_the_stored_key() -> None:
     # With EIP-7702 the call executes empty code at the delegate and never grants approval.
     message = "frameExecution (EthLib.Execution.FrameTransactions.FrameInvalidity.noPayer)"

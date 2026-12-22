@@ -942,12 +942,14 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun} {outcome : FrameOutcome} (hmode : frame.mode ≠ .proof)
     (disabled : EcdsaDisabled run.state (env.tx.resolveTarget frame))
-    -- A keyed account may instead approve with the key in its storage.
+    -- A precompile or protocol verifier takes precedence over the stored key.
     (wallet : frame.mode = .verify →
+      frameHasPrecompile fork precompiles (env.tx.resolveTarget frame) = false →
+      isProtocolVerifier fork (env.tx.resolveTarget frame) = false →
       isKeyedAccount fork run.state (env.tx.resolveTarget frame) = false)
     -- Replacing a keyed account's indicator also runs outside the EVM.
     (ordinary : runsKeyedSetDelegate fork run.state env frame
-      (env.tx.resolveTarget frame) = false)
+      (env.tx.resolveTarget frame) precompiles = false)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     (success : outcome.receipt.status = .success) :
     ∃ first ended,
@@ -968,7 +970,7 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
         (frameOrigin env frame)
     else run.state.recordAccountRead (env.tx.resolveTarget frame)) = s2 at h ⊢
   generalize env.tx.resolveTarget frame = target at h hcode wallet ordinary hs
-  have inactive : runsKeyedSetDelegate fork s2 env frame target = false := by
+  have inactive : runsKeyedSetDelegate fork s2 env frame target precompiles = false := by
     subst s2
     split <;> exact ordinary
   rw [ite_eq_right hmode] at h
@@ -978,10 +980,10 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
   split at h
   · -- A disabled key has an indicator, and this verification does not use the default account.
     rename_i hguard
-    obtain ⟨hv, -, -, hempty | hk⟩ := hguard
+    obtain ⟨hv, hp, hproto, hempty | hk⟩ := hguard
     case inr =>
       have inactive : isKeyedAccount fork (run.state.recordAccountRead target) target = false :=
-        wallet hv
+        wallet hv hp (by simpa using hproto)
       rw [inactive] at hk
       cases hk
     simp only [TransactionState.getAccount_recordAccountRead] at hempty

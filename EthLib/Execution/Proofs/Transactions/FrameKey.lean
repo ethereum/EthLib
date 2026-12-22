@@ -151,7 +151,7 @@ theorem executeFrame_keyedVerify_success
     -- The target holds the disabled indicator for the default account.
     (keyed : isKeyedAccount fork run.state target = true)
     -- The target is no precompile.
-    (hp : target ∉ precompileAddresses fork)
+    (hp : frameHasPrecompile fork precompiles target = false)
     -- Nor does the target name a protocol verifier.
     (hv : isProtocolVerifier fork target = false)
     -- The frame requests verification.
@@ -188,7 +188,7 @@ theorem executeFrame_keyedVerify_success
   unfold executeFrame at ran
   simp only [mode, ht, reduceCtorEq, ↓reduceIte, hp, hv, Bool.not_false, hk, or_true,
     and_self, TransactionState.getAccount_recordAccountRead, ne, beq_eq_false_iff_ne.mpr ne,
-    verifyApproval, Bool.false_eq_true, verifyKeyCheck, false_or, not_false_eq_true] at ran
+    verifyApproval, Bool.false_eq_true, verifyKeyCheck, false_or] at ran
   dsimp only
   split at ran
   · cases ran
@@ -228,7 +228,7 @@ theorem executeFrame_keyedVerify_failure
     -- The target holds the disabled indicator for the default account.
     (keyed : isKeyedAccount fork run.state target = true)
     -- The target is no precompile.
-    (hp : target ∉ precompileAddresses fork)
+    (hp : frameHasPrecompile fork precompiles target = false)
     -- Nor does the target name a protocol verifier.
     (hv : isProtocolVerifier fork target = false)
     -- The frame requests verification.
@@ -262,7 +262,7 @@ theorem executeFrame_keyedVerify_failure
   unfold executeFrame at ran
   simp only [mode, ht, reduceCtorEq, ↓reduceIte, hp, hv, Bool.not_false, hk, or_true,
     and_self, TransactionState.getAccount_recordAccountRead, ne, beq_eq_false_iff_ne.mpr ne,
-    not_false_eq_true, Nat.not_lt.mpr paid] at ran
+    Nat.not_lt.mpr paid] at ran
   dsimp only
   split at ran
   · cases ran
@@ -284,7 +284,7 @@ theorem executeFrame_keyedSetDelegate_success
     -- The frame targets the sender.
     (ht : env.tx.resolveTarget frame = env.tx.sender)
     -- The keyed sender selects the set-delegate operation.
-    (keyed : runsKeyedSetDelegate fork run.state env frame env.tx.sender = true)
+    (keyed : runsKeyedSetDelegate fork run.state env frame env.tx.sender precompiles = true)
     -- The frame pays for entry.
     (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
@@ -324,7 +324,7 @@ theorem executeFrame_keyedSetDelegate_success
     simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at keyed
     exact keyed.2.1
   have hk : runsKeyedSetDelegate fork (run.state.recordAccountRead env.tx.sender)
-      env frame env.tx.sender = true := keyed
+      env frame env.tx.sender precompiles = true := keyed
   unfold executeFrame at ran
   simp only [mode, ht, reduceCtorEq, ↓reduceIte, Nat.not_lt.mpr paid, false_and, frameOrigin,
     TransactionState.recordAccountRead_recordAccountRead, ite_self,
@@ -353,7 +353,7 @@ theorem executeFrame_keyedSetDelegate_failure
     -- The frame targets the sender.
     (ht : env.tx.resolveTarget frame = env.tx.sender)
     -- The keyed sender selects the set-delegate operation.
-    (keyed : runsKeyedSetDelegate fork run.state env frame env.tx.sender = true)
+    (keyed : runsKeyedSetDelegate fork run.state env frame env.tx.sender precompiles = true)
     -- The frame pays for entry.
     (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
@@ -385,7 +385,7 @@ theorem executeFrame_keyedSetDelegate_failure
     simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at keyed
     exact keyed.2.1
   have hk : runsKeyedSetDelegate fork (run.state.recordAccountRead env.tx.sender)
-      env frame env.tx.sender = true := keyed
+      env frame env.tx.sender precompiles = true := keyed
   unfold executeFrame at ran
   simp only [mode, ht, reduceCtorEq, ↓reduceIte, Nat.not_lt.mpr paid, false_and, frameOrigin,
     TransactionState.recordAccountRead_recordAccountRead, ite_self,
