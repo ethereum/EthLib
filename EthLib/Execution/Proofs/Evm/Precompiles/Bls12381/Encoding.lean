@@ -168,10 +168,6 @@ theorem toBE_bytesToFq2 {raw : List UInt8} (hlength : raw.length = 96) {a : Fp2}
 
 /-! ## G1 points -/
 
-/-- The affine form of a point with `z = 1` is its `x` and `y`. -/
-theorem g1_toAffine_one (x y : Fp) : G1.toAffine { x, y, z := Fp.one } = (x, y) :=
-  G1.Law.toAffine_mk_one Fp.embedding x y
-
 /-- The point at infinity encodes as 96 zero bytes. -/
 theorem g1ToBytes_of_isZero {p : G1} (h : p.z.isZero = true) :
     g1ToBytes p = List.replicate 96 0 := by
@@ -270,7 +266,7 @@ theorem g1ToBytes_bytesToG1 {raw : List UInt8} (hlength : raw.length = 96) {subg
     subst hx0' hy0'
     rw [Fp.val_zero]
     rfl
-  · simp only [g1ToBytes, g1_toAffine_one]
+  · simp only [g1ToBytes, G1.toAffine_of_z_one]
     rw [hxb, hyb, List.take_append_drop]
 
 /-! ## G2 points -/

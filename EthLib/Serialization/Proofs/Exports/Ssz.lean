@@ -178,8 +178,8 @@ private theorem pyOfValues_eq (values : List Value) (out : Array PyValue) :
   | nil => simp [pyOfValues]
   | cons v vs ih => simp [pyOfValues, ih]
 
-/-- Writing a value gives the Python value that its JSON gave, by recursion on the value. -/
-private theorem pyOfValue_eq_json_aux : (value : Value) →
+/-- Writing a value gives the Python value that its JSON gave. -/
+theorem pyOfValue_eq_json : (value : Value) →
     pyOfValue value = PyValue.ofJson (jsonOfValue value)
   | .bool b => by
     rw [jsonOfValue, ofJson_mkObj_single, pyOfValue]
@@ -199,10 +199,10 @@ private theorem pyOfValue_eq_json_aux : (value : Value) →
       pyOfValues_eq]
     simp only [List.map_toArray, List.map_map, Array.empty_append]
     -- Each element is written alike, by recursion on that element.
-    rw [List.map_congr_left fun v _ => pyOfValue_eq_json_aux v]
+    rw [List.map_congr_left fun v _ => pyOfValue_eq_json v]
     rfl
   | .union selector data => by
-    rw [jsonOfValue, ofJson_mkObj_single, pyOfValue, ofJson_arr, pyOfValue_eq_json_aux data]
+    rw [jsonOfValue, ofJson_mkObj_single, pyOfValue, ofJson_arr, pyOfValue_eq_json data]
     simp [PyValue.ofJson, Lean.JsonNumber.fromNat]
 
 /-- The array loop of the writer appends the JSON of the items, in order. -/
@@ -502,11 +502,6 @@ theorem valueOf_eq_json (fuel : Nat) (value : PyValue) :
         | error e => rfl
         | ok items =>
           simp only [Functor.map, Except.map, getNat?_toJson, ← ih]
-
-/-- Writing a value gives the Python value that its JSON gave. -/
-theorem pyOfValue_eq_json (value : Value) :
-    pyOfValue value = PyValue.ofJson (jsonOfValue value) :=
-  pyOfValue_eq_json_aux value
 
 /-- Decode a Python value by writing it as JSON and reading the JSON. -/
 noncomputable def jsonReadValue {α : Type} (what : String) (value : PyValue)
