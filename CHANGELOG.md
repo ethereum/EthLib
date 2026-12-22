@@ -12,8 +12,8 @@ Not yet released.
 - In Lean, the fork that the fee history gives the next block lags the fork in which a submission is checked exactly when a fork above the fee-history fork activates by time at one second after the newest block ([#7056](https://github.com/ethereum/EthLib/pull/7056)).
   `BlockRecord.fork_le_feeHistoryFork` and `BlockRecord.feeHistoryFork_le_submissionFork` (new, `Execution/Proofs/Rpc/Fees.lean`) place the fee-history fork between the fork of the block and the submission fork.
   `BlockRecord.feeHistoryFork_lt_submissionFork_iff` (new) states when the two differ, and `BlockRecord.submissionFork_mem_activations_of_lt` (new) gives the activation of the submission fork then.
-- In Lean, `BlockRecord.feeHistoryFork` lags `BlockRecord.submissionFork` exactly when a later fork activates by time one second after the block ([#7056](https://github.com/ethereum/EthLib/pull/7056)).
-  `BlockRecord.fork_le_feeHistoryFork`, `BlockRecord.feeHistoryFork_le_submissionFork`, `BlockRecord.feeHistoryFork_lt_submissionFork_iff`, and `BlockRecord.submissionFork_mem_activations_of_lt` (new, `Execution/Proofs/Rpc/Fees.lean`) state the ordering and exact divergence condition.
+  No existing public statement changes.
+
 - In Lean, an mplex run ends as if the events on the streams of one opener ran first ([#7054](https://github.com/ethereum/EthLib/pull/7054)).
   `exists_run_eq_iff_serial` (new, `Networking/Proofs/Libp2p/MplexSession.lean`) proves that any order that keeps in order the events on each opener's streams ends as one of the two orders that run the events on one opener's streams first.
   `run_eq_ok_iff_opener_parts` (new, same file) proves that a run succeeds exactly when the events on each opener's streams succeed alone, and gives the final table from those two runs.
