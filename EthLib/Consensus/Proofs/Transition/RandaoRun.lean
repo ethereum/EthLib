@@ -130,7 +130,7 @@ private theorem advanceSlotAcross_mixes {x y : ForkedBeaconState preset}
     rw [← mixes]
     exact kept other apart
 
-/-- A step of a run writes no RANDAO mix but the one of its ending epoch. -/
+/-- A step writes no RANDAO mix outside the ring position of its ending epoch. -/
 theorem Step.mixesKeptBut {x y : ForkedBeaconState preset} (step : Step config checks x y) :
     MixesKeptBut (getCurrentEpoch y.state) x.state y.state := by
   cases step with

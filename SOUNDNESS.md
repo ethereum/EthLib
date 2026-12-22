@@ -13460,20 +13460,21 @@ That says at most that the chain of the run holds the block at the slot.
 It holds trivially when no state of the run reads that slot.
 `Run.records_unique` (`Consensus/Proofs/Transition/ChainRoots.lean`) derives it from one state of the run that reads the root there.
 The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
-The theorem below fixes the committees and bounds the balances on the ends of the run.
 Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them.
 The two theorems below and the proposer payment theorems need none either.
 
-`Execution.slotPaymentWeight_le_of_withheld_endCommittees` (same file) reads the voters on the end state of a run that starts in the epoch of the slot and ends at most one epoch later.
+`Execution.slotPaymentWeight_le_of_withheld_endCommittees` (same file) fixes the committees and bounds the balances on the ends of the run.
+It reads the voters on the end state of a run that starts in the epoch of the slot and ends at most one epoch later.
 Each voter then sits in a committee of the slot on that end state, and weighs at most the larger of its effective balances at the start and at the end.
 The committees agree along the run because their seed and active set are fixed at its start.
-Effective balances change only at an epoch step, and the run crosses at most one.
+The effective balances of the validators of the start state change only at an epoch step, and the run crosses at most one.
 `Execution.slotPaymentNotReleased_of_withheld` (same file) puts that bound against the quorum of the slot step that ends the epoch after the slot.
 Take a set that holds each committee member of the slot outside the honest set, on the end state.
 If the weight at the start plus the stake of that set, each member at its larger balance, is below the quorum, that step does not release the payment.
+The theorem assumes three of the facts on the payments at the end state; `PaymentFacts.chainSteps` gives them from the facts at a Gloas state.
 `advanceSlot_paymentRelease_iff` (`Consensus/Proofs/ProposerPayment.lean`) gives the test of that step.
 It releases the slot exactly when the weight before the step reaches the quorum read on that state.
-The theorem covers only that release by quorum.
+The withhold theorem covers only that release by quorum.
 A block that settles a delivered payload of the withheld block pays the bid on another path, and the theorem does not exclude it.
 
 `Run.slotPaymentWeight_ge` (`Consensus/Proofs/PaymentWeight.lean`) bounds that weight from below.

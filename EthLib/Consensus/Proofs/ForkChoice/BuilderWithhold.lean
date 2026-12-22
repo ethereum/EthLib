@@ -17,6 +17,8 @@ A block withheld from up-to-date honest stores at its deadline gets no honest vo
 
 So along a run that holds it, only dishonest committee members of the slot weigh its payment.
 
+If their stake keeps the payment below the quorum, the end of the next epoch does not release it.
+
 [EIP-7732] states builder withhold safety under "Fork choice"; this is its half about the votes.
 
 The duties of honest validators follow §2 of the fast confirmation paper, [arXiv 2405.00549v4][fcr].
@@ -130,7 +132,6 @@ theorem Execution.slotPaymentWeight_le_of_withheld {x y : ForkedBeaconState pres
   rw [← named, (getAttestationData_eq_ok_iff.mp made).2.2.2.1, held] at missing
   exact Option.some_ne_none block missing
 
-
 /-! ## The payment of a withheld block at the end of the next epoch -/
 
 section EndCommittees
@@ -143,7 +144,7 @@ private def SlotCommitteeAgreement (slot : Slot) (x y : ForkedBeaconState preset
   CommitteesKept epoch x.state y.state ∧
     getCommitteeCountPerSlot x.state epoch = getCommitteeCountPerSlot y.state epoch
 
--- A run from the epoch of a slot, ending before the ring wraps, keeps its committees and count.
+-- A run keeps the committees of a slot and their count when its start fixes them and no mix wraps.
 private theorem slotCommitteeAgreement_run (run : Run config checks x y)
     -- The seed of the slot's epoch is already fixed at `x`.
     (final : (computeEpochAtSlot preset slot).toNat ≤
@@ -208,7 +209,7 @@ private theorem committeeIndex_lt_of_processAttestation {f : Fork}
     rw [named, ← epoch]
     exact below
 
--- The committee count at the input of `processBlock` matches the intermediate attestation state.
+-- Each committee index that an attestation of a successful block names is below the input count.
 private theorem committeeIndex_lt_of_processBlock {f : Fork}
     {engine : ExecutionEngine preset f} {state next : BeaconState preset f}
     {block : BeaconBlock preset f} {attestation : Attestation preset f} {index : CommitteeIndex}
@@ -360,13 +361,14 @@ theorem Execution.slotPaymentWeight_le_of_withheld_endCommittees {x y : ForkedBe
     have initial := lt_size_of_seatedAt agreement.1 seat
     obtain ⟨pre, post, -⟩ := run.contains_split step included
     have rest := (Run.snoc .nil step).append post
-    exact ⟨⟨dishonest, seat⟩, weight.symm ▸ effectiveBalance_le_max_of_near pre rest near initial found⟩
+    exact ⟨⟨dishonest, seat⟩,
+      weight.symm ▸ effectiveBalance_le_max_of_near pre rest near initial found⟩
   have sumLe : Models.stake balance voters ≤
       Models.stake (fun i => max (effectiveAt x i.toNat) (effectiveAt y i.toNat)) voters :=
     Finset.sum_le_sum fun i member => (pointwise i member).2
   exact ⟨voters, fun i member => (pointwise i member).1, by omega⟩
 
-/-- A withheld block whose dishonest committee stake stays below the quorum misses the quorum.
+/-- A withheld block misses the quorum when its start weight plus its dishonest stake is below it.
 
 So the slot step that ends the epoch after its slot does not release its payment. -/
 theorem Execution.slotPaymentNotReleased_of_withheld {x y : ForkedBeaconState preset}
@@ -406,14 +408,15 @@ theorem Execution.slotPaymentNotReleased_of_withheld {x y : ForkedBeaconState pr
     {next : BeaconState preset y.fork} (computed : advanceSlot config checks y.state = .ok next)
     -- That step ends an epoch.
     (ends : next.slot % preset.SLOTS_PER_EPOCH = 0)
-    -- A set of validators that holds each dishonest member of a committee of the slot at `y`.
+    -- A set of validators.
     (dishonest : Finset ValidatorIndex)
+    -- It holds each member of a committee of the slot at `y` outside the honest set.
     (covers : ∀ i,
       (∃ index committee,
         index < getCommitteeCountPerSlot y.state (computeEpochAtSlot preset slot) ∧
         getBeaconCommittee y.state slot index = .ok committee ∧ i ∈ committee) →
       i ∉ J → i ∈ dishonest)
-    -- The weight at `x` and their stake, each at its larger end balance, stay below the quorum.
+    -- The weight at `x` plus the stake of the set, each at its larger end balance, is below quorum.
     (belowQuorum : ∀ quorum, getBuilderPaymentQuorumThreshold y.state = .ok quorum →
       x.slotPaymentWeight slot +
         Models.stake (fun i => max (effectiveAt x i.toNat) (effectiveAt y i.toNat)) dishonest <
