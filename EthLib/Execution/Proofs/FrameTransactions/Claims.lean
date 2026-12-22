@@ -40,6 +40,11 @@ theorem Frame.claim_size_add_proof_size (frame : Frame) :
     frame.claim.size + frame.proof.size = frame.data.size := by
   rw [← ByteArray.size_append, frame.claim_append_proof]
 
+/-- The proof of a frame has the bytes of its data after the claim, or none. -/
+theorem Frame.proof_size (frame : Frame) :
+    frame.proof.size = frame.data.size - claimLength frame.data := by
+  simp [Frame.proof]
+
 /-- A claim that the static rules accept has 66 to 130 bytes, and the data holds all of them. -/
 theorem claimLength_bounds_of_validClaim {data : ByteArray} (valid : validClaim data = true) :
     66 ≤ claimLength data ∧ claimLength data ≤ 130 ∧ claimLength data ≤ data.size := by

@@ -18,7 +18,7 @@ From Hegotá, a proof frame that the leanSPHINCS verifier proves has exactly tha
 
 Its data is a claim of 82 bytes, a 40-byte key and a 40-byte message, then the 6772-byte signature.
 
-Sources: [EIP-8141][eip-8141], [gas accounting][gas], [EIP-7976][eip-7976] and [EIP-7825][eip-7825].
+Sources: [EIP-8141][eip-8141], its [gas accounting][gas], [EIP-7976][eip-7976], [EIP-7825][eip-7825].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#protocol-verifiers
 [gas]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting
@@ -86,8 +86,7 @@ private theorem data_size_of_verifierInput {env : FrameTxEnv} {frame : Frame}
     frame.data.size = (verifierInput env frame).size := by
   have hk : claimKeyLength frame.data < 256 := UInt8.toNat_lt _
   have hm : claimMessageLength frame.data < 256 := UInt8.toNat_lt _
-  have hproof : frame.proof.size = frame.data.size - claimLength frame.data := by
-    simp [Frame.proof]
+  have hproof := frame.proof_size
   have hinput : verifierInput env frame = env.resolvedClaim frame.data ++ frame.proof := rfl
   rw [hinput, ByteArray.size_append] at hsize ⊢
   by_cases fits : claimLength frame.data ≤ frame.data.size
@@ -122,6 +121,7 @@ theorem calldataFloor_ge_frames {fork : Fork} {tx : FrameTransaction} {v : Frame
   intro f hf large
   have h6854 : LEANSPHINCS_INPUT_LENGTH = 6854 := rfl
   unfold proofFloorBytes
+  rw [Frame.proof_size]
   split
   · -- At least 66 claim bytes and one framing byte cost 64 each, the rest at least 48.
     rename_i eligible

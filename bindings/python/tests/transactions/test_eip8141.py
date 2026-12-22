@@ -4,7 +4,7 @@
 # Repository: ethereum/EIPs
 # Commit: cd68a8f704038dd75361225044e852582f1d4ed1
 
-# The two floor prices follow EIP-8141, Constants and Gas Accounting.
+# The proof floor price follows EIP-8141, Constants and Gas Accounting.
 # Repository: ethereum/EIPs
 # Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
 
@@ -362,7 +362,7 @@ def test_floor_prices_the_target_of_a_frame() -> None:
 def test_floor_requires_both_proof_mode_and_protocol_target(contract_proof: bool) -> None:
     data = claim(OTHER.rjust(32, b"\0")) + bytes(2_000)
     if contract_proof:
-        # The unreserved address 0x81a2 accepts any claim with STOP.
+        # The address 0x81a2, assigned to no verifier, holds STOP and so accepts any claim.
         verifier = (0x81A2).to_bytes(20, "big")
         entry = frame(Mode.PROOF, execution=3_000, target=verifier, data=data)
         raw = frame_tx([], proofs=[entry])
@@ -393,7 +393,11 @@ def _payload_with_content(content: int) -> list[Item]:
 
 # The sender's secp256k1 proof takes 65 bytes at 48 gas each.
 # The remaining budget buys frame bytes at 64 gas each.
-MOST_CONTENT: Final = 65 + (TX_MAX_GAS_LIMIT - 9_000 - 65 * 48) // 64
+MOST_CONTENT: Final = (
+    65
+    + (TX_MAX_GAS_LIMIT - FRAME_TX_INTRINSIC_COST - 65 * PROOF_FLOOR_GAS_PER_BYTE)
+    // FLOOR_GAS_PER_BYTE
+)
 
 
 def test_floor_below_the_transaction_cap_is_valid() -> None:

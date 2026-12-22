@@ -206,17 +206,14 @@ theorem proofFloorBytes_eq (fork : Fork) (frame : Frame) :
 theorem proofFloorBytes_le_data_size (fork : Fork) (frame : Frame) :
     proofFloorBytes fork frame ≤ frame.data.size := by
   unfold proofFloorBytes
-  split <;> omega
-
-private theorem sum_proofFloorBytes_le (fork : Fork) (frames : List Frame) :
-    (frames.map (proofFloorBytes fork)).sum ≤ (frames.map fun f => f.data.size + 1).sum :=
-  sum_map_le_sum_map fun f _ => Nat.le_succ_of_le (proofFloorBytes_le_data_size fork f)
+  split <;> simp [Frame.proof_size]
 
 /-- The proof bytes that pay the lower price never exceed the number of encoded bytes. -/
 theorem sum_proofFloorBytes_le_frameContentBytes (fork : Fork) {frames : List Frame} {c : Nat}
     (h : frameContentBytes frames = .ok c) :
     (frames.map (proofFloorBytes fork)).sum ≤ c :=
-  Nat.le_trans (sum_proofFloorBytes_le fork frames) (frameContentBytes_ge h)
+  Nat.le_trans (sum_map_le_sum_map fun f _ =>
+    Nat.le_succ_of_le (proofFloorBytes_le_data_size fork f)) (frameContentBytes_ge h)
 
 /-- The intrinsic gas of a frame transaction, from the encoded frames. -/
 theorem frameIntrinsicGas_ok {fork : Fork} {tx : FrameTransaction} {g : FrameIntrinsicGas}
@@ -254,7 +251,7 @@ theorem frameIntrinsicGas_calldataFloor_add {fork : Fork} {tx : FrameTransaction
   have := sum_proofFloorBytes_le_frameContentBytes fork hc
   omega
 
-/-- The floor covers the data and at least one extra byte per frame, at their respective rates. -/
+/-- The floor covers the data of each frame and one more byte, with proof bytes at their rate. -/
 theorem frameIntrinsicGas_calldataFloor_ge {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} (h : frameIntrinsicGas fork tx = .ok g) :
     FRAME_TX_INTRINSIC_COST + frameFloorGas fork (tx.frames.map fun f => f.data.size + 1).sum
@@ -273,7 +270,7 @@ theorem frameIntrinsicGas_execution_eq {fork1 fork2 : Fork} {tx : FrameTransacti
   obtain ⟨-, -, he2, -⟩ := frameIntrinsicGas_ok h2
   rw [he1, he2]
 
-/-- The floor does not fall with the token price unless more bytes move from 64 gas to 48. -/
+/-- The floor does not fall as the token price rises, unless more proof bytes get the lower rate. -/
 theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTransaction}
     {g1 g2 : FrameIntrinsicGas}
     -- Both gas computations succeed.
@@ -301,10 +298,8 @@ theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTra
   · -- Before Glamsterdam every byte costs 40 gas, below either Hegotá price.
     have early : ¬ .hegota ≤ fork1 :=
       fun h => hg (Nat.le_trans (by decide : Fork.glamsterdam ≤ .hegota) h)
-    have hzero : (tx.frames.map (proofFloorBytes fork1)).sum = 0 := by
-      have := sum_map_le (xs := tx.frames) (f := proofFloorBytes fork1) (high := 0)
-        (fun f _ => by simp [proofFloorBytes_eq, early])
-      omega
+    have hzero : (tx.frames.map (proofFloorBytes fork1)).sum = 0 :=
+      List.sum_eq_zero_iff_forall_eq_nat.mpr (by simp [proofFloorBytes_eq, early])
     simp only [hg, ↓reduceIte, hzero]
     split <;> omega
 

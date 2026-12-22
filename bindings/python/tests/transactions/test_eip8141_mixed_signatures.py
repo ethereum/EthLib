@@ -131,9 +131,11 @@ def test_both_proof_frames_hold() -> None:
     ]
 
 
-# EIP-8141, Gas Accounting and Transaction settlement, price the signed vector above.
+# EIP-8141, Gas Accounting and Transaction settlement price the signed vector above.
 # Repository: ethereum/EIPs
 # Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
+#
+# The fork after Hegotá keeps both floor rates.
 @pytest.mark.parametrize("fork", [FORK, "provisional"])
 def test_mixed_proof_floor_and_payment(fork: str) -> None:
     raw = _vector().raw

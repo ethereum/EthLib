@@ -6809,6 +6809,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the [EIP-8141 calldata floor](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting) charges 48 gas per eligible proof byte from Hegotá ([#7052](https://github.com/ethereum/EthLib/pull/7052), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Only the proof after the claim in a proof frame that explicitly targets the secp256k1 or leanSPHINCS verifier qualifies.
+  Fee estimates and gas cap checks must still count every other encoded frame byte at 64 gas.
+  In Lean, `frameIntrinsicGas_ok`, `frameIntrinsicGas_calldataFloor_ge` and `frameIntrinsicGas_append_frames` use the new `frameFloorGas` with the sum of the new `proofFloorBytes` for the discounted count.
+  `frameIntrinsicGas_calldataFloor_mono` also requires that this count does not rise if the first fork is Glamsterdam or later.
+  `calldataFloor_ge_frames` and `processFrameTransaction_frames_le_gasUsed` give a lower bound of 330112 gas, in place of 438720, per frame of at least 6854 data bytes.
+  Use `sphincsSizedFrames_le_50` for the general bound.
+  `sphincsSizedFrames_le_38` now requires every frame of that size or larger to pay the full rate.
+
 - From Hegotá on the PQ branch, Lean and Python reject a frame transaction whose fee fields reach `2^128` or whose total gas exceeds `2^32 - 1`, as [EIP-8141](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constraints) requires ([#7051](https://github.com/ethereum/EthLib/pull/7051)).
   The total is the execution budget, at least the calldata floor, plus all the state limits; the execution budget alone must still fit in `2^24` gas.
   Keep both fees below `2^128` and the total within `2^32 - 1`.
@@ -7187,14 +7196,6 @@ Not yet released.
   `check_eq_ok_iff` and `check_build_eq_ok_iff`, which replaces the block access list's `acceptsToken_build`, state the limit as `itemLimit fork gasLimit`.
   The C export `eth_block_access_list_check` takes the fork first and rejects forks before Glamsterdam.
   In Python, `blocks.check_block_access_list` takes the fork first, as the other functions of the module do.
-- On the PQ branch, the [EIP-8141 calldata floor](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#gas-accounting) charges 48 gas per eligible proof byte from Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
-  Only the proof after the claim in a proof frame that explicitly targets the secp256k1 or leanSPHINCS verifier qualifies.
-  Fee estimates and gas cap checks must still count every other encoded frame byte at 64 gas.
-  In Lean, `frameIntrinsicGas_ok`, `frameIntrinsicGas_calldataFloor_ge` and `frameIntrinsicGas_append_frames` use `frameFloorGas` with the sum of `proofFloorBytes` for the discounted count.
-  `frameIntrinsicGas_calldataFloor_mono` also requires that this count does not rise if the first fork is Glamsterdam or later.
-  `calldataFloor_ge_frames` and `processFrameTransaction_frames_le_gasUsed` give a lower bound of 330112 gas per frame of at least 6854 data bytes.
-  Use `sphincsSizedFrames_le_50` for the general bound.
-  `sphincsSizedFrames_le_38` now requires every frame of that size or larger to pay the full rate.
 - On the PQ branch, EIP-8141 frame transactions start at 9,000 gas for both intrinsic gas and the calldata floor ([#6740](https://github.com/ethereum/EthLib/pull/6740), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Callers that estimate fees or check the gas cap must replace the old 12,000 gas base.
   The base price of an ordinary transaction stays the same.

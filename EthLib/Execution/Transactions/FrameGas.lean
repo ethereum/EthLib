@@ -40,10 +40,11 @@ def FRAME_TX_INTRINSIC_COST : Nat := 9000
 /-- The price of each frame: `FRAME_TX_PER_FRAME_COST` of EIP-8141. -/
 def FRAME_TX_PER_FRAME_COST : Nat := 475
 
-/-- The floor price per proof byte for the two protocol verifiers: `PROOF_FLOOR_GAS_PER_BYTE`.
-
-Source: EIP-8141, Constants, and its rationale under Floor over frames. -/
--- Such a verifier accepts only valid proofs of one length, so they cannot carry arbitrary data.
+/-- The floor price of a protocol verifier's proof byte: `PROOF_FLOOR_GAS_PER_BYTE` of EIP-8141. -/
+-- EIP-8141, Floor over frames: such a verifier accepts only valid proofs of one length.
+--
+-- So these bytes cannot carry arbitrary data.
+--
 -- The lower price still bounds the bytes of a block, the other purpose of the floor.
 def PROOF_FLOOR_GAS_PER_BYTE : Nat := 48
 
@@ -103,10 +104,10 @@ def frameContentBytes : List Frame → Except RlpError Nat
 def proofFloorBytes (fork : Fork) (frame : Frame) : Nat :=
   -- EIP-8141, Gas Accounting uses the explicit target, even when the sender is a verifier.
   if frame.mode = .proof ∧ frame.target.any (isProtocolVerifier fork) then
-    -- Count the bytes after the claim without copying the proof.
+    -- The proof is the data after the claim.
     --
     -- The static rules reject a frame whose data does not hold its whole claim.
-    frame.data.size - claimLength frame.data
+    frame.proof.size
   else 0
 
 /-- The floor charge for the encoded frames, of which `proofBytes` pay the proof rate. -/
