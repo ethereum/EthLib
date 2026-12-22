@@ -698,6 +698,10 @@ In such a field, `Rfc9380Iso.isoMap_curve` proves that it sends every other poin
 `Rfc9380Iso.ne_pole_of_not_isSquare` proves that no point of `E'` has that abscissa when `4 (1 + I)` is not a square.
 `Fp2` meets the two premises on the field, by `charP_fp2` (`Proofs/Bls/Isogeny.lean`) and `Fp2.i_sq`.
 There `4 (1 + I)` has the norm 32 and is not a square, which `Affine.isoMapG2_curve_eq` (same file) uses.
+
+`Rfc9380Iso.isoHom` (`Proofs/Models/Rfc9380IsoHom.lean`) lifts `Rfc9380Iso.isoMap` to an additive group homomorphism from `isoCurve` to `twistCurve` (`isoHom_eq_zero_of_isoMap_eq_none`, `isoHom_eq_some_of_isoMap_eq_some`).
+`Rfc9380Iso.dualHom` gives the explicit dual 3-isogeny (`dualHom_eq_zero_of_eq`, `dualHom_affine`), and both compositions equal tripling (`dualHom_comp_isoHom`, `isoHom_comp_dualHom`).
+Every fiber is finite of size at most 3 (`finite_fiber_isoHom`, `card_fiber_isoHom_le`), and the rational kernel has size 3 when `4 (1 + I)` is a square and 1 otherwise (`isoHom_eq_zero_iff`, `card_ker_isoHom_of_isSquare`, `card_ker_isoHom_of_not_isSquare`).
 `k10_eq_spec` to `k42_eq_spec` (`Proofs/Bls/Isogeny.lean`) prove that the 13 constants of the implementation are those of the model.
 `Affine.isoMapG2_eq_spec` (same file) proves that the isogeny as written is the model's map over `Fp2`, with the point at infinity where the model returns no point.
 `toPoint_isoMapG2_simpleSwu_eq_spec` (`Proofs/Bls/SimpleSwuModel.lean`) joins the two models, for every choice of square root.

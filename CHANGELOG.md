@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the RFC 9380 Appendix E.3 3-isogeny for BLS12-381 G2 lifts to a group homomorphism with an explicit dual and degree bound ([#7074](https://github.com/ethereum/EthLib/pull/7074)).
+  `Rfc9380Iso.isoHom` and `Rfc9380Iso.dualHom` (new, `Cryptography/Proofs/Models/Rfc9380IsoHom.lean`) define the forward and dual homomorphisms between `isoCurve` and `twistCurve` (new).
+  `isoHom_eq_zero_of_isoMap_eq_none` and `isoHom_eq_some_of_isoMap_eq_some` match `isoHom` to `Rfc9380Iso.isoMap`; `dualHom_eq_zero_of_eq` and `dualHom_affine` give the explicit dual formula.
+  `dualHom_comp_isoHom` and `isoHom_comp_dualHom` prove both compositions equal tripling.
+  `isoHom_eq_zero_iff`, `dualHom_eq_zero_iff`, `card_ker_isoHom_of_isSquare`, `card_ker_isoHom_of_not_isSquare`, `finite_fiber_isoHom`, and `card_fiber_isoHom_le` characterize both kernels and bound every fiber by 3 points.
 - In Lean, the changes of a log filter from each view to the next give the selected logs of a block once each time it enters or leaves the canonical chain, with alternating `removed` flags ([#7073](https://github.com/ethereum/EthLib/pull/7073)).
   `Filter.changes_trace_filter_blockHash` (new, `Execution/Proofs/Rpc/FilterLogReplay.lean`) proves it for a block at or above the lowest block of every view, under one chain configuration.
   In every view, its hash names that exact record or no canonical record.
