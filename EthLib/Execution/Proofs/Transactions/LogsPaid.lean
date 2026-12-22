@@ -11,11 +11,11 @@ import EthLib.Execution.Proofs.Transactions.StateGasUsed
 
 The logs of a transaction weigh at most a quarter of its gas, plus one transfer log of EIP-7708.
 
-The bound holds for any weight and factor of logs that every LOG instruction pays.
+From Glamsterdam, the gas that its block counts for it pays for its logs and its intrinsic gas.
 
-When its gas limit is below `2^64`, its logs weigh far less than `2^64`.
+Both bounds hold at any price of logs that every LOG instruction pays.
 
-Its receipt then has an RLP encoding, when the gas it records is below `2^64` too.
+With its gas limit and the gas it records below `2^64`, its receipt has an RLP encoding.
 
 That removes one cause of failure of a receipt: a payload too long to encode.
 -/
@@ -226,7 +226,9 @@ theorem processTransaction_weightOf (p : LogPrice) {env : BlockEnvironment fork}
 
 /-- From Glamsterdam, the execution gas that a block counts for a transaction pays for its logs.
 
-It pays at a price, beyond the intrinsic gas, and one transfer log may count on top of it.
+It pays for them at a price, and for the intrinsic gas too.
+
+One transfer log may count beyond that gas.
 
 The gas limit must cover the intrinsic gas. -/
 theorem processTransaction_weightOf_le_blockGas_of_glamsterdam (p : LogPrice)

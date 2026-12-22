@@ -5061,9 +5061,9 @@ None of `servesReceipts_cons_cut_iff`, `exists_stored_of_servesReceipts_last` an
 The rule on the lists leaves out the size condition of the flag, so these four hold even for a flag that `receiptsResponse` rejects.
 The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
 
-Four theorems of `Execution/Proofs/Network/ReceiptBinding.lean` discharge the premise that the complete list passes the checks of EIP-7975, for a block that passes its transition.
+Four theorems of `Execution/Proofs/Network/ReceiptBinding.lean` address the premise that the complete list passes the checks of EIP-7975, for a block that passes its transition.
 From Glamsterdam they discharge all of it.
-Before Glamsterdam the bound on the total stays, and before Fusaka the cap on the block gas limit too.
+Before Glamsterdam the bound on the total stays a premise, and before Fusaka so does the cap on the block gas limit.
 `WireReceipt.encode_size_le_of_stateTransitionWith` shows that the wire form of each of its receipts encodes in at most the gas limit of its transaction divided by 8, rounded down, in bytes.
 Before Fusaka it assumes the gas limit of the block below `2^64`, so that each cumulative gas and each gas limit of a transaction fit in 64 bits.
 From Fusaka, `stateTransition_gas_lt_of_fusaka` (`Execution/Proofs/Blocks/BodyGas.lean`) gives those bounds with no assumption.
@@ -5075,7 +5075,7 @@ A transaction of 21000 gas, the least before Glamsterdam, has a bound of 2625 by
 In bytes, it is at most the gas used of the header divided by 8, rounded down.
 It rests on `processTransaction_weightOf_le_blockGas_of_glamsterdam` (`Execution/Proofs/Transactions/LogsPaid.lean`).
 The execution gas that the block counts for a transaction, plus the price of one transfer log, covers its intrinsic gas and its logs.
-At 8 gas per byte, the intrinsic gas, at least 12000, covers that price and the rest of the receipt: `1464 + 8 * 62 = 1960`.
+At 8 gas per byte, the intrinsic gas, at least 12000 from Glamsterdam (EIP-2780), covers that price and the rest of the receipt: `1464 + 8 * 62 = 1960 ≤ 12000`.
 `checkPartialReceipts_of_stateTransitionWith` draws from both that a prefix of those wire forms passes the checks.
 The checks read the sizes of the encodings, and the gas limits of the transactions and of the header.
 Before Glamsterdam it takes the bound on the total as a premise.
@@ -5087,7 +5087,7 @@ With no part before the last, the held prefix need not pass either check.
 The final list matches the receipts root of the header, since the block passes its transition.
 Before Glamsterdam the total stays a premise.
 From London until Glamsterdam a refund returns up to a fifth of the gas used, so the gas that a block spends can exceed its gas limit.
-From Glamsterdam the refund does not lower the gas of a block, so the gas that it counts pays for its receipts.
+From Glamsterdam the refund does not lower the gas of a block (EIP-7778), so the gas that it counts pays for its receipts.
 
 ### The block access lists and the cells of the eth protocol
 

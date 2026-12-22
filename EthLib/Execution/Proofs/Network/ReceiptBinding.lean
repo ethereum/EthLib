@@ -596,7 +596,9 @@ private theorem forall₂_getElem {α β : Type} {R : α → β → Prop} :
     | zero => exact hr
     | succ i => exact hall i (by simpa using hx) (by simpa using hy)
 
-/-- The wire forms of the receipts of a block that passes its transition pass EIP-7975's checks. -/
+/-- The wire forms of the receipts of a block that passes its transition pass EIP-7975's checks.
+
+Before Glamsterdam, the bound on their total is a premise. -/
 theorem checkPartialReceipts_of_stateTransitionWith {chain : BlockChain}
     -- Take the block and its result.
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
@@ -610,7 +612,7 @@ theorem checkPartialReceipts_of_stateTransitionWith {chain : BlockChain}
     (first : items <+: (result.output.receipts.map WireReceipt.ofConsensus).map Codec.toItem)
     -- Each size is that of the encoding of its item.
     (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) items sizes)
-    -- Before Glamsterdam, assume the sizes add up to at most the block gas limit divided by 8.
+    -- Before Glamsterdam, assume they add up to at most the block gas limit over 8, rounded down.
     (total : fork < .glamsterdam → sizes.sum ≤ block.header.gasLimit / 8) :
     -- The sizes pass the checks, with the gas limits of the transactions and of the block.
     checkPartialReceipts (block.transactions.map (·.gas.toNat)) block.header.gasLimit sizes =

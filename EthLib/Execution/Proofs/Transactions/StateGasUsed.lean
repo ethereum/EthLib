@@ -259,7 +259,7 @@ theorem stateGasUsed_nonneg_of_buyGas
     -- Take the environments, the block state, the sender, the target and the transaction.
     {env : BlockEnvironment fork} {txEnv : TransactionEnvironment fork} {block : State.BlockState}
     {sender target : Address} {tx : Transaction}
-    -- Take the nonce, the chain, the gas and the reservoir of the message.
+    -- Take the nonce of the sender, the chain id, and the gas and the reservoir of the message.
     {nonce chainId gas reservoir : Nat}
     -- Take the state after buying gas, the message, what else it starts with, and its output.
     {bought : TransactionState} {message : Message fork} {substate : Substate}

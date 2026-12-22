@@ -71,10 +71,14 @@ private theorem Spends.commit (meter : StateGasMeter) : Spends meter (GasMeter.c
 
 Its gas left, spill and committed spill add up to at most the gas of that message. -/
 theorem stateGasMeter_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    -- Take the states, the authorizations, the paid first writes and the first frame.
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork StateGasMeter}
+    -- The first frame of the message is `first`.
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
+    -- It starts with the reservoir of the message.
     first.meter.grant = message.reservoir ∧
+      -- Its gas left, spill and committed spill take at most the gas of the message.
       first.meter.gasLeft + first.meter.spill + first.meter.committed ≤ message.gas :=
   meter_prepareFirstFrame (Q := Spends) (fun _ => ⟨rfl, Nat.le_refl _⟩)
     Spends.trans Spends.charge Spends.chargeState Spends.commit h
