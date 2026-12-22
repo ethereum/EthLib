@@ -523,7 +523,7 @@ theorem applyTransaction_eq_result {env : BlockEnvironment fork} {index : Nat}
 
 /-- A transaction that enters the body never lowers the cumulative gas of the receipts.
 
-This holds for any observer in the error monads. -/
+This holds for any observer whose monads are those of EVM errors and of block errors. -/
 theorem applyTransactionWith_cumulativeGasUsed_le
     {obs : BodyObserver (Except EvmError) (Except BlockError) fork}
     {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}

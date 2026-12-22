@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the filled calls of an `eth_simulateV1` block replay in order as their transactions and senders ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
+- In Lean, the transactions that `eth_simulateV1` fills from the calls of a block run in order as a body, each from its filled sender, under the hash guard of the filling pass ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
   The gas budget falls by exactly the cumulative gas used of that replay.
   `fillCall` (new, `Execution/Rpc/Simulate/Blocks.lean`) is the step that fills, runs and charges one call, and the behaviour is unchanged.
-  `fillCalls_replay` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states that filled calls replay in order, and that the budget falls by the cumulative gas used of that replay.
+  `fillCalls_replay` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states that the filled transactions run in order as a body, each from its filled sender, and that the budget falls by the cumulative gas used of that run.
   `applyTransactionWith_cumulativeGasUsed_le` (new, `Execution/Proofs/Blocks/Transition.lean`) states that a transaction that enters the body never lowers the cumulative gas used of the receipts, under any observer in the error monads.
 - In Lean, the calls of an `eth_simulateV1` block, once filled, replay in order as their transactions and senders, and the gas budget falls by exactly the cumulative gas used of that replay ([#7101](https://github.com/ethereum/EthLib/pull/7101)).
   `fillCall` (new, `Execution/Rpc/Simulate/Blocks.lean`) names the step of call filling for one call, with no change of behaviour.
