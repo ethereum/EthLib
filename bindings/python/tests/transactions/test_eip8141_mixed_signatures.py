@@ -2,7 +2,7 @@
 
 # The vector and the rule come from EIP-8141, Protocol Verifiers and Test Cases.
 # Repository: ethereum/EIPs
-# Commit: 4cebdca7c381465dfe83f761be46786e8c63489c
+# Commit: fe87cdec84fe63ad65fe6976fb9268d81a1beb0c
 
 from collections.abc import Callable
 from functools import cache
@@ -14,6 +14,7 @@ import pytest
 import rlp_items
 from ethlib.cryptography import leansphincs
 from ethlib.execution import transactions
+from ethlib.execution.network import wire_hash
 from ethlib.serialization import rlp
 from frame_transactions import FRAME_TX_TYPE, Mode, claim_length, int_bytes, signature_hash_40
 from json_values import as_list, as_str, load
@@ -49,6 +50,7 @@ class Vector(NamedTuple):
     sig_hash: bytes
     wide_sig_hash: bytes
     tx_hash: bytes
+    payload_hash: bytes
     resolved_claims: list[bytes]
 
 
@@ -64,6 +66,7 @@ def _vector() -> Vector:
         sig_hash=_bytes(as_str(entry, "sigHash")),
         wide_sig_hash=_bytes(as_str(entry, "wideSigHash")),
         tx_hash=_bytes(as_str(entry, "txHash")),
+        payload_hash=_bytes(as_str(entry, "payloadHash")),
         resolved_claims=[_bytes(as_str(c)) for c in as_list(entry, "resolvedClaims")],
     )
 
@@ -95,7 +98,8 @@ def test_signature_and_transaction_hashes() -> None:
     vector = _vector()
     assert signature_hash_40(_fields(vector.raw)) == vector.wide_sig_hash
     assert vector.wide_sig_hash[:32] == vector.sig_hash
-    assert transactions.tx_hash(FORK, vector.raw) == vector.tx_hash
+    assert transactions.tx_hash(FORK, vector.raw) == vector.tx_hash == vector.sig_hash
+    assert wire_hash(FORK, rlp.encode(vector.raw)) == vector.payload_hash
 
 
 def test_leansphincs_claim_resolves_to_the_40_byte_hash() -> None:
@@ -133,9 +137,12 @@ def test_flipped_leansphincs_signature_fails_the_claim(position: int) -> None:
     raw = _vector().raw
     data = bytearray(_frame_data(raw, LEANSPHINCS_FRAME))
     data[position] ^= 0x01
+    changed = _with_frame_data(raw, LEANSPHINCS_FRAME, bytes(data))
+    assert transactions.tx_hash(FORK, changed) == _vector().tx_hash
+    assert wire_hash(FORK, rlp.encode(changed)) != _vector().payload_hash
     message = "frameExecution (EthLib.Execution.FrameTransactions.FrameInvalidity.claimFailed 1)"
     with raises(transactions.TransactionError, message):
-        _run(_with_frame_data(raw, LEANSPHINCS_FRAME, bytes(data)))
+        _run(changed)
 
 
 def _hasclaim_code(query: bytes) -> bytes:

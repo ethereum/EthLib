@@ -1629,7 +1629,7 @@
   "The type of a transaction: 0 for a legacy transaction."
 
 #define DOC_tx_hash \
-  "The hash of a transaction: the Keccak-256 hash of its bytes."
+  "The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction."
 
 #define DOC_personal_digest \
   "The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`."

@@ -187,7 +187,8 @@ theorem FrameTransaction.ofItem_toItem (tx : FrameTransaction) :
     FrameTransaction.ofItem tx.toItem = .ok tx := by
   rcases tx with ⟨chainId, keys, nonce, sender, frames, fees, blobs⟩
   simp [FrameTransaction.ofItem, FrameTransaction.toItem, FrameTransaction.itemWith,
-    Item.toItems, Item.field_toItem, mapM_map_of_left Frame.ofItem_toItem, bind, Except.bind,
+    FrameTransaction.itemWithFrames, Item.toItems, Item.field_toItem,
+    mapM_map_of_left Frame.ofItem_toItem, bind, Except.bind,
     Except.mapError, pure, Except.pure]
   simp [Function.comp_def]
 
@@ -206,7 +207,8 @@ theorem FrameTransaction.toItem_of_ofItem {item : Item} {tx : FrameTransaction}
       rename_i _ c hc _ nk hnk _ ns hns _ sd hsd _ fi hfi _ frs hfrs _ fe' hfe _ bl' hbl
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
-      simp only [FrameTransaction.toItem, FrameTransaction.itemWith, rlp_field hc, rlp_field hnk,
+      simp only [FrameTransaction.toItem, FrameTransaction.itemWith,
+        FrameTransaction.itemWithFrames, rlp_field hc, rlp_field hnk,
         rlp_field hns, rlp_field hsd, rlp_field hfe,
         map_eq_of_mapM Frame.toItem_of_ofItem _ _ hfrs, ← eq_list_of_toItems hfi]
       rw [← rlp_field hbl]

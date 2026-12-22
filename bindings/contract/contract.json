@@ -15347,7 +15347,7 @@
    "errors": [],
    "error_class": "EthWireError",
    "docstring":
-   "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.\n\nA legacy transaction hashes its RLP list, and a typed one its bytes `tx-type || tx-data`.\n\nA blob transaction in PooledTransactions can come in its network form, as [EIP-4844][eip-4844] says.\n\nThat form is the type 3 followed by `rlp([tx_payload_body, ...])`.\n\nIts hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.\n\nEach of these encodings is a slice of the bytes read, so nothing is encoded again.\n\nA frame transaction hashes as its transaction hash instead, by [EIP-8141][eip-8141].\n\nEIP-8141 holds from Hegotá, and the frame decoder of the envelope must accept it at `fork`.\n\nThat hash binds its signature hash to its proofs, and it reads the transaction, whatever its form.\n\nA frame transaction with blobs comes in the network form too, and its body is the transaction.\n\nOnly that body is read: the wrapper after it is not checked, as for the type 3.\n\n[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking\n[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#networking"},
+   "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.\n\nA legacy transaction hashes its RLP list, and a typed one its bytes `tx-type || tx-data`.\n\nA blob transaction in PooledTransactions can come in its network form, as [EIP-4844][eip-4844] says.\n\nThat form is the type 3 followed by `rlp([tx_payload_body, ...])`.\n\nIts hash is the hash of `0x03 || rlp(tx_payload_body)`, the transaction without its blobs.\n\nEach of these encodings is a slice of the bytes read, so nothing is encoded again.\n\nA frame transaction uses its payload hash, by [EIP-8141][eip-8141].\n\nEIP-8141 holds from Hegotá, and the frame decoder of the envelope must accept it at `fork`.\n\nThe payload hash covers the full typed transaction, including its proofs.\n\nA frame transaction with blobs comes in the network form too, and its body is the transaction.\n\nOnly that body is read: the wrapper after it is not checked, as for the type 3.\n\n[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking\n[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#networking"},
   {"summary":
    "Whether the receipts of a block, as a version sends them, match the receipts root of its header.",
    "signature":
@@ -17487,7 +17487,8 @@
       {"constructor": "frameTransaction", "code": 22}]}],
    "error_class": "TransactionError",
    "docstring": "The type of a transaction: 0 for a legacy transaction."},
-  {"summary": "The hash of a transaction: the Keccak-256 hash of its bytes.",
+  {"summary":
+   "The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction.",
    "signature": "(fork: str, tx: bytes) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Transactions.transactionHash",
@@ -17519,7 +17520,7 @@
       {"constructor": "frameTransaction", "code": 22}]}],
    "error_class": "TransactionError",
    "docstring":
-   "The hash of a transaction: the Keccak-256 hash of its bytes.\n\nA frame transaction hashes its signature hash and the digests of its proofs instead."},
+   "The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction.\n\nThe claim of every proof frame must be valid and each proof length must fit in four bytes."},
   {"summary":
    "The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`.",
    "signature": "(message: bytes) -> bytes",

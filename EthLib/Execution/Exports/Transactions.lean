@@ -75,7 +75,7 @@ def typeExport (fork bytes : ByteArray) : Result UInt64 := do
 def hashExport (fork bytes : ByteArray) : Result ByteArray := do
   -- The hash holds up to Hegotá and at the provisional fork.
   let (_, tx) ← decodeAt executionForkOfName fork bytes
-  return ⟨(← toResult none ((transactionHash tx).mapError TransactionError.encoding)).toArray⟩
+  return ⟨(← toResult none (transactionHash tx)).toArray⟩
 
 /-- The 32-byte digest of a personal message, which `eth_sign` signs. -/
 @[export eth_personal_digest]

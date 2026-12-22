@@ -61,12 +61,12 @@ def FrameFlags.ofItem (item : Item) : Except FrameDecodeError FrameFlags := do
   | some f => return f
   | .none => throw (.reservedFlags flags)
 
-/-- A frame is the list `[mode, flags, target, limits, value, data]`, with `data` the item given. -/
-def Frame.itemWith (data : Item) (f : Frame) : Item :=
+/-- The six fields of a frame, with the given data item and flags. -/
+def Frame.itemWith (data : Item) (f : Frame) (flags : Nat := f.flags.toNat) : Item :=
   -- EIP-8141, Payload Encoding: the mode, the flags, the target, the limits, the value, the data.
   --
   -- An empty target is the empty byte string.
-  .list [.scalar f.mode.code, .scalar f.flags.toNat, Codec.toItem f.target,
+  .list [.scalar f.mode.code, .scalar flags, Codec.toItem f.target,
     Codec.toItem f.limits, Codec.toItem f.value, data]
 
 /-- A frame is the list `[mode, flags, target, limits, value, data]`. -/
@@ -92,11 +92,15 @@ def Frame.ofItem (item : Item) : Except FrameDecodeError Frame := do
 /-- A frame transaction is the list of its seven fields, in order, each frame the item given.
 
 The nonce keys come second, an empty list included. -/
-def FrameTransaction.itemWith (frameItem : Frame → Item) (tx : FrameTransaction) : Item :=
+def FrameTransaction.itemWithFrames (items : List Item) (tx : FrameTransaction) : Item :=
   -- EIP-8141, Payload Encoding: chain, nonce keys, nonce, sender, frames, fees, blob hashes.
   .list [Codec.toItem tx.chainId, Codec.toItem tx.nonceKeys, Codec.toItem tx.nonce,
-    Codec.toItem tx.sender, .list (tx.frames.map frameItem), Codec.toItem tx.fees,
+    Codec.toItem tx.sender, .list items, Codec.toItem tx.fees,
     Codec.toItem (tx.blobVersionedHashes.map (·.bytes))]
+
+/-- The transaction item with each frame encoded by `frameItem`. -/
+def FrameTransaction.itemWith (frameItem : Frame → Item) (tx : FrameTransaction) : Item :=
+  tx.itemWithFrames (tx.frames.map frameItem)
 
 /-- A frame transaction is the list of its fields, in order. -/
 def FrameTransaction.toItem (tx : FrameTransaction) : Item :=

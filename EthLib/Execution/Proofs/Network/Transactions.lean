@@ -17,7 +17,7 @@ An answer passes the check exactly when its transactions hash to requested hashe
 
 A transaction in its network form hashes the encoding of its body, cut from its own bytes.
 
-The wire hash of a frame transaction that the envelope decodes is its transaction hash.
+The wire hash of a frame transaction that the envelope decodes is its payload hash.
 
 That holds for the form of a block and for the network form.
 
@@ -149,19 +149,18 @@ theorem wireHash_networkForm {fork : Fork} {b bytes body : ByteArray} {rest : Li
     simp only [hs, ↓reduceIte, hList, show BLOB_TX_TYPE ≠ FRAME_TX_TYPE by decide, and_false]
     rfl
 
-/-- From Hegotá, a frame transaction hashes as its transaction hash, whatever its form on the wire.
+/-- From Hegotá, a frame transaction uses its payload hash in either wire form.
 
 Its payload, or the body of its network form, decodes to the transaction. -/
 theorem wireHash_frame {fork : Fork} {b bytes payload : ByteArray} {rest : List UInt8}
-    {tx : FrameTransactions.FrameTransaction} {hash : Hash32} (hFork : .hegota ≤ fork)
+    {tx : FrameTransactions.FrameTransaction} (hFork : .hegota ≤ fork)
     (hb : b.data.toList = FRAME_TX_TYPE :: rest)
     (hp : (networkBody ⟨rest.toArray⟩).getD ⟨rest.toArray⟩ = payload)
-    (hd : FrameTransactions.FrameTransaction.decode payload = .ok tx)
-    (hh : Transactions.frameTransactionHash tx = .ok hash) :
-    wireHash fork ⟨.bytes b, bytes⟩ = hash := by
+    (hd : FrameTransactions.FrameTransaction.decode payload = .ok tx) :
+    wireHash fork ⟨.bytes b, bytes⟩ =
+      Cryptography.Hash.Keccak.keccak256 (Transactions.typedBytes .frame payload) := by
   simp only [wireHash, hb, hFork, true_and, ↓reduceIte]
   rw [hp, hd]
-  simp [hh, Except.toOption, Option.getD]
 
 /-- From Hegotá, bytes of type 6 whose payload holds no frame transaction hash as bytes.
 
@@ -192,17 +191,14 @@ private theorem networkBody_of_encode {tx : FrameTransactions.FrameTransaction}
   unfold FrameTransactions.FrameTransaction.encode at h
   simp only [networkBody, startsWithList, Serialization.Rlp.decode_encode _ _ h,
     FrameTransactions.FrameTransaction.toItem, FrameTransactions.FrameTransaction.itemWith,
-    Codec.toItem]
+    FrameTransactions.FrameTransaction.itemWithFrames, Codec.toItem]
   rfl
 
-/-- The wire hash of bytes that the envelope decodes to a frame transaction is its hash.
-
-That is the transaction hash of the envelope, which binds the signature hash to the proofs. -/
+/-- The wire hash of a frame transaction covers its typed bytes, proofs included. -/
 theorem wireHash_of_decodeTransaction_frame {fork : Fork} {b bytes : ByteArray}
-    {tx : FrameTransactions.FrameTransaction} {hash : Hash32}
-    (hd : Transactions.decodeTransaction fork b = .ok (.frame tx))
-    (hh : Transactions.transactionHash (.frame tx) = .ok hash) :
-    wireHash fork ⟨.bytes b, bytes⟩ = hash := by
+    {tx : FrameTransactions.FrameTransaction}
+    (hd : Transactions.decodeTransaction fork b = .ok (.frame tx)) :
+    wireHash fork ⟨.bytes b, bytes⟩ = Cryptography.Hash.Keccak.keccak256 b := by
   obtain ⟨he, hle⟩ := (Transactions.decodeTransaction_eq_ok_iff fork b _).mp hd
   simp only [Transactions.encodeTransaction, map_ok_iff] at he
   obtain ⟨payload, hp, rfl⟩ := he
@@ -211,7 +207,7 @@ theorem wireHash_of_decodeTransaction_frame {fork : Fork} {b bytes : ByteArray}
       Transactions.TxType.since, FrameTransactions.FRAME_TX_TYPE] using hle
   have hdec : FrameTransactions.FrameTransaction.decode payload = .ok tx :=
     FrameTransactions.FrameTransaction.decode_encode hp
-  refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec hh
+  refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec
   · simp [Transactions.typedBytes, Transactions.TxType.toByte, FRAME_TX_TYPE,
       ByteArray.data_append]
   · simp [networkBody_of_encode hp]
@@ -230,14 +226,12 @@ private theorem networkBody_of_encode_list {payload body : ByteArray} {fields ot
       rw [Serialization.Rlp.decode_encode _ _ hp]
     simp only [networkBody, hs, ↓reduceIte, hList]
 
-/-- The wire hash of a network form that the envelope decodes to a frame transaction is its hash.
-
-The wrapper holds the blobs, and the hash reads only the transaction, by EIP-8141. -/
+/-- The wire hash of a frame transaction with blobs excludes the wrapper and the blobs. -/
 theorem wireHash_of_decodeNetwork_frame {fork : Fork} {b bytes : ByteArray}
     {w : Transactions.NetworkBlobTransaction} {tx : FrameTransactions.FrameTransaction}
-    {hash : Hash32} (hd : Transactions.decodeNetwork fork b = .ok w) (hw : w.tx = .frame tx)
-    (hh : Transactions.transactionHash (.frame tx) = .ok hash) :
-    wireHash fork ⟨.bytes b, bytes⟩ = hash := by
+    (hd : Transactions.decodeNetwork fork b = .ok w) (hw : w.tx = .frame tx) :
+    ∃ body, tx.encode = .ok body ∧ wireHash fork ⟨.bytes b, bytes⟩ =
+      Cryptography.Hash.Keccak.keccak256 (Transactions.typedBytes .frame body) := by
   obtain ⟨he, hle⟩ := (Transactions.decodeNetwork_eq_ok_iff fork b w).mp hd
   rw [hw] at hle
   have hegota : Fork.hegota ≤ fork := by
@@ -263,7 +257,8 @@ theorem wireHash_of_decodeNetwork_frame {fork : Fork} {b bytes : ByteArray}
     exact hBody
   have hdec : FrameTransactions.FrameTransaction.decode body = .ok tx :=
     FrameTransactions.FrameTransaction.decode_encode hEnc
-  refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec hh
+  refine ⟨body, hEnc, ?_⟩
+  refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec
   · simp [hw, Transactions.BlobCarrier.type, FRAME_TX_TYPE, ByteArray.data_append]
   · simp [networkBody_of_encode_list hp hBody]
 

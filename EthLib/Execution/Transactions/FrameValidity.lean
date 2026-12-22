@@ -16,7 +16,7 @@ The checks run in a fixed order, so a transaction that breaks several rules repo
 The claim of a proof frame follows [EIP-8141][claims].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constraints
-[claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
+[claims]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#proof-frames
 -/
 
 @[expose] public section
@@ -78,14 +78,8 @@ def validateFrame (tx : FrameTransaction) (index : Nat) (frame : Frame)
       (rule .proofNotLeading)
     -- A proof frame sets no flag.
     ensure (frame.flags = FrameFlags.none) (rule .proofFlags)
-    -- Its data starts with the claim `k ‖ m ‖ key ‖ msg`, checked before hashing.
-    --
-    -- EIP-8141, Proof Frames: both lengths from 32 to 64, every byte present, a nonzero key.
-    let k := claimKeyLength frame.data
-    let m := claimMessageLength frame.data
-    ensure ((32 ≤ k ∧ k ≤ 64) ∧ 32 ≤ m ∧ m ≤ 64) (rule (.proofClaimLengths k m))
-    ensure (claimLength frame.data ≤ frame.data.size) (rule (.proofDataLength frame.data.size))
-    ensure (claimKeyNonzero frame.data = true) (rule .proofZeroKey)
+    -- EIP-8141, Proof Frames: check the claim before the state gas limit.
+    validateProofClaim index frame.data
     -- It reserves no state gas.
     ensure (frame.limits.state = 0) (rule .proofStateGas)
   -- A frame that may approve execution has no target or targets the sender.
@@ -155,7 +149,7 @@ def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
   ensure (1 ≤ tx.frames.length ∧ tx.frames.length ≤ MAX_FRAMES) (.frameCount tx.frames.length)
   -- Each frame, in order.
   validateFrames tx tx.frames 0 0 false
-  let sigHash ← (frameSignatureHash40 tx).mapError .encoding
+  let sigHash ← frameSignatureHash40 tx
   let intrinsic ← (frameIntrinsicGas fork tx).mapError .encoding
   -- The settlement anchor: the intrinsic gas plus every frame gas limit.
   let standardGasLimit := intrinsic.execution + executionLimits tx + stateLimits tx

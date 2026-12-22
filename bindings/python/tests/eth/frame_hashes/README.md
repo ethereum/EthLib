@@ -1,12 +1,13 @@
 # Vendored hash vectors of EIP-8141
 
-The file lists frame transactions with the signature hash, its 40-byte form, the proof digests, the witness hash and the transaction hash that the EIP computes for them.
+Each complete transaction has a signing preimage, both signature hashes, a transaction hash and a payload hash.
 Three cases also list their resolved claims.
 
-The transactions have no nonce key, so Hegotá accepts their form.
+Two inputs set `ELIDED_FLAG`, so the transaction decoder rejects them.
+The signer can hash the partially elided `mixed-stripped` input, which shares its identifier with `mixed`.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs).
-- Commit: `e20631d9bdb1971a07c4670519237f5477c8d6cf`.
+- Commit: `fe87cdec84fe63ad65fe6976fb9268d81a1beb0c`.
 - File: `assets/eip-8141/transaction-hash-vectors.json`, saved as `eip8141_transaction_hash_vectors.json`.
 - Licence: CC0-1.0, as the EIPs state for their assets.
 

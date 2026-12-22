@@ -806,12 +806,12 @@ checked = "the Name of each case, and ethereum/EIPs#9833, which adds the asset w
 [[directories."bindings/python/tests/transactions/eip8141_mixed_signatures"]]
 cases = ["**"]
 generator = "not established"
-checked = "the Test Cases section of EIP-8141 at ethereum/EIPs commit 4cebdca7, which describes the vector but names no program"
+checked = "the Test Cases section of EIP-8141 at ethereum/EIPs commit fe87cdec, which describes the vector but names no program"
 
 [[directories."bindings/python/tests/eth/frame_hashes"]]
 cases = ["**"]
 generator = "not established"
-checked = "the Test Cases section of EIP-8141, which describes the vectors but names no program, and ethereum/EIPs commit e20631d9, which regenerates them with no script"
+checked = "the Test Cases section of EIP-8141 at ethereum/EIPs commit fe87cdec, which describes the vectors but names no program"
 
 [[directories."bindings/python/tests/history/eip7643"]]
 cases = ["**"]

@@ -88,14 +88,14 @@ def test_blob_network_form_hash() -> None:
 
 def test_frame_network_form_hash() -> None:
     # EIP-8141 "Networking": a frame transaction with blobs takes the network form of EIP-7594.
-    # It is announced by its transaction hash, computed from the transaction in either form.
+    # The announcement covers the payload alone, even when the reply carries a wrapper.
     body = [_p(1), [], b"", b"\x11" * 20, [], [_p(10), _p(1)], [b"\x01" + bytes(31)]]
     canonical = b"\x06" + rlp.encode(body)
     network = b"\x06" + rlp.encode([body, _p(1), [], [bytes(48)], [bytes(48)] * 128])
-    tx_hash = transactions.tx_hash("hegota", canonical)
-    assert tx_hash != keccak.keccak256(canonical)
-    assert wire_hash("hegota", rlp.encode(canonical)) == tx_hash
-    assert wire_hash("hegota", rlp.encode(network)) == tx_hash
+    payload_hash = keccak.keccak256(canonical)
+    assert payload_hash != transactions.tx_hash("hegota", canonical)
+    assert wire_hash("hegota", rlp.encode(canonical)) == payload_hash
+    assert wire_hash("hegota", rlp.encode(network)) == payload_hash
     # Before Hegotá, the type 6 is no transaction type, so the bytes give the hash.
     assert wire_hash("glamsterdam", rlp.encode(canonical)) == keccak.keccak256(canonical)
 
@@ -269,12 +269,12 @@ def test_pooled_refused(response: bytes, code: int, message: str) -> None:
 
 
 def test_pooled_frame_by_fork() -> None:
-    # The wire hash of a frame transaction changes at Hegotá, so the check reads the fork.
-    # A frame transaction with no frames decodes at Hegotá, so its hash there is the frame hash.
-    body = [_p(1), [], b"", b"\x11" * 20, [], [_p(10), _p(1)], []]
+    # From Hegotá the request names the typed transaction inside the blob wrapper.
+    body = [_p(1), [], b"", b"\x11" * 20, [], [_p(10), _p(1)], [b"\x01" + bytes(31)]]
     canonical = b"\x06" + rlp.encode(body)
-    request = _get([transactions.tx_hash("hegota", canonical)])
-    response = _pooled([rlp.encode(canonical)])
+    network = b"\x06" + rlp.encode([body, _p(1), [], [bytes(48)], [bytes(48)] * 128])
+    request = _get([keccak.keccak256(canonical)])
+    response = _pooled([rlp.encode(network)])
     check_pooled(69, "hegota", request, response)
     message = "transactions are not requested ones in the order of the request"
     with raises(EthWireError, message) as info:

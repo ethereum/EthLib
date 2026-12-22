@@ -19,8 +19,9 @@ APPROVE_PAYMENT: Final = 1
 APPROVE_EXECUTION: Final = 2
 APPROVE_EXECUTION_AND_PAYMENT: Final = 3
 
-# EIP-8141, Flags: the atomic batch flag.
+# EIP-8141, Flags: the atomic batch flag and the signing-only elision flag.
 ATOMIC_BATCH_FLAG: Final = 4
+ELIDED_FLAG: Final = 0x40
 
 
 class Mode(IntEnum):
@@ -67,19 +68,24 @@ def frame(
     ]
 
 
-def signature_hash_40(fields: Sequence[Item]) -> bytes:
-    """EIP-8141, Signature Hash: SHAKE256 of the fields, each proof giving way to its length."""
+def signing_preimage(fields: Sequence[Item]) -> bytes:
+    """EIP-8141, Signature Hash: elide each complete proof once, keeping the claim intact."""
     frames: list[Item] = []
     for item in as_list(fields[4]):
         entry = list(as_list(item))
-        if as_int(entry[0]) == Mode.PROOF:
+        flags = as_int(entry[1])
+        if as_int(entry[0]) == Mode.PROOF and not flags & ELIDED_FLAG:
             data = as_bytes(entry[5])
             end = claim_length(data)
-            entry[5] = [data[:end], int_bytes(len(data) - end)]
+            entry[1] = int_bytes(flags | ELIDED_FLAG)
+            entry[5] = data[:end] + (len(data) - end).to_bytes(4, "big")
         frames.append(entry)
-    preimage = bytes([FRAME_TX_TYPE]) + rlp.encode([*fields[:4], frames, *fields[5:]])
-    # FIPS 202 SHAKE256 with 40 bytes of output.
-    return hashlib.shake_256(preimage).digest(40)
+    return bytes([FRAME_TX_TYPE]) + rlp.encode([*fields[:4], frames, *fields[5:]])
+
+
+def signature_hash_40(fields: Sequence[Item]) -> bytes:
+    """EIP-8141, Signature Hash: FIPS 202 SHAKE256 with 40 bytes of output."""
+    return hashlib.shake_256(signing_preimage(fields)).digest(40)
 
 
 def signature_hash(fields: Sequence[Item]) -> bytes:

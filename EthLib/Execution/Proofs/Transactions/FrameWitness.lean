@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Proofs.Forall2
 public import EthLib.Execution.Evm.FrameContext
 public import EthLib.Execution.Transactions.FrameInclusion
 import EthLib.Base.Proofs.Bytes
@@ -17,11 +18,13 @@ They also keep every claim query, `HASCLAIM` among them.
 
 They keep `TXPARAM`, `FRAMEPARAM` and the data that frames can read.
 
-The transaction hash and the proof verification still read the proof bytes.
+The transaction hash stays the same too.
+
+The payload hash and proof verification still read the proof bytes.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#signature-hash
+[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#signature-hash
 -/
 
 @[expose] public section
@@ -61,25 +64,64 @@ private theorem replaceProofData_shape {data : Frame → ByteArray} {f : Frame}
 
 /-- New data of the same length that starts with the claim of a proof frame keeps its elided item.
 -/
-theorem elidedFrameItem_eq_of_proofData {f : Frame} {data : ByteArray}
+theorem elidedFrameItem_eq_of_proofData (index : Nat) {f : Frame} {data : ByteArray}
     (hmode : f.mode = .proof) (hsize : data.size = f.data.size)
     (hclaim : data.extract 0 (claimLength f.data) = f.claim) :
-    elidedFrameItem { f with data } = elidedFrameItem f := by
-  have hmode' : ({ f with data } : Frame).mode = .proof := hmode
-  unfold elidedFrameItem
-  rw [ite_eq_left_of_eq_true _ _ (eq_true hmode'), ite_eq_left_of_eq_true _ _ (eq_true hmode),
-    Frame.claim_withData hclaim, Frame.proof_size_withData hsize hclaim]
-  simp only [Frame.itemWith, hmode]
+    elidedFrameItem index { f with data } = elidedFrameItem index f := by
+  have hc := claimLength_eq_of_extract hclaim
+  obtain ⟨hk, hm⟩ := claimLengths_eq_of_extract hclaim
+  have hz := claimKeyNonzero_eq_of_extract hclaim
+  have hflags : f.flags.toNat &&& ELIDED_FLAG = 0 := by
+    generalize f.flags = flags
+    rcases flags with ⟨_ | _, _ | _, _ | _⟩ <;> decide
+  simp only [elidedFrameItem, hmode, ↓reduceIte, elideProofData, hc, hsize, hclaim, Frame.claim,
+    Frame.itemWith, hflags, ne_eq, not_true_eq_false, validateProofClaim, hk, hm, hz]
 
-private theorem replaceProofData_elided {data : Frame → ByteArray} {f : Frame}
-    (hshape : f.mode = .proof →
-      (data f).size = f.data.size ∧ (data f).extract 0 (claimLength f.data) = f.claim) :
-    elidedFrameItem (replaceProofData data f) = elidedFrameItem f := by
-  unfold replaceProofData
-  split
-  · rename_i h
-    exact elidedFrameItem_eq_of_proofData h (hshape h).1 (hshape h).2
-  · rfl
+/-- One frame stays unchanged or gets new proof bytes of the same size with the same claim. -/
+def ProofReplacement (f g : Frame) : Prop :=
+  f = g ∨ f.mode = .proof ∧ ∃ data : ByteArray, g = { f with data } ∧
+    data.size = f.data.size ∧ data.extract 0 (claimLength f.data) = f.claim
+
+private theorem signingItems_eq {frames others : List Frame}
+    (changes : List.Forall₂ ProofReplacement frames others) (start : Nat) :
+    (frames.zipIdx start).mapM (fun (f, i) => elidedFrameItem i f) =
+      (others.zipIdx start).mapM (fun (f, i) => elidedFrameItem i f) := by
+  induction changes generalizing start with
+  | nil => rfl
+  | @cons f g fs gs h _ ih =>
+    have head : elidedFrameItem start f = elidedFrameItem start g := by
+      rcases h with rfl | ⟨hp, d, rfl, hs, hc⟩
+      · rfl
+      · exact (elidedFrameItem_eq_of_proofData start hp hs hc).symm
+    simp only [List.zipIdx_cons, List.mapM_cons, head, ih]
+
+/-- A separate replacement at each position preserves the signature hash, even for equal frames. -/
+theorem frameSignatureHash40_of_proofReplacements {tx : FrameTransaction} {frames : List Frame}
+    (changes : List.Forall₂ ProofReplacement tx.frames frames) :
+    frameSignatureHash40 { tx with frames } = frameSignatureHash40 tx := by
+  unfold frameSignatureHash40 frameSigningItem FrameTransaction.itemWithFrames
+  rw [signingItems_eq changes 0]
+
+/-- A separate replacement at each position preserves the transaction identifier. -/
+theorem frameTransactionHash_of_proofReplacements {tx : FrameTransaction} {frames : List Frame}
+    (changes : List.Forall₂ ProofReplacement tx.frames frames) :
+    frameTransactionHash { tx with frames } = frameTransactionHash tx := by
+  unfold frameTransactionHash frameSignatureHash
+  rw [frameSignatureHash40_of_proofReplacements changes]
+
+private theorem proofReplacements_map {frames : List Frame} {data : Frame → ByteArray}
+    (hshape : ProofDataKeepsClaim data frames) :
+    List.Forall₂ ProofReplacement frames (frames.map (replaceProofData data)) := by
+  induction frames with
+  | nil => exact .nil
+  | cons f fs ih =>
+    rw [List.map_cons]
+    refine .cons ?_ (ih fun g hg => hshape g (List.mem_cons_of_mem f hg))
+    unfold replaceProofData
+    split
+    · rename_i hp
+      exact .inr ⟨hp, data f, rfl, hshape f List.mem_cons_self hp⟩
+    · exact .inl rfl
 
 private theorem map_replaceProofData_congr {α : Type} {data : Frame → ByteArray}
     {frames : List Frame} {read : Frame → α}
@@ -93,10 +135,14 @@ theorem frameSignatureHash40_replaceProofData {tx : FrameTransaction} {data : Fr
     (hshape : ProofDataKeepsClaim data tx.frames) :
     frameSignatureHash40 { tx with frames := tx.frames.map (replaceProofData data) } =
       frameSignatureHash40 tx := by
-  have hframes := map_replaceProofData_congr (read := elidedFrameItem)
-    (fun f hf => replaceProofData_elided (hshape f hf))
-  unfold frameSignatureHash40 FrameTransaction.itemWith
-  rw [hframes]
+  exact frameSignatureHash40_of_proofReplacements (proofReplacements_map hshape)
+
+/-- New proof bytes of the same length and claim keep the transaction identifier. -/
+theorem frameTransactionHash_replaceProofData {tx : FrameTransaction} {data : Frame → ByteArray}
+    (hshape : ProofDataKeepsClaim data tx.frames) :
+    frameTransactionHash { tx with frames := tx.frames.map (replaceProofData data) } =
+      frameTransactionHash tx :=
+  frameTransactionHash_of_proofReplacements (proofReplacements_map hshape)
 
 private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTransaction}
     {data : Frame → ByteArray} (hshape : ProofDataKeepsClaim data tx.frames) :
@@ -185,7 +231,8 @@ private theorem validateFrame_replaceProofData {tx : FrameTransaction}
     (fun f _ => (replaceProofData_fields data f).1)
   -- The proof prefix rule reads the mode of the previous frame, the batch rule that of the next.
   unfold validateFrame
-  simp only [ensure, hm, hf, ht, hl, hv, hs, hk, hmsg, hlen, hz, hmode, replaceProofData_batch]
+  simp only [validateProofClaim, ensure, hm, hf, ht, hl, hv, hs, hk, hmsg, hlen, hz, hmode,
+    replaceProofData_batch]
   rw [List.getElem?_map]
   cases hnext : tx.frames[i + 1]? with
   | none => rfl

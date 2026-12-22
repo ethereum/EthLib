@@ -146,18 +146,18 @@ commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 commit = "cd68a8f704038dd75361225044e852582f1d4ed1"
 
 # The EIP-8141 text of hegota-devnet-1, with its SHAKE256 signature hash.
-# Its EIP-8141 hash vectors are in bindings/python/tests/eth/frame_hashes.
 # bindings/python/tests/transactions/test_eip8141_selfdestruct.py checks its SELFDESTRUCT rule.
 # bindings/python/tests/transactions/test_eip8141_claim_resolution.py checks its resolved claims.
 [repositories."ethereum/EIPs, EIP-8141 devnet-1"]
 commit = "e20631d9bdb1971a07c4670519237f5477c8d6cf"
-directories = ["bindings/python/tests/eth/frame_hashes"]
 
-# The EIP-8141 text of the 160-bit leanSPHINCS verifier, from pull request 12932, not yet merged.
-# Its mixed signature vector is in bindings/python/tests/transactions/eip8141_mixed_signatures.
-[repositories."ethereum/EIPs, EIP-8141 leanSPHINCS 160-bit"]
-commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
-directories = ["bindings/python/tests/transactions/eip8141_mixed_signatures"]
+# The EIP-8141 signing preimage, transaction identifier and payload hash.
+[repositories."ethereum/EIPs, EIP-8141 frame hashes"]
+commit = "fe87cdec84fe63ad65fe6976fb9268d81a1beb0c"
+directories = [
+  "bindings/python/tests/eth/frame_hashes",
+  "bindings/python/tests/transactions/eip8141_mixed_signatures",
+]
 
 # EIP-8151 sets the price and code check, and EIP-8565 adds vouch storage.
 # bindings/python/tests/transactions/test_eip8151.py checks both.
