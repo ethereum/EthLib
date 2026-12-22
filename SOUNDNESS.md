@@ -4804,8 +4804,11 @@ A close closes the stream for its writer, and a reset closes both directions.
 While a stream is in the table, a side's writes after its own close are refused as "a protocol violation", and so are this side's writes after a reset it received.
 A reset, or a close each way, takes the stream out of the table, and the rules below for a closed stream apply.
 `step_find?_of_ne` (`Networking/Proofs/Libp2p/MplexSession.lean`) proves that an accepted frame changes the state of its own stream only.
-Every schedule with the same local and remote opener subsequences matches one of the two serial schedules (`exists_run_eq_iff_serial`).
-A run succeeds exactly when both opener subsequences succeed and their halves of the table recombine (`run_eq_ok_iff_opener_parts`).
+The events on streams that this side opened never change the streams that the peer opened, and the reverse holds too.
+So any order that keeps the events of each opener in order ends as a serial order does (`exists_run_eq_iff_serial`).
+A serial order runs this side's events first, or the peer's first.
+The two serial orders differ only in which error they report when the events of both openers fail.
+A run succeeds exactly when the events of each opener succeed alone, and the final table takes each opener's streams from its own run (`run_eq_ok_iff_opener_parts`).
 `run_receive_writeAfterClose` proves that, from an empty table, once the peer has closed or reset a stream, this side refuses its later data on it, or drops it once the stream has closed both ways.
 `closed_of_reset` and `closed_of_closes` prove that a reset, or a close each way, closes a stream, and `run_closed_stays` that a closed stream never opens again.
 

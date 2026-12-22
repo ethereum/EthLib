@@ -13,6 +13,7 @@ import EthLib.Base.Proofs.CodeInjective
 - A stream that has left the table stays out, so its ID never opens again.
 - A reset on a stream, or a close each way, takes it out of the table.
 - After a close or reset of the peer, its later data is refused, or dropped once the stream left.
+- The streams that each side opened change independently of those the other side opened.
 -/
 
 @[expose] public section
@@ -426,74 +427,73 @@ theorem _root_.EthLib.Networking.Libp2p.Mplex.MplexSessionError.code_injective
     (e₁ e₂ : MplexSessionError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
   code_injective MplexSessionError.code
 
-
-/-! ## Opener-schedule serializability -/
+/-! ## The streams of each opener run independently -/
 
 /-- Combine the local-opened streams of one table with the remote-opened streams of another. -/
 private def joinStreams (a b : Streams) : Streams :=
   { ours := a.ours, theirs := b.theirs, ourNext := a.ourNext, theirNext := b.theirNext }
 
 /-- Whether an event acts on a stream opened by this side. -/
-private def isLocalEvent (e : Bool × Frame) : Bool := (streamKey e.1 e.2).2
+def onOurStream (e : Bool × Frame) : Bool := (streamKey e.1 e.2).2
 
 /-- Whether an event acts on a stream opened by the peer. -/
-private def isRemoteEvent (e : Bool × Frame) : Bool := !isLocalEvent e
+def onTheirStream (e : Bool × Frame) : Bool := !onOurStream e
 
 /-- A local-opened event updates only the local-opened side of a combined table. -/
-private theorem step_join_local (a b : Streams) (e : Bool × Frame) (h : isLocalEvent e = true) :
+private theorem step_join_local (a b : Streams) (e : Bool × Frame) (h : onOurStream e = true) :
     step e.1 (joinStreams a b) e.2 = (step e.1 a e.2).map (fun x => joinStreams x b) := by
   rcases e with ⟨r, i, f, d⟩
   cases r <;> cases f <;>
-    simp [isLocalEvent, step, streamKey, Flag.initiator, Streams.find?, Streams.next,
+    simp [onOurStream, step, streamKey, Flag.initiator, Streams.find?, Streams.next,
       joinStreams] at h ⊢
   all_goals
     cases a.ours[i]? <;> simp [Streams.start, Streams.set, Except.map] <;>
       split <;> simp
 
 /-- A remote-opened event updates only the remote-opened side of a combined table. -/
-private theorem step_join_remote (a b : Streams) (e : Bool × Frame) (h : isLocalEvent e = false) :
+private theorem step_join_remote (a b : Streams) (e : Bool × Frame) (h : onOurStream e = false) :
     step e.1 (joinStreams a b) e.2 = (step e.1 b e.2).map (joinStreams a) := by
   rcases e with ⟨r, i, f, d⟩
   cases r <;> cases f <;>
-    simp [isLocalEvent, step, streamKey, Flag.initiator, Streams.find?, Streams.next,
+    simp [onOurStream, step, streamKey, Flag.initiator, Streams.find?, Streams.next,
       joinStreams] at h ⊢
   all_goals
     cases b.theirs[i]? <;> simp [Streams.start, Streams.set, joinStreams, Except.map] <;>
       split <;> simp
 
-/-- Combine two outcomes by running the local-opened side first. -/
-private def runLocalFirst (x y : Except MplexSessionError Streams) :
+/-- Combine two outcomes as if the events on our streams ran first. -/
+private def combineOursFirst (x y : Except MplexSessionError Streams) :
     Except MplexSessionError Streams :=
   x.bind fun a => y.map (joinStreams a)
 
-/-- Combine two outcomes by running the remote-opened side first. -/
-private def runRemoteFirst (x y : Except MplexSessionError Streams) :
+/-- Combine two outcomes as if the events on their streams ran first. -/
+private def combineTheirsFirst (x y : Except MplexSessionError Streams) :
     Except MplexSessionError Streams :=
   y.bind fun b => x.map (fun a => joinStreams a b)
 
 /-- Running any trace on a combined table matches either the local-first or remote-first order. -/
 private theorem run_join_eq_serial (events : List (Bool × Frame)) (a b : Streams) :
     run (joinStreams a b) events =
-        runLocalFirst (run a (events.filter isLocalEvent))
-          (run b (events.filter isRemoteEvent)) ∨
+        combineOursFirst (run a (events.filter onOurStream))
+          (run b (events.filter onTheirStream)) ∨
       run (joinStreams a b) events =
-        runRemoteFirst (run a (events.filter isLocalEvent))
-          (run b (events.filter isRemoteEvent)) := by
+        combineTheirsFirst (run a (events.filter onOurStream))
+          (run b (events.filter onTheirStream)) := by
   induction events generalizing a b with
   | nil => exact Or.inl rfl
   | cons e t ih =>
     rw [run_cons]
-    cases h : isLocalEvent e with
+    cases h : onOurStream e with
     | true =>
       rw [step_join_local a b e h]
-      simp only [List.filter_cons, isRemoteEvent, h, Bool.not_true, Bool.false_eq_true,
+      simp only [List.filter_cons, onTheirStream, h, Bool.not_true, Bool.false_eq_true,
         ↓reduceIte, run_cons]
       cases step e.1 a e.2 with
       | error => exact Or.inl rfl
       | ok x => exact ih x b
     | false =>
       rw [step_join_remote a b e h]
-      simp only [List.filter_cons, isRemoteEvent, h, Bool.not_false, Bool.false_eq_true,
+      simp only [List.filter_cons, onTheirStream, h, Bool.not_false, Bool.false_eq_true,
         ↓reduceIte, run_cons]
       cases step e.1 b e.2 with
       | error => exact Or.inr rfl
@@ -501,79 +501,62 @@ private theorem run_join_eq_serial (events : List (Bool × Frame)) (a b : Stream
 
 /-- Filtering an event list by opener is idempotent and separates local from remote events. -/
 private theorem filter_opener_parts (events : List (Bool × Frame)) :
-    (events.filter isLocalEvent).filter isLocalEvent = events.filter isLocalEvent ∧
-      (events.filter isLocalEvent).filter isRemoteEvent = [] ∧
-      (events.filter isRemoteEvent).filter isLocalEvent = [] ∧
-      (events.filter isRemoteEvent).filter isRemoteEvent = events.filter isRemoteEvent := by
-  induction events with
-  | nil => exact ⟨rfl, rfl, rfl, rfl⟩
-  | cons e t ih =>
-    rcases ih with ⟨p, q, r, s⟩
-    cases h : isLocalEvent e <;>
-      simp [show isRemoteEvent e = !isLocalEvent e from rfl, h, p, q, r, s]
+    (events.filter onOurStream).filter onOurStream = events.filter onOurStream ∧
+      (events.filter onOurStream).filter onTheirStream = [] ∧
+      (events.filter onTheirStream).filter onOurStream = [] ∧
+      (events.filter onTheirStream).filter onTheirStream = events.filter onTheirStream := by
+  simp [List.filter_filter, onTheirStream] <;> rfl
 
 /-- Running only local-opened events updates the local-opened half of a combined table. -/
 private theorem run_join_local_only (events : List (Bool × Frame)) (a b : Streams) :
-    run (joinStreams a b) (events.filter isLocalEvent) =
-      (run a (events.filter isLocalEvent)).map (fun x => joinStreams x b) := by
-  have h := run_join_eq_serial (events.filter isLocalEvent) a b
+    run (joinStreams a b) (events.filter onOurStream) =
+      (run a (events.filter onOurStream)).map (fun x => joinStreams x b) := by
+  have h := run_join_eq_serial (events.filter onOurStream) a b
   rw [(filter_opener_parts events).1, (filter_opener_parts events).2.1] at h
-  cases ha : run a (events.filter isLocalEvent) <;> rw [ha] at h <;> exact h.elim id id
+  cases ha : run a (events.filter onOurStream) <;> rw [ha] at h <;> exact h.elim id id
 
 /-- Running only remote-opened events updates the remote-opened half of a combined table. -/
 private theorem run_join_remote_only (events : List (Bool × Frame)) (a b : Streams) :
-    run (joinStreams a b) (events.filter isRemoteEvent) =
-      (run b (events.filter isRemoteEvent)).map (joinStreams a) := by
-  have h := run_join_eq_serial (events.filter isRemoteEvent) a b
+    run (joinStreams a b) (events.filter onTheirStream) =
+      (run b (events.filter onTheirStream)).map (joinStreams a) := by
+  have h := run_join_eq_serial (events.filter onTheirStream) a b
   rw [(filter_opener_parts events).2.2.1, (filter_opener_parts events).2.2.2] at h
-  cases hb : run b (events.filter isRemoteEvent) <;> rw [hb] at h <;> exact h.elim id id
+  cases hb : run b (events.filter onTheirStream) <;> rw [hb] at h <;> exact h.elim id id
 
 /-- The two serial schedules compute the local-first and remote-first combinations. -/
 private theorem run_serial_orders (events : List (Bool × Frame)) (streams : Streams) :
-    run streams (events.filter isLocalEvent ++ events.filter isRemoteEvent) =
-        runLocalFirst (run streams (events.filter isLocalEvent))
-          (run streams (events.filter isRemoteEvent)) ∧
-      run streams (events.filter isRemoteEvent ++ events.filter isLocalEvent) =
-        runRemoteFirst (run streams (events.filter isLocalEvent))
-          (run streams (events.filter isRemoteEvent)) := by
+    run streams (events.filter onOurStream ++ events.filter onTheirStream) =
+        combineOursFirst (run streams (events.filter onOurStream))
+          (run streams (events.filter onTheirStream)) ∧
+      run streams (events.filter onTheirStream ++ events.filter onOurStream) =
+        combineTheirsFirst (run streams (events.filter onOurStream))
+          (run streams (events.filter onTheirStream)) := by
   constructor
-  · rw [run_append, show run streams (events.filter isLocalEvent) =
-        (run streams (events.filter isLocalEvent)).map (fun x => joinStreams x streams) from
+  · rw [run_append, show run streams (events.filter onOurStream) =
+        (run streams (events.filter onOurStream)).map (fun x => joinStreams x streams) from
       run_join_local_only events streams streams]
-    cases run streams (events.filter isLocalEvent) with
+    cases run streams (events.filter onOurStream) with
     | error => rfl
     | ok x => exact run_join_remote_only events x streams
-  · rw [run_append, show run streams (events.filter isRemoteEvent) =
-        (run streams (events.filter isRemoteEvent)).map (joinStreams streams) from
+  · rw [run_append, show run streams (events.filter onTheirStream) =
+        (run streams (events.filter onTheirStream)).map (joinStreams streams) from
       run_join_remote_only events streams streams]
-    cases run streams (events.filter isRemoteEvent) with
+    cases run streams (events.filter onTheirStream) with
     | error => rfl
     | ok x => exact run_join_local_only events streams x
 
-/-- Every outcome reachable by preserving both opener orders is one of the two serial outcomes. -/
+/-- Orders keeping each opener's events in order give exactly the outcomes of the serial orders. -/
 theorem exists_run_eq_iff_serial (streams : Streams) (events : List (Bool × Frame))
     (out : Except MplexSessionError Streams) :
-    -- Some schedule with the same local and remote subsequences produces this outcome.
+    -- Some order that keeps the events on each opener's streams in order produces this outcome.
     (∃ other : List (Bool × Frame),
-        other.filter (fun e => (streamKey e.1 e.2).2) =
-          events.filter (fun e => (streamKey e.1 e.2).2) ∧
-        other.filter (fun e => !(streamKey e.1 e.2).2) =
-          events.filter (fun e => !(streamKey e.1 e.2).2) ∧
+        other.filter onOurStream = events.filter onOurStream ∧
+        other.filter onTheirStream = events.filter onTheirStream ∧
         run streams other = out) ↔
-      -- Running all local-opened events before all remote-opened events produces it.
-      run streams
-          (events.filter (fun e => (streamKey e.1 e.2).2) ++
-            events.filter (fun e => !(streamKey e.1 e.2).2)) = out ∨
-      -- Or running all remote-opened events before all local-opened events produces it.
-      run streams
-          (events.filter (fun e => !(streamKey e.1 e.2).2) ++
-            events.filter (fun e => (streamKey e.1 e.2).2)) = out := by
-  change (∃ other : List (Bool × Frame),
-      other.filter isLocalEvent = events.filter isLocalEvent ∧
-      other.filter isRemoteEvent = events.filter isRemoteEvent ∧
-      run streams other = out) ↔
-    run streams (events.filter isLocalEvent ++ events.filter isRemoteEvent) = out ∨
-    run streams (events.filter isRemoteEvent ++ events.filter isLocalEvent) = out
+      -- Running the events on our streams before those on their streams produces it.
+      run streams (events.filter onOurStream ++ events.filter onTheirStream) = out ∨
+      -- Or running the events on their streams before those on our streams produces it.
+      run streams (events.filter onTheirStream ++ events.filter onOurStream) = out := by
   constructor
   · rintro ⟨other, hlocal, hremote, rfl⟩
     have h := run_join_eq_serial other streams streams
@@ -587,32 +570,27 @@ theorem exists_run_eq_iff_serial (streams : Streams) (events : List (Bool × Fra
     · exact ⟨_, by simp only [List.filter_append, c, a, List.nil_append],
         by simp only [List.filter_append, d, b, List.append_nil], h⟩
 
-/-- A run succeeds with a table exactly when both opener subsequences succeed and recombine. -/
+/-- A run succeeds exactly when the events on each opener's streams succeed alone and recombine. -/
 theorem run_eq_ok_iff_opener_parts (streams : Streams) (events : List (Bool × Frame))
     (after : Streams) :
     -- The full run succeeds with this final stream table.
     run streams events = .ok after ↔
-      ∃ localAfter remoteAfter,
-        -- Running only the local-opened subsequence succeeds.
-        run streams (events.filter (fun e => (streamKey e.1 e.2).2)) = .ok localAfter ∧
-        -- Running only the remote-opened subsequence succeeds.
-        run streams (events.filter (fun e => !(streamKey e.1 e.2).2)) = .ok remoteAfter ∧
-        -- The final table takes the local half of the first run and the remote half of the second.
+      ∃ oursAfter theirsAfter,
+        -- Running only the events on our streams succeeds.
+        run streams (events.filter onOurStream) = .ok oursAfter ∧
+        -- Running only the events on their streams succeeds.
+        run streams (events.filter onTheirStream) = .ok theirsAfter ∧
+        -- The final table takes our streams from the first run and theirs from the second.
         after = {
-          ours := localAfter.ours
-          theirs := remoteAfter.theirs
-          ourNext := localAfter.ourNext
-          theirNext := remoteAfter.theirNext } := by
-  change run streams events = .ok after ↔
-    ∃ localAfter remoteAfter,
-      run streams (events.filter isLocalEvent) = .ok localAfter ∧
-      run streams (events.filter isRemoteEvent) = .ok remoteAfter ∧
-      after = joinStreams localAfter remoteAfter
+          ours := oursAfter.ours
+          theirs := theirsAfter.theirs
+          ourNext := oursAfter.ourNext
+          theirNext := theirsAfter.theirNext } := by
   have h := run_join_eq_serial events streams streams
   change run streams events = _ ∨ run streams events = _ at h
   rcases h with h | h <;> rw [h] <;>
-    cases run streams (events.filter isLocalEvent) <;>
-    cases run streams (events.filter isRemoteEvent) <;>
-    simp [runLocalFirst, runRemoteFirst, Except.bind, Except.map, eq_comm]
+    cases run streams (events.filter onOurStream) <;>
+    cases run streams (events.filter onTheirStream) <;>
+    simp [combineOursFirst, combineTheirsFirst, joinStreams, Except.bind, Except.map, eq_comm]
 
 end EthLib.Networking.Proofs.Libp2p.MplexSession
