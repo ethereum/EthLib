@@ -160,6 +160,10 @@ theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bloc
       have hn : ¬fork < .hegota := Nat.not_lt_of_le hf
       simp [TransactionState.writePendingCode, hn]
     exact pendingRebuild_of_pendingCode_eq_empty hempty hf
+  setKeyWord hf host _ valid h :=
+    ⟨(valid.1.setStorage (.inr (host (nonempty hf))) h).1,
+      valid.2.of_same (TransactionState.pendingCode_setStorage h)
+        (TransactionState.getCode_setStorage h)⟩
   -- The indicator of EIP-7851 is no delegation of EIP-7702.
   setDelegate {state state' delegate} hf _ valid h :=
     have hind : isValidDelegation (ecdsaDisabledIndicator delegate) = false :=

@@ -232,7 +232,7 @@ theorem vouchStorage_executeFrame_of_failure {blockEnv : BlockEnvironment fork}
     cases ran
     rfl
   rw [ite_eq_right short] at ran
-  split at ran
+  rcases frameResult_cases ran with ⟨-, ran⟩ | ⟨-, ran⟩
   · split at ran <;> cases ran <;> first | rfl | cases failed
   split at ran
   · cases ran
@@ -248,6 +248,11 @@ theorem vouchStorage_executeFrame_of_failure {blockEnv : BlockEnvironment fork}
   -- A failed replacement keeps the paid reads and leaves the vouches unchanged.
   split at ran
   · split at ran <;> cases ran <;> first | exact unchanged | cases failed
+  split at ran
+  · cases ran
+    obtain ⟨check, rollback⟩ := executeSetKey_failure failed
+    rw [rollback]
+    exact unchanged
   split at ran
   · split at ran <;> cases ran
     exact unchanged

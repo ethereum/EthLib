@@ -196,6 +196,113 @@ def MessagesStatePaid (fork : Fork) : Prop :=
         min ended.val.gas.pool ended.val.gas.baseline + frameStateRatio * meter.gasLeft +
           frameApprovalAllowance
 
+/-- The state gas paid for one storage word is bounded by its execution charge. -/
+private theorem payKeyWord_stateGas {sender : Address} {index : Nat} {slot : Bytes32}
+    {original current new : U256} {cold : Bool} {p paid : KeyPayment}
+    (h : payKeyWord fork sender index slot original current new cold p = some paid) :
+    p.pool + 8160 * paid.gasLeft ≤ paid.pool + 8160 * p.gasLeft := by
+  have bound := sstoreStateGas_le fork original current new cold
+  unfold payKeyWord at h
+  dsimp only at h
+  -- The credit is nonnegative regardless of which frame paid for the slot.
+  split at h
+  · cases h
+  · cases h
+    dsimp only
+    omega
+
+/-- The bound for one SSTORE adds up over all the paid words. -/
+private theorem priceKeyWords_stateGas {state : TransactionState} {sender : Address}
+    {index : Nat} {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)} {p paid : KeyPayment}
+    {words : List (Bytes32 × U256)}
+    (h : (priceKeyWords fork state sender index warm p words).paid = some paid) :
+    p.pool + 8160 * paid.gasLeft ≤ paid.pool + 8160 * p.gasLeft := by
+  induction words generalizing p with
+  | nil =>
+    rw [priceKeyWords] at h
+    cases h
+    exact Nat.le_refl _
+  | cons item rest ih =>
+    obtain ⟨slot, new⟩ := item
+    rw [priceKeyWords] at h
+    split at h
+    · cases h
+    · dsimp only at h
+      split at h
+      · cases h
+      · rename_i next charge
+        have one := payKeyWord_stateGas charge
+        have tail := ih (p := next) h
+        omega
+
+/-- The indicator and creation together fit the two account allowances of the frame. -/
+private theorem priceSetKey_stateGas {state : TransactionState} {env : FrameTxEnv}
+    {index pool : Nat} {st : FrameTxState} {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
+    {check : KeyCheck} {words written : List (Bytes32 × U256)} {paid : KeyPayment}
+    (h : (priceSetKey fork state env index pool st warm check words).writes =
+      some (paid, written)) :
+    pool - paid.pool ≤ 8160 * check.gasLeft + frameStateAllowance := by
+  have account := nonceStateGas_le (state := state) (tx := env.tx)
+  have indicator : AUTH_BASE_STATE_GAS ≤ NEW_ACCOUNT_STATE_GAS := by decide
+  unfold priceSetKey at h
+  dsimp only at h
+  split at h <;> split at h
+  · cases h
+  · split at h
+    · cases h
+    · rename_i final charged
+      cases h
+      have bound := priceKeyWords_stateGas charged
+      dsimp only at bound
+      unfold frameStateAllowance
+      omega
+  · cases h
+  · split at h
+    · cases h
+    · rename_i final charged
+      cases h
+      have bound := priceKeyWords_stateGas charged
+      dsimp only at bound
+      omega
+
+/-- Reading the current key can only decrease the execution gas. -/
+private theorem senderKeyCheck_gasLeft_le (state : TransactionState) (env : FrameTxEnv)
+    (sender : Address) (gas : Nat) (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :
+    (senderKeyCheck fork state env sender gas warm).gasLeft ≤ gas := by
+  unfold senderKeyCheck
+  split
+  · exact Nat.le_refl _
+  · unfold checkAccountKey
+    dsimp only
+    split_ifs <;> first | exact Nat.zero_le _ | exact Nat.sub_le _ _
+
+/-- The state gas of a successful set-key frame fits its bound.
+
+A failed frame records no state gas. -/
+theorem executeSetKey_stateGas {env : FrameTxEnv} {index : Nat} {frame : Frame} {run : FrameRun}
+    {gas : Nat} {warm : Std.ExtTreeSet Address} (entry : gas ≤ frame.limits.execution.toNat) :
+    (executeSetKey fork env index frame run gas warm).receipt.gasUsed.state ≤
+      frameStateBound frame := by
+  unfold executeSetKey applySetKey
+  dsimp only
+  split
+  · exact Nat.zero_le _
+  · rename_i paid words writes
+    split
+    · exact Nat.zero_le _
+    · change frame.limits.state.toNat - paid.pool ≤ frameStateBound frame
+      unfold prepareSetKey at writes
+      split at writes
+      · dsimp only at writes
+        split at writes
+        · have bound := priceSetKey_stateGas writes
+          have le := senderKeyCheck_gasLeft_le (fork := fork) run.state env env.tx.sender gas
+            run.journal.warmKeys
+          rw [frameStateBound, frameStateRatio_eq]
+          omega
+        · cases writes
+      · cases writes
+
 /-- When each message of a frame draws at most its ratio, each frame records at most its bound. -/
 theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStatePaid fork := by
   intro blockEnv env gasPrice precompiles index frame run outcome h
@@ -224,7 +331,7 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
     cases h
     exact Nat.zero_le _
   rw [ite_eq_right short] at h
-  split at h
+  rcases frameResult_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · split at h
     · -- The default code of a `VERIFY` frame draws at most its approval allowance.
       rename_i hverify
@@ -254,6 +361,11 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
   -- A keyed sender replaces an existing indicator and uses no state gas.
   split at h
   · split at h <;> cases h <;> exact Nat.zero_le _
+  split at h
+  · cases h
+    apply executeSetKey_stateGas
+    rw [hbudget]
+    exact Nat.sub_le _ _
   split at h
   · split at h
     · cases h

@@ -199,12 +199,7 @@ theorem refillSlotStateGas_eq (evm : Evm fork Meter) (address : Base.Address)
   unfold refillSlotStateGas
   split
   · exact ⟨_, evm.substate.frame, rfl⟩
-  · dsimp only
-    split
-    · exact ⟨evm.gas, evm.substate.frame, rfl⟩
-    · split
-      · exact ⟨_, _, rfl⟩
-      · exact ⟨evm.gas, _, rfl⟩
+  · exact ⟨_, _, rfl⟩
 
 /-- A refill of state gas for a slot keeps the message. -/
 @[simp] theorem message_refillSlotStateGas

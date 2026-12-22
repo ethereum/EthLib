@@ -6,6 +6,7 @@ public import EthLib.Execution.Transactions.FrameFees
 public import EthLib.Execution.Transactions.FrameKey
 public import EthLib.Execution.Transactions.FrameValidity
 public import EthLib.Execution.Transactions.Process
+public import EthLib.Execution.Transactions.SetKey
 
 /-!
 # `Transactions.FrameProcess`
@@ -422,6 +423,37 @@ def executeVouch (fork : Fork) (env : FrameTxEnv) (frame : Frame) (run : FrameRu
   else
     { receipt := failedReceipt access, refund := 0, run }
 
+/-- Commit the writes and refunds only on success. A revert or halt keeps the reads alone. -/
+def applySetKey (fork : Fork) (sender : Address) (budget stateBudget : Nat) (run : FrameRun)
+    (warm : Std.ExtTreeSet Address) (plan : SetKeyPlan) : FrameOutcome :=
+  let reads : KeyCheck := { result := none, gasLeft := plan.gasLeft, slots := plan.slots }
+  let state := reads.record run.state sender
+  let failed := fun gas =>
+    { receipt := failedReceipt gas, refund := 0, run := { run with state } : FrameOutcome }
+  match plan.writes with
+  | none => failed (budget - plan.gasLeft)
+  | some (paid, words) =>
+    match storeKey fork state sender words with
+    -- Unreachable unless an indicator hashes to the empty code, since it makes the sender exist.
+    | .error _ => failed budget
+    | .ok written =>
+      let st := { run.st with owners := paid.st.owners, refunds := paid.st.refunds }
+      let journal := { run.journal with
+        warmAddresses := warm, warmKeys := reads.warmKeys run.journal.warmKeys sender }
+      let used : FrameGasUsed :=
+        { execution := budget - paid.gasLeft, state := stateBudget - paid.pool }
+      { receipt := { status := .success, gasUsed := used, logs := [] },
+        refund := paid.refund, run := { run with state := written, st, journal } }
+
+/-- Run [set-key][set] once the sender frame has paid for its target and checked its value.
+
+[set]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation -/
+def executeSetKey (fork : Fork) (env : FrameTxEnv) (index : Nat) (frame : Frame)
+    (run : FrameRun) (gas : Nat) (warm : Std.ExtTreeSet Address) : FrameOutcome :=
+  let pool := frame.limits.state.toNat
+  let plan := prepareSetKey fork run.state env index frame.data gas pool run.st run.journal.warmKeys
+  applySetKey fork env.tx.sender frame.limits.execution.toNat pool run warm plan
+
 /-- Run the frame at `index`, with execution gas `budget` and state gas `stateBudget`. -/
 def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
@@ -514,6 +546,9 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
           journal := { run.journal with
             warmAddresses := warm, warmKeys := check.warmKeys run.journal.warmKeys target } } }
 
+  -- Both kinds of sender can set a key. A transfer to the sender itself changes no balance.
+  if runsDefaultOperation fork state env frame target precompiles SET_KEY_SELECTOR then
+    return executeSetKey fork env index frame run (budget - access) warm
   -- The message of the frame: a top-level call from the caller to the target.
   --
   -- The entry charges of the frame: a new account for its value, then the code and its delegate.

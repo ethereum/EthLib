@@ -34,7 +34,7 @@ No frame may output a code that collides with an indicator.
 
 A [keyed account][key] can approve a `VERIFY` frame with its stored key.
 
-As the sender, it can vouch for a signature or replace its indicator through set-delegate.
+As the sender, it can vouch, rotate its key or replace its indicator through set-delegate.
 
 Other non-proof frames at an account with ECDSA disabled need a successful call.
 
@@ -385,6 +385,11 @@ private theorem frameSteps_holdsIndicator (parent : BlockState) (address : Addre
     writePending valid hprep hrun hnone vrun :=
       ⟨N.writePending valid.1 hprep hrun hnone vrun.1,
         keepsIndicators_writePendingCode vrun.1.1.1 address vrun.2⟩
+    setKeyWord hf host read valid h :=
+      ⟨N.setKeyWord hf host read valid.1 h, holdsIndicator_of_eq
+        (by simp only [TransactionState.getAccount,
+          TransactionState.getAccountOptional_setStorage h])
+        (TransactionState.getCode_setStorage h) valid.2⟩
     setDelegate {state state' delegate} hf hz valid h := ⟨N.setDelegate hf hz valid.1 h, by
       obtain ⟨hself, hother⟩ := TransactionState.getAccount_setCode h
       by_cases he : address = env.tx.sender
@@ -747,7 +752,7 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
     cases h
     exact stored
   rw [ite_eq_right short] at h
-  split at h
+  rcases frameResult_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · split at h
     · -- The default code approves only by an approval.
       rename_i hd
@@ -784,6 +789,15 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
       have kept : FrameStored parent _ :=
         ⟨indicatorsStored_setCode hset g2.1, (TransactionState.blockState_setCode hset).trans g2.2⟩
       exact kept.of_sameWrites (KeyCheck.sameWrites _ _ _) rfl
+  split at h
+  · cases h
+    exact executeSetKey_preserves (P := FrameStored parent)
+      (fun _ valid => valid.of_sameWrites (SameWrites.recordStorageRead _ _ _) rfl)
+      (fun valid hset => ⟨indicatorsStored_setCode hset valid.1,
+        (TransactionState.blockState_setCode hset).trans valid.2⟩)
+      (fun _ _ valid hset => ⟨indicatorsStored_of_getCode
+        (TransactionState.getCode_setStorage hset) valid.1,
+        (TransactionState.blockState_setStorage hset).trans valid.2⟩) g2
   split at h
   · split at h
     · cases h
@@ -947,7 +961,7 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
 
 /-- A frame at an account whose key is disabled succeeds only when its call ends with no error.
 
-Native verification, vouch and wallet replacement at a keyed account are excluded.
+Native verification, vouch, key rotation and wallet replacement at a keyed account are excluded.
 
 The frame must be no proof frame, and the key disabled in the state where the frame starts. -/
 theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
@@ -965,6 +979,9 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
     -- A native vouch also runs outside the EVM.
     (noVouch : runsDefaultOperation fork run.state env frame (env.tx.resolveTarget frame)
       precompiles VOUCH_SELECTOR = false)
+    -- Rotating the key also runs in the default code.
+    (noSetKey : runsDefaultOperation fork run.state env frame
+      (env.tx.resolveTarget frame) precompiles SET_KEY_SELECTOR = false)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     (success : outcome.receipt.status = .success) :
     ∃ first ended,
@@ -985,7 +1002,7 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
         (frameOrigin env frame)
     else run.state.recordAccountRead (env.tx.resolveTarget frame)) = s2 at h ⊢
   generalize env.tx.resolveTarget frame =
-    target at h hcode notKeyedVerify noKeyedSetDelegate noVouch hs
+    target at h hcode notKeyedVerify noKeyedSetDelegate noVouch noSetKey hs
   have inactiveVouch :
       runsDefaultOperation fork s2 env frame target precompiles VOUCH_SELECTOR = false := by
     subst s2
@@ -993,6 +1010,10 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
   have inactive : runsKeyedSetDelegate fork s2 env frame target precompiles = false := by
     subst s2
     split <;> exact noKeyedSetDelegate
+  have noRotation : runsDefaultOperation fork s2 env frame target precompiles
+      SET_KEY_SELECTOR = false := by
+    subst s2
+    split <;> exact noSetKey
   rw [ite_eq_right hmode] at h
   by_cases short : frame.limits.execution.toNat <
       accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
@@ -1000,9 +1021,8 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
     cases h
     simp [failedReceipt] at success
   rw [ite_eq_right short] at h
-  split at h
+  rcases frameResult_cases h with ⟨hguard, h⟩ | ⟨-, h⟩
   · -- A disabled key has an indicator, and this verification does not use the default account.
-    rename_i hguard
     obtain ⟨hv, hp, hproto, hempty | hk⟩ := hguard
     case inr =>
       have inactive : isKeyedAccount fork (run.state.recordAccountRead target) target = false :=
@@ -1017,8 +1037,9 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
   split at h
   · cases h
     simp at success
-  rw [ite_eq_right (Bool.eq_false_iff.mp inactiveVouch)] at h
-  rw [ite_eq_right (Bool.eq_false_iff.mp inactive)] at h
+  rw [ite_eq_right (Bool.eq_false_iff.mp inactiveVouch),
+    ite_eq_right (Bool.eq_false_iff.mp inactive),
+    ite_eq_right (Bool.eq_false_iff.mp noRotation)] at h
   split at h
   · split at h
     · cases h

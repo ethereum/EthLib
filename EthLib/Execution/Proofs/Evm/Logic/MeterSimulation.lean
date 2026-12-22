@@ -553,15 +553,12 @@ theorem refillSlotStateGas (t : Tracks start meter low high) (address : Address)
   | none => exact refillStateGas ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ amount
   | some view =>
     dsimp only
-    by_cases hz : amount = 0
-    · simp only [hz, ↓reduceIte]
+    by_cases zero : (low.substate.frame.refillSlot address key view.index amount).2 = 0
+    · simp only [zero, ↓reduceIte]
       exact ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
-    · by_cases ho : (low.substate.frame.owner? address key).getD view.index = view.index
-      · simp only [hz, ho, ↓reduceIte]
-        exact ⟨⟨m.refill amount, refill_followsMeter below, rfl⟩, keeps_step keeps refill_keeps,
-          hc, hf, hp, he⟩
-      · simp only [hz, ho, ↓reduceIte]
-        exact ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
+    · simp only [zero, ↓reduceIte]
+      exact ⟨⟨m.refill _, refill_followsMeter below, rfl⟩, keeps_step keeps refill_keeps,
+        hc, hf, hp, he⟩
 
 /-- A charge of the state gas of a slot keeps the relation. -/
 theorem chargeSlotStateGas (t : Tracks start meter low high) (address : Address)

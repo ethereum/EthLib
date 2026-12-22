@@ -167,15 +167,15 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
   rw [ite_eq_right proof] at h
   -- A target access above the limit fails the frame, which uses its whole execution limit.
-  by_cases short : frame.limits.execution.toNat <
+  by_cases haccess : frame.limits.execution.toNat <
       accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
-  · rw [ite_eq_left short] at h
+  · rw [ite_eq_left haccess] at h
     cases h
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
-  rw [ite_eq_right short] at h
-  have ha := Nat.le_of_not_gt short
+  rw [ite_eq_right haccess] at h
+  have ha := Nat.le_of_not_gt haccess
   -- The default code charges entry and any key reads within the execution budget.
-  split at h
+  rcases frameResult_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · split at h
     · cases h
       exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
@@ -206,6 +206,15 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
     · cases h
     · cases h
       exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
+  split at h
+  · cases h
+    unfold executeSetKey applySetKey
+    dsimp only
+    split
+    · exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
+    · split
+      · exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
+      · exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
   -- The entry charges of the call either halt the frame or let its code run.
   split at h
   · split at h

@@ -142,9 +142,7 @@ private theorem gasHeld_chargeGas_refillSlotStateGas {evm after : Evm fork State
     · dsimp only
       split
       · rfl
-      · split
-        · exact StateGasMeter.budget_refill evm.gas amount
-        · rfl
+      · exact StateGasMeter.budget_refill evm.gas _
   simp only [GasMeter.gasHeld, StateGasMeter.gasHeld] at kept fits ⊢
   omega
 

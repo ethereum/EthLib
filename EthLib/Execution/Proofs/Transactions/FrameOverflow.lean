@@ -91,6 +91,10 @@ theorem frameSteps_supplyAtMost (parent : BlockState) (bound : Nat) :
     rw [SupplyAtMost, TransactionState.supply_writePendingCode,
       TransactionState.blockState_writePendingCode]
     exact valid
+  setKeyWord _ _ _ valid h := by
+    rw [SupplyAtMost, TransactionState.supply_setStorage h,
+      TransactionState.blockState_setStorage h]
+    exact valid
   setDelegate _ _ valid h := by
     -- A write of code keeps the supply and the block.
     rw [SupplyAtMost, TransactionState.supply_setCode h, TransactionState.blockState_setCode h]

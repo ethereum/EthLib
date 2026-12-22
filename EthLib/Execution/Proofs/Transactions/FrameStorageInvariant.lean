@@ -234,7 +234,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     cases h
     exact good
   rw [ite_eq_right short] at h
-  split at h
+  rcases frameResult_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · split at h
     · -- The default code approves only by an approval.
       rename_i hd
@@ -285,6 +285,34 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
         (TransactionState.blockState_setCode hset).trans g2.2.1,
         by rw [TransactionState.createdAccounts_setCode hset]; exact g2.2.2.1,
         by rw [TransactionState.pendingCode_setCode hset]; exact g2.2.2.2⟩
+  split at h
+  · rename_i runs
+    cases h
+    obtain ⟨active, _, eligible⟩ := runsDefaultOperation_sender runs
+    have hne : address ≠ env.tx.sender := by
+      intro he
+      rw [← he] at eligible
+      rcases eligible with empty | keyed
+      · exact hyp.hash_ne (g2.1.1.1.symm.trans empty)
+      · simp only [isKeyedAccount, TransactionState.getAccountCode, g2.1.1.1, g2.1.1.2,
+          Except.toOption, Option.any, isKeyedCode, Bool.and_eq_true, decide_eq_true_eq,
+          beq_iff_eq] at keyed
+        have none := hyp.noDelegate fork
+        rw [keyed.2, delegatedAddress_ecdsaDisabledIndicator keyed.1] at none
+        cases none
+    refine executeSetKey_preserves (P := FrameGood address code Inv parent)
+      (fun _ valid => valid.of_sameWrites (SameWrites.recordStorageRead _ _ _) rfl rfl rfl)
+      ?_ ?_ g2
+    · intro s t valid hset
+      exact ⟨valid.1.of_keepsAt (keepsAt_setCode hyp hset hne (indicators active _)),
+        (TransactionState.blockState_setCode hset).trans valid.2.1,
+        by rw [TransactionState.createdAccounts_setCode hset]; exact valid.2.2.1,
+        by rw [TransactionState.pendingCode_setCode hset]; exact valid.2.2.2⟩
+    · intro s t slot value _ _ valid hset
+      exact ⟨valid.1.of_keepsAt (keepsAt_setStorage hset hne),
+        (TransactionState.blockState_setStorage hset).trans valid.2.1,
+        by rw [TransactionState.createdAccounts_setStorage hset]; exact valid.2.2.1,
+        by rw [TransactionState.pendingCode_setStorage hset]; exact valid.2.2.2⟩
   split at h
   · split at h
     · cases h

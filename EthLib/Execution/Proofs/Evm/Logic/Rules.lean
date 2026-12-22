@@ -1868,17 +1868,16 @@ theorem sstoreStep_eq_frame (hfork : .berlin ≤ fork)
       keepReads, refillSlotStateGas, chargeSlotStateGas, hframe, refillStateGas, GasMeter.refill,
       chargeGas, GasMeter.charge, chargeStateGas, GasMeter.chargeState, hstatic,
       Except.mapError, advance, sstoreTotalCost]
-    -- The refill and the charge of the slot each take one of a few branches of the record.
-    by_cases h1 : sstoreStateRefill fork
+    obtain ⟨payer, approved, -⟩ := substate.frame.refillSlot_facts message.currentTarget
+      key.toBeBytes view.index (sstoreStateRefill fork
+        (state.getStorageOriginal message.currentTarget key.toBeBytes)
+        (state.getStorage message.currentTarget key.toBeBytes) new)
+    by_cases hz : sstoreStateGas fork
         (state.getStorageOriginal message.currentTarget key.toBeBytes)
         (state.getStorage message.currentTarget key.toBeBytes) new = 0 <;>
-      by_cases h2 : (substate.frame.owner? message.currentTarget key.toBeBytes).getD view.index =
-        view.index <;>
-      by_cases h3 : sstoreStateGas fork
-        (state.getStorageOriginal message.currentTarget key.toBeBytes)
-        (state.getStorage message.currentTarget key.toBeBytes) new = 0 <;>
-      simp [h1, h2, h3, hframe, Nat.not_lt.mpr he, Nat.not_lt.mpr hs, hstatic, hset, Nat.sub_sub,
-        FrameTxState.setOwner, FrameTxState.eraseOwner, FrameTxState.addRefund]
+      simp [hz, hframe, Nat.not_lt.mpr he, Nat.not_lt.mpr hs, hstatic, hset, Nat.sub_sub,
+        FrameTxState.setOwner] <;>
+      exact ⟨payer, approved⟩
 
 /-- From Berlin, with one counter of gas, SSTORE writes a word to a slot of the current account.
 

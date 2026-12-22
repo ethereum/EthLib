@@ -340,7 +340,7 @@ theorem gasLeft_refillSlotStateGas_zero (evm : Evm fork StateGasMeter) (address 
   unfold refillSlotStateGas
   split
   · simp only [refillStateGas, gasLeft_refill_zero_stateGas]
-  · simp
+  · simp [FrameTxState.refillSlot_zero]
 
 /-- SSTORE had the gas left for its price, or halted once it read the slot. -/
 theorem sstoreStep_covers {evm after : Evm fork StateGasMeter} (h : sstoreStep evm = .ok after) :

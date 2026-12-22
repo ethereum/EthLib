@@ -66,6 +66,11 @@ def KEY_SLOT : U256 := 0x4cf110af0614b7abfdf5bfd60516d2af6541bc1d8bea938b4179b8d
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/
 def SET_DELEGATE_SELECTOR : ByteArray := ⟨#[0x00]⟩
 
+/-- The first byte of a set-key frame's data, from [EIP-8141][eip-8141].
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#constants -/
+def SET_KEY_SELECTOR : ByteArray := ⟨#[0x01]⟩
+
 /-- The length of set-delegate data in [EIP-8141][eip-8141]: a selector byte and a 20-byte address.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#constants -/

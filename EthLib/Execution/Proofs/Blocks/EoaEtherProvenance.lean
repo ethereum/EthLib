@@ -925,6 +925,10 @@ private theorem frameSteps_safe {A : Address} {s0 : TransactionState}
     intro index frame run state first ended _ _ _ _ hE
     exact ⟨hE.1.trans (safe_writePendingCode hE.2.1), nopend_writePendingCode hE.2.1,
       (TransactionState.writePendingCode_fields fork _).1.trans hE.2.2⟩
+  setKeyWord _ _ _ hP h :=
+    ⟨hP.1.trans (.of_sameOutside (sameOutside_setStorage h) (by simpa using Ne.symm hsend)),
+      by rw [TransactionState.pendingCode_setStorage h]; exact hP.2.1,
+      (blockState_setStorage h).trans hP.2.2⟩
   setDelegate _ _ hP h := ⟨hP.1.trans (.of_sameOutside (sameOutside_setCode h)
       (by simpa using Ne.symm hsend)), by rw [TransactionState.pendingCode_setCode h]; exact hP.2.1,
     (blockState_setCode h).trans hP.2.2⟩

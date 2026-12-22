@@ -297,10 +297,8 @@ theorem payer_refillSlotStateGas (evm : Evm fork Meter) (address : Address) (key
   unfold refillSlotStateGas
   split
   · rfl
-  · dsimp only
-    split
-    · rfl
-    · split <;> rfl
+  · rename_i view _
+    exact (evm.substate.frame.refillSlot_facts address key view.index amount).1
 
 /-- A refill of state gas for a slot is a static step: it changes the meter and the records. -/
 theorem staticStep_refillSlotStateGas (evm : Evm fork Meter) (address : Address) (key : Bytes32)

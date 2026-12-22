@@ -553,7 +553,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
               state := written,
               journal := { run.journal with
                 warmAddresses := (frameWarm fork blockEnv run).insert env.tx.sender } }⟩ := by
-  obtain ⟨hfork, hnotPre, hnotVer, hcodeHash, hmode, htarget, _, selector⟩ :=
+  obtain ⟨hfork, hnotPre, hnotVer, hcodeHash, hmode, htarget, _, hselector⟩ :=
     runsSetDelegate_eq_true_iff.mp hruns
   rw [htarget] at hnotVer
   let access := accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run)
@@ -653,7 +653,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
   have noVouch :
       runsDefaultOperation fork state1 env frame env.tx.sender precompiles VOUCH_SELECTOR =
       false := by
-    simp only [runsDefaultOperation, selector,
+    simp only [runsDefaultOperation, hselector,
       show (SET_DELEGATE_SELECTOR == VOUCH_SELECTOR) = false from rfl,
       Bool.and_false, Bool.false_and]
   have inactive : runsKeyedSetDelegate fork state1 env frame env.tx.sender precompiles =
@@ -673,6 +673,11 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
     not_true_eq_false, bind, Except.bind, pure, Except.pure]
   rw [ite_eq_right (Bool.eq_false_iff.mp noVouch)]
   rw [ite_eq_right (Bool.eq_false_iff.mp inactive)]
+  have noSetKey : runsDefaultOperation fork state1 env frame env.tx.sender precompiles
+      SET_KEY_SELECTOR = false := by
+    have diff : SET_DELEGATE_SELECTOR ≠ SET_KEY_SELECTOR := by decide
+    simp [runsDefaultOperation, hselector, diff]
+  rw [ite_eq_right (Bool.eq_false_iff.mp noSetKey)]
   rw [hfirst]
   dsimp only
   rw [hproc]

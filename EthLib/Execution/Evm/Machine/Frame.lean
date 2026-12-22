@@ -402,19 +402,9 @@ def refillSlotStateGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm 
   match evm.message.txEnv.frame with
   | none => refillStateGas evm amount
   | some view =>
-    if amount = 0 then evm
-    else
-      -- EIP-8141, State-gas attribution and refills: the owner of the outstanding charge.
-      --
-      -- Every refill has a recorded charge, so the default never applies.
-      let st := evm.substate.frame
-      let owner := (st.owner? address key).getD view.index
-      let st := st.eraseOwner address key
-      -- The owner is the frame that runs: the refill goes back into its pool.
-      if owner = view.index then
-        { refillStateGas evm amount with substate := { evm.substate with frame := st } }
-      -- Else it comes off the receipt of the owner.
-      else { evm with substate := { evm.substate with frame := st.addRefund owner amount } }
+    let (frame, credit) := evm.substate.frame.refillSlot address key view.index amount
+    let gas := if credit = 0 then evm.gas else (refillStateGas evm credit).gas
+    { evm with gas, substate := { evm.substate with frame } }
 
 /-- The frame after a charge of `amount` state gas for a slot that SSTORE creates, or out of gas.
 

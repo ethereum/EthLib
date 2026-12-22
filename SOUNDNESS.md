@@ -2608,6 +2608,7 @@ So each account whose code a valid block changes gets code that meets these rule
 That covers the frame transactions of EIP-8141, whose frames write code through their calls.
 From Hegotá, the set-delegate operation of their default code also writes code: an indicator of EIP-7851 at the sender, whose delegate is neither the zero address nor the address reserved for the default code (`setDelegateOperation_eq_written`, `Proofs/Transactions/SetDelegate.lean`).
 A keyed sender's replacement of its indicator meets the same rule (`keyedSetDelegateOperation_written_iff`).
+A first set-key operation writes the indicator that points to the reserved default account instead, and the rules still hold after it (`executeSetKey_preserves`, `Proofs/Transactions/SetKey.lean`).
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
 So every code hash that an account takes is written, empty or its own from before (`HashFrom`, `Proofs/Evm/Call/CodeOrigin.lean`), and the statement over blocks keeps its form at every fork.
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
@@ -2638,12 +2639,25 @@ After entry and the balance check, a successful replacement proves the current k
 A failed replacement keeps the paid reads and restores the previous journal (`executeFrame_keyedSetDelegate_failure`).
 The write preserves the state gas pool because the sender already holds an indicator (`keyedSetDelegateOperation_written_iff`).
 At an account with ECDSA disabled, a successful non-proof frame needs a successful call (`executeFrame_call_of_ecdsaDisabled`).
-At a keyed account, native verification, vouch and wallet replacement are exceptions.
+At a keyed account, native verification, vouch, set-key and wallet replacement are the exceptions.
 A `VERIFY` frame at a keyed account that is also an active precompile runs that precompile, so it too needs a successful call.
-EthLib does not model the set-key operation of the default code yet.
-A `SENDER` frame that selects it succeeds as a call to empty code, where EIP-8141 runs the operation.
+
+A successful [set-key operation][setkey8141] has checked the current and proposed keys (`executeSetKey_success` in `Proofs/Transactions/FrameKey.lean`).
+The verifier, length and key occupy two slots for a key of 32 to 43 bytes and three for a key of 44 to 64 bytes.
+Under `IndicatorsNotEmpty`, a successful write leaves every unused slot untouched, including the third slot after a shorter replacement (`storeKey_storage`).
+On failure only recorded reads can change the run (`executeSetKey_failure` in `Proofs/Transactions/SetKey.lean`).
+The operation keeps the payer (`executeSetKey_payer`).
+Under `IndicatorsNotEmpty`, the commit of set-key never fails (`storeKey_isOk`).
+The agreement proof for the whole frame covers reads from pricing the writes, even on failure (`executeFrame_agrees` in `Proofs/Transactions/FrameNoninterference.lean`).
+
+In a frame transaction, SSTORE and set-key share the [slot refill rule][refill8141].
+A zero refill leaves the journal unchanged (`FrameTxState.refillSlot_zero` in `Proofs/Evm/Machine/Frame.lean`).
+Every refill keeps the payer and sender approval, and credits the current frame either nothing or the whole amount (`FrameTxState.refillSlot_facts`).
+
 The escrow replay theorems of `Proofs/Transactions/FrameReservation.lean` cover a prefix whose `VERIFY` frames run at accounts without code, not at keyed accounts.
 
+[refill8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#state-gas-attribution-and-refills
+[setkey8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
 [keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code
 
 From Hegotá, ECRECOVER checks the code of the recovered signer under EIP-8151.

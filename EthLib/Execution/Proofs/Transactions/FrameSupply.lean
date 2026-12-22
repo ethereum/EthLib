@@ -82,7 +82,7 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
     cases h
     exact ⟨rfl, rfl⟩
   rw [ite_eq_right short] at h
-  split at h
+  rcases frameResult_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · split at h
     -- The default code approves by an approval of the frame view, whose escrow is that of `env`.
     · rename_i hd
@@ -123,6 +123,23 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
       obtain ⟨_, -, hset⟩ := keyedSetDelegateOperation_eq_written hw
       exact ⟨congrArg (· + _) ((TransactionState.supply_setCode hset).trans v2.1),
         (TransactionState.blockState_setCode hset).trans v2.2⟩
+  split at h
+  · cases h
+    unfold escrowOf
+    rw [executeSetKey_payer]
+    suffices kept : ∀ (index : Nat) (frame : Frame) gas warm,
+        let state :=
+          (executeSetKey fork env index frame { run with state := s2 } gas warm).run.state
+        state.supply = run.state.supply ∧ state.blockState = run.state.blockState from
+      ⟨congrArg (· + _) (kept _ _ _ _).1, (kept _ _ _ _).2⟩
+    intro i f gas warm
+    exact executeSetKey_preserves
+      (P := fun state => state.supply = run.state.supply ∧ state.blockState = run.state.blockState)
+      (fun _ valid => valid)
+      (fun valid hset => ⟨(TransactionState.supply_setCode hset).trans valid.1,
+        (TransactionState.blockState_setCode hset).trans valid.2⟩)
+      (fun _ _ valid hset => ⟨(TransactionState.supply_setStorage hset).trans valid.1,
+        (TransactionState.blockState_setStorage hset).trans valid.2⟩) v2
   split at h
   · split at h
     · cases h

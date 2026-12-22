@@ -7,6 +7,7 @@ public import EthLib.Execution.Proofs.Transactions.FirstFrame
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
 public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Transactions.SetDelegate
+public import EthLib.Execution.Proofs.Transactions.SetKey
 public import EthLib.Execution.Transactions.FrameProcess
 
 /-!
@@ -20,9 +21,11 @@ It records reads and empties the transient storage.
 
 It proves the claim of a proof frame, which only records reads.
 
-It writes an indicator or a vouch through the default code.
+It writes an indicator, a vouch or the words of the sender's key through the default code.
 
-It approves, runs the call of a frame, and rolls back to an earlier state.
+A frame can approve a scope or run a call.
+
+A failed batch restores the earlier state.
 
 A property that each of these steps keeps holds at the end of the frames.
 
@@ -103,21 +106,6 @@ theorem verifyApproval_approved {state state' : TransactionState} {view : FrameV
   split at h
   · exact defaultVerifyCode_approved h
   split at h <;> first | cases h | exact ⟨_, h⟩
-
-/-- The reads of an account key keep every write. -/
-theorem KeyCheck.sameWrites (check : KeyCheck) (state : TransactionState) (target : Address) :
-    SameWrites (check.record state target) state :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- Recording the paid slots is a sequence of individual storage reads. -/
-theorem KeyCheck.record_eq (check : KeyCheck) (state : TransactionState) (target : Address) :
-    check.record state target =
-      check.slots.foldl (fun s key => s.recordStorageRead target key) state := by
-  unfold KeyCheck.record
-  generalize check.slots = slots
-  induction slots generalizing state with
-  | nil => rfl
-  | cons slot rest ih => exact ih (state.recordStorageRead target slot)
 
 /-- An account without code refuses `VERIFY` without its secp256k1 claim.
 
@@ -232,15 +220,31 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
       .ok ended →
     ended.val.error = none → P ended.val.state →
     P (ended.val.state.writePendingCode fork)
-  /-- From Hegotá, the indicator that the set-delegate operation writes for the sender keeps it. -/
+  /-- An indicator written by set-delegate or set-key preserves the property. -/
   setDelegate : ∀ {state state' : TransactionState} {delegate : Address}, .hegota ≤ fork →
     delegate ≠ NULL_ADDRESS → P state →
     state.setCode fork env.tx.sender (ecdsaDisabledIndicator delegate) = .ok state' → P state'
+  /-- Set-key writes the words of the key to slots it has read at the sender. -/
+  setKeyWord : ∀ {state state' : TransactionState} {slot : Bytes32} {word : U256},
+    .hegota ≤ fork →
+    (IndicatorsNotEmpty → (state.getAccount env.tx.sender).codeHash ≠ EMPTY_CODE_HASH) →
+    slot ∈ state.storageReads.getD env.tx.sender ∅ → P state →
+    state.setStorage env.tx.sender slot word = .ok state' → P state'
   /-- A rollback to an earlier state with the property, from a state with it, keeps it.
 
   The state holds every read of the earlier one. -/
   restore : ∀ {state point : TransactionState}, P state → P point → point.ReadsLe state →
     P (state.restoreTxState point)
+
+/-- An `if` equals one of its two branches. -/
+theorem frameResult_cases {α : Sort _} {c : Prop} [Decidable c]
+    {yes no result : α} (h : (if c then yes else no) = result) :
+    (c ∧ yes = result) ∨ (¬c ∧ no = result) := by
+  by_cases selected : c
+  · rw [ite_eq_left selected] at h
+    exact .inl ⟨selected, h⟩
+  · rw [ite_eq_right selected] at h
+    exact .inr ⟨selected, h⟩
 
 namespace FrameSteps
 
@@ -259,6 +263,7 @@ theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True
   call _ _ _ := trivial
   writePending _ _ _ _ _ := trivial
   setDelegate _ _ _ _ := trivial
+  setKeyWord _ _ _ _ _ := trivial
   restore _ _ _ := trivial
 
 /-! ## One frame -/
@@ -305,7 +310,7 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
     cases h
     exact valid
   rw [ite_eq_right short] at h
-  split at h
+  rcases frameResult_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · split at h
     · rename_i hd
       cases h
@@ -345,6 +350,12 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
       obtain ⟨_, hzero, hset⟩ := keyedSetDelegateOperation_eq_written hw
       exact steps.keyReads _ _
         (steps.setDelegate (hegota_le_of_runsKeyedSetDelegate hruns) hzero v2 hset)
+  split at h
+  · rename_i hruns
+    cases h
+    have active := (runsDefaultOperation_sender hruns).1
+    exact executeSetKey_preserves (fun slot => steps.storageRead _ slot)
+      (steps.setDelegate active (by decide)) (steps.setKeyWord active) v2
   split at h
   · rename_i hprep
     split at h
@@ -399,6 +410,7 @@ theorem readsLe (base : TransactionState) :
     (readsLe_processMessage hrun))
   writePending _ _ _ _ valid := valid.trans (readsLe_writePendingCode _)
   setDelegate _ _ valid h := valid.trans (readsLe_setCode h)
+  setKeyWord _ _ _ valid h := valid.trans (readsLe_setStorage h)
   restore valid _ _ := ⟨valid.accountReads, valid.storageReads⟩
 
 /-- One frame holds every read of the loop state before it. -/
@@ -476,7 +488,7 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
   · rw [ite_eq_left short] at h
     cases h
   rw [ite_eq_right short] at h
-  split at h
+  rcases frameResult_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · split at h
     · cases h
     · cases h
@@ -505,6 +517,8 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
     · rename_i habort
       exact absurd habort (keyedSetDelegateOperation_ne_aborted _ _ _ _ _ _)
     · cases h
+  split at h
+  · cases h
   split at h
   · rename_i read hprep
     split at h

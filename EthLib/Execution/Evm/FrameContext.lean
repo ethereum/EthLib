@@ -109,6 +109,21 @@ def eraseOwner (st : FrameTxState) (address : Address) (key : Bytes32) : FrameTx
 def addRefund (st : FrameTxState) (frame amount : Nat) : FrameTxState :=
   { st with refunds := st.refunds.insert frame (st.refunds.getD frame 0 + amount) }
 
+/-- The journal and the amount the current frame may spend after a [slot refill][refill].
+
+[refill]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#state-gas-attribution-and-refills -/
+def refillSlot (st : FrameTxState) (address : Address) (key : Bytes32) (index amount : Nat) :
+    FrameTxState × Nat :=
+  -- A write that earns no refill keeps the outstanding charge.
+  if amount = 0 then (st, 0) else
+  -- A refill has an owner. Keep the current frame as the fallback for an incomplete journal.
+  let owner := match st.owner? address key with
+    | some frame => frame
+    | none => index
+  let cleared := st.eraseOwner address key
+  -- An earlier frame receives a receipt adjustment. Its pool stays closed.
+  if owner = index then (cleared, amount) else (cleared.addRefund owner amount, 0)
+
 end FrameTxState
 
 /-- What one frame of a frame transaction sees, fixed while the frame runs. -/

@@ -131,9 +131,7 @@ theorem refillSlotStateGas_keeps (rules : FrameMeterRules Q) (evm : Evm fork Met
   · dsimp only
     split
     · exact rules.refl _
-    · split
-      · exact rules.refill _ _
-      · exact rules.refl _
+    · exact rules.refill _ _
 
 /-- A charge of the state gas of a slot keeps the relation. -/
 theorem chargeSlotStateGas_keeps (rules : FrameMeterRules Q) {evm after : Evm fork Meter}
