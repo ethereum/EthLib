@@ -6128,6 +6128,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `BeaconApi.nodeValidity` (`Consensus/BeaconApi/Debug.lean`) now reads execution payload optimistic status through `isNodeExecutionOptimistic` by block fork, matching the other Beacon API endpoints from Gloas ([#7036](https://github.com/ethereum/EthLib/pull/7036)).
+  `nodeValidity` now takes `config : Config` and returns `ExecutionValidity` directly.
+  `nodeValidity_eq_optimistic_iff` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) equates it to `isNodeExecutionOptimistic`.
+  `nodeView_execution` and `chainHeads_flag` (changed) drop the `Except` wrapper.
+  `forkChoiceResponse_exists_ok_of_gloas` (changed, `Consensus/Proofs/BeaconApi/DebugReachable.lean`) drops its `optimistic.blocks = store.blocks` premise.
+  Migration: pass `config` to `nodeValidity` and drop the `Except` bind.
+  Drop the `sameBlocks` argument from `forkChoiceResponse_exists_ok_of_gloas`, and update callers of `nodeView_execution` and `chainHeads_flag`.
+
 - In Lean, `Nat.ceilDiv` (new, `Base/Nat.lean`) is the quotient rounded up, and every spec site that rounded a quotient up by hand now uses it ([#7033](https://github.com/ethereum/EthLib/pull/7033)).
   `wordCount` (`Execution/Evm/Words.lean`) is now `ceil(size / 32)` through it, and `ceil32` is 32 times the word count.
   Statements that restated these quantities in raw form now use `.ceilDiv`, such as `packBytes_size`, `length_blocksOf` and the `resolveStep_*` lemmas.

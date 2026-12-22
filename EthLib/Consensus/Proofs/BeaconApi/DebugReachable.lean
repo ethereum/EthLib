@@ -5,7 +5,6 @@ public import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
 import EthLib.Base.Proofs.MapM
 import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.Ghost
-import EthLib.Consensus.Proofs.ForkChoice.OptimisticSync
 
 /-!
 # Proofs: the fork choice answer on a reachable store
@@ -30,18 +29,14 @@ namespace BeaconApi
 variable {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork} {optimistic : OptimisticStore preset fork}
 
-/-- The response succeeds when each shown node has a weight and a validity. -/
+/-- The response succeeds when each shown node has a weight. -/
 private theorem forkChoiceResponse_exists_ok_of_nodes
     -- The handlers build the store from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     -- Each node of a held block has a weight.
     (weight : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
       store.blocks[node.root]? = some block →
-        ∃ w, store.getWeight config store.justifiedTally node = .ok w)
-    -- Each shown node has a validity, at the status that the API names.
-    (validity : ∀ node ∈ viewNodes store config,
-      ∃ v, nodeValidity
-          optimistic { root := node.root, payloadStatus := viewStatus store config node } = .ok v) :
+        ∃ w, store.getWeight config store.justifiedTally node = .ok w) :
     -- The response succeeds with some envelope.
     ∃ envelope, forkChoiceResponse config store optimistic = .ok envelope := by
   have views : ∃ views, nodeViews config store optimistic = .ok views := by
@@ -49,8 +44,7 @@ private theorem forkChoiceResponse_exists_ok_of_nodes
     obtain ⟨block, found⟩ := known_of_isTreeNode (mem_viewNodes.mp mem).1
     obtain ⟨state, stateFound, -⟩ := forward.reachable.blockStatesFromParents found
     obtain ⟨w, wOk⟩ := weight node block found
-    obtain ⟨v, vOk⟩ := validity node mem
-    simp [nodeView, Store.block, Store.blockState, found, stateFound, wOk, vOk, bind,
+    simp [nodeView, Store.block, Store.blockState, found, stateFound, wOk, bind,
       Except.bind, pure, Except.pure]
   obtain ⟨views, viewsOk⟩ := views
   simp [forkChoiceResponse, viewsOk, Except.mapError, bind, Except.bind, pure, Except.pure]
@@ -77,12 +71,9 @@ theorem forkChoiceResponse_exists_ok
     -- The response succeeds with some envelope.
     ∃ envelope, forkChoiceResponse config store optimistic = .ok envelope := by
   -- The hypotheses are those of the head computation, without the viable nodes.
-  refine forkChoiceResponse_exists_ok_of_nodes forward
+  exact forkChoiceResponse_exists_ok_of_nodes forward
     (fun _ _ found => Store.getWeight_exists before forward anchorSlot unknown
-      positive fits stateOk bounded found) fun node _ => ?_
-  -- Before Gloas the chain ends at the block, so the validity is read.
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  simp [nodeValidity, notGloas, bind, Except.bind, pure, Except.pure]
+      positive fits stateOk bounded found)
 
 /-- From Gloas, a forward store with its justified state never answers the fork choice with 500. -/
 theorem forkChoiceResponse_exists_ok_of_gloas
@@ -109,23 +100,13 @@ theorem forkChoiceResponse_exists_ok_of_gloas
     -- Each set of active or known equivocating validators of that state weighs at most the cap.
     (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
     -- An equivocator active in a held block's state has a place in the justified state.
-    (registered : ActiveEquivocatorsRegistered store state)
-    -- The optimistic store holds the blocks of the store, as the exports build it.
-    (sameBlocks : optimistic.blocks = store.blocks) :
+    (registered : ActiveEquivocatorsRegistered store state) :
     -- The response succeeds with some envelope.
     ∃ envelope, forkChoiceResponse config store optimistic = .ok envelope := by
   -- The hypotheses are those of the head computation, without the viable nodes.
-  refine forkChoiceResponse_exists_ok_of_nodes forward
+  exact forkChoiceResponse_exists_ok_of_nodes forward
     (fun _ _ found => Store.getWeight_exists_of_gloas gloas forward anchorSlot unknown fit fits
-      weights stateOk within held heads registered found) fun node mem => ?_
-  obtain ⟨block, found⟩ := known_of_isTreeNode (mem_viewNodes.mp mem).1
-  -- The payload chain of the block is read, as the blocks are those of the store.
-  obtain ⟨roots, rootsOk⟩ := OptimisticStore.payloadChain_exists (store := optimistic)
-    (sameBlocks ▸ forward.reachable.parentsBelow anchorSlot unknown) (root := node.root)
-    (block := block) (sameBlocks ▸ found)
-  by_cases full : viewStatus store config node = .full
-  · simp [nodeValidity, full, bind, Except.bind, pure, Except.pure]
-  · simp [nodeValidity, full, gloas, rootsOk, bind, Except.bind, pure, Except.pure]
+      weights stateOk within held heads registered found)
 
 end BeaconApi
 

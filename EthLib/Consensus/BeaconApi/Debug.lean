@@ -250,22 +250,14 @@ end Tree
 
 /-- Whether the execution chain that a node ends at is optimistic.
 
-It fails when the payload chain of the block cannot be read. -/
-def nodeValidity (optimistic : OptimisticStore preset fork) (node : ForkChoiceNode) :
-    Except ForkChoiceError ExecutionValidity := do
+It reads the payload that the node ends at, by the fork of its block, as the other API answers do.
+-/
+def nodeValidity (config : Config) (optimistic : OptimisticStore preset fork)
+    (node : ForkChoiceNode) : ExecutionValidity :=
   -- The source: the validity of the chain that ends at the execution block hash of the node.
   --
-  -- A pending or empty node from Gloas ends at the payload that its block builds on.
-  --
-  -- That payload is the second entry of the payload chain of the block.
-  let ends ← if .glamsterdam ≤ fork ∧ node.payloadStatus ≠ .full then
-      pure (← optimistic.payloadChain node.root)[1]?
-    -- Before Gloas, and for a full node from Gloas, the chain ends at the payload of the block.
-    else pure (some node.root)
-  -- A payload outside the store came before the anchor, which is trusted, so it is valid.
-  --
   -- EthLib never gives invalid, since the store drops the blocks on an invalid payload.
-  return if ends.any optimistic.isOptimistic then .optimistic else .valid
+  if isNodeExecutionOptimistic config optimistic node then .optimistic else .valid
 
 /-- The view of a node of the tree, with the votes of the given tally. -/
 def nodeView (config : Config) (store : Store preset fork)
@@ -300,7 +292,7 @@ def nodeView (config : Config) (store : Store preset fork)
     -- EthLib gives the weight of the head computation, from the votes of the tally.
     weight := ← store.getWeight config tally node
     -- The execution block that the node ends at follows the status that the API names.
-    validity := ← nodeValidity optimistic { root := node.root, payloadStatus := status }
+    validity := nodeValidity config optimistic { root := node.root, payloadStatus := status }
     executionBlockHash := nodeBlockHash status block
     payloadAttesterCount := counts.attesterCount
     payloadAvailabilityYesCount := counts.availabilityYesCount
@@ -324,7 +316,7 @@ def chainHeads (config : Config) (store : Store preset fork)
     -- The status that the API names, which the source requires to be full before Gloas.
     let status := viewStatus store config leaf
     -- The flag reads the execution chain that this node ends at.
-    let validity ← nodeValidity optimistic { root := leaf.root, payloadStatus := status }
+    let validity := nodeValidity config optimistic { root := leaf.root, payloadStatus := status }
     return { root := leaf.root, slot := block.slot, payloadStatus := status,
              executionOptimistic := validity == .optimistic }
 

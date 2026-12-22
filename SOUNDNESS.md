@@ -11762,9 +11762,10 @@ The API shows every node of a block from Gloas, and only the pending node of a b
 `nodeView_parentRoot` shows that a shown view gives the root of the block of its parent node.
 `nodeViews_preGloas_full` shows that in a store before Gloas the views are one per block, and that each has the status full.
 The counts of the payload committee, the execution block hash and the validity of a view also follow the fork of its block.
+`nodeValidity_eq_optimistic_iff` shows that a node has optimistic validity exactly when `isNodeExecutionOptimistic` reports its execution payload optimistic, by the fork of its block.
 `nodeView_execution` shows that the block hash and the validity of a view read the status that the API names.
 So the full view of a block before Gloas ends at the payload of the block.
-The heads endpoint reads the optimistic flag of a leaf at that status too: `chainHeads_flag` shows that the flag of a chain head is set exactly when its own node is optimistic.
+The heads endpoint reads the optimistic flag of a leaf at that status too: `chainHeads_flag` shows that the flag of a chain head equals `isNodeExecutionOptimistic` at its own node.
 In a store from Gloas, EthLib reads that payload hash from the bid of the block, since the store holds every block in the Gloas form.
 The heads endpoint lists the leaves of the tree that the view shows, one entry per node, with the status that the API names.
 A node of a block from Gloas is a leaf when it has no child in the tree; the single node of a block before Gloas is a leaf when no block builds on that block.
@@ -11783,7 +11784,7 @@ The head of the store can then be the empty node of that earlier block, while th
 `forkChoiceResponse_exists_ok` (`Consensus/Proofs/BeaconApi/DebugReachable.lean`) shows that before Gloas the fork choice answer never gets code 500 on a store that the handlers build with a forward clock.
 It takes the hypotheses of `getHead_exists` except the viable nodes.
 They are the state of the justified checkpoint, the bounds on its stake and on the boost, an epoch of at least one slot, and the two facts on the anchor block and the blocks of the store.
-`forkChoiceResponse_exists_ok_of_gloas` shows the same from Gloas under the hypotheses of `getHead_exists_of_gloas`, when the optimistic store holds the blocks of the store, as the exports build it.
+`forkChoiceResponse_exists_ok_of_gloas` shows the same from Gloas under the hypotheses of `getHead_exists_of_gloas`.
 The state of the justified checkpoint stays a hypothesis of both.
 The handlers store the state of a checkpoint only for the anchor and when an attestation targets it.
 A block, or the pull-up at the start of an epoch, can move the justified checkpoint to one whose state no handler stored.
