@@ -87,6 +87,8 @@ theorem keptOrWipedEmpty_approveStep {evm after : Evm fork Meter}
   obtain ⟨view, hv, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨frame, hf, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   have kept : KeptOrWipedEmpty address evm.state e4.state := by
     rw [c.state]
     exact .refl _ _

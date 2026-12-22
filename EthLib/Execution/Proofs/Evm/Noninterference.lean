@@ -1526,6 +1526,9 @@ private theorem approveStep_keeps (evm : Evm fork Meter) (other : State.Transact
   dsimp only
   refine ResultsAgree.bind fun view hv => ?_
   refine ResultsAgree.bind fun frame hf => ?_
+  -- The message and the frame fix whether a static call may approve.
+  split
+  · exact ResultsAgree.error _
   -- A revert keeps the frame but stops it, so both reverts agree.
   have hrev : ResultsAgree account slot code
       (pure { e4 with running := false, error := some .revert })

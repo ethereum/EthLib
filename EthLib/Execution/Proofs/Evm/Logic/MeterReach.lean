@@ -327,6 +327,7 @@ private theorem approveStep_bridge : Bridge (fork := fork) 1 approveStep approve
   rintro view _ rfl
   refine (available_sim _).bind ?_
   rintro frame _ rfl
+  refine Sim.ite (fun _ => Sim.throw) fun _ => ?_
   -- A revert keeps the meter of each frame and halts.
   have reverted : Lands start startMeter (start.pc + 1)
       { low with running := false, error := some .revert }

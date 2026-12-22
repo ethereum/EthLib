@@ -380,6 +380,8 @@ theorem stateRel_approveStep {evm after : Evm fork FrameGasMeter} (he : evm.erro
   obtain ⟨view, hview, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   -- A revert keeps the meter and stops the frame.
   have reverted : StateRel allowance evm { e4 with running := false, error := some .revert } :=
     stateRel_revert (mid := { e4 with running := false }) pre rfl he

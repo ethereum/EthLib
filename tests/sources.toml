@@ -181,6 +181,10 @@ commit = "870c91f28b184b0d2202b796a16a3b32ec56d355"
 [repositories."ethereum/EIPs, EIP-8141 two verifiers"]
 commit = "2a8d5a46622e01fe04eb602965c33fdd1cc6d57f"
 
+# EIP-8141 specifies the proof floor, frame limits and static APPROVE rule here.
+[repositories."ethereum/EIPs, EIP-8141 frame rules"]
+commit = "fe87cdec84fe63ad65fe6976fb9268d81a1beb0c"
+
 [repositories."ethereum/ERCs"]
 commit = "d2a890e9f118f2faf784d842fb9b8cc0c9645836"
 directories = ["tests/cryptography/keystore"]

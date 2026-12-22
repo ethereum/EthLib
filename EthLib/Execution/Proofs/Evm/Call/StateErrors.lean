@@ -339,6 +339,8 @@ private theorem cls_approveStep [LawfulGasMeter Meter] (evm : Evm fork Meter) :
   · cases h
   split at h
   · cases h
+  split at h
+  · cases h
   · cases h
   · exact (attemptApproval_aborted ‹_›).elim
   · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩

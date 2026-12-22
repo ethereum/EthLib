@@ -454,6 +454,8 @@ private theorem paysSlots_approveStep (hfork : .hegota ≤ fork) {evm after : Ev
   have hview : evm.message.txEnv.frame = some view := c.message ▸ available_eq_ok hv
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   -- A refused approval reverts, so the frame fails.
   have failed : FailedFrame { e4 with running := false, error := some .revert } :=
     ⟨rfl, by simp, .inl rfl⟩
@@ -503,6 +505,8 @@ theorem approveStep_state {Meter : Type} [GasMeter Meter] {evm after : Evm fork 
   have hview : evm.message.txEnv.frame = some view := c.message ▸ available_eq_ok hv
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
+  split at h
+  · cases h
   split at h
   · cases h
     exact .inl c.state

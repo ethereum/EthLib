@@ -2666,6 +2666,12 @@ In that second case the write fails and aborts the run.
 In a static frame, a step at one of them halts the frame with an error, as EIP-214 asks, at every fork with the one-counter meter.
 Static frames exist from Byzantium; before the fork that adds TSTORE or CREATE2, its byte is no opcode, and the step halts the frame too.
 EIP-214 lets CALLCODE with a value run in a static frame, so no theorem here stops it.
+
+From Hegotá, EIP-8141 permits APPROVE in a static call only within a VERIFY frame.
+For any lawful gas meter, `approveStep_error_of_isStatic_of_ne_verify` (`Execution/Proofs/Evm/Instructions/FrameData.lean`) proves that the instruction halts exceptionally in every other transaction frame when the call is static.
+The stack can underflow, the memory charge can exhaust the gas, or the static check can fail.
+None of these outcomes grants approval or returns unused execution gas.
+
 `memoryReadBytes_memoryWrite_of_disjoint` proves that a write within memory leaves a read of a disjoint range unchanged.
 `memoryReadBytes_memoryWrite_memoryWrite` proves that a read across two adjacent writes gives both values in order.
 `memoryWrite_comm_of_disjoint` proves that two writes within memory to disjoint ranges commute.

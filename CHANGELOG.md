@@ -8097,6 +8097,11 @@ Not yet released.
   The Heze vectors come from the consensus specifications at a pinned commit in `tests/consensus/heze_pq_registration`.
   The release cases of the changed Heze containers and the PQ fork, transition and static SSZ cases that embed the old layout are removed.
 
+- From Hegotá on the PQ branch, a static call that runs APPROVE outside a VERIFY frame halts exceptionally, as [EIP-8141](https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#approve-instruction-0xaa) requires.
+  The call consumes all its execution gas even when the target or scope would cause a revert.
+  In Lean, `approveStep_error_of_isStatic_of_ne_verify` (new, `Execution/Proofs/Evm/Instructions/FrameData.lean`) proves that the instruction fails before it can approve or revert.
+  A VERIFY frame still permits approval in a static call.
+
 - From Hegotá on the PQ branch, SELFDESTRUCT in a frame transaction reverts the current call with no output, at any depth, by [EIP-8141](https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#selfdestruct) ([#6698](https://github.com/ethereum/EthLib/pull/6698), closes [#6683](https://github.com/ethereum/EthLib/issues/6683)).
   It reverts before it reads the stack or charges gas, and before the static check, so no ether moves.
   A frame transaction deletes no account at its end, and other transactions are unaffected.
