@@ -6812,6 +6812,8 @@ Not yet released.
 - On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) checks the verifier and key in the account's storage ([#7065](https://github.com/ethereum/EthLib/pull/7065)).
   Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
   A keyed sender can also replace its indicator with a wallet through a set-delegate frame.
+  Other non-proof frames at a keyed account run empty code without following the indicator, so they no longer pay the access of the default account.
+  The set-key and vouch operations are not modelled yet: a `SENDER` frame that selects one succeeds as empty code.
   The frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
   In Lean, supply `storageRead` when constructing `FrameSteps` to show that recording a storage read preserves the property.
   For `executeFrame_call_of_ecdsaDisabled`, exclude native verification and wallet replacement at a keyed account.

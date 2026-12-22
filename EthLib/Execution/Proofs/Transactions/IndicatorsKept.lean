@@ -943,12 +943,12 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
     {run : FrameRun} {outcome : FrameOutcome} (hmode : frame.mode ≠ .proof)
     (disabled : EcdsaDisabled run.state (env.tx.resolveTarget frame))
     -- A precompile or protocol verifier takes precedence over the stored key.
-    (wallet : frame.mode = .verify →
+    (notKeyedVerify : frame.mode = .verify →
       frameHasPrecompile fork precompiles (env.tx.resolveTarget frame) = false →
       isProtocolVerifier fork (env.tx.resolveTarget frame) = false →
       isKeyedAccount fork run.state (env.tx.resolveTarget frame) = false)
     -- Replacing a keyed account's indicator also runs outside the EVM.
-    (ordinary : runsKeyedSetDelegate fork run.state env frame
+    (noKeyedSetDelegate : runsKeyedSetDelegate fork run.state env frame
       (env.tx.resolveTarget frame) precompiles = false)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     (success : outcome.receipt.status = .success) :
@@ -969,10 +969,10 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
       (run.state.recordAccountRead (env.tx.resolveTarget frame)).recordAccountRead
         (frameOrigin env frame)
     else run.state.recordAccountRead (env.tx.resolveTarget frame)) = s2 at h ⊢
-  generalize env.tx.resolveTarget frame = target at h hcode wallet ordinary hs
+  generalize env.tx.resolveTarget frame = target at h hcode notKeyedVerify noKeyedSetDelegate hs
   have inactive : runsKeyedSetDelegate fork s2 env frame target precompiles = false := by
     subst s2
-    split <;> exact ordinary
+    split <;> exact noKeyedSetDelegate
   rw [ite_eq_right hmode] at h
   split at h
   · cases h
@@ -983,7 +983,7 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
     obtain ⟨hv, hp, hproto, hempty | hk⟩ := hguard
     case inr =>
       have inactive : isKeyedAccount fork (run.state.recordAccountRead target) target = false :=
-        wallet hv hp (by simpa using hproto)
+        notKeyedVerify hv hp (by simpa using hproto)
       rw [inactive] at hk
       cases hk
     simp only [TransactionState.getAccount_recordAccountRead] at hempty

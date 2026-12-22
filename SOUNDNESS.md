@@ -2607,6 +2607,7 @@ That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never de
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
 That covers the frame transactions of EIP-8141, whose frames write code through their calls.
 From Hegotá, the set-delegate operation of their default code also writes code: an indicator of EIP-7851 at the sender, whose delegate is neither the zero address nor the address reserved for the default code (`setDelegateOperation_eq_written`, `Proofs/Transactions/SetDelegate.lean`).
+A keyed sender's replacement of its indicator meets the same rule (`keyedSetDelegateOperation_written_iff`).
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
 So every code hash that an account takes is written, empty or its own from before (`HashFrom`, `Proofs/Evm/Call/CodeOrigin.lean`), and the statement over blocks keeps its form at every fork.
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
@@ -2641,6 +2642,7 @@ Native verification and wallet replacement at a keyed account are the exceptions
 A `VERIFY` frame at a keyed account that is also an active precompile runs that precompile, so it too needs a successful call.
 EthLib does not model the set-key and vouch operations of the default code yet.
 A `SENDER` frame that selects one of them succeeds as a call to empty code, where EIP-8141 runs the operation.
+The escrow replay theorems of `Proofs/Transactions/FrameReservation.lean` cover a prefix whose `VERIFY` frames run at accounts without code, not at keyed accounts.
 
 [keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code
 

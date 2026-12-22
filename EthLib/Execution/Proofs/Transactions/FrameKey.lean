@@ -40,7 +40,7 @@ theorem provesKey_eq_true_iff
         (env.tx.resolveTarget frame).toU256 = verifier.toU256 ∧
         -- The message is the first 32 bytes of the signature hash or all 40 bytes.
         ∃ msg ∈ [bytesOfVector env.signatureHash, bytesOfVector env.signatureHash40],
-          -- Both length bytes and the complete key and message must match.
+          -- Both length bytes, one byte each, and the complete key and message must match.
           env.resolvedClaim frame.data =
             (⟨#[key.size.toUInt8, msg.size.toUInt8]⟩ : ByteArray) ++ key ++ msg := by
   simp only [provesKey, Bool.or_eq_true, FrameTxEnv.provesClaim_eq_true_iff]
@@ -74,7 +74,7 @@ theorem checkAccountKey_eq_some_true_iff
     (checkAccountKey fork state env target gas warm).result = some true ↔
       -- The length is valid.
       32 ≤ k ∧ k ≤ 64 ∧
-      -- The budget pays for precisely the required words.
+      -- The budget covers the required words.
       keyReadCost fork warm target slot0 + keyReadCost fork warm target slot1 +
         (if 43 < k then keyReadCost fork warm target slot2 else 0) ≤ gas ∧
       -- The verifier and key match a claim, ignoring padding after the key.
@@ -281,10 +281,9 @@ theorem executeFrame_keyedSetDelegate_success
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun} {outcome : FrameOutcome}
-    -- The frame targets the sender.
-    (ht : env.tx.resolveTarget frame = env.tx.sender)
-    -- The keyed sender selects the set-delegate operation.
-    (keyed : runsKeyedSetDelegate fork run.state env frame env.tx.sender precompiles = true)
+    -- The frame's target is the keyed sender, and it selects the set-delegate operation.
+    (keyed : runsKeyedSetDelegate fork run.state env frame (env.tx.resolveTarget frame)
+      precompiles = true)
     -- The frame returns a receipt.
     (ran : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     -- The replacement succeeds.
@@ -317,6 +316,10 @@ theorem executeFrame_keyedSetDelegate_success
           journal := { run.journal with
             warmAddresses := (frameWarm fork blockEnv run).insert sender,
             warmKeys := check.warmKeys run.journal.warmKeys sender } } := by
+  have ht : env.tx.resolveTarget frame = env.tx.sender := by
+    simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at keyed
+    exact keyed.2.2.1
+  rw [ht] at keyed
   have mode : frame.mode = .sender := by
     simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at keyed
     exact keyed.2.1
@@ -366,10 +369,9 @@ theorem executeFrame_keyedSetDelegate_failure
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun} {outcome : FrameOutcome}
-    -- The frame targets the sender.
-    (ht : env.tx.resolveTarget frame = env.tx.sender)
-    -- The keyed sender selects the set-delegate operation.
-    (keyed : runsKeyedSetDelegate fork run.state env frame env.tx.sender precompiles = true)
+    -- The frame's target is the keyed sender, and it selects the set-delegate operation.
+    (keyed : runsKeyedSetDelegate fork run.state env frame (env.tx.resolveTarget frame)
+      precompiles = true)
     -- The frame pays for entry.
     (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
@@ -397,6 +399,10 @@ theorem executeFrame_keyedSetDelegate_failure
     let op := keyedSetDelegateOperation fork state env delegate check frame.limits.state.toNat
     (op = .reverted ∧ outcome.receipt = failedReceipt (budget - check.gasLeft)) ∨
     (op = .halted ∧ outcome.receipt = failedReceipt budget) := by
+  have ht : env.tx.resolveTarget frame = env.tx.sender := by
+    simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at keyed
+    exact keyed.2.2.1
+  rw [ht] at keyed
   have mode : frame.mode = .sender := by
     simp only [runsKeyedSetDelegate, Bool.and_eq_true, beq_iff_eq, and_assoc] at keyed
     exact keyed.2.1
