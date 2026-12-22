@@ -210,56 +210,9 @@ theorem verifySlots_eq_ok_iff {storageRoot : Hash32} :
     ∀ {index : Nat} {slots : List StorageProof} {outcomes : List SlotOutcome},
       verifySlots hash storageRoot index slots = .ok outcomes ↔
         ∃ hlen : outcomes.length = slots.length, ∀ (i : Nat) (hi : i < slots.length),
-          verifySlot hash storageRoot (index + i) slots[i] = .ok (outcomes[i]'(hlen ▸ hi))
-  | index, [], outcomes => by
-    cases outcomes <;> simp [verifySlots, pure, Except.pure]
-  | index, s :: rest, outcomes => by
-    simp only [verifySlots, bind, Except.bind]
-    cases hs : verifySlot hash storageRoot index s with
-    | error e =>
-      simp only [reduceCtorEq, false_iff, not_exists]
-      intro _ h
-      have := h 0 (by simp)
-      simp [hs] at this
-    | ok o =>
-      cases hr : verifySlots hash storageRoot (index + 1) rest with
-      | error e =>
-        simp only [reduceCtorEq, false_iff, not_exists]
-        intro hlen h
-        cases outcomes with
-        | nil => simp at hlen
-        | cons o' os =>
-          -- The checks of the rest pass too, so the recursive call cannot fail.
-          have hrest := (verifySlots_eq_ok_iff (index := index + 1) (slots := rest)
-            (outcomes := os)).mpr ⟨by simpa using hlen, fun i hi => by
-              have := h (i + 1) (by simp [hi])
-              simpa [Nat.add_assoc, Nat.add_comm 1 i] using this⟩
-          rw [hr] at hrest
-          cases hrest
-      | ok os =>
-        simp only [pure, Except.pure, Except.ok.injEq]
-        constructor
-        · rintro rfl
-          obtain ⟨hlen, h⟩ := (verifySlots_eq_ok_iff (index := index + 1)).mp hr
-          refine ⟨by simp [hlen], fun i hi => ?_⟩
-          cases i with
-          | zero => simpa using hs
-          | succ i =>
-            have := h i (by simpa using hi)
-            simpa [Nat.add_assoc, Nat.add_comm 1 i] using this
-        · rintro ⟨hlen, h⟩
-          cases outcomes with
-          | nil => simp at hlen
-          | cons o' os' =>
-            have h0 := h 0 (by simp)
-            simp only [Nat.add_zero, List.getElem_cons_zero, hs, Except.ok.injEq] at h0
-            have hrest := (verifySlots_eq_ok_iff (index := index + 1) (slots := rest)
-              (outcomes := os')).mpr ⟨by simpa using hlen, fun i hi => by
-                have := h (i + 1) (by simp [hi])
-                simpa [Nat.add_assoc, Nat.add_comm 1 i] using this⟩
-            rw [hr] at hrest
-            cases hrest
-            rw [h0]
+          verifySlot hash storageRoot (index + i) slots[i] = .ok (outcomes[i]'(hlen ▸ hi)) :=
+  eq_ok_iff_of_indexed_recursion (step := verifySlot hash storageRoot) (fun _ => rfl)
+    fun _ _ _ => rfl
 
 /-- The slot checks of an absent account pass exactly when each slot gives the word `0`.
 

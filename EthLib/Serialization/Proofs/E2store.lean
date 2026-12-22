@@ -753,6 +753,18 @@ private theorem offsets_inj {xs ys : List Int}
     (l := xs.attachWith _ hx) (l' := ys.attachWith _ hy) (by simpa using h)
   simpa using congrArg List.unattach joined
 
+/-- Each offset takes 8 bytes. -/
+theorem length_flatMap_int64Bytes (offsets : List Int) :
+    (offsets.flatMap int64Bytes).length = 8 * offsets.length :=
+  Base.length_flatMap_eq_mul fun _ _ => by simp [int64Bytes, uint64Bytes]
+
+/-- The data of an index has two fixed words and one word per offset, at 8 bytes per word. -/
+theorem size_encodeIndex (index : Index) :
+    (encodeIndex index).size = 16 + 8 * index.offsets.length := by
+  simp only [encodeIndex, ByteArray.size, List.size_toArray, List.length_append,
+    length_flatMap_int64Bytes, uint64Bytes, Vector.length_toList]
+  omega
+
 /-- The data of an index record reads as an index exactly when it holds its 8-byte numbers. -/
 theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
     -- The data reads as the index exactly when the facts below hold.
@@ -801,11 +813,7 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
       rw [show 8 + 8 * Ssz.readUint data (data.size - 8) 8 = data.size - 8 by omega]
   · rintro ⟨hstart, hlen, hrange, hbytes⟩
     have hsize : data.size = 16 + 8 * index.offsets.length := by
-      have := congrArg List.length hbytes
-      simp only [Array.length_toList, List.length_append, Vector.length_toList,
-        Base.length_flatMap_eq_mul fun _ _ => Vector.length_toList] at this
-      change data.data.size = _
-      omega
+      rw [bytes.mpr hbytes, size_encodeIndex]
     have hread := toList_of_size hsize
     rw [hbytes] at hread
     obtain ⟨front, hlast⟩ := List.append_inj' hread (by simp)

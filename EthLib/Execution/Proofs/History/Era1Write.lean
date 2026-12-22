@@ -163,14 +163,10 @@ theorem encodeEra1_ok_iff {era1 : Era1} :
       (∀ record ∈ era1FrontRecords era1, record.data.size < 2 ^ 32) ∧
       -- So has the index: 8 bytes for the first number, for each block and for the count.
       16 + 8 * era1.blocks.length < 2 ^ 32 := by
-  -- The index record of the writer, of 8 bytes per word.
+  -- The index has one offset per block.
   have hidx : (E2store.encodeIndex ⟨era1.startingNumber, era1Offsets era1⟩).size =
       16 + 8 * era1.blocks.length := by
-    simp only [E2store.encodeIndex, E2store.uint64Bytes, E2store.int64Bytes, ByteArray.size,
-      List.size_toArray, List.length_append, Vector.length_toList, List.length_flatMap,
-      era1Offsets, List.length_map, E2store.length_groupStarts]
-    simp [List.map_const', Function.comp_def, E2store.length_groupStarts]
-    omega
+    simp only [E2store.size_encodeIndex, era1Offsets, List.length_map, E2store.length_groupStarts]
   unfold encodeEra1
   by_cases hs : era1.startingNumber < 2 ^ 64
   · simp only [hs, ↓reduceIte, true_and]

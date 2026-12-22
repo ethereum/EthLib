@@ -310,6 +310,44 @@ theorem mapM_eq_ok_iff {xs : List α} {ys : List β} :
         intro i hi
         exact hget (i + 1) (by simpa using hi)
 
+/-- A traversal that numbers its items succeeds exactly when each step does, at its own index.
+
+The items are numbered from `i`, and there is one output for each item, in order. -/
+theorem eq_ok_iff_of_indexed_recursion {step : Nat → α → Except ε β}
+    {go : Nat → List α → Except ε (List β)}
+    -- On no item, the traversal returns no output.
+    (nil : ∀ i, go i [] = .ok [])
+    -- On an item and the rest, it takes the step of the item, then goes on from the next index.
+    (cons : ∀ i x xs, go i (x :: xs) = do
+      let y ← step i x
+      let ys ← go (i + 1) xs
+      pure (y :: ys))
+    {i : Nat} {xs : List α} {ys : List β} :
+    -- The traversal from `i` returns `ys` exactly when the facts below hold.
+    go i xs = .ok ys ↔
+      -- There is one output per item.
+      ∃ h : ys.length = xs.length,
+        -- Output `k` is what the step returns for item `k`, at the index `i + k`.
+        ∀ (k : Nat) (hk : k < xs.length), step (i + k) xs[k] = .ok ys[k] := by
+  induction xs generalizing i ys with
+  | nil => cases ys <;> simp [nil]
+  | cons x xs ih =>
+    -- Item `k` of the tail is item `k + 1` of the list.
+    have shift (k : Nat) : i + 1 + k = i + (k + 1) := by omega
+    simp only [cons, bind_ok_iff, ih, pure, Except.pure, Except.ok.injEq]
+    constructor
+    · rintro ⟨y, head, ys, ⟨length, tail⟩, rfl⟩
+      refine ⟨by simp [length], fun k hk => ?_⟩
+      cases k with
+      | zero => exact head
+      | succ k => exact shift k ▸ tail k (Nat.lt_of_succ_lt_succ hk)
+    · rintro ⟨length, each⟩
+      cases ys with
+      | nil => simp at length
+      | cons y ys =>
+        exact ⟨y, each 0 (by simp), ys, ⟨by simpa using length, fun k hk =>
+          (shift k).symm ▸ each (k + 1) (Nat.succ_lt_succ hk)⟩, rfl⟩
+
 /-- In `Except`, a monadic all over a list returns `true` exactly when every item returns `true`. -/
 theorem allM_eq_ok_true_iff {p : α → Except ε Bool} {xs : List α} :
     xs.allM p = .ok true ↔ ∀ x ∈ xs, p x = .ok true := by
