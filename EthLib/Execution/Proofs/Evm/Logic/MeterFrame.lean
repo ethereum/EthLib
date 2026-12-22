@@ -760,7 +760,8 @@ private theorem balanceReadUp :
     (fun _ _ => rfl) (recordAccountRead s s.message.currentTarget)
 
 private theorem stackOnlyStep_lifts (op : Op) :
-    Option.Rel (LiftsRun (M := M) (fork := fork)) (stackOnlyStep fork op) (stackOnlyStep fork op) := by
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (stackOnlyStep fork op)
+      (stackOnlyStep fork op) := by
   cases op
   all_goals simp only [stackOnlyStep]
   all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
@@ -806,7 +807,8 @@ private theorem memoryDataStep_lifts (op : Op) :
     | intro s; exact copyToMemoryUp _ _ s
 
 private theorem returnOpStep_lifts (op : Op) :
-    Option.Rel (LiftsRun (M := M) (fork := fork)) (returnOpStep fork op) (returnOpStep fork op) := by
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (returnOpStep fork op)
+      (returnOpStep fork op) := by
   cases op
   all_goals simp only [returnOpStep]
   all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
@@ -815,7 +817,8 @@ private theorem returnOpStep_lifts (op : Op) :
     | with_reducible exact revertUp
 
 private theorem environmentStep_lifts (op : Op) :
-    Option.Rel (LiftsRun (M := M) (fork := fork)) (environmentStep fork op) (environmentStep fork op) := by
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (environmentStep fork op)
+      (environmentStep fork op) := by
   cases op
   all_goals simp only [environmentStep]
   all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
@@ -847,7 +850,8 @@ private theorem storageStep_lifts (op : Op) :
     | with_reducible exact sstoreUp
 
 private theorem transientStorageStep_lifts (op : Op) :
-    Option.Rel (LiftsRun (M := M) (fork := fork)) (transientStorageStep fork op) (transientStorageStep fork op) := by
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (transientStorageStep fork op)
+      (transientStorageStep fork op) := by
   cases op
   all_goals simp only [transientStorageStep]
   all_goals (try split) <;> simp only [Option.rel_some_some, Option.rel_none_none]
@@ -864,7 +868,8 @@ private theorem logOpStep_lifts (op : Op) :
     | with_reducible exact logStepUp _
 
 private theorem selfdestructOpStep_lifts (op : Op) :
-    Option.Rel (LiftsRun (M := M) (fork := fork)) (selfdestructOpStep fork op) (selfdestructOpStep fork op) := by
+    Option.Rel (LiftsRun (M := M) (fork := fork)) (selfdestructOpStep fork op)
+      (selfdestructOpStep fork op) := by
   cases op
   all_goals simp only [selfdestructOpStep]
   all_goals simp only [Option.rel_some_some, Option.rel_none_none]
@@ -1115,7 +1120,7 @@ theorem runFrame_of_hoareG {code : ByteArray} {B : Nat}
       (startFrame message state substate meter) within = .ok after)
     -- The frame ends with no error.
     (ok : after.error = none) :
-    -- The frame is no longer running and its final state, output and substate meet `Q`.
+    -- The frame has stopped, and its final state, output and substate meet `Q`.
     after.running = false ∧ Q after.state after.output after.substate := by
   subst code
   refine runUp ?_ run ok
