@@ -41,7 +41,7 @@ Not yet released.
   `size_paddingShake` (`Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) becomes public.
   No existing public statement changes.
 
-- In Lean, a block takes no ether from an account with a nonce of at least 1, no code and no signature in it.
+- In Lean, a block takes no ether from an account with a nonce of at least 1, no code and no signature in it ([#7042](https://github.com/ethereum/EthLib/pull/7042)).
   `onlyCredited_stateTransition` (new, `Execution/Proofs/Blocks/Credited.lean`) proves it at every fork.
   If the block makes the DAO transfer, the account must not be one that the transfer empties.
   `SignsNothingIn` (new, same file) says that an address sends no transaction of a block.
