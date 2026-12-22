@@ -11,6 +11,7 @@ Not yet released.
 
 - In Lean, of the recorded headers, the check of a Fulu partial column sidecar reads and changes only the one for its block ([#7093](https://github.com/ethereum/EthLib/pull/7093)).
   `validatePartialDataColumnSidecar_map_eq_of_find?_eq` (new, `Consensus/Proofs/Gossip/Sidecar.lean`) shows that two lists of headers that agree for that block give the same outcome, and then the same header for that block.
+  `validatePartialDataColumnSidecar_headers_after` (new, same file) shows that the check keeps the headers, or records the header of the sidecar, equal to any header recorded before for its block.
   `validatePartialDataColumnSidecar_find?_of_ne` and `validatePartialDataColumnSidecar_find?_of_find?_eq_some` (new, same file) show that the headers of other blocks stay as they were, and that a header already recorded for the block stays.
 - In Lean, Fulu partial data column sidecars read only their own block root and admit independent prefix checks ([#7093](https://github.com/ethereum/EthLib/pull/7093)).
   `validatePartialDataColumnSidecar_eq_of_find?_eq` (new, `Consensus/Proofs/Gossip/Sidecar.lean`) shows that two caches agreeing at the block root give the same verdict and post-check header there.

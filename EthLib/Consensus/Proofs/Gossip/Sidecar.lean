@@ -1661,14 +1661,16 @@ theorem validatePartialDataColumnSidecar_records_header {after : PartialHeaders 
       store group.beaconBlockRoot sidecar currentTimeMs columnIndex <;>
       simp_all [Except.map]
 
-/-- The rule keeps the headers, or records for its block a header equal to any recorded before. -/
-private theorem validatePartialDataColumnSidecar_headers_after
-    {after : PartialHeaders preset fork}
+/-- The check of a partial sidecar keeps the headers, or records its own header for its block.
+
+That header equals any header recorded for the block before. -/
+theorem validatePartialDataColumnSidecar_headers_after {after : PartialHeaders preset fork}
     -- The rule gives the outcome `outcome` and the headers `after`.
     (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
       currentTimeMs group columnIndex = .ok (outcome, after)) :
-    -- Either `after` is `headers`, or `headers` with `header` recorded for the block.
-    after = headers ∨ ∃ header, after = headers.record group.beaconBlockRoot header ∧
+    -- Either `after` is `headers`, or `headers` with the first header of the sidecar recorded.
+    after = headers ∨ ∃ header, sidecar.headers[0]? = some header ∧
+      after = headers.record group.beaconBlockRoot header ∧
       -- And `header` equals the header that `headers` records for the block, if any.
       ∀ prior, headers.find? group.beaconBlockRoot = some prior → prior = header := by
   by_cases counts : partialCountsOutcome sidecar = .accept
@@ -1697,8 +1699,8 @@ private theorem validatePartialDataColumnSidecar_headers_after
         cases run
         exact .inl rfl
       subst verdict
-      refine .inr ⟨header, validatePartialDataColumnSidecar_records_header counts present checked
-        run, fun prior found => ?_⟩
+      refine .inr ⟨header, rfl, validatePartialDataColumnSidecar_records_header counts present
+        checked run, fun prior found => ?_⟩
       cases agrees : (headers.find? group.beaconBlockRoot).all (· == header)
       · simp [partialHeaderOutcome, agrees, rejectUnless, ValidationResult.andThenM, pure,
           Except.pure] at checked
@@ -1713,7 +1715,7 @@ theorem validatePartialDataColumnSidecar_find?_of_ne {after : PartialHeaders pre
     (ne : other ≠ group.beaconBlockRoot) :
     -- The header recorded for `other` in `after` is the one in `headers`, or none in both.
     after.find? other = headers.find? other := by
-  rcases validatePartialDataColumnSidecar_headers_after run with rfl | ⟨header, rfl, -⟩
+  rcases validatePartialDataColumnSidecar_headers_after run with rfl | ⟨header, -, rfl, -⟩
   · rfl
   · exact PartialHeaders.find?_record_of_ne ne
 
@@ -1727,7 +1729,7 @@ theorem validatePartialDataColumnSidecar_find?_of_find?_eq_some
     (found : headers.find? group.beaconBlockRoot = some prior) :
     -- The header recorded for the block in `after` is still `prior`.
     after.find? group.beaconBlockRoot = some prior := by
-  rcases validatePartialDataColumnSidecar_headers_after run with rfl | ⟨header, rfl, agrees⟩
+  rcases validatePartialDataColumnSidecar_headers_after run with rfl | ⟨header, -, rfl, agrees⟩
   · exact found
   · rw [agrees prior found, PartialHeaders.find?_record_self]
 
