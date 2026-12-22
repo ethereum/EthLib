@@ -306,6 +306,21 @@ theorem stepRules_supplyLe :
       (TransactionState.createdAccounts_modifyState h)
   incorporate h := by rw [state_incorporateChild]; exact h
 
+omit [GasMeter Meter] in
+/-- Each write of a step other than SELFDESTRUCT keeps the balance of every address. -/
+theorem frameStepRules_balanceOf :
+    FrameStepRules fork (fun a b : Evm fork Meter =>
+      ∀ address, b.state.balanceOf address = a.state.balanceOf address) where
+  trans hab hbc address := (hbc address).trans (hab address)
+  static h address :=
+    TransactionState.balanceOf_eq_of_getAccountOptional (h.state address List.not_mem_nil).1
+  sstore _ _ _ _ h _ :=
+    TransactionState.balanceOf_eq_of_getAccountOptional
+      (TransactionState.getAccountOptional_setStorage h)
+  tstore _ _ _ _ _ := rfl
+  log _ hs _ _ _ _ := by rw [hs]
+  incrementNonce _ _ _ h := TransactionState.balanceOf_incrementNonce h
+
 /-- Each write of a step other than SELFDESTRUCT keeps the supply exactly. -/
 theorem ordinaryStepRules_supply :
     OrdinaryStepRules fork (fun a b : Evm fork Meter => b.state.supply = a.state.supply) where

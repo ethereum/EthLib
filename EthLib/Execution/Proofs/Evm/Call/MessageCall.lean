@@ -553,6 +553,41 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
   cases h
   exact ⟨rfl, rfl, .inr (.inr (Base.mapError_ok_iff.mp hst))⟩
 
+/-- A deposit of code puts back the state with an error, or keeps the substate with no error.
+
+In the second case it keeps the state, or stores the code. -/
+theorem depositCode_cases_error {snapshot : TransactionState} {evm after : Evm fork Meter}
+    (h : depositCode fork snapshot evm = .ok after) :
+    (after.state = evm.state.restoreTxState snapshot ∧ after.error ≠ none) ∨
+      (evm.error = none ∧ after.error = none ∧ after.substate = evm.substate ∧
+        (after.state = evm.state ∨
+          evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state)) := by
+  unfold depositCode at h
+  dsimp only at h
+  split at h
+  · rename_i hs
+    cases h
+    exact .inl ⟨rfl, Option.isSome_iff_ne_none.mp hs⟩
+  rename_i hok
+  have hnone : evm.error = none := by simpa using hok
+  split at h
+  · cases h
+    exact .inl ⟨rfl, by simp⟩
+  split at h
+  · cases h
+    exact .inl ⟨rfl, by simp⟩
+  split at h
+  · cases h
+    split
+    · exact .inl ⟨rfl, by simp⟩
+    · exact .inr ⟨hnone, hnone, rfl, .inl rfl⟩
+  split at h
+  · cases h
+    exact .inl ⟨rfl, by simp⟩
+  obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact .inr ⟨hnone, hnone, rfl, .inr (Base.mapError_ok_iff.mp hst)⟩
+
 /-- A failed init code ends its creation with one rollback, to the state before the creation. -/
 theorem depositCode_rollbackOnError
     -- The state from before the creation, and any state that the init code rolls back to.

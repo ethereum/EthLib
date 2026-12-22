@@ -3422,6 +3422,28 @@ It reads them from `stateTransition_gas_lt_of_lt` before Glamsterdam, and from `
 For a block before Fusaka the bound on the parent stays a hypothesis.
 No theorem gives both bounds for such a block whose parent has a gas limit of `2^63` or more, as the rule reads it.
 
+### Transfer logs and balances
+
+From Glamsterdam, a message or a SELFDESTRUCT that moves a positive amount of ether to another account writes a transfer log, by [EIP-7708](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification).
+`processTransaction_balanceOf_add_loggedFrom` (`Execution/Proofs/Transactions/LoggedMoves.lean`) proves that these logs and the fees give the change of every balance over a transaction.
+The balance after it, plus what the logs say left the address, is the balance before, plus what they say reached it.
+The theorem adds the fees, which no transfer log records; the EIP [leaves out](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#rationale) the priority fee and the base fee burn.
+The sender pays the gas used at the effective gas price and the blob fee, and the fee recipient gets the priority fee.
+
+`loggedFrom` and `loggedTo` (`Execution/Proofs/Evm/Call/TransferLog.lean`) add up what a list of logs says left an address and reached it.
+They read the sender and the recipient from the topics of a log, and the amount from its data.
+They read only logs of the system address with the Transfer topic, two zero-prefixed address topics and 32 bytes of data.
+The theorem compares sums, so it does not say that each move writes exactly one log.
+
+The theorem has premises on the system address, since code there could write a log that reads as a transfer log.
+After the transaction that address has nonce 0 and no code, and the transaction started no creation there, not even one that then reverted.
+The premise on the nonce comes from the proof, which follows every address that has a nonce or code.
+The theorem also assumes that the gas limit covers the least gas, which the checks of the block require.
+
+The receipt of the transaction holds the same logs (`applyTransaction_steps`, `Execution/Proofs/Blocks/Transition.lean`).
+The theorem does not cover what a block does outside its transactions.
+Withdrawals add ether without a log, and the logs of a system call enter no receipt.
+
 ### The supply of ether
 
 `Execution/Proofs/State/Supply.lean` defines the supply of a transaction state as the sum of the balances of all its accounts.
