@@ -181,7 +181,6 @@ theorem closed_step {remote : Bool} {streams after : Streams} {frame : Frame} {k
       first
       | (cases h; done)
       | (cases h; exact ⟨hf, hn⟩)
-      | omega
   · exact ⟨(step_find?_of_ne h hk).trans hf, Nat.lt_of_lt_of_le hn (step_next_le h _)⟩
 
 /-- Along an accepted run, a closed stream stays closed, so its ID never opens again. -/

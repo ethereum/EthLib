@@ -426,7 +426,7 @@ private theorem pushWord_toList (out : ByteArray) (w : UInt64) :
     List.append_cancel_left_eq, List.cons.injEq, and_true]
   -- Each byte is one base-256 digit of the word.
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.mp <;>
-    simp [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul] <;> omega
+    simp [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul]
 
 /-- The digest is the model's digest. -/
 theorem digest_eq_spec (s : State) : digest s = Spec.digest (interpret s) := by

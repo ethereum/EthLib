@@ -776,8 +776,7 @@ private theorem inv_eq_spec (b : UInt8) : Internal.inv b = Spec.inv b := by
     | nil => intro acc; rfl
     | cons bit rest ih =>
       intro acc
-      cases bit <;> simp only [List.foldl_cons, ↓reduceIte, Bool.false_eq_true, mul_eq_spec] <;>
-        exact ih _
+      cases bit <;> simp only [List.foldl_cons, ↓reduceIte, Bool.false_eq_true, mul_eq_spec]
   exact go _ 1
 
 /-- One pass over Table 4 computes each inverse of the model once and checks both affine maps. -/

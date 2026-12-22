@@ -93,8 +93,7 @@ theorem isLeft_eq_false_iff (p : Position) : p.isLeft = false ↔ p.index % 2 = 
   have hparity : (p.index ^^^ 1) % 2 = 0 ↔ ¬ p.index % 2 = 0 := by
     have := Nat.xor_mod_two_eq_one (a := p.index) (b := 1)
     omega
-  have := Nat.mod_two_eq_zero_or_one p.index
-  by_cases h : p.index % 2 = 0 <;> simp [isLeft, hparity, h] <;> omega
+  by_cases h : p.index % 2 = 0 <;> simp [isLeft, hparity, h]
 
 /-! ## Children -/
 

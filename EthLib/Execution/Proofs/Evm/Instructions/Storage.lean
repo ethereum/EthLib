@@ -63,7 +63,7 @@ theorem sstoreCost_eq
     (try exact absurd (hg ‹_›) ‹_›) <;>
     by_cases a : current = new <;> by_cases b : original = current <;>
     by_cases z : original = 0 <;> by_cases z2 : new = 0 <;> by_cases z3 : current = 0 <;>
-    cases cold <;> simp_all <;> grind
+    cases cold <;> simp_all
 
 /-- The change of the refund counter by SSTORE, fork by fork, from the three values. -/
 theorem sstoreRefund_eq
@@ -99,7 +99,7 @@ theorem sstoreRefund_eq
     (try exact absurd (hg ‹_›) ‹_›) <;>
     by_cases a : current = new <;> by_cases b : original = current <;>
     by_cases z : original = 0 <;> by_cases z2 : new = 0 <;> by_cases z3 : current = 0 <;>
-    by_cases r : original = new <;> simp_all <;> grind
+    by_cases r : original = new <;> simp_all
 
 /-- The state gas of SSTORE: from Glamsterdam, that of a new slot. -/
 theorem sstoreStateGas_eq (original current new : U256) :

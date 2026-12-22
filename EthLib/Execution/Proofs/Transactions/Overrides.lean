@@ -156,7 +156,6 @@ private theorem checkSender_unsigned_ne_senderNotEoa {fork : Fork} {state : Tran
   repeat' split
   all_goals first
     | (rename_i h; unfold failIf at h; split at h <;> cases h <;> simp; done)
-    | (unfold failIf; split <;> simp [pure, Except.pure]; done)
     | simp_all [pure, Except.pure]
 
 /-- The check of the gas a transaction takes from its block never rejects a sender for its code.
@@ -170,7 +169,6 @@ private theorem checkBlockGas_ne_senderNotEoa {fork : Fork} {env : BlockEnvironm
   all_goals first
     | (rename_i h; unfold failIf at h; split at h <;> cases h <;> simp; done)
     | (unfold failIf; split <;> simp; done)
-    | simp_all
 
 /-- With the sender given, as a simulation gives it, no check rejects the sender for its code.
 
@@ -188,7 +186,6 @@ theorem checkInclusion_ne_senderNotEoa {fork : Fork} {chainId : UInt64}
     | (rename_i h; rintro ⟨⟩; exact checkBlockGas_ne_senderNotEoa address h)
     | (rename_i h; rintro ⟨⟩; exact checkSender_unsigned_ne_senderNotEoa address h)
     | (rename_i h; unfold failIf at h; split at h <;> cases h <;> simp; done)
-    | (unfold failIf; split <;> simp [pure, Except.pure]; done)
     | (rename_i h; split at h
        · cases h
        · obtain ⟨_, -, rfl⟩ := EthLib.Base.mapError_eq_error h; nofun)

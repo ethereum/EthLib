@@ -42,7 +42,7 @@ theorem authFailures_nil_iff {config : Config} {checks : SignatureChecks} {agree
   rcases h : verifyBuilderRequestAuthSignature config checks auth pubkey with e | b
   · simp [Functor.map, Except.map]
   · cases b <;>
-      simp [Functor.map, Except.map, List.append_eq_nil_iff] <;> grind
+      simp [Functor.map, Except.map, List.append_eq_nil_iff]
 
 /-- A request for a bid whose only failed check is the signature fails with that check alone. -/
 theorem authFailures_signature_only {config : Config} {checks : SignatureChecks}
@@ -94,7 +94,7 @@ private theorem mem_preferencesFailures_proposer {config : Config} {checks : Sig
   rcases h : verifyBuilderRequestAuthSignature config checks request.auth pubkey with e | b
   · simp [h, Functor.map, Except.map] at checked
   · cases b <;> simp [h, Functor.map, Except.map] at checked <;> subst checked <;>
-      rcases kind with rfl | rfl <;> simp <;> split <;> simp <;> split <;> simp
+      rcases kind with rfl | rfl <;> simp
 
 /-- For a builder that checks the proposer, preferences fail on an uncovered slot, and only there.
 -/

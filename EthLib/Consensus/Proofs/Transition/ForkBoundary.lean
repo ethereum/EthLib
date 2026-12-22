@@ -41,9 +41,7 @@ theorem upgradeNext_fork {pre : ForkedBeaconState preset}
   cases fork <;>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
       throwThe, MonadExceptOf.throw, reduceCtorEq] at computed <;>
-    first
-      | (obtain ⟨_, -, rfl⟩ := computed; rfl)
-      | (subst computed; rfl)
+    (obtain ⟨_, -, rfl⟩ := computed; rfl)
 
 /-- From Gloas, no upgrade succeeds, since Gloas has no next consensus fork. -/
 theorem upgradeNext_ne_ok_of_glamsterdam_le {pre : ForkedBeaconState preset}

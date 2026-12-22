@@ -206,7 +206,7 @@ theorem rpcCode_injective {e₁ e₂ : InclusionError} {c₁ c₂ : ErrorCode}
     e₁.code = e₂.code := by
   unfold rpcCode at h₁ h₂
   split at h₁ <;> split at h₂ <;>
-    first | (cases h₁; cases h₂) | cases h₁ | cases h₂
+    first | (cases h₁; cases h₂) | cases h₁
   all_goals first | rfl | (exfalso; revert hc; decide +kernel)
 
 end EthLib.Execution.Rpc

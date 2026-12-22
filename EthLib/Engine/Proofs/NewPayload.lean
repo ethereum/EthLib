@@ -362,7 +362,6 @@ private theorem status_cases_of_checkNewPayload {config : ChainConfig} {version 
            | exact ‹¬version = 1› hv
            | solve_by_elim
            | (cases he; done))
-      | ((by_cases hv : version = 1 <;> simp [hv]) <;> done)
 
 /-- A payload that fails the checks is invalid, or has an invalid block hash at version 1.
 

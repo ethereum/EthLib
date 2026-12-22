@@ -590,17 +590,12 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
     split <;> apply eq_of_fields
     -- Only the written accounts and the read accounts come in another order.
     all_goals try rfl
-    all_goals first
-      | (apply Std.ExtTreeMap.ext_getElem?
-         intro other
-         simp only [accountWrites_setAccount, accountWrites_recordAccountRead, accountWrites_wipe,
-           Std.ExtTreeMap.getElem?_insert, Std.compare_eq_iff_eq]
-         by_cases h1 : target = other <;> by_cases h2 : caller = other <;> simp [h1, h2])
-      | (apply Std.ExtTreeSet.ext_mem
-         intro other
-         simp only [accountReads_setAccount, accountReads_recordAccountRead, accountReads_wipe,
-           Std.ExtTreeSet.mem_insert, Std.compare_eq_iff_eq]
-         by_cases h1 : target = other <;> by_cases h2 : caller = other <;> simp [h1, h2])
+    all_goals
+      apply Std.ExtTreeMap.ext_getElem?
+      intro other
+      simp only [accountWrites_setAccount, accountWrites_recordAccountRead, accountWrites_wipe,
+        Std.ExtTreeMap.getElem?_insert, Std.compare_eq_iff_eq]
+      by_cases h1 : target = other <;> by_cases h2 : caller = other <;> simp [h1, h2]
 
 /-- Moving a zero value, then preparing the target, reads as the start of a creation.
 

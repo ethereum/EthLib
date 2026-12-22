@@ -140,7 +140,7 @@ theorem unicodeEscape_eq_of_not_surrogate {p q : text.Pos} {n : Nat}
   rcases h with h | h
   · simp [unicodeEscape, hh, bind, Option.bind, Nat.not_le.mpr h] <;> omega
   · simp [unicodeEscape, hh, bind, Option.bind, Nat.not_lt.mpr h,
-      show ¬ (0xd800 ≤ n ∧ n < 0xdc00) from by omega] <;> omega
+      show ¬ (0xd800 ≤ n ∧ n < 0xdc00) from by omega]
 
 /-- A high surrogate and an escaped low surrogate after it name one code point, RFC 8259 §7. -/
 theorem unicodeEscape_eq_of_pair {p q r t : text.Pos} {hi lo : Nat}

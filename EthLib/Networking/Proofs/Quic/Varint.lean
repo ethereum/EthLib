@@ -122,7 +122,7 @@ theorem minWidth_le (v : Varint) (w : Width) (h : v.val < capacity w) : minWidth
   unfold minWidth
   rcases this with rfl | rfl | rfl | rfl <;> simp [capacity, tailLength] at h <;>
     repeat' split
-  all_goals first | decide | omega
+  all_goals decide
 
 /-- No width writes a value in fewer bytes than the encoder does. -/
 theorem length_encodeList_le (v : Varint) (w : Width) (h : v.val < capacity w) :
