@@ -248,6 +248,20 @@ theorem calldataFloor_le_minimumGas {fork : Fork} (hFork : fork ≥ .pectra) (se
   simp only [minimumGas, hFork, ↓reduceIte]
   omega
 
+/-- A gas limit covers the least gas limit exactly when it covers each of its parts.
+
+They are the intrinsic gas and, from Pectra, the call data floor.
+
+[EIP-7623](https://eips.ethereum.org/EIPS/eip-7623#specification) rejects a lower gas limit. -/
+theorem minimumGas_le_iff
+    {fork : Fork} {sender : Address} {tx : Transaction} {gasLimit : Nat} :
+    minimumGas fork sender tx ≤ gasLimit ↔
+      -- The gas limit covers the intrinsic gas.
+      intrinsicGas fork sender tx ≤ gasLimit ∧
+        -- From Pectra, it covers the call data floor.
+        (fork ≥ .pectra → calldataFloor fork sender tx ≤ gasLimit) := by
+  by_cases hFork : fork ≥ .pectra <;> simp [minimumGas, hFork, Nat.max_le]
+
 /-! ## When the call data floor binds -/
 
 /-- From Pectra, before Glamsterdam, the floor balances the intrinsic gas up to a gain.

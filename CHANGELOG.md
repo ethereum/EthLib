@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a gas limit covers the least gas limit of a transaction exactly when it covers the intrinsic gas and, from Pectra, the call data floor ([#7045](https://github.com/ethereum/EthLib/pull/7045)).
+  `minimumGas_le_iff` (new, `Execution/Proofs/Transactions/Validity.lean`) states it at every fork; EIP-7623 sets the rule from Pectra.
+  `chainId_eq_ok_of_signingInput_eq_ok` (new, `Execution/Proofs/Transactions/Signature.lean`) shows that a transaction whose signing input reads without error has a chain id that reads without error.
+  `Kzg.throw_bind` is removed (see Changes that break callers); no other public statement changes.
+
 - In Lean, a block takes no ether from an account with a nonce of at least 1, no code and no signature in it ([#7042](https://github.com/ethereum/EthLib/pull/7042)).
   `onlyCredited_stateTransition` (new, `Execution/Proofs/Blocks/Credited.lean`) proves it at every fork.
   If the block makes the DAO transfer, the account must not be one that the transfer empties.
@@ -6154,6 +6159,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Kzg.throw_bind` (`Cryptography/Proofs/Kzg/Polynomials.lean`) is removed: it restated two general facts about `Except` ([#7045](https://github.com/ethereum/EthLib/pull/7045)).
+  Migration: use `Base.throw_eq_error` and `Base.error_bind` (`Base/Proofs/Except.lean`) in its place.
 
 - In Lean, `ShortWeierstrass.pointCode` and `ShortWeierstrass.pointCode_injective` (`Cryptography/Proofs/ShortWeierstrass.lean`) now take any curve `W` with `a₁ = a₃ = 0` over `ZMod p`, so the count of points of Curve25519 and of its twist reuses them ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
   Migration: replace `(a := a) (b := b)` with `(W := ShortWeierstrass.curve a b)`, and pass `rfl rfl` after the parity hypothesis of `pointCode_injective`.

@@ -139,7 +139,7 @@ theorem verifyCellKzgProofBatchImpl_cellIndices_mismatch
         cosetsEvals proofs
       = throw (.inputLengthMismatch "cellIndices" commitmentIndices.size
           cellIndices.size) := by
-  simp [verifyCellKzgProofBatchImpl, h, throw_bind]
+  simp [verifyCellKzgProofBatchImpl, h, Base.throw_eq_error, Base.error_bind]
 
 /-- Rejects a `cosetsEvals` array whose length does not match `commitmentIndices`. -/
 theorem verifyCellKzgProofBatchImpl_cosetsEvals_mismatch
@@ -157,7 +157,7 @@ theorem verifyCellKzgProofBatchImpl_cosetsEvals_mismatch
         cosetsEvals proofs
       = throw (.inputLengthMismatch "cosetsEvals" commitmentIndices.size
           cosetsEvals.size) := by
-  simp [verifyCellKzgProofBatchImpl, hcell, h, throw_bind]
+  simp [verifyCellKzgProofBatchImpl, hcell, h, Base.throw_eq_error, Base.error_bind]
 
 /-- Rejects a `proofs` array whose length does not match `commitmentIndices`. -/
 theorem verifyCellKzgProofBatchImpl_proofs_mismatch
@@ -177,7 +177,7 @@ theorem verifyCellKzgProofBatchImpl_proofs_mismatch
         cosetsEvals proofs
       = throw (.inputLengthMismatch "proofs" commitmentIndices.size
           proofs.size) := by
-  simp [verifyCellKzgProofBatchImpl, hcell, hcoset, h, throw_bind]
+  simp [verifyCellKzgProofBatchImpl, hcell, hcoset, h, Base.throw_eq_error, Base.error_bind]
 
 /-- Rejects a commitment index that is out of bounds, and names the first one. -/
 theorem verifyCellKzgProofBatchImpl_commitmentIndexOutOfBounds
@@ -200,7 +200,8 @@ theorem verifyCellKzgProofBatchImpl_commitmentIndexOutOfBounds
       = throw (.commitmentIndexOutOfBounds index commitments.size) := by
   have h : commitmentIndices.any (· ≥ commitments.size) = true :=
     Base.any_eq_true_of_find?_eq_some found
-  simp [verifyCellKzgProofBatchImpl, hcell, hcoset, hproof, h, found, throw_bind]
+  simp [verifyCellKzgProofBatchImpl, hcell, hcoset, hproof, h, found,
+    Base.throw_eq_error, Base.error_bind]
 
 /-- Rejects a commitments array that contains duplicate entries. -/
 theorem verifyCellKzgProofBatchImpl_duplicateCommitments
@@ -231,7 +232,7 @@ theorem verifyCellKzgProofBatchImpl_duplicateCommitments
     rw [Base.firstRepeatIndex_eq_find?, ← Array.toList_zipIdx, Array.find?_toList]
     simp only [Array.idxOf?_toList, found, Option.map_some]
   unfold verifyCellKzgProofBatchImpl
-  simp [hcell, hcoset, hproof, hcidx, h, throw_bind]
+  simp [hcell, hcoset, hproof, hcidx, h, Base.throw_eq_error, Base.error_bind]
 
 /-! ## `verifyCellKzgProofBatch` validation -/
 
@@ -243,7 +244,7 @@ theorem verifyCellKzgProofBatch_cells_mismatch (setup : TrustedSetup)
     verifyCellKzgProofBatch setup commitmentsBytes cellIndices cells proofsBytes
       = throw (.inputLengthMismatch "cells" commitmentsBytes.size
           cells.size) := by
-  simp [verifyCellKzgProofBatch, h, throw_bind]
+  simp [verifyCellKzgProofBatch, h, Base.throw_eq_error, Base.error_bind]
 
 /-- Rejects a `proofsBytes` array whose length does not match `commitmentsBytes`. -/
 theorem verifyCellKzgProofBatch_proofsBytes_mismatch
@@ -259,7 +260,7 @@ theorem verifyCellKzgProofBatch_proofsBytes_mismatch
     verifyCellKzgProofBatch setup commitmentsBytes cellIndices cells proofsBytes
       = throw (.inputLengthMismatch "proofsBytes" commitmentsBytes.size
           proofsBytes.size) := by
-  simp [verifyCellKzgProofBatch, hcells, h, throw_bind]
+  simp [verifyCellKzgProofBatch, hcells, h, Base.throw_eq_error, Base.error_bind]
 
 /-- Rejects a `cellIndices` array whose length does not match `commitmentsBytes`. -/
 theorem verifyCellKzgProofBatch_cellIndices_mismatch
@@ -277,7 +278,7 @@ theorem verifyCellKzgProofBatch_cellIndices_mismatch
     verifyCellKzgProofBatch setup commitmentsBytes cellIndices cells proofsBytes
       = throw (.inputLengthMismatch "cellIndices" commitmentsBytes.size
           cellIndices.size) := by
-  simp [verifyCellKzgProofBatch, hcells, hproofs, h, throw_bind]
+  simp [verifyCellKzgProofBatch, hcells, hproofs, h, Base.throw_eq_error, Base.error_bind]
 
 /-- Rejects an out-of-bounds cell index in `verifyCellKzgProofBatch`, and names the first one. -/
 theorem verifyCellKzgProofBatch_cellIndexOutOfBounds
@@ -300,7 +301,7 @@ theorem verifyCellKzgProofBatch_cellIndexOutOfBounds
     Base.any_eq_true_of_find?_eq_some found
   unfold verifyCellKzgProofBatch
   rw [h]
-  simp [hcells, hproofs, hcidx, found, throw_bind]
+  simp [hcells, hproofs, hcidx, found, Base.throw_eq_error, Base.error_bind]
 
 /-- `unpackIndicesBE` rejects any byte buffer whose length is not a multiple of 8. -/
 theorem unpackIndicesBE_bad_size {b : ByteArray} (h : b.size % 8 ≠ 0) :

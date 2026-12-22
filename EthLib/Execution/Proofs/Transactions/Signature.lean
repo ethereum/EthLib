@@ -283,6 +283,19 @@ theorem recoverSender_eq_ok {fork : Fork} {tx : Transaction} {sender : Address}
       · cases h
   · cases h
 
+/-- A transaction whose signing input reads without error has a chain id that reads without error.
+
+A legacy transaction reads both from `v`, and a `v` of 27 or 28 reads as no chain. -/
+theorem chainId_eq_ok_of_signingInput_eq_ok {fork : Fork} {tx : Transaction}
+    {input : Hash32 × Fin 2} (hInput : signingInput fork tx = .ok input) :
+    ∃ chain, tx.chainId fork = .ok chain := by
+  cases tx with
+  | legacy tx =>
+    cases hv : legacyRecovery fork tx.v with
+    | error e => simp [signingInput, hv, bind, Except.bind] at hInput
+    | ok r => exact ⟨r.1, by simp [Transaction.chainId, hv, Functor.map, Except.map]⟩
+  | _ => exact ⟨_, rfl⟩
+
 /-- The recovery of a legacy `v` gives one result at every fork where it succeeds. -/
 theorem legacyRecovery_eq_of_ok {fork fork' : Fork} {v : U256} {r r' : Option U256 × Fin 2}
     (h : legacyRecovery fork v = .ok r) (h' : legacyRecovery fork' v = .ok r') : r = r' := by
