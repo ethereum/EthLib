@@ -10,9 +10,7 @@ The gas limit toward a target stays within one step of the parent's limit.
 
 A target within that step is the gas limit itself.
 
-Toward a target above or below the parent's limit, the gas limit is one step that way.
-
-It is capped at the target.
+Any other target gives the parent's limit moved one step toward it.
 
 The highest limit after a parent's limit is that limit plus one step.
 
