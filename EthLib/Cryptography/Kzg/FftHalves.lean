@@ -15,9 +15,6 @@ namespace EthLib.Cryptography.Kzg
 /-- Entries `start`, `start + 2`, `start + 4` and so on of `xs`: the even or the odd entries. -/
 def everyOther {α : Type _} {k : Nat} (xs : Vector α (2 ^ (k + 1))) (start : Fin 2) :
     Vector α (2 ^ k) :=
-  Vector.ofFn fun i => xs[start.val + 2 * i.val]'(by
-    have hi := i.isLt
-    have hs := start.isLt
-    omega)
+  Vector.ofFn fun i => xs[start.val + 2 * i.val]'(by omega)
 
 end EthLib.Cryptography.Kzg

@@ -2049,7 +2049,6 @@ theorem ecdsaInteger_eq {n k : Nat} (hn : n < 2 ^ 256) (high : n < 2 ^ (8 * k - 
   obtain _ | j := k
   · simp at high low; omega
   have hhigh : n < 128 * 256 ^ j := signedBound_eq j ▸ high
-  have h256 : n < 256 ^ 32 := by simpa using hn
   -- With the two bounds, the first content byte is below `0x80`.
   by_cases hj : 256 ^ j ≤ n
   · have hdiv : n / 256 ^ j < 128 :=
