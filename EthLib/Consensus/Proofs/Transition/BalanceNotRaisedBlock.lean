@@ -1701,10 +1701,12 @@ theorem balance_slashValidator_proposer {slashedIndex proposer : ValidatorIndex}
     (other : slashedIndex.toNat ≠ proposer.toNat)
     -- The balance of the proposer before is `balance`.
     (held : state.balances.data[proposer.toNat]? = some balance) :
-    -- The balance of the proposer after is `paid`.
-    ∃ paid, after.balances.data[proposer.toNat]? = some paid ∧
-      -- It is the balance before plus the whole whistleblower reward.
-      paid.toNat = balance.toNat + (whistleblowerReward preset fork validator).toNat := by
+    -- The whistleblower reward of the slashed validator is `reward`.
+    ∃ reward paid, whistleblowerReward preset fork validator = .ok reward ∧
+      -- The balance of the proposer after is `paid`.
+      after.balances.data[proposer.toNat]? = some paid ∧
+      -- It is the balance before plus the whole reward.
+      paid.toNat = balance.toNat + reward.toNat := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The slashing reads the proposer of the slot, since the steps after that read keep it.
   have cancelled : Steady run.whistleblowerPaid after := by
@@ -1719,7 +1721,8 @@ theorem balance_slashValidator_proposer {slashedIndex proposer : ValidatorIndex}
   -- The penalty falls on the slashed validator, and the proposer earns its share, then the rest.
   have bound := proposerShare_le (run.proposerShare_ok found)
   obtain ⟨paid, paidAt, paidValue⟩ := run.balance_result found held
-  refine ⟨paid, by rw [done]; exact paidAt, ?_⟩
+  refine ⟨_, paid, whistleblowerReward_eq_ok_iff.mpr ⟨run.rewardQuotient, rfl⟩,
+    by rw [done]; exact paidAt, ?_⟩
   simp only [other, Option.getD_none, same, ↓reduceIte] at paidValue
   omega
 

@@ -1242,7 +1242,8 @@ private theorem slashingTurn_exitRoom
     exact ⟨exited, ok⟩
 
 /-- At the turn of an attester slashing of a block, slashing any validator in the registry succeeds.
--/
+
+It needs a first penalty quotient that is not zero. -/
 theorem slashValidator_total_of_block
     -- The slashings vector has a nonzero length.
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
@@ -1264,6 +1265,8 @@ theorem slashValidator_total_of_block
     -- An engine, a block, the state at its slot, the state at the turn, and a position `j`.
     {fork : Fork} {engine : ExecutionEngine preset fork}
     {block : BeaconBlock preset fork} {advanced turn : BeaconState preset fork} {j : Nat}
+    -- The quotient of the first penalty is not zero at the fork of the block.
+    (penalty : (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0)
     -- The slots up to the block take `forked` to `advanced`, at the fork of the block.
     (advancedOk : advanceSlotsAcross config checks
       (block.slot.toNat - forked.state.slot.toNat) forked = .ok ⟨fork, advanced⟩)
@@ -1324,7 +1327,16 @@ theorem slashValidator_total_of_block
     bounded.deposits atJ named read
   have exitTurn := slashingTurn_exitRoom conditions fits covers.ceiling withdrawable
     activationIncrement advancedHolds raised le turned bounded.withdrawals capped inside
-  refine slashValidator_total_of_room found ⟨exitTurn, ?_, Uint64.ne_zero_of_neZero_toNat,
+  -- The whistleblower quotient is at least 512, and the chain has a positive proposer quotient.
+  have divisors : preset.SlashingDivisorsPositive fork :=
+    { penalty
+      reward := fun zero => by
+        have := covers.quotient fork
+        rw [zero, UInt64.toNat_zero] at this
+        omega
+      share := fun _ => conditions.run.positive.proposerReward }
+  refine slashValidator_total_of_room divisors found
+    ⟨exitTurn, ?_, Uint64.ne_zero_of_neZero_toNat,
     slashedRoom, rewardRoom, ⟨block.proposerIndex, _, turnProposer,
       getBalance_eq_ok_iff.mpr (Array.getElem?_eq_getElem proposerInside),
       balanceRoom _ _ (Array.getElem?_eq_getElem proposerInside)⟩,

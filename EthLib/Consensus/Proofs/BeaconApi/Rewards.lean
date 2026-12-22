@@ -2571,35 +2571,35 @@ So the step succeeds exactly when the slashing does and the sum stays below `2^6
 theorem proposerSlashingReward_eq_ok_iff {config : Config} {checks : SignatureChecks}
     {after : BeaconState preset fork} {earned total : Gwei} {slashing : ProposerSlashing} :
     proposerSlashingReward config checks (state, earned) slashing = .ok (after, total) ↔
-      ∃ validator, processProposerSlashing config checks state slashing = .ok after ∧
+      ∃ validator reward, processProposerSlashing config checks state slashing = .ok after ∧
         getValidator state slashing.signedHeader1.message.proposerIndex = .ok validator ∧
-        earned.toNat + (whistleblowerReward preset fork validator).toNat < 2 ^ 64 ∧
-        total.toNat = earned.toNat + (whistleblowerReward preset fork validator).toNat := by
+        whistleblowerReward preset fork validator = .ok reward ∧
+        earned.toNat + reward.toNat < 2 ^ 64 ∧ total.toNat = earned.toNat + reward.toNat := by
   simp only [proposerSlashingReward, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
     pure, Except.pure, Except.ok.injEq, Prod.mk.injEq]
   constructor
-  · rintro ⟨_, processed, validator, found, sum, summed, rfl, rfl⟩
-    exact ⟨validator, processed, found, Uint64.addChecked_ok_iff.mp summed⟩
-  · rintro ⟨validator, processed, found, fits, value⟩
-    exact ⟨after, processed, validator, found, total, Uint64.addChecked_ok_iff.mpr ⟨fits, value⟩,
-      rfl, rfl⟩
+  · rintro ⟨_, processed, validator, found, reward, rewarded, sum, summed, rfl, rfl⟩
+    exact ⟨validator, reward, processed, found, rewarded, Uint64.addChecked_ok_iff.mp summed⟩
+  · rintro ⟨validator, reward, processed, found, rewarded, fits, value⟩
+    exact ⟨after, processed, validator, found, reward, rewarded, total,
+      Uint64.addChecked_ok_iff.mpr ⟨fits, value⟩, rfl, rfl⟩
 
 /-- A validator of an attester slashing adds what the proposer earns for it to a sum.
 
 It adds the reward when the state before the slashing can slash it, and nothing otherwise.
 
-The step succeeds exactly when the state holds the validator and any sum stays below `2^64`. -/
+The step succeeds exactly when the state holds the validator, and any reward and sum succeed. -/
 theorem attesterSlashingIndexReward_eq_ok_iff {earned total : Gwei} {index : ValidatorIndex} :
     attesterSlashingIndexReward state earned index = .ok total ↔
       ∃ validator, getValidator state index = .ok validator ∧
         if isSlashableValidator validator (getCurrentEpoch state) then
-          earned.toNat + (whistleblowerReward preset fork validator).toNat < 2 ^ 64 ∧
-            total.toNat = earned.toNat + (whistleblowerReward preset fork validator).toNat
+          ∃ reward, whistleblowerReward preset fork validator = .ok reward ∧
+            earned.toNat + reward.toNat < 2 ^ 64 ∧ total.toNat = earned.toNat + reward.toNat
         else total = earned := by
   simp only [attesterSlashingIndexReward, bind_ok_iff, liftAccessor_ok]
   refine exists_congr fun validator => and_congr_right fun _ => ?_
   by_cases slashable : isSlashableValidator validator (getCurrentEpoch state) = true
-  · simp only [slashable, ↓reduceIte, liftAccessor_ok, liftArith, mapError_ok_iff,
+  · simp only [slashable, ↓reduceIte, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
       Uint64.addChecked_ok_iff]
   · simp only [slashable, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Bool.false_eq_true]
     exact eq_comm
@@ -2712,9 +2712,32 @@ private theorem getValidator_of_processAttesterSlashing {config : Config}
   getValidator_of_foldlM_slashIfSlashable (slashingIndices_nodup slashing) (fun _ _ => rfl)
     (foldlM_slashIfSlashable_of_processAttesterSlashing computed)
 
+/-- An attester slashing that the transition takes slashes a validator.
+
+So the quotient of the whistleblower reward is not zero. -/
+private theorem rewardQuotient_ne_zero_of_processAttesterSlashing {config : Config}
+    {checks : SignatureChecks} {after : BeaconState preset fork}
+    {slashing : AttesterSlashing preset fork}
+    (computed : processAttesterSlashing config checks state slashing = .ok after) :
+    (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0 :=
+  -- The flag of the steps starts unset, and only a step that slashes its validator sets it.
+  foldlM_ok_invariant
+    (fun step => step.2 = true → (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0)
+    (fun step _ _ before stepped => by
+      obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepped
+      rcases run.result_cases step.2 with ⟨-, slashed, -⟩ | ⟨-, kept⟩
+      · obtain ⟨steps, -⟩ := slashValidator_ok slashed
+        exact fun _ => steps.rewardQuotient
+      · rw [kept]
+        exact before)
+    (fun unset => absurd unset Bool.false_ne_true)
+    (foldlM_slashIfSlashable_of_processAttesterSlashing computed) rfl
+
 /-- The sums of an attester slashing fail only by an overflow, when the state holds its validators.
--/
+
+The whistleblower reward quotient must not be zero. -/
 private theorem foldlM_attesterSlashingIndexReward_ok_or {indices : List ValidatorIndex}
+    (quotient : (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0)
     (found : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator) :
     ∀ earned : Gwei, (∃ total, indices.foldlM (attesterSlashingIndexReward state) earned =
         .ok total) ∨
@@ -2726,9 +2749,10 @@ private theorem foldlM_attesterSlashingIndexReward_ok_or {indices : List Validat
     intro earned
     obtain ⟨validator, read⟩ := found index List.mem_cons_self
     simp only [List.foldlM_cons, attesterSlashingIndexReward, read, liftAccessor, Except.mapError,
-      ok_bind]
+      ok_bind, whistleblowerReward_eq_ok_iff.mpr ⟨quotient, rfl⟩]
     split
-    · cases added : Uint64.addChecked earned (whistleblowerReward preset fork validator) with
+    · cases added : Uint64.addChecked earned (validator.effectiveBalance /
+          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT) with
       | ok sum =>
         simp only [liftArith, Except.mapError, ok_bind]
         exact more (fun index member => found index (List.mem_cons_of_mem _ member)) sum
@@ -2797,8 +2821,8 @@ private theorem balance_foldlM_slashIfSlashable {config : Config}
       have slashable : isSlashableValidator validator (getCurrentEpoch origin) = true := by
         rw [← sameValidator, ← epoch]
         exact slashableHere
-      obtain ⟨paid, paidAt, paidValue⟩ := balance_slashValidator_proposer apart slashed read
-        foundHere (others index List.mem_cons_self) held
+      obtain ⟨reward, paid, rewarded, paidAt, paidValue⟩ := balance_slashValidator_proposer apart
+        slashed read foundHere (others index List.mem_cons_self) held
       obtain ⟨keptSlot, keptRead⟩ := slashValidator_slot_proposer apart slashed
       obtain ⟨final, finalAt, finalValue, finalRead⟩ := balance_foldlM_slashIfSlashable apart
         distinctRest (fun later member => by
@@ -2807,7 +2831,8 @@ private theorem balance_foldlM_slashIfSlashable {config : Config}
         (keptSlot.trans slot) (keptRead.trans read) othersRest slashedOk summed paidAt
       refine ⟨final, finalAt, ?_, finalRead⟩
       rw [ite_eq_left slashable] at sumValue
-      obtain ⟨-, sumValue⟩ := sumValue
+      obtain ⟨_, sumRewarded, -, sumValue⟩ := sumValue
+      obtain rfl := Except.ok.inj (rewarded.symm.trans sumRewarded)
       omega
     · -- The step keeps the state, and the sum.
       have unslashableThere : ¬isSlashableValidator validator (getCurrentEpoch origin) = true := by
@@ -2841,10 +2866,12 @@ private theorem balance_proposerSlashingReward {config : Config} {checks : Signa
       paid.toNat + earned.toNat = balance.toNat + total.toNat ∧
       -- The proposer of the slot stays the same.
       getBeaconProposerIndex after = .ok proposer := by
-  obtain ⟨validator, processed, found, -, value⟩ := proposerSlashingReward_eq_ok_iff.mp computed
+  obtain ⟨validator, _, processed, found, sumRewarded, -, value⟩ :=
+    proposerSlashingReward_eq_ok_iff.mp computed
   have slashed := slashValidator_of_processProposerSlashing processed
-  obtain ⟨paid, paidAt, paidValue⟩ :=
+  obtain ⟨_, paid, rewarded, paidAt, paidValue⟩ :=
     balance_slashValidator_proposer apart slashed read found other held
+  obtain rfl := Except.ok.inj (rewarded.symm.trans sumRewarded)
   refine ⟨paid, paidAt, ?_, (slashValidator_slot_proposer apart slashed).2.trans read⟩
   omega
 
@@ -3040,15 +3067,15 @@ theorem blockRewards_proposerSlashings_of_single {config : Config} {checks : Sig
       -- The slashed validator has the record `validator` there.
       getValidator start slashing.signedHeader1.message.proposerIndex = .ok validator ∧
       -- The part is its whole whistleblower reward, also when it is the proposer.
-      rewards.proposerSlashings = whistleblowerReward preset fork validator := by
+      whistleblowerReward preset fork validator = .ok rewards.proposerSlashings := by
   obtain ⟨start, slashed, -, startOk, slashedOk, -⟩ := blockRewards_slashings answered
   rw [single, ← Array.foldlM_toList] at slashedOk
   simp only [List.foldlM_cons, List.foldlM_nil, bind_ok_iff, pure, Except.pure] at slashedOk
   obtain ⟨⟨_, _⟩, stepped, same⟩ := slashedOk
   cases same
-  obtain ⟨validator, -, found, -, value⟩ := proposerSlashingReward_eq_ok_iff.mp stepped
-  refine ⟨start, validator, startOk, found, UInt64.toNat_inj.mp ?_⟩
-  rw [value, UInt64.toNat_zero, Nat.zero_add]
+  obtain ⟨validator, _, -, found, rewarded, -, value⟩ := proposerSlashingReward_eq_ok_iff.mp stepped
+  rw [UInt64.toNat_zero, Nat.zero_add] at value
+  exact ⟨start, validator, startOk, found, UInt64.toNat_inj.mp value ▸ rewarded⟩
 
 /-- The block rewards name the proposer of the block, and their total is the sum of the parts. -/
 theorem blockRewards_total {config : Config} {checks : SignatureChecks}
@@ -3235,8 +3262,9 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
       (Array.mem_toList_iff.mp member) (UInt64.toNat_inj.mp same ▸ inside)) atOne
   -- The slashings end at the states that the operations of the block reach.
   have slashedPlain := foldlM_fst_of_paired (step := processProposerSlashing config checks)
-    (fun _ _ _ ⟨_, _⟩ stepped => (proposerSlashingReward_eq_ok_iff.mp stepped).choose_spec.1)
-    slashedOk
+    (fun _ _ _ ⟨_, _⟩ stepped =>
+      let ⟨_, _, processed, _⟩ := proposerSlashingReward_eq_ok_iff.mp stepped
+      processed) slashedOk
   have caughtPlain := foldlM_fst_of_paired (step := processAttesterSlashing config checks)
     (fun _ _ _ ⟨_, _⟩ stepped => (attesterSlashingReward_eq_ok_iff.mp stepped).1) caughtOk
   rw [Array.foldlM_toList] at slashedPlain caughtPlain
@@ -3389,9 +3417,11 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
     (paired := proposerSlashingReward config checks) (· = .accessor (.arith .overflow))
     (fun s e slashing t processed => by
       obtain ⟨run, rfl⟩ := processProposerSlashing_steps processed
+      obtain ⟨steps, -⟩ := slashValidator_ok run.nextOk
       simp only [proposerSlashingReward, processed, run.proposerOk, liftAccessor, Except.mapError,
-        ok_bind, liftArith]
-      cases added : Uint64.addChecked e (whistleblowerReward preset fork run.proposer) with
+        ok_bind, liftArith, whistleblowerReward_eq_ok_iff.mpr ⟨steps.rewardQuotient, rfl⟩]
+      cases added : Uint64.addChecked e (run.proposer.effectiveBalance /
+          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT) with
       | ok sum => exact .inl ⟨sum, rfl⟩
       | error fault =>
         refine .inr ⟨_, rfl, ?_⟩
@@ -3410,6 +3440,7 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
         simp only [attesterSlashingReward]
         rw [processed, ok_bind]
         rcases foldlM_attesterSlashingIndexReward_ok_or
+            (rewardQuotient_ne_zero_of_processAttesterSlashing processed)
             (getValidator_of_processAttesterSlashing processed) e with
           ⟨sum, summed⟩ | ⟨fault, summed, overflow⟩
         · rw [summed, ok_bind]

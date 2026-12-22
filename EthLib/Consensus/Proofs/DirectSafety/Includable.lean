@@ -572,6 +572,8 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The increment is at most the least balance to activate.
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    -- The quotient of the first penalty is not zero at the fork of `x`.
+    (penalty : (parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0)
     -- The state `x` keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks x.state)
     -- The epoch of `x` is at most the first epoch of the chain plus the epochs.
@@ -753,7 +755,7 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
       rw [numeric]
       exact (Array.getElem?_eq_some_iff.mp currentFound).1
     obtain ⟨after, slashed⟩ := slashValidator_total_of_block conditions fits covers withdrawable
-      activationIncrement holds advancedOk later turned bounded blockWithin signers atJ
+      activationIncrement holds penalty advancedOk later turned bounded blockWithin signers atJ
       (by rfl) insideTurn
     refine ⟨after, ?_⟩
     rw [accepted, slashed]
@@ -810,6 +812,8 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
     (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- An increment is at most the least balance to activate.
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    -- The quotient of the first penalty is not zero at the fork of `x`.
+    (penalty : (parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0)
     -- The facts of a chain hold at `x`, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks x.state)
     -- The epoch of `x` is at most the first epoch of the chain plus the epochs.
@@ -897,8 +901,8 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
   refine ⟨i.toUInt64, validator, ⟨getValidator_eq_ok_iff.mpr (by rwa [numeric]), rfl⟩, ?_⟩
   intro engine block advanced turn j advancedOk later nextAtMost crossing turned bounded atJ
   obtain ⟨current, currentFound, currentKey, outcome⟩ := attesterSlashing_accepted_of_lifetime
-    shared genesis conditions fits covers withdrawable activationIncrement holds within found
-    ⟨activation, withdrawal⟩ pair sameFork1 sameFork2 s1 s2 verified1 verified2 attesters
+    shared genesis conditions fits covers withdrawable activationIncrement penalty holds within
+    found ⟨activation, withdrawal⟩ pair sameFork1 sameFork2 s1 s2 verified1 verified2 attesters
     advancedOk later nextAtMost crossing turned bounded atJ
   have found : getValidator turn i.toUInt64 = .ok current :=
     getValidator_eq_ok_iff.mpr (by rwa [numeric])

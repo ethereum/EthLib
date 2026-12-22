@@ -226,19 +226,25 @@ def switchToCompoundingValidator (state : BeaconState preset fork) (electra : .p
   queueExcessActiveBalance (← state.setValidator index { validator with withdrawalCredentials })
     electra index
 
-/-- The whistleblower reward for the slashing of a validator, in Gwei. -/
-def whistleblowerReward (preset : Preset) (fork : Base.Fork) (validator : Validator) : Gwei :=
-  -- `floor(b / WHISTLEBLOWER_REWARD_QUOTIENT)` for the effective balance `b`, by the fork.
-  validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT
+/-- The whistleblower reward for the slashing of a validator, in Gwei.
 
-/-- The share of the whistleblower reward that goes to the proposer. -/
+A reward quotient of 0 is an error. -/
+def whistleblowerReward (preset : Preset) (fork : Base.Fork) (validator : Validator) :
+    Except AccessorError Gwei :=
+  -- `floor(b / WHISTLEBLOWER_REWARD_QUOTIENT)` for the effective balance `b`, by the fork.
+  liftArith (divChecked validator.effectiveBalance
+    (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT)
+
+/-- The share of the whistleblower reward that goes to the proposer.
+
+Before Altair, a proposer reward quotient of 0 is an error. -/
 def proposerShare (preset : Preset) (fork : Base.Fork) (whistleblowerReward : Gwei) :
     Except AccessorError Gwei :=
   -- From Altair `floor(w * PROPOSER_WEIGHT / WEIGHT_DENOMINATOR)`, for the reward `w`.
   if .altair ≤ fork then
     return (← liftArith (mulChecked whistleblowerReward PROPOSER_WEIGHT)) / WEIGHT_DENOMINATOR
   -- Before Altair `floor(w / PROPOSER_REWARD_QUOTIENT)`.
-  else return whistleblowerReward / preset.PROPOSER_REWARD_QUOTIENT
+  else liftArith (divChecked whistleblowerReward preset.PROPOSER_REWARD_QUOTIENT)
 
 /-- From Gloas: the state without the pending builder payments of the blocks of a proposer. -/
 def cancelProposerPayments (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
@@ -251,7 +257,9 @@ def cancelProposerPayments (state : BeaconState preset fork) (gloas : .glamsterd
 
 /-- The state after a validator is slashed.
 
-The proposer is the whistleblower by default. -/
+The proposer is the whistleblower by default.
+
+The penalty and the reward fail on a quotient of 0, and so does the share before Altair. -/
 def slashValidator (config : Config) (state : BeaconState preset fork)
     (slashedIndex : ValidatorIndex) (whistleblowerIndex : Option ValidatorIndex := none) :
     Except AccessorError (BeaconState preset fork) := do
@@ -272,14 +280,14 @@ def slashValidator (config : Config) (state : BeaconState preset fork)
   let slashings ← writeCircularRooted state.slashings epoch slashed
   let state := { state with slashings }
   -- It pays `floor(b / MIN_SLASHING_PENALTY_QUOTIENT)` at once, by the quotient of the fork.
-  let parameters := parameters preset fork
-  let state ← decreaseBalance state slashedIndex
-    (validator.effectiveBalance / parameters.MIN_SLASHING_PENALTY_QUOTIENT)
+  let penalty ← liftArith (divChecked validator.effectiveBalance
+    (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT)
+  let state ← decreaseBalance state slashedIndex penalty
   -- The whistleblower is the proposer of the slot unless one is given.
   let proposerIndex ← getBeaconProposerIndex state
   let whistleblowerIndex := whistleblowerIndex.getD proposerIndex
   -- The whistleblower reward `w` of the slashed validator, by the fork.
-  let whistleblowerReward := whistleblowerReward preset fork validator
+  let whistleblowerReward ← whistleblowerReward preset fork validator
   -- The proposer earns its share of `w`, and the whistleblower the rest.
   let proposerReward ← proposerShare preset fork whistleblowerReward
   let state ← increaseBalance state proposerIndex proposerReward
