@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two clock reads determine the full fork-choice tick across any gap of slots ([#7092](https://github.com/ethereum/EthLib/pull/7092)).
+  `Store.onTick_eq_endpoints` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) equates the tick to one update that reads the target slot, then the current slot.
+  The tick here is the catch-up slot by slot, then the tick at the time itself.
+  It keeps the first arithmetic error, and a later slot clears the proposer boost.
+  A later epoch promotes each unrealized checkpoint with a greater epoch.
+  This holds even when the target slot does not start its epoch.
+
 - In Lean, 4 times the count of the priced items of a transaction is at most its intrinsic gas, at every fork ([#7091](https://github.com/ethereum/EthLib/pull/7091)).
   The items are the data bytes, the addresses and keys of the access list, and the authorizations.
   `four_mul_itemCount_le_intrinsicGas` and `itemCount_le_div_four_of_minimumGas_le` (new, `Execution/Proofs/Transactions/Validity.lean`) bound 4 times their count by the intrinsic gas, and their count by a quarter of a gas limit that covers the least gas limit.
