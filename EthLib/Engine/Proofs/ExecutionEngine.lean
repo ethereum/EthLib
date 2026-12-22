@@ -35,7 +35,7 @@ variable {preset : Consensus.Preset} {fork : Fork}
 theorem size_pos_of_decodeTransactions {f : Fork} {index : Nat} {bytes : List ByteArray}
     {txs : List Transaction} (h : decodeTransactions f index bytes = .ok txs) :
     ∀ b ∈ bytes, 0 < b.size := by
-  -- The transaction at position `k` decodes, and the error of its step names its index.
+  -- Each transaction decodes; its index only labels the error of its step.
   obtain ⟨_, each⟩ := (indexed_mapM_eq_ok_iff
     (step := fun index bytes =>
       (decodeTransaction f bytes).mapError (.invalidTransaction index))

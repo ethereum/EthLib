@@ -5808,7 +5808,7 @@ Every writer needs a first number below `2^64`, so that the 8 bytes of the index
 It also needs fewer than `2^32` bytes of data in every record.
 `encodeEra1_ok_iff` (`Execution/Proofs/History/Era1Write.lean`) states that the era1 writer needs nothing else.
 `encodeE2hs_ok_iff` (`Execution/Proofs/History/E2hsWrite.lean`) states that the e2hs writer also needs each header and each proof within its SSZ limit.
-A header has at most 2048 bytes, and a proof at most 1024.
+Those limits are `MAX_HEADER_LENGTH`, 2048 bytes, and `MAX_HEADER_PROOF_LENGTH`, 1024 bytes, of the [Portal history network](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#constants).
 `encodeEre_ok_iff` (`Execution/Proofs/History/EreWrite.lean`) states that the ere writer also needs each typed proof object below `2^64 - 10` bytes, so that RLP can encode it.
 The exports reject a first number of `2^64` or more with code 0, before the writers.
 The era1 and ere exports also reject a total difficulty of `2^256` or more, and the ere export a proof type outside 0 to 4.

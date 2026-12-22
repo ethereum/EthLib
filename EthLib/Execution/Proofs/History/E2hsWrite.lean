@@ -5,7 +5,6 @@ public import EthLib.Serialization.Proofs.E2store
 public import EthLib.Networking.Proofs.Snappy.FrameEncode
 public import EthLib.Serialization.Proofs.Ssz.Typed.Container
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
-import EthLib.Base.Proofs.MapM
 import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
 
 /-!
@@ -28,7 +27,7 @@ open EthLib.Serialization
 private instance : Ssz.LawfulSszType HeaderWithProof :=
   Ssz.LawfulSszType.container (by simp [Ssz.SszFields.descs]) (fun _ => rfl) (fun _ => rfl)
 
-/-- A header with its proof has at most 3080 bytes of SSZ: two offsets and the two limits. -/
+/-- A header with its proof has at most 3080 bytes of SSZ: two 4-byte offsets and the two limits. -/
 private theorem maxSize_headerWithProof :
     (Ssz.SszType.desc HeaderWithProof).maxSize = some 3080 := by
   decide
@@ -133,8 +132,7 @@ private theorem e2hsBlockRecords_eq_ok_iff {i : Nat} {block : E2hsBlock}
     rw [dite_eq_left headerFits, dite_eq_left proofFits]
     exact Base.bind_ok_iff.mpr ⟨data, Base.mapError_ok_iff.mpr encoded, rfl⟩
 
-/-- The writer makes the records of a block exactly when its header and its proof fit their limits.
--/
+/-- The writer makes the records of a block exactly when its header and proof fit their limits. -/
 private theorem e2hsBlockRecords_ok_iff {i : Nat} {block : E2hsBlock} :
     (∃ records, e2hsBlockRecords i block = .ok records) ↔
       block.header.size ≤ MAX_HEADER_LENGTH ∧ block.proof.size ≤ MAX_HEADER_PROOF_LENGTH := by
@@ -144,7 +142,7 @@ private theorem e2hsBlockRecords_ok_iff {i : Nat} {block : E2hsBlock} :
     exact ⟨Nat.le_trans (Nat.le_of_eq (congrArg Array.size header.symm)) withProof.header.bound,
       Nat.le_trans (Nat.le_of_eq (congrArg Array.size proof.symm)) withProof.proof.bound⟩
   · rintro ⟨header, proof⟩
-    -- Within the limits, the SSZ stays far below the `2^32` bytes that its offsets reach.
+    -- Within the limits, the SSZ stays far below `2^32` bytes, so its 4-byte offsets hold.
     obtain ⟨data, encoded⟩ := Ssz.SszType.serialize_exists_ok_of_maxSize
       (⟨⟨block.header.data, header⟩, ⟨block.proof.data, proof⟩⟩ : HeaderWithProof)
       maxSize_headerWithProof (by decide)
@@ -185,7 +183,7 @@ private theorem e2hsBlockRecords_size_lt_iff {i : Nat} {block : E2hsBlock}
   simp only [List.forall_mem_cons, fits, true_and, List.not_mem_nil, false_implies, implies_true,
     and_true]
 
-/-- The records of the blocks fit e2store exactly when each compressed body and receipts do. -/
+/-- The records of the blocks fit e2store exactly when each compressed body and receipts fit. -/
 private theorem e2hsBlocksRecords_size_lt_iff {i : Nat} {blocks : List E2hsBlock}
     {groups : List (List E2store.Record)} (made : e2hsBlocksRecords i blocks = .ok groups) :
     (∀ record ∈ groups.flatten, record.data.size < 2 ^ 32) ↔
@@ -202,7 +200,7 @@ private theorem e2hsBlocksRecords_size_lt_iff {i : Nat} {blocks : List E2hsBlock
     obtain ⟨block, member, one⟩ := Base.mapM_ok_mem made records inside
     exact (e2hsBlockRecords_size_lt_iff one).mpr (fits block member) record held
 
-/-- The e2hs writer succeeds exactly when the first number and the parts of each record fit. -/
+/-- The e2hs writer succeeds exactly when the first number, each header, proof and record fit. -/
 theorem encodeE2hs_ok_iff {e2hs : E2hs} :
     -- The writer gives bytes exactly when the facts below hold.
     (∃ out, encodeE2hs e2hs = .ok out) ↔
@@ -211,7 +209,7 @@ theorem encodeE2hs_ok_iff {e2hs : E2hs} :
       -- Each header and each proof fits the limit of its SSZ list, so the writer makes the records.
       (∀ block ∈ e2hs.blocks,
         block.header.size ≤ MAX_HEADER_LENGTH ∧ block.proof.size ≤ MAX_HEADER_PROOF_LENGTH) ∧
-      -- Each body and each receipts, compressed, has fewer than `2^32` bytes.
+      -- The body and the receipts of each block, compressed, have fewer than `2^32` bytes each.
       (∀ block ∈ e2hs.blocks, (Networking.Snappy.encodeFrames block.body).size < 2 ^ 32 ∧
         (Networking.Snappy.encodeFrames block.receipts).size < 2 ^ 32) ∧
       -- So has the data of each other record.
