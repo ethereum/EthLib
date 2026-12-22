@@ -13,11 +13,7 @@ Not yet released.
   `Execution.sameSlot_of_headAtDeadline` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) shows that the votes of these validators in its epoch that the run carries are same-slot votes for the block.
   `Execution.slotPaymentReleased_of_headAtDeadline` (new, same file) puts it into `Run.slotPaymentReleased_of_quorum`; the votes must still set a flag in time.
   `HonestEpochVotesSent` (new, same file) assumes that each vote of these validators in the epoch that the run carries was sent.
-  `HonestEpochVotesSent` (new, same file) assumes that each honest vote of the epoch that the run carries was sent.
-- In Lean, timely honest committee members in the network model weigh a slot payment from Gloas and release it at the epoch boundary once their stake reaches the quorum ([#7075](https://github.com/ethereum/EthLib/pull/7075)).
-  `Execution.slotPaymentWeight_ge_of_honest` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) is the network-model lower-bound dual of `Execution.slotPaymentWeight_le_of_withheld`.
-  `Execution.slotPaymentReleased_of_honest` (new, same file) lifts `Run.slotPaymentReleased_of_quorum` to the network model.
-  `HonestEpochVotesSent` (new, same file) states the unforgeability assumption for honest epoch votes.
+
 - In Lean, the replies to sub-requests for some columns of one by-range request combine into at most one valid reply ([#7072](https://github.com/ethereum/EthLib/pull/7072)).
   `joinColumnSidecars_columnKeys` (new, `Consensus/Proofs/ReqResp/ColumnJoin.lean`) states that a valid reply is fixed by the slots and block roots of one requested column.
   `columnKeys_eq` (new, same file) states that every requested column of a valid reply gives the same slots and block roots.
