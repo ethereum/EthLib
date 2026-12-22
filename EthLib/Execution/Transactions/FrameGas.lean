@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Evm.ProtocolVerifiers
 public import EthLib.Execution.FrameTransactions.Codec
 public import EthLib.Execution.Transactions.Validity
 
@@ -14,7 +15,7 @@ The intrinsic gas prices the frame data by tokens, and the floor prices every en
 
 Both read the transaction alone, and both are execution gas.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#gas-accounting
 -/
 
 @[expose] public section
@@ -38,6 +39,9 @@ def FRAME_TX_INTRINSIC_COST : Nat := 9000
 
 /-- The price of each frame: `FRAME_TX_PER_FRAME_COST` of EIP-8141. -/
 def FRAME_TX_PER_FRAME_COST : Nat := 475
+
+/-- The floor price per proof byte for the two protocol verifiers of EIP-8141. -/
+def PROOF_FLOOR_GAS_PER_BYTE : Nat := 48
 
 /-! ## The priced bytes -/
 
@@ -91,6 +95,21 @@ def frameContentBytes : List Frame → Except RlpError Nat
     let bytes ← encode frame.toItem
     return bytes.size + (← frameContentBytes rest)
 
+/-- The proof bytes that pay the lower floor price, from Hegotá. -/
+def proofFloorBytes (fork : Fork) (frame : Frame) : Nat :=
+  -- EIP-8141, Gas Accounting uses the explicit target, even when the sender is a verifier.
+  if frame.mode = .proof ∧ frame.target.any (isProtocolVerifier fork) then
+    -- Count the bytes after the claim without copying the proof.
+    frame.data.size - claimLength frame.data
+  else 0
+
+/-- The floor charge for the encoded frames, of which `proofBytes` pay the proof rate. -/
+def frameFloorGas (fork : Fork) (contentBytes proofBytes : Nat) : Nat :=
+  -- EIP-7976 counts 4 tokens per byte, or 64 gas from Glamsterdam.
+  txDataTokenFloor fork * (TX_DATA_TOKEN_STANDARD * (contentBytes - proofBytes))
+    -- EIP-8141, Gas Accounting prices only the selected proof bytes at 48 gas each.
+    + PROOF_FLOOR_GAS_PER_BYTE * proofBytes
+
 /-- The intrinsic gas and the call data floor of a frame transaction at `fork`.
 
 It fails only when a frame has no encoding. -/
@@ -99,16 +118,11 @@ def frameIntrinsicGas (fork : Fork) (tx : FrameTransaction) :
   let contentBytes ← frameContentBytes tx.frames
   -- The tokens priced by the intrinsic gas: the frame data.
   let standardTokens := (tx.frames.map frameDataTokens).sum
-  -- EIP-7976: the floor counts 4 tokens for every priced byte.
-  --
-  -- From Glamsterdam that is 64 gas per byte, the floor gas per byte of EIP-8141.
-  --
-  -- The 4 tokens per byte reuse the gas price of a standard token, which is also 4.
-  let floorTokens := TX_DATA_TOKEN_STANDARD * contentBytes
-  -- The intrinsic gas: the base, then 4 gas per standard token.
+  -- Sum the proof lengths first because the two floor rates are the same for every frame.
+  let proofBytes := (tx.frames.map (proofFloorBytes fork)).sum
+  -- The intrinsic gas includes the per-frame and transfer charges.
   return { execution := frameBaseGas tx + TX_DATA_TOKEN_STANDARD * standardTokens
-           -- The call data floor: the base alone, then the floor price of the fork per floor token.
-           calldataFloor :=
-             FRAME_TX_INTRINSIC_COST + txDataTokenFloor fork * floorTokens }
+           -- Only the transaction base enters the floor besides the price of the bytes.
+           calldataFloor := FRAME_TX_INTRINSIC_COST + frameFloorGas fork contentBytes proofBytes }
 
 end EthLib.Execution.Transactions

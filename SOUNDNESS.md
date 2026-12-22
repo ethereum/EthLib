@@ -3402,6 +3402,19 @@ From Pectra to BPO5 the floor counts the same tokens, at 10 gas each, by the def
 `accessListDataCost_of_glamsterdam_le` proves that from Glamsterdam the data price of an access list is 64 gas per byte, by EIP-7981 and EIP-7976, and `accessListDataCost_of_lt_glamsterdam` that it is 0 before.
 `accessListBytes_append` and `accessListDataCost_append` state that the bytes and the price add over concatenation, and `twenty_mul_length_le_accessListBytes` gives at least 20 bytes per address.
 
+From Hegotá the [EIP-8141 calldata floor](https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#gas-accounting) charges 9000 gas plus 64 per encoded frame byte, less 16 per eligible proof byte (`frameIntrinsicGas_calldataFloor_add` in `Execution/Proofs/Transactions/FrameGas.lean`).
+Only the bytes after the claim of a proof frame that explicitly targets the secp256k1 or leanSPHINCS verifier qualify (`proofFloorBytes_eq`).
+The claim includes both length bytes, the key and the message.
+The standard charge still counts every proof byte as four tokens.
+At the same token price, the gas calculation can give a lower floor for Hegotá than for Glamsterdam.
+So `frameIntrinsicGas_calldataFloor_mono` also compares the counts of eligible bytes.
+
+Suppose a transaction passes the static checks at Glamsterdam or later.
+Each frame with at least 6854 data bytes adds at least 330112 gas to the floor (`calldataFloor_ge_frames` in `Execution/Proofs/Transactions/LeanSphincsFloorCapacity.lean`).
+Even the shortest valid claim has 66 bytes, and the encoding adds at least one byte.
+This gives `67 * 64 + 6788 * 48` without assuming that the verifier accepts the proof.
+The execution cap therefore allows at most 50 such frames (`sphincsSizedFrames_le_50`), or 38 when all of them pay the full rate (`sphincsSizedFrames_le_38`).
+
 `prepareFirstFrame_of_applyAuthorizations` gives the first frame of a call that moves no ether, after its authorizations.
 `prepareFirstFrame_of_applyAuthorizations_error` proves that an error of the authorizations is the error of the first frame.
 `prepareFirstFrame_of_value_eq_zero` gives the first frame of a call that moves no ether and applies no authorization.

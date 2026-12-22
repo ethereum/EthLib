@@ -1476,6 +1476,7 @@ Execution.Transactions.ELIDED_FLAG	-	64
 Execution.Transactions.FRAME_TX_INTRINSIC_COST	-	9000
 Execution.Transactions.FRAME_TX_PER_FRAME_COST	-	475
 Execution.Transactions.MAX_BLOBS_PER_TRANSACTION	-	6
+Execution.Transactions.PROOF_FLOOR_GAS_PER_BYTE	-	48
 Execution.Transactions.WRAPPER_VERSION	-	1
 Execution.Transactions.authorizationCost ·	frontier	25000
 Execution.Transactions.authorizationCost ·	homestead	25000

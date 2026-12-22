@@ -20,7 +20,7 @@ from frame_transactions import FRAME_TX_TYPE, Mode, claim_length, int_bytes, sig
 from json_values import as_list, as_str, load
 from raising import raises
 
-from .hegota import FORK, FrameReceipt, frame_receipts
+from .hegota import FORK, FrameReceipt, account_of, frame_receipts
 
 VECTOR: Final = (
     Path(__file__).resolve().parent / "eip8141_mixed_signatures" / "mixed_signatures.json"
@@ -88,10 +88,10 @@ def _with_frame_data(raw: bytes, index: int, data: bytes) -> bytes:
     return bytes([FRAME_TX_TYPE]) + rlp.encode(fields)
 
 
-def _run(raw: bytes, code: bytes = APPROVE_CODE) -> transactions.Run:
-    """Run the transaction at Hegotá, with a funded sender of this code, at its nonce."""
+def _run(raw: bytes, code: bytes = APPROVE_CODE, *, fork: str = FORK) -> transactions.Run:
+    """Run the transaction with a funded sender of this code, at its nonce."""
     sender: list[rlp.Item] = [SENDER, int_bytes(NONCE), int_bytes(10**19), code, []]
-    return transactions.run(FORK, CHAIN_ID, raw, rlp.encode([sender]), _ENV)
+    return transactions.run(fork, CHAIN_ID, raw, rlp.encode([sender]), _ENV)
 
 
 def test_signature_and_transaction_hashes() -> None:
@@ -129,6 +129,39 @@ def test_both_proof_frames_hold() -> None:
         Mode.VERIFY,
         Mode.SENDER,
     ]
+
+
+# EIP-8141, Gas Accounting and Transaction settlement, price the signed vector above.
+# Repository: ethereum/EIPs
+# Commit: fe87cdec84fe63ad65fe6976fb9268d81a1beb0c
+@pytest.mark.parametrize("fork", [FORK, "provisional"])
+def test_mixed_proof_floor_and_payment(fork: str) -> None:
+    raw = _vector().raw
+    # The frames list starts with f9 1b b9, so its four frames encode to 7097 bytes in total.
+    # The 66- and 82-byte claims, the RLP headers and all other frame fields pay 64 gas per byte.
+    proof_bytes = 65 + 6_772
+    floor = 9_000 + 64 * (0x1BB9 - proof_bytes) + 48 * proof_bytes
+    result = _run(raw, fork=fork)
+    assert result.gas_used == floor
+    # The base fee is 1 wei and the signed budget covers the full tip of 1 gwei per gas.
+    assert account_of(result, SENDER).balance == 10**19 - floor * (1 + 10**9)
+
+
+def test_proof_claim_must_fit_before_pricing() -> None:
+    raw = _vector().raw
+    # The 82-byte leanSPHINCS claim is missing one byte of its message.
+    truncated = _with_frame_data(raw, LEANSPHINCS_FRAME, _frame_data(raw, LEANSPHINCS_FRAME)[:81])
+    message = (
+        "frame (EthLib.Execution.FrameTransactions.FrameError.invalidFrame 1 "
+        "(EthLib.Execution.FrameTransactions.FrameRule.proofDataLength 81))"
+    )
+    with raises(transactions.TransactionError, message):
+        transactions.check(FORK, CHAIN_ID, truncated)
+
+
+def test_frame_type_before_hegota() -> None:
+    with raises(transactions.TransactionError, "unsupportedType (type := 6)"):
+        transactions.check("glamsterdam", CHAIN_ID, _vector().raw)
 
 
 # The first byte of the signature, and its last.

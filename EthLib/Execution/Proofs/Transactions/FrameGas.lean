@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Execution.Transactions.FrameGas
+import EthLib.Base.Proofs.List
+import EthLib.Execution.Proofs.Evm.Gas.Prices
 import EthLib.Execution.Proofs.FrameTransactions.Claims
 import EthLib.Execution.Proofs.Transactions.Validity
 import EthLib.Serialization.Proofs.Rlp.Bound
@@ -8,21 +10,13 @@ import EthLib.Serialization.Proofs.Rlp.Bound
 /-!
 # Proofs: the intrinsic gas and call data floor of a frame transaction
 
-Each priced byte counts for one to four standard tokens.
+Every proof byte counts four standard tokens, whatever its value.
 
-A proof byte after the claim counts four tokens, whatever its value.
-
-The base gas covers the base price, the frames and at most one transfer per frame.
-
-Each frame adds to the floor more encoded bytes than it has data bytes.
-
-The execution gas does not depend on the fork.
-
-The call data floor never falls as the floor price rises.
+Only proofs for the two protocol verifiers pay the lower floor price.
 
 Source: [EIP-8141][eip-8141] and [EIP-7976][eip-7976].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/fe87cdec84fe63ad65fe6976fb9268d81a1beb0c/EIPS/eip-8141.md#gas-accounting
 [eip-7976]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7976.md#specification
 -/
 
@@ -191,14 +185,43 @@ theorem encode_frame_size_withData {f : Frame} {data : ByteArray} (hsize : data.
 
 /-! ## The call data floor -/
 
+/-- Only a proof frame that names one of the two verifiers pays the lower rate from Hegotá. -/
+theorem proofFloorBytes_eq (fork : Fork) (frame : Frame) :
+    proofFloorBytes fork frame =
+      if frame.mode = .proof ∧ .hegota ≤ fork ∧
+          (frame.target = some SECP256K1_VERIFIER ∨ frame.target = some LEANSPHINCS_VERIFIER)
+      then frame.proof.size else 0 := by
+  cases ht : frame.target <;>
+    simp [proofFloorBytes, ht, isProtocolVerifier, protocolVerifierAddresses, Frame.proof]
+
+/-- The proof bytes at the lower rate all lie in the frame data. -/
+theorem proofFloorBytes_le_data_size (fork : Fork) (frame : Frame) :
+    proofFloorBytes fork frame ≤ frame.data.size := by
+  unfold proofFloorBytes
+  split <;> omega
+
+private theorem sum_proofFloorBytes_le (fork : Fork) (frames : List Frame) :
+    (frames.map (proofFloorBytes fork)).sum ≤ (frames.map fun f => f.data.size + 1).sum :=
+  sum_map_le_sum_map fun f _ => Nat.le_succ_of_le (proofFloorBytes_le_data_size fork f)
+
+/-- The proof bytes that pay the lower price never exceed the number of encoded bytes. -/
+theorem sum_proofFloorBytes_le_frameContentBytes (fork : Fork) {frames : List Frame} {c : Nat}
+    (h : frameContentBytes frames = .ok c) :
+    (frames.map (proofFloorBytes fork)).sum ≤ c :=
+  Nat.le_trans (sum_proofFloorBytes_le fork frames) (frameContentBytes_ge h)
+
 /-- The intrinsic gas of a frame transaction, from the encoded frames. -/
 theorem frameIntrinsicGas_ok {fork : Fork} {tx : FrameTransaction} {g : FrameIntrinsicGas}
+    -- The computation succeeds.
     (h : frameIntrinsicGas fork tx = .ok g) :
+    -- The frames encode to this many bytes.
     ∃ contentBytes, frameContentBytes tx.frames = .ok contentBytes ∧
+      -- The standard charge includes every token of the frame data.
       g.execution =
         frameBaseGas tx + TX_DATA_TOKEN_STANDARD * (tx.frames.map frameDataTokens).sum ∧
+      -- The floor prices the encoded bytes, with one rate for selected proofs.
       g.calldataFloor = FRAME_TX_INTRINSIC_COST +
-        txDataTokenFloor fork * (TX_DATA_TOKEN_STANDARD * contentBytes) := by
+        frameFloorGas fork contentBytes (tx.frames.map (proofFloorBytes fork)).sum := by
   unfold frameIntrinsicGas at h
   cases hc : frameContentBytes tx.frames with
   | error e => simp [hc, bind, Except.bind] at h
@@ -207,18 +230,30 @@ theorem frameIntrinsicGas_ok {fork : Fork} {tx : FrameTransaction} {g : FrameInt
     subst h
     exact ⟨contentBytes, rfl, rfl, rfl⟩
 
-/-- The call data floor is at least the floor base plus 4 floor tokens per frame data byte.
+/-- From Hegotá the floor saves exactly 16 gas per protocol proof byte. -/
+theorem frameIntrinsicGas_calldataFloor_add {fork : Fork} {tx : FrameTransaction}
+    {g : FrameIntrinsicGas} {c : Nat} (hegota : .hegota ≤ fork)
+    (h : frameIntrinsicGas fork tx = .ok g) (hc : frameContentBytes tx.frames = .ok c) :
+    g.calldataFloor + 16 * (tx.frames.map (proofFloorBytes fork)).sum =
+      FRAME_TX_INTRINSIC_COST + 64 * c := by
+  obtain ⟨d, hd, -, hfloor⟩ := frameIntrinsicGas_ok h
+  rw [hc, Except.ok.injEq] at hd
+  have glam : .glamsterdam ≤ fork := Nat.le_trans (by decide : Fork.glamsterdam ≤ .hegota) hegota
+  rw [hfloor, ← hd, frameFloorGas, txDataTokenFloor_of_glamsterdam_le glam,
+    TX_DATA_TOKEN_STANDARD, PROOF_FLOOR_GAS_PER_BYTE]
+  -- The subtraction of the proof bytes from the encoded length is exact.
+  have := sum_proofFloorBytes_le_frameContentBytes fork hc
+  omega
 
-Each frame adds 4 floor tokens more, since it encodes to at least one byte more than its data. -/
+/-- The floor covers the data and at least one extra byte per frame, at their respective rates. -/
 theorem frameIntrinsicGas_calldataFloor_ge {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} (h : frameIntrinsicGas fork tx = .ok g) :
-    FRAME_TX_INTRINSIC_COST + txDataTokenFloor fork *
-        (TX_DATA_TOKEN_STANDARD * (tx.frames.map fun f => f.data.size + 1).sum) ≤
-      g.calldataFloor := by
+    FRAME_TX_INTRINSIC_COST + frameFloorGas fork (tx.frames.map fun f => f.data.size + 1).sum
+        (tx.frames.map (proofFloorBytes fork)).sum ≤ g.calldataFloor := by
   obtain ⟨c, hc, -, hfloor⟩ := frameIntrinsicGas_ok h
   rw [hfloor]
-  exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-    (frameContentBytes_ge hc))) _
+  exact Nat.add_le_add_left (Nat.add_le_add_right (Nat.mul_le_mul_left _
+    (Nat.mul_le_mul_left _ (Nat.sub_le_sub_right (frameContentBytes_ge hc) _))) _) _
 
 /-- The execution intrinsic gas does not depend on the fork. -/
 theorem frameIntrinsicGas_execution_eq {fork1 fork2 : Fork} {tx : FrameTransaction}
@@ -229,23 +264,49 @@ theorem frameIntrinsicGas_execution_eq {fork1 fork2 : Fork} {tx : FrameTransacti
   obtain ⟨-, -, he2, -⟩ := frameIntrinsicGas_ok h2
   rw [he1, he2]
 
-/-- The call data floor is monotone in the floor price. -/
+/-- The floor rises with the token price unless more bytes move from 64 gas to 48. -/
 theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTransaction}
     {g1 g2 : FrameIntrinsicGas}
+    -- Both gas computations succeed.
     (h1 : frameIntrinsicGas fork1 tx = .ok g1) (h2 : frameIntrinsicGas fork2 tx = .ok g2)
-    (hle : txDataTokenFloor fork1 ≤ txDataTokenFloor fork2) :
+    -- The floor price of a token does not fall.
+    (hle : txDataTokenFloor fork1 ≤ txDataTokenFloor fork2)
+    -- At 64 gas per byte, no more bytes receive the proof rate at the second fork.
+    (hproof : .glamsterdam ≤ fork1 →
+      (tx.frames.map (proofFloorBytes fork2)).sum ≤ (tx.frames.map (proofFloorBytes fork1)).sum) :
+    -- The second floor is at least the first.
     g1.calldataFloor ≤ g2.calldataFloor := by
   obtain ⟨c1, hc1, -, hf1⟩ := frameIntrinsicGas_ok h1
   obtain ⟨c2, hc2, -, hf2⟩ := frameIntrinsicGas_ok h2
+  have hb1 := sum_proofFloorBytes_le_frameContentBytes fork1 hc1
+  have hb2 := sum_proofFloorBytes_le_frameContentBytes fork2 hc2
   rw [hc2, Except.ok.injEq] at hc1
-  rw [hf1, hf2, hc1]
-  exact Nat.add_le_add_left (Nat.mul_le_mul_right _ hle) _
+  subst c1
+  rw [hf1, hf2]
+  simp only [frameFloorGas, txDataTokenFloor, TX_DATA_TOKEN_STANDARD,
+    PROOF_FLOOR_GAS_PER_BYTE] at hle ⊢
+  by_cases hg : .glamsterdam ≤ fork1
+  · have := hproof hg
+    simp only [hg, ↓reduceIte] at hle ⊢
+    split at hle <;> rename_i h <;> simp only [h, ↓reduceIte] <;> omega
+  · -- Before Glamsterdam every byte costs 40 gas, below either Hegotá price.
+    have early : ¬ .hegota ≤ fork1 :=
+      fun h => hg (Nat.le_trans (by decide : Fork.glamsterdam ≤ .hegota) h)
+    have hzero : (tx.frames.map (proofFloorBytes fork1)).sum = 0 := by
+      have := sum_map_le (xs := tx.frames) (f := proofFloorBytes fork1) (high := 0)
+        (fun f _ => by simp [proofFloorBytes_eq, early])
+      omega
+    simp only [hg, ↓reduceIte, hzero]
+    split <;> omega
 
-/-- Appending frames raises the intrinsic gas and call data floor by the price of those frames.
+/-- The price of two groups of encoded frames is the sum of their prices. -/
+private theorem frameFloorGas_add (fork : Fork) {c d p q : Nat} (hp : p ≤ c) (hq : q ≤ d) :
+    frameFloorGas fork (c + d) (p + q) = frameFloorGas fork c p + frameFloorGas fork d q := by
+  -- The two subtractions are exact, so the ordinary bytes add as well.
+  simp only [frameFloorGas, show c + d - (p + q) = c - p + (d - q) by omega, Nat.mul_add]
+  omega
 
-The floor rises by 4 floor tokens per encoded byte of the new frames.
-
-The base price stays the same. -/
+/-- Appending frames adds their standard and floor charges and keeps the transaction base. -/
 theorem frameIntrinsicGas_append_frames {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} (more : List Frame) {moreBytes : Nat}
     -- The new frames encode to `moreBytes` bytes.
@@ -258,7 +319,7 @@ theorem frameIntrinsicGas_append_frames {fork : Fork} {tx : FrameTransaction}
           + TX_VALUE_COST * (more.filter (paysTransfer tx)).length
           + TX_DATA_TOKEN_STANDARD * (more.map frameDataTokens).sum
         calldataFloor := g.calldataFloor +
-          txDataTokenFloor fork * (TX_DATA_TOKEN_STANDARD * moreBytes) } := by
+          frameFloorGas fork moreBytes (more.map (proofFloorBytes fork)).sum } := by
   have hp : paysTransfer { tx with frames := tx.frames ++ more } = paysTransfer tx := rfl
   obtain ⟨c, hc, hexec, hfloor⟩ := frameIntrinsicGas_ok h
   have hcm : frameContentBytes (tx.frames ++ more) = .ok (c + moreBytes) := by
@@ -266,7 +327,9 @@ theorem frameIntrinsicGas_append_frames {fork : Fork} {tx : FrameTransaction}
     rfl
   unfold frameIntrinsicGas
   simp only [hcm, bind, Except.bind, pure, Except.pure, Except.ok.injEq]
-  rw [hexec, hfloor]
+  rw [hexec, hfloor, List.map_append (f := proofFloorBytes fork), List.sum_append,
+    frameFloorGas_add fork (sum_proofFloorBytes_le_frameContentBytes fork hc)
+      (sum_proofFloorBytes_le_frameContentBytes fork hmore)]
   -- Split the frame terms over the appended list, then regroup the sums.
   simp only [frameBaseGas, hp, List.length_append, List.filter_append,
     List.map_append, List.sum_append, Nat.mul_add, Nat.add_assoc, Nat.add_comm,

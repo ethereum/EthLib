@@ -4,6 +4,10 @@
 # Repository: ethereum/EIPs
 # Commit: cd68a8f704038dd75361225044e852582f1d4ed1
 
+# The two floor prices follow EIP-8141, Constants and Gas Accounting.
+# Repository: ethereum/EIPs
+# Commit: fe87cdec84fe63ad65fe6976fb9268d81a1beb0c
+
 # The other values come from EIP-8141 and, where indicated, EIP-7851.
 # Repository: ethereum/EIPs
 # Commit: 4ac9c0fd0002975c199cfdecc49f9c025d036bd6
@@ -20,7 +24,10 @@ from frame_transactions import (
     APPROVE_EXECUTION,
     APPROVE_PAYMENT,
     ATOMIC_BATCH_FLAG,
+    LEANSPHINCS_VERIFIER,
+    SECP256K1_VERIFIER,
     Mode,
+    claim,
     claim_length,
     frame,
 )
@@ -55,6 +62,7 @@ STATE_BYTES_PER_AUTH_BASE: Final = 23
 SETSELFDELEGATE_WRITE_GAS: Final = 9_000
 STANDARD_TOKEN_COST: Final = 4
 FLOOR_GAS_PER_BYTE: Final = 64
+PROOF_FLOOR_GAS_PER_BYTE: Final = 48
 SET_DELEGATE_SELECTOR: Final = bytes.fromhex("ca5eb5e1")
 SET_DELEGATE_DATA_LENGTH: Final = 24
 
@@ -103,10 +111,22 @@ def _intrinsic_gas(frames: Sequence[Item]) -> int:
     return FRAME_TX_INTRINSIC_COST + len(frames) * FRAME_TX_PER_FRAME_COST + data_cost
 
 
+def _frame_floor_gas(entry: Item) -> int:
+    """Price one encoded frame under EIP-8141, Gas Accounting."""
+    proof_bytes = 0
+    if as_int(entry, 0) == Mode.PROOF and as_bytes(entry, 2) in (
+        SECP256K1_VERIFIER,
+        LEANSPHINCS_VERIFIER,
+    ):
+        data = as_bytes(entry, 5)
+        proof_bytes = len(data) - claim_length(data)
+    ordinary_bytes = len(rlp.encode(entry)) - proof_bytes
+    return FLOOR_GAS_PER_BYTE * ordinary_bytes + PROOF_FLOOR_GAS_PER_BYTE * proof_bytes
+
+
 def _calldata_floor_gas(frames: Sequence[Item]) -> int:
-    """EIP-8141, Gas Accounting: `calldata_floor_gas`, each encoded frame byte at the floor rate."""
-    content_bytes = sum(len(rlp.encode(entry)) for entry in frames)
-    return FRAME_TX_INTRINSIC_COST + FLOOR_GAS_PER_BYTE * content_bytes
+    """The transaction base plus the floor charge of each frame."""
+    return FRAME_TX_INTRINSIC_COST + sum(_frame_floor_gas(entry) for entry in frames)
 
 
 def _gas_used(frames: Sequence[Item], receipts: Sequence[FrameReceipt]) -> int:
@@ -336,6 +356,29 @@ def test_floor_prices_the_target_of_a_frame() -> None:
     assert explicit.gas_used - implicit.gas_used == 20 * FLOOR_GAS_PER_BYTE
 
 
+# A contract proof and a non-proof call to a protocol verifier both pay 64 gas per byte.
+# Their data looks like a long proof, so the floor binds and a wrong discount changes the bill.
+@pytest.mark.parametrize("contract_proof", [True, False])
+def test_floor_requires_both_proof_mode_and_protocol_target(contract_proof: bool) -> None:
+    data = claim(OTHER.rjust(32, b"\0")) + bytes(2_000)
+    if contract_proof:
+        # The unreserved address 0x81a2 accepts any claim with STOP.
+        verifier = (0x81A2).to_bytes(20, "big")
+        entry = frame(Mode.PROOF, execution=3_000, target=verifier, data=data)
+        raw = frame_tx([], proofs=[entry])
+        pre = state(Account(verifier, b"\0"))
+    else:
+        entry = frame(Mode.DEFAULT, execution=3_000, target=SECP256K1_VERIFIER, data=data)
+        raw = frame_tx([entry])
+        pre = state()
+    result = run(raw, pre)
+    # Only the 65-byte signature in the sender's proof frame gets the lower rate.
+    encoded = sum(len(rlp.encode(f)) for f in _all_frames(entry))
+    expected = 9_000 + 64 * (encoded - 65) + 48 * 65
+    assert result.gas_used == expected
+    assert account_of(result, SENDER).balance == 10**18 - 2 * expected
+
+
 def _payload_with_content(content: int) -> list[Item]:
     """A payload frame sized so that all frames of the transaction encode to `content` bytes."""
     left = content - sum(len(rlp.encode(entry)) for entry in approving_frames())
@@ -348,15 +391,16 @@ def _payload_with_content(content: int) -> list[Item]:
     return entry
 
 
-# The most frame bytes whose floor fits the cap: the floor is then 16777192 gas.
-MOST_CONTENT: Final = (TX_MAX_GAS_LIMIT - FRAME_TX_INTRINSIC_COST) // FLOOR_GAS_PER_BYTE
+# The sender's secp256k1 proof takes 65 bytes at 48 gas each.
+# The remaining budget buys frame bytes at 64 gas each.
+MOST_CONTENT: Final = 65 + (TX_MAX_GAS_LIMIT - 9_000 - 65 * 48) // 64
 
 
 def test_floor_below_the_transaction_cap_is_valid() -> None:
     # EIP-8141, Constraints: the floor must not exceed TX_MAX_GAS_LIMIT.
-    assert MOST_CONTENT == 262_003
+    assert MOST_CONTENT == 262_019
     entry = _payload_with_content(MOST_CONTENT)
-    assert _calldata_floor_gas(_all_frames(entry)) == 16_777_192
+    assert _calldata_floor_gas(_all_frames(entry)) == 16_777_176
     checked = transactions.check(FORK, CHAIN_ID, frame_tx([entry]))
     assert checked == (SENDER, _intrinsic_gas(_all_frames(entry)))
 
@@ -365,7 +409,7 @@ def test_floor_above_the_transaction_cap_is_invalid() -> None:
     # EIP-8141, Constraints: one more byte puts the floor above the cap.
     entry = _payload_with_content(MOST_CONTENT + 1)
     floor = _calldata_floor_gas(_all_frames(entry))
-    assert floor == TX_MAX_GAS_LIMIT + 40
+    assert floor == TX_MAX_GAS_LIMIT + 24
     message = f"frame (EthLib.Execution.FrameTransactions.FrameError.gasLimitExceeded {floor})"
     with raises(transactions.TransactionError, message):
         transactions.check(FORK, CHAIN_ID, frame_tx([entry]))

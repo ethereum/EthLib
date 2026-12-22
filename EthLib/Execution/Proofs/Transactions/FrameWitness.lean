@@ -148,6 +148,15 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
       obtain ⟨hsize, hprefix⟩ := hshape f hf h
       exact frameDataTokens_eq_of_proof h h hsize (Frame.claim_withData hprefix)
     · rfl)
+  -- The target and mode stay the same, as does the proof length after the claim.
+  have hproof := map_replaceProofData_congr (data := data) (frames := tx.frames)
+    (read := proofFloorBytes fork) (fun f hf => by
+    unfold replaceProofData
+    split
+    · rename_i h
+      obtain ⟨hsize, hprefix⟩ := hshape f hf h
+      simp only [proofFloorBytes_eq, Frame.proof_size_withData hsize hprefix]
+    · rfl)
   have htransferLen :
       ((tx.frames.map (replaceProofData data)).filter (paysTransfer tx)).length =
       (tx.frames.filter (paysTransfer tx)).length := by
@@ -185,7 +194,7 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
   have hpay : paysTransfer { tx with frames := tx.frames.map (replaceProofData data) } =
       paysTransfer tx := rfl
   unfold frameIntrinsicGas frameBaseGas
-  simp only [List.length_map, htokens, hpay, htransferLen, hcontent]
+  simp only [List.length_map, htokens, hpay, htransferLen, hcontent, hproof]
 
 private theorem replaceProofData_at {α : Type} (data : Frame → ByteArray)
     (frames : List Frame) (read : Frame → α)
