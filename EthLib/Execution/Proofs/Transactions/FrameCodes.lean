@@ -85,6 +85,9 @@ private theorem frameSteps_pendingOn (parent : BlockState) {blockEnv : BlockEnvi
   writePending _ _ _ _ vrun :=
     ⟨(TransactionState.blockState_writePendingCode _ _).trans vrun.1,
       pendingCodesValid_writePendingCode vrun.2⟩
+  setKeyWord _ _ _ valid h :=
+    ⟨(TransactionState.blockState_setStorage h).trans valid.1,
+      pendingCodesValid_setStorage h valid.2⟩
   setDelegate _ _ valid h :=
     ⟨(TransactionState.blockState_setCode h).trans valid.1, pendingCodesValid_setCode h valid.2⟩
   restore vrun vpoint _ :=
@@ -155,6 +158,10 @@ theorem frameSteps_codes (parent : BlockState) {blockEnv : BlockEnvironment fork
   writePending valid hprep hrun hnone vrun :=
     ⟨allCodes_writePendingCode vrun.1 fun _ => vrun.2.2,
       (frameSteps_pendingOn parent).writePending valid.2 hprep hrun hnone vrun.2⟩
+  setKeyWord hf host read valid h :=
+    ⟨⟨hasCodes_setStorage h valid.1.1, hasPreCodes_setStorage h valid.1.2⟩,
+      (frameSteps_pendingOn parent (blockEnv := blockEnv) (gasPrice := gasPrice)
+        (precompiles := precompiles)).setKeyWord hf host read valid.2 h⟩
   setDelegate hf hz valid h :=
     ⟨⟨hasCodes_setCode h valid.1.1, hasPreCodes_setCode h valid.1.2⟩,
       (frameSteps_pendingOn parent (blockEnv := blockEnv) (gasPrice := gasPrice)

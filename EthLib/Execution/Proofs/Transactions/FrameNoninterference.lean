@@ -204,6 +204,10 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
       rw [TransactionState.writePendingCode,
         ite_eq_right_of_eq_false _ _ (eq_false (Std.not_lt.mpr hf))] at ha
       simp at ha⟩
+  setKeyWord _ _ read valid h :=
+    ⟨valid.1.trans (.setStorage h), valid.2.1.setStorage h read, fun hf =>
+      PendingRead.of_readsLe (readsLe_setStorage h) (TransactionState.pendingCode_setStorage h)
+        (valid.2.2 hf)⟩
   setDelegate _ _ valid h := ⟨valid.1.trans (.setCode h), valid.2.1.setCode h, fun hf =>
     PendingRead.of_readsLe (readsLe_setCode h) (TransactionState.pendingCode_setCode h)
       (valid.2.2 hf)⟩
@@ -607,6 +611,168 @@ private theorem keyedSetDelegateOperation_agrees {state other : TransactionState
     · exact .halted
     · exact SetDelegateAgrees.of_setCode (fork := fork) hagree hsender address.val _ _
 
+/-- Checking the sender's key depends only on the sender and its paid slots. -/
+private theorem senderKeyCheck_agrees {s1 s2 : TransactionState}
+    (h : AgreesOn account slot code s1 s2)
+    {env : FrameTxEnv} {target : Address} {gas : Nat}
+    {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
+    (ht : account target)
+    (hp : ∀ k ∈ (senderKeyCheck fork s1 env target gas warm).slots, slot target k) :
+    senderKeyCheck fork s2 env target gas warm = senderKeyCheck fork s1 env target gas warm := by
+  unfold senderKeyCheck at hp ⊢
+  rw [h.getAccount_eq (.inr ht)]
+  split
+  · rfl
+  rename_i keyed
+  rw [ite_eq_right keyed] at hp
+  exact checkAccountKey_agrees h hp
+
+/-- Pricing ordered writes consults only the slots visited before the first halt. -/
+private theorem priceKeyWords_agrees {s t : TransactionState}
+    (h : AgreesOn account slot code s t) {sender : Address} {index : Nat}
+    {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
+    {p : KeyPayment} {words : List (Bytes32 × U256)}
+    (hp : ∀ k ∈ (priceKeyWords fork s sender index warm p words).slots, slot sender k) :
+    priceKeyWords fork t sender index warm p words =
+      priceKeyWords fork s sender index warm p words := by
+  induction words generalizing p with
+  | nil => rfl
+  | cons item rest ih =>
+    obtain ⟨key, new⟩ := item
+    rw [priceKeyWords, priceKeyWords]
+    rw [priceKeyWords] at hp
+    split
+    · rfl
+    · rename_i enough
+      rw [ite_eq_right enough] at hp
+      dsimp only at hp ⊢
+      have here : slot sender key := hp key (by split <;> exact List.mem_cons_self)
+      rw [h.getStorageOriginal_eq (.inr here), h.getStorage_eq (.inr (.inr here))]
+      split
+      · rfl
+      · rename_i next he
+        rw [he] at hp
+        rw [ih (p := next) (fun k hk => hp k (List.mem_cons_of_mem _ hk))]
+
+/-- The price includes the sender's existence, the current key and any written slots. -/
+private theorem priceSetKey_agrees {s t : TransactionState} (h : AgreesOn account slot code s t)
+    -- The covered accounts include the sender.
+    {env : FrameTxEnv} (ha : account env.tx.sender) {index pool : Nat} {st : FrameTxState}
+    {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)} {check : KeyCheck}
+    {words : List (Bytes32 × U256)}
+    -- The covered slots include all reads by this pricing attempt.
+    (hp : ∀ k ∈ (priceSetKey fork s env index pool st warm check words).slots,
+      slot env.tx.sender k) :
+    -- Both states produce the same plan.
+    priceSetKey fork t env index pool st warm check words =
+      priceSetKey fork s env index pool st warm check words := by
+  unfold priceSetKey at hp ⊢
+  dsimp only [nonceStateGas] at hp ⊢
+  rw [h.getAccount_eq (.inr ha), h.isAccountAlive_eq (.inr ha)]
+  generalize (if (s.getAccount env.tx.sender).codeHash = EMPTY_CODE_HASH then
+    GasCosts.SETSELFDELEGATE_WRITE_GAS else 0) = cost at hp ⊢
+  generalize (if (s.getAccount env.tx.sender).codeHash = EMPTY_CODE_HASH then
+    (if s.isAccountAlive env.tx.sender then 0 else GasCosts.NEW_ACCOUNT_STATE_GAS) +
+      GasCosts.AUTH_BASE_STATE_GAS else 0) = charge at hp ⊢
+  split
+  · rfl
+  · rename_i ok
+    rw [ite_eq_right ok] at hp
+    generalize he : priceKeyWords fork s env.tx.sender index _ _ words = bill at hp ⊢
+    have seen : ∀ k ∈ bill.slots, slot env.tx.sender k := by
+      intro k hk
+      apply hp
+      split <;> exact List.mem_append_right _ hk
+    rw [← he] at seen
+    rw [priceKeyWords_agrees h seen, he]
+
+/-- Both runs read the same current key and stop at the same check or charge. -/
+private theorem prepareSetKey_agrees {s t : TransactionState} (h : AgreesOn account slot code s t)
+    {env : FrameTxEnv} (ha : account env.tx.sender) {index gas pool : Nat} {data : ByteArray}
+    {st : FrameTxState} {warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
+    (hp : ∀ k ∈ (prepareSetKey fork s env index data gas pool st warm).slots,
+      slot env.tx.sender k) :
+    prepareSetKey fork t env index data gas pool st warm =
+      prepareSetKey fork s env index data gas pool st warm := by
+  unfold prepareSetKey at hp ⊢
+  by_cases size : 53 ≤ data.size ∧ data.size ≤ 85
+  · rw [dite_eq_left size] at hp
+    rw [dite_eq_left size, dite_eq_left size]
+    dsimp only at hp ⊢
+    generalize he : senderKeyCheck fork s env env.tx.sender gas warm = check at hp ⊢
+    have seen : ∀ k ∈ check.slots, slot env.tx.sender k := by
+      intro k hk
+      apply hp
+      split
+      · unfold priceSetKey
+        dsimp only
+        generalize (if (s.getAccount env.tx.sender).codeHash = EMPTY_CODE_HASH then
+          GasCosts.SETSELFDELEGATE_WRITE_GAS else 0) = cost
+        generalize (if (s.getAccount env.tx.sender).codeHash = EMPTY_CODE_HASH then
+          nonceStateGas s env.tx + GasCosts.AUTH_BASE_STATE_GAS else 0) = charge
+        split
+        · exact hk
+        · split <;> exact List.mem_append_left _ hk
+      · exact hk
+    rw [← he] at seen
+    rw [senderKeyCheck_agrees h ha seen, he]
+    split
+    · rename_i yes
+      rw [ite_eq_left yes] at hp
+      exact priceSetKey_agrees h ha hp
+    · rfl
+  · rw [dite_eq_right size, dite_eq_right size]
+
+/-- Installing the indicator and writing each paid word preserve agreement. -/
+private theorem storeKey_agrees {s t : TransactionState} (h : AgreesOn account slot code s t)
+    {sender : Address} (ha : account sender) (words : List (Bytes32 × U256)) :
+    TransactionState.AgreesOnExcept account slot code (storeKey fork s sender words)
+      (storeKey fork t sender words) := by
+  have write {a b : TransactionState} (hab : AgreesOn account slot code a b) :
+      TransactionState.AgreesOnExcept account slot code (writeKeyWords sender a words)
+        (writeKeyWords sender b words) := by
+    induction words generalizing a b with
+    | nil => exact hab
+    | cons item rest ih =>
+      obtain ⟨key, new⟩ := item
+      have hw := (hab.recordStorageRead sender key).setStorage (.inr ha) key new
+      rw [writeKeyWords, writeKeyWords]
+      generalize (a.recordStorageRead sender key).setStorage sender key new = left at hw ⊢
+      generalize (b.recordStorageRead sender key).setStorage sender key new = right at hw ⊢
+      cases left <;> cases right
+      · exact hw
+      · exact False.elim hw
+      · exact False.elim hw
+      · exact ih hw
+  unfold storeKey
+  rw [h.getAccount_eq (.inr ha)]
+  split
+  · have hc := h.setCode fork (.inr ha) (ecdsaDisabledIndicator DEFAULT_ACCOUNT)
+    generalize s.setCode fork sender (ecdsaDisabledIndicator DEFAULT_ACCOUNT) = left at hc ⊢
+    generalize t.setCode fork sender (ecdsaDisabledIndicator DEFAULT_ACCOUNT) = right at hc ⊢
+    cases left <;> cases right
+    · exact hc
+    · exact False.elim hc
+    · exact False.elim hc
+    · exact write hc
+  · exact write h
+
+/-- The frame keeps the sender's recorded reads even if a charge fails. -/
+private theorem applySetKey_reads (fork : Fork) (sender : Address) (budget pool : Nat)
+    (run : FrameRun) (warm : Std.ExtTreeSet Address) (plan : SetKeyPlan) :
+    ((KeyCheck.mk none plan.gasLeft plan.slots).record run.state sender).ReadsLe
+      (applySetKey fork sender budget pool run warm plan).run.state := by
+  unfold applySetKey
+  dsimp only
+  split
+  · exact .refl _
+  · split
+    · exact .refl _
+    · exact storeKey_preserves
+        (fun key v => v.trans (TransactionState.ReadsMore.recordStorageRead _ _ key).readsLe)
+        (fun v e => v.trans (readsLe_setCode e))
+        (fun _ _ v e => v.trans (readsLe_setStorage e)) (.refl _) (by assumption)
+
 /-- A frame with its reads in the sets gives the same outcome on an agreeing state.
 
 The two outcomes differ only in their loop states, which agree.
@@ -782,6 +948,12 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
         obtain ⟨_, -, hset⟩ := keyedSetDelegateOperation_eq_written hw
         exact steps.keyReads _ _ (readsLe_setCode hset)
     split at h'
+    · cases h'
+      exact executeSetKey_preserves
+        (fun key v => v.trans (TransactionState.ReadsMore.recordStorageRead _ _ key).readsLe)
+        (fun v e => v.trans (readsLe_setCode e))
+        (fun _ _ v e => v.trans (readsLe_setStorage e)) (.refl _)
+    split at h'
     · rename_i read hprep
       split at h'
       · cases h'
@@ -898,6 +1070,42 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
       cases h
       exact ⟨_, rfl, rfl, check.record_agrees hag target⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false hk)] at h ⊢
+  -- Set-key records every slot used to decide the charge, including on failure.
+  have hroute : runsDefaultOperation fork s2' env frame target precompiles SET_KEY_SELECTOR =
+      runsDefaultOperation fork s2 env frame target precompiles SET_KEY_SELECTOR := by
+    unfold runsDefaultOperation isKeyedAccount TransactionState.getAccountCode
+    rw [getCode_getAccount_eq covers hag2 horigin2 ht, hag2.getAccount_eq (.inr ht)]
+  rw [hroute]
+  by_cases hs : runsDefaultOperation fork s2 env frame target precompiles SET_KEY_SELECTOR = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h ⊢
+    unfold executeSetKey at h ⊢
+    dsimp only at h ⊢
+    generalize he : prepareSetKey fork s2 env index _ _ _ _ _ = plan at h
+    cases h
+    have hp := ReadsIn.of_readsLe (applySetKey_reads _ _ _ _ _ _ plan) hreads
+    have seen : ∀ k ∈ plan.slots, slot env.tx.sender k :=
+      KeyCheck.slots_of_readsIn _ hp
+    rw [← he] at seen
+    rw [prepareSetKey_agrees hag2 hsender seen, he]
+    have hr := (KeyCheck.mk none plan.gasLeft plan.slots).record_agrees hag2 env.tx.sender
+    unfold applySetKey
+    dsimp only
+    cases plan.writes with
+    | none => exact ⟨_, rfl, rfl, hr⟩
+    | some item =>
+      obtain ⟨paid, words⟩ := item
+      dsimp only
+      have hw := storeKey_agrees (fork := fork) hr hsender words
+      generalize storeKey fork ((KeyCheck.mk none plan.gasLeft plan.slots).record s2 env.tx.sender)
+        env.tx.sender words = left at hw ⊢
+      generalize storeKey fork ((KeyCheck.mk none plan.gasLeft plan.slots).record s2' env.tx.sender)
+        env.tx.sender words = right at hw ⊢
+      cases left <;> cases right
+      · exact ⟨_, rfl, rfl, hr⟩
+      · exact False.elim hw
+      · exact False.elim hw
+      · exact ⟨_, rfl, rfl, hw⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h ⊢
   rw [frameCall_state s2' s2]
   split at h
   -- The call fails to start.

@@ -12,7 +12,9 @@ public import EthLib.Execution.Proofs.Transactions.ProofFrame
 
 Its message runs its first code at a settled address.
 
-Every other step writes no storage, or deletes an account together with its storage.
+A set-key frame writes storage only after the sender holds its indicator.
+
+The other steps write no storage or delete an account together with its storage.
 
 Source: [EIP-7523][eip7523], which allows no empty account from Paris.
 
@@ -299,6 +301,18 @@ private theorem frameSteps_emptyStorage (hfork : .paris ≤ fork) (parent : Bloc
       valid.2.2.of_keptOrWipedEmpty fun _ =>
         TransactionState.keptOrWipedEmpty_writePendingCode fun hf _ _ hp =>
           valid.1.ne_empty (nonempty hf) hp⟩
+  setKeyWord {state state' slot word} hf host _ valid h := by
+    refine ⟨pendingCodesValid_setStorage h valid.1,
+      (TransactionState.blockState_setStorage h).trans valid.2.1, fun address empty other => ?_⟩
+    have before : TransactionState.EmptyAt address state := by
+      unfold TransactionState.EmptyAt TransactionState.getAccount at empty ⊢
+      rwa [TransactionState.getAccountOptional_setStorage h] at empty
+    -- The key belongs to the sender, which holds the indicator before the first write.
+    have otherAccount : address ≠ env.tx.sender := by
+      rintro rfl
+      exact host (nonempty hf) before.2.1
+    rw [TransactionState.getStorage_setStorage_of_ne h (.inl otherAccount)]
+    exact valid.2.2 address before other
   setDelegate _ _ valid h :=
     ⟨pendingCodesValid_setCode h valid.1, (TransactionState.blockState_setCode h).trans valid.2.1,
       emptyAccountsHoldNoStorage_setCode hfork valid.2.2 h⟩

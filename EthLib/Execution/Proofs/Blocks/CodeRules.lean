@@ -317,6 +317,8 @@ private theorem frameSteps_keeps (block : BlockState) {blockEnv : BlockEnvironme
       (keepsCodeRules_processMessage hrun).mono
         fun _ => Transactions.txCodeRules_of_messageCodeRules⟩
   writePending _ _ _ _ valid := valid.trans (keeps_writePendingCode _)
+  setKeyWord _ _ _ valid h :=
+    valid.trans ⟨.setStorage h, .of_codeWrites (codeWrites_setStorage h)⟩
   -- The indicator of a nonzero delegate is a delegation from Hegotá.
   setDelegate hf hz valid h := valid.trans ⟨.setCode h,
     .setCode (Transactions.txCodeRules_of_messageCodeRules (.inr ⟨hf, _, hz, rfl⟩)) h⟩

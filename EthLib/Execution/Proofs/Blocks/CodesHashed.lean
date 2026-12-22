@@ -242,6 +242,8 @@ private theorem frames {env : BlockEnvironment f} {view : FrameTxEnv} {price : N
       (fun _ _ => id) hp ok
     exact (messages _ _ _ _ _).1 _ hr init
   writePending _ _ _ _ last := pending last
+  setKeyWord _ _ _ ok h :=
+    same (codeWrites_setStorage h) (TransactionState.blockState_setStorage h) ok
   setDelegate _ _ ok h := install h ok
   restore last snap _ := ⟨snap.1, last.2⟩
 

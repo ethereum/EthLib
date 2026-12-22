@@ -6892,13 +6892,19 @@ Not yet released.
 - In Lean on the PQ branch, the full exit case of `withdrawalRequest_cases_owed` (`Consensus/Proofs/Transition/Requests.lean`) now also states that the request asks for a full exit ([#7094](https://github.com/ethereum/EthLib/pull/7094)).
   A pattern that takes that case apart needs one more component, before the accepted request.
 
+- On the PQ branch, a Hegotá sender can [set or rotate its key](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation) in a `SENDER` frame to itself (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Send `0x01`, the 20-byte verifier and a key of 32 to 64 bytes.
+  Prove both the current and proposed keys.
+  Allow gas for each storage write and, on first installation, for the indicator that disables ECDSA.
+  In Lean, supply `setKeyWord` when constructing `FrameSteps` to show that writing a key word keeps the property.
+  Supply `noSetKey` to `executeFrame_call_of_ecdsaDisabled` to exclude the native operation.
+
 - On the PQ branch, a Hegotá `VERIFY` frame at an [EIP-8141 keyed account](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#account-key) checks the verifier and key in the account's storage ([#7065](https://github.com/ethereum/EthLib/pull/7065)).
   Supply a proof under that verifier and allow gas for two storage reads, or three for a key longer than 43 bytes.
   A keyed sender can also replace its indicator with a wallet through a set-delegate frame.
   That frame checks the stored key again and pays for the reads and the write, with no state gas for the existing indicator.
   Other `SENDER` and `DEFAULT` frames at a keyed account run empty code, without paying for access to the default account.
-  A `SENDER` frame to the sender that selects vouch runs the vouch operation instead.
-  A `SENDER` frame that selects the set-key operation still runs empty code.
+  A `SENDER` frame to the sender that selects vouch or set-key runs that operation instead.
   In Lean, supply `storageRead` when constructing `FrameSteps` to show that recording a storage read preserves the property.
   For `executeFrame_call_of_ecdsaDisabled`, exclude native verification and wallet replacement at a keyed account.
   A simulation that moves a precompile gives it priority over native verification and set-delegate at the new address.

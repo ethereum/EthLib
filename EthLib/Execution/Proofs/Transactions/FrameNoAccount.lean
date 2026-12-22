@@ -111,6 +111,10 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : B
         (fun t a c hm ht => (keepsNonceOrCode_adoptCode
           (valid.1.ne_empty (nonempty (Nat.le_of_not_lt hlt)) hm)).2 address ht)
         (fun t ht => ht)
+  setKeyWord _ _ _ valid h :=
+    ⟨pendingCodesValid_setStorage h valid.1,
+      (TransactionState.blockState_setStorage h).trans valid.2.1,
+      (keepsNonceOrCode_setStorage h).2 address valid.2.2⟩
   -- The indicator of EIP-7851 is code, so the account of the write keeps a nonce or code.
   setDelegate hf _ valid h :=
     ⟨pendingCodesValid_setCode h valid.1, (TransactionState.blockState_setCode h).trans valid.2.1,
@@ -168,6 +172,8 @@ theorem frameSteps_hasNonceOrCode_fresh (hfork : .spuriousDragon ≤ fork) (pare
     writePending valid hprep hrun hnone vrun :=
       ⟨N.writePending valid.1 hprep hrun hnone vrun.1, fun hm => vrun.2 (by
         rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hm)⟩
+    setKeyWord hf host read valid h := ⟨N.setKeyWord hf host read valid.1 h, fun hm =>
+      valid.2 (by rwa [TransactionState.createdAccounts_setStorage h] at hm)⟩
     setDelegate hf hz valid h := ⟨N.setDelegate hf hz valid.1 h, fun hm =>
       valid.2 (by rwa [TransactionState.createdAccounts_setCode h] at hm)⟩
     restore vrun vpoint g := ⟨N.restore vrun.1 vpoint.1 g, vrun.2⟩ }

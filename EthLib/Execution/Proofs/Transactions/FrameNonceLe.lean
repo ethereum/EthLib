@@ -74,6 +74,8 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
     ⟨(TransactionState.writePendingCode_induction (P := NonceLe start) fork valid.1
       (fun t a c _ ht => ht.trans (nonceLe_adoptCode t a c)) (fun t ht => ht)),
       (TransactionState.blockState_writePendingCode fork _).trans valid.2⟩
+  setKeyWord _ _ _ valid h :=
+    ⟨valid.1.trans (nonceLe_setStorage h), (TransactionState.blockState_setStorage h).trans valid.2⟩
   setDelegate _ _ valid h :=
     ⟨valid.1.trans (nonceLe_setCode h), (TransactionState.blockState_setCode h).trans valid.2⟩
   restore vrun vpoint _ :=

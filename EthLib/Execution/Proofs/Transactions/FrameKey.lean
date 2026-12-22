@@ -3,6 +3,8 @@ module
 public import EthLib.Execution.Proofs.State.Frame
 public import EthLib.Execution.Proofs.Transactions.DefaultVerify
 public import EthLib.Execution.Proofs.Transactions.HasClaim
+public import EthLib.Execution.Proofs.Transactions.SetKey
+import EthLib.Base.Proofs.U256
 import EthLib.Execution.Proofs.Transactions.SetDelegate
 
 /-!
@@ -190,11 +192,13 @@ theorem executeFrame_keyedVerify_success
     and_self, TransactionState.getAccount_recordAccountRead, ne, beq_eq_false_iff_ne.mpr ne,
     verifyApproval, Bool.false_eq_true, verifyKeyCheck, false_or] at ran
   dsimp only
-  split at ran
-  · cases ran
+  by_cases short : frame.limits.execution.toNat <
+      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+  · rw [ite_eq_left short] at ran
+    cases ran
     cases success
-  rename_i paid
-  refine ⟨Nat.le_of_not_gt paid, ?_⟩
+  rw [ite_eq_right short] at ran
+  refine ⟨Nat.le_of_not_gt short, ?_⟩
   -- Scope and calldata are checked before reading the key.
   by_cases bad : frame.flags.toNat % 4 = 0 ∨ frame.data.size ≠ 0
   · rw [ite_eq_left bad] at ran
@@ -437,5 +441,136 @@ theorem executeFrame_keyedSetDelegate_failure
   · cases ran
   · cases ran
     cases failed
+
+/-! ## Installing or replacing a key
+
+The [set-key operation][set] checks both claims and writes the new key in two or three words.
+
+[set]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
+-/
+
+variable {env : FrameTxEnv} {sender : Address}
+
+/-- Reading a slot after a sequence of writes returns the last word written there. -/
+private theorem writeKeyWords_storage {state written : TransactionState}
+    {words : List (Bytes32 × U256)} (ok : writeKeyWords sender state words = .ok written)
+    (slot : Bytes32) :
+    written.getStorage sender slot = words.foldl
+      (fun value item => if slot = item.1 then item.2 else value)
+        (state.getStorage sender slot) := by
+  induction words generalizing state with
+  | nil => cases ok; rfl
+  | cons item rest ih =>
+    obtain ⟨key, value⟩ := item
+    rw [writeKeyWords] at ok
+    split at ok
+    · cases ok
+    · rename_i next hset
+      rw [ih ok, List.foldl_cons]
+      congr 1
+      split
+      · rename_i eq
+        rw [eq]
+        exact TransactionState.getStorage_setStorage_self hset
+      · rename_i ne
+        rw [TransactionState.getStorage_setStorage_of_ne hset (.inr ne)]
+        rfl
+
+/-- Set-key replaces the first two words and replaces the third only for a key over 43 bytes. -/
+theorem storeKey_storage {state written : TransactionState} {verifier : Address} {key : ByteArray}
+    -- The indicator and words were committed.
+    (ok : storeKey fork state sender (keyWords verifier key) = .ok written)
+    -- An indicator cannot have the empty code hash.
+    (indicators : IndicatorsNotEmpty) (slot : Bytes32) :
+    -- The packed bytes begin with the verifier and the one-byte length.
+    let data := bytesOfVector verifier ++ (⟨#[key.size.toUInt8]⟩ : ByteArray) ++ key
+    -- Every other slot keeps its old value.
+    written.getStorage sender slot =
+      if slot = KEY_SLOT.toBeBytes then keyWord data 0
+      else if slot = (KEY_SLOT + 1).toBeBytes then keyWord data 32
+      else if 43 < key.size ∧ slot = (KEY_SLOT + 2).toBeBytes then keyWord data 64
+      else state.getStorage sender slot := by
+  have words : written.getStorage sender slot = (keyWords verifier key).foldl
+      (fun value item => if slot = item.1 then item.2 else value)
+        (state.getStorage sender slot) := by
+    unfold storeKey at ok
+    split at ok
+    · split at ok
+      · cases ok
+      · rename_i next hcode
+        have nonempty : next.getAccount sender ≠ EMPTY_ACCOUNT := by
+          rw [(TransactionState.getAccount_setCode hcode).1]
+          exact fun eq => indicators _ (congrArg Account.codeHash eq)
+        rw [writeKeyWords_storage ok, TransactionState.getStorage_setCode_self hcode
+          (.inr nonempty)]
+    · exact writeKeyWords_storage ok slot
+  have diff01 : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 1).toBeBytes :=
+    fun eq => (by decide : KEY_SLOT ≠ KEY_SLOT + 1) (U256.toBeBytes_inj eq)
+  have diff02 : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
+    fun eq => (by decide : KEY_SLOT ≠ KEY_SLOT + 2) (U256.toBeBytes_inj eq)
+  have diff12 : (KEY_SLOT + 1).toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
+    fun eq => (by decide : KEY_SLOT + 1 ≠ KEY_SLOT + 2) (U256.toBeBytes_inj eq)
+  dsimp only
+  rw [words]
+  by_cases long : 43 < key.size <;>
+    simp only [keyWords, long, ↓reduceIte, List.foldl_cons, List.foldl_nil, true_and, false_and]
+  all_goals
+    by_cases h0 : slot = KEY_SLOT.toBeBytes
+    · simp only [h0, diff01, diff02, ↓reduceIte]
+    · rw [ite_eq_right h0, ite_eq_right h0] <;>
+        by_cases h1 : slot = (KEY_SLOT + 1).toBeBytes <;>
+        simp only [h1, diff12, ↓reduceIte]
+
+/-- A successful set-key frame proves both keys and writes precisely the proposed key. -/
+theorem executeSetKey_success {index : Nat} {frame : Frame} {run : FrameRun}
+    {gas : Nat} {warm : Std.ExtTreeSet Address}
+    -- The receipt records success.
+    (success : (executeSetKey fork env index frame run gas warm).receipt.status = .success) :
+    -- The frame carries a verifier and a key of 32 to 64 bytes.
+    ∃ h : 53 ≤ frame.data.size ∧ frame.data.size ≤ 85,
+      let verifier := setKeyVerifier frame.data h.1
+      let key := frame.data.extract 21 frame.data.size
+    -- The current key passes its check.
+      (senderKeyCheck fork run.state env env.tx.sender gas run.journal.warmKeys).result =
+        some true ∧
+    -- A claim also proves the proposed key.
+      provesKey env verifier key = true ∧
+    -- The resulting state records the reads and stores exactly those words.
+      ∃ reads : KeyCheck, storeKey fork (reads.record run.state env.tx.sender) env.tx.sender
+        (keyWords verifier key) =
+          .ok (executeSetKey fork env index frame run gas warm).run.state := by
+  unfold executeSetKey applySetKey at success ⊢
+  dsimp only at success ⊢
+  split
+  · rename_i failed
+    rw [failed] at success
+    cases success
+  · rename_i paid words writes
+    rw [writes] at success
+    dsimp only at success
+    split
+    · rename_i e failed
+      rw [failed] at success
+      cases success
+    · rename_i written stored
+      unfold prepareSetKey at writes
+      split at writes
+      · rename_i valid
+        dsimp only at writes
+        split at writes
+        · rename_i proved
+          refine ⟨valid, proved.1, proved.2, ?_⟩
+          -- Pricing can reject the writes, but it never changes their contents.
+          unfold priceSetKey at writes
+          dsimp only at writes
+          split at writes <;> split at writes
+          · cases writes
+          · split at writes <;> cases writes
+            exact ⟨_, stored⟩
+          · cases writes
+          · split at writes <;> cases writes
+            exact ⟨_, stored⟩
+        · cases writes
+      · cases writes
 
 end EthLib.Execution.Transactions
