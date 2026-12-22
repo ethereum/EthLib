@@ -18,6 +18,7 @@ Not yet released.
   `StateGasMeter.rebase` and `StateGasMeter.rebaseEnd` (new, `Execution/Proofs/Evm/Gas/StateGasRebase.lean`) put the charges back on a meter, and then settle it by the error of the run.
   The slot accounting of `Execution/Proofs/Evm/Call/SlotSurplusRun.lean` is now public under explicit names, such as `FramePaysSlots` and `paysSlots_induction`.
   The `NoRevert` lemmas of `Execution/Proofs/Evm/Call/Halts.lean` are public, as are `prepareFirstFrame_slots` and `freshSlots_buyGas`, which now holds for any lifted rules.
+
 - In Lean, the program logic covers a full stack at the environment opcodes that push a word they read from the frame ([#7099](https://github.com/ethereum/EthLib/pull/7099)).
   `stack_overflowG_of_environmentStep` and `stack_overflow_of_environmentStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter meter, the frame halts on a stack overflow and keeps its starting state and substate.
   The premises are that the table entry of the opcode pays a price, then pushes a word that it reads from the frame, that the stack holds `STACK_LIMIT` words, and that the frame holds at least the price.
