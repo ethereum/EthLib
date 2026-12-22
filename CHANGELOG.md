@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the end of a paid call that returns a result either skips the message of the call or sends it ([#7112](https://github.com/ethereum/EthLib/pull/7112)).
-  `finishCall_eq_ok` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) splits a run of `finishCall` that returns `result` into two cases, for a call that is no CALL with a value from a static frame.
+  `finishCall_eq_ok` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) states that a run of `finishCall` that returns `result` comes from a call that is no CALL with a value from a static frame, and splits it into two cases.
   In the first, `result` is `.next after`, and the current account lacks the value or the depth of the frame plus 1 exceeds `STACK_DEPTH_LIMIT`.
   There `skipCall` gives back `after`, with the gas of the message, the reservoir and the state gas of a new account.
   In the second, the account holds the value and the depth plus 1 is at most `STACK_DEPTH_LIMIT`.
