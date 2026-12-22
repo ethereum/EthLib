@@ -6247,7 +6247,7 @@ Not yet released.
 - In Lean, `Kzg.throw_bind` (`Cryptography/Proofs/Kzg/Polynomials.lean`) is removed: it restated two general facts about `Except` ([#7045](https://github.com/ethereum/EthLib/pull/7045)).
   Migration: use `Base.throw_eq_error` and `Base.error_bind` (`Base/Proofs/Except.lean`) in its place.
 
-- In Lean, `Bls12381.g1_toAffine_one` (`Execution/Proofs/Evm/Precompiles/Bls12381/Encoding.lean`) is removed: it restated `Bls.G1.toAffine_of_z_one` (`Cryptography/Proofs/Bls/Compress.lean`), which is now public.
+- In Lean, `Bls12381.g1_toAffine_one` (`Execution/Proofs/Evm/Precompiles/Bls12381/Encoding.lean`) is removed: it restated `Bls.G1.toAffine_of_z_one` (`Cryptography/Proofs/Bls/Compress.lean`), which is now public ([#7061](https://github.com/ethereum/EthLib/pull/7061)).
   Migration: use `Bls.G1.toAffine_of_z_one` in its place.
 
 - In Lean, `ShortWeierstrass.pointCode` and `ShortWeierstrass.pointCode_injective` (`Cryptography/Proofs/ShortWeierstrass.lean`) now take any curve `W` with `a₁ = a₃ = 0` over `ZMod p`, so the count of points of Curve25519 and of its twist reuses them ([#7040](https://github.com/ethereum/EthLib/pull/7040)).
