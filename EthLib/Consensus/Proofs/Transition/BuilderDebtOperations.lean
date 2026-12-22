@@ -313,6 +313,49 @@ theorem paymentAt_recordPaymentWeight_empty {gloas : .glamsterdam ≤ fork}
   · rw [paymentAt_recordPaymentWeight_other computed weighed]
     exact empty
 
+/-- Once a block has run its header, a vote never weighs the payment of that block.
+
+A vote of the current epoch at the position of the block would be at the slot of the state.
+
+The block root at that slot is not yet known, so weighing it fails. -/
+theorem attestationPaymentPosition_ne_of_recordPaymentWeight
+    -- The preset has a positive payment quorum.
+    (positive : preset.PaymentQuorumPositive)
+    -- The vote `data`, the flag `current` of the current epoch, two participations, the attesters.
+    {gloas : .glamsterdam ≤ fork} {data : AttestationData} {current : Bool}
+    {before updated : EpochParticipation preset fork} {attesters : List ValidatorIndex}
+    -- The slot of the state is not the first slot.
+    (started : state.slot ≠ 0)
+    -- A vote of the current epoch is for a slot of that epoch.
+    (epoch : current = true → computeEpochAtSlot preset data.slot = getCurrentEpoch state)
+    -- Weighing the payment of the vote takes `state` to `after`.
+    (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after) :
+    -- The weighed position is not that of the payment of the slot of the state.
+    (preset.SLOTS_PER_EPOCH + state.slot % preset.SLOTS_PER_EPOCH).toNat ≠
+      attestationPaymentPosition preset current data.slot := by
+  obtain ⟨one, fits⟩ := positive.slotsPerEpoch_bounds
+  intro same
+  have stateLow := Nat.mod_lt state.slot.toNat one
+  have dataLow := Nat.mod_lt data.slot.toNat one
+  unfold attestationPaymentPosition at same
+  cases current
+  · simp only [Bool.false_eq_true, ↓reduceIte, UInt64.toNat_add, UInt64.toNat_mod,
+      UInt64.toNat_zero] at same
+    omega
+  -- A vote of the current epoch at the position of the parent is at the slot of the state.
+  simp only [↓reduceIte, UInt64.toNat_add, UInt64.toNat_mod] at same
+  have epochs := congrArg UInt64.toNat (epoch rfl)
+  simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div] at epochs
+  have remainders : data.slot.toNat % preset.SLOTS_PER_EPOCH.toNat =
+      state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat := by
+    omega
+  have slots := Nat.div_add_mod data.slot.toNat preset.SLOTS_PER_EPOCH.toNat
+  rw [epochs, remainders, Nat.div_add_mod] at slots
+  have equal : data.slot = state.slot := UInt64.toNat_inj.mp slots.symm
+  -- The block root at the slot of the state is not yet known.
+  obtain ⟨_, sameOk⟩ := recordPaymentWeight_sameSlot computed
+  simp [isAttestationSameSlot, getBlockRootAtSlot, equal, started, bind, Except.bind] at sameOk
+
 /-- Weighing a payment keeps the builder debt invariant once a block has run its header. -/
 private theorem BuilderDebtCovered.recordPaymentWeight
     -- The preset has a positive payment quorum.
@@ -366,29 +409,7 @@ private theorem BuilderDebtCovered.recordPaymentWeight
       some (preset.SLOTS_PER_EPOCH + state.slot % preset.SLOTS_PER_EPOCH) := by
     simp [parentPaymentPosition, slotPaymentPosition, header, getCurrentEpoch]
   -- The weighed position is not that of the parent.
-  have apart : (preset.SLOTS_PER_EPOCH + state.slot % preset.SLOTS_PER_EPOCH).toNat ≠
-      attestationPaymentPosition preset current data.slot := by
-    intro same
-    have stateLow := Nat.mod_lt state.slot.toNat one
-    have dataLow := Nat.mod_lt data.slot.toNat one
-    unfold attestationPaymentPosition at same
-    cases current
-    · simp only [Bool.false_eq_true, ↓reduceIte, UInt64.toNat_add, UInt64.toNat_mod,
-        UInt64.toNat_zero] at same
-      omega
-    -- A vote of the current epoch at the position of the parent is at the slot of the state.
-    simp only [↓reduceIte, UInt64.toNat_add, UInt64.toNat_mod] at same
-    have epochs := congrArg UInt64.toNat (epoch rfl)
-    simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div] at epochs
-    have remainders : data.slot.toNat % preset.SLOTS_PER_EPOCH.toNat =
-        state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat := by
-      omega
-    have slots := Nat.div_add_mod data.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-    rw [epochs, remainders, Nat.div_add_mod] at slots
-    have equal : data.slot = state.slot := UInt64.toNat_inj.mp slots.symm
-    -- The block root at the slot of the state is not yet known.
-    obtain ⟨_, sameOk⟩ := recordPaymentWeight_sameSlot computed
-    simp [isAttestationSameSlot, getBlockRootAtSlot, equal, started, bind, Except.bind] at sameOk
+  have apart := attestationPaymentPosition_ne_of_recordPaymentWeight positive started epoch computed
   refine ⟨fun index => ?_, fun index builder found exited => ?_, fun parent found => ?_,
     fun k later => ?_⟩
   · rw [total, late, balance]

@@ -93,7 +93,7 @@ private theorem PaymentRelease.of_fields_after {gloas : .glamsterdam ≤ fork}
     exact release.forward
 
 /-- From Gloas, the parent payload releases at most the parent payment, closed after the header. -/
-private theorem parentPayload_release
+theorem parentPayload_release
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     {block : BeaconBlock preset fork} {parented : BeaconState preset fork}

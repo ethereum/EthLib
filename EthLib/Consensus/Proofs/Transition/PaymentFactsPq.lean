@@ -78,7 +78,7 @@ private theorem owedBy_settled_le {index : BuilderIndex} {settles : BuilderPendi
         omega
 
 /-- The upgrade to PQ keeps each pending payment, or empties it. -/
-private theorem paymentAt_upgradeToPq {pre : BeaconState preset .hegota}
+theorem paymentAt_upgradeToPq {pre : BeaconState preset .hegota}
     {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post)
     (position : Nat) :
     paymentAt post (by decide) position = paymentAt pre (by decide) position ∨

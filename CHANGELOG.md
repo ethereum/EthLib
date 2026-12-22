@@ -10,7 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, queued builder withdrawals match distinct earlier bids through PQ ([#7120](https://github.com/ethereum/EthLib/pull/7120)).
-  `builderWithdrawals_matchDistinctBids` (new, `Consensus/Proofs/Transition/PaymentReleasePq.lean`) proves that along any chain through PQ, each queued withdrawal matches the valued bid of a distinct earlier block.
+  `builderWithdrawals_matchDistinctBids` (new, `Consensus/Proofs/Transition/PaymentReleasePq.lean`) proves that along any chain that starts before Gloas, on a preset with a positive payment quorum, each queued withdrawal is the one that the bid with a value of a distinct earlier block owes.
+  It needs no bound on the registries and no builder debt invariant.
+  `chainSteps_signedBlocks` (new, same file) names the block of each step of a chain, so that the theorem applies to it.
+  `parentPayload_release`, `parentPaymentPosition_lt` and `paymentAt_upgradeToPq` are now public, and `attestationPaymentPosition_ne_of_recordPaymentWeight` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) shows that a vote never weighs the payment of the block that carries it.
 
 - In Lean on the PQ branch, the on-chain aggregate of aggregates that gossip accepted passes the attestation step when runs keep the committees, and a merge of their proofs that keeps proofs valid proves its statements ([#7115](https://github.com/ethereum/EthLib/pull/7115)).
   `checkAttestationCommittees_onChainAggregate_of_gossip_pq` and `processAttestation_onChainAggregate_of_gossip_pq` (new, `Consensus/Proofs/OnChainAggregate.lean`) show that from PQ the committee check and the attestation step accept that aggregate at the state of the block, given acceptance by gossip at its vote state.
