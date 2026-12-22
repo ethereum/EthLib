@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a deposit rewrites one entry of the branch of the deposit contract, and stale entries never change its deposit root ([#7102](https://github.com/ethereum/EthLib/pull/7102)).
+  `DepositContract.branch_of_pushLeaf_eq_ok` (new, `Consensus/Proofs/DepositContract/Tree.lean`) shows that a leaf push rewrites only the branch entry at the lowest set bit of the new deposit count.
+  `DepositContract.getDepositRoot_eq_of_branch_eq_at_set_bits` (new, same file) shows that two contracts with one count and branches that agree at its set bits have the same deposit root.
 - In Lean, the deposit contract branch update and stale-entry independence are proved ([#7102](https://github.com/ethereum/EthLib/pull/7102)).
   `DepositContract.pushLeaf_branch` (new, `Consensus/Proofs/DepositContract/Tree.lean`) shows that a leaf push rewrites only the branch entry at the lowest set bit of the new deposit count.
   `DepositContract.getDepositRoot_eq_of_branch_eq` (new, same file) shows that `getDepositRoot` depends only on branch entries at set-bit levels of the count, so stale entries never affect the root.
