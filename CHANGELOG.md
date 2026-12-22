@@ -10,6 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, a new key in a full discv5 challenge store evicts the earliest challenge ([#7103](https://github.com/ethereum/EthLib/pull/7103)).
+  `putChallenge_full` (new, `Networking/Proofs/Discv5/Node.lean`) states that the evicted challenge has the least send time.
+  `getElem?_putChallenge_earliest` (new) states that a strictly earliest challenge is dropped from the store, even one still pending.
   `putChallenge_full` and `getElem?_putChallenge_earliest` (new, `Networking/Proofs/Discv5/Node.lean`) state that the evicted challenge has the least send time.
   A strictly earliest challenge is dropped from the store, even one still pending.
   `putChallenge_full` and `challenge?_putChallenge_earliest` (new, `Networking/Proofs/Discv5/Node.lean`) show that a fresh key in a full challenge store evicts the earliest challenge, dropping a strictly earliest peer's challenge even while it is still live.

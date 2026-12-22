@@ -258,7 +258,7 @@ theorem getElem?_putChallenge_of_ne {challenges : Std.TreeMap SessionCacheKey Se
   rw [ite_eq_left (.inr room), Std.TreeMap.getElem?_insert]
   simp [Std.LawfulEqCmp.compare_eq_iff_eq, Ne.symm differ]
 
-/-- A new key in a full challenge store evicts the earliest challenge. -/
+/-- A new key in a full challenge store evicts a challenge with the least send time. -/
 theorem putChallenge_full {challenges : Std.TreeMap SessionCacheKey SentChallenge}
     {key : SessionCacheKey} {challenge : SentChallenge}
     -- The incoming key has no entry in the store.
@@ -282,12 +282,12 @@ theorem putChallenge_full {challenges : Std.TreeMap SessionCacheKey SentChalleng
 /-- A new key in a full challenge store drops the strictly earliest challenge, even if pending. -/
 theorem getElem?_putChallenge_earliest
     {challenges : Std.TreeMap SessionCacheKey SentChallenge} {earliestKey fresh : SessionCacheKey}
-    {pending new : SentChallenge}
+    {earliestChallenge new : SentChallenge}
     -- The store holds a challenge for `earliestKey`.
-    (stored : challenges[earliestKey]? = some pending)
+    (stored : challenges[earliestKey]? = some earliestChallenge)
     -- Every other stored challenge was sent strictly later.
     (earliest : ∀ key other, challenges[key]? = some other → key ≠ earliestKey →
-      pending.sentAt < other.sentAt)
+      earliestChallenge.sentAt < other.sentAt)
     -- No challenge is stored for the new key.
     (absent : fresh ∉ challenges)
     -- The store is already at capacity.
@@ -300,7 +300,7 @@ theorem getElem?_putChallenge_earliest
   obtain ⟨old, sent, found, least, evict⟩ := putChallenge_full (challenge := new) absent full
   obtain rfl : old = earliestKey := by
     by_contra other
-    have := least earliestKey pending stored
+    have := least earliestKey earliestChallenge stored
     have := earliest old sent found other
     omega
   simp [evict, Std.LawfulEqCmp.compare_eq_iff_eq, differ]
