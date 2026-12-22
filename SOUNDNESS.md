@@ -1617,7 +1617,8 @@ A value of fields 1, 2 or 4 with another wire type is skipped, like an unknown f
 `encodePayload_eq_ok_iff` proves that the encoder writes fields 1 and 2, then field 4 only when there are extensions.
 It returns the encoding exactly when it has at most 65535 bytes.
 `decodePayload_encodePayload` proves that decoding an encoded payload returns that payload.
-`decodePayload_encodeRecord_append` proves that a well-formed record of another field, written before an accepted payload, leaves the payload unchanged while the input still fits in 65535 bytes.
+`decodePayload_encodeRecord_append` proves that the decoder skips a well-formed record written before an accepted payload.
+The record must hold no length-delimited value of fields 1, 2 or 4, and the input at most 65535 bytes.
 The decoder is not strict, so many byte strings decode to one payload, and no theorem says that an accepted string is an encoding.
 No theorem reads the fields of the extension message.
 

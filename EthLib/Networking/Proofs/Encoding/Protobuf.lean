@@ -314,7 +314,7 @@ theorem records_encodeRecords {rs : List Record} (h : ∀ r ∈ rs, r.WellFormed
   have := records_go_encodeRecords h _ (Nat.le_refl _) []
   simpa [records] using this
 
-/-- If reading a record succeeds within some steps, any more steps give the same record. -/
+/-- If reading a record succeeds with some fuel, more fuel gives the same record and rest. -/
 private theorem readRecord_add_of_ok {fuel : Nat} (k : Nat) {bytes rest : List UInt8} {r : Record}
     (h : readRecord fuel bytes = .ok (r, rest)) : readRecord (fuel + k) bytes = .ok (r, rest) := by
   unfold readRecord at h ⊢
@@ -330,10 +330,11 @@ private theorem readRecord_add_of_ok {fuel : Nat} (k : Nat) {bytes rest : List U
       | ok skipped => simp only [hg] at h; rw [skipGroup_add_of_ok k hg]; exact h
     · simpa only [hw, ite_false] using h
 
-/-- A successful loop gives its accumulator, then records kept by more steps or another one. -/
+/-- A successful loop returns its reversed accumulator, then records that more fuel keeps. -/
 private theorem records_go_add_of_ok {fuel : Nat} {bytes : List UInt8} {acc out : List Record}
     (h : records.go fuel bytes acc = .ok out) :
     ∃ rs, out = acc.reverse ++ rs ∧
+      -- Any start accumulator and any extra fuel give the same records after it.
       ∀ k acc', records.go (fuel + k) bytes acc' = .ok (acc'.reverse ++ rs) := by
   induction fuel generalizing bytes acc out with
   | zero =>

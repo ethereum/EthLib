@@ -426,27 +426,27 @@ theorem decodePayload_encodePayload {p : Payload} {bytes : ByteArray}
       · simp [lenValues, valuesOf]
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- The decoder skips a record of another field written before an accepted payload. -/
+/-- The decoder skips a record with no value for fields 1, 2 and 4 before an accepted payload. -/
 theorem decodePayload_encodeRecord_append {bytes : ByteArray} {p : Payload} {r : Record}
     -- The bytes decode to `p`.
     (decoded : decodePayload bytes = .ok p)
     -- The record is well formed.
     (wf : r.WellFormed)
-    -- Its field is none of the payload fields 1, 2 and 4.
-    (unknown : r.field ≠ 1 ∧ r.field ≠ 2 ∧ r.field ≠ 4)
-    -- The record and the bytes still fit in one Noise message.
+    -- It holds no length-delimited value of fields 1, 2 and 4: another field or wire type.
+    (skipped : ∀ n ∈ [1, 2, 4], lenValues [r] n = [])
+    -- The record and the bytes have at most 65535 bytes, the limit of the decoder.
     (fits : (Encoding.Protobuf.encodeRecord r).length + bytes.size ≤ 65535) :
     -- The record followed by the bytes decodes to `p` too.
     decodePayload ⟨(Encoding.Protobuf.encodeRecord r ++ bytes.data.toList).toArray⟩ = .ok p := by
   obtain ⟨-, rs, hrs, rfl⟩ := decodePayload_eq_ok_iff.mp decoded
-  have skip : ∀ n, r.field ≠ n → lenValues (r :: rs) n = lenValues rs n := fun n hn => by
-    simp [lenValues, valuesOf, hn]
+  have skip : ∀ n ∈ [1, 2, 4], lenValues (r :: rs) n = lenValues rs n := fun n hn => by
+    rw [← List.singleton_append, lenValues_append, skipped n hn, List.nil_append]
   refine decodePayload_eq_ok_iff.mpr ⟨?_, r :: rs, ?_, ?_⟩
   · have size : bytes.data.size = bytes.size := rfl
     change (Encoding.Protobuf.encodeRecord r ++ bytes.data.toList).toArray.size ≤ 65535
     simp only [List.size_toArray, List.length_append, Array.length_toList]
     omega
   · simpa using records_encodeRecord_append wf hrs
-  · rw [skip 1 unknown.1, skip 2 unknown.2.1, skip 4 unknown.2.2]
+  · rw [skip 1 (by simp), skip 2 (by simp), skip 4 (by simp)]
 
 end EthLib.Networking.Noise
