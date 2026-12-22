@@ -18,6 +18,8 @@ An option is lawful exactly when its payload is, and no value inside becomes `No
 
 A result is lawful exactly when its payload is, and no value inside becomes an error.
 
+So an option of an option, or a result of a result, never is.
+
 Lean writes a large `int` as lower-case digits in base 16, and reading them back gives the number.
 
 Python writes the same digits for the same number, and the C layer passes them on.
@@ -164,7 +166,7 @@ theorem lawfulPy_option_iff {α : Type} [ToPy α] [FromPy α] :
       rw [fromPy_option_of_ne_none (hne a), hα.fromPy_toPy]
       rfl
 
-/-- An option is `None` or its value, so the value must never be `None` itself. -/
+/-- An option is `None` or its value, and a plain value is never `None`, which the law needs. -/
 instance {α : Type} [ToPy α] [FromPy α] [LawfulPy α] [PlainPy α] : LawfulPy (Option α) :=
   lawfulPy_option_iff.mpr ⟨inferInstance, fun a h => by
     simpa [h, PyValue.isPlain] using PlainPy.isPlain_toPy a⟩
