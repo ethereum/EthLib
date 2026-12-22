@@ -1181,4 +1181,164 @@ theorem foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal
           omega)
     ⟨found, Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩ computed
 
+/-! ## Cross-operation exit-epoch freshness -/
+
+/-- Two first-validator lookups of one key name one index. -/
+private theorem index_eq_of_findValidatorByPubkey {state : BeaconState preset fork}
+    {key : Cryptography.Bls.BLSPubkey} {i j : ValidatorIndex}
+    (firstI : (findValidatorByPubkey state key).map (·.val) = some i.toNat)
+    (firstJ : (findValidatorByPubkey state key).map (·.val) = some j.toNat) :
+    i = j :=
+  UInt64.toNat_inj.mp (Option.some.inj (firstI.symm.trans firstJ))
+
+/-- A validator whose exit epoch is already set cannot exit voluntarily again. -/
+theorem processVoluntaryExit_ne_ok_of_exitEpoch_ne {mid : BeaconState preset fork}
+    {index : ValidatorIndex} {validator : Validator}
+    -- The state holds the validator at `index`.
+    (found : getValidator mid index = .ok validator)
+    -- The validator already has a non-default exit epoch.
+    (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    {signed : SignedVoluntaryExit}
+    -- The signed exit names `index`.
+    (named : signed.message.validatorIndex = index)
+    {after : BeaconState preset fork} :
+    -- Processing the voluntary exit cannot succeed.
+    processVoluntaryExit config checks mid signed ≠ .ok after := by
+  intro ok
+  obtain ⟨other, foundOther, _, stays, _⟩ := processVoluntaryExit_checks ok
+  rw [named, found] at foundOther
+  exact exiting (Except.ok.inj foundOther ▸ stays)
+
+/-- A consolidation request whose source validator already exits leaves the state unchanged. -/
+theorem processConsolidationRequest_eq_of_source_exitEpoch_ne {mid : BeaconState preset fork}
+    -- The fork is at least Electra.
+    (electra : .pectra ≤ fork) {index : ValidatorIndex} {validator : Validator}
+    -- The state holds the validator at `index`.
+    (found : getValidator mid index = .ok validator)
+    -- The validator already has a non-default exit epoch.
+    (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    {request : ConsolidationRequest}
+    -- The request source key first matches `index`.
+    (first : (findValidatorByPubkey mid request.sourcePubkey).map (·.val) = some index.toNat)
+    {after : BeaconState preset fork}
+    -- Processing the consolidation request succeeds.
+    (ok : processConsolidationRequest config mid electra request = .ok after) :
+    -- The state is unchanged.
+    after = mid := by
+  rcases consolidationRequest_cases ok with rfl | ⟨j, other, switch, _⟩ |
+    ⟨sourceIndex, source, _, _, accepted, _⟩
+  · rfl
+  · have sameIndex : j = index := index_eq_of_findValidatorByPubkey switch.first first
+    subst sameIndex
+    have sameValidator : other = validator :=
+      Except.ok.inj ((getValidator_eq_ok_iff.mpr switch.found).symm.trans found)
+    subst sameValidator
+    have valid := switch.valid
+    simp only [isValidSwitchToCompoundingRequest, Bool.and_eq_true, beq_iff_eq] at valid
+    exact absurd valid.2 exiting
+  · have sameIndex : sourceIndex = index :=
+      index_eq_of_findValidatorByPubkey accepted.sourceFirst first
+    subst sameIndex
+    have sameValidator : source = validator :=
+      Except.ok.inj ((getValidator_eq_ok_iff.mpr accepted.sourceAt).symm.trans found)
+    subst sameValidator
+    exact absurd accepted.sourceStays exiting
+
+/-- A consolidation request whose target validator already exits leaves the state unchanged. -/
+theorem processConsolidationRequest_eq_of_target_exitEpoch_ne {mid : BeaconState preset fork}
+    -- The fork is at least Electra.
+    (electra : .pectra ≤ fork) {index : ValidatorIndex} {validator : Validator}
+    -- The state holds the validator at `index`.
+    (found : getValidator mid index = .ok validator)
+    -- The validator already has a non-default exit epoch.
+    (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    {request : ConsolidationRequest}
+    -- The request target key first matches `index`.
+    (first : (findValidatorByPubkey mid request.targetPubkey).map (·.val) = some index.toNat)
+    {after : BeaconState preset fork}
+    -- Processing the consolidation request succeeds.
+    (ok : processConsolidationRequest config mid electra request = .ok after) :
+    -- The state is unchanged.
+    after = mid := by
+  rcases consolidationRequest_cases ok with rfl | ⟨j, other, switch, _⟩ |
+    ⟨_, _, targetIndex, target, accepted, _⟩
+  · rfl
+  · have sourceFirst : (findValidatorByPubkey mid request.sourcePubkey).map (·.val) =
+        some index.toNat := by rw [switch.same]; exact first
+    have sameIndex : j = index := index_eq_of_findValidatorByPubkey switch.first sourceFirst
+    subst sameIndex
+    have sameValidator : other = validator :=
+      Except.ok.inj ((getValidator_eq_ok_iff.mpr switch.found).symm.trans found)
+    subst sameValidator
+    have valid := switch.valid
+    simp only [isValidSwitchToCompoundingRequest, Bool.and_eq_true, beq_iff_eq] at valid
+    exact absurd valid.2 exiting
+  · have sameIndex : targetIndex = index :=
+      index_eq_of_findValidatorByPubkey accepted.targetFirst first
+    subst sameIndex
+    have sameValidator : target = validator :=
+      Except.ok.inj ((getValidator_eq_ok_iff.mpr accepted.targetAt).symm.trans found)
+    subst sameValidator
+    exact absurd accepted.targetStays exiting
+
+/-- A withdrawal request whose validator already exits leaves the state unchanged. -/
+theorem processWithdrawalRequest_eq_of_exitEpoch_ne {mid : BeaconState preset fork}
+    -- The fork is at least Electra.
+    (electra : .pectra ≤ fork) {index : ValidatorIndex} {validator : Validator}
+    -- The state holds the validator at `index`.
+    (found : getValidator mid index = .ok validator)
+    -- The validator already has a non-default exit epoch.
+    (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    {request : WithdrawalRequest}
+    -- The request key first matches `index`.
+    (first : (findValidatorByPubkey mid request.validatorPubkey).map (·.val) = some index.toNat)
+    {after : BeaconState preset fork}
+    -- Processing the withdrawal request succeeds.
+    (ok : processWithdrawalRequest config mid electra request = .ok after) :
+    -- The state is unchanged.
+    after = mid := by
+  rcases withdrawalRequest_cases ok with rfl | ⟨j, other, accepted, _⟩ |
+    ⟨j, other, _, accepted, _⟩
+  · rfl
+  · have sameIndex : j = index := index_eq_of_findValidatorByPubkey accepted.first first
+    subst sameIndex
+    have sameValidator : other = validator :=
+      Except.ok.inj ((getValidator_eq_ok_iff.mpr accepted.found).symm.trans found)
+    subst sameValidator
+    exact absurd (canRequestWithdrawal_eq_ok_true_iff.mp accepted.allowed).2.1 exiting
+  · have sameIndex : j = index := index_eq_of_findValidatorByPubkey accepted.first first
+    subst sameIndex
+    have sameValidator : other = validator :=
+      Except.ok.inj ((getValidator_eq_ok_iff.mpr accepted.found).symm.trans found)
+    subst sameValidator
+    exact absurd (canRequestWithdrawal_eq_ok_true_iff.mp accepted.allowed).2.1 exiting
+
+/-- Queueing a consolidation sets the source validator's exit epoch below the default maximum. -/
+theorem queueConsolidation_exitEpoch_ne {state mid : BeaconState preset fork}
+    -- The fork is at least Electra.
+    (electra : .pectra ≤ fork)
+    -- The minimum withdrawability delay is nonzero.
+    (delay : config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY ≠ 0)
+    {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
+    -- Queueing the consolidation succeeds.
+    (queued : queueConsolidation config state electra sourceIndex source targetIndex = .ok mid) :
+    -- The resulting state holds the updated source with a non-default exit epoch.
+    ∃ exited, getValidator mid sourceIndex = .ok exited ∧
+      exited.exitEpoch ≠ FAR_FUTURE_EPOCH := by
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps queued
+  obtain ⟨inside, writtenEq⟩ := setValidator_ok run.writtenOk
+  refine ⟨{ source with exitEpoch := run.churn.epoch, withdrawableEpoch := run.withdrawal }, ?_, ?_⟩
+  · simp only [ConsolidationRun.result, writtenEq]
+    exact getValidator_putValidator_self inside _
+  · have fits := (Base.Uint64.addChecked_ok_iff.mp run.withdrawalOk).1
+    have positive : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
+      rcases Nat.eq_zero_or_pos config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat with zero | pos
+      · exact absurd (UInt64.toNat_inj.mp (by simpa using zero)) delay
+      · exact pos
+    intro far
+    have farNat : run.churn.epoch.toNat = 2 ^ 64 - 1 := by
+      have := congrArg UInt64.toNat far
+      simpa [FAR_FUTURE_EPOCH] using this
+    omega
+
 end EthLib.Consensus

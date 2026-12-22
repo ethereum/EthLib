@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a validator whose exit epoch is already set cannot exit voluntarily again, and consolidation or withdrawal requests naming it leave the state unchanged ([#7039](https://github.com/ethereum/EthLib/pull/7039)).
+  `processVoluntaryExit_ne_ok_of_exitEpoch_ne`, `processConsolidationRequest_eq_of_source_exitEpoch_ne`, `processConsolidationRequest_eq_of_target_exitEpoch_ne`, `processWithdrawalRequest_eq_of_exitEpoch_ne` and `queueConsolidation_exitEpoch_ne` (new, `Consensus/Proofs/Transition/Requests.lean`) compose across voluntary exits, consolidations, and withdrawal requests.
 - In Lean, seven proofs about the events of a move of the fork choice store share one walk of `chainEvents` ([#7035](https://github.com/ethereum/EthLib/pull/7035)).
   A private lemma in `Consensus/Proofs/BeaconApi/ChainEvents.lean` reads both heads and states when each head, reorganization and finalized checkpoint event comes and some fields it carries.
   `chainEvents_head_iff`, `chainEvents_reorg_iff`, `chainEvents_reorg_optimistic`, `chainEvents_finalized_iff`, `chainEvents_finalized`, `chainEvents_finalized_optimistic` and the private `chainEvents_head_event` read it in place of their own walk.
