@@ -53,6 +53,54 @@ theorem dependentRoot_succ_of_ok {state : BeaconState preset fork} {epoch : Epoc
       simp only [found, reduceCtorEq] at read ⊢
     exact read
 
+/-- Both heads of a move of the store, when each of three kinds of event comes, and some fields. -/
+private theorem chainEvents_spec {config : Config}
+    {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    -- The events of one move of the store, from `before` to `after`.
+    (made : chainEvents config optimistic genesisRoot before after = .ok events) :
+    -- Both stores have a head, and the store before holds the old head block.
+    ∃ old new oldBlock, before.getHead config = .ok old ∧ after.getHead config = .ok new ∧
+      before.block old.root = .ok oldBlock ∧
+      -- A head event comes exactly when the head changes.
+      ((∃ event, .head event ∈ events) ↔ headChanged old new = true) ∧
+      -- It is the head event of the new head, from the slot of the old head block.
+      (∀ event, .head event ∈ events →
+        headEvent config after optimistic genesisRoot oldBlock.slot new = .ok event) ∧
+      -- A reorganization comes exactly when the head changes off the old head block.
+      ((∃ event, .chainReorg event ∈ events) ↔
+        headChanged old new = true ∧ after.isAncestor new { root := old.root } = .ok false) ∧
+      -- It names the new head block and its optimistic flag.
+      (∀ event, .chainReorg event ∈ events → event.newHeadBlock = new.root ∧
+        event.executionOptimistic = isNodeExecutionOptimistic config optimistic new) ∧
+      -- A finalized event comes exactly when the finalized checkpoint changes.
+      ((∃ event, .finalizedCheckpoint event ∈ events) ↔
+        before.finalizedCheckpoint ≠ after.finalizedCheckpoint) ∧
+      -- It names the new finalized checkpoint and the optimistic flag of its block.
+      (∀ event, .finalizedCheckpoint event ∈ events →
+        event.block = after.finalizedCheckpoint.root ∧
+        event.epoch = after.finalizedCheckpoint.epoch ∧
+        event.executionOptimistic =
+          isExecutionOptimistic config optimistic after.finalizedCheckpoint.root) := by
+  unfold chainEvents at made
+  rcases h1 : before.getHead config with _ | old <;>
+    rcases h2 : after.getHead config with _ | new <;>
+    simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
+      reduceCtorEq] at made
+  refine ⟨old, new, ?_⟩
+  -- The head event reads the old head block, so its result is named first.
+  rcases oldBlock : before.block old.root with _ | block <;>
+    simp only [oldBlock, reduceCtorEq] at made
+  refine ⟨block, rfl, rfl, rfl, ?_⟩
+  -- The reorganization reads the ancestor check, so its result is named next.
+  rcases ancestor : after.isAncestor new { root := old.root } with _ | flag <;>
+    simp only [ancestor] at made
+  all_goals repeat' split at made
+  all_goals try (cases made; done)
+  all_goals
+    injection made with made
+    subst made
+    simp_all
+
 /-- A head event of a change of the fork choice is that of the head of the store after it. -/
 private theorem chainEvents_head_event {config : Config}
     {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
@@ -60,22 +108,8 @@ private theorem chainEvents_head_event {config : Config}
     {event : HeadEvent} (listed : .head event ∈ events) :
     ∃ head previous, after.getHead config = .ok head ∧
       headEvent config after optimistic genesisRoot previous head = .ok event := by
-  unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | oldHead <;>
-    rcases h2 : after.getHead config with _ | newHead <;>
-    simp [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure] at made
-  refine ⟨newHead, ?_⟩
-  simp only [true_and]
-  repeat' split at made
-  all_goals try (cases made; done)
-  all_goals
-    injection made with made
-    subst made
-    simp only [List.mem_cons, List.mem_nil_iff, ChainEvent.head.injEq, reduceCtorEq,
-      or_false] at listed
-  all_goals
-    subst listed
-    exact ⟨_, by assumption⟩
+  obtain ⟨-, new, oldBlock, -, got, -, -, heads, -⟩ := chainEvents_spec made
+  exact ⟨new, oldBlock.slot, got, heads event listed⟩
 
 /-- A head event reads the head block, its state, and the two dependent roots of that state. -/
 private theorem headEvent_spec {config : Config} {store : Store preset fork}
@@ -211,16 +245,10 @@ theorem chainEvents_head_iff {config : Config} {genesisRoot : Root}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     (oldHead : before.getHead config = .ok old) (newHead : after.getHead config = .ok new) :
     (∃ event, .head event ∈ events) ↔ headChanged old new = true := by
-  unfold chainEvents at made
-  simp only [oldHead, newHead, Except.mapError, bind, Except.bind, pure, Except.pure] at made
-  rcases ancestor : after.isAncestor new ⟨old.root, .pending⟩ with _ | flag <;>
-    simp only [ancestor] at made
-  all_goals repeat' split at made
-  all_goals try (cases made; done)
-  all_goals
-    injection made with made
-    subst made
-    simp_all
+  obtain ⟨_, _, -, got, got', -, heads, -⟩ := chainEvents_spec made
+  cases oldHead.symm.trans got
+  cases newHead.symm.trans got'
+  exact heads
 
 /-- A reorganization comes exactly when the head changes and leaves the old head block behind.
 
@@ -231,16 +259,10 @@ theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
     (oldHead : before.getHead config = .ok old) (newHead : after.getHead config = .ok new) :
     (∃ event, .chainReorg event ∈ events) ↔
       headChanged old new = true ∧ after.isAncestor new { root := old.root } = .ok false := by
-  unfold chainEvents at made
-  simp only [oldHead, newHead, Except.mapError, bind, Except.bind, pure, Except.pure] at made
-  rcases ancestor : after.isAncestor new ⟨old.root, .pending⟩ with _ | flag <;>
-    simp only [ancestor] at made
-  all_goals repeat' split at made
-  all_goals try (cases made; done)
-  all_goals
-    injection made with made
-    subst made
-    simp_all
+  obtain ⟨_, _, -, got, got', -, -, -, reorgs, -⟩ := chainEvents_spec made
+  cases oldHead.symm.trans got
+  cases newHead.symm.trans got'
+  exact reorgs
 
 /-- A reorganization names the new head block, and is optimistic exactly when the new head is. -/
 theorem chainEvents_reorg_optimistic {config : Config} {genesisRoot : Root}
@@ -249,20 +271,8 @@ theorem chainEvents_reorg_optimistic {config : Config} {genesisRoot : Root}
     {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
     ∃ head, after.getHead config = .ok head ∧ event.newHeadBlock = head.root ∧
       event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
-  unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | old <;>
-    rcases h2 : after.getHead config with _ | new <;>
-    simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
-      reduceCtorEq] at made
-  refine ⟨new, rfl, ?_⟩
-  repeat' split at made
-  all_goals try (cases made; done)
-  all_goals
-    injection made with made
-    subst made
-    simp only [List.mem_append, List.mem_cons, List.mem_nil_iff, reduceCtorEq, or_false,
-      false_or, ChainEvent.chainReorg.injEq] at listed
-  all_goals (subst listed; exact ⟨rfl, rfl⟩)
+  obtain ⟨-, new, -, -, got, -, -, -, -, reorg, -⟩ := chainEvents_spec made
+  exact ⟨new, got, reorg event listed⟩
 
 
 /-- With at least two slots in an epoch, the epoch after that of any slot fits in 64 bits. -/
@@ -331,17 +341,8 @@ theorem chainEvents_finalized_iff {config : Config}
     (made : chainEvents config optimistic genesisRoot before after = .ok events) :
     (∃ event, .finalizedCheckpoint event ∈ events) ↔
       before.finalizedCheckpoint ≠ after.finalizedCheckpoint := by
-  unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | old <;>
-    rcases h2 : after.getHead config with _ | new <;>
-    simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
-      reduceCtorEq] at made
-  repeat' split at made
-  all_goals try (cases made; done)
-  all_goals
-    injection made with made
-    subst made
-    simp_all
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, finalized, -⟩ := chainEvents_spec made
+  exact finalized
 
 /-- A finalized event names the finalized checkpoint of the store after the change. -/
 theorem chainEvents_finalized {config : Config}
@@ -350,19 +351,9 @@ theorem chainEvents_finalized {config : Config}
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
     event.block = after.finalizedCheckpoint.root ∧
       event.epoch = after.finalizedCheckpoint.epoch := by
-  unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | old <;>
-    rcases h2 : after.getHead config with _ | new <;>
-    simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
-      reduceCtorEq] at made
-  repeat' split at made
-  all_goals try (cases made; done)
-  all_goals
-    injection made with made
-    subst made
-    simp only [List.mem_append, List.mem_cons, List.mem_nil_iff, reduceCtorEq, or_false,
-      false_or, ChainEvent.finalizedCheckpoint.injEq] at listed
-  all_goals (subst listed; exact ⟨rfl, rfl⟩)
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, fields⟩ := chainEvents_spec made
+  obtain ⟨block, epoch, -⟩ := fields event listed
+  exact ⟨block, epoch⟩
 
 /-- A finalized event is optimistic exactly when the pending node of the checkpoint block is. -/
 theorem chainEvents_finalized_optimistic {config : Config}
@@ -371,19 +362,8 @@ theorem chainEvents_finalized_optimistic {config : Config}
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
     event.executionOptimistic =
       isExecutionOptimistic config optimistic after.finalizedCheckpoint.root := by
-  unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | old <;>
-    rcases h2 : after.getHead config with _ | new <;>
-    simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
-      reduceCtorEq] at made
-  repeat' split at made
-  all_goals try (cases made; done)
-  all_goals
-    injection made with made
-    subst made
-    simp only [List.mem_append, List.mem_cons, List.mem_nil_iff, reduceCtorEq, or_false,
-      false_or, ChainEvent.finalizedCheckpoint.injEq] at listed
-  all_goals (subst listed; rfl)
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, fields⟩ := chainEvents_spec made
+  exact (fields event listed).2.2
 
 /-- A finalized event has an epoch above the finalized epoch before the change.
 
