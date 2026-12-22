@@ -6454,32 +6454,34 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the penalty and the rewards of a slashing fail with a division by zero on a zero divisor, as the consensus specification does ([#7109](https://github.com/ethereum/EthLib/pull/7109)).
+- In Lean, the penalty and the rewards of a slashing fail on a zero divisor with a division-by-zero error, as the consensus specification does ([#7109](https://github.com/ethereum/EthLib/pull/7109)).
   `slashValidator` (`Consensus/Mutators.lean`) fails on a zero `MIN_SLASHING_PENALTY_QUOTIENT` of the fork.
   `whistleblowerReward` (same file) fails on a zero `WHISTLEBLOWER_REWARD_QUOTIENT` of the fork, so it returns `Except AccessorError Gwei`.
   `proposerShare` (same file) fails on a zero `PROPOSER_REWARD_QUOTIENT` before Altair.
-  Before, Lean gave a quotient by 0 the value 0, so a slashing succeeded with no penalty, no reward or no proposer share.
+  Before, Lean gave a quotient by 0 the value 0, so a slashing succeeded with a zero penalty, reward or proposer share, depending on the zero quotient.
   The error is `.arith .divisionByZero`, as for the other zero divisors of the state accessors.
   An earlier step still fails first with its own error, such as the lookup of a validator that the registry lacks.
   With the `mainnet` and `minimal` presets, which are the only ones that the Python and C bindings take, each result is the same as before.
   `Preset.SlashingDivisorsPositive` (new, `Consensus/Proofs/Transition/Totality/SlashValidator.lean`) states that the quotients of the penalty and of the whistleblower reward are positive at a fork, and before Altair the quotient of the proposer reward too.
   From Altair it can hold with a zero `PROPOSER_REWARD_QUOTIENT`, which a slashing then does not read.
   `Preset.slashingDivisorsPositive_mainnet` and `Preset.slashingDivisorsPositive_minimal` (new, same file) prove it for the two presets at every fork.
-  `slashValidator_eq_divisionByZero_iff_of_room` (new, same file) states, for any whistleblower, that a slashing gives that error exactly when one of these divisors is zero, provided that its steps before the last division succeed.
+  `slashValidator_eq_divisionByZero_iff_of_steps` (new, same file) states, for any whistleblower, that a slashing gives that error exactly when one of these divisors is zero, provided that its steps before the last division succeed.
   `whistleblowerReward_eq_ok_iff` and `proposerShare_eq_divisionByZero_iff` (new, `Consensus/Proofs/Mutators.lean`) state the value of the reward and the zero divisor of the share.
+  `increaseBalance_ne_divisionByZero` (new, same file) states that raising a balance never divides by zero.
   `slashValidator_total_of_room` takes a proof of `Preset.SlashingDivisorsPositive` at the fork.
   As before, its room is for the validator that the state holds at the index.
   `slashValidator_total_of_block` (`Consensus/Proofs/Transition/Totality/ChainBlock.lean`) and `processAttesterSlashing_single_slashed_or_accepted_at` (`Consensus/Proofs/DirectSafety/Includable.lean`) take only the premise that the penalty quotient of the fork is not zero, since their other premises give the other two divisors.
   `proposerShare_eq_ok_iff` (`Consensus/Proofs/Mutators.lean`) also states that the quotient is not zero before Altair.
   `SlashValidatorRun` (same file) has two more fields at its end, `penaltyQuotient` and `rewardQuotient`, which state that those quotients are not zero.
-  `SlashValidatorRun.balance_result` (same file) writes the reward as the quotient that it is.
-  `SlashValidatorRun.proposerShare_ok` and `balance_slashValidator_proposer` (`Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`) return the reward with its equation.
+  `SlashValidatorRun.balance_result` (same file) states the whistleblower reward as the effective balance over its quotient, not through `whistleblowerReward`.
+  `SlashValidatorRun.proposerShare_ok` states the share of the reward written as the effective balance over its quotient.
+  `balance_slashValidator_proposer` (`Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`) returns the reward with its equation.
   So do `proposerSlashingReward_eq_ok_iff` and `attesterSlashingIndexReward_eq_ok_iff` (`Consensus/Proofs/BeaconApi/Rewards.lean`).
   `blockRewards_proposerSlashings_of_single` (same file) equates the result of `whistleblowerReward` to the slashing part.
   `coverage/characterizes.txt` claims that `whistleblowerReward_eq_ok_iff` and `proposerShare_eq_ok_iff` state the main contracts of their rules.
   Migration: bind the result of `whistleblowerReward`, or rewrite it with `whistleblowerReward_eq_ok_iff`.
   Give `slashValidator_total_of_room` a proof of its premise, for example `Preset.slashingDivisorsPositive_mainnet fork`.
-  Give the two theorems about a block its field `penalty`, for example `(Preset.slashingDivisorsPositive_mainnet fork).penalty`.
+  Give the two theorems about a block its field `penalty`, for example `(Preset.slashingDivisorsPositive_mainnet fork).penalty`, at `x.fork` for `processAttesterSlashing_single_slashed_or_accepted_at`.
 
 - A GRAFT for a joined topic that the outbound quota declines now gets a PRUNE with the pruning backoff, and that backoff is recorded ([#7096](https://github.com/ethereum/EthLib/pull/7096)).
   Under [gossipsub v1.1, "Outbound Mesh Quotas"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#outbound-mesh-quotas), a router whose mesh holds `D_hi` peers or more takes a GRAFT only from an outbound peer.

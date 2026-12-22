@@ -2588,7 +2588,7 @@ theorem proposerSlashingReward_eq_ok_iff {config : Config} {checks : SignatureCh
 
 It adds the reward when the state before the slashing can slash it, and nothing otherwise.
 
-The step succeeds exactly when the state holds the validator and any reward and sum compute. -/
+The step succeeds exactly when the state holds the validator, and any reward and sum succeed. -/
 theorem attesterSlashingIndexReward_eq_ok_iff {earned total : Gwei} {index : ValidatorIndex} :
     attesterSlashingIndexReward state earned index = .ok total ↔
       ∃ validator, getValidator state index = .ok validator ∧
@@ -2712,7 +2712,9 @@ private theorem getValidator_of_processAttesterSlashing {config : Config}
   getValidator_of_foldlM_slashIfSlashable (slashingIndices_nodup slashing) (fun _ _ => rfl)
     (foldlM_slashIfSlashable_of_processAttesterSlashing computed)
 
-/-- An attester slashing that the transition takes slashes a validator, so the reward divides. -/
+/-- An attester slashing that the transition takes slashes a validator.
+
+So the quotient of the whistleblower reward is not zero. -/
 private theorem rewardQuotient_ne_zero_of_processAttesterSlashing {config : Config}
     {checks : SignatureChecks} {after : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
@@ -2733,7 +2735,7 @@ private theorem rewardQuotient_ne_zero_of_processAttesterSlashing {config : Conf
 
 /-- The sums of an attester slashing fail only by an overflow, when the state holds its validators.
 
-The reward quotient must not be zero. -/
+The whistleblower reward quotient must not be zero. -/
 private theorem foldlM_attesterSlashingIndexReward_ok_or {indices : List ValidatorIndex}
     (quotient : (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0)
     (found : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator) :

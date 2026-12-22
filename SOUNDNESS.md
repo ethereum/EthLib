@@ -11701,7 +11701,7 @@ If the balance falls, the rise is zero.
 From Altair the sync aggregate part is the share of the proposer that the sync aggregate step computes, times the number of signatures.
 Each slashing part is what the slashings of its kind pay the proposer, which is the whistleblower of the slashings of its block.
 For each validator that they slash, that is the whole whistleblower reward, read in the state before its slashing.
-The reward is the effective balance of the validator over the whistleblower reward quotient of the fork.
+The reward is the effective balance of the validator over the whistleblower reward quotient of the fork, and fails when that quotient is zero.
 `whistleblowerReward` (`Consensus/Mutators.lean`) computes it, and `slashValidator` pays it with the same definition.
 `proposerSlashingReward_eq_ok_iff` shows that a proposer slashing adds that reward for the validator that it slashes, also when that validator is the proposer.
 `attesterSlashingReward_eq_ok_iff` and `attesterSlashingIndexReward_eq_ok_iff` show that an attester slashing adds it for each validator in both attestations that the state before the slashing can slash.
@@ -13207,9 +13207,10 @@ The slashing divides the effective balance by the quotient of its first penalty,
 Before Altair, it also divides that reward by the quotient of the proposer reward.
 A step before a division can fail first, with its own error.
 For example, a registry that lacks the validator gives the error of the lookup, also with a zero penalty quotient.
+The exit of the validator and the read of the slashings vector divide too; the theorems below take the success of both as premises.
 The slashing also divides the slot by `SLOTS_PER_EPOCH` to read the current epoch.
 That division has no check, since each `Preset` holds a proof that this constant is not zero.
-`Preset.SlashingDivisorsPositive` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) names the presets where the divisors that a slashing reads at a fork are positive.
+`Preset.SlashingDivisorsPositive` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) names the presets where the quotients of the penalty and of the rewards of a slashing are positive at a fork.
 They are the quotients of the penalty and of the whistleblower reward, and before Altair that of the proposer reward.
 From Altair a slashing does not read that last quotient, so a preset where it is zero can still satisfy the predicate.
 The mainnet and minimal presets are proved to satisfy it at every fork.
@@ -13219,7 +13220,7 @@ With positive divisors, the slashing then succeeds (`slashValidator_total_of_roo
 In a block of a chain within its bounds, the premises on the chain already give the quotients of the two rewards.
 So there only the penalty quotient is a premise (`slashValidator_total_of_block`, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`).
 Suppose instead only that the steps before the last division succeed, for any whistleblower.
-The slashing then divides by zero exactly when one of these divisors is zero (`slashValidator_eq_divisionByZero_iff_of_room`, `Consensus/Proofs/Transition/Totality/SlashValidator.lean`).
+The slashing then divides by zero exactly when one of these divisors is zero (`slashValidator_eq_divisionByZero_iff_of_steps`, `Consensus/Proofs/Transition/Totality/SlashValidator.lean`).
 That theorem needs no room for the two credits, since a credit that fails gives another error.
 
 The update of the effective balances checks its two divisors and fails where the specification does.

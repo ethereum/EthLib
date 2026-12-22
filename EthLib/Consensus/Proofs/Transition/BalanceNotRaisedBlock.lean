@@ -1719,11 +1719,10 @@ theorem balance_slashValidator_proposer {slashedIndex proposer : ValidatorIndex}
       getBeaconProposerIndex_increaseBalance run.raisedOk, run.proposerOk] at kept
     exact Except.ok.inj kept
   -- The penalty falls on the slashed validator, and the proposer earns its share, then the rest.
-  obtain ⟨reward, rewardOk, shareOk⟩ := run.proposerShare_ok found
-  have bound := proposerShare_le shareOk
-  obtain ⟨-, rfl⟩ := whistleblowerReward_eq_ok_iff.mp rewardOk
+  have bound := proposerShare_le (run.proposerShare_ok found)
   obtain ⟨paid, paidAt, paidValue⟩ := run.balance_result found held
-  refine ⟨_, paid, rewardOk, by rw [done]; exact paidAt, ?_⟩
+  refine ⟨_, paid, whistleblowerReward_eq_ok_iff.mpr ⟨run.rewardQuotient, rfl⟩,
+    by rw [done]; exact paidAt, ?_⟩
   simp only [other, Option.getD_none, same, ↓reduceIte] at paidValue
   omega
 

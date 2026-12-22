@@ -12,7 +12,7 @@ It then debits the validator a first penalty and credits the whistleblower rewar
 
 Each of those steps can fail on checked arithmetic or on a read outside the registry.
 
-A room on the state leaves only the zero divisors, with the proposer as whistleblower.
+With the proposer as whistleblower, a room on the state excludes each failure except a zero divisor.
 -/
 
 @[expose] public section
@@ -23,15 +23,15 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Fork}
 
-/-- Each constant of the preset that slashing a validator divides by at a fork is not zero.
+/-- The quotients of the penalty and of the rewards of a slashing at a fork are not zero.
 
 The quotient of the proposer reward counts only before Altair. -/
 structure Preset.SlashingDivisorsPositive (preset : Preset) (fork : Fork) : Prop where
-  -- The first penalty divides the effective balance.
+  /-- The first penalty divides the effective balance by this quotient. -/
   penalty : (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0
-  -- The whistleblower reward divides it too.
+  /-- The whistleblower reward divides it by this quotient. -/
   reward : (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0
-  -- Before Altair, the proposer share divides that reward.
+  /-- Before Altair, the proposer share divides that reward by this quotient. -/
   share : fork < .altair → preset.PROPOSER_REWARD_QUOTIENT ≠ 0
 
 /-- Each divisor of a slashing is positive in the mainnet preset. -/
@@ -68,17 +68,6 @@ structure SlashRoom (config : Config) (state : BeaconState preset fork) (validat
     b.toNat + validator.effectiveBalance.toNat < 2 ^ 64
   /-- The validator has a balance. -/
   balance : ∃ b, getBalance state index = .ok b
-
-/-- Raising a balance never divides by zero. -/
-private theorem increaseBalance_ne_divisionByZero {state : BeaconState preset fork}
-    {index : ValidatorIndex} {delta : Gwei} :
-    increaseBalance state index delta ≠ .error (.arith .divisionByZero) := by
-  by_cases inside : index.toNat < state.balances.data.size
-  · by_cases fits : state.balances.data[index.toNat].toNat + delta.toNat < 2 ^ 64
-    · rw [increaseBalance_eq_ok_iff.mpr ⟨inside, fits, rfl⟩]
-      simp
-    · simp [increaseBalance_eq_error_of_overflow inside (Nat.not_lt.mp fits)]
-  · simp [increaseBalance_eq_error_of_le delta (Nat.not_lt.mp inside)]
 
 /-- The first steps of a slashing succeed, so it goes on from the penalty.
 
@@ -230,7 +219,7 @@ theorem slashValidator_total_of_room {config : Config} {state : BeaconState pres
 The premises cover the steps before the last division, for any whistleblower.
 
 A later step can fail too, but with another error. -/
-theorem slashValidator_eq_divisionByZero_iff_of_room {config : Config}
+theorem slashValidator_eq_divisionByZero_iff_of_steps {config : Config}
     {state exited : BeaconState preset fork} {index proposer : ValidatorIndex}
     {validator : Validator} {amount balance : Gwei}
     {whistleblowerIndex : Option ValidatorIndex}

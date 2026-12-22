@@ -224,6 +224,17 @@ theorem increaseBalance_eq_error_of_overflow {state : BeaconState preset fork}
   simp [increaseBalance, getBalance, inside, addChecked, Nat.not_lt.mpr overflows, liftArith,
     bind, Except.bind, Except.mapError]
 
+/-- Raising a balance never divides by zero. -/
+theorem increaseBalance_ne_divisionByZero {state : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei} :
+    increaseBalance state index delta ≠ .error (.arith .divisionByZero) := by
+  by_cases inside : index.toNat < state.balances.data.size
+  · by_cases fits : state.balances.data[index.toNat].toNat + delta.toNat < 2 ^ 64
+    · rw [increaseBalance_eq_ok_iff.mpr ⟨inside, fits, rfl⟩]
+      simp
+    · simp [increaseBalance_eq_error_of_overflow inside (Nat.not_lt.mp fits)]
+  · simp [increaseBalance_eq_error_of_le delta (Nat.not_lt.mp inside)]
+
 /-- Lowering a balance at an index past the balances fails with that index. -/
 theorem decreaseBalance_eq_error_of_le {state : BeaconState preset fork}
     {index : ValidatorIndex} (delta : Gwei) (outside : state.balances.data.size ≤ index.toNat) :
@@ -1402,7 +1413,9 @@ theorem proposerShare_eq_ok_iff {reward share : Gwei} :
         omega
   · rw [liftArith, mapError_ok_iff, divChecked_ok_iff]
 
-/-- The proposer share divides by zero exactly before Altair with a zero proposer quotient. -/
+/-- The proposer share divides by zero exactly when the proposer reward quotient is zero.
+
+That holds only before Altair, since from Altair the share does not read that quotient. -/
 theorem proposerShare_eq_divisionByZero_iff {reward : Gwei} :
     proposerShare preset fork reward = .error (.arith .divisionByZero) ↔
       fork < .altair ∧ preset.PROPOSER_REWARD_QUOTIENT = 0 := by
@@ -1476,21 +1489,22 @@ theorem effectiveBalance_initiateValidatorExit {config : Config}
     obtain ⟨_, rfl⟩ := setValidator_ok set
     exact ⟨rfl, rfl, rfl, _, self, rfl⟩
 
-/-- The reward for the slashed validator, and the share of it that the proposer earns.
+/-- The share that the proposer of a slashing earns, of the reward for the slashed validator.
 
-That validator is read in the state before the slashing. -/
+That reward is the effective balance, read in the state before the slashing, over its quotient. -/
 theorem SlashValidatorRun.proposerShare_ok {config : Config} {state : BeaconState preset fork}
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
     {validator : Validator} (run : SlashValidatorRun config state slashedIndex whistleblowerIndex)
     (found : getValidator state slashedIndex = .ok validator) :
-    ∃ reward, whistleblowerReward preset fork validator = .ok reward ∧
-      proposerShare preset fork reward = .ok run.reward := by
+    proposerShare preset fork
+      (validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT) =
+        .ok run.reward := by
   -- The exit keeps the effective balance of the validator.
   obtain ⟨-, -, -, exitedValidator, exitedFound, effective⟩ :=
     effectiveBalance_initiateValidatorExit found run.exitedOk
   rw [run.validatorOk, Except.ok.injEq] at exitedFound
   subst exitedFound
-  exact ⟨_, whistleblowerReward_eq_ok_iff.mpr ⟨run.rewardQuotient, rfl⟩, effective ▸ run.rewardOk⟩
+  exact effective ▸ run.rewardOk
 
 /-- The balances after a slashing, read from the values of its run. -/
 theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState preset fork}
@@ -1516,7 +1530,7 @@ theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState 
         (if run.proposer.toNat = j then run.reward.toNat else 0) +
         -- The whistleblower gains the rest.
         (if (whistleblowerIndex.getD run.proposer).toNat = j then
-          -- The reward is its effective balance over the whistleblower reward quotient.
+          -- The reward is the effective balance of the slashed validator over its quotient.
           (validator.effectiveBalance /
             (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - run.reward.toNat
         else 0) := by
@@ -1583,9 +1597,7 @@ theorem balance_slashValidator {config : Config} {state after : BeaconState pres
   obtain ⟨run, rfl⟩ := slashValidator_ok computed
   obtain ⟨-, slot, lookahead, -⟩ := effectiveBalance_initiateValidatorExit found run.exitedOk
   obtain ⟨_, markedEq⟩ := setValidator_ok run.markedOk
-  obtain ⟨_, rewardOk, shareOk⟩ := run.proposerShare_ok found
-  obtain ⟨-, rfl⟩ := whistleblowerReward_eq_ok_iff.mp rewardOk
-  refine ⟨run.proposer, run.reward, fun fulu => ?_, shareOk,
+  refine ⟨run.proposer, run.reward, fun fulu => ?_, run.proposerShare_ok found,
     fun _ _ held => run.balance_result found held⟩
   obtain ⟨_, set⟩ := decreaseBalance_ok run.loweredOk
   obtain ⟨_, lowered⟩ := setBalance_ok set

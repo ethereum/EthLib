@@ -5,10 +5,10 @@ public import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.ExitsBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.ShapeBlock
-public import EthLib.Consensus.Proofs.Transition.Totality.SlashValidator
 public import EthLib.Consensus.Proofs.Transition.Totality.SlashedBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
+import EthLib.Consensus.Proofs.Transition.Totality.SlashValidator
 
 /-!
 # Proofs: a bounded block keeps the facts of a chain
@@ -1242,7 +1242,8 @@ private theorem slashingTurn_exitRoom
     exact ⟨exited, ok⟩
 
 /-- At the turn of an attester slashing of a block, slashing any validator in the registry succeeds.
--/
+
+It needs a first penalty quotient that is not zero. -/
 theorem slashValidator_total_of_block
     -- The slashings vector has a nonzero length.
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
