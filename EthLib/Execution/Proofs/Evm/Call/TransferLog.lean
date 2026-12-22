@@ -14,9 +14,7 @@ That log comes from the system address, and its last two topics hold the sender 
 
 A reader of that log gets back the sender, the recipient and the amount.
 
-The logs that a simulation reports get the same log from Glamsterdam.
-
-Before Glamsterdam, they get it from `0xee…ee`.
+A simulation reports the same log, from `0xee…ee` before Glamsterdam.
 -/
 
 @[expose] public section
@@ -111,23 +109,16 @@ structure LoggedMove where
   /-- The amount of ether, in wei. -/
   amount : Nat
 
-/-- The move of ether that a log records, or nothing when it is no transfer log.
-
-A transfer log of [EIP-7708][e7708] comes from the system address.
-
-It has three topics and 32 bytes of data.
-
-The topics are the hash of the Transfer event, the sender and the recipient.
-
-Each address topic holds 12 zero bytes, then the address.
-
-The data is the amount.
+/-- The move that a log records, or nothing when it is no transfer log of [EIP-7708][e7708].
 
 [e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification -/
 def loggedMove? (log : Log) : Option LoggedMove :=
+  -- The topics are the hash of the Transfer event, the sender and the recipient.
   match log.topics with
   | [event, sender, recipient] =>
+    -- The log comes from the system address, and its data is the 32-byte amount.
     if log.address = SYSTEM_ADDRESS ∧ event = TRANSFER_TOPIC ∧ log.data.size = 32 ∧
+        -- Each address topic holds 12 zero bytes, then the address.
         U256.toBeBytes (Address.ofHash sender).toU256 = sender ∧
         U256.toBeBytes (Address.ofHash recipient).toU256 = recipient then
       some
