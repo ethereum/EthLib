@@ -40,7 +40,7 @@ Not yet released.
   `BaseX.Alphabet.lawful_iff_roundtrip` (new, `Networking/Proofs/Encoding/BaseX.lean`) states it.
   No existing public statement changes.
 
-- In Lean, from Paris, a block that passes its transition adds no empty account.
+- In Lean, from Paris, a block that passes its transition adds no empty account ([#7058](https://github.com/ethereum/EthLib/pull/7058)).
   So a chain whose state holds none never reaches one by such blocks.
   `State.NoEmptyAccount` (new, `Execution/Proofs/State/NoEmptyAccount.lean`) says that no address of a state holds an account with nonce 0, balance 0 and no code.
   `stateTransition_emptyAccount` and `stateTransition_noEmptyAccount` (new, `Execution/Proofs/Blocks/NoEmptyAccount.lean`) prove it for a block.
