@@ -35,16 +35,6 @@ open EthLib.Execution.Fees.BaseFee
 open EthLib.Execution.State (State)
 open EthLib.Execution.Transactions (Transaction)
 
-/-- A block that passes the transition uses at most its gas limit. -/
-private theorem gasUsed_le_gasLimit_of_stateTransition {chain : BlockChain} {fork : Fork}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (h : stateTransition chain block checkSeal = .ok post) :
-    block.header.gasUsed ≤ block.header.gasLimit := by
-  obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨_, _, _, hHead⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
-  obtain ⟨-, -, -, used, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hHead
-  exact used
-
 /-- A block burns its gas used at its base fee out of the supply before it and what it creates.
 
 It also uses at most its gas limit.
@@ -64,7 +54,7 @@ private theorem paid_of_stateTransition {chain : BlockChain} {fork : Fork}
     simp only [headerBurnedWei, Transactions.baseFeeOf, hLondon, ↓reduceDIte, blockEnvironment]
     exact Nat.le_add_right _ _
   -- A block that passes its checks uses at most its gas limit.
-  refine ⟨gasUsed_le_gasLimit_of_stateTransition h, ?_⟩
+  refine ⟨stateTransition_gasUsed_le h, ?_⟩
   rw [Nat.mul_comm]
   omega
 
@@ -84,7 +74,7 @@ private theorem paid_five_fourths_of_stateTransition {chain : BlockChain} {fork 
         5 * (chain.state.supply + createdWei block) := by
   obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
   -- The block uses at most its gas limit.
-  refine ⟨gasUsed_le_gasLimit_of_stateTransition h, ?_⟩
+  refine ⟨stateTransition_gasUsed_le h, ?_⟩
   obtain ⟨run, -⟩ := stateTransition_steps h
   obtain ⟨hashes', hHashes', hOutput', -⟩ := runBody_eq_ok.mp run.bodyOk
   cases Except.ok.inj (hHashes'.symm.trans hHashes)
@@ -248,7 +238,7 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_256 {chain : BlockChain} {for
     expectedBaseFee hLondon block.header < 2 ^ 256 := by
   unfold expectedBaseFee
   -- The block uses at most its gas limit.
-  have used := gasUsed_le_gasLimit_of_stateTransition h
+  have used := stateTransition_gasUsed_le h
   rcases Nat.lt_or_ge (block.header.gasLimit / ELASTICITY_MULTIPLIER) block.header.gasUsed with
     above | atMost
   · -- A block above its target uses gas, so it holds a transaction.

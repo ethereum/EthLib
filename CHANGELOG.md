@@ -6156,6 +6156,19 @@ Not yet released.
   `forkChoiceResponse_exists_ok_of_gloas` (`Consensus/Proofs/BeaconApi/DebugReachable.lean`) drops its `optimistic.blocks = store.blocks` premise.
   Migration: pass `config` to `nodeValidity` and drop the `Except` bind; read `nodeView_execution` with the sides swapped and without `.ok`; use `chainHeads_flag` as an equation; drop the `sameBlocks` argument of `forkChoiceResponse_exists_ok_of_gloas`.
 
+- In Lean, from Glamsterdam, the receipts of a block that passes its transition pass every check of EIP-7975, so these checks drop none of them ([#7041](https://github.com/ethereum/EthLib/pull/7041)).
+  `checkPartialReceipts_of_stateTransitionWith` and `receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) take the bound on the total size only before Glamsterdam.
+  They read the block gas limit from the header instead of a supplied one.
+  `WireReceipt.sum_encode_size_le_of_stateTransitionWith` (new, same file) bounds the total size of the encoded wire forms, from Glamsterdam, by the gas used of the header divided by 8, rounded down.
+  `processTransaction_weightOf_le_blockGas_of_glamsterdam` (new, `Execution/Proofs/Transactions/LogsPaid.lean`) shows that the execution gas that a block counts for a transaction pays for its logs and its intrinsic gas.
+  It does so at any price that every LOG instruction pays, up to one transfer log of EIP-7708.
+  `stateGasMeter_prepareFirstFrame` (new, `Execution/Proofs/Transactions/StateGas.lean`) gives the reservoir that the first frame of a message starts with.
+  It also bounds the sum of the gas left, the spill and the committed spill of that frame by the gas of the message.
+  `stateGasUsed_nonneg_of_buyGas` (new, `Execution/Proofs/Transactions/StateGasUsed.lean`) states that, from Glamsterdam, the net state gas of a transaction that buys its gas is at least zero.
+  `stateTransition_gasUsed_le` (now public, moved to `Execution/Proofs/Blocks/BodyGas.lean`) states that a block that passes its transition uses at most its gas limit.
+  Migration: at the gas limit of the header, pass `fun _ => total` in place of `total`.
+  From Glamsterdam, the second theorem no longer states the total, and `WireReceipt.sum_encode_size_le_of_stateTransitionWith` gives it.
+
 - In Lean, `Nat.ceilDiv` (new, `Base/Nat.lean`) is the quotient rounded up, and every spec site that rounded a quotient up by hand now uses it ([#7033](https://github.com/ethereum/EthLib/pull/7033)).
   `wordCount` (`Execution/Evm/Words.lean`) is now `ceil(size / 32)` through it, and `ceil32` is 32 times the word count.
   Statements that restated these quantities in raw form now use `.ceilDiv`, such as `packBytes_size`, `length_blocksOf` and the `resolveStep_*` lemmas.

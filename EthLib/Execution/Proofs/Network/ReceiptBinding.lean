@@ -418,6 +418,37 @@ private theorem applyTransactions_receipt_logs {env : Evm.BlockEnvironment fork}
   change Evm.LogPrice.eight.factor * _ ≤ _
   omega
 
+/-- From Glamsterdam, the execution gas of a body that runs pays for its receipts.
+
+Each receipt counts 62 bytes and its logs at their weights of eight, and each byte costs 8 gas. -/
+private theorem applyTransactions_receipts_paid {env : Evm.BlockEnvironment fork}
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    (hGlam : .glamsterdam ≤ fork) (h : applyTransactions env body transactions = .ok output) :
+    8 * (output.receipts.map fun p => 62 + Evm.LogPrice.eight.weightOf p.2.logs).sum ≤
+      output.gas.execution := by
+  refine foldlM_ok_invariant (fun before : BodyOutput fork =>
+    8 * (before.receipts.map fun p => 62 + Evm.LogPrice.eight.weightOf p.2.logs).sum ≤
+      before.gas.execution) ?_ (Nat.zero_le _) h
+  rintro before ⟨tx, index⟩ after hBefore hStep
+  obtain ⟨run, rfl⟩ := applyTransaction_steps hStep
+  -- The transaction passed its checks, so its gas limit covers an intrinsic gas of at least 12000.
+  obtain ⟨hIntrinsic, hMin, -⟩ :=
+    validateTransaction_ok (checkInclusion_validateTransaction run.includedOk)
+  have hBase := TX_BASE_COST_le_intrinsicGas fork run.included.sender tx
+  have hLeast := intrinsicGas_le_minimumGas fork run.included.sender tx
+  have hPaid := processTransaction_weightOf_le_blockGas_of_glamsterdam Evm.LogPrice.eight hGlam
+    (by omega) run.outOk
+  -- The intrinsic gas pays for the 62 bytes and for one transfer log: `8 * 62 + 1464 ≤ 12000`.
+  have hAllowance : Evm.LogPrice.eight.allowance fork = 1464 := by
+    simp [Evm.LogPrice.allowance, Evm.LogPrice.eight, hGlam]
+  change 8 * _ + _ ≤ _ at hPaid
+  simp only [GasCosts.TX_BASE_COST] at hBase
+  dsimp only [ApplyTransactionRun.result]
+  rw [BlockGas.add]
+  simp only [List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons,
+    List.sum_nil, makeReceipt]
+  omega
+
 /-- The receipts of a block that passes its transition record their gas in 64 bits.
 
 Its transactions have gas limits below `2^64` too.
@@ -493,6 +524,66 @@ theorem WireReceipt.encode_size_le_of_stateTransitionWith {chain : BlockChain}
   rw [Nat.le_div_iff_mul_le (by decide)]
   omega
 
+/-- The sizes of the encodings of a prefix add up to at most the bounds on the whole list. -/
+private theorem sum_sizes_le {α : Type} {form : α → Item} {bound : α → Nat} :
+    (xs : List α) → (∀ x ∈ xs, ∀ e, encode (form x) = .ok e → e.size ≤ bound x) →
+    {items : List Item} → {sizes : List Nat} → items <+: xs.map form →
+    List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) items sizes →
+      sizes.sum ≤ (xs.map bound).sum
+  | _, _, _, _, _, .nil => Nat.zero_le _
+  | [], _, _, _, first, .cons _ _ => absurd (List.eq_nil_of_prefix_nil first) (by simp)
+  | x :: xs, within, _, _, first, .cons ⟨e, he, hsize⟩ rest => by
+    obtain ⟨rfl, front⟩ := List.cons_prefix_cons.mp first
+    have := within x (by simp) e he
+    have := sum_sizes_le xs (fun y hy => within y (by simp [hy])) front rest
+    simp only [List.map_cons, List.sum_cons]
+    omega
+
+/-- From Glamsterdam, the gas used of a block bounds the total size of its encoded wire receipts.
+
+The block must pass its transition.
+
+The bound is that gas divided by 8, in bytes, and it holds for every prefix of the receipts. -/
+theorem WireReceipt.sum_encode_size_le_of_stateTransitionWith {chain : BlockChain}
+    -- Take the block and its result.
+    {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
+    -- The fork is Glamsterdam or later.
+    (hGlam : .glamsterdam ≤ fork)
+    -- The block passes its transition on the chain, with the result `result`.
+    (checked : stateTransitionWith .none chain block checkSeal = .ok result)
+    -- Take the items and their sizes.
+    {items : List Item} {sizes : List Nat}
+    -- The items are a prefix of the wire forms.
+    (first : items <+: (result.output.receipts.map WireReceipt.ofConsensus).map Codec.toItem)
+    -- Each size is that of the encoding of its item.
+    (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) items sizes) :
+    -- The sizes add up to at most the gas used of the header divided by 8, rounded down.
+    sizes.sum ≤ block.header.gasUsed / 8 := by
+  obtain ⟨-, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp checked
+  obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
+  obtain ⟨_, _, txs, -, -, executed, hOutput⟩ := applyBody_toBodyOutput applied
+  have hReceipts : result.output.receipts = txs.receipts := congrArg (·.receipts) hOutput
+  have hExecution : result.output.gas.execution = txs.gas.execution :=
+    congrArg (·.gas.execution) hOutput
+  have hPaid := applyTransactions_receipts_paid hGlam executed
+  rw [← hReceipts, ← hExecution] at hPaid
+  -- The header records the larger of the execution gas and the state gas.
+  have hUsed : result.output.gas.execution ≤ block.header.gasUsed := by
+    rw [← (of_outputChecks checksOk).1]
+    exact Nat.le_max_left _ _
+  -- Each cumulative gas fits in 64 bits, so 62 bytes and the weights of eight bound each size.
+  have hCumulative := (cumulativeGasUsed_lt_of_stateTransitionWith checked
+    fun early => absurd (Nat.le_trans (by decide) hGlam) (Nat.not_le.mpr early)).2
+  rw [List.map_map] at first
+  have hSum := sum_sizes_le _
+    (fun p hp e he => encode_wireReceipt_size_le (r := WireReceipt.ofConsensus p)
+      (hCumulative p hp) he) first sized
+  rw [Nat.le_div_iff_mul_le (by decide)]
+  refine Nat.le_trans ?_ hUsed
+  refine Nat.le_trans ?_ hPaid
+  rw [Nat.mul_comm]
+  exact Nat.mul_le_mul_left 8 hSum
+
 /-- Two lists related item by item have one length, and relate the items at each index. -/
 private theorem forall₂_getElem {α β : Type} {R : α → β → Prop} :
     {xs : List α} → {ys : List β} → List.Forall₂ R xs ys →
@@ -505,7 +596,11 @@ private theorem forall₂_getElem {α β : Type} {R : α → β → Prop} :
     | zero => exact hr
     | succ i => exact hall i (by simpa using hx) (by simpa using hy)
 
-/-- The wire forms of the receipts of a block that passes its transition pass EIP-7975's checks. -/
+/-- The wire forms of the receipts of a block that passes its transition pass EIP-7975's checks.
+
+Before Glamsterdam, the bound on their total is a premise.
+
+Before Fusaka, so is the cap on the gas limit of the block. -/
 theorem checkPartialReceipts_of_stateTransitionWith {chain : BlockChain}
     -- Take the block and its result.
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
@@ -519,16 +614,25 @@ theorem checkPartialReceipts_of_stateTransitionWith {chain : BlockChain}
     (first : items <+: (result.output.receipts.map WireReceipt.ofConsensus).map Codec.toItem)
     -- Each size is that of the encoding of its item.
     (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) items sizes)
-    -- Take a supplied block gas limit.
-    {blockGasLimit : Nat}
-    -- Assume the sizes add up to at most that limit divided by 8, rounded down.
-    (total : sizes.sum ≤ blockGasLimit / 8) :
-    -- The sizes pass the checks, with the gas limits of the transactions of the block.
-    checkPartialReceipts (block.transactions.map (·.gas.toNat)) blockGasLimit sizes = .ok () := by
+    -- Before Glamsterdam, assume they add up to at most the block gas limit over 8, rounded down.
+    (total : fork < .glamsterdam → sizes.sum ≤ block.header.gasLimit / 8) :
+    -- The sizes pass the checks, with the gas limits of the transactions and of the block.
+    checkPartialReceipts (block.transactions.map (·.gas.toNat)) block.header.gasLimit sizes =
+      .ok () := by
   obtain ⟨hlen, hsized⟩ := forall₂_getElem sized
   have hpre := first.length_le
   simp only [List.length_map] at hpre
-  refine checkPartialReceipts_eq_ok_iff.mpr ⟨?_, fun i hs hg => ?_, total⟩
+  -- From Glamsterdam the gas used bounds the total, and the header keeps it within the gas limit.
+  have hTotal : sizes.sum ≤ block.header.gasLimit / 8 := by
+    by_cases hGlam : .glamsterdam ≤ fork
+    · have hPost : stateTransition chain block checkSeal = .ok result.postState := by
+        rw [stateTransition, checked]
+        rfl
+      exact Nat.le_trans
+        (WireReceipt.sum_encode_size_le_of_stateTransitionWith hGlam checked first sized)
+        (Nat.div_le_div_right (stateTransition_gasUsed_le hPost))
+    · exact total (Nat.lt_of_not_le hGlam)
+  refine checkPartialReceipts_eq_ok_iff.mpr ⟨?_, fun i hs hg => ?_, hTotal⟩
   · obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
     obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
     obtain ⟨_, _, txs, -, -, executed, receiptsEq⟩ := applyBody_receipts applied
@@ -558,7 +662,9 @@ private theorem forall₂_map_fst_snd {α β : Type} {R : α → β → Prop} :
   | [], _ => .nil
   | p :: ps, h => .cons (h p (by simp)) (forall₂_map_fst_snd ps fun q hq => h q (by simp [hq]))
 
-/-- From eth/70, when a run of receipt parts completes for a block that passes its transition. -/
+/-- From eth/70, when a run of receipt parts completes for a block that passes its transition.
+
+Before Glamsterdam, the list held also meets the bound on the total. -/
 theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
     -- Take the chain, the block, its result and the version.
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool}
@@ -569,21 +675,21 @@ theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
     (checked : stateTransitionWith .none chain block checkSeal = .ok result)
     -- Before Fusaka, assume the gas limit of the block below `2^64`.
     (hGas : fork < .fusaka → block.header.gasLimit < 2 ^ 64)
-    -- Take a supplied block gas limit, the held receipts, the parts, the last part and the list.
-    {blockGasLimit : Nat} {held finalPart retained : List (Item × Nat)}
-    {parts : List (List (Item × Nat))} {items : List Item}
+    -- Take the held receipts, the parts, the last part and the lists that the node ends with.
+    {held finalPart retained : List (Item × Nat)} {parts : List (List (Item × Nat))}
+    {items : List Item}
     -- The items of the held receipts, the parts and the last part are the wire forms, in order.
     (assembled : ((held ++ parts.flatten) ++ finalPart).map Prod.fst =
       (result.output.receipts.map WireReceipt.ofConsensus).map Codec.toItem)
     -- Each held receipt and each receipt of a part comes with the size of its encoding.
     (sized : ∀ p ∈ held ++ parts.flatten, ∃ e, encode p.1 = .ok e ∧ e.size = p.2) :
-    -- With the gas limits of the transactions, the node keeps each part cut short.
+    -- With the gas limits of the transactions and of the block, the node keeps each part cut short.
     (receiveHeldParts version fork block.header.receiptRoot
-        (block.transactions.map (·.gas.toNat)) blockGasLimit held parts = some retained ∧
+        (block.transactions.map (·.gas.toNat)) block.header.gasLimit held parts = some retained ∧
       -- It then reads the last part with the flag clear, and the list completes with `items`.
       receiveReceiptsPart version fork block.header.receiptRoot
-        (block.transactions.map (·.gas.toNat)) blockGasLimit retained retained.length finalPart
-        false = .complete items) ↔
+        (block.transactions.map (·.gas.toNat)) block.header.gasLimit retained retained.length
+        finalPart false = .complete items) ↔
       -- The list held before the last part is the held receipts followed by every part.
       retained = held ++ parts.flatten ∧
         -- The completed list is the wire forms, which match the root by the transition.
@@ -592,12 +698,12 @@ theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
         (parts = [] ∨
           -- Otherwise the list held has fewer receipts than the block has transactions.
           retained.length < block.transactions.length ∧
-          -- Instead of the checks of EIP-7975, its sizes add up to at most the limit divided by 8.
-          (retained.map Prod.snd).sum ≤ blockGasLimit / 8) := by
+          -- Before Glamsterdam, its sizes also add up to at most the block gas limit divided by 8.
+          (fork < .glamsterdam → (retained.map Prod.snd).sum ≤ block.header.gasLimit / 8)) := by
   rw [receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith hv checked assembled]
   constructor
   · rintro ⟨rfl, rfl, last⟩
-    refine ⟨rfl, rfl, last.imp id fun ⟨hl, hc⟩ => ⟨by simpa using hl, ?_⟩⟩
+    refine ⟨rfl, rfl, last.imp id fun ⟨hl, hc⟩ => ⟨by simpa using hl, fun _ => ?_⟩⟩
     exact (checkPartialReceipts_eq_ok_iff.mp hc).2.2
   · rintro ⟨rfl, rfl, last⟩
     refine ⟨rfl, rfl, last.imp id fun ⟨hl, ht⟩ => ⟨by simpa using hl, ?_⟩⟩
