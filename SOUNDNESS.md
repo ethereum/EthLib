@@ -3523,7 +3523,8 @@ It does not show which accounts a given contract or transaction reads, such as t
 `sameOutside_delegate` proves that a delegation changes no account, storage or transient storage but the authority's.
 `getCode_delegate_of_ne` proves that a delegation keeps the code under every hash but the hash of the code it sets.
 `getCode_delegate_self` proves that a delegation stores the code it sets under its hash, when that hash is not the hash of the empty code.
-Up to BPO5, EthLib refunds an authority that has an account, while step 7 of [EIP-7702](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior) refunds one that is not empty.
+Up to BPO5, EthLib refunds an authority that has an account, as the rationale of [EIP-7702](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#charge-maximum-cost-upfront) says.
+Step 7 of [its behavior](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior) refunds one that is not empty.
 `refund_applyAuthorization_of_not_empty` (`Execution/Proofs/Transactions/NoEmptyAccount.lean`) proves that the two agree for an accepted authorization, from Paris on.
 It assumes that the authority holds no empty account before the first authorization of the list.
 

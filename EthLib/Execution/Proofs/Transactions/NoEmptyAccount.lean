@@ -61,14 +61,13 @@ An accepted authorization refunds 25000 - 12500 = 12500 unless its authority is 
 
 EthLib tests whether the authority has an account, and the two agree here.
 
-The proof needs Paris or later, and no empty account at the authority before the first authorization.
--/
+It assumes Paris or later, and no empty account at the authority before the first authorization. -/
 theorem refund_applyAuthorization_of_not_empty {chainId : Nat} {authority : Address}
     -- Take an authorization, those before it in the list, and what they leave.
     {earlier : List Authorization} {auth : Authorization} {start before after : Delegations Meter}
     -- The fork is Paris or later.
     (hparis : .paris ≤ fork)
-    -- The fork is BPO5 or earlier.
+    -- The fork is before Glamsterdam, so BPO5 or earlier.
     (hglamsterdam : fork < .glamsterdam)
     -- The authority holds no empty account before the first authorization of the list.
     (notEmpty : start.state.getAccountOptional authority ≠ some EMPTY_ACCOUNT)

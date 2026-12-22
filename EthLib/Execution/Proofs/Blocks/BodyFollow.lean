@@ -119,7 +119,7 @@ theorem stateTransition_rebuild_of_wipeAllowed
     -- That assumption on the run fails on mainnet only for a creation at one of 28 accounts.
     (RebuildReady.start hcode hdelegations) hwipes h
 
-/-- If no account is empty before a block, the list it commits to tells which are absent after it.
+/-- With no empty account before a block, that state and its access list tell who has none after.
 
 The fork is Glamsterdam or later.
 
