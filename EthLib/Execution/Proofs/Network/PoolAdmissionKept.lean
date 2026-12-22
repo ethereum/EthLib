@@ -7,11 +7,13 @@ import EthLib.Execution.Proofs.Evm.Call.Rebuild
 /-!
 # Proofs: a pooled transaction of an account that no block lets sign or pay stays pooled
 
-From Cancun through Hegotá, take an account with no code and a nonzero nonce.
+From Cancun on, take an account with no code and a nonzero nonce.
 
-Suppose no block holds a signature that recovers to it, and no frame transaction lets it pay.
+Suppose no transaction or EIP-7702 authorization in a block recovers to it.
 
-A transaction that the pool admits for it then stays admitted along the run.
+Suppose no frame transaction sends from it or lets it pay, and it is not the EIP-8141 entry point.
+
+A transaction that the pool admits for it at the start of the run is still admitted at the end.
 -/
 
 @[expose] public section
@@ -24,18 +26,22 @@ open EthLib.Execution.Evm
 open EthLib.Execution.State (TransactionState EMPTY_CODE_HASH)
 open EthLib.Execution.Transactions
 
-/-- From Cancun, a pooled transaction of an account that no block lets sign or pay stays pooled.
+/-- A pooled transaction of an account that no block from Cancun on lets sign or pay stays pooled.
 
-The account has no code and a nonzero nonce, and no block lets it sign or pay.
+The account has no code and a nonzero nonce, and it is not the EIP-8141 entry point.
+
+No block lets it sign or pay.
 
 The pool checks the transaction under the same fork and chain ID at both ends of the run. -/
 theorem eoa_admitToPool_kept_of_reaches {address : Address}
     {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
     -- Every admitted block runs at Cancun or later.
+    --
+    -- The proof needs the EIP-6780 deletion rule of Cancun; earlier forks are not covered.
     (forks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
     -- No admitted frame transaction has `address` as its sender or as a payer of a frame.
     --
-    -- A frame transaction carries no signature to recover, so its sender is named here.
+    -- A frame transaction has no outer signature to recover, so its sender is excluded here.
     (notInFrames : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
       ∀ frameTx, tx = .frame frameTx → frameTx.sender ≠ address ∧
         ∀ fr ∈ frameTx.frames, fr.flags.approvePayment = true →
@@ -46,7 +52,7 @@ theorem eoa_admitToPool_kept_of_reaches {address : Address}
         address ∉ tx.authorizations.filterMap recoverAuthority)
     -- The chain reaches `chain'` through admitted blocks.
     {chain chain' : BlockChain} (run : chain.Reaches allowed chain')
-    -- The account is not the EIP-8141 entry point.
+    -- The account is not the EIP-8141 entry point, whose key nobody holds.
     (notEntry : ENTRY_POINT ≠ address)
     -- The account starts with empty code.
     (codeless : (chain.account address).codeHash = EMPTY_CODE_HASH)

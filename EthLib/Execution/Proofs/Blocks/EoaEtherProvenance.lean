@@ -7,11 +7,13 @@ import EthLib.Execution.Proofs.Blocks.StorageInvariant
 /-!
 # Proofs: an account that no block lets sign or pay keeps its ether
 
-From Cancun through Hegotá, take an account with no code and a nonzero nonce.
+From Cancun on, take an account with no code and a nonzero nonce.
 
-Suppose no block holds a signature that recovers to it, and no frame transaction lets it pay.
+Suppose no transaction or EIP-7702 authorization in a block recovers to it.
 
-Its balance then never drops, and its nonce and empty code stay the same.
+Suppose no frame transaction sends from it or lets it pay, and it is not the EIP-8141 entry point.
+
+Its balance at the end of the run is at least its first balance, and its nonce and empty code stay.
 -/
 
 @[expose] public section
@@ -26,6 +28,7 @@ open EthLib.Execution.Transactions
 
 /-! ## What stays safe for an account -/
 
+/-- The balance at `A` does not drop, and its nonce and code hash stay the same. -/
 private def Safe (A : Address) (s t : TransactionState) : Prop :=
   (s.getAccount A).balance.toNat ≤ (t.getAccount A).balance.toNat ∧
     (t.getAccount A).nonce = (s.getAccount A).nonce ∧
@@ -179,6 +182,7 @@ private theorem nopend_adoptClear {A address : Address} {t : TransactionState}
   rw [(adoptCode_fields t address codeHash).2.2.2.2.2.2.2.2] at hm
   exact hp hm.2
 
+/-- The frame transaction, if any, neither comes from `A` nor lets `A` pay. -/
 private def FrameOk (A : Address) (frame : Option FrameView) : Prop :=
   ∀ view, frame = some view → view.env.tx.sender ≠ A ∧
     ∀ f ∈ view.env.tx.frames, f.flags.approvePayment = true → view.env.tx.resolveTarget f ≠ A
@@ -266,6 +270,7 @@ private theorem approve_nopend {A : Address} {evm : Evm fork Meter} :
       (fun h => TransactionState.pendingCode_modifyState h) ha
   rw [e]; exact hp
 
+/-- A run may start: no value leaves `A`, and any code that runs at `A` is empty. -/
 private def StartOk (A : Address) : BurnStart fork Meter → Prop
   | .frame evm | .body evm => evm.message.currentTarget = A → evm.code.size = 0
   | .call message _ _ _ =>
@@ -549,7 +554,7 @@ private theorem nopend_processMessage {A : Address} {message : Message fork}
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- The message succeeds.
     (h : processMessage fork message state substate meter held = .ok ended)
-    -- The message starts as allowed, and its frame transaction leaves `A` out.
+    -- The message may start, and its frame transaction neither comes from `A` nor lets it pay.
     (ok : StartOk A (.call message state substate meter)) (plain : FrameOk A message.txEnv.frame)
     -- `A` has empty code.
     (codeless : (state.getAccount A).codeHash = EMPTY_CODE_HASH)
@@ -567,7 +572,7 @@ private theorem nopend_processCreateMessage {A : Address} {message : Message for
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- Creating a contract succeeds.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
-    -- The message starts as allowed, and its frame transaction leaves `A` out.
+    -- The message may start, and its frame transaction neither comes from `A` nor lets it pay.
     (ok : StartOk A (.create message state substate meter))
     (plain : FrameOk A message.txEnv.frame)
     -- `A` has empty code.
@@ -640,7 +645,7 @@ private theorem safe_processMessageCall {A : Address}
     (fresh : A ∉ state.createdAccounts)
     -- `A` has no pending code.
     (nopend : A ∉ state.pendingCode) :
-    -- The account at `A` is kept, and the message creates no account there.
+    -- The balance at `A` does not drop, its nonce and code hash stay, and `A` is not created.
     Safe A state output.state ∧ A ∉ output.state.createdAccounts := by
   rw [processMessageCall_unfold] at h
   cases hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid with
@@ -757,7 +762,7 @@ private theorem safe_runTransaction {A : Address}
     (codeless : ((TransactionState.ofBlock block).getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (hnonce : ((TransactionState.ofBlock block).getAccount A).nonce ≠ 0) :
-    -- The account at `A` keeps its balance floor, nonce and code hash.
+    -- The balance at `A` does not drop, and its nonce and code hash stay the same.
     Safe A (TransactionState.ofBlock block) out.state := by
   obtain ⟨target, bought, message, output, settled, htarget, hbought, hmessage, houtput, hsettle,
     hdelete, same⟩ := runTransaction_deletes_created hfork h
@@ -811,7 +816,7 @@ private theorem safe_processTransaction {A : Address}
     (codeless : ((TransactionState.ofBlock block).getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (hnonce : ((TransactionState.ofBlock block).getAccount A).nonce ≠ 0) :
-    -- The account at `A` keeps its balance floor, nonce and code hash.
+    -- The balance at `A` does not drop, and its nonce and code hash stay the same.
     Safe A (TransactionState.ofBlock block) out.state := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam] at h
@@ -829,6 +834,7 @@ private theorem nopend_writePendingCode {A : Address} {s : TransactionState}
       rw [(adoptCode_fields t address codeHash).2.2.2.2.2.2.2.2]; exact ht)
     (fun t _ => by simp)
 
+/-- The account at `A` is kept, has no pending code, and the block state is unchanged. -/
 private def FrameGood (A : Address) (s0 s : TransactionState) : Prop :=
   Safe A s0 s ∧ A ∉ s.pendingCode ∧ s.blockState = s0.blockState
 
@@ -845,7 +851,7 @@ private theorem frameSteps_safe {A : Address} {s0 : TransactionState}
     (hframes : ∀ f ∈ env.tx.frames, f.flags.approvePayment = true → env.tx.resolveTarget f ≠ A)
     -- `A` is not the EIP-8141 entry point.
     (hentry : ENTRY_POINT ≠ A) :
-    -- Every frame step keeps the account at `A`, no pending code there, and the block.
+    -- Each frame step keeps the account at `A`, no pending code there, and the block state.
     FrameSteps fork blockEnv env gasPrice precompiles (FrameGood A s0) where
   read _ hP := ⟨hP.1.trans (Safe.of_getAccount_eq (getAccount_recordAccountRead _ _ _)), hP.2.1,
     hP.2.2⟩
@@ -940,11 +946,12 @@ private theorem safe_processFrameTransaction {A : Address} {s0 : TransactionStat
     (hframes : ∀ f ∈ env.tx.frames, f.flags.approvePayment = true → env.tx.resolveTarget f ≠ A)
     -- `A` is not the EIP-8141 entry point.
     (hentry : ENTRY_POINT ≠ A)
-    -- Processing the frame transaction succeeds from a valid state.
+    -- Processing the frame transaction succeeds.
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out)
+    -- The account at `A` is kept so far, with no pending code there, and the same block state.
     (valid : FrameGood A s0 state) :
-    -- The post-state remains valid for `A`.
+    -- The same holds after the frame transaction.
     FrameGood A s0 out.state := by
   obtain ⟨run, hrun, -, ⟨mid, h1, h2⟩⟩ := processFrameTransaction_eq_ok (h := h)
   have g := (frameSteps_safe codeless0 nonce0 hsend hframes hentry).runFrames _ _ _ run hrun
@@ -1012,7 +1019,7 @@ private theorem safe_applyBody {A : Address}
     (codeless : ((TransactionState.ofBlock start).getAccount A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (hnonce : ((TransactionState.ofBlock start).getAccount A).nonce ≠ 0) :
-    -- The account at `A` is preserved across the block body.
+    -- The balance at `A` does not drop, and its nonce and code hash stay the same.
     Safe A (TransactionState.ofBlock start) (TransactionState.ofBlock output.block) := by
   let P : EthLib.Execution.State.BlockState → Prop := fun b =>
     Safe A (TransactionState.ofBlock start) (TransactionState.ofBlock b)
@@ -1131,7 +1138,7 @@ private theorem safe_stateTransition {A : Address}
     (codeless : (chain.account A).codeHash = EMPTY_CODE_HASH)
     -- `A` has a nonzero nonce.
     (hnonce : (chain.account A).nonce ≠ 0) :
-    -- The account at `A` keeps its balance floor, nonce, and code hash.
+    -- The balance at `A` does not drop, and its nonce and code hash stay the same.
     (chain.account A).balance.toNat ≤ ((chain.addBlock block post).account A).balance.toNat ∧
       ((chain.addBlock block post).account A).nonce = (chain.account A).nonce ∧
       ((chain.addBlock block post).account A).codeHash = (chain.account A).codeHash := by
@@ -1149,14 +1156,18 @@ private theorem safe_stateTransition {A : Address}
 
 The account has no code and a nonzero nonce.
 
-No signature in a block recovers to it, and no frame transaction lets it send or pay. -/
+No transaction or EIP-7702 authorization recovers to it.
+
+No frame transaction lets it send or pay. -/
 theorem eoa_account_kept_of_reaches {address : Address}
     {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
     -- Every admitted block runs at Cancun or later.
+    --
+    -- The proof needs the EIP-6780 deletion rule of Cancun; earlier forks are not covered.
     (forks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
     -- No admitted frame transaction has `address` as its sender or as a payer of a frame.
     --
-    -- A frame transaction carries no signature to recover, so its sender is named here.
+    -- A frame transaction has no outer signature to recover, so its sender is excluded here.
     (notInFrames : ∀ chain fork block, allowed chain fork block → ∀ tx ∈ block.transactions,
       ∀ frameTx, tx = .frame frameTx → frameTx.sender ≠ address ∧
         ∀ fr ∈ frameTx.frames, fr.flags.approvePayment = true →
@@ -1167,7 +1178,7 @@ theorem eoa_account_kept_of_reaches {address : Address}
         address ∉ tx.authorizations.filterMap recoverAuthority)
     -- The chain reaches `chain'` through admitted blocks.
     {chain chain' : BlockChain} (run : chain.Reaches allowed chain')
-    -- The account is not the EIP-8141 entry point.
+    -- The account is not the EIP-8141 entry point, whose key nobody holds.
     (notEntry : ENTRY_POINT ≠ address)
     -- The account starts with empty code.
     (codeless : (chain.account address).codeHash = EMPTY_CODE_HASH)
