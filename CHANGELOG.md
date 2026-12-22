@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `debug_traceTransaction` returns the same trace entry as `debug_traceBlock` for any transaction the view locates in a block that traces without error ([#7053](https://github.com/ethereum/EthLib/pull/7053)).
-  `ChainView.traceTransactionByHash_eq_of_traceBlockRecord` (new, `Execution/Proofs/Rpc/TraceView.lean`) proves this for both the opcode logger and the call tracer.
+- In Lean, tracing a transaction by hash agrees with tracing its whole block ([#7053](https://github.com/ethereum/EthLib/pull/7053)).
+  When the block where the view finds the transaction traces without error, the answer is the trace at the index of that transaction.
+  `ChainView.traceTransactionByHash_of_traceBlockRecord` (new, `Execution/Proofs/Rpc/TraceView.lean`) proves this for both the opcode logger and the call tracer.
+  `TracerChoice.traceBlock_eq_ok` (new, same file) proves that a block trace with the tracer of a request has one entry per transaction.
   No existing public statement changes.
 
 - In Lean, the libp2p Noise payload decoder skips a record written before an accepted payload when the record sets none of its fields ([#7048](https://github.com/ethereum/EthLib/pull/7048)).
