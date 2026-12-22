@@ -2,18 +2,22 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
 public import EthLib.Consensus.Proofs.ProposerPayment
-public import EthLib.Consensus.Proofs.Transition.ChainRoots
 
 import EthLib.Consensus.Proofs.HonestAggregation
+import EthLib.Consensus.Proofs.Transition.RootLinks
 
 /-!
 # Proofs: proposer unconditional payment in the network model
 
-Honest committee members heading a timely block at its deadline cast only same-slot votes for it.
+Honest committee members whose stores head a block at its attestation deadline vote for it.
 
-Along a run from Gloas, those votes weigh its payment and release it at the epoch boundary.
+Along a run from Gloas, their votes in the epoch of its slot are same-slot votes at that slot.
 
-[EIP-7732] states proposer unconditional payment under "Fork choice"; this lifts it to the network.
+Once their stake reaches the quorum, the end of the next epoch releases the payment of the block.
+
+[EIP-7732] states proposer unconditional payment under "Fork choice".
+
+This lifts its vote premise to the network model.
 
 The duties of honest validators follow §2 of the fast confirmation paper, [arXiv 2405.00549v4][fcr].
 
@@ -34,31 +38,32 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- An assumption: each vote of a tracked honest voter in the slot's epoch in a run was sent.
+/-- An assumption: each vote of an honest validator in a run, for a slot of an epoch, was sent.
 
 A signature of an honest validator is not forged, and it signs only by sending a message.
 
 The index that the run reads is the validator, and a store reachable from the anchor reads the vote.
 
-Such a vote cast before the start of the execution breaks it. -/
+An honest vote cast before the start of the execution breaks this assumption. -/
 def HonestEpochVotesSent {x y : ForkedBeaconState preset} (e : Execution (honestForkChoice config
     checks sources anchorState anchorBlock assignment genesisTimeMs) J)
-    (run : Run config checks x y) (voters : Finset ValidatorIndex) (slot : Slot) : Prop :=
+    (run : Run config checks x y) (slot : Slot) : Prop :=
   ∀ u w, ∀ step : Step config checks u w, run.Contains step →
-    ∀ v ∈ voters, ∀ data, (v, data) ∈ step.votes →
+    ∀ v ∈ J, ∀ data, (v, data) ∈ step.votes →
       computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
         ∃ n, ∃ m ∈ (e.world n).sent, (v, data) ∈ statements config checks anchorState anchorBlock m
 
 /-- Every vote of a timely honest committee member in the slot's epoch is a same-slot vote. -/
-private theorem honest_sameSlot_of_timely {x y : ForkedBeaconState preset}
-    -- A run of states, starting after the slot.
+theorem Execution.sameSlot_of_timely {x y : ForkedBeaconState preset}
+    -- A run of states, with the slot and the root of the block.
     (run : Run config checks x y) {slot : Slot} {root : Root}
-    -- The run starts after the slot, so every block step sees `slot < u.state.slot`.
+    -- The run starts after the slot.
     (started : slot < x.state.slot)
-    -- Each state of the run reads `root` at `slot` and a distinct root at `slot - 1`.
+    -- Before each step past a nonzero slot, the state reads `root` at `slot`.
     (atSlot : ∀ u w, ∀ step : Step config checks u w, run.Contains step →
       slot < u.state.slot → slot ≠ 0 →
         getBlockRootAtSlot u.state slot = .ok root ∧
+        -- It reads another root at `slot - 1`, so the slot is not empty.
         ∃ prevRoot, getBlockRootAtSlot u.state (slot - 1) = .ok prevRoot ∧ prevRoot ≠ root)
     -- Tracked voters, all honest.
     (voters : Finset ValidatorIndex) (honest : ∀ v ∈ voters, v ∈ J)
@@ -69,18 +74,22 @@ private theorem honest_sameSlot_of_timely {x y : ForkedBeaconState preset}
       IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
       UpToDate config checks sources (e.world k).time ((e.world k).view v) ((e.world k).state v) →
       ∀ head, Store.getHead config ((e.world k).state v) = .ok head → head.root = root)
-    -- Each vote of a tracked voter in the slot's epoch in the run was sent in the execution.
-    (signedVotes : HonestEpochVotesSent e run voters slot) :
-    -- Every epoch-`slot` vote of a tracked voter in `run` is at `slot` and same-slot.
+    -- An assumption on signatures: each honest vote in the run in the slot's epoch was sent.
+    (signedVotes : HonestEpochVotesSent e run slot) :
+    -- Every vote of a tracked voter in `run` in the slot's epoch is at `slot`.
     ∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
       ∀ data, (i, data) ∈ step.votes →
         computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
+        -- It is a same-slot vote, read on the state before the block that carries it.
         data.slot = slot ∧ isAttestationSameSlot u.state data = .ok true := by
   intro i member u w step contains data vote epochEq
-  obtain ⟨n, m, sent, signed⟩ := signedVotes u w step contains i member data vote epochEq
+  -- The vote was sent, so its voter signed it at the deadline of its slot, from its head.
+  obtain ⟨n, m, sent, signed⟩ :=
+    signedVotes u w step contains i (honest i member) data vote epochEq
   obtain ⟨k, -, idx', sits', deadline, -, upToDate,
     ⟨head, _, _, _, headOk, -, -, -, made⟩, -⟩ :=
     e.exists_maySign_of_signed sent signed (honest i member)
+  -- The voter sits in one committee per epoch, so the vote is at the slot.
   obtain ⟨idx, sits⟩ := assigned i member
   have slotEq : data.slot = slot :=
     assignment.once i data.slot slot idx' idx sits' sits epochEq
@@ -101,52 +110,10 @@ private theorem honest_sameSlot_of_timely {x y : ForkedBeaconState preset}
       pure, Except.pure, Except.ok.injEq, beq_self_eq_true, Bool.true_and, bne_iff_ne]
     exact prevNe.symm
 
-/-- From Gloas, honest committee members whose stores head a timely block weigh its payment. -/
-theorem Execution.slotPaymentWeight_ge_of_honest {x y : ForkedBeaconState preset}
-    -- A run of states from Gloas starting after `slot`, with the block root `root`.
-    (run : Run config checks x y) {slot : Slot} {root : Root}
-    -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The fork of `x` is Gloas or later.
-    (gloas : .glamsterdam ≤ x.fork)
-    -- The run starts after the slot, so no block of the run writes the bid of the slot.
-    (started : slot < x.state.slot)
-    -- The payment still has an amount at `y`: no payload paid it and no slashing cancelled it.
-    (funded : 0 < y.slotPaymentAmount slot)
-    -- Each state of the run reads `root` at `slot` and a distinct root at `slot - 1`.
-    (atSlot : ∀ u w, ∀ step : Step config checks u w, run.Contains step →
-      slot < u.state.slot → slot ≠ 0 →
-        getBlockRootAtSlot u.state slot = .ok root ∧
-        ∃ prevRoot, getBlockRootAtSlot u.state (slot - 1) = .ok prevRoot ∧ prevRoot ≠ root)
-    -- Tracked honest committee members of `slot`, and a balance lower bound for each.
-    (voters : Finset ValidatorIndex) (balance : ValidatorIndex → Nat)
-    -- Every tracked voter is honest.
-    (honest : ∀ v ∈ voters, v ∈ J)
-    -- Every tracked voter is assigned to a committee of `slot`.
-    (assigned : ∀ v ∈ voters, ∃ index, assignment.committee v slot = some index)
-    -- Every up-to-date store of a tracked voter heads `root` at the attestation deadline of `slot`.
-    (timely : ∀ v ∈ voters, ∀ k,
-      IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
-      UpToDate config checks sources (e.world k).time ((e.world k).view v) ((e.world k).state v) →
-      ∀ head, Store.getHead config ((e.world k).state v) = .ok head → head.root = root)
-    -- At `x`, each tracked voter has no flag in the epoch of `slot`.
-    (unflagged : ∀ i ∈ voters, x.slotEpochFlags slot i = some 0)
-    -- At `y`, each tracked voter has a nonzero flag in the epoch of `slot`.
-    (flagged : ∀ i ∈ voters, ∃ flags, y.slotEpochFlags slot i = some flags ∧ flags ≠ 0)
-    -- Before each step of the run, each tracked voter has effective balance at least `balance i`.
-    (balanceLe : ∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
-      ∀ validator, u.state.validators.data[i.toNat]? = some validator →
-        balance i ≤ validator.effectiveBalance.toNat)
-    -- Each epoch-`slot` vote of a tracked voter in the run was sent in the execution.
-    (signedVotes : HonestEpochVotesSent e run voters slot) :
-    -- The weight of the payment grows by at least the stake of the tracked honest voters.
-    x.slotPaymentWeight slot + Models.stake balance voters ≤ y.slotPaymentWeight slot :=
-  run.slotPaymentWeight_ge slot apart gloas started funded voters balance unflagged flagged
-    (honest_sameSlot_of_timely run started atSlot voters honest assigned timely signedVotes)
-    balanceLe
+/-- From Gloas, timely honest votes that reach the quorum release the payment of their slot.
 
-/-- From Gloas, timely honest votes reaching quorum release the payment at the epoch boundary. -/
-theorem Execution.slotPaymentReleased_of_honest
+The release comes at the end of the epoch after the slot. -/
+theorem Execution.slotPaymentReleased_of_timely
     -- The preset has a payment quorum of at least one gwei.
     (positive : preset.PaymentQuorumPositive)
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
@@ -162,10 +129,11 @@ theorem Execution.slotPaymentReleased_of_honest
     (started : slot < x.state.slot)
     -- The payment still has an amount at `middle`: no payload paid it and no slashing cancelled it.
     (funded : 0 < (⟨endFork, middle⟩ : ForkedBeaconState preset).slotPaymentAmount slot)
-    -- Each state of the run reads `root` at `slot` and a distinct root at `slot - 1`.
+    -- Before each step past a nonzero slot, the state reads `root` at `slot`.
     (atSlot : ∀ u w, ∀ step : Step config checks u w, run.Contains step →
       slot < u.state.slot → slot ≠ 0 →
         getBlockRootAtSlot u.state slot = .ok root ∧
+        -- It reads another root at `slot - 1`, so the slot is not empty.
         ∃ prevRoot, getBlockRootAtSlot u.state (slot - 1) = .ok prevRoot ∧ prevRoot ≠ root)
     -- Tracked honest committee members of `slot`, and a balance lower bound for each.
     (voters : Finset ValidatorIndex) (balance : ValidatorIndex → Nat)
@@ -178,7 +146,7 @@ theorem Execution.slotPaymentReleased_of_honest
       IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
       UpToDate config checks sources (e.world k).time ((e.world k).view v) ((e.world k).state v) →
       ∀ head, Store.getHead config ((e.world k).state v) = .ok head → head.root = root)
-    -- At `x`, each tracked voter has no flag in the epoch of `slot`.
+    -- At `x`, each tracked voter is in the registry with no flag in the epoch of `slot`.
     (unflagged : ∀ i ∈ voters, x.slotEpochFlags slot i = some 0)
     -- At `middle`, each tracked voter has a nonzero flag in the epoch of `slot`.
     (flagged : ∀ i ∈ voters, ∃ flags,
@@ -187,8 +155,8 @@ theorem Execution.slotPaymentReleased_of_honest
     (balanceLe : ∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
       ∀ validator, u.state.validators.data[i.toNat]? = some validator →
         balance i ≤ validator.effectiveBalance.toNat)
-    -- Each epoch-`slot` vote of a tracked voter in the run was sent in the execution.
-    (signedVotes : HonestEpochVotesSent e run voters slot)
+    -- An assumption on signatures: each honest vote in the run in the slot's epoch was sent.
+    (signedVotes : HonestEpochVotesSent e run slot)
     -- The facts on the payments hold at `middle`, as on every chain from Gloas.
     (holds : PaymentFacts middle gloas)
     -- The slot step takes `middle` to `next`.
@@ -204,7 +172,7 @@ theorem Execution.slotPaymentReleased_of_honest
     ∃ released, PaymentRelease middle next gloas released ∧ slot ∈ released :=
   run.slotPaymentReleased_of_quorum positive apart slot gloasStart started funded voters balance
     unflagged flagged
-    (honest_sameSlot_of_timely run started atSlot voters honest assigned timely signedVotes)
+    (e.sameSlot_of_timely run started atSlot voters honest assigned timely signedVotes)
     balanceLe holds computed ends following reaches
 
 end EthLib.Consensus.Models.Network

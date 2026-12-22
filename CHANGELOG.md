@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the network model releases the payment of a slot from Gloas once the timely honest votes of its committees reach the quorum ([#7075](https://github.com/ethereum/EthLib/pull/7075)).
+  `Execution.sameSlot_of_timely` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) shows that honest validators whose stores head the block at the deadline cast only same-slot votes in its epoch.
+  `Execution.slotPaymentReleased_of_timely` (new, same file) puts it into `Run.slotPaymentReleased_of_quorum`; the votes must still set a flag in time.
+  `HonestEpochVotesSent` (new, same file) assumes that each honest vote of the epoch that the run carries was sent.
 - In Lean, timely honest committee members in the network model weigh a slot payment from Gloas and release it at the epoch boundary once their stake reaches the quorum ([#7075](https://github.com/ethereum/EthLib/pull/7075)).
   `Execution.slotPaymentWeight_ge_of_honest` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) is the network-model lower-bound dual of `Execution.slotPaymentWeight_le_of_withheld`.
   `Execution.slotPaymentReleased_of_honest` (new, same file) lifts `Run.slotPaymentReleased_of_quorum` to the network model.
