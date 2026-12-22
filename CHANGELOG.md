@@ -11,7 +11,9 @@ Not yet released.
 
 - In Lean, every recent `stateRoots` and `blockRoots` entry along a consensus run is accounted for across forks ([#7082](https://github.com/ethereum/EthLib/pull/7082)).
   `Run.stateRoots_of_lt` and `Run.blockRoots_of_lt` (new, `Consensus/Proofs/Transition/HistoryRun.lean`) show that recent slots before the run keep their initial entries.
-  `Run.roots_of_le` (new, same file) shows that each recent slot in the run is left by one unique slot step, which writes the pre-state root, fills an empty header state root, writes the filled header root, and matches any checked block step ending at that state.
+  `Run.roots_of_le` (new, same file) shows that each recent slot in the run is left by one unique slot step.
+  The last state holds at that slot the root of the step's pre-state and the root of the latest block header, whose empty state root the step fills.
+  Any checked block whose post-state is that pre-state carries the same state root.
 - In Lean, the ring of the EIP-2935 history storage contract holds from Glamsterdam too, under the state gas meter ([#7081](https://github.com/ethereum/EthLib/pull/7081)).
   `runFrame_of_hoareG` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) lifts a gas-monotone `HoareG` specification of a frame that sends no message, on code that passes `SupportedCode`, to any `LawfulGasMeter`.
   `HistoryStorage.framesKeepCode` and `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) now cover every fork from Cancun onward.

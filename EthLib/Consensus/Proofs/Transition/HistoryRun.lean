@@ -18,7 +18,7 @@ Both lists together grow by one entry per completed span of epochs.
 
 Each added entry commits to the state that the slot step completing its span reaches.
 
-Within the circular-buffer window, each state and block root is kept or set by one slot step.
+Within one buffer window of the end of a run, each state and block root is kept or set by a slot.
 -/
 
 @[expose] public section
@@ -858,7 +858,7 @@ private theorem processBlock {block : BeaconBlock preset fork}
 
 end RootsSlotKept
 
-/-- Caching a slot writes the pre-state root at its slot position in `stateRoots`. -/
+/-- Caching a slot writes the pre-state root into the buffer of state roots at its slot. -/
 private theorem processSlot_stateRoots {state cached : BeaconState preset fork}
     (computed : processSlot state = .ok cached) :
     ∃ root, SszType.hashTreeRoot state = .ok root ∧
@@ -881,7 +881,7 @@ private theorem advanceSlotAcross_roots {x y : ForkedBeaconState preset}
       ∃ root block : Root,
         -- `root` is the hash tree root of the pre-state.
         SszType.hashTreeRoot x.state = .ok root ∧
-        -- `root` is written into `stateRoots` at the pre-state slot.
+        -- `root` is written into the buffer of state roots at the pre-state slot.
         writeCircular x.state.stateRoots.elements x.state.slot root =
           .ok y.state.stateRoots.elements ∧
         -- An empty latest-block-header state root is filled with `root`.
@@ -890,7 +890,7 @@ private theorem advanceSlotAcross_roots {x y : ForkedBeaconState preset}
             { x.state.latestBlockHeader with stateRoot := root } else x.state.latestBlockHeader) ∧
         -- `block` is the hash tree root of the filled latest block header.
         SszType.hashTreeRoot y.state.latestBlockHeader = .ok block ∧
-        -- `block` is written into `blockRoots` at the pre-state slot.
+        -- `block` is written into the buffer of block roots at the pre-state slot.
         writeCircular x.state.blockRoots.elements x.state.slot block =
           .ok y.state.blockRoots.elements := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -928,7 +928,7 @@ private theorem advanceSlotAcross_roots {x y : ForkedBeaconState preset}
   · rw [blocks, cachedBlocks]
     exact writtenBlocks
 
-/-- A checked block step keeps both root buffers and verifies the block state root. -/
+/-- A checked block step keeps root buffers and slot; its post-state hashes to its state root. -/
 private theorem applySignedBlock_roots {before after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     (ok : applySignedBlock config checks engine before signed true = .ok after) :
@@ -958,7 +958,7 @@ private theorem contains_slot_lt {first last : ForkedBeaconState preset}
       omega
     | earlier member => exact Nat.lt_of_lt_of_le (ih member) mono
 
-/-- Each recent entry of both root buffers along a run is kept from the start or set by a slot. -/
+/-- The slot never falls along a run, and each recent root entry is kept or set by one slot step. -/
 private theorem run_roots {first last : ForkedBeaconState preset}
     -- The run from `first` to `last`.
     (run : Run config checks first last) :
@@ -967,7 +967,7 @@ private theorem run_roots {first last : ForkedBeaconState preset}
     -- For every recent slot strictly before the end of the run within one circular-buffer window:
     ∀ slot : Slot, slot.toNat < last.state.slot.toNat →
       last.state.slot.toNat ≤ slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat →
-      -- Slots before the run keep their initial `stateRoots` and `blockRoots` entries.
+      -- Slots before the run keep their initial state root and block root entries.
       (slot.toNat < first.state.slot.toNat →
         readCircular last.state.stateRoots.elements slot =
             readCircular first.state.stateRoots.elements slot ∧
@@ -1083,7 +1083,7 @@ theorem Run.roots_of_le {first last : ForkedBeaconState preset}
       -- No other slot step of the run leaves `slot`.
       (∀ (x' y' : ForkedBeaconState preset) (ok' : advanceSlotAcross config checks x' = .ok y'),
         run.Contains (.slot ok') → x'.state.slot = slot → x' = x ∧ y' = y) ∧
-      -- The root of `x.state` is the entry held in `stateRoots` at `slot`.
+      -- The root of the pre-state `x` is the entry held in the buffer of state roots at `slot`.
       ∃ root block : Root,
         SszType.hashTreeRoot x.state = .ok root ∧
         readCircular last.state.stateRoots.elements slot = .ok root ∧
@@ -1092,7 +1092,7 @@ theorem Run.roots_of_le {first last : ForkedBeaconState preset}
           (if x.state.latestBlockHeader.stateRoot = Vector.replicate 32 0 then
             { x.state.latestBlockHeader with stateRoot := root }
           else x.state.latestBlockHeader) ∧
-        -- The root of that header is the entry held in `blockRoots` at `slot`.
+        -- The root of that header is the entry held in the buffer of block roots at `slot`.
         SszType.hashTreeRoot y.state.latestBlockHeader = .ok block ∧
         readCircular last.state.blockRoots.elements slot = .ok block ∧
         -- Any checked block whose post-state is `x` carries `root` as its state root.
