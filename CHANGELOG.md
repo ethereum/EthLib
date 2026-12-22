@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the replies to sub-requests for some columns of one by-range request combine into at most one valid reply ([#7072](https://github.com/ethereum/EthLib/pull/7072)).
+  `joinColumnSidecars_columnKeys` (new, `Consensus/Proofs/ReqResp/ColumnJoin.lean`) states that a valid reply is fixed by the slots and block roots of one requested column.
+  `columnKeys_eq` (new, same file) states that every requested column of a valid reply gives the same slots and block roots.
+  `eq_of_isColumnJoinResponse` (new, same file) states that parts that cover the requested columns combine into at most one valid reply.
+  `exists_isColumnJoinResponse_iff` (new, same file) assumes that each sub-request has the slots of the request and some of its columns, and that together they cover its columns.
+  It states that a combined reply exists exactly when each part is valid and all its columns give one list of slots and block roots.
+  That list times the distinct requested columns must also fit the request limit.
+  `IsColumnJoinResponse`, `columnKeys` and `joinColumnSidecars` (new) are the combined reply, the list of one column and the join of a list.
+
 - In Lean, the model of the 3-isogeny of BLS12-381 G2 in RFC 9380 Appendix E.3 is a group homomorphism, as §6.6.3 states ([#7074](https://github.com/ethereum/EthLib/pull/7074)).
   It holds over every field of characteristic `p` with `I^2 = -1`.
   `Rfc9380Iso.isoHom` (new, `Cryptography/Proofs/Models/Rfc9380IsoHom.lean`) is the map as a homomorphism between the new curves `isoCurve` and `twistCurve`.
