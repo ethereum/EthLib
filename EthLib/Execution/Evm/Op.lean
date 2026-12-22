@@ -32,13 +32,13 @@ inductive Op where
   | mul
   /-- SUB: pushes the top item minus the second, modulo 2^256. -/
   | sub
-  /-- DIV: pushes the unsigned quotient of the top item by the second, or 0 for 0. -/
+  /-- DIV: pushes the unsigned quotient of the top item by the second, or 0 for a zero divisor. -/
   | div
-  /-- SDIV: pushes the signed quotient of the top item by the second, or 0 for 0. -/
+  /-- SDIV: pushes the signed quotient of the top item by the second, or 0 for a zero divisor. -/
   | sdiv
-  /-- MOD: pushes the unsigned remainder of the top item by the second, or 0 for 0. -/
+  /-- MOD: pushes the unsigned remainder of the top item by the second, or 0 for a zero divisor. -/
   | mod
-  /-- SMOD: pushes the signed remainder, with the sign of the dividend, or 0 for 0. -/
+  /-- SMOD: pushes the signed remainder, with the sign of the dividend, or 0 for a zero divisor. -/
   | smod
   /-- ADDMOD: pushes `(a + b) mod N` without overflow, or 0 when `N` is 0. -/
   | addmod
@@ -86,9 +86,9 @@ inductive Op where
   | balance
   /-- ORIGIN: pushes the sender of the transaction. -/
   | origin
-  /-- CALLER: pushes the address that started this frame. -/
+  /-- CALLER: pushes the caller of this frame, which DELEGATECALL keeps from the parent frame. -/
   | caller
-  /-- CALLVALUE: pushes the value, in wei, that this frame receives. -/
+  /-- CALLVALUE: pushes the value of this frame, which DELEGATECALL keeps from the parent frame. -/
   | callvalue
   /-- CALLDATALOAD: pushes 32 bytes of the call data from an offset, padded with 0. -/
   | calldataload
@@ -120,7 +120,7 @@ inductive Op where
   | timestamp
   /-- NUMBER: pushes the number of the block. -/
   | number
-  /-- PREVRANDAO: pushes the RANDAO mix, and the difficulty before Paris, by EIP-4399. -/
+  /-- PREVRANDAO: pushes the RANDAO mix, or the difficulty before Paris, by EIP-4399. -/
   | prevrandao
   /-- GASLIMIT: pushes the gas limit of the block. -/
   | gaslimit
