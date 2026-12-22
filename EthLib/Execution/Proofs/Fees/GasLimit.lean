@@ -14,6 +14,8 @@ The highest limit after a parent's limit is the greatest that the rule accepts.
 They also show that a gas limit toward a target follows the rule.
 
 They give the parent limits after which the rule accepts some gas limit.
+
+Under the plain rule, steps toward a target reach it in as few blocks as any chain can.
 -/
 
 @[expose] public section
@@ -262,22 +264,26 @@ theorem mul_lt_london_of_checkGasLimitAcross {gasLimit parentGasLimit : Nat}
 
 /-! ## The gas limit toward a target -/
 
+/-- From a parent's limit of at least 4997, one step toward a target of 5000 or more passes. -/
+private theorem checkGasLimit_gasLimitToward_of_le {parentGasLimit target : Nat}
+    (hParent : 4997 ≤ parentGasLimit) (hTarget : 5000 ≤ target) :
+    checkGasLimit (Base.gasLimitToward parentGasLimit target) parentGasLimit = true := by
+  rw [checkGasLimit_iff]
+  -- A parent of at least 4997 has a 1024th of at least 4, so one step stays strictly inside.
+  have : 4 ≤ parentGasLimit / 1024 := (Nat.le_div_iff_mul_le (by decide)).mpr (by omega)
+  rcases Nat.le_total parentGasLimit target with rising | falling
+  · rw [Base.gasLimitToward_eq_min_of_le rising]
+    omega
+  · rw [Base.gasLimitToward_eq_max_of_ge falling]
+    omega
+
 /-- The gas limit toward a target of at least 5000 follows the rule, after a parent of 5000 or more.
 -/
 theorem checkGasLimit_gasLimitToward {parentGasLimit target : Nat}
     (hParent : LIMIT_MINIMUM ≤ parentGasLimit) (hTarget : LIMIT_MINIMUM ≤ target) :
     checkGasLimit (Base.gasLimitToward parentGasLimit target) parentGasLimit = true := by
-  rw [checkGasLimit_iff]
   unfold LIMIT_MINIMUM at hParent hTarget
-  have := Base.gasLimitToward_bounds parentGasLimit target
-  -- A parent of at least 5000 has a 1024th of at least 4, so one step stays strictly inside.
-  have : 4 ≤ parentGasLimit / 1024 := (Nat.le_div_iff_mul_le (by decide)).mpr (by omega)
-  refine ⟨by omega, by omega, ?_⟩
-  unfold Base.gasLimitToward
-  dsimp only
-  split
-  · omega
-  · split <;> omega
+  exact checkGasLimit_gasLimitToward_of_le (by omega) hTarget
 
 /-- A target that the rule allows after the parent is the gas limit toward it. -/
 theorem gasLimitToward_of_checkGasLimit {parentGasLimit target : Nat}
@@ -285,5 +291,138 @@ theorem gasLimitToward_of_checkGasLimit {parentGasLimit target : Nat}
     Base.gasLimitToward parentGasLimit target = target := by
   have := (checkGasLimit_iff _ _).mp h
   exact Base.gasLimitToward_of_le_of_le (by omega) (by omega)
+
+/-! ## The fewest blocks to a target
+
+The plain rule is the one of every block but the first London block, which doubles the parent's.
+
+Under it, each step toward a target moves as far as one block allows.
+
+So such steps reach the target in as few blocks as any chain that the rule accepts.
+-/
+
+/-- A gas limit that the rule accepts is at most the parent's limit plus one step. -/
+private theorem le_add_step_of_checkGasLimit {gasLimit parentGasLimit : Nat}
+    (accepted : checkGasLimit gasLimit parentGasLimit = true) :
+    gasLimit ≤ parentGasLimit + (parentGasLimit / 1024 - 1) := by
+  have := (checkGasLimit_iff _ _).mp accepted
+  omega
+
+/-- A gas limit that the rule accepts is at least the parent's limit minus one step. -/
+private theorem sub_step_le_of_checkGasLimit {gasLimit parentGasLimit : Nat}
+    (accepted : checkGasLimit gasLimit parentGasLimit = true) :
+    parentGasLimit - (parentGasLimit / 1024 - 1) ≤ gasLimit := by
+  have := (checkGasLimit_iff _ _).mp accepted
+  omega
+
+/-- The highest limit after one block grows with the parent's limit. -/
+private theorem add_step_mono {lowParent highParent : Nat} (ordered : lowParent ≤ highParent) :
+    lowParent + (lowParent / 1024 - 1) ≤ highParent + (highParent / 1024 - 1) := by
+  omega
+
+/-- The lowest limit after one block grows with the parent's limit. -/
+private theorem sub_step_mono {lowParent highParent : Nat} (ordered : lowParent ≤ highParent) :
+    lowParent - (lowParent / 1024 - 1) ≤ highParent - (highParent / 1024 - 1) := by
+  omega
+
+/-- After `k` blocks under the rule, the gas limit is at most `k` highest steps from the first. -/
+private theorem le_repeat_add_step (limit : Nat → Nat) :
+    ∀ k, (∀ i < k, checkGasLimit (limit (i + 1)) (limit i) = true) →
+      limit k ≤ Nat.repeat (fun parent => parent + (parent / 1024 - 1)) k (limit 0)
+  | 0, _ => Nat.le_refl _
+  | k + 1, chain =>
+    Nat.le_trans (le_add_step_of_checkGasLimit (chain k (by omega)))
+      (add_step_mono (le_repeat_add_step limit k fun i below => chain i (by omega)))
+
+/-- After `k` blocks under the rule, the gas limit is at least `k` lowest steps from the first. -/
+private theorem repeat_sub_step_le (limit : Nat → Nat) :
+    ∀ k, (∀ i < k, checkGasLimit (limit (i + 1)) (limit i) = true) →
+      Nat.repeat (fun parent => parent - (parent / 1024 - 1)) k (limit 0) ≤ limit k
+  | 0, _ => Nat.le_refl _
+  | k + 1, chain =>
+    Nat.le_trans (sub_step_mono (repeat_sub_step_le limit k fun i below => chain i (by omega)))
+      (sub_step_le_of_checkGasLimit (chain k (by omega)))
+
+/-- Up to a target, `k` steps toward it are `k` highest steps, capped at the target. -/
+private theorem repeat_gasLimitToward_of_le (target : Nat) :
+    ∀ k start, start ≤ target →
+      Nat.repeat (fun parent => gasLimitToward parent target) k start =
+        min target (Nat.repeat (fun parent => parent + (parent / 1024 - 1)) k start)
+  | 0, start, rising => by simp [Nat.repeat, Nat.min_eq_right rising]
+  | k + 1, start, rising => by
+    simp only [Nat.repeat]
+    rw [repeat_gasLimitToward_of_le target k start rising,
+      gasLimitToward_eq_min_of_le (Nat.min_le_left _ _)]
+    rcases Nat.le_total target
+        (Nat.repeat (fun parent => parent + (parent / 1024 - 1)) k start) with reached | below
+    · rw [Nat.min_eq_left reached]
+      have := add_step_mono reached
+      omega
+    · rw [Nat.min_eq_right below]
+
+/-- Down to a target, `k` steps toward it are `k` lowest steps, floored at the target. -/
+private theorem repeat_gasLimitToward_of_ge (target : Nat) :
+    ∀ k start, target ≤ start →
+      Nat.repeat (fun parent => gasLimitToward parent target) k start =
+        max target (Nat.repeat (fun parent => parent - (parent / 1024 - 1)) k start)
+  | 0, start, falling => by simp [Nat.repeat, Nat.max_eq_right falling]
+  | k + 1, start, falling => by
+    simp only [Nat.repeat]
+    rw [repeat_gasLimitToward_of_ge target k start falling,
+      gasLimitToward_eq_max_of_ge (Nat.le_max_left _ _)]
+    rcases Nat.le_total target
+        (Nat.repeat (fun parent => parent - (parent / 1024 - 1)) k start) with above | reached
+    · rw [Nat.max_eq_right above]
+    · rw [Nat.max_eq_left reached]
+      have := sub_step_mono reached
+      omega
+
+/-- Steps toward a target never go below the lower of the start and the target. -/
+private theorem min_le_repeat_gasLimitToward (target start : Nat) :
+    ∀ k, min start target ≤ Nat.repeat (fun parent => gasLimitToward parent target) k start
+  | 0 => Nat.min_le_left _ _
+  | k + 1 => by
+    have previous := min_le_repeat_gasLimitToward target start k
+    simp only [Nat.repeat]
+    rcases Nat.le_total (Nat.repeat (fun parent => gasLimitToward parent target) k start)
+        target with rising | falling
+    · rw [gasLimitToward_eq_min_of_le rising]
+      omega
+    · rw [gasLimitToward_eq_max_of_ge falling]
+      omega
+
+/-- Under the plain rule, `k` steps toward the end of a `k`-block chain land on it. -/
+theorem repeat_gasLimitToward_of_checkGasLimit
+    -- `limit 0` is the first gas limit, and `limit i` the gas limit after `i` blocks.
+    (limit : Nat → Nat) (k : Nat)
+    -- Each of the `k` blocks passes the plain rule, so none is the first London block.
+    (chain : ∀ i < k, checkGasLimit (limit (i + 1)) (limit i) = true) :
+    -- `k` steps from the first gas limit toward the last land on the last.
+    Nat.repeat (fun parent => gasLimitToward parent (limit k)) k (limit 0) = limit k := by
+  rcases Nat.le_total (limit 0) (limit k) with rising | falling
+  · rw [repeat_gasLimitToward_of_le _ k _ rising]
+    exact Nat.min_eq_left (le_repeat_add_step limit k chain)
+  · rw [repeat_gasLimitToward_of_ge _ k _ falling]
+    exact Nat.max_eq_left (repeat_sub_step_le limit k chain)
+
+/-- Under the plain rule, each step toward the end of a `k`-block chain passes the rule.
+
+So the steps form a chain of `k` blocks too. -/
+theorem checkGasLimit_repeat_gasLimitToward
+    -- `limit 0` is the first gas limit, and `limit i` the gas limit after `i` blocks.
+    (limit : Nat → Nat) (k : Nat)
+    -- Each of the `k` blocks passes the plain rule, so none is the first London block.
+    (chain : ∀ i < k, checkGasLimit (limit (i + 1)) (limit i) = true) :
+    -- Each of the first `k` steps from the first gas limit toward the last passes the rule.
+    ∀ i < k,
+      checkGasLimit (Nat.repeat (fun parent => gasLimitToward parent (limit k)) (i + 1) (limit 0))
+        (Nat.repeat (fun parent => gasLimitToward parent (limit k)) i (limit 0)) = true := by
+  intro i below
+  -- The first parent's limit is at least 4997, and the last limit at least 5000.
+  have first := (exists_checkGasLimit_iff (limit 0)).mp ⟨limit 1, chain 0 (by omega)⟩
+  have last := ((checkGasLimit_iff _ _).mp (chain (k - 1) (by omega))).2.2
+  rw [show k - 1 + 1 = k by omega] at last
+  have floor := min_le_repeat_gasLimitToward (limit k) (limit 0) i
+  exact checkGasLimit_gasLimitToward_of_le (by omega) last
 
 end EthLib.Execution.Fees.GasLimit

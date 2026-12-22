@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, steps toward a target gas limit reach it in as few blocks as any chain of blocks under the plain rule ([#7122](https://github.com/ethereum/EthLib/pull/7122)).
+  The plain rule is the gas limit rule of every block but the first London block, which doubles the parent's limit.
+  Each step moves as far toward the target as one block allows, which is how `gasLimitToward` builds the gas limit of a payload.
+  `repeat_gasLimitToward_of_checkGasLimit` (new, `Execution/Proofs/Fees/GasLimit.lean`) states that if `k` blocks under the plain rule reach a gas limit, `k` steps toward it from the same start land on it.
+  `checkGasLimit_repeat_gasLimitToward` (new, same file) states that each of those steps passes the rule, so the steps form a chain of `k` blocks too.
+  `gasLimitToward_eq_min_of_le` and `gasLimitToward_eq_max_of_ge` (new, `Base/Proofs/GasLimit.lean`) give one step toward a target above or below the parent's limit.
+  It is that limit plus or minus one step, capped or floored at the target.
+
 - In Lean, one theorem states exactly when the e2hs writer succeeds ([#7107](https://github.com/ethereum/EthLib/pull/7107)).
   The first number must be below `2^64`, and each header and each proof must fit the limit of its SSZ list.
   The compressed body and receipts of each block, each other record and the index must have fewer than `2^32` bytes of data.
