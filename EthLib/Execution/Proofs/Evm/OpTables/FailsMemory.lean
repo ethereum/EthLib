@@ -212,17 +212,13 @@ theorem returnOpStep_fails {op : Op} {f : Evm fork Meter → Except EvmError (Ev
     {evm : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8} {e : EvmError}
     (hf : returnOpStep fork op = some f) (hw : op.stackWords immediate = some (takes, leaves))
     (h : f evm = .error e) : FailsByTables takes leaves evm e := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf <;>
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hf <;>
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;> obtain ⟨rfl, rfl⟩ := hw
-  · subst hf
-    exact haltWithOutput_fails h
-  · split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact haltWithOutput_fails h
-      · cases h
-    · cases hf
+  all_goals (try split at hf) <;> cases hf
+  · exact haltWithOutput_fails h
+  · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+    · exact haltWithOutput_fails h
+    · cases h
 
 /-! ## The environment -/
 
@@ -255,11 +251,10 @@ theorem environmentStep_fails {op : Op} {f : Evm fork Meter → Except EvmError 
     {evm : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8} {e : EvmError}
     (hf : environmentStep fork op = some f) (hw : op.stackWords immediate = some (takes, leaves))
     (h : f evm = .error e) : FailsByTables takes leaves evm e := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf <;>
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hf <;>
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;> obtain ⟨rfl, rfl⟩ := hw
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  all_goals (try split at hf) <;> cases hf
   all_goals first
-    | cases hf
     | exact readFrame_fails h
     | exact readNumber_fails h
     | exact blockhashStep_fails h
@@ -273,10 +268,8 @@ theorem errorsMeet_environmentStep_of_gasHeld_lt {op : Op}
     (hf : environmentStep fork op = some f)
     (hgas : GasMeter.gasHeld evm.gas < op.constantGas fork) :
     ErrorsMeet (·.aborts = false) (f evm) := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   all_goals first
-    | cases hf
     -- A charge and a push halt only the frame.
     | exact errorsMeet_readFrame _ _ _
     -- A pop halts only the frame too.

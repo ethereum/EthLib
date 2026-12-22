@@ -273,19 +273,10 @@ theorem blobhashStep_keeps (rules : ContextRules R) {hf : .dencun ≤ fork}
 theorem environmentStep_keeps (rules : ContextRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : environmentStep fork op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
-  case blockhash =>
-    subst hf
-    exact rules.blockhashStep_keeps h
-  case blobhash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.blobhashStep_keeps h
-    · cases hf
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   all_goals first
-    | cases hf
+    | exact rules.blockhashStep_keeps h
+    | exact rules.blobhashStep_keeps h
     | exact rules.readFrame_keeps h
     | exact rules.readNumber_keeps h
 

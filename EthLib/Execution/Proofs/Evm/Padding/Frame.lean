@@ -97,30 +97,25 @@ theorem memoryDataStep_swapsCode {op : Op}
 theorem returnOpStep_swapsCode {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : returnOpStep fork op = some run) : SwapsCode run := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  · subst hstep
-    intro evm code jumps _ _
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  · intro evm code jumps _ _
     simp only [returnStep]
     swap_code
-  · split at hstep
-    · cases hstep
-      intro evm code jumps _ _
-      simp only [revertStep]
-      swap_code
-    · cases hstep
+  · intro evm code jumps _ _
+    simp only [revertStep]
+    swap_code
 
 /-- Each instruction of the environment runs the same on code with the same bytes. -/
 theorem environmentStep_swapsCode {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some run) : SwapsCode run := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | (intro evm code jumps _ _
-       try simp only [blockhashStep, blobhashStep]
-       swap_code)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  all_goals
+    intro evm code jumps _ _
+    try simp only [blockhashStep, blobhashStep]
+    swap_code
 
 /-- LOG0 to LOG4 run the same on code with the same bytes. -/
 theorem logOpStep_swapsCode {op : Op}

@@ -360,12 +360,8 @@ theorem stackOnlyStep_measure_lt {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : stackOnlyStep fork op = some f) (h : f evm = .ok after) (running : evm.running = true) :
     measure after < measure evm := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals
-    (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf)
-    try subst hf
+  cases op <;> simp only [stackOnlyStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   all_goals first
-    | cases hf
     | exact ((binaryOp_pays h).mono).measure_lt running
     | exact ((unaryOp_pays h).mono).measure_lt running
     | exact ((ternaryOp_pays h).mono).measure_lt running
@@ -557,18 +553,13 @@ theorem returnOpStep_measure_lt {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : returnOpStep fork op = some f) (h : f evm = .ok after) (running : evm.running = true) :
     measure after < measure evm := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
-  · subst hf
-    obtain ⟨gas, stops⟩ := haltWithOutput_stops h
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+  · obtain ⟨gas, stops⟩ := haltWithOutput_stops h
     exact measure_lt_of_stop gas stops running
-  · split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      obtain ⟨gas, stops⟩ := haltWithOutput_stops h1
-      exact measure_lt_of_stop gas stops running
-    · cases hf
+  · obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    obtain ⟨gas, stops⟩ := haltWithOutput_stops h1
+    exact measure_lt_of_stop gas stops running
 
 /-! ## The instructions that read the environment -/
 
@@ -597,19 +588,10 @@ theorem environmentStep_measure_lt {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : environmentStep fork op = some f) (h : f evm = .ok after)
     (running : evm.running = true) : measure after < measure evm := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
-  case blockhash =>
-    subst hf
-    exact ((blockhashStep_pays h).mono).measure_lt running
-  case blobhash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact ((blobhashStep_pays h).mono).measure_lt running
-    · cases hf
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   all_goals first
-    | cases hf
+    | exact ((blockhashStep_pays h).mono).measure_lt running
+    | exact ((blobhashStep_pays h).mono).measure_lt running
     | exact ((readFrame_pays h).mono).measure_lt running
     | exact ((readNumber_pays h).mono).measure_lt running
 
@@ -672,28 +654,13 @@ theorem accountStep_measure_lt {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : accountStep fork op = some f) (h : f evm = .ok after) (running : evm.running = true) :
     measure after < measure evm := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
-  case balance =>
-    subst hf
-    exact (balanceStep_pays h).measure_lt running
-  case extcodesize =>
-    subst hf
-    exact (extcodesizeStep_pays h).measure_lt running
-  case extcodecopy =>
-    subst hf
-    exact (extcodecopyStep_pays h).measure_lt running
-  case extcodehash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact (extcodehashStep_pays h).measure_lt running
-    · cases hf
-  case selfbalance =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact (((recordAccountRead_pays _ _).trans (readFrame_pays h)).mono).measure_lt running
-    · cases hf
+  cases op <;> simp only [accountStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+  case balance => exact (balanceStep_pays h).measure_lt running
+  case extcodesize => exact (extcodesizeStep_pays h).measure_lt running
+  case extcodecopy => exact (extcodecopyStep_pays h).measure_lt running
+  case extcodehash.isTrue => exact (extcodehashStep_pays h).measure_lt running
+  case selfbalance.isTrue =>
+    exact (((recordAccountRead_pays _ _).trans (readFrame_pays h)).mono).measure_lt running
 
 /-! ## The instructions that use storage -/
 
@@ -761,19 +728,9 @@ theorem transientStorageStep_measure_lt {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : transientStorageStep fork op = some f) (h : f evm = .ok after)
     (running : evm.running = true) : measure after < measure evm := by
-  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf
-  case tload =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact ((tloadStep_pays h).mono).measure_lt running
-    · cases hf
-  case tstore =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact ((tstoreStep_pays h).mono).measure_lt running
-    · cases hf
+  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;> cases hf
+  case tload.isTrue => exact ((tloadStep_pays h).mono).measure_lt running
+  case tstore.isTrue => exact ((tstoreStep_pays h).mono).measure_lt running
 
 /-! ## The LOG instructions -/
 

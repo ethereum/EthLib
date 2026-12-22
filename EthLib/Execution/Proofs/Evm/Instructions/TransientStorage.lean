@@ -216,7 +216,7 @@ theorem memory_transientStorageStep {op : Op}
     (hstep : transientStorageStep fork op = some step) {evm after : Evm fork Meter}
     (h : step evm = .ok after) : after.memory = evm.memory := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+    cases hstep
   case tload =>
     obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h

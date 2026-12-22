@@ -428,28 +428,12 @@ theorem extcodehashStep_keeps (rules : AccountRules R) {evm after : Evm fork Met
 theorem accountStep_keeps (rules : AccountRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : accountStep fork op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
-  case balance =>
-    subst hf
-    exact rules.balanceStep_keeps h
-  case extcodesize =>
-    subst hf
-    exact rules.extcodesizeStep_keeps h
-  case extcodecopy =>
-    subst hf
-    exact rules.extcodecopyStep_keeps h
-  case extcodehash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.extcodehashStep_keeps h
-    · cases hf
-  case selfbalance =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
-    · cases hf
+  cases op <;> simp only [accountStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+  case balance => exact rules.balanceStep_keeps h
+  case extcodesize => exact rules.extcodesizeStep_keeps h
+  case extcodecopy => exact rules.extcodecopyStep_keeps h
+  case extcodehash.isTrue => exact rules.extcodehashStep_keeps h
+  case selfbalance.isTrue => exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
 
 end AccountRules
 

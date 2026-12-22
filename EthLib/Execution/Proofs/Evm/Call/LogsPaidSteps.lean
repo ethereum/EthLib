@@ -130,7 +130,7 @@ theorem logs_transientStorageStep {op : Op}
     (hstep : transientStorageStep fork op = some step) {evm after : Evm fork Meter}
     (h : step evm = .ok after) : after.substate.logs = evm.substate.logs := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+    cases hstep
   · exact (tloadStep_sameContext h).logs
   · exact logs_tstoreStep h
 
@@ -138,12 +138,10 @@ theorem logs_transientStorageStep {op : Op}
 theorem logs_returnOpStep {op : Op} {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : returnOpStep fork op = some step) {evm after : Evm fork Meter}
     (h : step evm = .ok after) : after.substate.logs = evm.substate.logs := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  case «return» => subst hstep; exact (returnStep_sameContext h).logs
-  case revert =>
-    split at hstep
-    · cases hstep; exact (revertStep_sameContext h).logs
-    · cases hstep
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  case «return» => exact (returnStep_sameContext h).logs
+  case revert.isTrue => exact (revertStep_sameContext h).logs
 
 /-! ## The potential after an instruction -/
 
