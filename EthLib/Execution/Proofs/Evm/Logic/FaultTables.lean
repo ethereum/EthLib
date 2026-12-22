@@ -527,7 +527,7 @@ theorem stipend_short_of_sstore (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
 /-- With the one-counter meter, a creation short of its price before the message halts the frame.
 
 The step is monotone in gas, since it also fails with less gas. -/
-theorem gas_shortG_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op}
+theorem price_shortG_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op}
     -- The operands, and the stack below them.
     {value start size : U256} {rest : List U256}
     -- The program counter is inside the code.
@@ -542,9 +542,9 @@ theorem gas_shortG_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op
     (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
     -- The frame holds less gas than the base price of a creation in the fork and the terms below.
     (hgas : gas < createBaseCost fork +
-        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
+        -- CREATE2 also pays 6 gas a word to hash the init code (EIP-1014; YP Appendix G).
         scheme.kind.hashCost size.toNat +
-        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
+        -- From Shanghai, it also pays 2 gas a word of init code (EIP-3860, Parameters).
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       -- It also pays the growth of memory.
       (extendMemory memory.size [(start, size)]).cost) :
@@ -569,17 +569,26 @@ theorem gas_shortG_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op
     fun _ ⟨_, he, h⟩ => he ▸ h
 
 /-- With the one-counter meter, a creation short of its price before the message halts the frame. -/
-theorem gas_short_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op}
+theorem price_short_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op}
     -- The operands, and the stack below them.
     {value start size : U256} {rest : List U256}
-    -- The code holds `byte` inside it at the program counter.
-    (hlt : pc < code.size) (hbyte : code[pc] = byte)
-    -- The byte decodes to `op`, which runs the step of that creation.
-    (hop : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The opcode is no instruction of the frame alone.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- It runs the step of that creation.
     (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
-    -- The frame holds less gas than the price before the message.
-    (hgas : gas < createBaseCost fork + scheme.kind.hashCost size.toNat +
+    -- The frame holds less gas than the base price of a creation in the fork and the terms below.
+    (hgas : gas < createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code (EIP-1014; YP Appendix G).
+        scheme.kind.hashCost size.toNat +
+        -- From Shanghai, it also pays 2 gas a word of init code (EIP-3860, Parameters).
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory memory.size [(start, size)]).cost) :
     -- The frame at `pc` stops.
     Spec fork (At code message pc (value :: start :: size :: (scheme.words ++ rest))
@@ -587,7 +596,7 @@ theorem gas_short_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : Op}
       -- It halts out of gas, or from Glamsterdam on the write in a static frame.
       (Faulted (if fork ≥ .glamsterdam ∧ message.isStatic then .writeInStaticContext else .outOfGas)
         state substate) :=
-  (gas_shortG_of_createStep hlt hbyte hop hnone hrun hgas).toSpec
+  (price_shortG_of_createStep hlt hbyte hop hnone hrun hgas).toSpec
 
 open Lean.Parser.Tactic
 
