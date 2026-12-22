@@ -351,6 +351,7 @@ public import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.Transition.Committees
 public import EthLib.Consensus.Proofs.Transition.ConsolidationReplay
 public import EthLib.Consensus.Proofs.Transition.ConsolidationWindow
+public import EthLib.Consensus.Proofs.Transition.DepartureQueue.Signers
 public import EthLib.Consensus.Proofs.Transition.DepositCarry
 public import EthLib.Consensus.Proofs.Transition.DepositKeys
 public import EthLib.Consensus.Proofs.Transition.EffectiveFall
@@ -455,7 +456,6 @@ public import EthLib.Consensus.Proofs.Transition.Totality.ChainHolds
 public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
 public import EthLib.Consensus.Proofs.Transition.Totality.Consolidations
 public import EthLib.Consensus.Proofs.Transition.Totality.Departures
-public import EthLib.Consensus.Proofs.Transition.Totality.DepartureSigners
 public import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBalances
 public import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochAltair
