@@ -50,7 +50,7 @@ from yaml_values import load as load_yaml
 
 from . import legacy, reorg
 from .block_exceptions import names_block_error
-from .catalogue import BOGOTA_NETWORKS, HEGOTA_DEVNET, HEZE_DEVNET, Case
+from .catalogue import BOGOTA_NETWORKS, HEGOTA_DEVNET, HEGOTA_DEVNET_1, HEZE_DEVNET, Case
 
 # The groups that no runner covers yet, with the pull requests of the plan that bring them.
 # A key is a runner, or a runner and a handler, of consensus-spec-tests.
@@ -101,15 +101,14 @@ NOT_YET = {
 _GLOAS: dict[str, str] = {}
 _HEZE: dict[str, str] = {}
 # The fork of EthLib that the Bogota of a devnet runs at, by suite.
-# The Bogota of hegota-devnet-0 holds EIP-8141, 7851, 8151 and the execution side of 8483.
-# That is the scope of EthLib's Hegotá.
-_BOGOTA_FORK = {HEGOTA_DEVNET: "hegota"}
+# Both Hegotá devnets exercise the same EthLib fork under separate suite names.
+_BOGOTA_FORK = {HEGOTA_DEVNET: "hegota", HEGOTA_DEVNET_1: "hegota"}
 # The plan for the Bogota networks of every other suite, by suite.
 _OTHER_BOGOTA = {HEZE_DEVNET: "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"}
-# The plan for the formats of hegota-devnet-0 that no runner covers at Hegotá yet.
+# The plan for the formats of both Hegotá devnets that no runner covers at Hegotá yet.
 _BOGOTA: dict[str, str] = dict.fromkeys(
     ("blockchain_test_engine", "blockchain_test_engine_x", "blockchain_test_engine_reorg"),
-    "the Engine API of Hegotá, which names no version of engine_newPayload yet",
+    "EthLib has no engine_newPayload version for Hegotá (#5694)",
 )
 NOT_YET_AT = {
     "gloas": _GLOAS,

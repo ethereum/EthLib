@@ -329,12 +329,19 @@ url = "https://github.com/ethereum/execution-specs/releases/download/tests-heze-
 size = 1362887469
 sha256 = "dec34d67d34a0b51bfb0a2b82305aec9935188263d9b87fe386fa2f5dca91386"
 
+# Keep the historical devnet-0 replay. Only devnet-1 tracks new releases on this line.
 [archives."execution-specs/tests-hegota-devnet@v0.1.0/fixtures"]
 repository = "ethereum/execution-specs"
-release = "tests-hegota-devnet@v0.1.0"
 url = "https://github.com/ethereum/execution-specs/releases/download/tests-hegota-devnet%40v0.1.0/fixtures_hegota-devnet.tar.gz"
 size = 1863606261
 sha256 = "481361a8c4e6accde005a3bf47bd14576a31c9dc331aa5d7bc9533c41a6e1f39"
+
+[archives."execution-specs/tests-hegota-devnet@v1.0.0/fixtures"]
+repository = "ethereum/execution-specs"
+release = "tests-hegota-devnet@v1.0.0"
+url = "https://github.com/ethereum/execution-specs/releases/download/tests-hegota-devnet%40v1.0.0/fixtures_hegota-devnet.tar.gz"
+size = 1961853445
+sha256 = "f463fc01d9b76d38de35dab0b23e88bbe6d153947b07b301d1d036c98207aadf"
 
 [archives."nist-cavp/gcmtestvectors"]
 source = "NIST CAVP"

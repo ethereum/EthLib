@@ -18,6 +18,9 @@ DEVNETS = {
     HEZE_DEVNET: "execution-specs/tests-heze-devnet@v3.0.0/fixtures",
     HEGOTA_DEVNET: "execution-specs/tests-hegota-devnet@v0.1.0/fixtures",
 }
+# Run this release separately from the devnets above. The same test ID may change its answer.
+HEGOTA_DEVNET_1 = "hegota-devnet-1"
+HEGOTA_DEVNET_1_ARCHIVE = "execution-specs/tests-hegota-devnet@v1.0.0/fixtures"
 CONSENSUS = {
     "mainnet": "consensus-specs/v1.7.0/mainnet",
     "minimal": "consensus-specs/v1.7.0/minimal",
@@ -139,8 +142,7 @@ EXECUTION_FORKS = (
 )
 
 # The networks of the devnets from Bogota on, the execution side of Hegotá.
-# Each devnet gives Bogota its own EIPs, so only the cases of hegota-devnet-0 run.
-# The Engine API formats of hegota-devnet-0 stay planned there.
+# The two Hegotá devnets run separately. Their Engine API formats still need a runner.
 BOGOTA_NETWORKS = (
     "AmsterdamToBogotaAtTime15k",
     "Bogota",
@@ -187,6 +189,7 @@ class Case:
         forks = {
             "execution-spec-tests": execution,
             **dict.fromkeys(DEVNETS, execution),
+            HEGOTA_DEVNET_1: execution,
             "legacytests": tuple(LEGACY_FORKS),
         }
         return forks.get(self.suite, CONSENSUS_FORKS).index(self.fork)
@@ -205,20 +208,32 @@ def _read_index(root: Path) -> list[dict[str, JsonValue]]:
     return [as_object(entry) for entry in as_list(load(root / INDEX), "test_cases")]
 
 
-def execution_cases() -> list[Case]:
-    """Every fixture of the formats and networks in scope, from the index of the release."""
+def _execution_cases(
+    suite: str, index: list[dict[str, JsonValue]], networks: tuple[str, ...]
+) -> list[Case]:
+    """The cases of the given networks in a release index, in index order."""
     return [
         Case(
-            "execution-spec-tests",
+            suite,
             "",
             as_str(entry, "fork"),
             as_str(entry, "format"),
             as_str(entry, "id"),
             "fixtures/" + as_str(entry, "json_path"),
         )
-        for entry in execution_index()
-        if in_scope(as_str(entry, "format")) and entry["fork"] in EXECUTION_FORKS
+        for entry in index
+        if in_scope(as_str(entry, "format")) and entry["fork"] in networks
     ]
+
+
+def execution_cases() -> list[Case]:
+    """Every fixture of the formats and networks in scope, from the index of the release."""
+    return _execution_cases("execution-spec-tests", execution_index(), EXECUTION_FORKS)
+
+
+def hegota_devnet_1_cases(index: list[dict[str, JsonValue]]) -> list[Case]:
+    """The Bogota networks of devnet-1, including tests with an ID shared with devnet-0."""
+    return _execution_cases(HEGOTA_DEVNET_1, index, BOGOTA_NETWORKS)
 
 
 def devnet_cases(suite: str) -> list[Case]:

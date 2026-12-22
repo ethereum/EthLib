@@ -260,6 +260,16 @@ computes = "EELS, run as the transition tool by the execution-specs filler"
 version = "ethereum-execution 2.19.0, read from _info of the fixtures, at execution-specs 58942c65b3, as the release notes record"
 source = "https://github.com/ethereum/execution-specs/releases/tag/tests-hegota-devnet%40v0.1.0, and _info of each fixture"
 
+[generators."EELS 2.19.0, hegota devnet 1"]
+computes = "EELS, run as the transition tool by the execution-specs filler"
+version = "ethereum-execution 2.19.0 at execution-specs 370d8cba, from a sample of fixture _info records"
+source = "https://github.com/ethereum/execution-specs/releases/tag/tests-hegota-devnet%40v1.0.0, and _info of each fixture"
+
+[generators."execution-specs filler, hegota devnet 1"]
+computes = "the execution-specs filler alone, which computes the transaction hash, the sender and the intrinsic gas or records the expected exception"
+version = "ethereum-execution-testing 1.0.0 at execution-specs 370d8cba"
+source = "https://github.com/ethereum/execution-specs/blob/370d8cba2b165287e5c99c9828ece9e869358d5a/packages/testing/src/execution_testing/specs/transaction.py#L57-L131"
+
 [generators."execution-specs filler, no transition tool"]
 computes = "the execution-specs filler alone, which drops the transition tool for a transaction test and computes the hash, the sender and the intrinsic gas itself"
 version = "ethereum-execution-testing 1.0.0 at execution-specs 391d8a05"
@@ -885,6 +895,18 @@ generator = "EELS 2.19.0, heze devnet"
 [[archives."execution-specs/tests-hegota-devnet@v0.1.0/fixtures"]]
 cases = ["**"]
 generator = "EELS 2.19.0, hegota devnet 0"
+
+[[archives."execution-specs/tests-hegota-devnet@v1.0.0/fixtures"]]
+cases = [
+  "fixtures/blockchain_tests/**", "fixtures/blockchain_tests_engine/**",
+  "fixtures/blockchain_tests_engine_reorg/**", "fixtures/blockchain_tests_engine_x/**",
+  "fixtures/blockchain_tests_sync/**", "fixtures/state_tests/**",
+]
+generator = "EELS 2.19.0, hegota devnet 1"
+
+[[archives."execution-specs/tests-hegota-devnet@v1.0.0/fixtures"]]
+cases = ["fixtures/transaction_tests/**"]
+generator = "execution-specs filler, hegota devnet 1"
 
 [[archives."nist-cavp/gcmtestvectors"]]
 cases = ["**"]
