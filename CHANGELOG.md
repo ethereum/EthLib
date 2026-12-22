@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the network model releases the payment of a slot from Gloas once the included votes of its honest committee members, whose stores head its block at the attestation deadline, reach the quorum ([#7075](https://github.com/ethereum/EthLib/pull/7075)).
+  `Execution.sameSlot_of_headAtDeadline` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) shows that the votes of these validators in its epoch that the run carries are same-slot votes for the block.
+  `Execution.slotPaymentReleased_of_headAtDeadline` (new, same file) puts it into `Run.slotPaymentReleased_of_quorum`; the votes must still set a flag in time.
+  `HonestEpochVotesSent` (new, same file) assumes that each vote of these validators in the epoch that the run carries was sent.
+
 - In Lean, the replies to sub-requests for some columns of one by-range request combine into at most one valid reply ([#7072](https://github.com/ethereum/EthLib/pull/7072)).
   `joinColumnSidecars_columnKeys` (new, `Consensus/Proofs/ReqResp/ColumnJoin.lean`) states that a valid reply is fixed by the slots and block roots of one requested column.
   `columnKeys_eq` (new, same file) states that every requested column of a valid reply gives the same slots and block roots.

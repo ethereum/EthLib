@@ -13441,7 +13441,8 @@ It holds trivially when no state of the run reads that slot.
 `Run.records_unique` (`Consensus/Proofs/Transition/ChainRoots.lean`) derives it from one state of the run that reads the root there.
 The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
 To compare the bound with the quorum, a later theorem must show that the committees of the slot agree on the states of its epoch and the next, and relate those balances to the total that the epoch step reads.
-Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them, but proposer payment will.
+Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them.
+The proposer payment theorems below need none either, but comparing the stake of the voters with the quorum will.
 
 `Run.slotPaymentWeight_ge` (`Consensus/Proofs/PaymentWeight.lean`) bounds that weight from below.
 Along a run from Gloas that starts after the slot, the weight grows by at least the stake of a set of voters.
@@ -13465,10 +13466,18 @@ Then the slot step that ends that epoch releases the payment: it appends the pay
 A later payload then pays that withdrawal; no theorem here states that the queue drains.
 The theorem assumes the facts on the payments at the last state.
 `PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
-No theorem yet derives the other premises from the network model, which #6515 tracks.
+`Execution.sameSlot_of_headAtDeadline` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) derives the same-slot vote premise in the network model.
+Take honest validators assigned to a committee of the slot, whose up-to-date stores head the block at the attestation deadline of the slot.
+Each of their votes for a slot of that epoch that a block of the run carries is a same-slot vote for the block at the slot.
+`Execution.slotPaymentReleased_of_headAtDeadline` (same file) puts it into the release theorem above.
+Both assume `HonestEpochVotesSent`: every vote of one of these validators for a slot of the epoch of the slot that a block of the run carries is a statement of a message sent in the execution.
+It bundles the same four facts as `HonestVotesSent`, for every vote of that epoch rather than the votes for one block.
+They also assume that, when the slot is not 0, the state before each block of the run reads the block at the slot and another block at the slot before, so the slot is not empty.
+The deadline is the one of the fork of the network model, which these theorems do not tie to the fork of the run.
 The honest same-slot votes need the block to head every honest store at the attestation deadline, which no theorem derives yet.
 Their inclusion must come in time to set a flag.
 The stake of the voters reaching the quorum is a premise even with full honest participation.
+No theorem yet derives these other premises from the network model, which #6515 tracks.
 The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
 The payment must also stay open.
 When its payload is delivered, a block already queues the payment through the parent payload step instead.
