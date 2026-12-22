@@ -37,7 +37,7 @@ open EthLib.Cryptography.Hash.Keccak
 private theorem flags_elided (f : FrameFlags) : f.toNat ||| ELIDED_FLAG = f.toNat + 64 := by
   rcases f with ⟨_ | _, _ | _, _ | _⟩ <;> decide
 
-/-- The transaction decoder rejects the flags of an elided proof in every frame mode. -/
+/-- The transaction decoder rejects the flags of an elided proof, whatever the other bits. -/
 theorem elidedFlags_rejected (f : FrameFlags) :
     FrameFlags.ofItem (.scalar (f.toNat ||| ELIDED_FLAG)) =
       .error (.reservedFlags (f.toNat ||| ELIDED_FLAG)) := by

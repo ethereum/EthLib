@@ -17520,7 +17520,7 @@
       {"constructor": "frameTransaction", "code": 22}]}],
    "error_class": "TransactionError",
    "docstring":
-   "The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction.\n\nIt fails on a frame transaction with an invalid claim or a proof of `2^32` bytes or more.\n\nIt fails on any other transaction that has no RLP encoding."},
+   "The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction.\n\nA frame transaction fails on an invalid claim, a proof of `2^32` bytes or more, or no RLP form.\n\nIt fails on any other transaction that has no RLP encoding."},
   {"summary":
    "The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`.",
    "signature": "(message: bytes) -> bytes",

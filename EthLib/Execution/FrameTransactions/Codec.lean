@@ -89,7 +89,7 @@ def Frame.ofItem (item : Item) : Except FrameDecodeError Frame := do
 
 /-! ## The transaction -/
 
-/-- A frame transaction is the list of its seven fields, in order, each frame the item given.
+/-- A frame transaction is the list of its seven fields, in order, with the given frame items.
 
 The nonce keys come second, an empty list included. -/
 def FrameTransaction.itemWithFrames (items : List Item) (tx : FrameTransaction) : Item :=

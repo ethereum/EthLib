@@ -400,7 +400,7 @@ end FrameHashes
 
 /-- The canonical signature hash of a frame transaction, or Keccak-256 of any other transaction.
 
-It fails on a frame transaction with an invalid claim or a proof of `2^32` bytes or more.
+A frame transaction fails on an invalid claim, a proof of `2^32` bytes or more, or no RLP form.
 
 It fails on any other transaction that has no RLP encoding. -/
 def transactionHash : Transaction → Except TransactionError Hash32

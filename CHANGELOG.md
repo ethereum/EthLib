@@ -6814,10 +6814,12 @@ Not yet released.
   Re-sign transactions with proofs and recompute all type 6 identifiers, including those with no proofs.
   For RPC use `tx_hash`, the first 32 bytes of the 40-byte SHAKE256 signature hash.
   For peer requests use `wire_hash`, Keccak-256 of the full typed transaction with its proofs and without the blob wrapper.
-  In Lean, pass a frame index to `elidedFrameItem` or use `frameSigningItem` for the transaction.
+  In Lean, pass a frame index to `elidedFrameItem`, which now returns `Except FrameError Item`, or use `frameSigningItem` for the transaction.
+  `FrameTransaction.itemWith` now unfolds through `FrameTransaction.itemWithFrames`, so proofs that unfold it add that name.
   Handle `FrameError` for the frame hashes and `TransactionError` for `transactionHash`, which now reject malformed claims before hashing.
   `frameTransactionHash_binding` now concludes that two transactions with one identifier differ at most in proof bytes of the same length, unless the signing hash collides.
-  `framePayloadHash_binding` (`Proofs/Network/Transactions.lean`) gives equal transactions for one payload hash, unless Keccak-256 collides.
+  `frameSignatureHash40_binding` concludes the same form for the 40-byte hash, and `exists_encode_of_frameSignatureHash` returns the signing item.
+  `framePayloadHash_binding` (new, `Proofs/Network/Transactions.lean`) gives equal transactions in block form for one payload hash, unless Keccak-256 collides.
   `frameTransactionHash_of_signatureHash` becomes `transactionHash_frame_of_signatureHash` and returns the signature hash itself.
   `mode_eq_of_elidedFrameItem`, `claim_eq_of_elidedFrameItem`, `eq_of_elidedFrameItem` and `elidedFrameItem_eq_of_proofData` take the frame index, and the first three take `.ok` hypotheses.
   `wireHash_frame`, `wireHash_of_decodeTransaction_frame` and `wireHash_of_decodeNetwork_frame` drop their hash hypothesis and conclude a Keccak-256 hash of the typed bytes.
