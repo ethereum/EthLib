@@ -16,7 +16,7 @@ Not yet released.
   `upgradeToPq_ptcWindow_inactive_of_unregistered` (new, same file) shows why that exception is there: at the PQ upgrade an unregistered validator keeps its seat while inactive.
   `isActiveAt_of_computePtc` and `isActiveAt_of_computeAggregationCommittees` (new, same file), `isActiveAt_of_getBeaconCommittee` (new, `Consensus/Proofs/Accessors.lean`), `upgradeToPq_isActiveAt_eq_false_of_unregistered` (new, `Consensus/Proofs/Transition/UpgradePq.lean`), and `processBlock_aggregationCommitteeWindow` and `processEpoch_aggregationWindow_cut` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) state the steps.
   `PqCarried` and `crossing_pq_epoch` (`Consensus/Proofs/Transition/LookaheadActivePq.lean`) are now public, for the payload committee window.
-  `upgradeToPq_ptcWindow_carried_inactive` (new, same file) proves that at the PQ upgrade, an unregistered validator keeps its carried seat and becomes inactive.
+
 - In Lean on the PQ branch, queued builder withdrawals match distinct earlier bids through PQ ([#7120](https://github.com/ethereum/EthLib/pull/7120)).
   `builderWithdrawals_matchDistinctBids` (new, `Consensus/Proofs/Transition/PaymentReleasePq.lean`) proves it along any chain that starts before Gloas, on a preset with a positive payment quorum.
   Each queued withdrawal is the one that the bid of positive value of a distinct earlier block owes.
