@@ -188,13 +188,14 @@ A high `s` is accepted, because the low-s rule of EIP-2 applies to transactions 
 From Hegotá, empty code and an exact EIP-7702 delegation indicator pass the [account code check][code8151].
 For any other code, the call returns empty output unless the recovered account has set a [vouch][vouch8565] for this signature.
 A vouch is a nonzero word at the Keccak-256 hash of the four recovery words.
-The account can write it with VOUCH or through the [vouch operation of the default code](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation).
+The account writes it with VOUCH, or as the frame sender on the default code with the [vouch operation][vouch8141].
 Writing zero clears the vouch.
 Only ECRECOVER reads this storage.
 It lasts across frames, rolls back with a failed call or frame, and ends with the transaction.
 
 [code8151]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8151.md#account-code-check
 [vouch8565]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8565.md#ecrecover
+[vouch8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation
 
 ### Errors and price
 

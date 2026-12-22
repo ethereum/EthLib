@@ -258,7 +258,9 @@ def frameHasPrecompile (fork : Fork) (precompiles : Address → Option Address)
     (target : Address) : Bool :=
   (precompiles target).any fun address => Precompiles.isPrecompile fork address.toU256.toNat
 
-/-- Whether a sender frame selects this operation of the [default code][default].
+/-- Whether a `SENDER` frame to the sender selects an operation of the [default code][default].
+
+The first byte of the frame data must equal the selector.
 
 [default]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#default-code -/
 def runsDefaultOperation (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
@@ -383,7 +385,7 @@ def keyedSetDelegateOperation (fork : Fork) (state : TransactionState) (env : Fr
 
 [vouch]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation -/
 def vouchWords (data : ByteArray) (h : data.size = VOUCH_DATA_LENGTH) : Bytes32 × U256 :=
-  -- The key is given directly. Only ecRecover hashes the signature to find it.
+  -- The frame supplies the key already hashed, so the operation never sees the signature.
   let key : Bytes32 := Vector.ofFn fun i => data[1 + i.val]'(by rw [h, VOUCH_DATA_LENGTH]; omega)
   let value : Bytes32 := Vector.ofFn fun i =>
     data[33 + i.val]'(by rw [h, VOUCH_DATA_LENGTH]; omega)
@@ -401,7 +403,7 @@ def executeVouch (fork : Fork) (env : FrameTxEnv) (frame : Frame) (run : FrameRu
     let check := senderKeyCheck fork run.state env target (budget - access) run.journal.warmKeys
     let state := check.record run.state target
     if check.result = some true ∧ OPCODE_VOUCH ≤ check.gasLeft then
-      -- Step 3: charge VOUCH_GAS from execution gas, even for a zero value.
+      -- Step 3: charge VOUCH_GAS, the price of VOUCH, from execution gas, even for a zero value.
       let left := check.gasLeft - OPCODE_VOUCH
       -- Step 4: set or clear the sender's vouch in the same store as VOUCH of EIP-8565.
       let (key, value) := vouchWords frame.data h
@@ -413,7 +415,7 @@ def executeVouch (fork : Fork) (env : FrameTxEnv) (frame : Frame) (run : FrameRu
           journal := { run.journal with
             warmAddresses := warm, warmKeys := check.warmKeys run.journal.warmKeys target } } }
     else
-      -- A wrong key reverts. A shortfall at a read or the write consumes the full budget.
+      -- A wrong key reverts, and a shortfall at a read or at the write consumes the full budget.
       let left := if check.result = some false then check.gasLeft else 0
       { receipt := failedReceipt (budget - left), refund := 0, run := { run with state } }
   else
@@ -480,7 +482,7 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   let run := { run with state }
   if frame.value ≠ 0 ∧ (state.getAccount origin).balance.toNat < frame.value.toNat then
     return ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, run⟩
-  -- EIP-8141, Vouch operation. The sender can vouch only in a frame to itself.
+  -- EIP-8141, Vouch operation: the sender can vouch only in a frame to itself.
   if runsDefaultOperation fork state env frame target precompiles VOUCH_SELECTOR then
     return executeVouch fork env frame run target access warm
   -- EIP-8141, Set-delegate operation: a keyed sender can replace its own indicator.

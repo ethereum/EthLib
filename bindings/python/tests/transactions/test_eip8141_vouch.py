@@ -1,7 +1,8 @@
 """The native vouch operation of EIP-8141 at Hegotá."""
 
 # EIP-8141, Default code, Account key and Vouch operation.
-# EIP-8565, Vouch storage. EIP-8151, Modified ecRecover behavior.
+# EIP-8565, Vouch storage.
+# EIP-8151, Modified ecRecover behavior.
 # Repository: ethereum/EIPs
 # Commit: 255a0b123e449404e1fa8c732cd14a5afda3ca2b
 
@@ -97,7 +98,7 @@ def test_vouch_checks_self_transfer_before_reading_the_key(
 
 
 def _probe_tx(*entries: list[Item], nonce: int = 0) -> bytes:
-    """Make the recovered signer the sender. The STOP verifier accepts its claim."""
+    """A transaction whose sender is the recovered signer, with a STOP verifier."""
     fields = as_list(rlp.decode(keyed._transaction(*entries)[1:]))
     fields[2] = int_bytes(nonce)
     fields[3] = recovery.SIGNER

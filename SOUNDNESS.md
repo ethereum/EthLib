@@ -2665,11 +2665,12 @@ A sender without code or with a keyed account can [vouch for a signature][native
 The frame selects the operation with `0x02` and supplies the 32-byte key and 32-byte value.
 The operation uses the key as supplied, so the caller must compute the hash for ECRECOVER.
 After entry and the balance check, the sender must prove its current key.
-Success also requires enough execution gas for the key reads and the 100-gas write (`executeFrame_vouch_success`, `Proofs/Transactions/Vouch.lean`).
+Success also requires enough execution gas for the key reads and the [100-gas write][vouchGas8141] (`executeFrame_vouch_success`, `Proofs/Transactions/Vouch.lean`).
 A wrong length reverts before any key read.
 A failed key check keeps paid reads, and a gas shortfall consumes the execution budget (`executeFrame_vouch_failure`).
 
 [nativeVouch8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation
+[vouchGas8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#constants
 
 A successful VOUCH sets the executing account's value at the key and leaves all other keys and accounts unchanged (`vouchStep_getVouchStorage` and `vouchStep_getVouchStorage_of_ne` in `Proofs/Evm/Instructions/TransientStorage.lean`).
 TSTORE preserves every vouch, and VOUCH preserves transient storage (`tstoreStep_vouchStorage` and `vouchStep_transientStorage`).

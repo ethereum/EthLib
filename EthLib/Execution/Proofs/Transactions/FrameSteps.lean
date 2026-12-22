@@ -20,7 +20,7 @@ It records reads and empties the transient storage.
 
 It proves the claim of a proof frame, which only records reads.
 
-The default code can write an indicator or a vouch.
+It writes an indicator or a vouch through the default code.
 
 It approves, runs the call of a frame, and rolls back to an earlier state.
 
@@ -197,7 +197,7 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
   /-- The default code can read the storage of a keyed account. -/
   storageRead : ∀ {state : TransactionState} (address : Address) (key : Bytes32), P state →
     P (state.recordStorageRead address key)
-  /-- The default code can set or clear one vouch of the sender. -/
+  /-- The default code can set or clear one vouch of an account. -/
   vouch : ∀ {state : TransactionState} (address : Address) (key : Bytes32) (value : U256), P state →
     P (state.setVouchStorage address key value)
   /-- Emptying the transient storage keeps it. -/
@@ -319,7 +319,7 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
   split at h
   · cases h
     exact v2
-  -- A vouch keeps the paid reads. Only a success writes to vouch storage.
+  -- A vouch keeps the paid reads, and only a success writes to vouch storage.
   split at h
   · unfold Transactions.executeVouch at h
     dsimp only at h

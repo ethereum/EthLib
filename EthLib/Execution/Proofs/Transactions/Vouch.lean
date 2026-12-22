@@ -147,7 +147,9 @@ theorem executeFrame_vouch_success
 
 /-- A failed vouch keeps the paid reads and restores the journal.
 
-A wrong length or key reverts. A gas shortfall consumes the frame's execution budget. -/
+A wrong length or key reverts.
+
+A gas shortfall consumes the frame's execution budget. -/
 theorem executeFrame_vouch_failure
     -- The sender selects vouch in a frame to itself.
     (selected : runsDefaultOperation fork run.state env frame (env.tx.resolveTarget frame)

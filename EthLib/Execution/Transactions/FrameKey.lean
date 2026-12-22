@@ -118,7 +118,7 @@ def checkAccountKey (fork : Fork) (state : TransactionState) (env : FrameTxEnv) 
     { result := some (provesKey env verifier (data.extract 21 (21 + k))),
       gasLeft := gas - twoWordsCost, slots := [slot0, slot1] }
 
-/-- Check the sender's [current key][key] at the start of a default operation.
+/-- Check the sender's [current key][key] at the start of an operation of the default code.
 
 The caller has checked that the sender runs the default code: no code, or a keyed account.
 
@@ -132,7 +132,7 @@ def senderKeyCheck (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
       (U256.fromBeBytes env.signatureHash)
     { result := some proved, gasLeft := gas, slots := [] }
   else
-    -- A wallet could have changed the key since approval. Read it again.
+    -- A wallet could have changed the key since approval, so read it again.
     checkAccountKey fork state env target gas warm
 
 end EthLib.Execution.Transactions
