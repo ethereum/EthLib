@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, `getAttestationParticipationFlagIndices_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states the flags of an attestation on every input, at every fork ([#7174](https://github.com/ethereum/EthLib/pull/7174)).
+  The root at the start of the target epoch and the root at the vote slot must read, and from Gloas the payload vote must be valid and read.
+  The source must be the current justified checkpoint for a target in the current epoch, and the previous one otherwise.
+  The source flag needs a delay of at most the integer square root of `SLOTS_PER_EPOCH`.
+  The target flag needs the target root, and before Deneb a delay of at most `SLOTS_PER_EPOCH`.
+  The head flag also needs the head root and the payload vote to match.
+  Its delay must be exactly `MIN_ATTESTATION_INCLUSION_DELAY`, and from PQ `MIN_ATTESTATION_INCLUSION_DELAY_PQ`, which EIP-8530 adds.
+  Before, the proofs bounded the flags from above, gave the target flag of a matching target, and from Gloas the payload condition of the head flag.
+  `inclusionDelay_eq_of_head_mem` (new) derives the head delay from the characterization, and `getAttestationParticipationFlagIndices_spec` now follows from it too.
+  `coverage/characterizes.txt` claims the theorem as the contract of `getAttestationParticipationFlagIndices`.
+
 - In Lean on the PQ branch, the preset committee bounds and a `2^40`-key cap give the shuffle room and committees of late-vote plausible liveness ([#7157](https://github.com/ethereum/EthLib/pull/7157)).
   `Preset.PqContinuationCommitteesFit` (new, `Consensus/Proofs/PlausibleLiveness.lean`) states the PQ committee bounds, which mainnet and minimal meet; `shuffleRoom_of_size_le_of_pq` and `committees_of_size_le_of_pq` (new, same file) derive both from them.
   `plausible_liveness_beacon_pq_late_of_steps` (new, `Consensus/Proofs/PlausibleLivenessPqLate.lean`) takes a continuation without the `shuffleRoom` and `committees` fields, as `PqLateContinuationSteps`, and assumes the preset bounds in their place.
