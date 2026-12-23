@@ -4695,6 +4695,9 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
   It takes only outbound peers that it may GRAFT, until it holds `D_out` outbound peers or runs out of them.
   So a mesh at `D_low` takes no peer to reach `D`, and one that holds at least `D_out` outbound peers is unchanged.
 - No mesh holds a peer with a negative score.
+- After two heartbeats with non-widening eligibility, every joined mesh fits within `D_high`, trimming only meshes above `D_high` to `D` (`twoHeartbeats_mesh_subset`, `twoHeartbeats_mesh_length_le`, `twoHeartbeats_mesh_eq_iff`, `twoHeartbeats_mesh_eq_keepPeers`, `Networking/Proofs/Gossip/HeartbeatRest.lean`).
+  Later lawful heartbeats emit no GRAFT event exactly when no graftable peer can fill a deficit (`heartbeat_noGraft_iff_of_twoHeartbeats`, `twoHeartbeats_meshDeficitsExhausted`).
+  When no deficit can be filled, they leave the mesh and backoffs unchanged (`heartbeat_unchanged_of_twoHeartbeats`).
 - A mesh of a joined topic pruned for oversubscription keeps `D_out` outbound peers, or all the outbound peers it held once its negative peers left.
   This needs `D ≤ D_high` and `D_out ≤ D`.
 - Every peer added to a mesh gets a GRAFT, and the heartbeat names its arrival for the score (`heartbeat_graft_event`).

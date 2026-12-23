@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, repeated GossipSub heartbeats settle every joined mesh and stop emitting GRAFTs or changing meshes and backoffs once no graftable peer can fill a deficit ([#7160](https://github.com/ethereum/EthLib/pull/7160)).
+  `HeartbeatStep`, `MeshDeficitsExhausted`, `twoHeartbeats_mesh_subset`, `twoHeartbeats_mesh_length_le`, `twoHeartbeats_mesh_eq_iff`, `twoHeartbeats_mesh_eq_keepPeers`, `twoHeartbeats_meshDeficitsExhausted`, `heartbeat_noGraft_iff_of_twoHeartbeats`, and `heartbeat_unchanged_of_twoHeartbeats` (new, `Networking/Proofs/Gossip/HeartbeatRest.lean`) state the two-heartbeat settling bounds and the exact no-GRAFT and unchanged-state characterizations.
+
 - In Lean, a consensus run keeps the queue of pending partial withdrawals within `PENDING_PARTIAL_WITHDRAWALS_LIMIT` when its first state does, and so along every run from genesis ([#7158](https://github.com/ethereum/EthLib/pull/7158)).
   From Gloas the queue has no limit in its type, so only the check on withdrawal requests keeps it within the limit.
   `Run.pendingPartialWithdrawals_size_le` (new, `Consensus/Proofs/Transition/PartialWithdrawalQueueBound.lean`) proves it.
