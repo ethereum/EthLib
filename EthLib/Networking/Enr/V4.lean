@@ -82,7 +82,11 @@ def nodeId (r : Enr) : Except EnrError (Vector UInt8 32) := do
   --
   -- The EIP does not say which uncompressed form.
   --
-  -- EthLib takes the 64 bytes `x || y`, without the SEC 1 prefix `04`.
+  -- The ENR page of the network specs says `keccak256(x || y)`, each zero-padded to 32 bytes.
+  --
+  -- <https://github.com/ethereum/network-specs/blob/42ceb27d730e562009d3a18dd0737e334623f356/discovery/enr.md>
+  --
+  -- EthLib takes those 64 bytes, without the SEC 1 prefix `04`.
   --
   -- That form gives the node ID of the test vector of the EIP, and the form with `04` does not.
   | .affine x y => return Hash.Keccak.keccak256 (publicKeyBytes x y)

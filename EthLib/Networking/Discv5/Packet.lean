@@ -219,7 +219,11 @@ def maskingKey (destId : NodeId) : Aes.Key .aes128 :=
 
 /-- AES-128-CTR under the masking key, from the masking IV as the first counter block.
 
-The counter is the whole 128-bit block. -/
+The counter is the whole 128-bit block.
+
+The source does not fix the counter width, which SP 800-38A Appendix B.1 leaves to the user.
+
+A 64-bit counter gives the same bytes unless the low 64 bits of the IV wrap within the header. -/
 def mask (destId : NodeId) (maskingIv : Vector UInt8 16) (data : List UInt8) : List UInt8 :=
   -- AES/CTR of the data under `masking-key`, from `masking-iv`; decryption is the same map.
   (Aes.ctr (Aes.ciph .aes128 (maskingKey destId)) 128 maskingIv ⟨data.toArray⟩).data.toList

@@ -2,7 +2,7 @@
 
 import pytest
 
-from ethlib.networking import discv5
+from ethlib.networking import discv5, enr
 from raising import raises
 from records import conforms
 
@@ -106,8 +106,10 @@ def test_handshake_packet_with_enr():
     assert p["flag"] == 2
     assert p["src_id"] == SRC_ID
     assert p["ephemeral_pubkey"] == EPHEMERAL_PUBKEY
-    # The record is an RLP list, so it starts with a list prefix.
-    assert p["record"][0] >= 0xC0
+    # The record is node A's: it verifies, has sequence number 1, and its node ID is `src-id`.
+    assert enr.verify_v4(p["record"])
+    assert enr.seq(p["record"]) == 1
+    assert enr.node_id(p["record"]) == SRC_ID
     read_key = H("53b1c075f41876423154e157470c2f48")
     plaintext = discv5.decrypt_message(read_key, NONCE, p["message"], p["message_ad"])
     assert plaintext == PING_ENR_SEQ_1
