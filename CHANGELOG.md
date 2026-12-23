@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, and `findIdx?_registeredKey` (new, same file) for any state whose distinct keys extend those after the upgrade.
+  `applyPendingDeposit_registeredKey` (new, same file) shows that a deposit to that key raises the balance of that validator.
+  `PqMigrated.pubkey_cases` (`Consensus/Proofs/Transition/ValidatorKeysPq.lean`) is now public.
+
 - In Lean on the PQ branch, the first of two builder deposits to a new key fixes the execution address of its builder ([#7014](https://github.com/ethereum/EthLib/pull/7014), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
   `processBuilderDepositRequest_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two builder deposits with the builder prefix that name one new key, holds under any signature checks, and reads no address of the second.
   The search for the key then finds one builder, with the address of the first deposit and the sum of both amounts.
@@ -16331,6 +16336,11 @@ Not yet released.
   `TrustedSetup.ofHex_torsion`, `TrustedSetup.ofHex_lagrangeTorsion`, `TrustedSetup.ofHex_lagrangeOfMonomial`, `TrustedSetup.ofHex_wellFormed`, `computeCellsAndKzgProofs_blob_spec_ofHex` and `recoverCellsAndKzgProofs_spec_ofHex` no longer exist.
   A caller that needs them states the subgroup membership of the embedded setup, or `TrustedSetup.LagrangeOfMonomial` of it, as a hypothesis, as the theorems on any setup do.
   `lake exe known-answers` checks both on compiled code, and CI runs it.
+
+### Changes that break callers
+
+- `applyPendingDeposit_known_increase` (`Consensus/Proofs/Transition/Operations.lean`) now holds at every fork: it drops the hypothesis `fork < .pq`, and its `known` hypothesis searches for `depositRegistryKey fork deposit.pubkey`.
+  No declaration used it.
 
 ## 0.3.0
 
