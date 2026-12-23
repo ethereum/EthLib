@@ -2338,6 +2338,10 @@ def pq_registration_predeploys() -> bytes:
     """The accounts of the contracts of EIP-8483, as RLP state entries."""
     ...
 
+def xmss_registration_message(chain_id: int, bls_pubkey: bytes, xmss_pubkey: bytes, /) -> bytes:
+    """The 40-byte message for an EIP-8483 proof of possession, given the chain ID and both keys."""
+    ...
+
 def precompile_run(fork: str, address: int, data: bytes, gas: int, /) -> bytes:
     """Run the precompile at the address on the call data, with the gas given, at the fork named."""
     ...

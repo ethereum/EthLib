@@ -1290,6 +1290,8 @@ static PyMethodDef methods[] = {
    DOC_genesis_block_of_file},
   {"pq_registration_predeploys", py_pq_registration_predeploys, METH_VARARGS,
    DOC_pq_registration_predeploys},
+  {"xmss_registration_message", py_xmss_registration_message, METH_VARARGS,
+   DOC_xmss_registration_message},
   {"precompile_run", py_precompile_run, METH_VARARGS, DOC_precompile_run},
   {"precompile_price", py_precompile_price, METH_VARARGS, DOC_precompile_price},
   {"state_root", py_state_root, METH_VARARGS, DOC_state_root},

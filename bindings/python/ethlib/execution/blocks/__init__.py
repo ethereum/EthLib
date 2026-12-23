@@ -163,6 +163,11 @@ def pq_registration_predeploys() -> bytes:
     return _native.pq_registration_predeploys()
 
 
+def xmss_registration_message(chain_id: int, bls_pubkey: bytes, xmss_pubkey: bytes) -> bytes:
+    """The 40 bytes a leanXMSS key signs to register with a BLS key on a chain, by EIP-8483."""
+    return _native.xmss_registration_message(chain_id, bls_pubkey, xmss_pubkey)
+
+
 __all__ = [
     "header_hash",
     "reencode",
@@ -183,6 +188,7 @@ __all__ = [
     "genesis_block",
     "genesis_block_of_file",
     "pq_registration_predeploys",
+    "xmss_registration_message",
     "INITIAL_BASE_FEE",
     "BlobSchedule",
     "RecentBlock",

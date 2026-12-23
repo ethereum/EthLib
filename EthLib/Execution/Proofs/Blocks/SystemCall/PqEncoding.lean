@@ -1,6 +1,8 @@
 module
 
+public import EthLib.Execution.Blocks.PqRegistrationMessage
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
+import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.U256
 
 /-!
@@ -19,7 +21,9 @@ Both contracts call the [verifier][abi] with three dynamic byte strings.
 
 namespace EthLib.Execution.Blocks.PqRegistrations
 
-open EthLib.Base (U256 toAddressMasked)
+open EthLib.Base (U256 bytesOfVector toAddressMasked)
+open EthLib.Cryptography.Bls (BLSPubkey)
+open EthLib.Cryptography.Xmss (XMSSPubkey)
 open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (TransactionState)
 
@@ -57,6 +61,21 @@ theorem popMessage_eq (message : Message .hegota) :
       ByteArray.mk (Array.replicate 8 0) := by
   rw [popMessage, wordBytes, keccak]
   erw [U256.toBeBytes_fromBeBytes]
+
+/-- If the call data start with both keys, the message for the verifier is the EIP-8483 one. -/
+theorem popMessage_eq_xmssRegistrationMessage (message : Message .hegota)
+    (bls : BLSPubkey) (xmss : XMSSPubkey)
+    (hb : message.calldata.extract 0 48 = bytesOfVector bls.bytes)
+    (hx : message.calldata.extract 48 88 = bytesOfVector xmss.bytes) :
+    popMessage message = bytesOfVector
+      (xmssRegistrationMessage (BitVec.ofNat 256 message.blockEnv.chainId.toNat) bls xmss) := by
+  -- Replace the two slices before comparing the digests and their padding.
+  rw [popMessage_eq, Base.byteArray_mk_append_mk, popPreimage, hb, hx]
+  simp only [xmssRegistrationMessage, bytesOfVector, Cryptography.Xmss.padToMessage, wordBytes]
+  -- The only remaining difference is the domain word embedded in the contract.
+  congr
+  apply Vector.toArray_inj.mp
+  decide +kernel
 
 /-- The ABI encoding of the call to `verify(bytes,bytes,bytes)` for a registration. -/
 def verifierInput (message : Message .hegota) (sigOffset : Nat) : ByteArray :=

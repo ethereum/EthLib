@@ -12,6 +12,7 @@ public import EthLib.Execution.Blocks.GenesisFile
 public import EthLib.Execution.Blocks.Header
 public import EthLib.Execution.Evm.Log
 public import EthLib.Execution.Blocks.Ommers
+public import EthLib.Execution.Blocks.PqRegistrationMessage
 public import EthLib.Execution.Blocks.PqRegistrationPredeploys
 public import EthLib.Execution.Blocks.PqRegistrationQueues
 public import EthLib.Execution.Blocks.ProofOfWork

@@ -1,5 +1,6 @@
 """The contracts of EIP-8483 at genesis, against sys-asm at 38c6ece and genesis-generator#359."""
 
+from hashlib import sha256
 from typing import Final
 
 import pytest
@@ -10,7 +11,8 @@ from ethlib.execution import blocks, transactions
 from ethlib.serialization import rlp
 from ethlib.state import state_root
 from frame_transactions import int_bytes
-from json_values import as_int, as_str, load
+from json_values import as_int, as_object, as_str, load
+from raising import raises
 from rlp_items import as_bytes, as_list
 from transactions.hegota import FUNDED_SENDER, account_of, run
 from transactions.test_amsterdam import SENDER, _fee_market
@@ -48,12 +50,59 @@ XMSS: Final = bytes.fromhex(as_str(_POP, "xmss_pubkey"))
 EXTRA: Final = bytes.fromhex(as_str(_POP, "extra_pq_data"))
 SWEEP: Final = bytes.fromhex(as_str(_POP, "sweep_threshold"))
 SIGNATURE: Final = bytes.fromhex(as_str(_POP, "signature"))
+MESSAGES: Final = as_object(load(_PINNED / "registration_messages.json"))
 
 # EIP-8483: a validator registration of 2394 bytes and a builder registration of 2352 bytes.
 VALIDATOR_REQUEST: Final = BLS + XMSS + EXTRA + SWEEP + SIGNATURE
 BUILDER_REQUEST: Final = BLS + XMSS + SIGNATURE
 # A consolidation: a BLS key, then 32 zero bytes and the BLS key of the target, 128 bytes.
 CONSOLIDATION: Final = BLS + bytes(32) + b"\x77" * 48
+
+
+def test_registration_messages() -> None:
+    """Pin each signed field against the Keccak-256 answers from Foundry."""
+    sums = (_PINNED / "SHA256SUMS").read_text().splitlines()
+    for name in ("proof_of_possession.json", "registration_messages.json"):
+        assert f"{sha256((_PINNED / name).read_bytes()).hexdigest()}  {name}" in sums
+
+    cases = {
+        "chain_31337": (CHAIN_ID, BLS, XMSS),
+        "chain_0": (0, BLS, XMSS),
+        "chain_1": (1, BLS, XMSS),
+        # A chain ID truncated to 64 bits would give the message of chain 31337.
+        "chain_high_bit": (2**255 + CHAIN_ID, BLS, XMSS),
+        "chain_max": (2**256 - 1, BLS, XMSS),
+        # Flip one bit in the BLS key, the public parameter and the Merkle root in turn.
+        "bls": (CHAIN_ID, BLS[:-1] + bytes([BLS[-1] ^ 1]), XMSS),
+        "parameter": (CHAIN_ID, BLS, bytes([XMSS[0] ^ 1]) + XMSS[1:]),
+        "root": (CHAIN_ID, BLS, XMSS[:-1] + bytes([XMSS[-1] ^ 1])),
+    }
+    assert MESSAGES.keys() == cases.keys()
+    for name, (chain_id, bls, xmss) in cases.items():
+        message = blocks.xmss_registration_message(chain_id, bls, xmss)
+        assert message == bytes.fromhex(as_str(MESSAGES, name)), name
+        assert len(message) == 40 and message[32:] == bytes(8)
+
+
+def test_registration_message_rejects_chain_ids_outside_one_word() -> None:
+    with raises(ValueError, "cannot pass a negative int to Lean"):
+        blocks.xmss_registration_message(-1, BLS, XMSS)
+    bound = 2**256
+    with raises(blocks.BlockError, f"expected an int below {bound}, got {bound}") as error:
+        blocks.xmss_registration_message(bound, BLS, XMSS)
+    assert error.value.code == 0
+
+
+def test_registration_message_requires_exact_key_lengths() -> None:
+    for bls in (BLS[:-1], BLS + b"\x00"):
+        with raises(blocks.BlockError, f"expected 48 bytes, got {len(bls)}") as error:
+            blocks.xmss_registration_message(CHAIN_ID, bls, XMSS)
+        assert error.value.code == 0
+    # Passing all 80 bytes of validator PQ data would also bind the unsigned half.
+    for xmss in (XMSS[:-1], XMSS + b"\x00", XMSS + EXTRA):
+        with raises(blocks.BlockError, f"expected 40 bytes, got {len(xmss)}") as error:
+            blocks.xmss_registration_message(CHAIN_ID, BLS, xmss)
+        assert error.value.code == 0
 
 
 def _accounts() -> dict[bytes, list[rlp.Item]]:
@@ -148,6 +197,9 @@ def _logs(result: transactions.Run, at: bytes) -> list[tuple[list[bytes], bytes]
 def test_a_proof_of_possession_passes_through_the_verifier(
     to: bytes, data: bytes, record: bytes
 ) -> None:
+    # Both contracts use the same signed prefix, even though the signature offsets differ.
+    message = blocks.xmss_registration_message(CHAIN_ID, data[:48], data[48:88])
+    assert message.hex() == as_str(MESSAGES, "chain_31337")
     result = _send(to, data)
     assert result.succeeded is True
     # The contract logs the record without topics: 150 bytes for a validator, 108 for a builder.
@@ -162,6 +214,15 @@ def test_a_proof_of_possession_passes_through_the_verifier(
     words = [first | int.from_bytes(SENDER, "big"), *_words(record[20:148])]
     assert len(words) == (5 if to == VALIDATOR else 4)
     assert [storage.get(QUEUE_OFFSET + i, 0) for i in range(6)] == (words + [0, 0])[:6]
+
+
+@pytest.mark.parametrize(("extra", "sweep"), [(bytes(40), SWEEP), (EXTRA, bytes(2))])
+def test_validator_proof_excludes_extra_pq_data_and_sweep_threshold(
+    extra: bytes, sweep: bytes
+) -> None:
+    # Change one unsigned field and submit the original signature to the real verifier.
+    data = BLS + XMSS + extra + sweep + SIGNATURE
+    assert _send(VALIDATOR, data).succeeded is True
 
 
 @pytest.mark.parametrize(

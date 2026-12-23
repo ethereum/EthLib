@@ -1,9 +1,11 @@
 module
 
+public import EthLib.Base.Bytes
+
 /-!
 # `Xmss.Types`
 
-The bytes of a leanXMSS public key and of a leanXMSS signature, with the size of a signature.
+The bytes of a leanXMSS public key, a padded message and a signature.
 
 The module imports no part of the scheme, so a type that names a key does not import leanVM.
 
@@ -15,6 +17,8 @@ The module imports no part of the scheme, so a type that names a key does not im
 @[expose] public section
 
 namespace EthLib.Cryptography.Xmss
+
+open Base
 
 /-- The bytes of a leanXMSS signature, of one tree of height 32.
 
@@ -37,6 +41,12 @@ structure XMSSPubkey where
   /-- The bytes of the key. -/
   bytes : Vector UInt8 XMSS_PUBKEY_SIZE
 deriving DecidableEq, Repr, Inhabited
+
+/-- The 40 bytes that leanXMSS signs for 32 bytes: those bytes, then eight zero bytes.
+
+A signing root and a Keccak-256 digest are 32 bytes, so both are padded. -/
+def padToMessage (root : Bytes32) : Bytes40 :=
+  root ++ (Vector.replicate 8 0 : Vector UInt8 8)
 
 /-- A leanXMSS signature, as its bytes.
 

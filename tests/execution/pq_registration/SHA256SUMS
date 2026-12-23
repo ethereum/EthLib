@@ -1,5 +1,7 @@
 # Source: ethereum/sys-asm at 38c6ece09e771256d8b7d6bef545c100f5d2a792
+# Source: EIP-8483 messages computed with Foundry cast from the sys-asm request and variants of its chain ID and keys
 81161e41c5311d9956d6a6c3db58c1aa093e12edc2239fcf798bd64115683ba0  lean-xmss/leanxmss.hex
 c34a7f3e5f61eca212e5011511e383bf51d7a2bd6d6d352891c73940373ae9a3  pq_builder_registrations/main.hex
 858c66200fb924940ceb4f68d44310c77edcc645c91cad9b83277adeca71b855  pq_validator_registrations/main.hex
 c168d3aa503c213761ab0a0f61d167c22695db1db02cfe6362daf60b075ad048  proof_of_possession.json
+8bd6c6afbe929375579f6141c69697b385f42d5d57ec0566b533d0ddd06535fa  registration_messages.json
