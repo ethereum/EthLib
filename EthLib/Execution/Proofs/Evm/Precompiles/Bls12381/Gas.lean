@@ -9,7 +9,7 @@ The discount never raises the price of `k` pairs above that of `k` separate mult
 
 Past 128 pairs, the discount is the maximum discount of the group.
 
-From one pair on, more pairs never raise the discount when the table never rises.
+From 1 pair on, more pairs never raise the discount when the table never rises.
 -/
 
 @[expose] public section
@@ -44,7 +44,7 @@ theorem msmDiscount_of_lt (table : Vector Nat 128) (maxDiscount : Nat) {k : Nat}
   simp [msmDiscount]
   omega
 
-/-- From one pair on, more pairs never raise the discount.
+/-- From 1 pair on, more pairs never raise the discount.
 
 The table must never rise, and its last entry must be at least the maximum discount. -/
 theorem msmDiscount_le_of_le {table : Vector Nat 128} {maxDiscount : Nat}

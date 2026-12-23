@@ -13,7 +13,7 @@ Each output of the three has 128 bytes.
 
 Each one rejects a wrong input length before it charges gas.
 
-The discount of G1MSM never raises the price above that of `k` separate products.
+A G1MSM call costs at most `k` separate products, and at most one call on each of two batches.
 -/
 
 @[expose] public section
@@ -178,7 +178,7 @@ private theorem discountG1_of_le {k : Nat} (hk : 128 ≤ k) : discountG1 k = 519
     rfl
   · exact discountG1_of_lt (by omega)
 
-/-- Below the flat tail on the left, adding a positive count lowers one of the two discounts. -/
+/-- Below 128 pairs on the left, adding a positive count lowers one of the two discounts. -/
 private theorem discountG1_add_lt_left {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b) (ha128 : a < 128) :
     discountG1 (a + b) < discountG1 a ∨ discountG1 (a + b) < discountG1 b := by
   by_cases hb1 : b = 1
@@ -202,7 +202,7 @@ private theorem discountG1_add_lt_left {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
       have h2 : discountG1 127 = 520 := rfl
       omega
 
-/-- Outside the flat tail, combining two positive counts lowers one of the two discounts. -/
+/-- Unless both counts reach 128 pairs, combining them lowers one of the two discounts. -/
 private theorem discountG1_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
     (h : ¬(128 ≤ a ∧ 128 ≤ b)) :
     discountG1 (a + b) < discountG1 a ∨ discountG1 (a + b) < discountG1 b := by
@@ -218,7 +218,7 @@ private theorem bls12G1MsmGas_eq (k : Nat) : bls12G1MsmGas k = 12 * k * discount
   rw [h, Nat.mul_comm k 12000, Nat.mul_assoc, Nat.mul_assoc 12 k (discountG1 k)]
   omega
 
-/-- Outside the equality cases, one G1MSM call on both batches costs strictly less. -/
+/-- Unless a count is zero or both reach 128 pairs, one G1MSM call costs strictly less. -/
 private theorem bls12G1MsmGas_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
     (htail : ¬(128 ≤ a ∧ 128 ≤ b)) :
     bls12G1MsmGas (a + b) < bls12G1MsmGas a + bls12G1MsmGas b := by
@@ -237,9 +237,11 @@ private theorem bls12G1MsmGas_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
   · have hs : b * discountG1 (a + b) < b * discountG1 b := (Nat.mul_lt_mul_left (by omega)).mpr hd
     omega
 
-/-- One G1MSM call on two batches costs what the two calls cost exactly in these cases.
+/-- One G1MSM call on two batches costs the same as one call on each exactly in two cases.
 
-One count is zero, which the precompile rejects, or both counts have at least 128 pairs. -/
+One count is zero, a count that the precompile rejects.
+
+Or both counts have at least 128 pairs. -/
 theorem bls12G1MsmGas_add_eq_iff (a b : Nat) :
     -- The price of `a + b` pairs equals the sum of the prices of `a` and of `b` pairs.
     bls12G1MsmGas (a + b) = bls12G1MsmGas a + bls12G1MsmGas b ↔
@@ -259,7 +261,7 @@ theorem bls12G1MsmGas_add_eq_iff (a b : Nat) :
     simp only [ha, hb, htail, or_self, iff_false]
     omega
 
-/-- One G1MSM call on two batches never costs more than the two calls. -/
+/-- One G1MSM call on two batches never costs more than one call on each batch. -/
 theorem bls12G1MsmGas_add_le (a b : Nat) :
     -- The price of `a + b` pairs is at most the sum of the prices of `a` and of `b` pairs.
     bls12G1MsmGas (a + b) ≤ bls12G1MsmGas a + bls12G1MsmGas b := by
