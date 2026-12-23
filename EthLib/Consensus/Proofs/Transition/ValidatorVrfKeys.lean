@@ -3,14 +3,14 @@ module
 public import EthLib.Consensus.Proofs.HonestVrf
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.Trace
-public import EthLib.Consensus.Proofs.Transition.UpgradePq
-import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
+import EthLib.Consensus.Proofs.HonestValidator
 import EthLib.Consensus.Proofs.Transition.Committees
+import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
 /-!
-# Proofs: validator keys and VRF roots fixed along PQ chains
+# Proofs: leanXMSS keys and VRF roots fixed along PQ chains
 
-No chain step outside the PQ upgrade rewrites a validator's public key, leanXMSS key, or VRF root.
+No chain step outside the PQ upgrade rewrites a validator's leanXMSS key or VRF root.
 
 From PQ, every accepted RANDAO reveal opens the VRF root held at the start of the run.
 -/
@@ -26,24 +26,22 @@ open Cryptography.Bls (BLSPubkey BLSSignature)
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
 
-/-- One validator and a later record of it, with the same three keys. -/
+/-- One validator and a later record of it, with the same leanXMSS key and VRF root. -/
 private structure Same (old later : Validator) : Prop where
-  pubkey : later.pubkey = old.pubkey
   xmssPubkey : later.xmssPubkey = old.xmssPubkey
   vrfRoot : later.vrfRoot = old.vrfRoot
 
-/-- A validator has the keys and VRF root it has. -/
-private theorem Same.refl (validator : Validator) : Same validator validator := ⟨rfl, rfl, rfl⟩
+/-- A validator has the leanXMSS key and VRF root it has. -/
+private theorem Same.refl (validator : Validator) : Same validator validator := ⟨rfl, rfl⟩
 
-/-- Keeping keys and VRF root composes. -/
+/-- Keeping the leanXMSS key and VRF root composes. -/
 private theorem Same.trans {first second third : Validator} (one : Same first second)
     (two : Same second third) : Same first third :=
-  ⟨two.pubkey.trans one.pubkey, two.xmssPubkey.trans one.xmssPubkey,
-    two.vrfRoot.trans one.vrfRoot⟩
+  ⟨two.xmssPubkey.trans one.xmssPubkey, two.vrfRoot.trans one.vrfRoot⟩
 
 /-- The registry of a later state, which may be of a later fork.
 
-Each validator is still at its index, with the same three keys. -/
+Each validator is still at its index, with the same leanXMSS key and VRF root. -/
 private structure Kept {fork' : Fork} (state : BeaconState preset fork)
     (after : BeaconState preset fork') : Prop where
   validators : ∀ (index : Nat) (validator : Validator),
@@ -86,7 +84,7 @@ private theorem foldlM {α ε : Type} {step : BeaconState preset fork → α →
   foldlM_ok_invariant (Kept state)
     (fun _ _ _ before ok => before.trans (kept _ _ _ ok)) (.refl state) computed
 
-/-- A write of a record with the three keys of the validator at its position. -/
+/-- A write of a record with the leanXMSS key and VRF root of the validator at its position. -/
 private theorem putValidator {index : Nat} {validator : Validator}
     (inside : index < state.validators.data.size)
     (step : Same state.validators.data[index] validator) :
@@ -102,7 +100,7 @@ private theorem putValidator {index : Nat} {validator : Validator}
       exact ⟨validator, by simp, equal ▸ step⟩
     · exact ⟨old, found, .refl _⟩
 
-/-- A write of a record with the same keys and VRF root keeps every validator. -/
+/-- A write of a record with the same leanXMSS key and VRF root keeps every validator. -/
 private theorem setValidator {index : ValidatorIndex} {old validator : Validator}
     (found : getValidator state index = .ok old)
     (set : state.setValidator index validator = .ok after)
@@ -138,7 +136,6 @@ end Kept
 /-! ## The start of an exit and a slashing -/
 
 /-- The start of an exit writes the exit and withdrawable epochs of one validator. -/
-
 private theorem kept_initiateValidatorExit {index : ValidatorIndex}
     (computed : initiateValidatorExit config state index = .ok after) :
     Kept state after := by
@@ -149,7 +146,7 @@ private theorem kept_initiateValidatorExit {index : ValidatorIndex}
     -- The write copies the record with its two epochs set.
     exact (Kept.of_data (by rw [same])).trans <|
       .setValidator ((getValidator_of_validators_eq same index).trans found) set
-        ⟨rfl, rfl, rfl⟩
+        ⟨rfl, rfl⟩
 
 /-- A slashing starts the exit of a validator, marks it and moves balances. -/
 private theorem kept_slashValidator {slashedIndex : ValidatorIndex}
@@ -162,12 +159,13 @@ private theorem kept_slashValidator {slashedIndex : ValidatorIndex}
     rw [done, run.validators_result]
   -- Marking the validator slashed does not change its keys or VRF root.
   exact (kept_initiateValidatorExit run.exitedOk).trans <|
-    ((Kept.setValidator run.validatorOk run.markedOk ⟨rfl, rfl, rfl⟩).trans
+    ((Kept.setValidator run.validatorOk run.markedOk ⟨rfl, rfl⟩).trans
       (by exact .of_data rfl)).trans <|
     (Kept.decreaseBalance run.loweredOk).trans <|
     (Kept.increaseBalance run.raisedOk).trans <|
     (Kept.increaseBalance run.whistleblowerPaidOk).trans (.of_data (by rw [cancelled]))
-/-- The block header marks a proposer slashed at most; it leaves keys and VRF root. -/
+
+/-- The block header marks a proposer slashed at most; it leaves the keys and VRF roots. -/
 private theorem kept_processBlockHeader {block : BeaconBlock preset fork}
     (computed : processBlockHeader state block = .ok after) : Kept state after := by
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq computed
@@ -340,7 +338,7 @@ private theorem kept_switchToCompoundingValidator {electra : .pectra ≤ fork}
     Kept state after := by
   obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
   exact (Kept.setValidator run.validatorOk run.switchedOk
-    ⟨rfl, rfl, rfl⟩).trans (kept_queueExcessActiveBalance run.queuedOk)
+    ⟨rfl, rfl⟩).trans (kept_queueExcessActiveBalance run.queuedOk)
 
 /-- The source of a consolidation gets its exit and withdrawable epochs. -/
 private theorem kept_queueConsolidation {electra : .pectra ≤ fork}
@@ -353,7 +351,7 @@ private theorem kept_queueConsolidation {electra : .pectra ≤ fork}
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   exact (kept_computeConsolidationEpochAndUpdateChurn run.churned).trans <|
     (Kept.setValidator (old := source) (by exact getValidator_eq_ok_iff.mpr found)
-      run.writtenOk ⟨rfl, rfl, rfl⟩).trans (.of_data rfl)
+      run.writtenOk ⟨rfl, rfl⟩).trans (.of_data rfl)
 
 /-- A consolidation request is skipped, switches to compounding or queues one. -/
 private theorem kept_processConsolidationRequest {electra : .pectra ≤ fork}
@@ -391,7 +389,7 @@ private theorem kept_processExecutionRequests {body : BeaconBlockBody preset for
 
 /-! ## Blocks -/
 
-/-- Every block operation keeps the three keys of each validator.
+/-- Every block operation keeps the leanXMSS key and VRF root of each validator.
 
 A change of credentials copies the record with new withdrawal credentials. -/
 private theorem keptBlockLaws : BlockOperationLaws config checks (@Kept preset fork fork) where
@@ -405,10 +403,10 @@ private theorem keptBlockLaws : BlockOperationLaws config checks (@Kept preset f
   setValidatorAt := by
     intro _ _ _ _ _ _ found set _ written
     subst written
-    exact .setValidatorAt found set ⟨rfl, rfl, rfl⟩
+    exact .setValidatorAt found set ⟨rfl, rfl⟩
   executionRequests := kept_processExecutionRequests
 
-/-- The operations of a block keep the three keys of each validator.
+/-- The operations of a block keep the leanXMSS key and VRF root of each validator.
 
 They are its slashings, attestations, deposits, exits, credential changes and requests. -/
 private theorem kept_processOperations {body : BeaconBlockBody preset fork} {parentSlot : Slot}
@@ -416,7 +414,7 @@ private theorem kept_processOperations {body : BeaconBlockBody preset fork} {par
     Kept state after :=
   keptBlockLaws.processOperations computed
 
-/-- A block keeps the three keys of each validator.
+/-- A block keeps the leanXMSS key and VRF root of each validator.
 
 Its execution part and its sync aggregate leave the registry alone. -/
 private theorem kept_processBlock {block : BeaconBlock preset fork}
@@ -440,13 +438,8 @@ private theorem kept_processBlock {block : BeaconBlock preset fork}
 /-- A validator that joins the activation queue gets its eligibility epoch, and nothing else. -/
 private theorem same_queueForActivation {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) : Same validator queued := by
-  unfold queueForActivation at computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, rfl⟩ := computed
-    exact ⟨rfl, rfl, rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ .refl _
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  exact ⟨rfl, rfl⟩
 
 /-- Before Electra, the first pass of the registry over one validator queues or ejects it. -/
 private theorem kept_updateRegistryEntry {index : Nat}
@@ -466,7 +459,7 @@ private theorem kept_activateValidator {index : ValidatorIndex}
     (computed : activateValidator state index = .ok after) : Kept state after := by
   simp only [activateValidator, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨old, oldFound, _, _, set⟩ := computed
-  exact .setValidator oldFound set ⟨rfl, rfl, rfl⟩
+  exact .setValidator oldFound set ⟨rfl, rfl⟩
 
 /-- The registry updates of an epoch write eligibility, activation and exit epochs only.
 
@@ -481,14 +474,14 @@ private theorem kept_processRegistryUpdates
     split at ok
     · simp only [bind_ok_iff, liftAccessor_ok] at ok
       obtain ⟨_, _, set⟩ := ok
-      exact .setValidatorAt found set ⟨rfl, rfl, rfl⟩
+      exact .setValidatorAt found set ⟨rfl, rfl⟩
     split at ok
     · simp only [bind_ok_iff, liftAccessor_ok] at ok
       obtain ⟨_, _, exited⟩ := ok
       exact kept_initiateValidatorExit exited
     split at ok
     · rw [liftAccessor_ok] at ok
-      exact .setValidatorAt found ok ⟨rfl, rfl, rfl⟩
+      exact .setValidatorAt found ok ⟨rfl, rfl⟩
     · simp only [pure, Except.pure, Except.ok.injEq] at ok
       exact ok ▸ .refl _
   obtain ⟨updated, _, updatedOk, _, activated⟩ :=
@@ -503,7 +496,7 @@ private theorem kept_processEffectiveBalanceUpdates
     (fun _ _ _ before ok => before.trans ?_) (.refl state) computed
   simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨validator, found, _, _, _, _, set⟩ := ok
-  exact .setValidatorAt found set ⟨rfl, rfl, rfl⟩
+  exact .setValidatorAt found set ⟨rfl, rfl⟩
 
 /-- The pending deposits of an epoch top validators up or add new ones at the end. -/
 private theorem kept_processPendingDeposits {electra : .pectra ≤ fork}
@@ -512,7 +505,7 @@ private theorem kept_processPendingDeposits {electra : .pectra ≤ fork}
   processPendingDeposits_of Kept .refl (fun one two => one.trans two)
     (fun ok => kept_applyPendingDeposit ok) (fun _ _ _ => .of_data rfl) computed
 
-/-- Each stage of an epoch keeps the three keys of each validator.
+/-- Each stage of an epoch keeps the leanXMSS key and VRF root of each validator.
 
 Only the registry updates, the pending deposits and the effective balances write records. -/
 private theorem kept_epochStage {stage : EpochStage}
@@ -527,7 +520,7 @@ private theorem kept_epochStage {stage : EpochStage}
   case effectiveBalances => exact kept_processEffectiveBalanceUpdates edge
   all_goals exact .of_data (congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩))
 
-/-- An epoch keeps the three keys of each validator, stage by stage of its schedule. -/
+/-- An epoch keeps the leanXMSS key and VRF root of each validator, stage by stage. -/
 private theorem kept_processEpoch (computed : processEpoch config checks state = .ok after) :
     Kept state after := by
   apply (processEpoch_trace computed).transport Kept .refl (fun a b => a.trans b)
@@ -536,7 +529,9 @@ private theorem kept_processEpoch (computed : processEpoch config checks state =
 
 /-! ## Slots, upgrades and chains -/
 
-/-- A slot keeps the three keys of each validator, with the epoch at its end if it has one. -/
+/-- A slot keeps the leanXMSS key and VRF root of each validator.
+
+So does the epoch at its end, if it has one. -/
 private theorem kept_advanceSlot (computed : advanceSlot config checks state = .ok after) :
     Kept state after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
@@ -561,69 +556,20 @@ private theorem kept_queuePreActivation {state after : BeaconState preset fork}
     Except.ok.injEq] at computed
   obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
   obtain ⟨_, rfl⟩ := setBalance_ok set₁
-  have reset := Kept.setValidator (old := validator) (by exact found) set₂ ⟨rfl, rfl, rfl⟩
+  have reset := Kept.setValidator (old := validator) (by exact found) set₂ ⟨rfl, rfl⟩
   exact Kept.trans (by exact .of_data rfl) (reset.trans (.of_data rfl))
 
-/-- At the upgrade to Electra, a compounding validator queues its balance above the minimum.
+/-- An upgrade to a fork before PQ keeps the leanXMSS key and VRF root of each validator.
 
-The step writes balances and the queue of pending deposits, and no validator record. -/
-private theorem kept_queueCompoundingExcess {state after : BeaconState preset fork}
-    {electra : .pectra ≤ fork} {index : Nat}
-    (computed : queueCompoundingExcess state electra index = .ok after) : Kept state after := by
-  unfold queueCompoundingExcess at computed
-  cases read : state.validators.data[index]? with
-  | none =>
-    rw [read] at computed
-    cases computed
-    exact .refl _
-  | some validator =>
-    rw [read] at computed
-    have chosen : (if hasCompoundingWithdrawalCredential validator = true then
-        liftAccessor (queueExcessActiveBalance state electra index.toUInt64)
-      else pure state) = .ok after := computed
-    by_cases compounding : hasCompoundingWithdrawalCredential validator = true
-    · rw [ite_eq_left compounding] at chosen
-      exact kept_queueExcessActiveBalance (liftAccessor_ok.mp chosen)
-    · rw [ite_eq_right compounding] at chosen
-      cases chosen
-      exact .refl _
-
-/-- An upgrade to a fork before PQ keeps the three keys of each validator.
-
-The upgrade to PQ does not: it writes all three, from a registration or from the BLS key. -/
+The upgrade to PQ does not: it writes both, from a registration or from the BLS key. -/
 private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
-    Kept pre.state post.val.state := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    exact .of_data (upgradeToAltair_spec upgraded).1
-  · subst computed
-    exact .of_data rfl
-  · subst computed
-    exact .of_data rfl
-  · subst computed
-    exact .of_data rfl
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    simp only [upgradeToElectra, bind_ok_iff] at upgraded
-    obtain ⟨_, -, _, -, _, -, _, -, _, queued, compounded⟩ := upgraded
-    have compoundedKept := Kept.foldlM (fun _ _ _ ok => kept_queueCompoundingExcess ok) compounded
-    have queuedKept := Kept.foldlM (fun _ _ _ ok => kept_queuePreActivation ok) queued
-    exact Kept.trans (by exact .of_data rfl) (queuedKept.trans compoundedKept)
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    exact .of_data (upgradeToFulu_spec upgraded).1
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    exact .of_data (upgradeToGloas_spec upgraded).1
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact .of_data (upgradeHezeFields_lists _).1
-  · obtain ⟨_, -, rfl⟩ := computed
-    exact absurd early (Nat.lt_irrefl _)
+    Kept pre.state post.val.state :=
+  upgradeNext_rel Kept (fun one two => one.trans two) (fun same => .of_data same)
+    kept_queuePreActivation kept_queueExcessActiveBalance computed early
 
-/-- A step of a chain that does not cross into PQ keeps the three keys of each validator. -/
+/-- A chain step that does not cross into PQ keeps each leanXMSS key and VRF root. -/
 private theorem kept_chainStep {first last : ForkedBeaconState preset}
     (step : ChainStep config checks first last) (within : PqUncrossed first.fork last.fork) :
     Kept first.state last.state := by
@@ -639,9 +585,9 @@ private theorem kept_chainStep {first last : ForkedBeaconState preset}
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     exact kept_processBlock blockRun.processedOk
 
-/-- A run that does not cross into PQ keeps the three keys of each validator.
+/-- A run that does not cross into PQ keeps the leanXMSS key and VRF root of each validator.
 
-It ends before PQ, or it starts at PQ. -/
+It ends before PQ, or it starts at PQ or later. -/
 private theorem kept_run {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (within : PqUncrossed first.fork last.fork) : Kept first.state last.state := by
@@ -652,59 +598,25 @@ private theorem kept_run {first last : ForkedBeaconState preset}
       within_pq_split (fork_le_of_chainSteps pre.chainSteps) step.chainStep.fork_le within
     exact (ih before).trans (kept_chainStep step.chainStep stepWithin)
 
-/-! ## What the chain keeps, in the words of EthLib -/
+/-! ## What the chain keeps -/
 
-/-- A run from PQ does not cross into PQ. -/
-private theorem uncrossed_of_pq {first last : Fork} (pq : Fork.pq ≤ first) :
-    PqUncrossed first last :=
-  .of_pq_le pq
-
-/-- A run that does not cross into PQ keeps every validator's keys and VRF root. -/
-theorem Run.validator_keys_fixed {first last : ForkedBeaconState preset}
+/-- A run that does not cross into PQ keeps every validator's leanXMSS key and VRF root. -/
+theorem Run.validator_xmssPubkey_vrfRoot_fixed {first last : ForkedBeaconState preset}
     {index : Nat} {validator : Validator}
     -- A beacon-chain run from `first` to `last`.
     (run : Run config checks first last)
-    -- The run either ends before PQ or starts at PQ.
+    -- The run either ends before PQ or starts at PQ or later.
     (within : PqUncrossed first.fork last.fork)
     -- The validator is present in `first` at `index`.
     (found : first.state.validators.data[index]? = some validator) :
     -- The same index holds a record `later` in `last`
     ∃ later, last.state.validators.data[index]? = some later ∧
-      -- with the same BLS public key,
-      later.pubkey = validator.pubkey ∧
-      -- the same leanXMSS public key,
+      -- with the same leanXMSS public key
       later.xmssPubkey = validator.xmssPubkey ∧
       -- and the same VRF root.
       later.vrfRoot = validator.vrfRoot := by
   obtain ⟨later, laterFound, same⟩ := (kept_run run within).validators index validator found
-  exact ⟨later, laterFound, same.pubkey, same.xmssPubkey, same.vrfRoot⟩
-
-/-- Two runs from one state that do not cross into PQ agree on every initial validator's keys. -/
-theorem Run.validator_keys_agree {first one two : ForkedBeaconState preset}
-    {index : Nat} {validator : Validator}
-    -- The first run from `first` to `one`.
-    (left : Run config checks first one)
-    -- The second run from `first` to `two`.
-    (right : Run config checks first two)
-    -- The first run does not cross into PQ.
-    (leftWithin : PqUncrossed first.fork one.fork)
-    -- The second run does not cross into PQ.
-    (rightWithin : PqUncrossed first.fork two.fork)
-    -- The validator is present in `first` at `index`.
-    (found : first.state.validators.data[index]? = some validator) :
-    -- Both end states hold records at `index`
-    ∃ here there, one.state.validators.data[index]? = some here ∧
-      two.state.validators.data[index]? = some there ∧
-      -- with equal public keys,
-      here.pubkey = there.pubkey ∧
-      -- equal leanXMSS public keys,
-      here.xmssPubkey = there.xmssPubkey ∧
-      -- and equal VRF roots.
-      here.vrfRoot = there.vrfRoot := by
-  obtain ⟨here, hereFound, key, xmss, root⟩ := Run.validator_keys_fixed left leftWithin found
-  obtain ⟨there, thereFound, key', xmss', root'⟩ := Run.validator_keys_fixed right rightWithin found
-  exact ⟨here, there, hereFound, thereFound, key.trans key'.symm, xmss.trans xmss'.symm,
-    root.trans root'.symm⟩
+  exact ⟨later, laterFound, same.xmssPubkey, same.vrfRoot⟩
 
 /-- From PQ, the record that the reveal check of a later state reads has the root of the start.
 
@@ -715,7 +627,8 @@ private theorem proposer_of_run {first last : ForkedBeaconState preset}
     (found : first.state.validators.data[index.toNat]? = some validator)
     (registered : getValidator last.state index = .ok proposer) :
     proposer.vrfRoot = validator.vrfRoot := by
-  obtain ⟨later, laterFound, -, -, root⟩ := Run.validator_keys_fixed run (uncrossed_of_pq pq) found
+  obtain ⟨later, laterFound, -, root⟩ :=
+    Run.validator_xmssPubkey_vrfRoot_fixed run (.of_pq_le pq) found
   have read := getValidator_eq_ok_iff.mp registered
   rw [laterFound, Option.some.injEq] at read
   exact read ▸ root
@@ -728,7 +641,7 @@ theorem Run.randaoReveal_opens_initial_vrfRoot {first last : ForkedBeaconState p
     (run : Run config checks first last)
     -- The run starts at PQ or later.
     (pq : Fork.pq ≤ first.fork)
-    -- The end state is at PQ or later.
+    -- The end state is at PQ or later, as the run implies; the reveal of the body needs it.
     (late : Fork.pq ≤ last.fork)
     -- The validator is present in `first` at `index`.
     (found : first.state.validators.data[index.toNat]? = some validator)
@@ -746,53 +659,34 @@ theorem Run.randaoReveal_opens_initial_vrfRoot {first last : ForkedBeaconState p
   rw [randaoRevealValid_of_pq_le late, root] at valid
   exact Except.ok.inj valid
 
-/-- From PQ, an honest reveal from the initial VRF seed is accepted at every later tree slot. -/
-theorem Run.honest_randaoReveal_valid {first last : ForkedBeaconState preset}
-    {index : ValidatorIndex} {validator proposer : Validator} {vrfSeed : Bytes32}
-    {body : BeaconBlockBody preset last.fork}
+/-- From PQ, the RANDAO step never rejects as invalid the honest reveal of the proposer.
+
+The reveal comes from the seed of the VRF root that the proposer holds at the start of the run.
+
+The slot of the end state must be below `2^32`, the number of leaves of the tree. -/
+theorem Run.processRandao_ne_invalidRandaoReveal_of_initial_vrfSeed
+    {first last : ForkedBeaconState preset} {index : ValidatorIndex}
+    {validator proposer : Validator} {vrfSeed : Bytes32} {body : BeaconBlockBody preset last.fork}
     -- A beacon-chain run from `first` to `last`.
     (run : Run config checks first last)
     -- The run starts at PQ or later.
     (pq : Fork.pq ≤ first.fork)
-    -- The end state is at PQ or later.
+    -- The end state is at PQ or later, as the run implies; the reveal of the body needs it.
     (late : Fork.pq ≤ last.fork)
-    -- The validator is present in `first` at `index`.
+    -- The validator is present in `first` at `index`, with the VRF root of `vrfSeed`.
     (found : first.state.validators.data[index.toNat]? = some validator)
-    -- The initial VRF root was computed from `vrfSeed`.
     (committed : validator.vrfRoot = computeVrfRoot vrfSeed)
-    -- The validator is still registered as `proposer` in `last`.
+    -- It is the beacon proposer of `last`, registered there as `proposer`.
+    (proposes : getBeaconProposerIndex last.state = .ok index)
     (registered : getValidator last.state index = .ok proposer)
-    -- The slot of `last` lies within the VRF tree depth.
+    -- The slot of `last` lies within the VRF tree.
     (inTree : last.state.slot.toNat < 2 ^ Cryptography.Vrf.VRF_TREE_DEPTH.toNat)
     -- The block body carries the honest VRF proof for that slot.
     (revealed : body.vrfReveal late = computeVrfProof vrfSeed last.state.slot) :
-    -- The RANDAO reveal check accepts the body.
-    randaoRevealValid config checks last.state body proposer = .ok true := by
-  rw [randaoRevealValid_of_pq_le late, proposer_of_run run pq found registered, committed,
-    revealed, isValidVrfProof_computeVrfProof vrfSeed inTree]
-
-/-- After the upgrade to PQ, every Heze validator keeps the keys written by the upgrade. -/
-theorem Run.migrated_validator_keys_fixed {pre : BeaconState preset .hegota}
-    {post : BeaconState preset .pq} {last : ForkedBeaconState preset}
-    {position : Nat} {validator : Validator}
-    -- Upgrading `pre` to PQ produces `post`.
-    (upgraded : upgradeToPq config pre = .ok post)
-    -- A PQ beacon-chain run from `post` to `last`.
-    (run : Run config checks ⟨.pq, post⟩ last)
-    -- The validator is present in `pre` at `position`.
-    (found : pre.validators.data[position]? = some validator) :
-    -- The migrated record `migrated` and later record `later` exist at `position`
-    ∃ migrated later, PqMigrated config pre position.toUInt64 validator migrated ∧
-      last.state.validators.data[position]? = some later ∧
-      -- with the migrated public key,
-      later.pubkey = migrated.pubkey ∧
-      -- the migrated leanXMSS public key,
-      later.xmssPubkey = migrated.xmssPubkey ∧
-      -- and the migrated VRF root.
-      later.vrfRoot = migrated.vrfRoot := by
-  obtain ⟨migrated, migratedFound, moved⟩ := upgradeToPq_validator upgraded found
-  obtain ⟨later, laterFound, keys⟩ :=
-    Run.validator_keys_fixed run (uncrossed_of_pq (first := Fork.pq) (Nat.le_refl _)) migratedFound
-  exact ⟨migrated, later, moved, laterFound, keys⟩
+    -- The RANDAO step fails for no invalid reveal.
+    ∀ invalidIndex epoch, processRandao config checks last.state body ≠
+      .error (.invalidRandaoReveal invalidIndex epoch) :=
+  processRandao_ne_invalidRandaoReveal_of_vrf late proposes registered
+    ((proposer_of_run run pq found registered).trans committed) revealed inTree
 
 end EthLib.Consensus

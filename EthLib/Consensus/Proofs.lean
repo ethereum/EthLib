@@ -612,9 +612,9 @@ public import EthLib.Consensus.Proofs.Transition.UpgradePq.Validators
 public import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 public import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 public import EthLib.Consensus.Proofs.Transition.ValidatorKeysPq
-public import EthLib.Consensus.Proofs.Transition.ValidatorVrfKeys
 public import EthLib.Consensus.Proofs.Transition.ValidatorRoom
 public import EthLib.Consensus.Proofs.Transition.ValidatorStep
+public import EthLib.Consensus.Proofs.Transition.ValidatorVrfKeys
 public import EthLib.Consensus.Proofs.Transition.WeakSubjectivityCheckpoint
 public import EthLib.Consensus.Proofs.Transition.WeakSubjectivitySafety
 public import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
