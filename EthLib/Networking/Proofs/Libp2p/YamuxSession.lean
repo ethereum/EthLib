@@ -1963,4 +1963,297 @@ theorem run_drain_inFlight {id : UInt32} {opener : Bool} {initial : Bool → Ses
   simp only [openStream, mirrorWindows, settledWindow, Bool.not_not] at hstate
   exact ⟨final, hfinal, hstate⟩
 
+/-! ## Remote SYN bursts -/
+
+/-- A remote zero-delta Window Update frame carrying only SYN for one stream ID. -/
+def remoteSynEvent (id : UInt32) : Bool × Frame :=
+  (true, { kind := .windowUpdate, flags := syn, streamId := id, length := 0, data := .empty })
+
+/-- The session after one accepted remote zero-delta SYN frame. -/
+private def nextRemoteSyn (session : Session) (id : UInt32) : Session :=
+  if maxAckBacklog ≤ session.backlog then
+    { session with remoteMax := id }
+  else
+    { session with
+      remoteMax := id
+      backlog := session.backlog + 1
+      streams := session.streams.insert id { localOpened := false } }
+
+/-- No stream entry sits above the remote high-water mark. -/
+private def ClearedAboveRemoteMax (session : Session) : Prop :=
+  ∀ id, session.remoteMax < id → session.find? id = none
+
+/-- One remote zero-delta SYN frame succeeds iff the ID is fresh and remote-owned. -/
+private theorem step_remoteSyn_iff (session : Session) (id : UInt32)
+    (cleared : ClearedAboveRemoteMax session) (after : Session) :
+    step true session (remoteSynEvent id).2 = .ok after ↔
+      session.remoteMax < id ∧ session.ownsId id = false ∧ after = nextRemoteSyn session id := by
+  by_cases zero : id = 0
+  · subst id
+    simp [remoteSynEvent, step, UInt32.lt_iff_toNat_lt, throw, throwThe, MonadExceptOf.throw,
+      bind, Except.bind]
+  cases old : session.find? id with
+  | some _ =>
+    have notAbove : ¬ session.remoteMax < id := fun hi => by rw [cleared id hi] at old; cases old
+    simp [step, remoteSynEvent, zero, old, Frame.hasFlag, syn, notAbove, throw, throwThe,
+      MonadExceptOf.throw, bind, Except.bind]
+  | none =>
+    cases own : session.ownsId id with
+    | true =>
+      simp [step, remoteSynEvent, zero, old, Frame.hasFlag, syn, own, throw, throwThe,
+        MonadExceptOf.throw, bind, Except.bind]
+    | false =>
+      by_cases low : id ≤ session.remoteMax
+      · simp [step, remoteSynEvent, zero, old, Frame.hasFlag, syn, own, Session.mark, low,
+          UInt32.not_lt.mpr low, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+      · have hi : session.remoteMax < id := UInt32.not_le.mp low
+        have f1 : (syn &&& ack) = 0 := by decide
+        have f2 : (syn &&& rst) = 0 := by decide
+        have f3 : (syn &&& fin) = 0 := by decide
+        have f4 : syn ≠ 0 := by decide
+        by_cases full : maxAckBacklog ≤ session.backlog <;>
+          simp [step, remoteSynEvent, zero, old, Frame.hasFlag, own, Session.mark, low, hi,
+            bind, Except.bind, pure, Except.pure, Stream.apply, f1, f2, f3, f4,
+            Session.refuses, full, nextRemoteSyn, Session.put, Stream.pending, Stream.finished] <;>
+          exact eq_comm
+
+/-- Advancing by one remote zero-delta SYN keeps the invariant and updates backlog and table. -/
+private theorem nextRemoteSyn_facts (session : Session) (id : UInt32)
+    -- The new ID exceeds the remote high-water mark.
+    (above : session.remoteMax < id)
+    -- No stream entry sits above the remote high-water mark.
+    (cleared : ClearedAboveRemoteMax session) :
+    -- The invariant holds after the step, with updated mark, backlog, and stream table.
+    ClearedAboveRemoteMax (nextRemoteSyn session id) ∧
+    (nextRemoteSyn session id).remoteMax = id ∧
+    (nextRemoteSyn session id).isClient = session.isClient ∧
+    (nextRemoteSyn session id).backlog =
+      session.backlog + min 1 (maxAckBacklog - session.backlog) ∧
+    (∀ j, (nextRemoteSyn session id).find? j =
+      if j = id ∧ session.backlog < maxAckBacklog then
+        some { localOpened := false }
+      else
+        session.find? j) := by
+  unfold nextRemoteSyn
+  split
+  · rename_i full
+    refine ⟨fun j hj => cleared j (UInt32.lt_trans above hj), rfl, rfl, ?_, ?_⟩
+    · dsimp; omega
+    · intro j
+      simp [Nat.not_lt.mpr full, Session.find?]
+  · rename_i room
+    have table (j : UInt32) :
+        (session.streams.insert id { localOpened := false })[j]? =
+          if j = id then some { localOpened := false } else session.find? j := by
+      simp only [Std.TreeMap.getElem?_insert, Std.LawfulEqCmp.compare_eq_iff_eq]
+      simp [Session.find?, eq_comm]
+    refine ⟨?_, rfl, rfl, ?_, ?_⟩
+    · intro j hj
+      change id < j at hj
+      unfold Session.find?
+      rw [table, ite_eq_right (Ne.symm (UInt32.ne_of_lt hj)), cleared j (UInt32.lt_trans above hj)]
+    · dsimp; omega
+    · intro j
+      simp [Nat.lt_of_not_ge room, Session.find?, table j]
+
+/-- Running a non-empty remote SYN burst splits at its first frame. -/
+private theorem run_remoteSyn_cons_iff (session after : Session) (id : UInt32)
+    (ids : List UInt32) :
+    run session ((id :: ids).map remoteSynEvent) = .ok after ↔
+      ∃ mid, step true session (remoteSynEvent id).2 = .ok mid ∧
+        run mid (ids.map remoteSynEvent) = .ok after := by
+  rw [List.map_cons, run, List.foldlM_cons]
+  change (step true session (remoteSynEvent id).2 >>= fun mid =>
+    run mid (ids.map remoteSynEvent)) = .ok after ↔ _
+  cases step true session (remoteSynEvent id).2 <;> simp [bind, Except.bind]
+
+/-- A burst of remote zero-delta SYNs succeeds iff IDs rise past the mark and are peer-owned. -/
+theorem run_remoteSyn_exists_ok_iff (session : Session) (ids : List UInt32)
+    -- No stream entry sits above the initial remote high-water mark.
+    (cleared : ∀ id, session.remoteMax < id → session.find? id = none) :
+    -- The burst succeeds iff the IDs strictly increase past `remoteMax` and are peer-owned.
+    (∃ after, run session (ids.map remoteSynEvent) = .ok after) ↔
+      (session.remoteMax :: ids).Pairwise (· < ·) ∧ (∀ id ∈ ids, session.ownsId id = false) := by
+  induction ids generalizing session with
+  | nil => simp [run, pure, Except.pure]
+  | cons id ids ih =>
+    constructor
+    · rintro ⟨after, ok⟩
+      obtain ⟨mid, stepOk, restOk⟩ := (run_remoteSyn_cons_iff session after id ids).mp ok
+      obtain ⟨above, peer, rfl⟩ := (step_remoteSyn_iff session id cleared mid).mp stepOk
+      obtain ⟨clearedNext, mark, client, _⟩ := nextRemoteSyn_facts session id above cleared
+      obtain ⟨ordered, parity⟩ := (ih _ clearedNext).mp ⟨after, restOk⟩
+      rw [mark] at ordered
+      refine ⟨List.pairwise_cons.mpr ⟨?_, ordered⟩, ?_⟩
+      · intro j mem
+        rcases List.mem_cons.mp mem with rfl | tail
+        · exact above
+        · exact UInt32.lt_trans above ((List.pairwise_cons.mp ordered).1 j tail)
+      · simp only [Session.ownsId, client] at parity
+        exact List.forall_mem_cons.mpr ⟨peer, parity⟩
+    · rintro ⟨ordered, parity⟩
+      obtain ⟨head, tail⟩ := List.pairwise_cons.mp ordered
+      have above := head id List.mem_cons_self
+      obtain ⟨clearedNext, mark, client, _⟩ := nextRemoteSyn_facts session id above cleared
+      obtain ⟨peer, restParity⟩ := List.forall_mem_cons.mp parity
+      obtain ⟨after, restOk⟩ := (ih _ clearedNext).mpr
+        ⟨by rwa [mark], by simpa only [Session.ownsId, client] using restParity⟩
+      exact ⟨after, (run_remoteSyn_cons_iff session after id ids).mpr
+        ⟨_, (step_remoteSyn_iff session id cleared _).mpr ⟨above, peer, rfl⟩, restOk⟩⟩
+
+/-- Backlog, high-water mark, and stream table after a successful remote SYN burst. -/
+private theorem run_remoteSyn_facts (ids : List UInt32) (session after : Session)
+    -- No stream entry sits above the initial remote high-water mark.
+    (cleared : ClearedAboveRemoteMax session)
+    -- The burst succeeds from `session` to `after`.
+    (ok : run session (ids.map remoteSynEvent) = .ok after) :
+    -- The backlog, remote high-water mark, and stream table match the admitted prefix.
+    after.backlog = session.backlog + min ids.length (maxAckBacklog - session.backlog) ∧
+    after.remoteMax = ids.getLast?.getD session.remoteMax ∧
+    ∀ id, after.find? id =
+      if id ∈ ids.take (maxAckBacklog - session.backlog) then
+        some { localOpened := false }
+      else
+        session.find? id := by
+  induction ids generalizing session with
+  | nil =>
+    change Except.ok session = (Except.ok after : Except YamuxSessionError Session) at ok
+    cases ok
+    simp
+  | cons id ids ih =>
+    obtain ⟨mid, stepOk, restOk⟩ := (run_remoteSyn_cons_iff session after id ids).mp ok
+    obtain ⟨above, _, rfl⟩ := (step_remoteSyn_iff session id cleared mid).mp stepOk
+    obtain ⟨clearedNext, mark, _, count, table⟩ := nextRemoteSyn_facts session id above cleared
+    obtain ⟨backlogEq, lastEq, lookupEq⟩ := ih _ clearedNext restOk
+    rw [count] at backlogEq lookupEq
+    refine ⟨by rw [List.length_cons]; omega, ?_, ?_⟩
+    · rw [lastEq, mark]
+      cases ids <;> simp [List.getLast?_cons]
+    · intro j
+      rw [lookupEq, table]
+      cases cap : maxAckBacklog - session.backlog with
+      | zero =>
+        have full : ¬ session.backlog < maxAckBacklog := by omega
+        simp [full, cap]
+      | succ n =>
+        have room : session.backlog < maxAckBacklog := by omega
+        have sub : maxAckBacklog - (session.backlog + min 1 (n + 1)) = n := by omega
+        rw [sub, List.take_succ_cons]
+        by_cases mem : j ∈ ids.take n <;> simp [room, mem]
+
+/-- A successful remote zero-delta SYN burst fills the backlog up to the cap. -/
+theorem run_remoteSyn_backlog {session after : Session} {ids : List UInt32}
+    -- No stream entry sits above the initial remote high-water mark.
+    (cleared : ∀ id, session.remoteMax < id → session.find? id = none)
+    -- The burst succeeds from `session` to `after`.
+    (ok : run session (ids.map remoteSynEvent) = .ok after) :
+    -- The backlog grows by the burst length, capped at `maxAckBacklog`.
+    after.backlog = session.backlog + min ids.length (maxAckBacklog - session.backlog) :=
+  (run_remoteSyn_facts ids session after cleared ok).1
+
+/-- A successful remote zero-delta SYN burst advances the high-water mark to the last ID. -/
+theorem run_remoteSyn_remoteMax {session after : Session} {ids : List UInt32}
+    -- No stream entry sits above the initial remote high-water mark.
+    (cleared : ∀ id, session.remoteMax < id → session.find? id = none)
+    -- The burst succeeds from `session` to `after`.
+    (ok : run session (ids.map remoteSynEvent) = .ok after) :
+    -- The remote high-water mark is the last ID in the burst, or the initial mark if empty.
+    after.remoteMax = ids.getLast?.getD session.remoteMax :=
+  (run_remoteSyn_facts ids session after cleared ok).2.1
+
+/-- A successful remote zero-delta SYN burst admits only the prefix fitting in the backlog. -/
+theorem run_remoteSyn_find? {session after : Session} {ids : List UInt32}
+    -- No stream entry sits above the initial remote high-water mark.
+    (cleared : ∀ id, session.remoteMax < id → session.find? id = none)
+    -- The burst succeeds from `session` to `after`.
+    (ok : run session (ids.map remoteSynEvent) = .ok after) (id : UInt32) :
+    -- Only IDs within the available backlog capacity are added to the stream table.
+    after.find? id =
+      if id ∈ ids.take (maxAckBacklog - session.backlog) then
+        some { localOpened := false }
+      else
+        session.find? id :=
+  (run_remoteSyn_facts ids session after cleared ok).2.2 id
+
+/-- A session with its remote high-water mark zeroed, for comparing all other fields. -/
+private def stripRemoteMax (session : Session) : Session :=
+  { session with remoteMax := 0 }
+
+/-- Everything outside `remoteMax` depends only on the admitted prefix of the burst. -/
+private theorem stripRemoteMax_of_run_remoteSyn (ids : List UInt32) (session after : Session)
+    (cleared : ClearedAboveRemoteMax session)
+    (ok : run session (ids.map remoteSynEvent) = .ok after) :
+    stripRemoteMax after =
+      stripRemoteMax
+        ((ids.take (maxAckBacklog - session.backlog)).foldl nextRemoteSyn session) := by
+  induction ids generalizing session with
+  | nil =>
+    change Except.ok session = (Except.ok after : Except YamuxSessionError Session) at ok
+    cases ok
+    simp
+  | cons id ids ih =>
+    obtain ⟨mid, stepOk, restOk⟩ := (run_remoteSyn_cons_iff session after id ids).mp ok
+    obtain ⟨above, _, rfl⟩ := (step_remoteSyn_iff session id cleared mid).mp stepOk
+    obtain ⟨clearedNext, _, _, count, _⟩ := nextRemoteSyn_facts session id above cleared
+    rw [ih _ clearedNext restOk, count]
+    cases cap : maxAckBacklog - session.backlog with
+    | zero =>
+      have full : maxAckBacklog ≤ session.backlog := by omega
+      simp [nextRemoteSyn, full, stripRemoteMax, cap]
+    | succ n =>
+      have sub : maxAckBacklog - (session.backlog + min 1 (n + 1)) = n := by omega
+      rw [sub, List.take_succ_cons, List.foldl_cons]
+
+/-- The admitted prefix consists of exactly the IDs whose table entry changed. -/
+private theorem mem_take_iff_find?_ne (ids : List UInt32) (session after : Session)
+    (cleared : ClearedAboveRemoteMax session)
+    (ok : run session (ids.map remoteSynEvent) = .ok after) (id : UInt32) :
+    id ∈ ids.take (maxAckBacklog - session.backlog) ↔ after.find? id ≠ session.find? id := by
+  rw [(run_remoteSyn_facts ids session after cleared ok).2.2 id]
+  by_cases mem : id ∈ ids.take (maxAckBacklog - session.backlog)
+  · have above := (List.pairwise_cons.mp
+      ((run_remoteSyn_exists_ok_iff session ids cleared).mp ⟨after, ok⟩).1).1 id
+      (List.mem_of_mem_take mem)
+    simp [mem, cleared id above]
+  · simp [mem]
+
+/-- Two successful remote SYN bursts leave identical sessions iff prefixes and final marks agree. -/
+theorem run_remoteSyn_eq_iff {session left right : Session} {first second : List UInt32}
+    -- No stream entry sits above the initial remote high-water mark.
+    (cleared : ∀ id, session.remoteMax < id → session.find? id = none)
+    -- The first burst succeeds from `session` to `left`.
+    (firstOk : run session (first.map remoteSynEvent) = .ok left)
+    -- The second burst succeeds from `session` to `right`.
+    (secondOk : run session (second.map remoteSynEvent) = .ok right) :
+    -- The resulting sessions are equal iff both admitted prefixes and final marks match.
+    left = right ↔
+      first.take (maxAckBacklog - session.backlog) =
+        second.take (maxAckBacklog - session.backlog) ∧
+      first.getLast?.getD session.remoteMax = second.getLast?.getD session.remoteMax := by
+  rw [← run_remoteSyn_remoteMax cleared firstOk, ← run_remoteSyn_remoteMax cleared secondOk]
+  constructor
+  · rintro rfl
+    refine ⟨?_, rfl⟩
+    have ordFirst := (List.pairwise_cons.mp
+      ((run_remoteSyn_exists_ok_iff session first cleared).mp ⟨_, firstOk⟩).1).2.take
+      (i := maxAckBacklog - session.backlog)
+    have ordSecond := (List.pairwise_cons.mp
+      ((run_remoteSyn_exists_ok_iff session second cleared).mp ⟨_, secondOk⟩).1).2.take
+      (i := maxAckBacklog - session.backlog)
+    refine List.Perm.eq_of_pairwise (fun _ _ _ _ h g => False.elim (UInt32.lt_asymm h g))
+      ordFirst ordSecond ?_
+    apply (List.perm_ext_iff_of_nodup (ordFirst.imp UInt32.ne_of_lt)
+      (ordSecond.imp UInt32.ne_of_lt)).mpr
+    intro id
+    rw [mem_take_iff_find?_ne first session _ cleared firstOk,
+      mem_take_iff_find?_ne second session _ cleared secondOk]
+  · rintro ⟨prefixEq, markEq⟩
+    have rest : stripRemoteMax left = stripRemoteMax right := by
+      rw [stripRemoteMax_of_run_remoteSyn first session left cleared firstOk,
+        stripRemoteMax_of_run_remoteSyn second session right cleared secondOk, prefixEq]
+    cases left
+    cases right
+    simp [stripRemoteMax] at rest
+    simp_all only
+
 end EthLib.Networking.Proofs.Libp2p.YamuxSession
