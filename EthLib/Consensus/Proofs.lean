@@ -323,7 +323,6 @@ public import EthLib.Consensus.Proofs.HonestPqContracts
 public import EthLib.Consensus.Proofs.HonestVrf
 public import EthLib.Consensus.Proofs.HonestBlockLimits
 public import EthLib.Consensus.Proofs.HonestRunSlotSteps
-public import EthLib.Consensus.Proofs.NoExitAlongRuns
 public import EthLib.Consensus.Proofs.HonestPtcSeat
 public import EthLib.Consensus.Proofs.LightClient.Accountable
 public import EthLib.Consensus.Proofs.LightClient.Authenticate
@@ -609,6 +608,7 @@ public import EthLib.Consensus.Proofs.Transition.UpgradePq.Contract
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.Builders
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.DepositKeys
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.PendingDeposits
+public import EthLib.Consensus.Proofs.Transition.UpgradePq.Signers
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.Validators
 public import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 public import EthLib.Consensus.Proofs.Transition.ValidatorKeys
