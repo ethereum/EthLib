@@ -468,54 +468,6 @@ theorem BuilderDebtCovered.stateTransitions
 def ForkedBuilderDebtCovered (forked : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ forked.fork, BuilderDebtCovered forked.state gloas
 
-/-- An upgrade keeps a property of the states from Gloas that the upgrade to Gloas establishes. -/
-private theorem upgradeNext_fromGloas
-    -- A property of the states from Gloas.
-    {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
-    -- The upgrade to Gloas establishes it.
-    (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
-      upgradeToGloas config checks pre = .ok post → property _ post (by decide))
-    -- The state `pre` is of any fork.
-    {pre : ForkedBeaconState preset}
-    -- The state `post` is of a later fork than `pre`.
-    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    -- The property holds at `pre` if its fork is Gloas or later.
-    (holds : ∀ gloas : .glamsterdam ≤ pre.fork, property _ pre.state gloas)
-    -- The next upgrade takes `pre` to `post`.
-    (computed : Consensus.upgradeNext config checks pre = .ok post) :
-    -- The property holds at `post` if its fork is Gloas or later.
-    ∀ gloas : .glamsterdam ≤ post.val.fork, property _ post.val.state gloas := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
-  -- Only the upgrade to Gloas reaches a fork that has builders.
-  all_goals first
-    | (subst computed; intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
-    | (obtain ⟨_, upgraded, rfl⟩ := computed
-       first
-        | (intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
-        | exact fun _ => toGloas upgraded)
-
-/-- The upgrades due at a slot keep a property of the states from Gloas. -/
-theorem processUpgrades_fromGloas
-    -- A property of the states from Gloas.
-    {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
-    -- The upgrade to Gloas establishes it.
-    (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
-      upgradeToGloas config checks pre = .ok post → property _ post (by decide))
-    {forked after : ForkedBeaconState preset}
-    -- The property holds at `forked` if its fork is Gloas or later.
-    (holds : ∀ gloas : .glamsterdam ≤ forked.fork, property _ forked.state gloas)
-    -- The upgrades due at the slot of `forked` take it to `after`.
-    (computed : Consensus.processUpgrades config checks forked = .ok after) :
-    -- The property holds at `after` if its fork is Gloas or later.
-    ∀ gloas : .glamsterdam ≤ after.fork, property _ after.state gloas :=
-  processUpgrades_induction
-    (property := fun upgraded => ∀ gloas : .glamsterdam ≤ upgraded.fork,
-      property _ upgraded.state gloas)
-    (fun held stepOk => upgradeNext_fromGloas toGloas held stepOk) holds computed
-
 /-- The upgrades due at a slot keep each builder's debt covered. -/
 theorem ForkedBuilderDebtCovered.processUpgrades {forked after : ForkedBeaconState preset}
     (holds : ForkedBuilderDebtCovered forked)

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a consensus run keeps the queue of pending partial withdrawals within `PENDING_PARTIAL_WITHDRAWALS_LIMIT` when its first state does, and so along every run from genesis ([#7158](https://github.com/ethereum/EthLib/pull/7158)).
+  From Gloas the queue has no limit in its type, so only the check on withdrawal requests keeps it within the limit.
+  `Run.pendingPartialWithdrawals_size_le` (new, `Consensus/Proofs/Transition/PartialWithdrawalQueueBound.lean`) proves it.
+  The lemmas that slots, epochs, slashings and consolidation requests keep the queue move there from `Consensus/Proofs/Transition/EffectiveFall.lean` and become public, and `processUpgrades_fromGloas` moves to `Consensus/Proofs/Transition/ForkBoundary.lean`.
+
 - In Lean, a backfill in batches fails at the first rejected batch, and otherwise goes on below the oldest accepted block ([#7159](https://github.com/ethereum/EthLib/pull/7159)).
   When a node lowers its earliest available slot and prepends blocks below the old one, a range answer changes exactly when its start lies in the gap that opens.
   That gap runs from the new earliest available slot up to the old one, which it excludes.
