@@ -14,7 +14,7 @@ The pending consolidations of an epoch keep the registry and the sum of the bala
 
 From Electra, a request that meets every condition computes as the queueing of its source.
 
-From PQ, a voluntary exit request makes its validator exit exactly when every check passes.
+From PQ, a voluntary exit request makes its validator exit when every check passes.
 
 Withdrawal requests raise a pending total only within the balance above `MIN_ACTIVATION_BALANCE`.
 -/
@@ -1006,11 +1006,11 @@ structure VoluntaryExitAccepted (config : Config) (state : BeaconState preset fo
   allowed : canRequestWithdrawal config state validator = .ok true
   idle : ∀ electra : .pectra ≤ fork, getPendingBalanceToWithdraw state electra index = .ok 0
 
-/-- From PQ, a voluntary exit request succeeds exactly when the checks of the rule compute.
+/-- From PQ, the state after a voluntary exit request, on every input.
 
-The first validator with the key exits when it may and no partial withdrawal of it waits.
+The first validator with the key exits when every check passes, and otherwise nothing changes.
 
-Otherwise nothing changes, and the request fails only on a position or sum of `2^64` or more. -/
+The request fails on an overflow at a check it reaches, or when the exit fails. -/
 theorem processVoluntaryExitRequest_eq_ok_iff {fork : Fork} {pq : .pq ≤ fork}
     {state after : BeaconState preset fork} {request : VoluntaryExitRequest} :
     -- The request gives `after` exactly when the two parts below hold.
@@ -1023,13 +1023,15 @@ theorem processVoluntaryExitRequest_eq_ok_iff {fork : Fork} {pq : .pq ≤ fork}
         let validator := state.validators.data[position]
         let index := position.val.toUInt64
         let start := validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat
+        -- `owed` is the total of its pending partial withdrawals.
         let owed := (((state.pendingPartialWithdrawals (Nat.le_trans (by decide) pq)).data.toList
           |>.filter (·.validatorIndex = index)).map (·.amount.toNat)).sum
+        -- `live` says that it is active and has no exit epoch set.
         let live := isActiveValidator validator (getCurrentEpoch state) = true ∧
           validator.exitEpoch = FAR_FUTURE_EPOCH
-        -- An active validator that does not exit yet fails when `start` reaches `2^64`.
+        -- For an active validator with no exit epoch set, it fails when `start` reaches `2^64`.
         (live → start < 2 ^ 64) ∧
-        -- One that may exit fails when `owed` reaches `2^64`, and exits when `owed` is 0.
+        -- If it may exit, the request fails when `owed` reaches `2^64`; it exits only when it is 0.
         (live ∧ start ≤ (getCurrentEpoch state).toNat → owed < 2 ^ 64 ∧
           (owed = 0 → initiateValidatorExit config state index = .ok after) ∧
           (owed ≠ 0 → after = state)) ∧
@@ -1043,19 +1045,8 @@ theorem processVoluntaryExitRequest_eq_ok_iff {fork : Fork} {pq : .pq ≤ fork}
     exact eq_comm
   | some position =>
     simp only [reduceCtorEq, false_implies, true_and, Option.some.injEq, forall_eq']
-    cases hidx : Uint64.ofNatChecked position.val with
-    | error _ =>
-      have big : ¬position.val < 2 ^ 64 := fun lt => by
-        have := (ofNatChecked_ok_iff (a := position.val.toUInt64)).mpr
-          ⟨lt, by simp [Nat.mod_eq_of_lt lt]⟩
-        rw [hidx] at this
-        cases this
-      simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, reduceCtorEq,
-        big, false_and]
-    | ok index =>
-      obtain ⟨lt, value⟩ := ofNatChecked_ok_iff.mp hidx
-      obtain rfl : index = position.val.toUInt64 :=
-        UInt64.toNat_inj.mp (by simp [value, Nat.mod_eq_of_lt lt])
+    by_cases lt : position.val < 2 ^ 64
+    · rw [ofNatChecked_of_lt lt]
       simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure,
         lt, true_and]
       generalize state.validators.data[position] = validator
@@ -1100,7 +1091,7 @@ theorem processVoluntaryExitRequest_eq_ok_iff {fork : Fork} {pq : .pq ≤ fork}
               true_and, Except.ok.injEq]
             exact eq_comm
         · rw [show addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD =
-              .error .overflow by simp only [addChecked]; rw [ite_eq_right (by omega)]]
+              .error .overflow from addChecked_error_iff.mpr ⟨rfl, by omega⟩]
           simp only [fits, false_and, reduceCtorEq]
       · have failed : (!isActiveValidator validator (getCurrentEpoch state) ||
             validator.exitEpoch != FAR_FUTURE_EPOCH) = true := by
@@ -1111,6 +1102,10 @@ theorem processVoluntaryExitRequest_eq_ok_iff {fork : Fork} {pq : .pq ≤ fork}
         simp only [failed, ↓reduceIte, live, false_implies, false_and, not_false_eq_true,
           true_implies, true_and, Bool.false_eq_true, Except.ok.injEq]
         exact eq_comm
+    · rw [show Uint64.ofNatChecked position.val = .error .overflow from
+        ofNatChecked_error_iff.mpr ⟨rfl, by omega⟩]
+      simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, reduceCtorEq, lt,
+        false_and]
 
 /-- A voluntary exit request either does nothing or makes an accepted validator exit. -/
 theorem voluntaryExitRequest_cases {fork : Fork} {s t : BeaconState preset fork}
@@ -1134,10 +1129,8 @@ theorem voluntaryExitRequest_cases {fork : Fork} {s t : BeaconState preset fork}
           ⟨?_, ?_, canRequestWithdrawal_eq_ok_true_iff.mpr ⟨counts.1.1, counts.1.2, counts.2⟩,
             fun _ => getPendingBalanceToWithdraw_ok_iff.mpr ⟨small, by simpa using zero.symm⟩⟩,
           exits zero⟩
-        · simp only [found, Option.map_some, Nat.toUInt64_eq, UInt64.toNat_ofNat',
-            Nat.reducePow, Nat.mod_eq_of_lt lt]
-        · simp only [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.reducePow, Nat.mod_eq_of_lt lt,
-            Fin.is_lt, getElem?_pos, Fin.getElem_fin]
+        · simp [found, toNat_toUInt64 lt]
+        · simp [toNat_toUInt64 lt]
       · exact .inl (stays zero)
     · exact .inl (skipped counts)
 
