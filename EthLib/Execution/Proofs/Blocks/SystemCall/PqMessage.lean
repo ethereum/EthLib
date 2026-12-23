@@ -6,7 +6,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.PqAppend
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqInput
 
 /-!
-# Paid EIP-8483 messages in the single-counter model
+# Proofs: paid EIP-8483 messages in the single-counter model
 
 A [validator][v] or [builder][b] registration runs after the value transfer.
 

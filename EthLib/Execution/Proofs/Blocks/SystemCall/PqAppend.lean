@@ -23,7 +23,7 @@ open EthLib.Execution.Blocks.SystemContract
 open EthLib.Execution.Blocks.RequestQueue
 open EthLib.Execution.Blocks.RequestQueue.AddPathCode (pushData_one)
 
-/-- Both contracts end with the same 23 bytes except for two lengths. -/
+/-- Both add paths end with the same 23 bytes except for two lengths. -/
 private structure LogCode (code : ByteArray) (pc n : Nat) : Prop where
   fit : pc + 23 ≤ code.size
   bytes : ∀ i (h : pc + i < code.size), i < 23 → i ≠ 7 → i ≠ 13 →

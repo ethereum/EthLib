@@ -10,10 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, EIP-8483 validator self-registration and builder registration require a successful proof of possession check ([#7150](https://github.com/ethereum/EthLib/pull/7150)).
-  `verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) shows that the leanXMSS verifier call must succeed and return exactly the 32-byte word one.
-  A failed check reverts the registration (`RegistrationResult.rolledBack_of_failure`, new, same file).
-  If the check passes and enough gas remains, the contract appends one record and logs its bytes (`ChecksProof.append_of_success`, new, same file).
-  Without verifier code, every registration reverts (`rolledBack_of_empty_verifier`, new, same file).
+  `PqRegistrations.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) shows that the leanXMSS verifier call must succeed and return exactly the 32-byte word one.
+  A failed check reverts the registration (`PqRegistrations.RegistrationResult.rolledBack_of_failure`, new, same file).
+  If the check passes and enough gas remains, the contract appends one record and logs its bytes (`PqRegistrations.ChecksProof.append_of_success`, new, same file).
+  Without verifier code, every registration reverts (`PqRegistrations.rolledBack_of_empty_verifier`, new, same file).
   These proofs cover paid calls to the installed Hegotá contracts with one gas counter.
   `Evm.output_size_lt_of_runFrame` (new, `Execution/Proofs/Evm/Call/OutputSize.lean`) shows that the output of a frame fits a word.
   `Evm.processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that from Paris a static message returns the logs it started with.

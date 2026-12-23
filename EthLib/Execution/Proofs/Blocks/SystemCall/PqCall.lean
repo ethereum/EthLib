@@ -5,7 +5,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.PqEncoding
 public import EthLib.Execution.Proofs.Evm.Logic.Call
 
 /-!
-# The nested call of EIP-8483
+# Proofs: the nested call of EIP-8483
 
 The [validator][v] and [builder][b] paths send a static message with no value.
 
@@ -120,7 +120,7 @@ theorem send_verifier
     (hc : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
     -- The call follows no delegation.
     (hd : delegatedAddress .hegota verifier = none)
-    -- Dispatch and input preparation spend at most 5000 of the 14404 gas.
+    -- The call starts with at least 14404 gas, which fits a word.
     (hg : 14404 ≤ message.gas) (hfit : message.gas < 2 ^ 256)
     -- Dispatch has cost at most 3000 gas.
     (hpaid : message.gas ≤ gas + 3000) (hle : gas ≤ message.gas)

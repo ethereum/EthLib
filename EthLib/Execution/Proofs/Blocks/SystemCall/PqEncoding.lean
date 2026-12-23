@@ -4,7 +4,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
 import EthLib.Base.Proofs.U256
 
 /-!
-# The proof of possession in EIP-8483
+# Proofs: the proof of possession in EIP-8483
 
 A [validator][v] and a [builder][b] sign the same message for the same chain and keys.
 

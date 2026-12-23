@@ -3,7 +3,7 @@ module
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqEncoding
 
 /-!
-# Memory of a PQ registration
+# Proofs: memory of a PQ registration
 
 The [registration code][v] first hashes the domain, chain ID and two keys.
 

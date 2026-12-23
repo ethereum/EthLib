@@ -3,9 +3,11 @@ module
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqResponse
 
 /-!
-# Entry to the EIP-8483 registration paths
+# Proofs: entry to the EIP-8483 registration paths
 
-Ordinary calls of the [validator][v] and [builder][b] lengths pay the fixed devnet-1 fee.
+Ordinary [validator][v] and [builder][b] calls that pay the [fixed fee][fee] reach the proof check.
+
+[fee]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#shared
 
 [v]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request
 [b]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract
@@ -54,7 +56,7 @@ private theorem validator_prefix
     (hpure : message.txEnv.pure = false)
     -- Slot zero holds no inhibitor.
     (hopen : storageOf state message.currentTarget 0 = 0)
-    -- The value covers the devnet-1 fee.
+    -- The value covers the fixed fee of 0.0005 ETH.
     (hfee : 500000000000000 ≤ message.value.toNat)
     -- The size selects registration.
     (hsize : message.calldata.size = 2394)
@@ -127,7 +129,7 @@ theorem validator_dispatch
     (hpure : message.txEnv.pure = false)
     -- Slot zero holds no inhibitor.
     (hopen : storageOf state message.currentTarget 0 = 0)
-    -- The value covers the devnet-1 fee.
+    -- The value covers the fixed fee of 0.0005 ETH.
     (hfee : 500000000000000 ≤ message.value.toNat)
     -- The size selects registration.
     (hsize : message.calldata.size = 2394)
@@ -155,7 +157,7 @@ theorem validator_zero_prefix
     (hpure : message.txEnv.pure = false)
     -- Slot zero holds no inhibitor.
     (hopen : storageOf state message.currentTarget 0 = 0)
-    -- The value covers the devnet-1 fee.
+    -- The value covers the fixed fee of 0.0005 ETH.
     (hfee : 500000000000000 ≤ message.value.toNat)
     -- The size selects registration.
     (hsize : message.calldata.size = 2394)
@@ -185,7 +187,7 @@ theorem builder_dispatch
     (hpure : message.txEnv.pure = false)
     -- Slot zero holds no inhibitor.
     (hopen : storageOf state message.currentTarget 0 = 0)
-    -- The value covers the devnet-1 fee.
+    -- The value covers the fixed fee of 0.0005 ETH.
     (hfee : 500000000000000 ≤ message.value.toNat)
     -- The size selects registration.
     (hsize : message.calldata.size = 2352)

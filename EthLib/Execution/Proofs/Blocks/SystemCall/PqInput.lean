@@ -4,7 +4,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.PqMemory
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrations
 
 /-!
-# The STATICCALL operands of EIP-8483
+# Proofs: the STATICCALL operands of EIP-8483
 
 The [validator][v] and [builder][b] programs put the same domain and selector in memory.
 

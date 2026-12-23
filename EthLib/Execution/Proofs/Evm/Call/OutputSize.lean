@@ -385,7 +385,8 @@ private theorem resultFits_messageInstruction [LawfulGasMeter Meter] {op : Op}
 private theorem resultFits_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : ResultFits evm result := by
-  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, -, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ |
+    ⟨_, _, _, -, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
   · exact fun hsize => hsize
   · exact fits_instruction hrun hr
   · exact resultFits_messageInstruction hrun h

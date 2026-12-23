@@ -23,7 +23,8 @@ open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 open EthLib.Execution.Blocks.RequestQueue
 
 /-- The storage after a validator registration writes its five slots and moves the tail. -/
-def validatorAfterAdd (caller : Address) (input : ByteArray) (read : U256 → U256) : U256 → U256 :=
+def validatorAfterAdd (caller : Address) (input : ByteArray) (read : U256 → U256) :
+    U256 → U256 :=
   -- Slot 4 begins the queue and slot 3 holds the tail.
   let k := 4 + 5 * read 3
   -- Keep the two little-endian threshold bytes in order above ten zero bytes and the caller.

@@ -3,7 +3,7 @@ module
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqMessage
 
 /-!
-# Proof of possession for ordinary EIP-8483 registrations
+# Proofs: proof of possession for ordinary EIP-8483 registrations
 
 The [validator][v] and [builder][b] contracts check the verifier response before appending.
 
@@ -112,7 +112,7 @@ private theorem ChecksProof.missing_code (h : ChecksProof r m s paid ss .empty)
   have plain : msg.codeAddress.filter (isProtocolVerifier .hegota) = none := by
     rw [c.call.address]
     decide +kernel
-  -- The empty frame stops at once. Its success flag is set, but its output is empty.
+  -- The empty frame stops at once with its success flag set and no output.
   obtain ⟨last, ran, -, -⟩ := runFrame_startFrame_empty (state := caller.state)
     (substate := caller.substate.child) (runChild := processRunner .hegota msg.gas)
     (within := Nat.le_refl _) empty
@@ -129,7 +129,8 @@ private def Stored (r : Registration) (m : Message .hegota) (child : Evm .hegota
     (sub : Substate) (last : Evm .hegota Nat) : Prop :=
   last.error = none ∧ last.output = .empty ∧
     WritesStorage m.currentTarget
-      (r.write m.caller m.calldata (storageOf child.state m.currentTarget)) child.state last.state ∧
+      (r.write m.caller m.calldata (storageOf child.state m.currentTarget))
+      child.state last.state ∧
     last.substate.logs = sub.logs.push {
       address := m.currentTarget, topics := [],
       data := requestLog m.caller (m.calldata.extract 0 r.inputSize) }
@@ -291,7 +292,7 @@ theorem builder_checks_proof
   · intro g acc mem gas
     exact spec_append_builder h.writable h.impure acc h.length mem gas
 
-/-- An interpreter error in the child would prevent the parent from returning a frame. -/
+/-- If the registration returns a frame, the verifier call returned one too. -/
 private theorem exists_verifier_run {last : Evm .hegota Nat}
     -- The paid message runs the registration bytecode.
     (h : PaidCall r m s paid)
@@ -326,7 +327,7 @@ private theorem exists_verifier_run {last : Evm .hegota Nat}
 theorem verifier_of_success {evm : Evm .hegota Nat}
     -- Select the validator or builder bytecode.
     (kind : r = validator ∨ r = builder)
-    -- The call pays the devnet-1 fee and meets the queue and gas bounds.
+    -- The call pays the fixed fee and meets the queue and gas bounds.
     (h : PaidCall r m s paid)
     -- The verifier address holds the given code.
     (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
@@ -403,7 +404,7 @@ theorem RegistrationResult.rolledBack_of_failure
 theorem rolledBack_of_empty_verifier
     -- Select the validator or builder bytecode.
     (kind : r = validator ∨ r = builder)
-    -- The call pays the devnet-1 fee and meets the queue and gas bounds.
+    -- The call pays the fixed fee and meets the queue and gas bounds.
     (h : PaidCall r m s paid)
     -- The verifier address holds no code.
     (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok .empty) :

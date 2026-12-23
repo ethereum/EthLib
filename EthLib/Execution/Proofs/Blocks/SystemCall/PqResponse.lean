@@ -4,7 +4,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrations
 public import EthLib.Execution.Proofs.Evm.Logic.Known
 
 /-!
-# The EIP-8483 verifier response
+# Proofs: the EIP-8483 verifier response
 
 The [validator][v] and [builder][b] contracts test the status, length and returned word.
 
