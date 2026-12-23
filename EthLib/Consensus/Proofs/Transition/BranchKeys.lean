@@ -20,7 +20,9 @@ An epoch does not change that list, whatever part of the queue it applies or pos
 
 A block only adds keys at its end.
 
-So two branches with a common finalized prefix register keys of one list, each at its own pace.
+So two branches register keys of one list, each at its own pace.
+
+At least one branch must have finalized no epoch from the slot of the common state on.
 -/
 
 @[expose] public section
@@ -199,7 +201,7 @@ private theorem registerKeys_takeWhile_append (keys : List BLSPubkey)
   · rename_i whole
     rw [(List.takeWhile_prefix ready).eq_of_length whole, registerKeys_append]
     exact registerKeys_of_known fun deposit member => (registerKeys_prefix _ _).subset
-      (idle deposit ((List.takeWhile_prefix ready).subset member) 
+      (idle deposit ((List.takeWhile_prefix ready).subset member)
         (List.all_eq_true.mp List.all_takeWhile deposit member))
   · rfl
 
@@ -928,19 +930,11 @@ private theorem validatorKeys_prefix_or_prefix_of_finalized_right
 
 /-- **Two branches of a chain register validators in one order**, from Electra until Gloas.
 
-An index in both registries then names one validator, also when it joined after the branches split.
+The branches may cross the upgrade to Fulu, and may apply pending deposits at different paces.
 
-The branches may process deposits at different paces.
+At least one branch has finalized no epoch that starts at or after the slot of the common state.
 
-For example, they can have different churn, or one can postpone a top-up of a slashed validator.
-
-The result stops before Gloas.
-
-A pending deposit with builder credentials can become a builder at that upgrade (EIP-7732).
-
-Applied before the upgrade, it registers a validator instead.
-
-So a branch that applies it earlier can have another key at the next index. -/
+At Gloas a pending deposit can become a builder, which breaks the order (EIP-7732). -/
 theorem validatorKeys_prefix_or_prefix_of_branches {x left right : ForkedBeaconState preset}
     -- Steps of a chain lead from a common state `x` to the last state of the left branch.
     (toLeft : Relation.ReflTransGen (ChainStep config checks) x left)
@@ -964,9 +958,11 @@ theorem validatorKeys_prefix_or_prefix_of_branches {x left right : ForkedBeaconS
     (leftEarly : left.fork < .glamsterdam)
     -- The right branch ends before Gloas.
     (rightEarly : right.fork < .glamsterdam)
-    -- The earlier of the two finalized checkpoints starts before the slot of the common state.
+    -- The earlier of the two finalized epochs starts before the slot of the common state.
     --
-    -- The later one may be on one branch only.
+    -- The later one may start after that slot.
+    --
+    -- The bound is strict, since a block at the slot of `x` queues deposits of that slot.
     (finalizedShared :
       min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat *
         preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat) :
@@ -982,46 +978,21 @@ theorem validatorKeys_prefix_or_prefix_of_branches {x left right : ForkedBeaconS
     exact validatorKeys_prefix_or_prefix_of_finalized_right toLeft toRight invariant electra
       bridgeDone leftEarly rightEarly finalizedShared
 
-/-- Two registries that a pair of ordered registries extend hold one key at each shared index.
+/-- An index in registries on two branches names one key, from Electra until Gloas.
 
-The four states may be at different forks. -/
-theorem pubkey_eq_of_validatorKeys_prefix {f g h k : Fork} {one : BeaconState preset f}
-    {other : BeaconState preset g} {left : BeaconState preset h} {right : BeaconState preset k}
-    -- The keys of `one` are a prefix of the keys of `left`.
-    (oneKeys : validatorKeys one <+: validatorKeys left)
-    -- The keys of `other` are a prefix of the keys of `right`.
-    (otherKeys : validatorKeys other <+: validatorKeys right)
-    -- The keys of `left` are a prefix of the keys of `right`, or the reverse.
-    (ordered : validatorKeys left <+: validatorKeys right ∨
-      validatorKeys right <+: validatorKeys left)
-    -- The registry of `one` holds `v` at the index.
-    {i : Nat} {v w : Validator} (foundOne : one.validators.data[i]? = some v)
-    -- The registry of `other` holds `w` there.
-    (foundOther : other.validators.data[i]? = some w) :
-    -- The two validators have one key.
-    v.pubkey = w.pubkey := by
-  obtain ⟨atLeft, foundLeft, keyLeft⟩ :=
-    validators_getElem?_of_validatorKeys_prefix oneKeys foundOne
-  obtain ⟨atRight, foundRight, keyRight⟩ :=
-    validators_getElem?_of_validatorKeys_prefix otherKeys foundOther
-  have same : atLeft.pubkey = atRight.pubkey := by
-    rcases ordered with kept | kept
-    · obtain ⟨u, found, key⟩ := validators_getElem?_of_validatorKeys_prefix kept foundLeft
-      rw [foundRight, Option.some.injEq] at found
-      exact found ▸ key.symm
-    · obtain ⟨u, found, key⟩ := validators_getElem?_of_validatorKeys_prefix kept foundRight
-      rw [foundLeft, Option.some.injEq] at found
-      exact found ▸ key
-  exact keyLeft.symm.trans (same.trans keyRight)
+The two states can be inside a block of their branches.
 
-/-- An index in the registries of two branches names one key, from Electra until Gloas.
-
-The premises are those of `validatorKeys_prefix_or_prefix_of_branches`. -/
-theorem pubkey_eq_of_branches {x left right : ForkedBeaconState preset}
+The other premises are those of `validatorKeys_prefix_or_prefix_of_branches`. -/
+theorem pubkey_eq_of_branches {f g : Fork} {one : BeaconState preset f}
+    {other : BeaconState preset g} {x left right : ForkedBeaconState preset}
     -- Steps of a chain lead from a common state `x` to the last state of the left branch.
     (toLeft : Relation.ReflTransGen (ChainStep config checks) x left)
     -- Steps of a chain lead from `x` to the last state of the right branch.
     (toRight : Relation.ReflTransGen (ChainStep config checks) x right)
+    -- The keys of `one` are a prefix of the keys of `left`.
+    (oneKeys : validatorKeys one <+: validatorKeys left.state)
+    -- The keys of `other` are a prefix of the keys of `right`.
+    (otherKeys : validatorKeys other <+: validatorKeys right.state)
     -- The common state has the properties that every step of a chain keeps.
     (invariant : Invariant x.state)
     -- It is at Electra or later.
@@ -1032,18 +1003,30 @@ theorem pubkey_eq_of_branches {x left right : ForkedBeaconState preset}
     (leftEarly : left.fork < .glamsterdam)
     -- The right branch ends before Gloas.
     (rightEarly : right.fork < .glamsterdam)
-    -- The earlier of the two finalized checkpoints starts before the slot of the common state.
+    -- The earlier of the two finalized epochs starts before the slot of the common state.
     (finalizedShared :
       min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat *
         preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
-    -- The left registry holds `v` at the index.
-    {i : Nat} {v w : Validator} (foundLeft : left.state.validators.data[i]? = some v)
-    -- The right registry holds `w` there.
-    (foundRight : right.state.validators.data[i]? = some w) :
+    -- The registry of `one` holds `v` at the index.
+    {i : Nat} {v w : Validator} (foundOne : one.validators.data[i]? = some v)
+    -- The registry of `other` holds `w` there.
+    (foundOther : other.validators.data[i]? = some w) :
     -- The two validators have one key.
-    v.pubkey = w.pubkey :=
-  pubkey_eq_of_validatorKeys_prefix (List.prefix_refl _) (List.prefix_refl _)
-    (validatorKeys_prefix_or_prefix_of_branches toLeft toRight invariant electra bridgeDone
-      leftEarly rightEarly finalizedShared) foundLeft foundRight
+    v.pubkey = w.pubkey := by
+  obtain ⟨atLeft, foundLeft, keyLeft⟩ :=
+    validators_getElem?_of_validatorKeys_prefix oneKeys foundOne
+  obtain ⟨atRight, foundRight, keyRight⟩ :=
+    validators_getElem?_of_validatorKeys_prefix otherKeys foundOther
+  -- One branch extends the registry of the other, so both hold one key at the index.
+  have same : atLeft.pubkey = atRight.pubkey := by
+    rcases validatorKeys_prefix_or_prefix_of_branches toLeft toRight invariant electra bridgeDone
+      leftEarly rightEarly finalizedShared with kept | kept
+    · obtain ⟨u, found, key⟩ := validators_getElem?_of_validatorKeys_prefix kept foundLeft
+      rw [foundRight, Option.some.injEq] at found
+      exact found ▸ key.symm
+    · obtain ⟨u, found, key⟩ := validators_getElem?_of_validatorKeys_prefix kept foundRight
+      rw [foundLeft, Option.some.injEq] at found
+      exact found ▸ key
+  exact keyLeft.symm.trans (same.trans keyRight)
 
 end EthLib.Consensus

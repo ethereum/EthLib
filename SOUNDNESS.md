@@ -9676,12 +9676,15 @@ The condition on the keys is the caller's.
 It fails when the slashing state holds another key at a signer's position, as a branch that registered another validator there does, or when the position is past its registry.
 On one chain the registry keeps its keys as a prefix, so the condition holds for each signer inside the registry of the later state (`isValidIndexedAttestation_of_keys`).
 From Electra until Gloas, it also holds between two branches of a chain, for each signer inside the registry of the slashing state (`validatorKeys_prefix_or_prefix_of_branches`, `Consensus/Proofs/Transition/BranchKeys.lean`).
-The branches split from a common state at Electra or later.
-The earlier of their two finalized epochs starts before the slot of that state, while the later one may be on one branch only.
+The branches split from a common state at Electra or later, and may cross the upgrade to Fulu.
+That state has the invariant that every chain from genesis keeps (`Run.invariant`).
+At least one branch has finalized no epoch that starts at or after the slot of that state.
+This is stricter than finality without conflict, since both branches can finalize a later epoch whose checkpoint is their common block.
 No deposit of the old Eth1 mechanism may remain at that state.
 In Electra this means that the deposit index has reached the start index of the deposit requests, not only the deposit count of the last vote.
 The two branches may process pending deposits at different paces.
-`processAttesterSlashing_eq_noneSlashed_iff_of_branches` (`DirectSafety/Includable.lean`) uses this in place of the condition on the keys, and `processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks` (same file) states it for the checks and the slashing inside blocks.
+`processAttesterSlashing_eq_noneSlashed_iff_of_branches` (`DirectSafety/Includable.lean`) uses this in place of the condition on the keys, and `processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks` (same file) states it for checks that blocks accepted, and for a slashing tested at a state inside a block.
+It does not say that the block contains that slashing.
 No theorem covers two branches across the upgrade to Gloas.
 There a pending deposit can become a builder on one branch and a validator on the other.
 `isValidIndexedAttestation_atFork_of_signerKeys` (`Consensus/Proofs/Transition/ValidatorKeys.lean`) lets the other state be at another fork.
