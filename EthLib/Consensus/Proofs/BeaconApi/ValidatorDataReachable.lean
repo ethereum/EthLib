@@ -101,6 +101,46 @@ theorem produceAttestationData_ne_internal_of_forwardReachable
     rw [rooted] at noRoot
     cases noRoot
 
+/-- On mainnet, a forward store with a head never answers the attestation data with code 500. -/
+theorem produceAttestationData_ne_internal_of_forwardReachable_mainnet
+    {anchorState : BeaconState .mainnet fork} {anchorBlock : BeaconBlock .mainnet fork}
+    {store : Store .mainnet fork}
+    -- The handlers build the store from the anchor, and no tick sets the time back.
+    (forward : Store.ForwardReachable .mainnet anchorState anchorBlock store)
+    -- The optimistic store and the request are any.
+    {optimistic : OptimisticStore .mainnet fork} {slot : Slot} {committeeIndex : CommitteeIndex}
+    -- The store has the head `head`.
+    {head : ForkChoiceNode} (found : store.getHead .mainnet = .ok head)
+    -- The one step assumed, not proved: the empty slots from the head state, if any, succeed.
+    (advances : ∀ headState, store.blockStates[head.root]? = some headState →
+      headState.slot < slot → ∃ after, processSlots .mainnet .bls headState slot = .ok after) :
+    -- The answer never refuses with code 500, the code of an internal error.
+    ¬ ∃ error, produceAttestationData .mainnet store optimistic slot committeeIndex =
+      .error error ∧ error.code = 500 :=
+  -- The slot lasts 12000 ms, and an epoch has 32 slots of the 8192 recorded roots.
+  produceAttestationData_ne_internal_of_forwardReachable forward (by decide) (by decide)
+    (by decide) latest_slot_add_roots_lt_mainnet found advances
+
+/-- On minimal, a forward store with a head never answers the attestation data with code 500. -/
+theorem produceAttestationData_ne_internal_of_forwardReachable_minimal
+    {anchorState : BeaconState .minimal fork} {anchorBlock : BeaconBlock .minimal fork}
+    {store : Store .minimal fork}
+    -- The handlers build the store from the anchor, and no tick sets the time back.
+    (forward : Store.ForwardReachable .minimal anchorState anchorBlock store)
+    -- The optimistic store and the request are any.
+    {optimistic : OptimisticStore .minimal fork} {slot : Slot} {committeeIndex : CommitteeIndex}
+    -- The store has the head `head`.
+    {head : ForkChoiceNode} (found : store.getHead .minimal = .ok head)
+    -- The one step assumed, not proved: the empty slots from the head state, if any, succeed.
+    (advances : ∀ headState, store.blockStates[head.root]? = some headState →
+      headState.slot < slot → ∃ after, processSlots .minimal .bls headState slot = .ok after) :
+    -- The answer never refuses with code 500, the code of an internal error.
+    ¬ ∃ error, produceAttestationData .minimal store optimistic slot committeeIndex =
+      .error error ∧ error.code = 500 :=
+  -- The slot lasts 6000 ms, and an epoch has 8 slots of the 64 recorded roots.
+  produceAttestationData_ne_internal_of_forwardReachable forward (by decide) (by decide)
+    (by decide) latest_slot_add_roots_lt_minimal found advances
+
 /-- A store with a head never answers the payload attestation data with code 500. -/
 theorem producePayloadAttestationData_ne_internal_of_getHead {slot : Slot}
     {payloadPresent blobDataAvailable : Bool} {head : ForkChoiceNode}

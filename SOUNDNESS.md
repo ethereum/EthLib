@@ -11656,9 +11656,9 @@ It also asks three things of the preset and the configuration:
 - every slot that a clock reaches, plus the number of recorded block roots, fits in 64 bits.
 
 The mainnet and minimal configurations meet all three with their matching presets.
-They meet the first two by their constants, which no theorem states.
 Their slots last 12000 and 6000 ms, and their epochs of 32 and 8 slots are at most their 8192 and 64 recorded roots.
 `latest_slot_add_roots_lt_mainnet` and `latest_slot_add_roots_lt_minimal` (`Consensus/Proofs/Time.lean`) prove the last bound for the latest slot of the clock.
+`produceAttestationData_ne_internal_of_forwardReachable_mainnet` and `produceAttestationData_ne_internal_of_forwardReachable_minimal` (same file as the general theorem) state it for these two configurations without the three hypotheses.
 `slot_add_window_lt_of_le_slotAtTime` moves such a bound from the latest slot to any slot at or before the current slot.
 `Store.getHead_known` shows that the root of the head of any store names a block that the store holds.
 `Store.Reachable.blockState_of_getHead` shows that a reachable store holds the state after that block.
