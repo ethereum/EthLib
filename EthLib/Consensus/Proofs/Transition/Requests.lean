@@ -401,17 +401,17 @@ theorem processPendingConsolidations_of_slashable
   have late : ¬source.withdrawableEpoch ≤ getCurrentEpoch state + 1 := UInt64.not_le.mpr early
   exact mem_dropWhile_of_eq_false (by simp [found, unslashed, late]) pending
 
-/-- A partial withdrawal leaves the state, or charges the exit churn and queues one entry. -/
+/-- A successful partial withdrawal keeps the state, or charges the exit churn and queues it. -/
 theorem requestPartialWithdrawal_steps {electra : .pectra ≤ fork} {index : ValidatorIndex}
     {validator : Validator} {amount owed : Gwei}
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     -- Either the state stays as it was.
     after = state ∨
-      -- Or the churn of exits takes the amount `toWithdraw`, and gives `churned` and `exitEpoch`.
+      -- Or the exit churn takes the amount `toWithdraw`, and gives `churned` and `exitEpoch`.
       ∃ toWithdraw churned exitEpoch withdrawableEpoch pending,
         computeExitEpochAndUpdateChurn config state electra toWithdraw = .ok (churned, exitEpoch) ∧
-        -- The entry becomes withdrawable `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after that.
+        -- The entry is withdrawable `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after `exitEpoch`.
         addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawableEpoch ∧
         -- The entry of the request joins the queue of `churned`, which gives `pending`.
         appendWithinLimit (churned.pendingPartialWithdrawals electra)
