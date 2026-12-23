@@ -107,6 +107,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.SyncAggregateCalls
 public import EthLib.Consensus.Proofs.DirectSafety.WeakSubjectivity
 public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfig
 public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfigRun
+public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfigReplay
 public import EthLib.Consensus.Proofs.KeymanagerApi.DeleteKeys
 public import EthLib.Consensus.Proofs.KeymanagerApi.Disjoint
 public import EthLib.Consensus.Proofs.KeymanagerApi.Keyed
