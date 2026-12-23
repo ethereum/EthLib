@@ -13821,15 +13821,38 @@ When its proposer is slashed, the payment is cancelled, as the specification def
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
-Assume that more than half of its payload committee voted that the payload was timely and that its blob data is available, and that the full node of the block is viable.
+Assume that the full node of the block is viable.
+The proposer needs two counts in its store for this theorem.
+More than half the payload committee voted that the payload arrived on time.
+More than half voted that the blob data was available.
 The filtered tree holds a full node only as a child of its pending node, and the store lists that child only once it has verified the payload, so the theorem derives the verification.
 Assume also that the head of the store goes through the block.
 The duty puts the block of the head before the slot of the proposal, so that assumption says that the head is a node of the block, and it alone makes the block the parent of the proposal.
 The theorem derives that the head is the full node, so the bid of the proposal builds on the block hash of the bid of that block, and its parent is full.
 The theorem takes the proposer's store as it is, so it does not show how the votes of the payload committee reach that store under synchrony.
-The assumption on the head is a statement on the weights of the votes in that store, and no theorem yet derives it from the network model.
 The guide also lets a proposer build on the parent of a late head; that case is outside `ProposalAt`, as above.
-`VoteAt.head_full_of_timely` (same file) states the step of an honest attester of the next slot, under the same assumptions on its store.
+
+`ProposalAt.isAncestor_getHead_of_votes` (same file) derives the head assumption at the event where the proposer sends the block.
+Take a set of honest validators who vote for the previous slot's block at its attestation deadline.
+Their votes must pass the committee check, and the proposer must read the target checkpoint of each vote on that block.
+The honest stores start at a common anchor and agree on blocks at each root through the proposal time.
+The proposer's store holds the previous block, and the parent root of the anchor names no block in that store.
+Assume synchrony with a delay bound strictly shorter than the time from the deadline to the next slot.
+The votes then reach the proposer before the slot starts.
+The proposer's up-to-date store counts them as the latest votes for the pending node, even when the slot starts an epoch.
+
+The block must have a viable node.
+The voters must be active and unslashed in the justified state of the proposer.
+Their effective balances must sum to more than the weight of all conflicting latest votes plus the applicable proposer boost.
+This bound includes conflicting votes of honest validators as well as those of the adversary.
+Then at each fork on the path to the pending node, the child on that path outweighs every viable sibling (`Store.isAncestor_getHead_of_support_gt_conflicts`, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`).
+For example, with no boost, a sibling of weight 41 beats a branch of weight 40 even if both payload committee votes pass.
+Once the walk reaches the block, the two majorities suffice to select its viable full node over its empty node.
+`ProposalAt.extendsPayload_of_timely_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) combines the two steps.
+
+`VoteAt.head_full_of_timely` (same file) states the step of an honest attester of the next slot.
+This theorem assumes that the attester's head goes through the block.
+It also requires a viable full node and both majorities in the attester's store.
 It derives the verification of the payload in the same way.
 Either the head is then the full node of the block, and the vote names it with index 1.
 Or the head is a block of the next slot that builds on that full node, and the vote has index 0.
@@ -13847,7 +13870,8 @@ Open means that the window holds it with a positive amount, or that the window h
 The rest of the block then releases nothing, and the payment is closed after the block.
 It takes the hypotheses of `processBlock_paymentRelease`, which bounds the release of any block from above.
 `ProposalAt.paymentRelease_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) joins `ProposalAt.extendsPayload_of_timely` and `processBlock_paymentRelease_of_full` for the honest proposal above.
-It also needs the builder debt invariant at the anchor state.
+`ProposalAt.isAncestor_getHead_of_votes` supplies the ancestry premise here too.
+The payment theorem also needs the builder debt invariant at the anchor state.
 The block must not be the anchor block.
 The state on which the proposal is processed has the bid of the block as its latest bid, and the slot of the block as the slot of its latest header.
 So the proposal applies the payload of the block, and its parent payload step queues the withdrawal of the bid of the block.
