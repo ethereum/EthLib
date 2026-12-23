@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, distinct keys of the KZG blob-binding game, and distinct well-formed batches of cells, encode to distinct bytes ([#7155](https://github.com/ethereum/EthLib/pull/7155)).
+  So an oracle on those keys is one on the bytes that the real hash reads.
+  `HashKey.challengeInput_injective`, `HashKey.challengeInput_ne_cellBatch` and `CellBatch.challengeInput_injOn` (new, `Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) prove it.
+  The three challenges now hash named byte encodings: `blobChallengeInput`, `openingBatchChallengeInput` (`Cryptography/Kzg/Core.lean`) and `cellBatchChallengeInput` (`Cryptography/Kzg/Cells.lean`), with unchanged bytes.
+  `flatMap_inj_of_length_of_forall_mem` (new, `Base/Proofs/List.lean`) and `blsFieldToBytes_injective` (new, `Cryptography/Proofs/Kzg/Polynomials.lean`) are the shared facts they use.
+
 - In Lean, a genesis state built from deposits that passes `isValidGenesisState` has at least `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT` active validators at its current epoch ([#7152](https://github.com/ethereum/EthLib/pull/7152)).
   `initializeBeaconStateFromEth1_active_of_isValidGenesisState` (new, `Consensus/Proofs/Transition/Genesis.lean`) and `Genesis.active_of_isValidGenesisState` (new, `Consensus/Proofs/Transition/Trace.lean`) prove it.
   When that count is nonzero, such a state has an active validator, so `dutiesResponse_proposer_no_active` does not apply to it.

@@ -277,13 +277,13 @@ def computeCellsAndKzgProofs (setup : TrustedSetup)
   -- Every cell and every proof, computed from that polynomial.
   computeCellsAndKzgProofsPolynomialcoeff setup polynomialCoeff
 
-/-- Random challenge `r` used in the universal verification equation. -/
-def computeVerifyCellKzgProofBatchChallenge
+/-- The bytes that the random challenge of a batch of cells hashes. -/
+def cellBatchChallengeInput
     (commitments : Array KZGCommitment)
     (commitmentIndices : Array CommitmentIndex)
     (cellIndices : Array CellIndex)
     (cosetsEvals : Array CosetEvals)
-    (proofs : Array KZGProof) : Fr :=
+    (proofs : Array KZGProof) : ByteArray :=
   -- The hash input starts with the 16 ASCII bytes `RCKZGCBATCH__V1_`.
   --
   -- Then come 8 big-endian bytes each of the blob size 4096 and the cell size 64.
@@ -301,16 +301,25 @@ def computeVerifyCellKzgProofBatchChallenge
   -- For each cell, in order: its commitment index and its cell index, as 8 big-endian bytes each.
   --
   -- Then its 64 values, as 32 big-endian bytes each, and its 48-byte proof.
-  let h := cells.foldl (init := h) fun h ((commitmentIndex, cellIndex), (evals, proof)) =>
+  cells.foldl (init := h) fun h ((commitmentIndex, cellIndex), (evals, proof)) =>
     let h := h ++ ⟨(Base.ByteOrder.toBE 8 commitmentIndex).toArray⟩
     let h := h ++ ⟨(Base.ByteOrder.toBE 8 cellIndex).toArray⟩
     let h := evals.foldl (init := h) fun h ce =>
       h ++ ⟨(blsFieldToBytes ce).toArray⟩
     h ++ ⟨proof.bytes.toArray⟩
-  -- The challenge is the SHA-256 of that input, read as a big-endian integer.
+
+/-- Random challenge `r` used in the universal verification equation. -/
+def computeVerifyCellKzgProofBatchChallenge
+    (commitments : Array KZGCommitment)
+    (commitmentIndices : Array CommitmentIndex)
+    (cellIndices : Array CellIndex)
+    (cosetsEvals : Array CosetEvals)
+    (proofs : Array KZGProof) : Fr :=
+  -- The challenge is the SHA-256 of the hash input, read as a big-endian integer.
   --
   -- It is reduced modulo the modulus of `Fr`.
-  Fr.hashToBlsField h
+  Fr.hashToBlsField
+    (cellBatchChallengeInput commitments commitmentIndices cellIndices cosetsEvals proofs)
 
 /-- Verify that a set of cells belong to their commitments, given distinct commitments.
 
