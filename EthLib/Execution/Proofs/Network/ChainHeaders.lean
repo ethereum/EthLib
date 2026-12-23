@@ -90,7 +90,9 @@ private theorem followAll_of_chainRun {chain : BlockChain}
 
 /-- Completeness: the encoded headers of a validated chain segment answer a request for them.
 
-The request rises, skips no block and starts at the first block, by its number or by its hash.
+The request rises, skips no block and asks for at least as many headers.
+
+It starts at the first block, by its number or by its hash.
 
 Only headers that encode are covered. -/
 theorem checkHeaders_complete {chain : BlockChain} {fork : Fork}
@@ -109,7 +111,7 @@ theorem checkHeaders_complete {chain : BlockChain} {fork : Fork}
     -- The segment length does not exceed the requested header limit.
     (limit : rest.length + 1 ≤ request.limit)
     {wires : List Encoded}
-    -- Each block header in the segment encodes canonically to its wire form.
+    -- Each header of the segment RLP-encodes, giving its wire form.
     (encoded : (⟨fork, block⟩ :: rest).mapM encodedBlockHeader = .ok wires) :
     -- The encoded headers pass the eth protocol header response check.
     checkHeaders request wires = .ok () := by
