@@ -11197,7 +11197,7 @@ With that bound, `getBlockRootAtSlot_error` (`Consensus/Proofs/Accessors.lean`) 
 It reads the clause of `computeProposerIndex` that refuses a draw with no candidate, and `epochProposers` gives that refusal code 500.
 That epoch gets code 500, not code 400.
 It needs an epoch of at least one slot.
-`initializeBeaconStateFromEth1_active_of_isValidGenesisState` (`Consensus/Proofs/Transition/Genesis.lean`) and `Genesis.active_of_isValidGenesisState` (`Consensus/Proofs/Transition/Trace.lean`) exclude that case at a genesis state valid for launch.
+`initializeBeaconStateFromEth1_active_of_isValidGenesisState` (`Consensus/Proofs/Transition/Genesis.lean`) and `Genesis.active_of_isValidGenesisState` (`Consensus/Proofs/Transition/Trace.lean`) bound the active validators at a genesis state valid for launch.
 A genesis state built from deposits that passes `isValidGenesisState` has at least `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT` active validators at its current epoch.
 When that count is nonzero, the hypothesis of `dutiesResponse_proposer_no_active` on no active validator fails there.
 `dutiesResponse_proposer_internal_iff_of_lt_fulu` shows that before Fulu a proposer answer gets code 500 at the current epoch exactly when the draw of that epoch fails.
@@ -11270,7 +11270,7 @@ These cases of code 500 remain without a theorem:
   `ProposersDrawEnd.of_atCap` gives the end when an active validator is at the cap of the draw, which no theorem shows along a chain.
   `Genesis` does not require a state valid for launch, and `initializeBeaconStateFromEth1` has no check that refuses an empty list of deposits.
   `Genesis.active_of_isValidGenesisState` excludes a genesis state with no active validator only when it passes `isValidGenesisState` with a nonzero `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT`.
-  So no theorem excludes any other reachable state with no active validator, where, before Fulu and with epochs of at least one slot, both proposer answers get code 500 by `dutiesResponse_proposer_no_active`.
+  No other theorem excludes a reachable state with no active validator, where, before Fulu and with epochs of at least one slot, both proposer answers get code 500 by `dutiesResponse_proposer_no_active`.
 - No theorem excludes code 500 from the proposer, attester and PTC answers where a bound of their error theorems fails.
   On mainnet and minimal, code 500 from a PTC assignment needs a slot of the state within two epochs of `2^64`.
   Code 500 from an attester assignment needs such a slot, or a registry of more than `2^40` validators.
