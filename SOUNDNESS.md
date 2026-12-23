@@ -9390,6 +9390,10 @@ A validator that an accepted slashing leaves slashed was slashed already, or it 
 In the second case it was slashable at the epoch of the state before the slashing.
 `processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
 
+From Electra, starting an exit does not shield a validator from slashing.
+`initiateValidatorExit_slashableWindow`, `processVoluntaryExit_slashableWindow`, `queueConsolidation_slashableWindow` and `withdrawalExit_slashableWindow` (`Consensus/Proofs/Transition/ExitSlashing.lean`) show that voluntary exits, consolidation requests and full withdrawal requests keep the validator inside its slashable window.
+`isSlashableValidator_iff_of_window`, `processAttesterSlashing_slashed_of_window` and `processProposerSlashing_eq_slashValidator_of_window` show that an unslashed validator in that window remains slashable by accepted attester and proposer slashings.
+
 Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
 `signedConflict_of_slashed` (`DirectSafety/Signatures.lean`) reads that slashing as signatures, as `signedConflict_of_accountable` does for accountable keys.
 Take a run from a genesis built from deposits to a state `x`, and a tail from `x`.

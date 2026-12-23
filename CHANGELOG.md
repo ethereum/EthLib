@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, starting an exit through a voluntary exit, consolidation request or full withdrawal request keeps the validator inside its slashable window ([#7166](https://github.com/ethereum/EthLib/pull/7166)).
+  An unslashed validator in that window remains slashable by any accepted attester slashing or valid proposer slashing naming it.
+  `isSlashableValidator_iff_of_window`, `processAttesterSlashing_slashed_of_window`, `processProposerSlashing_eq_slashValidator_of_window`, `initiateValidatorExit_slashableWindow`, `processVoluntaryExit_slashableWindow`, `queueConsolidation_slashableWindow` and `withdrawalExit_slashableWindow` (new, `Consensus/Proofs/Transition/ExitSlashing.lean`) prove it.
 - In Lean, the import of column sidecars that a node built itself has a closed form ([#7165](https://github.com/ethereum/EthLib/pull/7165)).
   It keeps each built sidecar whose key is not yet seen, and only the first of each key.
   It records that key, and publishes the sidecar when the node subscribes to its subnet.
