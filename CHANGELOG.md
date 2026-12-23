@@ -13,9 +13,7 @@ Not yet released.
   The loop hashes the leaf `H("VRF_LEAF" || proof_0 || LE_8(slot))`, with `H` the first 40 bytes of SHAKE256.
   At height `h` it hashes the entry `proof_(h+1)` on the left when bit `h` of the slot is 1, else on the right.
   A change of the child order, the leaf domain, the byte order of the index or the bits that choose the path breaks this theorem.
-  The completeness of an honest reveal uses the same hashes as the check, so it holds under a change of any of these bytes.
-  A change of the child order, the leaf domain or the byte order of the index breaks this theorem.
-  So does a change of the bits that choose the path.
+
 - In Lean on the PQ branch, `getAttestationParticipationFlagIndices_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states the flags of an attestation on every input, at every fork ([#7174](https://github.com/ethereum/EthLib/pull/7174)).
   The root at the start of the target epoch and the root at the vote slot must read, and from Gloas the payload vote must be valid and read.
   The source must be the current justified checkpoint for a target in the current epoch, and the previous one otherwise.
