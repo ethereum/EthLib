@@ -9,14 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, `getAttestationParticipationFlagIndices_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states the flags of an attestation on every input, at every fork.
+- In Lean on the PQ branch, `getAttestationParticipationFlagIndices_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states the flags of an attestation on every input, at every fork ([#7174](https://github.com/ethereum/EthLib/pull/7174)).
   Three reads must succeed: the root at the start of the target epoch, the payload vote from Gloas, and the root at the vote slot.
-  The source must be the justified checkpoint of the target epoch.
+  The source must be the current justified checkpoint for a target in the current epoch, and the previous one otherwise.
   The source flag needs a delay of at most the integer square root of `SLOTS_PER_EPOCH`.
   The target flag needs the target root, and before Deneb a delay of at most `SLOTS_PER_EPOCH`.
-  The head flag needs the target root, the head root and the payload vote, at a delay of exactly 1, and from PQ exactly 2.
+  The head flag needs the target root, the head root and the payload vote, at exactly the least inclusion delay of the fork: `MIN_ATTESTATION_INCLUSION_DELAY`, and from PQ the `MIN_ATTESTATION_INCLUSION_DELAY_PQ` of EIP-8530.
   Before, the proofs gave only an upper bound on the flags, and the target flag of a matching target.
-  `inclusionDelay_eq_of_head_mem_of_pq` (new) derives the PQ head delay from it.
+  `inclusionDelay_eq_of_head_mem` (new) derives that head delay from it, and `getAttestationParticipationFlagIndices_spec` now follows from it.
   `coverage/characterizes.txt` claims the theorem as the contract of `getAttestationParticipationFlagIndices`.
 
 - In Lean on the PQ branch, the preset committee bounds and a `2^40`-key cap give the shuffle room and committees of late-vote plausible liveness ([#7157](https://github.com/ethereum/EthLib/pull/7157)).

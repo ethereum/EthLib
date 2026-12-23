@@ -135,39 +135,9 @@ theorem getUnslashedParticipatingIndices_eq_nil_of_eight_le {state : BeaconState
     rw [getActiveValidatorIndices_eq_nil_of_eight_le large computed] at active
     cases active
 
-/-- An attestation earns flags only when its source is the justified checkpoint to vote for. -/
-theorem getAttestationParticipationFlagIndices_spec {state : BeaconState preset fork}
-    {data : AttestationData} {inclusionDelay : UInt64} {parentSlot : Slot} {flags : List UInt64}
-    -- The flags that the attestation earns are `flags`.
-    (computed :
-      getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok flags) :
-    -- The source is the current justified checkpoint for a current target, else the previous one.
-    data.source = (if data.target.epoch = getCurrentEpoch state then
-        state.currentJustifiedCheckpoint else state.previousJustifiedCheckpoint) ∧
-      -- The flags are the source, target and head flags, each at most once and in that order.
-      flags.Sublist
-        [TIMELY_SOURCE_FLAG_INDEX, TIMELY_TARGET_FLAG_INDEX, TIMELY_HEAD_FLAG_INDEX] := by
-  unfold getAttestationParticipationFlagIndices at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  by_cases matching : data.source = (if data.target.epoch = getCurrentEpoch state then
-      state.currentJustifiedCheckpoint else state.previousJustifiedCheckpoint)
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true matching)] at computed
-    cases computed
-    refine ⟨matching, ?_⟩
-    show List.Sublist _
-      ([TIMELY_SOURCE_FLAG_INDEX] ++ [TIMELY_TARGET_FLAG_INDEX] ++ [TIMELY_HEAD_FLAG_INDEX])
-    have single : ∀ (condition : Prop) [Decidable condition] (flag : UInt64),
-        List.Sublist (if condition then [flag] else []) [flag] := by
-      intro condition _ flag
-      split <;> simp
-    exact ((single _ _).append (single _ _)).append (single _ _)
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false matching)] at computed
-    cases computed
-
 /-- The flags of an attestation, on every input.
 
-Three reads must succeed, and the source must be the justified checkpoint of the target epoch.
+Three reads must succeed, and the source must be the justified checkpoint to vote for.
 
 The flags are then the source, target and head flags that the delay and the matches allow. -/
 theorem getAttestationParticipationFlagIndices_eq_ok_iff {state : BeaconState preset fork}
@@ -200,10 +170,9 @@ theorem getAttestationParticipationFlagIndices_eq_ok_iff {state : BeaconState pr
             [TIMELY_TARGET_FLAG_INDEX] else []) ++
           -- The head flag, for the target root, the head root and the payload vote.
           --
-          -- Its delay is exactly 1 slot, and from PQ exactly 2.
+          -- Its delay is exactly the least inclusion delay of the fork.
           (if data.target.root = targetRoot ∧ data.beaconBlockRoot = headRoot ∧ payload = true ∧
-              inclusionDelay = (if .pq ≤ fork then preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ
-                else preset.MIN_ATTESTATION_INCLUSION_DELAY) then
+              inclusionDelay = minAttestationInclusionDelay preset fork then
             [TIMELY_HEAD_FLAG_INDEX] else []) := by
   constructor
   · intro computed
@@ -216,7 +185,8 @@ theorem getAttestationParticipationFlagIndices_eq_ok_iff {state : BeaconState pr
     · rw [ite_eq_left_of_eq_true _ _ (eq_true matching)] at computed
       cases computed
       refine ⟨matching, ?_⟩
-      simp [matching, minAttestationInclusionDelay, and_assoc]
+      simp only [matching, BEq.rfl, Bool.true_and, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true,
+        decide_eq_true_eq, and_assoc, List.append_assoc]
     · rw [ite_eq_right_of_eq_false _ _ (eq_false matching)] at computed
       cases computed
   · rintro ⟨targetRoot, payload, headRoot, target, paid, head, matching, rfl⟩
@@ -224,24 +194,52 @@ theorem getAttestationParticipationFlagIndices_eq_ok_iff {state : BeaconState pr
     simp only [bind_ok_iff]
     refine ⟨targetRoot, target, payload, paid, headRoot, head, ?_⟩
     rw [ite_eq_left_of_eq_true _ _ (eq_true matching)]
-    simp [matching, minAttestationInclusionDelay, and_assoc, pure, Except.pure]
+    simp only [pure, Except.pure, matching, BEq.rfl, Bool.true_and, Bool.and_eq_true, beq_iff_eq,
+      Bool.or_eq_true, decide_eq_true_eq, and_assoc, List.append_assoc]
 
-/-- From PQ, an attestation earns the head flag only at a delay of exactly 2 slots. -/
-theorem inclusionDelay_eq_of_head_mem_of_pq (pq : .pq ≤ fork) {state : BeaconState preset fork}
+/-- An attestation earns flags only when its source is the justified checkpoint to vote for. -/
+theorem getAttestationParticipationFlagIndices_spec {state : BeaconState preset fork}
     {data : AttestationData} {inclusionDelay : UInt64} {parentSlot : Slot} {flags : List UInt64}
+    -- The flags that the attestation earns are `flags`.
+    (computed :
+      getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok flags) :
+    -- The source is the current justified checkpoint for a current target, else the previous one.
+    data.source = (if data.target.epoch = getCurrentEpoch state then
+        state.currentJustifiedCheckpoint else state.previousJustifiedCheckpoint) ∧
+      -- The flags are the source, target and head flags, each at most once and in that order.
+      flags.Sublist
+        [TIMELY_SOURCE_FLAG_INDEX, TIMELY_TARGET_FLAG_INDEX, TIMELY_HEAD_FLAG_INDEX] := by
+  obtain ⟨_, _, _, _, _, _, matching, rfl⟩ :=
+    getAttestationParticipationFlagIndices_eq_ok_iff.mp computed
+  refine ⟨matching, ?_⟩
+  show List.Sublist _
+    ([TIMELY_SOURCE_FLAG_INDEX] ++ [TIMELY_TARGET_FLAG_INDEX] ++ [TIMELY_HEAD_FLAG_INDEX])
+  have single : ∀ (condition : Prop) [Decidable condition] (flag : UInt64),
+      List.Sublist (if condition then [flag] else []) [flag] := by
+    intro condition _ flag
+    split <;> simp
+  exact ((single _ _).append (single _ _)).append (single _ _)
+
+/-- An attestation earns the head flag only at the least inclusion delay of the fork.
+
+From PQ that delay is the one that EIP-8530 adds. -/
+theorem inclusionDelay_eq_of_head_mem {state : BeaconState preset fork}
+    {data : AttestationData} {inclusionDelay : UInt64} {parentSlot : Slot} {flags : List UInt64}
+    -- The flags that the attestation earns are `flags`.
     (computed :
       getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok flags)
+    -- They hold the head flag.
     (head : TIMELY_HEAD_FLAG_INDEX ∈ flags) :
-    inclusionDelay = preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ := by
+    inclusionDelay = minAttestationInclusionDelay preset fork := by
   obtain ⟨_, _, _, _, _, _, _, rfl⟩ := getAttestationParticipationFlagIndices_eq_ok_iff.mp computed
   simp only [List.mem_append] at head
   rcases head with (source | target) | head
   · split at source <;> simp_all [TIMELY_SOURCE_FLAG_INDEX, TIMELY_HEAD_FLAG_INDEX]
   · split at target <;> simp_all [TIMELY_TARGET_FLAG_INDEX, TIMELY_HEAD_FLAG_INDEX]
-  · simp only [pq, ↓reduceIte] at head
-    split at head
+  · split at head
     · rename_i matching
-      exact matching.2.2.2
+      obtain ⟨-, -, -, delay⟩ := matching
+      exact delay
     · simp at head
 
 /-- From Gloas, a vote for the block of its own slot matches its payload when its index is zero.
