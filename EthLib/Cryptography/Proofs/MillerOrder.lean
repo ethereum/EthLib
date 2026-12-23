@@ -12,11 +12,13 @@ So the lines of `f_{s,Q}` have together the coefficient of `O` in equation (7) o
 
 This order is minus the degree of the norm over `F[X]`.
 
-On a nonsingular curve it is the order at `O`, from the orders of `x` and `y` there.
+It is the order at `O`, from the orders of `x` and `y` there.
 
 These are `-2` and `-3` by [Silverman][silverman], Chapter III.
 
-No theorem here proves that identification.
+On any Weierstrass curve, it extends to a normalized valuation of the function field.
+
+Among discrete valuations, only it is trivial on `F`, with a pole at `x` and order `1` at `-x / y`.
 
 [silverman]: https://doi.org/10.1007/978-0-387-09494-6
 -/
@@ -34,13 +36,11 @@ variable {F : Type*} [Field F] {W : WeierstrassCurve.Affine F}
 variable (W) in
 /-- EthLib's order at `O` of an element of the coordinate ring: minus the degree of its norm.
 
-For a nonzero element on a nonsingular curve, it is the order at `O`.
+For a nonzero element, it is the order at `O`.
 
 The norm of `p + q Y` has the larger of the degrees of `p^2` and `q^2 X^3`.
 
-At `O`, `x` and `y` have the orders `-2` and `-3`, so `p + q Y` has minus that degree.
-
-No theorem here proves that identification. -/
+At `O`, `x` and `y` have the orders `-2` and `-3`, so `p + q Y` has minus that degree. -/
 noncomputable def orderAtO (f : W.CoordinateRing) : ℤ :=
   -((Algebra.norm F[X] f).natDegree : ℤ)
 

@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `valuationAtO` extends `orderAtO` to a valuation of any fraction field of a Weierstrass curve's coordinate ring ([#7202](https://github.com/ethereum/EthLib/pull/7202)).
+  `exists_pow_valuationAtO_of_pole` (new, `Cryptography/Proofs/MillerValuation.lean`) proves that every valuation into `ℤᵐ⁰` trivial on `F` with a pole at `x` is a positive power of `valuationAtO`.
+  `eq_valuationAtO_iff` (new) proves that `valuationAtO` is the only one with the value `exp (-1)` at `uniformizerAtO`, which is `-x / y`.
+  So `valuationAtO` is the order at `O`, where `-x / y` is a uniformizer (Silverman, Chapter IV, Section 1).
+  `isDiscreteValuationRing_valuationAtO`, `maximalIdeal_valuationAtO` and `bijective_residue_valuationAtO` (new) prove that its valuation ring is a discrete valuation ring with uniformizer `-x / y` and residue field `F`.
+  `exists_leadCoeffO_factor` (new) proves that `leadCoeffO` is the leading coefficient for this uniformizer.
+  `valuationAtO_algebraMap` and `valuationAtO_uniformizer` (new) give its values on the coordinate ring and at `-x / y`, and `algebraMap_mem_valuationAtO` (new) puts the constants in its valuation ring.
+  `min_le_orderAtO_add` and `orderAtO_add_eq_min` (new) bound the order of a sum.
+
 - In Lean, `VoteCoverage.included` gives the votes that blocks of an anchored epoch include for voters outside its missed set ([#7200](https://github.com/ethereum/EthLib/pull/7200)).
   Each vote needs time for both deliveries, successful aggregation and a later proposal on the same chain whose body holds the proposer's attestation for a group with the aggregate.
   From Altair, an unslashed quorum of those voters can justify that epoch's checkpoint.

@@ -90,6 +90,7 @@ public import EthLib.Cryptography.Proofs.MillerLines
 public import EthLib.Cryptography.Proofs.MillerOrder
 public import EthLib.Cryptography.Proofs.MillerReciprocity
 public import EthLib.Cryptography.Proofs.MillerUnique
+public import EthLib.Cryptography.Proofs.MillerValuation
 public import EthLib.Cryptography.Proofs.MillerAte
 public import EthLib.Cryptography.Proofs.MillerTate
 public import EthLib.Cryptography.Proofs.ScaledCurve
