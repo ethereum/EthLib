@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
+  `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, `upgradeToPq_findIdx?_registeredKey` (new, same file) for the upgraded state, and `findIdx?_registeredKey` (new, same file) for any state whose keys extend those after the upgrade.
+  Of the distinct registrations of Heze, they use only that no two share a key.
+  `applyPendingDeposit_registeredKey` (new, same file) shows that a deposit to that key raises the balance of that validator.
+  `PqMigrated.pubkey_cases` (`Consensus/Proofs/Transition/ValidatorKeysPq.lean`) is now public.
+
 - In Lean on the PQ branch, the first of two builder deposits to a new key fixes the execution address of its builder ([#7014](https://github.com/ethereum/EthLib/pull/7014), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
   `processBuilderDepositRequest_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two builder deposits with the builder prefix that name one new key, holds under any signature checks, and reads no address of the second.
   The search for the key then finds one builder, with the address of the first deposit and the sum of both amounts.
@@ -7555,6 +7561,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `applyPendingDeposit_known_increase` (`Consensus/Proofs/Transition/Operations.lean`) now holds at every fork ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
+  It drops the hypothesis `fork < .pq`, and its `known` hypothesis searches for `depositRegistryKey fork deposit.pubkey`.
+  A caller before PQ rewrites its search with `depositRegistryKey_of_lt_pq` (same file).
 
 - On the PQ branch, `eth_config` reports Hegotá when the chain schedules it by timestamp ([#7141](https://github.com/ethereum/EthLib/pull/7141)).
   Before activation, `last` shows Hegotá and `next` does too if no other supported fork intervenes.

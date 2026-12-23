@@ -1454,17 +1454,23 @@ theorem depositExtras_cases (deposit : PendingDeposit) :
         simp only [depositExtras, late, legacy, ↓reduceIte, ↓reduceDIte] <;> rfl
   · refine .inl ⟨?_, ?_⟩ <;> simp only [depositExtras, late, ↓reduceIte] <;> rfl
 
-/-- Before PQ, a successful deposit to a key that validators have raises the balance of the first.
+/-- At every fork, a successful deposit to a known key raises the balance of its first validator.
+
+The key is in the form of the registry: from PQ, the request form of the leanXMSS key it names.
 
 It adds the amount of the deposit at the index of that position, which is below `2^64`. -/
 theorem applyPendingDeposit_known_increase {deposit : PendingDeposit} {position : Nat}
-    (early : fork < .pq)
-    (known : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = some position)
+    -- The first validator with the registry form of the deposit key is at `position`.
+    (known : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
+      some position)
+    -- The deposit takes `state` to `after`.
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    -- The index of that position is below `2^64`.
     ∃ index : ValidatorIndex, index.toNat = position ∧
+      -- The deposit raises the balance at that index by its amount.
       increaseBalance state index deposit.amount = .ok after := by
-  simp only [applyPendingDeposit, depositRegistryKey_of_lt_pq early, known, liftAccessor_ok,
-    bind_ok_iff, liftArith, mapError_ok_iff] at computed
+  simp only [applyPendingDeposit, known, liftAccessor_ok, bind_ok_iff, liftArith,
+    mapError_ok_iff] at computed
   obtain ⟨index, converted, raised⟩ := computed
   exact ⟨index, (ofNatChecked_ok_iff.mp converted).2, raised⟩
 

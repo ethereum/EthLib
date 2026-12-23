@@ -108,7 +108,7 @@ theorem validatorPqData_getElem?_of_mem {pre : BeaconState preset .hegota}
     exact fresh _ (Array.getElem_mem inside) (congrArg XMSSPubkey.bytes equal).symm
 
 /-- A migrated validator holds the request form of its registered key, or of its legacy key. -/
-private theorem PqMigrated.pubkey_cases {pre : BeaconState preset .hegota}
+theorem PqMigrated.pubkey_cases {pre : BeaconState preset .hegota}
     {index : ValidatorIndex} {validator migrated : Validator}
     (holds : PqMigrated config pre index validator migrated) :
     (∃ data, (validatorPqData pre)[index]? = some data ∧
