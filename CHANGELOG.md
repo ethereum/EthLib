@@ -7305,6 +7305,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, `eth_config` reports Hegotá when the chain schedules it ([#7141](https://github.com/ethereum/EthLib/pull/7141)).
+  Before activation, `last` shows Hegotá and `next` does too if no other supported fork intervenes.
+  At activation, `current` shows Hegotá and both future fields become null.
+  Callers that handled error `-32004` at Hegotá now receive a configuration.
+  Its `systemContracts` includes the two EIP-8483 registration addresses for validators and builders on `hegota-devnet-1`.
+  In Lean, `configObject_exists` now takes `fork ≤ .hegota` as its upper bound.
+  Given `h : fork ≤ .glamsterdam`, pass `Nat.le_trans h (by decide : Fork.glamsterdam ≤ .hegota)`.
+
 - On the PQ branch, from Hegotá, `eth_sendRawTransaction` accepts valid [EIP-8141 frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash) and returns their 32-byte signature hash ([#7136](https://github.com/ethereum/EthLib/pull/7136)).
   Previously, even a valid frame transaction failed with code 1001, invalid sender.
   Use the sender's current nonce and include the network sidecar when the transaction carries blobs.
@@ -15958,14 +15966,11 @@ Not yet released.
   No C export or Python function changes.
 - The chain view serves `eth_getProof`, with the answer that `AccountProof.ofState` builds from the state after the block.
 
-- `eth_config` reports the current, next and last scheduled configurations from Dencun through Hegotá.
-  At Hegotá, `systemContracts` adds the validator and builder registration contracts of EIP-8483.
-  The method chooses `next` and `last` from scheduled fork times through Hegotá.
+- `eth_config` reports the current, next and last supported configurations from Dencun through Hegotá.
+  The method chooses `next` and `last` from supported fork times after the head.
   A fork scheduled by block number after genesis cannot appear in either field.
   When only one supported fork time remains, `next` and `last` give the same configuration.
   When none remains, both are null.
-  In Lean, `configObject_exists` now takes `fork ≤ .hegota` as its upper bound.
-  Given `h : fork ≤ .glamsterdam`, pass `Nat.le_trans h (by decide : Fork.glamsterdam ≤ .hegota)`.
   In Lean, `ChainView` adds `genesis` and `mergeForkBlock` for the fork checksum.
   Supply both fields in positional constructors, or use structure notation with their `none` defaults.
   `call_unknown` also requires that the method name differ from `eth_config`.

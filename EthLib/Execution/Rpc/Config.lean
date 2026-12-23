@@ -92,7 +92,7 @@ def configSystemContracts (config : ChainConfig) (fork : Fork) : List (String ×
 
 [EIP-7892][eip-7892] ties each blob schedule to the time of a fork.
 
-[eip-7892]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7892.md#execution-layer-configuration
+[eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration
 -/
 def configBlobsAtForks (s : ForkSchedule) : Bool :=
   -- EIP-7892 ties each blob schedule to a fork time; EthLib also accepts one by block at block 0.
@@ -224,9 +224,9 @@ def ConfigObject.toJson (c : ConfigObject) : Json :=
 structure ConfigReport where
   /-- The configuration in effect at the head. -/
   current : ConfigObject
-  /-- The next scheduled configuration. -/
+  /-- The configuration at the first supported fork time after the head, if any. -/
   next : Option ConfigObject
-  /-- The last scheduled configuration, or none when no future configuration is scheduled. -/
+  /-- The configuration at the last supported fork time after the head, if any. -/
   last : Option ConfigObject
 
 /-- The three members of an EIP-7910 response, with absent future configurations written as null. -/

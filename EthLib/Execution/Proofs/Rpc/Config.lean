@@ -57,7 +57,9 @@ theorem configSystemContracts_distinct (config : ChainConfig) (fork : Fork) :
     · split <;> simp
   simpa only [List.Nodup, List.pairwise_map] using sub.nodup names
 
-/-- A supported fork with a nonzero chain ID and activations below 2^64 always has a report. -/
+/-- For an active fork from Dencun through Hegotá, the configuration exists under two conditions.
+
+The chain ID must be nonzero and each fork block or time already reached must be below `2^64`. -/
 theorem configObject_exists {s : ForkSchedule} {number time : Nat} {fork : Fork}
     (active : s.config.activeFork number (max s.genesisTime time) = some fork)
     (since : .dencun ≤ fork) (supported : fork ≤ .hegota)

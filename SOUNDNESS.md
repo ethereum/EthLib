@@ -3256,8 +3256,9 @@ Their `systemCall_set` and `systemCall_dequeue` theorems hold from each contract
 They require the specified bytecode at the contract's address.
 The queue theorems assume bounds on the storage counters, and the history theorem requires a block number from 1 to below `2^256`.
 
-`PqRegistrations.systemCall_dequeue_validator` and `PqRegistrations.systemCall_dequeue_builder` prove the system calls to the two EIP-8483 registration contracts from Hegotá, for the sys-asm code that EthLib installs.
-They assume that the head of each queue is not past its tail.
+From Hegotá, each EIP-8483 registration contract returns up to 1,024 requests per system call (`PqRegistrations.systemCall_dequeue_validator`, `PqRegistrations.systemCall_dequeue_builder`).
+The proofs require the sys-asm bytecode that EthLib installs at the corresponding address.
+They assume that the queue head is at or before the tail and that the call data has fewer than `2^256` bytes.
 `Engine.validatorPqRegistration_systemCall` and `Engine.builderPqRegistration_systemCall` (`Engine/Proofs/PqRegistrationRequests.lean`) add that the consensus layer decodes each output as the requests of type 5 or 6.
 They also assume that the preset accepts 1,024 requests of each type per payload, as both presets do.
 
