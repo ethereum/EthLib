@@ -83,7 +83,9 @@ The EIP-7997 factory deploys it with salt 11116990.
 def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   Address.ofNat 0xB02e5E352e1aBbD14eBB6968110CAc90270b8483
 
-/-- Both PQ registration contracts call the leanXMSS verifier of [EIP-8483][verifier].
+/-- The address of the leanXMSS verifier of [EIP-8483][verifier].
+
+Both PQ registration contracts call it.
 
 The EIP-7997 factory deploys it with salt 5845599.
 

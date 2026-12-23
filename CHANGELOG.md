@@ -7305,7 +7305,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- On the PQ branch, `eth_config` reports Hegotá when the chain schedules it ([#7141](https://github.com/ethereum/EthLib/pull/7141)).
+- On the PQ branch, `eth_config` reports Hegotá when the chain schedules it by timestamp ([#7141](https://github.com/ethereum/EthLib/pull/7141)).
   Before activation, `last` shows Hegotá and `next` does too if no other supported fork intervenes.
   At activation, `current` shows Hegotá and both future fields become null.
   Callers that handled error `-32004` at Hegotá now receive a configuration.

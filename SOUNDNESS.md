@@ -10605,7 +10605,7 @@ So an object whose parameters are another value is no notification, and it gets 
 
 `eth_config` reports the current, next and last scheduled configurations of EIP-7910 (`Execution/Rpc/Config.lean`).
 The `current` configuration is the last one the head has reached (`ChainView.configReport_eq_ok`, `ChainView.configReport_current_le`).
-A fork active at genesis has `activationTime` zero even if the genesis timestamp is nonzero.
+A fork active at genesis has `activationTime` zero even if the genesis timestamp is nonzero (`test_genesis_activation`, `bindings/python/tests/rpc/test_config.py`).
 The first and last supported fork times after the head determine `next` and `last` (`mem_configFutureTimes`, `ChainView.configReport_next_after`, `ChainView.configReport_last_after`).
 With one such time, both fields give the same configuration.
 With none, both are null (`ChainView.configReport_next_eq_none_iff`).
