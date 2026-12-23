@@ -10162,6 +10162,7 @@ It requires each chain blob schedule to start at genesis or at a fork time, as E
 It requires the head to have passed every fork block, so that each reported fork ID is the one of its activation.
 It requires genesis context, which the export infers from block zero or reads as an input for a pruned chain.
 For a pruned chain that context is trusted, and no theorem ties it to the retained blocks.
+When the configuration supplies that context explicitly, two views built from it with matching head number and timestamp return the same report (`ethConfig_eq_of_viewOf`, `Proofs/Exports/Rpc.lean`).
 
 A signed transaction of every kind reads back from its JSON form (`transactionOfJson_transactionJson`, `Proofs/Rpc/Transaction.lean`).
 A typed transaction holds its parity as a 256-bit number, while the schema types it as a byte, so the round trip asks that parity to be below 256.
