@@ -15,10 +15,6 @@ A malformed topic, a digest of no scheduled fork and a name of no topic of the f
 On a chain whose digests identify their forks, a message on an epoch's digest has the epoch's fork.
 
 A message that a node serializes at that fork, sent on that topic, decodes and reads back.
-
-Gossip validation, with the committee membership check of [EIP-7549], comes after decoding.
-
-[EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#mutation-over-gossip
 -/
 
 @[expose] public section
@@ -174,7 +170,13 @@ theorem decodeGossipAtTopic_topicString_eq_ok_iff
     cases hd : decodePayload config.MAX_PAYLOAD_SIZE bound data <;>
       simp [hd, pure, Except.pure, eq_comm]
 
-/-- The exact conditions for decoding a message on an attestation subnet from Electra. -/
+/-- The exact conditions for decoding a message on an attestation subnet from Electra.
+
+It assumes that the payload cap fits the length of one Snappy block.
+
+Gossip validation, with the committee membership check of [EIP-7549], comes after decoding.
+
+[EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#mutation-over-gossip -/
 theorem decodeGossipAtTopic_beaconAttestation_eq_ok_iff
     -- The digest, subnet and compressed bytes of the message.
     {digest : ForkDigest} {subnet : SubnetID} {data : ByteArray}
