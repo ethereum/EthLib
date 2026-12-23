@@ -106,7 +106,8 @@ def test_handshake_packet_with_enr():
     assert p["flag"] == 2
     assert p["src_id"] == SRC_ID
     assert p["ephemeral_pubkey"] == EPHEMERAL_PUBKEY
-    # The record is node A's: it verifies, has sequence number 1, and its node ID is `src-id`.
+    # The record is node A's: it verifies, and its node ID is `src-id`.
+    # Its sequence number is 1, the `enr-seq` of the PING it carries.
     assert enr.verify_v4(p["record"])
     assert enr.seq(p["record"]) == 1
     assert enr.node_id(p["record"]) == SRC_ID
