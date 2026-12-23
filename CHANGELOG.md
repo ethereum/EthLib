@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a deposit to a key registered before the upgrade to PQ tops up the validator that holds it ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  `applyPendingDeposit_upgradeToPq_registered` (new, `Consensus/Proofs/Transition/PqDepositRegistered.lean`) applies a deposit to a registered key right after the upgrade.
+  It reads neither the credentials of the deposit nor a signature.
+  The registry does not change, and the amount goes to a validator with that key and with its credentials from before the upgrade.
+  `upgradeToPq_registered_validator` (new, same file) gives the registered validator its registered key and keeps its credentials.
+  No existing statement changes.
+
 - In Lean on the PQ branch, the first of two builder deposits to a new key fixes the execution address of its builder ([#7014](https://github.com/ethereum/EthLib/pull/7014), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
   `processBuilderDepositRequest_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two builder deposits with the builder prefix that name one new key, holds under any signature checks, and reads no address of the second.
   The search for the key then finds one builder, with the address of the first deposit and the sum of both amounts.
