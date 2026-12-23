@@ -629,6 +629,7 @@ public import EthLib.Consensus.Proofs.WeakSubjectivity
 public import EthLib.Consensus.Proofs.WeakSubjectivitySync
 public import EthLib.Consensus.Proofs.XmssDutySignatures
 public import EthLib.Consensus.Proofs.XmssLeaves
+public import EthLib.Consensus.Proofs.XmssReleases
 public import EthLib.Consensus.Proofs.XmssSlashingProtection
 
 /-!

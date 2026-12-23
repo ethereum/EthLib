@@ -9503,6 +9503,18 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
     Some prover meets this condition for every key, together with the key pair assumption (`XMSSProver.exists_encodesLeafOn`).
     The key pair checks alone do not imply this condition.
     A prover that passes those checks still passes if we replace the requested leaf with zero on every call (`XMSSChecks.KeyPairOn.exists_not_encodesLeafOn`, `Cryptography/Proofs/Xmss/SignatureLeaves.lean`).
+  - A separate signer assumption covers releases across roles and restarts.
+    All uses of one 40-byte public key share one serialized allocator, even across validator indices and chains.
+    Its trusted history contains every earlier use once, below the durable counter and any counter in memory.
+    The trace counts a proof of possession when the registration tool releases it, even if no block includes it.
+    It assumes the tool signs the registration message at the allocated leaf.
+    Validator duties, builder bids and payload envelopes use the same allocator.
+    The durable counter must cover a draw before release.
+    A failed request can spend a leaf, and sending stored bytes again spends none.
+    The signer trusts the assignment of secret keys to public keys.
+    The prover must encode the requested leaf for each secret key assigned to this public key.
+    Then `XmssReleaseTrace.nodup_append` (`Consensus/Proofs/XmssReleases.lean`) proves that the earlier leaves and the indices decoded from all fresh signatures are distinct.
+    This result assumes complete records and excludes unsynchronized signers and missing or untrusted imports.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
 - For `e + 1` and `e + 2`, three times the honest stake outside any set of at most the missed slots' share of the active validators, plus one each, covers twice the active stake plus the stake margin at `x`, with the churns of Gloas.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.
