@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, from Istanbul, a full stack at SELFBALANCE with gas for its price halts the frame on a stack overflow ([#7156](https://github.com/ethereum/EthLib/pull/7156)).
   `stack_overflowG_of_selfbalance` and `stack_overflow_of_selfbalance` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts and keeps its starting state and substate.
   Besides the opcode, the premises are that the fork is Istanbul or later, the stack holds 1024 words and the gas is at least 5.
+
 - In Lean, a status filter keeps the entries of the unfiltered Beacon API builders answer that pass it, in order, and a request with no identifier and no filter lists every registry index that fits in 64 bits, in increasing order ([#7153](https://github.com/ethereum/EthLib/pull/7153)).
   `stateBuilders_eq_filter` and `map_index_stateBuilders_nil_nil` (new, `Consensus/Proofs/BeaconApi/Registries.lean`) prove these facts for a state from Gloas on.
 
