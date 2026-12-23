@@ -116,10 +116,10 @@ _NODE_ERRORS = [
         id="invalid_node",
     ),
     pytest.param(
-        # A branch whose child at the nibble 0 is a string of 5 bytes.
+        # A branch whose child at the nibble 0 is a string of 5 bytes, and at the nibble 1 is 0x01.
         # The key goes through the nibble 0.
-        "c8d66ee53b41a50fbf8280e8e0c5972d54fe8543bfa52a630b0b9e38234aecc1",
-        "d685070707070780808080808080808080808080808080",
+        "dcc3a5c9415f2c05626a902bbdbc47f76075032612fc193a9bc2c3edd13396de",
+        "d685070707070701808080808080808080808080808080",
         106,
         "EthLib.Execution.Trie.ProofError.invalidReference (size := 5)",
         id="invalid_reference",
@@ -160,8 +160,9 @@ def test_leaf_proof() -> None:
 _EMPTY_VALUE_NODES = [
     # A leaf at the path 0x12 with the empty value: the list of the path 0x2012 and of b"".
     pytest.param(bytes.fromhex("c482201280"), b"\x12", id="leaf"),
-    # A branch of 16 empty children and the empty value, where the empty key ends.
-    pytest.param(bytes.fromhex("d1" + "80" * 17), b"", id="branch"),
+    # A branch whose children 0 and 1 are leaves of the values a and b, with the empty value.
+    # The empty key ends at the branch.
+    pytest.param(bytes.fromhex("d5c22061c22062" + "80" * 15), b"", id="branch"),
 ]
 
 
@@ -169,6 +170,87 @@ _EMPTY_VALUE_NODES = [
 def test_empty_value_sets_no_key(node: bytes, key: bytes) -> None:
     """A leaf or a branch with an empty value at the end of the path shows the key not set."""
     assert trie.verify_proof(keccak256(node), key, [node], secured=False) is None
+
+
+# Nodes that the composition c and the node cap n of Appendix D of the Yellow Paper never build.
+# Each vector is built by hand and breaks one rule, on the path of the key 0x12.
+# The root of each proof is the Keccak-256 hash of its first node.
+# A 32-byte reference inside a node is the Keccak-256 hash of the next node.
+_NONCANONICAL = [
+    pytest.param(
+        # A branch that holds inside it, at the nibble 1, a leaf of 43 bytes.
+        # n holds a node of 32 bytes or more by its hash.
+        ["f83d80ea32a8" + "78" * 40 + "80c23479" + "80" * 13],
+        109,
+        "inlineNode (size := 43)",
+        id="inline_43",
+    ),
+    pytest.param(
+        # A branch that holds inside it, at the nibble 1, a leaf of exactly 32 bytes.
+        # n holds a node inside its parent only below 32 bytes.
+        ["f280df329d" + "78" * 29 + "80c23479" + "80" * 13],
+        109,
+        "inlineNode (size := 32)",
+        id="inline_32",
+    ),
+    pytest.param(
+        # A branch that holds by its hash, at the nibble 1, the leaf 0xc23278 of 3 bytes.
+        # n holds a node of fewer than 32 bytes inside its parent.
+        [
+            "f380a0965b1448d519bcaa3fc517610e79890cc24096d97ada6ee283754bf9059896"
+            "1680c23479" + "80" * 13,
+            "c23278",
+        ],
+        110,
+        "hashedNode (size := 3)",
+        id="hashed_3",
+    ),
+    pytest.param(
+        # A branch whose only set slot is a leaf at the nibble 1.
+        # c builds a branch only where two keys part or one ends, so it would build a leaf here.
+        ["d380c23278808080808080808080808080808080"],
+        111,
+        "sparseBranch",
+        id="sparse_branch",
+    ),
+    pytest.param(
+        # The same branch with the byte 0x01 at the nibble 3, off the path.
+        # n gives a child as the empty string or a 32-byte hash, so 0x01 sets no slot.
+        ["d380c2327880" + "01" + "80" * 13],
+        106,
+        "invalidReference (size := 1)",
+        id="sparse_branch_junk_reference",
+    ),
+    pytest.param(
+        # An extension of the nibble 1 that holds inside it a leaf.
+        # c builds an extension only over a run that two keys share, so its child is a branch.
+        ["c411c23276"],
+        112,
+        "extensionChild",
+        id="extension_inline_leaf",
+    ),
+    pytest.param(
+        # An extension of the nibble 1 that holds by its hash a leaf of 43 bytes.
+        [
+            "e211a0df29d413db0a185cf87ee6df4303a5722651e57e1fbff000725901ff1265c853",
+            "ea32a8" + "76" * 40,
+        ],
+        112,
+        "extensionChild",
+        id="extension_hashed_leaf",
+    ),
+]
+
+
+@pytest.mark.parametrize(("nodes", "code", "name"), _NONCANONICAL)
+def test_rejects_noncanonical_node(nodes: list[str], code: int, name: str) -> None:
+    """A node on the path that Appendix D never builds is rejected, with the code of its rule."""
+    proof = [bytes.fromhex(node) for node in nodes]
+    with raises(
+        TrieError, f"proof does not verify: EthLib.Execution.Trie.ProofError.{name}"
+    ) as error:
+        trie.verify_proof(keccak256(proof[0]), b"\x12", proof, secured=False)
+    assert error.value.code == code
 
 
 def test_rejects_unused_node() -> None:

@@ -150,19 +150,25 @@ theorem nodup_toArray_of_isChain {data : List (Hash32 × ByteArray)}
 
 /-- A node held inside its parent is read from the parent. -/
 theorem lookupNode_unencoded (nodes : List (Hash32 × ByteArray))
-    (node : Option InternalNode) : lookupNode nodes (unencoded node) = .ok (unencoded node) := by
+    (node : Option InternalNode) {isRoot : Bool} :
+    lookupNode nodes (unencoded node) isRoot = .ok (unencoded node) := by
   rcases unencoded_shape node with ⟨items, h⟩ | h <;> rw [h]
   · rfl
   · simp [lookupNode, ByteArray.size_empty]
 
-/-- A node held by hash is read from the proof, when it is the only node there with its hash. -/
+/-- A node held by hash is read from the proof, when it is the only node there with its hash.
+
+It must encode in 32 bytes or more, unless it is the root. -/
 theorem lookupNode_hash (hash : ByteArray → Hash32) {proof : List ByteArray}
     {node : Option InternalNode} {encoded : ByteArray}
     (hencode : encode (unencoded node) = .ok encoded) (hmem : encoded ∈ proof)
-    (hcoll : ∀ x ∈ proof, hash x = hash encoded → x = encoded) :
+    (hcoll : ∀ x ∈ proof, hash x = hash encoded → x = encoded) {isRoot : Bool}
+    (hsize : isRoot = true ∨ 32 ≤ encoded.size) :
     lookupNode (proof.map fun encoded => (hash encoded, encoded))
-      (.bytes ⟨(hash encoded).toArray⟩) = .ok (unencoded node) := by
+      (.bytes ⟨(hash encoded).toArray⟩) isRoot = .ok (unencoded node) := by
   have hdecode : decode encoded = .ok (unencoded node) := (decode_eq_ok_iff _ _).mpr hencode
+  have hcheck : (isRoot || decide (32 ≤ encoded.size)) = true := by
+    rcases hsize with hsize | hsize <;> simp [hsize]
   simp only [lookupNode, size_hashBytes]
   simp only [Nat.succ_ne_zero, ↓reduceIte]
   cases hfind : (proof.map fun encoded => (hash encoded, encoded)).find?
@@ -179,7 +185,7 @@ theorem lookupNode_hash (hash : ByteArray → Hash32) {proof : List ByteArray}
     simp only [beq_iff_eq, Vector.toList] at hmatch
     have hsame : hash other' = hash encoded := Vector.toArray_inj.mp (Array.toList_inj.mp hmatch)
     rw [hcoll _ hother hsame]
-    simp [hdecode, Except.mapError]
+    simp [hdecode, hcheck, Except.mapError]
 
 /-! ## The checks before the proof -/
 
