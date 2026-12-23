@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a status filter keeps the entries of the unfiltered Beacon API builders answer that pass it, in order, and a request with no identifier and no filter lists every registry index that fits in 64 bits, in increasing order ([#7153](https://github.com/ethereum/EthLib/pull/7153)).
+  `stateBuilders_eq_filter` and `map_index_stateBuilders_nil_nil` (new, `Consensus/Proofs/BeaconApi/Registries.lean`) prove these facts for a state from Gloas on.
+
 - In Lean, two chain views built by `viewOf` from the same configuration with an explicit genesis context return the same `eth_config` answer when their head block number and timestamp match ([#7144](https://github.com/ethereum/EthLib/pull/7144)).
   `ethConfig_eq_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves it.
   `ChainView.configReport_congr` (new, `Execution/Proofs/Rpc/Config.lean`) is the general fact: the report reads only the view's genesis context, fork rules and Merge block, and the head's number and timestamp.

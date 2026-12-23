@@ -11020,6 +11020,8 @@ The reader of a request refuses more than 64 identifiers in a query string with 
 `StatusName.parse_status_name` and `StatusName.parse_group_name` show that the reader of a filter takes the name of each status and of each group.
 From Gloas, the builders answer follows the same rule, with the status that the state gives each builder.
 `stateBuilders_mem` says which entries it holds, and `stateBuilders_nodup` that each index appears at most once.
+A status filter keeps the entries of the unfiltered builders answer that pass it, in order (`stateBuilders_eq_filter`).
+With no identifier and no filter, the answer lists every registry index that fits in 64 bits, in increasing order (`map_index_stateBuilders_nil_nil`).
 `resolveBuilderId_index` and `resolveBuilderId_pubkey` say which builder an index or a public key names.
 `buildersResponse_before_gloas` shows that a state before Gloas gets code 400, and `BuilderStatus.parse_name` that the reader takes the name of each builder status.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_registries.py`) checks each answer against a hand-made registry of the minimal preset.
