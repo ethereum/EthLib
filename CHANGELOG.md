@@ -6663,6 +6663,7 @@ Not yet released.
   Such a leaf after the last end no longer counts as a key after the range.
   Below an extension between the two ends, entries that do not go on with its run fail with `mismatch`, where they failed with `extensionChild`.
   No public statement changes.
+
 - In Lean, `Evm.Logic.tableRunner_lift` (`Execution/Proofs/Evm/Logic/MeterRun.lean`) takes a set `S` of messages on which the runner under one counter may fail ([#7188](https://github.com/ethereum/EthLib/pull/7188)).
   Its last frame fails on a message of `S` (`FailsOn`), not on any message (`AbortsBy`).
   The frame that it reaches then fails on a message that covers one of `S`.
