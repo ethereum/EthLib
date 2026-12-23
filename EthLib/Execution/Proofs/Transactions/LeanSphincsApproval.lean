@@ -1,12 +1,11 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.ProtocolVerifiers
 public import EthLib.Execution.Proofs.Transactions.FrameKey
 public import EthLib.Execution.Proofs.Transactions.FrameVerify
 import EthLib.Base.Proofs.Bytes
 import EthLib.Execution.Proofs.FrameTransactions.Claims
 import EthLib.Execution.Proofs.Transactions.FrameInclusion
-import EthLib.Execution.Proofs.Transactions.FrameValidity
+import EthLib.Execution.Proofs.Transactions.ProofFrame
 
 /-!
 # Keyed approval with leanSPHINCS
@@ -14,6 +13,8 @@ import EthLib.Execution.Proofs.Transactions.FrameValidity
 The [account key][key] check allows two widths of the [signature hash][hash].
 
 The [leanSPHINCS verifier][verifier] requires all 40 bytes in the [resolved claim][proof].
+
+So a keyed account with a leanSPHINCS key approves only a signature over the full 40-byte hash.
 
 [key]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#account-key
 [hash]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#signature-hash
@@ -34,12 +35,12 @@ variable {fork : Fork}
 
 /-- The verifier accepts only a 40-byte key, a 40-byte message and a 6772-byte signature. -/
 private theorem leanSphincs_input
-    -- The query encodes the lengths of the key and message in one byte each.
-    {key msg proof : ByteArray} {gas : Nat}
+    -- The checks of the block, and the key, the message, the signature and the gas of one query.
+    {verifiers : ProofVerifiers} {key msg proof : ByteArray} {gas : Nat}
     -- The static claim limit prevents either length from wrapping.
     (bound : key.size + msg.size ≤ 128)
-    -- The verifier accepts the query followed by the proof.
-    (accepted : proveProtocolInput Evm.Exports.leanSphincsChecks LEANSPHINCS_VERIFIER
+    -- The verifier accepts the two length bytes, the key, the message and the proof.
+    (accepted : proveProtocolInput verifiers LEANSPHINCS_VERIFIER
       (ByteArray.mk #[key.size.toUInt8, msg.size.toUInt8] ++ key ++ msg ++ proof) gas = true) :
     -- The gas covers the verifier.
     LEANSPHINCS_VERIFIER_GAS ≤ gas ∧
@@ -49,10 +50,10 @@ private theorem leanSphincs_input
     msg.size = 40 ∧
     -- The remaining bytes form one signature.
     proof.size = 6772 ∧
-    -- The verifier read those exact bytes.
-    Evm.Exports.verifyLeanSphincs key msg proof = true := by
-  obtain ⟨paid, size, first, second, verified⟩ :=
-    (proveProtocolInput_leanSphincsChecks_iff _ _).mp accepted
+    -- The block's check read those exact bytes.
+    verifiers.leanSphincs key msg proof = true := by
+  obtain ⟨paid, checked⟩ := proveProtocolInput_leanSphincs_iff.mp accepted
+  obtain ⟨size, first, second, verified⟩ := leanSphincsVerifier_eq_true_iff.mp checked
   -- Read the two length bytes before splitting the input at fixed offsets.
   simp only [ByteArray.append_assoc, byteArray_getElem?_append,
     show (ByteArray.mk #[key.size.toUInt8, msg.size.toUInt8]).size = 2 from rfl,
@@ -119,47 +120,36 @@ private theorem leanSphincs_message
       (by rw [start, hd])] at literal
     exact literal
 
-/-- An included transaction has a proof under this key for its full signature hash. -/
+/-- An included transaction has a leanSPHINCS proof under this key for its full signature hash. -/
 def HasLeanSphincsProof (blockEnv : BlockEnvironment fork) (included : FrameIncluded fork)
-    (tx : FrameTransaction) (precompiles : Address → Option Address) (key : ByteArray) : Prop :=
+    (tx : FrameTransaction) (key : ByteArray) : Prop :=
   let digest := bytesOfVector included.validation.signatureHash40
-  -- Validation computed the canonical hash of this transaction.
+  -- Validation computed the 40-byte signature hash of this transaction.
   frameSignatureHash40 tx = .ok included.validation.signatureHash40 ∧
-  -- The public key and digest each occupy 40 bytes.
-  key.size = 40 ∧
-  digest.size = 40 ∧
-  -- A proof frame in the same transaction targets the protocol verifier.
+  -- The public key has the length of a leanSPHINCS key.
+  key.size = LEANSPHINCS_PUBLIC_KEY_LENGTH ∧
+  -- A proof frame in the same transaction targets the leanSPHINCS verifier.
   ∃ frame ∈ tx.frames, frame.mode = .proof ∧
     tx.resolveTarget frame = LEANSPHINCS_VERIFIER ∧
-    -- Whether literal or all zero, the message resolves to the entire digest.
+    -- The frame carries the digest itself, or the 40 zero bytes that stand for it.
     (frame.data.extract 42 82 = digest ∨ (frame.data.extract 42 82).data.all (· == 0) = true) ∧
+    -- The resolved claim is the key followed by the full digest.
     (included.env tx).resolvedClaim frame.data = ByteArray.mk #[40, 40] ++ key ++ digest ∧
     -- The frame covers warm access and verification.
     accountAccessCost fork .warm + LEANSPHINCS_VERIFIER_GAS ≤ frame.limits.execution.toNat ∧
-    -- Resolution preserves the length of the input.
-    frame.data.size = 6854 ∧
-    (verifierInput (included.env tx) frame).size = 6854 ∧
-    -- The exported verifier accepts the signature after the 82-byte claim.
-    frame.proof.size = 6772 ∧
-    Evm.Exports.verifyLeanSphincs key digest frame.proof = true ∧
-    -- The loop reaches this proof frame after its own prefix.
-    ∃ pre rest before outcome, tx.frames = pre ++ frame :: rest ∧
-      runFrames fork blockEnv (included.env tx) included.fees.gasPrice precompiles
-        pre 0 (.start tx included.state) = .ok before ∧
-      -- The frame succeeds and pays its entire execution limit.
-      executeFrame fork blockEnv (included.env tx) included.fees.gasPrice precompiles
-        pre.length frame before.clearTransient = .ok outcome ∧
-      outcome.receipt.status = .success ∧
-      outcome.receipt.gasUsed.execution = frame.limits.execution.toNat
+    -- The proof after the 82-byte claim has the length of a leanSPHINCS signature.
+    frame.proof.size = LEANSPHINCS_SIGNATURE_LENGTH ∧
+    -- The block's leanSPHINCS check accepts the key, the full digest and the proof.
+    blockEnv.verifiers.leanSphincs key digest frame.proof = true
 
 variable {chainId : UInt64} {blockEnv : BlockEnvironment fork} {used : BlockGas}
   {state : TransactionState} {tx : FrameTransaction} {included : FrameIncluded fork}
   {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address} {out : FrameTxOutput}
 
-/-- A matching leanSPHINCS key in an included and processed transaction proves the full digest. -/
+/-- A key query that matches at the leanSPHINCS verifier was accepted on the full 40-byte hash.
+
+Acceptance by the block's check says nothing on who signed. -/
 theorem checkFrameInclusion_provesKey_leanSphincs
-    -- The block uses the exported verifier.
-    (checks : blockEnv.verifiers = Evm.Exports.leanSphincsChecks)
     -- The transaction passes inclusion.
     (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
     -- The same transaction runs through settlement.
@@ -167,8 +157,8 @@ theorem checkFrameInclusion_provesKey_leanSphincs
       included.fees baseFee blobBaseFee included.state precompiles = .ok out)
     -- The key query matches at either digest width.
     {key : ByteArray} (matchKey : provesKey (included.env tx) LEANSPHINCS_VERIFIER key = true) :
-    -- The proof covers all 40 bytes of the canonical signature hash.
-    HasLeanSphincsProof blockEnv included tx precompiles key := by
+    -- The proof covers the whole 40-byte signature hash.
+    HasLeanSphincsProof blockEnv included tx key := by
   have valid := validateFrameTransaction_of_check (checkFrameInclusion_ok hinc).1
   obtain ⟨-, -, -, -, -, -, -, -, hash, -⟩ := validateFrameTransaction_ok valid
   obtain ⟨f, mem, mode, target, msg, widths, resolved⟩ := provesKey_eq_true_iff.mp matchKey
@@ -183,35 +173,20 @@ theorem checkFrameInclusion_provesKey_leanSphincs
   rw [← FrameTxEnv.size_resolvedClaim (included.env tx) fits, claim, ByteArray.size_append,
     ByteArray.size_append] at upper
   change 2 + key.size + msg.size ≤ 130 at upper
-  rw [checks] at accepted
   obtain ⟨paid, hk, hm, sig, verified⟩ := leanSphincs_input (by omega) accepted
-  -- The second length byte excludes the 32-byte prefix.
+  -- The verifier's 40-byte message length rules out the 32-byte hash.
   simp only [List.mem_cons, List.not_mem_nil, or_false] at widths
   rcases widths with rfl | rfl
   · simp only [size_bytesOfVector] at hm
     exact False.elim ((by decide : (32 : Nat) ≠ 40) hm)
   rw [hk, hm] at claim
-  have input : (verifierInput (included.env tx) frame).size = 6854 := by
-    rw [verifierInput, claim, ByteArray.size_append, sig, ByteArray.size_append, hm,
-      ByteArray.size_append, hk]
-    rfl
-  -- The receipt charges the limit of this same proof frame.
-  obtain ⟨pre, rest, frames⟩ := List.append_of_mem member
-  obtain ⟨before, outcome, reached, ran, success, charged⟩ :=
-    exists_executeFrame_of_proof (env := included.env tx) valid hproc frames proof
-  refine ⟨hash, hk, hm, frame, member, proof, address, leanSphincs_message fits hk hm claim,
-    claim, by omega, ?_, input, sig, verified, pre, rest, before, outcome, frames, reached,
-    ran, success, charged⟩
-  rw [verifierInput, ByteArray.size_append, FrameTxEnv.size_resolvedClaim _ fits,
-    Frame.proof_size] at input
-  omega
+  exact ⟨hash, hk, frame, member, proof, address, leanSphincs_message fits hk hm claim, claim,
+    by omega, sig, verified⟩
 
-/-- A keyed verification proves the full digest under the leanSPHINCS key read at that step. -/
+/-- A keyed verification passes only with the stored leanSPHINCS key accepted on the full hash. -/
 theorem checkFrameInclusion_keyedVerify_leanSphincs
     -- The verification frame follows an arbitrary prefix of the transaction.
     {pre rest : List Frame} {frame : Frame} {before : FrameRun} {target : Address}
-    -- The block uses the exported verifier.
-    (checks : blockEnv.verifiers = Evm.Exports.leanSphincsChecks)
     -- The transaction passes inclusion.
     (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
     -- The same transaction runs through settlement.
@@ -236,26 +211,20 @@ theorem checkFrameInclusion_keyedVerify_leanSphincs
     (stored : (Vector.ofFn fun i =>
       (before.state.getStorage target KEY_SLOT.toBeBytes).toBeBytes[i.val] : Address) =
         LEANSPHINCS_VERIFIER) :
-    -- The loop runs this frame at the index after the prefix.
-    (∃ outcome, executeFrame fork blockEnv (included.env tx) included.fees.gasPrice precompiles
-      pre.length frame before.clearTransient = .ok outcome ∧
-      -- Its receipt records success.
-      outcome.receipt.status = .success) ∧
     -- The first two words hold the entire key.
     let word := (before.state.getStorage target KEY_SLOT.toBeBytes).toBeBytes
     let next := (before.state.getStorage target (KEY_SLOT + 1).toBeBytes).toBeBytes
     -- The length byte after the verifier is 40.
     word[20].toNat = 40 ∧
     -- The accepted signature uses the next 40 bytes, excluding the padding.
-    HasLeanSphincsProof blockEnv included tx precompiles
+    HasLeanSphincsProof blockEnv included tx
       ((bytesOfVector word ++ bytesOfVector next).extract 21 61) := by
   have valid := validateFrameTransaction_of_check (checkFrameInclusion_ok hinc).1
-  -- The actual step has the unique result of running the prefix.
+  -- The actual step has the unique result of running the earlier frames.
   obtain ⟨current, outcome, reached, ran, success⟩ :=
     exists_executeFrame_of_verify (env := included.env tx) valid hproc frames mode
   have same : current = before := Except.ok.inj (reached.symm.trans preceding)
   subst current
-  refine ⟨⟨outcome, ran, success⟩, ?_⟩
   obtain ⟨-, -, -, read, -⟩ := executeFrame_keyedVerify_success
     (run := before.clearTransient) ht keyed hp hv mode ran success
   -- Clearing transient storage and recording the account read preserve its storage words.
@@ -271,7 +240,7 @@ theorem checkFrameInclusion_keyedVerify_leanSphincs
   change provesKey (included.env tx) (Vector.ofFn fun i => word[i.val])
     (data.extract 21 (21 + k)) = true at matched
   rw [stored] at matched
-  have accepted := checkFrameInclusion_provesKey_leanSphincs checks hinc hproc matched
+  have accepted := checkFrameInclusion_provesKey_leanSphincs hinc hproc matched
   -- The stored length fits in the words that the check read, so the slice loses no bytes.
   have size : (data.extract 21 (21 + k)).size = k := by
     unfold data
