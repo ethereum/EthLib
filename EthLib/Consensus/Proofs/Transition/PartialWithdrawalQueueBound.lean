@@ -12,12 +12,13 @@ import EthLib.Consensus.Transition.ForkBoundary
 /-!
 # The bound on the queue of pending partial withdrawals
 
-From Gloas the state is a progressive container, so the queue has no limit in its type ([EIP-7688]).
+From Gloas the queue is a progressive list, so its type has no limit ([EIP-7688]).
 
-A withdrawal request still adds no partial withdrawal to a full queue ([EIP-7251]).
+A withdrawal request still adds no partial withdrawal to a full queue ([EIP-7002], [EIP-7251]).
 
 So a run whose first state has its queue within the limit keeps it within the limit.
 
+[EIP-7002]: https://eips.ethereum.org/EIPS/eip-7002#consensus-layer
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types
 -/
@@ -77,7 +78,7 @@ theorem partialsSame_processEpoch (altair : .altair ≤ fork)
     (show PartialsSame rooted (processParticipationFlagUpdates rooted altair) from
       fun _ => rfl).trans tail
 
-/-- One slot keeps the queue: it caches roots, and at the end of an epoch runs the transition. -/
+/-- From Altair, one slot keeps the queue, and at the end of an epoch runs the transition. -/
 theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
     (computed : advanceSlot config checks state = .ok after) : PartialsSame state after := by
   intro electra
@@ -273,7 +274,9 @@ private theorem pendingPartialsKept_processBlock (gloas : .glamsterdam ≤ fork)
 
 /-! ## Runs keep the queue within its limit -/
 
-/-- From Gloas, the queue of a state is within the limit; before Gloas its type bounds it. -/
+/-- From Gloas, the queue of a state is within the limit.
+
+Before Gloas its type bounds it. -/
 private def ForkedPartialsBounded (x : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ x.fork,
     (x.state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.size ≤
