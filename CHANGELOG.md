@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, single-validator attester slashing in direct safety generalizes across fork upgrades and multiple epochs ([#7203](https://github.com/ethereum/EthLib/pull/7203)).
+  `processAttesterSlashing_single_slashed_or_accepted_across` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) allows votes read at the block's fork or the previous fork before the upgrade epoch, proves `.error (.noneSlashed 1)` and block rejection when already slashed, and carries the slashed flag through the rest of the block when accepted.
+
 - In Lean, `VoteCoverage.included` gives the votes that blocks of an anchored epoch include for voters outside its missed set ([#7200](https://github.com/ethereum/EthLib/pull/7200)).
   Each vote needs time for both deliveries, successful aggregation and a later proposal on the same chain whose body holds the proposer's attestation for a group with the aggregate.
   From Altair, an unslashed quorum of those voters can justify that epoch's checkpoint.

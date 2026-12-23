@@ -922,4 +922,581 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
   obtain ⟨slashed, read, slashedKey, flag⟩ := processAttesterSlashing_single_slashed found accepted
   exact ⟨after, slashed, accepted, read, slashedKey.trans currentKey, flag⟩
 
+private def ForkEntry (config : Config) (fork : Fork) (versions : ForkVersions) : Prop :=
+  (fork < .altair ∧
+      versions =
+        { previousVersion := config.GENESIS_FORK_VERSION
+          currentVersion := config.GENESIS_FORK_VERSION
+          epoch := GENESIS_EPOCH }) ∨
+    ∃ previous epoch, config.nextConsensusFork previous = some (fork, epoch) ∧
+      versions =
+        { previousVersion := config.forkVersion previous
+          currentVersion := config.forkVersion fork
+          epoch }
+
+private theorem nextConsensusFork_unique {config : Config} {previous other fork : Fork}
+    {epoch later : Epoch}
+    (one : config.nextConsensusFork previous = some (fork, epoch))
+    (two : config.nextConsensusFork other = some (fork, later)) :
+    previous = other ∧ epoch = later := by
+  cases previous <;>
+    simp only [Config.nextConsensusFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at one <;>
+    obtain ⟨rfl, rfl⟩ := one <;>
+    cases other <;> simp_all [Config.nextConsensusFork]
+
+private theorem altair_le_of_nextConsensusFork {config : Config} {previous fork : Fork}
+    {epoch : Epoch}
+    (next : config.nextConsensusFork previous = some (fork, epoch)) : .altair ≤ fork := by
+  cases previous <;>
+    simp only [Config.nextConsensusFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at next <;>
+    obtain ⟨rfl, -⟩ := next <;> decide
+
+private theorem forkEntry_upgrade {config : Config} {checks : SignatureChecks}
+    {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post) (due : upgradeDue config pre = true)
+    (holds : ForkEntry config pre.fork pre.state.forkVersions) :
+    ForkEntry config post.val.fork post.val.state.forkVersions := by
+  have versions := upgradeNext_forkVersions computed
+  have fork := upgradeNext_fork computed
+  have next : config.nextConsensusFork pre.fork = some
+    (post.val.fork, getCurrentEpoch pre.state) := by
+    cases found : config.nextConsensusFork pre.fork with
+    | none => simp [found] at fork
+    | some entry =>
+      obtain ⟨nextConsensusFork, epoch⟩ := entry
+      rw [found] at fork
+      simp only [Option.map_some, Option.some.injEq] at fork
+      simp only [upgradeDue, found, Bool.and_eq_true, Option.any_some, beq_iff_eq] at due
+      simp [fork, getCurrentEpoch, due.2]
+  refine .inr ⟨pre.fork, getCurrentEpoch pre.state, next, ?_⟩
+  rw [versions]
+  rcases holds with ⟨early, same⟩ | ⟨previous, epoch, -, same⟩
+  · rw [same, forkVersion_of_lt_altair early]
+  · rw [same]
+
+private theorem forkEntry_of_genesis_chainSteps {config : Config} {checks : SignatureChecks}
+    -- Any state reached from genesis records its fork entry.
+    {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
+    {deposits : Array Deposit} {genesisState : BeaconState preset fork0}
+    -- The required precondition holds.
+    {last : ForkedBeaconState preset} {phase0 : fork0 = .phase0}
+    -- The genesis state comes from Eth1 initialization.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesisState)
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork0, genesisState⟩ last) :
+    -- The state records its fork entry.
+    ForkEntry config last.fork last.state.forkVersions :=
+  chainSteps_forkVersions (property := ForkEntry config)
+    (fun computed due holds => forkEntry_upgrade computed due holds) steps
+    (.inl ⟨lt_altair_of_phase0 phase0, initializeBeaconStateFromEth1_forkVersions initialized⟩)
+
+private theorem versionAt_eq_of_compat {config : Config} {checks : SignatureChecks}
+    -- A compatible vote target keeps its fork version across one upgrade.
+    {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
+    {deposits : Array Deposit} {genesisState : BeaconState preset fork0}
+    -- The required precondition holds.
+    {z a : ForkedBeaconState preset} {phase0 : fork0 = .phase0} {targetEpoch : Epoch}
+    -- The genesis state comes from Eth1 initialization.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesisState)
+    (toZ : Relation.ReflTransGen (ChainStep config checks) ⟨fork0, genesisState⟩ z)
+    (toA : Relation.ReflTransGen (ChainStep config checks) ⟨fork0, genesisState⟩ a)
+    -- The vote target is compatible with the block fork.
+    (compat : z.fork = a.fork ∨
+      ∃ upgradeEpoch, config.nextConsensusFork z.fork = some (a.fork, upgradeEpoch) ∧
+        targetEpoch < upgradeEpoch ∧ z.state.forkVersions.epoch ≤ targetEpoch) :
+    -- Both states agree on the fork version at the target epoch.
+    a.state.forkVersions.versionAt targetEpoch = z.state.forkVersions.versionAt targetEpoch := by
+  rcases compat with sameFork | ⟨upgradeEpoch, nextFork, beforeUpgrade, afterZFork⟩
+  · rw [forkVersions_eq_of_fork initialized toA toZ sameFork.symm]
+  · have entryA := forkEntry_of_genesis_chainSteps initialized toA
+    have entryZ := forkEntry_of_genesis_chainSteps initialized toZ
+    have aAltair := altair_le_of_nextConsensusFork nextFork
+    rcases entryA with ⟨earlyA, _⟩ | ⟨prev, ep, nextA, versionsA⟩
+    · exact absurd aAltair (Nat.not_le_of_lt earlyA)
+    · obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextA nextFork
+      have aRead : a.state.forkVersions.versionAt targetEpoch = config.forkVersion z.fork := by
+        simp [ForkVersions.versionAt, versionsA, beforeUpgrade]
+      rw [aRead]
+      rcases entryZ with ⟨earlyZ, versionsZ⟩ | ⟨_, _, _, versionsZ⟩
+      · rw [forkVersion_of_lt_altair earlyZ]
+        simp [ForkVersions.versionAt, versionsZ]
+      · have notLt : ¬targetEpoch < z.state.forkVersions.epoch := UInt64.not_lt.mpr afterZFork
+        rw [versionsZ] at notLt
+        simp [ForkVersions.versionAt, notLt, versionsZ]
+
+private theorem sortedSet_singleton (index : ValidatorIndex) : sortedSet [index] = [index] := by
+  simp [sortedSet, keepNew]
+
+private theorem isValidIndexedAttestation_single {config : Config} {checks : SignatureChecks}
+    -- A single-signer indexed attestation passes validation when its signature verifies.
+    {fork : Fork} {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
+    {index : ValidatorIndex} {validator : Validator}
+    -- The attestation names only the single validator.
+    (single : attestation.attestingIndices.data.toList = [index])
+    -- The validator is present at `index`.
+    (found : getValidator state index = .ok validator)
+    (signs : SignsAttestationAt config checks state validator.pubkey attestation.data
+      (attestation.signature)) :
+    -- The single-validator indexed attestation validates.
+    isValidIndexedAttestation config checks state attestation = .ok true := by
+  obtain ⟨domain, root, domained, rooted, verifies⟩ := signs
+  have passes : ¬ ([index] = [] ∨ [index] ≠ sortedSet [index]) := by
+    rw [sortedSet_singleton]
+    rintro (empty | unsorted)
+    · exact List.cons_ne_nil _ _ empty
+    · exact unsorted rfl
+  simp only [isValidIndexedAttestation, single]
+  rw [ite_eq_right passes]
+  simp [Array.mapM_eq_mapM_toList, found, domained, rooted, verifies, liftAccessor,
+    liftSsz, Except.mapError, bind, Except.bind, pure, Except.pure, List.mapM_cons, Functor.map,
+    Except.map]
+
+private theorem processAttesterSlashing_single_eq_noneSlashed {config : Config}
+    -- When the lone validator is already slashed, the slashing fails with `noneSlashed 1`.
+    {checks : SignatureChecks} {fork : Fork} {state : BeaconState preset fork}
+    {genesisRoot : Root}
+    {key : BLSPubkey} {first second : AttestationData} {firstFork secondFork : Fork}
+    {firstDomain secondDomain : Domain} {firstRoot secondRoot : Root}
+    -- The two attestation data conflict.
+    (conflict : isSlashableAttestationData first second = true)
+    -- The first domain computes successfully.
+    (firstDomained : computeDomain config DOMAIN_BEACON_ATTESTER (config.forkVersion firstFork)
+      genesisRoot = .ok firstDomain)
+    -- The first signing root computes successfully.
+    (firstRooted : computeSigningRoot first firstDomain = .ok firstRoot)
+    -- The second domain computes successfully.
+    (secondDomained : computeDomain config DOMAIN_BEACON_ATTESTER
+      (config.forkVersion secondFork) genesisRoot = .ok secondDomain)
+    -- The second signing root computes successfully.
+    (secondRooted : computeSigningRoot second secondDomain = .ok secondRoot)
+    (firstSignature secondSignature : BLSSignature)
+    -- The first signature verifies for the key.
+    (firstVerified :
+      checks.fastAggregateVerify #[key] (bytesOfVector firstRoot) firstSignature = true)
+    -- The second signature verifies for the key.
+    (secondVerified :
+      checks.fastAggregateVerify #[key] (bytesOfVector secondRoot) secondSignature = true)
+    -- The state shares the genesis validators root.
+    (rooted : state.genesisValidatorsRoot = genesisRoot)
+    -- The first vote target uses the first fork version.
+    (windowFirst : state.forkVersions.versionAt first.target.epoch = config.forkVersion firstFork)
+    -- The second vote target uses the second fork version.
+    (windowSecond :
+      state.forkVersions.versionAt second.target.epoch = config.forkVersion secondFork)
+    {index : ValidatorIndex} {validator : Validator}
+    -- The validator is present at `index`.
+    (found : getValidator state index = .ok validator)
+    -- The validator holds the given public key.
+    (keyEq : validator.pubkey = key)
+    -- The validator is already slashed.
+    (already : validator.slashed = true)
+    -- At least one attester fits in an attestation.
+    (attesters : 1 ≤ maxAttesters preset fork) :
+    -- The attester slashing fails with `noneSlashed 1`.
+    processAttesterSlashing config checks state
+        (singleAttesterSlashing index first second firstSignature secondSignature attesters) =
+        .error (.noneSlashed 1) := by
+  subst keyEq
+  let slashing := singleAttesterSlashing index first second firstSignature secondSignature attesters
+  have valid1 : isValidIndexedAttestation config checks state slashing.attestation1 = .ok true :=
+    isValidIndexedAttestation_single rfl found
+      ⟨firstDomain, firstRoot, by
+        simp [slashing, singleAttesterSlashing, getDomain, windowFirst, rooted, firstDomained,
+          Except.mapError],
+        firstRooted, firstVerified⟩
+  have valid2 : isValidIndexedAttestation config checks state slashing.attestation2 = .ok true :=
+    isValidIndexedAttestation_single rfl found
+      ⟨secondDomain, secondRoot, by
+        simp [slashing, singleAttesterSlashing, getDomain, windowSecond, rooted, secondDomained,
+          Except.mapError],
+        secondRooted, secondVerified⟩
+  have indices : slashingIndices slashing = [index] := by
+    simp [slashingIndices, slashing, singleAttesterSlashing, sortedSet_singleton]
+  have noneSlashable : ∀ idx ∈ slashingIndices slashing, ∀ v,
+      getValidator state idx = .ok v → isSlashableValidator v (getCurrentEpoch state) = false := by
+    intro idx member v read
+    rw [indices, List.mem_singleton] at member
+    subst member
+    obtain rfl := Except.ok.inj (read.symm.trans found)
+    simp [isSlashableValidator, already]
+  have res := (processAttesterSlashing_eq_noneSlashed_iff conflict valid1 valid2).mpr noneSlashable
+  simpa [indices] using res
+
+private theorem slashable_of_multiEpoch {config : Config} {checks : SignatureChecks}
+    -- An unslashed validator stays slashable across multiple epochs within its withdrawable bound.
+    {g x : ForkedBeaconState preset} (shared : Run config checks g x)
+    (genesis : Genesis config checks g)
+    -- Each epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The required precondition holds.
+    {i : Nat} {validator : Validator} (found : x.state.validators.data[i]? = some validator)
+    -- Hypothesis `activation` holds.
+    (activation : validator.activationEpoch ≤ getCurrentEpoch x.state)
+    {advFork : Fork}
+    {advanced turn : BeaconState preset advFork}
+    {engine : ExecutionEngine preset advFork} {block : BeaconBlock preset advFork} {j : Nat}
+    (slots : Run config checks x ⟨advFork, advanced⟩)
+    -- Hypothesis `notBefore` holds.
+    (notBefore : (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch advanced).toNat)
+    -- Hypothesis `withdrawableBound` holds.
+    (withdrawableBound : validator.slashed = false →
+      (getCurrentEpoch advanced).toNat < validator.withdrawableEpoch.toNat ∧
+      (validator.exitEpoch = FAR_FUTURE_EPOCH →
+        (getCurrentEpoch advanced).toNat ≤
+          (getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat +
+            config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat))
+    (turned : SlashingTurn config checks engine advanced block j turn)
+    (ordered : ExitsOrdered turn)
+    -- The turn state stays at the advanced epoch.
+    (epochTurn : getCurrentEpoch turn = getCurrentEpoch advanced)
+    -- The required precondition holds.
+    {current : Validator} (currentFound : turn.validators.data[i]? = some current)
+    -- The validator is not yet slashed at the turn.
+    (unslashed : current.slashed = false) :
+    -- The validator is slashable at the slashing turn.
+    isSlashableValidator current (getCurrentEpoch turn) = true := by
+  have aged := ages_slashingTurn turned
+  have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+  obtain ⟨mid, midFound, midLife⟩ :=
+    slots.registryLifecycle.validators i validator found
+  have stays := aged.1.later i mid current midFound currentFound
+  have xUnslashed : validator.slashed = false := by
+    cases flag : validator.slashed
+    · rfl
+    · obtain ⟨w, read, marked⟩ := (slots.slashedPersistence.trans aged.2.2) i validator found flag
+      rw [currentFound, Option.some.injEq] at read
+      rw [← read, unslashed] at marked
+      cases marked
+  obtain ⟨ltWithdrawable, unexitedWindow⟩ := withdrawableBound xUnslashed
+  have xEpochLtFar := getCurrentEpoch_succ_lt_farFuture twoSlots x.state
+  have advEpochLtFar := getCurrentEpoch_succ_lt_farFuture twoSlots advanced
+  have activationSet : validator.activationEpoch ≠ FAR_FUTURE_EPOCH := by
+    intro same
+    have := UInt64.le_iff_toNat_le.mp activation
+    rw [same, farNat] at this
+    omega
+  have activationTurn : current.activationEpoch = validator.activationEpoch :=
+    stays.activation.trans (midLife.activationEpoch activationSet)
+  have extended := shared.append slots
+  have ofLate : (getCurrentEpoch advanced).toNat < current.withdrawableEpoch.toNat →
+      isSlashableValidator current (getCurrentEpoch turn) = true := fun late => by
+    simp only [isSlashableValidator, unslashed, Bool.not_false, Bool.true_and,
+      Bool.and_eq_true, decide_eq_true_eq, epochTurn, activationTurn]
+    refine ⟨?_, UInt64.lt_iff_toNat_lt.mpr late⟩
+    rw [UInt64.le_iff_toNat_le]
+    have := UInt64.le_iff_toNat_le.mp activation
+    omega
+  by_cases far : validator.exitEpoch = FAR_FUTURE_EPOCH
+  · have window := unexitedWindow far
+    let e0 : Epoch := UInt64.ofNat
+      (min ((getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat) (2 ^ 64 - 2))
+    have e0Nat : e0.toNat =
+        min ((getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat) (2 ^ 64 - 2) := by
+      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+    have e0LeFixed : e0 ≤ activityFixedEpoch x.state := by
+      rw [UInt64.le_iff_toNat_le, e0Nat, activityFixedEpoch_toNat]
+      omega
+    have activeX : isActiveValidator validator e0 = true := by
+      simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, far]
+      constructor
+      · rw [UInt64.le_iff_toNat_le, e0Nat]
+        have := UInt64.le_iff_toNat_le.mp activation
+        omega
+      · rw [UInt64.lt_iff_toNat_lt, e0Nat, farNat]
+        omega
+    have activeMid : isActiveAt advanced e0 i = true := by
+      rw [activeKept_of_chainSteps slots.chainSteps e0 e0LeFixed]
+      exact isActiveAt_eq_true_iff.mpr ⟨validator, found, activeX⟩
+    obtain ⟨mid', midFound', midActive⟩ := isActiveAt_eq_true_iff.mp activeMid
+    rw [midFound, Option.some.injEq] at midFound'
+    subst midFound'
+    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at midActive
+    by_cases midFar : mid.exitEpoch = FAR_FUTURE_EPOCH
+    · have midActiveAdv : isActiveValidator mid (getCurrentEpoch advanced) = true := by
+        simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, midFar]
+        constructor
+        · rw [midLife.activationEpoch activationSet, UInt64.le_iff_toNat_le]
+          have := UInt64.le_iff_toNat_le.mp activation
+          omega
+        · rw [UInt64.lt_iff_toNat_lt, farNat]
+          omega
+      exact slashable_of_active turned ordered epochTurn midFound midActiveAdv
+        currentFound unslashed
+    · have delay := extended.exit_withdrawable_delay genesis i mid midFound midFar
+      have rises := UInt64.le_iff_toNat_le.mp (stays.withdrawable midFar).1
+      have exitAfter := UInt64.lt_iff_toNat_lt.mp midActive.2
+      have midExitLt : mid.exitEpoch.toNat < 2 ^ 64 - 1 := by
+        have hlt := mid.exitEpoch.toNat_lt
+        have hne : mid.exitEpoch.toNat ≠ 2 ^ 64 - 1 := fun eq =>
+          midFar (UInt64.toNat_inj.mp (eq.trans farNat.symm))
+        omega
+      exact ofLate (by omega)
+  · have exact := shared.withdrawable_eq_exit_delay genesis i validator found xUnslashed
+    have midExit := midLife.exitEpoch far
+    have midFar : mid.exitEpoch ≠ FAR_FUTURE_EPOCH := by rw [midExit]; exact far
+    have delay := extended.exit_withdrawable_delay genesis i mid midFound midFar
+    have rises := UInt64.le_iff_toNat_le.mp (stays.withdrawable midFar).1
+    rw [midExit] at delay
+    rcases exact with ⟨unset, -⟩ | equal
+    · exact absurd unset far
+    · exact ofLate (by omega)
+
+private theorem frame_after_slashingTurn {config : Config} {checks : SignatureChecks} {fork : Fork}
+    -- A succeeding block preserves the validator frame from after the slashing to block end.
+    {engine : ExecutionEngine preset fork} {advanced turn after final : BeaconState preset fork}
+    {block : BeaconBlock preset fork} {j : Nat} {slashing : AttesterSlashing preset fork}
+    (turned : SlashingTurn config checks engine advanced block j turn)
+    -- The slashing sits at index `j` in the block body.
+    (atJ : block.body.attesterSlashings.data.toList[j]? = some slashing)
+    -- Hypothesis `slashedOk` holds.
+    (slashedOk : processAttesterSlashing config checks turn slashing = .ok after)
+    -- The full block succeeds.
+    (blockOk : processBlock config checks engine advanced block = .ok final) :
+    -- The post-slashing frame carries through the rest of the block.
+    Frame after final := by
+  obtain ⟨run, rfl⟩ := processBlock_ok blockOk
+  obtain ⟨input, proposed, started, proposedOk, prefixOk⟩ := turned
+  obtain ⟨inputRun, rfl⟩ := started.exists_run
+  have sameInput : inputRun.result = run.input.result :=
+    OperationsInput.unique (.of_run inputRun) (.of_run run.input)
+  obtain ⟨proposed', slashingsDone, attested, proposedOk', slashedAllOk, attestedOk, tailFrame⟩ :=
+    processOperations_folds_of Frame Frame.refl Frame.trans
+      (fun ok => (frame_processDeposit ok).toFrame)
+      (fun ok => (frame_processVoluntaryExit ok).toFrame)
+      (fun ok => (frame_processBlsToExecutionChange ok).toFrame)
+      (fun ok => (frame_processExecutionRequests ok).toFrame) run.operatedOk
+  rw [← sameInput] at proposedOk'
+  rw [← Array.foldlM_toList] at proposedOk
+  obtain rfl := Except.ok.inj (proposedOk.symm.trans proposedOk')
+  have split := List.take_append_drop j block.body.attesterSlashings.data.toList
+  rw [List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp atJ).1,
+    (List.getElem?_eq_some_iff.mp atJ).2] at split
+  rw [← split, List.foldlM_append, prefixOk] at slashedAllOk
+  simp only [bind, Except.bind, List.foldlM_cons, slashedOk] at slashedAllOk
+  have restSlashings : Frame after slashingsDone :=
+    foldlM_ok_rel Frame Frame.refl Frame.trans
+      (fun _ _ _ ok => (frame_processAttesterSlashing ok).toFrame) slashedAllOk
+  have attestFrame : Frame slashingsDone attested :=
+    foldlM_ok_rel Frame Frame.refl Frame.trans
+      (fun _ _ _ ok => frame_processAttestation ok) attestedOk
+  exact (restSlashings.trans (attestFrame.trans tailFrame)).trans run.frame_syncAggregate.toFrame
+
+/-- A single-validator slashing either fails with `noneSlashed 1` or slashes across upgrades. -/
+theorem processAttesterSlashing_single_slashed_or_accepted_across {config : Config}
+    -- The chain, genesis, run bounds, validator lifetime, and conflicting signed vote pair.
+    {checks : SignatureChecks}
+    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    {g x : ForkedBeaconState preset} (shared : Run config checks g x)
+    (genesis : Genesis config checks g)
+    {start : RunStart} {step : BlockStep} {limits : BlockLimits}
+    {budget epochs lastEpoch startEpoch blocks : Nat}
+    (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    -- The run epochs fit within the horizon.
+    (fits : startEpoch + epochs ≤ lastEpoch)
+    (covers : step.Covers preset limits start budget epochs)
+    -- The withdrawability delay is positive.
+    (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The balance increment is at most the activation threshold.
+    (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    (holds : ChainHolds config start step budget startEpoch blocks x.state)
+    -- The block epoch stays within the run horizon.
+    (within : (getCurrentEpoch x.state).toNat ≤ startEpoch + epochs)
+    {key : BLSPubkey}
+    -- The key belongs to an activated, non-withdrawable validator at `x`.
+    (lifetime : ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧
+      v.pubkey = key ∧ v.activationEpoch ≤ getCurrentEpoch x.state ∧
+      getCurrentEpoch x.state < v.withdrawableEpoch)
+    {d1 d2 : AttestationData} {f1 f2 : Fork} {r1 r2 : Root} {z1 z2 : ForkedBeaconState preset}
+    (pair : VotePairAt config checks g d1 d2 f1 f2 r1 r2 z1 z2)
+    (s1 s2 : BLSSignature)
+    -- The first signature verifies for the key.
+    (verified1 : checks.fastAggregateVerify #[key] (bytesOfVector r1) s1 = true)
+    -- The second signature verifies for the key.
+    (verified2 : checks.fastAggregateVerify #[key] (bytesOfVector r2) s2 = true) :
+    -- A validator with that key exists at `x` and is either already slashed or slashed.
+    ∃ index validator, (getValidator x.state index = .ok validator ∧
+      -- The stated postcondition holds.
+      validator.pubkey = key) ∧
+      -- For any later block across upgrades and epochs that includes the slashing:
+      ∀ {advFork : Fork}
+        (attesters : 1 ≤ maxAttesters preset advFork)
+        {engine : ExecutionEngine preset advFork} {block : BeaconBlock preset advFork}
+        {advanced turn : BeaconState preset advFork} {j : Nat},
+        (parameters preset advFork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0 →
+        advanceSlotsAcross config checks (block.slot.toNat - x.state.slot.toNat) x =
+          .ok ⟨advFork, advanced⟩ →
+        x.state.slot.toNat < block.slot.toNat →
+        ((getCurrentEpoch x.state).toNat < block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat →
+          block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs ∧
+          SignersAtEnds config checks x (block.slot.toNat - x.state.slot.toNat) ∧
+          (validator.slashed = false →
+            block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat < validator.withdrawableEpoch.toNat ∧
+            (validator.exitEpoch = FAR_FUTURE_EPOCH →
+              block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤
+                (getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat +
+                  config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat))) →
+        (z1.fork = advFork ∨
+          ∃ upgradeEpoch, config.nextConsensusFork z1.fork = some (advFork, upgradeEpoch) ∧
+            d1.target.epoch < upgradeEpoch ∧ z1.state.forkVersions.epoch ≤ d1.target.epoch) →
+        (z2.fork = advFork ∨
+          ∃ upgradeEpoch, config.nextConsensusFork z2.fork = some (advFork, upgradeEpoch) ∧
+            d2.target.epoch < upgradeEpoch ∧ z2.state.forkVersions.epoch ≤ d2.target.epoch) →
+        SlashingTurn config checks engine advanced block j turn →
+        BlockBounded limits block.body →
+        block.body.attesterSlashings.data.toList[j]? =
+          some (singleAttesterSlashing index d1 d2 s1 s2 attesters) →
+        ∃ later, getValidator turn index = .ok later ∧ later.pubkey = key ∧
+          -- The stated postcondition holds.
+          ((later.slashed = true ∧
+              processAttesterSlashing config checks turn
+                (singleAttesterSlashing index d1 d2 s1 s2 attesters) =
+                .error (.noneSlashed 1) ∧
+              ∀ after, processBlock config checks engine advanced block ≠ .ok after) ∨
+            ∃ after slashed, processAttesterSlashing config checks turn
+                (singleAttesterSlashing index d1 d2 s1 s2 attesters) = .ok after ∧
+              getValidator after index = .ok slashed ∧ slashed.pubkey = key ∧
+              slashed.slashed = true ∧
+              ∀ final, processBlock config checks engine advanced block = .ok final →
+                ∃ post, getValidator final index = .ok post ∧ post.pubkey = key ∧
+                  post.slashed = true) := by
+  have registry : x.state.RegistryWithinLimit :=
+    (RunBounded.size_le holds.bounded).trans (holds.run conditions within).load.1
+  obtain ⟨i, validator, found, keyEq, activation, withdrawal⟩ := lifetime
+  have inside := (Array.getElem?_eq_some_iff.mp found).1
+  have numeric := toNat_toUInt64_of_lt registry inside
+  subst keyEq
+  refine ⟨i.toUInt64, validator, ⟨getValidator_eq_ok_iff.mpr (by rwa [numeric]), rfl⟩, ?_⟩
+  intro advFork attesters engine block advanced turn j penalty advancedOk later crossing
+    compat1 compat2 turned bounded atJ
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+    have := conditions.run.slots
+    omega
+  obtain ⟨slots⟩ := run_of_advanceSlotsAcross _ advancedOk
+  have slotsSteps := slots.chainSteps
+  have advancedSlot : advanced.slot.toNat = block.slot.toNat := by
+    have := advanceSlotsAcross_slot _ advancedOk
+    dsimp only at this
+    omega
+  have advancedEpoch : (getCurrentEpoch advanced).toNat =
+      block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+    rw [getCurrentEpoch_toNat, advancedSlot]
+  have xEpoch := getCurrentEpoch_toNat x.state
+  have notBefore : (getCurrentEpoch x.state).toNat ≤
+      block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+    rw [xEpoch]
+    exact Nat.div_le_div_right later.le
+  obtain ⟨input, started, frameKept, -, -⟩ := slashingTurn_kept turned
+  have frameTurn := (frame_operationsInput started).toFrame.trans frameKept
+  have ordered : ExitsOrdered turn := frameTurn.exitsOrdered
+    ((advanceSlotsAcross_invariant holds.invariant advancedOk).1.exitsOrdered)
+  have prefixTurn : validatorKeys x.state <+: validatorKeys turn :=
+    ((validatorKeys_prefix_and_distinct_of_chainSteps slotsSteps).1.trans
+      frameTurn.pubkeysPrefix)
+  obtain ⟨current, currentFound, currentKey⟩ :=
+    validators_getElem?_of_validatorKeys_prefix prefixTurn found
+  have epochTurn : getCurrentEpoch turn = getCurrentEpoch advanced := by
+    unfold getCurrentEpoch
+    rw [frameTurn.slot]
+  obtain ⟨blockWithin, signers, withdrawableBound⟩ :
+      block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs ∧
+      SignersAtEnds config checks x (block.slot.toNat - x.state.slot.toNat) ∧
+      (validator.slashed = false →
+        (getCurrentEpoch advanced).toNat < validator.withdrawableEpoch.toNat ∧
+        (validator.exitEpoch = FAR_FUTURE_EPOCH →
+          (getCurrentEpoch advanced).toNat ≤
+            (getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat +
+              config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)) := by
+    by_cases sameEpoch : block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat =
+        (getCurrentEpoch x.state).toNat
+    · refine ⟨by omega, ?_, fun _ => ⟨?_, fun _ => ?_⟩⟩
+      · intro steps below reached reachedOk ends
+        have reachedSlot := advanceSlotsAcross_slot _ reachedOk
+        exfalso
+        have boundary : (reached.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat =
+            reached.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1 :=
+          Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero ends)
+        have upper : (reached.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤
+            block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat :=
+          Nat.div_le_div_right (by omega)
+        have lower : x.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤
+            reached.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat :=
+          Nat.div_le_div_right (by omega)
+        omega
+      · rw [advancedEpoch, sameEpoch]
+        exact UInt64.lt_iff_toNat_lt.mp withdrawal
+      · rw [advancedEpoch, sameEpoch]
+        omega
+    · have crossed : (getCurrentEpoch x.state).toNat <
+          block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by omega
+      obtain ⟨bWithin, sEnds, wBound⟩ := crossing crossed
+      refine ⟨bWithin, sEnds, fun flag => ?_⟩
+      obtain ⟨ltW, win⟩ := wBound flag
+      exact ⟨advancedEpoch ▸ ltW, fun far => advancedEpoch ▸ win far⟩
+  have ⟨hash, time, deposits, _, initialized⟩ := genesis
+  obtain ⟨run1⟩ := pair.run1
+  obtain ⟨run2⟩ := pair.run2
+  have toAdvanced := shared.chainSteps.trans slotsSteps
+  have versions1 := versionAt_eq_of_compat initialized run1.chainSteps toAdvanced compat1
+  have versions2 := versionAt_eq_of_compat initialized run2.chainSteps toAdvanced compat2
+  have rooted : turn.genesisValidatorsRoot = g.state.genesisValidatorsRoot :=
+    frameTurn.genesisValidatorsRoot.trans
+      ((genesisValidatorsRoot_chainSteps slotsSteps).trans shared.genesisValidatorsRoot)
+  obtain ⟨domain1, domained1, rooted1⟩ := pair.root1
+  obtain ⟨domain2, domained2, rooted2⟩ := pair.root2
+  have window1 : turn.forkVersions.versionAt d1.target.epoch = config.forkVersion f1 := by
+    rw [frameTurn.forkVersions, versions1]
+    exact pair.read1
+  have window2 : turn.forkVersions.versionAt d2.target.epoch = config.forkVersion f2 := by
+    rw [frameTurn.forkVersions, versions2]
+    exact pair.read2
+  have currentRead : getValidator turn i.toUInt64 = .ok current :=
+    getValidator_eq_ok_iff.mpr (by rwa [numeric])
+  refine ⟨current, currentRead, currentKey, ?_⟩
+  cases slashedFlag : current.slashed
+  · right
+    have slashable := slashable_of_multiEpoch shared genesis conditions.run.roots.twoSlots
+      found activation slots (advancedEpoch ▸ notBefore) withdrawableBound turned
+      ordered epochTurn currentFound slashedFlag
+    have accepted := processAttesterSlashing_single_eq_slashValidator pair.conflict
+      domained1 rooted1 domained2 rooted2 s1 s2 verified1 verified2 rooted window1 window2
+      currentRead currentKey slashable attesters
+    have insideTurn : i.toUInt64.toNat < turn.validators.data.size := by
+      rw [numeric]
+      exact (Array.getElem?_eq_some_iff.mp currentFound).1
+    obtain ⟨after, slashed⟩ := slashValidator_total_of_block conditions fits covers withdrawable
+      activationIncrement holds penalty advancedOk later turned bounded blockWithin signers
+      atJ (by rfl) insideTurn
+    have acceptedOk : processAttesterSlashing config checks turn
+        (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters) = .ok after := by
+      rw [accepted, slashed]
+      rfl
+    obtain ⟨slashedVal, read, slashedKey, flag⟩ :=
+      processAttesterSlashing_single_slashed currentRead acceptedOk
+    refine ⟨after, slashedVal, acceptedOk, read, slashedKey.trans currentKey, flag, ?_⟩
+    intro final blockOk
+    have postFrame := frame_after_slashingTurn turned atJ acceptedOk blockOk
+    have persist : SlashedPersistence after final := .of_frame postFrame
+    obtain ⟨post, postFound, postSlashed⟩ :=
+      persist i.toUInt64.toNat slashedVal (getValidator_eq_ok_iff.mp read) flag
+    obtain ⟨post', postFound', postKey⟩ := validators_getElem?_of_validatorKeys_prefix
+      postFrame.pubkeysPrefix (getValidator_eq_ok_iff.mp read)
+    rw [postFound, Option.some.injEq] at postFound'
+    subst postFound'
+    exact ⟨post, getValidator_eq_ok_iff.mpr postFound,
+      postKey.trans (slashedKey.trans currentKey), postSlashed⟩
+  · left
+    have noneErr := processAttesterSlashing_single_eq_noneSlashed pair.conflict
+      domained1 rooted1 domained2 rooted2 s1 s2 verified1 verified2 rooted window1 window2
+      currentRead currentKey slashedFlag attesters
+    have rejected : ∀ after, processAttesterSlashing config checks turn
+        (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters) ≠ .ok after := by
+      intro after ok
+      rw [noneErr] at ok
+      cases ok
+    exact ⟨rfl, noneErr, processBlock_ne_ok_of_processAttesterSlashing turned atJ rejected⟩
+
 end EthLib.Consensus.DirectSafety

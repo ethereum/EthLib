@@ -9552,9 +9552,10 @@ No fact of a chain gives that comparison, and it can fail when signers of the si
 The third is that, if the chosen validator is unslashed at `x`, the block's epoch is below its withdrawable epoch recorded at `x`.
 So a block at the first slot of an epoch is covered from any state `x` in the epoch before it, under these three assumptions.
 
-This theorem does not cover a block two or more epochs after `x`, or slots that cross a fork upgrade; the specification does not forbid either.
-Reading each vote at the fork of `x` suffices but is not necessary.
-A slashing at the next fork can still read a vote whose target is before that fork's epoch, under the previous version; no theorem states acceptance at the turn in that case.
+`processAttesterSlashing_single_slashed_or_accepted_across` (`DirectSafety/Includable.lean`) generalizes this to blocks across fork upgrades and multiple epochs.
+It also allows each vote to be read either at the block's fork or at the previous fork before the upgrade epoch.
+When the validator is already slashed at the turn, it proves the slashing fails with `noneSlashed 1` and the block fails.
+When the slashing succeeds, it carries the slashed flag and key through the rest of the block to the post-block state.
 The pairs of headers are left out: they arise only from a proposer slashing that a tail already processed, so that run already slashed the key.
 The relation of signatures is an argument; the theorems say who signed only when it is the relation of real signatures.
 
