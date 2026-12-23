@@ -8,21 +8,31 @@ public import Mathlib.SetTheory.Cardinal.Finite
 import EthLib.Cryptography.Proofs.Pratt
 import EthLib.Base.Proofs.ByteOrder
 import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.Data.Int.Interval
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Poly1305 forgery bound and ChaCha20-Poly1305 nonce-reuse key recovery
+# Proofs: Poly1305 forgery bounds and nonce-reuse key recovery
 
-Proves that `2^130 - 5` is prime, clamped-key fiber sizes, and marginal tag uniformity.
+The modulus `2^130 - 5` of [RFC 8439 §2.5][rfc] is prime, and each tag comes from `2^128` keys.
 
-Also proves Bernstein's Theorem 3.3 forgery bound, `macData` injectivity, and nonce-reuse recovery.
+Two distinct messages share two chosen tags under few keys, Theorem 3.3 of [Poly1305-AES][bern].
+
+The counts are over all 256-bit one-time keys, so they bound probabilities for a uniform key.
+
+RFC 8439 §2.5 requires that key to be unpredictable, and the AEAD derives it with ChaCha20.
+
+Under one key and nonce, two transcripts leave few candidates for the one-time key.
+
+[rfc]: https://www.rfc-editor.org/rfc/rfc8439#section-2.5
+[bern]: https://cr.yp.to/mac/poly1305-20050329.pdf
 -/
 
 namespace EthLib.Cryptography.ChaCha20Poly1305
 
-/-! ### Section 1: Primality of `2^130 - 5` via 5-node Pratt certificate -/
+/-! ### Primality of `2^130 - 5` -/
 
 private abbrev p130 : Nat := 2 ^ 130 - 5
 private abbrev m128 : Nat := 2 ^ 128
@@ -79,7 +89,11 @@ private theorem prime_p130 : Nat.Prime p130 := by
   · exact prime_32985101
   · exact prime_897064739519922787230182993783
 
-/-! ### Section 2: Key decomposition, bit-mask fibers, and marginal tag uniformity -/
+/-- The Poly1305 modulus `2^130 - 5` of RFC 8439 §2.5 is prime. -/
+public theorem prime_poly1305Modulus : Nat.Prime (2 ^ 130 - 5) :=
+  prime_p130
+
+/-! ### Keys split by the clamp, and uniform tags -/
 
 private def low16 (k : Key) : Vector UInt8 16 :=
   Vector.ofFn fun i : Fin 16 => k[i.val]'(by omega)
@@ -113,28 +127,6 @@ private theorem keyOfHalves_low16_high16 (k : Key) :
   split
   · simp [low16]
   · simp only [high16, Vector.getElem_ofFn, show 16 + (i - 16) = i by omega]
-
-private def keySplitEquiv : Key ≃ Fin m128 × Fin m128 where
-  toFun k :=
-    (⟨EthLib.Base.ByteOrder.ofLE (low16 k), ofLE_lt_m128 (low16 k)⟩,
-     ⟨EthLib.Base.ByteOrder.ofLE (high16 k), ofLE_lt_m128 (high16 k)⟩)
-  invFun p :=
-    keyOfHalves (EthLib.Base.ByteOrder.toLE 16 p.1.val)
-      (EthLib.Base.ByteOrder.toLE 16 p.2.val)
-  left_inv k := by
-    simp only [EthLib.Base.ByteOrder.toLE_ofLE, keyOfHalves_low16_high16]
-  right_inv p := by
-    have hpow : (256 : Nat) ^ 16 = m128 := by norm_num
-    ext
-    · simp [low16_keyOfHalves, EthLib.Base.ByteOrder.ofLE_toLE, hpow, Nat.mod_eq_of_lt p.1.isLt]
-    · simp [high16_keyOfHalves, EthLib.Base.ByteOrder.ofLE_toLE, hpow, Nat.mod_eq_of_lt p.2.isLt]
-
-private theorem finite_key : Finite Key :=
-  Finite.of_equiv (Fin m128 × Fin m128) keySplitEquiv.symm
-
-private theorem card_key : Nat.card Key = 2 ^ 256 := by
-  rw [Nat.card_congr keySplitEquiv, Nat.card_prod, Nat.card_fin]
-  norm_num
 
 private def ofBits (n : Nat) (f : Fin n → Bool) : Nat :=
   ∑ i : Fin n, if f i then 2 ^ i.val else 0
@@ -335,7 +327,10 @@ private theorem valOfKept_of_and_eq {r : Nat} (h : r &&& clampMask = r) :
         (Nat.pow_le_pow_right (by decide) (by omega))
     simpa [Nat.testBit_lt_two_pow hlt] using hbit
 
-private theorem card_range_clampR_priv : Nat.card (Set.range clampR) = 2 ^ 106 := by
+/-- The clamp of RFC 8439 §2.5 takes exactly `2^106` values. -/
+public theorem card_range_clampR :
+    -- The clamp clears 22 of the 128 bits of `r`.
+    Nat.card (Set.range clampR) = 2 ^ 106 := by
   have heq : (Kept → Bool) ≃ Set.range clampR :=
     Equiv.ofBijective (fun g => ⟨valOfKept g, (mem_range_clampR_iff _).mpr ⟨g, rfl⟩⟩)
       ⟨fun _ _ h => valOfKept_injective (Subtype.mk.inj h),
@@ -344,7 +339,11 @@ private theorem card_range_clampR_priv : Nat.card (Set.range clampR) = 2 ^ 106 :
          exact ⟨g, rfl⟩⟩
   rw [← Nat.card_congr heq, nat_card_kept_fun]
 
-private theorem card_clampR_fiber {r : Nat} (hr : r ∈ Set.range clampR) :
+/-- Each value of the clamp comes from exactly `2^150` keys. -/
+public theorem card_clampR_fiber_eq {r : Nat}
+    -- The value is a clamped `r`.
+    (hr : r ∈ Set.range clampR) :
+    -- The 22 cleared bits and the 128 bits of `s` are free.
     Nat.card {k : Key // clampR k = r} = 2 ^ 150 := by
   obtain ⟨g₀, rfl⟩ := (mem_range_clampR_iff r).mp hr
   let e : {k : Key // clampR k = valOfKept g₀} ≃ (Cleared → Bool) × Fin m128 :=
@@ -437,8 +436,11 @@ private theorem poly1305_eq_iff (k : Key) (msg : ByteArray) (t : Tag) :
   rw [hmod_iff, targetPad]
   exact mod_add_eq_iff_targetPad (keyFullEquiv k).2.2.isLt (ofLE_lt_m128 t)
 
-private theorem card_poly1305_fiber (msg : ByteArray) (t : Tag)
-    {r : Nat} (hr : r ∈ Set.range clampR) :
+/-- For a clamped `r`, exactly `2^22` keys that clamp to `r` give a message a chosen tag. -/
+public theorem card_poly1305_eq_of_clampR (msg : ByteArray) (t : Tag) {r : Nat}
+    -- The value is a clamped `r`.
+    (hr : r ∈ Set.range clampR) :
+    -- The tag fixes `s`, and the 22 cleared bits stay free.
     Nat.card {k : Key // clampR k = r ∧ poly1305 k msg = t} = 2 ^ 22 := by
   obtain ⟨g₀, rfl⟩ := (mem_range_clampR_iff r).mp hr
   let e : {k : Key // clampR k = valOfKept g₀ ∧ poly1305 k msg = t} ≃ (Cleared → Bool) :=
@@ -471,8 +473,9 @@ private theorem card_poly1305_fiber (msg : ByteArray) (t : Tag)
         rw [keyFullEquiv.apply_symm_apply] }
   rw [Nat.card_congr e, nat_card_cleared_fun]
 
-private theorem card_poly1305_marginal (msg : ByteArray) (t : Tag) :
-    Nat.card {k : Key // poly1305 k msg = t} = m128 := by
+/-- Every tag of a message comes from exactly `2^128` keys, so a uniform key gives a uniform tag. -/
+public theorem card_poly1305_eq (msg : ByteArray) (t : Tag) :
+    Nat.card {k : Key // poly1305 k msg = t} = 2 ^ 128 := by
   let e : {k : Key // poly1305 k msg = t} ≃ (Kept → Bool) × (Cleared → Bool) :=
     { toFun := fun ⟨k, _⟩ => ((keyFullEquiv k).1, (keyFullEquiv k).2.1)
       invFun := fun p =>
@@ -498,136 +501,29 @@ private theorem card_poly1305_marginal (msg : ByteArray) (t : Tag) :
   rw [Nat.card_congr e, Nat.card_prod, nat_card_kept_fun, nat_card_cleared_fun]
   norm_num
 
-/-! ### Section 3: Exact 7-vs-8 modular-lift dichotomy -/
+/-! ### Lifts of a tag difference
 
-private def liftKs (δ : Nat) : Finset Int :=
-  if 6 ≤ δ ∧ δ ≤ m128 - 6 then {-4, -3, -2, -1, 0, 1, 2, 3}
-  else if δ < 6 then {-3, -2, -1, 0, 1, 2, 3}
-  else {-4, -3, -2, -1, 0, 1, 2}
+Accumulators whose tags differ by `δ` modulo `2^128` differ by `δ + k * 2^128` for one `k`.
 
-private theorem card_liftKs (δ : Nat) :
-    (liftKs δ).card = if 6 ≤ δ ∧ δ ≤ m128 - 6 then 8 else 7 := by
-  unfold liftKs
-  by_cases h1 : 6 ≤ δ ∧ δ ≤ m128 - 6
-  · simp [h1]
-  · simp only [h1, ↓reduceIte]
-    by_cases h2 : δ < 6 <;> simp [h2]
-
-private theorem mem_liftKs_bounds {δ : Nat} {k : Int} (hk : k ∈ liftKs δ) :
-    -4 ≤ k ∧ k ≤ 3 := by
-  unfold liftKs at hk
-  split_ifs at hk <;>
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hk <;> omega
-
-private theorem mem_liftKs_iff {δ : Nat} (hδ : δ < m128) (k : Int) :
-    k ∈ liftKs δ ↔
-      -((p130 - 1 : Nat) : Int) ≤ (δ : Int) + k * (m128 : Int) ∧
-      (δ : Int) + k * (m128 : Int) ≤ ((p130 - 1 : Nat) : Int) := by
-  have hp : ((p130 - 1 : Nat) : Int) = 4 * (m128 : Int) - 6 := by norm_num
-  have hM12 : 12 ≤ m128 := by norm_num
-  have hM6 : (6 : Int) ≤ (m128 : Int) := by norm_num
-  have hδI : (δ : Int) < (m128 : Int) := Int.ofNat_lt.mpr hδ
-  rw [hp]
-  constructor
-  · intro hk
-    unfold liftKs at hk
-    by_cases h1 : 6 ≤ δ ∧ δ ≤ m128 - 6
-    · rw [ite_eq_left h1] at hk
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-      rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
-    · rw [ite_eq_right h1] at hk
-      by_cases h2 : δ < 6
-      · rw [ite_eq_left h2] at hk
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-        rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
-      · rw [ite_eq_right h2] at hk
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-        rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
-  · rintro ⟨hlo, hhi⟩
-    have hklo : -4 ≤ k := by nlinarith
-    have hkhi : k ≤ 3 := by nlinarith
-    have hk8 : k = -4 ∨ k = -3 ∨ k = -2 ∨ k = -1 ∨ k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
-    unfold liftKs
-    by_cases h1 : 6 ≤ δ ∧ δ ≤ m128 - 6
-    · rw [ite_eq_left h1]
-      simp only [Finset.mem_insert, Finset.mem_singleton]
-      exact hk8
-    · rw [ite_eq_right h1]
-      by_cases h2 : δ < 6
-      · rw [ite_eq_left h2]
-        simp only [Finset.mem_insert, Finset.mem_singleton]
-        rcases hk8 with rfl | hrest
-        · omega
-        · exact hrest
-      · rw [ite_eq_right h2]
-        simp only [Finset.mem_insert, Finset.mem_singleton]
-        rcases hk8 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-        · exact Or.inl rfl
-        · exact Or.inr (Or.inl rfl)
-        · exact Or.inr (Or.inr (Or.inl rfl))
-        · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
-        · omega
+That `k` is one of the eight integers from `-4` to `3`, since both are below `2^130 - 5`. -/
 
 private def liftVal (δ : Nat) (k : Int) : Nat :=
   (((δ : Int) + k * (m128 : Int)) % (p130 : Int)).toNat
 
-private def liftSet (δ : Nat) : Finset Nat :=
-  (liftKs δ).image (liftVal δ)
+@[irreducible] private def liftSet (δ : Nat) : Finset Nat :=
+  (Finset.Ico (-4 : Int) 4).image (liftVal δ)
 
-private theorem coprime_p130_m128 : Nat.Coprime p130 m128 := by decide
-
-private theorem liftVal_injOn {δ : Nat} :
-    Set.InjOn (liftVal δ) (liftKs δ : Set Int) := by
-  intro k₁ hk₁ k₂ hk₂ heq
-  have hr₁ := mem_liftKs_bounds hk₁
-  have hr₂ := mem_liftKs_bounds hk₂
-  have hppos : (0 : Int) < (p130 : Int) := by norm_num
-  have hmod₁ : 0 ≤ ((δ : Int) + k₁ * (m128 : Int)) % (p130 : Int) :=
-    Int.emod_nonneg _ (ne_of_gt hppos)
-  have hmod₂ : 0 ≤ ((δ : Int) + k₂ * (m128 : Int)) % (p130 : Int) :=
-    Int.emod_nonneg _ (ne_of_gt hppos)
-  have heqI : ((δ : Int) + k₁ * (m128 : Int)) % (p130 : Int) =
-      ((δ : Int) + k₂ * (m128 : Int)) % (p130 : Int) := by
-    have := congrArg (fun n : Nat => (n : Int)) heq
-    simp only [liftVal, Int.toNat_of_nonneg hmod₁, Int.toNat_of_nonneg hmod₂] at this
-    exact this
-  have hdvdI : (p130 : Int) ∣ (k₁ - k₂) * (m128 : Int) := by
-    have hsub : ((δ : Int) + k₁ * (m128 : Int) - ((δ : Int) + k₂ * (m128 : Int))) =
-        (k₁ - k₂) * (m128 : Int) := by ring
-    rw [← hsub]
-    exact Int.dvd_of_emod_eq_zero (by rw [Int.sub_emod, heqI, sub_self, Int.zero_emod])
-  have hdvdNat : p130 ∣ (k₁ - k₂).natAbs * m128 := by
-    have h1 := Int.natCast_dvd.mp hdvdI
-    simpa only [Int.natAbs_mul, Int.natAbs_natCast] using h1
-  have hdvdDiff : p130 ∣ (k₁ - k₂).natAbs :=
-    coprime_p130_m128.dvd_of_dvd_mul_right hdvdNat
-  have hsmall : (k₁ - k₂).natAbs < p130 := by
-    have hle7 : (k₁ - k₂).natAbs ≤ 7 := by omega
-    exact lt_of_le_of_lt hle7 (by norm_num)
-  have hzero : (k₁ - k₂).natAbs = 0 := Nat.eq_zero_of_dvd_of_lt hdvdDiff hsmall
-  omega
-
-private theorem card_liftSet {δ : Nat} :
-    (liftSet δ).card = if 6 ≤ δ ∧ δ ≤ m128 - 6 then 8 else 7 := by
-  rw [liftSet, Finset.card_image_of_injOn liftVal_injOn, card_liftKs]
+private theorem card_liftSet_le (δ : Nat) : (liftSet δ).card ≤ 8 := by
+  unfold liftSet
+  exact Finset.card_image_le.trans (by simp)
 
 private theorem nat_mod_eq_of_int_dvd {x y M : Nat}
-    (h : (M : Int) ∣ (x : Int) - (y : Int)) : x % M = y % M := by
-  have heq : (x : Int) % (M : Int) = (y : Int) % (M : Int) :=
-    Int.emod_eq_emod_iff_emod_sub_eq_zero.mpr (Int.emod_eq_zero_of_dvd h)
-  have h1 : ((x % M : Nat) : Int) = ((y % M : Nat) : Int) := by
-    simpa only [Int.natCast_emod] using heq
-  exact Int.ofNat.inj h1
+    (h : (M : Int) ∣ (x : Int) - (y : Int)) : x % M = y % M :=
+  (Nat.modEq_iff_dvd.mpr h).symm
 
 private theorem int_dvd_of_nat_mod_eq {x y M : Nat} (h : x % M = y % M) :
-    (M : Int) ∣ (x : Int) - (y : Int) := by
-  have heq : (x : Int) % (M : Int) = (y : Int) % (M : Int) := by
-    have := congrArg (fun n : Nat => (n : Int)) h
-    simpa only [Int.natCast_emod] using this
-  exact Int.dvd_of_emod_eq_zero (Int.emod_eq_emod_iff_emod_sub_eq_zero.mp heq)
+    (M : Int) ∣ (x : Int) - (y : Int) :=
+  Nat.modEq_iff_dvd.mp h.symm
 
 private theorem delta_sub_dvd {u₁ u₂ : Nat} (h1 : u₁ < m128) (h2 : u₂ < m128) :
     let δ := (u₁ + m128 - u₂) % m128
@@ -648,114 +544,51 @@ private theorem delta_sub_dvd {u₁ u₂ : Nat} (h1 : u₁ < m128) (h2 : u₂ < 
     have : ((u₁ + m128 - u₂ : Nat) : Int) - ((u₁ : Int) - (u₂ : Int)) = (m128 : Int) := by omega
     rw [this]
 
-private theorem mem_liftSet_iff (t₁ t₂ : Tag) (d : Nat) :
-    let δ := (EthLib.Base.ByteOrder.ofLE t₁ + m128 - EthLib.Base.ByteOrder.ofLE t₂) % m128
-    d ∈ liftSet δ ↔
-      ∃ a₁ a₂ : Nat, a₁ < p130 ∧ a₂ < p130 ∧
-        (a₁ + EthLib.Base.ByteOrder.ofLE t₂) % m128 =
-          (a₂ + EthLib.Base.ByteOrder.ofLE t₁) % m128 ∧
-        d = (a₁ + p130 - a₂) % p130 := by
-  intro δ
-  have hMpos : 0 < m128 := by norm_num
-  have hp1 : 1 ≤ p130 := by norm_num
-  have hδ : δ < m128 := Nat.mod_lt _ hMpos
-  have ht₁ : EthLib.Base.ByteOrder.ofLE t₁ < m128 := ofLE_lt_m128 t₁
-  have ht₂ : EthLib.Base.ByteOrder.ofLE t₂ < m128 := ofLE_lt_m128 t₂
-  have hδdvd := delta_sub_dvd ht₁ ht₂
-  constructor
-  · intro hd
-    rcases Finset.mem_image.mp hd with ⟨k, hk, rfl⟩
-    have hbk := (mem_liftKs_iff hδ k).mp hk
-    set v : Int := (δ : Int) + k * (m128 : Int)
-    by_cases hv : 0 ≤ v
-    · have hvlt : v.toNat < p130 := by omega
-      refine ⟨v.toNat, 0, hvlt, by norm_num, ?_, ?_⟩
-      · apply nat_mod_eq_of_int_dvd
-        have hv' : (v.toNat : Int) = (δ : Int) + k * (m128 : Int) := Int.toNat_of_nonneg hv
-        have hrew : ((v.toNat + EthLib.Base.ByteOrder.ofLE t₂ : Nat) : Int) -
-            ((0 + EthLib.Base.ByteOrder.ofLE t₁ : Nat) : Int) =
-            ((δ : Int) - ((EthLib.Base.ByteOrder.ofLE t₁ : Int) -
-              (EthLib.Base.ByteOrder.ofLE t₂ : Int))) + k * (m128 : Int) := by
-          push_cast
-          rw [hv']
-          ring
-        rw [hrew]
-        exact dvd_add hδdvd (dvd_mul_left _ _)
-      · simp only [liftVal, Nat.sub_zero]
-        have hvltI : v < (p130 : Int) := by omega
-        rw [Int.emod_eq_of_lt hv hvltI, Nat.add_mod_right, Nat.mod_eq_of_lt hvlt]
-    · have hneg : 0 ≤ -v := by omega
-      have hnvlt : (-v).toNat < p130 := by omega
-      have hnvpos : 0 < (-v).toNat := by omega
-      refine ⟨0, (-v).toNat, by norm_num, hnvlt, ?_, ?_⟩
-      · apply nat_mod_eq_of_int_dvd
-        have hv' : ((-v).toNat : Int) = -((δ : Int) + k * (m128 : Int)) :=
-          Int.toNat_of_nonneg hneg
-        have hrew : ((0 + EthLib.Base.ByteOrder.ofLE t₂ : Nat) : Int) -
-            (((-v).toNat + EthLib.Base.ByteOrder.ofLE t₁ : Nat) : Int) =
-            ((δ : Int) - ((EthLib.Base.ByteOrder.ofLE t₁ : Int) -
-              (EthLib.Base.ByteOrder.ofLE t₂ : Int))) + k * (m128 : Int) := by
-          push_cast
-          rw [hv']
-          ring
-        rw [hrew]
-        exact dvd_add hδdvd (dvd_mul_left _ _)
-      · simp only [liftVal, Nat.zero_add]
-        have hlt : 0 ≤ v + (p130 : Int) ∧ v + (p130 : Int) < (p130 : Int) := by omega
-        have hmod : v % (p130 : Int) = v + (p130 : Int) := by
-          rw [← Int.add_emod_right, Int.emod_eq_of_lt hlt.1 hlt.2]
-        rw [hmod, Nat.mod_eq_of_lt (by omega)]
-        omega
-  · rintro ⟨a₁, a₂, ha₁, ha₂, hcong, rfl⟩
-    have hdvd1 : (m128 : Int) ∣
-        ((a₁ + EthLib.Base.ByteOrder.ofLE t₂ : Nat) : Int) -
-          ((a₂ + EthLib.Base.ByteOrder.ofLE t₁ : Nat) : Int) :=
-      int_dvd_of_nat_mod_eq hcong
-    have hdvd2 : (m128 : Int) ∣ (a₁ : Int) - (a₂ : Int) - (δ : Int) := by
-      have hrew : (a₁ : Int) - (a₂ : Int) - (δ : Int) =
-          (((a₁ + EthLib.Base.ByteOrder.ofLE t₂ : Nat) : Int) -
-            ((a₂ + EthLib.Base.ByteOrder.ofLE t₁ : Nat) : Int)) -
-          ((δ : Int) - ((EthLib.Base.ByteOrder.ofLE t₁ : Int) -
-            (EthLib.Base.ByteOrder.ofLE t₂ : Int))) := by
-        push_cast
-        ring
-      rw [hrew]
-      exact dvd_sub hdvd1 hδdvd
-    rcases hdvd2 with ⟨k, hk_eq⟩
-    have hval : (δ : Int) + k * (m128 : Int) = (a₁ : Int) - (a₂ : Int) := by linarith
-    have hk : k ∈ liftKs δ := by
-      rw [mem_liftKs_iff hδ, hval]
+private theorem mem_liftSet {t₁ t₂ : Tag} {a₁ a₂ : Nat} (ha₁ : a₁ < p130) (ha₂ : a₂ < p130)
+    (hcong : (a₁ + EthLib.Base.ByteOrder.ofLE t₂) % m128 =
+      (a₂ + EthLib.Base.ByteOrder.ofLE t₁) % m128) :
+    (a₁ + p130 - a₂) % p130 ∈
+      liftSet ((EthLib.Base.ByteOrder.ofLE t₁ + m128 - EthLib.Base.ByteOrder.ofLE t₂) % m128) := by
+  set δ := (EthLib.Base.ByteOrder.ofLE t₁ + m128 - EthLib.Base.ByteOrder.ofLE t₂) % m128
+  have hδ : δ < m128 := Nat.mod_lt _ (by norm_num)
+  have hδdvd := delta_sub_dvd (ofLE_lt_m128 t₁) (ofLE_lt_m128 t₂)
+  have hdvd1 : (m128 : Int) ∣
+      ((a₁ + EthLib.Base.ByteOrder.ofLE t₂ : Nat) : Int) -
+        ((a₂ + EthLib.Base.ByteOrder.ofLE t₁ : Nat) : Int) :=
+    int_dvd_of_nat_mod_eq hcong
+  have hdvd2 : (m128 : Int) ∣ (a₁ : Int) - (a₂ : Int) - (δ : Int) := by
+    have hrew : (a₁ : Int) - (a₂ : Int) - (δ : Int) =
+        (((a₁ + EthLib.Base.ByteOrder.ofLE t₂ : Nat) : Int) -
+          ((a₂ + EthLib.Base.ByteOrder.ofLE t₁ : Nat) : Int)) -
+        ((δ : Int) - ((EthLib.Base.ByteOrder.ofLE t₁ : Int) -
+          (EthLib.Base.ByteOrder.ofLE t₂ : Int))) := by
+      push_cast
+      ring
+    rw [hrew]
+    exact dvd_sub hdvd1 hδdvd
+  rcases hdvd2 with ⟨k, hk_eq⟩
+  have hval : (δ : Int) + k * (m128 : Int) = (a₁ : Int) - (a₂ : Int) := by linarith
+  have hk : k ∈ Finset.Ico (-4 : Int) 4 := by
+    have hp : (p130 : Int) = 4 * (m128 : Int) - 5 := by norm_num
+    have hM : (0 : Int) < (m128 : Int) := by norm_num
+    have hδI : (δ : Int) < (m128 : Int) := Int.ofNat_lt.mpr hδ
+    have h₁ : (a₁ : Int) < (p130 : Int) := Int.ofNat_lt.mpr ha₁
+    have h₂ : (a₂ : Int) < (p130 : Int) := Int.ofNat_lt.mpr ha₂
+    have hlo : -4 ≤ k := by nlinarith
+    have hhi : k ≤ 3 := by nlinarith
+    exact Finset.mem_Ico.mpr ⟨hlo, by omega⟩
+  unfold liftSet
+  refine Finset.mem_image.mpr ⟨k, hk, ?_⟩
+  simp only [liftVal, hval]
+  have h1 : ((a₁ : Int) - (a₂ : Int)) % (p130 : Int) =
+      (((a₁ + p130 - a₂) % p130 : Nat) : Int) := by
+    have h2 : (a₁ : Int) - (a₂ : Int) + (p130 : Int) = ((a₁ + p130 - a₂ : Nat) : Int) := by
       omega
-    refine Finset.mem_image.mpr ⟨k, hk, ?_⟩
-    simp only [liftVal, hval]
-    have h1 : ((a₁ : Int) - (a₂ : Int)) % (p130 : Int) =
-        (((a₁ + p130 - a₂) % p130 : Nat) : Int) := by
-      have h2 : (a₁ : Int) - (a₂ : Int) + (p130 : Int) = ((a₁ + p130 - a₂ : Nat) : Int) := by
-        omega
-      rw [← Int.add_emod_right, h2]
-      norm_cast
-    rw [h1, Int.toNat_natCast]
+    rw [← Int.add_emod_right, h2]
+    norm_cast
+  rw [h1, Int.toNat_natCast]
 
-private theorem card_lift_dichotomy (t₁ t₂ : Tag) :
-    -- The modular difference between the two tags and its lift cap.
-    let δ := (EthLib.Base.ByteOrder.ofLE t₁ + m128 - EthLib.Base.ByteOrder.ofLE t₂) % m128
-    let liftCap := if 6 ≤ δ ∧ δ ≤ m128 - 6 then 8 else 7
-    -- Exactly `liftCap` accumulator differences modulo `2^130 - 5` match this tag difference.
-    Nat.card {d : Nat //
-      ∃ a₁ a₂ : Nat, a₁ < p130 ∧ a₂ < p130 ∧
-        (a₁ + EthLib.Base.ByteOrder.ofLE t₂) % m128 =
-          (a₂ + EthLib.Base.ByteOrder.ofLE t₁) % m128 ∧
-        d = (a₁ + p130 - a₂) % p130} = liftCap := by
-  intro δ liftCap
-  have heq : {d : Nat //
-      ∃ a₁ a₂ : Nat, a₁ < p130 ∧ a₂ < p130 ∧
-        (a₁ + EthLib.Base.ByteOrder.ofLE t₂) % m128 =
-          (a₂ + EthLib.Base.ByteOrder.ofLE t₁) % m128 ∧
-        d = (a₁ + p130 - a₂) % p130} ≃ (liftSet δ : Set Nat) :=
-    Equiv.subtypeEquivRight fun d => (mem_liftSet_iff t₁ t₂ d).symm
-  rw [Nat.card_congr heq, Nat.card_coe_set_eq, Set.ncard_coe_finset, card_liftSet]
-
-/-! ### Section 4: Polynomial model over `ZMod (2^130 - 5)` and Bernstein Theorem 3.3 bound -/
+/-! ### The polynomial over `ZMod (2^130 - 5)` and the forgery bound -/
 
 private def chunkCoeff (msg : ByteArray) (i : Nat) : Nat :=
   let chunk := msg.extract (16 * i) (16 * i + 16)
@@ -1003,11 +836,8 @@ private noncomputable def candR (m₁ m₂ : ByteArray) (t₁ t₂ : Tag) : Fins
   (liftSet δ).biUnion (diffPolyRootsVal m₁ m₂)
 
 private theorem card_candR_le (m₁ m₂ : ByteArray) (t₁ t₂ : Tag) :
-    let δ := (EthLib.Base.ByteOrder.ofLE t₁ + m128 - EthLib.Base.ByteOrder.ofLE t₂) % m128
-    let liftCap := if 6 ≤ δ ∧ δ ≤ m128 - 6 then 8 else 7
-    (candR m₁ m₂ t₁ t₂).card ≤
-      liftCap * max ((m₁.size + 15) / 16) ((m₂.size + 15) / 16) := by
-  intro δ liftCap
+    (candR m₁ m₂ t₁ t₂).card ≤ 8 * max ((m₁.size + 15) / 16) ((m₂.size + 15) / 16) := by
+  set δ := (EthLib.Base.ByteOrder.ofLE t₁ + m128 - EthLib.Base.ByteOrder.ofLE t₂) % m128
   have : Fact (Nat.Prime p130) := ⟨prime_p130⟩
   have hstep : ∀ d ∈ liftSet δ,
       (diffPolyRootsVal m₁ m₂ d).card ≤
@@ -1026,8 +856,8 @@ private theorem card_candR_le (m₁ m₂ : ByteArray) (t₁ t₂ : Tag) :
         Finset.sum_le_sum hstep
     _ = (liftSet δ).card * max ((m₁.size + 15) / 16) ((m₂.size + 15) / 16) := by
         simp
-    _ = liftCap * max ((m₁.size + 15) / 16) ((m₂.size + 15) / 16) := by
-        rw [card_liftSet]
+    _ ≤ 8 * max ((m₁.size + 15) / 16) ((m₂.size + 15) / 16) :=
+        Nat.mul_le_mul_right _ (card_liftSet_le δ)
 
 private theorem cong_iff_targetPad_eq {a₁ a₂ u₁ u₂ : Nat}
     (hu₁ : u₁ < m128) (hu₂ : u₂ < m128) :
@@ -1084,7 +914,7 @@ private theorem clampR_mem_candR {m₁ m₂ : ByteArray} (hne : m₁ ≠ m₂) {
   set d := (a₁ + p130 - a₂) % p130
   have hd_mem : d ∈ liftSet
       ((EthLib.Base.ByteOrder.ofLE t₁ + m128 - EthLib.Base.ByteOrder.ofLE t₂) % m128) :=
-    (mem_liftSet_iff t₁ t₂ d).mpr ⟨a₁, a₂, ha₁, ha₂, hcong, rfl⟩
+    mem_liftSet ha₁ ha₂ hcong
   have hd_zmod : (d : ZMod p130) = (a₁ : ZMod p130) - (a₂ : ZMod p130) := by
     have hsum : (d + a₂) % p130 = a₁ := by
       by_cases hle : a₂ ≤ a₁
@@ -1112,12 +942,19 @@ private theorem clampR_mem_candR {m₁ m₂ : ByteArray} (hne : m₁ ≠ m₂) {
   refine Finset.mem_biUnion.mpr ⟨d, hd_mem, Finset.mem_image.mpr ⟨(r : ZMod p130), hroot, ?_⟩⟩
   rw [ZMod.val_natCast, Nat.mod_eq_of_lt hrlt]
 
-private theorem bernstein_forgery_bound (t₁ t₂ : Tag) {m₁ m₂ : ByteArray} (hne : m₁ ≠ m₂) :
-    let δ := (EthLib.Base.ByteOrder.ofLE t₁ + m128 - EthLib.Base.ByteOrder.ofLE t₂) % m128
-    let liftCap := if 6 ≤ δ ∧ δ ≤ m128 - 6 then 8 else 7
+/-- At most `8 * L * 2^22` keys give two distinct messages of `L` blocks two chosen tags.
+
+This is Theorem 3.3 of [Poly1305-AES][poly1305], with `L` the blocks of the longer message.
+
+So at most a fraction `8 * L / 2^106` of the `2^128` keys that give the first tag give both.
+
+[poly1305]: https://cr.yp.to/mac/poly1305-20050329.pdf -/
+public theorem card_poly1305_pair_le (t₁ t₂ : Tag) {m₁ m₂ : ByteArray}
+    -- The two messages are distinct.
+    (hne : m₁ ≠ m₂) :
+    -- At most 8 keys per block of the longer message for each `r`, times the 22 cleared bits.
     Nat.card {k : Key // poly1305 k m₁ = t₁ ∧ poly1305 k m₂ = t₂} ≤
-      liftCap * max ((m₁.size + 15) / 16) ((m₂.size + 15) / 16) * 2 ^ 22 := by
-  intro δ liftCap
+      8 * max ((m₁.size + 15) / 16) ((m₂.size + 15) / 16) * 2 ^ 22 := by
   let f : {k : Key // poly1305 k m₁ = t₁ ∧ poly1305 k m₂ = t₂} →
       {r : Nat // r ∈ candR m₁ m₂ t₁ t₂} × (Cleared → Bool) :=
     fun ⟨k, h1, h2⟩ => (⟨clampR k, clampR_mem_candR hne h1 h2⟩, (keyFullEquiv k).2.1)
@@ -1139,7 +976,7 @@ private theorem bernstein_forgery_bound (t₁ t₂ : Tag) {m₁ m₂ : ByteArray
   rw [Nat.card_prod, hcard, nat_card_cleared_fun] at hle
   exact le_trans hle (Nat.mul_le_mul_right (2 ^ 22) (card_candR_le m₁ m₂ t₁ t₂))
 
-/-! ### Section 5: Exact same-length 16-byte `8 * 2^22` sharpness witness -/
+/-! ### Two one-block messages reach the bound -/
 
 private def wM1 : ByteArray :=
   ⟨#[149, 246, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 191, 127]⟩
@@ -1167,27 +1004,20 @@ private theorem wR_injective : Function.Injective wR := by
   apply Fin.ext
   omega
 
-private theorem sharpness_witness :
+/-- Two one-block messages get two chosen tags under exactly `8 * 2^22` keys, the bound. -/
+public theorem exists_poly1305_pair_sharp :
+    -- Two distinct 16-byte messages and two tags.
     ∃ (m₁ m₂ : ByteArray) (t₁ t₂ : Tag),
       m₁ ≠ m₂ ∧ m₁.size = 16 ∧ m₂.size = 16 ∧
+      -- Exactly 8 values of `r`, each with `2^22` keys.
       Nat.card {k : Key // poly1305 k m₁ = t₁ ∧ poly1305 k m₂ = t₂} = 8 * 2 ^ 22 := by
-  have : Finite Key := finite_key
+  have : Finite Key := Finite.of_equiv _ keyFullEquiv.symm
   have hne : wM1 ≠ wM2 := by decide
   have hsz1 : wM1.size = 16 := rfl
   have hsz2 : wM2.size = 16 := rfl
   refine ⟨wM1, wM2, wT1, wT2, hne, hsz1, hsz2, Nat.le_antisymm ?_ ?_⟩
-  · have hub := bernstein_forgery_bound wT1 wT2 hne
-    dsimp only at hub
-    have hmax : max ((wM1.size + 15) / 16) ((wM2.size + 15) / 16) = 1 := by
-      rw [hsz1, hsz2]
-      decide
-    rw [hmax, Nat.mul_one] at hub
-    have hcap : (if 6 ≤ (EthLib.Base.ByteOrder.ofLE wT1 + m128 -
-          EthLib.Base.ByteOrder.ofLE wT2) % m128 ∧
-        (EthLib.Base.ByteOrder.ofLE wT1 + m128 -
-          EthLib.Base.ByteOrder.ofLE wT2) % m128 ≤ m128 - 6 then 8 else 7) ≤ 8 := by
-      split <;> omega
-    exact le_trans hub (Nat.mul_le_mul_right (2 ^ 22) hcap)
+  · have hub := card_poly1305_pair_le wT1 wT2 hne
+    rwa [hsz1, hsz2] at hub
   · let f : Fin 8 × (Cleared → Bool) → {k : Key // poly1305 k wM1 = wT1 ∧ poly1305 k wM2 = wT2} :=
       fun ⟨j, h⟩ =>
         let g : Kept → Bool := fun i => (wR j).testBit i.1.val
@@ -1224,7 +1054,7 @@ private theorem sharpness_witness :
     rw [Nat.card_prod, Nat.card_fin, nat_card_cleared_fun] at hle
     exact hle
 
-/-! ### Section 6: RFC 8439 `macData` injectivity and nonce-reuse key recovery + forgery -/
+/-! ### The MAC input of the AEAD, and nonce reuse -/
 
 private theorem size_pad16 (b : ByteArray) :
     (pad16 b).size = (16 - b.size % 16) % 16 := by
@@ -1255,16 +1085,26 @@ private theorem checkLengths_bounds {a c : Nat} (h : checkLengths a c = .ok ()) 
       cases h
     · omega
 
+private theorem checkLengths_of_bounds {a c : Nat} (ha : a < 2 ^ 64)
+    (hc : c ≤ (2 ^ 32 - 1) * 64) : checkLengths a c = .ok () := by
+  unfold checkLengths
+  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+
 private theorem byteArray_append_eq_iff {a₁ b₁ a₂ b₂ : ByteArray} (hsz : a₁.size = a₂.size)
     (heq : a₁ ++ b₁ = a₂ ++ b₂) : a₁ = a₂ ∧ b₁ = b₂ := by
   have ha : a₁ = a₂ := ByteArray.append_inj_left heq hsz
   rw [ha, ByteArray.append_right_inj] at heq
   exact ⟨ha, heq⟩
 
-private theorem macData_injective_priv {aad₁ ct₁ aad₂ ct₂ : ByteArray}
+/-- Within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext. -/
+public theorem macData_injective {aad₁ ct₁ aad₂ ct₂ : ByteArray}
+    -- The first pair meets the limits of RFC 8439 §2.8.
     (h1 : checkLengths aad₁.size ct₁.size = .ok ())
+    -- The second pair meets the limits of RFC 8439 §2.8.
     (h2 : checkLengths aad₂.size ct₂.size = .ok ())
+    -- The two MAC inputs are equal.
     (heq : macData aad₁ ct₁ = macData aad₂ ct₂) :
+    -- Both the AAD and the ciphertext match.
     aad₁ = aad₂ ∧ ct₁ = ct₂ := by
   obtain ⟨ha1, hc1⟩ := checkLengths_bounds h1
   obtain ⟨ha2, hc2⟩ := checkLengths_bounds h2
@@ -1303,134 +1143,40 @@ private theorem macData_injective_priv {aad₁ ct₁ aad₂ ct₂ : ByteArray}
   obtain ⟨haad, _⟩ := byteArray_append_eq_iff haad_sz haadp
   exact ⟨haad, hct⟩
 
-private theorem high16_eq_get (k : Key) :
-    high16 k =
-      Vector.ofFn fun i : Fin 16 => k.get ⟨16 + i.val, Nat.add_lt_add_left i.isLt 16⟩ := by
-  apply Vector.ext
-  intro i hi
-  simp only [high16, Vector.getElem_ofFn]
-  rfl
+/-- Two encryptions under one key and nonce leave at most `8 * L` candidates for the one-time key.
 
-/-- The Poly1305 prime modulus `2^130 - 5` is prime. -/
-public theorem prime_poly1305Modulus :
-    -- The modulus of RFC 8439 §2.5 is prime.
-    Nat.Prime (2 ^ 130 - 5) :=
-  prime_p130
+`L` counts the blocks of the longer MAC input, and the real one-time key is a candidate.
 
-/-- The clamped key map takes exactly `2^106` distinct values. -/
-public theorem card_range_clampR :
-    -- Clamping clears 22 bits of the 128-bit `r` half, leaving `2^106` values.
-    Nat.card (Set.range clampR) = 2 ^ 106 :=
-  _root_.EthLib.Cryptography.ChaCha20Poly1305.card_range_clampR_priv
-
-/-- Every clamped key value has exactly `2^150` preimages among 256-bit keys. -/
-public theorem card_clampR_fiber_eq {r : Nat}
-    -- The value lies in the image of clamping.
-    (hr : r ∈ Set.range clampR) :
-    -- Exactly `2^150` keys clamp to `r`.
-    Nat.card { k : Key // clampR k = r } = 2 ^ 150 :=
-  card_clampR_fiber hr
-
-/-- For any message and tag, exactly `2^128` keys produce that tag. -/
-public theorem card_poly1305_eq (msg : ByteArray) (t : Tag) :
-    -- Marginal tag uniformity over all 256-bit keys.
-    Nat.card { k : Key // poly1305 k msg = t } = 2 ^ 128 :=
-  card_poly1305_marginal msg t
-
-/-- For any message, tag, and clamped `r`, exactly `2^22` keys produce that tag. -/
-public theorem card_poly1305_eq_of_clampR (msg : ByteArray) (t : Tag) {r : Nat}
-    -- The value lies in the image of clamping.
-    (hr : r ∈ Set.range clampR) :
-    -- Exactly `2^22` keys with clamped value `r` map `msg` to `t`.
-    Nat.card { k : Key // clampR k = r ∧ poly1305 k msg = t } = 2 ^ 22 :=
-  card_poly1305_fiber msg t hr
-
-/-- Exact 7-vs-8 modular-lift dichotomy for a pair of Poly1305 tags. -/
-public theorem card_poly1305_lift (t₁ t₂ : Tag) :
-    -- The modular-lift count is `8` when the tag difference lies in `[6, 2^128 - 6]`, else `7`.
-    let p := 2 ^ 130 - 5
-    let m := 2 ^ 128
-    let δ := (EthLib.Base.ByteOrder.ofLE t₁ + m - EthLib.Base.ByteOrder.ofLE t₂) % m
-    Nat.card { d : Nat //
-      ∃ a₁ a₂ : Nat, a₁ < p ∧ a₂ < p ∧
-        (a₁ + EthLib.Base.ByteOrder.ofLE t₂) % m =
-          (a₂ + EthLib.Base.ByteOrder.ofLE t₁) % m ∧
-        d = (a₁ + p - a₂) % p } =
-      if 6 ≤ δ ∧ δ ≤ m - 6 then 8 else 7 :=
-  card_lift_dichotomy t₁ t₂
-
-/-- Bernstein Theorem 3.3 differential forgery bound for two distinct messages. -/
-public theorem card_poly1305_pair_le (t₁ t₂ : Tag) {m₁ m₂ : ByteArray}
-    -- The two messages are distinct.
-    (hne : m₁ ≠ m₂) :
-    -- At most `liftCap * maxBlocks * 2^22` keys produce both tags.
-    let m := 2 ^ 128
-    let δ := (EthLib.Base.ByteOrder.ofLE t₁ + m - EthLib.Base.ByteOrder.ofLE t₂) % m
-    let liftCap := if 6 ≤ δ ∧ δ ≤ m - 6 then 8 else 7
-    Nat.card { k : Key // poly1305 k m₁ = t₁ ∧ poly1305 k m₂ = t₂ } ≤
-      liftCap * max ((m₁.size + 15) / 16) ((m₂.size + 15) / 16) * 2 ^ 22 :=
-  bernstein_forgery_bound t₁ t₂ hne
-
-/-- The `8 * 2^22` single-block differential bound is attained by two 16-byte messages. -/
-public theorem exists_poly1305_pair_sharp :
-    -- Two distinct 16-byte messages and two tags attain `8 * 2^22` colliding keys.
-    ∃ (m₁ m₂ : ByteArray) (t₁ t₂ : Tag),
-      m₁ ≠ m₂ ∧ m₁.size = 16 ∧ m₂.size = 16 ∧
-      Nat.card { k : Key // poly1305 k m₁ = t₁ ∧ poly1305 k m₂ = t₂ } = 8 * 2 ^ 22 :=
-  sharpness_witness
-
-/-- Within RFC 8439 §2.8 length limits, `macData` determines both `aad` and `ciphertext`. -/
-public theorem macData_injective {aad₁ ct₁ aad₂ ct₂ : ByteArray}
-    -- The first pair meets the RFC 8439 §2.8 length limits.
-    (h1 : checkLengths aad₁.size ct₁.size = .ok ())
-    -- The second pair meets the RFC 8439 §2.8 length limits.
-    (h2 : checkLengths aad₂.size ct₂.size = .ok ())
-    -- The two MAC inputs are equal.
-    (heq : macData aad₁ ct₁ = macData aad₂ ct₂) :
-    -- Both the associated data and the ciphertext match.
-    aad₁ = aad₂ ∧ ct₁ = ct₂ :=
-  macData_injective_priv h1 h2 heq
-
-/-- Reusing a nonce on two distinct messages yields a bounded set of one-time key candidates.
-
-The set contains the real `(r, s)` pair and forges valid tags for any third message. -/
+So reuse of a nonce, which RFC 8439 §4 forbids, makes forgery a matter of `8 * L` guesses. -/
 public theorem exists_nonceReuse_keyRecovery {aad₁ ct₁ aad₂ ct₂ : ByteArray}
-    -- The first pair meets the RFC 8439 §2.8 length limits.
-    (hlen₁ : checkLengths aad₁.size ct₁.size = .ok ())
-    -- The second pair meets the RFC 8439 §2.8 length limits.
-    (hlen₂ : checkLengths aad₂.size ct₂.size = .ok ())
-    -- The two transcripts differ in associated data or ciphertext.
+    -- The two transcripts differ in AAD or ciphertext.
     (hne : (aad₁, ct₁) ≠ (aad₂, ct₂))
+    -- The tags of the two transcripts.
     (t₁ t₂ : Tag) :
-    -- A bounded candidate set `S` recovers the one-time `(r, s)` and forges any third message.
-    let m := 2 ^ 128
-    let δ := (EthLib.Base.ByteOrder.ofLE t₁ + m - EthLib.Base.ByteOrder.ofLE t₂) % m
-    let liftCap := if 6 ≤ δ ∧ δ ≤ m - 6 then 8 else 7
-    let maxL :=
-      max ((aad₁.size + 15) / 16 + (ct₁.size + 15) / 16 + 1)
-          ((aad₂.size + 15) / 16 + (ct₂.size + 15) / 16 + 1)
+    -- A set of candidates for `r` and `s`, chosen from the two transcripts alone.
     ∃ S : Finset (Nat × Nat),
-      S.card ≤ liftCap * maxL ∧
+      -- At most 8 candidates per block of the longer MAC input.
+      S.card ≤ 8 * max ((aad₁.size + 15) / 16 + (ct₁.size + 15) / 16 + 1)
+        ((aad₂.size + 15) / 16 + (ct₂.size + 15) / 16 + 1) ∧
+      -- Whatever key and nonce produced both transcripts,
       ∀ (key : Key) (nonce : Nonce) (p₁ p₂ : ByteArray),
         encrypt key nonce aad₁ p₁ = .ok (ct₁, t₁) →
         encrypt key nonce aad₂ p₂ = .ok (ct₂, t₂) →
         ∃ rs ∈ S,
+          -- one candidate is the clamped `r` of the one-time key,
           rs.1 = clampR (poly1305Key key nonce) ∧
+          -- with the `s` of the one-time key, bytes 16 to 31,
           rs.2 = EthLib.Base.ByteOrder.ofLE
-            (Vector.ofFn fun i : Fin 16 =>
-              (poly1305Key key nonce).get ⟨16 + i.val, Nat.add_lt_add_left i.isLt 16⟩) ∧
+            (Vector.ofFn fun i : Fin 16 => (poly1305Key key nonce)[16 + i.val]'(by omega)) ∧
+          -- and its tag on any further transcript within the limits passes decryption.
           ∀ (aad₃ ct₃ : ByteArray),
             checkLengths aad₃.size ct₃.size = .ok () →
             ∃ p₃ : ByteArray,
               decrypt key nonce aad₃ ct₃
                 (EthLib.Base.ByteOrder.toLE 16
                   (poly1305Accumulator rs.1 (macData aad₃ ct₃) + rs.2)) = .ok p₃ := by
-  intro m δ liftCap maxL
   set M₁ := macData aad₁ ct₁
   set M₂ := macData aad₂ ct₂
-  have hMne : M₁ ≠ M₂ := fun h => by
-    obtain ⟨ha, hc⟩ := macData_injective_priv hlen₁ hlen₂ h
-    exact hne (Prod.ext ha hc)
   have hbl₁ : (M₁.size + 15) / 16 = (aad₁.size + 15) / 16 + (ct₁.size + 15) / 16 + 1 :=
     blocks_macData aad₁ ct₁
   have hbl₂ : (M₂.size + 15) / 16 = (aad₂.size + 15) / 16 + (ct₂.size + 15) / 16 + 1 :=
@@ -1441,16 +1187,21 @@ public theorem exists_nonceReuse_keyRecovery {aad₁ ct₁ aad₂ ct₂ : ByteAr
   · refine le_trans Finset.card_image_le ?_
     simpa only [hbl₁, hbl₂] using card_candR_le M₁ M₂ t₁ t₂
   · intro key nonce p₁ p₂ henc₁ henc₂
-    obtain ⟨_, _, _, _, ht₁⟩ := (encrypt_eq_ok_iff key nonce aad₁ p₁ ct₁ t₁).mp henc₁
-    obtain ⟨_, _, _, _, ht₂⟩ := (encrypt_eq_ok_iff key nonce aad₂ p₂ ct₂ t₂).mp henc₂
+    obtain ⟨ha₁, hp₁, hc₁, _, ht₁⟩ := (encrypt_eq_ok_iff key nonce aad₁ p₁ ct₁ t₁).mp henc₁
+    obtain ⟨ha₂, hp₂, hc₂, _, ht₂⟩ := (encrypt_eq_ok_iff key nonce aad₂ p₂ ct₂ t₂).mp henc₂
+    have hMne : M₁ ≠ M₂ := fun h => by
+      obtain ⟨ha, hc⟩ := macData_injective (checkLengths_of_bounds ha₁ (hc₁ ▸ hp₁))
+        (checkLengths_of_bounds ha₂ (hc₂ ▸ hp₂)) h
+      exact hne (Prod.ext ha hc)
     have htag₁ : poly1305 (poly1305Key key nonce) M₁ = t₁ := ht₁.symm
     have htag₂ : poly1305 (poly1305Key key nonce) M₂ = t₂ := ht₂.symm
     set otk := poly1305Key key nonce
     set r := clampR otk
     set s := EthLib.Base.ByteOrder.ofLE
-      (Vector.ofFn fun i : Fin 16 => otk.get ⟨16 + i.val, Nat.add_lt_add_left i.isLt 16⟩)
+      (Vector.ofFn fun i : Fin 16 => otk[16 + i.val]'(by omega))
     have hs_eq : s = (keyFullEquiv otk).2.2.val := by
-      rw [keyFullEquiv_snd_snd, high16_eq_get]
+      rw [keyFullEquiv_snd_snd]
+      rfl
     have hs_pad : s = targetPad r M₁ t₁ := by
       rw [hs_eq]
       exact (poly1305_eq_iff otk M₁ t₁).mp htag₁

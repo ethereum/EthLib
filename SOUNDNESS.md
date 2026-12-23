@@ -1219,11 +1219,7 @@ The ChaCha20-Poly1305 proofs cover output length, counter exhaustion, rejection 
 `crypt_crypt` proves that the cipher, run twice under one key, counter and nonce, gives back its input.
 `decrypt_encrypt` proves that decryption of an honest ciphertext and tag returns the plaintext.
 `tag_eq_of_decrypt_eq_ok` proves that no other tag passes for that ciphertext.
-These round-trip theorems are statements about the definitions alone.
-`prime_poly1305Modulus`, `card_range_clampR` and `card_clampR_fiber_eq` (`Proofs/ChaCha20Poly1305/Poly1305Security.lean`) prove that `2^130 - 5` is prime and clamping has `2^106` outputs with uniform `2^150` fibers.
-`card_poly1305_eq` and `card_poly1305_eq_of_clampR` prove marginal tag uniformity.
-`card_poly1305_lift`, `card_poly1305_pair_le` and `exists_poly1305_pair_sharp` prove Bernstein's Theorem 3.3 differential forgery bound (`7` vs `8` modular lifts, attained at `8 * 2^22` on 16-byte messages).
-`macData_injective` and `exists_nonceReuse_keyRecovery` prove RFC 8439 `macData` injectivity and bounded `(r, s)` key recovery with universal forgery on nonce reuse.
+These are statements about the definitions alone, not about their security.
 The clamp of the Poly1305 key has its own theorem.
 `testBit_clampR` gives every bit of `r` without the mask, by its place in the little-endian 32-bit words of `r`: the top four bits of bytes 3, 7, 11 and 15 and the bottom two bits of bytes 4, 8 and 12 are clear, and every other bit of the low 16 bytes of the key is kept.
 So a clamp with another mask would fail it.
@@ -1254,6 +1250,18 @@ The theorems hold for every input, with no evaluation of test vectors in the ker
 Like the theorems above, they are about what the definitions compute, not about their security or their timing.
 The Python tests compare the bindings with the RFC 7748 and RFC 8439 vectors.
 The million-iteration X25519 vector requires `ETHLIB_SLOW_VECTORS=1`.
+
+Poly1305 has security theorems too (`Proofs/ChaCha20Poly1305/Poly1305Security.lean`).
+They count one-time keys among all `2^256`, so they bound probabilities only for a uniform one-time key.
+RFC 8439 §2.5 requires that key to be unpredictable, and the AEAD derives it with ChaCha20, whose pseudorandomness no theorem proves.
+`prime_poly1305Modulus` proves that `2^130 - 5` is prime.
+`card_range_clampR` and `card_clampR_fiber_eq` prove that the clamp of `r` takes `2^106` values, each from `2^150` keys.
+`card_poly1305_eq` proves that each tag of a message comes from `2^128` keys, and `card_poly1305_eq_of_clampR` gives `2^22` keys for each clamped `r`.
+`card_poly1305_pair_le` proves Theorem 3.3 of [Poly1305-AES](https://cr.yp.to/mac/poly1305-20050329.pdf): two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys.
+`exists_poly1305_pair_sharp` proves that two one-block messages reach that bound.
+`macData_injective` proves that, within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.
+`exists_nonceReuse_keyRecovery` proves that two encryptions under one key and nonce leave at most `8 * L` candidates for the one-time key, with `L` the blocks of the longer MAC input, and the real one forges a tag for any other AAD and ciphertext within the limits.
+RFC 8439 §4 forbids that reuse; the set exists, and no theorem bounds the cost of computing it.
 
 ### libp2p TLS certificates
 
