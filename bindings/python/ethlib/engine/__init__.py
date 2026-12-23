@@ -350,6 +350,9 @@ def prepare_execution_payload_gloas(
     """
     Gloas to PQ: the forkchoice update and payload attributes of a proposer on a store.
 
+    Replay uses the EIP-8560 settings of `consensus.fork_choice` in `config`.
+    A missing required Izar epoch raises ProposerError with code 0.
+
     At PQ, a replay with `verify=True` checks STARK proofs too, through the `pq` extra.
     """
     # The steps take the form of those of `consensus.fork_choice`, which build the store.
@@ -420,7 +423,12 @@ def payload_attributes_event_gloas(
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
-    """Gloas: the Beacon API payload attributes event of a proposer on a store."""
+    """
+    Gloas: the Beacon API payload attributes event of a proposer on a store.
+
+    Replay uses the EIP-8560 settings of `consensus.fork_choice` in `config`.
+    A missing required Izar epoch raises ProposerError with code 0.
+    """
     # The arguments are those of `prepare_execution_payload_gloas`, without custody columns.
     # The event reads the state of the attributes, the one on which the proposer builds.
     return _native.engine_payload_attributes_event_gloas(
@@ -452,6 +460,9 @@ def finalized_execution_block_hash(
 ) -> bytes:
     """
     Bellatrix to PQ: the finalized block hash of an update on a store, or ForkChoiceError.
+
+    Replay uses the EIP-8560 settings of `consensus.fork_choice` in `config`.
+    A missing required Izar epoch raises ForkChoiceError with code 0.
 
     At PQ, a replay with `verify=True` checks STARK proofs too, through the `pq` extra.
     """

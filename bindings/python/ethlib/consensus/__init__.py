@@ -1105,9 +1105,16 @@ def fork_choice(
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
 
     EIP-8560 applies by default from Gloas up to but excluding `IZAR_FORK_EPOCH`.
-    For attester slashings from Gloas, supply that epoch in `config`.
-    Set `ENFORCE_EIP_8560` to False to disable the pause.
-    A block uses its slot, and standalone evidence uses the store epoch.
+    Supply that epoch in `config` or set `ENFORCE_EIP_8560` to False to disable the pause.
+    With neither setting, an attester slashing from Gloas raises ForkChoiceError with code 0.
+    A block uses the epoch of its slot, and standalone evidence uses the store epoch.
+    Setting `ENFORCE_EIP_8560` to True without an end epoch raises the error before replay.
+
+    During the pause, a block carrying an attester slashing returns a single error with code 61.
+    A standalone attester slashing leaves the store unchanged and gives `[None]`.
+
+    The same configuration rules apply when another function replays steps to build a store.
+    Queries without a replay configuration cannot replay steps that need the end epoch.
 
     At PQ, `verify=True` checks signatures, and STARK proofs through the `pq` extra.
     The proofs are those of blocks and attester slashings.
@@ -1179,7 +1186,12 @@ def api_resolve(
     queries: Sequence[ApiQuery],
     verify: bool = True,
 ) -> list[ApiAnswer]:
-    """Resolve Beacon API identifiers against the store after the steps of a fork choice case."""
+    """
+    Resolve Beacon API identifiers against the store after the steps of a fork choice case.
+
+    Replay uses the named configuration, which has no Izar epoch.
+    Steps that need that epoch under `fork_choice` raise ForkChoiceError with code 0.
+    """
     # The steps are those of `fork_choice`.
     # Each answer is a dict with the root and slot of the block, or of the block a state follows.
     # The dict also says whether that block is finalized, and gives the index of a validator.
@@ -1494,8 +1506,12 @@ def api_light_client_bootstrap(
     *,
     verify: bool = True,
 ) -> dict[str, Any]:
-    """The Beacon API light client bootstrap of a block of the store, or ForkChoiceError."""
-    # The configuration replaces values of the named one for the bootstrap, not the fork choice.
+    """
+    The Beacon API light client bootstrap of a block of the store, or ForkChoiceError.
+
+    `config` applies only to the bootstrap, after replay.
+    Steps that need the Izar epoch under `fork_choice` raise ForkChoiceError with code 0.
+    """
     # A block that the store lacks, or whose bootstrap cannot be built, raises code 404.
     return _native.consensus_api_light_client_bootstrap(
         name, fork, anchor_state, anchor_block, list(steps), verify, config, root
@@ -1513,7 +1529,12 @@ def api_light_client_bootstrap_ssz(
     *,
     verify: bool = True,
 ) -> bytes:
-    """The Beacon API SSZ body of the light client bootstrap of a block, or ForkChoiceError."""
+    """
+    The Beacon API SSZ body of the light client bootstrap of a block, or ForkChoiceError.
+
+    `config` applies only to the bootstrap, after replay.
+    Steps that need the Izar epoch under `fork_choice` raise ForkChoiceError with code 0.
+    """
     return _native.consensus_api_light_client_bootstrap_ssz(
         name, fork, anchor_state, anchor_block, list(steps), verify, config, root
     )
@@ -2030,9 +2051,10 @@ def gossip_validation(
     The outcome of each gossip message of a topic, in turn, with the reason of a failure.
 
     EIP-8560 applies by default from Gloas up to but excluding `IZAR_FORK_EPOCH`.
-    For attester slashings from Gloas, supply that epoch in `config`.
-    Set `ENFORCE_EIP_8560` to False to disable the pause.
-    A block uses its slot, and standalone evidence uses the store epoch.
+    A block uses the epoch of its slot, and standalone evidence uses the store epoch.
+    For attester slashings from Gloas, supply `IZAR_FORK_EPOCH` in `config`.
+    To disable the pause, set `ENFORCE_EIP_8560` to False.
+    A missing required epoch raises ForkChoiceError with code 0 for the whole call.
 
     At PQ, `verify=True` checks leanXMSS signatures and uses the `pq` extra for STARK proofs.
     This covers blocks imported into the store, aggregates and attester slashings.
@@ -2084,9 +2106,10 @@ def api_post(
     The status, the failed items and the events of each request to a pool or publish endpoint.
 
     EIP-8560 applies by default from Gloas up to but excluding `IZAR_FORK_EPOCH`.
-    For attester slashings from Gloas, supply that epoch in `config`.
-    Set `ENFORCE_EIP_8560` to False to disable the pause.
-    A block uses its slot, and standalone evidence uses the store epoch.
+    A block uses the epoch of its slot, and standalone evidence uses the store epoch.
+    For attester slashings from Gloas, supply `IZAR_FORK_EPOCH` in `config`.
+    To disable the pause, set `ENFORCE_EIP_8560` to False.
+    A missing required epoch raises ForkChoiceError with code 0 for the whole call.
 
     At PQ, `verify=True` uses the `pq` extra where the validation level checks STARK proofs.
     """

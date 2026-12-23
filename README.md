@@ -54,6 +54,33 @@ The theorems about a module live under `Proofs/` in its layer, and the C exports
 
 [`SOUNDNESS.md`](SOUNDNESS.md) says what the proofs establish, and what each use of EthLib trusts on top of them.
 
+## Attester slashings in Python
+
+[Draft EIP-8560](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8560.md#specification) pauses attester slashings from Gloas up to but excluding Izar.
+The PQ branch enables the pause by default.
+Its fork schedule gives no rule for deriving the Izar epoch from `PQ_FORK_EPOCH`.
+Supply the network's `IZAR_FORK_EPOCH` in the `config` argument of `ethlib.consensus.fork_choice`, `gossip_validation` or `api_post`.
+
+This example sets Gloas at epoch 10 and Izar at epoch 12 on a test network.
+
+```python
+config = {"GLOAS_FORK_EPOCH": 10, "IZAR_FORK_EPOCH": 12}
+```
+
+At store epoch 11, gossip ignores a standalone attester slashing.
+A block uses the epoch of its own slot.
+A block from epoch 11 that carries an attester slashing still fails import at epoch 12.
+
+To disable the pause, set `config["ENFORCE_EIP_8560"] = False`.
+Ordinary validation can still reject the input.
+If you omit both `IZAR_FORK_EPOCH` and `ENFORCE_EIP_8560`, the call raises `ForkChoiceError` with code 0 when it needs the end epoch.
+A block needs that epoch if it carries an attester slashing and its slot falls at or after Gloas.
+Standalone evidence needs it once the store reaches Gloas.
+
+The same requirement applies when a query builds its store by replaying steps.
+Queries without a replay configuration, such as `api_resolve`, cannot replay those steps.
+See [the pause and its proofs](SOUNDNESS.md#temporary-pause-on-attester-slashings) for the exact scope.
+
 ## PQ signature checks in Python
 
 For post-quantum (PQ) aggregate verification, use Python 3.11 or later and install the `pq` extra.

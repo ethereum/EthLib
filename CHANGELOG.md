@@ -7305,6 +7305,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, fork choice, gossip and Beacon API submissions enforce the [EIP-8560 pause on attester slashings](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8560.md#specification) ([#7151](https://github.com/ethereum/EthLib/pull/7151)).
+  The pause runs from Gloas up to but excluding Izar.
+  In Python, [supply the Izar epoch](README.md#attester-slashings-in-python) in `config` as `IZAR_FORK_EPOCH` or set `ENFORCE_EIP_8560` to `False`.
+  With neither setting, replay raises an exception with code 0 when it needs the end epoch.
+  This also applies to queries that replay steps to build a store.
+  During the pause, `fork_choice` returns error 61 for a block carrying an attester slashing and gives no outcomes for its operations.
+  In Lean, pass `some (SlashingPause.configure izar)` or `some .disabled` as the new first argument of `replayForkChoice`, `replayForkChoiceConfirming`, `runForkChoiceStep` and `validateGossipInput`.
+  Use `SlashingPause.importBlock` for block steps, which `runForkChoiceStep` no longer handles.
+
 - On the PQ branch, `eth_config` reports Hegotá when the chain schedules it by timestamp ([#7141](https://github.com/ethereum/EthLib/pull/7141)).
   Before activation, `last` shows Hegotá and `next` does too if no other supported fork intervenes.
   At activation, `current` shows Hegotá and both future fields become null.
