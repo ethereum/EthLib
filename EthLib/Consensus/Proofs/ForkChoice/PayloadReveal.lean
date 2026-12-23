@@ -7,9 +7,9 @@ public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 
 These proofs cover the head choice for builder reveal safety in [EIP-7732][eip-7732].
 
-For the previous slot, the full node wins when the payload should be extended.
+For a block of the previous slot, the payload committee's decision picks the full or the empty node.
 
-For other blocks, the heavier viable node wins and ties favor full.
+At any other slot, the full node wins unless the empty node is heavier.
 
 [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
 -/
@@ -96,7 +96,7 @@ private theorem isAncestor_getHead_of_heaviestChild
     (decided : status ≠ .pending)
     -- The head walk succeeds.
     (headOk : store.getHead config = .ok head)
-    -- The walk goes through the pending node.
+    -- The head goes through the pending node.
     (through : store.isAncestor head { root } = .ok true)
     -- A successful choice at the pending node gives the specified child.
     (step : ∀ result,
@@ -357,7 +357,7 @@ theorem Reachable.isAncestor_full_getHead_of_timely
 
 open Models.ForkChoice in
 /-- Except in the slot after the block, the head takes the full node unless empty is heavier. -/
-theorem isAncestor_full_getHead_of_weight
+theorem isAncestor_full_getHead_of_empty_weight_le
     -- Each known parent has a lower slot.
     (lower : store.ParentsBelow)
     -- The fork is Gloas or later.
@@ -365,7 +365,7 @@ theorem isAncestor_full_getHead_of_weight
     {root : Root} {block : BeaconBlock preset fork} {next slot : Slot}
     -- The store holds the block at this root.
     (found : store.blocks[root]? = some block)
-    -- The next slot exists.
+    -- The slot after the block is `next`.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     -- The store is at slot `slot`.
     (current : store.getCurrentSlot config = .ok slot)

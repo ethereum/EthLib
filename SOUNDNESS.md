@@ -13948,16 +13948,16 @@ The theorem derives that each selected voter's latest vote in the proposer's sto
 
 The selected voters must be active and unslashed in the proposer's justified state.
 If the empty node is viable, their stake must cover its weight, including any proposer boost it receives.
-`Store.isAncestor_full_getHead_of_weight` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that the full node wins even on a tie at slot 102.
+`Store.isAncestor_full_getHead_of_empty_weight_le` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that the full node wins even on a tie at slot 102.
 It holds at every slot except the one after the block, where the payload committee decides instead.
 The proposal names the block at slot 100 as its parent and builds on the execution hash in that block's bid.
 This result still assumes the ancestry of the pending node and the votes of the payload committee in the voters' stores.
 
-The remaining cases of reveal safety include
+No theorem states these remaining cases of reveal safety:
 
-- a dishonest proposal in the next slot,
-- several skipped slots after the block, and
-- the child staying in the chain at later slots.
+- A dishonest proposal in the next slot.
+- Several skipped slots after the block.
+- The child staying in the chain at later slots.
 
 `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
 `processBlock_paymentRelease_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives its effect on the payment of the parent.

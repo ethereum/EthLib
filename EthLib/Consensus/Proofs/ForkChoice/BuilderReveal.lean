@@ -58,7 +58,7 @@ private theorem ProposalAt.currentSlot {v : ValidatorIndex} {next : Slot} {time 
   exact e.getCurrentSlot_of_slot_start slots proposal.genesis beginOk
     (proposal.atTime.trans timeEq) (by rw [proposal.atTime]; exact proposal.upToDate)
 
-/-- An honest proposer extends a full ancestor when no block intervenes. -/
+/-- An honest proposer whose head goes through a full node with no child after it extends it. -/
 private theorem ProposalAt.extendsPayload_of_full
     -- An honest proposal at slot `next`.
     {v : ValidatorIndex} {next : Slot} {time n : ℕ} {signed : SignedBeaconBlock preset fork}
@@ -67,7 +67,7 @@ private theorem ProposalAt.extendsPayload_of_full
     {gloas : .glamsterdam ≤ fork} {root : Root} {block : BeaconBlock preset fork}
     -- The proposer holds the block at this root.
     (found : ((e.world n).state v).blocks[root]? = some block)
-    -- The proposal is at most two slots after the block.
+    -- The proposal is at most two slots after the block, so at most one slot lies between them.
     (close : next.toNat ≤ block.slot.toNat + 2)
     -- No held child of the block sits strictly between its slot and the proposal slot.
     (last : ∀ (r : Root) (b : BeaconBlock preset fork),
@@ -82,7 +82,7 @@ private theorem ProposalAt.extendsPayload_of_full
       (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (block.body.signedExecutionPayloadBid gloas).message.blockHash := by
   obtain ⟨head, parent, headOk, headRoot, parentFound, status⟩ := proposal.onHead
-  -- The proposer duty reads a head strictly before the proposal slot.
+  -- The head block of the proposer duty sits strictly before the proposal slot.
   obtain ⟨h, b, _, _, read, held, earlier, -⟩ := proposal.names
   have same : h = head := Except.ok.inj (read.symm.trans headOk)
   subst h
@@ -104,7 +104,7 @@ private theorem ProposalAt.extendsPayload_of_full
       rw [UInt64.le_iff_toNat_le] at above ⊢
       omega
     rw [Store.getAncestor_of_le grandFound grandLe, Except.ok.injEq] at rest
-    -- So the head block is a child of the block, and it cannot sit before the proposal slot.
+    -- So the head block is a child before the proposal slot, and so no later than the block.
     exact last _ _ atHead (congrArg ForkChoiceNode.root rest) earlier
   -- The walk from the head to the slot of the block stops at the head, so the head is that node.
   rw [Store.getAncestor_of_le (headRoot ▸ parentFound) parentLe, Except.ok.injEq] at walked
@@ -620,7 +620,7 @@ theorem VoteAt.head_full_of_timely {anchor : Store preset fork}
   · exact .inr ⟨entry, known, childCase⟩
 
 open Models.ForkChoice in
-/-- After one skipped slot, an honest proposer whose head is above a block extends its payload. -/
+/-- After one skipped slot, enough honest votes for a full node make the proposer extend it. -/
 theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
     -- The anchor state and block give the anchor store.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -667,7 +667,7 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
     (votes : ∀ w ∈ backers, w ∈ J ∧ ∃ c k a i, VoteAt e w skip c d k a i ∧
       -- The vote passes the committee check.
       VoteCommittees (config := config) (checks := checks) ((e.world k).state w) a ∧
-      -- The proposer reads the same target checkpoint.
+      -- The proposer reads the vote's target checkpoint on the block.
       ((e.world n).state v).getCheckpointBlock root a.data.target.epoch = .ok a.data.target.root ∧
       let s := (e.world k).state w
       -- The voter does not hold a block at the parent root of the anchor.
@@ -725,7 +725,7 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
   have current := proposal.currentSlot
   have gap : skip ≠ next := fun eq => by rw [eq] at second; omega
   -- At the proposal the two nodes have their ordinary weights, and full wins a tie.
-  refine Store.isAncestor_full_getHead_of_weight lower gloas found succ current gap stateOk
+  refine Store.isAncestor_full_getHead_of_empty_weight_le lower gloas found succ current gap stateOk
     tree fullIn ?_ headOk (through head headOk)
   intro emptyIn
   refine (margin emptyIn lower).trans ?_
@@ -742,7 +742,7 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
   obtain ⟨_, beginOk, -⟩ := proposal.atStart
   obtain ⟨_, _, prevOk, dueOk, -⟩ := id deadline
   have inside := fits.due_lt_slot nextOk prevOk beginOk dueOk
-  -- With no child in the skipped slot, the duty vote names the block with index one.
+  -- With no child in the skipped slot, the duty vote names the block with index 1.
   obtain ⟨h, -, voted, -, cases⟩ := vote.head_full_of_timely anchored start anchorSlot hwJ
     deadline dueOk inside absent held succ times timely data available filtered viable above
   obtain ⟨rfl, index⟩ := cases.resolve_right (by
@@ -754,7 +754,7 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
   obtain ⟨dataSlot, latest⟩ := vote.latestNode_at_proposal anchored start anchorSlot honest
     proposal gloas nextOk sync fits agree deadline hwJ committees known (UInt64.le_of_lt earlier)
     (by rwa [voted])
-  -- The block predates the vote, so index one contributes its weight to the full node.
+  -- The block predates the vote, so index 1 contributes its weight to the full node.
   have supported := Store.getSupportedNode_of_lt_slot (message := LatestMessage.ofAttestation a)
     gloas known (by change block.slot < a.data.slot; rwa [dataSlot])
   have present : (LatestMessage.ofAttestation a).payloadPresent gloas = true := by
