@@ -1352,8 +1352,9 @@ theorem patricialize_branch_checks (hash : ByteArray → Hash32)
 
 /-! ## The node of keys of a known shape
 
-For keys whose paths part, the converse of the extension and branch cases of
-`built_of_patricialize`: from the shape of the keys, the node that they build. -/
+From the shape of the keys, the node that they build.
+
+For keys whose paths part, this reverses the extension and branch cases of the built shape. -/
 
 /-- A minimum fold is at most the value at each entry. -/
 private theorem foldl_min_le_of_mem {α : Type} (f : α → Nat) {l : List α} {e : α} (he : e ∈ l)
@@ -1371,10 +1372,15 @@ private theorem getElem?_eq_of_lt_commonPrefixLength {a b : List Nibble} {level 
 /-- The run that every path shares, when two keys part at `level + run`. -/
 private theorem foldl_run_eq {obj : List (List Nibble × ByteArray)}
     {first : List Nibble × ByteArray} {level run : Nat}
+    -- Every path shares the run with the first path.
     (hshare : ∀ e ∈ obj, (first.1.drop level).take run = (e.1.drop level).take run)
+    -- The first path holds the whole run.
     (hlen : run ≤ (first.1.drop level).length)
+    -- Two keys of the list.
     {a b : List Nibble × ByteArray} (ha : a ∈ obj) (hb : b ∈ obj)
+    -- They part right after the run.
     (hab : a.1[level + run]? ≠ b.1[level + run]?) :
+    -- The shortest common prefix with the first path is the run.
     obj.foldl (fun length entry =>
       min length (commonPrefixLength (first.1.drop level) (entry.1.drop level)))
         (first.1.drop level).length = run := by
@@ -1395,8 +1401,7 @@ private theorem foldl_run_eq {obj : List (List Nibble × ByteArray)}
   · rw [le_foldl_min_iff]
     exact ⟨hlen, fun e he => le_commonPrefixLength_of_take_eq run _ _ hlen (hshare e he)⟩
 
-/-- Keys whose paths all go on from `level` with a nonempty segment, and that part right after it,
-build an extension over that segment.
+/-- Keys that go on from `level` with one nonempty segment and part after it build an extension.
 
 The extension holds the node of the same keys at the end of the segment. -/
 theorem patricialize_extension (hash : ByteArray → Hash32)
@@ -1405,11 +1410,13 @@ theorem patricialize_extension (hash : ByteArray → Hash32)
     (hsegment : segment ≠ [])
     -- Every path goes on from `level` with the segment.
     (hcommon : ∀ e ∈ obj, (e.1.drop level).take segment.length = segment)
-    -- Two keys part right after the segment, or one of them ends there.
+    -- Two keys of the list.
     {a b : List Nibble × ByteArray} (ha : a ∈ obj) (hb : b ∈ obj)
+    -- They part right after the segment, or one of them ends there.
     (hab : a.1[level + segment.length]? ≠ b.1[level + segment.length]?)
     -- The node of the keys at the end of the segment.
     {child : Option InternalNode}
+    -- The composition builds that node.
     (hchild : patricialize hash obj (level + segment.length) = .ok child)
     -- How a parent holds that node.
     {sub : Item} (hsub : encodeInternalNode hash child = .ok sub) :
@@ -1459,11 +1466,13 @@ Its child for each nibble holds the node of the keys that go on with that nibble
 Its value is the value of the last key that ends at `level`, or empty when none does. -/
 theorem patricialize_branch (hash : ByteArray → Hash32)
     {obj : List (List Nibble × ByteArray)} {level : Nat}
-    -- Two keys part at `level`, or one of them ends at or before it.
+    -- Two keys of the list.
     {a b : List Nibble × ByteArray} (ha : a ∈ obj) (hb : b ∈ obj)
+    -- They part at `level`, or one of them ends at or before it.
     (hab : a.1[level]? ≠ b.1[level]?)
-    -- For each nibble, how the branch holds the node of the keys that go on with it.
+    -- For each nibble, how the branch holds its child.
     (children : Fin 16 → Item)
+    -- That child is the node of the keys that go on with the nibble.
     (hchildren : ∀ nibble : Nibble, ∃ child,
       patricialize hash (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1) =
         .ok child ∧ encodeInternalNode hash child = .ok (children nibble)) :
