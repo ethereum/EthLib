@@ -330,11 +330,22 @@ theorem landing {low after : Evm fork Nat} {op : Op}
   · rw [← nextOpcode_eq decoded (by simpa only [not_or] using reads)]
     exact next_boundary boundary
 
-/-- Checked code with the flags of its scan, at an opcode position when the frame runs. -/
+/-- A running frame has its counter past the end of its code, or at an opcode position. -/
+def AtOpcode {M : Type} (evm : Evm fork M) : Prop :=
+  evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code
+
+/-- A stopped frame satisfies the opcode position condition for any program counter. -/
+@[simp] theorem atOpcode_of_stopped {M : Type} {evm : Evm fork M} (stop : evm.running = false) :
+    AtOpcode evm := by
+  simp [AtOpcode, stop]
+
+/-- The code passes the check and its jump destinations match the scan.
+
+When the frame runs, its counter is at an opcode position or past the end of the code. -/
 def MeterReady (evm : Evm fork Nat) : Prop :=
   SupportedCode evm.code = true ∧
     evm.validJumpDestinations = validJumpDestinations evm.code ∧
-    (evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code)
+    AtOpcode evm
 
 /-- The frame under the state gas meter covers the frame under one counter.
 
