@@ -10163,7 +10163,9 @@ It requires the head to have passed every fork block, so that each reported fork
 It requires genesis context, which the export infers from block zero or reads as an input for a pruned chain.
 For a pruned chain that context is trusted, and no theorem ties it to the retained blocks.
 When the configuration supplies that context, two views built from that configuration return the same `eth_config` answer when their heads have the same number and timestamp (`ethConfig_eq_of_viewOf`, `Proofs/Exports/Rpc.lean`).
-It holds whatever blocks each view keeps, and it does not check the context against those blocks.
+It holds whatever blocks each view keeps.
+Without block zero, nothing checks the context against those blocks.
+In general, the report reads only the view's genesis context, fork rules and Merge block, and the head's number and timestamp (`ChainView.configReport_congr`, `Proofs/Rpc/Config.lean`).
 
 A signed transaction of every kind reads back from its JSON form (`transactionOfJson_transactionJson`, `Proofs/Rpc/Transaction.lean`).
 A typed transaction holds its parity as a 256-bit number, while the schema types it as a byte, so the round trip asks that parity to be below 256.

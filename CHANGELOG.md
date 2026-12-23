@@ -11,6 +11,7 @@ Not yet released.
 
 - In Lean, two chain views built by `viewOf` from the same configuration with an explicit genesis context return the same `eth_config` answer when their head block number and timestamp match ([#7144](https://github.com/ethereum/EthLib/pull/7144)).
   `ethConfig_eq_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves it.
+  `ChainView.configReport_congr` (new, `Execution/Proofs/Rpc/Config.lean`) is the general fact: the report reads only the view's genesis context, fork rules and Merge block, and the head's number and timestamp.
   The given context itself stays trusted.
 - In Lean, two chain views built by `viewOf` from the same configuration JSON with an explicit genesis context return the same `eth_config` answer when their head block number and timestamp match ([#7144](https://github.com/ethereum/EthLib/pull/7144)).
   `ethConfig_eq_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves `full.ethConfig = retained.ethConfig` for any two views sharing that config JSON and head header fields.

@@ -4,6 +4,7 @@ public import EthLib.Execution.Exports.Rpc
 import all EthLib.Execution.Exports.Rpc
 import all EthLib.Base.Exports.Result
 import EthLib.Execution.Proofs.Blocks.History
+import EthLib.Execution.Proofs.Rpc.Config
 import EthLib.Base.Proofs.Except
 
 /-!
@@ -222,7 +223,8 @@ theorem ethConfig_eq_of_viewOf {oneInput otherInput : ViewInputs}
     viewOf_genesis_context (sameConfig ▸ genesisRead) otherBuilt
   rw [sameConfig, otherConfig, Except.ok.injEq] at oneConfig
   rw [sameConfig, otherMerge, Except.ok.injEq] at oneMerge
-  unfold ChainView.ethConfig ChainView.configReport ChainView.forkIdSchedule?
-  rw [oneGenesis, otherGenesis, oneConfig, oneMerge, sameNumber, sameTime]
+  unfold ChainView.ethConfig
+  rw [ChainView.configReport_congr (oneGenesis.trans otherGenesis.symm) oneConfig.symm
+    oneMerge.symm sameNumber sameTime]
 
 end EthLib.Execution.Rpc.Exports
