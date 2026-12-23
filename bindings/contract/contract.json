@@ -18316,6 +18316,17 @@
    "docstring":
    "The accounts of the contracts of EIP-8483, as RLP state entries.\n\nThey are the leanXMSS verifier and both PQ registration contracts.\n\nIt takes no argument."},
   {"summary":
+   "The 40-byte message for an EIP-8483 proof of possession, given the chain ID and both keys.",
+   "signature":
+   "(chain_id: int, bls_pubkey: bytes, xmss_pubkey: bytes) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Blocks.Exports.xmssRegistrationMessageExport",
+   "method": "xmss_registration_message",
+   "errors": [],
+   "error_class": "BlockError",
+   "docstring":
+   "The 40-byte message for an EIP-8483 proof of possession, given the chain ID and both keys."},
+  {"summary":
    "Run the precompile at the address on the call data, with the gas given, at the fork named.",
    "signature": "(fork: str, address: int, data: bytes, gas: int) -> bytes",
    "sequence_reader": null,

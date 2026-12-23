@@ -18,12 +18,6 @@ namespace EthLib.Cryptography.Xmss
 
 open Base
 
-/-- The 40 bytes that leanXMSS signs for a 32-byte root: the root, then eight zero bytes.
-
-From PQ a signing root is 32 bytes, so the root is padded. -/
-def padToMessage (root : Bytes32) : Bytes40 :=
-  root ++ (Vector.replicate 8 0 : Vector UInt8 8)
-
 /-- Keys that signed one message, as a STARK proof states them. -/
 structure XMSSAggregateStatement where
   /-- The keys, in order. -/

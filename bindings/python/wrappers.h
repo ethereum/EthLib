@@ -809,6 +809,7 @@ PyObject* py_state_transition                             (PyObject* self, PyObj
 PyObject* py_genesis_block                                (PyObject* self, PyObject* args);
 PyObject* py_genesis_block_of_file                        (PyObject* self, PyObject* args);
 PyObject* py_pq_registration_predeploys                   (PyObject* self, PyObject* args);
+PyObject* py_xmss_registration_message                    (PyObject* self, PyObject* args);
 
 PyObject* py_precompile_run                               (PyObject* self, PyObject* args);
 PyObject* py_precompile_price                             (PyObject* self, PyObject* args);

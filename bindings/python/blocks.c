@@ -96,6 +96,11 @@ eth_pq_registration_predeploys(
 );
 
 extern lean_object*
+eth_xmss_registration_message(
+  lean_object* args
+);
+
+extern lean_object*
 eth_block_validate_header(
   lean_object* args
 );
@@ -387,4 +392,12 @@ py_pq_registration_predeploys(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_pq_registration_predeploys, args, 0, BLOCK_ERROR);
+}
+
+PyObject*
+py_xmss_registration_message(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_xmss_registration_message, args, 3, BLOCK_ERROR);
 }

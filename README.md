@@ -64,6 +64,10 @@ The [verifier](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374
 This matches the [registration proof](tests/execution/pq_registration/README.md) and reverses the order described in the [PQ reference prose](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-xmsspubkey).
 The first four bytes of each 2,264-byte signature encode the leaf index in big-endian order.
 
+For an EIP-8483 proof of possession, `ethlib.execution.blocks.xmss_registration_message(chain_id, bls_pubkey, xmss_pubkey)` returns the 40 bytes to sign.
+Validators and builders use the same message for the same chain and keys.
+Pass only the first 40 bytes of a validator's PQ data as the leanXMSS key.
+
 **At PQ, `verify=True` does not enforce the leaf rule of [draft EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures).**
 A leaf is a one-time signing key in the leanXMSS tree.
 The draft requires the target epoch to determine which leaf may sign an attestation.

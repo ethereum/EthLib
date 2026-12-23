@@ -193,6 +193,11 @@ computes = "evm/xmss.py of ethereum/lean-xmss, the Python signer that test/PQReg
 version = "not recorded: the test names the file and no commit; sys-asm takes its verifier from lean-xmss 627950c6"
 source = "https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol"
 
+[generators."cast keccak 1.0.0"]
+computes = "cast keccak uses alloy-primitives with keccak-asm to compute Keccak-256 of the EIP-8483 domain label, then of the 152 bytes holding the domain, chain ID and both public keys"
+version = "Foundry 1.0.0-stable (e144b82070619b6e10485c38734b4d4d45aebe04), alloy-primitives 0.8.19, keccak-asm 0.1.4"
+source = "tests/execution/pq_registration/README.md and the pinned Foundry files crates/cast/src/lib.rs, .github/workflows/release.yml and Cargo.lock"
+
 [generators."RFC 9380 proof of concept"]
 computes = "the Sage and Python proof of concept of the RFC 9380 authors, in cfrg/draft-irtf-cfrg-hash-to-curve"
 version = "the commit run for the RFC not recorded"
@@ -735,6 +740,10 @@ generator = "geas 0.3.3"
 [[directories."tests/execution/pq_registration"]]
 cases = ["proof_of_possession.json"]
 generator = "xmss.py at lean-xmss 627950c6"
+
+[[directories."tests/execution/pq_registration"]]
+cases = ["registration_messages.json"]
+generator = "cast keccak 1.0.0"
 
 [[directories."bindings/python/tests/pow/difficulty"]]
 cases = ["**"]

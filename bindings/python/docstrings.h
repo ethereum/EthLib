@@ -1709,6 +1709,9 @@
 #define DOC_pq_registration_predeploys \
   "The accounts of the contracts of EIP-8483, as RLP state entries."
 
+#define DOC_xmss_registration_message \
+  "The 40-byte message for an EIP-8483 proof of possession, given the chain ID and both keys."
+
 #define DOC_precompile_run \
   "Run the precompile at the address on the call data, with the gas given, at the fork named."
 

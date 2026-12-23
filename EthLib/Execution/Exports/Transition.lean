@@ -199,4 +199,10 @@ def pqRegistrationPredeploysExport : PyValue → Result PyValue
   | .tuple #[] => return toPy (← pqRegistrationPredeploysOf)
   | _ => rejectArgument none "expected no argument"
 
+/-- The 40-byte message for an EIP-8483 proof of possession, given the chain ID and both keys. -/
+@[export eth_xmss_registration_message]
+def xmssRegistrationMessageExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (chainId, bls, xmss) =>
+    pure (xmssRegistrationMessage chainId ⟨bls⟩ ⟨xmss⟩)) args
+
 end EthLib.Execution.Blocks.Exports
