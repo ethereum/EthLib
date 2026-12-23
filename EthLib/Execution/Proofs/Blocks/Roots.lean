@@ -277,7 +277,9 @@ theorem indexedRoot_binding {values₁ values₂ : List ByteArray} {root' : Hash
 
 /-! ## The roots of typed lists -/
 
-/-- Binding of the transactions root: two lists of transactions with one root are equal. -/
+/-- Binding of the transactions root: two lists of transactions with one root are equal.
+
+Otherwise the search over their bytes finds a Keccak-256 collision in the proofs of one index. -/
 theorem transactionsRoot_binding {transactions₁ transactions₂ : List Transaction}
     -- A root.
     {root' : Hash32}
@@ -303,7 +305,9 @@ theorem transactionsRoot_binding {transactions₁ transactions₂ : List Transac
       hvalues₁ hvalues₂)
   · exact .inr ⟨values₁, values₂, pair, hvalues₁, hvalues₂, hfound, hvalid⟩
 
-/-- Binding of the withdrawals root with a plain hash: two lists with one root are equal. -/
+/-- Binding of the withdrawals root with a plain hash: two lists with one root are equal.
+
+Otherwise the search over their bytes finds a collision of the hash in the proofs of one index. -/
 theorem withdrawalsRootM_binding (hash : ByteArray → Hash32)
     -- Two lists of withdrawals, and a root.
     {withdrawals₁ withdrawals₂ : List Withdrawal} {root' : Hash32}
@@ -329,7 +333,9 @@ theorem withdrawalsRootM_binding (hash : ByteArray → Hash32)
       hvalues₁ hvalues₂)
   · exact .inr ⟨values₁, values₂, pair, hvalues₁, hvalues₂, hfound, hvalid⟩
 
-/-- Binding of the withdrawals root: two lists of withdrawals with one root are equal. -/
+/-- Binding of the withdrawals root: two lists of withdrawals with one root are equal.
+
+Otherwise the search over their bytes finds a Keccak-256 collision in the proofs of one index. -/
 theorem withdrawalsRoot_binding {withdrawals₁ withdrawals₂ : List Withdrawal} {root' : Hash32}
     -- The first list of withdrawals has the root.
     (hroot₁ : withdrawalsRoot withdrawals₁ = .ok root')
@@ -347,7 +353,9 @@ theorem withdrawalsRoot_binding {withdrawals₁ withdrawals₂ : List Withdrawal
           IsCollision keccak256 pair :=
   withdrawalsRootM_binding keccak256 hroot₁ hroot₂
 
-/-- Binding of the receipts root: two lists of receipts with one root are equal. -/
+/-- Binding of the receipts root: two lists of receipts with one root are equal.
+
+Otherwise the search over their bytes finds a Keccak-256 collision in the proofs of one index. -/
 theorem receiptsRoot_binding {fork : Fork} {receipts₁ receipts₂ : List (TxType × Receipt fork)}
     -- A root.
     {root' : Hash32}
