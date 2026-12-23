@@ -5696,6 +5696,10 @@ Neither is the type of a block record, so the choice reads no block that is not 
 `decodeEra_entry` states that every entry that marks no empty slot has its block.
 `decodeEra_emptySlot` states that every empty slot but the first slot of the era repeats the block root of the slot before it.
 
+`decodeEra_append_mapError`, `decodeEra_append_splits_iff`, `decodeEra_left_of_append`, `decodeEra_right_of_append`, `decodeEra_concat_of_mapM` and `decodeEra_partition_iff` (`Consensus/Proofs/History/EraSplice.lean`) characterize joining and splitting era files.
+Joining accepted files decodes to their groups with recorded positions shifted upward by the preceding byte sizes.
+A partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at a group Version position.
+
 ### The parts of an ere file
 
 An ere file holds the execution blocks of one batch of 8192 numbers, before or after the Merge, as the [ere document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md) defines it.
