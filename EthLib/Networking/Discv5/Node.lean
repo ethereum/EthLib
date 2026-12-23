@@ -388,7 +388,9 @@ def handshakeKey (node : LocalNode) (srcId : NodeId) (record : ByteArray) : Opti
   --
   -- A record that fails validation fails the handshake, even when B already holds a key of A.
   --
-  -- A record that verifies has node ID `src-id`, the hash of its key, so its key is that of A.
+  -- A record that verifies has node ID `src-id`, the Keccak-256 hash of its key.
+  --
+  -- EthLib does not check that this key equals the key that B holds.
   if record.isEmpty then node.publicKeyOf srcId else recordKey srcId record
 
 /-- The step for a handshake packet from an endpoint, which answers a pending challenge. -/
@@ -400,7 +402,7 @@ def receiveHandshake (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
   --
   -- Without a record of A, the packet must contain one, and it must verify.
   --
-  -- A record in the packet must verify too, and then gives the key of A.
+  -- A record in the packet must verify too, and then B uses its key.
   match state.challenge? now key, handshakeKey node key.nodeId record with
   | some challenge, some srcKey =>
     -- Step 4: verify `id-signature`, derive the session keys, then decrypt the message.
