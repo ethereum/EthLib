@@ -3,7 +3,10 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.ChargeSteps
 public import EthLib.Execution.Proofs.Evm.Call.StaticMessage
 public import EthLib.Execution.Proofs.Evm.Call.StateGasRestore
+public import EthLib.Execution.Proofs.Evm.Call.ToDelete
 public import EthLib.Execution.Proofs.Evm.Instructions.StorageStateGas
+public import EthLib.Execution.Proofs.Evm.Logic.Code
+public import EthLib.Execution.Proofs.Evm.Logic.MeterRun
 
 /-!
 # Proofs: the state gas that a run uses, step by step
@@ -16,6 +19,8 @@ Each other instruction that is no call, creation or SELFDESTRUCT keeps the state
 
 A call that makes no new account adds the state gas that its child used to that of its caller.
 
+A static message uses no state gas, so a run of code whose only call is STATICCALL keeps it.
+
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
 -/
 
@@ -23,7 +28,7 @@ A call that makes no new account adds the state gas that its child used to that 
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Address Bytes32 Fork U256)
+open EthLib.Base (Address Bytes32 Fork U256 byteAtOrZero)
 open EthLib.Execution.State (TransactionState)
 open GasCosts
 
@@ -386,5 +391,549 @@ theorem resultLedger_callStep {kind : CallKind} {evm : Evm fork StateGasMeter}
         (s4.trans (staticStep_payCall h5)).tracker h
     · exact ledgerKept_exceptionalHalt _ _ _
   · exact ledgerKept_exceptionalHalt _ _ _
+
+/-! ## The steps -/
+
+/-- The opcodes that the ledger follows: all but SELFDESTRUCT, the creations and most calls.
+
+STATICCALL is the one call that the ledger follows, since its child is static.
+
+The other calls send messages whose children may use state gas. -/
+def ledgerOp : Op → Bool
+  | .call | .callcode | .delegatecall | .create | .create2 | .selfdestruct => false
+  | _ => true
+
+/-- An opcode that the ledger follows and that may send a message runs STATICCALL. -/
+theorem messageInstruction_of_ledgerOp {op : Op}
+    {run : Evm fork StateGasMeter → Except EvmError (StepResult fork StateGasMeter)}
+    (hop : ledgerOp op = true) (hrun : messageInstruction fork op = some run) :
+    run = callStep .staticcall := by
+  cases op <;> simp_all [ledgerOp, messageInstruction, callInstruction, callInstructionFor,
+    createInstruction]
+
+/-- A child that keeps the ledger: it uses the state gas of its change to the fresh slots.
+
+It starts with the reservoir of its message, and commits no state gas. -/
+def ChildLedger (caller : Evm fork StateGasMeter) (message : Message fork)
+    (child : Evm fork StateGasMeter) : Prop :=
+  child.gas.grant = message.reservoir ∧ child.gas.committed = 0 ∧
+    child.gas.stateGasUsed =
+      STORAGE_SET_STATE_GAS * ((child.state.freshSlots.card : Int) - caller.state.freshSlots.card)
+
+/-- A resume from a child that keeps the ledger keeps the ledger of the frame. -/
+theorem ResultLedger.resume {evm caller child after : Evm fork StateGasMeter}
+    {message : Message fork}
+    {resume : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
+    -- The step sends the message, and its child keeps the ledger.
+    (h : ResultLedger evm (.child caller message resume))
+    (hchild : ChildLedger caller message child)
+    -- The frame resumes from the child.
+    (hres : resume child = .ok after) : LedgerKept evm after := by
+  obtain ⟨more, hr⟩ := h
+  obtain ⟨err, st, used⟩ := hr child after hres hchild.1 hchild.2.1
+  refine fun ok => ⟨err ▸ ok, ?_⟩
+  -- The caller has the fresh slots of the frame, and the resumed frame those of the child.
+  have hc := hchild.2.2
+  have hfresh := freshSlots_of_readsMore more
+  simp only [slotLedger, used, st]
+  rw [hfresh, Int.mul_sub] at hc
+  omega
+
+/-- From Glamsterdam, a step keeps the ledger, given its child.
+
+The frame is static, or the opcode at its counter is one that the ledger follows. -/
+theorem resultLedger_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasMeter}
+    {result : StepResult fork StateGasMeter}
+    -- The frame is static, or the opcode at its counter is one that the ledger follows.
+    (allowed : evm.message.isStatic = true ∨ ∀ (inside : evm.pc < evm.code.size) (op : Op),
+      Op.ofByte fork evm.code[evm.pc] = some op → ledgerOp op = true)
+    -- The step gives the result `result`.
+    (h : step fork evm = .ok result) :
+    -- A frame that goes on keeps the ledger, and a resume adds the state gas of the child.
+    ResultLedger evm result := by
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ |
+    ⟨inside, op, decoded, ⟨run, after, hrun, hr, rfl⟩ | ⟨run, -, hcall, hr⟩⟩
+  · -- Past the end of the code, the frame stops as STOP does.
+    exact UsedKept.ledgerKept ⟨rfl, rfl, rfl⟩
+  · -- From Glamsterdam, SELFDESTRUCT fails at once in a static frame.
+    have hs : op ≠ .selfdestruct := by
+      rintro rfl
+      rcases allowed with static | follows
+      · have : instruction (Meter := StateGasMeter) fork Op.selfdestruct =
+            some (selfdestructStep fork) := rfl
+        rw [this, Option.some.injEq] at hrun
+        subst hrun
+        rw [selfdestructStep_eq_error_of_isStatic _ hfork static] at hr
+        cases hr
+      · exact absurd (follows inside .selfdestruct decoded) (by decide)
+    exact ledgerKept_instruction hfork hs hrun hr
+  · rcases allowed with static | follows
+    · -- A static frame makes no creation, and its calls make no new account.
+      rcases messageInstruction_eq_some hcall with ⟨kind, rfl⟩ | ⟨kind, rfl⟩
+      · exact resultLedger_callStep (fun _ _ _ hs => by rw [static] at hs; cases hs) hr
+      · exact absurd hr (createStep_ne_ok_of_isStatic static)
+    · -- STATICCALL makes no new account.
+      rw [messageInstruction_of_ledgerOp (follows inside op decoded) hcall] at hr
+      exact resultLedger_callStep (fun _ _ _ _ => by simp [callNewAccountStateGas]) hr
+
+/-! ## Static messages -/
+
+/-- The frame `b` keeps the created accounts of `a`, and its state gas used if it has no error. -/
+private def StaticUsed (a b : Evm fork StateGasMeter) : Prop :=
+  b.state.createdAccounts = a.state.createdAccounts ∧
+    (b.error = none → a.error = none ∧ b.gas.stateGasUsed = a.gas.stateGasUsed)
+
+/-- From Glamsterdam, a run of a static frame keeps its state gas used and created accounts.
+
+Each static message that it sends must use no state gas and keep the state, up to reads. -/
+private theorem staticUsed_runFrame (hfork : .glamsterdam ≤ fork) {bound : Nat}
+    {runChild : MessageRunner fork StateGasMeter bound}
+    -- A static message of a static caller ends in a frame that uses no state gas.
+    (runs : ∀ {caller : Evm fork StateGasMeter} {message : Message fork}
+      {lt : message.gas < bound} {c : Evm fork StateGasMeter}
+      {used : GasMeter.gasHeld c.gas ≤ message.gas},
+      StaticFrame caller → StaticMessage caller.state message →
+      runChild caller message lt = .ok ⟨c, used⟩ →
+      -- That frame starts with the reservoir of the message, and commits nothing.
+      c.gas.grant = message.reservoir ∧ c.gas.committed = 0 ∧ c.gas.stateGasUsed = 0 ∧
+        -- It keeps the created accounts, every account, and the block state.
+        c.state.createdAccounts = caller.state.createdAccounts ∧
+        TouchesOnly [] caller.state c.state ∧ c.state.blockState = caller.state.blockState)
+    -- The frame is static, and its run ends in `after`.
+    {evm after : Evm fork StateGasMeter} {within : GasMeter.gasHeld evm.gas ≤ bound}
+    (hf : StaticFrame evm)
+    -- The run ends in `after`.
+    (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
+    -- The run keeps the created accounts, and the state gas used when it ends with no error.
+    StaticUsed evm after := by
+  revert hf h
+  refine runFrame_induct
+    (motive := fun evm _ r => StaticFrame evm → r = .ok after → StaticUsed evm after)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ evm within
+  · intro _ _ _ _ _ _ _ h
+    cases h
+  · -- An exceptional halt keeps the state, and ends with an error.
+    intro e _ _ error _ _ _ h
+    cases h
+    exact ⟨rfl, fun ok => by simp [exceptionalHalt] at ok⟩
+  · intro e _ _ next hstep _ ih hf h
+    have r : StaticStep e next := staticTouchResult_step hf.1 hf.2.1 hf.2.2 hstep
+    have l : LedgerKept e next := resultLedger_step hfork (.inl hf.1) hstep
+    obtain ⟨c, u⟩ := ih (StaticFrame.of_staticStep r hf) h
+    refine ⟨c.trans r.created, fun ok => ?_⟩
+    obtain ⟨okn, hu⟩ := u ok
+    obtain ⟨oke, hl⟩ := l okn
+    -- A static step keeps the fresh slots, so the ledger gives the state gas used.
+    refine ⟨oke, hu.trans ?_⟩
+    simp only [slotLedger, freshSlots_of_readsMore r.tracker] at hl
+    omega
+  · intro _ _ _ _ _ _ _ _ _ _ _ h
+    cases h
+  · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h
+    cases h
+  · intro e _ _ _ _ _ _ _ _ _ _ error _ _ _ h
+    cases h
+    exact ⟨rfl, fun ok => by simp [exceptionalHalt] at ok⟩
+  · intro e _ _ caller message resume hstep _ child _ hran after' resumed _ ih hf h
+    have t : StaticTouchChild e caller message resume :=
+      staticTouchResult_step hf.1 hf.2.1 hf.2.2 hstep
+    obtain ⟨c0, hmsg, touch⟩ := t
+    obtain ⟨hg, hcm, hu0, hcr, hto, hbs⟩ := runs (StaticFrame.of_staticStep c0 hf) hmsg hran
+    have ts := touch [] child after' resumed hto hbs (by simp)
+    -- The resumed frame adds the state gas of the child, which is 0, and has its state.
+    have rl : ResultLedger e (.child caller message resume) :=
+      resultLedger_step hfork (.inl hf.1) hstep
+    obtain ⟨err, st, used⟩ := rl.2 child after' resumed hg hcm
+    obtain ⟨c, u⟩ := ih (StaticFrame.of_touchStep ts hf) h
+    refine ⟨c.trans (by rw [st, hcr, c0.created]), fun ok => ?_⟩
+    obtain ⟨oka, hu⟩ := u ok
+    exact ⟨err ▸ oka, by rw [hu, used, hu0, Int.add_zero]⟩
+  · intro _ _ _ _ h
+    cases h
+    exact ⟨rfl, fun ok => ⟨ok, rfl⟩⟩
+
+/-- The meter that a message starts with has used no state gas. -/
+theorem StateGasMeter.stateGasUsed_start (gas reservoir : Nat) :
+    (StateGasMeter.start gas reservoir).stateGasUsed = 0 := by
+  simp [StateGasMeter.stateGasUsed, StateGasMeter.start]
+
+/-- A message that fails, from the meter it starts with, uses no state gas.
+
+It reverts or halts, which rolls the state gas back to the start. -/
+theorem stateGasUsed_processMessage_of_error {message : Message fork}
+    {state : TransactionState} {substate : Substate}
+    {held : GasMeter.gasHeld (GasMeter.start (Meter := StateGasMeter) message.gas
+      message.reservoir) ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The message runs from the meter it starts with, to the frame `ended`.
+    (h : processMessage fork message state substate
+      (GasMeter.start message.gas message.reservoir) held = .ok ended)
+    -- The frame has an error.
+    (failed : ended.val.error ≠ none) :
+    -- It has used no state gas.
+    ended.val.gas.stateGasUsed = 0 := by
+  obtain ⟨hspill, hres⟩ := StateGasMeter.processMessage_of_error h failed
+  have hg := StateGasMeter.processMessage_grant h
+  have hc := StateGasMeter.processMessage_committed h
+  simp only [GasMeter.start, StateGasMeter.start] at hres hg hc
+  simp only [StateGasMeter.stateGasUsed, hspill, hres, hg, hc]
+  omega
+
+/-- From Glamsterdam, a static message keeps the created accounts.
+
+It uses no state gas if it ends with no error.
+
+It is the induction on the gas of the message behind the theorem below. -/
+private theorem processMessage_staticUsed (hfork : .glamsterdam ≤ fork) :
+    -- A gas `n`, a message, a state, and a substate.
+    ∀ (n : Nat) (message : Message fork) (state : TransactionState) (substate : Substate)
+      (held : GasMeter.gasHeld (GasMeter.start (Meter := StateGasMeter) message.gas
+        message.reservoir) ≤ message.gas),
+      -- The message has gas `n` and is a static message of the state.
+      message.gas = n → StaticMessage state message →
+      -- It runs from the meter it starts with, to the frame `ended`.
+      ∀ ended, processMessage fork message state substate
+        (GasMeter.start message.gas message.reservoir) held = .ok ended →
+      -- The frame keeps the created accounts, and uses no state gas if it has no error.
+      ended.val.state.createdAccounts = state.createdAccounts ∧
+        (ended.val.error = none → ended.val.gas.stateGasUsed = 0) := by
+  have paris : .paris ≤ fork := Nat.le_trans (by decide) hfork
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro message state substate held hn hmsg ended h
+    -- The child messages that the frame sends have less gas, so the induction covers them.
+    have runs : ∀ {caller : Evm fork StateGasMeter} {message' : Message fork}
+        {lt : message'.gas < message.gas} {c : Evm fork StateGasMeter}
+        {used : GasMeter.gasHeld c.gas ≤ message'.gas},
+        StaticFrame caller → StaticMessage caller.state message' →
+        processRunner fork message.gas caller message' lt = .ok ⟨c, used⟩ →
+        c.gas.grant = message'.reservoir ∧ c.gas.committed = 0 ∧ c.gas.stateGasUsed = 0 ∧
+          c.state.createdAccounts = caller.state.createdAccounts ∧
+          TouchesOnly [] caller.state c.state ∧ c.state.blockState = caller.state.blockState := by
+      intro caller message' lt c used _ hm hrun
+      dsimp only [processRunner] at hrun
+      split at hrun
+      · obtain ⟨hcr, hok⟩ := ih message'.gas (by omega) message' caller.state _ _ rfl hm _ hrun
+        have hg := StateGasMeter.processMessage_grant hrun
+        have hc := StateGasMeter.processMessage_committed hrun
+        simp only [GasMeter.start, StateGasMeter.start] at hg hc
+        obtain ⟨so, hbs⟩ := processMessage_static paris message'.gas message' caller.state _ _ _
+          rfl hm _ hrun
+        refine ⟨hg, hc, ?_, hcr, TouchesOnly.of_sameOutside so, hbs⟩
+        by_cases herr : c.error = none
+        · exact hok herr
+        · exact stateGasUsed_processMessage_of_error hrun herr
+      · -- A static message has a target, so it is no creation.
+        have := hm.2.1
+        simp_all
+    rw [processMessage_unfold] at h
+    obtain ⟨ended0, hdo, rolled⟩ := Base.map_ok_iff.mp h
+    obtain ⟨t0, ht0, -, -⟩ := touchesOnly_startState message state
+    have hmsg0 : StaticMessage (startState fork message state) message :=
+      StaticMessage.of_touchesOnly ht0 hmsg
+    -- The frame of the message keeps the created accounts, and uses no state gas.
+    have core : ended0.val.state.createdAccounts = state.createdAccounts ∧
+        (ended0.val.error = none → ended0.val.gas.stateGasUsed = 0) := by
+      dsimp only at hdo
+      split at hdo
+      all_goals obtain ⟨state1, hm, hdo⟩ := Base.bind_ok_iff.mp hdo
+      all_goals
+        have hS1 : state1.createdAccounts = state.createdAccounts ∧
+            StaticMessage state1 message := by
+          first
+          | (have ht := ‹message.shouldTransferValue = true ∧ message.value ≠ 0›
+             have hm' := Base.mapError_ok_iff.mp hm
+             obtain ⟨hcaller, hcode⟩ := hmsg0.2.2.2 ht.1 ht.2
+             rw [hcaller] at hm'
+             exact ⟨(TransactionState.createdAccounts_moveEther hm').trans
+                 (createdAccounts_startState _ _),
+               StaticMessage.of_sameOutside
+                 (TransactionState.sameOutside_moveEther_self hcode hm') hmsg0⟩)
+          | (cases hm
+             exact ⟨createdAccounts_startState _ _, hmsg0⟩)
+      all_goals
+        obtain ⟨hc1, hmsg1⟩ := hS1
+        rcases hpa : precompileAddress fork message with _ | addr
+        · simp only [hpa] at hdo
+          split at hdo
+          · cases hdo
+          · rename_i after hrun
+            cases hdo
+            obtain ⟨hc, hu⟩ := staticUsed_runFrame hfork
+              (runChild := processRunner fork message.gas) (fun hf hm hr => runs hf hm hr)
+              (StaticFrame.start hmsg1 _ _) hrun
+            refine ⟨hc.trans hc1, fun ok => ?_⟩
+            rw [(hu ok).2]
+            exact StateGasMeter.stateGasUsed_start _ _
+        · simp only [hpa] at hdo
+          split at hdo
+          · cases hdo
+            exact ⟨hc1, fun _ => StateGasMeter.stateGasUsed_start _ _⟩
+          · split at hdo
+            · rename_i after hrp
+              cases hdo
+              -- A precompile charges only execution gas, or halts.
+              refine ⟨(staticStep_runPrecompile hrp).created.trans hc1, fun ok => ?_⟩
+              rcases runPrecompile_eq_some_iff.mp hrp with
+                ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, gas, _, hg, rfl⟩
+              · simp [exceptionalHalt] at ok
+              · simp [exceptionalHalt] at ok
+              · obtain ⟨-, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hg
+                exact StateGasMeter.stateGasUsed_start _ _
+            · cases hdo
+              exact ⟨hc1, fun _ => StateGasMeter.stateGasUsed_start _ _⟩
+    have hval := congrArg Subtype.val rolled
+    simp only at hval
+    rw [← hval]
+    -- A rollback keeps the created accounts and the error, and with no error the frame.
+    refine ⟨(createdAccounts_rollbackOnError state ended0.val).1.trans core.1, fun ok => ?_⟩
+    rcases rollbackOnError_cases state ended0.val with ⟨herr, hr⟩ | ⟨herr, hr⟩ <;>
+      rw [hr] at ok ⊢
+    · have : ended0.val.error = none := ok
+      simp [this] at herr
+    · exact core.2 herr
+
+/-- Two states with the same words, now and before the transaction, have the same fresh slots. -/
+theorem freshSlots_congr {tx tx' : TransactionState}
+    (storage : ∀ address key, tx'.getStorage address key = tx.getStorage address key)
+    (original : ∀ address key,
+      tx'.getStorageOriginal address key = tx.getStorageOriginal address key) :
+    tx'.freshSlots = tx.freshSlots := by
+  ext ⟨address, key⟩
+  simp only [TransactionState.mem_freshSlots, storage, original]
+
+/-- From Glamsterdam, a static message uses no state gas, and keeps the fresh slots. -/
+theorem processMessage_static_ledger (hfork : .glamsterdam ≤ fork) {message : Message fork}
+    {state : TransactionState} {substate : Substate}
+    {held : GasMeter.gasHeld (GasMeter.start (Meter := StateGasMeter) message.gas
+      message.reservoir) ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The message is a static message of the state.
+    (hmsg : StaticMessage state message)
+    -- It runs from the meter it starts with, to the frame `ended`.
+    (h : processMessage fork message state substate
+      (GasMeter.start message.gas message.reservoir) held = .ok ended) :
+    -- The frame has used no state gas, and has the fresh slots of the state.
+    ended.val.gas.stateGasUsed = 0 ∧ ended.val.state.freshSlots = state.freshSlots := by
+  obtain ⟨hcr, hok⟩ :=
+    processMessage_staticUsed hfork message.gas message state substate held rfl hmsg ended h
+  obtain ⟨so, hbs⟩ := processMessage_static (Nat.le_trans (by decide) hfork) message.gas message
+    state substate _ held rfl hmsg ended h
+  refine ⟨?_, freshSlots_congr (fun address key => (so address (by simp)).2.1 key) ?_⟩
+  · by_cases herr : ended.val.error = none
+    · exact hok herr
+    · exact stateGasUsed_processMessage_of_error h herr
+  · -- The words before the transaction depend on the created accounts and the block state.
+    intro address key
+    simp only [TransactionState.getStorageOriginal, hcr, hbs]
+
+/-- From Glamsterdam, the runner of messages ends each static message in a child with a ledger. -/
+theorem processRunner_childLedger (hfork : .glamsterdam ≤ fork) (bound : Nat) :
+    RunnerEnsures (fun caller message child =>
+        StaticMessage caller.state message → ChildLedger caller message child)
+      (processRunner (Meter := StateGasMeter) fork bound) := by
+  intro caller message _ ended hrun hmsg
+  dsimp only [processRunner] at hrun
+  split at hrun
+  · obtain ⟨hu, hfresh⟩ := processMessage_static_ledger hfork hmsg hrun
+    have hg := StateGasMeter.processMessage_grant hrun
+    have hc := StateGasMeter.processMessage_committed hrun
+    simp only [GasMeter.start, StateGasMeter.start] at hg hc
+    exact ⟨hg, hc, by rw [hu, hfresh]; simp⟩
+  · have := hmsg.2.1
+    simp_all
+
+/-- STATICCALL sends a static message of the state of its calling frame. -/
+theorem staticMessage_callStep_staticcall {evm caller : Evm fork StateGasMeter}
+    {message : Message fork}
+    {resume : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
+    (h : callStep .staticcall evm = .ok (.child caller message resume)) :
+    StaticMessage caller.state message := by
+  rw [callStep_eq] at h
+  obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, hv⟩ := staticStep_popCallOperands h1
+  dsimp only at h
+  split at h
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    cases h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  rcases keepReads_eq_ok h with h | ⟨_, he⟩
+  · obtain ⟨⟨callee, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+    dsimp only at h
+    rcases keepReads_eq_ok h with h | ⟨_, he⟩
+    · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
+      rcases finishCall_eq_ok h with ⟨-, ⟨_, hr, -⟩ | ⟨-, -, hr⟩⟩
+      · cases hr
+      · cases hr
+        -- The calling frame keeps every account of the frame before the delegation.
+        have s5 : ∀ n, StaticStep _ (callerFrame e5 n) := fun _ =>
+          ((staticStep_accessDelegation h4).trans (staticStep_payCall h5)).trans
+            ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+        refine ⟨by simp, rfl, fun nonempty => ?_, fun _ hvalue => ?_⟩
+        · simp only [code_callMessage] at nonempty
+          simp only [currentTarget_callMessage, or_true, ite_true]
+          rw [getAccount_of_staticStep (s5 _)]
+          exact accessDelegation_codeHash_ne h4 nonempty
+        · -- STATICCALL sends no value.
+          simp [hv rfl] at hvalue
+    · cases he
+  · cases he
+
+/-- A step on an opcode that the ledger follows sends only a static message. -/
+theorem staticMessage_of_step_child {evm caller : Evm fork StateGasMeter} {message : Message fork}
+    {resume : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
+    -- The opcode at the counter is one that the ledger follows.
+    (allowed : ∀ (inside : evm.pc < evm.code.size) (op : Op),
+      Op.ofByte fork evm.code[evm.pc] = some op → ledgerOp op = true)
+    -- The step sends a message.
+    (h : step fork evm = .ok (.child caller message resume)) :
+    -- The message is a static message of the state of its calling frame.
+    StaticMessage caller.state message := by
+  rcases step_eq_ok_iff.mp h with ⟨-, hr⟩ |
+    ⟨inside, op, decoded, ⟨_, _, -, -, hr⟩ | ⟨run, -, hcall, hr⟩⟩
+  · cases hr
+  · cases hr
+  · rw [messageInstruction_of_ledgerOp (allowed inside op decoded) hcall] at hr
+    exact staticMessage_callStep_staticcall hr
+
+/-- Each opcode of the code is one that the ledger follows. -/
+def LedgerCode (code : ByteArray) : Bool :=
+  (opcodePositions code).all fun pc => (Op.decode (byteAtOrZero code pc)).all ledgerOp
+
+/-- A frame whose code the ledger follows, with the ledger `k` while it has no error. -/
+def LedgerAt (k : Int) (evm : Evm fork StateGasMeter) : Prop :=
+  LedgerCode evm.code = true ∧ (evm.error = none → slotLedger evm = k)
+
+/-- A frame that covers another has its counter and its code. -/
+private theorem pc_code_of_meterCovers {low : Evm fork Nat} {high : Evm fork StateGasMeter}
+    (h : Logic.MeterCovers low high) : high.pc = low.pc ∧ high.code = low.code := by
+  rcases h.2 with ⟨_, -, rfl⟩ | ⟨⟨_, _, same, -⟩, -⟩
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨congrArg Evm.pc same, congrArg Evm.code same⟩
+
+/-- From Glamsterdam, a step from a frame that covers a ready frame keeps the ledger.
+
+Each child of a static message must keep the ledger. -/
+theorem ledgerAt_stepBy (hfork : .glamsterdam ≤ fork)
+    {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- A frame that ends a static message under the assumption keeps the ledger.
+    (child : ∀ caller message child, calleeH caller message child →
+      StaticMessage caller.state message → ChildLedger caller message child)
+    -- The ledger, and a runner of messages that meets the assumption.
+    (k : Int) {bound : Nat} {runChild : MessageRunner fork StateGasMeter bound}
+    -- The runner meets the assumption.
+    (meets : Logic.MeetsOk calleeH runChild)
+    -- A running frame of checked code, and a frame that covers it.
+    {low : Evm fork Nat} {a b : Evm fork StateGasMeter} (ready : Logic.MeterReady low)
+    -- The ready frame runs, and the frame `a` covers it.
+    (running : low.running = true) (covers : Logic.MeterCovers low a)
+    -- That frame steps to `b`.
+    (h : Logic.StepBy fork bound runChild a b) :
+    -- The step keeps the code and the ledger.
+    LedgerAt k a → LedgerAt k b := by
+  rintro ⟨code, ledger⟩
+  refine ⟨by rw [h.keepsCode.1]; exact code, ?_⟩
+  obtain ⟨hpc, hcode⟩ := pc_code_of_meterCovers covers
+  -- The opcode at the counter is at an opcode position, so the ledger follows it.
+  have allowed : ∀ (inside : a.pc < a.code.size) (op : Op),
+      Op.ofByte fork a.code[a.pc] = some op → ledgerOp op = true := by
+    intro inside op decoded
+    have boundary := (ready.2.2 running).resolve_left (by rw [← hpc, ← hcode]; omega)
+    have hd := (Option.filter_eq_some_iff.mp decoded).1
+    rw [← Base.byteAtOrZero_of_lt inside, hpc, hcode] at hd
+    have hall := List.all_eq_true.mp code low.pc (by rw [hcode]; exact boundary)
+    rw [hcode, hd] at hall
+    simpa using hall
+  cases h with
+  | step hs =>
+    cases hs with
+    | next _ hstep =>
+      intro ok
+      obtain ⟨oka, hl⟩ := (resultLedger_step hfork (.inr allowed) hstep : LedgerKept a b) ok
+      exact hl.trans (ledger oka)
+    | halt => intro ok; simp [exceptionalHalt] at ok
+  | child _ hstep lt hran hres =>
+    -- The step runs STATICCALL, whose message is static.
+    have rl := resultLedger_step hfork (.inr allowed) hstep
+    intro ok
+    obtain ⟨oka, hl⟩ := ResultLedger.resume rl
+      (child _ _ _ (meets _ _ lt _ hran) (staticMessage_of_step_child allowed hstep)) hres ok
+    exact hl.trans (ledger oka)
+  | childHalt => intro ok; simp [exceptionalHalt] at ok
+
+namespace Logic
+
+/-- From Glamsterdam, a specification over code that the ledger follows carries with its ledger.
+
+Under the state gas meter, a frame that stops with no error has the ledger of its start. -/
+theorem SpecOn.coveredLedger (hfork : .glamsterdam ≤ fork)
+    {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Take the assumption on the frames that end messages under the state gas meter.
+    {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- Take the messages on which the runner under one counter may fail.
+    {S : Evm fork Nat → Message fork → Prop}
+    -- Take the pre- and postcondition, and the specification under one counter.
+    {P Q : Evm fork Nat → Prop} (h : SpecOn fork callee S P Q)
+    -- Each frame of the precondition has checked code.
+    (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      -- Its flags of jump destinations are those of the scan of its code.
+      low.validJumpDestinations = validJumpDestinations low.code ∧
+      -- Its counter is past the end of the code, or at an opcode position.
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧
+      -- It has no error.
+      low.error = none)
+    -- The frames of the postcondition have no error, or a revert.
+    (ends : ∀ low, Q low → Carried low.error)
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
+    (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
+      MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
+      callee caller message (lowerMeter child message))
+    -- A frame that ends a static message under the assumption keeps the ledger.
+    (child : ∀ caller message child, calleeH caller message child →
+      StaticMessage caller.state message → ChildLedger caller message child)
+    -- The ledger at the start.
+    (k : Int) :
+    -- Frames covering `P` with code that the ledger follows and the ledger `k` stop with it.
+    SpecOn (Meter := StateGasMeter) fork calleeH (CoversMessage S)
+      (fun high => Covered P high ∧ LedgerAt k high) fun high => Covered Q high ∧ LedgerAt k high :=
+  SpecOn.coveredWith h ready ends compat fun meets _ _ _ ready running covers step =>
+    ledgerAt_stepBy hfork child k meets ready running covers step
+
+/-- From Glamsterdam, a specification under an assumption carries with its ledger.
+
+Its code must be one that the ledger follows. -/
+theorem SpecUnder.coveredLedger (hfork : .glamsterdam ≤ fork)
+    {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Take the assumption on the frames that end messages under the state gas meter.
+    {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- Take the pre- and postcondition, and the specification under one counter.
+    {P Q : Evm fork Nat → Prop} (h : SpecUnder fork callee P Q)
+    -- Each frame of the precondition has checked code.
+    (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      -- Its flags of jump destinations are those of the scan of its code.
+      low.validJumpDestinations = validJumpDestinations low.code ∧
+      -- Its counter is past the end of the code, or at an opcode position.
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧
+      -- It has no error.
+      low.error = none)
+    -- The frames of the postcondition have no error, or a revert.
+    (ends : ∀ low, Q low → Carried low.error)
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
+    (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
+      MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
+      callee caller message (lowerMeter child message))
+    -- A frame that ends a static message under the assumption keeps the ledger.
+    (child : ∀ caller message child, calleeH caller message child →
+      StaticMessage caller.state message → ChildLedger caller message child)
+    -- The ledger at the start.
+    (k : Int) :
+    -- Frames covering `P` with code that the ledger follows and the ledger `k` stop with it.
+    SpecUnder (Meter := StateGasMeter) fork calleeH
+      (fun high => Covered P high ∧ LedgerAt k high) fun high => Covered Q high ∧ LedgerAt k high :=
+  SpecUnder.coveredWith h ready ends compat fun meets _ _ _ ready running covers step =>
+    ledgerAt_stepBy hfork child k meets ready running covers step
+
+end Logic
 
 end EthLib.Execution.Evm

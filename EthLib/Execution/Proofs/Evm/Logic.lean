@@ -83,6 +83,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.LessStateGas
 -- On opcodes that charge only execution gas, a run under that meter is exact.
 public import EthLib.Execution.Proofs.Evm.Logic.MeterExact
 -- Under that meter, the state gas used less that of the fresh slots is kept by steps and calls.
+--
+-- A static message uses none, so a covered run keeps the ledger of its start.
 public import EthLib.Execution.Proofs.Evm.Logic.StateGasLedger
 
 /-!
