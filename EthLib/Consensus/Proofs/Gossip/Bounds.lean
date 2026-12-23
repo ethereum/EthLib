@@ -140,6 +140,34 @@ theorem topicPayloadBound_eq_pectra (named : preset = .mainnet ∨ preset = .min
         first | exact absurd electra (by decide) | decide +kernel
   · simp [topicPayloadBound, topicMessageDesc, member, mt listed.mp member]
 
+/-- From Electra, each attestation subnet uses the capped size of a `SingleAttestation`. -/
+theorem topicPayloadBound_beaconAttestation_of_pectra_le {subnet : Networking.Gossip.SubnetID}
+    (electra : .pectra ≤ fork) :
+    topicPayloadBound preset config fork (.beaconAttestation subnet) =
+      if subnet < config.ATTESTATION_SUBNET_COUNT then some (min 240 config.MAX_PAYLOAD_SIZE)
+      else none := by
+  by_cases below : subnet < config.ATTESTATION_SUBNET_COUNT
+  · -- Every fork lists the attestation subnets in order, starting at zero.
+    have member : .beaconAttestation subnet ∈
+        subnetTopics config.ATTESTATION_SUBNET_COUNT .beaconAttestation :=
+      List.mem_map.mpr ⟨subnet.toNat, List.mem_range.mpr (UInt64.lt_iff_toNat_lt.mp below),
+        by simp⟩
+    have listed : .beaconAttestation subnet ∈ config.gossipTopics fork := by
+      simp [Config.gossipTopics, member]
+    have single : topicMessageDesc preset config fork (.beaconAttestation subnet) =
+        some (SszType.desc SingleAttestation) := by
+      simp [topicMessageDesc, listed, GossipTopic.messageDesc, electra]
+    -- The topic has no further size limit, even from Gloas.
+    rw [ite_eq_left below, topicPayloadBound_eq single rfl, Option.some.injEq]
+    apply UInt64.toNat_inj.mp
+    -- Two 8-byte indices, 128 bytes of attestation data and a 96-byte signature.
+    have size : (SszType.desc SingleAttestation).maxSize = some 240 := rfl
+    rw [toNat_payloadBounds_snd, size, Option.getD_some, UInt64.toNat_min]
+    rfl
+  · have absent : .beaconAttestation subnet ∉ config.gossipTopics fork :=
+      mt Topics.gossipTopics_beaconAttestation below
+    simp [topicPayloadBound, topicMessageDesc, absent, below]
+
 /-- A payload that the gossip decoder accepts at its topic's bound is within the largest size. -/
 theorem size_le_of_decodePayload {shape : Desc} {bound : UInt64} {data payload : ByteArray}
     (hcap : config.MAX_PAYLOAD_SIZE.toNat ≤ Networking.Snappy.maxUncompressedLength)

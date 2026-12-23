@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Gossip.Decode
 public import EthLib.Consensus.Proofs.Gossip.Bounds
 public import EthLib.Consensus.Proofs.ReqResp.Bounds
+import Batteries.Data.UInt
 
 /-!
 # Proofs: the payload of a gossip message at the fork of its topic
@@ -14,6 +15,10 @@ A malformed topic, a digest of no scheduled fork and a name of no topic of the f
 On a chain whose digests identify their forks, a message on an epoch's digest has the epoch's fork.
 
 A message that a node serializes at that fork, sent on that topic, decodes and reads back.
+
+Decoding leaves the committee membership check in [EIP-7549] to gossip validation.
+
+[EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#mutation-over-gossip
 -/
 
 @[expose] public section
@@ -142,6 +147,48 @@ theorem decodeGossipAtTopic_fork_of_digest {epoch : Epoch} {digest : ForkDigest}
   rw [ofName?_name, Option.some.injEq] at named
   exact ⟨forkOfScheduledDigest_eq_ok_of_computed identify computed
     (forkOfScheduledDigest_of_found hf far), named.symm⟩
+
+/-- The exact conditions for decoding a message on an attestation subnet from Electra. -/
+theorem decodeGossipAtTopic_beaconAttestation_eq_ok_iff
+    -- The digest, subnet and compressed bytes of the message.
+    {digest : ForkDigest} {subnet : SubnetID} {data : ByteArray}
+    -- The fork of the digest and the three values the decoder returns.
+    {selected fork : Base.Fork} {topic : GossipTopic} {payload : ByteArray}
+    -- The digest selects a scheduled fork.
+    (found : forkOfScheduledDigest config genesisValidatorsRoot digest = .ok selected)
+    -- The selected fork is Electra or later.
+    (electra : .pectra ≤ selected)
+    -- The cap fits in the length field of a Snappy block.
+    (hcap : config.MAX_PAYLOAD_SIZE.toNat ≤ Networking.Snappy.maxUncompressedLength) :
+    -- The decoder returns this triple exactly when all of the following hold.
+    decodeGossipAtTopic preset config genesisValidatorsRoot
+        (topicString digest (GossipTopic.beaconAttestation subnet).name) data =
+      .ok (fork, topic, payload) ↔
+      -- The fork is the one that the digest selects.
+      fork = selected ∧
+      -- The returned topic names the same attestation subnet.
+      topic = .beaconAttestation subnet ∧
+      -- The subnet number is in range.
+      subnet < config.ATTESTATION_SUBNET_COUNT ∧
+      -- The compressed bytes fit the worst-case compression of the payload cap.
+      data.size ≤ 32 + config.MAX_PAYLOAD_SIZE.toNat + config.MAX_PAYLOAD_SIZE.toNat / 6 ∧
+      -- The payload is what these bytes decompress to.
+      Networking.Snappy.decompress data = .ok payload ∧
+      -- The payload may be shorter than a `SingleAttestation` and must fit the cap.
+      payload.size ≤ min 240 config.MAX_PAYLOAD_SIZE.toNat := by
+  unfold decodeGossipAtTopic
+  simp only [parseTopic_topicString_name, found, Except.mapError, bind, Except.bind, ofName?_name,
+    Bounds.topicPayloadBound_beaconAttestation_of_pectra_le electra]
+  by_cases below : subnet < config.ATTESTATION_SUBNET_COUNT
+  · -- The payload decoder applies the cap again, which leaves the subnet bound unchanged.
+    have decoded := Networking.Proofs.Gossip.Payload.decodePayload_eq_ok_iff
+      (typeBound := min 240 config.MAX_PAYLOAD_SIZE) (data := data) (payload := payload) hcap
+    simp only [UInt64.toNat_min, Nat.min_assoc, Nat.min_self, UInt64.reduceToNat] at decoded
+    simp only [below, ↓reduceIte, true_and, ← decoded]
+    -- On success the last step returns the decompressed bytes without reading them as SSZ.
+    cases decodePayload config.MAX_PAYLOAD_SIZE (min 240 config.MAX_PAYLOAD_SIZE) data <;>
+      simp [pure, Except.pure, eq_comm]
+  · simp [below, throw, throwThe, MonadExceptOf.throw]
 
 /-- A message that a node serializes at an epoch's fork decodes from the topic of its digest. -/
 theorem decodeGossipAtTopic_message {α : Type} [SszType α] [LawfulSszType α] {a : α}
