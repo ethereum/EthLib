@@ -13,11 +13,7 @@ Not yet released.
   This holds on any state that chain steps reach from an ancestor of the duty state, when activity of the duty epoch is fixed at that ancestor.
   `AttesterDuty.committeesAtSlot_eq_of_chainSteps` and `BeaconCommitteeSubscription.subnet_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) prove the equal count, then the index bound and the subnet.
   `getCommitteeCountPerSlot_eq_of_chainSteps` moves to `Consensus/Proofs/Transition/ActiveKept.lean`.
-- In Lean, a committee subscription built from a Beacon API attester duty has its committee index below the head-state count of attestation gossip, and gets the subnet that gossip computes ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
-  This holds when chain steps reach the duty state and the head state from one state, at which activity of the duty epoch is fixed.
-  `BeaconCommitteeSubscription.subnet_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) proves the committee index bound and the subnet equality, and `getCommitteeCountPerSlot_eq_of_chainSteps` moves to `Consensus/Proofs/Transition/ActiveKept.lean`.
-- In Lean, a committee subscription built from a Beacon API attester duty computes and joins the same attestation subnet as gossip on any state sharing a chain ancestor with fixed epoch activity ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
-  `BeaconCommitteeSubscription.subnet_of_attesterDuties` and `aggregationSubnets_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) prove the subnet equality and aggregator subscription output.
+
 - In Lean, the forks of blocks in an `eth_simulateV1` plan never decrease.
   So when the first planned block with calls is from Glamsterdam, or no planned block has calls, tracing transfers leaves the answer unchanged ([#7143](https://github.com/ethereum/EthLib/pull/7143)).
   `pairwise_of_checkOrder` (new, `Execution/Proofs/Rpc/Simulate.lean`) orders the planned blocks, `planSimulate_forks_pairwise` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) orders their forks, and `planSimulate_glamsterdam_le_or_nil_iff_first` and `simulate_traceTransfers_of_first_calls` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) reduce the hypothesis to the first planned block with calls.
