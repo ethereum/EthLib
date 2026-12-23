@@ -6808,6 +6808,7 @@ Not yet released.
   The shuffle in `computeProposerIndex` already keeps every position in range.
   `mem_of_proposerSearch` (`Proofs/Accessors.lean`) holds for any order: drop its `nonempty` and `positions` arguments.
   `proposerSearch_congr_validators` (same file) no longer takes `positive`: drop that argument.
+  `proposerSearch_eq_error_of_size_le` (new, same file) gives that error, before any read of the registry.
   `proposerSearch_eq_error_of_size_le` (new, same file) gives the error at a position outside the candidates.
 - In Lean, the RLP codecs of the six records of a block access list come from the tuples of their fields ([#7220](https://github.com/ethereum/EthLib/pull/7220)).
   `StorageChange`, `BalanceChange`, `NonceChange`, `CodeChange`, `SlotChanges` and `AccountChanges` (`Execution/Blocks/BlockAccessList.lean`) use `Codec.ofFieldTuple`, and their lawful codecs use `LawfulCodec.ofFieldTuple`.
