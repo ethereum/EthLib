@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a backfill in batches fails at the first rejected batch, and otherwise goes on below the oldest accepted block ([#7159](https://github.com/ethereum/EthLib/pull/7159)).
+  When a node lowers its earliest available slot and prepends blocks below the old one, a range answer changes exactly when its start lies in the gap that opens.
+  That gap runs from the new earliest available slot up to the old one, which it excludes.
+  `backfillBlocks_append_of_error`, `backfillBlocks_append_of_ok` and `serveBlocksByRange_eq_of_olderPrefix_iff` (new, `Consensus/Proofs/ReqResp/Serving.lean`) prove it.
+
 - In Lean, distinct keys of the KZG blob-binding game, and distinct well-formed batches of cells, encode to distinct bytes ([#7155](https://github.com/ethereum/EthLib/pull/7155)).
   So an oracle on those keys is one on the bytes that the real hash reads.
   `HashKey.challengeInput_injective`, `HashKey.challengeInput_ne_cellBatch` and `CellBatch.challengeInput_injOn` (new, `Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) prove it.

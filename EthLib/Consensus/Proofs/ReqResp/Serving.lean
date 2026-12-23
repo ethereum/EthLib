@@ -21,6 +21,10 @@ A request from the slot that its status gives never gets ResourceUnavailable.
 A backfill forms a chain in increasing order of slot up to the anchor block.
 
 Each of its blocks but the genesis block carries the signature of its proposer.
+
+A backfill in batches fails at the first rejected batch, else it goes on below that batch.
+
+Blocks added below the earliest available slot leave the answers from that slot unchanged.
 -/
 
 @[expose] public section
@@ -587,5 +591,107 @@ theorem serveBlocksByRange_of_advertised {config : Config} {fork : Base.Fork}
     serveBlocksByRange config fork history request ≠ .resourceUnavailable := by
   rw [Ne, serveBlocksByRange_eq_resourceUnavailable_iff]
   exact UInt64.not_lt.mpr (UInt64.le_trans (le_advertisedEarliestSlot _ _ _) from_)
+
+/-! ## Backfill in batches -/
+
+/-- A backfill of two batches is the backfill of the newer one, resumed below its oldest block. -/
+private theorem backfillBlocks_append {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork}
+    (expectedRoot : Root) (childSlot : Slot)
+    (newer older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)) :
+    -- The backfill of both batches is that of the newer one, then the older one below it.
+    backfillBlocks config checks anchorState expectedRoot childSlot (newer ++ older) =
+      (backfillBlocks config checks anchorState expectedRoot childSlot newer).bind
+        fun accepted =>
+          -- When the newer batch is empty, the older batch starts below the same block.
+          (backfillBlocks config checks anchorState
+            ((accepted.head?.map (·.parentRoot)).getD expectedRoot)
+            ((accepted.head?.map (·.slot)).getD childSlot) older).map (· ++ accepted) := by
+  induction newer generalizing expectedRoot childSlot with
+  | nil =>
+    show _ = Except.map (· ++ []) (backfillBlocks config checks anchorState expectedRoot childSlot
+      older)
+    cases found : backfillBlocks config checks anchorState expectedRoot childSlot older <;>
+      simp [found, Except.map]
+  | cons entry rest ih =>
+    obtain ⟨_, signed⟩ := entry
+    simp only [List.cons_append, backfillBlocks, ih]
+    cases backfillBlock config checks anchorState expectedRoot childSlot signed with
+    | error => rfl
+    | ok block =>
+      cases found : backfillBlocks config checks anchorState block.parentRoot block.slot rest with
+      | error => simp [found, bind, Except.bind]
+      | ok accepted =>
+        -- The older batch starts below the oldest block accepted so far.
+        cases accepted with
+        | nil =>
+          cases below :
+              backfillBlocks config checks anchorState block.parentRoot block.slot older <;>
+            simp [found, below, bind, Except.bind, Except.map, pure, Except.pure]
+        | cons oldest more =>
+          cases below :
+              backfillBlocks config checks anchorState oldest.parentRoot oldest.slot older <;>
+            simp [found, below, bind, Except.bind, Except.map, pure, Except.pure]
+
+/-- A rejected batch makes its backfill followed by any older batch fail with the same error. -/
+theorem backfillBlocks_append_of_error {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork} {expectedRoot : Root} {childSlot : Slot}
+    {newer older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
+    {err : BackfillError}
+    -- The backfill rejects the newer batch with the error `err`.
+    (failed : backfillBlocks config checks anchorState expectedRoot childSlot newer = .error err) :
+    -- The backfill of the newer batch followed by any older one fails with that error.
+    backfillBlocks config checks anchorState expectedRoot childSlot (newer ++ older) =
+      .error err := by
+  rw [backfillBlocks_append, failed]
+  rfl
+
+/-- After an accepted batch, the backfill goes on below its oldest block, with the next batch. -/
+theorem backfillBlocks_append_of_ok {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork} {expectedRoot : Root} {childSlot : Slot}
+    {newer older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
+    {oldest : ResponseBlock} {accepted : List ResponseBlock}
+    -- The backfill accepts the newer batch, with `oldest` as its oldest block.
+    (passed : backfillBlocks config checks anchorState expectedRoot childSlot newer =
+      .ok (oldest :: accepted)) :
+    -- The backfill of both batches is that of the older one below `oldest`, then the newer one.
+    backfillBlocks config checks anchorState expectedRoot childSlot (newer ++ older) =
+      (backfillBlocks config checks anchorState oldest.parentRoot oldest.slot older).map
+        (· ++ oldest :: accepted) := by
+  rw [backfillBlocks_append, passed]
+  rfl
+
+/-! ## Serving blocks by range across a backfill -/
+
+/-- Lowering the earliest slot, with blocks added below the old one, changes the answers in a gap.
+
+Those are exactly the answers to the requests that start in the gap.
+
+The gap runs from the new earliest available slot, included, to the old one, excluded. -/
+theorem serveBlocksByRange_eq_of_olderPrefix_iff {config : Config} {fork : Base.Fork}
+    {old new : BlockHistory} {older : List ResponseBlock}
+    -- The later history moves its earliest available slot earlier or leaves it unchanged.
+    (lowered : new.earliestAvailableSlot ≤ old.earliestAvailableSlot)
+    -- The later history prepends the older blocks to the earlier history.
+    (prepended : new.blocks = older ++ old.blocks)
+    -- Every prepended block lies strictly below the earliest available slot of the earlier history.
+    (strictlyOlder : ∀ block ∈ older, block.slot < old.earliestAvailableSlot)
+    -- The range request being served.
+    (request : BeaconBlocksByRangeRequest) :
+    -- Both histories give the same answer exactly when the start lies outside the gap.
+    serveBlocksByRange config fork old request = serveBlocksByRange config fork new request ↔
+      request.startSlot < new.earliestAvailableSlot ∨
+        old.earliestAvailableSlot ≤ request.startSlot := by
+  by_cases below : request.startSlot < old.earliestAvailableSlot
+  · rw [serveBlocksByRange_eq_resourceUnavailable_iff.mpr below, eq_comm,
+      serveBlocksByRange_eq_resourceUnavailable_iff, or_iff_left (UInt64.not_le.mpr below)]
+  · have avail := UInt64.not_lt.mp below
+    have present := UInt64.not_lt.mpr (UInt64.le_trans lowered avail)
+    have gone : older.dropWhile (fun block => block.slot < request.startSlot) = [] :=
+      List.dropWhile_eq_nil_iff.mpr fun block mem =>
+        decide_eq_true (UInt64.lt_of_lt_of_le (strictlyOlder block mem) avail)
+    refine iff_of_true ?_ (Or.inr avail)
+    simp only [serveBlocksByRange, below, present, ↓reduceIte, prepended, List.dropWhile_append,
+      gone, List.isEmpty_nil]
 
 end EthLib.Consensus.Proofs.ReqResp.Serving

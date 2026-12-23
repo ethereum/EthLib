@@ -5472,6 +5472,17 @@ No converse is proved: a valid answer does not show that the blocks of the node 
 The caller must supply the chain above the anchor; no theorem derives it from the blocks of the store or from the fork choice.
 No premise concerns the signature of the anchor block or of any block above it; only the backfilled blocks have their signatures checked.
 
+The networking specification caps an answer to a request for blocks by range at the request limit of the fork.
+That limit is `MAX_REQUEST_BLOCKS` before Deneb and `MAX_REQUEST_BLOCKS_DENEB` from Deneb, so a backfill fetched with such requests runs in batches.
+`backfillBlocks_append_of_error` shows that a rejected batch makes the backfill of it and any older batch fail with the same error.
+`backfillBlocks_append_of_ok` shows that after an accepted batch, the backfill goes on with the next batch below its oldest block.
+`serveBlocksByRange_eq_of_olderPrefix_iff` takes blocks prepended below the earliest available slot.
+It shows that, with the earliest available slot lowered, a range answer changes exactly when its start lies in the gap that the lowered slot opens.
+That gap runs from the new earliest available slot up to the old one, which it excludes.
+The caller supplies the relation between the two histories.
+The new blocks come first, each below the old earliest available slot, and that slot does not rise.
+No theorem derives that relation from a backfill.
+
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
 The source adds that a node that serves all blocks of the retention period of sidecars, but not all sidecars, gives the earliest slot from which it serves all sidecars.
 `advertisedEarliestSlot` takes that rule, with the start of the retention period as an input that the caller computes: the earlier first slot of the blob and column retention periods.
