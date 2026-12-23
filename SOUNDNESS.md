@@ -9159,6 +9159,17 @@ The drift of that bound is counted from the anchor, so the bound loosens as the 
 The theorem assumes that every block was imported with the setting of the signature checks of the run from genesis, and that no upgrade is due at a held slot.
 It also assumes a run from a genesis built from deposits to the anchor state, and the stake floor at each held state up to one epoch past the justified epoch.
 
+`Store.Reachable.isAttestationSameSlot_eq` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) ties the same-slot check of block processing to that of fork choice and gossip.
+Take the state of a block of a reachable store, and a vote for the ancestor of that block at the vote slot.
+The vote slot is after the slot of the anchor state, and both the vote slot and the slot before it are in the window of roots of the state.
+The check on that state then says whether the voted block sits at the vote slot, as fork choice and gossip compare it.
+Let that block be the one that includes the vote.
+Block processing keeps the slot and the roots of the state (`processBlock_slot` in `Consensus/Proofs/Transition/Slot.lean`, `processBlock_blockRoots` in `TargetVotes.lean`).
+The check reads only those (`isAttestationSameSlot_congr`), so it gives the same answer on the state that processes the vote.
+Under the same bounds, a vote off that chain can get the other answer: the check then never returns true, while fork choice and gossip may still find the voted block at the vote slot.
+The theorem assumes the invariant at the anchor state, an anchor block at or before the anchor state, a buffer of roots that covers at least two epochs, and no overflow of the vote slot plus that buffer.
+It also assumes an anchor state that does not hash to the zero root.
+
 `Store.Reachable.isViableLeaf_finalized` shows that each viable leaf of a reachable store has the finalized block as its checkpoint block at the finalized epoch.
 The viability check of the specification passes at a genesis finalized epoch whatever the root, so `Store.isViableLeaf_finalized` (`Ghost.lean`) leaves that epoch out.
 In a reachable store the finalized checkpoint is then the anchor checkpoint, and only the anchor block can hold the leaf's chain at slot 0.
