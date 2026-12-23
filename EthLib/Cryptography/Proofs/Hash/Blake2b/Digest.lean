@@ -107,7 +107,8 @@ theorem blockWords_toBitVec (msg : ByteArray) (offset : Nat) :
   simp [blockWords, Spec.block, wordLE_toBitVec, hb]
 
 /-- The parameterized initial state agrees word for word with the model. -/
-theorem initialState_toBitVec (outBytes : Nat) (personal : Vector UInt8 16) (hout : outBytes < 256) :
+theorem initialState_toBitVec (outBytes : Nat) (personal : Vector UInt8 16)
+    (hout : outBytes < 256) :
     (initialState outBytes personal).map UInt64.toBitVec = Spec.initialState outBytes personal := by
   have hall : ∀ n : Fin 256,
       (16842752#64 + BitVec.ofNat 64 n.val) =
@@ -150,7 +151,8 @@ theorem compressPrefixFrom_toBitVec (msg : ByteArray) (initial : Vector Spec.Wor
 /-- The final executable state agrees with the model state. -/
 theorem finalState_toBitVec (outBytes : Nat) (personal : Vector UInt8 16) (msg : ByteArray)
     (hout : outBytes < 256) :
-    (finalState outBytes personal msg).map UInt64.toBitVec = Spec.digestState outBytes personal msg := by
+    (finalState outBytes personal msg).map UInt64.toBitVec =
+      Spec.digestState outBytes personal msg := by
   simp only [finalState, Spec.digestState, compress_toBitVec, compressPrefix,
     blockWords_toBitVec, blockCount_sub_one]
   rw [compressPrefixFrom_toBitVec msg (Spec.initialState outBytes personal) 0 _ _
@@ -161,11 +163,13 @@ theorem finalState_toBitVec (outBytes : Nat) (personal : Vector UInt8 16) (msg :
 /-- The 32-byte executable digest is the model digest. -/
 theorem hash256_eq_spec (personal : Vector UInt8 16) (msg : ByteArray) :
     hash256 personal msg = Spec.hash256 personal msg := by
-  simp only [hash256, Spec.hash256, serialize_toBitVec, finalState_toBitVec 32 personal msg (by decide)]
+  simp only [hash256, Spec.hash256, serialize_toBitVec,
+    finalState_toBitVec 32 personal msg (by decide)]
 
 /-- The 64-byte executable digest is the model digest. -/
 theorem hash512_eq_spec (personal : Vector UInt8 16) (msg : ByteArray) :
     hash512 personal msg = Spec.hash512 personal msg := by
-  simp only [hash512, Spec.hash512, serialize_toBitVec, finalState_toBitVec 64 personal msg (by decide)]
+  simp only [hash512, Spec.hash512, serialize_toBitVec,
+    finalState_toBitVec 64 personal msg (by decide)]
 
 end EthLib.Cryptography.Hash.Blake2b

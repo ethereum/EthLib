@@ -1838,7 +1838,8 @@
    "method": "blake2b_256",
    "errors": [],
    "error_class": null,
-   "docstring": "Unkeyed sequential BLAKE2b-256 with 16-byte personalization.\n\nRejects a personalization that is not 16 bytes."},
+   "docstring":
+   "Unkeyed sequential BLAKE2b-256 with 16-byte personalization.\n\nRejects a personalization that is not 16 bytes."},
   {"summary": "Unkeyed sequential BLAKE2b-512 with 16-byte personalization.",
    "signature": "(data: bytes, personalization: bytes) -> bytes",
    "sequence_reader": null,
@@ -1846,7 +1847,8 @@
    "method": "blake2b_512",
    "errors": [],
    "error_class": null,
-   "docstring": "Unkeyed sequential BLAKE2b-512 with 16-byte personalization.\n\nRejects a personalization that is not 16 bytes."},
+   "docstring":
+   "Unkeyed sequential BLAKE2b-512 with 16-byte personalization.\n\nRejects a personalization that is not 16 bytes."},
   {"summary":
    "SHA-256 of a byte string shorter than 2^61 bytes, the bound of FIPS 180-4 §1.",
    "signature": "(data: bytes) -> bytes",

@@ -5,7 +5,8 @@ public import EthLib.Cryptography.Hash.Blake2b
 /-!
 # Sequential BLAKE2b digests
 
-The unkeyed, zero-salt sequential mode of BLAKE2 §2.8 and RFC 7693 §3.3.
+The unkeyed, zero-salt sequential mode of [BLAKE2] §2.8 and RFC 7693 §3.3.
+
 The personalization is the exact 16-byte field of the parameter block.
 
 [BLAKE2]: https://www.blake2.net/blake2.pdf
@@ -17,7 +18,8 @@ namespace EthLib.Cryptography.Hash.Blake2b
 
 /-- Read eight bytes in little-endian order, RFC 7693 §2.4. -/
 def wordLE (byte : Nat → UInt8) (offset : Nat) : UInt64 :=
-  (List.range 8).foldl (fun w i => w ||| (UInt64.ofNat (byte (offset + i)).toNat <<< UInt64.ofNat (8 * i))) 0
+  (List.range 8).foldl (fun w i =>
+    w ||| (UInt64.ofNat (byte (offset + i)).toNat <<< UInt64.ofNat (8 * i))) 0
 
 /-- Read a message byte, with the zero padding of RFC 7693 §3.3. -/
 def paddedByte (msg : ByteArray) (i : Nat) : UInt8 :=
