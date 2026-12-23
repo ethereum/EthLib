@@ -60,13 +60,13 @@ def apiChainEventsOf (checks : SignatureChecks)
     replacements) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8 .pq
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let genesisRoot ← decodeInput Root genesisRoot
-  let (before, _) ← replayForkChoice config checks anchorState anchorBlock (steps.take first)
-  let (after, _) ← replayForkChoice config checks anchorState anchorBlock steps
+  let (before, _) ← replayForkChoice policy config checks anchorState anchorBlock (steps.take first)
+  let (after, _) ← replayForkChoice policy config checks anchorState anchorBlock steps
   let events ← toResult none
     (BeaconApi.chainEvents config (optimisticWithBlocks (fork := fork) after roots) genesisRoot
       before after)
@@ -82,11 +82,12 @@ def apiFastConfirmationEventOf (checks : SignatureChecks) (args : StoreCaseArgs 
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8 .pq
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
-  let (_, lastRun, _) ← replayForkChoiceConfirming config checks anchorState anchorBlock steps
+  let (_, lastRun, _) ←
+    replayForkChoiceConfirming policy config checks anchorState anchorBlock steps
   let some (store, fcr) := lastRun
     | rejectArgument none "no run of the fast confirmation rule passed"
   let currentSlot ← toResult "fork choice" (store.getCurrentSlot config)

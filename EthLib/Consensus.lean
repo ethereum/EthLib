@@ -21,6 +21,7 @@ public import EthLib.Consensus.BeaconApi.Preferences
 public import EthLib.Consensus.BeaconApi.Produce
 public import EthLib.Consensus.BeaconApi.Publish
 public import EthLib.Consensus.BeaconApi.Registries
+public import EthLib.Consensus.BeaconApi.SlashingPause
 public import EthLib.Consensus.BeaconApi.Rewards
 public import EthLib.Consensus.BeaconApi.Spelling
 public import EthLib.Consensus.BeaconApi.StateQueries
@@ -81,10 +82,12 @@ public import EthLib.Consensus.ForkChoice.OptimisticSync
 public import EthLib.Consensus.ForkChoice.PayloadVotes
 public import EthLib.Consensus.ForkChoice.ProposerHead
 public import EthLib.Consensus.ForkChoice.Sampling
+public import EthLib.Consensus.ForkChoice.SlashingPause
 public import EthLib.Consensus.ForkChoice.Store
 public import EthLib.Consensus.Enr
 public import EthLib.Consensus.ForkDigest
 public import EthLib.Consensus.ForkSchedule
+public import EthLib.Consensus.SlashingPause
 public import EthLib.Consensus.Gossip.Attestation
 public import EthLib.Consensus.Gossip.Bid
 public import EthLib.Consensus.Gossip.Block
@@ -99,6 +102,7 @@ public import EthLib.Consensus.Gossip.Payload
 public import EthLib.Consensus.Gossip.ProposerPreferences
 public import EthLib.Consensus.Gossip.Seen
 public import EthLib.Consensus.Gossip.Sidecar
+public import EthLib.Consensus.Gossip.SlashingPause
 public import EthLib.Consensus.Gossip.SyncCommittee
 public import EthLib.Consensus.Gossip.Topics
 public import EthLib.Consensus.History.Era

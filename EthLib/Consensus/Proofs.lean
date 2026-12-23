@@ -67,6 +67,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.Produce
 public import EthLib.Consensus.Proofs.BeaconApi.Publish
 public import EthLib.Consensus.Proofs.BeaconApi.RandaoKept
 public import EthLib.Consensus.Proofs.BeaconApi.Registries
+public import EthLib.Consensus.Proofs.BeaconApi.SlashingPause
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
 public import EthLib.Consensus.Proofs.BeaconApi.Rewards
 public import EthLib.Consensus.Proofs.BeaconApi.RewardsReachable
@@ -263,6 +264,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.ReachableForks
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
 public import EthLib.Consensus.Proofs.ForkChoice.RealizedJustification
 public import EthLib.Consensus.Proofs.ForkChoice.Sampling
+public import EthLib.Consensus.Proofs.ForkChoice.SlashingPause
 public import EthLib.Consensus.Proofs.ForkChoice.SharedAncestry
 public import EthLib.Consensus.Proofs.ForkChoice.SiblingCap
 public import EthLib.Consensus.Proofs.ForkChoice.StaticValidators
@@ -300,6 +302,7 @@ public import EthLib.Consensus.Proofs.Gossip.Pq
 public import EthLib.Consensus.Proofs.Gossip.ProposerPreferences
 public import EthLib.Consensus.Proofs.Gossip.Seen
 public import EthLib.Consensus.Proofs.Gossip.Sidecar
+public import EthLib.Consensus.Proofs.Gossip.SlashingPause
 public import EthLib.Consensus.Proofs.Gossip.SidecarInclusion
 public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
 public import EthLib.Consensus.Proofs.Gossip.Topics
@@ -367,6 +370,7 @@ public import EthLib.Consensus.Proofs.ReqResp.Stream
 public import EthLib.Consensus.Proofs.ReqResp.Validity
 public import EthLib.Consensus.Proofs.Shuffle
 public import EthLib.Consensus.Proofs.Slasher
+public import EthLib.Consensus.Proofs.SlashingPause
 public import EthLib.Consensus.Proofs.SlashingProtection
 public import EthLib.Consensus.Proofs.SlashingProtectionCollision
 public import EthLib.Consensus.Proofs.SlashingProtectionLimits

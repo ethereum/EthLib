@@ -158,11 +158,11 @@ def isOptimisticNodeOf (checks : SignatureChecks)
     args
   let (preset, fork) ← optimisticPresetAndFork name.toUTF8 fork.toUTF8
   let status ← payloadStatusOf code.toUInt64
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
-  let (store, outcomes) ← replayForkChoice config checks anchorState anchorBlock steps
+  let (store, outcomes) ← replayForkChoice policy config checks anchorState anchorBlock steps
   -- Only blocks that the store accepted count, so a rejected block never looks dropped.
   let blocks ← (steps.zip outcomes).filterMapM fun
     | (.block input, .ok _ :: _) => do

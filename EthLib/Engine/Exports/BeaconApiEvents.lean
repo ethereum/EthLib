@@ -79,14 +79,14 @@ def payloadAttributesEventGloasOf (checks : SignatureChecks)
   let (name, fork, anchorState, anchorBlock, steps, headRoot, headStatus, state, safe,
     feeRecipient, targetGasLimit, verify, replacements) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let ⟨forks⟩ ← holds (.glamsterdam ≤ fork ∧ fork < .hegota)
     s!"no payload attributes event on a store at {fork.name}"
   -- The given checks of signatures run when the flag of the case asks for them.
   let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
-  let (store, _) ← replayForkChoice config checks anchorState anchorBlock steps
+  let (store, _) ← replayForkChoice policy config checks anchorState anchorBlock steps
   let head : ForkChoiceNode :=
     { root := ← decodeInput Root headRoot, payloadStatus := ← payloadStatusOfCode headStatus }
   let state ← decodeInput (BeaconState preset fork) state

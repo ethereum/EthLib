@@ -20,6 +20,7 @@ from records import conforms
 from . import rejections
 from .containers import CASE_FORKS
 from .test_data_column import replacements
+from .test_gossip_validation import repeated_attestation
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choice"
 
@@ -301,6 +302,8 @@ def run_case(
     gloas = fork in PAYLOAD_FORKS
     if compliance and gloas:
         config = {"GLOAS_FORK_EPOCH": 0}
+    # The pinned fork choice vectors predate the pause in EIP-8560.
+    config = {**(config or {}), "ENFORCE_EIP_8560": False}
     meta = _load(case / "meta.yaml") if (case / "meta.yaml").exists() else {}
     setting = (meta or {}).get("bls_setting", 0)
     # Setting 2 marks placeholder signatures, which the case must not check.
@@ -743,6 +746,65 @@ def test_carried_handlers_commit_independently():
     # Slashing the four voters removes their weight.
     assert outcomes[6] == [None, None]
     assert _weight(outcomes[7][0], first) == 0
+
+
+def test_slashing_pause_needs_izar() -> None:
+    # The PQ epoch alone supplies no end epoch for EIP-8560.
+    config = {"PQ_FORK_EPOCH": 1, "ENFORCE_EIP_8560": True}
+    with raises(consensus.ForkChoiceError, "ENFORCE_EIP_8560 requires IZAR_FORK_EPOCH") as caught:
+        consensus.fork_choice("minimal", CASE_FORKS["gloas"], b"", b"", [], config=config)
+    assert caught.value.code == 0
+
+
+def test_slashing_pause_at_checkpoint() -> None:
+    # EIP-8560 permits a stored checkpoint but still bars importing the same block.
+    case = FILES / "minimal/gloas/fork_choice/get_head/pyspec_tests/chain_no_attestations"
+    fork = CASE_FORKS["gloas"]
+    state = _read(case, "anchor_state")
+    message = consensus.api_json("minimal", fork, "BeaconBlock", _read(case, "anchor_block"))
+    slashing = repeated_attestation()
+    message["body"]["attester_slashings"] = [slashing]
+    anchor = consensus.api_ssz("minimal", fork, "BeaconBlock", message)
+    signed = {"message": message, "signature": slashing["attestation_1"]["signature"]}
+    block = consensus.api_ssz("minimal", fork, "SignedBeaconBlock", signed)
+    evidence = consensus.api_ssz("minimal", fork, "AttesterSlashing", slashing)
+    config = replacements(as_object(yaml_values.load(case / "config.yaml")), "minimal")
+    # Neither a known block nor standalone evidence can skip a missing end epoch.
+    for step in [("block", block), ("attester_slashing", evidence)]:
+        with raises(
+            consensus.ForkChoiceError, "ENFORCE_EIP_8560 requires IZAR_FORK_EPOCH"
+        ) as error:
+            consensus.fork_choice("minimal", fork, state, anchor, [step], config=config)
+        assert error.value.code == 0
+    config["IZAR_FORK_EPOCH"] = 1
+    # Gloas starts at genesis in this case, and epoch 1 starts after eight six-second slots.
+    paused, tick, restored, delayed = consensus.fork_choice(
+        "minimal",
+        fork,
+        state,
+        anchor,
+        [
+            ("attester_slashing", evidence),
+            ("tick", 48),
+            ("attester_slashing", evidence),
+            ("block", block),
+        ],
+        config=config,
+    )
+    assert paused == tick == [None]
+    assert isinstance(restored[0], consensus.ForkChoiceError)
+    assert restored[0].code == 21  # notSlashable
+    assert len(delayed) == 1
+    assert isinstance(delayed[0], consensus.ForkChoiceError)
+    assert delayed[0].code == 61  # attesterSlashingsDisabled
+    # Without the pause the known block is admitted, then the carried handler rejects the evidence.
+    config["ENFORCE_EIP_8560"] = False
+    (replayed,) = consensus.fork_choice(
+        "minimal", fork, state, anchor, [("block", block)], config=config
+    )
+    assert replayed[0] is None
+    assert isinstance(replayed[1], consensus.ForkChoiceError)
+    assert replayed[1].code == 21
 
 
 def test_carried_handlers_run_on_each_receipt():

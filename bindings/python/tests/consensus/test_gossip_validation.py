@@ -13,7 +13,7 @@ import archives
 import yaml_values
 from ethlib import JsonValue, consensus
 from ethlib.networking import snappy
-from json_values import as_bool, as_int, as_list, as_object, as_str
+from json_values import as_bool, as_int, as_list, as_object, as_str, parse
 from raising import raises
 
 from .containers import CASE_FORKS, FORKS
@@ -283,7 +283,7 @@ class CaseStore(TypedDict):
     anchor_state: bytes
     anchor_block: bytes
     verify: bool
-    config: dict[str, Any] | None
+    config: dict[str, Any]
     blocks: list[tuple[int, int | None, bytes, bytes, bool]]
     finalized: tuple[int, bytes] | None
 
@@ -325,16 +325,18 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
         )
         finalized = (checkpoint["epoch"], root)
     config_file = case / "config.yaml"
+    config = (
+        replacements(as_object(yaml_values.load(config_file)), preset)
+        if config_file.exists()
+        else {}
+    )
     return {
         "anchor_state": read(case, "state"),
         "anchor_block": read(case, anchor["block"]),
         # Setting 2 marks placeholder signatures, which the case must not check.
         "verify": meta.get("bls_setting", 0) != 2,
-        "config": (
-            replacements(as_object(yaml_values.load(config_file)), preset)
-            if config_file.exists()
-            else None
-        ),
+        # The pinned gossip vectors predate the pause in EIP-8560.
+        "config": {**config, "ENFORCE_EIP_8560": False},
         "blocks": blocks,
         "finalized": finalized,
     }
@@ -470,6 +472,118 @@ def valid_case(handler: str) -> Path:
         / "pyspec_tests"
         / (f"{handler}__valid")
     )
+
+
+_GLOAS_SLASHING = (
+    FILES
+    / "minimal/gloas/networking/gossip_attester_slashing/pyspec_tests"
+    / "gossip_attester_slashing__valid"
+)
+
+
+def test_slashing_pause_default() -> None:
+    # EIP-8560, Configuration. The store starts at Gloas and the evidence is valid.
+    case = _GLOAS_SLASHING
+    meta = gossip_meta(case)
+    store = case_store("minimal", "gloas", case, meta)
+    fork = FORKS["gloas"]
+    data = read(case, meta["messages"][0]["message"])
+    messages = [(0, 0, data)]
+    requests = [(0, "attester_slashings", [data])]
+    assert consensus.gossip_validation(
+        "minimal", fork, **store, topic="attester_slashing", messages=messages
+    ) == [("valid", None)]
+    del store["config"]["ENFORCE_EIP_8560"]
+    with raises(consensus.ForkChoiceError, "ENFORCE_EIP_8560 requires IZAR_FORK_EPOCH") as error:
+        consensus.gossip_validation(
+            "minimal", fork, **store, topic="attester_slashing", messages=messages
+        )
+    assert error.value.code == 0
+    with raises(consensus.ForkChoiceError, "ENFORCE_EIP_8560 requires IZAR_FORK_EPOCH") as error:
+        consensus.api_post("minimal", fork, **store, requests=requests)
+    assert error.value.code == 0
+    store["config"]["IZAR_FORK_EPOCH"] = 1
+    assert consensus.gossip_validation(
+        "minimal", fork, **store, topic="attester_slashing", messages=messages
+    ) == [("ignore", "attester slashings are disabled")]
+    # The store reaches epoch 1 at 48 seconds. The ignored slashing left no seen indices.
+    requests = [(time, "attester_slashings", [data]) for time in (47_999, 48_000)]
+    paused, resumed = consensus.api_post("minimal", fork, **store, requests=requests)
+    assert paused == (400, [(0, "attester slashings are disabled")], [])
+    assert resumed[:2] == (200, [])
+    assert [topic for topic, _ in resumed[2]] == ["attester_slashing"]
+
+
+def repeated_attestation() -> dict[str, Any]:
+    """An invalid slashing that repeats the first attestation of the Gloas fixture."""
+    case = _GLOAS_SLASHING
+    data = read(case, gossip_meta(case)["messages"][0]["message"])
+    slashing = consensus.api_json("minimal", FORKS["gloas"], "AttesterSlashing", data)
+    slashing["attestation_2"] = slashing["attestation_1"]
+    return slashing
+
+
+def test_slashing_pause_gossip() -> None:
+    # EIP-8560, Blocks and Attester Slashings Outside Blocks, on the pinned Gloas anchor.
+    case = (
+        FILES
+        / "minimal/gloas/networking/gossip_beacon_block/pyspec_tests"
+        / "gossip_beacon_block__valid_block"
+    )
+    meta = gossip_meta(case)
+    store = case_store("minimal", "gloas", case, meta)
+    del store["config"]["ENFORCE_EIP_8560"]
+    store["config"]["IZAR_FORK_EPOCH"] = 1
+    first = meta["messages"][0]
+    time = first["current_time_ms"]
+    block = read(case, first["message"])
+    fork = FORKS["gloas"]
+    signed = consensus.api_json("minimal", fork, "SignedBeaconBlock", block)
+    slashing = repeated_attestation()
+    signed["message"]["body"]["attester_slashings"] = [slashing]
+    duplicate = consensus.api_ssz("minimal", fork, "SignedBeaconBlock", signed)
+    evidence = consensus.api_ssz("minimal", fork, "AttesterSlashing", slashing)
+    # The slot and proposer are already seen, and the arrival clock is past the store epoch.
+    messages = [
+        (time, 0, block, "beacon_block"),
+        (time, 0, duplicate, "beacon_block"),
+        (time + 48_000, 0, evidence, "attester_slashing"),
+    ]
+    assert consensus.gossip_validation(
+        "minimal", fork, **store, topic="beacon_block", messages=messages
+    ) == [
+        ("valid", None),
+        ("reject", "block contains attester slashings"),
+        ("ignore", "attester slashings are disabled"),
+    ]
+    requests = [(time, "blocks", [duplicate]), (time, "attester_slashings", [evidence])]
+    assert consensus.api_post("minimal", fork, **store, requests=requests) == [
+        (400, [(0, "block contains attester slashings")], []),
+        (400, [(0, "attester slashings are disabled")], []),
+    ]
+    store["config"]["ENFORCE_EIP_8560"] = False
+    assert consensus.gossip_validation(
+        "minimal", fork, **store, topic="beacon_block", messages=messages
+    ) == [
+        ("valid", None),
+        ("ignore", "block is not the first valid block for this slot and proposer"),
+        ("reject", "attestation data is not slashable"),
+    ]
+    # Skip the invalidated signature so the changed block passes ordinary gossip.
+    # The Beacon API emits block_gossip even when the consensus check then refuses the block.
+    store["verify"] = False
+    publish = [(time, "blocks", [duplicate], "consensus")]
+    ((status, failures, events),) = consensus.api_post("minimal", fork, **store, requests=publish)
+    assert (status, failures) == (400, [(0, "consensus: the fork choice rejects it")])
+    message = consensus.api_ssz("minimal", fork, "BeaconBlock", signed["message"])
+    root, _ = consensus.ssz_static("minimal", fork, "BeaconBlock", message)
+    assert [(topic, parse(data)) for topic, data in events] == [
+        ("block_gossip", {"slot": signed["message"]["slot"], "block": "0x" + root.hex()})
+    ]
+    store["config"]["ENFORCE_EIP_8560"] = True
+    assert consensus.api_post("minimal", fork, **store, requests=publish) == [
+        (400, [(0, "block contains attester slashings")], [])
+    ]
 
 
 def test_unknown_topic():

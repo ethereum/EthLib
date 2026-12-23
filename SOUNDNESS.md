@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1653 | 164 |
-| altair | 1673 | 168 |
-| bellatrix | 1683 | 169 |
-| shapella | 1693 | 168 |
-| dencun | 1707 | 169 |
-| pectra | 1733 | 169 |
-| fusaka | 1739 | 169 |
-| glamsterdam | 1855 | 178 |
-| hegota | 1852 | 183 |
-| pq | 1848 | 194 |
+| phase0 | 1669 | 170 |
+| altair | 1689 | 174 |
+| bellatrix | 1699 | 175 |
+| shapella | 1709 | 174 |
+| dencun | 1723 | 175 |
+| pectra | 1749 | 175 |
+| fusaka | 1755 | 175 |
+| glamsterdam | 1871 | 184 |
+| hegota | 1868 | 189 |
+| pq | 1864 | 200 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -8249,6 +8249,41 @@ On the kept votes, only the greatest span of the list rule may still report such
 `recordAll_eq_of_mem_iff` follows: from one first epoch, two lists of the same votes yield the same stored spans, whatever their order and repeats.
 These are facts about the stored spans: of two conflicting votes, the checks still report the one that arrives second.
 The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.
+
+### Temporary pause on attester slashings
+
+[Draft EIP-8560](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8560.md#specification) bars attester slashings from Gloas up to but excluding Izar, through intervening forks.
+`SlashingPause.configure` takes the Izar epoch explicitly and enables enforcement by default.
+The pinned schedule gives a PQ epoch but no Izar epoch.
+The adapter treats the two epochs independently.
+For replay, supply `IZAR_FORK_EPOCH` in the configuration.
+Set `ENFORCE_EIP_8560` to false to disable the rule, including on a retry.
+Explicitly enabling enforcement without an end epoch is a configuration error.
+With neither setting, replay reports this error for a block from Gloas or later that carries an attester slashing.
+For standalone evidence, the error applies once the store reaches Gloas.
+Earlier blocks and unrelated operations need no end epoch.
+The runners for the pinned fork choice and gossip vectors disable the pause explicitly because those fixtures predate the rule.
+
+`block_in_window` and `standalone_in_window` in `Consensus/Proofs/SlashingPause.lean` distinguish the two epochs.
+When the block epoch is in the interval, any attester slashing in the body bars production and causes import to fail before the known-root check.
+A node can store a trusted anchor without importing it through the handler.
+The node dispatches operations only after admission, so an admitted pre-Gloas block still sends its slashings to the ordinary handler during the pause.
+When the store epoch is in the interval, gossip ignores a standalone slashing before checking its contents.
+The node leaves the store and seen keys unchanged and may not broadcast the slashing.
+The Beacon API refuses publication and emits no event.
+The proofs cover decoded objects, eligibility and the decisions of the handlers.
+Block assembly and network delivery are outside their scope.
+
+Two details differ from the [comparison implementation](https://github.com/ethereum/consensus-specs/pull/6043).
+The [Gloas block topic](https://github.com/ethereum/consensus-specs/blob/4ea152e4b6a4a4d1d3e5bcfc51796f38a10497b4/specs/gloas/p2p-interface.md?plain=1#L633-L652) ignores a duplicate proposer and slot before checking slashings.
+For a barred duplicate, `validateGossipMessage_reject_of_seen` gives the EIP's unconditional REJECT and shows the ordinary IGNORE on the same inputs.
+The [standalone topic](https://github.com/ethereum/consensus-specs/blob/4ea152e4b6a4a4d1d3e5bcfc51796f38a10497b4/specs/gloas/p2p-interface.md?plain=1#L867-L887) tests activation against [arrival time plus the gossip clock allowance](https://github.com/ethereum/consensus-specs/blob/4ea152e4b6a4a4d1d3e5bcfc51796f38a10497b4/specs/phase0/p2p-interface.md?plain=1#L381-L395).
+That time and the store time can fall on opposite sides of activation.
+The EIP uses the store epoch, so `validateGossipMessage_attesterSlashing_time` shows that changing arrival time alone cannot change the result.
+
+The raw transition and handlers stay available.
+At the supplied end epoch the adapter resumes ordinary validation for the selected fork.
+It does not implement the [Izar signature checks](https://github.com/ethereum/consensus-specs/blob/4ea152e4b6a4a4d1d3e5bcfc51796f38a10497b4/specs/izar/fork-choice.md?plain=1#L289-L325) or change the separate network model.
 
 ### Optimistic sync
 

@@ -192,6 +192,12 @@ EthLib.Consensus.shuffledCommittee EthLib.Consensus.shuffledCommittee_eq_ok_iff
 EthLib.Consensus.Slasher.doubleVoteRecorded EthLib.Consensus.Slasher.doubleVoteRecorded_iff
 EthLib.Consensus.Slasher.surroundedByRecorded EthLib.Consensus.Slasher.surroundedByRecorded_iff
 EthLib.Consensus.Slasher.surroundsRecorded EthLib.Consensus.Slasher.surroundsRecorded_iff
+EthLib.Consensus.SlashingPause.active EthLib.Consensus.SlashingPause.active_iff
+EthLib.Consensus.SlashingPause.allowsBlock EthLib.Consensus.SlashingPause.allowsBlock_eq_false_iff
+EthLib.Consensus.SlashingPause.allowsStandalone EthLib.Consensus.SlashingPause.allowsStandalone_eq_ok_false_iff
+EthLib.Consensus.SlashingPause.configure EthLib.Consensus.SlashingPause.configure_eq
+EthLib.Consensus.SlashingPause.onBlock EthLib.Consensus.SlashingPause.onBlock_ok_iff
+EthLib.Consensus.SlashingPause.record EthLib.Consensus.SlashingPause.record_eq
 EthLib.Consensus.slotCommitteeMembersOf EthLib.Consensus.slotCommitteeMembersOf_eq_ok_iff
 EthLib.Consensus.statusForkOfVersion EthLib.Consensus.statusForkOfVersion_eq_some_iff
 EthLib.Consensus.Store.getCurrentTargetScore EthLib.Consensus.Store.getCurrentTargetScore_eq_ok_iff

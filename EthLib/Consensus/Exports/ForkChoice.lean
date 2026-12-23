@@ -7,6 +7,7 @@ public import EthLib.Consensus.ForkChoice.FastConfirmation
 public import EthLib.Consensus.ForkChoice.Optimistic
 public import EthLib.Consensus.ForkChoice.ProposerHead
 public import EthLib.Consensus.ForkChoice.Sampling
+public import EthLib.Consensus.ForkChoice.SlashingPause
 public import EthLib.Cryptography.Exports.Kzg
 
 /-!
@@ -39,6 +40,46 @@ open EthLib.Exports (ExportError Result PyValue UnreadArgument pyExport rejectAr
 instance : ExportError ForkChoiceError where
   code := ForkChoiceError.code
   message := toString
+
+/-- Read the replay policy separately from the pinned schedule, which has no Izar epoch.
+
+With neither setting, defer the missing epoch error until the pause can affect an operation. -/
+def replayConfig (name : String) (replacements : Option PyValue) :
+    Result (Config × Option SlashingPause) := do
+  let config ← configWithValue name replacements
+  let some (.dict entries) := replacements | return (config, none)
+  let epoch := entries.find? (·.1 == "IZAR_FORK_EPOCH")
+  let switch := entries.find? (·.1 == "ENFORCE_EIP_8560")
+  let enabled ← match switch with
+    | none => pure true
+    | some (_, value) =>
+      toResult "ENFORCE_EIP_8560"
+        ((EthLib.Exports.fromPy (α := Bool) value).mapError UnreadArgument.mk)
+  let some (_, value) := epoch | do
+    if switch.isNone then return (config, none)
+    if enabled then
+      rejectArgument none "ENFORCE_EIP_8560 requires IZAR_FORK_EPOCH"
+    return (config, some .disabled)
+  let izar ← toResult "IZAR_FORK_EPOCH"
+    ((EthLib.Exports.fromPy (α := Epoch) value).mapError UnreadArgument.mk)
+  return (config, some (.configure izar enabled))
+
+/-- A block needs the end epoch only if it carries a slashing at or after Gloas. -/
+def replayBlockPolicy {preset : Preset} {fork : Fork} (policy : Option SlashingPause)
+    (config : Config) (block : BeaconBlock preset fork) : Result SlashingPause := do
+  if let some configured := policy then return configured
+  if block.body.attesterSlashings.data.isEmpty ||
+      computeEpochAtSlot preset block.slot < config.GLOAS_FORK_EPOCH then
+    return .disabled
+  rejectArgument none "ENFORCE_EIP_8560 requires IZAR_FORK_EPOCH"
+
+/-- Standalone evidence needs the end epoch once the store reaches Gloas. -/
+def replayStandalonePolicy {preset : Preset} (policy : Option SlashingPause) (config : Config)
+    (store : Store preset) : Result SlashingPause := do
+  if let some configured := policy then return configured
+  let epoch ← toResult "fork choice" (store.getCurrentStoreEpoch config)
+  if epoch < config.GLOAS_FORK_EPOCH then return .disabled
+  rejectArgument none "ENFORCE_EIP_8560 requires IZAR_FORK_EPOCH"
 
 /-- The little-endian bytes of a number, in a given width. -/
 def littleEndian (width value : Nat) : ByteArray :=
@@ -113,20 +154,19 @@ abbrev StepOutcome := Except (UInt32 × String) (Option StepRead)
 
 /-- The store after a step and what the step reads, or the error that rejects it.
 
-Three kinds of step run before this: a PoW block, a payload verdict and the fast confirmation. -/
-def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
+Blocks run separately because they also give the outcome of each carried operation. -/
+def runForkChoiceStep {preset : Preset} {fork : Fork} (policy : Option SlashingPause)
+    (config : Config) (checks : SignatureChecks)
     (sources : BlockSources preset fork) (store : Store preset) :
     ForkChoiceStep → Result (Except ForkChoiceError (Store preset × Option StepRead))
   | .tick seconds => return (·, none) <$> store.onTick config (secondsToMilliseconds seconds)
-  | .block input => do
-    let signed ← decodeInput (SignedBeaconBlock preset fork) input.block
-    return (·, none) <$> store.onBlock config checks sources signed
   | .attestation data => do
     let attestation ← decodeInput (Attestation preset fork) data
     return (·, none) <$> store.onAttestation config checks attestation .wire
   | .attesterSlashing data => do
     let slashing ← decodeInput (AttesterSlashing preset fork) data
-    return (·, none) <$> store.onAttesterSlashing config checks slashing
+    let policy ← replayStandalonePolicy policy config store
+    return (·, none) <$> policy.onStandalone config checks store slashing
   | .checks read => return (fun r => (store, some (.store r))) <$> storeRead fork config store read
   | .executionPayload data => do
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data
@@ -138,7 +178,7 @@ def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks 
     if gloas : .glamsterdam ≤ fork then
       return (·, none) <$> store.onPayloadAttestationMessage config checks gloas message false
     else rejectArgument none "a vote of the payload committee needs Gloas or later"
-  | .powBlock _ | .payload _ | .fastConfirmation _ =>
+  | .block _ | .powBlock _ | .payload _ | .fastConfirmation _ =>
     rejectArgument none "this step does not run on the store alone"
 
 /-- The blobs and the proofs that the node holds for a block. -/
@@ -184,8 +224,8 @@ The change to the sources does not change which blocks an invalid verdict remove
 A verdict judges the payload of the next block before Gloas.
 
 From Gloas it judges the payload of the next envelope. -/
-def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
-    (checks : SignatureChecks) (anchorState : BeaconState preset fork)
+def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (policy : Option SlashingPause)
+    (config : Config) (checks : SignatureChecks) (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
     (adjust : BlockSources preset fork → BlockSources preset fork := id) :
     Result (Store preset × Option (Store preset × FastConfirmationStore) ×
@@ -256,30 +296,19 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
       -- The check of the sampled columns then passes or fails as the check of each column does.
       sampled := fun _ => returned.elim [] fun sidecars => sidecars.toList.map (·.index)
       setup }
-    let mut outcome ← runForkChoiceStep config checks (adjust sources) store step
-    -- The operations of a block run only once the store admits it, before any verdict on it.
-    let mut carried : Array StepOutcome := #[]
-    if let (.block input, .ok (admitted, read)) := (step, outcome) then
-      let signed ← decodeInput (SignedBeaconBlock preset fork) input.block
-      let mut next := admitted
-      -- From PQ an attestation of a block carries the root of that block.
-      --
-      -- The store admitted the block, so its root has a value.
-      let blockRoot ← toResult none
-        ((SszType.hashTreeRoot signed.message).mapError ForkChoiceError.ssz)
-      for attestation in signed.message.body.attestations.data do
-        match next.onAttestation config checks attestation (.block fun _ => blockRoot) with
-        | .ok voted =>
-          next := voted
-          carried := carried.push (.ok none)
-        | .error e => carried := carried.push (toResult none (.error e))
-      for slashing in signed.message.body.attesterSlashings.data do
-        match next.onAttesterSlashing config checks slashing with
-        | .ok slashed =>
-          next := slashed
-          carried := carried.push (.ok none)
-        | .error e => carried := carried.push (toResult none (.error e))
-      outcome := .ok (next, read)
+    -- Admission precedes all carried operations, which in turn precede the payload verdict.
+    let (result, carried) ← match step with
+      | .block input => do
+        let signed ← decodeInput (SignedBeaconBlock preset fork) input.block
+        let policy ← replayBlockPolicy policy config signed.message
+        let (outcome, operations) :=
+          policy.importBlock config checks (adjust sources) store signed
+        let carried := operations.toList.map fun op => toResult none (op.map fun _ => none)
+        pure ((·, none) <$> outcome, carried)
+      | _ => do
+        let outcome ← runForkChoiceStep policy config checks (adjust sources) store step
+        pure (outcome, [])
+    let mut outcome := result
     -- An invalid verdict removes blocks, whether the step itself fails or not.
     if let some latestValidHash := invalid then
       let after := match outcome with
@@ -308,18 +337,19 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
     match outcome with
     | .ok (next, read) =>
       store := next
-      outcomes := outcomes.push (.ok read :: carried.toList)
+      outcomes := outcomes.push (.ok read :: carried)
     | .error e => outcomes := outcomes.push [toResult none (.error e)]
   return (store, lastRun, outcomes.toList)
 
 /-- The store after the steps of a fork choice case, and the handler outcomes of each step. -/
-def replayForkChoice {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
+def replayForkChoice {preset : Preset} {fork : Fork} (policy : Option SlashingPause)
+    (config : Config) (checks : SignatureChecks)
     (anchorState : BeaconState preset fork) (anchorBlock : BeaconBlock preset fork)
     (steps : List ForkChoiceStep)
     (adjust : BlockSources preset fork → BlockSources preset fork := id) :
     Result (Store preset × List (List StepOutcome)) := do
   let (store, _, outcomes) ←
-    replayForkChoiceConfirming config checks anchorState anchorBlock steps adjust
+    replayForkChoiceConfirming policy config checks anchorState anchorBlock steps adjust
   return (store, outcomes)
 
 /-- The arguments of a fork choice replay, from the preset name to the configuration changes. -/
@@ -333,7 +363,7 @@ private def replayForNode (checks : SignatureChecks) (args : ForkChoiceArgs)
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8 .pq
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
   let adjust ← match node with
     | none => pure id
@@ -345,7 +375,7 @@ private def replayForNode (checks : SignatureChecks) (args : ForkChoiceArgs)
         custodyFuel).mapError fun e => UnreadArgument.mk (custodyErrorText e))
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
-  return (← replayForkChoice config checks anchorState anchorBlock steps adjust).2
+  return (← replayForkChoice policy config checks anchorState anchorBlock steps adjust).2
 
 /-- The handler outcomes of each step of a fork choice case, from an anchor state and block.
 

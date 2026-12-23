@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Json.Document
 public import EthLib.Consensus.BeaconApi.ObjectEvents
 public import EthLib.Consensus.BeaconApi.Publish
+public import EthLib.Consensus.BeaconApi.SlashingPause
 public import EthLib.Consensus.Exports.GossipValidation
 
 /-!
@@ -238,7 +239,7 @@ def apiPostOf (checks : SignatureChecks)
     args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8 .pq
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
   let (store, statuses) ← gossipCaseStore (preset := preset) (fork := fork) config checks
     anchorState anchorBlock blocks finalized
@@ -262,14 +263,17 @@ def apiPostOf (checks : SignatureChecks)
     if !publishes && input.level.isSome then
       rejectArgument none "a pool endpoint takes no broadcast validation"
     let level ← broadcastValidationOf input.level
-    match ← decodePublishInput input with
+    match ← decodePublishInput (preset := preset) (fork := fork) input with
     | some request =>
+      let policy ← match request with
+        | .block signed => replayBlockPolicy policy config signed.message
+        | .envelope .. => pure .disabled
       let (outcome, next, after) := match request with
-        | .block signed => publishBlock context sources seen level signed
+        | .block signed => policy.publishBlock context sources seen level signed
         | .envelope gloas signed => publishEnvelope context sources seen level gloas signed
       let events ← toResult "fork choice" <| Except.mapError ForkChoiceError.ssz <|
         match request with
-        | .block signed => publishBlockEvents context seen optimistic signed outcome
+        | .block signed => policy.publishBlockEvents context seen optimistic signed outcome
         | .envelope gloas signed =>
           publishEnvelopeEvents context seen optimistic gloas signed outcome
       let events ← eventRecords events
@@ -289,11 +293,11 @@ def apiPostOf (checks : SignatureChecks)
       let (status, failures) := publishAnswer outcome
       out := out.push (status, failures, events)
     | none =>
-      let request ← decodePoolInput input
-      let items := request.items context
-      let events ← toResult "fork choice"
-        ((submittedEvents context seen items).mapError ForkChoiceError.ssz)
-      let (outcome, next) := submitList context seen items
+      let request ← decodePoolInput (preset := preset) (fork := fork) input
+      let policy ← match request with
+        | .attesterSlashing _ => replayStandalonePolicy policy config store
+        | _ => pure .disabled
+      let (outcome, next, events) ← toResult "fork choice" (policy.submitPool context seen request)
       seen := next
       let (status, failures) := submitAnswer outcome
       out := out.push (status, failures, ← eventRecords events)

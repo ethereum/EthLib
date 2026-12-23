@@ -2,7 +2,7 @@ module
 
 public import EthLib.Consensus.Exports.ForkChoice
 public import EthLib.Cryptography.Exports.Kzg
-public import EthLib.Consensus.Gossip.Message
+public import EthLib.Consensus.Gossip.SlashingPause
 
 /-!
 # `Exports.GossipValidation`
@@ -305,15 +305,19 @@ def decodeGossipInput {preset : Preset} {fork : Fork} (topic : String) (input : 
 /-- The outcome of one message of a topic, and the keys seen after it.
 
 The keys change only when the message is valid. -/
-def validateGossipInput {preset : Preset} {fork : Fork} (config : Config)
-    (checks : SignatureChecks) (blockHashOf : BlockHashOf preset fork) (store : Store preset)
-    (statuses : PayloadStatuses)
+def validateGossipInput {preset : Preset} {fork : Fork} (policy : Option SlashingPause)
+    (config : Config) (checks : SignatureChecks) (blockHashOf : BlockHashOf preset fork)
+    (store : Store preset) (statuses : PayloadStatuses)
     (topic : String) (seen : Seen) (input : GossipInput) : Result (ValidationResult × Seen) := do
-  let message ← decodeGossipInput topic input
+  let message ← decodeGossipInput (preset := preset) (fork := fork) topic input
+  let policy ← match message with
+    | .beaconBlock signed => replayBlockPolicy policy config signed.message
+    | .attesterSlashing _ => replayStandalonePolicy policy config store
+    | _ => pure .disabled
   let setup ← toResult "fork choice" ((embeddedSetup ()).mapError ForkChoiceError.kzg)
   toResult "fork choice"
-    (validateGossipMessage config checks setup blockHashOf seen store statuses input.currentTimeMs
-      message)
+    (policy.validateGossipMessage config checks setup blockHashOf seen store statuses
+      input.currentTimeMs message)
 
 /-- From Fulu: the outcomes of the partial sidecars of a case, after the headers it records first.
 
@@ -392,7 +396,7 @@ def gossipValidationOf (checks : SignatureChecks)
     verify) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8 .pq
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
   requireGossipTopic fork topic
   let (store, statuses) ← gossipCaseStore (preset := preset) (fork := fork) config checks
@@ -405,8 +409,8 @@ def gossipValidationOf (checks : SignatureChecks)
     let messageTopic := if input.topic.isEmpty then topic else input.topic
     requireGossipTopic fork messageTopic
     let (outcome, next) ←
-      validateGossipInput (fork := fork) config checks blockHashOf store statuses messageTopic seen
-        input
+      validateGossipInput (fork := fork) policy config checks blockHashOf store statuses
+        messageTopic seen input
     seen := next
     out := out.push (outcomeRecord outcome)
   return out.toList

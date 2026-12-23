@@ -112,7 +112,7 @@ def preparePayloadOnStore (checks : SignatureChecks)
   let (name, fork, anchorState, anchorBlock, steps, headRoot, headStatus, state, safe,
     feeRecipient, targetGasLimit, custodyColumns, verify, replacements) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let ⟨gloas⟩ ← holds (.glamsterdam ≤ fork) s!"no payload preparation on a store at {fork.name}"
   -- The given checks of signatures run when the flag of the case asks for them.
   let checks := if verify then checks else SignatureChecks.acceptAll
@@ -122,7 +122,7 @@ def preparePayloadOnStore (checks : SignatureChecks)
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   -- A step that does not read has code 0.
-  let (store, _) ← replayForkChoice config checks anchorState anchorBlock steps
+  let (store, _) ← replayForkChoice policy config checks anchorState anchorBlock steps
   -- The head is a block root and a payload status: 0 empty, 1 full or 2 pending.
   let head : ForkChoiceNode :=
     { root := ← decodeInput Root headRoot, payloadStatus := ← payloadStatusOfCode headStatus }
@@ -154,12 +154,12 @@ def finalizedExecutionBlockHashOf (checks : SignatureChecks)
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8 .pq
-  let config ← configWithValue name replacements
+  let (config, policy) ← replayConfig name replacements
   let ⟨bellatrix⟩ ← holds (.bellatrix ≤ fork) s!"no execution block hash at {fork.name}"
   let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
-  let (store, _) ← replayForkChoice config checks anchorState anchorBlock steps
+  let (store, _) ← replayForkChoice policy config checks anchorState anchorBlock steps
   let hash ← toResult "fork choice" (store.getFinalizedExecutionBlockHash bellatrix)
   return ⟨hash.toArray⟩
 

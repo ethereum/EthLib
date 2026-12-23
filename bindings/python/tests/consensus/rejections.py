@@ -260,6 +260,8 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     56: ("blockOfOtherFork", None),
     57: ("blockStateOfOtherFork", None),
     # Codes 58 to 60 are retired: checkpoint states, payloads and votes are read at their own fork.
+    # The pinned fork choice vectors predate the block exclusion of EIP-8560.
+    61: ("attesterSlashingsDisabled", None),
 }
 
 # The table of each error type whose constructors a message names.

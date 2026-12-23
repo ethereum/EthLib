@@ -1104,6 +1104,11 @@ def fork_choice(
     A rejected block gives only its rejection, and its carried operations do not run.
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
 
+    EIP-8560 applies by default from Gloas up to but excluding `IZAR_FORK_EPOCH`.
+    For attester slashings from Gloas, supply that epoch in `config`.
+    Set `ENFORCE_EIP_8560` to False to disable the pause.
+    A block uses its slot, and standalone evidence uses the store epoch.
+
     At PQ, `verify=True` checks signatures, and STARK proofs through the `pq` extra.
     The proofs are those of blocks and attester slashings.
     A PQ attestation step carries neither a signature nor a proof, so check its proof separately.
@@ -2024,6 +2029,11 @@ def gossip_validation(
     """
     The outcome of each gossip message of a topic, in turn, with the reason of a failure.
 
+    EIP-8560 applies by default from Gloas up to but excluding `IZAR_FORK_EPOCH`.
+    For attester slashings from Gloas, supply that epoch in `config`.
+    Set `ENFORCE_EIP_8560` to False to disable the pause.
+    A block uses its slot, and standalone evidence uses the store epoch.
+
     At PQ, `verify=True` checks leanXMSS signatures and uses the `pq` extra for STARK proofs.
     This covers blocks imported into the store, aggregates and attester slashings.
     """
@@ -2072,6 +2082,11 @@ def api_post(
 ) -> list[tuple[int, list[tuple[int, str]], list[tuple[str, str]]]]:
     """
     The status, the failed items and the events of each request to a pool or publish endpoint.
+
+    EIP-8560 applies by default from Gloas up to but excluding `IZAR_FORK_EPOCH`.
+    For attester slashings from Gloas, supply that epoch in `config`.
+    Set `ENFORCE_EIP_8560` to False to disable the pause.
+    A block uses its slot, and standalone evidence uses the store epoch.
 
     At PQ, `verify=True` uses the `pq` extra where the validation level checks STARK proofs.
     """
