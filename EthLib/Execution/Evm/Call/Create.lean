@@ -553,6 +553,11 @@ theorem createStepUsing_steps {α : Type}
   obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
   exact ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, by simpa only [Nat.add_assoc] using h5, h⟩
 
+/-- The base price of CREATE and CREATE2 is at least 100 execution gas at every fork. -/
+theorem createBaseCost_ge (fork : Fork) : 100 ≤ createBaseCost fork := by
+  unfold createBaseCost
+  split <;> decide
+
 /-- Each creation lowers the measure of a running frame. -/
 theorem createStep_decreases [LawfulGasMeter Meter] {kind : CreateKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
@@ -565,9 +570,7 @@ theorem createStep_decreases [LawfulGasMeter Meter] {kind : CreateKind} {evm : E
   -- The paid creation lowers the measure once it paid at least 1 gas.
   refine genericCreate_decreases paid ?_ running h
   -- The base price is positive at every fork.
-  have : 0 < createBaseCost fork := by
-    unfold createBaseCost
-    split <;> decide
+  have := createBaseCost_ge fork
   omega
 
 /-- Each instruction that may send a message lowers the measure of a running frame. -/

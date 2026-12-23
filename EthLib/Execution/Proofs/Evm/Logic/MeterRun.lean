@@ -165,10 +165,6 @@ private theorem createStep_child_pays {kind : CreateKind} {evm caller : Evm fork
   obtain ⟨_, _, _, _, _, _, _, _, paid, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have charged := ((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
     (popScheme_pays h4)).trans (chargeGasAndMemory_pays h5)
-  -- The base price of a creation is positive at every fork.
-  have pos : 0 < createBaseCost fork := by
-    unfold createBaseCost
-    split <;> decide
   have h := (genericCreateUsing_eq_ok h).2.2
   unfold launchCreateUsing at h
   dsimp only at h
@@ -191,6 +187,8 @@ private theorem createStep_child_pays {kind : CreateKind} {evm caller : Evm fork
           (chargeGas_pays h2)).congr rfl rfl
       split at h
       · cases h
+        -- The base price of a creation is positive at every fork.
+        have := createBaseCost_ge fork
         exact ⟨sent.drain.mono (by dsimp only; omega), _, _, rfl⟩
       · obtain ⟨_, -, hc⟩ := Base.bind_ok_iff.mp h
         cases hc
