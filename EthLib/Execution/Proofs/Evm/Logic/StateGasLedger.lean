@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Evm.Call.StateGasRestore
 public import EthLib.Execution.Proofs.Evm.Call.ToDelete
 public import EthLib.Execution.Proofs.Evm.Instructions.StorageStateGas
 public import EthLib.Execution.Proofs.Evm.Logic.Code
+public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 public import EthLib.Execution.Proofs.Evm.Logic.MeterRun
 
 /-!
@@ -935,5 +936,189 @@ theorem SpecUnder.coveredLedger (hfork : .glamsterdam ≤ fork)
     ledgerAt_stepBy hfork child k meets ready running covers step
 
 end Logic
+
+/-! ## Runs of any gas -/
+
+/-- From Glamsterdam, a run of a frame of code that the ledger follows keeps its ledger.
+
+The frame starts at an opcode position, with the jump destinations of its code.
+
+Each static message that it sends must end in a child that keeps the ledger. -/
+theorem ledgerKept_runFrame (hfork : .glamsterdam ≤ fork) {bound : Nat}
+    {runChild : MessageRunner fork StateGasMeter bound}
+    -- Each static message ends in a child that keeps the ledger.
+    (runs : RunnerEnsures (fun caller message child =>
+      StaticMessage caller.state message → ChildLedger caller message child) runChild)
+    -- The frames before and after the run, and the gas bound that the first frame meets.
+    {evm after : Evm fork StateGasMeter} {within : GasMeter.gasHeld evm.gas ≤ bound}
+    -- The frame has code that the ledger follows.
+    (code : LedgerCode evm.code = true)
+    -- It has the jump destinations of that code.
+    (flags : evm.validJumpDestinations = validJumpDestinations evm.code)
+    -- Its counter is at an opcode position when it runs.
+    (at_ : Logic.AtOpcode evm)
+    -- The run of the frame ends in `after`.
+    (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
+    -- The frame `after` ends with no error only after a frame with none, and keeps its ledger.
+    LedgerKept evm after := by
+  -- The invariant: code that the ledger follows, its jump destinations, an opcode position.
+  let Inv : Evm fork StateGasMeter → Prop := fun e => LedgerCode e.code = true ∧
+    e.validJumpDestinations = validJumpDestinations e.code ∧ Logic.AtOpcode e
+  -- At an opcode position, the ledger follows the opcode at the counter.
+  have allowed : ∀ e, Inv e → e.running = true → ∀ (inside : e.pc < e.code.size) (op : Op),
+      Op.ofByte fork e.code[e.pc] = some op → ledgerOp op = true := by
+    rintro e ⟨code, -, at_⟩ running inside op decoded
+    have pos := (at_ running).resolve_left (Nat.not_le_of_lt inside)
+    have hd := (Option.filter_eq_some_iff.mp decoded).1
+    rw [← Base.byteAtOrZero_of_lt inside] at hd
+    have hall := List.all_eq_true.mp code e.pc pos
+    rw [hd] at hall
+    simpa using hall
+  -- A step keeps the invariant, in the frame that goes on and in each frame that resumes.
+  have steps : ∀ {e result}, Inv e → e.running = true → step fork e = .ok result →
+      StepResult.Keeps (fun _ b => Inv b) (fun _ _ _ => True) e result := by
+    intro e result inv running hs
+    have kept := step_keepsCode hs
+    have at' := Logic.step_atOpcode inv.2.1 inv.2.2 running hs
+    cases result with
+    | next b => exact ⟨by rw [kept.1]; exact inv.1, by rw [kept.1, kept.2]; exact inv.2.1, at'⟩
+    | child caller message resume =>
+      refine ⟨⟨by rw [kept.1]; exact inv.1, by rw [kept.1, kept.2.1]; exact inv.2.1, at'.1⟩,
+        fun child b hres _ => ?_⟩
+      obtain ⟨c, j⟩ := kept.2.2 child b hres
+      exact ⟨by rw [c]; exact inv.1, by rw [c, j]; exact inv.2.1, at'.2 child b hres trivial⟩
+  have start : Inv evm := ⟨code, flags, at_⟩
+  revert h
+  revert start
+  refine runFrame_induct
+    (motive := fun evm _ r => Inv evm → r = .ok after → LedgerKept evm after)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ evm within
+  · intro _ _ _ _ _ _ _ h
+    cases h
+  · -- An exceptional halt ends with an error.
+    intro e _ _ error _ _ _ h
+    cases h
+    exact ledgerKept_exceptionalHalt _ _ _
+  · -- A step that goes on keeps the ledger, and so does the rest of the run.
+    intro e _ running next hstep _ ih inv h
+    exact (resultLedger_step hfork (.inr (allowed e inv running)) hstep : LedgerKept e next).trans
+      (ih (steps inv running hstep) h)
+  · intro _ _ _ _ _ _ _ _ _ _ _ h
+    cases h
+  · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h
+    cases h
+  · intro e _ _ _ _ _ _ _ _ _ _ error _ _ _ h
+    cases h
+    exact ledgerKept_exceptionalHalt _ _ _
+  · -- The step sends a static message, whose child keeps the ledger, then resumes.
+    intro e _ running caller message resume hstep _ child _ hran after' resumed _ ih inv h
+    have rl := resultLedger_step hfork (.inr (allowed e inv running)) hstep
+    have hmsg := staticMessage_of_step_child (allowed e inv running) hstep
+    exact (rl.resume (runs _ _ _ _ hran hmsg) resumed).trans
+      (ih ((steps inv running hstep).2 _ _ resumed trivial) h)
+  · intro _ _ _ _ h
+    cases h
+    exact LedgerKept.refl _
+
+/-- A move of a value that is not 0, from an account with a nonce or code, keeps the fresh slots.
+-/
+theorem freshSlots_moveEther {tx tx' : TransactionState} {sender recipient : Address}
+    {amount : U256} (h : tx.moveEther fork sender recipient amount = .ok tx') (hv : amount ≠ 0)
+    -- The sender has a nonce that is not 0, or code.
+    (hs : (tx.getAccount sender).nonce ≠ 0 ∨
+      (tx.getAccount sender).codeHash ≠ State.EMPTY_CODE_HASH) :
+    tx'.freshSlots = tx.freshSlots := by
+  refine freshSlots_congr (State.TransactionState.getStorage_moveEther_of_nonceOrCode h hv hs)
+    fun address key => ?_
+  -- The words before the transaction depend on the created accounts and the block state.
+  simp only [TransactionState.getStorageOriginal,
+    State.TransactionState.createdAccounts_moveEther h,
+    State.TransactionState.blockState_moveEther h]
+
+/-- From Glamsterdam, a message of code that the ledger follows uses the state gas of its slots.
+
+It starts from the meter of the message and ends with no error.
+
+Its state gas used is that of a new slot per fresh slot, over the net change of its fresh slots.
+
+A caller that sends a value must have a nonce that is not 0, or code, so the move keeps storage. -/
+theorem stateGasUsed_processMessage_of_ledgerCode (hfork : .glamsterdam ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {held : GasMeter.gasHeld (GasMeter.start (Meter := StateGasMeter) message.gas
+      message.reservoir) ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The code of the message is one that the ledger follows.
+    (code : LedgerCode message.code = true)
+    -- A caller that sends a value has a nonce that is not 0, or code.
+    (caller : message.shouldTransferValue = true → message.value ≠ 0 →
+      (state.getAccount message.caller).nonce ≠ 0 ∨
+        (state.getAccount message.caller).codeHash ≠ State.EMPTY_CODE_HASH)
+    -- The message runs from the meter it starts with, to the frame `ended`.
+    (h : processMessage fork message state substate
+      (GasMeter.start message.gas message.reservoir) held = .ok ended)
+    -- The frame has no error.
+    (ok : ended.val.error = none) :
+    -- The state gas used is that of a new slot per fresh slot, over the net change.
+    ended.val.gas.stateGasUsed = STORAGE_SET_STATE_GAS *
+      ((ended.val.state.freshSlots.card : Int) - state.freshSlots.card) := by
+  have paris : .paris ≤ fork := Nat.le_trans (by decide) hfork
+  rw [processMessage_unfold] at h
+  obtain ⟨ended0, hdo, rolled⟩ := Base.map_ok_iff.mp h
+  -- With no error, the rollback keeps the frame.
+  have hval := congrArg Subtype.val rolled
+  simp only at hval
+  rcases rollbackOnError_cases state ended0.val with ⟨herr, hr⟩ | ⟨herr, hr⟩
+  · rw [← hval, hr] at ok
+    simp only at ok
+    simp [ok] at herr
+  rw [← hval, hr]
+  -- From Paris, the message starts from its state.
+  have hstart : startState fork message state = state := by
+    simp [startState, Std.not_lt.mpr paris]
+  rw [hstart] at hdo
+  dsimp only at hdo
+  split at hdo
+  all_goals obtain ⟨state1, hm, hdo⟩ := Base.bind_ok_iff.mp hdo
+  -- The move of the value, if any, keeps the fresh slots.
+  all_goals
+    have fresh1 : state1.freshSlots = state.freshSlots := by
+      first
+      | (have ht := ‹message.shouldTransferValue = true ∧ message.value ≠ 0›
+         exact freshSlots_moveEther (Base.mapError_ok_iff.mp hm) ht.2 (caller ht.1 ht.2))
+      | (cases hm
+         rfl)
+  all_goals
+    rcases hpa : precompileAddress fork message with _ | addr
+    · simp only [hpa] at hdo
+      split at hdo
+      · cases hdo
+      · rename_i after hrun
+        cases hdo
+        -- The frame keeps its ledger, which starts from no state gas used.
+        obtain ⟨-, hl⟩ := ledgerKept_runFrame hfork (processRunner_childLedger hfork message.gas)
+          code rfl (fun _ => Logic.zero_boundary _) hrun herr
+        simp only [slotLedger, startFrame, GasMeter.start, StateGasMeter.stateGasUsed_start,
+          fresh1] at hl
+        simp only
+        rw [Int.mul_sub]
+        omega
+    · simp only [hpa] at hdo
+      split at hdo
+      · cases hdo
+        simp [startFrame, GasMeter.start, StateGasMeter.stateGasUsed_start, fresh1]
+      · split at hdo
+        · rename_i after hrp
+          cases hdo
+          -- A precompile charges only execution gas, or halts, and keeps the fresh slots.
+          rw [freshSlots_of_readsMore (staticStep_runPrecompile hrp).tracker]
+          simp only [startFrame, fresh1, Int.sub_self, Int.mul_zero]
+          rcases runPrecompile_eq_some_iff.mp hrp with
+            ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, gas, _, hg, rfl⟩
+          · simp [exceptionalHalt] at herr
+          · simp [exceptionalHalt] at herr
+          · obtain ⟨-, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hg
+            exact StateGasMeter.stateGasUsed_start _ _
+        · cases hdo
+          simp [startFrame, GasMeter.start, StateGasMeter.stateGasUsed_start, fresh1]
 
 end EthLib.Execution.Evm
