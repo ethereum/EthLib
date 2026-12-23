@@ -11,23 +11,11 @@ import EthLib.Execution.Proofs.Transactions.FrameValidity
 /-!
 # Proofs: the submission of a raw transaction
 
-From Dencun, a blob transaction is read only in its network form.
-
 The hash that a submission returns is the hash of the transaction that its raw form holds.
-
-A network form is accepted only when its blobs pass their checks, KZG proofs included.
-
-The next block in which a transaction is checked has the next base fee of the fee history.
 
 A frame transaction must pass inclusion and its run at the sender's current nonce.
 
-Other transactions may have a future nonce, which never fails the checks of the nonce.
-
-The code of a failed check is in a group that the method lists.
-
-It lies in the range of that group.
-
-Two failed checks get the same code only when they are of the same kind.
+The code of a failed check lies in a group that the method lists and names one kind of error.
 -/
 
 public section
@@ -198,7 +186,7 @@ theorem ChainView.checkSubmission_frame_eq_ok_iff {v : ChainView}
     {fits : v.nextExcessBlobGas < 2 ^ 64} {tx : FrameTransactions.FrameTransaction} {h : Hash32} :
     -- A successful check returns the hash of the frame transaction.
     v.checkSubmission fits (.frame tx) = .ok h ↔
-      -- The sender, fees and gas pass the checks with no gas used before in the next block.
+      -- The frame inclusion checks pass in the next block, with no gas used before.
       ∃ inc out, checkFrameInclusion v.config.chainId (v.nextEnvironment fits)
           { execution := 0, state := 0, blob := 0 } v.submissionState tx = .ok inc ∧
         -- The frames run with the same fees and state that passed those checks.
@@ -217,10 +205,14 @@ theorem ChainView.checkSubmission_frame_eq_ok_iff {v : ChainView}
 
 /-- Submission succeeds exactly when decoding, any sidecar and the local check all succeed. -/
 theorem ChainView.sendRawTransaction_eq_ok_iff {v : ChainView} {bytes : ByteArray} {h : Hash32} :
+    -- The submission returns the hash.
     v.sendRawTransaction bytes = .ok h ↔
+      -- The bytes decode at the fork of the next block.
       ∃ raw, decodeRawTransaction (v.head.submissionFork v.config) bytes = .ok raw ∧
+        -- A network form passes the checks of its blobs.
         (∀ w, raw = .network w →
           validateNetwork v.kzgSetup (v.head.submissionFork v.config) w = .ok ()) ∧
+        -- The next excess blob gas fits 64 bits, and the local check returns the hash.
         ∃ fits, v.checkSubmission fits raw.tx = .ok h := by
   unfold ChainView.sendRawTransaction
   simp only [bind_ok_iff, mapError_ok_iff]

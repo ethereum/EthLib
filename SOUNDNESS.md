@@ -11273,7 +11273,7 @@ Its base fee is the one that the header rule gives, from London on (`ChainView.b
 When both agree on London, it is the base fee of `eth_baseFee` (`ChainView.baseFeeOf_nextEnvironment_eq_baseFee`).
 
 A frame transaction names its sender and must match the sender's nonce at the head (`ChainView.nonce_eq_of_sendRawTransaction_frame`).
-EthLib maps a lower nonce to code 1 and a higher nonce to code 2.
+Its nonce error has no code of its own, and the method maps a lower nonce to code 1 and a higher nonce to code 2.
 The local check succeeds exactly when the transaction passes the inclusion checks and its frames run to a valid result (`ChainView.checkSubmission_frame_eq_ok_iff`).
 For example, a missing payment approval invalidates the transaction, but a later call can revert after approval.
 The [public mempool rules](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#mempool) allow local acceptance even when separate frames approve execution and payment.
@@ -11281,7 +11281,7 @@ EthLib runs the frames without committing writes or running the system calls tha
 The run covers the whole transaction in the next block, where the public mempool simulates only the validation prefix at the head.
 So an expiry deadline equal to the head's timestamp fails here.
 The run uses the head and its ancestors for `BLOCKHASH` and zero for `PREVRANDAO`.
-It takes the next slot number, or zero if the head has no slot.
+It takes the coinbase of the head and, an EthLib choice, the slot after that of the head, or zero if the head has no slot.
 
 Other transaction types allow a future nonce.
 Their checks read the head with the nonce of the sender raised to that of the transaction (`withFutureNonce_nonce`).
@@ -11291,7 +11291,7 @@ EthLib rejects the older form.
 A raw form that does not decode, or whose blobs fail their counts, their versioned hashes or their proofs, gets `-32000`.
 A failed inclusion check without a code gets `-32003`, as does a frame transaction that proves invalid during execution.
 An execution abort gets the internal error `-32603`.
-The errors without a specific code include `frame`, `frameFee`, `frameExecution`, `emptyTransaction`, `unsupportedType`, `decoding`, `encoding`, `initCodeTooLarge`, `gasLimitExceeded`, `nonceOverflow`, `wrongChainId`, `noBlobData`, `blobCountExceeded`, `invalidBlobVersionedHash`, `emptyAuthorizationList`, `blobGasLimitExceeded`, `insufficientMaxFeePerBlobGas`, `senderNotEoa` and `missingCode`.
+The errors of EthLib without a code are `frameDecoding`, `frame`, `frameNonce`, `frameFee`, `frameExecution`, `emptyTransaction`, `unsupportedType`, `decoding`, `encoding`, `initCodeTooLarge`, `gasLimitExceeded`, `nonceOverflow`, `wrongChainId`, `noBlobData`, `blobCountExceeded`, `invalidBlobVersionedHash`, `emptyAuthorizationList`, `blobGasLimitExceeded`, `insufficientMaxFeePerBlobGas`, `senderNotEoa` and `missingCode`.
 `intrinsicGasAboveLimit` also has none.
 The message of 800 is "Intrinsic gas too low / Intrinsic gas exceeds gas limit", and the cap of EIP-7825 is not a gas limit.
 The code 802 names a minimum that the node configures.

@@ -203,7 +203,7 @@ def nextEnvironment (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) :
     BlockEnvironment (v.head.submissionFork v.config) :=
   let head := v.head
   let header := head.block.header
-  -- EthLib's choice: the block after the head, one second later, with the head's gas limit.
+  -- EthLib's choice: the block after the head, one second later, with its gas limit and coinbase.
   { chainId := v.config.chainId
     coinbase := header.coinbase
     number := header.number + 1
@@ -221,7 +221,7 @@ def nextEnvironment (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) :
     excessBlobGas := fun _ => UInt64.ofNatLT v.nextExcessBlobGas fits
     -- A field that no check and no frame run reads: 0.
     parentBeaconBlockRoot := fun _ => 0
-    -- As in a simulated block, take the next slot, or 0 when the parent has no slot.
+    -- EthLib's choice, as in a simulated block: the next slot, or 0 when the head has no slot.
     slotNumber := fun _ => if h : .glamsterdam ≤ head.fork then header.slotNumber h + 1 else 0
     -- The blob schedule of the chain at that number and time.
     blobSchedule := v.nextBlobSchedule
@@ -239,9 +239,11 @@ def submissionState (v : ChainView) : TransactionState :=
 
 /-- Check a local submission against the head and return its transaction hash.
 
-EthLib runs frame transactions at the current nonce and commits none of their writes.
+The source leaves to the node which transactions it keeps, and EthLib makes two choices.
 
-For other transactions it allows a future nonce. -/
+It runs a frame transaction at the current nonce and commits none of its writes.
+
+It allows a future nonce for other transactions. -/
 def checkSubmission (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) (tx : Transaction) :
     Except RpcError Hash32 := do
   let env := v.nextEnvironment fits
