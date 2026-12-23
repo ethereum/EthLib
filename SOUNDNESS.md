@@ -5968,8 +5968,10 @@ The state must be at the epoch of the checkpoint and hold the root of the checkp
 The answer is then whether the current epoch is at most the epoch of the checkpoint plus the period.
 The source reads that root from the buffer of block roots, which holds roots of earlier slots only.
 So the source rejects every state at the first slot of the epoch, the state at the checkpoint included.
-EthLib follows the fix proposed in [consensus-specs#5920](https://github.com/ethereum/consensus-specs/pull/5920), still open: at the first slot, `checkpointBlockRoot` reads the root from the latest block header.
+EthLib follows the fix proposed in [consensus-specs#5920](https://github.com/ethereum/consensus-specs/pull/5920): at the first slot, `checkpointBlockRoot` reads the root from the latest block header.
 That header takes the root of the state as its state root when the block is at that slot.
+That pull request was closed unmerged on 2026-12-07, so this is a divergence from the source.
+The source still reads the root with `get_block_root` ([v1.7.0](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/weak-subjectivity.md#is_within_weak_subjectivity_period)), so it rejects the states at the first slot that EthLib accepts.
 `isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt` shows that after the first slot the check succeeds exactly when the check of the source does.
 `isWithinWeakSubjectivityPeriod_of_stateTransition` (`Consensus/Proofs/Transition/WeakSubjectivityCheckpoint.lean`) accepts the post state of a block at the first slot, with the root of that block.
 `isWithinWeakSubjectivityPeriod_of_processSlots` accepts a state at an empty first slot, with the root of the last block before it.
