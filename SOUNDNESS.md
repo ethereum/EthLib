@@ -724,6 +724,16 @@ For G1, `MapToCurve.isoG1Hom` (`Proofs/Bls/MapToG1Hom.lean`) is the 11-isogeny o
 `card_ker_isoG1Hom` and `card_ker_dualG1Hom` prove that both kernels have 11 points.
 No theorem states the degree of the map as a rational map.
 
+For G1 with `Z = 11`, `Z_not_isSquare` and `isSquare_g_exceptional` (`Proofs/Bls/MapToG1.lean`) prove the two conditions the model needs: `Z` is not a square, and `g(B' / (Z A'))` is.
+`simpleSwuG1_eq_map_of_sqrt` (`Proofs/Bls/SimpleSwuG1Model.lean`) then proves that the map of §6.6.2 as written gives the model's point for every choice of square root on `Fp`.
+Its `sgn0` is that of §4.1 for `m = 1`, the parity of the value in `ZMod p`.
+Its constants are the library's `A'`, `B'` and `Z`, whose definitions hold the values that §8.8.1 prints.
+No theorem restates them as the RFC writes them.
+`G1.card_point` (`Proofs/Bls/G1CofactorClearing.lean`) proves `#E(Fp) = h * r`, with `h = 0x396c8c005555e1568c00aaab0000aaab` the cofactor of the pairing-friendly curves draft, §4.2.1.
+`clearCofactorG1_inSubgroup` (same file) proves that `[h_eff]` maps `E(Fp)` into the `r`-subgroup.
+`exists_clearCofactorG1_eq` proves that it reaches every point of that subgroup, and `card_clearCofactorG1_fiber` that each such point has `h` preimages.
+`clearCofactorG1_isInfinity_iff` proves that `[h_eff]` and `[h]` send the same valid points to infinity.
+
 `discreteTVDist_fpFromBytesL` (`Proofs/Bls/HashToFieldUniform.lean`) proves that a coordinate that the hash to the field reads from 64 uniform bytes is at statistical distance `b (p - b) / (p 2^512)` from uniform, with `b = 2^512 mod p`, and `discreteTVDist_fpFromBytesL_lt` that this is below `2^-134`.
 RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharper bound holds only for this `p`.
 The hash to the field is the expansion of the message followed by `elementsFromUniform`, which reads `count` elements from the expanded bytes (`hashToFieldFp2_eq_map`).
@@ -3317,6 +3327,7 @@ So `bls12MapFpToG1_isOk_iff` and `bls12MapFp2ToG2_isOk_iff` (`Map.lean`) prove t
 `inSubgroup_of_bls12MapFpToG1_eq_ok` and `inSubgroup_of_bls12MapFp2ToG2_eq_ok` prove that every output encodes a valid point of the subgroup.
 `bytesToG1_of_bls12MapFpToG1_eq_ok` and `bytesToG2_of_bls12MapFp2ToG2_eq_ok` prove that the point decoder, with the subgroup check, accepts that output.
 `bls12MapFpToG1_pad` and `bls12MapFp2ToG2_pad` prove that the padded encoding of every field element succeeds with enough gas.
+`bls12MapFpToG1_eq_ok_rfc9380_iff` (`Map.lean`) proves that every output of `MAP_FP_TO_G1` encodes the library's isogeny and cofactor clearing applied to the RFC 9380 §6.6.2 model point, for every choice of square root on `Fp`.
 
 No theorem relates the module to the execution-specs code it follows.
 
