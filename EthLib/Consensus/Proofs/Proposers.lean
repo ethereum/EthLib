@@ -108,12 +108,9 @@ theorem proposerSearch_of_balanceWeightedSearch
     simp only [bind, Except.bind] at found
     have inside := positions _ (Nat.mod_lt i nonempty)
     obtain ⟨validator, registered, weight⟩ := weights _ inside
-    have candidate : indices.getD (order (i % indices.size)) 0 =
-        indices[order (i % indices.size)] := by
-      rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem inside, Option.getD_some]
     rw [weight, carried] at found
-    rw [proposerSearch, candidate, registered]
-    simp only [bind, Except.bind]
+    rw [proposerSearch]
+    simp only [Array.getElem?_eq_getElem inside, registered, bind, Except.bind]
     cases draw : proposerDrawAccepts preset fork seed i validator.effectiveBalance with
     | error e => simp [draw] at found
     | ok accepted =>
