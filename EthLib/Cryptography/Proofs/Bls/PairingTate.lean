@@ -25,6 +25,12 @@ namespace EthLib.Cryptography.Bls
 
 open EthLib.Cryptography.Miller EthLib.Cryptography.Bls.TwistFrobenius
 
+/-- The reduced Tate pairing `t(Q, P)`: Miller's function of `r` and `Q` at `P`, raised to `N`.
+
+Here `N = (p^12 - 1) / r` is the exponent of the final exponentiation. -/
+noncomputable def Ate.tateValue (P Q : ambientCurve.Point) : Fp12 :=
+  ratioAt (lines ambientCurve Fr.modulus Q) P ^ finalExpExponent
+
 -- The Tate value is the ate value of `|x|` to the power `4 |x|^3 - 2 |x|`: `A(p) / d` modulo `r`.
 --
 -- The pairing conjugates the ate value, which inverts it, so the exponent becomes `r` minus that.
@@ -35,6 +41,8 @@ def pairingToTateExponent : ℕ := Fr.modulus - (4 * blsX ^ 3 - 2 * blsX)
 def tateToPairingExponent : ℕ :=
   17478625058375396827060104307074263999026229088623836403915450374144244329131
 
+-- The kernel checks the identity of polynomials below; any multiplier that satisfies it works.
+--
 -- The multiplier `A(t) = sum_i a_i t^i`: `A L = d r` modulo `t^12 - 1`, for the ate polynomial `L`.
 private def blsMultiplier : List (ℕ × ℤ) :=
   (List.range 12).map fun j => ((7 * j) % 12, (blsX : ℤ) ^ (11 - j))
@@ -73,8 +81,7 @@ private theorem conjPowers {v : Fp12} (hv : v ^ Fr.modulus = 1) :
 
 private theorem blsPowerLaws {P : G1} {Q : G2} (hP : G1.Valid P) (hQ : G2.Valid Q)
     (hQr : G2.inSubgroup Q = true) :
-    let tate := ratioAt (lines ambientCurve Fr.modulus (g2Hom (G2.toPoint Q)))
-      (Ate.g1Hom (G1.toPoint P)) ^ finalExpExponent
+    let tate := Ate.tateValue (Ate.g1Hom (G1.toPoint P)) (g2Hom (G2.toPoint Q))
     tate = pairing P Q ^ pairingToTateExponent ∧ pairing P Q = tate ^ tateToPairingExponent := by
   intro tate
   -- At `P = O`, the pairing and the Tate value are both 1.
@@ -84,7 +91,7 @@ private theorem blsPowerLaws {P : G1} {Q : G2} (hP : G1.Valid P) (hQ : G2.Valid 
     have hpair : pairing P Q = 1 := by
       rw [pairing_eq_one_of_pairFactor (pairFactor_eq_none (by rw [hi, Bool.true_or])),
         Fp12.one_eq_one]
-    simp only [tate, h0, ratioAt_zero, one_pow, hpair, and_self]
+    simp only [tate, Ate.tateValue, h0, ratioAt_zero, one_pow, hpair, and_self]
   have hg := g2Hom_mem hQ hQr
   set R := g2Hom (G2.toPoint Q)
   have ht : Fr.modulus • R = 0 :=
@@ -123,26 +130,24 @@ theorem coprime_pairingToTateExponent_modulus : Nat.Coprime pairingToTateExponen
 
 /-- The reduced Tate pairing is the pairing to the power `r - (4 |x|^3 - 2 |x|)`. -/
 theorem tate_eq_pairing_pow
-    -- A valid point `P` of `G1`.
+    -- A point `P` of `G1` on the curve, with no subgroup check.
     {P : G1} (hP : G1.Valid P)
     -- A valid point `Q` of the subgroup of `G2`.
     {Q : G2} (hQ : G2.Valid Q) (hQr : G2.inSubgroup Q = true) :
-    -- The Tate value of the untwist of `Q` at `P` is the pairing to that power.
-    ratioAt (lines ambientCurve Fr.modulus (g2Hom (G2.toPoint Q)))
-        (Ate.g1Hom (G1.toPoint P)) ^ finalExpExponent =
+    -- The Tate pairing of the untwist of `Q` and `P` is the pairing to that power.
+    Ate.tateValue (Ate.g1Hom (G1.toPoint P)) (g2Hom (G2.toPoint Q)) =
       pairing P Q ^ pairingToTateExponent :=
   (blsPowerLaws hP hQ hQr).1
 
 /-- The pairing is the reduced Tate pairing to the inverse power modulo `r`. -/
 theorem pairing_eq_tate_pow
-    -- A valid point `P` of `G1`.
+    -- A point `P` of `G1` on the curve, with no subgroup check.
     {P : G1} (hP : G1.Valid P)
     -- A valid point `Q` of the subgroup of `G2`.
     {Q : G2} (hQ : G2.Valid Q) (hQr : G2.inSubgroup Q = true) :
-    -- The pairing is the Tate value of the untwist of `Q` at `P` to the inverse power.
+    -- The pairing is the Tate pairing of the untwist of `Q` and `P` to the inverse power.
     pairing P Q =
-      (ratioAt (lines ambientCurve Fr.modulus (g2Hom (G2.toPoint Q)))
-        (Ate.g1Hom (G1.toPoint P)) ^ finalExpExponent) ^ tateToPairingExponent :=
+      Ate.tateValue (Ate.g1Hom (G1.toPoint P)) (g2Hom (G2.toPoint Q)) ^ tateToPairingExponent :=
   (blsPowerLaws hP hQ hQr).2
 
 end EthLib.Cryptography.Bls

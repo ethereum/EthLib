@@ -1042,7 +1042,7 @@ It states the check of EIP-197: the pairs `(a_i P1, b_i P2)` pass exactly when `
 `Ate.ateValue_add_left` proves that these lines at `P`, raised to `N`, are linear in a point `P` that `pi` fixes.
 `Ate.ateValue_add_right` proves that they are linear in `Q'` on the untwist of `G_2`.
 `Ate.pairing_eq_ateValue` proves that the pairing of a finite `P` on the curve and a `Q` on the twist whose untwist lies in `G_2` is that value.
-`tate_eq_pairing_pow` and `pairing_eq_tate_pow` (`Proofs/AltBn128/PairingTate.lean`) prove that the pairing and the reduced Tate pairing `f_{q,Q'}(P)^N` are powers of each other.
+`tate_eq_pairing_pow` and `pairing_eq_tate_pow` (`Proofs/AltBn128/PairingTate.lean`) prove that the pairing and the reduced Tate pairing `f_{q,Q'}(P)^N` are powers of each other, for every `Q` that passes the subgroup check.
 The exponent is `24 u^3 + 18 u^2 + 6 u + 1`, and its inverse modulo `q` goes back.
 `Point2.nsmul_order_eq_zero_iff` (`Proofs/AltBn128/G2Torsion.lean`) proves that every point `Q` with `q Q = O` on the twist is a multiple of `P2`, as EIP-197 says.
 `Point2.mulNat_order_eq_infinity_iff_exists` restates it for the subgroup check of ECPAIRING, and `Point.exists_eq_mulNat_generator` (`Proofs/AltBn128/Order.lean`) does the same for `P1`.
