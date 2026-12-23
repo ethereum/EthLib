@@ -323,6 +323,7 @@ public import EthLib.Consensus.Proofs.HonestPqContracts
 public import EthLib.Consensus.Proofs.HonestVrf
 public import EthLib.Consensus.Proofs.HonestBlockLimits
 public import EthLib.Consensus.Proofs.HonestRunSlotSteps
+public import EthLib.Consensus.Proofs.NoExitAlongRuns
 public import EthLib.Consensus.Proofs.HonestPtcSeat
 public import EthLib.Consensus.Proofs.LightClient.Accountable
 public import EthLib.Consensus.Proofs.LightClient.Authenticate

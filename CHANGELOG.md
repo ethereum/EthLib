@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on an honest Fulu-to-Heze run without early ejections, the first state's registry decides `NoExitAtBoundary` ([#7183](https://github.com/ethereum/EthLib/pull/7183)).
+  With no exits scheduled in the span, both `SignersAtEnds` and `SignersWithinActive` hold along the run.
+  In the PQ upgrade epoch, pre-upgrade activity and PQ registrations decide `NoExitAtBoundary`, and unregistered signers outweighing absentees break `SignersWithinActive`.
+  An epoch-end ejection breaks `NoExitAtBoundary` once an honest run reaches the assigned exit epoch.
+  `noExitAtBoundary_iff_of_upgradeToPq`, `not_signersWithinActive_of_upgradeToPq`, `noExitAtBoundary_iff_of_honest_run`, `signersAtEnds_of_honest_run_unscheduled`, `signersWithinActive_of_honest_run_unscheduled` and `exists_ejected_not_noExitAtBoundary` (new, `Consensus/Proofs/NoExitAlongRuns.lean`) prove it.
+
 - In Lean on the PQ branch, `processVoluntaryExitRequest_eq_ok_iff` (new, `Consensus/Proofs/Transition/Requests.lean`) states the voluntary exit request of EIP-8531 on every input ([#7173](https://github.com/ethereum/EthLib/pull/7173)).
   A key that names no validator leaves the state unchanged.
   Otherwise the first validator with the key exits when it is active, its exit epoch is `FAR_FUTURE_EPOCH`, it has been active for `SHARD_COMMITTEE_PERIOD` epochs and no partial withdrawal of it waits.
