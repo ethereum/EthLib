@@ -2485,7 +2485,12 @@ From Berlin, the constant price of BALANCE, EXTCODESIZE, EXTCODECOPY and EXTCODE
 From Glamsterdam, EXTCODESIZE and EXTCODECOPY add a second warm access for the read of the code, by EIP-8038.
 EXTCODESIZE and EXTCODECOPY abort when the state lacks the code of the account, but they pay their price first.
 So below the price their errors halt only the frame (`errorsMeet_accountStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsState.lean`).
-SELFBALANCE is the only one of these that can overflow the stack, and no rule covers that overflow.
+SELFBALANCE is the only one of these that can overflow the stack.
+`Logic.stack_overflow_of_selfbalance` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a full stack at SELFBALANCE from Istanbul, with the one-counter meter.
+SELFBALANCE pays its price of 5 (EIP-1884 §Specification), then pushes the balance of the current account (`readFrame_of_length_eq`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
+With at least the price in gas, the frame halts on a stack overflow, and keeps its starting state and substate.
+SELFBALANCE records the read of the current account before it pays, and the halt discards that record with the rest of the step.
+Below the price, `Logic.gas_short_of_accountStep` applies instead.
 `Logic.gas_short_of_sload` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for too little gas at SLOAD, at every fork with the one-counter meter.
 Its constant price is 50, then 200 from Tangerine Whistle (EIP-150) and 800 from Istanbul (EIP-1884).
 From Berlin, it is 100, the price of a warm read, and a cold read costs more by EIP-2929.
