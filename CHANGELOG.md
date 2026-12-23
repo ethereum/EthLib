@@ -9,8 +9,6 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the proposer search fails at a position outside the candidates, with an error that names it ([#7219](https://github.com/ethereum/EthLib/pull/7219)).
-  `proposerSearch_eq_error_of_size_le` (new, `Consensus/Proofs/Accessors.lean`) gives that error, before any read of the registry.
 - In Lean, the base price of CREATE and CREATE2 is at least 12000 execution gas at every fork ([#7218](https://github.com/ethereum/EthLib/pull/7218)).
   `createBaseCost_ge` (new, `Execution/Evm/Call/Create.lean`) states it; the price is 32000 before Glamsterdam (Yellow Paper Appendix G) and 12000 from it (EIP-8038).
   The termination, gas meter and child gas proofs of a creation now use it.
@@ -6809,7 +6807,7 @@ Not yet released.
   `mem_of_proposerSearch` (`Proofs/Accessors.lean`) holds for any order: drop its `nonempty` and `positions` arguments.
   `proposerSearch_congr_validators` (same file) no longer takes `positive`: drop that argument.
   `proposerSearch_eq_error_of_size_le` (new, same file) gives that error, before any read of the registry.
-  `proposerSearch_eq_error_of_size_le` (new, same file) gives the error at a position outside the candidates.
+
 - In Lean, the RLP codecs of the six records of a block access list come from the tuples of their fields ([#7220](https://github.com/ethereum/EthLib/pull/7220)).
   `StorageChange`, `BalanceChange`, `NonceChange`, `CodeChange`, `SlotChanges` and `AccountChanges` (`Execution/Blocks/BlockAccessList.lean`) use `Codec.ofFieldTuple`, and their lawful codecs use `LawfulCodec.ofFieldTuple`.
   Their encodings, accepted inputs and errors are unchanged.
