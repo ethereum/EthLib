@@ -337,6 +337,15 @@ private theorem follow_rangeProofBelow
             cases decoded with
             | leaf restOfKey value =>
               dsimp only at hcheck ⊢
+              by_cases hvalue : value.size = 0
+              · -- A leaf with the empty value sets no key, so no entry lies here.
+                simp only [hvalue, ↓reduceIte] at hcheck
+                by_cases hentries : entries.isEmpty = true
+                · rw [List.isEmpty_iff] at hentries
+                  subst hentries
+                  simp [hvalue, lookupAt_nil]
+                · simp [hentries, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
+              simp only [hvalue, ↓reduceIte] at hcheck
               by_cases hin : (decide (left ≤ pre ++ restOfKey) &&
                   right.all fun x => decide (pre ++ restOfKey ≤ x)) = true
               · -- A key inside the range: the one entry here.
@@ -397,14 +406,18 @@ private theorem follow_rangeProofBelow
                       exact ⟨fun _ => ⟨child, rfl, hb⟩, nofun, hcheck⟩
                 | inside =>
                   simp only [hdeep, ↓reduceIte, reduceCtorEq, List.length_append] at hcheck ⊢
-                  cases hp : patricialize hash entries (pre.length + keySegment.length) with
-                  | error => simp [hp] at hcheck
-                  | ok node =>
-                    simp only [hp] at hcheck
-                    rcases node with _ | (_ | _ | ⟨subnodes, value⟩)
-                    all_goals try simp [throw, throwThe, MonadExcept.throw,
-                      MonadExceptOf.throw] at hcheck
-                    exact ⟨nofun, fun _ => ⟨subnodes, value, rfl⟩, hcheck⟩
+                  -- The check rejects an entry off the segment before it builds the child.
+                  by_cases hall : (entries.all fun x => (pre ++ keySegment).isPrefixOf x.fst)
+                  · simp only [hall, ↓reduceIte] at hcheck ⊢
+                    cases hp : patricialize hash entries (pre.length + keySegment.length) with
+                    | error => simp [hp] at hcheck
+                    | ok node =>
+                      simp only [hp] at hcheck
+                      rcases node with _ | (_ | _ | ⟨subnodes, value⟩)
+                      all_goals try simp [throw, throwThe, MonadExcept.throw,
+                        MonadExceptOf.throw] at hcheck
+                      exact ⟨nofun, fun _ => ⟨subnodes, value, rfl⟩, hcheck⟩
+                  · simp [hall, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
                 | before =>
                   simp only [hdeep, ↓reduceIte, reduceCtorEq] at hcheck
                   exact ⟨nofun, nofun, hcheck⟩
