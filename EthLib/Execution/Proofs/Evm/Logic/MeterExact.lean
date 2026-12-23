@@ -343,12 +343,14 @@ theorem gasMonoCode_of_meterExactCode {code : ByteArray} (h : MeterExactCode cod
 
 Each frame of the precondition has the jump destinations of its code.
 
-Its counter is at an opcode position or past the end of the code. -/
+When such a frame runs, its counter is at an opcode position or past the end of the code. -/
 theorem Hoare.toExact_of_code {P Q : Evm fork Nat → Prop} (h : Hoare fork P Q)
-    -- Each frame of the precondition has such a code, its flags and an opcode position.
+    -- A frame of the precondition has code whose opcodes charge only execution gas.
     (ready : ∀ evm, P evm → MeterExactCode evm.code = true ∧
+      -- It has the jump destinations of its code.
       evm.validJumpDestinations = validJumpDestinations evm.code ∧
-      (evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code)) :
+      -- A running frame is at an opcode position or past the end.
+      AtOpcode evm) :
     -- The triple holds over the steps from frames whose opcodes charge only execution gas.
     Triple (ExactStep fork) P Q := by
   -- The code passes the scan of the state gas meter, so such a frame is ready for it.

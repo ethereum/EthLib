@@ -1251,10 +1251,6 @@ theorem runFrame_of_hoareG {Q : TransactionState → ByteArray → Substate → 
 
 /-! ## Opcode positions under any meter -/
 
-/-- A running frame has its counter past the end of its code, or at an opcode position. -/
-def AtOpcode (evm : Evm fork M) : Prop :=
-  evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code
-
 -- A push keeps the counter.
 omit [GasMeter M] [LawfulGasMeter M] in
 private theorem pc_pushWord {evm after : Evm fork M} {x : U256}
