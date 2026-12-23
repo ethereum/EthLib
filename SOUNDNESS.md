@@ -13989,12 +13989,11 @@ In the random oracle model, `prEvent_querySearch_fails_le` bounds the chance tha
 That is a bound on a probability, not a fact about SHA-256, so `DrawsEnd` stays a hypothesis.
 No theorem sums the bound over the draws of a run: a draw input may equal the seed input of a slot, and the oracle search caches every draw input of its seed.
 In the oracle model, `prEvent_queryProposerSearch_fails_le` (`Proofs/Accessors/ProposerRandomOracle.lean`) bounds the chance of a failed proposer search by `(1 - 2^-b)^(2^64 - 1)`, the bound with `n = 1`.
-The bound holds for any order, even one that gives a position outside the candidates.
+In the model, the bound holds for any order.
 It assumes `DrawFits`, at least one candidate, a positive draw cap and no balance read above that cap.
 The cache must hold no draw input of the seed.
 On the same draws, the model finds a proposer whenever a search of one member succeeds.
-The model uses index zero for a missing candidate.
-The executable `proposerSearch` returns an error if it reaches such a position.
+At a position outside the candidates, the model reads index zero, while `proposerSearch` returns an error.
 Before Gloas, the proposer draw of a slot uses a shuffle that keeps every position in range.
 `computeProposerIndex_eq_evalWithAnswerFn` shows that the model on this order, answered by SHA-256, gives the proposer draw.
 It assumes 1 to `2^40` candidates, at most 256 shuffle rounds and a registered validator with the stated effective balance for each candidate.

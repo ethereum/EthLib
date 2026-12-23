@@ -491,7 +491,9 @@ def proposerDrawAccepts (preset : Preset) (fork : Base.Fork) (seed : Bytes32) (i
 
 /-- The first candidate accepted from draw `i` on.
 
-The search fails if the order gives a position outside the candidates. -/
+The search fails when it reaches a position outside the candidates.
+
+It also fails when the counter would reach `2^64`, since the counter is a 64-bit integer. -/
 def proposerSearch (preset : Preset) (fork : Base.Fork) (validators : Array Validator)
     (indices : Array ValidatorIndex) (order : Nat → Nat) (seed : Bytes32) (i : Nat) :
     Except AccessorError ValidatorIndex := do

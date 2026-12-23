@@ -2699,7 +2699,7 @@ theorem getIndexedAttestation_of_getAttestingIndices {state : BeaconState preset
       attestation.aggregationBits.size_le_limit) over
 
 /-- A position outside the candidates stops the search before it reads the registry. -/
-theorem proposerSearch_of_position_out_of_range
+theorem proposerSearch_eq_error_of_size_le
     {validators : Array Validator} {indices : Array ValidatorIndex} {order : Nat → Nat}
     {seed : Bytes32} {i : Nat}
     -- The order gives a position at or beyond the end of the candidates.
@@ -2713,7 +2713,7 @@ theorem proposerSearch_of_position_out_of_range
   rfl
 
 /-- Every successful search returns a supplied candidate, for any order. -/
-theorem mem_of_proposerSearch_eq_ok
+theorem mem_of_proposerSearch
     {validators : Array Validator} {indices : Array ValidatorIndex} {order : Nat → Nat}
     {seed : Bytes32} {i : Nat} {proposer : ValidatorIndex}
     (found : proposerSearch preset fork validators indices order seed i = .ok proposer) :
@@ -2738,19 +2738,6 @@ theorem mem_of_proposerSearch_eq_ok
       · cases found
     · cases found
 
-/-- The proposer search returns one of the indices, when each position of the order is in range. -/
-theorem mem_of_proposerSearch {preset : Preset} {fork : Base.Fork}
-    {validators : Array Validator} {indices : Array ValidatorIndex} {order : Nat → Nat}
-    {seed : Bytes32} (nonempty : 0 < indices.size)
-    (positions : ∀ place < indices.size, order place < indices.size)
-    {i : Nat} {proposer : ValidatorIndex}
-    (found : proposerSearch preset fork validators indices order seed i = .ok proposer) :
-    proposer ∈ indices := by
-  -- The two bounds remain in this statement for callers that supply them.
-  let _ := nonempty
-  let _ := positions
-  exact mem_of_proposerSearch_eq_ok found
-
 /-- A proposer is one of the indices it is drawn from. -/
 theorem mem_of_computeProposerIndex {state : BeaconState preset fork}
     {indices : Array ValidatorIndex} {seed : Bytes32} {proposer : ValidatorIndex}
@@ -2769,7 +2756,7 @@ theorem mem_of_computeProposerIndex {state : BeaconState preset fork}
     · simp [empty, fits, large, many, bind, Except.bind, throw, throwThe, MonadExcept.throw,
         MonadExceptOf.throw] at computed
     simp only [empty, fits, large, many, ↓reduceIte] at computed
-    exact mem_of_proposerSearch_eq_ok computed
+    exact mem_of_proposerSearch computed
   · simp [empty, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
       MonadExceptOf.throw] at computed
 
@@ -3138,13 +3125,11 @@ theorem getBlockRootAtSlot_congr {post : Fork} {state : BeaconState preset fork}
 /-- The proposer search reads only the effective balances of the validators it draws. -/
 theorem proposerSearch_congr_validators {fork : Fork} {first second : Array Validator}
     {indices : Array ValidatorIndex} {order : Nat → Nat} {seed : Bytes32}
-    (positive : 0 < first.size) (inside : ∀ index ∈ indices, index.toNat < first.size)
+    (inside : ∀ index ∈ indices, index.toNat < first.size)
     (agree : ∀ j < first.size, (first[j]?).map (·.effectiveBalance) =
       (second[j]?).map (·.effectiveBalance)) :
     ∀ {i : Nat}, proposerSearch preset fork first indices order seed i =
       proposerSearch preset fork second indices order seed i := by
-  -- A failed read needs no validator at position zero.
-  let _ := positive
   intro i
   obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
   induction left using Nat.strongRecOn generalizing i with
@@ -3210,12 +3195,8 @@ theorem getBeaconProposerIndex_congr_of_seed {fork : Fork} {s w : BeaconState pr
           obtain ⟨v, found, _⟩ :=
             (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp (by simpa using member)
           exact (Array.getElem?_eq_some_iff.mp found).1
-        have positive : 0 < s.validators.data.size := by
-          obtain ⟨index, member⟩ := List.exists_mem_of_ne_nil indices
-            (fun nil => empty (by simp [nil]))
-          exact Nat.lt_of_le_of_lt (Nat.zero_le _) (inside index (by simpa using member))
         simp only [empty, ↓reduceIte]
-        rw [proposerSearch_congr_validators positive inside (effective early)]
+        rw [proposerSearch_congr_validators inside (effective early)]
 
 /-- The proposer of a slot reads the slot, the RANDAO mixes and the proposer lookahead. -/
 theorem getBeaconProposerIndex_congr {fork : Fork} {s w : BeaconState preset fork}
