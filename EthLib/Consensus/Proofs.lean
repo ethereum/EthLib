@@ -246,6 +246,7 @@ public import EthLib.Consensus.Proofs.Gossip.PayloadGasLimits
 public import EthLib.Consensus.Proofs.Gossip.ProposerPreferences
 public import EthLib.Consensus.Proofs.Gossip.Seen
 public import EthLib.Consensus.Proofs.Gossip.Sidecar
+public import EthLib.Consensus.Proofs.Gossip.SidecarCover
 public import EthLib.Consensus.Proofs.Gossip.SidecarInclusion
 public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
 public import EthLib.Consensus.Proofs.Gossip.Topics

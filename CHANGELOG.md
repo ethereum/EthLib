@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `freshBuiltSidecars` gives the closed form and unique shortest equivalent replay batch for PeerDAS built column sidecars ([#7165](https://github.com/ethereum/EthLib/pull/7165)).
+  From Fusaka with a nonzero subnet count, two batches agree on every singleton column subnet iff they share the same `freshBuiltSidecars`.
+  That agreement also equals full contextual interchangeability across stronger caches, configs and subscription lists.
+  `freshBuiltSidecars`, `importBuiltDataColumnSidecars_eq`, `importBuiltDataColumnSidecars_eq_iff_forall2`, `importBuiltDataColumnSidecars_singletons_iff`, `importBuiltDataColumnSidecars_singletons_iff_contextual`, `freshBuiltSidecars_sublist_of_singletons`, `freshBuiltSidecars_eq_of_singletons_length_le` and `freshBuiltSidecars_flatten_map` (new, `Consensus/Proofs/Gossip/SidecarCover.lean`) prove it.
 - In Lean, upgrading a light client header through a middle fork gives the same result, header or error, as upgrading it directly ([#7163](https://github.com/ethereum/EthLib/pull/7163)).
   So upgrading a header one fork at a time, through any chain of later forks, gives the same result as one direct upgrade.
   `LightClientHeader.upgrade_bind_upgrade` (`Consensus/Proofs/LightClient/Upgrade.lean`) proves it.
