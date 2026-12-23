@@ -3645,6 +3645,9 @@ From Glamsterdam, it also assumes that every charge within the gas left succeeds
 `chargesWithin_nat` proves this last condition for the meter up to BPO5.
 `chargesWithin_stateGasMeter` proves it for the meter of EIP-8037.
 
+`applyAuthorization_repeat` proves that repeating an authorization right after it succeeds leaves the delegations unchanged, at every fork and under every gas meter.
+`applyAuthorizations_cons_dup` proves that a duplicate authorization at the head of a list does not change the result of applying the list.
+
 ### Merkle Patricia Trie
 
 The trie commits to a map from byte keys to byte values under one 32-byte root.

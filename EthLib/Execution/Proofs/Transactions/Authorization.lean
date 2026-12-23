@@ -1672,6 +1672,128 @@ theorem balance_foldlM_applyAuthorization (address : Address) :
     (fun _ => rfl) (fun one two => two.trans one)
     (fun _ _ _ h => balance_applyAuthorization h address)
 
+/-! ## Repeated authorizations -/
+
+/-- Inserting an address already in a set leaves the set unchanged. -/
+private theorem insert_eq_self_of_mem {s : Std.ExtTreeSet Address} {a : Address} (h : a ∈ s) :
+    s.insert a = s := by
+  ext x
+  constructor
+  · intro hx
+    rcases Std.ExtTreeSet.mem_insert.mp hx with hc | hx
+    · rw [← Std.compare_eq_iff_eq.mp hc]
+      exact h
+    · exact hx
+  · intro hx
+    exact Std.ExtTreeSet.mem_insert.mpr (Or.inr hx)
+
+/-- Recording an account read for an address already recorded leaves the state unchanged. -/
+private theorem recordAccountRead_eq_self_of_mem {state : TransactionState} {a : Address}
+    (h : a ∈ state.accountReads) : state.recordAccountRead a = state := by
+  simp [TransactionState.recordAccountRead, insert_eq_self_of_mem h]
+
+/-- Recording a read twice for the same address is the same as recording it once. -/
+private theorem recordAccountRead_self (state : TransactionState) (a : Address) :
+    (state.recordAccountRead a).recordAccountRead a = state.recordAccountRead a :=
+  recordAccountRead_eq_self_of_mem Std.ExtTreeSet.mem_insert_self
+
+/-- Modifying an account records a read for that address. -/
+private theorem mem_accountReads_modifyState {state state' : TransactionState} {a : Address}
+    {f : State.Account → Except State.StateError State.Account}
+    (h : state.modifyState fork a f = .ok state') : a ∈ state'.accountReads := by
+  unfold TransactionState.modifyState at h
+  obtain ⟨acc, -, h⟩ := bind_ok_iff.mp h
+  dsimp only at h
+  split at h
+  · cases h
+    exact Std.ExtTreeSet.mem_insert_self
+  · cases h
+    exact Std.ExtTreeSet.mem_insert_self
+
+/-- Delegating an authority records a read for that authority. -/
+private theorem mem_accountReads_delegate {state state' : TransactionState} {refund : Nat}
+    (h : delegate fork state authority auth = .ok (state', refund)) :
+    authority ∈ state'.accountReads := by
+  obtain ⟨coded, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨bumped, hnonce, h⟩ := bind_ok_iff.mp h
+  cases h
+  exact mem_accountReads_modifyState hnonce
+
+/-- Repeating an authorization right after it succeeds leaves the delegations unchanged. -/
+theorem applyAuthorization_repeat {fork : Fork} {chainId : Nat}
+    {done done' : Delegations Meter} {auth : Authorization}
+    -- The first application of the authorization succeeds and leaves `done'`.
+    (h : applyAuthorization fork chainId done auth = .ok done') :
+    -- Applying the same authorization again leaves `done'` unchanged.
+    applyAuthorization fork chainId done' auth = .ok done' := by
+  rcases applyAuthorization_cases h with rfl | ⟨authority, hscope, hrec,
+    ⟨hrefuse, rfl⟩ | ⟨haccept, paid, state, refund, hpay, hdelegate, rfl⟩⟩
+  · -- A skipped authorization did not change `done`, so repeating it skips again.
+    exact h
+  · -- A refused authorization only marked the authority read and accessed, so repeating it is a
+    -- no-op.
+    rw [applyAuthorization_of_refused hscope hrec (by
+      rw [authorityAccepts_recordAccountRead]
+      exact hrefuse)]
+    simp only [recordAccountRead_self, insert_eq_self_of_mem Std.ExtTreeSet.mem_insert_self]
+  · -- An accepted authorization raised the authority's nonce by one and stored its new code, so
+    -- repeating it sees a nonce mismatch and leaves the delegations unchanged.
+    obtain ⟨hstate, hacc, -⟩ := state_payAuthorization hpay
+    obtain ⟨-, hself, -⟩ := delegate_eq_ok hdelegate
+    have hnonce_eq : (done.state.getAccount authority).nonce = auth.nonce := by
+      unfold authorityAccepts at haccept
+      cases hcode : done.state.getAccountCode authority with
+      | error e => simp [hcode, Functor.map, Except.map] at haccept
+      | ok c =>
+        simp [hcode, Functor.map, Except.map] at haccept
+        exact haccept.2
+    have hnonce_ne : (state.getAccount authority).nonce ≠ auth.nonce := by
+      rw [hself, hstate]
+      change (done.state.getAccount authority).nonce + 1 ≠ auth.nonce
+      rw [hnonce_eq]
+      intro heq
+      have hnat := congrArg UInt64.toNat heq
+      rw [UInt64.toNat_add, UInt64.toNat_one] at hnat
+      have hlt := auth.nonce.toNat_lt
+      omega
+    have hcode_ok : ∃ code, state.getCode (state.getAccount authority).codeHash = .ok code := by
+      rw [hself]
+      by_cases hempty : Cryptography.Hash.Keccak.keccak256 (delegationCode auth) = EMPTY_CODE_HASH
+      · exact ⟨.empty, by simp [TransactionState.getCode, hempty]⟩
+      · exact ⟨delegationCode auth, getCode_delegate_self hdelegate hempty⟩
+    obtain ⟨code, hcode⟩ := hcode_ok
+    have hrefuse2 : authorityAccepts state authority auth = .ok false :=
+      authorityAccepts_of_nonce_ne hcode hnonce_ne
+    rw [applyAuthorization_of_refused hscope hrec hrefuse2]
+    have hread : state.recordAccountRead authority = state :=
+      recordAccountRead_eq_self_of_mem (mem_accountReads_delegate hdelegate)
+    have hmem : paid.accessed.insert authority = paid.accessed := by
+      rw [hacc]
+      exact insert_eq_self_of_mem Std.ExtTreeSet.mem_insert_self
+    simp only [hread, hmem]
+
+/-- Repeating an authorization at the head of a list does not change the result. -/
+theorem applyAuthorizations_cons_dup (fork : Fork) (chainId : Nat) (state : TransactionState)
+    (accessed : Std.ExtTreeSet Address) {Meter : Type} [Evm.GasMeter Meter]
+    (meter : Meter) (paidWrites : Std.ExtTreeSet Address)
+    (auth : Authorization) (rest : List Authorization) :
+    -- Applying `auth` twice before `rest` gives the same result as applying it once.
+    applyAuthorizations fork chainId state accessed meter paidWrites (auth :: auth :: rest) =
+      applyAuthorizations fork chainId state accessed meter paidWrites (auth :: rest) := by
+  let init : Delegations Meter :=
+    { state := state
+      accessed := accessed
+      refund := 0
+      meter := meter
+      paidWrites := paidWrites
+      delegated := ∅ }
+  cases hfirst : applyAuthorization fork chainId init auth with
+  | error e =>
+    simp [applyAuthorizations, init, List.foldlM_cons, hfirst, bind, Except.bind]
+  | ok done' =>
+    have hrepeat := applyAuthorization_repeat hfirst
+    simp [applyAuthorizations, init, List.foldlM_cons, hfirst, hrepeat, bind, Except.bind]
+
 /-! ## The hash that an authority signs -/
 
 /-- The hash that an authority signs ignores the parity, `r` and `s`. -/

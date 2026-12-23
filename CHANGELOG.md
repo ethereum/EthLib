@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, repeating an EIP-7702 authorization right after it succeeds leaves the delegations unchanged, at every fork and under every gas meter ([#7167](https://github.com/ethereum/EthLib/pull/7167)).
+  A duplicate authorization at the head of a list gives the same result as applying it once.
+  `applyAuthorization_repeat` and `applyAuthorizations_cons_dup` (new, `Execution/Proofs/Transactions/Authorization.lean`) prove it.
 - In Lean, the alt_bn128 twist over `Fp2` is cyclic with exactly `q (2 p - q)` points, and its Frobenius map `pi` satisfies `pi^2 - (6 u^2 + 1) pi + p = 0` ([#7169](https://github.com/ethereum/EthLib/pull/7169)).
   Three fast `G_2` subgroup checks accept exactly the points `Q` of the twist with `q Q = O`, the check of ECPAIRING.
   They come from El Housni, Guillevic and Piellard (ePrint 2022/352) and from Dai, Lin, Zhao and Zhou (ePrint 2022/348).
