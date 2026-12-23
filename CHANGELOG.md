@@ -15,16 +15,7 @@ Not yet released.
   The state is unchanged when one of these checks fails.
   The request fails when the position, the end of the activation period or the pending total reaches `2^64` at the check that reads it, or when the exit itself fails.
   `voluntaryExitRequest_cases`, which a rule that never changes the state also satisfies, keeps its statement and now follows from the new theorem.
-- In Lean on the PQ branch, `processVoluntaryExitRequest_eq_ok_iff` (`Consensus/Proofs/Transition/Requests.lean`) states the voluntary exit request of EIP-8531 on every input.
-  A key that names no validator leaves the state unchanged, and otherwise the position of its first validator must fit a 64-bit index.
-  That validator exits when it is active, its exit epoch is `FAR_FUTURE_EPOCH`, and it has been active for `SHARD_COMMITTEE_PERIOD` epochs.
-  No partial withdrawal of it may wait either.
-  Otherwise the state is unchanged.
-  The request fails when the validator is active, its exit epoch is `FAR_FUTURE_EPOCH`, and its activation epoch plus `SHARD_COMMITTEE_PERIOD` reaches `2^64`.
-  It also fails when the validator may exit and the sum of its pending partial withdrawals reaches `2^64`.
-  Before, `voluntaryExitRequest_cases` stated only that the request changes nothing or makes an accepted validator exit, which a rule that never changes the state also satisfies.
-  It now follows from the new theorem, with the same statement.
-  `coverage/characterizes.txt` claims the new theorem as the contract of `processVoluntaryExitRequest`.
+
 - In Lean on the PQ branch, `getLatestBlockSlot_eq_ok_iff` (new, `Consensus/Proofs/Participation.lean`) characterizes the latest block slot on every input ([#7175](https://github.com/ethereum/EthLib/pull/7175)).
   A parent slot at or before the slot of the vote is the answer.
   Otherwise the slot of the vote must read a root, and the answer is the start of the run of slots that read that root.
