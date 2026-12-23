@@ -45,7 +45,7 @@ def tateToPairingExponent : ℕ :=
 --
 -- The multiplier `A(t) = sum_i a_i t^i`: `A L = d r` modulo `t^12 - 1`, for the ate polynomial `L`.
 private def bnMultiplier : List (ℕ × ℤ) :=
-  let u : ℤ := 4965661367192848881
+  let u : ℤ := BN_U
   [(0, 2 + 39 * u + 282 * u ^ 2 + 1164 * u ^ 3 + 3132 * u ^ 4 + 5472 * u ^ 5 + 5616 * u ^ 6 +
       2592 * u ^ 7),
    (1, -1 - 11 * u - 66 * u ^ 2 - 258 * u ^ 3 - 612 * u ^ 4 - 792 * u ^ 5 - 432 * u ^ 6),
@@ -62,7 +62,7 @@ private def bnMultiplier : List (ℕ × ℤ) :=
 
 -- The factor `d` of that identity.
 private def bnFactor : ℤ :=
-  let u : ℤ := 4965661367192848881
+  let u : ℤ := BN_U
   72 * u + 360 * u ^ 2 + 648 * u ^ 3 + 432 * u ^ 4
 
 -- The inverse of `d` modulo `r`.
@@ -87,6 +87,13 @@ private theorem untwist_mem {Q : Point2} (hq : Q.isOnCurve = true)
   rw [← hk, map_zsmul]
   exact AddSubgroup.zsmul_mem _ (AddSubgroup.mem_zmultiples _) k
 
+-- On an `r`-th root of unity, the two exponents cancel.
+private theorem invPow {v : Fp12} (hv : v ^ Fr.modulus = 1) :
+    v = (v ^ pairingToTateExponent) ^ tateToPairingExponent := by
+  rw [← pow_mul]
+  conv_lhs => rw [← pow_one v]
+  exact pow_eq_pow_of_modEq (by decide +kernel) hv
+
 private theorem bnPowerLaws {P : Point} {Q : Point2} (hp : P.isOnCurve = true)
     (hq : Q.isOnCurve = true) (hQr : Point2.mulNat Fr.modulus Q = .infinity) :
     let tate := Ate.tateValue (Ate.g1Hom P.toPoint) (untwist Q.toPoint)
@@ -109,11 +116,15 @@ private theorem bnPowerLaws {P : Point} {Q : Point2} (hp : P.isOnCurve = true)
   have rel := ratioAt_zpow_eq_lines_zpow Fp12.primeFrobenius_apply (fun _ h => Ate.frobenius_mem h)
     hfix hpg hg hm (Ate.ratioDivisor_ateLines hg) bnMultiplier bnFactor
     (ateDivisor_sum_eq_of_certificate12 horb ht bnCertificate)
-  dsimp only
+  have hx := bnKill _ (hm.ratioAt_ne_zero hpg)
+  have h1 := pow_eq_pow_of_zpow_eq (c := pairingToTateExponent) hx
+    (bnKill _ ((LinesIn.lines hg Fr.modulus).ratioAt_ne_zero hpg)) rel bnUnit (by decide)
+    (by decide)
+  intro tate
   rw [bridge]
-  exact reduced_pow_eq_of_zpow_eq (c := pairingToTateExponent) (ci := tateToPairingExponent)
-    (hm.ratioAt_ne_zero hpg) ((LinesIn.lines hg Fr.modulus).ratioAt_ne_zero hpg)
-    bnKill rel bnUnit (by decide) (by decide) (by decide)
+  refine ⟨h1, ?_⟩
+  rw [show tate = _ from h1]
+  exact invPow hx
 
 /-- The exponent from the pairing to the Tate pairing is prime to the group order `r`. -/
 theorem coprime_pairingToTateExponent_modulus : Nat.Coprime pairingToTateExponent Fr.modulus := by

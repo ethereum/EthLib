@@ -255,37 +255,27 @@ private theorem zpow_eq_of_modEq {x : K} {r : ℕ} (hr : x ^ r = 1)
   obtain ⟨k, hk⟩ := h.dvd
   rw [← sub_add_cancel b a, hk, zpow_add₀ hx, zpow_mul, zpow_natCast, hr, one_zpow, one_mul]
 
-/-- From `x^a = y^d`, the values raised to `N` are powers of each other. -/
-theorem reduced_pow_eq_of_zpow_eq
+/-- From `x^a = y^d`, the value `y^N` is `x^N` to the power `c = a / d` modulo `r`. -/
+theorem pow_eq_pow_of_zpow_eq
     -- Values `x` and `y` before the final exponentiation, and the exponents.
-    {x y : K} {r N c ci : ℕ} {a d : ℤ}
-    -- Both unreduced values are nonzero.
-    (hx : x ≠ 0) (hy : y ≠ 0)
-    -- Raising any nonzero field element to `N` lands in the `r`-th roots of unity.
-    (hkill : ∀ z : K, z ≠ 0 → (z ^ N) ^ r = 1)
-    -- Unreduced power relation `x^a = y^d`.
+    {x y : K} {r N c : ℕ} {a d : ℤ}
+    -- Both values raised to `N` are `r`-th roots of unity.
+    (hxr : (x ^ N) ^ r = 1) (hyr : (y ^ N) ^ r = 1)
+    -- The relation `x^a = y^d`.
     (hrel : x ^ a = y ^ d)
-    -- An integer `dInv`.
-    (dInv : ℤ)
-    -- `dInv` inverts `d` modulo `r`.
-    (hu : d * dInv ≡ 1 [ZMOD (r : ℤ)])
+    -- An integer `dInv` that inverts `d` modulo `r`.
+    (dInv : ℤ) (hu : d * dInv ≡ 1 [ZMOD (r : ℤ)])
     -- `c` equals `a * dInv` modulo `r`.
-    (hc : a * dInv ≡ c [ZMOD (r : ℤ)])
-    -- `ci` inverts `c` modulo `r`.
-    (hi : (c : ℤ) * ci ≡ 1 [ZMOD (r : ℤ)]) :
-    -- Both reduced power laws hold.
-    y ^ N = (x ^ N) ^ c ∧ x ^ N = (y ^ N) ^ ci := by
+    (hc : a * dInv ≡ c [ZMOD (r : ℤ)]) :
+    -- The value `y^N` is `x^N` to the power `c`.
+    y ^ N = (x ^ N) ^ c := by
   have step (z : K) (b : ℤ) : (z ^ N) ^ b = (z ^ b) ^ N := by
     rw [← zpow_natCast, ← zpow_mul, mul_comm, zpow_mul, zpow_natCast]
-  have h1 := zpow_eq_of_modEq (hkill y hy) hu
-  have h2 := zpow_eq_of_modEq (hkill x hx) hc
+  have h1 := zpow_eq_of_modEq hyr hu
+  have h2 := zpow_eq_of_modEq hxr hc
   rw [zpow_one, zpow_mul, step, ← hrel] at h1
   rw [zpow_mul, step, zpow_natCast] at h2
-  have he := h1.symm.trans h2
-  refine ⟨he, ?_⟩
-  have h3 := zpow_eq_of_modEq (hkill x hx) hi
-  rw [zpow_one, zpow_mul, zpow_natCast, zpow_natCast, ← he] at h3
-  exact h3.symm
+  exact h1.symm.trans h2
 
 end Powers
 

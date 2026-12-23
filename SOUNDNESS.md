@@ -640,9 +640,9 @@ The pairing evaluates a quotient of products of lines at `P`, then raises the va
 Let `pi` be the map `(x, y) -> (x^q, y^q)`, and let the quotient for `Q` have the divisor `sum_j c_j ((pi^j Q) - (O))`.
 Let `z^(N n)` be 1 for every nonzero `z`, with `n = sum_j c_j q^j`.
 Then the pairing is linear in a point `P` fixed by `pi`, when `N` is even, and linear in `Q`.
+`Q` lies in a group that `pi` maps into itself, and where `pi` fixes only `O`.
 `ratioAt_zpow_eq_lines_zpow` (`Proofs/MillerTate.lean`) proves that a power of that quotient at `P` is a power of Miller's function of `m` at `P`.
 It needs a polynomial multiplier that turns the ate divisor into a multiple of Miller's divisor of `m`.
-`Q` lies in a group that `pi` maps into itself, and where `pi` fixes only `O`.
 `frobenius_of_mem` (`Proofs/Bls/AteFrobenius.lean`) applies these results to BLS12-381, where `pi` acts as the BLS parameter `x = -|x|` on the untwist of `G2`.
 `eq_zero_of_frobenius_eq` proves that `pi` fixes only `O` there, because `r` does not divide `|x| + 1`.
 `frobenius_iterate_seven` proves that `pi^7` acts as `|x|` there, because `r` divides `|x|^7 + |x|`.

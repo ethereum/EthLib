@@ -109,17 +109,13 @@ private theorem blsPowerLaws {P : G1} {Q : G2} (hP : G1.Valid P) (hQ : G2.Valid 
   have rel := ratioAt_zpow_eq_lines_zpow primeFrobenius_apply (fun _ h => Ate.frobenius_mem h)
     hp hpg hg hm (Ate.ratioDivisor_lines hg) blsMultiplier blsFactor
     (ateDivisor_sum_eq_of_certificate12 horb ht blsCertificate)
-  have hx := hm.ratioAt_ne_zero hpg
+  have hroot := blsKill _ (hm.ratioAt_ne_zero hpg)
   -- The Tate value is the ate value to the power `4 |x|^3 - 2 |x|`.
-  --
-  -- That power has the inverse `r` minus the inverse of the pairing exponent, modulo `r`.
-  obtain ⟨h1, -⟩ := reduced_pow_eq_of_zpow_eq (c := 4 * blsX ^ 3 - 2 * blsX)
-    (ci := Fr.modulus - tateToPairingExponent) hx
-    ((LinesIn.lines hg Fr.modulus).ratioAt_ne_zero hpg) blsKill rel blsUnit
-    (by decide) (by decide) (by decide)
+  have h1 := pow_eq_pow_of_zpow_eq (c := 4 * blsX ^ 3 - 2 * blsX) hroot
+    (blsKill _ ((LinesIn.lines hg Fr.modulus).ratioAt_ne_zero hpg)) rel blsUnit (by decide)
+    (by decide)
   -- The pairing is the ate value to the power `p^6`, which is `-1` modulo `r`.
   have hpair := Ate.pairing_eq_ateValue hP (by simpa using hi) hQ hQr
-  have hroot := blsKill _ hx
   simp only [Ate.ateValue] at hpair
   rw [show tate = _ from h1, hpair]
   exact conjPowers hroot

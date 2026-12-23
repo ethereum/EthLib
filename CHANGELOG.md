@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, the `alt_bn128` (EIP-197) and BLS12-381 (EIP-2537) pairings are powers of the reduced Tate pairing `f_{r,Q}(P)^((p^12 - 1) / r)`, with the `G2` point `Q` first, by exponents prime to `r` ([#7181](https://github.com/ethereum/EthLib/pull/7181)).
   On `alt_bn128` the exponent is `24 u^3 + 18 u^2 + 6 u + 1`; on BLS12-381 it is `r - (4 |x|^3 - 2 |x|)`.
-  `ratioAt_zpow_eq_lines_zpow`, `shiftCoeff12`, `productCoeff12`, `isCertificate12`, `ateDivisor_sum_eq_of_certificate12` and `reduced_pow_eq_of_zpow_eq` (new, `Cryptography/Proofs/MillerTate.lean`) give the general step.
+  `ratioAt_zpow_eq_lines_zpow`, `shiftCoeff12`, `productCoeff12`, `isCertificate12`, `ateDivisor_sum_eq_of_certificate12` and `pow_eq_pow_of_zpow_eq` (new, `Cryptography/Proofs/MillerTate.lean`) give the general step.
   `Ate.tateValue`, `pairingToTateExponent`, `tateToPairingExponent`, `tate_eq_pairing_pow`, `pairing_eq_tate_pow` and `coprime_pairingToTateExponent_modulus` (new, `Cryptography/Proofs/AltBn128/PairingTate.lean` and `Cryptography/Proofs/Bls/PairingTate.lean`) prove it for each curve.
   `ratioAt_zpow_eq_lines_zpow`, `isCertificate12` and `ateDivisor_sum_eq_of_certificate12` (new, `Cryptography/Proofs/MillerTate.lean`) give the general step, and `tate_eq_pairing_pow`, `pairing_eq_tate_pow` and `coprime_pairingToTateExponent_modulus` (new, `Cryptography/Proofs/AltBn128/PairingTate.lean` and `Cryptography/Proofs/Bls/PairingTate.lean`) prove it for each curve.
 - In Lean, the signed Miller quotient satisfies the Weil pairing laws (bilinearity, skew-symmetry, torsion, and Galois equivariance) over any curve and field ([#7181](https://github.com/ethereum/EthLib/pull/7181)).
