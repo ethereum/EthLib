@@ -20,7 +20,7 @@ Honest validators with two thirds of the stake and a margin can extend the chain
 
 This is Theorem 2 of Casper FFG on the beacon chain.
 
-The bounds on the committees of a state of the continuation also serve the PQ endpoints.
+A PQ form of the committee bounds gives the committees of a state from PQ, for the PQ endpoints.
 
 The paper is [arXiv 1710.09437v4](https://arxiv.org/abs/1710.09437v4).
 -/
@@ -140,7 +140,9 @@ theorem Preset.continuationCommitteesFit_minimal : Preset.minimal.ContinuationCo
 
 They are the bounds before PQ, with the PQ limit on the committees of a slot.
 
-They leave out the registry limit, since from PQ the state itself has at most `2^40` keys. -/
+They leave out the registry limit, since the registry type has no limit from Gloas.
+
+The state is then assumed to have at most `2^40` keys. -/
 structure Preset.PqContinuationCommitteesFit (preset : Preset) : Prop where
   /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
   seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
@@ -187,7 +189,9 @@ theorem shuffleRoom_of_size_le (valid : config.CommitteeCountsValid preset) {for
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 :=
   (committeeCount_fits valid _ (committeeRoom_of_size_le state fit before few)).2
 
-/-- With at most `2^40` keys and committee room, every committee of the epoch has a value. -/
+/-- With at most `2^40` keys and room for the committees, every committee of the epoch has a value.
+
+The room is that of the keys plus one times a bound on the committees of the epoch, in 64 bits. -/
 private theorem committees_of_committeeRoom (valid : config.CommitteeCountsValid preset)
     {fork : Base.Fork} (state : BeaconState preset fork)
     -- Assume the preset meets the parameters of accountable safety.
@@ -233,6 +237,7 @@ theorem committees_of_size_le (valid : config.CommitteeCountsValid preset) {fork
     (parameters : DirectSafety.Parameters preset)
     -- Assume the preset meets the committee bounds.
     (fit : preset.ContinuationCommitteesFit)
+    -- Assume the state is before PQ.
     (before : fork < .pq)
     -- Assume the registry has at most `2^40` keys.
     (few : state.validators.data.size ≤ 2 ^ 40) :
@@ -259,7 +264,7 @@ private theorem committeeRoom_of_size_le_of_pq {fork : Base.Fork} (state : Beaco
 /-- From PQ, with at most `2^40` keys, the active validators times the committees fit. -/
 theorem shuffleRoom_of_size_le_of_pq (valid : config.CommitteeCountsValid preset) {fork : Base.Fork}
     (state : BeaconState preset fork)
-    -- Assume the PQ committee bounds hold; one fits `2^40` keys times the committees in 64 bits.
+    -- Assume the preset meets the PQ committee bounds.
     (fit : preset.PqContinuationCommitteesFit)
     -- Assume the state is at PQ or later.
     (pq : .pq ≤ fork)

@@ -748,7 +748,9 @@ theorem PqLateContinuationSteps.toConditions (valid : config.CommitteeCountsVali
     committees_of_size_le_of_pq valid w.state parameters fit steps.pq steps.room,
     steps.committeeSizes, steps.propose⟩
 
-/-- Plausible liveness from PQ with late votes, with shuffle room and committees from the preset. -/
+/-- Plausible liveness from PQ with late votes, with shuffle room and committees from the key cap.
+
+The preset bounds and the cap of `2^40` keys on each state give both. -/
 theorem plausible_liveness_beacon_pq_late_of_steps
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
@@ -836,7 +838,7 @@ theorem plausible_liveness_beacon_pq_late_of_steps
         slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
         (computeEpochAtSlot preset proposal).toNat = (computeEpochAtSlot preset slot).toNat + 1 ∧
         proposal.toNat ≤ slot.toNat + gap)
-    -- Assume the PQ committees of a state with at most `2^40` keys read.
+    -- Assume the preset meets the PQ committee bounds.
     (fit : preset.PqContinuationCommitteesFit)
     -- Assume each state of an honest run from `x` up to `e + 4` meets the remaining conditions.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
