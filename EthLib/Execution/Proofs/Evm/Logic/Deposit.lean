@@ -184,6 +184,42 @@ theorem chargeCodeDeposit_ok_iff (hglam : .glamsterdam ≤ fork) (meter : StateG
         omega
       · simp [h2, h3]
 
+/-- From Glamsterdam, a creation whose init code ends with no error deposits its output.
+
+It holds under any meter.
+
+The frame that ends the creation has the meter after the charge of the deposit. -/
+theorem processCreateMessage_of_chargeCodeDeposit_ok {Meter : Type} [GasMeter Meter]
+    [LawfulGasMeter Meter] (hglam : .glamsterdam ≤ fork) {message : Message fork}
+    {state prepared : TransactionState} {substate : Substate}
+    {ran : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }} {deposited : Meter}
+    -- The creation prepares the state `prepared` of the new account.
+    (hprep : prepareCreation fork state message.currentTarget = .ok prepared)
+    -- The init code runs from that state, and ends with the frame `ran`.
+    (hran : processMessage fork message prepared substate = .ok ran)
+    -- The frame has no error, and its output does not start with `0xEF`.
+    (herr : ran.val.error = none) (hprefix : ran.val.output[0]? ≠ some 0xef)
+    -- The output holds at most 65536 bytes, the limit of EIP-7954.
+    (hfit : ran.val.output.size ≤ 65536)
+    -- The meter pays the deposit of the output, which leaves `deposited`.
+    (hcharge : chargeCodeDeposit fork ran.val.gas ran.val.output.size = .ok deposited) :
+    -- The creation ends with the frame `ran`, with the meter `deposited` and the code set.
+    ∃ ended state', ran.val.state.setCode fork ran.val.message.currentTarget ran.val.output =
+        .ok state' ∧
+      processCreateMessage fork message state substate = .ok ended ∧
+      ended.val = { ran.val with gas := deposited, state := state' } := by
+  obtain ⟨state', hset, hdep⟩ := depositCode_of_chargeCodeDeposit_ok (snapshot := state) hglam herr
+    hprefix hfit hcharge
+  -- The deposit charge leaves no more gas than the frame held.
+  have held : GasMeter.gasHeld deposited ≤ message.gas := by
+    simp only [chargeCodeDeposit, ite_eq_left hglam] at hcharge
+    obtain ⟨hashed, hhash, hstate⟩ := Base.bind_ok_iff.mp hcharge
+    exact Nat.le_trans (LawfulGasMeter.gasHeld_chargeState hstate)
+      (Nat.le_trans (Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge hhash))
+        ran.property)
+  exact ⟨⟨{ ran.val with gas := deposited, state := state' }, held⟩, state', hset,
+    processCreateMessage_eq_ok_iff.mpr ⟨prepared, ran, hprep, hran, hdep⟩, rfl⟩
+
 /-- A creation with no value and no precompile ends as its init code ends, then deposits. -/
 theorem processCreateMessage_eq_ok {message : Message fork} {state : TransactionState}
     -- The substate it starts from, and the frame that ends the creation.

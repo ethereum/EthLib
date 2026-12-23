@@ -8,7 +8,9 @@ public import EthLib.Execution.Proofs.Evm.Call.Create
 
 CREATE and CREATE2 send a message that runs init code from memory at a new address, or push 0.
 
-One counter pays all gas, with no reservoir; the rules that send a message hold from Berlin to BPO5.
+The step that sends the message, and the resume of the creator, hold under any gas meter.
+
+The other rules pay all gas from one counter; those that send a message hold from Berlin to BPO5.
 
 Out of scope: the deposit, and a creation that goes on in a static frame (see `Logic/Static.lean`).
 
@@ -41,6 +43,131 @@ private theorem maxInitCodeSize_any_lt_eq_false {size length : Nat}
   revert hsize
   cases maxInitCodeSize fork <;> simp
   omega
+
+/-- From Berlin, the step of CREATE or CREATE2 sends a message that runs init code, under any meter.
+
+The frame pays the price in execution gas, then the state gas of a new account (EIP-8037).
+
+It then pays the gas of the message, which takes its whole reservoir too. -/
+theorem createStep_sends {Meter : Type} [GasMeter Meter]
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The scheme of the new address, and the frame, the operands and the new address.
+    {scheme : CreateScheme}
+    {evm : Evm fork Meter} {value start size : U256} {rest : List U256} {address : Address}
+    -- The stack holds the value, the start and the size of the init code, and the salt of CREATE2.
+    (hst : evm.stack.val =
+      value :: start :: size :: (scheme.words ++ rest))
+    -- The frame may change the state.
+    (hstatic : evm.message.isStatic = false)
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
+    -- The current account holds the value.
+    (hbal : value ≤ (evm.state.getAccount evm.message.currentTarget).balance)
+    -- Its nonce is not `2^64 - 1`.
+    (hnonce : (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE)
+    -- The depth of the frame leaves room for one more frame.
+    (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The new address hashes the sender and its nonce, or for CREATE2 the sender, salt and code.
+    (haddr : scheme.address evm.message.currentTarget
+      (evm.state.getAccount evm.message.currentTarget).nonce.toNat
+      (memoryReadBytes (memoryExtend evm.memory
+        (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat) =
+        .ok address)
+    -- The address must hold no code and a nonce of 0, as EIP-684 asks.
+    (hdeploy : evm.state.accountDeployable address = true)
+    -- The meters after each charge of the creation.
+    {paid staked sent : Meter}
+    -- The meter pays the base price and the terms below in execution gas, which leaves `paid`.
+    (hpaid : GasMeter.charge evm.gas (createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
+        (scheme.kind.hashCost size.toNat) +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
+        (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
+      (extendMemory evm.memory.size [(start, size)]).cost) = .ok paid)
+    -- Then it pays the state gas of a new account at the address, which leaves `staked`.
+    (hstaked : GasMeter.chargeState paid (createNewAccountStateGas fork evm.state address) =
+      .ok staked)
+    -- Then it pays the gas of the message from its gas left, which leaves `sent`.
+    (hsent : GasMeter.charge staked (createMessageGas fork (GasMeter.gasLeft staked)) = .ok sent) :
+    -- The step sends a message `msg` from a frame `caller`, which resumes as creator of `address`.
+    --
+    -- A failure of the message refills the state gas of the new account.
+    ∃ caller msg,
+      createStep scheme.kind evm = .ok (.child caller msg
+        (resumeCreate fork caller (createNewAccountStateGas fork evm.state address) address)) ∧
+      -- The code, its jump destinations and the message stay.
+      caller.code = evm.code ∧ caller.validJumpDestinations = evm.validJumpDestinations ∧
+      caller.message = evm.message ∧
+      -- The counter stays at the opcode.
+      caller.pc = evm.pc ∧
+      -- The operands are popped.
+      caller.stack.val = rest ∧
+      -- Memory grows to cover the init code.
+      caller.memory = memoryExtend evm.memory
+        (extendMemory evm.memory.size [(start, size)]).expandBy ∧
+      -- The caller keeps the meter after the charges, with no reservoir.
+      caller.gas = GasMeter.drain sent ∧
+      -- The caller keeps its running flag, its error and its output.
+      caller.running = evm.running ∧
+      caller.error = evm.error ∧
+      caller.output = evm.output ∧
+      -- The state records the reads of both accounts, then the nonce of the current account grows.
+      ((evm.state.recordAccountRead evm.message.currentTarget).recordAccountRead
+        address).incrementNonce fork evm.message.currentTarget = .ok caller.state ∧
+      -- It has accessed the new address, by EIP-2929.
+      caller.substate = { evm.substate with
+        accessedAddresses := evm.substate.accessedAddresses.insert address } ∧
+      -- The caller passes on all but one 64th of its gas left after the charges, by EIP-150.
+      msg.gas = createMessageGas fork (GasMeter.gasLeft staked) ∧
+      -- The message takes the reservoir that the caller gives up.
+      msg.reservoir = GasMeter.reservoir sent ∧
+      -- It runs in the block and the transaction of the frame.
+      msg.blockEnv = evm.message.blockEnv ∧ msg.txEnv = evm.message.txEnv ∧
+      -- The message comes from the current account, and has no target, as a creation.
+      msg.caller = evm.message.currentTarget ∧ msg.target = none ∧
+      -- It runs at the new address, with no code address.
+      msg.currentTarget = address ∧ msg.codeAddress = none ∧
+      -- The init code is the range of memory that the operands name, once memory grows for it.
+      msg.code = memoryReadBytes (memoryExtend evm.memory
+        (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat ∧
+      -- The message has no data, carries the value, and moves it.
+      msg.calldata = .empty ∧ msg.value = value ∧ msg.shouldTransferValue = true ∧
+      -- It is one frame deeper, and is not static.
+      msg.depth = evm.message.depth + 1 ∧ msg.isStatic = false ∧
+      -- It runs the precompiles, and is no CALLCODE.
+      msg.disablePrecompiles = false ∧ msg.isCallCode = false := by
+  have hgd : ∀ (tx : State.TransactionState) (x y : Address),
+      (tx.recordAccountRead x).accountDeployable y = tx.accountDeployable y := fun _ _ _ => rfl
+  -- A read of an account leaves the state gas of a new account.
+  have hna : ∀ (tx : State.TransactionState) (x : Address),
+      createNewAccountStateGas fork (tx.recordAccountRead x) address =
+        createNewAccountStateGas fork tx address := fun _ _ => rfl
+  have hread := size_memoryReadBytes_le (memoryExtend evm.memory
+    (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat
+  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
+    state, substate, error⟩
+  simp only at hst hstatic hbal hnonce hdepth haddr hdeploy hpaid hstaked hread ⊢
+  subst hst
+  have hlim := maxInitCodeSize_any_lt_eq_false hinit hread
+  obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
+    ((state.recordAccountRead message.currentTarget).recordAccountRead address)
+    message.currentTarget
+  cases scheme <;>
+  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost,
+    Nat.add_zero, ge_iff_le,
+    List.nil_append, List.cons_append] at haddr hpaid ⊢ <;>
+  simp [createStep, createStepUsing, hstatic, popWord, Stack.pop,
+    CreateKind.popScheme, CreateKind.hashCost,
+    bind, Except.bind, pure,
+    Except.pure, chargeGasAndMemory, chargeGas, hpaid,
+    genericCreateUsing, hlim, launchCreateUsing, recordAccountRead, hgd,
+    BitVec.not_lt.mpr hbal, hnonce,
+    Nat.not_lt.mpr hdepth, haddr, accessAddress, hfork, keepReads,
+    chargeStateGas, hna, hstaked, hsent, hdeploy, hinc, Except.mapError] <;>
+  exact ⟨_, _, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The step of CREATE or CREATE2, by the scheme `scheme`, sends a message that runs init code. -/
 theorem createStep_child
@@ -131,33 +258,18 @@ theorem createStep_child
       msg.isStatic = false := by
   have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
   have hmg := not_lt_createMessageGas (fork := fork)
-  have hgd : ∀ (tx : State.TransactionState) (x y : Address),
-      (tx.recordAccountRead x).accountDeployable y = tx.accountDeployable y := fun _ _ _ => rfl
-  have hread := size_memoryReadBytes_le (memoryExtend evm.memory
-    (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat
-  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
-    state, substate, error⟩
-  simp only at hst hstatic hbal hnonce hdepth haddr hdeploy hgas hread ⊢
-  subst hst
-  have hlim := maxInitCodeSize_any_lt_eq_false hinit hread
-  obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
-    ((state.recordAccountRead message.currentTarget).recordAccountRead address)
-    message.currentTarget
-  cases scheme <;>
-  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost,
-    Nat.add_zero, ge_iff_le,
-    List.nil_append, List.cons_append] at haddr hgas ⊢ <;>
-  simp [createStep, createStepUsing, hng, popWord, Stack.pop,
-    CreateKind.popScheme, CreateKind.hashCost,
-    bind, Except.bind, pure,
-    Except.pure, chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr hgas,
-    genericCreateUsing, hlim, hstatic, launchCreateUsing, recordAccountRead, hgd,
-    BitVec.not_lt.mpr hbal, hnonce,
-    Nat.not_lt.mpr hdepth, haddr, accessAddress, hfork, keepReads, createNewAccountStateGas,
-    chargeStateGas, GasMeter.chargeState, hmg, hdeploy, hinc, Except.mapError, GasMeter.gasLeft,
-    GasMeter.drain, GasMeter.reservoir] <;>
-  exact ⟨_, _, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  -- Before Glamsterdam, a creation pays no state gas, and the meter is one counter.
+  have zero : createNewAccountStateGas fork evm.state address = 0 := by
+    simp [createNewAccountStateGas, hng]
+  obtain ⟨caller, msg, hstep, c1, c2, c3, c4, c5, c6, c7, c8, c9, co, c10, c11, m1, -, -, -, m2,
+      m3, m4, m5, m6, m7, m8, -, m9, m10, -, -⟩ :=
+    createStep_sends hfork hst hstatic hinit hbal hnonce hdepth haddr hdeploy
+      (by simp [GasMeter.charge, Nat.not_lt.mpr hgas]; rfl)
+      (by simp [zero, GasMeter.chargeState]; rfl)
+      (by simp [GasMeter.charge, GasMeter.gasLeft, hmg]; rfl)
+  rw [zero] at hstep
+  exact ⟨caller, msg, hstep, c1, c2, c3, c4, c5, c6, c7, c8, c9, co, c10, c11, m1, m2, m3, m4, m5,
+    m6, m7, m8, m9, m10⟩
 
 /-- A step of CREATE or CREATE2 that the balance, the nonce or the depth stops sends no message. -/
 theorem createStep_skip {scheme : CreateScheme}
@@ -454,6 +566,44 @@ theorem createMessageGas_of_tangerineWhistle (hfork : .tangerineWhistle ≤ fork
     createMessageGas fork gas = gas - gas / 64 := by
   simp [createMessageGas, hfork, maxMessageCallGas]
 
+/-- A creator with room on its stack resumes from every frame that ends the creation.
+
+It holds under any meter, with `newAccount` the state gas that it paid for the new account. -/
+theorem resumeCreate_ok {Meter : Type} [GasMeter Meter] {caller child : Evm fork Meter}
+    {newAccount : Nat} {address : Address}
+    -- The stack of the creator holds fewer words than the limit.
+    (hlen : caller.stack.val.length < STACK_LIMIT) :
+    -- The creator resumes with a frame `after`.
+    ∃ after, resumeCreate fork caller newAccount address child = .ok after ∧
+      -- The code, its jump destinations and the message stay.
+      after.code = caller.code ∧ after.validJumpDestinations = caller.validJumpDestinations ∧
+      after.message = caller.message ∧
+      -- The counter moves to the next instruction.
+      after.pc = caller.pc + 1 ∧
+      -- It pushes the new address for a frame with no error, and 0 otherwise.
+      after.stack.val = (if child.error.isNone then address.toU256 else 0) :: caller.stack.val ∧
+      -- Memory stays.
+      after.memory = caller.memory ∧
+      -- It takes back the meter of the frame that ends the creation.
+      --
+      -- A failure also refills the state gas of the new account, by EIP-8037.
+      after.gas = (if child.error.isNone then GasMeter.absorb caller.gas child.gas true
+        else GasMeter.refill (GasMeter.absorb caller.gas child.gas false) newAccount) ∧
+      -- It keeps its running flag, its error and its output.
+      after.running = caller.running ∧
+      after.error = caller.error ∧
+      after.output = caller.output ∧
+      -- Its state is the one that taking in the frame gives.
+      after.state = (incorporateChild fork caller child).state ∧
+      -- Its substate is the one that taking in the frame gives.
+      after.substate = (incorporateChild fork caller child).substate ∧
+      -- The return data is empty on success, and the output of the frame otherwise.
+      after.returnData = if child.error.isNone then .empty else child.output := by
+  have hne : caller.stack.val.length ≠ STACK_LIMIT := Nat.ne_of_lt hlen
+  unfold resumeCreate incorporateChild
+  by_cases h : child.error.isNone <;>
+    simp [pushWord, Stack.push, bind, Except.bind, pure, Except.pure, advance, refillStateGas, *]
+
 /-- A creator with room on its stack resumes from every frame that ends the creation. -/
 theorem resumeCreate_eq {caller child : Evm fork Nat} {address : Address}
     -- The stack of the creator holds fewer words than the limit.
@@ -481,11 +631,12 @@ theorem resumeCreate_eq {caller child : Evm fork Nat} {address : Address}
       after.substate = (incorporateChild fork caller child).substate ∧
       -- The return data is empty on success, and the output of the frame otherwise.
       after.returnData = if child.error.isNone then .empty else child.output := by
-  have hne : caller.stack.val.length ≠ STACK_LIMIT := Nat.ne_of_lt hlen
-  unfold resumeCreate incorporateChild
-  by_cases h : child.error.isNone <;>
-    simp [pushWord, Stack.push, bind, Except.bind, pure, Except.pure, advance, refillStateGas,
-      GasMeter.refill, GasMeter.absorb, *]
+  obtain ⟨after, h, a1, a2, a3, a4, a5, a6, a7, rest⟩ :=
+    resumeCreate_ok (child := child) (newAccount := 0) (address := address) hlen
+  -- One counter takes back the gas of the frame, and refills nothing.
+  refine ⟨after, h, a1, a2, a3, a4, a5, a6, ?_, rest⟩
+  rw [a7]
+  split <;> rfl
 
 /-- CREATE is no instruction of the frame alone: it sends a message. -/
 theorem instruction_create : instruction (Meter := Nat) fork .create = none := by

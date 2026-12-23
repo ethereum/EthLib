@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the EIP-7997 factory deploys under the state gas meter of EIP-8037, with each meter of its success path exact ([#7198](https://github.com/ethereum/EthLib/pull/7198)).
+  CREATE2 pays its price in execution gas, then the state gas of a new account, which the reservoir pays first.
+  It then passes on all but one 64th of the gas left, and the whole reservoir.
+  The factory keeps one 64th of its gas left and no reservoir, then takes back the meter of the creation.
+  A failed creation also refills the state gas of the new account, and the factory pays the rest of its run from the gas left.
+  `specUnder_create2_stateGas` and `runFrame_deploys_stateGas` (new, `Execution/Proofs/Evm/Eip7997Factory.lean`) state it; `specUnder_create2` and `runFrame_deploys` keep their statements and now follow from the same exact runs.
+  `createStep_sends` and `resumeCreate_ok` (new, `Execution/Proofs/Evm/Logic/Create.lean`) give the step of CREATE and CREATE2 and the resume of the creator under any meter; `createStep_child` and `resumeCreate_eq` keep their statements and now follow from them.
+  `processCreateMessage_of_chargeCodeDeposit_ok` (new, `Execution/Proofs/Evm/Logic/Deposit.lean`) gives the meter of a creation that deposits its code from Glamsterdam, under any meter.
+  `createNewAccountStateGas_of_accountDeployable_eq_false` (new, `Execution/Proofs/Evm/Call/Create.lean`) shows that a creation that collides takes no state gas of a new account, so its refill is 0.
+
 - In Lean, along an honest run from Fulu with no ejection whose exit it could reach, the registry of the first state decides `NoExitAtBoundary` at the last state ([#7193](https://github.com/ethereum/EthLib/pull/7193)).
   The honest blocks of the liveness model carry no voluntary exit, no slashing and no request of the execution layer, so an exit comes only from the first registry or from an ejection.
   `Run.Honest.noExitAtBoundary_iff` (new, `Consensus/Proofs/NoExitAlongRuns.lean`) proves it, from a first state with activation before exit and a last epoch below `FAR_FUTURE_EPOCH`.
