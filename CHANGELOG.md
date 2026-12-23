@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the alt_bn128 twist over `Fp2` is cyclic with exactly `q (2 p - q)` points, and its Frobenius map `pi` satisfies `pi^2 - (6 u^2 + 1) pi + p = 0` ([#7169](https://github.com/ethereum/EthLib/pull/7169)).
-  Three fast `G_2` subgroup checks of El Housni, Guillevic and Piellard (ePrint 2022/352) and of Dai, Lin, Zhao and Zhou (ePrint 2022/348) accept exactly the points `Q` of the twist with `q Q = O`, the check of ECPAIRING.
+  Three fast `G_2` subgroup checks accept exactly the points `Q` of the twist with `q Q = O`, the check of ECPAIRING.
+  They come from El Housni, Guillevic and Piellard (ePrint 2022/352) and from Dai, Lin, Zhao and Zhou (ePrint 2022/348).
   `card_twist_point`, `isAddCyclic_twist_point`, `frobenius_charpoly`, `mulNat_order_eq_infinity_iff_frobenius`, `mulNat_order_eq_infinity_iff_ate` and `mulNat_order_eq_infinity_iff_seed` (new, `Cryptography/Proofs/AltBn128/G2Subgroup.lean`) prove it.
   `Ate.frobenius_generator` moves to `Point2.frobenius_generator` (`Cryptography/Proofs/AltBn128/G2Order.lean`), so the kernel computes it once.
 

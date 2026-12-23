@@ -8,13 +8,9 @@ import EthLib.Cryptography.Proofs.ScaledCurve
 
 The twist over `Fp2` is cyclic, with `q (2 p - q)` points.
 
-`pi` is the Frobenius map of the twist, and `u` is the BN parameter.
+Its Frobenius map `pi` satisfies `pi^2 - (6 u^2 + 1) pi + p = 0`, with `u` the BN parameter.
 
-On every point, `pi^2 - (6 u^2 + 1) pi + p = 0`.
-
-Here `6 u^2 + 1` is the trace of the curve over `Fp`.
-
-So three checks that read `pi` and multiples by short scalars accept exactly the points of `G_2`.
+So three checks with `pi` and scalars much shorter than `q` accept exactly the points of `G_2`.
 
 Sources: El Housni, Guillevic and Piellard, [ePrint 2022/352][ehgp], §4.2 and §4.3, Example 1.
 
@@ -34,7 +30,7 @@ open scoped Fin.CommRing
 -- The kernel computes multiples of points over `Fp2`, deeper than the default.
 set_option maxRecDepth 8000
 
--- Lucas certificates for the three other prime factors of the cofactor, and the factors they need.
+-- Lucas certificates for the prime factors of the cofactor besides `10069`, and the ones they need.
 
 private theorem prime_133769 : Nat.Prime 133769 :=
   Pratt.prime_of_lucas 133769 3 [(2, 3), (23, 1), (727, 1)] (by decide)
@@ -158,7 +154,7 @@ private theorem prime_cofactorLarge :
       norm_num)
     (by decide) (by decide)
 
--- Points whose prime orders are the three other factors of the cofactor.
+-- Points whose prime orders are the factors of the cofactor besides `10069`.
 
 private def cofactorPoint5864401 : Point2 :=
   Point2.affine
@@ -247,7 +243,7 @@ private def conjHom : Fp2 →+* Fp2 where
     apply AltBn128.Fp2.ext <;> simp [Fp2.conj, EthLib.Cryptography.Fp2.conjugate]
     ring
 
--- The scaling factor is a sixth root of `9 + i`, whose square and cube are the two multipliers.
+-- The scaling factor is `(9 + i)^((p - 1) / 6)`, whose square and cube are the two multipliers.
 
 private theorem frobeniusGamma_ne_zero : Fp12.frobeniusGamma ≠ 0 := by
   intro h
