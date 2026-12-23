@@ -11884,7 +11884,7 @@ It also takes these hypotheses of `processRewardsAndPenalties_total`: a positive
 The finalized epoch must be no later than the previous epoch, and each list of flags must have one entry for each validator.
 It holds for any state, so also for the state that the rewards step reads, which `attestationRewardsResponse_ok` names.
 Before Altair, `idealAttestationRewards_ok_of_lt_altair` shows it under the bounds of `RewardsFitBeforeAltair`, at the last slot of an epoch past the first.
-Its other hypotheses are among those of `processRewardsAndPenalties_total_of_lt_altair`.
+Its other hypotheses are those of `processRewardsAndPenalties_total_of_lt_altair`, or follow from them.
 It takes no bound on the current epoch and no inactivity penalty quotient, since a validator with ideal votes pays no part that grows with the finality delay.
 `netDelta_ok_iff` shows that each net amount requires both a reward and a penalty at the validator's index.
 `rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.

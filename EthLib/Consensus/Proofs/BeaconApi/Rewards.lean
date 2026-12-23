@@ -1609,9 +1609,7 @@ private theorem idealComponentReward_exists_ok {attestations : Array (PendingAtt
     bind, Except.bind, pure, Except.pure]
   exact ⟨_, rfl⟩
 
-/-- Before Altair, the ideal inactivity penalty computes when four base rewards fit.
-
-The target vote matched, so the penalty reads neither the finality delay nor its quotient. -/
+/-- Before Altair, the ideal inactivity penalty computes when four base rewards fit. -/
 private theorem idealInactivityPenalty_exists_ok {index : ValidatorIndex} {total base : Gwei}
     -- The proposer reward quotient is not 0.
     (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
@@ -1628,6 +1626,7 @@ private theorem idealInactivityPenalty_exists_ok {index : ValidatorIndex} {total
     -- The ideal inactivity penalty computes.
     ∃ penalty, idealInactivityPenalty state index = .ok penalty := by
   simp only [idealInactivityPenalty, isInInactivityLeak_eq_ok finalized, bind, Except.bind]
+  -- The target vote matched, so the penalty uses neither the finality delay nor its quotient.
   split
   · have value : (BASE_REWARDS_PER_EPOCH * base).toNat = 4 * base.toNat := by
       rw [UInt64.toNat_mul, Nat.mod_eq_of_lt fits]
@@ -1703,7 +1702,7 @@ theorem idealAttestationRewards_ok_of_lt_altair {budget epochBound : Nat}
   obtain ⟨target, targetOk, targetIn⟩ := getMatchingTargetAttestations_exists_ok before
     (.inl rfl) (getBlockRoot_exists_ok roots last room (.inl rfl))
   obtain ⟨head, headOk, headIn⟩ :=
-    getMatchingHeadAttestations_previous before roots last room later wellFormed
+    getMatchingHeadAttestations_exists_ok before roots last room later wellFormed
   -- Each of the three has signers, so its balance computes, within the budget.
   have weighed {attestations : Array (PendingAttestation preset)}
       (recent : ∀ attestation ∈ attestations,
@@ -1731,7 +1730,7 @@ theorem idealAttestationRewards_ok_of_lt_altair {budget epochBound : Nat}
       have found := getValidator_eq_ok_iff.mp read
       have cap := capped validator (Array.mem_of_getElem? found)
       obtain ⟨base, based, baseAt⟩ :=
-        getBaseReward_le_of_lt_altair before increment fit.product low found cap
+        getBaseReward_exists_le_of_lt_altair before increment fit.product low found cap
       have baseLe := le_trans baseAt (baseRewardBoundBeforeAltair_mono cap)
       have fits : preset.baseRewardBoundBeforeAltair preset.largestEffectiveBalance *
           preset.budgetIncrements budget < 2 ^ 64 := by omega
