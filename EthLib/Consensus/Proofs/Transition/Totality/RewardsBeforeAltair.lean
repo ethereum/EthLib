@@ -146,7 +146,7 @@ def PendingWellFormed (state : BeaconState preset fork) : Prop :=
         attestation.proposerIndex.toNat < state.validators.data.size
 
 /-- The bound on a base reward before Altair grows with the balance. -/
-private theorem baseRewardBoundBeforeAltair_mono {a b : Nat} (le : a ≤ b) :
+theorem baseRewardBoundBeforeAltair_mono {a b : Nat} (le : a ≤ b) :
     preset.baseRewardBoundBeforeAltair a ≤ preset.baseRewardBoundBeforeAltair b :=
   Nat.div_le_div_right (Nat.div_le_div_right (Nat.mul_le_mul_right _ le))
 
@@ -161,7 +161,7 @@ private theorem sum_map_baseRewardBoundBeforeAltair_le {α : Type} (balance : α
   exact sum_map_div_le (fun x => balance x * preset.BASE_REWARD_FACTOR.toNat) _ list
 
 /-- Before Altair, the base reward of a validator under the largest cap succeeds. -/
-private theorem getBaseReward_le_of_lt_altair
+theorem getBaseReward_le_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair)
     -- The increment of the effective balance is positive.
@@ -265,7 +265,7 @@ The step must run at the last slot of an epoch, and the buffer of block roots mu
 Each recent pending attestation must be as inclusion in a block stored it.
 
 They come from the list of the previous epoch. -/
-private theorem getMatchingHeadAttestations_previous (before : fork < .altair)
+theorem getMatchingHeadAttestations_previous (before : fork < .altair)
     (roots : preset.RootsReachPreviousEpoch)
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
@@ -305,7 +305,7 @@ private theorem getMatchingHeadAttestations_previous (before : fork < .altair)
 The test for a leak must succeed, and the total must hold a whole increment.
 
 The base reward times the attesting increments must fit. -/
-private theorem componentDelta_exists_ok {leak : Bool}
+theorem componentDelta_exists_ok {leak : Bool}
     (leaking : isInInactivityLeak state = .ok leak) (matched : Bool)
     {base attestingBalance total : Gwei}
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)

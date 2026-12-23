@@ -11883,7 +11883,9 @@ From Altair, `idealAttestationRewards_ok_of_altair` shows that the ideal rewards
 It also takes these hypotheses of `processRewardsAndPenalties_total`: a positive increment, a registry within its limit, each effective balance within the largest cap, and their sum within the budget.
 The finalized epoch must be no later than the previous epoch, and each list of flags must have one entry for each validator.
 It holds for any state, so also for the state that the rewards step reads, which `attestationRewardsResponse_ok` names.
-No theorem states that the ideal rewards exist before Altair.
+Before Altair, `idealAttestationRewards_ok_of_lt_altair` shows it under the bounds of `RewardsFitBeforeAltair`, at the last slot of an epoch past the first.
+Its other hypotheses are among those of `processRewardsAndPenalties_total_of_lt_altair`.
+It takes no bound on the current epoch and no inactivity penalty quotient, since a validator with ideal votes pays no part that grows with the finality delay.
 `netDelta_ok_iff` shows that each net amount requires both a reward and a penalty at the validator's index.
 `rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.
 Before Altair the transition adds four arrays of amounts at each position of the registry, as the source does.

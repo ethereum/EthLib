@@ -1577,6 +1577,189 @@ theorem idealAttestationRewards_ok_of_altair {config : Config} {budget scoreBoun
   simp only [idealAttestationRewards, balanced, bind, Except.bind]
   exact idealOk
 
+/-- Before Altair, the ideal reward of one kind of vote computes when its delta does. -/
+private theorem idealComponentReward_exists_ok {attestations : Array (PendingAttestation preset)}
+    {index : ValidatorIndex} {total base matched : Gwei} {ceiling budget : Nat}
+    -- The increment is not 0.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The finalized epoch is at most the previous epoch, so that the test for a leak succeeds.
+    (finalized : FinalizedSettled state)
+    -- The total active balance is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- It is at least one increment.
+    (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total)
+    -- The base reward of the validator is `base`.
+    (based : getBaseReward state total index = .ok base)
+    -- It is at most `ceiling`.
+    (baseLe : base.toNat ≤ ceiling)
+    -- The unslashed signers of the attestations hold the balance `matched`.
+    (matchedOk : getAttestingBalance state attestations = .ok matched)
+    -- It is at most the budget or one increment.
+    (matchedLe : matched.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat budget)
+    -- The bound on base rewards times the increments of the budget fits in 64 bits.
+    (fits : ceiling * preset.budgetIncrements budget < 2 ^ 64) :
+    -- The ideal reward of the vote computes.
+    ∃ reward, idealComponentReward state attestations index = .ok reward := by
+  obtain ⟨delta, deltaOk⟩ := componentDelta_exists_ok (isInInactivityLeak_eq_ok finalized) true
+    increment low (Nat.lt_of_le_of_lt
+      (Nat.mul_le_mul baseLe (toNat_div_le_budgetIncrements matchedLe)) fits)
+  have read : attestingBalance state attestations = .ok matched :=
+    liftAccessor_ok.mpr matchedOk
+  simp only [idealComponentReward, liftAccessor, totalOk, based, read, deltaOk, Except.mapError,
+    bind, Except.bind, pure, Except.pure]
+  exact ⟨_, rfl⟩
+
+/-- Before Altair, the ideal inactivity penalty computes when four base rewards fit.
+
+The target vote matched, so the penalty reads neither the finality delay nor its quotient. -/
+private theorem idealInactivityPenalty_exists_ok {index : ValidatorIndex} {total base : Gwei}
+    -- The proposer reward quotient is not 0.
+    (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
+    -- The finalized epoch is at most the previous epoch, so that the test for a leak succeeds.
+    (finalized : FinalizedSettled state)
+    -- The index names a validator of the registry.
+    (inside : index.toNat < state.validators.data.size)
+    -- The total active balance is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- The base reward of the validator is `base`.
+    (based : getBaseReward state total index = .ok base)
+    -- Four base rewards fit in 64 bits.
+    (fits : BASE_REWARDS_PER_EPOCH.toNat * base.toNat < 2 ^ 64) :
+    -- The ideal inactivity penalty computes.
+    ∃ penalty, idealInactivityPenalty state index = .ok penalty := by
+  simp only [idealInactivityPenalty, isInInactivityLeak_eq_ok finalized, bind, Except.bind]
+  split
+  · have value : (BASE_REWARDS_PER_EPOCH * base).toNat = 4 * base.toNat := by
+      rw [UInt64.toNat_mul, Nat.mod_eq_of_lt fits]
+      rfl
+    -- The proposer share is at most one base reward, so the four cover it.
+    have share : base / preset.PROPOSER_REWARD_QUOTIENT ≤ BASE_REWARDS_PER_EPOCH * base := by
+      rw [UInt64.le_iff_toNat_le, value, UInt64.toNat_div]
+      exact Nat.le_trans (Nat.div_le_self _ _) (by omega)
+    have zeros : index.toNat < (Array.replicate state.validators.data.size (0 : Gwei)).size := by
+      simpa using inside
+    obtain ⟨penalties, added⟩ := addDelta_exists_ok_of_zero
+      (BASE_REWARDS_PER_EPOCH * base - base / preset.PROPOSER_REWARD_QUOTIENT) zeros
+      (replicate_getD_zero _ _)
+    have readable : index.toNat < penalties.size := by
+      rw [addDelta_size added]
+      exact zeros
+    have hit : (Array.replicate state.validators.data.size true).getD index.toNat false =
+        true := by
+      simp [Array.getD_eq_getD_getElem?, inside]
+    simp only [totalOk, getFinalityDelay_eq_ok finalized, addInactivityPenalty, liftAccessor,
+      liftArith, based, Uint64.mulChecked_of_lt fits, proposerReward, Uint64.divChecked, quotient,
+      Uint64.subChecked, share, added, hit, ↓reduceIte, Except.mapError, bind, Except.bind, pure,
+      Except.pure, rewardEntry_of_lt readable 0]
+    exact ⟨_, rfl⟩
+  · exact ⟨0, rfl⟩
+
+/-- Before Altair, the ideal attestation rewards compute under bounds of the rewards step. -/
+theorem idealAttestationRewards_ok_of_lt_altair {budget epochBound : Nat}
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The increment is not 0.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The proposer reward quotient is not 0.
+    (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
+    -- An epoch has two slots at least, and its buffer of block roots reaches the epoch before.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- The bounds of the rewards step; no bound on the current epoch is needed here.
+    (fit : RewardsFitBeforeAltair preset budget epochBound)
+    -- The current epoch is past the first.
+    (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The state is at the last slot of its epoch.
+    (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The slot plus the length of that buffer is below `2^64`.
+    (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- Each effective balance is at most the largest cap, as the cap of its validator is.
+    (capped : ∀ validator ∈ state.validators.data,
+      validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
+    -- The sum of the effective balances is at most the budget.
+    (summed : effectiveBalanceSum state ≤ budget)
+    -- The finalized epoch is at most the previous epoch, so that the test for a leak succeeds.
+    (finalized : FinalizedSettled state)
+    -- The committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved state)
+    -- Each recent pending attestation is as inclusion in a block stored it.
+    (wellFormed : PendingWellFormed state) :
+    -- The ideal attestation rewards compute.
+    ∃ ideal, idealAttestationRewards state = .ok ideal := by
+  have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
+  have budgetLt : budget < 2 ^ 64 := fit.budget_lt
+  have rewardsFit := fit.rewards
+  have penaltiesFit := fit.penalties
+  rw [Nat.mul_assoc] at rewardsFit
+  obtain ⟨total, totalOk, low, -⟩ :=
+    getTotalActiveBalance_exists_ok within (Nat.lt_of_le_of_lt summed budgetLt)
+  -- The votes that match the source, the target and the head of the previous epoch compute.
+  obtain ⟨source, sourceOk, sourceIn⟩ : ∃ source,
+      getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok source ∧
+        ∀ attestation ∈ source, attestation ∈ (state.previousEpochAttestations before).data ∨
+          attestation ∈ (state.currentEpochAttestations before).data :=
+    ⟨_, getMatchingSourceAttestations_eq_ok before (.inl rfl), fun _ => mem_recent_of_mem_source⟩
+  obtain ⟨target, targetOk, targetIn⟩ := getMatchingTargetAttestations_exists_ok before
+    (.inl rfl) (getBlockRoot_exists_ok roots last room (.inl rfl))
+  obtain ⟨head, headOk, headIn⟩ :=
+    getMatchingHeadAttestations_previous before roots last room later wellFormed
+  -- Each of the three has signers, so its balance computes, within the budget.
+  have weighed {attestations : Array (PendingAttestation preset)}
+      (recent : ∀ attestation ∈ attestations,
+        attestation ∈ (state.previousEpochAttestations before).data ∨
+          attestation ∈ (state.currentEpochAttestations before).data) :
+      ∃ matched, getAttestingBalance state attestations = .ok matched ∧
+        matched.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat budget := by
+    obtain ⟨matched, matchedOk, matchedLe⟩ := getAttestingBalance_exists_ok
+      (Nat.lt_of_le_of_lt summed budgetLt)
+      fun attestation member => resolved before attestation (recent attestation member)
+    exact ⟨matched, matchedOk, le_trans matchedLe (max_le_max (le_refl _) summed)⟩
+  obtain ⟨_, sourceMatched, sourceLe⟩ := weighed sourceIn
+  obtain ⟨_, targetMatched, targetLe⟩ :=
+    weighed fun attestation member => mem_recent_of_mem_source (targetIn attestation member)
+  obtain ⟨_, headMatched, headLe⟩ :=
+    weighed fun attestation member => .inl (headIn attestation member)
+  obtain ⟨eligible, eligibleOk⟩ := getEligibleValidatorIndices_exists_ok within
+  obtain ⟨balances, balanced⟩ := idealBalances_ok_of_eligible eligibleOk fun index member =>
+    ⟨_, getValidator_eq_ok_iff.mpr
+      (Array.getElem?_eq_getElem (getEligibleValidatorIndices_lt within eligibleOk index member))⟩
+  -- Each balance is read at a validator of the registry, whose parts compute.
+  obtain ⟨ideal, idealOk⟩ := mapM_exists_ok (xs := balances)
+    (f := fun pair => idealRewardsOf state pair.1 pair.2) fun pair member => by
+      obtain ⟨validator, read, -⟩ := idealBalances_named balanced pair member
+      have found := getValidator_eq_ok_iff.mp read
+      have cap := capped validator (Array.mem_of_getElem? found)
+      obtain ⟨base, based, baseAt⟩ :=
+        getBaseReward_le_of_lt_altair before increment fit.product low found cap
+      have baseLe := le_trans baseAt (baseRewardBoundBeforeAltair_mono cap)
+      have fits : preset.baseRewardBoundBeforeAltair preset.largestEffectiveBalance *
+          preset.budgetIncrements budget < 2 ^ 64 := by omega
+      obtain ⟨_, headReward⟩ := idealComponentReward_exists_ok increment finalized totalOk low
+        based baseLe headMatched headLe fits
+      obtain ⟨_, targetReward⟩ := idealComponentReward_exists_ok increment finalized totalOk low
+        based baseLe targetMatched targetLe fits
+      obtain ⟨_, sourceReward⟩ := idealComponentReward_exists_ok increment finalized totalOk low
+        based baseLe sourceMatched sourceLe fits
+      obtain ⟨_, penalty⟩ := idealInactivityPenalty_exists_ok quotient finalized
+        (Array.getElem?_eq_some_iff.mp found).1 totalOk based (by
+          rw [show BASE_REWARDS_PER_EPOCH.toNat = 4 from rfl]
+          omega)
+      have inclusion : inclusionAttesterReward preset base 1 =
+          .ok (base - base / preset.PROPOSER_REWARD_QUOTIENT) :=
+        inclusionAttesterReward_ok_iff.mpr ⟨quotient, by decide, by
+          rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by
+            rw [UInt64.toNat_div]
+            exact Nat.div_le_self _ _)), UInt64.toNat_div]
+          exact (Nat.div_one _).symm⟩
+      simp only [idealRewardsOf, notAltair, ↓reduceDIte, liftAccessor, totalOk, based, inclusion,
+        headOk, targetOk, sourceOk, headReward, targetReward, sourceReward, penalty,
+        Except.mapError, bind, Except.bind, pure, Except.pure]
+      exact ⟨_, rfl⟩
+  refine ⟨ideal, ?_⟩
+  simp only [idealAttestationRewards, balanced, bind, Except.bind]
+  exact idealOk
+
 /-- The epoch transition runs its rewards step on the state that the answer reads.
 
 This holds when the epoch transition succeeds. -/

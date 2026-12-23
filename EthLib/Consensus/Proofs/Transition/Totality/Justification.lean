@@ -272,7 +272,7 @@ The signers of each attestation must succeed.
 The sum of the effective balances must be below 2^64.
 
 The balance is then at most one increment or that sum, whichever is larger. -/
-private theorem getAttestingBalance_exists_ok (summed : effectiveBalanceSum state < 2 ^ 64)
+theorem getAttestingBalance_exists_ok (summed : effectiveBalanceSum state < 2 ^ 64)
     {attestations : Array (PendingAttestation preset)}
     (resolved : ∀ attestation ∈ attestations,
       ∃ signers, getPendingAttestingIndices state attestation = .ok signers) :
