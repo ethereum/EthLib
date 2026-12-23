@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, before Altair, the Beacon API ideal attestation rewards compute at the end of each epoch of a bounded run after the genesis epoch ([#7223](https://github.com/ethereum/EthLib/pull/7223)).
   `idealAttestationRewards_ok_of_run` (new, `Consensus/Proofs/BeaconApi/RewardsRun.lean`) runs justification and finalization, as the answer does, and derives the hypotheses of `idealAttestationRewards_ok_of_lt_altair` on the state they give.
-  `idealAttestationRewards_ok_mainnet` (new, same file) states it on mainnet, for a run of `2.25 * 10^6` epochs from a start epoch of at most `2^40`, with a budget of `2^57` Gwei.
+  `idealAttestationRewards_ok_mainnet` (new, same file) states it on mainnet, for a chain with blocks (`ChainHolds`) of 6500 epochs from a start epoch of at most `2^40`, with a budget of `2^57` Gwei.
   `RunConditions.slot_add_historicalRoot_lt`, `PendingResolved.of_processJustificationAndFinalization` and `PendingWellFormed.of_processJustificationAndFinalization` (new) share facts that the epoch proofs proved inline, and `Shaped.le_largest` is now public.
   No existing statement changes.
 - In Lean, on mainnet and minimal, a store that the handlers build with a forward clock never answers the attestation data with code 500, if it has a head and the empty slots from the head state succeed ([#7221](https://github.com/ethereum/EthLib/pull/7221)).

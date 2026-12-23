@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.BeaconApi.Rewards
-public import EthLib.Consensus.Proofs.Transition.Totality.Run
+public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
 
 /-!
 # Proofs: the ideal attestation rewards compute on each state of a run before Altair
@@ -10,7 +10,7 @@ The attestation rewards answer reads the state after justification and finalizat
 
 Before Altair, the bounds of a run give that state, and its ideal rewards compute.
 
-On mainnet the run lasts `2.25 * 10^6` epochs, from a start epoch of at most `2^40`.
+On mainnet a chain with blocks keeps those bounds for 6500 epochs, from an epoch up to `2^40`.
 -/
 
 @[expose] public section
@@ -25,7 +25,7 @@ variable {preset : Preset} {config : Config} {fork : Fork}
 
 The state is at the end of an epoch after the genesis epoch, and at most at the last epoch. -/
 theorem idealAttestationRewards_ok_of_run {state : BeaconState preset fork}
-    -- The bounds at the start, a budget, a count of epochs, the last epoch and an epoch count.
+    -- The bounds at the start, a budget, the epochs of the run, its last epoch, the epochs passed.
     {start : RunStart} {budget epochs lastEpoch elapsed : Nat}
     -- The fork is before Altair.
     (before : fork < .altair)
@@ -89,20 +89,21 @@ theorem idealAttestationRewards_ok_of_run {state : BeaconState preset fork}
 
 /-- On mainnet before Altair, the ideal rewards of the state that the answer reads compute.
 
-The state keeps the facts of a run from a start epoch of at most `2^40`.
+The state keeps the facts of a chain with blocks from a start epoch of at most `2^40`.
 
-It is at the end of an epoch after the genesis epoch, within `2.25 * 10^6` epochs of the start. -/
+It is at the end of an epoch after the genesis epoch, within 6500 epochs of the start. -/
 theorem idealAttestationRewards_ok_mainnet {state : BeaconState Preset.mainnet fork}
-    -- The first epoch of the run.
-    {startEpoch : Nat}
+    -- The first epoch of the chain, and the blocks so far.
+    {startEpoch blocks : Nat}
     -- That epoch is at most `2^40`.
     (early : startEpoch ≤ 2 ^ 40)
-    -- The state keeps the facts of a run from that epoch, mainnet bounds, budget `2^57` Gwei.
-    (holds : RunHolds Config.mainnet (RunStart.mainnet startEpoch) (2 ^ 57) startEpoch state)
+    -- The state keeps the facts of a chain from that epoch, with mainnet bounds and blocks.
+    (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
+      startEpoch blocks state)
     -- The fork is before Altair.
     (before : fork < .altair)
-    -- The epoch of the state is at most `2.25 * 10^6` epochs past the start.
-    (ended : (getCurrentEpoch state).toNat ≤ startEpoch + 2250000)
+    -- The epoch of the state is at most 6500 epochs past the start.
+    (ended : (getCurrentEpoch state).toNat ≤ startEpoch + 6500)
     -- It is after the genesis epoch.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
     -- The state is at the last slot of its epoch.
@@ -111,8 +112,16 @@ theorem idealAttestationRewards_ok_mainnet {state : BeaconState Preset.mainnet f
     ∃ rewarded ideal, stateBeforeRewards Config.mainnet state = .ok rewarded ∧
       -- Its ideal attestation rewards compute.
       idealAttestationRewards rewarded = .ok ideal := by
-  have started := holds.started
-  exact idealAttestationRewards_ok_of_run before (runConditions_mainnet early) holds.bounded
-    holds.invariant holds.shaped holds.wellFormed holds.resolved (by omega) ended later last
+  -- At most one block lands in each slot, so the blocks fit the most blocks of 6500 epochs.
+  have epoch := getCurrentEpoch_toNat state
+  have counted := holds.counted
+  have slots : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide
+  rw [slots] at epoch counted
+  have within : blocks ≤ Preset.mainnet.chainBlocks 6500 := by
+    rw [Preset.chainBlocks, slots]
+    omega
+  exact idealAttestationRewards_ok_of_run before
+    ((chainConditions_mainnet early).at within (by omega)) holds.bounded holds.invariant
+    holds.shaped holds.wellFormed holds.resolved (by omega) ended later last
 
 end EthLib.Consensus.BeaconApi
