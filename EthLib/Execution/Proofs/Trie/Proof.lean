@@ -1395,58 +1395,52 @@ private theorem foldl_run_eq {obj : List (List Nibble × ByteArray)}
   · rw [le_foldl_min_iff]
     exact ⟨hlen, fun e he => le_commonPrefixLength_of_take_eq run _ _ hlen (hshare e he)⟩
 
-/-- Keys whose paths all start with `pre`, longer than `level`, and part right after it, build an
-extension over the rest of `pre`.
+/-- Keys whose paths all go on from `level` with a nonempty segment, and that part right after it,
+build an extension over that segment.
 
-The extension holds the node of the same keys at the end of `pre`. -/
+The extension holds the node of the same keys at the end of the segment. -/
 theorem patricialize_extension (hash : ByteArray → Hash32)
-    {obj : List (List Nibble × ByteArray)} {level : Nat} {pre : List Nibble}
-    -- The run ends past `level`.
-    (hlevel : level < pre.length)
-    -- Every path starts with `pre`.
-    (hpre : ∀ e ∈ obj, pre <+: e.1)
-    -- Two keys part right after `pre`, or one of them ends there.
+    {obj : List (List Nibble × ByteArray)} {level : Nat} {segment : List Nibble}
+    -- The segment is not empty.
+    (hsegment : segment ≠ [])
+    -- Every path goes on from `level` with the segment.
+    (hcommon : ∀ e ∈ obj, (e.1.drop level).take segment.length = segment)
+    -- Two keys part right after the segment, or one of them ends there.
     {a b : List Nibble × ByteArray} (ha : a ∈ obj) (hb : b ∈ obj)
-    (hab : a.1[pre.length]? ≠ b.1[pre.length]?)
-    -- The node of the keys at the end of `pre`.
-    {child : Option InternalNode} (hchild : patricialize hash obj pre.length = .ok child)
+    (hab : a.1[level + segment.length]? ≠ b.1[level + segment.length]?)
+    -- The node of the keys at the end of the segment.
+    {child : Option InternalNode}
+    (hchild : patricialize hash obj (level + segment.length) = .ok child)
     -- How a parent holds that node.
     {sub : Item} (hsub : encodeInternalNode hash child = .ok sub) :
-    -- An extension over the rest of `pre`, which holds that node.
-    patricialize hash obj level = .ok (some (.extension (pre.drop level) sub)) := by
+    -- An extension over the segment, which holds that node.
+    patricialize hash obj level = .ok (some (.extension segment sub)) := by
   have hstep : patricialize hash obj level =
       patricializeStep hash (patricializeAux hash (longestPath obj)) obj level := rfl
   rw [hstep]
-  match obj, ha, hb, hpre, hchild with
+  match obj, ha, hb, hcommon, hchild with
   | [], ha, _, _, _ => simp at ha
   | [x], ha, hb, _, _ =>
     simp only [List.mem_singleton] at ha hb
     subst ha hb
     exact absurd rfl hab
-  | first :: second :: rest, ha, hb, hpre, hchild =>
+  | first :: second :: rest, ha, hb, hcommon, hchild =>
     rw [patricializeStep_cons_cons]
-    obtain ⟨t, ht⟩ := hpre first List.mem_cons_self
-    have hrun : ∀ e ∈ first :: second :: rest,
-        (first.1.drop level).take (pre.length - level) =
-          (e.1.drop level).take (pre.length - level) := by
-      intro e he
-      obtain ⟨u, hu⟩ := hpre e he
-      rw [← ht, ← hu]
-      simp [List.drop_append_of_le_length (Nat.le_of_lt hlevel)]
-    have hfold := foldl_run_eq hrun
-      (by rw [List.length_drop, ← ht, List.length_append]; omega) ha hb
-      (by rw [Nat.add_sub_cancel' (Nat.le_of_lt hlevel)]; exact hab)
-    simp only [hfold, Nat.sub_pos_of_lt hlevel, ↓reduceIte]
+    have hfirst := hcommon first List.mem_cons_self
+    have hlen : segment.length ≤ (first.1.drop level).length := by
+      have := congrArg List.length hfirst
+      simp only [List.length_take] at this
+      omega
+    have hfold := foldl_run_eq (run := segment.length)
+      (fun e he => hfirst.trans (hcommon e he).symm) hlen ha hb hab
+    have hpos : 0 < segment.length := List.length_pos_iff.mpr hsegment
+    simp only [hfold, hpos, ↓reduceIte]
     have hfuel : patricializeAux hash (longestPath (first :: second :: rest))
-        (first :: second :: rest) (level + (pre.length - level)) =
-          patricialize hash (first :: second :: rest) pre.length := by
-      rw [Nat.add_sub_cancel' (Nat.le_of_lt hlevel)]
-      exact patricializeAux_eq_patricialize hash (by omega)
+        (first :: second :: rest) (level + segment.length) =
+          patricialize hash (first :: second :: rest) (level + segment.length) :=
+      patricializeAux_eq_patricialize hash (by omega)
     rw [hfuel, hchild]
-    simp only [bind, Except.bind, hsub, pure, Except.pure]
-    congr
-    rw [← ht, List.drop_append_of_le_length (Nat.le_of_lt hlevel)]
-    simp
+    simp only [bind, Except.bind, hsub, pure, Except.pure, hfirst]
 
 /-- The vector map succeeds with `g` of each entry when `f` gives `g` on every entry. -/
 private theorem mapMVector_eq_ok {α β ε : Type} {f : α → Except ε β} {g : α → β} :
@@ -1465,7 +1459,7 @@ Its child for each nibble holds the node of the keys that go on with that nibble
 Its value is the value of the last key that ends at `level`, or empty when none does. -/
 theorem patricialize_branch (hash : ByteArray → Hash32)
     {obj : List (List Nibble × ByteArray)} {level : Nat}
-    -- Two keys part at `level`, or one of them ends there.
+    -- Two keys part at `level`, or one of them ends at or before it.
     {a b : List Nibble × ByteArray} (ha : a ∈ obj) (hb : b ∈ obj)
     (hab : a.1[level]? ≠ b.1[level]?)
     -- For each nibble, how the branch holds the node of the keys that go on with it.
