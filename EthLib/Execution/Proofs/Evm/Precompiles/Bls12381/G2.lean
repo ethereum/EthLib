@@ -157,63 +157,52 @@ theorem bls12G2MsmGas_le (k : Nat) : bls12G2MsmGas k ≤ k * GAS_G2MUL :=
 theorem discountG2_of_lt {k : Nat} (hk : 128 < k) : discountG2 k = 524 :=
   msmDiscount_of_lt G2_K_DISCOUNT G2_MAX_DISCOUNT hk
 
-/-- Table bounds and monotonicity facts over the first 128 entries of the G2 discount table. -/
-private theorem discountG2_table_facts : ∀ k : Fin 129,
-    (1 ≤ k.val → k.val < 128 → discountG2 (k.val + 1) ≤ discountG2 k.val) ∧
-    (1 ≤ k.val → k.val ≤ 125 → discountG2 (k.val + 2) < discountG2 k.val) := by decide
+/-- No entry of the discount table exceeds the entry before it. -/
+theorem G2_K_DISCOUNT_succ_le : ∀ i : Fin 127, G2_K_DISCOUNT[i.val + 1] ≤ G2_K_DISCOUNT[i.val] := by
+  decide
 
-/-- From 127 pairs onward, the G2 discount stays at 524 thousandths. -/
+/-- From 1 pair on, more pairs never raise the discount. -/
+theorem discountG2_le_of_le {a b : Nat} (ha : 1 ≤ a) (hab : a ≤ b) :
+    discountG2 b ≤ discountG2 a :=
+  msmDiscount_le_of_le G2_K_DISCOUNT_succ_le (by decide) ha hab
+
+/-- Inside the table, two more pairs lower the discount strictly. -/
+private theorem discountG2_add_two_lt : ∀ k : Fin 126,
+    1 ≤ k.val → discountG2 (k.val + 2) < discountG2 k.val := by
+  decide
+
+/-- From 127 pairs on, the discount stays at 524 thousandths. -/
 private theorem discountG2_of_le {k : Nat} (hk : 127 ≤ k) : discountG2 k = 524 := by
   by_cases h : k = 127 ∨ k = 128
   · rcases h with rfl | rfl <;> rfl
   · exact discountG2_of_lt (by omega)
 
-/-- The G2 discount does not rise with the pair count from 1 pair onward. -/
-private theorem discountG2_anti {a b : Nat} (ha : 1 ≤ a) (hab : a ≤ b) :
-    discountG2 b ≤ discountG2 a := by
-  obtain ⟨d, rfl⟩ : ∃ d, b = a + d := ⟨b - a, by omega⟩
-  clear hab
-  induction d with
-  | zero => simp
-  | succ d ih =>
-    by_cases hb : a + d < 128
-    · have hstep : discountG2 (a + (d + 1)) ≤ discountG2 (a + d) := by
-        have he : a + (d + 1) = (a + d) + 1 := by omega
-        rw [he]
-        exact (discountG2_table_facts ⟨a + d, by omega⟩).1
-          (Nat.le_trans ha (Nat.le_add_right a d)) hb
-      exact Nat.le_trans hstep ih
-    · have h : discountG2 (a + (d + 1)) = discountG2 (a + d) := by
-        rw [discountG2_of_le (by omega), discountG2_of_le (by omega)]
-      rw [h]
-      exact ih
-
-/-- Below the flat tail on the left and away from `(1, 1)`, combining lowers a discount. -/
+/-- Below the flat tail on the left, outside 1 pair on each side, adding lowers a discount. -/
 private theorem discountG2_add_lt_left {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b) (ha127 : a < 127)
     (h11 : ¬(a = 1 ∧ b = 1)) :
     discountG2 (a + b) < discountG2 a ∨ discountG2 (a + b) < discountG2 b := by
   by_cases hb1 : b = 1
-  · subst hb1
+  · -- One pair has the full price: 1000 thousandths, and 3 pairs already have 923.
+    subst hb1
     right
-    have h1 : discountG2 (a + 1) ≤ discountG2 3 :=
-      discountG2_anti (a := 3) (b := a + 1) (by omega) (by omega)
+    have h1 : discountG2 (a + 1) ≤ discountG2 3 := discountG2_le_of_le (by omega) (by omega)
     have h2 : discountG2 3 = 923 := rfl
     have h3 : discountG2 1 = 1000 := rfl
     omega
   · left
     by_cases ha125 : a ≤ 125
     · have h1 : discountG2 (a + b) ≤ discountG2 (a + 2) :=
-        discountG2_anti (by omega) (by omega)
-      have h2 : discountG2 (a + 2) < discountG2 a :=
-        (discountG2_table_facts ⟨a, by omega⟩).2 ha ha125
+        discountG2_le_of_le (by omega) (by omega)
+      have h2 : discountG2 (a + 2) < discountG2 a := discountG2_add_two_lt ⟨a, by omega⟩ ha
       omega
-    · have ha126 : a = 126 := by omega
+    · -- The last step of the table: 126 pairs have 525 thousandths, and the tail has 524.
+      have ha126 : a = 126 := by omega
       subst ha126
       have h1 : discountG2 (126 + b) = 524 := discountG2_of_le (by omega)
       have h2 : discountG2 126 = 525 := rfl
       omega
 
-/-- Outside the flat tail and `(1, 1)`, combining two positive G2 counts lowers a discount. -/
+/-- Outside the flat tail and 1 pair on each side, adding two counts lowers a discount. -/
 private theorem discountG2_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
     (h : ¬(127 ≤ a ∧ 127 ≤ b)) (h11 : ¬(a = 1 ∧ b = 1)) :
     discountG2 (a + b) < discountG2 a ∨ discountG2 (a + b) < discountG2 b := by
@@ -223,7 +212,7 @@ private theorem discountG2_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
     rw [Nat.add_comm b a] at h'
     exact h'.symm
 
-/-- Exact closed form of the G2 MSM gas price with division by 2. -/
+/-- The G2 price counts in halves, since 22500 / 1000 = 45 / 2, then rounds down. -/
 private theorem bls12G2MsmGas_eq (k : Nat) : bls12G2MsmGas k = 45 * k * discountG2 k / 2 := by
   have h : bls12G2MsmGas k = k * 22500 * discountG2 k / 1000 := rfl
   rw [h]
@@ -234,60 +223,32 @@ private theorem bls12G2MsmGas_eq (k : Nat) : bls12G2MsmGas k = 45 * k * discount
   rw [e1, e2]
   omega
 
-/-- Outside the equality cases, batching two G2 multi-scalar multiplications saves gas strictly. -/
+/-- Outside the equality cases, one G2MSM call on both batches costs strictly less. -/
 private theorem bls12G2MsmGas_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
     (htail : ¬(127 ≤ a ∧ 127 ≤ b)) (h11 : ¬(a = 1 ∧ b = 1)) :
     bls12G2MsmGas (a + b) < bls12G2MsmGas a + bls12G2MsmGas b := by
   rw [bls12G2MsmGas_eq, bls12G2MsmGas_eq, bls12G2MsmGas_eq]
-  have hx1 : discountG2 (a + b) ≤ discountG2 a := discountG2_anti ha (by omega)
-  have hx2 : discountG2 (a + b) ≤ discountG2 b := discountG2_anti hb (by omega)
-  have hp1 : a * discountG2 (a + b) ≤ a * discountG2 a := Nat.mul_le_mul_left a hx1
-  have hp2 : b * discountG2 (a + b) ≤ b * discountG2 b := Nat.mul_le_mul_left b hx2
+  have hp1 : a * discountG2 (a + b) ≤ a * discountG2 a :=
+    Nat.mul_le_mul_left a (discountG2_le_of_le ha (by omega))
+  have hp2 : b * discountG2 (a + b) ≤ b * discountG2 b :=
+    Nat.mul_le_mul_left b (discountG2_le_of_le hb (by omega))
   have e1 : 45 * (a + b) * discountG2 (a + b) =
       45 * (a * discountG2 (a + b)) + 45 * (b * discountG2 (a + b)) := by
     rw [Nat.left_distrib, Nat.add_mul, Nat.mul_assoc, Nat.mul_assoc]
   rw [e1, Nat.mul_assoc 45 a, Nat.mul_assoc 45 b]
   rcases discountG2_add_lt ha hb htail h11 with hd | hd
-  · have hs : a * discountG2 (a + b) < a * discountG2 a :=
-      (Nat.mul_lt_mul_left (by omega)).mpr hd
+  · have hs : a * discountG2 (a + b) < a * discountG2 a := (Nat.mul_lt_mul_left (by omega)).mpr hd
     omega
-  · have hs : b * discountG2 (a + b) < b * discountG2 b :=
-      (Nat.mul_lt_mul_left (by omega)).mpr hd
+  · have hs : b * discountG2 (a + b) < b * discountG2 b := (Nat.mul_lt_mul_left (by omega)).mpr hd
     omega
 
-/-- Batching two G2 multi-scalar multiplications never costs more gas than running them apart. -/
-theorem bls12G2MsmGas_add_le (a b : Nat) :
-    -- The batched price is at most the sum of the two separate prices.
-    bls12G2MsmGas (a + b) ≤ bls12G2MsmGas a + bls12G2MsmGas b := by
-  by_cases ha : a = 0
-  · subst ha
-    simp [bls12G2MsmGas_eq]
-  by_cases hb : b = 0
-  · subst hb
-    simp [bls12G2MsmGas_eq]
-  by_cases h11 : a = 1 ∧ b = 1
-  · obtain ⟨rfl, rfl⟩ := h11
-    decide
-  by_cases htail : 127 ≤ a ∧ 127 ≤ b
-  · obtain ⟨ha127, hb127⟩ := htail
-    rw [bls12G2MsmGas_eq, bls12G2MsmGas_eq, bls12G2MsmGas_eq,
-      discountG2_of_le (by omega), discountG2_of_le ha127, discountG2_of_le hb127]
-    have e : ∀ k : Nat, 45 * k * 524 / 2 = 11790 * k := by
-      intro k
-      have ek : 45 * k * 524 = 23580 * k := by
-        rw [Nat.mul_assoc, Nat.mul_comm k 524, ← Nat.mul_assoc]
-      rw [ek]
-      omega
-    rw [e, e, e]
-    omega
-  · exact Nat.le_of_lt (bls12G2MsmGas_add_lt (by omega) (by omega) htail h11)
+/-- One G2MSM call on two batches costs what the two calls cost exactly in these cases.
 
-/-- Batching two G2 multi-scalar multiplications saves no gas in three exact cases.
-
-That holds when one side is empty, both have 1 pair, or both have at least 127 pairs. -/
+One count is zero, which the precompile rejects, each count is 1 pair, or both have 127 or more. -/
 theorem bls12G2MsmGas_add_eq_iff (a b : Nat) :
-    -- The batched price equals the sum of the separate prices in exactly these cases.
+    -- The price of `a + b` pairs equals the sum of the prices of `a` and of `b` pairs.
     bls12G2MsmGas (a + b) = bls12G2MsmGas a + bls12G2MsmGas b ↔
+      -- One count is zero, each count is 1 pair, or both reach the flat tail of the discount.
       a = 0 ∨ b = 0 ∨ (a = 1 ∧ b = 1) ∨ 127 ≤ a ∧ 127 ≤ b := by
   by_cases ha : a = 0
   · subst ha
@@ -297,37 +258,26 @@ theorem bls12G2MsmGas_add_eq_iff (a b : Nat) :
     simp [bls12G2MsmGas_eq]
   by_cases h11 : a = 1 ∧ b = 1
   · obtain ⟨rfl, rfl⟩ := h11
-    constructor
-    · intro _
-      exact Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))
-    · intro _
-      decide
+    -- Two pairs keep the full price of 1000 thousandths.
+    simp only [and_self, true_or, or_true, iff_true]
+    decide
   by_cases htail : 127 ≤ a ∧ 127 ≤ b
-  · obtain ⟨ha127, hb127⟩ := htail
-    rw [bls12G2MsmGas_eq, bls12G2MsmGas_eq, bls12G2MsmGas_eq,
-      discountG2_of_le (by omega), discountG2_of_le ha127, discountG2_of_le hb127]
-    have e : ∀ k : Nat, 45 * k * 524 / 2 = 11790 * k := by
-      intro k
-      have ek : 45 * k * 524 = 23580 * k := by
-        rw [Nat.mul_assoc, Nat.mul_comm k 524, ← Nat.mul_assoc]
-      rw [ek]
-      omega
-    rw [e, e, e]
-    constructor
-    · intro _
-      exact Or.inr (Or.inr (Or.inr ⟨ha127, hb127⟩))
-    · intro _
-      omega
+  · simp only [htail, and_self, or_true, iff_true]
+    rw [bls12G2MsmGas_eq, bls12G2MsmGas_eq, bls12G2MsmGas_eq, discountG2_of_le (by omega),
+      discountG2_of_le htail.1, discountG2_of_le htail.2]
+    -- In the tail, 45 * 524 is even, so no price rounds.
+    omega
   · have hlt := bls12G2MsmGas_add_lt (by omega) (by omega) htail h11
-    constructor
-    · intro heq
-      omega
-    · intro hcase
-      rcases hcase with h | h | h | h
-      · exact absurd h ha
-      · exact absurd h hb
-      · exact absurd h h11
-      · exact absurd h htail
+    simp only [ha, hb, h11, htail, or_self, iff_false]
+    omega
+
+/-- One G2MSM call on two batches never costs more than the two calls. -/
+theorem bls12G2MsmGas_add_le (a b : Nat) :
+    -- The price of `a + b` pairs is at most the sum of the prices of `a` and of `b` pairs.
+    bls12G2MsmGas (a + b) ≤ bls12G2MsmGas a + bls12G2MsmGas b := by
+  by_cases h : a = 0 ∨ b = 0 ∨ (a = 1 ∧ b = 1) ∨ 127 ≤ a ∧ 127 ≤ b
+  · exact Nat.le_of_eq ((bls12G2MsmGas_add_eq_iff a b).mpr h)
+  · exact Nat.le_of_lt (bls12G2MsmGas_add_lt (by omega) (by omega) (by omega) (by omega))
 
 /-! ## MAP_FP2_TO_G2 -/
 

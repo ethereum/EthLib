@@ -157,63 +157,52 @@ theorem bls12G1MsmGas_le (k : Nat) : bls12G1MsmGas k ≤ k * GAS_G1MUL :=
 theorem discountG1_of_lt {k : Nat} (hk : 128 < k) : discountG1 k = 519 :=
   msmDiscount_of_lt G1_K_DISCOUNT G1_MAX_DISCOUNT hk
 
-/-- Table bounds and monotonicity facts over the first 128 entries of the G1 discount table. -/
-private theorem discountG1_table_facts : ∀ k : Fin 129,
-    (1 ≤ k.val → k.val < 128 → discountG1 (k.val + 1) ≤ discountG1 k.val) ∧
-    (1 ≤ k.val → k.val ≤ 126 → discountG1 (k.val + 2) < discountG1 k.val) := by decide
+/-- No entry of the discount table exceeds the entry before it. -/
+theorem G1_K_DISCOUNT_succ_le : ∀ i : Fin 127, G1_K_DISCOUNT[i.val + 1] ≤ G1_K_DISCOUNT[i.val] := by
+  decide
 
-/-- From 128 pairs onward, the G1 discount stays at 519 thousandths. -/
+/-- From 1 pair on, more pairs never raise the discount. -/
+theorem discountG1_le_of_le {a b : Nat} (ha : 1 ≤ a) (hab : a ≤ b) :
+    discountG1 b ≤ discountG1 a :=
+  msmDiscount_le_of_le G1_K_DISCOUNT_succ_le (by decide) ha hab
+
+/-- Inside the table, two more pairs lower the discount strictly. -/
+private theorem discountG1_add_two_lt : ∀ k : Fin 127,
+    1 ≤ k.val → discountG1 (k.val + 2) < discountG1 k.val := by
+  decide
+
+/-- From 128 pairs on, the discount stays at 519 thousandths. -/
 private theorem discountG1_of_le {k : Nat} (hk : 128 ≤ k) : discountG1 k = 519 := by
   by_cases h : k = 128
   · subst h
     rfl
   · exact discountG1_of_lt (by omega)
 
-/-- The G1 discount does not rise with the pair count from 1 pair onward. -/
-private theorem discountG1_anti {a b : Nat} (ha : 1 ≤ a) (hab : a ≤ b) :
-    discountG1 b ≤ discountG1 a := by
-  obtain ⟨d, rfl⟩ : ∃ d, b = a + d := ⟨b - a, by omega⟩
-  clear hab
-  induction d with
-  | zero => simp
-  | succ d ih =>
-    by_cases hb : a + d < 128
-    · have hstep : discountG1 (a + (d + 1)) ≤ discountG1 (a + d) := by
-        have he : a + (d + 1) = (a + d) + 1 := by omega
-        rw [he]
-        exact (discountG1_table_facts ⟨a + d, by omega⟩).1
-          (Nat.le_trans ha (Nat.le_add_right a d)) hb
-      exact Nat.le_trans hstep ih
-    · have h : discountG1 (a + (d + 1)) = discountG1 (a + d) := by
-        rw [discountG1_of_le (by omega), discountG1_of_le (by omega)]
-      rw [h]
-      exact ih
-
-/-- Below the flat tail on the left, adding two positive G1 counts lowers a discount. -/
+/-- Below the flat tail on the left, adding a positive count lowers one of the two discounts. -/
 private theorem discountG1_add_lt_left {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b) (ha128 : a < 128) :
     discountG1 (a + b) < discountG1 a ∨ discountG1 (a + b) < discountG1 b := by
   by_cases hb1 : b = 1
-  · subst hb1
+  · -- One pair has the full price: 1000 thousandths, and 2 pairs already have 949.
+    subst hb1
     right
-    have h1 : discountG1 (a + 1) ≤ discountG1 2 :=
-      discountG1_anti (a := 2) (b := a + 1) (by omega) (by omega)
+    have h1 : discountG1 (a + 1) ≤ discountG1 2 := discountG1_le_of_le (by omega) (by omega)
     have h2 : discountG1 2 = 949 := rfl
     have h3 : discountG1 1 = 1000 := rfl
     omega
   · left
     by_cases ha126 : a ≤ 126
     · have h1 : discountG1 (a + b) ≤ discountG1 (a + 2) :=
-        discountG1_anti (by omega) (by omega)
-      have h2 : discountG1 (a + 2) < discountG1 a :=
-        (discountG1_table_facts ⟨a, by omega⟩).2 ha ha126
+        discountG1_le_of_le (by omega) (by omega)
+      have h2 : discountG1 (a + 2) < discountG1 a := discountG1_add_two_lt ⟨a, by omega⟩ ha
       omega
-    · have ha127 : a = 127 := by omega
+    · -- The last step of the table: 127 pairs have 520 thousandths, and the tail has 519.
+      have ha127 : a = 127 := by omega
       subst ha127
       have h1 : discountG1 (127 + b) = 519 := discountG1_of_le (by omega)
       have h2 : discountG1 127 = 520 := rfl
       omega
 
-/-- Outside the flat tail, combining two positive G1 counts lowers at least one discount. -/
+/-- Outside the flat tail, combining two positive counts lowers one of the two discounts. -/
 private theorem discountG1_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
     (h : ¬(128 ≤ a ∧ 128 ≤ b)) :
     discountG1 (a + b) < discountG1 a ∨ discountG1 (a + b) < discountG1 b := by
@@ -223,74 +212,60 @@ private theorem discountG1_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
     rw [Nat.add_comm b a] at h'
     exact h'.symm
 
-/-- Exact closed form of the G1 MSM gas price without division. -/
+/-- The G1 price has no rounding: 12000 is a multiple of 1000. -/
 private theorem bls12G1MsmGas_eq (k : Nat) : bls12G1MsmGas k = 12 * k * discountG1 k := by
   have h : bls12G1MsmGas k = k * 12000 * discountG1 k / 1000 := rfl
   rw [h, Nat.mul_comm k 12000, Nat.mul_assoc, Nat.mul_assoc 12 k (discountG1 k)]
   omega
 
-/-- Batching two G1 multi-scalar multiplications never costs more gas than running them apart. -/
-theorem bls12G1MsmGas_add_le (a b : Nat) :
-    -- The batched price is at most the sum of the two separate prices.
-    bls12G1MsmGas (a + b) ≤ bls12G1MsmGas a + bls12G1MsmGas b := by
+/-- Outside the equality cases, one G1MSM call on both batches costs strictly less. -/
+private theorem bls12G1MsmGas_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
+    (htail : ¬(128 ≤ a ∧ 128 ≤ b)) :
+    bls12G1MsmGas (a + b) < bls12G1MsmGas a + bls12G1MsmGas b := by
   rw [bls12G1MsmGas_eq, bls12G1MsmGas_eq, bls12G1MsmGas_eq]
-  by_cases ha : a = 0
-  · subst ha
-    simp
-  by_cases hb : b = 0
-  · subst hb
-    simp
-  have hx1 : discountG1 (a + b) ≤ discountG1 a := discountG1_anti (by omega) (by omega)
-  have hx2 : discountG1 (a + b) ≤ discountG1 b := discountG1_anti (by omega) (by omega)
-  have hp1 : a * discountG1 (a + b) ≤ a * discountG1 a := Nat.mul_le_mul_left a hx1
-  have hp2 : b * discountG1 (a + b) ≤ b * discountG1 b := Nat.mul_le_mul_left b hx2
+  have hp1 : a * discountG1 (a + b) ≤ a * discountG1 a :=
+    Nat.mul_le_mul_left a (discountG1_le_of_le ha (by omega))
+  have hp2 : b * discountG1 (a + b) ≤ b * discountG1 b :=
+    Nat.mul_le_mul_left b (discountG1_le_of_le hb (by omega))
   have e1 : 12 * (a + b) * discountG1 (a + b) =
       12 * (a * discountG1 (a + b)) + 12 * (b * discountG1 (a + b)) := by
     rw [Nat.left_distrib, Nat.add_mul, Nat.mul_assoc, Nat.mul_assoc]
   rw [e1, Nat.mul_assoc 12 a, Nat.mul_assoc 12 b]
-  omega
+  rcases discountG1_add_lt ha hb htail with hd | hd
+  · have hs : a * discountG1 (a + b) < a * discountG1 a := (Nat.mul_lt_mul_left (by omega)).mpr hd
+    omega
+  · have hs : b * discountG1 (a + b) < b * discountG1 b := (Nat.mul_lt_mul_left (by omega)).mpr hd
+    omega
 
-/-- Batching two G1 multi-scalar multiplications saves no gas in the empty or tail cases.
+/-- One G1MSM call on two batches costs what the two calls cost exactly in these cases.
 
-That holds exactly when one side is empty or both have at least 128 pairs. -/
+One count is zero, which the precompile rejects, or both counts have at least 128 pairs. -/
 theorem bls12G1MsmGas_add_eq_iff (a b : Nat) :
-    -- The batched price equals the sum of the separate prices in exactly these cases.
+    -- The price of `a + b` pairs equals the sum of the prices of `a` and of `b` pairs.
     bls12G1MsmGas (a + b) = bls12G1MsmGas a + bls12G1MsmGas b ↔
+      -- One count is zero, or both reach the flat tail of the discount.
       a = 0 ∨ b = 0 ∨ 128 ≤ a ∧ 128 ≤ b := by
-  rw [bls12G1MsmGas_eq, bls12G1MsmGas_eq, bls12G1MsmGas_eq]
   by_cases ha : a = 0
   · subst ha
-    simp
+    simp [bls12G1MsmGas_eq]
   by_cases hb : b = 0
   · subst hb
-    simp
-  have ha1 : 1 ≤ a := by omega
-  have hb1 : 1 ≤ b := by omega
-  have hx1 : discountG1 (a + b) ≤ discountG1 a := discountG1_anti ha1 (by omega)
-  have hx2 : discountG1 (a + b) ≤ discountG1 b := discountG1_anti hb1 (by omega)
-  have hp1 : a * discountG1 (a + b) ≤ a * discountG1 a := Nat.mul_le_mul_left a hx1
-  have hp2 : b * discountG1 (a + b) ≤ b * discountG1 b := Nat.mul_le_mul_left b hx2
-  have e1 : 12 * (a + b) * discountG1 (a + b) =
-      12 * (a * discountG1 (a + b)) + 12 * (b * discountG1 (a + b)) := by
-    rw [Nat.left_distrib, Nat.add_mul, Nat.mul_assoc, Nat.mul_assoc]
-  rw [e1, Nat.mul_assoc 12 a, Nat.mul_assoc 12 b]
-  constructor
-  · intro heq
-    by_cases htail : 128 ≤ a ∧ 128 ≤ b
-    · exact Or.inr (Or.inr htail)
-    · exfalso
-      rcases discountG1_add_lt ha1 hb1 htail with hd | hd
-      · have hs : a * discountG1 (a + b) < a * discountG1 a :=
-          (Nat.mul_lt_mul_left (by omega)).mpr hd
-        omega
-      · have hs : b * discountG1 (a + b) < b * discountG1 b :=
-          (Nat.mul_lt_mul_left (by omega)).mpr hd
-        omega
-  · intro hcase
-    rcases hcase with rfl | rfl | ⟨ha128, hb128⟩
-    · simp
-    · simp
-    · rw [discountG1_of_le (by omega), discountG1_of_le ha128, discountG1_of_le hb128]
+    simp [bls12G1MsmGas_eq]
+  by_cases htail : 128 ≤ a ∧ 128 ≤ b
+  · simp only [htail, and_self, or_true, iff_true]
+    rw [bls12G1MsmGas_eq, bls12G1MsmGas_eq, bls12G1MsmGas_eq, discountG1_of_le (by omega),
+      discountG1_of_le htail.1, discountG1_of_le htail.2, Nat.mul_add, Nat.add_mul]
+  · have hlt := bls12G1MsmGas_add_lt (by omega) (by omega) htail
+    simp only [ha, hb, htail, or_self, iff_false]
+    omega
+
+/-- One G1MSM call on two batches never costs more than the two calls. -/
+theorem bls12G1MsmGas_add_le (a b : Nat) :
+    -- The price of `a + b` pairs is at most the sum of the prices of `a` and of `b` pairs.
+    bls12G1MsmGas (a + b) ≤ bls12G1MsmGas a + bls12G1MsmGas b := by
+  by_cases h : a = 0 ∨ b = 0 ∨ 128 ≤ a ∧ 128 ≤ b
+  · exact Nat.le_of_eq ((bls12G1MsmGas_add_eq_iff a b).mpr h)
+  · exact Nat.le_of_lt (bls12G1MsmGas_add_lt (by omega) (by omega) (by omega))
 
 /-! ## MAP_FP_TO_G1 -/
 

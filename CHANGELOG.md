@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, one EIP-2537 BLS12-381 MSM call on two batches of pairs never costs more gas than two calls ([#7168](https://github.com/ethereum/EthLib/pull/7168)).
+  For two nonempty batches, the costs are equal exactly when both reach the flat tail of the discount.
+  That tail starts at 128 pairs on G1 and 127 on G2; on G2, two batches of 1 pair also cost the same.
+  `bls12G1MsmGas_add_le`, `bls12G1MsmGas_add_eq_iff` and `discountG1_le_of_le` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`), the same for G2 (new, `G2.lean`), and `msmDiscount_le_of_le` (new, `Gas.lean`) prove it.
 - In Lean, batching two EIP-2537 BLS12-381 multi-scalar multiplications never costs more gas than running them apart ([#7168](https://github.com/ethereum/EthLib/pull/7168)).
   Batching saves no gas exactly when one side is empty, both sides reach the flat discount tail (128 pairs on G1, 127 on G2), or two single-pair G2 calls are combined.
   `bls12G1MsmGas_add_le` and `bls12G1MsmGas_add_eq_iff` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`) and `bls12G2MsmGas_add_le` and `bls12G2MsmGas_add_eq_iff` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G2.lean`) prove it.

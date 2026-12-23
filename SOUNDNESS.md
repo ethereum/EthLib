@@ -3296,11 +3296,12 @@ So the sum is taken in the full group of points of each curve.
 `toPoint_of_g1Msm_eq_ok` and `toPoint_of_g2Msm_eq_ok` prove that it maps to the sum of `m_i • P_i` on the curve.
 Each scalar `m_i` is the integer of its 32 bytes, not reduced modulo the subgroup order, as EIP-2537 allows.
 
-`bls12G1MsmGas_add_le` and `bls12G2MsmGas_add_le` (`G1.lean` and `G2.lean`) prove that batching two multi-scalar multiplications never costs more gas than running them apart.
-`bls12G1MsmGas_add_eq_iff` and `bls12G2MsmGas_add_eq_iff` characterize when batching saves no gas: an empty side, both sides in the flat maximum-discount tail (128 pairs on G1, 127 on G2), or two single-pair G2 calls.
 `inSubgroup_of_mem_g1Msm` and `inSubgroup_of_mem_g2Msm` prove that every decoded point lies in the subgroup.
 `toPoint_g1Msm_generator` and `toPoint_g2Msm_generator` apply this to the generator with any scalar.
 `G1.lean` and `G2.lean` also bound the MSM discounts, so an MSM never costs more than its separate multiplications.
+`bls12G1MsmGas_add_le` and `bls12G2MsmGas_add_le` prove that one MSM call on two batches of pairs never costs more gas than two calls.
+`bls12G1MsmGas_add_eq_iff` and `bls12G2MsmGas_add_eq_iff` prove when the two costs are equal for two nonempty batches.
+That happens exactly when both batches reach the flat tail of the discount (128 pairs on G1, 127 on G2), or on G2 when each batch is 1 pair.
 
 `bls12Pairing_eq_ok_iff` (`Pairing.lean` in the same directory) proves that the pairing check succeeds exactly when every padding is zero and every point decodes with the subgroup check.
 It then returns the word of `pairingCheck` on the decoded pairs.

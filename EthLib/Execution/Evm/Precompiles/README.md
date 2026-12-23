@@ -651,6 +651,10 @@ Each call rejects a wrong length before it charges the gas, then runs out of gas
 Every output has the length of a point, or of the word (`bls12G1Add_size`, `bls12Pairing_ok`).
 The discount never raises the price of an MSM above that of `k` separate products
 (`bls12G1MsmGas_le`, `bls12G2MsmGas_le`).
+One MSM call on two batches never costs more than two calls
+(`bls12G1MsmGas_add_le`, `bls12G2MsmGas_add_le`).
+Both cost the same exactly in the cases of `bls12G1MsmGas_add_eq_iff` and
+`bls12G2MsmGas_add_eq_iff`.
 Decoding undoes encoding for points on the curve, and every decoded point has one encoding
 (`bytesToG1_g1ToBytes`, `g1ToBytes_bytesToG1`, and the same for G2).
 
