@@ -187,7 +187,7 @@ private theorem createStep_child_pays {kind : CreateKind} {evm caller : Evm fork
           (chargeGas_pays h2)).congr rfl rfl
       split at h
       · cases h
-        -- The base price of a creation is positive at every fork.
+        -- The base price of a creation is at least 12000 at every fork, so it is positive.
         have := createBaseCost_ge fork
         exact ⟨sent.drain.mono (by dsimp only; omega), _, _, rfl⟩
       · obtain ⟨_, -, hc⟩ := Base.bind_ok_iff.mp h

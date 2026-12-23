@@ -553,11 +553,7 @@ theorem createStepUsing_steps {α : Type}
   obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
   exact ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, by simpa only [Nat.add_assoc] using h5, h⟩
 
-/-- The base price of CREATE and CREATE2 is at least 12000 execution gas at every fork.
-
-It is `G_create` = 32000 before Glamsterdam (Yellow Paper Appendix G).
-
-It is `CREATE_ACCESS` = 12000 from Glamsterdam (EIP-8038, Parameters). -/
+/-- A creation's base price is at least 12000 execution gas, its Glamsterdam value (EIP-8038). -/
 theorem createBaseCost_ge (fork : Fork) : 12000 ≤ createBaseCost fork := by
   unfold createBaseCost
   split <;> decide
@@ -573,7 +569,7 @@ theorem createStep_decreases [LawfulGasMeter Meter] {kind : CreateKind} {evm : E
     (popScheme_pays h4)).trans (chargeGasAndMemory_pays h5)
   -- The paid creation lowers the measure once it paid at least 1 gas.
   refine genericCreate_decreases paid ?_ running h
-  -- The base price is positive at every fork.
+  -- The base price is at least 12000 at every fork, so it is positive.
   have := createBaseCost_ge fork
   omega
 
