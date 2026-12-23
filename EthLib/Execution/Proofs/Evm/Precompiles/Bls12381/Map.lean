@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Evm.Precompiles.Bls12381.G1
 public import EthLib.Execution.Proofs.Evm.Precompiles.Bls12381.G2
 public import EthLib.Execution.Proofs.Evm.Precompiles.Bls12381.RoundTrip
 public import EthLib.Cryptography.Proofs.Bls.MapToCurve
+public import EthLib.Cryptography.Proofs.Bls.SimpleSwuG1Model
 
 /-!
 # Proofs: MAP_FP_TO_G1 and MAP_FP2_TO_G2 of EIP-2537 land in the subgroup
@@ -23,6 +24,7 @@ namespace EthLib.Execution.Evm.Precompiles.Bls12381
 
 open EthLib.Base (ByteOrder.toBE ByteOrder.length_toList_toBE)
 open EthLib.Cryptography.Bls (Fp Fp2 G1 G2)
+open scoped EthLib.Cryptography.Bls.Fp
 
 /-! ## MAP_FP_TO_G1 -/
 
@@ -73,6 +75,49 @@ theorem bls12MapFpToG1_pad (u : Fp) {gas : Nat} (hgas : GAS_G1MAP ≤ gas) :
   refine ⟨P, hP, (bls12MapFpToG1_eq_ok_iff _ gas _).mpr
     ⟨?_, hgas, _, u, P, unpadFp_pad _, bytesToFieldElement_toBE u, hP, rfl⟩⟩
   simp [ByteArray.size, zeroPad, PAD_BYTES]
+
+/-- MAP_FP_TO_G1 succeeds exactly when the input decodes and returns the RFC 9380 point. -/
+theorem bls12MapFpToG1_eq_ok_rfc9380_iff
+    -- Any square-root function on `Fp`.
+    {sqrt : Fp → Fp} (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
+    -- Precompile input, available gas, and returned bytes.
+    (data : ByteArray) (gas : Nat) (out : ByteArray) :
+    -- Output matches the cleared isogeny image of the RFC 9380 §6.6.2 point.
+    bls12MapFpToG1 data gas = .ok out ↔
+      data.size = 64 ∧ GAS_G1MAP ≤ gas ∧
+        ∃ (raw : List UInt8) (u x y : Fp),
+          unpadFp data.data.toList = .ok raw ∧
+          bytesToFieldElement raw = .ok u ∧
+          (x, y) = Cryptography.Models.Rfc9380Sswu.map sqrt (fun a : Fp => a.val % 2 == 1)
+            Cryptography.Bls.MapToCurve.Aprime Cryptography.Bls.MapToCurve.Bprime
+            Cryptography.Bls.MapToCurve.Z u ∧
+          out = ⟨(padG1 (g1ToBytes (Cryptography.Bls.MapToCurve.clearCofactorG1
+            (Cryptography.Bls.MapToCurve.isoMapG1 x y)))).toArray⟩ := by
+  rw [bls12MapFpToG1_eq_ok_iff]
+  constructor
+  · rintro ⟨hsize, hgas, raw, u, P, hr, hu, hP, rfl⟩
+    rcases hxy : Cryptography.Models.Rfc9380Sswu.map sqrt (fun a : Fp => a.val % 2 == 1)
+      Cryptography.Bls.MapToCurve.Aprime Cryptography.Bls.MapToCurve.Bprime
+      Cryptography.Bls.MapToCurve.Z u with ⟨x, y⟩
+    have hswu := Cryptography.Bls.MapToCurve.simpleSwuG1_eq_map_of_sqrt hsqrt u
+    rw [hxy] at hswu
+    have hmap : Cryptography.Bls.MapToCurve.mapToG1 u =
+        .ok (Cryptography.Bls.MapToCurve.clearCofactorG1
+          (Cryptography.Bls.MapToCurve.isoMapG1 x y)) := by
+      rw [Cryptography.Bls.MapToCurve.mapToG1, hswu]
+      rfl
+    have heq := Except.ok.inj (hP.symm.trans hmap)
+    subst P
+    exact ⟨hsize, hgas, raw, u, x, y, hr, hu, hxy.symm, rfl⟩
+  · rintro ⟨hsize, hgas, raw, u, x, y, hr, hu, hxy, rfl⟩
+    have hswu := Cryptography.Bls.MapToCurve.simpleSwuG1_eq_map_of_sqrt hsqrt u
+    rw [← hxy] at hswu
+    have hmap : Cryptography.Bls.MapToCurve.mapToG1 u =
+        .ok (Cryptography.Bls.MapToCurve.clearCofactorG1
+          (Cryptography.Bls.MapToCurve.isoMapG1 x y)) := by
+      rw [Cryptography.Bls.MapToCurve.mapToG1, hswu]
+      rfl
+    exact ⟨hsize, hgas, raw, u, _, hr, hu, hmap, rfl⟩
 
 /-! ## MAP_FP2_TO_G2 -/
 

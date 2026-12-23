@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the BLS12-381 base curve `E(Fp)` has exact order `h * r` for `h = 0x396c8c005555e1568c00aaab0000aaab` ([#7179](https://github.com/ethereum/EthLib/pull/7179)).
+  Effective G1 cofactor clearing `[h_eff]` maps `E(Fp)` onto the `r`-subgroup with fibers of size `h` and the same kernel as `[h]`.
+  The executable G1 map matches the RFC 9380 §6.6.2 model for every square root on `Fp`, and EIP-2537 `MAP_FP_TO_G1` returns its cleared isogeny image.
+  `G1.card_point`, `card_clearCofactorG1_fiber`, `exists_clearCofactorG1_eq` and `clearCofactorG1_isInfinity_iff` (new, `Cryptography/Proofs/Bls/G1CofactorClearing.lean`), `Z_not_isSquare`, `isSquare_g_exceptional` and `simpleSwuG1_eq_map_of_sqrt` (new, `Cryptography/Proofs/Bls/SimpleSwuG1Model.lean`), and `bls12MapFpToG1_eq_ok_rfc9380_iff` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/Map.lean`) prove it.
 - In Lean, two mplex endpoints over a reliable ordered pipe never refuse a frame that its sender accepted ([#7180](https://github.com/ethereum/EthLib/pull/7180)).
   From empty tables, a side accepts every frame still in flight from its peer, in send order.
   Once each side has received all that the other sent, both agree on the next ID of each opener.
