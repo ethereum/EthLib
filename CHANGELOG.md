@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, recording a newer light client update preserves the equivalence between a forwarded history and its latest update of each topic, on which the gossip checks give the same outcome ([#7195](https://github.com/ethereum/EthLib/pull/7195)).
+  `LightClientForwarded.SameFreshness` (new, `Consensus/Proofs/Gossip/LightClient.lean`) relates two histories that agree on both freshness checks and have the same latest finality update.
+  The six `SameFreshness.validate*_eq` theorems show that equivalent histories give the same outcome at every role, and `SameFreshness.prepend` that prepending the same updates keeps them equivalent.
+  `recordFinalityUpdate_sameFreshness_singleton` and `recordOptimisticUpdate_sameFreshness_singleton` show that recording a newer update makes the earlier ones of its topic irrelevant.
+  `SameFreshness.latestOnly_recordFinalityUpdate` and `SameFreshness.latestOnly_recordOptimisticUpdate` show that recording a newer update keeps a history that is equivalent to its cut `latestOnly` (new) equivalent to it.
+
 - In Lean, the EIP-7997 factory deploys under the state gas meter of EIP-8037, with each meter of its success path exact ([#7198](https://github.com/ethereum/EthLib/pull/7198)).
   CREATE2 pays its price in execution gas, then the state gas of a new account, which the reservoir pays first.
   It then passes on all but one 64th of the gas left, and the whole reservoir.
