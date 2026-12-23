@@ -11262,7 +11262,7 @@ The cost behind 809 also counts the blob gas at its fee cap.
 The method checks a transaction with no gas used before it.
 Code 803 covers a gas limit above the block limit and, for type 6, a reservation of execution gas or state gas above that limit.
 
-Submission is local and does not relay the transaction.
+EthLib models no relay of the transaction.
 It succeeds exactly when the bytes decode, any sidecar passes validation, the next excess blob gas fits 64 bits and the transaction passes the local check (`ChainView.sendRawTransaction_eq_ok_iff`).
 The sidecar checks cover the counts, versioned hashes and KZG proofs (`ChainView.validateNetwork_of_sendRawTransaction`).
 EthLib checks inclusion against the state of the head with the fees and gas limit of the next block.
@@ -11272,12 +11272,14 @@ So when a fork or a blob schedule activates by time exactly one second after the
 Its base fee is the one that the header rule gives, from London on (`ChainView.baseFeeOf_nextEnvironment`).
 When both agree on London, it is the base fee of `eth_baseFee` (`ChainView.baseFeeOf_nextEnvironment_eq_baseFee`).
 
-A frame transaction names its sender and must match the sender's nonce at the head (`ChainView.frameNonce_of_sendRawTransaction`).
+A frame transaction names its sender and must match the sender's nonce at the head (`ChainView.nonce_eq_of_sendRawTransaction_frame`).
 EthLib maps a lower nonce to code 1 and a higher nonce to code 2.
 The local check succeeds exactly when the transaction passes the inclusion checks and its frames run to a valid result (`ChainView.checkSubmission_frame_eq_ok_iff`).
 For example, a missing payment approval invalidates the transaction, but a later call can revert after approval.
 The [public mempool rules](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#mempool) allow local acceptance even when separate frames approve execution and payment.
 EthLib runs the frames without committing writes or running the system calls that start a block.
+The run covers the whole transaction in the next block, where the public mempool simulates only the validation prefix at the head.
+So an expiry deadline equal to the head's timestamp fails here.
 The run uses the head and its ancestors for `BLOCKHASH` and zero for `PREVRANDAO`.
 It takes the next slot number, or zero if the head has no slot.
 

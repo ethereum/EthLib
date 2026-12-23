@@ -11,15 +11,23 @@ import EthLib.Execution.Proofs.Transactions.FrameValidity
 /-!
 # Proofs: the submission of a raw transaction
 
-A successful submission returns the transaction hash and verifies any blob sidecar.
+From Dencun, a blob transaction is read only in its network form.
 
-A frame transaction must pass inclusion and execution at the sender's current nonce.
+The hash that a submission returns is the hash of the transaction that its raw form holds.
 
-Other transactions may have a future nonce.
+A network form is accepted only when its blobs pass their checks, KZG proofs included.
 
-The next base fee agrees with `eth_baseFee` when both methods agree on London.
+The next block in which a transaction is checked has the next base fee of the fee history.
 
-Each code that `rpcCode` assigns belongs to a listed group and names one kind of error.
+A frame transaction must pass inclusion and its run at the sender's current nonce.
+
+Other transactions may have a future nonce, which never fails the checks of the nonce.
+
+The code of a failed check is in a group that the method lists.
+
+It lies in the range of that group.
+
+Two failed checks get the same code only when they are of the same kind.
 -/
 
 public section
@@ -190,16 +198,14 @@ theorem ChainView.checkSubmission_frame_eq_ok_iff {v : ChainView}
     {fits : v.nextExcessBlobGas < 2 ^ 64} {tx : FrameTransactions.FrameTransaction} {h : Hash32} :
     -- A successful check returns the hash of the frame transaction.
     v.checkSubmission fits (.frame tx) = .ok h ↔
-      -- The head is the parent of the block in which the frames run.
-      let env := { v.nextEnvironment fits with
-        blockHashes := v.ancestorHashes v.head ++ [v.head.hash] }
-      -- The sender, fees and gas must pass the checks for the first transaction.
-      ∃ inc out, checkFrameInclusion v.config.chainId env
+      -- The sender, fees and gas pass the checks with no gas used before in the next block.
+      ∃ inc out, checkFrameInclusion v.config.chainId (v.nextEnvironment fits)
           { execution := 0, state := 0, blob := 0 } v.submissionState tx = .ok inc ∧
         -- The frames run with the same fees and state that passed those checks.
-        processFrameTransaction _ env inc.validation (inc.env tx) inc.fees
-          (baseFeeOf env) (blobGasPriceOf env) inc.state = .ok out ∧
-        -- The identifier is independent of the receipts of that run.
+        processFrameTransaction _ (v.nextEnvironment fits) inc.validation (inc.env tx) inc.fees
+          (baseFeeOf (v.nextEnvironment fits)) (blobGasPriceOf (v.nextEnvironment fits))
+          inc.state = .ok out ∧
+        -- The result is the signature hash that the inclusion checks computed.
         inc.validation.signatureHash = h := by
   simp only [ChainView.checkSubmission, bind_ok_iff, mapError_ok_iff, discard_ok_iff,
     pure, Except.pure, Except.ok.injEq]
@@ -245,7 +251,7 @@ theorem ChainView.sendRawTransaction_hash {v : ChainView} {bytes : ByteArray} {h
     exact mapError_ok_iff.mp hh
 
 /-- An accepted frame transaction has the sender's nonce at the head. -/
-theorem ChainView.frameNonce_of_sendRawTransaction {v : ChainView} {bytes : ByteArray}
+theorem ChainView.nonce_eq_of_sendRawTransaction_frame {v : ChainView} {bytes : ByteArray}
     {h : Hash32} {raw : RawTransaction} {tx : FrameTransactions.FrameTransaction}
     -- The submission succeeded.
     (hok : v.sendRawTransaction bytes = .ok h)
@@ -254,13 +260,14 @@ theorem ChainView.frameNonce_of_sendRawTransaction {v : ChainView} {bytes : Byte
     -- The payload is a frame transaction, with or without a sidecar.
     (ht : raw.tx = .frame tx) :
     -- The sender has its nonce, with zero for an absent account.
-    ((v.head.postState.getAccountOptional tx.sender).getD State.EMPTY_ACCOUNT).nonce.toNat =
-      tx.nonce.toNat := by
+    ((v.head.postState.getAccountOptional tx.sender).getD State.EMPTY_ACCOUNT).nonce =
+      tx.nonce := by
   obtain ⟨r, hr, -, fits, hc⟩ := sendRawTransaction_eq_ok_iff.mp hok
   rw [hd, Except.ok.injEq] at hr
   rw [← hr, ht] at hc
   obtain ⟨_, _, hi, -⟩ := checkSubmission_frame_eq_ok_iff.mp hc
   have hn := (checkFrameNonce_eq_ok_iff _ _).mp (checkFrameInclusion_checkFrameNonce hi)
+  refine UInt64.toNat_inj.mp ?_
   simpa [ChainView.submissionState, State.TransactionState.ofBlock,
     State.TransactionState.getAccount, State.TransactionState.getAccountOptional] using hn
 

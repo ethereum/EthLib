@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Network.Transactions
 public import EthLib.Execution.Rpc.Call
 public import EthLib.Execution.Rpc.Fees
+public import EthLib.Execution.Transactions.FrameInclusion
 public import EthLib.Execution.Transactions.FrameProcess
 public import EthLib.Execution.Transactions.Inclusion
 public import EthLib.Execution.Transactions.Network
@@ -83,7 +84,7 @@ An intrinsic gas above the cap of EIP-7825 gets no code, since that cap is not a
 def rpcCode : InclusionError → Option ErrorCode
   -- A gas limit below the intrinsic gas, or below the floor of EIP-7623: 800.
   | .transaction (.insufficientGas ..) => some intrinsicGasTooLow
-  -- No gas is used before, so the block's gas is exceeded exactly above its gas limit: 803.
+  -- No gas is used before, so a gas limit or, for type 6, a reservation above the block's: 803.
   | .gasAllowanceExceeded .. => some gasLimitAboveBlock
   -- A priority fee above the fee cap: 804.
   | .transaction (.priorityFeeGreaterThanMaxFee ..) => some priorityFeeAboveCap
@@ -208,15 +209,17 @@ def nextEnvironment (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) :
     number := header.number + 1
     gasLimit := header.gasLimit
     timestamp := header.timestamp + 1
+    -- A field that no check and no frame run reads: 0.
     difficulty := 0
-    -- Only a frame run needs the recent hashes.
-    blockHashes := []
+    -- BLOCKHASH in a frame run reads the head and its ancestors.
+    blockHashes := v.ancestorHashes head ++ [head.hash]
     -- The base fee that the header rule of EIP-1559 gives the block after the head.
     baseFeePerGas := fun _ => expectedBaseFeeAcross header
     -- EthLib takes 0 for the unknown randomness of the next block.
     prevRandao := fun _ => 0
     -- The excess blob gas after the head, by EIP-4844 and from Fusaka by EIP-7918.
     excessBlobGas := fun _ => UInt64.ofNatLT v.nextExcessBlobGas fits
+    -- A field that no check and no frame run reads: 0.
     parentBeaconBlockRoot := fun _ => 0
     -- As in a simulated block, take the next slot, or 0 when the parent has no slot.
     slotNumber := fun _ => if h : .glamsterdam ≤ head.fork then header.slotNumber h + 1 else 0
@@ -243,13 +246,11 @@ def checkSubmission (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) (tx : 
     Except RpcError Hash32 := do
   let env := v.nextEnvironment fits
   let used : BlockGas := { execution := 0, state := 0, blob := 0 }
-  let head := v.submissionState
+  let headState := v.submissionState
   match tx with
   | .frame frame =>
-    -- BLOCKHASH can read the head and its ancestors.
-    let env := { env with blockHashes := v.ancestorHashes v.head ++ [v.head.hash] }
     -- EIP-8141 names the sender and checks its nonce before running the frames.
-    let inc ← (checkFrameInclusion env.chainId env used head frame).mapError fun
+    let inc ← (checkFrameInclusion env.chainId env used headState frame).mapError fun
       | .transaction (.frameNonce (.tooLow n m)) => submitError (.nonceTooLow n m)
       | .transaction (.frameNonce (.tooHigh n m)) => submitError (.nonceTooHigh n m)
       | e => submitError e
@@ -265,8 +266,8 @@ def checkSubmission (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) (tx : 
   | tx =>
     -- A signature that names no sender fails in the inclusion checks, with its own code.
     let state := match recoverSender (v.head.submissionFork v.config) tx with
-      | .ok sender => withFutureNonce head sender tx
-      | .error _ => head
+      | .ok sender => withFutureNonce headState sender tx
+      | .error _ => headState
     discard <| (checkInclusion env.chainId env used state tx).mapError submitError
     -- EIP-4844 leaves the blob wrapper out of the hash.
     (transactionHash tx).mapError fun _ =>

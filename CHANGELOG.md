@@ -7305,7 +7305,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- On the PQ branch, from Hegotá, `eth_sendRawTransaction` accepts valid [EIP-8141 frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash) and returns their 32-byte signature hash.
+- On the PQ branch, from Hegotá, `eth_sendRawTransaction` accepts valid [EIP-8141 frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash) and returns their 32-byte signature hash ([#7136](https://github.com/ethereum/EthLib/pull/7136)).
   Previously, even a valid frame transaction failed with code 1001, invalid sender.
   Use the sender's current nonce and include the network sidecar when the transaction carries blobs.
   A nonce below the sender's gets code 1 and a nonce above it gets code 2.
