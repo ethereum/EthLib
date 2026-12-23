@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `requestPartialWithdrawal_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) splits a successful request for a partial withdrawal into its two outcomes once, for the 18 proofs in 16 files that took it apart step by step ([#7216](https://github.com/ethereum/EthLib/pull/7216)).
+- In Lean, `requestPartialWithdrawal_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) splits a successful request for a partial withdrawal into its two outcomes once, for 18 of the proofs that took it apart step by step, in 16 files ([#7216](https://github.com/ethereum/EthLib/pull/7216)).
   Either the state stays as it was, or the exit churn takes the amount withdrawn and the entry joins the queue of the state that the churn gives.
   The entry becomes withdrawable `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after the exit epoch.
   No existing statement changes.

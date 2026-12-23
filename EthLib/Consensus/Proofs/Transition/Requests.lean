@@ -401,9 +401,7 @@ theorem processPendingConsolidations_of_slashable
   have late : ¬source.withdrawableEpoch ≤ getCurrentEpoch state + 1 := UInt64.not_le.mpr early
   exact mem_dropWhile_of_eq_false (by simp [found, unslashed, late]) pending
 
-/-- A successful request for a partial withdrawal leaves the state, or updates the exit churn.
-
-When it updates the exit churn, it also appends one entry to the queue of the churned state. -/
+/-- A partial withdrawal leaves the state, or charges the exit churn and queues one entry. -/
 theorem requestPartialWithdrawal_steps {electra : .pectra ≤ fork} {index : ValidatorIndex}
     {validator : Validator} {amount owed : Gwei}
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
