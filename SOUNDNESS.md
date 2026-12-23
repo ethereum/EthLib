@@ -91,9 +91,9 @@ The report itself also prints the number of rules at each fork.
 | bellatrix | 1515 | 101 |
 | shapella | 1526 | 101 |
 | dencun | 1538 | 101 |
-| pectra | 1564 | 101 |
-| fusaka | 1571 | 101 |
-| glamsterdam | 1682 | 107 |
+| pectra | 1565 | 101 |
+| fusaka | 1572 | 101 |
+| glamsterdam | 1683 | 107 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -6195,21 +6195,24 @@ From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of t
 Either some epoch of the leak run does not leak or raises the finalized epoch, or the slot step at the end of `e + 1` finalizes `(e, C)`.
 Here `e` and `e + 1` are two epochs in a row, the first at or after the epoch of the end of the run, and `C` is the block root of `e`.
 The blocks of each epoch must include a vote for it from every voter outside a missed set, which may differ between the two epochs.
-The attesters of the last slot of an epoch must be in its missed set: their votes reach only blocks of the next epoch.
-On mainnet these are about one voter in 32.
+A block includes a vote at least one slot after the vote, so the voters of the last slot belong in the missed set.
+On mainnet this costs about one voter in 32.
 Each missed set must hold at most `removed` of the voters' stake at the end of the run.
 So the theorem charges the missed sets themselves, not the `bound` largest voters as plausible liveness does, and the 2048 ETH limit below does not apply to it.
 The leak premises are otherwise those of `twoThirdsMargin_of_leakRun`, for a leak run within one fork.
 The margin is `forkStakeMargin` at the end of the run, for a window that reaches `e + 1`; it grows with the gap from the end of the run to `e + 1`.
 `quorum_of_forkStakeMargin` then keeps two thirds for the included voters at the end of each epoch.
 This holds at every fork from Altair, Gloas included, but the guard of the drift fails for a window from before Electra that crosses it.
-The theorem needs a run from a genesis state to the end of the leak run, the guard of the drift there, and the voters outside both missed sets active there.
-No voter outside both missed sets may be slashed at the end of `e + 1`.
+At the end of the leak run the voters need stake of at least `2 * absents.length * threshold + margin + 3 * removed`.
+The theorem needs a run from a genesis state to the end of the leak run and the guard of the drift there.
+Take any voter outside at least one of the missed sets.
+It must be active at the end of the leak run and unslashed at the end of `e + 1`.
 Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.
 That premise comes from how the drift charges slashed validators, not from the protocol, and the adversary controls it: one new slashing of a validator active at the end of `e` or of `e + 1` voids the premise.
 The theorem asks nothing at the end of `e` on the voters' activity and slashing.
 Each included voter is active in its epoch, since it attests in a committee of the epoch (`Run.active_of_included`), and a slashed flag never clears.
-The inclusion itself stays an assumption: no theorem yet derives it from the network model.
+`VoteCoverage.included` supplies the two inclusion premises separately under the network and chain conditions below.
+It leaves the bounds on missed stake and the slashing conditions to the caller.
 `PlausibleLivenessLeak.lean` covers the second case, from Altair (`finality_after_leakRun`).
 Either some epoch of the run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
 No voter becomes slashable in that honest run.
@@ -6260,7 +6263,50 @@ The source holds since no epoch step runs from `C` to the vote: `Store.Reachable
 The cover is the one assumption on the adversary; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987), [arXiv 2203.01315](https://arxiv.org/abs/2203.01315)).
 The theorem also assumes that the anchor block is at the slot of the anchor state, that the blocks held up to the vote have nonzero state roots, and that the voter's block at `C` is at the first slot of `e`.
 `C` must sit at the first slot of `e`, where Gasper lets the boundary block of an epoch sit at an earlier slot; an epoch whose first proposer misses its slot is never anchored.
-No theorem yet shows that these votes reach the blocks of the epoch; from included votes, `Run.currentJustified_of_included` and `Run.finalized_of_included` give justification and finality.
+
+`VoteCoverage.included` (`Consensus/Proofs/VoteInclusion.lean`) gives `Run.IncludesTargetVote` for every voter outside the missed set.
+The run stays in one epoch at one fork and visits the state that an honest store holds for `C`.
+The cover must last from the first attestation deadline until the start of the next epoch.
+The honest stores start from one anchor, hold nonzero state roots and encounter no collision through the epoch and the observation of that state.
+The buffer of RANDAO mixes must have more than `MIN_SEED_LOOKAHEAD + 2` entries.
+
+Each covered voter sends its vote at its deadline.
+Under synchrony, the vote reaches an honest aggregator within one network delay.
+The committee aggregate it sends reaches an honest proposer within a further delay.
+The aggregator must select the vote and successfully construct the aggregate using the committees at the start of the run.
+The voter's cached target state is the boundary state because the boundary block is at the first slot of the epoch.
+The committees stay fixed through the run, so its first state reads the same voter in the message.
+From Electra the aggregator reads the voter and committee from each received message it uses as a single attestation.
+The result concerns attestation messages in the network model and assumes the aggregator's participation.
+The aggregator is any honest validator that sends the aggregate after that delay, from any pool of messages that holds the vote.
+Aggregator selection and the due time of aggregates are not modelled.
+
+The proposer's block body must hold its result for a group that contains the covered aggregate.
+Before Electra the group is that aggregate alone, and the result is the aggregate itself.
+From Electra the result joins the received aggregates of the group, which must have the same data and distinct committees, each with one bit per seat.
+An error or an aggregate signature at infinity gives no result.
+This inclusion is an assumption on the proposer: the theorem does not show that the block has room for the result.
+
+The latest header at the start of the run must predate the proposal slot.
+A state in the run must record that slot in its latest header.
+A block processed there must name the same proposer and have been sent in the execution.
+The proposer must send at most one distinct block for that slot.
+`UnforgedProposals` requires the honest proposer to send its block first.
+These conditions identify the signed block at an actual step of the run.
+Its body holds an attestation with the vote's data.
+In the state just before the block, `getAttestingIndices` includes the voter among that attestation's signers.
+The proposal comes strictly after the vote's slot and still in the same epoch.
+A last-slot vote can only be included in the next epoch, where it counts toward justification only at the end of that epoch, too late for this result.
+
+From Altair, `VoteCoverage.next_source` links consecutive anchored epochs.
+The first run must end at its last slot past the first two epochs and read `C` as its epoch root.
+If the covered voters are unslashed and hold two thirds of the active stake there, the slot step justifies `(e, C)`.
+The next run starts at the result of that step, which may upgrade the state.
+Each epoch needs an anchored execution at its fork, with a store anchor that predates the epoch.
+The two executions may have different honest validators; only the chain links them.
+The theorem does not construct a network execution across a fork upgrade, and an upgrade epoch has no such anchor on a real chain.
+Honest votes at their deadlines in the next epoch then have source `(e, C)` and target the next boundary block.
+Synchrony alone supplies neither a whole epoch of common heads nor a proposer with room.
 
 ### Fast confirmation rule
 
@@ -8930,7 +8976,7 @@ Then the slot step at the last slot makes `(e, C)` the current justified checkpo
 The run may hold any other blocks, which keep the flags; it needs no honest proposer.
 A block accepts an attestation only when its source is the justified checkpoint that the state holds for its target epoch.
 The attesters of the last slot of `e` are not included in `e`, so the voters must hold two thirds without them, as above.
-No theorem yet derives from the network model that the honest attestations of an epoch reach the blocks of the run.
+For an anchored epoch, `VoteCoverage.included` gives the inclusion hypothesis under the delivery, aggregation, proposal and chain conditions of [Inactivity leak](#inactivity-leak).
 
 `Run.finalized_of_included` (same file) chains two such epochs `e` and `e + 1`, the first half of Part 3 of [#6516](https://github.com/ethereum/EthLib/issues/6516).
 The run of `e + 1` starts at the state after the slot step that ends `e`.

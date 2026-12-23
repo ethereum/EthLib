@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `VoteCoverage.included` gives the votes that blocks of an anchored epoch include for voters outside its missed set ([#7200](https://github.com/ethereum/EthLib/pull/7200)).
+  Each vote needs time for both deliveries, successful aggregation and a later proposal on the same chain whose body holds the proposer's attestation for a group with the aggregate.
+  From Altair, an unslashed quorum of those voters can justify that epoch's checkpoint.
+  `VoteCoverage.next_source` shows that honest votes at their deadlines in the next anchored epoch then use that checkpoint as their source.
+  Both theorems are new, in `Consensus/Proofs/VoteInclusion.lean`; they serve the inclusion step of [#6516](https://github.com/ethereum/EthLib/issues/6516).
+
 - In Lean, the Keymanager API sees the stored builder configurations only through the answers of a get ([#7197](https://github.com/ethereum/EthLib/pull/7197)).
   Two tables that answer every get alike give every run of requests the same responses.
   So a set of the empty configuration and a delete leave states that no later request tells apart, as the source says.
