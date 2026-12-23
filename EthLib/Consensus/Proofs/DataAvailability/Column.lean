@@ -197,9 +197,15 @@ theorem PartialDataColumnSidecar.names_nodup {fork : Fork} :
       List String).Nodup := by decide
   exact all.sublist ((List.Sublist.refl _).append (untilNames_sublist _))
 
-instance {preset : Preset} {fork : Fork}
-    [NeZero preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat] :
+/-- A partial sidecar needs a positive inclusion proof depth only when it has a header field. -/
+theorem PartialDataColumnSidecar.lawful_of_depth {preset : Preset} {fork : Fork}
+    (depth : fork < .glamsterdam → NeZero preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat) :
     LawfulSszType (PartialDataColumnSidecar preset fork) :=
+  have : LawfulSszFields (Until .glamsterdam fork
+      (SszList (PartialDataColumnHeader preset fork) 1)) :=
+    lawful_presentFields_of_imp fun before =>
+      have := depth before
+      inferInstance
   .container
     ⟨by
       by_cases before : fork < Fork.glamsterdam
@@ -208,6 +214,11 @@ instance {preset : Preset} {fork : Fork}
      by simp [PartialDataColumnSidecar.names],
      PartialDataColumnSidecar.names_nodup⟩
     (fun _ => rfl) (fun _ => rfl)
+
+instance {preset : Preset} {fork : Fork}
+    [NeZero preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat] :
+    LawfulSszType (PartialDataColumnSidecar preset fork) :=
+  PartialDataColumnSidecar.lawful_of_depth fun _ => inferInstance
 
 instance {preset : Preset} {fork : Fork} :
     LawfulSszType (PartialDataColumnPartsMetadata preset fork) :=

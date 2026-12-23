@@ -35,6 +35,10 @@ Not yet released.
   `VoteCoverage.next_source` shows that honest votes at their deadlines in the next anchored epoch then use that checkpoint as their source.
   Both theorems are new, in `Consensus/Proofs/VoteInclusion.lean`; they serve the inclusion step of [#6516](https://github.com/ethereum/EthLib/issues/6516).
 
+- In Lean, a lawful plain or progressive SSZ container serializes by assembling the encodings of its fields in order.
+  `SszType.serialize_eq_assemble` (new, `Serialization/Proofs/Ssz/Typed/Container.lean`) covers the bytes on success and the exact error on failure.
+  The size proofs for partial sidecars use this equality at Gloas and later forks.
+
 - In Lean, the Keymanager API sees the stored builder configurations only through the answers of a get ([#7197](https://github.com/ethereum/EthLib/pull/7197)).
   Two tables that answer every get alike give every run of requests the same responses.
   So a set of the empty configuration and a delete leave states that no later request tells apart, as the source says.

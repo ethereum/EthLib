@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.DataAvailability.Column
+import EthLib.Base.Proofs.MapM
 import EthLib.Consensus.Proofs.DataAvailability.Column
 import EthLib.Consensus.Proofs.ForkSchedule
 import EthLib.Consensus.Proofs.Types
@@ -78,35 +79,21 @@ private theorem size_of_serialize_partialSidecar {preset : Preset} {fork : Fork}
         sidecar.kzgProofs.data.size * BYTES_PER_PROOF ∧
       data.size < 2 ^ 32 := by
   have absent : ¬fork < .glamsterdam := not_lt_of_switch gloas
-  change encodeStruct (sidecar.cellsPresentBitmap, sidecar.partialColumn, sidecar.kzgProofs,
-    sidecar.header) = _ at wrote
-  simp only [encodeStruct, SszFields.encodes, SszFields.descs, absent, ↓reduceDIte, ↓reduceIte]
-    at wrote
-  cases bitmapWrote : SszType.encode sidecar.cellsPresentBitmap with
-  | error fault => simp [bitmapWrote, bind, Except.bind] at wrote
-  | ok bitmapBytes =>
-  cases cellsWrote : SszType.encode sidecar.partialColumn with
-  | error fault => simp [bitmapWrote, cellsWrote, bind, Except.bind] at wrote
-  | ok cellsBytes =>
-  cases proofsWrote : SszType.encode sidecar.kzgProofs with
-  | error fault => simp [bitmapWrote, cellsWrote, proofsWrote, bind, Except.bind] at wrote
-  | ok proofsBytes =>
-  simp only [bitmapWrote, cellsWrote, proofsWrote, bind, Except.bind, pure, Except.pure] at wrote
-  have bitmapVaries : (SszType.desc (CellsBitList preset fork)).isFixed = false := by
-    simp [SszType.desc, gloas, Desc.isFixed, Desc.fixedSize]
-  have cellsVary : (SszType.desc (ForkList Fork.glamsterdam fork Cell
-      preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
-      (some preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat))).isFixed = false := by
-    simp [SszType.desc, gloas, Desc.isFixed, Desc.fixedSize]
-  have proofsVary : (SszType.desc (ForkList Fork.glamsterdam fork KZGProof
-      preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
-      (some preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat))).isFixed = false := by
-    simp [SszType.desc, gloas, Desc.isFixed, Desc.fixedSize]
-  have size := assemble_size _ _ _ wrote
-  have nameable := assemble_nameable _ _ _ wrote
-  simp only [List.map_cons, List.map_nil, bitmapVaries, cellsVary, proofsVary, List.zip_cons_cons,
-    List.zip_nil_right, headWidth_cons, bodyWidth_cons_variable, headWidth_nil, bodyWidth_nil,
-    Bool.false_eq_true, ↓reduceIte, bytesPerOffset] at size nameable
+  -- An absent header puts no condition on the depth of its inclusion proof.
+  have : LawfulSszType (PartialDataColumnSidecar preset fork) :=
+    PartialDataColumnSidecar.lawful_of_depth fun before => absurd before absent
+  -- The sidecar has three fields, each behind an offset.
+  rw [SszType.serialize_eq_assemble sidecar (.inl rfl) rfl, bind_ok_iff] at wrote
+  simp only [SszFields.descs, SszFields.toValues, absent, ↓reduceIte, ↓reduceDIte,
+    List.zip_cons_cons, List.zip_nil_right, mapM_cons_ok, List.mapM_nil, pure, Except.pure,
+    Except.ok.injEq, ← SszType.serialize_eq] at wrote
+  simp [SszType.desc, gloas, Desc.isFixed, Desc.fixedSize] at wrote
+  obtain ⟨bitmapBytes, cellsBytes, proofsBytes, ⟨bitmapWrote, cellsWrote, proofsWrote⟩,
+    assembled⟩ := wrote
+  have size := assemble_size _ _ _ assembled
+  have nameable := assemble_nameable _ _ _ assembled
+  simp only [List.zip_cons_cons, List.zip_nil_right, headWidth_cons, bodyWidth_cons_variable,
+    headWidth_nil, bodyWidth_nil, Bool.false_eq_true, ↓reduceIte, bytesPerOffset] at size nameable
   have bitmapSize := size_of_serialize_forkBitlist gloas bitmapWrote
   have cellsSize := size_of_serialize_forkList (width := BYTES_PER_CELL) rfl gloas cellsWrote
   have proofsSize := size_of_serialize_forkList (width := BYTES_PER_PROOF) rfl gloas proofsWrote
@@ -252,28 +239,17 @@ theorem exists_serialize_size_eq_computeMaxPartialDataColumnSidecarSize {preset 
   have cellsSize := size_of_serialize_forkList (width := BYTES_PER_CELL) rfl gloas cellsWrote
   have proofsSize := size_of_serialize_forkList (width := BYTES_PER_PROOF) rfl gloas proofsWrote
   simp only [sidecar, Array.size_replicate] at bitmapSize cellsSize proofsSize
-  have bitmapEncoded : SszType.encode sidecar.cellsPresentBitmap = .ok bitmapBytes := bitmapWrote
-  have cellsEncoded : SszType.encode sidecar.partialColumn = .ok cellsBytes := cellsWrote
-  have proofsEncoded : SszType.encode sidecar.kzgProofs = .ok proofsBytes := proofsWrote
-  have bitmapVaries : (SszType.desc (CellsBitList preset fork)).isFixed = false := by
-    simp [SszType.desc, gloas, Desc.isFixed, Desc.fixedSize]
-  have cellsVary : (SszType.desc (ForkList Fork.glamsterdam fork Cell
-      preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
-      (some preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat))).isFixed = false := by
-    simp [SszType.desc, gloas, Desc.isFixed, Desc.fixedSize]
-  have proofsVary : (SszType.desc (ForkList Fork.glamsterdam fork KZGProof
-      preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
-      (some preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat))).isFixed = false := by
-    simp [SszType.desc, gloas, Desc.isFixed, Desc.fixedSize]
+  have : LawfulSszType (PartialDataColumnSidecar preset fork) :=
+    PartialDataColumnSidecar.lawful_of_depth fun before => absurd before absent
   -- The three parts and their offsets stay under `2^32` bytes, so the sidecar serializes.
   obtain ⟨data, wrote⟩ : ∃ data, SszType.serialize sidecar = .ok data := by
-    change ∃ data, encodeStruct (sidecar.cellsPresentBitmap, sidecar.partialColumn,
-      sidecar.kzgProofs, sidecar.header) = _
-    simp only [encodeStruct, SszFields.encodes, SszFields.descs, absent, ↓reduceDIte,
-      ↓reduceIte, bitmapEncoded, cellsEncoded, proofsEncoded, bind, Except.bind, pure,
-      Except.pure, assemble_eq, List.map_cons, List.map_nil, bitmapVaries, cellsVary,
-      proofsVary, List.zip_cons_cons, List.zip_nil_right, headWidth_cons,
-      bodyWidth_cons_variable, headWidth_nil, bodyWidth_nil, Bool.false_eq_true,
+    rw [SszType.serialize_eq_assemble sidecar (.inl rfl) rfl]
+    simp only [SszFields.descs, SszFields.toValues, absent, ↓reduceIte, ↓reduceDIte,
+      List.zip_cons_cons, List.zip_nil_right, List.mapM_cons, List.mapM_nil,
+      ← SszType.serialize_eq, bitmapWrote, cellsWrote, proofsWrote, ok_bind, pure, Except.pure]
+    simp only [List.map_cons, List.map_nil, SszType.desc, gloas, ↓reduceIte, Desc.isFixed,
+      Desc.fixedSize, Option.isSome_none, assemble_eq, List.zip_cons_cons, List.zip_nil_right,
+      headWidth_cons, bodyWidth_cons_variable, headWidth_nil, bodyWidth_nil, Bool.false_eq_true,
       bytesPerOffset]
     split
     · omega

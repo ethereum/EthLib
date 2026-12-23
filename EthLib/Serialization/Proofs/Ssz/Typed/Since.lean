@@ -179,16 +179,17 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
         subst read
         simp [toValues, present, LawfulSszFields.toValues_of_ofValues tail]
 
-/-- A field present when `p` holds, as the last field of a container, is lawful. -/
-theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
-    [LawfulSszType α] : @LawfulSszFields (p → α) (presentFields p α) := by
+/-- A container's last field needs a lawful type only when the field is present. -/
+theorem lawful_presentFields_of_imp {p : Prop} [Decidable p] {α : Type} [SszType α]
+    (lawful : p → LawfulSszType α) : @LawfulSszFields (p → α) (presentFields p α) := by
   refine @LawfulSszFields.mk _ (presentFields p α) ?allWellFormed ?fits ?ofValues_toValues
     ?toValues_of_ofValues ?roots_eq ?ofValues_ne_error ?encodes_eq ?decodeSlots_check
     ?decodeSlots_read
   case ofValues_ne_error =>
     intro values fault count each
     by_cases present : p
-    · match values, count, each with
+    · have := lawful present
+      match values, count, each with
       | [value], _, each =>
         have fits := each (desc α, value) (by simp [descs, present])
         cases made : ofValue (α := α) value with
@@ -201,14 +202,16 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
   case encodes_eq =>
     intro field
     by_cases present : p
-    · simp only [encodes, descs, toValues, dite_eq_left present, ite_eq_left present,
+    · have := lawful present
+      simp only [encodes, descs, toValues, dite_eq_left present, ite_eq_left present,
         LawfulSszType.encode_eq, serializeFields_cons, serializeFields_nil]
       cases Ssz.serialize (desc α) (toValue (field present)) <;> rfl
     · simp [encodes, descs, toValues, present, serializeFields_nil, pure, Except.pure]
   case decodeSlots_check =>
     intro slots
     by_cases present : p
-    · match slots with
+    · have := lawful present
+      match slots with
       | .inline bytes :: _ =>
         rcases LawfulSszType.decode_cases (α := α) bytes with
           ⟨fault, read, dec⟩ | ⟨value, a, read, -, dec⟩ <;>
@@ -220,7 +223,8 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
   case decodeSlots_read =>
     intro slots read bodies made count starts
     by_cases present : p
-    · match slots, made, count, starts with
+    · have := lawful present
+      match slots, made, count, starts with
       | [.inline bytes], made, _, starts =>
         obtain rfl : bodies = [] := List.eq_nil_of_length_eq_zero (by
           simpa [bodyStarts] using starts.symm)
@@ -256,30 +260,36 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
   case roots_eq =>
     intro field
     by_cases present : p
-    · simp only [roots, descs, toValues, present, dite_true, ite_true, LawfulSszType.root_eq,
+    · have := lawful present
+      simp only [roots, descs, toValues, present, dite_true, ite_true, LawfulSszType.root_eq,
         List.zip_cons_cons, List.zip_nil_right, List.mapM_cons, List.mapM_nil]
       cases Ssz.hashTreeRoot (desc α) (toValue (field present)) <;> rfl
     · simp [roots, descs, toValues, present, pure, Except.pure]
   case allWellFormed =>
-    by_cases present : p <;>
-      simp [descs, present, Desc.allWellFormed,
-        LawfulSszType.wellFormed (α := α), bind, Except.bind]
+    by_cases present : p
+    · have := lawful present
+      simp [descs, present, Desc.allWellFormed, LawfulSszType.wellFormed (α := α), bind,
+        Except.bind]
+    · simp [descs, present, Desc.allWellFormed]
   case fits =>
     intro field
     by_cases present : p
-    · simpa [descs, toValues, present] using LawfulSszType.fits (field present)
+    · have := lawful present
+      simpa [descs, toValues, present] using LawfulSszType.fits (field present)
     · simp [descs, toValues, present]
   case ofValues_toValues =>
     intro field
     by_cases present : p
-    · simp [toValues, ofValues, present, LawfulSszType.ofValue_toValue,
+    · have := lawful present
+      simp [toValues, ofValues, present, LawfulSszType.ofValue_toValue,
         Functor.map, Except.map]
     · simp only [toValues, ofValues, present, dite_false]
       exact congrArg Except.ok (funext fun h => absurd h present)
   case toValues_of_ofValues =>
     intro values field read
     by_cases present : p
-    · match values, read with
+    · have := lawful present
+      match values, read with
       | [value], read =>
         simp only [ofValues, present, dite_true] at read
         cases head : ofValue (α := α) value with
@@ -292,6 +302,11 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
     · match values, read with
       | [], _ => simp [toValues, present]
       | _ :: _, read => simp [ofValues, present] at read
+
+/-- A field present when `p` holds, as the last field of a container, is lawful. -/
+theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
+    [LawfulSszType α] : @LawfulSszFields (p → α) (presentFields p α) :=
+  lawful_presentFields_of_imp fun _ => inferInstance
 
 instance {first fork : Fork} {α β : Type} [SszType α] [LawfulSszType α] [SszFields β]
     [LawfulSszFields β] : LawfulSszFields (Since first fork α × β) :=
