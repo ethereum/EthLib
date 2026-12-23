@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, cyclically rotating a PeerDAS missing-cell mask in root-exponent order scales the EIP-7594 recovery vanishing polynomial on any coset of the extended FFT domain ([#7133](https://github.com/ethereum/EthLib/pull/7133)).
+  `evalPolyAt_constructVanishingPolynomial_scale` and `evalPolyAt_constructVanishingPolynomial_rotate` (new, `Cryptography/Proofs/Kzg/RecoveryDomain.lean`) justify reusing precomputed recovery divisor tables across cyclic rotations.
+
 - In Lean, the conversion of an RFC 8259 value to a document is characterized for numbers, arrays, and objects ([#7126](https://github.com/ethereum/EthLib/pull/7126)).
   `Number.toJsonNumber_eq_none_iff` (new, `Base/Proofs/Json/Document.lean`) proves that a number has no Lean JSON number exactly when its power of ten exceeds 100000, the limit EthLib sets under RFC 8259 §9.
   `Value.toJson_arr` (new, same file) proves that an array converts item by item, in order, or stops at the first refused item.
