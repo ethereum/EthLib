@@ -21,6 +21,10 @@ A request from the slot that its status gives never gets ResourceUnavailable.
 A backfill forms a chain in increasing order of slot up to the anchor block.
 
 Each of its blocks but the genesis block carries the signature of its proposer.
+
+A backfill in batches fails at the first rejected batch, else it goes on below the oldest block.
+
+Blocks added below the earliest available slot leave the answers from that slot unchanged.
 -/
 
 @[expose] public section
@@ -588,187 +592,77 @@ theorem serveBlocksByRange_of_advertised {config : Config} {fork : Base.Fork}
   rw [Ne, serveBlocksByRange_eq_resourceUnavailable_iff]
   exact UInt64.not_lt.mpr (UInt64.le_trans (le_advertisedEarliestSlot _ _ _) from_)
 
-/-! ## Independent backfill checks and range reuse across backfill -/
+/-! ## Backfill in batches -/
 
-/-- Reduce independent backfill outcomes newest first into the oldest-first backfill result. -/
-private def collectBackfillOutcomes :
-    List (Except BackfillError ResponseBlock) → Except BackfillError (List ResponseBlock)
-  | [] => .ok []
-  | outcome :: rest =>
-    outcome.bind fun block => (collectBackfillOutcomes rest).map (fun blocks => blocks ++ [block])
-
-/-- The longest leading prefix of successful backfill outcomes. -/
-def acceptedBackfillOutcomes
-    (outcomes : List (Except BackfillError ResponseBlock)) : List ResponseBlock :=
-  (outcomes.takeWhile Except.isOk).filterMap Except.toOption
-
-/-- A leading successful outcome is prepended to the accepted prefix. -/
-private theorem acceptedBackfillOutcomes_ok (block : ResponseBlock)
-    (outcomes : List (Except BackfillError ResponseBlock)) :
-    acceptedBackfillOutcomes (.ok block :: outcomes) =
-      block :: acceptedBackfillOutcomes outcomes := by
-  unfold acceptedBackfillOutcomes
-  rw [List.takeWhile_cons, ite_eq_left (by rfl)]
-  rfl
-
-/-- A leading error stops the accepted prefix immediately. -/
-private theorem acceptedBackfillOutcomes_error (err : BackfillError)
-    (outcomes : List (Except BackfillError ResponseBlock)) :
-    acceptedBackfillOutcomes (.error err :: outcomes) = [] := by
-  unfold acceptedBackfillOutcomes
-  rw [List.takeWhile_cons, ite_eq_right (by intro h; cases h)]
-  rfl
-
-/-- Every prefix within the accepted length collects to the reversed accepted prefix. -/
-private theorem collectBackfillOutcomes_take_of_le
-    (outcomes : List (Except BackfillError ResponseBlock)) (count : Nat)
-    (within : count ≤ (acceptedBackfillOutcomes outcomes).length) :
-    collectBackfillOutcomes (outcomes.take count) =
-      .ok ((acceptedBackfillOutcomes outcomes).take count).reverse := by
-  induction count generalizing outcomes with
-  | zero => simp [collectBackfillOutcomes]
-  | succ count ih =>
-    cases outcomes with
-    | nil => simp [acceptedBackfillOutcomes] at within
-    | cons outcome rest =>
-      cases outcome with
-      | error => simp [acceptedBackfillOutcomes_error] at within
-      | ok block =>
-        rw [acceptedBackfillOutcomes_ok, List.length_cons] at within
-        rw [List.take_succ_cons, collectBackfillOutcomes,
-          ih rest (Nat.le_of_succ_le_succ within), acceptedBackfillOutcomes_ok,
-          List.take_succ_cons, List.reverse_cons]
-        rfl
-
-/-- Past the accepted prefix, every longer prefix fails with the first error. -/
-private theorem collectBackfillOutcomes_take_of_lt
-    (outcomes : List (Except BackfillError ResponseBlock))
-    (incomplete : (acceptedBackfillOutcomes outcomes).length < outcomes.length) :
-    ∃ err, outcomes[(acceptedBackfillOutcomes outcomes).length]? = some (.error err) ∧
-      ∀ count, (acceptedBackfillOutcomes outcomes).length < count →
-        collectBackfillOutcomes (outcomes.take count) = .error err := by
-  induction outcomes with
-  | nil => simp at incomplete
-  | cons outcome rest ih =>
-    cases outcome with
-    | error err =>
-      refine ⟨err, by rw [acceptedBackfillOutcomes_error]; rfl, ?_⟩
-      intro count past
-      cases count with
-      | zero => omega
-      | succ => rw [List.take_succ_cons, collectBackfillOutcomes]; rfl
+/-- A backfill of two batches is the backfill of the newer one, resumed below its oldest block. -/
+private theorem backfillBlocks_append {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork}
+    (newer older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)) :
+    ∀ (expectedRoot : Root) (childSlot : Slot),
+      backfillBlocks config checks anchorState expectedRoot childSlot (newer ++ older) =
+        (backfillBlocks config checks anchorState expectedRoot childSlot newer).bind
+          fun accepted =>
+            -- With no block accepted, the older batch starts below the same block.
+            (backfillBlocks config checks anchorState
+              ((accepted.head?.map (·.parentRoot)).getD expectedRoot)
+              ((accepted.head?.map (·.slot)).getD childSlot) older).map (· ++ accepted) := by
+  induction newer with
+  | nil =>
+    intro expectedRoot childSlot
+    show _ = Except.map (· ++ []) (backfillBlocks config checks anchorState expectedRoot childSlot
+      older)
+    cases found : backfillBlocks config checks anchorState expectedRoot childSlot older <;>
+      simp [found, Except.map]
+  | cons entry rest ih =>
+    intro expectedRoot childSlot
+    obtain ⟨_, signed⟩ := entry
+    simp only [List.cons_append, backfillBlocks, ih]
+    cases backfillBlock config checks anchorState expectedRoot childSlot signed with
+    | error => rfl
     | ok block =>
-      rw [acceptedBackfillOutcomes_ok, List.length_cons, List.length_cons] at incomplete
-      obtain ⟨err, first, later⟩ := ih (Nat.lt_of_succ_lt_succ incomplete)
-      rw [acceptedBackfillOutcomes_ok, List.length_cons, List.getElem?_cons_succ]
-      refine ⟨err, first, ?_⟩
-      intro count past
-      cases count with
-      | zero => omega
-      | succ count =>
-        rw [List.take_succ_cons, collectBackfillOutcomes, later count (Nat.lt_of_succ_lt_succ past)]
-        rfl
+      cases found : backfillBlocks config checks anchorState block.parentRoot block.slot rest with
+      | error => simp [found, bind, Except.bind]
+      | ok accepted =>
+        -- The older batch starts below the oldest block accepted so far.
+        cases accepted with
+        | nil =>
+          cases below :
+              backfillBlocks config checks anchorState block.parentRoot block.slot older <;>
+            simp [found, below, bind, Except.bind, Except.map, pure, Except.pure]
+        | cons oldest more =>
+          cases below :
+              backfillBlocks config checks anchorState oldest.parentRoot oldest.slot older <;>
+            simp [found, below, bind, Except.bind, Except.map, pure, Except.pure]
 
-/-- The independent per-block backfill checks against each immediate successor header. -/
-def backfillChecks (config : Config) (checks : SignatureChecks)
-    (anchorState : BeaconState preset fork)
-    (start : Except BackfillError ResponseBlock)
-    (signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)) :
-    List (Except BackfillError ResponseBlock) :=
-  let headers :=
-    signedBlocks.map (fun entry => (ResponseBlock.ofSigned entry.2).mapError BackfillError.ssz)
-  List.zipWith (fun child entry => child.bind fun block =>
-    backfillBlock config checks anchorState block.parentRoot block.slot entry.2)
-    (start :: headers) signedBlocks
+/-- A batch that the backfill rejects makes every longer backfill fail with the same error. -/
+theorem backfillBlocks_append_of_error {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork} {expectedRoot : Root} {childSlot : Slot}
+    {newer older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
+    {err : BackfillError}
+    -- The backfill rejects the newer batch with the error `err`.
+    (failed : backfillBlocks config checks anchorState expectedRoot childSlot newer = .error err) :
+    -- The backfill of the newer batch followed by any older one fails with that error.
+    backfillBlocks config checks anchorState expectedRoot childSlot (newer ++ older) =
+      .error err := by
+  rw [backfillBlocks_append, failed]
+  rfl
 
-/-- Sequential backfill of a prefix agrees with collecting the independent checks of that prefix. -/
-private theorem backfillBlocks_take_eq_collect (config : Config) (checks : SignatureChecks)
-    (anchorState : BeaconState preset fork) (anchor : ResponseBlock)
-    (signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork))
-    (count : Nat) :
-    -- Sequential backfill of the prefix agrees with collecting its independent checks.
-    backfillBlocks config checks anchorState anchor.parentRoot anchor.slot
-        (signedBlocks.take count) =
-      collectBackfillOutcomes ((backfillChecks config checks anchorState (.ok anchor)
-        signedBlocks).take count) := by
-  induction count generalizing anchor signedBlocks with
-  | zero => simp only [List.take_zero, backfillBlocks, collectBackfillOutcomes]; rfl
-  | succ count ih =>
-    cases signedBlocks with
-    | nil =>
-      simp only [List.take_nil, backfillBlocks, backfillChecks, List.map_nil,
-        List.zipWith_nil_right, collectBackfillOutcomes]
-      rfl
-    | cons entry rest =>
-      obtain ⟨blockFork, signed⟩ := entry
-      rw [List.take_succ_cons, backfillBlocks]
-      have step :
-          backfillChecks config checks anchorState (.ok anchor) (⟨blockFork, signed⟩ :: rest) =
-            backfillBlock config checks anchorState anchor.parentRoot anchor.slot signed ::
-              backfillChecks config checks anchorState
-                ((ResponseBlock.ofSigned signed).mapError BackfillError.ssz) rest := rfl
-      rw [step, List.take_succ_cons, collectBackfillOutcomes]
-      cases ok : backfillBlock config checks anchorState anchor.parentRoot anchor.slot signed with
-      | error => rfl
-      | ok block =>
-        rw [(backfillBlock_ok ok).1]
-        change (backfillBlocks config checks anchorState block.parentRoot block.slot
-            (rest.take count)).bind (fun blocks => .ok (blocks ++ [block])) =
-          (collectBackfillOutcomes ((backfillChecks config checks anchorState (.ok block)
-            rest).take count)).map (fun blocks => blocks ++ [block])
-        rw [ih block rest]
-        cases collectBackfillOutcomes
-          ((backfillChecks config checks anchorState (.ok block) rest).take count) <;> rfl
+/-- After an accepted batch, the backfill goes on below its oldest block, with the next batch. -/
+theorem backfillBlocks_append_of_ok {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork} {expectedRoot : Root} {childSlot : Slot}
+    {newer older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
+    {oldest : ResponseBlock} {accepted : List ResponseBlock}
+    -- The backfill accepts the newer batch, with `oldest` as its oldest block.
+    (passed : backfillBlocks config checks anchorState expectedRoot childSlot newer =
+      .ok (oldest :: accepted)) :
+    -- The backfill of both batches is that of the older one below `oldest`, then the newer one.
+    backfillBlocks config checks anchorState expectedRoot childSlot (newer ++ older) =
+      (backfillBlocks config checks anchorState oldest.parentRoot oldest.slot older).map
+        (· ++ oldest :: accepted) := by
+  rw [backfillBlocks_append, passed]
+  rfl
 
-/-- The accepted prefix of backfill from an anchor is the leading error-free prefix of checks. -/
-theorem backfillFromAnchor_take_eq_ok (config : Config) (checks : SignatureChecks)
-    (anchorState : BeaconState preset fork) (anchorRoot : Root)
-    (signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork))
-    {count : Nat}
-    -- The prefix length is within the leading error-free prefix of the independent checks.
-    (within : count ≤ (acceptedBackfillOutcomes (backfillChecks config checks anchorState
-      (.ok ⟨anchorState.latestBlockHeader.slot, anchorState.latestBlockHeader.parentRoot,
-        anchorRoot⟩) signedBlocks)).length) :
-    -- Backfilling that prefix succeeds with those accepted blocks in oldest-first order.
-    backfillFromAnchor config checks anchorState (signedBlocks.take count) =
-      .ok ((acceptedBackfillOutcomes (backfillChecks config checks anchorState
-        (.ok ⟨anchorState.latestBlockHeader.slot, anchorState.latestBlockHeader.parentRoot,
-          anchorRoot⟩) signedBlocks)).take count).reverse := by
-  have agree := backfillBlocks_take_eq_collect config checks anchorState
-    ⟨anchorState.latestBlockHeader.slot, anchorState.latestBlockHeader.parentRoot, anchorRoot⟩
-    signedBlocks count
-  exact agree.trans (collectBackfillOutcomes_take_of_le _ count within)
-
-/-- Past the accepted prefix, backfill from an anchor returns the first failing error. -/
-theorem backfillFromAnchor_take_eq_error (config : Config) (checks : SignatureChecks)
-    (anchorState : BeaconState preset fork) (anchorRoot : Root)
-    (signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork))
-    -- Some independent check fails before the end of the input list.
-    (incomplete : (acceptedBackfillOutcomes (backfillChecks config checks anchorState
-      (.ok ⟨anchorState.latestBlockHeader.slot, anchorState.latestBlockHeader.parentRoot,
-        anchorRoot⟩) signedBlocks)).length < signedBlocks.length) :
-    -- The first failing check names the error returned by every longer prefix.
-    ∃ err, (backfillChecks config checks anchorState
-      (.ok ⟨anchorState.latestBlockHeader.slot, anchorState.latestBlockHeader.parentRoot,
-        anchorRoot⟩) signedBlocks)[(acceptedBackfillOutcomes (backfillChecks config checks
-          anchorState (.ok ⟨anchorState.latestBlockHeader.slot,
-            anchorState.latestBlockHeader.parentRoot, anchorRoot⟩) signedBlocks)).length]? =
-        some (.error err) ∧
-      -- Every prefix past the accepted length returns that same error.
-      ∀ count, (acceptedBackfillOutcomes (backfillChecks config checks anchorState
-        (.ok ⟨anchorState.latestBlockHeader.slot, anchorState.latestBlockHeader.parentRoot,
-          anchorRoot⟩) signedBlocks)).length < count →
-        backfillFromAnchor config checks anchorState (signedBlocks.take count) = .error err := by
-  let anchor : ResponseBlock :=
-    ⟨anchorState.latestBlockHeader.slot, anchorState.latestBlockHeader.parentRoot, anchorRoot⟩
-  have len : (backfillChecks config checks anchorState (.ok anchor) signedBlocks).length =
-      signedBlocks.length := by
-    simp [backfillChecks, List.length_zipWith]
-  obtain ⟨err, first, later⟩ := collectBackfillOutcomes_take_of_lt
-    (backfillChecks config checks anchorState (.ok anchor) signedBlocks) (len.symm ▸ incomplete)
-  exact ⟨err, first, fun count past =>
-    (backfillBlocks_take_eq_collect config checks anchorState anchor signedBlocks count).trans
-      (later count past)⟩
+/-! ## Serving blocks by range across a backfill -/
 
 /-- Prepending older blocks keeps a range answer unchanged exactly outside the new slot window. -/
 theorem serveBlocksByRange_eq_of_olderPrefix_iff {config : Config} {fork : Base.Fork}
@@ -796,44 +690,5 @@ theorem serveBlocksByRange_eq_of_olderPrefix_iff {config : Config} {fork : Base.
     refine iff_of_true ?_ (Or.inr avail)
     simp only [serveBlocksByRange, below, present, ↓reduceIte, prepended, List.dropWhile_append,
       gone, List.isEmpty_nil]
-
-/-- A right page read before backfill and a left page read after it recover the combined range. -/
-theorem serveBlocksByRange_partition_of_olderPrefix {config : Config} {fork : Base.Fork}
-    {old new : BlockHistory} {older : List ResponseBlock}
-    {whole left right : BeaconBlocksByRangeRequest}
-    {leftBlocks rightBlocks : List ResponseBlock}
-    -- The later history moves its earliest available slot earlier or leaves it unchanged.
-    (moves : new.earliestAvailableSlot ≤ old.earliestAvailableSlot)
-    -- The later history prepends the older blocks to the earlier history.
-    (prepended : new.blocks = older ++ old.blocks)
-    -- Every prepended block lies strictly below the earlier history earliest available slot.
-    (strictlyOlder : ∀ block ∈ older, block.slot < old.earliestAvailableSlot)
-    -- The blocks of the later history are in strictly increasing order of slot.
-    (ascending : ResponseBlock.slotsAscending new.blocks = true)
-    -- The left request starts where the combined request starts.
-    (start : left.startSlot = whole.startSlot)
-    -- The right request starts right after the left request.
-    (boundary : right.startSlot.toNat = left.startSlot.toNat + left.count.toNat)
-    -- The combined count is the sum of the two counts.
-    (count : whole.count.toNat = left.count.toNat + right.count.toNat)
-    -- The later history serves the left request.
-    (leftServed : serveBlocksByRange config fork new left = .blocks leftBlocks)
-    -- The earlier history already served the right request.
-    (rightServed : serveBlocksByRange config fork old right = .blocks rightBlocks) :
-    -- The later history serves the combined request as the two pages joined and cut to the cap.
-    serveBlocksByRange config fork new whole =
-      .blocks ((leftBlocks ++ rightBlocks).take (config.maxRequestBlocks fork).toNat) := by
-  -- A served right request on the earlier history starts at or after its earliest available slot.
-  have rightAvail : old.earliestAvailableSlot ≤ right.startSlot := by
-    refine UInt64.not_lt.mp fun below => ?_
-    rw [← serveBlocksByRange_eq_resourceUnavailable_iff (config := config) (fork := fork)] at below
-    rw [below] at rightServed
-    cases rightServed
-  have rightSame :
-      serveBlocksByRange config fork old right = serveBlocksByRange config fork new right :=
-    (serveBlocksByRange_eq_of_olderPrefix_iff moves prepended strictlyOlder right).mpr
-      (Or.inr rightAvail)
-  exact serveBlocksByRange_partition ascending start boundary count leftServed
-    (rightSame.symm.trans rightServed)
 
 end EthLib.Consensus.Proofs.ReqResp.Serving
