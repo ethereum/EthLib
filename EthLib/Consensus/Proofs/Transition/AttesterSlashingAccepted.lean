@@ -404,7 +404,7 @@ theorem processAttesterSlashing_eq_noneSlashed_of_single {config : Config}
     -- The second signature verifies in the same way, at the target epoch of its own data.
     (signedSecond : SignsAttestationAt config checks state validator.pubkey
       slashing.attestation2.data slashing.attestation2.signature) :
-    -- The step fails with the error that none of its one validator is slashed.
+    -- The step fails with the error that it slashed none of its one candidate.
     processAttesterSlashing config checks state slashing = .error (.noneSlashed 1) := by
   have indices : slashingIndices slashing = [index] := by
     simp [slashingIndices, first, second, sortedSet_singleton]

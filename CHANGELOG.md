@@ -6734,10 +6734,10 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `DirectSafety.processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) covers a block any number of epochs after `x`, across fork upgrades ([#7203](https://github.com/ethereum/EthLib/pull/7203)).
+- In Lean, `DirectSafety.processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) covers a block in a later epoch than `x`, within the bounds of its premise, across fork upgrades ([#7203](https://github.com/ethereum/EthLib/pull/7203)).
   The fork of the block is quantified per block: `attesters` and `penalty` move from the top-level hypotheses to premises of each block, and `sameFork1`, `sameFork2` and the one-epoch bound are gone.
   Each vote is read at the fork of the block, or at the fork before it with its target before the upgrade; for the old hypotheses, pass `.inl sameFork1` and `.inl sameFork2`.
-  The premise for a later epoch also bounds the block, when no exit is set at `x`, by the lookahead and the withdrawal delay after `x`; a block in the next epoch meets it, since the delay is positive.
+  The premise for a later epoch also bounds the block's epoch, for a validator unslashed with no exit at `x`, by the epoch of `x` plus the lookahead and the withdrawal delay; a block in the next epoch meets it, since the delay is positive.
   An already slashed validator now gives `.error (.noneSlashed 1)` for the slashing, and an accepted slashing leaves the validator slashed with its key after a block that succeeds.
   `versionAt_eq_of_nextConsensusFork` (`Transition/ForkVersions.lean`) and `processAttesterSlashing_eq_noneSlashed_of_single` (`Transition/AttesterSlashingAccepted.lean`) are new.
 

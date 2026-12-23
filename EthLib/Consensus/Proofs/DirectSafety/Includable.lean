@@ -384,7 +384,7 @@ private theorem slashable_of_active {config : Config} {checks : SignatureChecks}
 
 Unslashed at `x`, it must not be withdrawable by the epoch of the turn.
 
-With no exit at `x`, the turn must be at most the lookahead plus the withdrawal delay after `x`. -/
+With no exit at `x`, the turn is at most the lookahead and delay epochs after `x`. -/
 private theorem slashable_of_laterEpoch {config : Config} {checks : SignatureChecks}
     -- A run from `g` reaches `x`.
     {g x : ForkedBeaconState preset} (shared : Run config checks g x)
@@ -405,7 +405,7 @@ private theorem slashable_of_laterEpoch {config : Config} {checks : SignatureChe
     -- If unslashed at `x`, the record is not yet withdrawable at the epoch of `advanced`.
     (withdrawableBound : validator.slashed = false →
       (getCurrentEpoch advanced).toNat < validator.withdrawableEpoch.toNat ∧
-      -- With no exit at `x`, the epoch of `advanced` is at most the lookahead and delay after `x`.
+      -- With no exit at `x`, `advanced` is at most the lookahead and delay epochs after `x`.
       (validator.exitEpoch = FAR_FUTURE_EPOCH →
         (getCurrentEpoch advanced).toNat ≤
           (getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat +
@@ -583,7 +583,7 @@ private theorem processAttesterSlashing_single_eq_noneSlashed {config : Config}
     (already : validator.slashed = true)
     -- The preset allows one attester or more, so a list of one index fits.
     (attesters : 1 ≤ maxAttesters preset fork) :
-    -- The slashing fails with the error that none of its one validator is slashed.
+    -- The slashing fails with the error that it slashed none of its one candidate.
     processAttesterSlashing config checks state
         (singleAttesterSlashing index first second firstSignature secondSignature attesters) =
       .error (.noneSlashed 1) := by
@@ -710,14 +710,14 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
           -- If unslashed at `x`, the validator's withdrawable epoch there is after the block's.
           (validator.slashed = false →
             block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat < validator.withdrawableEpoch.toNat ∧
-            -- With no exit at `x`, the block is at most the lookahead and the delay after `x`.
+            -- With no exit at `x`, the block is at most the lookahead and delay epochs after `x`.
             (validator.exitEpoch = FAR_FUTURE_EPOCH →
               block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤
                 (getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat +
                   config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat))) →
-        -- The first vote is read at the block's fork, or at the fork before, from its start.
+        -- The first vote is read at the block's fork.
         (z1.fork = blockFork ∨
-          -- In that case its target is before the upgrade to the block's fork.
+          -- Or at the fork before, with its target before the upgrade and not before its start.
           ∃ upgrade, config.nextConsensusFork z1.fork = some (blockFork, upgrade) ∧
             d1.target.epoch < upgrade ∧ z1.state.forkVersions.epoch ≤ d1.target.epoch) →
         -- The second vote is read in the same way.
@@ -731,7 +731,7 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
         -- Its body contains the slashing of that validator by those votes, at a position.
         block.body.attesterSlashings.data.toList[j]? =
           some (singleAttesterSlashing index d1 d2 s1 s2 attesters) →
-        -- At the state those steps reach, not after the block, a record `later` is at `index`.
+        -- At the state those steps reach, a record `later` is at `index`.
         ∃ later, getValidator turn index = .ok later ∧
           -- That record still has the key.
           later.pubkey = key ∧

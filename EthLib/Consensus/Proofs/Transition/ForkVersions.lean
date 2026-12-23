@@ -287,7 +287,7 @@ theorem versionAt_eq_of_nextConsensusFork {fork0 : Fork} {eth1BlockHash : Hash32
     (before : epoch < upgrade)
     -- The epoch is not before the epoch that `earlier` records for its own fork.
     (started : earlier.state.forkVersions.epoch ≤ epoch) :
-    -- Both states read the same version at the epoch: that of the fork of `earlier`.
+    -- Both states read the same version at the epoch.
     later.state.forkVersions.versionAt epoch = earlier.state.forkVersions.versionAt epoch := by
   rcases forkEntry_of_genesis_chainSteps initialized toLater with
     ⟨early, -⟩ | ⟨previous, first, nextLater, versionsLater⟩
