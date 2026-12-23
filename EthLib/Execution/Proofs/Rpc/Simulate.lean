@@ -363,6 +363,18 @@ theorem lt_of_checkOrder {blockTime number time : Nat} {bs : List PlannedBlock}
     · obtain ⟨hNumber', hTime'⟩ := ih hRest x hx
       exact ⟨by omega, by omega⟩
 
+/-- When the blocks pass the order check, numbers and times grow strictly along the list. -/
+theorem pairwise_of_checkOrder {blockTime number time : Nat} {bs : List PlannedBlock}
+    -- The blocks pass the order check after `number` and `time`.
+    (h : checkOrder blockTime number time bs = .ok ()) :
+    -- Earlier blocks precede later ones in both number and time.
+    bs.Pairwise (fun a b => a.number < b.number ∧ a.time < b.time) := by
+  induction bs generalizing number time with
+  | nil => exact .nil
+  | cons b bs ih =>
+    obtain ⟨-, -, -, -, hRest⟩ := checkOrder_cons_iff.mp h
+    exact List.pairwise_cons.mpr ⟨lt_of_checkOrder hRest, ih hRest⟩
+
 /-- When the blocks pass the order check, each has a number and a time below `2^64`. -/
 theorem lt_two_pow_of_checkOrder {blockTime number time : Nat} {bs : List PlannedBlock}
     (h : checkOrder blockTime number time bs = .ok ()) :

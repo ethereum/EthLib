@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the forks of blocks in an `eth_simulateV1` plan never decrease.
+  So when the first planned block with calls is from Glamsterdam, or no planned block has calls, tracing transfers leaves the answer unchanged ([#7143](https://github.com/ethereum/EthLib/pull/7143)).
+  `pairwise_of_checkOrder` (new, `Execution/Proofs/Rpc/Simulate.lean`) orders the planned blocks, `planSimulate_forks_pairwise` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) orders their forks, and `planSimulate_glamsterdam_le_or_nil_iff_first` and `simulate_traceTransfers_of_first_calls` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) reduce the hypothesis to the first planned block with calls.
+
 - In Lean, from Glamsterdam, a call with less gas than the price it knows before it reads the callee halts the frame ([#7142](https://github.com/ethereum/EthLib/pull/7142)).
   `price_shortG_of_callStep` and `price_short_of_callStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, CALL, CALLCODE, DELEGATECALL or STATICCALL halts the frame and keeps its starting state and substate.
   Besides the opcode, one premise is that the fork is Glamsterdam or later.
