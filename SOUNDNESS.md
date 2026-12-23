@@ -5468,6 +5468,9 @@ Its own root is not checked against the anchor state.
 The blocks above it must form a chain in increasing order of slot that starts from the anchor block.
 In that chain each block names the one before it as its parent.
 Then each list of blocks that `serveBlocksByRange` answers from those blocks passes the response check of `isValidBlocksByRangeResponse`, at any fork.
+`backfillFromAnchor_take_eq_ok` and `backfillFromAnchor_take_eq_error` show that every prefix up to the first failing independent check succeeds in oldest-first order, and every longer prefix returns that error.
+`serveBlocksByRange_eq_of_olderPrefix_iff` shows that prepending older blocks keeps a range answer unchanged outside the newly filled gap.
+`serveBlocksByRange_partition_of_olderPrefix` combines an earlier right page with a later left page into the capped combined answer.
 No converse is proved: a valid answer does not show that the blocks of the node come from a backfill.
 The caller must supply the chain above the anchor; no theorem derives it from the blocks of the store or from the fork choice.
 No premise concerns the signature of the anchor block or of any block above it; only the backfilled blocks have their signatures checked.

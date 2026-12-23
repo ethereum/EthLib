@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, checkpoint backfill prefixes and range-reply reuse across backfill growth are characterized in `Consensus/Proofs/ReqResp/Serving.lean` ([#7159](https://github.com/ethereum/EthLib/pull/7159)).
+  `backfillChecks`, `acceptedBackfillOutcomes`, `backfillFromAnchor_take_eq_ok`, and `backfillFromAnchor_take_eq_error` (new) show that every prefix up to the first failing independent check succeeds in oldest-first order and every longer prefix returns that error.
+  `serveBlocksByRange_eq_of_olderPrefix_iff` and `serveBlocksByRange_partition_of_olderPrefix` (new) characterize when prepending older blocks leaves a range reply unchanged and combine an earlier right page with a later left page into the capped combined answer.
+
 - In Lean, distinct keys of the KZG blob-binding game, and distinct well-formed batches of cells, encode to distinct bytes ([#7155](https://github.com/ethereum/EthLib/pull/7155)).
   So an oracle on those keys is one on the bytes that the real hash reads.
   `HashKey.challengeInput_injective`, `HashKey.challengeInput_ne_cellBatch` and `CellBatch.challengeInput_injOn` (new, `Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) prove it.
