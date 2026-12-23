@@ -11244,33 +11244,52 @@ A ratio is written with at most 18 decimal places, rounded down, and the rewards
 A blob transaction must come in its network form at the fork of the next block.
 Before Fusaka that form has one proof per blob, and from Fusaka it has cell proofs.
 The raw bytes decode to a network form exactly when the decoder of that form reads them (`decodeRawTransaction_eq_ok_iff`).
-They decode to a transaction of a block exactly when the decoder of a block reads it and it is not a blob transaction.
+They decode to the plain form exactly when the block decoder reads a transaction of a type other than 3 with no blob hashes.
+From Hegotá, a frame transaction (type 6) with blob hashes needs the network form with cell proofs.
+
 The hash of an accepted submission is the hash of the transaction that the raw form holds, without blobs, commitments or KZG proofs (`ChainView.sendRawTransaction_hash`, `Proofs/Rpc/Submit.lean`).
 For types other than 3 and 6, it is the Keccak-256 hash of the raw bytes (`ChainView.sendRawTransaction_keccak`).
-The dispatcher reads the raw bytes and answers with that hash (`ChainView.dispatchMethod_sendRawTransaction`).
+For type 6, [EIP-8141](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash) takes the first 32 bytes of the 40-byte signature hash.
+The dispatcher reads the raw bytes and returns the transaction hash on success (`ChainView.dispatchMethod_sendRawTransaction`).
 A network form is accepted only when its KZG proofs verify against the trusted setup of the view (`ChainView.proofsVerify_of_sendRawTransaction`).
+
 Each code that `rpcCode` gives is in a group that the method lists, within the range of that group (`rpcCode_mem`).
-Two errors with one code are of one kind (`rpcCode_injective`).
+Two errors that `rpcCode` maps to the same code are of one kind (`rpcCode_injective`).
 The mapping is: `insufficientGas` to 800, `gasAllowanceExceeded` to 803, `priorityFeeGreaterThanMaxFee` to 804, `insufficientMaxFeePerGas` to 806, `insufficientBalance` to 809, `nonceTooLow` to 1, `nonceTooHigh` to 2, and `invalidSignature` to 1001.
 Two conditions are wider than their messages.
 The code 800 also covers a gas limit below the floor of EIP-7623.
 The cost behind 809 also counts the blob gas at its fee cap.
-The method checks a transaction with no gas used before it, so the allowance of the block is exceeded exactly when the gas limit is above the block's, the condition of 803.
+The method checks a transaction with no gas used before it.
+Code 803 covers a gas limit above the block limit and, for type 6, a reservation of execution gas or state gas above that limit.
 
-Which transactions a pool keeps is the choice of the node, and EthLib fixes one simple rule.
-The rule accepts a transaction whose raw form decodes and whose blob counts, versioned hashes and KZG proofs are valid (`ChainView.validateNetwork_of_sendRawTransaction`).
-The transaction must also pass the inclusion checks in the next block, against the state of the head.
+Submission is local and does not relay the transaction.
+It succeeds exactly when the bytes decode, any sidecar passes validation, the next excess blob gas fits 64 bits and the transaction passes the local check (`ChainView.sendRawTransaction_eq_ok_iff`).
+The sidecar checks cover the counts, versioned hashes and KZG proofs (`ChainView.validateNetwork_of_sendRawTransaction`).
+EthLib checks inclusion against the state of the head with the fees and gas limit of the next block.
 That next block is one second after the head, its earliest time, an EthLib choice.
 It takes the fork and the blob schedule of the chain at that time, and the gas limit of the head.
 So when a fork or a blob schedule activates by time exactly one second after the head, its fork, its blob schedule and its London gate can differ from those that the fee history gives the next block.
 Its base fee is the one that the header rule gives, from London on (`ChainView.baseFeeOf_nextEnvironment`).
 When both agree on London, it is the base fee of `eth_baseFee` (`ChainView.baseFeeOf_nextEnvironment_eq_baseFee`).
-A nonce above that of the sender is a future transaction, which the rule accepts.
-The checks then read the head with the nonce of the sender raised to that of the transaction (`withFutureNonce_nonce`), so the code 2 never arises.
-From Fusaka, the source lets a node accept proofs per blob and convert them to cell proofs; the rule takes the choice that this "may" leaves, and rejects that form.
+
+A frame transaction names its sender and must match the sender's nonce at the head (`ChainView.frameNonce_of_sendRawTransaction`).
+EthLib maps a lower nonce to code 1 and a higher nonce to code 2.
+The local check succeeds exactly when the transaction passes the inclusion checks and its frames run to a valid result (`ChainView.checkSubmission_frame_eq_ok_iff`).
+For example, a missing payment approval invalidates the transaction, but a later call can revert after approval.
+The [public mempool rules](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#mempool) allow local acceptance even when separate frames approve execution and payment.
+EthLib runs the frames without committing writes or running the system calls that start a block.
+The run uses the head and its ancestors for `BLOCKHASH` and zero for `PREVRANDAO`.
+It takes the next slot number, or zero if the head has no slot.
+
+Other transaction types allow a future nonce.
+Their checks read the head with the nonce of the sender raised to that of the transaction (`withFutureNonce_nonce`).
+
+From Fusaka, the source lets a node convert proofs per blob to cell proofs.
+EthLib rejects the older form.
 A raw form that does not decode, or whose blobs fail their counts, their versioned hashes or their proofs, gets `-32000`.
-A failed inclusion check without a code gets `-32003`.
-The errors of EthLib without a code are `emptyTransaction`, `unsupportedType`, `decoding`, `encoding`, `initCodeTooLarge`, `gasLimitExceeded`, `nonceOverflow`, `wrongChainId`, `noBlobData`, `blobCountExceeded`, `invalidBlobVersionedHash`, `emptyAuthorizationList`, `blobGasLimitExceeded`, `insufficientMaxFeePerBlobGas`, `senderNotEoa` and `missingCode`.
+A failed inclusion check without a code gets `-32003`, as does a frame transaction that proves invalid during execution.
+An execution abort gets the internal error `-32603`.
+The errors without a specific code include `frame`, `frameFee`, `frameExecution`, `emptyTransaction`, `unsupportedType`, `decoding`, `encoding`, `initCodeTooLarge`, `gasLimitExceeded`, `nonceOverflow`, `wrongChainId`, `noBlobData`, `blobCountExceeded`, `invalidBlobVersionedHash`, `emptyAuthorizationList`, `blobGasLimitExceeded`, `insufficientMaxFeePerBlobGas`, `senderNotEoa` and `missingCode`.
 `intrinsicGasAboveLimit` also has none.
 The message of 800 is "Intrinsic gas too low / Intrinsic gas exceeds gas limit", and the cap of EIP-7825 is not a gas limit.
 The code 802 names a minimum that the node configures.

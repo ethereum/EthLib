@@ -1,7 +1,9 @@
 module
 
 public import EthLib.Execution.Network.Transactions
+public import EthLib.Execution.Rpc.Call
 public import EthLib.Execution.Rpc.Fees
+public import EthLib.Execution.Transactions.FrameProcess
 public import EthLib.Execution.Transactions.Inclusion
 public import EthLib.Execution.Transactions.Network
 
@@ -10,9 +12,16 @@ public import EthLib.Execution.Transactions.Network
 
 The method `eth_sendRawTransaction`, which submits a signed transaction.
 
-Source: [`submit.yaml`][submit], at commit `074c220` of execution-apis: the method and its errors.
+[`submit.yaml`][submit] of execution-apis defines the method and its errors.
+
+EIP-8141 defines [how a frame transaction runs][behavior] and [the hash that identifies it][hash].
+
+Its [mempool rules][pool] allow nodes to accept transactions locally without relaying them.
 
 [submit]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/submit.yaml
+[behavior]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
+[hash]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash
+[pool]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#mempool
 -/
 
 @[expose] public section
@@ -199,22 +208,69 @@ def nextEnvironment (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) :
     number := header.number + 1
     gasLimit := header.gasLimit
     timestamp := header.timestamp + 1
-    -- A field that no check reads: 0, or empty.
     difficulty := 0
+    -- Only a frame run needs the recent hashes.
     blockHashes := []
     -- The base fee that the header rule of EIP-1559 gives the block after the head.
     baseFeePerGas := fun _ => expectedBaseFeeAcross header
-    -- A field that no check reads: 0.
+    -- EthLib takes 0 for the unknown randomness of the next block.
     prevRandao := fun _ => 0
     -- The excess blob gas after the head, by EIP-4844 and from Fusaka by EIP-7918.
     excessBlobGas := fun _ => UInt64.ofNatLT v.nextExcessBlobGas fits
-    -- A field that no check reads: 0.
     parentBeaconBlockRoot := fun _ => 0
-    slotNumber := fun _ => 0
+    -- As in a simulated block, take the next slot, or 0 when the parent has no slot.
+    slotNumber := fun _ => if h : .glamsterdam ≤ head.fork then header.slotNumber h + 1 else 0
     -- The blob schedule of the chain at that number and time.
     blobSchedule := v.nextBlobSchedule
     -- The checks of the protocol verifiers of the view.
     verifiers := v.verifiers }
+
+/-- The state after the head, with no writes from the next block. -/
+def submissionState (v : ChainView) : TransactionState :=
+  TransactionState.ofBlock
+    { preState := v.head.postState
+      accountWrites := ∅
+      storageWrites := ∅
+      codeWrites := ∅
+      storageClears := ∅ }
+
+/-- Check a local submission against the head and return its transaction hash.
+
+EthLib runs frame transactions at the current nonce and commits none of their writes.
+
+For other transactions it allows a future nonce. -/
+def checkSubmission (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) (tx : Transaction) :
+    Except RpcError Hash32 := do
+  let env := v.nextEnvironment fits
+  let used : BlockGas := { execution := 0, state := 0, blob := 0 }
+  let head := v.submissionState
+  match tx with
+  | .frame frame =>
+    -- BLOCKHASH can read the head and its ancestors.
+    let env := { env with blockHashes := v.ancestorHashes v.head ++ [v.head.hash] }
+    -- EIP-8141 names the sender and checks its nonce before running the frames.
+    let inc ← (checkFrameInclusion env.chainId env used head frame).mapError fun
+      | .transaction (.frameNonce (.tooLow n m)) => submitError (.nonceTooLow n m)
+      | .transaction (.frameNonce (.tooHigh n m)) => submitError (.nonceTooHigh n m)
+      | e => submitError e
+    -- Only the run can check proofs and payment approval.
+    --
+    -- A reverted execution frame can still belong to a valid transaction.
+    discard <| (processFrameTransaction _ env inc.validation (inc.env frame) inc.fees
+      (baseFeeOf env) (blobGasPriceOf env) inc.state).mapError fun
+        | .invalid reason => submitError (.transaction (.frameExecution reason))
+        | .aborted _ => internalError.toRpcError (some "frame transaction: execution aborted")
+    -- EIP-8141 identifies the transaction by the signature hash computed during validation.
+    return inc.validation.signatureHash
+  | tx =>
+    -- A signature that names no sender fails in the inclusion checks, with its own code.
+    let state := match recoverSender (v.head.submissionFork v.config) tx with
+      | .ok sender => withFutureNonce head sender tx
+      | .error _ => head
+    discard <| (checkInclusion env.chainId env used state tx).mapError submitError
+    -- EIP-4844 leaves the blob wrapper out of the hash.
+    (transactionHash tx).mapError fun _ =>
+      internalError.toRpcError (some "transaction hash: cannot compute the transaction hash")
 
 /-- The hash of a submitted transaction, or the error of the check that it fails.
 
@@ -249,31 +305,9 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
   -- The proofs verify against the trusted setup of the view, else code -32000, EthLib's choice.
   if let .network w := raw then
     (validateNetwork v.kzgSetup fork w).mapError invalid
-  -- The state of the head, with no transaction before this one.
-  let head := TransactionState.ofBlock
-      { preState := v.head.postState
-        accountWrites := ∅
-        storageWrites := ∅
-        codeWrites := ∅
-        storageClears := ∅ }
-  -- Which transactions a pool keeps is the choice of the node, and the source does not fix it.
-  --
-  -- EthLib keeps each transaction that the next block could include, a future nonce allowed.
-  --
-  -- A signature that names no sender fails in the inclusion checks, with its own code.
-  let state := match recoverSender fork raw.tx with
-    | .ok sender => withFutureNonce head sender raw.tx
-    | .error _ => head
   -- The header holds the excess blob gas in 64 bits, so a larger excess builds no next block.
-  let some env := if h : v.nextExcessBlobGas < 2 ^ 64 then some (v.nextEnvironment h) else none
-    | throw (internalError.toRpcError
-        (some "next block: the excess blob gas is 2^64 or more"))
-  -- The inclusion checks in the next block, with no gas used before, else their code.
-  discard <| (checkInclusion v.config.chainId env { execution := 0, state := 0, blob := 0 }
-      state raw.tx).mapError submitError
-  -- EIP-4844 and EIP-8141: return the identifier of the transaction without any blob wrapper.
-  (transactionHash raw.tx).mapError fun _ =>
-    internalError.toRpcError (some "transaction hash: cannot compute the transaction hash")
+  if fits : v.nextExcessBlobGas < 2 ^ 64 then v.checkSubmission fits raw.tx
+  else throw (internalError.toRpcError (some "next block: the excess blob gas is 2^64 or more"))
 
 end ChainView
 
