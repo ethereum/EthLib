@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a state built by hand gets the out-of-range error of the attestation rewards endpoint ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), closes [#7004](https://github.com/ethereum/EthLib/issues/7004)).
+- In Lean, a state built by hand gets the out-of-range error of the attestation rewards endpoint ([#7210](https://github.com/ethereum/EthLib/pull/7210), closes [#7004](https://github.com/ethereum/EthLib/issues/7004)).
   The preset is mainnet with an inactivity penalty quotient of 1 at Altair, and the configuration is mainnet with a score bias of 1.
   `attestationRewardsResponse_outOfRangeState` (new, `Consensus/Proofs/BeaconApi/RewardsOutOfRange.lean`) states it, so `attestationRewardsResponse_ne_rewardOutOfRange_of_altair` needs its hypothesis on the quotient.
   No existing statement changes.
