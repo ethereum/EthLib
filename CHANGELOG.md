@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, replacing proofs of an EIP-8141 frame transaction that its protocol verifiers accept keeps its inclusion and its whole output ([#7148](https://github.com/ethereum/EthLib/pull/7148)).
+  `processFrameTransaction_ok_of_acceptedReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) proves that each new proof of the same claim and length gives the same state, payer, receipts, settlement and logs, when the original runs to an output.
+  `processFrameTransaction_of_rejectedProtocolProof` (new, `Execution/Proofs/Transactions/FrameSubstitution.lean`) proves that, after the earlier proof frames ran, a proof frame at a protocol verifier makes the transaction invalid at that index when its limit misses the warm access charge or the verifier rejects its proof.
+  `processFrameTransaction_proveProtocolInput` (new, `Execution/Proofs/Transactions/HasClaim.lean`) proves that in a transaction that runs to an output, the protocol verifier of each proof frame accepted its claim and proof.
+  `ViewMap.processMessage_message` (new, `Execution/Proofs/Evm/ViewRun.lean`) proves that a change of the frame view that keeps everything an instruction can observe changes only the view of a message call's result.
+  The proof frames at contract verifiers stay fixed, since a new proof can change the precompile reads that the state records.
+
 - In Lean on the PQ branch, the leaf indices of signatures made at the draws of one leanXMSS signer run are distinct and avoid the earlier leaves of the key, when the prover writes the requested leaf into each signature ([#7147](https://github.com/ethereum/EthLib/pull/7147)).
   `XmssSignerRun.nodup_append_leafIndex` (new, `Cryptography/Proofs/Xmss/SignatureLeaves.lean`) proves it for signatures of any purpose, such as EIP-8483 proofs of possession, duties, bids and envelopes.
   The run may crash, restart, and draw leaves whose signatures it never publishes.

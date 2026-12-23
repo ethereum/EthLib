@@ -23,9 +23,9 @@ The transaction hash stays the same too.
 
 The payload hash and proof verification still read the proof bytes.
 
-Source: [EIP-8141][eip-8141].
+Source: [EIP-8141, Unsigned proof bytes][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#signature-hash
+[eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#unsigned-proof-bytes
 -/
 
 @[expose] public section
@@ -411,5 +411,103 @@ theorem frameData_replaceProofData (view : FrameView) (data : Frame → ByteArra
         by_cases htarget : f.mode = .proof
         · simp only [htarget, ite_true]
         · simp only [replaceProofData, htarget, ↓reduceIte]
+
+/-! ## Independent replacements at each position -/
+
+/-- A read that no single replacement function changes also ignores a replacement per position. -/
+private theorem eq_of_proofReplacements {α : Type} {frames others : List Frame}
+    (changes : List.Forall₂ ProofReplacement frames others) (read : List Frame → α)
+    (keeps : ∀ fs data, ProofDataKeepsClaim data fs →
+      read (fs.map (replaceProofData data)) = read fs) :
+    read others = read frames := by
+  -- Both lists become the same list when we fill each proof with zeros.
+  let zero := fun f : Frame => f.claim ++ ByteArray.mk (Array.replicate f.proof.size 0)
+  have shape (fs) : ProofDataKeepsClaim zero fs := by
+    intro f _ _
+    have size : (zero f).size = f.data.size := by
+      simpa [zero] using f.claim_size_add_proof_size
+    refine ⟨size, ?_⟩
+    -- The claim can be shorter than its declared length before validation.
+    rw [← ByteArray.extract_zero_size (b := zero f), ByteArray.extract_extract,
+      Nat.zero_add, Nat.zero_add, size]
+    exact ByteArray.extract_append_eq_left (by simp [Frame.claim])
+  have same : others.map (replaceProofData zero) = frames.map (replaceProofData zero) := by
+    induction changes with
+    | nil => rfl
+    | @cons f g fs gs h _ ih =>
+      rw [List.map_cons, List.map_cons, ih]
+      rcases h with rfl | ⟨hp, d, rfl, hs, hc⟩
+      · rfl
+      · simp only [replaceProofData, hp, ↓reduceIte, zero, Frame.claim, hc,
+          Frame.proof_size, hs, claimLength_eq_of_extract hc]
+  rw [← keeps others zero (shape others), same, keeps frames zero (shape frames)]
+
+/-- Replacing proofs independently preserves all static checks. -/
+theorem checkFrameTransaction_of_proofReplacements (fork : Fork) (chainId : UInt64)
+    {tx : FrameTransaction} {frames : List Frame}
+    (changes : List.Forall₂ ProofReplacement tx.frames frames) :
+    checkFrameTransaction fork chainId { tx with frames } =
+      checkFrameTransaction fork chainId tx :=
+  eq_of_proofReplacements changes (fun fs => checkFrameTransaction fork chainId
+    { tx with frames := fs }) fun fs _ h =>
+      checkFrameTransaction_replaceProofData fork chainId (tx := { tx with frames := fs }) h
+
+/-- Replacing proofs independently preserves the inclusion result, including fees and state. -/
+theorem checkFrameInclusion_of_proofReplacements {fork : Fork} (chainId : UInt64)
+    (block : BlockEnvironment fork) (used : BlockGas)
+    (state : EthLib.Execution.State.TransactionState) {tx : FrameTransaction} {frames : List Frame}
+    (changes : List.Forall₂ ProofReplacement tx.frames frames) :
+    checkFrameInclusion chainId block used state { tx with frames } =
+      checkFrameInclusion chainId block used state tx :=
+  eq_of_proofReplacements changes (fun fs => checkFrameInclusion chainId block used state
+    { tx with frames := fs }) fun fs _ h =>
+      checkFrameInclusion_replaceProofData chainId block used state
+        (tx := { tx with frames := fs }) h
+
+/-- Replacing proofs independently preserves every answer to a claim query. -/
+theorem provesClaim_of_proofReplacements (env : FrameTxEnv) {frames : List Frame}
+    (changes : List.Forall₂ ProofReplacement env.tx.frames frames) (verifier : U256)
+    (claim : ByteArray) :
+    FrameTxEnv.provesClaim { env with tx := { env.tx with frames } } verifier claim =
+      env.provesClaim verifier claim :=
+  eq_of_proofReplacements changes (fun fs => FrameTxEnv.provesClaim
+    { env with tx := { env.tx with frames := fs } } verifier claim) fun fs _ h =>
+      provesClaim_replaceProofData { env with tx := { env.tx with frames := fs } } h verifier claim
+
+/-- Replacing proofs independently preserves every answer of `TXPARAM`. -/
+theorem txParam_of_proofReplacements (view : FrameView) {frames : List Frame}
+    (changes : List.Forall₂ ProofReplacement view.env.tx.frames frames) (pool : Nat)
+    (param : U256) :
+    FrameTxEnv.txParam
+        { view with env := { view.env with tx := { view.env.tx with frames } } } pool param =
+      FrameTxEnv.txParam view pool param := by
+  simp only [FrameTxEnv.txParam, changes.length_eq]
+
+/-- Replacing proofs independently preserves every answer of `FRAMEPARAM`. -/
+theorem frameParam_of_proofReplacements (view : FrameView) {frames : List Frame}
+    (changes : List.Forall₂ ProofReplacement view.env.tx.frames frames) (st : FrameTxState)
+    (index param : U256) :
+    FrameTxEnv.frameParam
+        { view with env := { view.env with tx := { view.env.tx with frames } } } st index param =
+      FrameTxEnv.frameParam view st index param :=
+  eq_of_proofReplacements changes (fun fs => FrameTxEnv.frameParam
+    { view with env := { view.env with tx := { view.env.tx with frames := fs } } }
+    st index param) fun fs _ h =>
+      frameParam_replaceProofData
+        { view with env := { view.env with tx := { view.env.tx with frames := fs } } }
+        h st index param
+
+/-- Replacing proofs independently preserves all data that frames can read. -/
+theorem frameData_of_proofReplacements (view : FrameView) {frames : List Frame}
+    (changes : List.Forall₂ ProofReplacement view.env.tx.frames frames) (index : U256) :
+    FrameTxEnv.frameData
+        { view with env := { view.env with tx := { view.env.tx with frames } } } index =
+      FrameTxEnv.frameData view index :=
+  eq_of_proofReplacements changes (fun fs => FrameTxEnv.frameData
+    { view with env := { view.env with tx := { view.env.tx with frames := fs } } }
+    index) fun fs data _ =>
+      frameData_replaceProofData
+        { view with env := { view.env with tx := { view.env.tx with frames := fs } } }
+        data index
 
 end EthLib.Execution.Transactions

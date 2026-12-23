@@ -9,6 +9,7 @@ public import EthLib.Execution.Proofs.Evm.ProtocolVerifiers
 public import EthLib.Execution.Proofs.Evm.Secp256k1Verifier
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Reads
+public import EthLib.Execution.Proofs.Evm.ViewRun
 public import EthLib.Execution.Proofs.Evm.FrameAgreement
 public import EthLib.Execution.Proofs.Evm.FrameApproval
 public import EthLib.Execution.Proofs.Evm.Eip7997Factory

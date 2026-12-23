@@ -310,6 +310,42 @@ theorem processFrameTransaction_provesClaim_of_isProtocolVerifier {fork : Fork}
   rw [Bool.and_eq_true, decide_eq_true_eq] at hholds
   exact ⟨env.tx.frames[i]'hi, List.getElem_mem hi, hmode, htarget, hres, hholds.1, hholds.2⟩
 
+/-- In a frame transaction that runs to an output, each proof frame at a protocol verifier passed.
+
+Its limit covered the warm access, and the verifier accepted its resolved claim and proof. -/
+theorem processFrameTransaction_proveProtocolInput {fork : Fork}
+    {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
+    {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
+    {precompiles : Address → Option Address} {out : FrameTxOutput} {frame : Frame}
+    -- The transaction is valid.
+    (hval : validateFrameTransaction fork env.tx = .ok validation)
+    -- It runs to an output.
+    (hproc : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee
+      state precompiles = .ok out)
+    -- The frame is one of its frames.
+    (hmem : frame ∈ env.tx.frames)
+    -- It is a proof frame.
+    (hmode : frame.mode = .proof)
+    -- Its target is a protocol verifier.
+    (hver : isProtocolVerifier fork (env.tx.resolveTarget frame) = true) :
+    -- Its limit covers the warm access, and the verifier accepts the claim and the proof.
+    accountAccessCost fork .warm ≤ frame.limits.execution.toNat ∧
+      proveProtocolInput blockEnv.verifiers (env.tx.resolveTarget frame)
+        (verifierInput env frame)
+        (frame.limits.execution.toNat - accountAccessCost fork .warm) = true := by
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hmem
+  unfold processFrameTransaction at hproc
+  obtain ⟨run, hrun, -⟩ := bind_ok_iff.mp hproc
+  obtain ⟨run0, state1, -, -, -, -, -, hproved⟩ :=
+    runFrames_leading_proof env.tx.frames 0 (.start env.tx state) run hrun rfl rfl
+      (SameWrites.refl _) rfl rfl rfl rfl i hi
+      (leading_proof_of_validateFrameTransaction hval hi hmode)
+  rw [proveClaim_of_isProtocolVerifier hver] at hproved
+  injection hproved with hpair
+  obtain ⟨hholds, -⟩ := Prod.mk.inj hpair
+  rw [Bool.and_eq_true, decide_eq_true_eq] at hholds
+  exact hholds
+
 /-- In an included transaction, a proved claim of a protocol verifier passed the check.
 
 Its frame's limit covered warm access. -/
