@@ -16,6 +16,7 @@ public import EthLib.Cryptography.Proofs.AltBn128.PairingLaws
 public import EthLib.Cryptography.Proofs.AltBn128.Nondegenerate
 public import EthLib.Cryptography.Proofs.AltBn128.PairingBilinear
 public import EthLib.Cryptography.Proofs.AltBn128.PairingAte
+public import EthLib.Cryptography.Proofs.AltBn128.PairingTate
 
 /-!
 # `EthLib.Cryptography.Proofs.AltBn128`
