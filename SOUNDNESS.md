@@ -2689,9 +2689,10 @@ The check records the slots it paid to read, even when it cannot afford the next
 After entry, a failed verification leaves the account values, approvals and warm sets unchanged (`executeFrame_keyedVerify_failure`).
 An account without code uses its address and the secp256k1 verifier instead.
 
-The exported leanSPHINCS verifier requires a 40-byte message, so the 32-byte prefix is too short.
-Suppose a transaction passes inclusion and runs through settlement with this verifier.
-If a native `VERIFY` reads `LEANSPHINCS_VERIFIER` from a keyed account, the verifier accepted a signature from a proof frame in that transaction (`checkFrameInclusion_keyedVerify_leanSphincs`, `Proofs/Transactions/LeanSphincsApproval.lean`).
+The leanSPHINCS verifier requires a 40-byte message, so the 32-byte hash is too short.
+This length check precedes the scheme, so the result holds for whatever leanSPHINCS check the block uses.
+Suppose a transaction passes inclusion and runs through settlement.
+If a native `VERIFY` reads `LEANSPHINCS_VERIFIER` from a keyed account, the block's check accepted a signature from a proof frame in that transaction (`checkFrameInclusion_keyedVerify_leanSphincs`, `Proofs/Transactions/LeanSphincsApproval.lean`).
 The message is the full 40-byte transaction signature hash, even when the proof frame encodes it as 40 zero bytes.
 The public key is the 40-byte key that `VERIFY` reads after earlier writes and rollbacks.
 The theorem leaves open who produced the signature.
