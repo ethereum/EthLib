@@ -8145,6 +8145,20 @@ On the kept votes, only the greatest span of the list rule may still report such
 These are facts about the stored spans: of two conflicting votes, the checks still report the one that arrives second.
 The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.
 
+A slasher can stop an update when the new vote's target `c` cannot improve the stored target `t`.
+It compares absolute target epochs because the distance to `t` changes with the epoch.
+An empty entry in the update range still needs a write.
+
+Suppose the backward update finds a least target `t` at epoch `j`.
+By `exists_minTarget_le_of_le`, every earlier epoch in the window has a least target at most `t`.
+So the update can stop when `t <= c`.
+
+Suppose the forward update finds a greatest target `t` at epoch `i`.
+By `exists_le_maxTarget_of_le_of_lt`, every later epoch in the window strictly before `t` has a greatest target at least `t`.
+So the update can stop when `c <= t`, since the vote updates only epochs before `c`.
+The strict bound matters even for a single vote from 2 to 5 in a window from 0 through 7.
+It gives a greatest target of 5 at epoch 4 and none at epoch 5.
+
 ### Optimistic sync
 
 `Consensus/ForkChoice/OptimisticSync.lean` holds the optimistic sync from Bellatrix: the blocks that a node imports before the execution layer judges their payload.
