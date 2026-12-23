@@ -163,7 +163,7 @@ theorem decodeNode_leaf (restOfKey : List Nibble) (value : ByteArray) :
     decodeNode (unencoded (some (.leaf restOfKey value))) = .ok (.leaf restOfKey value) := by
   simp only [unencoded, decodeNode, compactToNibbleList_nibbleListToCompact]
 
-/-- An extension decodes from its item when it consumes a nibble and holds a branch. -/
+/-- An extension decodes from its item when it consumes a nibble and holds a branch or a hash. -/
 theorem decodeNode_extension {keySegment : List Nibble} (hsegment : keySegment ≠ [])
     {subnode : Item}
     -- The child passes the size check of the extension.
@@ -243,11 +243,11 @@ theorem decodeNode_branch (subnodes : Vector Item 16) (value : ByteArray)
   simp only [htake]
   exact branch_checks_ok hchecks hset
 
-/-- An item decodes as the node `node` exactly when it is the RLP structure of a node of `c`.
+/-- An item decodes as the node `node` exactly when it is its RLP structure and passes the checks.
 
 A leaf may have an empty path.
 
-The statement covers the item only, not whether a child held by hash resolves. -/
+The checks read each child for its size and its shape only, and do not decode it. -/
 theorem decodeNode_eq_ok_iff (item : Item) (node : InternalNode) :
     decodeNode item = .ok node ↔
       -- The item is the RLP structure of the node.
@@ -986,8 +986,8 @@ theorem checkReference_of_encodeInternalNode {hash : ByteArray → Hash32}
       simp [checkReference, hencode, Except.mapError, hsize, Bind.bind, Except.bind, pure,
         Except.pure]
     · rw [hempty]
-      rfl
-  · rfl
+      simp [checkReference, pure, Except.pure]
+  · simp [checkReference, size_hashBytes, pure, Except.pure]
 
 /-- The walk follows a child with the honest proof as it walks the child itself. -/
 theorem follow_child (hash : ByteArray → Hash32) {fuel : Nat} {child : Option InternalNode} {encoded : ByteArray}

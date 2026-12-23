@@ -91,13 +91,15 @@ def isBranchItem : Item → Bool
 
 /-- Check how a parent holds a child: inside it only when the child encodes in fewer than 32 bytes.
 
-A byte string is checked when the walk follows it. -/
+A byte string is no child or a hash, and the walk reads the node that it points to. -/
 def checkReference : Item → Except ProofError Unit
   -- `n(I, i) = c(I, i)` only when `||RLP(c(I, i))|| < 32`.
   | .list items => do
     let encoded ← (encode (.list items)).mapError .rlp
     if encoded.size < 32 then pure () else throw (.inlineNode encoded.size)
-  | .bytes _ => pure ()
+  -- `n(I, i)` is `()` for no key, or `KEC(RLP(c(I, i)))` of 32 bytes.
+  | .bytes digest =>
+    if digest.size = 0 ∨ digest.size = 32 then pure () else throw (.invalidReference digest.size)
 
 /-- The node that an item writes, read back as a case of the composition `c` of Appendix D. -/
 def decodeNode : Item → Except ProofError InternalNode

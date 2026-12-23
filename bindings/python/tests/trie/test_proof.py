@@ -175,6 +175,7 @@ def test_empty_value_sets_no_key(node: bytes, key: bytes) -> None:
 # Nodes that the composition c and the node cap n of Appendix D of the Yellow Paper never build.
 # Each vector is built by hand and breaks one rule, on the path of the key 0x12.
 # The root of each proof is the Keccak-256 hash of its first node.
+# A 32-byte reference inside a node is the Keccak-256 hash of the next node.
 _NONCANONICAL = [
     pytest.param(
         # A branch that holds inside it, at the nibble 1, a leaf of 43 bytes.
@@ -211,6 +212,14 @@ _NONCANONICAL = [
         111,
         "sparseBranch",
         id="sparse_branch",
+    ),
+    pytest.param(
+        # The same branch with the byte 0x01 at the nibble 3, off the path.
+        # n gives a child as the empty string or a 32-byte hash, so 0x01 sets no slot.
+        ["d380c2327880" + "01" + "80" * 13],
+        106,
+        "invalidReference (size := 1)",
+        id="sparse_branch_junk_reference",
     ),
     pytest.param(
         # An extension of the nibble 1 that holds inside it a leaf.
