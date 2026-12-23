@@ -4950,6 +4950,9 @@ A reset, or a close each way, takes the stream out of the table, and the rules b
 `step_find?_of_ne` (`Networking/Proofs/Libp2p/MplexSession.lean`) proves that an accepted frame changes the state of its own stream only.
 `run_receive_writeAfterClose` proves that, from an empty table, once the peer has closed or reset a stream, this side refuses its later data on it, or drops it once the stream has closed both ways.
 `closed_of_reset` and `closed_of_closes` prove that a reset, or a close each way, closes a stream, and `run_closed_stays` that a closed stream never opens again.
+`run_drain_of_flight` (`Networking/Proofs/Libp2p/MplexFlight.lean`) proves that pending in-flight suffixes can always be delivered in order from empty tables.
+`next_eq_of_paired` and `find?_eq_of_paired` prove that drained endpoints agree on allocation cursors and reflected stream states.
+`next_eq_of_mem_iff` and `find?_eq_of_mem_iff` prove that any two valid runs with the same sent and received frame sets leave the same cursors and table.
 
 An event of `run` is a frame paired with whether this side received it or sends it.
 The events on streams that this side opened never change the streams that the peer opened, and the reverse holds too.

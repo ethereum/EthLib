@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two mplex endpoints starting from empty tables can always deliver their pending in-flight frames in send order ([#7180](https://github.com/ethereum/EthLib/pull/7180)).
+  Once both sides drain, their allocation cursors and stream tables agree under endpoint reflection.
+  Any two valid mplex runs with the same sent and received frame sets leave the same cursors and table.
+  `directionFrames`, `StreamState.swapSides`, `run_drain_of_flight`, `next_eq_of_paired`, `find?_eq_of_paired`, `next_eq_of_mem_iff` and `find?_eq_of_mem_iff` (new, `Networking/Proofs/Libp2p/MplexFlight.lean`) prove it.
+
 - In Lean, an `eth_getProof` answer that passes its check against the root of a state gives the outcome of that state ([#7184](https://github.com/ethereum/EthLib/pull/7184)).
   For an address with an account, it gives the account, the storage root and every slot word of the state; for an address with none, the fields of an absent account and the word 0 for each slot.
   Otherwise a search over the answer and the state returns a collision of the hash.

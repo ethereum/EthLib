@@ -55,6 +55,7 @@ public import EthLib.Networking.Proofs.Gossip.Subnet
 public import EthLib.Networking.Proofs.Gossip.Topic
 public import EthLib.Networking.Proofs.Gossip.Validation
 public import EthLib.Networking.Proofs.Libp2p.Mplex
+public import EthLib.Networking.Proofs.Libp2p.MplexFlight
 public import EthLib.Networking.Proofs.Libp2p.MplexSession
 public import EthLib.Networking.Proofs.Libp2p.Multiaddr
 public import EthLib.Networking.Proofs.Libp2p.Multistream
