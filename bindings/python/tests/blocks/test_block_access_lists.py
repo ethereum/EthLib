@@ -310,7 +310,7 @@ def test_account_field_count_before_address() -> None:
 
 
 def test_code_change_field_count() -> None:
-    # EIP-7928 at EIPs edba685d, RLP Encoding, puts the code changes last, at field 5.
+    # EIP-7928 at EIPs edba685d, RLP Encoding, puts the code changes last, at index 5 from 0.
     # The change has an index but no bytecode.
     bal = rlp.encode([[bytes(20), [], [], [], [], [[b"\x01"]]]])
     message = _REJECTED + "inField 5 (EthLib.Serialization.Rlp.RlpError.wrongFieldCount 2 1)"
