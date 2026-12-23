@@ -11645,6 +11645,9 @@ The sync committee rewards of a block are in the same module, read from the stat
 `syncCommitteeRewards_indices` shows that the answer names each requested member once, in increasing order of index.
 `syncCommitteeRewards_balance` shows that the sync aggregate step moves the balance of a member that is not the proposer by exactly its reward.
 `syncCommitteeRewards_balance_of_proposer` shows that the proposer moves by its reward plus its share of the reward of each seat that signed.
+`seatsReward_eq` writes a member's net reward as the participant reward times its signed minus unsigned seats.
+`syncCommitteeRewards_sum` sums an unfiltered answer over distinct members to the participant reward times the signed margin.
+`syncCommitteeRewards_sum_pos_iff` and `syncCommitteeRewards_sum_eq_zero_iff` characterize when that sum is positive or zero.
 Both assume that the balance covers the participant reward once per seat of the member, since a balance stops at zero.
 `syncCommitteeRewardsResponse_ok` shows that an answer comes only from a state of Altair or later, and lists the rewards of the request; `syncCommitteeRewardsResponse_of_lt_altair` shows code 400 before Altair.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
