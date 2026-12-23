@@ -12,9 +12,11 @@ The source is [`execution/snap.md`][snap] of the devp2p specifications.
 
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 
-The checks do not read the limit hash.
+The checks do not read the limit hash: an answer past it is still a range of the trie.
 
-A peer may answer past it, as the section GetAccountRange (0x00) says.
+GetAccountRange (0x00) makes a peer pass the limit hash in one case only.
+
+When no account lies between the two hashes, it must send the first account after the limit hash.
 -/
 
 @[expose] public section
