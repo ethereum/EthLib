@@ -11197,6 +11197,9 @@ With that bound, `getBlockRootAtSlot_error` (`Consensus/Proofs/Accessors.lean`) 
 It reads the clause of `computeProposerIndex` that refuses a draw with no candidate, and `epochProposers` gives that refusal code 500.
 That epoch gets code 500, not code 400.
 It needs an epoch of at least one slot.
+`initializeBeaconStateFromEth1_active_of_isValidGenesisState` (`Consensus/Proofs/Transition/Genesis.lean`) and `Genesis.active_of_isValidGenesisState` (`Consensus/Proofs/Transition/Trace.lean`) prove the positive direction at genesis.
+A genesis state built from deposits that passes `isValidGenesisState` has at least `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT` active validators at its current epoch.
+With a nonzero launch count, no proposer answer at genesis gets code 500 from an empty draw.
 `dutiesResponse_proposer_internal_iff_of_lt_fulu` shows that before Fulu a proposer answer gets code 500 at the current epoch exactly when the draw of that epoch fails.
 It needs the bound of `dependentRoot_error` on the slot of the state.
 It reads the clause of `epochProposers` that gives a failed draw code 500.

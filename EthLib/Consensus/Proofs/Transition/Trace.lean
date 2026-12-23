@@ -46,6 +46,18 @@ theorem Genesis.before {g : ForkedBeaconState preset} (genesis : Genesis config 
     g.fork < .altair :=
   lt_altair_of_phase0 genesis.phase0
 
+/-- A launch-valid genesis state built from deposits has enough active validators at its epoch. -/
+theorem Genesis.active_of_isValidGenesisState {g : ForkedBeaconState preset}
+    -- The state is built at Phase 0 from an eth1 block and deposits.
+    (genesis : Genesis config checks g)
+    -- The candidate genesis state passes the launch check.
+    (valid : isValidGenesisState config g.state = true) :
+    -- The active validators at the current epoch meet the minimum launch count.
+    config.MIN_GENESIS_ACTIVE_VALIDATOR_COUNT.toNat ≤
+      (getActiveValidatorIndices g.state (getCurrentEpoch g.state)).length := by
+  obtain ⟨_, _, _, _, computed⟩ := genesis
+  exact initializeBeaconStateFromEth1_active_of_isValidGenesisState computed valid
+
 private theorem header_deposit {fork : Fork} {before after : BeaconState preset fork}
     {deposit : Deposit}
     (ok : processDeposit config checks before deposit = .ok after) :
