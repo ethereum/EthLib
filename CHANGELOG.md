@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
   `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, and `findIdx?_registeredKey` (new, same file) for any state whose distinct keys extend those after the upgrade.
   `applyPendingDeposit_registeredKey` (new, same file) shows that a deposit to that key raises the balance of that validator.
   `PqMigrated.pubkey_cases` (`Consensus/Proofs/Transition/ValidatorKeysPq.lean`) is now public.
