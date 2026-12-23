@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on a reachable fork-choice store, the transition same-slot attestation check agrees with comparing the voted block's slot to the attestation slot ([#7139](https://github.com/ethereum/EthLib/pull/7139)).
+  `isAttestationSameSlot_of_ancestorRoots` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) proves `isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot)` for a canonical ancestor vote at a positive slot within the historical root window.
 - In Lean, the encoded headers of a validated chain segment answer an eth GetBlockHeaders request that rises and skips no block, across fork changes ([#7138](https://github.com/ethereum/EthLib/pull/7138)).
   `checkHeaders_complete` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for a request that starts at the first block, by number or by hash, and asks for at least as many headers.
   `encodedBlockHeader` (new, same file) gives the wire form of a header: its RLP item and the bytes that encode it.

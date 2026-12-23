@@ -4,6 +4,8 @@ public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
+public import EthLib.Consensus.Participation
+import EthLib.Consensus.Proofs.Participation
 
 /-!
 # Proofs: the checkpoints of each block state name ancestors of that block
@@ -1890,5 +1892,101 @@ theorem Store.ForwardReachable.justified_before_current
     have := UInt64.lt_iff_toNat_lt.mp earlier
     rw [← stateEpoch] at this
     omega
+
+
+/-- On a reachable store, the transition same-slot check agrees with the voted block slot. -/
+theorem isAttestationSameSlot_of_ancestorRoots {preset : Preset} {config : Config} {fork : Fork}
+    {anchorState state : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {store : Store preset fork} {head : Root} {data : AttestationData}
+    {votedBlock : BeaconBlock preset fork}
+    -- The store is reachable from the anchor state and block.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor state satisfies the transition invariant.
+    (anchor : Invariant anchorState)
+    -- The anchor block is at or before the anchor state slot.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The historical root window covers at least two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The historical root buffer is nonempty.
+    (nonempty : 0 < preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The anchor state does not hash to the zero root.
+    (anchorRoot : hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
+    -- The head state is stored in the fork-choice store.
+    (storedState : store.blockStates[head]? = some state)
+    -- The voted block is stored in the fork-choice store.
+    (storedBlock : store.blocks[data.beaconBlockRoot]? = some votedBlock)
+    -- The voted block is the canonical ancestor of the head at the attestation slot.
+    (canonical : store.ancestorRoots head data.slot data.beaconBlockRoot)
+    -- The attestation slot is positive.
+    (positive : data.slot ≠ 0)
+    -- The preceding slot is at or after the anchor state slot.
+    (afterAnchor : anchorState.slot ≤ data.slot - 1)
+    -- The attestation slot is strictly before the state slot.
+    (beforeState : data.slot.toNat < state.slot.toNat)
+    -- Adding the historical root window to the attestation slot does not overflow.
+    (fits : data.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The preceding slot lies within the state historical root window.
+    (inWindow : state.slot.toNat ≤ (data.slot - 1).toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    -- The transition same-slot check matches comparing the voted block slot to the vote slot.
+    isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot) := by
+  have one : (1 : UInt64) ≤ data.slot := by
+    rw [UInt64.le_iff_toNat_le]
+    have greater := UInt64.toNat_inj.not.mpr positive
+    simp only [UInt64.toNat_ofNat] at greater ⊢
+    omega
+  have prevNat := UInt64.toNat_sub_of_le data.slot 1 one
+  have prevLe : data.slot - 1 ≤ data.slot := by
+    rw [UInt64.le_iff_toNat_le, prevNat]
+    omega
+  have prevLt : (data.slot - 1).toNat < state.slot.toNat := by omega
+  have prevFits : (data.slot - 1).toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 := by
+    omega
+  have hereIn : state.slot.toNat ≤ data.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
+    omega
+  obtain ⟨here, hereRead⟩ := getBlockRootAtSlot_exists beforeState fits hereIn nonempty
+  obtain ⟨prev, prevRead⟩ := getBlockRootAtSlot_exists prevLt prevFits inWindow nonempty
+  have roots :=
+    (reachable.chainRoots anchor anchorSlot window storedState).resolve_right anchorRoot
+  obtain ⟨expected, expectedWalk, expectedRoot⟩ := canonical
+  obtain ⟨hereNode, hereWalk, hereRoot⟩ := roots.window _ _
+    (UInt64.le_trans afterAnchor prevLe) hereRead
+  obtain ⟨prevNode, prevWalk, prevRoot⟩ := roots.window _ _ afterAnchor prevRead
+  have hereEq : here = data.beaconBlockRoot := by
+    rw [expectedWalk, Except.ok.injEq] at hereWalk
+    exact hereRoot.symm.trans ((congrArg ForkChoiceNode.root hereWalk).symm.trans expectedRoot)
+  have knownExpected : store.blocks[expected.root]? = some votedBlock := by
+    rwa [expectedRoot]
+  obtain ⟨known, knownAt, blockBelow⟩ := Store.getAncestor_le expectedWalk
+  rw [knownExpected, Option.some.injEq] at knownAt
+  subst known
+  have sameBefore : prev = data.beaconBlockRoot ↔ votedBlock.slot ≤ data.slot - 1 := by
+    constructor
+    · intro same
+      obtain ⟨block, found, before⟩ := Store.getAncestor_le prevWalk
+      rw [prevRoot, same, storedBlock, Option.some.injEq] at found
+      exact found ▸ before
+    · intro lower
+      have stop := Store.getAncestor_of_le knownExpected lower
+      rw [Store.getAncestor_trans prevLe expectedWalk, stop, Except.ok.injEq] at prevWalk
+      exact prevRoot.symm.trans ((congrArg ForkChoiceNode.root prevWalk).symm.trans expectedRoot)
+  have sameSlot : prev ≠ data.beaconBlockRoot ↔ votedBlock.slot = data.slot := by
+    have oneNat : (1 : UInt64).toNat = 1 := rfl
+    have oneOrMore := UInt64.le_iff_toNat_le.mp one
+    rw [oneNat] at oneOrMore
+    constructor
+    · intro different
+      have aboveNat : ¬ votedBlock.slot.toNat ≤ (data.slot - 1).toNat :=
+        fun low => different (sameBefore.mpr (UInt64.le_iff_toNat_le.mpr low))
+      have belowNat := UInt64.le_iff_toNat_le.mp blockBelow
+      rw [prevNat, oneNat] at aboveNat
+      exact UInt64.toNat_inj.mp (by omega)
+    · intro same earlier
+      have low := UInt64.le_iff_toNat_le.mp (sameBefore.mp earlier)
+      rw [same, prevNat, oneNat] at low
+      omega
+  simp only [isAttestationSameSlot, positive, ↓reduceIte, hereRead, prevRead, hereEq,
+    bind, Except.bind, beq_self_eq_true, Bool.true_and, pure, Except.pure, Except.ok.injEq]
+  apply Bool.eq_iff_iff.mpr
+  simpa [beq_iff_eq, ne_comm] using sameSlot
 
 end EthLib.Consensus

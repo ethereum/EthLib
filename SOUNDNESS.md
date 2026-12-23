@@ -9159,6 +9159,9 @@ The drift of that bound is counted from the anchor, so the bound loosens as the 
 The theorem assumes that every block was imported with the setting of the signature checks of the run from genesis, and that no upgrade is due at a held slot.
 It also assumes a run from a genesis built from deposits to the anchor state, and the stake floor at each held state up to one epoch past the justified epoch.
 
+`isAttestationSameSlot_of_ancestorRoots` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) bridges gossip and block processing.
+For a canonical ancestor vote in the root window at a positive slot, `isAttestationSameSlot` matches whether the voted block sits at the vote slot.
+
 `Store.Reachable.isViableLeaf_finalized` shows that each viable leaf of a reachable store has the finalized block as its checkpoint block at the finalized epoch.
 The viability check of the specification passes at a genesis finalized epoch whatever the root, so `Store.isViableLeaf_finalized` (`Ghost.lean`) leaves that epoch out.
 In a reachable store the finalized checkpoint is then the anchor checkpoint, and only the anchor block can hold the leaf's chain at slot 0.
