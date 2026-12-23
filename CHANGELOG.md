@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, `processVoluntaryExitRequest_eq_ok_iff` (new, `Consensus/Proofs/Transition/Requests.lean`) states the voluntary exit request of EIP-8531 on every input ([#7173](https://github.com/ethereum/EthLib/pull/7173)).
+  A key that names no validator leaves the state unchanged.
+  Otherwise the first validator with the key exits when it is active, its exit epoch is `FAR_FUTURE_EPOCH`, it has been active for `SHARD_COMMITTEE_PERIOD` epochs and no partial withdrawal of it waits.
+  The state is unchanged when one of these checks fails.
+  The request fails when the position, the end of the activation period or the pending total reaches `2^64` at the check that reads it, or when the exit itself fails.
+  `voluntaryExitRequest_cases`, which a rule that never changes the state also satisfies, keeps its statement and now follows from the new theorem.
+
 - In Lean on the PQ branch, `getLatestBlockSlot_eq_ok_iff` (new, `Consensus/Proofs/Participation.lean`) characterizes the latest block slot on every input ([#7175](https://github.com/ethereum/EthLib/pull/7175)).
   A parent slot at or before the slot of the vote is the answer.
   Otherwise the slot of the vote must read a root, and the answer is the start of the run of slots that read that root.
