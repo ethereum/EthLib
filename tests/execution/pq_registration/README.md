@@ -9,7 +9,11 @@ The runtime code of the two PQ registration contracts of EIP-8483 and of the lea
 The files under `pq_validator_registrations/`, `pq_builder_registrations/` and `lean-xmss/` are copies of `bytecode/pq_validator_registrations/main.hex`, `bytecode/pq_builder_registrations/main.hex` and `bytecode/lean-xmss/leanxmss.hex` at that commit.
 The verifier is the one of `ethereum/lean-xmss` at the commit that `bytecode/lean-xmss/COMMIT` records.
 
-EIP-8483 still gives an older code; [EIPs#12962](https://github.com/ethereum/EIPs/pull/12962), still open, would give this one.
+The three files match the runtime bytecode in EIP-8483 for the [validator contract][validator], the [builder contract][builder] and the [leanXMSS verifier][verifier].
+
+[validator]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#bytecode
+[builder]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-contract-bytecode
+[verifier]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#verifier-bytecode
 
 `proof_of_possession.json` holds the request of the test `testRealVerifierSmoke` of `test/PQRegistration.t.sol`, a leanXMSS signature at leaf `0x04030201` for chain 31337:
 

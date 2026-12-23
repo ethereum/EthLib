@@ -15,13 +15,13 @@ The configurations are those of the forks by timestamp, the named BPO forks incl
 
 The fork ID is the fork hash of [EIP-6122][eip-6122] that the node announces at that activation.
 
-The report covers Dencun (Cancun) through Glamsterdam (Amsterdam), and no later fork.
+The report covers Dencun (Cancun) through Hegotá (Bogotá).
 
 Before Cancun, EIP-7910 [permits nonstandard reports][compat], and EthLib gives none.
 
-[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7910.md#specification
-[compat]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7910.md#backwards-compatibility
-[eip-6122]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6122.md#specification
+[eip]: https://eips.ethereum.org/EIPS/eip-7910#specification
+[compat]: https://eips.ethereum.org/EIPS/eip-7910#backwards-compatibility
+[eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#specification
 -/
 
 @[expose] public section
@@ -69,21 +69,21 @@ def configPrecompiles (fork : Fork) : List (String × Address) :=
   (Evm.Precompiles.ADDRESSES.filter (Evm.Precompiles.isPrecompile fork)).map
     fun address => (precompileName address, toAddressMasked (BitVec.ofNat 256 address))
 
-/-- The system contracts, using the deposit contract of the configured chain.
+/-- The system contracts of the fork, including the chain's deposit contract from Prague.
 
-EIP-7910 lists them through Prague, and no meta-EIP at the pinned commit lists them after Prague.
+[EIP-7773][eip-7773] schedules the [builder contracts][builders] for Amsterdam.
 
-From Amsterdam they also hold the builder contracts named by [EIP-8282][builders].
+[EIP-8081][hegota] schedules the [post-quantum registration contracts][registrations] for Hegotá.
 
-[EIP-7773][eip-7773] schedules EIP-8282 for Amsterdam.
-
-[builders]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md
+[hegota]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8081.md#eips-scheduled-for-inclusion
+[registrations]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#constants
+[builders]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8282.md#constants
+[eip-7773]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7773.md#eips-scheduled-for-inclusion
 -/
 def configSystemContracts (config : ChainConfig) (fork : Fork) : List (String × Address) :=
-  -- EIP-7910: the system contracts that blocks of the fork call, each with the name of its address.
+  -- EIP-7910 lists the system contracts through Prague.
   --
-  -- EthLib's choice, as no meta-EIP lists them: from Amsterdam, the builder contracts of EIP-8282.
+  -- The later meta-EIPs give no list, so EthLib includes the contracts that the block calls.
   (systemContracts fork).map (fun contract => (contract.name, contract.address)) ++
   -- EIP-7910, from Prague: the deposit contract, which EIP-6110 sets per chain.
   if .pectra ≤ fork then [("DEPOSIT_CONTRACT_ADDRESS", config.depositContractAddress)] else []
@@ -92,7 +92,7 @@ def configSystemContracts (config : ChainConfig) (fork : Fork) : List (String ×
 
 [EIP-7892][eip-7892] ties each blob schedule to the time of a fork.
 
-[eip-7892]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7892.md#execution-layer-configuration
+[eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration
 -/
 def configBlobsAtForks (s : ForkSchedule) : Bool :=
   -- EIP-7892 ties each blob schedule to a fork time; EthLib also accepts one by block at block 0.
@@ -141,7 +141,7 @@ structure ConfigObject where
 
 An activation time of zero stands for genesis, whose timestamp can be nonzero.
 
-It fails when no fork is active, or when the fork is outside Dencun to Glamsterdam.
+It fails when no fork is active, or when the fork is before Dencun or after Hegotá.
 
 It fails on a chain ID of 0, or on a passed fork block or time of `2^64` or more.
 
@@ -156,8 +156,8 @@ def configObject (s : ForkSchedule) (number activationTime : Nat) :
   let some fork := s.config.activeFork number timestamp
     | throw (resourceNotFound.toRpcError (some "eth_config: no active fork"))
   if h : .dencun ≤ fork then
-    -- A fork after Glamsterdam, which the report does not cover: EthLib's code -32004.
-    unless fork ≤ .glamsterdam do
+    -- No meta-EIP defines a fork after Hegotá, so EthLib answers code -32004.
+    unless fork ≤ .hegota do
       throw (methodNotSupported.toRpcError (some "eth_config: unsupported fork"))
     -- EIP-7910 supports no chain ID of 0, and EthLib answers code -32603.
     unless s.config.chainId ≠ 0 do
@@ -185,13 +185,11 @@ def configObject (s : ForkSchedule) (number activationTime : Nat) :
     -- Before Cancun, EthLib gives no report: EthLib's code -32004.
     throw (methodNotSupported.toRpcError (some "eth_config: before Cancun"))
 
-/-- Whether the node supports the fork that is active at a fork time, at a head's block number.
-
-The supported forks run up to Glamsterdam. -/
+/-- Whether a fork is active at a time, at a head's block number, and is Hegotá or earlier. -/
 def configSupported (s : ForkSchedule) (number time : Nat) : Bool :=
-  -- EthLib's choice: the report covers the forks up to Glamsterdam.
+  -- EthLib's choice: the same upper bound, Hegotá, as the current configuration.
   match s.config.activeFork number (max s.genesisTime time) with
-  | some fork => decide (fork ≤ .glamsterdam)
+  | some fork => decide (fork ≤ .hegota)
   | none => false
 
 /-- The fork times after a head whose forks the node supports, in ascending order. -/
@@ -226,9 +224,9 @@ def ConfigObject.toJson (c : ConfigObject) : Json :=
 structure ConfigReport where
   /-- The configuration in effect at the head. -/
   current : ConfigObject
-  /-- The next scheduled configuration. -/
+  /-- The configuration at the first supported fork time after the head, if any. -/
   next : Option ConfigObject
-  /-- The last scheduled configuration, or none when no future configuration is scheduled. -/
+  /-- The configuration at the last supported fork time after the head, if any. -/
   last : Option ConfigObject
 
 /-- The three members of an EIP-7910 response, with absent future configurations written as null. -/

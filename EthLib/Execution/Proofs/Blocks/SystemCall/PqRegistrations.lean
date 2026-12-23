@@ -9,20 +9,22 @@ import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderQueue
 /-!
 # Proofs: the system calls of the PQ registration contracts of EIP-8483
 
-From Hegotá, the system call of a block to each EIP-8483 registration contract succeeds.
+From Hegotá, the [system call][eip] to each registration contract succeeds under three conditions.
 
-It returns the records of at most 1,024 requests from the head, and moves the head.
+The contract must hold the [sys-asm][sys-asm] code that EthLib installs.
 
-The codes are those of [sys-asm][sys-asm], which EthLib installs: [EIP-8483][eip] has an older one.
+This code matches the [validator][validator] or [builder][builder] bytecode in EIP-8483.
 
-The records follow the [system call][eip] of EIP-8483.
+The queue head must not exceed the tail, and the call data must have fewer than `2^256` bytes.
 
-The limit of 1,024 is in its [validator][eip-v] and [builder][eip-b] constants.
+Each call dequeues and returns up to 1,024 [validator][eip-v] or [builder][eip-b] records.
 
 [sys-asm]: https://github.com/ethereum/sys-asm/tree/38c6ece09e771256d8b7d6bef545c100f5d2a792/bytecode
-[eip]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#system-call
-[eip-v]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#validators
-[eip-b]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#builders
+[eip]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#system-call
+[validator]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#bytecode
+[builder]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-contract-bytecode
+[eip-v]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#validators
+[eip-b]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builders
 -/
 
 @[expose] public section

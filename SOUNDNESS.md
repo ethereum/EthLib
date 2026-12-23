@@ -3256,8 +3256,9 @@ Their `systemCall_set` and `systemCall_dequeue` theorems hold from each contract
 They require the specified bytecode at the contract's address.
 The queue theorems assume bounds on the storage counters, and the history theorem requires a block number from 1 to below `2^256`.
 
-`PqRegistrations.systemCall_dequeue_validator` and `PqRegistrations.systemCall_dequeue_builder` prove the system calls to the two EIP-8483 registration contracts from Hegotá, for the sys-asm code that EthLib installs.
-They assume that the head of each queue is not past its tail.
+From Hegotá, each EIP-8483 registration contract returns up to 1,024 requests per system call (`PqRegistrations.systemCall_dequeue_validator`, `PqRegistrations.systemCall_dequeue_builder`).
+The proofs require the sys-asm bytecode that EthLib installs at the corresponding address.
+They assume that the queue head is at or before the tail and that the call data has fewer than `2^256` bytes.
 `Engine.validatorPqRegistration_systemCall` and `Engine.builderPqRegistration_systemCall` (`Engine/Proofs/PqRegistrationRequests.lean`) add that the consensus layer decodes each output as the requests of type 5 or 6.
 They also assume that the preset accepts 1,024 requests of each type per payload, as both presets do.
 
@@ -10603,30 +10604,43 @@ Section 4.2 of JSON-RPC 2.0 asks for parameters that are an array or an object.
 So an object whose parameters are another value is no notification, and it gets the error `-32600` of an invalid request (`answerJson_of_unstructured_params`).
 
 `eth_config` reports the current, next and last scheduled configurations of EIP-7910 (`Execution/Rpc/Config.lean`).
-The current configuration is the last one the head has reached.
-The next and last are those of the first and last fork times after the head whose forks the node supports, or both null when there is none (`ChainView.configReport_eq_ok`, `mem_configFutureTimes`, `ChainView.configReport_next_eq_none_iff`, `ChainView.configReport_current_le`, `ChainView.configReport_next_after`, `ChainView.configReport_last_after`).
+The `current` configuration is the last one the head has reached (`ChainView.configReport_eq_ok`, `ChainView.configReport_current_le`).
+A fork active at genesis has `activationTime` zero even if the genesis timestamp is nonzero (`test_genesis_activation`, `bindings/python/tests/rpc/test_config.py`).
+The first and last supported fork times after the head determine `next` and `last` (`mem_configFutureTimes`, `ChainView.configReport_next_after`, `ChainView.configReport_last_after`).
+With one such time, both fields give the same configuration.
+With none, both are null (`ChainView.configReport_next_eq_none_iff`).
+
+For example, take a test chain with Amsterdam at time 570, Hegotá at 600 and EthLib's provisional execution fork at 630.
+At time 570, both `next` and `last` describe Hegotá because the report omits forks after Hegotá (`mem_configFutureTimes`).
+At time 610, `current` describes Hegotá with `activationTime` 600, and both future fields are null.
+
 The reported fork ID is the EIP-6122 `FORK_HASH` that the node announces at that configuration's activation (`configObject_forkId`, `Proofs/Rpc/Config.lean`).
 The block that represents the Merge in the fork ID is an explicit input, distinct from the actual Paris activation block.
 The report's precompile addresses are exactly those that transaction processing warms (`configObject_precompiles`).
 `mem_configSystemContracts_iff` gives the system contracts of each fork.
 The beacon roots contract counts from Cancun.
 From Prague the history storage contract, the chain's deposit contract and the request contracts of the fork count too.
-Its blob schedule is `chainBlobSchedule` at the configuration's activation (`configObject_blobSchedule`).
+System contract names are distinct, so each name in the configuration gives its address in the JSON report (`configSystemContracts_distinct`, `getObjVal_configObject_systemContract`).
+The report uses `chainBlobSchedule` at the configuration's activation (`configObject_blobSchedule`).
 The named BPO forks keep Osaka's precompile names and system contracts (`configPrecompiles_bpo`, `configSystemContracts_bpo`).
 
-The precompile names through Osaka and the system-contract sets through Prague follow EIP-7910 at the pinned EIPs commit.
-The Amsterdam set also lists the builder deposit and exit contracts of EIP-8282, whose constants name both addresses.
-No meta-EIP at that pin lists the system-contract set after Prague.
+The precompile names through Osaka and the system-contract sets through Prague follow EIP-7910, which is Final.
+For later forks, [EIP-7910](https://eips.ethereum.org/EIPS/eip-7910#systemcontracts) requires the meta-EIP to list the system contracts.
+The pinned meta-EIPs give no such list, so EthLib adds the contracts that block processing calls directly.
+Amsterdam adds the builder deposit and exit contracts of EIP-8282.
+[Hegotá](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8081.md#eips-scheduled-for-inclusion) adds the validator and builder contracts for [post-quantum registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#constants).
+The report omits the [leanXMSS verifier](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#verifier-deployment) because the execution layer makes no system call to it.
+A [proposed amendment to EIP-8081](https://github.com/ethereum/EIPs/blob/b49e3a00dec071658decc94bea55cbb2222bfc31/EIPS/eip-8081.md#system-contracts) lists the same nine contracts.
 
-The method declines reports before Cancun, and fails when the head is after Amsterdam, since no meta-EIP defines that report.
-A fork scheduled after Amsterdam is one that the node does not support, so the report leaves it out.
-When no supported fork remains, `next` and `last` are null, as EIP-7910 says.
+When building the current configuration, `configObject` returns `-32004` for a fork before Cancun or after Hegotá.
 It rejects a chain ID of zero.
-A fork from Cancun on that activates at a block after genesis has no known time, so it is never a next or last configuration, as EIP-7910 says.
-The method fails when such a fork is the current one, which cannot be left out, or when the head has not reached its block, on which the fork IDs depend.
-It requires each chain blob schedule to start at genesis or at a fork time, as EIP-7892 ties each blob schedule to a fork.
-It requires the head to have passed every fork block, so that each reported fork ID is the one of its activation.
-It requires genesis context, which the export infers from block zero or reads as an input for a pruned chain.
+A fork scheduled by block number after genesis has no known activation time.
+[EIP-7910](https://eips.ethereum.org/EIPS/eip-7910#activationtime) gives each future configuration a scheduled time, so EthLib leaves such a fork out of `next` and `last`.
+If such a fork is current and in the supported range, EthLib returns `-32603` because it must supply `current`.
+
+Each chain blob schedule must start at genesis or at a fork time, as EIP-7892 ties each blob schedule to a fork.
+The head must have reached every scheduled fork block because the reported fork IDs depend on those blocks.
+The method also needs the genesis hash and timestamp, which the export reads from block zero or takes as inputs for a pruned chain.
 For a pruned chain that context is trusted, and no theorem ties it to the retained blocks.
 
 A signed transaction of every kind reads back from its JSON form (`transactionOfJson_transactionJson`, `Proofs/Rpc/Transaction.lean`).

@@ -132,6 +132,11 @@ def serve(
     A block that does not decode or fails its transition raises RpcError with its block error code.
     Any other bad input raises RpcError with code 0, such as a head that is not the last block.
 
+    eth_config reports configurations from Dencun through Hegotá.
+    If only one supported fork time follows the head, next and last show the same configuration.
+    If none remains, both fields are null in the JSON response.
+    At Hegotá, systemContracts includes the validator and builder registration addresses.
+
     For eth_config, config may give mergeForkBlock, the FORK_NEXT_VALUE of EIP-3675.
     When the first block is not block zero, eth_config needs genesisHash and genesisTime in config.
     When it is block zero, serve reads both from it, and any given values must match.

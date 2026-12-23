@@ -9,13 +9,16 @@ public import EthLib.Execution.Blocks.SystemCall.Contracts
 
 The contracts of EIP-8483 as a chain installs them: their code and their state.
 
-The code is that of [sys-asm][sys-asm]: [EIP-8483][eip] has an older one; [EIPs#12962][pr] is open.
+The runtime code comes from [sys-asm][sys-asm].
+
+It matches EIP-8483 for the [validator][validator], [builder][builder] and [verifier][verifier].
 
 The state of each contract is the one of [genesis-generator#359][gen] for [hegota-devnet-1][devnet].
 
-[eip]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#pq-registration-request-contract
+[validator]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#bytecode
+[builder]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-contract-bytecode
+[verifier]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#verifier-bytecode
 [sys-asm]: https://github.com/ethereum/sys-asm/tree/38c6ece09e771256d8b7d6bef545c100f5d2a792/bytecode
-[pr]: https://github.com/ethereum/EIPs/pull/12962
 [gen]: https://github.com/ethpandaops/ethereum-genesis-generator/pull/359
 [devnet]: https://notes.ethereum.org/@ethpandaops/hegota-devnet-1
 -/

@@ -55,7 +55,7 @@ def CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
 
 It queues the deposits of the builders of EIP-7732, for the consensus layer.
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8282.md#constants -/
 def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x0000bFF46984e3725691FA540a8C7589300D8282
 
@@ -63,43 +63,35 @@ def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
 
 It queues the exits of the builders of EIP-7732, for the consensus layer.
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8282.md#constants -/
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x000064D678505ad48F8cCb093BC65613800E8282
 
-/-- The PQ registration contract of validators of EIP-8483, at its EIP-7997 address in sys-asm.
+/-- The address of the validator PQ registration contract of [EIP-8483][validators].
 
-EIP-8483 leaves it open.
+The EIP-7997 factory deploys it with salt 20016546.
 
-[sys-asm][salt] deploys the contract through the factory of EIP-7997, with salt 20016546.
-
-[EIPs#12962][pr], still open, would put this address in the EIP.
-
-[salt]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol
-[pr]: https://github.com/ethereum/EIPs/pull/12962 -/
+[validators]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#deployment -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   Address.ofNat 0x8874C93c00294137fc7f76089058d1cdf40A8483
 
-/-- The PQ registration contract of builders of EIP-8483, at its EIP-7997 address in sys-asm.
+/-- The address of the builder PQ registration contract of [EIP-8483][builders].
 
-EIP-8483 leaves it open.
+The EIP-7997 factory deploys it with salt 11116990.
 
-[sys-asm][salt] deploys the contract through the factory of EIP-7997, with salt 11116990.
-
-[EIPs#12962][pr], still open, would put this address in the EIP.
-
-[salt]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol
-[pr]: https://github.com/ethereum/EIPs/pull/12962 -/
+[builders]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-contract-deployment -/
 def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   Address.ofNat 0xB02e5E352e1aBbD14eBB6968110CAc90270b8483
 
-/-- The leanXMSS verifier that both PQ registration contracts of EIP-8483 call.
+/-- The address of the leanXMSS verifier of [EIP-8483][verifier].
 
-[sys-asm][salt] deploys it through the factory of EIP-7997, with salt 5845599.
+Both PQ registration contracts call it.
 
-It is no system contract: no block calls it.
+The EIP-7997 factory deploys it with salt 5845599.
 
-[salt]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol -/
+The execution layer makes no system call to the verifier.
+
+[verifier]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#verifier-deployment -/
 def LEANXMSS_VERIFIER_ADDRESS : Address :=
   Address.ofNat 0x0435CdB9d078c10dD7bf49838f916C1A260c8483
 
@@ -184,9 +176,9 @@ Its requests have the type `BUILDER_DEPOSIT_REQUEST_TYPE`, 0x03, of the [constan
 
 The system call is in [EIP-8282][eip-8282-call]; [EIP-7773][eip-7773] puts it in Glamsterdam.
 
-[eip-8282-call]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
+[eip-8282-call]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8282.md#system-call
+[eip-8282]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8282.md#constants
+[eip-7773]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
 def BUILDER_DEPOSIT_CONTRACT : SystemContract :=
   { name := "BUILDER_DEPOSIT_CONTRACT_ADDRESS"
     address := BUILDER_DEPOSIT_CONTRACT_ADDRESS
@@ -199,9 +191,9 @@ Its requests have the type `BUILDER_EXIT_REQUEST_TYPE`, 0x04, of the [constants]
 
 The system call is in [EIP-8282][eip-8282-call]; [EIP-7773][eip-7773] puts it in Glamsterdam.
 
-[eip-8282-call]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
+[eip-8282-call]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8282.md#system-call
+[eip-8282]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8282.md#constants
+[eip-7773]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
 def BUILDER_EXIT_CONTRACT : SystemContract :=
   { name := "BUILDER_EXIT_CONTRACT_ADDRESS"
     address := BUILDER_EXIT_CONTRACT_ADDRESS
@@ -228,10 +220,11 @@ The request contracts come by ascending request type, as [EIP-7685][eip-7685] or
 
 [EIP-7773][eip-7773] schedules the builder contracts of EIP-8282 for Glamsterdam.
 
-hegota-devnet-1 schedules the PQ registration contracts of EIP-8483 for Hegotá.
+[EIP-8081][eip-8081] schedules the PQ registration contracts of EIP-8483 for Hegotá.
 
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
-[eip-7773]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-7773.md#eips-scheduled-for-inclusion
+[eip-7773]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7773.md#eips-scheduled-for-inclusion
+[eip-8081]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8081.md#eips-scheduled-for-inclusion
 -/
 def SYSTEM_CONTRACTS : List SystemContract :=
   [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT,

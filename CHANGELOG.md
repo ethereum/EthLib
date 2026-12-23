@@ -7305,6 +7305,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, `eth_config` reports Hegotá when the chain schedules it by timestamp ([#7141](https://github.com/ethereum/EthLib/pull/7141)).
+  Before activation, `last` shows Hegotá and `next` does too if no other supported fork intervenes.
+  At activation, `current` shows Hegotá and both future fields become null.
+  Callers that handled error `-32004` at Hegotá now receive a configuration.
+  A fork after Hegotá still gets `-32004`, and the report leaves it out of `next` and `last`.
+  Its `systemContracts` includes the two [EIP-8483 registration addresses](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#constants) for validators and builders.
+  In Lean, `configObject_exists` (`Execution/Proofs/Rpc/Config.lean`) now takes `fork ≤ .hegota` as its upper bound.
+  Given `h : fork ≤ .glamsterdam`, pass `Nat.le_trans h (by decide : Fork.glamsterdam ≤ .hegota)`.
+  `configSystemContracts_distinct` (new, same file) proves that the names of the system contracts are distinct, and `getObjVal_configObject_systemContract` (new, same file) that each name gives its address in the JSON report.
+
 - On the PQ branch, from Hegotá, `eth_sendRawTransaction` accepts valid [EIP-8141 frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash) and returns their 32-byte signature hash ([#7136](https://github.com/ethereum/EthLib/pull/7136)).
   Previously, even a valid frame transaction failed with code 1001, invalid sender.
   Use the sender's current nonce and include the network sidecar when the transaction carries blobs.
