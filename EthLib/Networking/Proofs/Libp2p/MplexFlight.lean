@@ -8,7 +8,7 @@ import Mathlib.Data.List.Induction
 
 Mplex runs over a reliable ordered pipe, as the section Protocol of [mplex][mplex] says.
 
-So the proofs assume each side has received a prefix of its peer's sends, in send order.
+So the theorems on two sides assume each has received a prefix of its peer's sends, in order.
 
 From empty tables, each side then accepts every frame still in flight from its peer.
 
@@ -36,20 +36,20 @@ def _root_.EthLib.Networking.Libp2p.Mplex.StreamState.swapSides (s : StreamState
     localReset := s.remoteReset
     remoteReset := s.localReset }
 
-private theorem eventFrames_append (remote : Bool) (a b : List (Bool × Frame)) :
-    eventFrames remote (a ++ b) = eventFrames remote a ++ eventFrames remote b := by
+private theorem eventFrames_append (received : Bool) (a b : List (Bool × Frame)) :
+    eventFrames received (a ++ b) = eventFrames received a ++ eventFrames received b := by
   simp [eventFrames]
 
-private theorem mem_eventFrames {remote : Bool} {events : List (Bool × Frame)} {f : Frame} :
-    f ∈ eventFrames remote events ↔ (remote, f) ∈ events := by
+private theorem mem_eventFrames {received : Bool} {events : List (Bool × Frame)} {f : Frame} :
+    f ∈ eventFrames received events ↔ (received, f) ∈ events := by
   simp only [eventFrames, List.mem_map, List.mem_filter, beq_iff_eq]
   constructor
   · rintro ⟨⟨u, v⟩, ⟨hm, hu⟩, hv⟩
-    change u = remote at hu
+    change u = received at hu
     change v = f at hv
     exact hu ▸ hv ▸ hm
   · intro h
-    exact ⟨(remote, f), ⟨h, rfl⟩, rfl⟩
+    exact ⟨(received, f), ⟨h, rfl⟩, rfl⟩
 
 private theorem run_cut {a b : List (Bool × Frame)} {s t : Streams}
     (h : run s (a ++ b) = .ok t) : ∃ u, run s a = .ok u ∧ run u b = .ok t := by
@@ -423,11 +423,18 @@ private theorem localClosed_eq_peer_remoteClosed {a b : List (Bool × Frame)} {s
     logMarks_eq_join_directions, logMarks_eq_join_directions, flipKey_flipKey, hsame]
   simp [Marks.join, Marks.swap, outgoingMarks]
 
+private theorem outgoingMarks_congr {fs gs : List Frame} (h : ∀ f, f ∈ fs ↔ f ∈ gs)
+    (k : StreamKey) : outgoingMarks k fs = outgoingMarks k gs := by
+  have hany (p : Frame → Bool) : fs.any p = gs.any p :=
+    Bool.eq_iff_iff.mpr (by simp only [List.any_eq_true, h])
+  simp only [outgoingMarks, hany]
+
 private theorem logMarks_flip_eq_swap {a b : List (Bool × Frame)}
-    (hab : eventFrames false a = eventFrames true b)
-    (hba : eventFrames false b = eventFrames true a) (k : StreamKey) :
+    (hab : ∀ f, f ∈ eventFrames false a ↔ f ∈ eventFrames true b)
+    (hba : ∀ f, f ∈ eventFrames false b ↔ f ∈ eventFrames true a) (k : StreamKey) :
     logMarks (flipKey k) b = (logMarks k a).swap := by
-  rw [logMarks_eq_join_directions, logMarks_eq_join_directions, flipKey_flipKey, hab, hba]
+  rw [logMarks_eq_join_directions, logMarks_eq_join_directions, flipKey_flipKey,
+    outgoingMarks_congr hab, outgoingMarks_congr hba]
   simp only [Marks.join, Marks.swap, Bool.or_comm]
 
 private theorem Marks.swap_value (m : Marks) :
@@ -457,12 +464,12 @@ theorem next_eq_peer_next
     (hb : run {} b = .ok t)
     -- The opener, as the first endpoint sees it: the first when `true`, the second when `false`.
     (o : Bool)
-    -- The other endpoint has received exactly the frames that the opener sent.
-    (hsame : eventFrames (!o) a = eventFrames o b) :
+    -- The other endpoint has received the frames that the opener sent, and no other.
+    (hsame : ∀ f, f ∈ eventFrames (!o) a ↔ f ∈ eventFrames o b) :
     -- Both endpoints hold the same next ID for that opener.
     s.next o = t.next (!o) := by
-  apply Nat.le_antisymm (next_le_peer_next ha hb o (by rw [hsame]; exact fun _ h => h))
-  have hrev := next_le_peer_next hb ha (!o) (by rw [Bool.not_not, hsame]; exact fun _ h => h)
+  apply Nat.le_antisymm (next_le_peer_next ha hb o fun f h => (hsame f).mp h)
+  have hrev := next_le_peer_next hb ha (!o) (by rw [Bool.not_not]; exact fun f h => (hsame f).mpr h)
   rw [Bool.not_not] at hrev
   exact hrev
 
@@ -472,7 +479,8 @@ private theorem step_receive_ok_of_send {a b : List (Bool × Frame)} {s t u : St
     (hab : eventFrames false a = eventFrames true b)
     (hba : ∀ g ∈ eventFrames true a, g ∈ eventFrames false b)
     (hok : step false s f = .ok u) : ∃ v, step true t f = .ok v := by
-  have hupper : s.next true = t.next false := next_eq_peer_next ha hb true hab
+  have hupper : s.next true = t.next false :=
+    next_eq_peer_next ha hb true fun f => by rw [Bool.not_true, hab]
   have hoffset (o : Bool) : s.next o ≤ t.next (!o) := by
     cases o
     · exact next_le_peer_next ha hb false hba
@@ -597,10 +605,10 @@ theorem find?_eq_peer_find?
     (ha : run {} a = .ok s)
     -- The second endpoint runs `b` from empty to `t`.
     (hb : run {} b = .ok t)
-    -- The second endpoint has received exactly the frames that the first sent.
-    (hab : eventFrames false a = eventFrames true b)
-    -- The first endpoint has received exactly the frames that the second sent.
-    (hba : eventFrames false b = eventFrames true a)
+    -- The second endpoint has received the frames that the first sent, and no other.
+    (hab : ∀ f, f ∈ eventFrames false a ↔ f ∈ eventFrames true b)
+    -- The first endpoint has received the frames that the second sent, and no other.
+    (hba : ∀ f, f ∈ eventFrames false b ↔ f ∈ eventFrames true a)
     -- A stream ID, and whether the first endpoint opened the stream.
     (i : Nat) (o : Bool) :
     -- The first endpoint's state of the stream is the second's, with local and remote swapped.
