@@ -9028,7 +9028,8 @@ From Gloas it also needs the conditions of the honest block of Gloas.
   With `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, `BuilderDebtCovered` also gives that each names a builder of the registry.
   `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves `QueuedWithdrawalsFunded` and `BuilderDebtCovered` along a run from genesis, so `reachable_builderWithdrawalsInside` gives the bound on the builder index.
   It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
-  `Run.pendingPartialWithdrawals_size_le` (`Consensus/Proofs/Transition/PartialWithdrawalsBound.lean`) bounds the pending partial withdrawal queue by `PENDING_PARTIAL_WITHDRAWALS_LIMIT`, hence below 2^64, on any run starting before Gloas.
+  `Run.pendingPartialWithdrawals_size_le` (`Consensus/Proofs/Transition/PartialWithdrawalQueueBound.lean`) bounds the queue of partial withdrawals by `PENDING_PARTIAL_WITHDRAWALS_LIMIT` along a run whose first state meets that bound, as every state before Gloas does.
+  That limit is a 64-bit value, so the bound gives the condition that the queue has fewer than 2^64 entries; the statements above still take that condition as a hypothesis.
   The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries and the next withdrawal index leaves room for one payload.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
