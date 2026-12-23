@@ -16,7 +16,7 @@ The decoding of a blob is described on its success and its failure paths.
 
 Evaluation at a domain point is a table lookup.
 
-The value of the vanishing polynomial at `x` is the product of `x - r` over its roots `r`.
+When it is built, the vanishing polynomial takes at `x` the product of `x - r` over its roots `r`.
 -/
 
 @[expose] public section
@@ -859,9 +859,7 @@ theorem evalPolyAt_vanishingPolynomialcoeff {xs : Array Fr} {v : PolynomialCoeff
   rw [vanishingPolynomialcoeff, ← Array.foldlM_toList] at h
   rw [foldlM_vanishing_eval xs.toList #[Fr.one] v x h, evalPolyAt_singleton, Fr.one_mul]
 
-/-- A list of field elements containing zero has product zero.
-
-Mathlib's version needs the field instance on `Fr`, which this file does not import. -/
+/-- A list containing zero has product zero; Mathlib's form needs the field instance on `Fr`. -/
 private theorem prod_eq_zero_of_mem : ∀ {xs : List Fr}, Fr.zero ∈ xs → xs.prod = Fr.zero
   | [], h => nomatch h
   | x :: xs, h => by
