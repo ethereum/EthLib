@@ -3512,11 +3512,12 @@ Replace only the [unsigned proof bytes][unsigned8141] in proof frames that targe
 At each position, keep the proof length and the encoded claim.
 The claim includes both length bytes, the key and the message before any substitution of the signing hash.
 Two identical frames can receive different proofs.
-The verifier must accept both proofs at each changed position with the gas left after the warm access charge.
+The verifier must accept each new proof with the gas left after the warm access charge.
+The original proof passed, since the original transaction completes.
 
 With the same block environment, starting state and precompiles, the replacement passes the same checks and completes.
 The runs agree on approvals, refunds, atomic batch rollbacks and skipped frames (`runFrames_of_acceptedReplacements`).
-They give the same final state, payer, receipts, ordered logs, gas use and fee split (`processFrameTransaction_ok_of_acceptedReplacements` in `Execution/Proofs/Transactions/FrameExecution.lean`).
+They give the same final state, payer, receipts, ordered logs, gas use and fee credits (`processFrameTransaction_ok_of_acceptedReplacements` in `Execution/Proofs/Transactions/FrameExecution.lean`).
 
 A proof of the right length can still fail.
 Suppose a transaction passes the inclusion checks and all frames before a protocol proof at index `i` succeed.
