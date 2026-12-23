@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the three KZG Fiat-Shamir challenge byte encodings are jointly injective on valid inputs and pairwise domain-separated ([#7155](https://github.com/ethereum/EthLib/pull/7155)).
+  `keyChallengeInput_injective`, `keyChallengeInput_ne_cellChallengeInput` and `cellChallengeInput_injOn` (new, `Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) prove it.
 - In Lean, a genesis state built from deposits that passes `isValidGenesisState` has at least `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT` active validators at its current epoch ([#7152](https://github.com/ethereum/EthLib/pull/7152)).
   `initializeBeaconStateFromEth1_active_of_isValidGenesisState` (new, `Consensus/Proofs/Transition/Genesis.lean`) and `Genesis.active_of_isValidGenesisState` (new, `Consensus/Proofs/Transition/Trace.lean`) prove it.
   When that count is nonzero, such a state has an active validator, so `dutiesResponse_proposer_no_active` does not apply to it.

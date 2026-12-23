@@ -14269,7 +14269,10 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Their hash input starts with a different 16-byte domain tag from that of the batch challenge, so the two hashes never read the same bytes.
   So the bound `(q + 1) (n - 1) / r` covers grinding, where the adversary hashes many batches and keeps one whose challenge is a root.
   `blobBindingAdvantage_le` instead models both individual and batch challenges with one shared cache and uniform answers in `Fr`.
-  Its typed keys erase polynomial annotations and stand for the two domain-separated byte encodings; no theorem proves those encodings jointly injective.
+  Its typed keys erase polynomial annotations and stand for the two domain-separated byte encodings.
+  `keyChallengeInput_injective` (`Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) proves those two encodings jointly injective.
+  `keyChallengeInput_ne_cellChallengeInput` separates both from the cell-batch encoding.
+  `cellChallengeInput_injOn` proves the cell-batch encoding injective on batches with matching lengths, 64 values per cell, and counts and indices below `2^64`.
   That theorem also assumes correct representations from the adversary, a reading of the algebraic group model.
   The theorems say nothing about an attack that uses the structure of SHA-256.
 
