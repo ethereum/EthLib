@@ -8,7 +8,7 @@ public import EthLib.Consensus.Proofs.Transition.Requests
 
 An exit sets the exit epoch after the current epoch, and the withdrawable epoch a delay after it.
 
-An unslashed exiting validator stays slashable until that withdrawable epoch, past its exit epoch.
+An activated, unslashed exiting validator stays slashable until then, past its exit epoch.
 
 This holds for a voluntary exit and, from Electra, for the source of a consolidation.
 -/
@@ -83,9 +83,7 @@ theorem processVoluntaryExit_slashable {signed : SignedVoluntaryExit}
   exact ⟨validator, found, initiateValidatorExit_slashable found activated notExiting
     (processVoluntaryExit_initiates computed)⟩
 
-/-- From Electra, an activated source of a consolidation stays slashable until it may withdraw.
-
-That holds while it is unslashed. -/
+/-- From Electra, a consolidation source stays slashable, if unslashed, until it may withdraw. -/
 theorem queueConsolidation_slashable {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     -- The source is activated by the current epoch.
@@ -97,7 +95,7 @@ theorem queueConsolidation_slashable {electra : .pectra ≤ fork}
     ∃ exited, getValidator after sourceIndex = .ok exited ∧
       -- Its exit epoch is after the current epoch.
       getCurrentEpoch state < exited.exitEpoch ∧
-      -- From this epoch to its exit epoch plus the delay, it is slashable iff `source` was.
+      -- From this epoch to its exit epoch plus the delay, it is slashable iff unslashed.
       ∀ epoch, getCurrentEpoch state ≤ epoch →
         epoch.toNat < exited.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat →
         isSlashableValidator exited epoch = !source.slashed := by

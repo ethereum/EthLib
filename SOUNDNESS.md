@@ -9390,10 +9390,10 @@ A validator that an accepted slashing leaves slashed was slashed already, or it 
 In the second case it was slashable at the epoch of the state before the slashing.
 `processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
 
-Starting an exit does not shield a validator from slashing, at any fork: slashability ends at the withdrawable epoch, not the exit epoch.
+Starting an exit does not shield a validator from slashing, at any fork: by its definition, the slashable check ends at the withdrawable epoch, not the exit epoch.
 `initiateValidatorExit_slashable`, `processVoluntaryExit_slashable` and, from Electra, `queueConsolidation_slashable` (`Consensus/Proofs/Transition/ExitSlashing.lean`) show it for the record the exit leaves.
 Its exit epoch is after the current epoch.
-If the validator was activated by the current epoch, it is slashable exactly when it was unslashed, at each epoch from the current one to the exit epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+If the validator was activated by the current epoch, it is slashable exactly when it was unslashed, at each epoch from the current one up to, not including, the exit epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
 That includes the epochs from its exit epoch on, where it is not active.
 A full withdrawal request starts the same exit (`withdrawalRequest_cases`).
 `processAttesterSlashing_slashed_of_slashable` then slashes it when an accepted attester slashing names it.
