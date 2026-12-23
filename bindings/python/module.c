@@ -514,6 +514,8 @@ static PyMethodDef methods[] = {
   {"compute_verify_cell_kzg_proof_batch_challenge", py_compute_verify_cell_kzg_proof_batch_challenge, METH_VARARGS, DOC_compute_verify_cell_kzg_proof_batch_challenge},
   {"verify_cell_kzg_proof_batch", py_verify_cell_kzg_proof_batch, METH_VARARGS, DOC_verify_cell_kzg_proof_batch},
   {"recover_cells_and_kzg_proofs", py_recover_cells_and_kzg_proofs, METH_VARARGS, DOC_recover_cells_and_kzg_proofs},
+  {"blake2b_256", py_blake2b_256, METH_VARARGS, DOC_blake2b_256},
+  {"blake2b_512", py_blake2b_512, METH_VARARGS, DOC_blake2b_512},
   {"sha256", py_sha256, METH_VARARGS, DOC_sha256},
   {"sha512", py_sha512, METH_VARARGS, DOC_sha512},
   {"keccak256", py_keccak256, METH_VARARGS, DOC_keccak256},

@@ -295,6 +295,8 @@ PyObject* py_compute_cells_and_kzg_proofs                 (PyObject* self, PyObj
 PyObject* py_compute_verify_cell_kzg_proof_batch_challenge(PyObject* self, PyObject* args);
 PyObject* py_verify_cell_kzg_proof_batch                  (PyObject* self, PyObject* args);
 PyObject* py_recover_cells_and_kzg_proofs                 (PyObject* self, PyObject* args);
+PyObject* py_blake2b_256                                  (PyObject* self, PyObject* args);
+PyObject* py_blake2b_512                                  (PyObject* self, PyObject* args);
 PyObject* py_sha256                                       (PyObject* self, PyObject* args);
 PyObject* py_sha512                                       (PyObject* self, PyObject* args);
 PyObject* py_keccak256                                    (PyObject* self, PyObject* args);

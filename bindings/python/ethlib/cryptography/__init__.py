@@ -3,6 +3,7 @@
 __all__ = [
     "aes",
     "bip39",
+    "blake2b",
     "bls",
     "chacha20_poly1305",
     "crc32",

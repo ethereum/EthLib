@@ -211,6 +211,14 @@ def recover_cells_and_kzg_proofs(cell_indices: Sequence[int], cells: Sequence[by
     """Recover every cell and every cell proof from at least half of the cells."""
     ...
 
+def blake2b_256(data: bytes, personalization: bytes, /) -> bytes:
+    """Unkeyed sequential BLAKE2b-256 with 16-byte personalization."""
+    ...
+
+def blake2b_512(data: bytes, personalization: bytes, /) -> bytes:
+    """Unkeyed sequential BLAKE2b-512 with 16-byte personalization."""
+    ...
+
 def sha256(data: bytes, /) -> bytes:
     """SHA-256 of a byte string shorter than 2^61 bytes, the bound of FIPS 180-4 §1."""
     ...

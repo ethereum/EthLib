@@ -116,6 +116,12 @@
 #define DOC_recover_cells_and_kzg_proofs \
   "Recover every cell and every cell proof from at least half of the cells."
 
+#define DOC_blake2b_256 \
+  "Unkeyed sequential BLAKE2b-256 with 16-byte personalization."
+
+#define DOC_blake2b_512 \
+  "Unkeyed sequential BLAKE2b-512 with 16-byte personalization."
+
 #define DOC_sha256 \
   "SHA-256 of a byte string shorter than 2^61 bytes, the bound of FIPS 180-4 §1."
 

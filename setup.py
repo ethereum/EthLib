@@ -222,6 +222,7 @@ def _make_extension() -> Extension:
             "bindings/python/kzg.c",
             "bindings/python/bls.c",
             "bindings/python/sha256.c",
+            "bindings/python/blake2b.c",
             "bindings/python/keccak.c",
             "bindings/python/ethash.c",
             "bindings/python/crc32.c",
