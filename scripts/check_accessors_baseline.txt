@@ -70,7 +70,6 @@ List.getD EthLib.Serialization.Ssz.Spelling.part 1
 Option.getD EthLib.Serialization.Ssz.deserialize 3
 List.headD EthLib.Serialization.Ssz.offsetBodies 2
 Option.getD EthLib.Serialization.Ssz.packByte 1
-Option.getD EthLib.Serialization.Ssz.padded 1
 Option.getD EthLib.Serialization.Ssz.parentAt 1
 Option.getD EthLib.Serialization.Ssz.parentAt_eq 2
 Option.getD EthLib.Serialization.Ssz.raiseLevels 1
