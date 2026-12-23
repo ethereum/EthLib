@@ -1996,28 +1996,25 @@ private theorem clearedAboveRemoteMax_of_tableOpen {session : Session}
     simp only [Session.mark, peer, Bool.false_eq_true, ite_false] at atMost
     exact absurd above (UInt32.not_lt.mpr atMost)
 
-/-- One SYN from the peer passes iff its ID is above the peer's highest ID and has its parity. -/
-private theorem step_remoteSyn_iff (session : Session) (id : UInt32)
-    (cleared : ClearedAboveRemoteMax session) (after : Session) :
+/-- One SYN from the peer passes iff its ID is new, above the peer's highest ID, of its parity. -/
+private theorem step_remoteSyn_iff (session : Session) (id : UInt32) (after : Session) :
     step true session (remoteSynEvent id).2 = .ok after ↔
-      session.remoteMax < id ∧ session.ownsId id = false ∧ after = nextRemoteSyn session id := by
+      session.remoteMax < id ∧ session.ownsId id = false ∧ session.find? id = none ∧
+        after = nextRemoteSyn session id := by
   by_cases zero : id = 0
   · subst id
     simp [remoteSynEvent, step, UInt32.lt_iff_toNat_lt, throw, throwThe, MonadExceptOf.throw,
       bind, Except.bind]
-  cases own : session.ownsId id with
-  | true =>
-    cases old : session.find? id <;>
+  cases old : session.find? id with
+  | some _ =>
+    simp [step, remoteSynEvent, zero, old, Frame.hasFlag, syn, throw, throwThe,
+      MonadExceptOf.throw, bind, Except.bind]
+  | none =>
+    cases own : session.ownsId id with
+    | true =>
       simp [step, remoteSynEvent, zero, old, Frame.hasFlag, syn, own, throw, throwThe,
         MonadExceptOf.throw, bind, Except.bind]
-  | false =>
-    cases old : session.find? id with
-    | some _ =>
-      have notAbove : ¬ session.remoteMax < id := fun aboveMark => by
-        rw [cleared id own aboveMark] at old; cases old
-      simp [step, remoteSynEvent, zero, old, Frame.hasFlag, syn, notAbove, throw, throwThe,
-        MonadExceptOf.throw, bind, Except.bind]
-    | none =>
+    | false =>
       by_cases atMostMark : id ≤ session.remoteMax
       · simp [step, remoteSynEvent, zero, old, Frame.hasFlag, syn, own, Session.mark, atMostMark,
           UInt32.not_lt.mpr atMostMark, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
@@ -2033,14 +2030,8 @@ private theorem step_remoteSyn_iff (session : Session) (id : UInt32)
             Stream.pending, Stream.finished] <;>
           exact eq_comm
 
-/-- One accepted SYN from the peer keeps the invariant, and updates the backlog and the table. -/
-private theorem nextRemoteSyn_facts (session : Session) (id : UInt32)
-    -- The new ID is above the peer's highest ID.
-    (above : session.remoteMax < id)
-    -- No stream of the peer's parity sits above the peer's highest ID.
-    (cleared : ClearedAboveRemoteMax session) :
-    -- No stream of the peer's parity sits above the new highest ID.
-    ClearedAboveRemoteMax (nextRemoteSyn session id) ∧
+/-- One accepted SYN from the peer updates its highest ID, the backlog and the table. -/
+private theorem nextRemoteSyn_facts (session : Session) (id : UInt32) :
     -- The peer's highest ID becomes the new ID.
     (nextRemoteSyn session id).remoteMax = id ∧
     -- The side of the session is unchanged.
@@ -2057,25 +2048,27 @@ private theorem nextRemoteSyn_facts (session : Session) (id : UInt32)
   unfold nextRemoteSyn
   split
   · rename_i full
-    refine ⟨fun j peer hj => cleared j peer (UInt32.lt_trans above hj), rfl, rfl, ?_, ?_⟩
+    refine ⟨rfl, rfl, ?_, ?_⟩
     · dsimp; omega
     · intro j
       simp [Nat.not_lt.mpr full, Session.find?]
   · rename_i room
-    have table (j : UInt32) :
-        (session.streams.insert id { localOpened := false })[j]? =
-          if j = id then some { localOpened := false } else session.find? j := by
-      simp only [Std.TreeMap.getElem?_insert, Std.LawfulEqCmp.compare_eq_iff_eq]
-      simp [Session.find?, eq_comm]
-    refine ⟨?_, rfl, rfl, ?_, ?_⟩
-    · intro j peer hj
-      change id < j at hj
-      unfold Session.find?
-      rw [table, ite_eq_right (Ne.symm (UInt32.ne_of_lt hj)),
-        cleared j peer (UInt32.lt_trans above hj)]
+    refine ⟨rfl, rfl, ?_, ?_⟩
     · dsimp; omega
     · intro j
-      simp [Nat.lt_of_not_ge room, Session.find?, table j]
+      simp only [Session.find?, Std.TreeMap.getElem?_insert, Std.LawfulEqCmp.compare_eq_iff_eq]
+      simp [Nat.lt_of_not_ge room, eq_comm]
+
+/-- One SYN from the peer above its highest ID keeps its streams below the new highest ID. -/
+private theorem clearedAboveRemoteMax_nextRemoteSyn {session : Session} {id : UInt32}
+    (cleared : ClearedAboveRemoteMax session) (above : session.remoteMax < id) :
+    ClearedAboveRemoteMax (nextRemoteSyn session id) := by
+  obtain ⟨mark, client, _, table⟩ := nextRemoteSyn_facts session id
+  intro j peer higher
+  rw [mark] at higher
+  rw [Session.ownsId, client] at peer
+  rw [table, ite_eq_right (fun same => UInt32.ne_of_lt higher same.1.symm)]
+  exact cleared j peer (UInt32.lt_trans above higher)
 
 /-- Running a non-empty remote SYN burst splits at its first frame. -/
 private theorem run_remoteSyn_cons_iff (session after : Session) (id : UInt32)
@@ -2099,9 +2092,10 @@ private theorem run_remoteSyn_ok_iff (session : Session) (ids : List UInt32)
     constructor
     · rintro ⟨after, ok⟩
       obtain ⟨mid, stepOk, restOk⟩ := (run_remoteSyn_cons_iff session after id ids).mp ok
-      obtain ⟨above, peer, rfl⟩ := (step_remoteSyn_iff session id cleared mid).mp stepOk
-      obtain ⟨clearedNext, mark, client, _⟩ := nextRemoteSyn_facts session id above cleared
-      obtain ⟨ordered, parity⟩ := (ih _ clearedNext).mp ⟨after, restOk⟩
+      obtain ⟨above, peer, _, rfl⟩ := (step_remoteSyn_iff session id mid).mp stepOk
+      obtain ⟨mark, client, _⟩ := nextRemoteSyn_facts session id
+      obtain ⟨ordered, parity⟩ :=
+        (ih _ (clearedAboveRemoteMax_nextRemoteSyn cleared above)).mp ⟨after, restOk⟩
       rw [mark] at ordered
       refine ⟨List.pairwise_cons.mpr ⟨?_, ordered⟩, ?_⟩
       · intro j mem
@@ -2113,12 +2107,13 @@ private theorem run_remoteSyn_ok_iff (session : Session) (ids : List UInt32)
     · rintro ⟨ordered, parity⟩
       obtain ⟨head, tail⟩ := List.pairwise_cons.mp ordered
       have above := head id List.mem_cons_self
-      obtain ⟨clearedNext, mark, client, _⟩ := nextRemoteSyn_facts session id above cleared
+      obtain ⟨mark, client, _⟩ := nextRemoteSyn_facts session id
       obtain ⟨peer, restParity⟩ := List.forall_mem_cons.mp parity
-      obtain ⟨after, restOk⟩ := (ih _ clearedNext).mpr
+      obtain ⟨after, restOk⟩ := (ih _ (clearedAboveRemoteMax_nextRemoteSyn cleared above)).mpr
         ⟨by rwa [mark], by simpa only [Session.ownsId, client] using restParity⟩
       exact ⟨after, (run_remoteSyn_cons_iff session after id ids).mpr
-        ⟨_, (step_remoteSyn_iff session id cleared _).mpr ⟨above, peer, rfl⟩, restOk⟩⟩
+        ⟨_, (step_remoteSyn_iff session id _).mpr ⟨above, peer, cleared id peer above, rfl⟩,
+          restOk⟩⟩
 
 /-- A burst of SYNs from the peer passes iff its IDs rise past its highest ID, with its parity. -/
 theorem run_remoteSyn_exists_ok_iff (session : Session) (ids : List UInt32)
@@ -2131,11 +2126,9 @@ theorem run_remoteSyn_exists_ok_iff (session : Session) (ids : List UInt32)
 
 /-- The backlog, the peer's highest ID and the table after an accepted burst of SYNs. -/
 private theorem run_remoteSyn_facts (ids : List UInt32) (session after : Session)
-    -- No stream of the peer's parity sits above the peer's highest ID.
-    (cleared : ClearedAboveRemoteMax session)
     -- The burst succeeds from `session` to `after`.
     (ok : run session (ids.map remoteSynEvent) = .ok after) :
-    -- The backlog grows by the burst length, up to the room left below the bound of 256.
+    -- The backlog grows by the burst length, up to the room left before the bound of 256.
     after.backlog = session.backlog + min ids.length (maxAckBacklog - session.backlog) ∧
     -- The peer's highest ID is the last ID of the burst, or the initial one if it is empty.
     after.remoteMax = ids.getLast?.getD session.remoteMax ∧
@@ -2152,9 +2145,9 @@ private theorem run_remoteSyn_facts (ids : List UInt32) (session after : Session
     simp
   | cons id ids ih =>
     obtain ⟨mid, stepOk, restOk⟩ := (run_remoteSyn_cons_iff session after id ids).mp ok
-    obtain ⟨above, _, rfl⟩ := (step_remoteSyn_iff session id cleared mid).mp stepOk
-    obtain ⟨clearedNext, mark, _, count, table⟩ := nextRemoteSyn_facts session id above cleared
-    obtain ⟨backlogEq, lastEq, lookupEq⟩ := ih _ clearedNext restOk
+    obtain ⟨_, _, _, rfl⟩ := (step_remoteSyn_iff session id mid).mp stepOk
+    obtain ⟨mark, _, count, table⟩ := nextRemoteSyn_facts session id
+    obtain ⟨backlogEq, lastEq, lookupEq⟩ := ih _ restOk
     rw [count] at backlogEq lookupEq
     refine ⟨by rw [List.length_cons]; omega, ?_, ?_⟩
     · rw [lastEq, mark]
@@ -2173,28 +2166,22 @@ private theorem run_remoteSyn_facts (ids : List UInt32) (session after : Session
 
 /-- An accepted burst of SYNs from the peer grows the backlog by its length, up to the bound. -/
 theorem run_remoteSyn_backlog {session after : Session} {ids : List UInt32}
-    -- Every stream of the table is open, with an ID at most the mark of its opener.
-    (tableOpen : TableOpen session)
     -- The burst succeeds from `session` to `after`.
     (ok : run session (ids.map remoteSynEvent) = .ok after) :
-    -- The backlog grows by the burst length, up to the room left below the bound of 256.
+    -- The backlog grows by the burst length, up to the room left before the bound of 256.
     after.backlog = session.backlog + min ids.length (maxAckBacklog - session.backlog) :=
-  (run_remoteSyn_facts ids session after (clearedAboveRemoteMax_of_tableOpen tableOpen) ok).1
+  (run_remoteSyn_facts ids session after ok).1
 
 /-- An accepted burst of SYNs from the peer leaves its highest ID at the last ID of the burst. -/
 theorem run_remoteSyn_remoteMax {session after : Session} {ids : List UInt32}
-    -- Every stream of the table is open, with an ID at most the mark of its opener.
-    (tableOpen : TableOpen session)
     -- The burst succeeds from `session` to `after`.
     (ok : run session (ids.map remoteSynEvent) = .ok after) :
     -- The peer's highest ID is the last ID of the burst, or the initial one if it is empty.
     after.remoteMax = ids.getLast?.getD session.remoteMax :=
-  (run_remoteSyn_facts ids session after (clearedAboveRemoteMax_of_tableOpen tableOpen) ok).2.1
+  (run_remoteSyn_facts ids session after ok).2.1
 
 /-- An accepted burst of SYNs from the peer opens a stream for the first IDs that fit. -/
 theorem run_remoteSyn_find? {session after : Session} {ids : List UInt32}
-    -- Every stream of the table is open, with an ID at most the mark of its opener.
-    (tableOpen : TableOpen session)
     -- The burst succeeds from `session` to `after`.
     (ok : run session (ids.map remoteSynEvent) = .ok after)
     -- Any stream ID.
@@ -2205,6 +2192,6 @@ theorem run_remoteSyn_find? {session after : Session} {ids : List UInt32}
         some { localOpened := false }
       else
         session.find? id :=
-  (run_remoteSyn_facts ids session after (clearedAboveRemoteMax_of_tableOpen tableOpen) ok).2.2 id
+  (run_remoteSyn_facts ids session after ok).2.2 id
 
 end EthLib.Networking.Proofs.Libp2p.YamuxSession
