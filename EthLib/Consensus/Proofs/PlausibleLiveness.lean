@@ -20,7 +20,7 @@ Honest validators with two thirds of the stake and a margin can extend the chain
 
 This is Theorem 2 of Casper FFG on the beacon chain.
 
-A PQ form of the committee bounds gives the committees of a state from PQ, for the PQ endpoints.
+From PQ, a PQ form of the committee bounds gives the shuffle room and committees of a state.
 
 The paper is [arXiv 1710.09437v4](https://arxiv.org/abs/1710.09437v4).
 -/
@@ -136,13 +136,13 @@ theorem Preset.continuationCommitteesFit_mainnet : Preset.mainnet.ContinuationCo
 theorem Preset.continuationCommitteesFit_minimal : Preset.minimal.ContinuationCommitteesFit := by
   constructor <;> decide
 
-/-- The bounds on the preset that let every PQ committee of a state with at most `2^40` keys read.
+/-- Preset bounds under which each PQ committee of a state with at most `2^40` keys has a value.
 
 They are the bounds before PQ, with the PQ limit on the committees of a slot.
 
 They leave out the registry limit, since the registry type has no limit from Gloas.
 
-The state is then assumed to have at most `2^40` keys. -/
+The cap of `2^40` keys on the state is then a hypothesis of its own. -/
 structure Preset.PqContinuationCommitteesFit (preset : Preset) : Prop where
   /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
   seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +

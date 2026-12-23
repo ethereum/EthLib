@@ -716,7 +716,10 @@ structure PqLateContinuationSteps (config : Config) (checks : SignatureChecks)
 
   It also meets the PQ conditions, for a window with the late slots of the previous epoch.
 
-  The payload votes of those late slots meet the clause of the conditions, as at their own slot. -/
+  The payload votes of those late slots meet the clause of the conditions, as at their own slot.
+
+  That is a choice of the model, as the payload votes are: the theorems hold for each such choice.
+  -/
   propose : w.state.slot ∈ proposals → w.state.latestBlockHeader.slot < w.state.slot →
     ∃ (budget scoreBound : Nat) (proposer : ValidatorIndex),
       getBeaconProposerIndex w.state = .ok proposer ∧ proposer ∈ honest ∧
