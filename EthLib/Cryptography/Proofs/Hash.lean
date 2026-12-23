@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Hash.Crc
 public import EthLib.Cryptography.Proofs.Hash.Blake2b
+public import EthLib.Cryptography.Proofs.Hash.Blake2b.Digest
 public import EthLib.Cryptography.Proofs.Hash.Keccak
 public import EthLib.Cryptography.Proofs.Hash.Padding
 public import EthLib.Cryptography.Proofs.Hash.PrimeRoots
