@@ -9611,6 +9611,8 @@ Its hypotheses differ from those of `plausible_liveness_beacon_pq` in these poin
   The other slots of `e + 1` to `e + 4` are covered as before.
 - The drift of each honest run from `x` with recent votes is bounded up to `e + 4`, by the a priori drift read at `e + 3`; the drift assumptions are those of `plausible_liveness_beacon_pq`.
 The previous-epoch room and committee sizes that `exists_epochContinuationPqLate` asks for come from the end of the epoch before, by `previousCommittees_of_chainSteps`; they are not premises of the endpoint.
+`shuffleRoom_of_size_le_of_pq` and `committees_of_size_le_of_pq` (`Consensus/Proofs/PlausibleLiveness.lean`) derive the current-epoch shuffle room and committee existence at PQ from `Preset.PqContinuationCommitteesFit` (`Preset.pqContinuationCommitteesFit_mainnet`, `Preset.pqContinuationCommitteesFit_minimal`, same file) and the `2^40`-key bound on the state.
+`plausible_liveness_beacon_pq_late_of_steps` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) takes the continuation without those two fields, as `PqLateContinuationSteps`.
 In `e + 1` no slot of `e` is late, so they hold there without a premise.
 `Run.HonestRecent.vote_fresh`, `Run.HonestRecent.vote_eq` and `Run.HonestRecent.source_le` show that the new votes make no honest validator slashable, and `Run.HonestRecent.slashed_of_slashed` that the run slashes no validator.
 

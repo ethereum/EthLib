@@ -134,6 +134,31 @@ theorem Preset.continuationCommitteesFit_mainnet : Preset.mainnet.ContinuationCo
 theorem Preset.continuationCommitteesFit_minimal : Preset.minimal.ContinuationCommitteesFit := by
   constructor <;> decide
 
+/-- The bounds on the preset that let every PQ committee of a state with at most `2^40` keys read.
+
+They match the pre-PQ committee bounds, with the PQ limit on committees of a slot. -/
+structure Preset.PqContinuationCommitteesFit (preset : Preset) : Prop where
+  /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
+  seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
+    preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64
+  /-- `2^40` keys plus one, times a bound on the PQ committees of an epoch, fit in 64 bits. -/
+  committeeRoom : (2 ^ 40 + 1) * (preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat + 1) *
+    preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte.
+
+  The Phase 0 beacon chain specification encodes it so, §Helpers, Misc. -/
+  rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
+
+/-- The PQ committees of mainnet fit. -/
+theorem Preset.pqContinuationCommitteesFit_mainnet :
+    Preset.mainnet.PqContinuationCommitteesFit := by
+  constructor <;> decide
+
+/-- The PQ committees of minimal fit. -/
+theorem Preset.pqContinuationCommitteesFit_minimal :
+    Preset.minimal.PqContinuationCommitteesFit := by
+  constructor <;> decide
+
 /-- Before PQ, with at most `2^40` keys, the keys plus one times a bound on the committees fit. -/
 private theorem committeeRoom_of_size_le {fork : Base.Fork} (state : BeaconState preset fork)
     (fit : preset.ContinuationCommitteesFit) (before : fork < .pq)
@@ -192,6 +217,67 @@ theorem committees_of_size_le (valid : config.CommitteeCountsValid preset) {fork
   rw [← epochEq]
   exact getBeaconCommittees_exists valid seedRoom lookahead few fit.rounds
     (committeeRoom_of_size_le state fit before few) parameters.slots
+
+/-- From PQ, with at most `2^40` keys, the keys plus one times a bound on the committees fit. -/
+private theorem committeeRoom_of_size_le_of_pq {fork : Base.Fork} (state : BeaconState preset fork)
+    (fit : preset.PqContinuationCommitteesFit) (pq : .pq ≤ fork)
+    (few : state.validators.data.size ≤ 2 ^ 40) :
+    (state.validators.data.size + 1) * ((maxCommitteesPerSlot preset fork).toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
+  simp only [maxCommitteesPerSlot, pq, ↓reduceIte]
+  exact Nat.lt_of_le_of_lt
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.succ_le_succ few))) fit.committeeRoom
+
+/-- From PQ, with at most `2^40` keys, the active validators times the committees fit. -/
+theorem shuffleRoom_of_size_le_of_pq (valid : config.CommitteeCountsValid preset) {fork : Base.Fork}
+    (state : BeaconState preset fork)
+    -- Assume the PQ committee bounds hold; one fits `2^40` keys times the committees in 64 bits.
+    (fit : preset.PqContinuationCommitteesFit)
+    -- Assume the state is at PQ or later.
+    (pq : .pq ≤ fork)
+    -- Assume the registry has at most `2^40` keys.
+    (few : state.validators.data.size ≤ 2 ^ 40) :
+    -- The active validators times the committees of the current epoch fit in 64 bits.
+    (getActiveValidatorIndices state (getCurrentEpoch state)).length *
+      ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 :=
+  (committeeCount_fits valid _ (committeeRoom_of_size_le_of_pq state fit pq few)).2
+
+/-- From PQ, with at most `2^40` keys, every committee of each slot of the epoch has a value. -/
+theorem committees_of_size_le_of_pq (valid : config.CommitteeCountsValid preset) {fork : Base.Fork}
+    (state : BeaconState preset fork)
+    -- Assume the preset meets the parameters of accountable safety.
+    (parameters : DirectSafety.Parameters preset)
+    -- Assume the preset meets the PQ committee bounds.
+    (fit : preset.PqContinuationCommitteesFit)
+    -- Assume the state is at PQ or later.
+    (pq : .pq ≤ fork)
+    -- Assume the registry has at most `2^40` keys.
+    (few : state.validators.data.size ≤ 2 ^ 40) :
+    -- The facts below hold for every slot in the current epoch.
+    ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch state →
+      -- The committees of the slot, one for each committee index of a slot, have values.
+      ∃ committees : List (Array ValidatorIndex), (List.range
+          (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
+        (fun position => getBeaconCommittee config state slot position.toUInt64) =
+          .ok committees := by
+  intro slot epochEq
+  -- The epoch of a slot is at most that of the latest slot, so its seed fits.
+  have seedRoom : (computeEpochAtSlot preset slot).toNat +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64 := by
+    have epochLe : (computeEpochAtSlot preset slot).toNat ≤
+        (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat := by
+      simp only [computeEpochAtSlot, UInt64.toNat_div]
+      exact Nat.div_le_div_right (by have := slot.toNat_lt; omega)
+    have := fit.seeds
+    omega
+  -- The seed lookahead of accountable safety is shorter than the history of mixes.
+  have lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat := by
+    have := parameters.lookahead
+    omega
+  rw [← epochEq]
+  exact getBeaconCommittees_exists valid seedRoom lookahead few fit.rounds
+    (committeeRoom_of_size_le_of_pq state fit pq few) parameters.slots
 
 /-- The bounds on the preset that let a count of active validators bound every committee.
 
