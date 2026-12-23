@@ -5472,11 +5472,14 @@ No converse is proved: a valid answer does not show that the blocks of the node 
 The caller must supply the chain above the anchor; no theorem derives it from the blocks of the store or from the fork choice.
 No premise concerns the signature of the anchor block or of any block above it; only the backfilled blocks have their signatures checked.
 
-The source has the node backfill with requests for blocks by range, so in batches.
+The source caps an answer to a request for blocks by range at `MAX_REQUEST_BLOCKS` blocks, so a backfill fetched with such requests runs in batches.
 `backfillBlocks_append_of_error` shows that a rejected batch makes the backfill of it and any older batch fail with the same error.
 `backfillBlocks_append_of_ok` shows that after an accepted batch, the backfill goes on with the next batch below its oldest block.
-`serveBlocksByRange_eq_of_olderPrefix_iff` shows that blocks prepended below the earliest available slot leave a range answer unchanged exactly when its start lies outside the slots from the new earliest available slot up to the old one.
-The caller supplies the relation between the two histories: the earliest available slot moves down, and the new blocks lie below its old value.
+`serveBlocksByRange_eq_of_olderPrefix_iff` takes blocks prepended below the earliest available slot.
+It shows that they change a range answer exactly when its start lies in the gap they open.
+That gap runs from the new earliest available slot up to the old one, which it excludes.
+The caller supplies the relation between the two histories.
+The new blocks come first, each below the old earliest available slot, and that slot does not rise.
 No theorem derives that relation from a backfill.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.

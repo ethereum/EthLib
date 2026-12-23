@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, a backfill in batches fails at the first rejected batch, and otherwise goes on below the oldest accepted block ([#7159](https://github.com/ethereum/EthLib/pull/7159)).
-  A range answer stays the same after a backfill exactly when its start lies outside the slots between the new and the old earliest available slot.
+  Blocks prepended below the earliest available slot change a range answer exactly when its start lies in the gap they open.
+  That gap runs from the new earliest available slot up to the old one, which it excludes.
   `backfillBlocks_append_of_error`, `backfillBlocks_append_of_ok` and `serveBlocksByRange_eq_of_olderPrefix_iff` (new, `Consensus/Proofs/ReqResp/Serving.lean`) prove it.
 
 - In Lean, distinct keys of the KZG blob-binding game, and distinct well-formed batches of cells, encode to distinct bytes ([#7155](https://github.com/ethereum/EthLib/pull/7155)).
