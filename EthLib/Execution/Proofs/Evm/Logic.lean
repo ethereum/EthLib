@@ -60,6 +60,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.Fault
 public import EthLib.Execution.Proofs.Evm.Logic.FaultTables
 -- By steps monotone in gas, a run with less gas follows the run with more gas, or it fails.
 public import EthLib.Execution.Proofs.Evm.Logic.LessGas
+-- On a code of opcodes monotone in gas, a specification over the steps is one over those steps.
+public import EthLib.Execution.Proofs.Evm.Logic.GasMonoCode
 -- Upper bounds on the gas of a run add along code and loops, and take the larger branch.
 public import EthLib.Execution.Proofs.Evm.Logic.Cost
 public import EthLib.Execution.Proofs.Evm.Logic.CostFrames
