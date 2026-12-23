@@ -855,12 +855,7 @@ theorem evalPolyAt_vanishingPolynomialcoeff {xs : Array Fr} {v : PolynomialCoeff
     (x : Fr) :
     evalPolyAt v x = (xs.toList.map (x - ·)).prod := by
   rw [vanishingPolynomialcoeff, ← Array.foldlM_toList] at h
-  rw [foldlM_vanishing_eval xs.toList #[Fr.one] v x h]
-  have hone : evalPolyAt #[Fr.one] x = Fr.one := by
-    show Fr.zero + (#[Fr.one] : PolynomialCoeff)[0]! * Fr.powNat x 0 = Fr.one
-    have h0 : (#[Fr.one] : PolynomialCoeff)[0]! = Fr.one := rfl
-    rw [h0, Fr.powNat_zero, Fr.zero_add, Fr.mul_one]
-  rw [hone, Fr.one_mul]
+  rw [foldlM_vanishing_eval xs.toList #[Fr.one] v x h, evalPolyAt_singleton, Fr.one_mul]
 
 /-- A list of field elements containing zero has product zero. -/
 private theorem prod_eq_zero_of_mem : ∀ {xs : List Fr}, Fr.zero ∈ xs → xs.prod = Fr.zero
