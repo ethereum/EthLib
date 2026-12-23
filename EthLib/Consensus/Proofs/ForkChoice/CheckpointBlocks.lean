@@ -1891,16 +1891,16 @@ theorem Store.ForwardReachable.justified_before_current
     rw [← stateEpoch] at this
     omega
 
-/-- On a reachable store, the same-slot check of block processing agrees with that of fork choice.
+/-- On a reachable store, block processing and fork choice agree on whether a vote is same-slot.
 
 The vote must be on the chain of the block whose state is checked. -/
 theorem Store.Reachable.isAttestationSameSlot_eq {head : Root} {state : BeaconState preset fork}
     {data : AttestationData} {votedBlock : BeaconBlock preset fork}
     -- The store is reachable from the anchor state and block.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor state satisfies the transition invariant.
+    -- The anchor state keeps the invariant of the state transition.
     (anchor : Invariant anchorState)
-    -- The anchor block is at or before the anchor state slot.
+    -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The historical root window covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -1920,7 +1920,7 @@ theorem Store.Reachable.isAttestationSameSlot_eq {head : Root} {state : BeaconSt
     (fits : data.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The slot before the attestation slot lies within the state historical root window.
     (inWindow : state.slot.toNat < data.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
-    -- The same-slot check of the state compares the voted block slot to the vote slot.
+    -- The same-slot check of the state compares the voted block slot to the attestation slot.
     isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot) := by
   have afterNat := UInt64.lt_iff_toNat_lt.mp afterAnchor
   have positive : data.slot ≠ 0 := fun zero => by simp [zero] at afterNat
