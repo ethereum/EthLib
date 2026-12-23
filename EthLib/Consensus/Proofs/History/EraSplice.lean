@@ -53,7 +53,8 @@ private def shiftTarget (k : Nat) (slot : Nat × Int) : Nat × Int := (slot.1, (
 
 -- Both forms of an empty slot stay empty, since the index and the Version record move together.
 private theorem isEmptyOffset_shift (k versionAt indexAt : Nat) (offset : Int) :
-    IsEmptyOffset (k + versionAt) (k + indexAt) offset ↔ IsEmptyOffset versionAt indexAt offset := by
+    IsEmptyOffset (k + versionAt) (k + indexAt) offset ↔
+      IsEmptyOffset versionAt indexAt offset := by
   unfold IsEmptyOffset
   omega
 
