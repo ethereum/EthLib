@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
   `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, `upgradeToPq_findIdx?_registeredKey` (new, same file) for the upgraded state, and `findIdx?_registeredKey` (new, same file) for any state whose keys extend those after the upgrade.
-  They assume only that no two registrations share a key.
+  They assume that no two registrations share a key or an owner, which holds on every run from genesis.
   `applyPendingDeposit_registeredKey` (new, same file) shows that a deposit to that key raises the balance of that validator.
   `PqMigrated.pubkey_cases` (`Consensus/Proofs/Transition/ValidatorKeysPq.lean`) is now public.
 

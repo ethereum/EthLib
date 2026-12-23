@@ -1456,11 +1456,11 @@ theorem depositExtras_cases (deposit : PendingDeposit) :
 
 /-- At every fork, a successful deposit to a known key raises the balance of its first validator.
 
-The key is the one in the form of the registry: from PQ, the request form of the deposit key.
+The key is in the form of the registry: from PQ, the request form of the leanXMSS key it names.
 
 It adds the amount of the deposit at the index of that position, which is below `2^64`. -/
 theorem applyPendingDeposit_known_increase {deposit : PendingDeposit} {position : Nat}
-    -- The first validator with the key of the deposit is at `position`.
+    -- The first validator with the registry form of the deposit key is at `position`.
     (known : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
       some position)
     -- The deposit takes `state` to `after`.

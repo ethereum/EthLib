@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.ValidatorKeysPq
 /-!
 # Proofs: a key registered before PQ names its validator along a chain
 
-After the upgrade to PQ, only the registered validator holds the key it registered.
+After the upgrade to PQ, only a validator registered for itself holds the key it registered.
 
 The steps of a chain keep the keys as a prefix, so the search for that key still finds it.
 
@@ -32,7 +32,9 @@ private theorem upgradeToPq_registered_pubkey
     (inside : position < pre.validators.data.size)
     -- That validator has a registration with `pqData`.
     (registered : (validatorPqData pre)[position.toUInt64]? = some pqData) :
+    -- The validator at `position` after the upgrade is `migrated`.
     ∃ migrated, post.validators.data[position]? = some migrated ∧
+      -- It holds the request form of its registered key.
       migrated.pubkey = requestPubkey ⟨pqKey pqData⟩ := by
   obtain ⟨migrated, found, holds⟩ :=
     upgradeToPq_validator computed (Array.getElem?_eq_getElem inside)
@@ -58,9 +60,11 @@ private theorem upgradeToPq_registeredKey_unique
     (inside : position < pre.validators.data.size)
     -- That validator has a registration with `pqData`.
     (registered : (validatorPqData pre)[position.toUInt64]? = some pqData)
-    -- The validator at `other` after the upgrade holds the registered key.
+    -- After the upgrade, a validator is at `other`.
     {other : Nat} (otherInside : other < post.validators.data.size)
+    -- That validator holds the registered key.
     (holds : post.validators.data[other].pubkey = requestPubkey ⟨pqKey pqData⟩) :
+    -- It is the registered validator.
     other = position := by
   obtain ⟨validators, _, _, _, _, computedValidators, _, _, _, _, shape⟩ :=
     upgradeToPq_ok_iff.mp computed
@@ -90,7 +94,7 @@ private theorem upgradeToPq_registeredKey_unique
 
 /-- Right after the upgrade to PQ, the search for a registered key finds its validator.
 
-No two registrations may share a key. -/
+No two registrations may share a key or an owner. -/
 theorem upgradeToPq_findIdx?_registeredKey
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
@@ -112,7 +116,7 @@ theorem upgradeToPq_findIdx?_registeredKey
 
 /-- In a state whose keys extend those after the upgrade, the search for a registered key finds it.
 
-No two registrations may share a key. -/
+No two registrations may share a key or an owner. -/
 theorem findIdx?_registeredKey {state : BeaconState preset fork}
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
@@ -144,7 +148,7 @@ theorem findIdx?_registeredKey {state : BeaconState preset fork}
 
 /-- Along a chain from the upgrade to PQ, a registered key names the registered validator itself.
 
-No two registrations may share a key. -/
+No two registrations may share a key or an owner. -/
 theorem findIdx?_registeredKey_of_chainSteps {last : ForkedBeaconState preset}
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
@@ -165,7 +169,7 @@ theorem findIdx?_registeredKey_of_chainSteps {last : ForkedBeaconState preset}
 
 /-- A deposit to a key registered before PQ raises the balance of the registered validator.
 
-It holds in any state whose keys extend those after the upgrade, as along a chain from it.
+It holds in any state whose keys extend those after the upgrade.
 
 No hypothesis reads the withdrawal credentials of the deposit, and none checks a signature. -/
 theorem applyPendingDeposit_registeredKey {state after : BeaconState preset fork}
