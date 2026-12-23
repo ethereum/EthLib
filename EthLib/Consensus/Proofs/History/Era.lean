@@ -92,7 +92,7 @@ private theorem version_head_dropWhile (rs : List Located) :
 /-- Each group follows a Version record at its position, when the records start with one.
 
 The records of the group come right after it, and none of them is a Version record. -/
-private theorem split_of_mem_groupsOf {records : List Located} {versionAt : Nat}
+theorem split_of_mem_groupsOf {records : List Located} {versionAt : Nat}
     {g : List Located} (hhead : ∀ r ∈ records.head?, r.2.type = E2store.VERSION)
     (hg : (versionAt, g) ∈ groupsOf records) :
     ∃ (pre post : List Located) (r : E2store.Record),
@@ -126,7 +126,7 @@ private theorem split_of_mem_groupsOf {records : List Located} {versionAt : Nat}
       simp
 
 /-- The records of a decoded file start with a Version record. -/
-private theorem version_head_of_decodeFile {bytes : ByteArray} {records : List E2store.Record}
+theorem version_head_of_decodeFile {bytes : ByteArray} {records : List E2store.Record}
     (decoded : E2store.decodeFile bytes = .ok records) :
     ∀ r ∈ ((E2store.recordStarts 0 records).zip records).head?, r.2.type = E2store.VERSION := by
   obtain ⟨-, first, -⟩ := E2store.decodeFile_eq_ok_iff.mp decoded
