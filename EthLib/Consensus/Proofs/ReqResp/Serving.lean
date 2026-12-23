@@ -22,7 +22,7 @@ A backfill forms a chain in increasing order of slot up to the anchor block.
 
 Each of its blocks but the genesis block carries the signature of its proposer.
 
-A backfill in batches fails at the first rejected batch, else it goes on below its oldest block.
+A backfill in batches fails at the first rejected batch, else it goes on below that batch.
 
 Blocks added below the earliest available slot leave the answers from that slot unchanged.
 -/
@@ -603,7 +603,7 @@ private theorem backfillBlocks_append {config : Config} {checks : SignatureCheck
     backfillBlocks config checks anchorState expectedRoot childSlot (newer ++ older) =
       (backfillBlocks config checks anchorState expectedRoot childSlot newer).bind
         fun accepted =>
-          -- With no block accepted, the older batch starts below the block above the newer one.
+          -- When the newer batch is empty, the older batch starts below the same block.
           (backfillBlocks config checks anchorState
             ((accepted.head?.map (·.parentRoot)).getD expectedRoot)
             ((accepted.head?.map (·.slot)).getD childSlot) older).map (· ++ accepted) := by
@@ -663,7 +663,9 @@ theorem backfillBlocks_append_of_ok {config : Config} {checks : SignatureChecks}
 
 /-! ## Serving blocks by range across a backfill -/
 
-/-- Blocks prepended below the earliest slot keep an answer exactly when it starts outside the gap.
+/-- Lowering the earliest slot, with blocks added below the old one, changes the answers in a gap.
+
+Those are exactly the answers to the requests that start in the gap.
 
 The gap runs from the new earliest available slot, included, to the old one, excluded. -/
 theorem serveBlocksByRange_eq_of_olderPrefix_iff {config : Config} {fork : Base.Fork}

@@ -5472,11 +5472,12 @@ No converse is proved: a valid answer does not show that the blocks of the node 
 The caller must supply the chain above the anchor; no theorem derives it from the blocks of the store or from the fork choice.
 No premise concerns the signature of the anchor block or of any block above it; only the backfilled blocks have their signatures checked.
 
-The source caps an answer to a request for blocks by range at `MAX_REQUEST_BLOCKS` blocks, so a backfill fetched with such requests runs in batches.
+The networking specification caps an answer to a request for blocks by range at the request limit of the fork.
+That limit is `MAX_REQUEST_BLOCKS` before Deneb and `MAX_REQUEST_BLOCKS_DENEB` from Deneb, so a backfill fetched with such requests runs in batches.
 `backfillBlocks_append_of_error` shows that a rejected batch makes the backfill of it and any older batch fail with the same error.
 `backfillBlocks_append_of_ok` shows that after an accepted batch, the backfill goes on with the next batch below its oldest block.
 `serveBlocksByRange_eq_of_olderPrefix_iff` takes blocks prepended below the earliest available slot.
-It shows that they change a range answer exactly when its start lies in the gap they open.
+It shows that, with the earliest available slot lowered, a range answer changes exactly when its start lies in the gap that the lowered slot opens.
 That gap runs from the new earliest available slot up to the old one, which it excludes.
 The caller supplies the relation between the two histories.
 The new blocks come first, each below the old earliest available slot, and that slot does not rise.
