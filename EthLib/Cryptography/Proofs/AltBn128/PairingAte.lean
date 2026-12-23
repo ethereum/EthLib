@@ -30,16 +30,6 @@ open scoped Fin.CommRing
 
 namespace Ate
 
-set_option maxRecDepth 8000 in
-/-- The kernel computes `pi(P2) = p P2` on the twist, with `p` reduced modulo `q`. -/
-theorem frobenius_generator :
-    AltBn128.frobenius Point2.generator =
-      Point2.mulNat (Fp.modulus % Fr.modulus) Point2.generator := by
-  -- The inverse that ends the scalar product is taken by the Euclidean algorithm.
-  unfold Point2.mulNat Fp2.inv
-  rw [instFieldOps_eq_euclidOps]
-  decide +kernel
-
 /-- The `p`-th power map fixes the coefficients of `y^2 = x^3 + 3` over `Fp12`. -/
 theorem ambientCurve_map : ambientCurve.map primeFrobenius = ambientCurve := by
   refine WeierstrassCurve.ext ?_ ?_ ?_ ?_ ?_ <;> simp [ShortWeierstrass.curve, map_ofNat]
@@ -90,7 +80,7 @@ theorem zsmul_ne_zero_of_mem {R : ambientCurve.Point} (hR : R ∈ g2Subgroup) (h
 /-- On the untwist of `P2`, the Frobenius map acts as `p`. -/
 theorem frobenius_g2Point : frobenius g2Point = (Fp.modulus : ℤ) • g2Point := by
   rw [frobenius_eq_frobeniusHom, g2Point, ← (untwist_frobenius Point2.isOnCurve_generator).2,
-    frobenius_generator, Point2.toPoint_mulNat _ Point2.isOnCurve_generator,
+    Point2.frobenius_generator, Point2.toPoint_mulNat _ Point2.isOnCurve_generator,
     map_nsmul, ← g2Point, ← natCast_zsmul]
   exact zsmul_eq_of_modEq (AddSubgroup.mem_zmultiples _) (by decide +kernel)
 
