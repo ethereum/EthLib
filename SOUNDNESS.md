@@ -8364,7 +8364,7 @@ In each of these theorems, the alternative is a SHA-256 collision that a search 
 The search is over the two branch climbs, or over the hash inputs of two execution header roots.
 
 `LightClientHeader.upgrade_bind_upgrade` (`Consensus/Proofs/LightClient/Upgrade.lean`) shows that upgrading a header through a middle fork gives the same result, header or error, as upgrading it directly.
-So the upgrade one fork at a time, as the light client sync protocol runs it, matches the upgrade in one step.
+So upgrading a header one fork at a time, through any chain of later forks, gives the same result as one direct upgrade.
 
 From Gloas, `isValidLightClientHeader_parentBlockHash` binds the block hash of a header at a slot from Gloas to the parent block hash of the bid of a Gloas body.
 `isValidLightClientHeader_executionBlockHash` binds it, for an earlier slot from Capella, to the block hash of the payload of a body from Capella to Fulu that is from Deneb exactly when the slot is.

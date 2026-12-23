@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, upgrading a light client header through a middle fork gives the same result, header or error, as upgrading it directly ([#7163](https://github.com/ethereum/EthLib/pull/7163)).
-  So the upgrade one fork at a time, as the light client sync protocol runs it, matches the upgrade in one step.
+  So upgrading a header one fork at a time, through any chain of later forks, gives the same result as one direct upgrade.
   `LightClientHeader.upgrade_bind_upgrade` (`Consensus/Proofs/LightClient/Upgrade.lean`) proves it.
 
 - In Lean, two gossipsub heartbeats in a row leave each mesh of a joined topic within `D_high` peers ([#7160](https://github.com/ethereum/EthLib/pull/7160)).

@@ -642,14 +642,16 @@ private theorem ExecutionPayloadHeader.upgrade_upgrade {pre mid post : Fork}
       | rfl
       | exact absurd (Nat.le_trans ‹_› midLater) ‹_›
 
-/-- Upgrading the empty execution payload header gives the empty header of the later fork. -/
+/-- Upgrading the empty execution payload header to a fork gives the empty header of that fork. -/
 private theorem ExecutionPayloadHeader.upgrade_empty {mid post : Fork} :
     (ExecutionPayloadHeader.empty preset mid).upgrade post =
       ExecutionPayloadHeader.empty preset post := by
   unfold ExecutionPayloadHeader.upgrade ExecutionPayloadHeader.empty
   congr 1 <;> funext _ <;> split_ifs <;> rfl
 
-/-- Upgrading header fields before Gloas to a later fork, then again, upgrades them directly. -/
+/-- Upgrading the fields of a header to a later fork, then to another fork, upgrades them directly.
+
+All forks here are before Gloas. -/
 private theorem LightClientHeader.upgradeFields_upgradeFields {pre mid post : Fork}
     (midLater : pre ≤ mid) (midBefore : mid < Fork.glamsterdam)
     (postBefore : post < Fork.glamsterdam) (header : LightClientHeader preset pre) :
