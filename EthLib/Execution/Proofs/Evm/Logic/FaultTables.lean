@@ -373,9 +373,9 @@ theorem gas_short_of_environmentStep {byte : UInt8} {op : Op}
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG_of_environmentStep hlt hbyte hop htable hgas).toSpec
 
-/-- A full stack halts the frame on a stack overflow, when each step there fails by its price.
+/-- A frame halts on a stack overflow, when its step fails on the gas alone and it holds the price.
 
-Each frame at `pc` with that stack fails, out of gas below `cost` and on the push from it. -/
+Each frame at `pc` with that stack runs out of gas below `cost`, and overflows from `cost`. -/
 private theorem stack_overflowG_of_step {cost : Nat}
     (hstep : ∀ evm : Evm fork Nat, evm.code = code → evm.pc = pc → evm.stack.val = stack →
       step fork evm = .error (if cost ≤ evm.gas then .stackOverflow else .outOfGas))
@@ -385,7 +385,7 @@ private theorem stack_overflowG_of_step {cost : Nat}
   apply Triple.of_step
   intro evm hat
   obtain ⟨hcode, -, -, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
-  -- With gas for the price, the push fails on the full stack.
+  -- With gas for the price, the step fails on a stack overflow.
   have h : step fork evm = .error .stackOverflow := by
     rw [hstep evm hcode hpc hst, hg, ite_eq_left hgas]
   refine ⟨_, ⟨Step.halt hrun h rfl, ?_⟩, rfl, rfl, rfl, rfl, rfl, hs, hss⟩
@@ -496,8 +496,8 @@ private theorem step_of_selfbalance_full {evm : Evm fork Nat} (hfork : .istanbul
     step fork evm = .error (if 5 ≤ evm.gas then .stackOverflow else .outOfGas) := by
   subst hcode hpc
   rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode (op := .selfbalance) rfl hfork)
-      (instruction_of_accountStep (by simp only [accountStep, hfork, ↓reduceIte]; rfl))]
-  rw [readFrame_of_length_eq (by simp only [recordAccountRead, hst]; exact hfull)]
+      (instruction_of_accountStep (by simp only [accountStep, hfork, ↓reduceIte]; rfl)),
+    readFrame_of_length_eq (by simp only [recordAccountRead, hst]; exact hfull)]
   -- The read of the account keeps the gas, and the price is 5.
   simp only [GasMeter.charge, recordAccountRead, GasCosts.OPCODE_SELFBALANCE, GasCosts.FAST_STEP]
   by_cases hg : 5 ≤ evm.gas
