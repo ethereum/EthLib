@@ -11,7 +11,7 @@ import EthLib.Execution.Proofs.Transactions.FrameValidity
 
 An accepted [protocol proof][protocol] costs the full frame limit and leaves the state unchanged.
 
-A failed claim [invalidates the transaction][behavior] at the index of its proof frame.
+A protocol verifier that rejects its proof [invalidates the transaction][behavior] at that index.
 
 [protocol]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#protocol-verifiers
 [behavior]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
@@ -23,7 +23,11 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base EthLib.Execution.Evm EthLib.Execution.FrameTransactions EthLib.Execution.State
 
-/-- A protocol verifier accepts the resolved claim and proof after the warm access charge. -/
+/-- A proof frame whose target is a protocol verifier at this fork, and whose proof it accepts.
+
+The frame limit covers the warm access charge.
+
+The verifier accepts the resolved claim and the proof with the gas left after that charge. -/
 def AcceptsProtocolProof {fork : Fork} (block : BlockEnvironment fork) (env : FrameTxEnv)
     (f : Frame) : Prop :=
   f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true ∧
@@ -31,9 +35,12 @@ def AcceptsProtocolProof {fork : Fork} (block : BlockEnvironment fork) (env : Fr
     proveProtocolInput block.verifiers (env.tx.resolveTarget f) (verifierInput env f)
       (f.limits.execution.toNat - accountAccessCost fork .warm) = true
 
-/-- A proof may change only if a protocol verifier accepts both proofs of the same claim.
+/-- A frame stays the same, or a protocol verifier accepts its old and new proof of one claim.
 
-The raw claim and proof length stay fixed. -/
+The raw claim and the proof length stay fixed.
+
+A changed proof at a contract verifier is left out: the precompile reads it records can differ.
+-/
 def AcceptedReplacement {fork : Fork} (block : BlockEnvironment fork) (env : FrameTxEnv)
     (f g : Frame) : Prop :=
   ProofReplacement f g ∧
@@ -58,17 +65,17 @@ theorem AcceptsProtocolProof.executeFrame (accepts : AcceptsProtocolProof block 
   rw [executeFrame_of_proof accepts.1, accepts.proveClaim]
   rfl
 
-/-- Two different accepted proofs at one position produce the same frame outcome. -/
-theorem AcceptedReplacement.executeFrame_of_ne (change : AcceptedReplacement block env f g)
-    (different : f ≠ g) (frames : List Frame) :
+/-- Two accepted proofs of the same claim and length at one position give the same outcome. -/
+theorem executeFrame_of_acceptsProtocolProof (change : ProofReplacement f g)
+    (first : AcceptsProtocolProof block env f) (second : AcceptsProtocolProof block env g)
+    (frames : List Frame) :
     executeFrame fork block { env with tx := { env.tx with frames } }
         gasPrice precompiles index g run =
       executeFrame fork block env gasPrice precompiles index f run := by
-  obtain ⟨first, second⟩ := change.2.resolve_left different
   -- The second check reads only the sender and signature hash from the environment.
   have other : AcceptsProtocolProof block { env with tx := { env.tx with frames } } g := second
   rw [first.executeFrame, other.executeFrame]
-  rcases change.1 with rfl | ⟨_, _, rfl, _, _⟩ <;> rfl
+  rcases change with rfl | ⟨_, _, rfl, _, _⟩ <;> rfl
 
 /-- A protocol proof that fails its access charge or verification invalidates the run. -/
 theorem runFrames_of_rejectedProtocolProof {rest : List Frame} {loop : FrameLoop}

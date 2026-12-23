@@ -58,24 +58,24 @@ noncomputable def proofViewMap {tx : FrameTransaction} {frames : List Frame}
     (changes : List.Forall₂ ProofReplacement tx.frames frames) : ViewMap where
   map w := { w with env := { w.env with tx := { w.env.tx with
     frames := if w.env.tx = tx then frames else w.env.tx.frames } } }
-  index _ := rfl
-  current w := by
+  index_map _ := rfl
+  mode_target_map w := by
     rcases proofReplacements_at (changesForView changes w) w.index with
       ⟨h, h'⟩ | ⟨f, g, h, h', change⟩
     · exact .inl ⟨h, h'⟩
     · refine .inr ⟨f, g, h, h', ?_⟩
       rcases change with rfl | ⟨_, _, rfl, _, _⟩ <;> exact ⟨rfl, rfl⟩
-  approval fork state w := by
+  attemptApproval_map fork state w := by
     exact attemptApproval_of_proofReplacements w (changesForView changes w) fork state
-  txParam w := by exact txParam_of_proofReplacements w (changesForView changes w)
-  frameParam w := by exact frameParam_of_proofReplacements w (changesForView changes w)
-  frameData w := by exact frameData_of_proofReplacements w (changesForView changes w)
-  hasClaim w a b := by
+  txParam_map w := by exact txParam_of_proofReplacements w (changesForView changes w)
+  frameParam_map w := by exact frameParam_of_proofReplacements w (changesForView changes w)
+  frameData_map w := by exact frameData_of_proofReplacements w (changesForView changes w)
+  hasClaim_map w a b := by
     simp only [FrameTxEnv.hasClaim, provesClaim_of_proofReplacements w.env
       (changesForView changes w)]
     rfl
 
-/-- The change of view keeps the index and receipts of the running frame. -/
+/-- On a view of the transaction, the change puts in the new frames and keeps index and receipts. -/
 theorem proofViewMap_apply {tx : FrameTransaction} {frames : List Frame}
     (changes : List.Forall₂ ProofReplacement tx.frames frames)
     (env : FrameTxEnv) (h : env.tx = tx) (i : Nat) (rs : List FrameReceipt) :

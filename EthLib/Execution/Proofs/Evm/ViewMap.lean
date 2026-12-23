@@ -24,22 +24,24 @@ structure ViewMap where
   /-- The change at any call depth. -/
   map : FrameView → FrameView
   /-- State gas charges and refills use the same index. -/
-  index : ∀ w, (map w).index = w.index
+  index_map : ∀ w, (map w).index = w.index
   /-- The pure context and the static and target checks of APPROVE see the same frame fields. -/
-  current : ∀ w, (w.frame? = none ∧ (map w).frame? = none) ∨
+  mode_target_map : ∀ w, (w.frame? = none ∧ (map w).frame? = none) ∨
     ∃ f g, w.frame? = some f ∧ (map w).frame? = some g ∧ g.mode = f.mode ∧
       (map w).env.tx.resolveTarget g = w.env.tx.resolveTarget f
   /-- The result of APPROVE, including any charge and change of payer. -/
-  approval : ∀ fork state w pool st scope,
+  attemptApproval_map : ∀ fork state w pool st scope,
     attemptApproval fork state (map w) pool st scope = attemptApproval fork state w pool st scope
   /-- The transaction parameters. -/
-  txParam : ∀ w pool param, FrameTxEnv.txParam (map w) pool param = FrameTxEnv.txParam w pool param
+  txParam_map : ∀ w pool param,
+    FrameTxEnv.txParam (map w) pool param = FrameTxEnv.txParam w pool param
   /-- The frame parameters, including the live receipts. -/
-  frameParam : ∀ w st i p, FrameTxEnv.frameParam (map w) st i p = FrameTxEnv.frameParam w st i p
+  frameParam_map : ∀ w st i p,
+    FrameTxEnv.frameParam (map w) st i p = FrameTxEnv.frameParam w st i p
   /-- The data available to FRAMEDATALOAD and FRAMEDATACOPY. -/
-  frameData : ∀ w i, FrameTxEnv.frameData (map w) i = FrameTxEnv.frameData w i
+  frameData_map : ∀ w i, FrameTxEnv.frameData (map w) i = FrameTxEnv.frameData w i
   /-- The answer to HASCLAIM for each memory slice. -/
-  hasClaim : ∀ w a b, (map w).env.hasClaim a b = w.env.hasClaim a b
+  hasClaim_map : ∀ w a b, (map w).env.hasClaim a b = w.env.hasClaim a b
 
 namespace ViewMap
 

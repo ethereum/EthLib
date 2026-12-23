@@ -6,6 +6,7 @@ import EthLib.Execution.Proofs.Transactions.FirstFrameView
 import EthLib.Execution.Proofs.Transactions.FrameInclusion
 import EthLib.Execution.Proofs.Transactions.FrameValidity
 import EthLib.Execution.Proofs.Transactions.FrameViewMap
+import EthLib.Execution.Proofs.Transactions.HasClaim
 
 /-!
 # Execution after replacing unsigned proof bytes
@@ -62,7 +63,7 @@ private theorem verifierCall_eq
   change result _ = result _
   rw [proofMessage_of_proofReplacements changes]
   unfold result
-  erw [ViewMap.processMessage_eq, bind_map_left]
+  erw [ViewMap.processMessage_message, bind_map_left]
   rfl
 
 /-- An unchanged proof frame has the same result, even when its verifier is a contract. -/
@@ -91,7 +92,7 @@ private theorem executeFrame_same :
     verifyKeyCheck_of_proofReplacements changes, verifyApproval_of_proofReplacements changes,
     executeVouch_of_proofReplacements changes, keyedSetDelegateCheck_of_proofReplacements changes,
     executeSetKey_of_proofReplacements changes, setDelegateOperation_of_proofReplacements changes,
-    frameCall_of_proofReplacements changes, ViewMap.prepareFirstFrame_eq]
+    frameCall_of_proofReplacements changes, ViewMap.prepareFirstFrame_message]
   repeat' first | rfl | refine if_congr Iff.rfl ?_ ?_
   -- Both entries fail alike or yield the same machine with a changed view.
   simp only [frameOrigin, FrameTransaction.resolveTarget]
@@ -100,12 +101,12 @@ private theorem executeFrame_same :
   | error => rfl
   | ok first =>
     simp only [Functor.map, Except.map]
-    erw [ViewMap.processMessage_eq, bind_map_left]
+    erw [ViewMap.processMessage_message, bind_map_left]
     rfl
 
 end Unchanged
 
-/-- Each frame sees the same approvals, payer, state, receipts, refund and warm accesses. -/
+/-- A frame and its accepted replacement give the same approvals, payer, state, receipt, refund. -/
 theorem executeFrame_of_acceptedReplacement
     (changes : List.Forall₂ ProofReplacement env.tx.frames frames)
     (change : AcceptedReplacement block env f g) :
@@ -115,15 +116,18 @@ theorem executeFrame_of_acceptedReplacement
   by_cases same : f = g
   · subst g
     exact executeFrame_same changes
-  · exact change.executeFrame_of_ne same frames
+  · obtain ⟨first, second⟩ := change.2.resolve_left same
+    exact executeFrame_of_acceptsProtocolProof change.1 first second frames
 
-/-- A common checkpoint and journal give equal runs, including rollback and skipped frames. -/
+/-- From the same index and loop state, the remaining frames run alike, rollback and skips too.
+
+The remaining frames may be any suffix of the transaction, which every frame still sees whole. -/
 theorem runFrames_of_acceptedReplacements {fs gs : List Frame}
     -- Every frame sees the full transaction, even when the loop has reached a suffix.
     (changes : List.Forall₂ ProofReplacement env.tx.frames frames)
     -- Each remaining pair is unchanged or has two accepted protocol proofs.
     (remaining : List.Forall₂ (AcceptedReplacement block env) fs gs)
-    -- The runs start at the same index with the same open batch, if any.
+    -- The runs start at the same index from the same loop state, batch and skip flag included.
     (index : Nat) (loop : FrameLoop) :
     -- Both runs return the same state, approvals, receipts and journal or the same error.
     runFrames fork block { env with tx := { env.tx with frames } }
@@ -159,15 +163,15 @@ private theorem unusedGas_eq {fs gs : List Frame}
       simp only [List.zip_cons_cons, List.map_cons, ih]
       rcases change with rfl | ⟨_, _, rfl, _, _⟩ <;> rfl
 
-/-- The burn, the tip and the payer refund depend on the fees and blobs outside the frames. -/
-theorem frameDisbursement_withFrames (tx : FrameTransaction) (frames : List Frame)
+-- The burn, the tip and the payer refund depend on the fees and blobs outside the frames.
+private theorem frameDisbursement_withFrames (tx : FrameTransaction) (frames : List Frame)
     (maxCost gasUsed baseFee blobBaseFee : Nat) :
     frameDisbursement { tx with frames } maxCost gasUsed baseFee blobBaseFee =
       frameDisbursement tx maxCost gasUsed baseFee blobBaseFee := rfl
 
 /-- Replacing accepted protocol proofs preserves the entire result, including both fee credits. -/
 theorem processFrameTransaction_of_acceptedReplacements
-    -- Both checks accept at every position where the proof changes.
+    -- At each position the frame stays, or its protocol verifier accepts the old and new proof.
     (changes : List.Forall₂ (AcceptedReplacement block env) env.tx.frames frames)
     -- Both transactions use the same validation, prices, state and precompile map.
     (validation : FrameValidation) (fees : FrameFees) (baseFee blobBaseFee : Nat)
@@ -179,58 +183,44 @@ theorem processFrameTransaction_of_acceptedReplacements
         precompiles := by
   have shape : List.Forall₂ ProofReplacement env.tx.frames frames :=
     changes.imp fun _ _ h => h.1
-  -- Only unused gas still pairs each receipt with its original budgets.
+  -- Settlement reads the frames again only to pair each receipt with its frame's gas limits.
   simp only [processFrameTransaction, runFrames_of_acceptedReplacements shape changes,
     unusedGas_eq shape, frameDisbursement_withFrames]
   rfl
 
-/-- An included transaction keeps its canonical signing hash and all resolved claims. -/
-theorem signatureHash_and_claims_of_proofReplacements
-    -- Inclusion supplies the signature hash used in both environments.
-    {chainId : UInt64} {used : BlockGas} {state : TransactionState}
-    {tx : FrameTransaction} {included : FrameIncluded fork}
-    -- The original transaction passed the checks for this block.
-    (admitted : checkFrameInclusion chainId block used state tx = .ok included)
-    -- Replacements preserve the raw claim prefix at each position.
-    (changes : List.Forall₂ ProofReplacement tx.frames frames) :
-    -- The replacement has the same 40-byte hash that inclusion computed.
-    frameSignatureHash40 { tx with frames } = .ok included.validation.signatureHash40 ∧
-    -- Its canonical hash is the same 32-byte prefix.
-    frameSignatureHash { tx with frames } = .ok included.validation.signatureHash ∧
-    -- Resolution substitutes the same hash bytes for each zero message of length 32 or 40.
-    List.Forall₂ (fun f g => (included.env { tx with frames }).resolvedClaim g.data =
-      (included.env tx).resolvedClaim f.data) tx.frames frames := by
-  have other := (checkFrameInclusion_of_proofReplacements chainId block used state changes).trans
-    admitted
-  have valid := validateFrameTransaction_of_check (checkFrameInclusion_ok other).1
-  exact ⟨(validateFrameTransaction_ok valid).2.2.2.2.2.2.2.2.1,
-    frameSignatureHash_of_validate valid, changes.imp fun _ _ h => h.resolvedClaim _⟩
+/-- New proofs that their protocol verifiers accept keep inclusion and the full output.
 
-/-- Replacing accepted protocol proofs preserves inclusion, the full output and the fee split. -/
+The original transaction must run to an output, so each of its own proofs passed. -/
 theorem processFrameTransaction_ok_of_acceptedReplacements
-    -- The block, initial state and gas already used are fixed.
+    -- The chain, the gas already used, the initial state, the transaction and its inclusion.
     {chainId : UInt64} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork} {out : FrameTxOutput}
-    -- Frame transactions require Hegotá or later, as witnessed by the inclusion result.
+    -- The original transaction passes the inclusion checks in this block.
     (admitted : checkFrameInclusion chainId block used state tx = .ok included)
-    -- At each changed position both proofs must pass after paying for warm access.
-    (changes : List.Forall₂ (AcceptedReplacement block (included.env tx)) tx.frames frames)
-    -- Only the original execution is assumed to complete.
+    -- At each position the frame stays, or a protocol verifier accepts its new proof.
+    (changes : List.Forall₂ (fun f g => ProofReplacement f g ∧
+      (f = g ∨ AcceptsProtocolProof block (included.env tx) g)) tx.frames frames)
+    -- The original transaction runs to an output.
     (completed : processFrameTransaction fork block included.validation (included.env tx)
       included.fees (baseFeeOf block) (blobGasPriceOf block) included.state precompiles = .ok out) :
     -- The replacement passes the same checks with the same validation, fees and starting state.
     checkFrameInclusion chainId block used state { tx with frames } = .ok included ∧
     -- It returns the same state, payer, receipts, settlement and ordered logs.
     processFrameTransaction fork block included.validation (included.env { tx with frames })
-      included.fees (baseFeeOf block) (blobGasPriceOf block) included.state precompiles = .ok out ∧
-    -- The same amount burns and the payer and coinbase receive the same credits.
-    frameDisbursement { tx with frames } included.fees.maxCost out.settlement.gasUsed
-        (baseFeeOf block) (blobGasPriceOf block) =
-      frameDisbursement tx included.fees.maxCost out.settlement.gasUsed
-        (baseFeeOf block) (blobGasPriceOf block) := by
+      included.fees (baseFeeOf block) (blobGasPriceOf block) included.state precompiles =
+        .ok out := by
   have shape : List.Forall₂ ProofReplacement tx.frames frames := changes.imp fun _ _ h => h.1
+  have valid := validateFrameTransaction_of_check (checkFrameInclusion_ok admitted).1
+  -- A changed frame shares the mode and target of its new copy, so its own proof passed.
+  have accepted : List.Forall₂ (AcceptedReplacement block (included.env tx)) tx.frames frames :=
+    forall₂_imp_of_mem changes fun f g mem ⟨change, kept⟩ => by
+      refine ⟨change, kept.imp_right fun second => ⟨?_, second⟩⟩
+      rcases change with rfl | ⟨-, _, rfl, -, -⟩
+      · exact second
+      · have holds := processFrameTransaction_proveProtocolInput valid completed mem second.1
+          second.2.1
+        exact ⟨second.1, second.2.1, holds.1, holds.2⟩
   exact ⟨(checkFrameInclusion_of_proofReplacements chainId block used state shape).trans admitted,
-    (processFrameTransaction_of_acceptedReplacements changes _ _ _ _ _ _).trans completed,
-    frameDisbursement_withFrames _ _ _ _ _ _⟩
+    (processFrameTransaction_of_acceptedReplacements accepted _ _ _ _ _ _).trans completed⟩
 
 end EthLib.Execution.Transactions

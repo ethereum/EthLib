@@ -6,7 +6,9 @@ public import EthLib.Execution.Transactions.Process
 /-!
 # Proofs: changing the frame view at message entry
 
-At a keyed account the frame view selects the [default code][default].
+A change of view keeps the entry charges, code resolution and any error of a message's EVM frame.
+
+The view matters there because it selects the [default code][default] at a keyed account.
 
 [default]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#delegation-to-the-default-code
 -/
@@ -22,7 +24,7 @@ open EthLib.Execution.Transactions
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- Changing the view leaves the entry charges, code resolution and any error unchanged. -/
-theorem prepareFirstFrame_eq (v : ViewMap) (chainId : Nat) (m : Message fork)
+theorem prepareFirstFrame_message (v : ViewMap) (chainId : Nat) (m : Message fork)
     (state : TransactionState) (substate : Substate) (auths : List Authorization)
     (paid : Std.ExtTreeSet Address) :
     prepareFirstFrame (Meter := Meter) chainId (v.message m) state substate auths paid =

@@ -6,11 +6,13 @@ import EthLib.Execution.Proofs.Evm.Call.MessageCall
 /-!
 # Proofs: changing a frame view throughout a message call
 
-A change that preserves instruction observations also preserves calls and their children.
+A change that every instruction respects changes only the view of a message call's result.
 
-Source: [EIP-8141][eip].
+It holds at every call depth, since a child call sees the view of its caller.
 
-[eip]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#unsigned-proof-bytes
+Source: [EIP-8141, Introspection][eip].
+
+[eip]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#introspection
 -/
 
 @[expose] public section
@@ -24,7 +26,7 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] (v : ViewMap)
 
 private theorem checkSignerCode_eq (signer : Address) (e : Evm fork Meter) :
     checkSignerCode signer (v.evm e) = v.evm <$> checkSignerCode signer e := by
-  simp only [checkSignerCode, accessAddress_eq, chargeGas_eq]
+  simp only [checkSignerCode, accessAddress_evm, chargeGas_evm]
   cases chargeGas (accessAddress e signer).2 (externalBaseCost fork (accessAddress e signer).1)
   · rfl
   rename_i paid
@@ -256,7 +258,7 @@ private theorem process_eq
     all_goals cases h <;> rfl
 
 /-- Changing the view before a message call changes only the view of the final machine. -/
-theorem processMessage_eq
+theorem processMessage_message
     (m : Message fork) (s : TransactionState) (sub : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ m.gas) :
     processMessage fork (v.message m) s sub meter held =

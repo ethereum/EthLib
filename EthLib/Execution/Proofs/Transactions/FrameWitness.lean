@@ -23,7 +23,7 @@ The transaction hash stays the same too.
 
 The payload hash and proof verification still read the proof bytes.
 
-Source: [EIP-8141][eip-8141].
+Source: [EIP-8141, Unsigned proof bytes][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#unsigned-proof-bytes
 -/
@@ -421,7 +421,7 @@ theorem ProofReplacement.resolvedClaim {f g : Frame} (change : ProofReplacement 
   · rfl
   · exact resolveClaim_eq_of_extract hc _
 
-/-- A read that ignores changes by frame value also ignores changes by position. -/
+/-- A read that no single replacement function changes also ignores a replacement per position. -/
 private theorem eq_of_proofReplacements {α : Type} {frames others : List Frame}
     (changes : List.Forall₂ ProofReplacement frames others) (read : List Frame → α)
     (keeps : ∀ fs data, ProofDataKeepsClaim data fs →
