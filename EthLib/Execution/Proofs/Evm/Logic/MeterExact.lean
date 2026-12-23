@@ -192,7 +192,7 @@ theorem step_withStateGas_of_next {low after : Evm fork Nat} {meter : StateGasMe
   · rw [next] at failed; cases failed
   · rw [next] at failed
     cases failed
-    exact absurd (clean stopped) error
+    exact absurd (clean stopped) error.1
   rw [next] at hb
   cases hb
   -- That frame, under the meter that holds its counter, is the frame under the state gas meter.

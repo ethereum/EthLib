@@ -35,10 +35,12 @@ def addGas (k : Nat) (evm : Evm fork Nat) : Evm fork Nat := { evm with gas := ev
 
 @[simp] theorem addGas_zero (evm : Evm fork Nat) : addGas 0 evm = evm := rfl
 
-/-- A result of an instruction that is no success: an error, or a stopped frame with an error. -/
+/-- A result of an instruction that is no success: an error, or a frame halted with an error.
+
+The halted frame has an empty output, so a revert with return data is no failure. -/
 def Fails (r : Except EvmError (Evm fork Nat)) : Prop :=
-  -- A frame that halts with an error fails, and so does a frame that reverts.
-  (∃ e, r = .error e) ∨ ∃ b, r = .ok b ∧ b.running = false ∧ b.error ≠ none
+  -- A frame that halts with an error fails, and so does a frame that reverts with no data.
+  (∃ e, r = .error e) ∨ ∃ b, r = .ok b ∧ b.running = false ∧ b.error ≠ none ∧ b.output = .empty
 
 /-- The result `lo` fails, or it is a frame `b` and the result `hi` is `b` with `k` more gas. -/
 def Follows (k : Nat) (lo hi : Except EvmError (Evm fork Nat)) : Prop :=
@@ -50,9 +52,12 @@ On that frame with `k` more gas, it then gives `b` with `k` more gas. -/
 def RunMono (run : Evm fork Nat → Except EvmError (Evm fork Nat)) : Prop :=
   ∀ evm k, Follows k (run evm) (run (addGas k evm))
 
-/-- A result of a step that is no success: an error, or a stopped frame with an error. -/
+/-- A result of a step that is no success: an error, or a frame halted with an error.
+
+The halted frame has an empty output, so a revert with return data is no failure. -/
 def StepFails {Meter : Type} (r : Except EvmError (StepResult fork Meter)) : Prop :=
-  (∃ e, r = .error e) ∨ ∃ b, r = .ok (.next b) ∧ b.running = false ∧ b.error ≠ none
+  (∃ e, r = .error e) ∨
+    ∃ b, r = .ok (.next b) ∧ b.running = false ∧ b.error ≠ none ∧ b.output = .empty
 
 /-- The result `lo` of a step fails, or it is a frame `b`, and `hi` is `b` with `k` more gas. -/
 def StepFollows (k : Nat) (lo hi : Except EvmError (StepResult fork Nat)) : Prop :=
@@ -78,9 +83,9 @@ def SpecG (fork : Fork) (P Q : Evm fork Nat → Prop) : Prop :=
 /-- An instruction result that follows another gives step results that follow. -/
 theorem Follows.next {k : Nat} {lo hi : Except EvmError (Evm fork Nat)} (h : Follows k lo hi) :
     StepFollows k (StepResult.next <$> lo) (StepResult.next <$> hi) := by
-  rcases h with (⟨e, rfl⟩ | ⟨b, rfl, hr, he⟩) | ⟨b, rfl, rfl⟩
+  rcases h with (⟨e, rfl⟩ | ⟨b, rfl, hr, he, ho⟩) | ⟨b, rfl, rfl⟩
   · exact .inl (.inl ⟨e, rfl⟩)
-  · exact .inl (.inr ⟨b, rfl, hr, he⟩)
+  · exact .inl (.inr ⟨b, rfl, hr, he, ho⟩)
   · exact .inr ⟨b, rfl, rfl⟩
 
 /-- A frame at an opcode is monotone in gas when its instruction there follows that with less gas.

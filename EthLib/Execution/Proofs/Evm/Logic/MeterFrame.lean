@@ -72,8 +72,9 @@ private def SimUp (P : α → Nat → Except EvmError β → Prop) (x : Except E
 private def Hit (f : α → Nat → β) (x : α) (b : Nat) (y : Except EvmError β) : Prop :=
   ∃ g ≥ b, y = .ok (f x g)
 
--- A successful run can cross a running frame or finish in a stopped frame without error.
-private def Live (s : Evm fork M) : Prop := s.running = true ∨ s.error = none
+-- A successful run can cross a running frame, or finish in a frame with no error or with data.
+private def Live (s : Evm fork M) : Prop :=
+  s.running = true ∨ s.error = none ∨ s.output ≠ .empty
 
 -- A live frame under the meter has a counter frame with at least `b` gas.
 private def FrameHit (s : Evm fork M) (b : Nat) (y : Except EvmError (Evm fork Nat)) : Prop :=
@@ -548,7 +549,7 @@ private theorem keepFrame {s : Evm fork M} {t : Nat → Evm fork Nat}
     (rest : SimUp FrameHit x y) :
     SimUp FrameHit (keepReads s id x) (fun g => keepReads (t g) id (y g)) := by
   refine keepUp (fun _ _ _ live => ?_) (fun z b r hr u live => ?_) rest
-  · rcases live with h | h <;> cases h
+  · rcases live with h | h | h <;> first | cases h | exact absurd rfl h
   · obtain ⟨g, hg, rfl⟩ := hr live
     exact ⟨g, hg, rfl⟩
 
@@ -614,7 +615,7 @@ private theorem keepStep {s : Evm fork M} {t : Nat → Evm fork Nat}
     (rest : SimUp StepHit x y) :
     SimUp StepHit (keepReads s .next x) (fun g => keepReads (t g) .next (y g)) := by
   refine keepUp (fun _ _ _ live => ?_) (fun z b r hr u => ?_) rest
-  · rcases live with h | h <;> cases h
+  · rcases live with h | h | h <;> first | cases h | exact absurd rfl h
   · cases z with
     | next z =>
       intro live
@@ -1021,9 +1022,9 @@ private theorem stepUp {s : Evm fork M} (running : s.running = true)
 
 variable {Q R : Evm fork Nat → Prop}
 
--- A counter frame that stopped, meeting `Q` with no error, that is stuck, or that meets `R`.
+-- A counter frame that stopped and meets `Q`, that is stuck, or that meets `R`.
 private def Post (Q R : Evm fork Nat → Prop) (z : Evm fork Nat) :=
-  (z.running = false ∧ (z.error = none → Q z)) ∨ Stuck z ∨ R z
+  (z.running = false ∧ Q z) ∨ Stuck z ∨ R z
 
 -- Keep a counter trace for arbitrarily large budgets at each point of the concrete run.
 private def Traces (Q R : Evm fork Nat → Prop) (s : Evm fork M) :=
@@ -1096,12 +1097,13 @@ private theorem traceNext {s t : Evm fork M} (running : s.running = true)
   | refl =>
     rcases post with ⟨stop, _⟩ | stuck | hit
     · exact absurd running (by rw [show s.running = false from stop]; decide)
-    · rcases stuck.2 0 (asCounter s n) rfl with ⟨_, e⟩ | ⟨v, e, stopped, err⟩
+    · rcases stuck.2 0 (asCounter s n) rfl with ⟨_, e⟩ | ⟨v, e, stopped, err, empty⟩
       · rw [he] at e; cases e
       · rw [he] at e; cases e
-        rcases live with run | ok
+        rcases live with run | ok | data
         · exact absurd run (by rw [show t.running = false from stopped]; decide)
         · exact (err ok).elim
+        · exact (data empty).elim
     · exact (free hit).elim
 
 variable [LawfulGasMeter M] {bound : Nat} {runChild : MessageRunner fork M bound}
@@ -1116,8 +1118,10 @@ private theorem runUntil {s after : Evm fork M}
     (tr : Traces Q R s)
     -- The frame run under `M` ends in `after`.
     (run : runFrame (step fork) (step_decreases fork) bound runChild s within = .ok after) :
-    -- The frame has stopped, and with no error it meets `Q` under arbitrarily large counters.
-    (after.running = false ∧ (after.error = none → ∀ b, ∃ g ≥ b, Q (asCounter after g))) ∨
+    -- The frame has stopped.
+    (after.running = false ∧
+      -- It halted with an error and an empty output, or it meets `Q` under large counters.
+      ((after.error ≠ none ∧ after.output = .empty) ∨ ∀ b, ∃ g ≥ b, Q (asCounter after g))) ∨
     -- Or the run reaches a frame `m` in `R`, and the run from `m` ends in `after`.
     ∃ m, Reaches (Step fork) s m ∧ (∀ b, ∃ g ≥ b, R (asCounter m g)) ∧
       ∃ within', runFrame (step fork) (step_decreases fork) bound runChild m within' =
@@ -1134,12 +1138,12 @@ private theorem runUntil {s after : Evm fork M}
     | false =>
       rw [runFrame_of_running_eq_false running] at run
       cases run
-      refine .inl ⟨running, fun ok b => ?_⟩
+      refine .inl ⟨running, .inr fun b => ?_⟩
       obtain ⟨g, hg, free, _, z, reach, post⟩ := clearTrace tr clear b
       have eq := reach.eq_of_stopped (fun h => h.1.running) running
       subst z
       rcases post with ⟨_, good⟩ | stuck | hit
-      · exact ⟨g, hg, good ok⟩
+      · exact ⟨g, hg, good⟩
       · exact absurd (running.symm.trans stuck.1) (by decide)
       · exact (free hit).elim
     | true =>
@@ -1148,10 +1152,10 @@ private theorem runUntil {s after : Evm fork M}
         cases ha : e.aborts with
         | true => rw [runFrame_of_step_eq_abort running hs ha] at run; cases run
         | false =>
-          -- The frame halts with the error, so the postcondition holds vacuously.
+          -- The frame halts with the error and an empty output.
           rw [runFrame_of_step_eq_error running hs ha] at run
           cases run
-          exact .inl ⟨rfl, fun ok => nomatch ok⟩
+          exact .inl ⟨rfl, .inl ⟨nofun, rfl⟩⟩
       | ok r =>
         cases r with
         | child => exact (noChild running tr clear hs).elim
@@ -1163,14 +1167,47 @@ private theorem runUntil {s after : Evm fork M}
               done | ⟨m, reach, hitm, rest⟩
             · exact .inl done
             · exact .inr ⟨m, .step (.next running hs) reach, hitm, rest⟩
-          · -- The next frame stopped with an error, so the loop ends there.
+          · -- The next frame halted with an error and an empty output, so the loop ends there.
             have stopped : t.running = false := by
               cases ht : t.running
               · rfl
               · exact (dead (.inl ht)).elim
             rw [runFrame_of_running_eq_false stopped] at run
             cases run
-            exact .inl ⟨stopped, fun ok => (dead (.inr ok)).elim⟩
+            exact .inl ⟨stopped, .inl ⟨fun ok => dead (.inr (.inl ok)),
+              Classical.byContradiction fun data => dead (.inr (.inr data))⟩⟩
+
+/-- A gas-monotone counter triple from a frame carries to any lawful meter, up to a point `R`.
+
+The run under the meter stops, or it passes a frame in `R`.
+
+A stopped run halted with an error and an empty output, or it meets `Q` as a counter frame.
+
+Before it stops or reaches that point, the frame runs no GAS and sends no message. -/
+theorem runFrame_of_hoareG_stops {P : Evm fork Nat → Prop} {s after : Evm fork M}
+    -- The gas held by the frame fits the run bound.
+    {within : GasMeter.gasHeld s.gas ≤ bound}
+    -- Under counters of arbitrarily large gas, the frame is ready for the meter and meets `P`.
+    (pre : ∀ b, ∃ g ≥ b, MeterReady (asCounter s g) ∧ P (asCounter s g))
+    -- From `P`, a counter run stops and meets `Q`.
+    --
+    -- Or it gets stuck, or it reaches a frame that meets `R`.
+    (spec : HoareG fork P fun z => (z.running = false ∧ Q z) ∨ Stuck z ∨ R z)
+    -- The frame run under `M` ends in `after`.
+    (run : runFrame (step fork) (step_decreases fork) bound runChild s within = .ok after) :
+    -- The frame has stopped.
+    (after.running = false ∧
+      -- It halted with an error and an empty output, or it meets `Q` under large counters.
+      ((after.error ≠ none ∧ after.output = .empty) ∨ ∀ b, ∃ g ≥ b, Q (asCounter after g))) ∨
+    -- Or the run reaches a frame `m` that meets `R` under counters of arbitrarily large gas.
+    --
+    -- The run from `m` ends in `after`.
+    ∃ m, Reaches (Step fork) s m ∧ (∀ b, ∃ g ≥ b, R (asCounter m g)) ∧
+      ∃ within', runFrame (step fork) (step_decreases fork) bound runChild m within' =
+        .ok after := by
+  refine runUntil (fun b => ?_) run
+  obtain ⟨g, hg, ready, hp⟩ := pre b
+  exact ⟨g, hg, ready, spec _ hp⟩
 
 /-- A gas-monotone counter triple from a frame carries to any lawful meter, up to a point `R`.
 
@@ -1197,9 +1234,13 @@ theorem runFrame_of_hoareG_until {P : Evm fork Nat → Prop} {s after : Evm fork
     ∃ m, Reaches (Step fork) s m ∧ (∀ b, ∃ g ≥ b, R (asCounter m g)) ∧
       ∃ within', runFrame (step fork) (step_decreases fork) bound runChild m within' =
         .ok after := by
-  refine runUntil (fun b => ?_) run
-  obtain ⟨g, hg, ready, hp⟩ := pre b
-  exact ⟨g, hg, ready, spec _ hp⟩
+  refine (runFrame_of_hoareG_stops (Q := fun z => z.error = none → Q z) pre spec run).imp_left
+    fun ⟨stopped, out⟩ => ⟨stopped, fun ok => ?_⟩
+  rcases out with ⟨failed, _⟩ | good
+  · exact (failed ok).elim
+  · intro b
+    obtain ⟨g, hg, hq⟩ := good b
+    exact ⟨g, hg, hq ok⟩
 
 /-- A gas-monotone counter specification of a frame that sends no message carries to any meter.
 

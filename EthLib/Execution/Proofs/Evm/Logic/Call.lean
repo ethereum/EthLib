@@ -971,7 +971,7 @@ theorem callStep_value_fails_of_routes
       simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
         bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, hS', hB, hM,
         c1, hacc, hD, hsome, recordAccountRead, keepReads, GasMeter.gasLeft, c2]
-      exact .inr ⟨_, rfl, rfl, nofun⟩
+      exact .inr ⟨_, rfl, rfl, nofun, rfl⟩
     -- Past both checks, the frame pays them, and the state gas of a new account fails.
     generalize hN : (if ¬v = 0#256 ∧ state.isAccountAlive (toAddressMasked a) = false then
       NEW_ACCOUNT_STATE_GAS else 0) = N
@@ -986,7 +986,7 @@ theorem callStep_value_fails_of_routes
       callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
       callNewAccountStateGas, payCall_eq, chargeGas, chargeStateGas, GasMeter.charge,
       GasMeter.chargeState, keepReads, GasMeter.gasLeft, hN, c2', c3]
-    exact .inr ⟨_, rfl, rfl, nofun⟩
+    exact .inr ⟨_, rfl, rfl, nofun, rfl⟩
   · simp only [callNewAccountGas_of_lt (Nat.lt_of_not_le hng)] at hgas
     -- The reads of the callee and of the delegate keep the price of a new account.
     have hread : callNewAccountCost fork
@@ -1010,7 +1010,7 @@ theorem callStep_value_fails_of_routes
       recordAccountRead,
       callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas, payCall_eq, chargeGas,
       GasMeter.charge, keepReads, GasMeter.gasLeft, hread, hE, hM, charge]
-    exact .inr ⟨_, rfl, rfl, nofun⟩
+    exact .inr ⟨_, rfl, rfl, nofun, rfl⟩
 
 /-- The step of CALL with any value, short of its price before the gas it passes on, fails. -/
 theorem callStep_value_fails
@@ -1095,7 +1095,7 @@ theorem callStep_callcode_value_fails_of_routes
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
       bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, hB, hM,
       c1, hacc, hD, hsome, recordAccountRead, keepReads, GasMeter.gasLeft, c2]
-    exact .inr ⟨_, rfl, rfl, nofun⟩
+    exact .inr ⟨_, rfl, rfl, nofun, rfl⟩
   -- Before, the one charge of the call fails, and the frame halts.
   · generalize hE : callBaseCost fork
       (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
@@ -1113,7 +1113,7 @@ theorem callStep_callcode_value_fails_of_routes
       recordAccountRead,
       callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas, payCall_eq, chargeGas,
       GasMeter.charge, keepReads, GasMeter.gasLeft, hE, hM, charge]
-    exact .inr ⟨_, rfl, rfl, nofun⟩
+    exact .inr ⟨_, rfl, rfl, nofun, rfl⟩
 
 /-- The step of CALLCODE with any value, short of its price before the gas it passes on, fails. -/
 theorem callStep_callcode_value_fails
