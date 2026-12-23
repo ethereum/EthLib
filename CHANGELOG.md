@@ -6799,6 +6799,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `proposerSearch` now fails when it reaches a position outside the supplied candidates.
+  It used to try validator zero at that position.
+  Supply positions below the candidate count or handle `AccessorError.shuffle` with `ShuffleError.indexOutOfRange`.
+  If the invalid position is at least `2^64`, the error is `AccessorError.arith` with `ArithError.overflow`.
+  The shuffle in `computeProposerIndex` already keeps every position in range.
 - In Lean, the RLP codecs of the six records of a block access list come from the tuples of their fields ([#7220](https://github.com/ethereum/EthLib/pull/7220)).
   `StorageChange`, `BalanceChange`, `NonceChange`, `CodeChange`, `SlotChanges` and `AccountChanges` (`Execution/Blocks/BlockAccessList.lean`) use `Codec.ofFieldTuple`, and their lawful codecs use `LawfulCodec.ofFieldTuple`.
   Their encodings, accepted inputs and errors are unchanged.

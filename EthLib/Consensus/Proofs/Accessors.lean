@@ -2698,6 +2698,46 @@ theorem getIndexedAttestation_of_getAttestingIndices {state : BeaconState preset
     exact absurd (Nat.le_trans (length_getAttestingIndices_le computed)
       attestation.aggregationBits.size_le_limit) over
 
+/-- A position outside the candidates stops the search before it reads the registry. -/
+theorem proposerSearch_of_position_out_of_range
+    {validators : Array Validator} {indices : Array ValidatorIndex} {order : Nat → Nat}
+    {seed : Bytes32} {i : Nat}
+    -- The order gives a position at or beyond the end of the candidates.
+    (outside : indices.size ≤ order (i % indices.size)) :
+    -- The error reports the position and count if they fit in 64 bits.
+    proposerSearch preset fork validators indices order seed i =
+      .error (if order (i % indices.size) < 2 ^ 64 then
+        .shuffle (.indexOutOfRange (order (i % indices.size)).toUInt64 indices.size.toUInt64)
+      else .arith .overflow) := by
+  rw [proposerSearch, Array.getElem?_eq_none outside]
+  rfl
+
+/-- Every successful search returns a supplied candidate, for any order. -/
+theorem mem_of_proposerSearch_eq_ok
+    {validators : Array Validator} {indices : Array ValidatorIndex} {order : Nat → Nat}
+    {seed : Bytes32} {i : Nat} {proposer : ValidatorIndex}
+    (found : proposerSearch preset fork validators indices order seed i = .ok proposer) :
+    proposer ∈ indices := by
+  -- Each step either returns its candidate or moves closer to the end of the counter.
+  obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
+  induction left using Nat.strongRecOn generalizing i with
+  | _ left ih =>
+    unfold proposerSearch at found
+    simp only [bind, Except.bind, pure, Except.pure] at found
+    split at found
+    · rename_i candidate read
+      split at found
+      · split at found
+        · cases found
+        split at found
+        · cases found
+          exact Array.mem_of_getElem? read
+        split at found
+        · exact ih (2 ^ 64 - (i + 1)) (by omega) found rfl
+        · cases found
+      · cases found
+    · cases found
+
 /-- The proposer search returns one of the indices, when each position of the order is in range. -/
 theorem mem_of_proposerSearch {preset : Preset} {fork : Base.Fork}
     {validators : Array Validator} {indices : Array ValidatorIndex} {order : Nat → Nat}
@@ -2706,28 +2746,10 @@ theorem mem_of_proposerSearch {preset : Preset} {fork : Base.Fork}
     {i : Nat} {proposer : ValidatorIndex}
     (found : proposerSearch preset fork validators indices order seed i = .ok proposer) :
     proposer ∈ indices := by
-  -- The candidate of every step is one of the indices.
-  have candidateMem : ∀ j, indices.getD (order (j % indices.size)) 0 ∈ indices := by
-    intro j
-    have lt := positions _ (Nat.mod_lt j nonempty)
-    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem lt, Option.getD_some]
-    exact Array.getElem_mem lt
-  -- Each step either returns its candidate or moves closer to the end of the counter.
-  obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
-  induction left using Nat.strongRecOn generalizing i with
-  | _ left ih =>
-    unfold proposerSearch at found
-    simp only [bind, Except.bind, pure, Except.pure] at found
-    split at found
-    · split at found
-      · cases found
-      split at found
-      · cases found
-        exact candidateMem i
-      split at found
-      · exact ih (2 ^ 64 - (i + 1)) (by omega) found rfl
-      · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at found
-    · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at found
+  -- The two bounds remain in this statement for callers that supply them.
+  let _ := nonempty
+  let _ := positions
+  exact mem_of_proposerSearch_eq_ok found
 
 /-- A proposer is one of the indices it is drawn from. -/
 theorem mem_of_computeProposerIndex {state : BeaconState preset fork}
@@ -2747,8 +2769,7 @@ theorem mem_of_computeProposerIndex {state : BeaconState preset fork}
     · simp [empty, fits, large, many, bind, Except.bind, throw, throwThe, MonadExcept.throw,
         MonadExceptOf.throw] at computed
     simp only [empty, fits, large, many, ↓reduceIte] at computed
-    exact mem_of_proposerSearch (Nat.pos_of_ne_zero empty)
-      (fun place lt => Shuffle.shuffledIndex_lt lt) computed
+    exact mem_of_proposerSearch_eq_ok computed
   · simp [empty, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
       MonadExceptOf.throw] at computed
 
@@ -3114,9 +3135,7 @@ theorem getBlockRootAtSlot_congr {post : Fork} {state : BeaconState preset fork}
     getBlockRootAtSlot other index = getBlockRootAtSlot state index := by
   simp only [getBlockRootAtSlot, slot, roots]
 
-/-- The proposer search reads only the effective balances of the validators it draws.
-
-Each candidate is one of the indices, or index zero when the order leaves them. -/
+/-- The proposer search reads only the effective balances of the validators it draws. -/
 theorem proposerSearch_congr_validators {fork : Fork} {first second : Array Validator}
     {indices : Array ValidatorIndex} {order : Nat → Nat} {seed : Bytes32}
     (positive : 0 < first.size) (inside : ∀ index ∈ indices, index.toNat < first.size)
@@ -3124,20 +3143,19 @@ theorem proposerSearch_congr_validators {fork : Fork} {first second : Array Vali
       (second[j]?).map (·.effectiveBalance)) :
     ∀ {i : Nat}, proposerSearch preset fork first indices order seed i =
       proposerSearch preset fork second indices order seed i := by
+  -- A failed read needs no validator at position zero.
+  let _ := positive
   intro i
   obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
   induction left using Nat.strongRecOn generalizing i with
   | _ left ih =>
     unfold proposerSearch
-    have small : (indices.getD (order (i % indices.size)) 0).toNat < first.size := by
-      rw [Array.getD_eq_getD_getElem?]
-      by_cases within : order (i % indices.size) < indices.size
-      · rw [Array.getElem?_eq_getElem within, Option.getD_some]
-        exact inside _ (Array.getElem_mem within)
-      · rw [Array.getElem?_eq_none (Nat.le_of_not_lt within), Option.getD_none]
-        exact positive
-    have same := agree _ small
-    generalize indices.getD (order (i % indices.size)) 0 = candidate at same ⊢
+    -- A missing candidate gives the same error for both registries.
+    dsimp only
+    cases read : indices[order (i % indices.size)]? with
+    | none => rfl
+    | some candidate =>
+    have same := agree _ (inside candidate (Array.mem_of_getElem? read))
     cases hf : first[candidate.toNat]? <;> cases hs : second[candidate.toNat]? <;>
       simp only [hf, hs, Option.map_none, Option.map_some, reduceCtorEq,
         Option.some.injEq] at same

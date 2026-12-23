@@ -489,24 +489,25 @@ def proposerDrawAccepts (preset : Preset) (fork : Base.Fork) (seed : Bytes32) (i
   -- Draw `i` reads the hash of its block of draws.
   drawAccepts preset fork (drawHash fork seed i) i effectiveBalance
 
-/-- The search for a proposer, from candidate number `i` on.
+/-- The first candidate accepted from draw `i` on.
 
-Candidate `i` is the index at position `order (i mod n)`, among `n` indices.
-
-The counter is a 64-bit integer, so the search fails when it would reach `2^64`.
-
-No bound below that is proved, since each draw depends on a hash.
-
-The default index is never read when each position of the order is in range. -/
+The search fails if the order gives a position outside the candidates. -/
 def proposerSearch (preset : Preset) (fork : Base.Fork) (validators : Array Validator)
     (indices : Array ValidatorIndex) (order : Nat → Nat) (seed : Bytes32) (i : Nat) :
     Except AccessorError ValidatorIndex := do
   -- Candidate `i` is the index at the shuffled position of `i mod n`, among `n` indices.
-  let candidate := indices.getD (order (i % indices.size)) 0
+  let position := order (i % indices.size)
+  -- On a failed read, the count is at most the position, so it fits whenever the position fits.
+  let some candidate := indices[position]? |
+    throw (if position < 2 ^ 64 then
+      .shuffle (.indexOutOfRange position.toUInt64 indices.size.toUInt64)
+    else .arith .overflow)
   let some validator := validators[candidate.toNat]? | throw (.indexOutOfRange candidate)
   -- It is the proposer if draw `i` accepts its effective balance.
   if ← proposerDrawAccepts preset fork seed i validator.effectiveBalance then return candidate
-  -- Else the search moves to candidate `i + 1`.
+  -- A rejected draw advances the counter unless it would reach 2^64.
+  --
+  -- No smaller bound is proved, since each draw depends on a hash.
   if next : i + 1 < 2 ^ 64 then proposerSearch preset fork validators indices order seed (i + 1)
   else throw (.arith .overflow)
 termination_by 2 ^ 64 - i
