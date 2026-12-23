@@ -6,12 +6,11 @@ import Mathlib.Data.List.Induction
 /-!
 # Proofs: two mplex endpoints over a reliable ordered pipe
 
-Mplex runs over a reliable ordered pipe between two peers, as the section Protocol of
-[mplex][mplex] says.
+Mplex runs over a reliable ordered pipe, as the section Protocol of [mplex][mplex] says.
 
-So each side has received a prefix of the frames that its peer sent, in send order.
+So the proofs assume each side has received a prefix of its peer's sends, in send order.
 
-From empty tables, the peer then accepts every frame still in flight, without error.
+From empty tables, each side then accepts every frame still in flight from its peer.
 
 Once each side has received all that the other sent, the two tables mirror each other.
 
@@ -547,7 +546,7 @@ private theorem step_ok_of_run_cons {a : List (Bool × Frame)} {s u : Streams}
   | ok v => exact ⟨v, rfl⟩
   | error _ => simp only [h] at hok; cases hok
 
-/-- The peer accepts every frame still in flight, in send order, without error. -/
+/-- A side accepts every frame still in flight from its peer, in send order, without error. -/
 theorem run_drain_inFlight
     -- Event logs and resulting stream tables of both endpoints from empty tables.
     {a b : List (Bool × Frame)} {s t : Streams}
@@ -620,9 +619,9 @@ private theorem logMarks_eq_of_mem_iff {a b : List (Bool × Frame)}
   unfold logMarks
   rw [heq, heq, heq, heq]
 
-/-- Two valid runs with the same sent and received frame sets leave the same allocation cursors. -/
+/-- Two accepted runs with the same frames each way, in any order, leave the same next IDs. -/
 theorem next_eq_of_mem_iff
-    -- Two valid event logs and their resulting stream tables from empty tables.
+    -- Two accepted event logs and their resulting stream tables from empty tables.
     {a b : List (Bool × Frame)} {s t : Streams}
     -- The first run produces `s`.
     (ha : run {} a = .ok s)
@@ -630,9 +629,9 @@ theorem next_eq_of_mem_iff
     (hb : run {} b = .ok t)
     -- Both logs contain the same frames in each direction, regardless of order or multiplicity.
     (hsame : ∀ r f, (r, f) ∈ a ↔ (r, f) ∈ b)
-    -- Opener side to query.
+    -- Whether this side opened the streams: `true` for its own next ID, `false` for its peer's.
     (o : Bool) :
-    -- Both runs reach the same allocation cursor.
+    -- Both runs leave the same next ID for that opener.
     s.next o = t.next o := by
   have hlt (i : Nat) : i < s.next o ↔ i < t.next o := by
     rw [lt_next_iff_covered ha, lt_next_iff_covered hb]
@@ -641,9 +640,9 @@ theorem next_eq_of_mem_iff
     (Nat.le_of_not_gt (mt (hlt _).mp (Nat.lt_irrefl _)))
     (Nat.le_of_not_gt (mt (hlt _).mpr (Nat.lt_irrefl _)))
 
-/-- Two valid runs with the same sent and received frame sets leave the same stream table. -/
+/-- Two accepted runs with the same frames each way, in any order, leave the same stream table. -/
 theorem find?_eq_of_mem_iff
-    -- Two valid event logs and their resulting stream tables from empty tables.
+    -- Two accepted event logs and their resulting stream tables from empty tables.
     {a b : List (Bool × Frame)} {s t : Streams}
     -- The first run produces `s`.
     (ha : run {} a = .ok s)
@@ -651,9 +650,9 @@ theorem find?_eq_of_mem_iff
     (hb : run {} b = .ok t)
     -- Both logs contain the same frames in each direction, regardless of order or multiplicity.
     (hsame : ∀ r f, (r, f) ∈ a ↔ (r, f) ∈ b)
-    -- Stream key to query.
+    -- A stream: its ID, and whether this side opened it.
     (k : StreamKey) :
-    -- Both runs leave the same state at `k`.
+    -- Both runs leave the stream in the same state, or both leave it out of the table.
     s.find? k = t.find? k := by
   rw [find?_eq_logMarks ha, find?_eq_logMarks hb]
   rw [logMarks_eq_of_mem_iff (fun e => hsame e.1 e.2)]
