@@ -169,6 +169,9 @@ def checkSubtree (hash : ByteArray → Hash32) (nodes : List (Hash32 × ByteArra
       match ← (decodeNode item).mapError .proof with
       | .leaf restOfKey value =>
         let key := pre ++ restOfKey
+        -- The empty value `()` sets no key, as in the check of a proof for one key.
+        if value.size = 0 then
+          if entries.isEmpty then return false else throw .mismatch
         if left ≤ key && right.all (key ≤ ·) then
           -- The key is inside the range, so it is the one entry here.
           if entries = [(key, value)] then return false else throw .mismatch
@@ -182,15 +185,14 @@ def checkSubtree (hash : ByteArray → Hash32) (nodes : List (Hash32 × ByteArra
         if rangePlace left right deeper = .boundary then
           let child ← (lookupNode nodes subnode).mapError .proof
           unless isBranchItem child do throw (.proof .extensionChild)
+        -- Each entry below the extension goes on with its run of nibbles.
+        unless entries.all fun (key, _) => deeper.isPrefixOf key do throw .mismatch
         -- Between the ends, the entries build the child, which must be a branch too.
         if rangePlace left right deeper = .inside then
           match ← (patricialize hash entries deeper.length).mapError .rlp with
           | some (.branch _ _) => pure ()
           | _ => throw (.proof .extensionChild)
-        if entries.all fun (key, _) => deeper.isPrefixOf key then
-          checkSubtree hash nodes left right fuel subnode deeper entries
-        else
-          throw .mismatch
+        checkSubtree hash nodes left right fuel subnode deeper entries
       | .branch subnodes value =>
         -- Each key has 64 nibbles, so no key ends at a branch.
         --
