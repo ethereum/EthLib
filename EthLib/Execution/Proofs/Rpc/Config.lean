@@ -314,13 +314,6 @@ theorem mem_configFutureTimes {s : ForkSchedule} {number timestamp time : Nat} :
       time ∈ s.forkTimes ∧ timestamp < time ∧ configSupported s number time = true := by
   simp [configFutureTimes]
 
-/-- A fork time after the head counts exactly when the fork then active is Hegotá or earlier. -/
-theorem mem_configFutureTimes_of_active {s : ForkSchedule} {number timestamp time : Nat}
-    {fork : Fork} (active : s.config.activeFork number (max s.genesisTime time) = some fork) :
-    time ∈ configFutureTimes s number timestamp ↔
-      time ∈ s.forkTimes ∧ timestamp < time ∧ fork ≤ .hegota := by
-  simp [mem_configFutureTimes, configSupported, active]
-
 /-- The next and last configurations are both present or both absent. -/
 theorem ChainView.configReport_next_eq_none_iff {v : ChainView} {r : ConfigReport}
     (made : v.configReport = .ok r) : r.next = none ↔ r.last = none := by

@@ -10611,7 +10611,7 @@ With one such time, both fields give the same configuration.
 With none, both are null (`ChainView.configReport_next_eq_none_iff`).
 
 For example, take a test chain with Amsterdam at time 570, Hegotá at 600 and EthLib's provisional execution fork at 630.
-At time 570, both `next` and `last` describe Hegotá because the report omits forks after Hegotá (`mem_configFutureTimes_of_active`).
+At time 570, both `next` and `last` describe Hegotá because the report omits forks after Hegotá (`mem_configFutureTimes`).
 At time 610, `current` describes Hegotá with `activationTime` 600, and both future fields are null.
 
 The reported fork ID is the EIP-6122 `FORK_HASH` that the node announces at that configuration's activation (`configObject_forkId`, `Proofs/Rpc/Config.lean`).

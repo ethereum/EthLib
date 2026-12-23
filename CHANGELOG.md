@@ -7314,7 +7314,6 @@ Not yet released.
   In Lean, `configObject_exists` (`Execution/Proofs/Rpc/Config.lean`) now takes `fork ≤ .hegota` as its upper bound.
   Given `h : fork ≤ .glamsterdam`, pass `Nat.le_trans h (by decide : Fork.glamsterdam ≤ .hegota)`.
   `configSystemContracts_distinct` (new, same file) proves that the names of the system contracts are distinct, and `getObjVal_configObject_systemContract` (new, same file) that each name gives its address in the JSON report.
-  `mem_configFutureTimes_of_active` (new, same file) states the upper bound on the future fork times in terms of the fork then active.
 
 - On the PQ branch, from Hegotá, `eth_sendRawTransaction` accepts valid [EIP-8141 frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash) and returns their 32-byte signature hash ([#7136](https://github.com/ethereum/EthLib/pull/7136)).
   Previously, even a valid frame transaction failed with code 1001, invalid sender.
