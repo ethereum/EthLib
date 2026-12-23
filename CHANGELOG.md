@@ -50,6 +50,12 @@ Not yet released.
   After an accepted burst, the backlog grows by its length, up to the room left before the bound of 256, and only the first IDs that fit open a stream.
   The peer's highest ID ends at the last ID of the burst, refused or not.
 
+- In Lean, `VoteCoverage.included` gives the votes that blocks of an anchored epoch include for voters outside its missed set ([#6516](https://github.com/ethereum/EthLib/issues/6516)).
+  Each vote needs time for both deliveries, successful aggregation and a later proposal with room on the same chain.
+  From Altair, an unslashed quorum of those voters can justify that epoch's checkpoint.
+  `VoteCoverage.next_source` shows that honest votes at their deadlines in the next anchored epoch then use that checkpoint as their source.
+  Both theorems are in `Consensus/Proofs/VoteInclusion.lean`.
+
 - In Lean, under the state gas meter of EIP-8037, a static message uses no state gas, and a covered run keeps the ledger of state gas ([#7194](https://github.com/ethereum/EthLib/pull/7194)).
   The ledger is the state gas used less that of the fresh slots, as `slotLedger` (new in #7192) states it.
   From Glamsterdam, a static message that starts from its own meter ends with no state gas used and the fresh slots it started with.
