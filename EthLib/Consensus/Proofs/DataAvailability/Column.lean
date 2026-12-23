@@ -197,7 +197,7 @@ theorem PartialDataColumnSidecar.names_nodup {fork : Fork} :
       List String).Nodup := by decide
   exact all.sublist ((List.Sublist.refl _).append (untilNames_sublist _))
 
-/-- A partial sidecar is lawful if its proof depth is positive at the forks with a header. -/
+/-- A partial sidecar is lawful if its inclusion proof depth is positive at forks with a header. -/
 theorem PartialDataColumnSidecar.lawful_of_depth {preset : Preset} {fork : Fork}
     (positiveDepth :
       fork < .glamsterdam → NeZero preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat) :

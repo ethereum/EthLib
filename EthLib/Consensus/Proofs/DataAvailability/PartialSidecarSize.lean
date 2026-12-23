@@ -240,6 +240,7 @@ theorem exists_serialize_size_eq_computeMaxPartialDataColumnSidecarSize {preset 
   have cellsSize := size_of_serialize_forkList (width := BYTES_PER_CELL) rfl gloas cellsWrote
   have proofsSize := size_of_serialize_forkList (width := BYTES_PER_PROOF) rfl gloas proofsWrote
   simp only [sidecar, Array.size_replicate] at bitmapSize cellsSize proofsSize
+  -- An absent header puts no condition on the depth of its inclusion proof.
   have : LawfulSszType (PartialDataColumnSidecar preset fork) :=
     PartialDataColumnSidecar.lawful_of_depth fun before => absurd before absent
   -- The three parts and their offsets stay under `2^32` bytes, so the sidecar serializes.
