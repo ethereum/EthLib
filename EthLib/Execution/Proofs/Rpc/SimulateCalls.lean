@@ -205,7 +205,6 @@ theorem simulate_traceTransfers_of_base {v : ChainView} {payload : SimulatePaylo
     let ⟨_, hFork, hGlamsterdam⟩ := hBase plan h
     .inl (Nat.le_trans hGlamsterdam (planSimulate_fork_le h hFork x hx))) trace
 
-
 /-- With ordered forks, all call blocks are from Glamsterdam exactly when the first, if any, is. -/
 private theorem glamsterdam_le_or_nil_iff_first {blocks : List (PlannedBlock × Fork)}
     -- The forks never decrease along the list.

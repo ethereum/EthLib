@@ -10687,8 +10687,8 @@ The plan gives each block the active fork at the number and the time of that blo
 Under any configuration, the active fork never decreases as the number and the time grow (`ChainConfig.activeFork_mono`, `Base/Proofs/ChainConfig/Basic.lean`).
 So each block of the plan has a fork no earlier than the active fork of the header of the base block (`planSimulate_fork_le`, `Proofs/Rpc/SimulateBlocks.lean`).
 When that fork is Glamsterdam or later, the answer is the same either way (`simulate_traceTransfers_of_base`, `Proofs/Rpc/SimulateCalls.lean`).
-Even when the active fork of the base block is before Glamsterdam, or no fork is active there, the forks of a plan never decrease (`planSimulate_forks_pairwise`, `Proofs/Rpc/SimulateBlocks.lean`).
-So every block of a plan is from Glamsterdam or has no calls exactly when the first planned block with calls is from Glamsterdam (`planSimulate_glamsterdam_le_or_nil_iff_first`, `Proofs/Rpc/SimulateCalls.lean`).
+The forks of the blocks of a plan never decrease, whatever the fork of the base block (`planSimulate_forks_pairwise`, `Proofs/Rpc/SimulateBlocks.lean`).
+So every block of a plan is from Glamsterdam or has no calls exactly when the first planned block with calls, if any, is from Glamsterdam (`planSimulate_glamsterdam_le_or_nil_iff_first`, `Proofs/Rpc/SimulateCalls.lean`).
 When that first call block is from Glamsterdam, or no planned block has calls, the simulation gives the same answer either way (`simulate_traceTransfers_of_first_calls`, same file).
 When the first planned block with calls is before Glamsterdam, no theorem relates the two answers.
 
