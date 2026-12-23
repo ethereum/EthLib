@@ -43,7 +43,7 @@ variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 /-! ## The attesters of a block of bits -/
 
 /-- From Electra, reading the committees one by one gives the same attesters. -/
-private theorem getAttestingIndices_of_electra (electra : .pectra ≤ fork)
+theorem getAttestingIndices_of_electra (electra : .pectra ≤ fork)
     {attestation : Attestation preset fork} :
     getAttestingIndices state attestation = (do
       return sortedSet (← committeesAttesters state attestation.data.slot

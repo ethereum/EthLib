@@ -1,7 +1,10 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.DutyWindows
-public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
+public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStatements
+public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
+import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.DutyWindows
+import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 import EthLib.Consensus.Proofs.ForkChoice.Handlers
 import EthLib.Consensus.Proofs.Preset
 
@@ -24,28 +27,30 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {anchorBlock : BeaconBlock preset fork} {assignment : Assignment preset}
   {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
 
-/-- All up-to-date honest heads descend from one block from the first deadline to the epoch end.
+/-- From the first deadline to the epoch end, all up-to-date honest heads descend from one block.
 
 An honest store holds its state, and honest stores agree on the blocks they share. -/
 structure AnchoredEpoch
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J) (epoch : Epoch) (root : Root) (boundaryState : BeaconState preset fork) :
     Prop where
-  -- All honest stores start from the same anchor.
+  /-- All honest stores start from the same anchor. -/
   start : ∃ anchor, getForkchoiceStore config anchorState anchorBlock = .ok anchor ∧
     ∀ w ∈ J, e.start w = anchor
+  /-- The anchor block is at the slot of the anchor state. -/
   anchorSlot : anchorBlock.slot = anchorState.slot
-  -- The block of the first slot is later than the anchor.
+  /-- The boundary state is at the first slot of the epoch. -/
   boundary : computeStartSlotAtEpoch preset epoch = .ok boundaryState.slot
+  /-- That slot is later than the anchor. -/
   afterAnchor : anchorBlock.slot < boundaryState.slot
-  -- Coverage begins at the first attestation deadline and lasts until the next epoch starts.
+  /-- Coverage begins at the first attestation deadline and lasts until the next epoch starts. -/
   coverage : ∃ due, getAttestationDueMs config fork = .ok due ∧ due < config.SLOT_DURATION_MS ∧
     HonestHeadsCover (e := e) root
       (genesisTimeMs.toNat + boundaryState.slot.toNat * config.SLOT_DURATION_MS.toNat + due.toNat)
       (genesisTimeMs.toNat + (boundaryState.slot.toNat + preset.SLOTS_PER_EPOCH.toNat) *
         config.SLOT_DURATION_MS.toNat)
-  -- The bounds on roots apply through the epoch and the observation of the boundary state.
-  witness : ∃ time,
+  /-- The bounds on roots apply through the epoch and the observation of the boundary state. -/
+  boundaryObserved : ∃ time,
     genesisTimeMs.toNat + (boundaryState.slot.toNat + preset.SLOTS_PER_EPOCH.toNat) *
       config.SLOT_DURATION_MS.toNat ≤ time ∧
     HeldBlockStateRootsNonzero (e := e) time ∧ ¬HonestCollision (e := e) time ∧
@@ -80,7 +85,8 @@ theorem AnchoredEpoch.link_of_vote {epoch : Epoch} {root : Root}
       getAttestingIndices boundaryState att = .ok [v] := by
   obtain ⟨anchor, initial, start⟩ := anchored.start
   obtain ⟨offset, offsetOk, inSlot, cover⟩ := anchored.coverage
-  obtain ⟨time, horizon, roots, noCollision, u, holder, m, observed, held⟩ := anchored.witness
+  obtain ⟨time, horizon, roots, noCollision, u, holder, m, observed, held⟩ :=
+    anchored.boundaryObserved
   have slotEq := (vote.data_head initial (UInt64.le_of_eq anchored.anchorSlot) start honest
     due offsetOk inSlot).1
   -- The voter may have signed the data before sending this copy.
@@ -141,7 +147,7 @@ theorem AnchoredEpoch.link_of_vote {epoch : Epoch} {root : Root}
   subst checkpoint
   obtain ⟨signers, read, array⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
   have alone := vote.alone
-  simp [array] at alone
+  simp only [array] at alone
   rw [read, alone]
 
 end EthLib.Consensus.Models.Network

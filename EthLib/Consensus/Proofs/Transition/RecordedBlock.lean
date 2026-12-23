@@ -24,7 +24,7 @@ public theorem Run.exists_block_of_header_slot {first middle last : ForkedBeacon
     (member : middle ∈ run.states)
     -- Its latest block header is at that slot.
     (recorded : middle.state.latestBlockHeader.slot = slot) :
-    -- A signed block takes a state with no upgrade due to its checked result.
+    -- A signed block applies, with checks, to a state with no upgrade due.
     ∃ (fork : Fork) (state after : BeaconState preset fork)
       (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
       (due : upgradeDue config { fork, state } = false)

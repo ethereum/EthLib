@@ -91,9 +91,9 @@ The report itself also prints the number of rules at each fork.
 | bellatrix | 1515 | 101 |
 | shapella | 1526 | 101 |
 | dencun | 1538 | 101 |
-| pectra | 1564 | 101 |
-| fusaka | 1571 | 101 |
-| glamsterdam | 1682 | 107 |
+| pectra | 1565 | 101 |
+| fusaka | 1572 | 101 |
+| glamsterdam | 1683 | 107 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -6195,7 +6195,7 @@ From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of t
 Either some epoch of the leak run does not leak or raises the finalized epoch, or the slot step at the end of `e + 1` finalizes `(e, C)`.
 Here `e` and `e + 1` are two epochs in a row, the first at or after the epoch of the end of the run, and `C` is the block root of `e`.
 The blocks of each epoch must include a vote for it from every voter outside a missed set, which may differ between the two epochs.
-The last slot has no later block in its epoch, so its voters belong in the missed set.
+A block includes a vote at least one slot after the vote, so the voters of the last slot belong in the missed set.
 On mainnet this costs about one voter in 32.
 Each missed set must hold at most `removed` of the voters' stake at the end of the run.
 So the theorem charges the missed sets themselves, not the `bound` largest voters as plausible liveness does, and the 2048 ETH limit below does not apply to it.
@@ -6278,16 +6278,14 @@ The voter's cached target state is the boundary state because the boundary block
 The committees stay fixed through the run, so its first state reads the same voter in the message.
 From Electra the aggregator reads the voter and committee from each received message it uses as a single attestation.
 The result concerns attestation messages in the network model and assumes the aggregator's participation.
+The aggregator is any honest validator that sends the aggregate after that delay, from any pool of messages that holds the vote.
+Aggregator selection and the due time of aggregates are not modelled.
 
-The proposer groups candidate aggregates in one order for all the voters it covers.
-It packs the successful results in that order up to the fork's limit.
-Before Electra it takes the first received aggregate of each group, with a singleton group for the covered aggregate.
-From Electra the received aggregates in each covered group must have the same data and distinct committees, each with one bit per seat.
-An error or an aggregate signature at infinity gives no entry.
-The covered group must succeed and the earlier successes must leave room.
-For example, on mainnet from Electra seven earlier successes and one failed join leave the eighth place free.
-Eight earlier successes fill the block ([EIP-7549](https://eips.ethereum.org/EIPS/eip-7549#max_attestations-value)).
-This order and choice of groups are assumptions on the proposer.
+The proposer's block body must hold its result for a group that contains the covered aggregate.
+Before Electra the group is that aggregate alone, and the result is the aggregate itself.
+From Electra the result joins the received aggregates of the group, which must have the same data and distinct committees, each with one bit per seat.
+An error or an aggregate signature at infinity gives no result.
+This inclusion is an assumption on the proposer: the theorem does not show that the block has room for the result.
 
 The latest header at the start of the run must predate the proposal slot.
 A state in the run must record that slot in its latest header.
@@ -6298,14 +6296,15 @@ These conditions identify the signed block at an actual step of the run.
 Its body holds an attestation with the vote's data.
 In the state just before the block, `getAttestingIndices` includes the voter among that attestation's signers.
 The proposal comes strictly after the vote's slot and still in the same epoch.
-A last-slot vote can be valid in the next epoch ([EIP-7045](https://eips.ethereum.org/EIPS/eip-7045#extended-max-inclusion-slot)), too late for this result.
+A last-slot vote can only be included in the next epoch, where it counts toward justification only at the end of that epoch, too late for this result.
 
 From Altair, `VoteCoverage.next_source` links consecutive anchored epochs.
 The first run must end at its last slot past the first two epochs and read `C` as its epoch root.
 If the covered voters are unslashed and hold two thirds of the active stake there, the slot step justifies `(e, C)`.
 The next run starts at the result of that step, which may upgrade the state.
 Each epoch needs an anchored execution at its fork, with a store anchor that predates the epoch.
-The theorem does not construct a network execution across a fork upgrade.
+The two executions may have different honest validators; only the chain links them.
+The theorem does not construct a network execution across a fork upgrade, and an upgrade epoch has no such anchor on a real chain.
 Honest votes at their deadlines in the next epoch then have source `(e, C)` and target the next boundary block.
 Synchrony alone supplies neither a whole epoch of common heads nor a proposer with room.
 
@@ -8977,7 +8976,7 @@ Then the slot step at the last slot makes `(e, C)` the current justified checkpo
 The run may hold any other blocks, which keep the flags; it needs no honest proposer.
 A block accepts an attestation only when its source is the justified checkpoint that the state holds for its target epoch.
 The attesters of the last slot of `e` are not included in `e`, so the voters must hold two thirds without them, as above.
-For an anchored epoch, `VoteCoverage.included` gives the inclusion hypothesis under the delivery, aggregation, proposal and chain conditions above.
+For an anchored epoch, `VoteCoverage.included` gives the inclusion hypothesis under the delivery, aggregation, proposal and chain conditions of [Inactivity leak](#inactivity-leak).
 
 `Run.finalized_of_included` (same file) chains two such epochs `e` and `e + 1`, the first half of Part 3 of [#6516](https://github.com/ethereum/EthLib/issues/6516).
 The run of `e + 1` starts at the state after the slot step that ends `e`.

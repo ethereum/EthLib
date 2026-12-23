@@ -8297,6 +8297,9 @@ touched dencun EthLib.Consensus.committeePositions
 touched pectra EthLib.Consensus.committeePositions
 touched fusaka EthLib.Consensus.committeePositions
 touched glamsterdam EthLib.Consensus.committeePositions
+touched pectra EthLib.Consensus.committeesAttesters
+touched fusaka EthLib.Consensus.committeesAttesters
+touched glamsterdam EthLib.Consensus.committeesAttesters
 touched phase0 EthLib.Consensus.committeesAttestersOf
 touched altair EthLib.Consensus.committeesAttestersOf
 touched bellatrix EthLib.Consensus.committeesAttestersOf
