@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, along an honest run from Fulu with no ejection that it reaches, the registry of the first state decides `NoExitAtBoundary` at the last state ([#7193](https://github.com/ethereum/EthLib/pull/7193)).
+- In Lean, along an honest run from Fulu with no ejection whose exit it could reach, the registry of the first state decides `NoExitAtBoundary` at the last state ([#7193](https://github.com/ethereum/EthLib/pull/7193)).
   The honest blocks of the liveness model carry no voluntary exit, no slashing and no request of the execution layer, so an exit comes only from the first registry or from an ejection.
   `Run.Honest.noExitAtBoundary_iff` (new, `Consensus/Proofs/NoExitAlongRuns.lean`) proves it, from a first state with activation before exit and a last epoch below `FAR_FUTURE_EPOCH`.
-  `Run.Honest.signersAtEnds_of_unscheduled` and `Run.Honest.signersWithinActive_of_unscheduled` (same file) give `Run.SignersAtEnds`, and `SignersWithinActive` after `processSlot` at the last state, when no unslashed validator of the first registry has an exit within the epochs of the run.
+  `Run.Honest.signersAtEnds_of_unscheduled` (same file) gives `Run.SignersAtEnds` when no unslashed validator of the first registry has an exit within the epochs of the run.
+  `Run.Honest.signersWithinActive_of_unexited` (same file) gives `SignersWithinActive` after `processSlot` at the last state when none has its exit at the last epoch.
   `exists_ejected_not_noExitAtBoundary` (same file) shows what the ejection assumption excludes: once the run reaches the exit epoch of an ejection, `NoExitAtBoundary` fails.
   `exists_ejected_not_noExitAtBoundary` (same file) shows the ejection assumption is needed: once the run reaches the exit epoch of an ejection, `NoExitAtBoundary` fails.
 - In Lean, an honest run from Fulu without early ejections reduces `NoExitAtBoundary` to the first registry ([#7193](https://github.com/ethereum/EthLib/pull/7193)).

@@ -13937,12 +13937,13 @@ An honest run need not keep the third either: a validator that signed in the pre
 `Run.signersAtEnds_of_noExitAtBoundary` also assumes well formed pending attestations at the first state, and before Altair a positive inclusion delay.
 For an honest `Run` starting from Fulu, `Run.Honest.noExitAtBoundary_iff` (`Proofs/NoExitAlongRuns.lean`) reduces `NoExitAtBoundary` at the last state to the registry of the first state, read at the epochs of the last state.
 The honest block of the liveness model carries no voluntary exit, no slashing and no request of the execution layer, so an exit comes only from the first registry or from an ejection.
-The theorem assumes activation before exit in the first state, and a last epoch below `FAR_FUTURE_EPOCH`.
-It also assumes no ejection that the run reaches: at each slot step that ends an epoch whose epoch plus `MAX_SEED_LOOKAHEAD` is below the last epoch, each active, unslashed validator with no exit set has an effective balance above `EJECTION_BALANCE`.
-`Run.Honest.signersAtEnds_of_unscheduled` and `Run.Honest.signersWithinActive_of_unscheduled` (same file) give `Run.SignersAtEnds`, and `SignersWithinActive` after `processSlot` at the last state, under the same assumptions but the activation order, when no unslashed validator of the first state has an exit scheduled within the epochs of the run.
-That last assumption fails whenever the exit queue holds an exit that the run reaches.
+The theorem assumes activation no later than exit in the first state, and a last epoch below `FAR_FUTURE_EPOCH`.
+It also assumes no ejection whose exit the run could reach: at each slot step that ends an epoch whose epoch plus `MAX_SEED_LOOKAHEAD` is below the last epoch, each active, unslashed validator with no exit set has an effective balance above `EJECTION_BALANCE`.
+Under the same assumptions but the activation order, `Run.Honest.signersAtEnds_of_unscheduled` (same file) gives `Run.SignersAtEnds` when no unslashed validator of the first state has an exit scheduled within the epochs of the run.
+That assumption fails whenever the exit queue holds the exit of an unslashed validator that the run reaches.
+`Run.Honest.signersWithinActive_of_unexited` (same file) gives `SignersWithinActive` after `processSlot` at the last state, under the same assumptions but the activation order, when no unslashed validator of the first state has its exit at the last epoch.
 `exists_ejected_not_noExitAtBoundary` (same file) shows what the ejection assumption excludes: once an honest run from Fulu reaches the exit epoch of an epoch-end ejection, `NoExitAtBoundary` fails.
-No theorem shows `NoExitAtBoundary` along a `Run` before Fulu, or along a `Run` whose blocks carry exits, slashings or requests of the execution layer.
+No theorem shows `NoExitAtBoundary` along a `Run` before Fulu, or along a `Run` whose blocks are not honest blocks of the liveness model, such as blocks with exits, slashings or requests of the execution layer.
 `ChainHolds.of_run` also takes the facts of the chain at the first state, the conditions of the chain (`ChainConditions`), a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the `Run` within the epochs of the chain.
 The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
 It holds when no block is counted, since the facts of a chain put the first state at or after the first slot of the chain.

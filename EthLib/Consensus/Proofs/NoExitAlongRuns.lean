@@ -10,11 +10,11 @@ import EthLib.Consensus.Proofs.Transition.Totality.SignersBeforeAltair
 /-!
 # Proofs: no exit at an epoch boundary along honest runs from Fulu
 
-On an honest run from Fulu, the first registry decides which validators exit at the last boundary.
+On an honest run from Fulu, the first registry decides if a validator exits at the last boundary.
 
-That holds when the run reaches no ejection.
+That holds when the run can reach the exit of no ejection.
 
-With no exit scheduled within the run, the signers stay within the active balance.
+With no exit scheduled within the run, or at its last epoch, the signers fit the active balance.
 
 An epoch-end ejection makes a validator exit at a boundary once an honest run reaches its exit.
 -/
@@ -434,6 +434,22 @@ private theorem noExit_of_unscheduled {first last : ForkedBeaconState preset} {b
   rw [← same, exits] at late
   exact UInt64.lt_irrefl _ (UInt64.lt_of_lt_of_le late within)
 
+/-- With no unslashed exit of the first registry at the last epoch, no validator exits there. -/
+private theorem noExit_of_unexited {first last : ForkedBeaconState preset}
+    (moved : Moved (getCurrentEpoch last.state) first.state.validators.data
+      last.state.validators.data)
+    (unexited : ∀ v ∈ first.state.validators.data, v.slashed = false →
+      v.exitEpoch ≠ getCurrentEpoch last.state) :
+    NoExitAtBoundary last.state := by
+  intro w member clean _ exits
+  obtain ⟨i, inside, rfl⟩ := Array.getElem_of_mem member
+  have found := Array.getElem?_eq_getElem inside
+  generalize last.state.validators.data[i] = w at *
+  rcases moved.2 i w found clean with late | ⟨v, foundV, cleanV, same⟩
+  · rw [exits] at late
+    exact UInt64.lt_irrefl _ late
+  exact unexited v (Array.mem_of_getElem? foundV) cleanV (same.symm.trans exits)
+
 /-! ## Ejections -/
 
 /-- The slot step that ends an epoch ejects a validator at or below the ejection balance.
@@ -590,8 +606,8 @@ theorem Run.Honest.signersAtEnds_of_unscheduled
   rw [far] at ahead
   exact UInt64.lt_irrefl _ (UInt64.lt_of_le_of_lt ahead (lt_far notFar))
 
-/-- After such a run, the signers fit the active balance once the slot is processed. -/
-theorem Run.Honest.signersWithinActive_of_unscheduled
+/-- After an honest run from Fulu with no exit at its last epoch, the next slot fits signers. -/
+theorem Run.Honest.signersWithinActive_of_unexited
     -- Honest run from `first` to `last`.
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {first last : ForkedBeaconState preset}
@@ -612,18 +628,16 @@ theorem Run.Honest.signersWithinActive_of_unscheduled
         validator.exitEpoch = FAR_FUTURE_EPOCH →
         isActiveValidator validator (getCurrentEpoch before.state) = true →
           config.EJECTION_BALANCE < validator.effectiveBalance)
-    -- No unslashed validator in `first` is scheduled to exit during the run's epochs.
-    (unscheduled : ∀ validator ∈ first.state.validators.data, validator.slashed = false →
-      getPreviousEpoch first.state < validator.exitEpoch →
-        getCurrentEpoch last.state < validator.exitEpoch)
+    -- No unslashed validator in `first` has its exit epoch at the last epoch.
+    (unexited : ∀ validator ∈ first.state.validators.data, validator.slashed = false →
+      validator.exitEpoch ≠ getCurrentEpoch last.state)
     -- State after `processSlot` at `last`.
     {cached : BeaconState preset last.fork} (cachedOk : processSlot last.state = .ok cached) :
     -- `SignersWithinActive` holds at `cached`.
     SignersWithinActive cached :=
   NoExitAtBoundary.signersWithinActive_of_processSlot
-    (noExit_of_unscheduled run (UInt64.le_refl _)
-      (moved_run run notFar fulu honestRun fun ok member ends soon =>
-        floor ok member ends soon) unscheduled)
+    (noExit_of_unexited (moved_run run notFar fulu honestRun fun ok member ends soon =>
+        floor ok member ends soon) unexited)
     (.of_altair (Nat.le_trans (by decide)
       (Nat.le_trans fulu (fork_le_of_chainSteps run.chainSteps))) _) cachedOk
 
