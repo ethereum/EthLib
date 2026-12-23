@@ -636,6 +636,9 @@ The units of the coordinate ring are the nonzero constants, and every line has t
 The sign `ε` is -1 to the product of the multiplicities of `O` in the divisors assigned to the lines.
 Each function is taken as 1 at `O`.
 `pow_ratioAt_add_left` and `pow_ratioAt_add_right` (`Proofs/MillerAte.lean`) prove the linearity of an ate-type pairing, on any curve and field.
+`weilPairing` (`Proofs/MillerWeil.lean`) defines the signed Miller quotient on any elliptic curve.
+`weilPairing_add_left`, `weilPairing_add_right`, `weilPairing_zsmul`, `weilPairing_skew`, `weilPairing_pow_eq_one` and `weilPairing_map` prove its bilinearity, skew-symmetry, torsion, and Galois equivariance.
+`ratioAt_pow_eq_lines_zpow` and `ratioAt_zpow_eq_lines_zpow` (same file) prove the Frobenius direct and multiplier power identities linking ate-type quotients to the `m`-torsion Miller value.
 The pairing evaluates a quotient of products of lines at `P`, then raises the value to a power `N`.
 Let `pi` be the map `(x, y) -> (x^q, y^q)`, and let the quotient for `Q` have the divisor `sum_j c_j ((pi^j Q) - (O))`.
 Let `z^(N n)` be 1 for every nonzero `z`, with `n = sum_j c_j q^j`.
@@ -649,6 +652,7 @@ Then the pairing is linear in a point `P` fixed by `pi`, when `N` is even, and l
 `ateValue_add_left` (`Proofs/Bls/PairingAte.lean`) proves that Miller's function of `|x|` and `Q`, at `P` and raised to `N`, is linear in a point `P` that `pi` fixes.
 `ateValue_add_right` proves that it is linear in `Q` on the untwist of `G2`.
 `pairing_eq_ateValue` proves that the pairing of a valid finite point `P` of `G1` and a valid point `Q` of the subgroup of `G2` is that value raised to `p^6`.
+`tate_eq_ateValue_pow`, `ateValue_eq_tate_pow` and `tate_eq_ateValue_conj_pow` (`Proofs/Bls/PairingTate.lean`) prove that `ateValue` and the reduced Tate pairing on BLS12-381 are invertible powers with exponent `4 * |x|^3 - 2 * |x|`.
 The alt_bn128 section lists the same application to alt_bn128.
 
 The pairing of the two generators equals the value that [draft-irtf-cfrg-pairing-friendly-curves-11](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-pairing-friendly-curves-11) publishes in Appendix B.
@@ -1030,6 +1034,7 @@ The pairing law is stated as a structure, `AltBn128.PairingLaws` (`Proofs/AltBn1
 It states the check of EIP-197: the pairs `(a_i P1, b_i P2)` pass exactly when `sum_i a_i b_i = 0`.
 `PairingLaws.of_bilinear` (`Proofs/AltBn128/PairingBilinear.lean`) derives it from one smaller hypothesis, `PairingBilinear`: `e(a P1, b P2) = e(P1, P2)^(a b)` for all `a` and `b` in `Fr`.
 `AltBn128.pairingLaws` (`Proofs/AltBn128/PairingAte.lean`) proves `AltBn128.PairingLaws` from it.
+`tate_eq_pairing_pow`, `pairing_eq_tate_pow` and `coprime_ateToTateExponent_modulus` (`Proofs/AltBn128/PairingTate.lean`) prove that the `alt_bn128` optimal ate and reduced Tate pairings are invertible powers of each other.
 `Point2.frobenius_generator` (`Proofs/AltBn128/G2Order.lean`) proves, by a kernel computation on the twist, that the Frobenius map of the specification sends `P2` to `p P2`.
 `Ate.frobenius_of_mem` proves that `pi` acts as `p` on the untwist of `G_2`.
 `Ate.eq_zero_of_frobenius_eq` proves that `pi` fixes only `O` there, because `q` does not divide `p - 1`.

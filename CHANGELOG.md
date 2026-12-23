@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the signed Miller quotient satisfies the Weil pairing laws (bilinearity, skew-symmetry, torsion, and Galois equivariance) over any curve and field ([#7181](https://github.com/ethereum/EthLib/pull/7181)).
+  Frobenius direct and multiplier identities link ate-type quotients to the `m`-torsion Miller value, giving exact invertible ate-to-Tate power laws for both `alt_bn128` (EIP-197) and BLS12-381 (EIP-2537).
+  `weilPairing`, `weilPairing_ne_zero`, `weilPairing_add_left`, `weilPairing_add_right`, `weilPairing_neg_left`, `weilPairing_neg_right`, `weilPairing_zsmul`, `weilPairing_pow_eq_one`, `weilPairing_skew`, `weilPairing_map`, `ratioAt_pow_eq_lines_zpow`, `ratioAt_zpow_eq_lines_zpow`, `shiftCoeff12`, `productCoeff12`, `isCertificate12`, `ateDivisor_sum_eq_of_certificate12`, `zpow_eq_of_modEq` and `reduced_pow_eq_of_zpow_eq` (new, `Cryptography/Proofs/MillerWeil.lean`), `ateToTateExponent`, `tateToAteExponent`, `coprime_ateToTateExponent_modulus`, `tate_eq_pairing_pow` and `pairing_eq_tate_pow` (new, `Cryptography/Proofs/AltBn128/PairingTate.lean`), and `ateToTateExponent`, `tateToAteExponent`, `coprime_ateToTateExponent_modulus`, `tate_eq_ateValue_pow`, `ateValue_eq_tate_pow` and `tate_eq_ateValue_conj_pow` (new, `Cryptography/Proofs/Bls/PairingTate.lean`) prove it.
 - In Lean, a gas-monotone counter specification that stops at a chosen point of a frame carries to any lawful gas meter, up to that point ([#7187](https://github.com/ethereum/EthLib/pull/7187)).
   Either the run under the meter ends in a stopped frame, which meets the postcondition if it has no error.
   Or the run passes a frame that meets the stop point under counters of arbitrarily large gas.
