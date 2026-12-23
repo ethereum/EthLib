@@ -15,6 +15,7 @@ Not yet released.
   From Gloas, a partial sidecar is lawful at any depth.
   `lawful_presentFields_of_imp` (new, `Serialization/Proofs/Ssz/Typed/Since.lean`) needs a lawful type for a container's last field only when that field is present.
   `serializeFields_eq_mapM` (new, `Serialization/Proofs/Ssz/Codec/Loops.lean`) serializes the fields of a struct as a map over field and value pairs of equal count.
+
 - In Lean, `decodeGossipAtTopic_beaconAttestation_eq_ok_iff` gives the exact conditions for decoding a message on an attestation subnet ([#7207](https://github.com/ethereum/EthLib/pull/7207)).
   It holds when the digest selects Electra or a later fork and the payload cap `n` is at most `2^32 - 1`.
   The subnet must be in range and the compressed input must fit in `32 + n + n / 6` bytes.
