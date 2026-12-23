@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.LivenessPqLate
+public import EthLib.Consensus.Proofs.PlausibleLiveness
 public import EthLib.Consensus.Proofs.StakeMovement
 import EthLib.Consensus.Proofs.Accessors
 import EthLib.Consensus.Proofs.PlausibleLivenessSteps
@@ -377,9 +378,11 @@ theorem plausible_liveness_beacon_pq_late
     --
     -- Mainnet and minimal meet it.
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- A run from a genesis state `g` reaches `x`, at PQ, in an epoch `e` past the first.
+    -- A run from a genesis state `g` reaches `x`.
     {g x : ForkedBeaconState preset} (shared : Run config checks g x)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The fork of `x` is PQ or later, in an epoch `e` past the first.
     (pq : .pq ≤ x.fork) (started : 1 ≤ (getCurrentEpoch x.state).toNat)
     -- Assume that no two keys of the run derive one legacy key at the upgrade to PQ.
     --
@@ -395,11 +398,12 @@ theorem plausible_liveness_beacon_pq_late
     (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 3))
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    -- The honest validators are active at `x` in `e` to `e + 4`, and not slashed.
+    -- The honest validators are active at `x` in `e` to `e + 4`.
     (active : ∀ i ∈ honest, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
       (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
         i ∈ getActiveValidatorIndices x.state epoch)
+    -- The honest validators are in the registry of `x`, and not slashed.
     (unslashed : ∀ i ∈ honest,
       (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
     -- At `x`, three times the honest stake covers twice the active stake and the margin.
@@ -680,5 +684,192 @@ theorem plausible_liveness_beacon_pq_late
         (fun slot lateSlot => by have := lateFrom slot lateSlot; omega) room
         (votesOf one).1 (votesOf two).1 same
     · exact honestR4.source_le invariantX (votesOf one).1 (votesOf two).1 before
+
+/-- The conditions on a PQ state of the continuation other than its shuffle room and committees.
+
+From PQ, the preset bounds derive both from the registry cap on the state. -/
+structure PqLateContinuationSteps (config : Config) (checks : SignatureChecks)
+    (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
+    (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
+    (signing : XmssSigning)
+    (late : Slot → Prop) (proposals : Set Slot) (gap : Nat) (w : ForkedBeaconState preset) :
+    Prop where
+  /-- The state is at PQ or later. -/
+  pq : .pq ≤ w.fork
+  /-- Assume that the registry has at most `2^40` keys.
+
+  Then no index carries the flag of a builder index. -/
+  room : w.state.validators.data.size ≤ 2 ^ 40
+  /-- The slot step from the state succeeds. -/
+  slot : ∃ next, advanceSlotAcross config checks w = .ok next
+  /-- Each committee of the current epoch has at most the largest size of a committee.
+
+  It serves the next epoch, which reads it for the previous epoch. -/
+  committeeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee,
+    computeEpochAtSlot preset slot = getCurrentEpoch w.state →
+    index < getCommitteeCountPerSlot config w.state (getCurrentEpoch w.state) →
+    getBeaconCommittee config w.state slot index = .ok committee →
+      committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat
+  /-- At a slot of a proposal after the latest block header, the proposer is honest.
+
+  There the state meets the conditions of its honest proposal, for some budget.
+
+  It also meets the PQ conditions, for a window with the late slots of the previous epoch.
+
+  The payload votes of those late slots meet the clause of the conditions, as at their own slot.
+
+  That is a choice of the model, as the payload votes are: the theorems hold for each such choice.
+  -/
+  propose : w.state.slot ∈ proposals → w.state.latestBlockHeader.slot < w.state.slot →
+    ∃ (budget scoreBound : Nat) (proposer : ValidatorIndex),
+      getBeaconProposerIndex w.state = .ok proposer ∧ proposer ∈ honest ∧
+        ProposalConditions config checks honest payloadVote key vrfSeed budget scoreBound gap
+          w.state proposer ∧
+        PqProposalConditions config checks honest key vrfSeed signing late gap w.state
+          proposer ∧
+        ∀ slot : Slot, IncludableSlot late gap w.state slot →
+          computeEpochAtSlot preset slot = getPreviousEpoch w.state →
+            payloadVote slot < 2 ∧ ∀ data : AttestationData, data.slot = slot →
+              getBlockRootAtSlot w.state slot = .ok data.beaconBlockRoot →
+              isAttestationSameSlot w.state data = .ok true → payloadVote slot = 0
+
+/-- The preset bounds derive the shuffle room and committee existence of a PQ continuation state. -/
+theorem PqLateContinuationSteps.toConditions (valid : config.CommitteeCountsValid preset)
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    {late : Slot → Prop} {proposals : Set Slot} {gap : Nat} {w : ForkedBeaconState preset}
+    -- Assume the preset meets the parameters of accountable safety and the PQ committee bounds.
+    (parameters : DirectSafety.Parameters preset) (fit : preset.PqContinuationCommitteesFit)
+    -- Assume the state meets the remaining conditions of the PQ continuation.
+    (steps : PqLateContinuationSteps config checks honest payloadVote key vrfSeed signing late
+      proposals gap w) :
+    -- Then the state meets the full conditions of the PQ continuation.
+    PqLateContinuationConditions config checks honest payloadVote key vrfSeed signing late
+      proposals gap w :=
+  { pq := steps.pq, room := steps.room, slot := steps.slot,
+    shuffleRoom := shuffleRoom_of_size_le_of_pq valid w.state fit steps.pq steps.room,
+    committees := committees_of_size_le_of_pq valid w.state parameters fit steps.pq steps.room,
+    committeeSizes := steps.committeeSizes, propose := steps.propose }
+
+/-- Plausible liveness from PQ with late votes, with shuffle room and committees from the key cap.
+
+The preset bounds and the cap of `2^40` keys on each state give both. -/
+theorem plausible_liveness_beacon_pq_late_of_steps
+    [∀ fork, LawfulSszProjection (BeaconState preset fork)]
+    [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    -- The preset meets the parameters of accountable safety and the bounds of the honest block.
+    (parameters : DirectSafety.Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has two slots at least, and the buffer of block roots reaches the epoch before.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- The slots of an eth1 voting period fit in 64 bits.
+    (periodFits :
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The increment of an effective balance is not zero.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
+    (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The increment is at most the largest cap on an effective balance.
+    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- The largest count of PQ committees of a slot is positive.
+    (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
+    -- A seed lookahead of four epochs fixes the activity of `e + 1` to `e + 4` at `x`.
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- A run from a genesis state `g` reaches `x`.
+    {g x : ForkedBeaconState preset} (shared : Run config checks g x)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The fork of `x` is PQ or later, in an epoch `e` past the first.
+    (pq : .pq ≤ x.fork) (started : 1 ≤ (getCurrentEpoch x.state).toNat)
+    -- Assume that no two keys of the run derive one legacy key at the upgrade to PQ.
+    (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- Assume the delay for unregistered validators is at least the least withdrawal delay.
+    (delays : config.WithdrawalDelaysOrdered)
+    -- Assume that before PQ each consolidation backlog of the run to `x` fits that delay.
+    (backlog : shared.ConsolidationBacklogsBounded)
+    -- The guard of the a priori drift, with the churns of Gloas, holds at `x` through `e + 4`.
+    (guard : aprioriGuardAtWith config true x ((getCurrentEpoch x.state).toNat + 3))
+    {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    -- The honest validators are active at `x` in `e` to `e + 4`.
+    (active : ∀ i ∈ honest, ∀ epoch : Epoch,
+      epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
+      (getCurrentEpoch x.state).toNat ≤ epoch.toNat →
+        i ∈ getActiveValidatorIndices x.state epoch)
+    -- The honest validators are in the registry of `x`, and not slashed.
+    (unslashed : ∀ i ∈ honest,
+      (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- At `x`, three times the honest stake covers twice the active stake and the margin.
+    (margin : 2 * stake (fun i => balanceAt x.state i.toNat)
+          (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
+        stakeMarginWith config true x ((getCurrentEpoch x.state).toNat + 3) ≤
+      3 * stake (fun i => balanceAt x.state i.toNat) honest)
+    {old : Set (ValidatorIndex × AttestationData)}
+    -- Each honest validator signed no slashable pair among old votes.
+    (safe : ∀ i ∈ honest, ¬SlashableIn old i)
+    -- Each old vote has a source at most the justified epoch at `x`, a target at most `e`.
+    (fresh : ∀ i ∈ honest, ∀ data, (i, data) ∈ old →
+      data.source.epoch ≤ x.state.currentJustifiedCheckpoint.epoch ∧
+        data.target.epoch ≤ getCurrentEpoch x.state)
+    {late : Slot → Prop} {proposals : Set Slot}
+    {gap : Nat}
+    -- Each slot that `late` takes is in an epoch after `e`.
+    (lateFrom : ∀ slot : Slot, late slot →
+      (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat)
+    -- Every early slot of `e + 1` to `e + 4` has a proposal after the PQ delay in its epoch.
+    (covered : ∀ slot : Slot,
+      (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
+      (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
+      slot.toNat % preset.SLOTS_PER_EPOCH.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat <
+        preset.SLOTS_PER_EPOCH.toNat →
+      ∃ proposal ∈ proposals, slot < proposal ∧
+        slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
+        computeEpochAtSlot preset proposal = computeEpochAtSlot preset slot ∧
+        proposal.toNat ≤ slot.toNat + gap)
+    -- Every late slot of `e + 1` to `e + 3` is taken by `late` and covered in the next epoch.
+    (lateCovered : ∀ slot : Slot,
+      (getCurrentEpoch x.state).toNat < (computeEpochAtSlot preset slot).toNat →
+      (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch x.state).toNat + 3 →
+      preset.SLOTS_PER_EPOCH.toNat ≤
+        slot.toNat % preset.SLOTS_PER_EPOCH.toNat +
+          preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat →
+      late slot ∧ ∃ proposal ∈ proposals, slot < proposal ∧
+        slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
+        (computeEpochAtSlot preset proposal).toNat = (computeEpochAtSlot preset slot).toNat + 1 ∧
+        proposal.toNat ≤ slot.toNat + gap)
+    -- Assume the preset meets the PQ committee bounds.
+    (fit : preset.PqContinuationCommitteesFit)
+    -- Assume each state of an honest run from `x` up to `e + 4` meets the remaining conditions.
+    (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
+      run.HonestRecent config honest payloadVote late key vrfSeed signing → run.BlocksAt proposals →
+      (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
+        PqLateContinuationSteps config checks honest payloadVote key vrfSeed signing late
+          proposals gap w)
+    -- The signer of each honest validator has room for its duties, from its counter at the start.
+    (signersRoom : signing.Room honest) :
+    -- Then a run from `x` by honest steps finalizes `e + 1` or later, above the justified epoch.
+    ∃ (y : ForkedBeaconState preset) (run : Run config checks x y),
+      -- The run is honest with recent votes.
+      run.HonestRecent config honest payloadVote late key vrfSeed signing ∧
+      -- Its votes are votes of honest validators.
+      (∀ vote ∈ run.votes, vote.1 ∈ honest) ∧
+      -- The finalized epoch at `y` is at least `e + 1`.
+      (getCurrentEpoch x.state).toNat + 1 ≤ y.state.finalizedCheckpoint.epoch.toNat ∧
+      -- The finalized epoch at `y` is above the current justified epoch at `x`.
+      x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
+      -- The run ends in `e + 5` or before.
+      (getCurrentEpoch y.state).toNat ≤ (getCurrentEpoch x.state).toNat + 5 ∧
+      -- No honest validator is slashable among the old votes and the votes of the run.
+      ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i :=
+  plausible_liveness_beacon_pq_late valid parameters caps aligned roots periodFits increment scaled
+    incrementLe committeesPositive lookahead shared genesis pq started keys delays backlog guard
+    active unslashed margin safe fresh lateFrom covered lateCovered
+    (fun w run honestRun blocksRun high =>
+      (continuation w run honestRun blocksRun high).toConditions valid parameters fit)
+    signersRoom
 
 end EthLib.Consensus

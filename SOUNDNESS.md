@@ -9614,6 +9614,9 @@ The previous-epoch room and committee sizes that `exists_epochContinuationPqLate
 In `e + 1` no slot of `e` is late, so they hold there without a premise.
 `Run.HonestRecent.vote_fresh`, `Run.HonestRecent.vote_eq` and `Run.HonestRecent.source_le` show that the new votes make no honest validator slashable, and `Run.HonestRecent.slashed_of_slashed` that the run slashes no validator.
 
+`shuffleRoom_of_size_le_of_pq` and `committees_of_size_le_of_pq` (`Consensus/Proofs/PlausibleLiveness.lean`) derive, from PQ on, the current-epoch shuffle room and committee existence from `Preset.PqContinuationCommitteesFit` (`Preset.pqContinuationCommitteesFit_mainnet`, `Preset.pqContinuationCommitteesFit_minimal`, same file) and the `2^40`-key bound on the state.
+`plausible_liveness_beacon_pq_late_of_steps` (`Consensus/Proofs/PlausibleLivenessPqLate.lean`) takes the continuation as `PqLateContinuationSteps`, without its `shuffleRoom` and `committees` fields, and assumes `Preset.PqContinuationCommitteesFit` instead.
+
 `processJustificationAndFinalization_slackJustifiedCheckpoints` (`Consensus/Proofs/Transition/FfgSlack.lean`) turns one step into a slack link of the model.
 If the two justified checkpoints of the state before the step are slack-justified, so are those of the state after it.
 A new current justified checkpoint must match the state of that step.
