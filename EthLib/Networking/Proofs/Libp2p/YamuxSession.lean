@@ -18,8 +18,8 @@ import EthLib.Base.Proofs.CodeInjective
 - A nonzero ID is closed iff it is out of the table and a SYN of its parity reached it.
 - The backlog counts the streams that the peer opened and that wait for an answer.
 - That backlog stays within the bound of 256.
-- A burst of peer Window Updates with SYN alone and delta 0 passes iff its IDs rise past the mark.
-- Those IDs have the peer's parity, and the SYNs that fit in the backlog open a stream.
+- On open tables, a SYN-only burst from the peer passes iff its IDs rise past its highest ID.
+- Its IDs must have the peer's parity; those that fit in the backlog open a stream.
 -/
 
 @[expose] public section
@@ -1967,11 +1967,11 @@ theorem run_drain_inFlight {id : UInt32} {opener : Bool} {initial : Bool → Ses
 
 /-! ## Remote SYN bursts -/
 
-/-- A remote zero-delta Window Update frame carrying only SYN for one stream ID. -/
+/-- A Window Update from the peer with SYN alone and delta 0, on one stream ID. -/
 def remoteSynEvent (id : UInt32) : Bool × Frame :=
   (true, { kind := .windowUpdate, flags := syn, streamId := id, length := 0, data := .empty })
 
-/-- The session after one accepted remote zero-delta SYN frame. -/
+/-- The session after one accepted SYN from the peer: it waits if the backlog has room. -/
 private def nextRemoteSyn (session : Session) (id : UInt32) : Session :=
   if maxAckBacklog ≤ session.backlog then
     { session with remoteMax := id }
@@ -1981,11 +1981,11 @@ private def nextRemoteSyn (session : Session) (id : UInt32) : Session :=
       backlog := session.backlog + 1
       streams := session.streams.insert id { localOpened := false } }
 
-/-- No stream of the peer's parity sits above the remote high-water mark. -/
+/-- No stream of the peer's parity sits above the peer's highest ID. -/
 private def ClearedAboveRemoteMax (session : Session) : Prop :=
   ∀ id, session.ownsId id = false → session.remoteMax < id → session.find? id = none
 
-/-- A table of open streams has none of the peer's parity above the remote high-water mark. -/
+/-- A table of open streams has none of the peer's parity above the peer's highest ID. -/
 private theorem clearedAboveRemoteMax_of_tableOpen {session : Session}
     (tableOpen : TableOpen session) : ClearedAboveRemoteMax session := by
   intro id peer above
@@ -1996,7 +1996,7 @@ private theorem clearedAboveRemoteMax_of_tableOpen {session : Session}
     simp only [Session.mark, peer, Bool.false_eq_true, ite_false] at atMost
     exact absurd above (UInt32.not_lt.mpr atMost)
 
-/-- One remote zero-delta SYN frame succeeds iff the ID is fresh and remote-owned. -/
+/-- One SYN from the peer passes iff its ID is above the peer's highest ID and has its parity. -/
 private theorem step_remoteSyn_iff (session : Session) (id : UInt32)
     (cleared : ClearedAboveRemoteMax session) (after : Session) :
     step true session (remoteSynEvent id).2 = .ok after ↔
@@ -2033,18 +2033,22 @@ private theorem step_remoteSyn_iff (session : Session) (id : UInt32)
             Stream.pending, Stream.finished] <;>
           exact eq_comm
 
-/-- Advancing by one remote zero-delta SYN keeps the invariant and updates backlog and table. -/
+/-- One accepted SYN from the peer keeps the invariant, and updates the backlog and the table. -/
 private theorem nextRemoteSyn_facts (session : Session) (id : UInt32)
-    -- The new ID exceeds the remote high-water mark.
+    -- The new ID is above the peer's highest ID.
     (above : session.remoteMax < id)
-    -- No stream of the peer's parity sits above the remote high-water mark.
+    -- No stream of the peer's parity sits above the peer's highest ID.
     (cleared : ClearedAboveRemoteMax session) :
-    -- The invariant holds after the step, with updated mark, backlog, and stream table.
+    -- No stream of the peer's parity sits above the new highest ID.
     ClearedAboveRemoteMax (nextRemoteSyn session id) ∧
+    -- The peer's highest ID becomes the new ID.
     (nextRemoteSyn session id).remoteMax = id ∧
+    -- The side of the session is unchanged.
     (nextRemoteSyn session id).isClient = session.isClient ∧
+    -- The backlog grows by one if it has room, else stays.
     (nextRemoteSyn session id).backlog =
       session.backlog + min 1 (maxAckBacklog - session.backlog) ∧
+    -- The table gains a waiting stream at the new ID if the backlog has room, else is unchanged.
     (∀ j, (nextRemoteSyn session id).find? j =
       if j = id ∧ session.backlog < maxAckBacklog then
         some { localOpened := false }
@@ -2084,7 +2088,7 @@ private theorem run_remoteSyn_cons_iff (session after : Session) (id : UInt32)
     run mid (ids.map remoteSynEvent)) = .ok after ↔ _
   cases step true session (remoteSynEvent id).2 <;> simp [bind, Except.bind]
 
-/-- A burst of remote zero-delta SYNs succeeds iff IDs rise past the mark and are peer-owned. -/
+/-- A burst of SYNs from the peer passes iff its IDs rise past its highest ID, with its parity. -/
 private theorem run_remoteSyn_ok_iff (session : Session) (ids : List UInt32)
     (cleared : ClearedAboveRemoteMax session) :
     (∃ after, run session (ids.map remoteSynEvent) = .ok after) ↔
@@ -2116,24 +2120,26 @@ private theorem run_remoteSyn_ok_iff (session : Session) (ids : List UInt32)
       exact ⟨after, (run_remoteSyn_cons_iff session after id ids).mpr
         ⟨_, (step_remoteSyn_iff session id cleared _).mpr ⟨above, peer, rfl⟩, restOk⟩⟩
 
-/-- A burst of remote zero-delta SYNs succeeds iff IDs rise past the mark and are peer-owned. -/
+/-- A burst of SYNs from the peer passes iff its IDs rise past its highest ID, with its parity. -/
 theorem run_remoteSyn_exists_ok_iff (session : Session) (ids : List UInt32)
     -- Every stream of the table is open, with an ID at most the mark of its opener.
     (tableOpen : TableOpen session) :
-    -- The burst succeeds iff the IDs strictly increase past `remoteMax` and are peer-owned.
+    -- The burst passes iff its IDs rise strictly past the peer's highest ID, with its parity.
     (∃ after, run session (ids.map remoteSynEvent) = .ok after) ↔
       (session.remoteMax :: ids).Pairwise (· < ·) ∧ (∀ id ∈ ids, session.ownsId id = false) :=
   run_remoteSyn_ok_iff session ids (clearedAboveRemoteMax_of_tableOpen tableOpen)
 
-/-- Backlog, high-water mark, and stream table after a successful remote SYN burst. -/
+/-- The backlog, the peer's highest ID and the table after an accepted burst of SYNs. -/
 private theorem run_remoteSyn_facts (ids : List UInt32) (session after : Session)
-    -- No stream of the peer's parity sits above the initial remote high-water mark.
+    -- No stream of the peer's parity sits above the peer's highest ID.
     (cleared : ClearedAboveRemoteMax session)
     -- The burst succeeds from `session` to `after`.
     (ok : run session (ids.map remoteSynEvent) = .ok after) :
-    -- The backlog, remote high-water mark, and stream table match the admitted prefix.
+    -- The backlog grows by the burst length, up to the room left below the bound of 256.
     after.backlog = session.backlog + min ids.length (maxAckBacklog - session.backlog) ∧
+    -- The peer's highest ID is the last ID of the burst, or the initial one if it is empty.
     after.remoteMax = ids.getLast?.getD session.remoteMax ∧
+    -- The first IDs that fit in the backlog gain a waiting stream; other IDs keep theirs.
     ∀ id, after.find? id =
       if id ∈ ids.take (maxAckBacklog - session.backlog) then
         some { localOpened := false }
@@ -2165,33 +2171,35 @@ private theorem run_remoteSyn_facts (ids : List UInt32) (session after : Session
         rw [roomAfter, List.take_succ_cons]
         by_cases mem : j ∈ ids.take n <;> simp [room, mem]
 
-/-- A successful remote zero-delta SYN burst fills the backlog up to the cap. -/
+/-- An accepted burst of SYNs from the peer grows the backlog by its length, up to the bound. -/
 theorem run_remoteSyn_backlog {session after : Session} {ids : List UInt32}
     -- Every stream of the table is open, with an ID at most the mark of its opener.
     (tableOpen : TableOpen session)
     -- The burst succeeds from `session` to `after`.
     (ok : run session (ids.map remoteSynEvent) = .ok after) :
-    -- The backlog grows by the burst length, up to the room left below `maxAckBacklog`.
+    -- The backlog grows by the burst length, up to the room left below the bound of 256.
     after.backlog = session.backlog + min ids.length (maxAckBacklog - session.backlog) :=
   (run_remoteSyn_facts ids session after (clearedAboveRemoteMax_of_tableOpen tableOpen) ok).1
 
-/-- A successful remote zero-delta SYN burst advances the high-water mark to the last ID. -/
+/-- An accepted burst of SYNs from the peer leaves its highest ID at the last ID of the burst. -/
 theorem run_remoteSyn_remoteMax {session after : Session} {ids : List UInt32}
     -- Every stream of the table is open, with an ID at most the mark of its opener.
     (tableOpen : TableOpen session)
     -- The burst succeeds from `session` to `after`.
     (ok : run session (ids.map remoteSynEvent) = .ok after) :
-    -- The remote high-water mark is the last ID in the burst, or the initial mark if empty.
+    -- The peer's highest ID is the last ID of the burst, or the initial one if it is empty.
     after.remoteMax = ids.getLast?.getD session.remoteMax :=
   (run_remoteSyn_facts ids session after (clearedAboveRemoteMax_of_tableOpen tableOpen) ok).2.1
 
-/-- A successful remote zero-delta SYN burst admits only the prefix fitting in the backlog. -/
+/-- An accepted burst of SYNs from the peer opens a stream for the first IDs that fit. -/
 theorem run_remoteSyn_find? {session after : Session} {ids : List UInt32}
     -- Every stream of the table is open, with an ID at most the mark of its opener.
     (tableOpen : TableOpen session)
     -- The burst succeeds from `session` to `after`.
-    (ok : run session (ids.map remoteSynEvent) = .ok after) (id : UInt32) :
-    -- Only IDs within the available backlog capacity are added to the stream table.
+    (ok : run session (ids.map remoteSynEvent) = .ok after)
+    -- Any stream ID.
+    (id : UInt32) :
+    -- The first IDs that fit in the backlog gain a waiting stream; other IDs keep theirs.
     after.find? id =
       if id ∈ ids.take (maxAckBacklog - session.backlog) then
         some { localOpened := false }
