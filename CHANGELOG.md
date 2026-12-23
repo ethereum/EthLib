@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the import of column sidecars that a node built itself has a closed form ([#7165](https://github.com/ethereum/EthLib/pull/7165)).
+  It keeps each built sidecar whose key is not yet seen, and only the first of each key.
+  It records that key, and publishes the sidecar when the node subscribes to its subnet.
+  It fails exactly when there is no column subnet and some such sidecar exists.
+  Importing the built sidecars in two parts, one after the other, gives the same result as importing them at once.
+  `importBuiltDataColumnSidecars_eq` (new, `Consensus/Proofs/Gossip/CrossSeed.lean`) proves it through `freshBuiltSidecars` (new), and `importBuiltDataColumnSidecars_append` (new) proves the split.
+  `sameDataColumnSidecarKey_comm` (new) shows that sharing a key is symmetric.
 - In Lean, `freshBuiltSidecars` gives the closed form and unique shortest equivalent replay batch for PeerDAS built column sidecars ([#7165](https://github.com/ethereum/EthLib/pull/7165)).
   From Fusaka with a nonzero subnet count, two batches agree on every singleton column subnet iff they share the same `freshBuiltSidecars`.
   That agreement also equals full contextual interchangeability across stronger caches, configs and subscription lists.

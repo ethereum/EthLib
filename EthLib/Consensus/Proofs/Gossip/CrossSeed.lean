@@ -346,4 +346,98 @@ theorem validateGloasDataColumnSidecar_importBuilt {subscribed : List SubnetID}
   simp only [Seen.containsDataColumnSidecar, gloas, dite_true, List.contains_iff_mem] at held
   exact validateGloasDataColumnSidecar_of_seen held
 
+/-- Two sidecars share a key in either order. -/
+theorem sameDataColumnSidecarKey_comm (first second : DataColumnSidecar preset fork) :
+    sameDataColumnSidecarKey first second = sameDataColumnSidecarKey second first := by
+  unfold sameDataColumnSidecarKey
+  split <;> exact BEq.comm
+
+/-- The built sidecars whose key is not seen, in order, with only the first of each key. -/
+def freshBuiltSidecars (seen : Seen) (sidecars : List (DataColumnSidecar preset fork)) :
+    List (DataColumnSidecar preset fork) :=
+  (sidecars.filter fun sidecar => !seen.containsDataColumnSidecar sidecar).eraseDupsBy
+    sameDataColumnSidecarKey
+
+/-- A seen first sidecar is dropped; a new one is kept, and its key joins the seen keys. -/
+private theorem freshBuiltSidecars_cons (seen : Seen) (first : DataColumnSidecar preset fork)
+    (rest : List (DataColumnSidecar preset fork)) :
+    freshBuiltSidecars seen (first :: rest) =
+      if seen.containsDataColumnSidecar first then freshBuiltSidecars seen rest
+      else first :: freshBuiltSidecars (seen.recordColumnSidecar first) rest := by
+  cases seenFirst : seen.containsDataColumnSidecar first with
+  | true => simp [freshBuiltSidecars, seenFirst]
+  | false =>
+    simp only [freshBuiltSidecars, List.filter_cons, seenFirst, Bool.not_false, ↓reduceIte,
+      Bool.false_eq_true, List.eraseDupsBy_cons, List.filter_filter]
+    congr 2
+    apply List.filter_congr
+    intro sidecar _
+    rw [Seen.containsDataColumnSidecar_recordColumnSidecar,
+      sameDataColumnSidecarKey_comm sidecar first]
+    cases seen.containsDataColumnSidecar sidecar <;>
+      cases sameDataColumnSidecarKey first sidecar <;> rfl
+
+/-- The import of built sidecars in closed form, through the built sidecars whose key is new. -/
+theorem importBuiltDataColumnSidecars_eq (subscribed : List SubnetID) (seen : Seen)
+    (sidecars : List (DataColumnSidecar preset fork)) :
+    -- The import of `sidecars` from the seen keys `seen` is one of two results.
+    importBuiltDataColumnSidecars config subscribed seen sidecars =
+      -- It fails exactly when there is no column subnet and some built sidecar has a new key.
+      if config.DATA_COLUMN_SIDECAR_SUBNET_COUNT = 0 ∧ freshBuiltSidecars seen sidecars ≠ [] then
+        .error .zeroSubnetCount
+      else
+        -- Otherwise each of those sidecars, in order, goes out on its subnet when subscribed.
+        .ok (((freshBuiltSidecars seen sidecars).map fun sidecar =>
+            (sidecar.index % config.DATA_COLUMN_SIDECAR_SUBNET_COUNT, sidecar)).filter
+            fun pair => pair.1 ∈ subscribed,
+          -- The node records the key of each of those sidecars.
+          (freshBuiltSidecars seen sidecars).foldl Seen.recordColumnSidecar seen) := by
+  induction sidecars generalizing seen with
+  | nil => simp [importBuiltDataColumnSidecars, freshBuiltSidecars]
+  | cons first rest ih =>
+    rw [importBuiltDataColumnSidecars, freshBuiltSidecars_cons]
+    by_cases seenFirst : seen.containsDataColumnSidecar first = true
+    · rw [ite_eq_left seenFirst, ite_eq_left seenFirst, ih]
+    rw [ite_eq_right seenFirst, ite_eq_right seenFirst]
+    by_cases zero : config.DATA_COLUMN_SIDECAR_SUBNET_COUNT = 0
+    · simp [computeSubnetForDataColumnSidecar, zero, throw, throwThe, MonadExceptOf.throw,
+        bind, Except.bind]
+    have subnet : computeSubnetForDataColumnSidecar config first.index =
+        .ok (first.index % config.DATA_COLUMN_SIDECAR_SUBNET_COUNT) := by
+      simp [computeSubnetForDataColumnSidecar, zero, pure, Except.pure]
+    simp only [subnet, bind, Except.bind, ih, zero, false_and, ↓reduceIte, List.foldl_cons,
+      List.map_cons, List.filter_cons, decide_eq_true_eq]
+    split <;> rfl
+
+/-- Importing two lists of built sidecars one after the other equals importing them at once. -/
+theorem importBuiltDataColumnSidecars_append (subscribed : List SubnetID) (seen : Seen)
+    (first second : List (DataColumnSidecar preset fork)) :
+    -- Importing `first ++ second` in one call.
+    importBuiltDataColumnSidecars config subscribed seen (first ++ second) = do
+      -- The second import starts from the seen keys after the first.
+      let (publishedFirst, seenAfterFirst) ←
+        importBuiltDataColumnSidecars config subscribed seen first
+      let (publishedSecond, seenAfterSecond) ←
+        importBuiltDataColumnSidecars config subscribed seenAfterFirst second
+      -- The node publishes what the first import publishes, then what the second does.
+      return (publishedFirst ++ publishedSecond, seenAfterSecond) := by
+  induction first generalizing seen with
+  | nil =>
+    rw [List.nil_append, importBuiltDataColumnSidecars]
+    simp only [bind, Except.bind, pure, Except.pure, List.nil_append]
+    split <;> simp_all
+  | cons sidecar rest ih =>
+    rw [List.cons_append, importBuiltDataColumnSidecars, importBuiltDataColumnSidecars]
+    split
+    · exact ih seen
+    · rw [ih]
+      simp only [bind_assoc, pure_bind]
+      congr 1
+      funext subnet
+      congr 1
+      funext pair
+      congr 1
+      funext pair'
+      split <;> rfl
+
 end EthLib.Consensus
