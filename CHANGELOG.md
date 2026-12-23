@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, a deposit to a key registered before the upgrade to PQ tops up the validator that holds it ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean on the PQ branch, a deposit to a key registered before the upgrade to PQ tops up the validator that holds it ([#7222](https://github.com/ethereum/EthLib/pull/7222)).
   `applyPendingDeposit_upgradeToPq_registered` (new, `Consensus/Proofs/Transition/PqDepositRegistered.lean`) applies a deposit to a registered key right after the upgrade.
   It reads neither the credentials of the deposit nor a signature.
   The registry does not change, and the amount goes to a validator with that key and with its credentials from before the upgrade.
