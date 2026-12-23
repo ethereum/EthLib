@@ -493,9 +493,11 @@ def trieNodesAnswer (groups : List PathGroup) (nodes : List ByteArray) : Bool :=
 
 /-! ## The account range that a node sends -/
 
-/-- The accounts of the state trie under a state root, by increasing hash, when the node has them.
+/-- The accounts of the state trie under a state root, when the node has them.
 
-Each account carries its body in slim form. -/
+Each account carries its body in slim form.
+
+The rules below assume strictly increasing hashes, which the type does not enforce. -/
 abbrev AccountsByRoot : Type := (stateRoot : Hash32) → Option (List (RangeEntry Item))
 
 /--
@@ -503,7 +505,7 @@ The accounts that a GetAccountRange request asks for, in order.
 
 They are those from the starting hash up to the limit hash, both included.
 
-Without one, they are the first account after the limit hash, if any.
+The first account after the limit hash, if any, follows them.
 -/
 def accountRangeWanted (accountsAt : AccountsByRoot) (root start limit : Hash32) :
     Option (List (RangeEntry Item)) := do
@@ -516,12 +518,18 @@ def accountRangeWanted (accountsAt : AccountsByRoot) (root start limit : Hash32)
   -- The limit hash is the account hash after which to stop serving data.
   let inside := fromStart.filter fun entry => !decide (limit.toList < entry.hash.toList)
   -- If no accounts exist between the two hashes, the first account after the limit hash.
-  return if inside.isEmpty then fromStart.take 1 else inside
+  --
+  -- EthLib's reading: a node may send that account after others too.
+  --
+  -- It shows that no account lies between the last one inside and the limit hash.
+  return inside ++ (fromStart.filter fun entry => decide (limit.toList < entry.hash.toList)).take 1
 
 /--
 Whether an AccountRange answer follows the section GetAccountRange (0x00) for its request.
 
 `accountsAt` gives, under a state root, the accounts by increasing hash with their slim bodies.
+
+Unlike the rule for storage, it reads the limit hash.
 
 The sources are the sections [GetAccountRange (0x00)][get] and [AccountRange (0x01)][range].
 
