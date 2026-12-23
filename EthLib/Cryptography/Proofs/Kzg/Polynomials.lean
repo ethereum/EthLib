@@ -816,57 +816,70 @@ theorem evalPolyAt_mulPoly {a b p : PolynomialCoeff} (x : Fr)
     rw [evalCoeffPoly_foldl_mulFoldStep]
     rfl
 
-private theorem evalPolyAt_linear_factor_self (z : Fr) :
-    evalPolyAt #[-z, Fr.one] z = Fr.zero := by
-  show (Fr.zero + (#[-z, Fr.one] : PolynomialCoeff)[0]! * Fr.powNat z 0) +
-       (#[-z, Fr.one] : PolynomialCoeff)[1]! * Fr.powNat z 1 = Fr.zero
-  have h0 : (#[-z, Fr.one] : PolynomialCoeff)[0]! = -z := rfl
-  have h1 : (#[-z, Fr.one] : PolynomialCoeff)[1]! = Fr.one := rfl
-  have hp1 : Fr.powNat z 1 = z := by
+/-- Evaluating a linear factor at a point gives the difference between the point and the root. -/
+private theorem evalPolyAt_linear_factor (r x : Fr) :
+    evalPolyAt #[-r, Fr.one] x = x - r := by
+  show (Fr.zero + (#[-r, Fr.one] : PolynomialCoeff)[0]! * Fr.powNat x 0) +
+       (#[-r, Fr.one] : PolynomialCoeff)[1]! * Fr.powNat x 1 = x - r
+  have h0 : (#[-r, Fr.one] : PolynomialCoeff)[0]! = -r := rfl
+  have h1 : (#[-r, Fr.one] : PolynomialCoeff)[1]! = Fr.one := rfl
+  have hp1 : Fr.powNat x 1 = x := by
     rw [Fr.powNat_succ, Fr.powNat_zero, Fr.mul_one]
-  rw [h0, h1, Fr.powNat_zero, hp1, Fr.zero_add, Fr.mul_one, Fr.one_mul, Fr.neg_add_cancel]
+  rw [h0, h1, Fr.powNat_zero, hp1, Fr.zero_add, Fr.mul_one, Fr.one_mul]
+  exact Montgomery.toZMod_injective (by
+    rw [Montgomery.toZMod_add, Montgomery.toZMod_neg, Montgomery.toZMod_sub]; ring)
 
-private theorem foldlM_vanishing_eval_zero_of_init_zero (xs : List Fr)
-    (init v : PolynomialCoeff) (z : Fr)
-    (hz : evalPolyAt init z = Fr.zero)
-    (h : xs.foldlM (fun q x => multiplyPolynomialcoeff q #[-x, Fr.one]) init = .ok v) :
-    evalPolyAt v z = Fr.zero := by
+/-- Folding linear factors multiplies the evaluation by the product of the differences. -/
+private theorem foldlM_vanishing_eval (xs : List Fr)
+    (init v : PolynomialCoeff) (x : Fr)
+    (h : xs.foldlM (fun q r => multiplyPolynomialcoeff q #[-r, Fr.one]) init = .ok v) :
+    evalPolyAt v x = evalPolyAt init x * (xs.map (x - ·)).prod := by
   induction xs generalizing init with
   | nil =>
     cases h
-    exact hz
-  | cons x rest ih =>
+    rw [List.map_nil, List.prod_nil]
+    exact (Fr.mul_one _).symm
+  | cons r rest ih =>
     simp only [List.foldlM_cons, Bind.bind, Except.bind] at h
     split at h
     · cases h
     · rename_i q hq
-      have hqz : evalPolyAt q z = Fr.zero := by
-        rw [evalPolyAt_mulPoly z hq, hz, Fr.zero_mul]
-      exact ih q hqz h
+      rw [ih q h, evalPolyAt_mulPoly x hq, evalPolyAt_linear_factor, List.map_cons,
+        List.prod_cons, Fr.mul_assoc]
 
-private theorem foldlM_vanishing_eval_root (xs : List Fr)
-    (init v : PolynomialCoeff) {z : Fr} (hz : z ∈ xs)
-    (h : xs.foldlM (fun q x => multiplyPolynomialcoeff q #[-x, Fr.one]) init = .ok v) :
-    evalPolyAt v z = Fr.zero := by
-  induction xs generalizing init with
-  | nil => cases hz
-  | cons x rest ih =>
-    simp only [List.foldlM_cons, Bind.bind, Except.bind] at h
-    split at h
-    · cases h
-    · rename_i q hq
-      rcases List.mem_cons.mp hz with rfl | hmem
-      · have hqz : evalPolyAt q z = Fr.zero := by
-          rw [evalPolyAt_mulPoly z hq, evalPolyAt_linear_factor_self, Fr.mul_zero]
-        exact foldlM_vanishing_eval_zero_of_init_zero rest q v z hqz h
-      · exact ih q hmem h
+/-- Evaluating a vanishing polynomial at any point gives the product of its linear factors. -/
+theorem evalPolyAt_vanishingPolynomialcoeff {xs : Array Fr} {v : PolynomialCoeff}
+    -- The vanishing polynomial construction succeeds.
+    (h : vanishingPolynomialcoeff xs = .ok v)
+    -- The point at which the polynomial is evaluated.
+    (x : Fr) :
+    evalPolyAt v x = (xs.toList.map (x - ·)).prod := by
+  rw [vanishingPolynomialcoeff, ← Array.foldlM_toList] at h
+  rw [foldlM_vanishing_eval xs.toList #[Fr.one] v x h]
+  have hone : evalPolyAt #[Fr.one] x = Fr.one := by
+    show Fr.zero + (#[Fr.one] : PolynomialCoeff)[0]! * Fr.powNat x 0 = Fr.one
+    have h0 : (#[Fr.one] : PolynomialCoeff)[0]! = Fr.one := rfl
+    rw [h0, Fr.powNat_zero, Fr.zero_add, Fr.mul_one]
+  rw [hone, Fr.one_mul]
+
+/-- A list of field elements containing zero has product zero. -/
+private theorem prod_eq_zero_of_mem : ∀ {xs : List Fr}, Fr.zero ∈ xs → xs.prod = Fr.zero
+  | [], h => nomatch h
+  | x :: xs, h => by
+    rw [List.prod_cons]
+    rcases List.mem_cons.mp h with rfl | hmem
+    · exact Fr.zero_mul _
+    · rw [prod_eq_zero_of_mem hmem, Fr.mul_zero]
 
 /-- Every root `z ∈ zs.toList` evaluates to `Fr.zero` on `vanishingPolynomialcoeff zs`. -/
 theorem vanishingPolynomialcoeff_eval_root {zs : Array Fr} {v : PolynomialCoeff}
     (hv : vanishingPolynomialcoeff zs = .ok v) {z : Fr} (hz : z ∈ zs.toList) :
     evalPolyAt v z = Fr.zero := by
-  rw [vanishingPolynomialcoeff, ← Array.foldlM_toList] at hv
-  exact foldlM_vanishing_eval_root zs.toList #[Fr.one] v hz hv
+  rw [evalPolyAt_vanishingPolynomialcoeff hv]
+  have hsub : z - z = Fr.zero := Montgomery.toZMod_injective (by
+    rw [Montgomery.toZMod_sub, sub_self]
+    exact Montgomery.toZMod_zero.symm)
+  exact prod_eq_zero_of_mem (List.mem_map.mpr ⟨z, hz, hsub⟩)
 
 /-- `dividePolynomialcoeff` rejects an empty divisor.
 
