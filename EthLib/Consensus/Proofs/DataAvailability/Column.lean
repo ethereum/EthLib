@@ -13,6 +13,7 @@ import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.Except
 import EthLib.Base.Proofs.Uint64
 import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
+import EthLib.Serialization.Proofs.Ssz.Codec.Table
 
 /-!
 # Proofs: the data column sidecars
@@ -590,6 +591,110 @@ theorem size_le_computeMaxPartialDataColumnSidecarSize {preset : Preset} {config
   have moreBits := Nat.div_le_div_right (c := 8) bound
   rw [toNat_computeMaxPartialDataColumnSidecarSize]
   exact Nat.le_min.mpr ⟨Nat.add_le_add (Nat.add_le_add_left moreBits _) more, fits⟩
+
+/-- Assembling three variable fields writes three offsets followed by the three slices in order. -/
+private theorem assemble_three_variable {first second third data : ByteArray}
+    (wrote : assemble [false, false, false] [first, second, third] = .ok data) :
+    readOffsets data 3 = [12, 12 + first.size, 12 + first.size + second.size] ∧
+      data.extract 12 (12 + first.size) = first ∧
+      data.extract (12 + first.size) (12 + first.size + second.size) = second ∧
+      data.extract (12 + first.size + second.size) data.size = third := by
+  let parts : List ByteArray := [first, second, third]
+  let slots := offsetSlots parts
+  have inline : [false, false, false].zip parts = slots := rfl
+  have leading : headWidth slots = 12 := rfl
+  have bounded := assemble_nameable _ _ _ wrote
+  rw [inline, leading] at bounded
+  have form : data = headOf 12 slots ++ bodiesOf slots := by
+    have wrote' := wrote
+    simp only [assemble_eq] at wrote'
+    change (if headWidth slots + bodyWidth slots ≥ 2 ^ (8 * bytesPerOffset) then _
+      else pure (headOf (headWidth slots) slots ++ bodiesOf slots)) =
+        (Except.ok data : Except Err ByteArray) at wrote'
+    have notWide : ¬headWidth slots + bodyWidth slots ≥ 2 ^ (8 * bytesPerOffset) := by
+      rw [leading]
+      exact Nat.not_le.mpr bounded
+    simp only [ite_eq_right notWide, pure, Except.pure] at wrote'
+    exact (Except.ok.inj wrote').symm
+  have offsets := readOffsets_headOf parts 12 (bodiesOf slots) bounded
+  rw [← form] at offsets
+  have headLen : (headOf 12 slots).size = 12 := (headOf_size slots 12).trans leading
+  have dataEq : data = headOf 12 slots ++ (first ++ (second ++ third)) := by
+    rw [form, show bodiesOf slots = first ++ (second ++ third) by
+      simp [slots, parts, bodiesOf_offset, concatParts]]
+  refine ⟨offsets, ?_, ?_, ?_⟩
+  · rw [dataEq]
+    calc
+      _ = (first ++ (second ++ third)).extract 0 first.size := by
+        simpa only [Nat.add_zero] using (ByteArray.extract_append_size_add'
+          (a := headOf 12 slots) (b := first ++ (second ++ third))
+          (i := 0) (j := first.size) headLen.symm)
+      _ = first := ByteArray.extract_append_eq_left rfl
+  · rw [dataEq]
+    have prefixLen : (headOf 12 slots ++ first).size = 12 + first.size := by
+      rw [ByteArray.size_append, headLen]
+    rw [← ByteArray.append_assoc]
+    calc
+      _ = (second ++ third).extract 0 second.size := by
+        simpa only [Nat.add_zero] using (ByteArray.extract_append_size_add'
+          (a := headOf 12 slots ++ first) (b := second ++ third)
+          (i := 0) (j := second.size) prefixLen.symm)
+      _ = second := ByteArray.extract_append_eq_left rfl
+  · rw [dataEq, ← ByteArray.append_assoc, ← ByteArray.append_assoc]
+    apply ByteArray.extract_append_eq_right
+    · simp [ByteArray.size_append, headLen]
+    · simp [ByteArray.size_append]
+
+open Cryptography.Kzg in
+/-- From Gloas, a serialized partial sidecar begins with three offsets and three field bodies. -/
+theorem PartialDataColumnSidecar.serialize_offsets_and_bodies {preset : Preset} {fork : Fork}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The partial data column sidecar being serialized.
+    {sidecar : PartialDataColumnSidecar preset fork}
+    -- Its serialized SSZ bytes.
+    {data : ByteArray}
+    -- Serialization succeeds with `data`.
+    (wrote : SszType.serialize sidecar = .ok data) :
+    -- The three variable fields serialize independently to `bitmap`, `cells` and `proofs`,
+    ∃ bitmap cells proofs : ByteArray,
+      SszType.serialize sidecar.cellsPresentBitmap = .ok bitmap ∧
+      SszType.serialize sidecar.partialColumn = .ok cells ∧
+      SszType.serialize sidecar.kzgProofs = .ok proofs ∧
+      -- the twelve-byte header holds their three cumulative offsets,
+      readOffsets data 3 = [12, 12 + bitmap.size, 12 + bitmap.size + cells.size] ∧
+      -- and the three body slices equal those three encodings in order.
+      data.extract 12 (12 + bitmap.size) = bitmap ∧
+      data.extract (12 + bitmap.size) (12 + bitmap.size + cells.size) = cells ∧
+      data.extract (12 + bitmap.size + cells.size) data.size = proofs := by
+  have absent : ¬fork < .glamsterdam := Nat.not_lt_of_ge gloas
+  change encodeStruct (sidecar.cellsPresentBitmap, sidecar.partialColumn, sidecar.kzgProofs,
+    sidecar.header) = _ at wrote
+  simp only [encodeStruct, SszFields.encodes, SszFields.descs, absent, ↓reduceDIte,
+    ↓reduceIte] at wrote
+  cases bitmapWrote : SszType.encode sidecar.cellsPresentBitmap with
+  | error fault => simp [bitmapWrote, bind, Except.bind] at wrote
+  | ok bitmap =>
+  cases cellsWrote : SszType.encode sidecar.partialColumn with
+  | error fault => simp [bitmapWrote, cellsWrote, bind, Except.bind] at wrote
+  | ok cells =>
+  cases proofsWrote : SszType.encode sidecar.kzgProofs with
+  | error fault => simp [bitmapWrote, cellsWrote, proofsWrote, bind, Except.bind] at wrote
+  | ok proofs =>
+  simp only [bitmapWrote, cellsWrote, proofsWrote, bind, Except.bind, pure, Except.pure] at wrote
+  have bitmapVaries : (SszType.desc (CellsBitList preset fork)).isFixed = false := by
+    simp only [SszType.desc, ite_eq_left gloas]; rfl
+  have cellsVary : (SszType.desc (ForkList Fork.glamsterdam fork Cell
+      preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
+      (some preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat))).isFixed = false := by
+    simp only [SszType.desc, ite_eq_left gloas]; rfl
+  have proofsVary : (SszType.desc (ForkList Fork.glamsterdam fork KZGProof
+      preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
+      (some preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat))).isFixed = false := by
+    simp only [SszType.desc, ite_eq_left gloas]; rfl
+  simp only [List.map_cons, List.map_nil, bitmapVaries, cellsVary, proofsVary] at wrote
+  exact ⟨bitmap, cells, proofs, bitmapWrote, cellsWrote, proofsWrote,
+    assemble_three_variable wrote⟩
 
 open Cryptography.Kzg in
 /-- A build of the sidecars that succeeds has as many rows as commitments. -/
