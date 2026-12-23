@@ -843,7 +843,7 @@ theorem ProposalAt.mem_view {J : Set ValidatorIndex}
   exact late
 
 /-- The proposed block has a root, and the store of the proposer holds no block there. -/
-theorem ProposalAt.rooted {J : Set ValidatorIndex}
+theorem ProposalAt.exists_fresh_root {J : Set ValidatorIndex}
     {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J} {v : ValidatorIndex} {slot : Slot} {time n : ℕ}
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed) :

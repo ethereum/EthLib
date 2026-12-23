@@ -6484,10 +6484,13 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `ProposalAt.extendsPayload_of_timely` and `ProposalAt.paymentRelease_of_timely` no longer take proofs of a positive slot duration and of the verification of the parent payload, and `VoteAt.head_full_of_timely` no longer takes the second ([#7131](https://github.com/ethereum/EthLib/pull/7131)).
+- In Lean, `ProposalAt.extendsPayload_of_timely` and `ProposalAt.paymentRelease_of_timely` no longer take proofs of a positive slot duration and of the verification of the parent payload ([#7131](https://github.com/ethereum/EthLib/pull/7131)).
+  `VoteAt.head_full_of_timely` no longer takes the proof of verification.
+  `Store.isAncestor_full_getHead_of_shouldExtendPayload`, `Store.isAncestor_full_getHead_of_timely` and `Store.Reachable.isAncestor_full_getHead_of_timely` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) no longer take it either.
   Omit the `slots` and `verified` arguments; the conclusions are unchanged.
-  `ProposalAt.rooted` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) gives the fresh root of an accepted proposal.
+  `ProposalAt.exists_fresh_root` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) gives the fresh root of an accepted proposal.
   `Store.isPayloadVerified_of_mem_getNodeChildren` (new, `Consensus/Proofs/ForkChoice/Head.lean`) gives payload verification for a full child.
+  `Store.isPayloadVerified_of_mem_getFilteredNodeTree` (new, `PayloadReveal.lean`) gives it for a full node of the filtered tree.
 
 - In Lean, rounding an amount down to an increment fails with a division by zero on a zero increment, as the consensus specification does.
   `roundToIncrement` (`Consensus/Churn.lean`) and `getValidatorFromDeposit` (`Consensus/Transition/Operations.lean`) return an `Except ArithError`, and give `.error .divisionByZero`.

@@ -87,18 +87,11 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
   have linked := reachable.linked_of_unknown anchorSlot unknown
   -- The proposed block has a root that the store did not hold, so the store read its slot.
   obtain ⟨after, added⟩ := proposal.accepted
-  obtain ⟨blockRoot, rooted, new⟩ := proposal.rooted
+  obtain ⟨blockRoot, rooted, new⟩ := proposal.exists_fresh_root
   -- So a slot has a duration.
   have slots : 0 < config.SLOT_DURATION_MS := by
     obtain ⟨⟨_, currentOk, -⟩, -⟩ := Store.onBlock_checks rooted new added
     exact Store.slotDuration_pos currentOk
-  -- The full node of the block is viable, so the store has verified its payload.
-  have verified : ((e.world n).state v).isPayloadVerified gloas root = true := by
-    obtain ⟨-, -, isNode | ⟨_, -, _, childrenOk, mem⟩⟩ := Store.filterNodeTree_mem tree _ fullIn
-    · -- The tree starts at a pending node, not at a full one.
-      exact absurd (congrArg ForkChoiceNode.payloadStatus isNode) (by simp)
-    · -- A full child of a viable node has a payload that the store has verified.
-      exact Store.isPayloadVerified_of_mem_getNodeChildren gloas childrenOk mem rfl
   -- The store is at the slot `next` when it proposes.
   obtain ⟨begin, beginOk, timeEq⟩ := proposal.atStart
   have current := e.getCurrentSlot_of_slot_start slots proposal.genesis beginOk
@@ -106,7 +99,7 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
   -- The head goes through the full node of the block.
   obtain ⟨head, parent, headOk, headRoot, parentFound, status⟩ := proposal.onHead
   have full := reachable.isAncestor_full_getHead_of_timely anchorSlot unknown found nextOk current
-    verified timelyFound timely availableFound available tree fullIn headOk (through head headOk)
+    timelyFound timely availableFound available tree fullIn headOk (through head headOk)
   -- The parent of the accepted block sits before the slot `next`.
   have parentBelow : parent.slot < next := proposal.inSlot ▸
     parentSlot_of_onBlock linked rooted new added parentFound
@@ -363,15 +356,8 @@ theorem VoteAt.head_full_of_timely {anchor : Store preset fork}
     vote.data_head anchored anchorSlot start honest deadline dueOk inside
   have current := getCurrentSlot_of_attestationDeadline vote.genesis vote.upToDate.1
     deadline dueOk inside
-  -- The full node of the parent is viable, so the store has verified its payload.
-  have verified : ((e.world n).state v).isPayloadVerified gloas r = true := by
-    obtain ⟨-, -, isNode | ⟨_, -, _, childrenOk, mem⟩⟩ := Store.filterNodeTree_mem tree _ viable
-    · -- The tree starts at a pending node, not at a full one.
-      exact absurd (congrArg ForkChoiceNode.payloadStatus isNode) (by simp)
-    · -- A full child of a viable node has a payload that the store has verified.
-      exact Store.isPayloadVerified_of_mem_getNodeChildren gloas childrenOk mem rfl
   have full := reach.isAncestor_full_getHead_of_timely anchorSlot unknown found succ current
-    verified times timely votes available tree viable headOk (through head headOk)
+    times timely votes available tree viable headOk (through head headOk)
   refine ⟨head, headOk, voted, full, ?_⟩
   obtain ⟨h, entry, _, _, read, held, -, -, made⟩ := vote.honestData
   obtain rfl : h = head := Except.ok.inj (read.symm.trans headOk)

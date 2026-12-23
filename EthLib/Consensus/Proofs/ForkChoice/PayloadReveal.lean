@@ -28,6 +28,20 @@ variable {config : Config} {store : Store preset fork}
 
 variable {tally : Except ForkChoiceError VoteTally}
 
+/-- From Gloas, a full node of the filtered tree has a payload that the store has verified. -/
+theorem isPayloadVerified_of_mem_getFilteredNodeTree (gloas : .glamsterdam ≤ fork)
+    {nodes : List ForkChoiceNode} {root : Root}
+    -- The nodes that lead to a viable leaf are `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The full node of `root` is among them.
+    (fullIn : { root, payloadStatus := .full } ∈ nodes) :
+    store.isPayloadVerified gloas root = true := by
+  obtain ⟨-, -, start | ⟨_, -, _, childrenOk, mem⟩⟩ := filterNodeTree_mem tree _ fullIn
+  · -- The tree starts at a pending node, not at a full one.
+    exact absurd (congrArg ForkChoiceNode.payloadStatus start) (by simp)
+  · -- A full child of a node has a payload that the store has verified.
+    exact isPayloadVerified_of_mem_getNodeChildren gloas childrenOk mem rfl
+
 /-- A verified payload of the previous slot is extended when it is timely and its data available. -/
 theorem shouldExtendPayload_of_timely
     -- The fork is Gloas or later.
@@ -180,8 +194,6 @@ theorem isAncestor_full_getHead_of_shouldExtendPayload
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
-    -- The store has verified the payload of the block.
-    (verified : store.isPayloadVerified gloas root = true)
     -- The payload of the block is extended.
     (extend : store.shouldExtendPayload config gloas root = .ok true)
     -- The nodes that lead to a viable leaf are `nodes`.
@@ -212,6 +224,7 @@ theorem isAncestor_full_getHead_of_shouldExtendPayload
     · exact par
   have rank : store.nodeRank ⟨root, .full⟩ < store.nodeRank ⟨root, .pending⟩ := by
     simp [nodeRank, found]
+  have verified := isPayloadVerified_of_mem_getFilteredNodeTree gloas tree fullIn
   have walk := getHeadFrom_decided lower gloas
     (heaviestChild_full found nextOk current verified extend fullIn) rank below headOk above
   exact isAncestor_getHeadFrom_of_gloas gloas walk found
@@ -289,8 +302,6 @@ theorem isAncestor_full_getHead_of_timely
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
-    -- The store has verified the payload of the block.
-    (verified : store.isPayloadVerified gloas root = true)
     -- The store holds the timeliness votes `timelyVotes` of the payload committee for the block.
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     -- More than half of its payload committee voted that the payload came on time.
@@ -309,8 +320,9 @@ theorem isAncestor_full_getHead_of_timely
     (through : store.isAncestor head { root } = .ok true) :
     -- Then the head goes through the full node of the block.
     store.isAncestor head { root, payloadStatus := .full } = .ok true :=
-  isAncestor_full_getHead_of_shouldExtendPayload lower found nextOk current verified
-    (shouldExtendPayload_of_timely found nextOk current verified timelyFound timely
+  isAncestor_full_getHead_of_shouldExtendPayload lower found nextOk current
+    (shouldExtendPayload_of_timely found nextOk current
+      (isPayloadVerified_of_mem_getFilteredNodeTree gloas tree fullIn) timelyFound timely
       availableFound available) tree fullIn headOk through
 
 /-- A timely and available payload is extended by the next head, in a store the handlers build. -/
@@ -337,8 +349,6 @@ theorem Reachable.isAncestor_full_getHead_of_timely
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
-    -- The store has verified the payload of the block.
-    (verified : store.isPayloadVerified gloas root = true)
     -- The payload committee voted on whether the payload came on time.
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     -- More than half of the committee voted that the payload came on time.
@@ -358,8 +368,7 @@ theorem Reachable.isAncestor_full_getHead_of_timely
     -- Then the head goes through the full node of the block.
     store.isAncestor head { root, payloadStatus := .full } = .ok true :=
   Store.isAncestor_full_getHead_of_timely (reachable.parentsBelow anchorSlot unknown) found nextOk
-    current verified timelyFound timely availableFound available tree fullIn headOk
-    through
+    current timelyFound timely availableFound available tree fullIn headOk through
 
 end Store
 
