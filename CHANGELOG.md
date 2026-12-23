@@ -15,7 +15,7 @@ Not yet released.
   Snappy must decompress it to at most `min(240, n)` bytes.
   The decoder returns the selected fork, subnet topic and those bytes, even if they are too short to encode a `SingleAttestation`.
   It follows from `decodeGossipAtTopic_topicString_eq_ok_iff`, which characterizes decoding at any topic of a scheduled digest through the bound of the topic.
-  It follows from `decodeGossipAtTopic_topicString_eq_ok_iff`, the same characterization for any topic of a scheduled digest.
+
 - In Lean, the stored targets of a slasher bound those at nearby epochs of a fixed window, so a span update can stop early ([#7204](https://github.com/ethereum/EthLib/pull/7204)).
   `Spans.exists_minTarget_le_of_le` (new, `Consensus/Proofs/Slasher.lean`) shows that a stored least target gives one at most it at each earlier epoch of the window.
   `Spans.exists_le_maxTarget_of_le_of_lt` (new, same file) shows that a stored greatest target gives one at least it at each later epoch of the window before that target.
