@@ -31,8 +31,8 @@ test = [
 [dependency-groups]
 lint = [
   "codespell==2.4.3",
-  "ruff==0.17.7",
-  "ty==1.4.0",
+  "ruff==0.17.8",
+  "ty==1.5.0",
 ]
 
 [tool.uv]
