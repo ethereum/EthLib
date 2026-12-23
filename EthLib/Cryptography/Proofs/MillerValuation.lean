@@ -13,7 +13,7 @@ import Mathlib.RingTheory.Valuation.Discrete.Basic
 
 EthLib's order at `O` extends to a normalized discrete valuation of the function field.
 
-It is the only one trivial on `F` with a pole at `x` and the value `exp (-1)` at `-x / y`.
+It is the only `ℤᵐ⁰` valuation trivial on `F` with a pole at `x` and `exp (-1)` at `-x / y`.
 
 The order at `O` has these properties ([Silverman][silverman], IV.1), so it is this valuation.
 
@@ -569,7 +569,9 @@ theorem valuationAtO_algebraMap (W : WeierstrassCurve.Affine F) (K : Type*) [Fie
   simp only [valuationAtO, Valuation.extendToLocalization_apply_map_apply, coordValuation]
   simp [hf]
 
-/-- The order of a sum is at least the minimum of the orders of its summands. -/
+/-- The order of a sum is at least the minimum of the orders of its summands.
+
+Zero has the order `0` here, not infinity, and the bound still holds. -/
 theorem min_le_orderAtO_add (W : WeierstrassCurve.Affine F) (f g : W.CoordinateRing) :
     -- The order of the sum is at least the smaller of the two orders.
     min (orderAtO W f) (orderAtO W g) ≤ orderAtO W (f + g) :=
@@ -647,7 +649,7 @@ theorem exists_leadCoeffO_factor (W : WeierstrassCurve.Affine F) (K : Type*) [Fi
           uniformizerAtO W K ^ orderAtO W f * u :=
   exists_factor_of_val (fun _ hg ↦ valuationAtO_algebraMap W K hg) hf
 
-/-- A valuation trivial on `F` with a pole at `x` is a positive power of the one at `O`. -/
+/-- A `ℤᵐ⁰` valuation trivial on `F` with a pole at `x` is a positive power of the one at `O`. -/
 theorem exists_pow_valuationAtO_of_pole (W : WeierstrassCurve.Affine F) (K : Type*) [Field K]
     [Algebra W.CoordinateRing K] [IsFractionRing W.CoordinateRing K]
     (v : Valuation K ℤᵐ⁰)
@@ -659,18 +661,27 @@ theorem exists_pow_valuationAtO_of_pole (W : WeierstrassCurve.Affine F) (K : Typ
     ∃ m : ℕ, m ≠ 0 ∧ ∀ z : K, v z = valuationAtO W K z ^ m :=
   exists_pow_of_pole (fun _ hg ↦ valuationAtO_algebraMap W K hg) v hF hx
 
-/-- A valuation trivial on `F`, with a pole at `x` and `exp (-1)` at `-x / y`, is the one at `O`. -/
-theorem eq_valuationAtO_of_uniformizer (W : WeierstrassCurve.Affine F) (K : Type*) [Field K]
+/-- Only the valuation at `O` is trivial on `F`, with a pole at `x` and `exp (-1)` at `-x / y`. -/
+theorem eq_valuationAtO_iff (W : WeierstrassCurve.Affine F) (K : Type*) [Field K]
     [Algebra W.CoordinateRing K] [IsFractionRing W.CoordinateRing K]
-    (v : Valuation K ℤᵐ⁰)
-    -- Every nonzero scalar in `F` has value `1`.
-    (hF : ∀ c : F, c ≠ 0 → v (algebraMap W.CoordinateRing K (algebraMap F W.CoordinateRing c)) = 1)
-    -- The coordinate `x` has a pole: its value is greater than `1`.
-    (hx : 1 < v (algebraMap W.CoordinateRing K (XClass W 0)))
-    -- The valuation is normalized so the uniformizer `-x / y` has value `exp (-1)`.
-    (ht : v (uniformizerAtO W K) = exp (-1 : ℤ)) :
-    -- The valuation is the valuation at `O`.
-    v = valuationAtO W K := by
+    (v : Valuation K ℤᵐ⁰) :
+    -- The valuation is the valuation at `O`, exactly when:
+    v = valuationAtO W K ↔
+      -- every nonzero scalar in `F` has value `1`,
+      (∀ c : F, c ≠ 0 → v (algebraMap W.CoordinateRing K (algebraMap F W.CoordinateRing c)) = 1) ∧
+      -- the coordinate `x` has a pole: its value is greater than `1`,
+      1 < v (algebraMap W.CoordinateRing K (XClass W 0)) ∧
+      -- and the uniformizer `-x / y` has value `exp (-1)`.
+      v (uniformizerAtO W K) = exp (-1 : ℤ) := by
+  have hv : ∀ f : W.CoordinateRing, f ≠ 0 →
+      valuationAtO W K (algebraMap W.CoordinateRing K f) = exp (-orderAtO W f) :=
+    fun _ hf ↦ valuationAtO_algebraMap W K hf
+  constructor
+  · rintro rfl
+    refine ⟨fun c hc ↦ val_algebraMap_const hv hc, ?_, valuationAtO_uniformizer W K⟩
+    rw [val_XClass_zero hv]
+    decide
+  rintro ⟨hF, hx, ht⟩
   obtain ⟨m, _, hm⟩ := exists_pow_valuationAtO_of_pole W K v hF hx
   rw [hm, valuationAtO_uniformizer, ← exp_nsmul, nsmul_eq_mul, exp_inj] at ht
   have h1 : m = 1 := by omega

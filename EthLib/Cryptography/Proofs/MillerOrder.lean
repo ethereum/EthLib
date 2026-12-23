@@ -18,7 +18,7 @@ These are `-2` and `-3` by [Silverman][silverman], Chapter III.
 
 On any Weierstrass curve, it extends to a normalized valuation of the function field.
 
-Only that valuation is trivial on `F`, with a pole at `x` and the order `1` at `-x / y`.
+Among discrete valuations, only it is trivial on `F`, with a pole at `x` and order `1` at `-x / y`.
 
 [silverman]: https://doi.org/10.1007/978-0-387-09494-6
 -/

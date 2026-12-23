@@ -625,7 +625,7 @@ The affine part of each divisor is proved through fractional ideals.
 `orderAtO` (`Proofs/MillerOrder.lean`) is EthLib's definition of the order at `O` of a nonzero element of the coordinate ring: minus the degree of its norm over `F[X]`.
 `valuationAtO_algebraMap` (`Proofs/MillerValuation.lean`) proves that, on any fraction field of the coordinate ring, `orderAtO` extends to a valuation `valuationAtO`.
 `valuationAtO_uniformizer` proves that `valuationAtO` has the value `exp (-1)` at `-x / y` (`uniformizerAtO`).
-`eq_valuationAtO_of_uniformizer` proves that `valuationAtO` is the only valuation trivial on `F` with a pole at `x` and that value at `-x / y`.
+`eq_valuationAtO_iff` proves that `valuationAtO` is the only valuation into `ℤᵐ⁰` trivial on `F` with a pole at `x` and that value at `-x / y`.
 The order at `O` has these properties (Silverman, *The Arithmetic of Elliptic Curves*, Chapter IV, Section 1, where `-x / y` is a uniformizer at `O`), so it is `valuationAtO`.
 These theorems hold on every Weierstrass curve, singular or not, and `O` is a smooth point of each (Silverman, Chapter III, Section 1).
 `isDiscreteValuationRing_valuationAtO`, `maximalIdeal_valuationAtO` and `bijective_residue_valuationAtO` prove that its valuation ring is a discrete valuation ring with uniformizer `-x / y` and residue field `F`.
