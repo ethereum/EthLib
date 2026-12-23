@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an empty-deposit Phase 0 genesis state has no active validators at any epoch, fails `isValidGenesisState`, and returns HTTP 500 on both proposer duty endpoints ([#7146](https://github.com/ethereum/EthLib/pull/7146)).
+  `exists_genesis_dutiesResponse_proposer_500` (new, `Consensus/Proofs/BeaconApi/DutiesReachable.lean`) exhibits such a `Genesis` state for any preset with a lawful Phase 0 block body and non-empty epochs and any config requiring at least one active validator for launch.
+
 - In Lean, a state that the Beacon API names in a reachable store reports the zero root at each checkpoint at epoch 0, when a chain from the genesis state of deposits reaches the anchor state ([#7140](https://github.com/ethereum/EthLib/pull/7140)).
   `GenesisCheckpointsZero.of_reachable` (new, `Consensus/Proofs/BeaconApi/StateQueries.lean`) carries that property from the anchor state to each kept state, and `finalityCheckpoints_of_resolveStateId` (new, same file) gives the answer for a named state.
 

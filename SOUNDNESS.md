@@ -11238,7 +11238,8 @@ These cases of code 500 remain without a theorem:
   On mainnet and minimal, `drawFits_presets` and `Run.effectiveBalance_capped` exclude the first along a run from genesis.
   `ProposersDrawEnd.of_atCap` gives the end when an active validator is at the cap of the draw, which no theorem shows along a chain.
   `Genesis` does not require a state valid for launch, and `initializeBeaconStateFromEth1` has no check that refuses an empty list of deposits.
-  So no theorem excludes a reachable state with no active validator, where, before Fulu and with epochs of at least one slot, both proposer answers get code 500 by `dutiesResponse_proposer_no_active`.
+  `exists_genesis_dutiesResponse_proposer_500` (`Consensus/Proofs/BeaconApi/DutiesReachable.lean`) exhibits such an empty-deposit genesis state.
+  It fails `isValidGenesisState`, has no active validator at any epoch, and returns code 500 on both proposer answers.
 - No theorem excludes code 500 from the proposer, attester and PTC answers where a bound of their error theorems fails.
   On mainnet and minimal, code 500 from a PTC assignment needs a slot of the state within two epochs of `2^64`.
   Code 500 from an attester assignment needs such a slot, or a registry of more than `2^40` validators.
