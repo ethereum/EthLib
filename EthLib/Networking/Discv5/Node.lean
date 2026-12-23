@@ -328,12 +328,18 @@ def receiveWhoareyou (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
       | some destKey =>
         -- A new session, whose count of outgoing messages starts at 0.
         let nonce := counterNonce 0 rand.nonceTail
-        -- Step 3: node A includes its record when the `enr-seq` of the challenge is lower.
+        -- Step 3: node A includes its record when the `enr-seq` of the challenge is lower than
+        -- its own sequence number.
         --
-        -- Handshake Message Packet also requires the record when `enr-seq` is zero.
+        -- Handshake Message Packet: when `enr-seq` is zero, the record must be sent.
         --
-        -- The two rules differ only for a record of sequence number 0; EthLib follows step 3.
-        let record := if challenge.enrSeq < node.enrSeq then node.record else .empty
+        -- So the record goes with every challenge of `enr-seq` zero, even for a sequence number 0.
+        --
+        -- Not in the source: for an `enr-seq` higher than its own, the wire text sends the record.
+        --
+        -- Step 3 does not, and EthLib follows step 3.
+        let record :=
+          if challenge.enrSeq = 0 ∨ challenge.enrSeq < node.enrSeq then node.record else .empty
         -- Step 3: the request is re-sent as a handshake message packet, under `initiator-key`.
         match sealHandshake rand.ephemeralKey node.staticKey challenge.challengeData node.nodeId
             request.id destKey rand.maskingIv nonce record request.plaintext with

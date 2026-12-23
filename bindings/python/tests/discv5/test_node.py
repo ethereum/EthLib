@@ -117,6 +117,24 @@ def test_handshake_with_the_record_in_the_packet() -> None:
     assert state_b[0][0][3:5] == state_a[0][0][3:5]
 
 
+def test_handshake_sends_a_record_of_sequence_number_zero() -> None:
+    # Handshake Message Packet in discv5-wire.md: "If enr-seq is zero, the record must be sent."
+    # A's record has sequence number 0, and B has no record of A, so its WHOAREYOU holds 0.
+    record_a = enr.make_record_v4(KEY_A, 0, rlp.encode([]))
+    node_a = (KEY_A, ID_A, record_a, 0, [(ID_B, PUB_B, 1)], None)
+    node_b = (KEY_B, ID_B, RECORD_B, 1, [], NODES)
+    state_a, (findnode,) = discv5.node_send(
+        node_a, _randoms(1), 0, EMPTY, ID_B, IP_B, PORT, bytes([0xAA]) * 16, FINDNODE
+    )
+    state_b, (whoareyou,) = discv5.node_step(node_b, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
+    assert discv5.decode_packet(ID_A, whoareyou)["enr_seq"] == 0
+    state_a, (handshake,) = discv5.node_step(node_a, _randoms(3), 0, state_a, IP_B, PORT, whoareyou)
+    assert discv5.decode_packet(ID_B, handshake)["record"] == record_a
+    # B learns A's key from the record in the handshake, and both hold the same session keys.
+    state_b, (_answer,) = discv5.node_step(node_b, _randoms(4), 0, state_b, IP_A, PORT, handshake)
+    assert state_b[0][0][3:5] == state_a[0][0][3:5]
+
+
 # A challenge lasts the handshake timeout of 1000 ms, and the stores of a node are bounded.
 TIMEOUT = 1000
 MAX_CHALLENGES = 1024
