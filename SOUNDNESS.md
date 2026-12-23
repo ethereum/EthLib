@@ -11314,10 +11314,11 @@ Its sync request must hold only selections of the current slot, and the answer o
 When an answer repeats a validator at a slot, EthLib reads the first selection, since the source gives no rule.
 A sync committee subscription with a seat outside the committee is refused with code 400, a choice of EthLib, since the source gives no rule for it.
 `BeaconCommitteeSubscription.subnet_of_attesterDuties` (`Consensus/Proofs/BeaconApi/Preparation.lean`) covers the subnet of a subscription built from an attester duty.
-Take a duty state and a gossip head state that chain steps reach from one state, where activity of the duty epoch is fixed.
-The committee index of the duty is then below the count of committees that gossip reads.
-The subscription also gives the same subnet result as gossip on that head state.
-The list of subnets that aggregators join, the custody requirement and the aggregation decisions have no theorem of their own.
+Take a duty state and another state that chain steps reach from one state, where activity of the duty epoch is fixed.
+`AttesterDuty.committeesAtSlot_eq_of_chainSteps` (same file) shows that the duty has the count of committees per slot of the other state.
+The committee index of the duty is then below that count, and the subscription gives the subnet result that gossip computes from it.
+This applies to gossip when its head state is reached in that way, which no theorem shows for a store.
+The sync committee subscription subnets, the list of subnets that aggregators join, the custody requirement and the aggregation decisions have no theorem of their own.
 No test checks these definitions against a client, since no vector exists for them.
 
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.

@@ -162,14 +162,51 @@ theorem syncSelectionsAnswerMatches_iff {request answer : List SyncCommitteeSele
           all (position + 1) (by simpa using inRequest) (by simpa using inAnswer)⟩
         exact ⟨same, ⟨⟨index, slot⟩, subcommittee⟩, tail.2⟩
 
-/-- A duty subscription agrees with gossip on a head state that shares an ancestor with its state.
+/-- An attester duty has the count of committees per slot of a state that shares an ancestor.
+
+That state is any state that chain steps reach from an ancestor of the duty state.
 
 Validator activity for the duty epoch must already be fixed at that ancestor. -/
-theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
-    {dutyFork headFork : Fork} {config : Config} {checks : SignatureChecks}
-    {shared : ForkedBeaconState preset}
-    {dutyState : BeaconState preset dutyFork} {headState : BeaconState preset headFork}
+theorem AttesterDuty.committeesAtSlot_eq_of_chainSteps
+    -- The configuration `config`, the checks `checks` and the ancestor `shared`.
+    {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
+    -- The duty state `dutyState` and the other state `headState`, at their forks.
+    {dutyFork headFork : Fork} {dutyState : BeaconState preset dutyFork}
+    {headState : BeaconState preset headFork}
+    -- The epoch `epoch`, the requested indices `requested`, the answer `duties` and `duty`.
     {epoch : Epoch} {requested : List ValidatorIndex} {duties : List AttesterDuty}
+    {duty : AttesterDuty}
+    -- The Beacon API returns `duties` for `epoch` on `dutyState`.
+    (dutyRead : attesterDuties dutyState epoch requested = .ok duties)
+    -- The duty belongs to that answer.
+    (listed : duty ∈ duties)
+    -- A chain of steps leads from `shared` to `dutyState`.
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) shared ⟨dutyFork, dutyState⟩)
+    -- A chain of steps leads from `shared` to `headState`.
+    (toHead : Relation.ReflTransGen (ChainStep config checks) shared ⟨headFork, headState⟩)
+    -- Validator activity for `epoch` is already fixed at `shared`.
+    (fixed : epoch ≤ activityFixedEpoch shared.state) :
+    -- The count of the duty is that of `headState` at the epoch of the duty slot.
+    duty.committeesAtSlot =
+      getCommitteeCountPerSlot headState (computeEpochAtSlot preset duty.slot) := by
+  obtain ⟨slotEpoch, dutyCount, -⟩ := attesterDuties_epoch dutyRead listed
+  -- The duty state and `headState` give the same count, since activity is fixed at `shared`.
+  rw [slotEpoch, getCommitteeCountPerSlot_eq_of_chainSteps fixed toDuty toHead, dutyCount]
+
+/-- A duty subscription meets the count check of gossip and has its subnet, on a related state.
+
+That state is any state that chain steps reach from an ancestor of the duty state.
+
+Gossip reads its head state, so the theorem applies to gossip when that head is such a state. -/
+theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
+    -- The configuration `config`, the checks `checks` and the ancestor `shared`.
+    {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
+    -- The duty state `dutyState` and the other state `headState`, at their forks.
+    {dutyFork headFork : Fork} {dutyState : BeaconState preset dutyFork}
+    {headState : BeaconState preset headFork}
+    -- The epoch `epoch`, the requested indices `requested`, the answer `duties` and `duty`.
+    {epoch : Epoch} {requested : List ValidatorIndex} {duties : List AttesterDuty}
+    -- The duty `duty`, and whether its subscription aggregates, `isAggregator`.
     {duty : AttesterDuty} {isAggregator : Bool}
     -- The Beacon API returns `duties` for `epoch` on `dutyState`.
     (dutyRead : attesterDuties dutyState epoch requested = .ok duties)
@@ -195,9 +232,7 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
         computeSubnetForAttestation preset config
           (getCommitteeCountPerSlot headState (computeEpochAtSlot preset duty.slot)) duty.slot
           duty.committeeIndex := by
-  obtain ⟨slotEpoch, dutyCount, below⟩ := attesterDuties_epoch dutyRead listed
-  -- The duty state and `headState` give the same count, since activity is fixed at `shared`.
-  rw [slotEpoch, getCommitteeCountPerSlot_eq_of_chainSteps fixed toDuty toHead, ← dutyCount]
-  exact ⟨below, rfl⟩
+  rw [← AttesterDuty.committeesAtSlot_eq_of_chainSteps dutyRead listed toDuty toHead fixed]
+  exact ⟨(attesterDuties_epoch dutyRead listed).2.2, rfl⟩
 
 end EthLib.Consensus.BeaconApi

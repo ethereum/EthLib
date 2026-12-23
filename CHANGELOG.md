@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a committee subscription built from a Beacon API attester duty meets the committee count check of attestation gossip and gets the subnet that gossip computes ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
+  This holds on any state that chain steps reach from an ancestor of the duty state, when activity of the duty epoch is fixed at that ancestor.
+  `AttesterDuty.committeesAtSlot_eq_of_chainSteps` and `BeaconCommitteeSubscription.subnet_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) prove the equal count, then the index bound and the subnet.
+  `getCommitteeCountPerSlot_eq_of_chainSteps` moves to `Consensus/Proofs/Transition/ActiveKept.lean`.
 - In Lean, a committee subscription built from a Beacon API attester duty has its committee index below the head-state count of attestation gossip, and gets the subnet that gossip computes ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
   This holds when chain steps reach the duty state and the head state from one state, at which activity of the duty epoch is fixed.
   `BeaconCommitteeSubscription.subnet_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) proves the committee index bound and the subnet equality, and `getCommitteeCountPerSlot_eq_of_chainSteps` moves to `Consensus/Proofs/Transition/ActiveKept.lean`.
