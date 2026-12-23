@@ -6,7 +6,11 @@ public import EthLib.Execution.Proofs.Network.Blocks
 /-!
 # Proofs: validated chain headers pass the eth protocol check
 
-The canonically encoded headers of a validated chain segment pass the forward header check.
+The encoded headers of a validated chain segment answer a rising request that skips no block.
+
+The check is that of [GetBlockHeaders (0x03)][eth] in the eth protocol.
+
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getblockheaders-0x03
 -/
 
 @[expose] public section
@@ -18,13 +22,15 @@ open EthLib.Execution.Blocks
 open EthLib.Execution.Transactions
 open EthLib.Serialization.Rlp
 
-/-- Canonical RLP wire encoding of a block header for the eth protocol. -/
+/-- The eth wire form of the header of a block: its RLP item and the bytes that encode it.
+
+It fails when the header does not encode. -/
 def encodedBlockHeader (entry : (fork : Fork) × Block fork Transaction) :
     Except RlpError Encoded :=
   (Codec.encode entry.2.header).map fun bytes =>
     { item := Codec.toItem entry.2.header, bytes := bytes }
 
-/-- A canonically encoded block header preserves its number, parent hash, and header hash. -/
+/-- The wire form of a header reads back its number and parent hash, and hashes to its hash. -/
 private theorem encodedBlockHeader_fields {entry : (fork : Fork) × Block fork Transaction}
     {wire : Encoded} (encoded : encodedBlockHeader entry = .ok wire) :
     headerNumber wire.item = .ok entry.2.header.number ∧
@@ -35,12 +41,9 @@ private theorem encodedBlockHeader_fields {entry : (fork : Fork) × Block fork T
   · have same : ({ item := Codec.toItem entry.2.header, bytes := bytes } : Encoded) = wire :=
       Except.ok.inj (by simpa only [encodedBlockHeader, computation, Except.map] using encoded)
     subst wire
-    refine ⟨headerNumber_toItem _, ?_, ?_⟩
-    · rw [Header.toItem_eq]
-      simp only [headerParent, Item.toItems, ok_bind]
-      exact LawfulCodec.ofItem_toItem _
-    · simp only [Header.hash, computation, ok_bind, headerHash]
-      rfl
+    refine ⟨headerNumber_toItem _, headerParent_toItem _, ?_⟩
+    simp only [Header.hash, computation, ok_bind, headerHash]
+    rfl
 
 /-- Adjacent headers encoded from a validated chain run satisfy the forward unskipped pair check. -/
 private theorem followAll_of_chainRun {chain : BlockChain}
@@ -53,7 +56,7 @@ private theorem followAll_of_chainRun {chain : BlockChain}
     have nil : wires = [] := (Except.ok.inj encoded).symm
     subst wires
     rfl
-  | @cons chain fork block post rest checkFirstSeal accepted tail ih =>
+  | cons _ _ tail ih =>
     rw [List.mapM_cons] at encoded
     obtain ⟨first, firstOk, remain⟩ := bind_ok_iff.mp encoded
     obtain ⟨more, moreOk, done⟩ := bind_ok_iff.mp remain
@@ -65,7 +68,7 @@ private theorem followAll_of_chainRun {chain : BlockChain}
       have nil : more = [] := (Except.ok.inj moreOk).symm
       subst more
       rfl
-    | @cons _ nextFork nextBlock nextPost following nextSeal nextOk nextTail =>
+    | cons _ nextOk _ =>
       rw [List.mapM_cons] at moreOk
       obtain ⟨second, secondOk, moreOk⟩ := bind_ok_iff.mp moreOk
       obtain ⟨later, _, done⟩ := bind_ok_iff.mp moreOk
@@ -85,20 +88,24 @@ private theorem followAll_of_chainRun {chain : BlockChain}
           exact root.symm.trans firstFields.2.2
       simp only [followAll, adjacentWire, ok_bind, follow]
 
-/-- Canonically encoding the headers of a validated chain segment passes the header check. -/
-theorem checkHeaders_of_chainRun {chain : BlockChain} {fork : Fork}
+/-- Completeness: the encoded headers of a validated chain segment answer a request for them.
+
+The request rises, skips no block and starts at the first block, by its number or by its hash.
+
+Only headers that encode are covered. -/
+theorem checkHeaders_complete {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {rest : List ((fork : Fork) × Block fork Transaction)}
     {request : HeaderRequest}
-    -- The chain run validates the first block and every following block across fork changes.
+    -- Each block passes its transition from the chain that the blocks before it leave.
     (run : ChainRun chain (⟨fork, block⟩ :: rest))
     -- The request asks for rising block numbers.
     (forward : request.reverse = false)
     -- The request skips no blocks between consecutive headers.
     (adjacent : request.skip = 0)
-    -- The request starts at the number of the first block.
-    (start : request.start = .number (UInt64.ofNat block.header.number))
-    -- The first block number fits in an unsigned 64-bit integer.
-    (fits : block.header.number < 2 ^ 64)
+    -- The request starts at the first block, by its number or by its hash.
+    (start : (∃ number : UInt64, request.start = .number number ∧
+        number.toNat = block.header.number) ∨
+      ∃ hash, request.start = .hash hash ∧ block.header.hash = .ok hash)
     -- The segment length does not exceed the requested header limit.
     (limit : rest.length + 1 ≤ request.limit)
     {wires : List Encoded}
@@ -117,8 +124,12 @@ theorem checkHeaders_of_chainRun {chain : BlockChain} {fork : Fork}
   intro head member
   simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at member
   subst head
-  have fields := (encodedBlockHeader_fields firstOk).1
-  simp [start, isStart, fields, Except.mapError]
-  exact (Nat.mod_eq_of_lt fits).symm
+  have fields := encodedBlockHeader_fields firstOk
+  rcases start with ⟨number, startAt, numberAt⟩ | ⟨hash, startAt, hashAt⟩
+  · simp only [startAt, isStart, fields.1, Except.mapError, numberAt, ok_bind, decide_true]
+    rfl
+  · rw [fields.2.2, Except.ok.injEq] at hashAt
+    simp only [startAt, isStart, hashAt, decide_true]
+    rfl
 
 end EthLib.Execution.Network

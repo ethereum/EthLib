@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the canonically encoded headers of a validated chain segment pass the forward, unskipped eth `checkHeaders` check across fork changes ([#7138](https://github.com/ethereum/EthLib/pull/7138)).
-  `encodedBlockHeader` and `checkHeaders_of_chainRun` (new, `Execution/Proofs/Network/ChainHeaders.lean`) prove that canonical RLP wire headers from a `ChainRun` satisfy `checkHeaders` for a matching forward number request within the requested limit.
+- In Lean, the encoded headers of a validated chain segment answer an eth GetBlockHeaders request that rises and skips no block, across fork changes ([#7138](https://github.com/ethereum/EthLib/pull/7138)).
+  `checkHeaders_complete` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for a request that starts at the first block, by number or by hash, and asks for at least as many headers.
+  `encodedBlockHeader` (new, same file) gives the wire form of a header: its RLP item and the bytes that encode it.
+  `headerParent_toItem` (new, `Execution/Proofs/Network/Blocks.lean`) reads the parent hash back from the item of a header.
 
 - In Lean, the Beacon API sync committee rewards of every member sum to the participant reward times the signed seats minus the unsigned seats ([#7132](https://github.com/ethereum/EthLib/pull/7132)).
   `syncCommitteeRewards_sum` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) proves that sum for a request that names no validator, counting the set bits of the sync aggregate.
