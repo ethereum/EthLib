@@ -6723,7 +6723,8 @@ The condition is sufficient but not necessary, and the lower-level head theorems
 No theorem derives the condition from the network model.
 Nothing bounds the votes against the branch of the parent at the earlier events of the slot, so withheld votes, with a released block, can move the head of the receiver to a branch with another dependent root; the block then gets no boost.
 That is the same kind of fact as the open safety of a confirmed block ([#2056](https://github.com/ethereum/EthLib/issues/2056)).
-No theorem yet gives the head of every up-to-date honest store at the attestation deadline.
+No theorem gives the head of every up-to-date honest store at the attestation deadline.
+From Gloas, `Execution.headAtDeadline_of_synchronous_proposal` gives it for tracked voters under further assumptions, described below.
 With the dependent-root hypothesis and the others listed above, the head theorems give the head of a store that is up to date between `Δ` after the slot start and the deadline, at every later event of the slot, unless the finalized case or a collision holds.
 From Gloas the boost and the head work on payload-status nodes.
 The steps above hold at every fork, and the boost lemma and the two head theorems have Gloas forms.
@@ -6739,6 +6740,44 @@ The second hypothesis asks nothing when the parent is older, since the store the
 The weight hypothesis also counts votes for the other node of a parent of the previous slot.
 That node weighs nothing in the slot, so there the hypothesis is stronger than the head needs.
 No witness covers the Gloas forms: the witness of the receiver hypotheses is before Bellatrix.
+
+From Gloas, `Execution.headAtDeadline_of_synchronous_proposal` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) gives the head root for a set of tracked honest voters.
+At every event at the attestation deadline, each up-to-date voter that reads a head gets the root of the timely honest proposal.
+This fixes the root and leaves the payload status open.
+
+If the slot starts at time `t`, synchrony puts the proposal in every honest view at each event from `t + Δ` on.
+Each voter must be up to date at least once at or after `t + Δ` and strictly before the deadline.
+On mainnet the Gloas deadline is 3000 ms into the slot: 2500 basis points of a 12000 ms slot ([EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes)).
+For example, with an illustrative delay bound of 2000 ms, processing at 2999 ms meets the time bounds.
+A store that first records the block with its clock at 3000 ms marks it too late for the boost.
+At the earlier event, the voter must share the proposer's finalized checkpoint.
+Through that time, every up-to-date honest receiver must admit delayed blocks that pass validation.
+At the earlier event, the voter must also admit the fresh proposal if it passes validation.
+The anchor invariant, a nonzero anchor state root and two epochs of block root history give the voter its finalized block.
+
+Assume that no two honest stores collide through the deadline.
+The proposer need not hold its block when it sends it.
+So the theorem separately assumes that no block the voter holds at the earlier event collides with the proposal.
+As an assumption on the adversary, every block of the slot that the voter holds then must name the honest proposer.
+A Byzantine proposer of the slot on another branch can break it, though its block would not take the boost, since its dependent root differs.
+The anchor is older, so each such block came from a send.
+By `UnforgedProposals` the proposer sent each such block first.
+The theorem assumes that this proposer sent only one distinct block for this slot, which the duty to propose (`Proposes`) implies.
+Thus no other block of the slot could have taken the boost.
+
+All honest stores share the proposer's genesis time.
+Since the deadline falls inside the slot, the clock of each up-to-date voter still shows the proposal slot.
+Under the ancestry condition before the voter takes the proposal, an anchor at or before the dependent slot and an absent anchor parent, the voter still boosts the proposal at that event.
+The proposal root must be nonzero and its pending node must be viable.
+The boost must apply and the votes against the pending node must weigh less than the boost score.
+The voter's decision on the parent payload must agree with the proposer's head.
+This asks something only when the proposal builds on the empty node of a parent of the previous slot.
+On the full node, the voter holds that payload, since it accepted the proposal, and the boosted proposal makes it extend the payload.
+The weight hypothesis compares the boost, 40% of the committee weight of one slot (`PROPOSER_SCORE_BOOST` in the phase0 fork choice of the consensus specs), with every latest vote off the chain and off the subtree of the pending node.
+It counts such votes even on a branch orphaned long ago.
+A small adversarial stake can falsify it while the head is still the proposal.
+So can honest votes left on a payload node that the chain did not extend.
+No witness covers this theorem or its payment corollary.
 
 `Execution.finalized_prefix_or_accountable` proves the narrower historical family used by those duty proofs: one honest store's later justified checkpoint reads back its earlier finalized checkpoint, or accountable-safety evidence exists.
 `Execution.mem_supportersOf_of_duty_epoch_or_accountable` and `Execution.isAncestor_getHead_of_duty_epoch_or_accountable` compose this family with the duty proofs, leaving the original statements unchanged.
@@ -13838,9 +13877,11 @@ Both assume `HonestEpochVotesSent`: every vote of one of these validators for a 
 It bundles the same four facts as `HonestVotesSent`, for every vote of that epoch rather than the votes for one block.
 They also assume that, when the slot is not 0, the state before each block of the run reads the block at the slot and another block at the slot before, so the slot is not empty.
 The deadline is the one of the fork of the network model, which these theorems do not tie to the fork of the run.
-The honest same-slot votes need the block to head every honest store at the attestation deadline, which no theorem derives yet.
-Their inclusion must come in time to set a flag.
-The stake of the voters reaching the quorum is a premise even with full honest participation.
+
+`Execution.slotPaymentReleased_of_synchronous_proposal` (same file) uses `Execution.headAtDeadline_of_synchronous_proposal` to supply the head premise for the tracked voters.
+It needs the voter conditions of `Execution.headAtDeadline_of_synchronous_proposal`, listed with the synchronous head theorems, including processing strictly before the deadline.
+The run must still include their votes in time to set a flag.
+The initial weight plus the voters' stake must reach the quorum, even with full honest participation.
 No theorem yet derives these other premises from the network model, which #6515 tracks.
 The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
 The payment must also stay open.
