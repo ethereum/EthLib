@@ -18,7 +18,7 @@ import Mathlib.Tactic.NormNum.Prime
 
 The modulus `2^130 - 5` of [RFC 8439 §2.5][rfc] is prime, and each tag comes from `2^128` keys.
 
-Two distinct messages share two chosen tags under few keys, Theorem 3.3 of [Poly1305-AES][bern].
+Two distinct messages get two chosen tags under few keys, Theorem 3.3 of [Poly1305-AES][bern].
 
 The counts are over all 256-bit one-time keys, so they bound probabilities for a uniform key.
 
@@ -942,7 +942,7 @@ private theorem clampR_mem_candR {m₁ m₂ : ByteArray} (hne : m₁ ≠ m₂) {
   refine Finset.mem_biUnion.mpr ⟨d, hd_mem, Finset.mem_image.mpr ⟨(r : ZMod p130), hroot, ?_⟩⟩
   rw [ZMod.val_natCast, Nat.mod_eq_of_lt hrlt]
 
-/-- At most `8 * L * 2^22` keys give two distinct messages of `L` blocks two chosen tags.
+/-- At most `8 * L * 2^22` keys give two distinct messages of at most `L` blocks two chosen tags.
 
 This is Theorem 3.3 of [Poly1305-AES][poly1305], with `L` the blocks of the longer message.
 
@@ -1143,16 +1143,16 @@ public theorem macData_injective {aad₁ ct₁ aad₂ ct₂ : ByteArray}
   obtain ⟨haad, _⟩ := byteArray_append_eq_iff haad_sz haadp
   exact ⟨haad, hct⟩
 
-/-- Two encryptions under one key and nonce leave at most `8 * L` candidates for the one-time key.
+/-- Two encryptions under one key and nonce fit at most `8 * L` pairs of a clamped `r` and an `s`.
 
-`L` counts the blocks of the longer MAC input, and the real one-time key is a candidate.
+`L` counts the blocks of the longer MAC input, and the real pair of the one-time key is one of them.
 
-So reuse of a nonce, which RFC 8439 §4 forbids, makes forgery a matter of `8 * L` guesses. -/
+So reuse of a nonce, which RFC 8439 §4 forbids, leaves at most `8 * L` tags to try for a forgery. -/
 public theorem exists_nonceReuse_keyRecovery {aad₁ ct₁ aad₂ ct₂ : ByteArray}
-    -- The two transcripts differ in AAD or ciphertext.
-    (hne : (aad₁, ct₁) ≠ (aad₂, ct₂))
     -- The tags of the two transcripts.
-    (t₁ t₂ : Tag) :
+    (t₁ t₂ : Tag)
+    -- The two transcripts differ in AAD or ciphertext.
+    (hne : (aad₁, ct₁) ≠ (aad₂, ct₂)) :
     -- A set of candidates for `r` and `s`, chosen from the two transcripts alone.
     ∃ S : Finset (Nat × Nat),
       -- At most 8 candidates per block of the longer MAC input.

@@ -1260,8 +1260,8 @@ RFC 8439 §2.5 requires that key to be unpredictable, and the AEAD derives it wi
 `card_poly1305_pair_le` proves Theorem 3.3 of [Poly1305-AES](https://cr.yp.to/mac/poly1305-20050329.pdf): two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys.
 `exists_poly1305_pair_sharp` proves that two one-block messages reach that bound.
 `macData_injective` proves that, within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.
-`exists_nonceReuse_keyRecovery` proves that two encryptions under one key and nonce leave at most `8 * L` candidates for the one-time key, with `L` the blocks of the longer MAC input, and the real one forges a tag for any other AAD and ciphertext within the limits.
-RFC 8439 §4 forbids that reuse; the set exists, and no theorem bounds the cost of computing it.
+`exists_nonceReuse_keyRecovery` proves that two encryptions under one key and nonce fit at most `8 * L` pairs of a clamped `r` and an `s`, with `L` the blocks of the longer MAC input, and the real pair of the one-time key forges a tag for any other AAD and ciphertext within the limits.
+RFC 8439 §4 forbids that reuse; the theorem bounds how many pairs fit, not the cost of finding them.
 
 ### libp2p TLS certificates
 
