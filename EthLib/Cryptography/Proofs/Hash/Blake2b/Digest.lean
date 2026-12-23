@@ -90,8 +90,7 @@ theorem word_byte (get : Nat → UInt8) (offset : Nat) (i : Fin 8) :
   have hjc : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 := by omega
   rcases hjc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases hc with h | h | h | h | h | h | h | h <;>
-    simp [Spec.word, List.range, List.range.loop, List.foldl, h, BitVec.getLsbD_extractLsb',
-      BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ofNat, ← UInt8.toNat_toBitVec]
+    simp [Spec.word, List.range, List.range.loop, List.foldl, h, ← UInt8.toNat_toBitVec]
 
 /-- Little-endian decoding agrees with the bit-vector model. -/
 theorem wordLE_toBitVec (get : Nat → UInt8) (offset : Nat) :
@@ -146,7 +145,8 @@ theorem compressPrefixFrom_toBitVec (msg : ByteArray) (initial : Vector Spec.Wor
     simp only [compressPrefixFrom]
     rw [ih (start + 1) _ (by
       rw [compress_toBitVec, hh, Spec.prefixState, blockWords_toBitVec, counter])]
-    congr 1 <;> omega
+    congr 1
+    omega
 
 /-- The final executable state agrees with the model state. -/
 theorem finalState_toBitVec (outBytes : Nat) (personal : Vector UInt8 16) (msg : ByteArray)
