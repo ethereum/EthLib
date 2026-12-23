@@ -1030,11 +1030,7 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
   -- The key is read from the registry of the state that the check reads.
   have member := mem_validatorKeys_of_mapM_getValidator keysOk hkey
   -- The steps from the state before the block to that state keep the keys.
-  have keys : validatorKeys c.checked = validatorKeys c.before :=
-    (validatorKeys_eq_of_prefix_size c.site.frame.pubkeysPrefix c.site.sameSizes.1).trans
-      (validatorKeys_eq_of_prefix_size (frame_operationsInput c.started).pubkeysPrefix
-        c.started.validators_size_eq)
-  exact c.deposited initialized (keys ▸ member)
+  exact c.deposited initialized (c.validatorKeys_eq ▸ member)
 
 /-- The key of an accepted check of a slashed header of a run from genesis is that of a deposit. -/
 theorem verifyCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : Hash32}

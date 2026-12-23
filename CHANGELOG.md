@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two branches of a chain register validators in one order, from Electra until Gloas.
+  The keys of one registry are a prefix of the keys of the other, so an index in both names one key, even when its validator joined after the split.
+  The branches may process pending deposits at different paces.
+  The earlier of their two finalized checkpoints must start before the slot of a common state, at which no deposit of the old Eth1 mechanism remains.
+  `validatorKeys_prefix_or_prefix_of_branches`, `pubkey_eq_of_branches` and `pubkey_eq_of_validatorKeys_prefix` (new, `Consensus/Proofs/Transition/BranchKeys.lean`) prove it.
+  So an attester slashing can use two aggregates that other branches accepted, when their signers are inside the registry of the slashing state.
+  `processAttesterSlashing_eq_noneSlashed_iff_of_branches` and `processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) prove when such a slashing fails at its last check.
+  `AttestationCheck.validatorKeys_eq`, `AttestationCheck.validatorKeys_prefix` (new, `Consensus/Proofs/DirectSafety/Attestations.lean`) and `SlashingTurn.validatorKeys_eq` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) show that a check or a slashing inside a block reads the keys of the state before the block.
 - In Lean, `Store.getProposerHead` fails with the unknown block error on a head whose parent the store does not hold ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
   So it has no answer while a reachable store holds only its anchor block, as at genesis, if that block is not its own parent.
   `Store.getProposerHead_eq_error_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHead.lean`) states the error for any store.

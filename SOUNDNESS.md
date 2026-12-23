@@ -9675,6 +9675,15 @@ The slashing then fails at its last check exactly when no validator in both is s
 The condition on the keys is the caller's.
 It fails when the slashing state holds another key at a signer's position, as a branch that registered another validator there does, or when the position is past its registry.
 On one chain the registry keeps its keys as a prefix, so the condition holds for each signer inside the registry of the later state (`isValidIndexedAttestation_of_keys`).
+From Electra until Gloas, it also holds between two branches of a chain, for each signer inside the registry of the slashing state (`validatorKeys_prefix_or_prefix_of_branches`, `Consensus/Proofs/Transition/BranchKeys.lean`).
+The branches split from a common state at Electra or later.
+The earlier of their two finalized epochs starts before the slot of that state, while the later one may be on one branch only.
+No deposit of the old Eth1 mechanism may remain at that state.
+In Electra this means that the deposit index has reached the start index of the deposit requests, not only the deposit count of the last vote.
+The two branches may process pending deposits at different paces.
+`processAttesterSlashing_eq_noneSlashed_iff_of_branches` (`DirectSafety/Includable.lean`) uses this in place of the condition on the keys, and `processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks` (same file) states it for the checks and the slashing inside blocks.
+No theorem covers two branches across the upgrade to Gloas.
+There a pending deposit can become a builder on one branch and a validator on the other.
 `isValidIndexedAttestation_atFork_of_signerKeys` (`Consensus/Proofs/Transition/ValidatorKeys.lean`) lets the other state be at another fork.
 It carries an indexed attestation valid in a state of one fork to the other fork, with `IndexedAttestation.atFork` (`Consensus/Proofs/Containers/Attestation.lean`), which keeps its indices, data and signature.
 The upgrade of an indexed attestation to Gloas is that carry (`IndexedAttestation.upgradeToGloas_eq_atFork`, same file).

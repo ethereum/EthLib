@@ -4,6 +4,8 @@ public import EthLib.Consensus.Proofs.DirectSafety.Signatures
 public import EthLib.Consensus.Proofs.Transition.AttesterSlashingAccepted
 public import EthLib.Consensus.Proofs.Transition.Totality.ChainBlock
 import EthLib.Consensus.Proofs.Transition.BlockLedger
+import EthLib.Consensus.Proofs.Transition.BranchKeys
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.ActivationExitOrder
 import EthLib.Consensus.Proofs.Transition.Chain
@@ -24,6 +26,8 @@ This module builds that slashing for a key that signed each data alone.
 When the validator of the key is already slashed, that slashing fails, and so does its block.
 
 Two aggregates that runs accepted can serve too, where their signers keep their keys.
+
+From Electra until Gloas, signers keep their keys on branches without conflicting finality.
 
 Their slashing fails at its last check exactly when none in both is slashable.
 -/
@@ -249,6 +253,224 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys {config : Confi
     slashing.attestation1.attestingIndices.size_le_limit
     slashing.attestation2.attestingIndices.size_le_limit conflict valid1 valid2 keys1 keys2 version1
     version2 root1 root2
+
+/-- A slashing of two attestations that other branches found valid, from Electra until Gloas.
+
+No branch of a check may finalize a checkpoint in conflict with the branch of the slashing.
+
+Then a signer inside the registry of that state has the key there that it had in the check. -/
+theorem processAttesterSlashing_eq_noneSlashed_iff_of_branches {config : Config}
+    {checks : SignatureChecks} {fork1 fork2 post : Base.Fork} {one : BeaconState preset fork1}
+    {two : BeaconState preset fork2} {state : BeaconState preset post}
+    {x left1 left2 right : ForkedBeaconState preset}
+    -- Steps of a chain lead from a common state `x` to the end of the branch of the first check.
+    (toLeft1 : Relation.ReflTransGen (ChainStep config checks) x left1)
+    -- Steps of a chain lead from `x` to the end of the branch of the second check.
+    (toLeft2 : Relation.ReflTransGen (ChainStep config checks) x left2)
+    -- Steps of a chain lead from `x` to the end of the branch of the slashing.
+    (toRight : Relation.ReflTransGen (ChainStep config checks) x right)
+    -- The keys of `one` are a prefix of those at the end of its branch, as inside a block.
+    (keys1 : validatorKeys one <+: validatorKeys left1.state)
+    -- The keys of `two` are a prefix of those at the end of its branch.
+    (keys2 : validatorKeys two <+: validatorKeys left2.state)
+    -- The keys of the slashing state are a prefix of those at the end of its branch.
+    (keys : validatorKeys state <+: validatorKeys right.state)
+    -- The common state has the properties that every step of a chain keeps.
+    (invariant : Invariant x.state)
+    -- It is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- No deposit of the old mechanism can follow it.
+    (bridgeDone : bridgeDepositsPending x.state = false)
+    -- The branch of the first check ends before Gloas.
+    (early1 : left1.fork < .glamsterdam)
+    -- The branch of the second check ends before Gloas.
+    (early2 : left2.fork < .glamsterdam)
+    -- The branch of the slashing ends before Gloas.
+    (early : right.fork < .glamsterdam)
+    -- The earlier finalized checkpoint of the first and the last branch starts before `x`.
+    (shared1 :
+      min left1.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat *
+        preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
+    -- So does that of the second and the last branch.
+    (shared2 :
+      min left2.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat *
+        preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
+    {attestation1 : IndexedAttestation preset fork1}
+    {attestation2 : IndexedAttestation preset fork2}
+    -- The first attestation fits the bound on the indices at the fork of the slashing state.
+    (fits1 : attestation1.attestingIndices.data.size ≤ maxAttesters preset post)
+    -- The second attestation fits that bound too.
+    (fits2 : attestation2.attestingIndices.data.size ≤ maxAttesters preset post)
+    -- The two data are a double or surround vote.
+    (conflict : isSlashableAttestationData attestation1.data attestation2.data = true)
+    -- The first attestation is valid in `one`, as an accepted check of a run is.
+    (valid1 : isValidIndexedAttestation config checks one attestation1 = .ok true)
+    -- The second attestation is valid in `two`.
+    (valid2 : isValidIndexedAttestation config checks two attestation2 = .ok true)
+    -- Each signer of the first has a position in the registry of the slashing state.
+    (inside1 : ∀ index ∈ attestation1.attestingIndices.data.toList,
+      index.toNat < state.validators.data.size)
+    -- Each signer of the second has one too.
+    (inside2 : ∀ index ∈ attestation2.attestingIndices.data.toList,
+      index.toNat < state.validators.data.size)
+    -- The slashing state reads the version of `one` at the target epoch of the first data.
+    (version1 : state.forkVersions.versionAt attestation1.data.target.epoch =
+      one.forkVersions.versionAt attestation1.data.target.epoch)
+    -- It reads the version of `two` at the target epoch of the second data.
+    (version2 : state.forkVersions.versionAt attestation2.data.target.epoch =
+      two.forkVersions.versionAt attestation2.data.target.epoch)
+    -- It has the genesis validators root of `one`.
+    (root1 : state.genesisValidatorsRoot = one.genesisValidatorsRoot)
+    -- It has the genesis validators root of `two`.
+    (root2 : state.genesisValidatorsRoot = two.genesisValidatorsRoot) :
+    -- The slashing fails at its last check, with the count of the indices in both attestations.
+    processAttesterSlashing config checks state
+        { attestation1 := attestation1.atFork fits1, attestation2 := attestation2.atFork fits2 } =
+        .error (.noneSlashed (slashingIndices
+          { attestation1 := attestation1.atFork fits1
+            attestation2 := attestation2.atFork fits2 }).length) ↔
+      -- That holds exactly when each validator of the state at an index in both is as stated next.
+      ∀ index ∈ slashingIndices
+          { attestation1 := attestation1.atFork fits1, attestation2 := attestation2.atFork fits2 },
+        ∀ validator, getValidator state index = .ok validator →
+          -- That validator is not slashable at the epoch of the state.
+          isSlashableValidator validator (getCurrentEpoch state) = false := by
+  -- A signer inside the slashing registry has one key in both registries.
+  have read {f : Base.Fork} {checked : BeaconState preset f} {left : ForkedBeaconState preset}
+      (checkedKeys : validatorKeys checked <+: validatorKeys left.state)
+      (ordered : validatorKeys left.state <+: validatorKeys right.state ∨
+        validatorKeys right.state <+: validatorKeys left.state)
+      (index : ValidatorIndex) (inside : index.toNat < state.validators.data.size)
+      (validator : Validator) (found : getValidator checked index = .ok validator) :
+      ∃ current, getValidator state index = .ok current ∧ current.pubkey = validator.pubkey :=
+    ⟨_, getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem inside),
+      (pubkey_eq_of_validatorKeys_prefix checkedKeys keys ordered
+        (getValidator_eq_ok_iff.mp found) (Array.getElem?_eq_getElem inside)).symm⟩
+  have ordered1 := validatorKeys_prefix_or_prefix_of_branches toLeft1 toRight invariant electra
+    bridgeDone early1 early shared1
+  have ordered2 := validatorKeys_prefix_or_prefix_of_branches toLeft2 toRight invariant electra
+    bridgeDone early2 early shared2
+  exact processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork fits1 fits2 conflict valid1
+    valid2 (fun index member => read keys1 ordered1 index (inside1 index member))
+    (fun index member => read keys2 ordered2 index (inside2 index member)) version1 version2
+    root1 root2
+
+/-- The state where a block runs an attester slashing has the keys of the state before the block. -/
+theorem _root_.EthLib.Consensus.SlashingTurn.validatorKeys_eq {config : Config}
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
+    (turned : SlashingTurn config checks engine state block j turn) :
+    validatorKeys turn = validatorKeys state := by
+  obtain ⟨input, proposed, started, proposersOk, slashingsOk⟩ := turned
+  rw [← Array.foldlM_toList] at proposersOk
+  have frame := (BlockFrame.foldlM (fun _ _ _ ok => frame_processProposerSlashing ok)
+    proposersOk).trans
+      (BlockFrame.foldlM (fun _ _ _ ok => frame_processAttesterSlashing ok) slashingsOk)
+  have sizes := SameSizes.trans
+    (foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk)
+    (foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) slashingsOk)
+  exact (validatorKeys_eq_of_prefix_size frame.pubkeysPrefix sizes.1).trans
+    (validatorKeys_eq_of_prefix_size (frame_operationsInput started).pubkeysPrefix
+      started.validators_size_eq)
+
+/-- A block can slash by two aggregates that the blocks of other branches accepted.
+
+It is the form above at states inside a block.
+
+Two of them are where the checks ran, and the third is where the block runs the slashing. -/
+theorem processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks {config : Config}
+    {checks : SignatureChecks} {g x left1 left2 : ForkedBeaconState preset}
+    {state turn : BeaconState preset fork}
+    -- A run from `g` reaches a common state `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- Two runs go on from `x`.
+    {toLeft1 : Run config checks x left1} {toLeft2 : Run config checks x left2}
+    -- A block of the first accepted an indexed attestation.
+    {key1 key2 : BLSPubkey} (check1 : AttestationCheck (shared.append toLeft1) key1)
+    -- A block of the second accepted another.
+    (check2 : AttestationCheck (shared.append toLeft2) key2)
+    -- A third run goes on from `x` to the state before a block.
+    (toRight : Run config checks x ⟨fork, state⟩)
+    -- The state `turn` is where that block runs its attester slashing at position `j`.
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork} {j : Nat}
+    (turned : SlashingTurn config checks engine state block j turn)
+    -- The common state is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- No deposit of the old mechanism can follow it.
+    (bridgeDone : bridgeDepositsPending x.state = false)
+    -- The branch of the first check ends before Gloas.
+    (early1 : left1.fork < .glamsterdam)
+    -- The branch of the second check ends before Gloas.
+    (early2 : left2.fork < .glamsterdam)
+    -- The block of the slashing is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The earlier finalized checkpoint of the first and the last branch starts before `x`.
+    (shared1 :
+      min left1.state.finalizedCheckpoint.epoch.toNat state.finalizedCheckpoint.epoch.toNat *
+        preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
+    -- So does that of the second and the last branch.
+    (shared2 :
+      min left2.state.finalizedCheckpoint.epoch.toNat state.finalizedCheckpoint.epoch.toNat *
+        preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
+    -- The first attestation fits the bound on the indices at the fork of the block.
+    (fits1 : check1.indexed.attestingIndices.data.size ≤ maxAttesters preset fork)
+    -- The second attestation fits that bound too.
+    (fits2 : check2.indexed.attestingIndices.data.size ≤ maxAttesters preset fork)
+    -- The two data are a double or surround vote.
+    (conflict : isSlashableAttestationData check1.indexed.data check2.indexed.data = true)
+    -- Each signer of the first has a position in the registry before the block.
+    (inside1 : ∀ index ∈ check1.indexed.attestingIndices.data.toList,
+      index.toNat < state.validators.data.size)
+    -- Each signer of the second has one too.
+    (inside2 : ∀ index ∈ check2.indexed.attestingIndices.data.toList,
+      index.toNat < state.validators.data.size)
+    -- At the target epoch of the first data, the block and the first check read one version.
+    (version1 : state.forkVersions.versionAt check1.indexed.data.target.epoch =
+      check1.before.forkVersions.versionAt check1.indexed.data.target.epoch)
+    -- At the target epoch of the second data, the block and the second check read one version.
+    (version2 : state.forkVersions.versionAt check2.indexed.data.target.epoch =
+      check2.before.forkVersions.versionAt check2.indexed.data.target.epoch) :
+    -- The slashing fails at its last check, with the count of the indices in both attestations.
+    processAttesterSlashing config checks turn
+        { attestation1 := check1.indexed.atFork fits1
+          attestation2 := check2.indexed.atFork fits2 } =
+        .error (.noneSlashed (slashingIndices
+          { attestation1 := check1.indexed.atFork fits1
+            attestation2 := check2.indexed.atFork fits2 }).length) ↔
+      -- That holds exactly when each validator of `turn` at an index in both is as stated next.
+      ∀ index ∈ slashingIndices
+          { attestation1 := check1.indexed.atFork fits1
+            attestation2 := check2.indexed.atFork fits2 },
+        ∀ validator, getValidator turn index = .ok validator →
+          -- That validator is not slashable at the epoch of `turn`.
+          isSlashableValidator validator (getCurrentEpoch turn) = false := by
+  -- The steps of a block up to a check or a slashing keep the keys, the versions and the root.
+  have size : turn.validators.data.size = state.validators.data.size := by
+    simpa [validatorKeys] using congrArg List.length turned.validatorKeys_eq
+  obtain ⟨input, started, kept, -, -⟩ := slashingTurn_kept turned
+  have frame := (frame_operationsInput started).toFrame.trans kept
+  have checkFrame {a : ForkedBeaconState preset} {run : Run config checks g a} {key : BLSPubkey}
+      (c : AttestationCheck run key) : Frame c.before c.checked :=
+    (frame_operationsInput c.started).toFrame.trans c.site.frame
+  have root {a : ForkedBeaconState preset} {run : Run config checks g a} {key : BLSPubkey}
+      (c : AttestationCheck run key) :
+      turn.genesisValidatorsRoot = c.checked.genesisValidatorsRoot := by
+    obtain ⟨pre, -, -⟩ := run.contains_split (.block c.engine c.signed c.due c.applied) c.member
+    rw [frame.genesisValidatorsRoot, (checkFrame c).genesisValidatorsRoot]
+    exact (shared.append toRight).genesisValidatorsRoot.trans pre.genesisValidatorsRoot.symm
+  exact processAttesterSlashing_eq_noneSlashed_iff_of_branches toLeft1.chainSteps toLeft2.chainSteps
+    toRight.chainSteps check1.validatorKeys_prefix check2.validatorKeys_prefix
+    (turned.validatorKeys_eq ▸ List.prefix_refl _) (shared.invariant genesis.invariant) electra
+    bridgeDone early1 early2 early shared1 shared2 fits1 fits2 conflict check1.valid check2.valid
+    (fun index member => size ▸ inside1 index member)
+    (fun index member => size ▸ inside2 index member)
+    (by rw [frame.forkVersions, (checkFrame check1).forkVersions]; exact version1)
+    (by rw [frame.forkVersions, (checkFrame check2).forkVersions]; exact version2)
+    (root check1) (root check2)
 
 /-! ## A slashing in a block of a key activated and not yet withdrawable -/
 
