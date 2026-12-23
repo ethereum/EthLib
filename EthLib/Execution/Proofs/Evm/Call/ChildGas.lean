@@ -264,7 +264,7 @@ private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {kind 
     · cases h
       have bound := maxMessageCallGas_add_le (x := GasMeter.gasLeft e6.gas)
         (held := GasMeter.gasHeld evm.gas) (stipend := 0) (by omega)
-        (createBaseCost_ge fork) (.inl rfl)
+        (Nat.le_trans (by decide) (createBaseCost_ge fork)) (.inl rfl)
       refine ⟨bound.1, ?_⟩
       show createMessageGas fork (GasMeter.gasLeft e6.gas) ≤ _
       simp only [createMessageGas, ge_iff_le, hfork, ite_true]

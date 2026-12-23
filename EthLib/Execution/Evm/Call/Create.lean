@@ -553,8 +553,12 @@ theorem createStepUsing_steps {α : Type}
   obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
   exact ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, by simpa only [Nat.add_assoc] using h5, h⟩
 
-/-- The base price of CREATE and CREATE2 is at least 100 execution gas at every fork. -/
-theorem createBaseCost_ge (fork : Fork) : 100 ≤ createBaseCost fork := by
+/-- The base price of CREATE and CREATE2 is at least 12000 execution gas at every fork.
+
+It is `G_create` = 32000 before Glamsterdam (Yellow Paper Appendix G).
+
+It is `CREATE_ACCESS` = 12000 from Glamsterdam (EIP-8038, Parameters). -/
+theorem createBaseCost_ge (fork : Fork) : 12000 ≤ createBaseCost fork := by
   unfold createBaseCost
   split <;> decide
 
