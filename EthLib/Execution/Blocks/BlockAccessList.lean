@@ -46,7 +46,7 @@ structure StorageChange where
   value : U256
   deriving DecidableEq, Repr
 
-/-- The item `[block_access_index, new_value]` of EIP-7928. -/
+/-- EIP-7928: a storage change is the RLP list `[block_access_index, new_value]`. -/
 instance : Codec StorageChange := .ofFieldTuple
   -- The position in the block and the new value of the slot.
   (fun c => (c.blockAccessIndex, c.value))
@@ -60,7 +60,7 @@ structure BalanceChange where
   balance : U256
   deriving DecidableEq, Repr
 
-/-- The item `[block_access_index, post_balance]` of EIP-7928. -/
+/-- EIP-7928: a balance change is the RLP list `[block_access_index, post_balance]`. -/
 instance : Codec BalanceChange := .ofFieldTuple
   -- The position in the block and the new balance in wei.
   (fun c => (c.blockAccessIndex, c.balance))
@@ -74,7 +74,7 @@ structure NonceChange where
   nonce : UInt64
   deriving DecidableEq, Repr
 
-/-- The item `[block_access_index, new_nonce]` of EIP-7928. -/
+/-- EIP-7928: a nonce change is the RLP list `[block_access_index, new_nonce]`. -/
 instance : Codec NonceChange := .ofFieldTuple
   -- The position in the block and the new nonce.
   (fun c => (c.blockAccessIndex, c.nonce))
@@ -88,7 +88,7 @@ structure CodeChange where
   code : ByteArray
   deriving DecidableEq
 
-/-- The item `[block_access_index, new_code]` of EIP-7928. -/
+/-- EIP-7928: a code change is the RLP list `[block_access_index, new_code]`. -/
 instance : Codec CodeChange := .ofFieldTuple
   -- The position in the block and the new code as a byte string.
   (fun c => (c.blockAccessIndex, c.code))
@@ -102,7 +102,7 @@ structure SlotChanges where
   changes : List StorageChange
   deriving DecidableEq, Repr
 
-/-- The item `[slot, [changes]]` of EIP-7928. -/
+/-- EIP-7928: the changes of a slot are the RLP list `[slot, [changes]]`. -/
 instance : Codec SlotChanges := .ofFieldTuple
   -- The storage key and the list of changes to that slot.
   (fun s => (s.slot, s.changes))
@@ -124,7 +124,7 @@ structure AccountChanges where
   codeChanges : List CodeChange
   deriving DecidableEq
 
-/-- The item of an account in EIP-7928: its address, then its five lists, in order. -/
+/-- EIP-7928: an account is the RLP list of its address, then its five lists, in order. -/
 instance : Codec AccountChanges := .ofFieldTuple
   (fun a => (
     -- The address of the account.
