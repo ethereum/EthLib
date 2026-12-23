@@ -8822,6 +8822,12 @@ The queue term of each queue is the larger of its cap plus `big` and its churn l
 That state is at the last slot of an epoch, and its next step on the chain is a slot.
 The caller supplies three bounds, each for every such state of the window.
 `inherited` bounds the exits already set at `x` for the next epoch, which no theorem bounds from `x`.
+`RunWindowChurnBounds.toRunWindowQueueBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives `inherited` as zero when every exit already assigned at `x` falls at or before `lo`.
+`accountable_safety_slack_of_forked_runs_of_settled` (same file) is the form over two runs with neither the inherited nor the slashed premise.
+It asks that every exit already assigned at `x` falls at or before both finalized epochs.
+That premise holds for an earlier state than the last common one, chosen before the queued exits reach the window.
+The price is in the rest of the bound: the drift, the queue terms and the slashings count from that earlier state.
+No theorem shows when such a state exists, or bounds how far back it lies.
 `rise` bounds the rise of the balances that the run charges there; `Run.departureRise_le` bounds it for each run, but not uniformly from `x`.
 `slashed` bounds the two terms of the validators slashed at the state of the weight.
 The bounds above give it only from the slashings of the run and the keys slashed at `x`.
