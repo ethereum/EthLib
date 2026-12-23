@@ -265,6 +265,48 @@ theorem forkVersions_eq_of_fork {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Tim
   · obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextA nextB
     rw [sameA, sameB]
 
+/-- A state one fork later reads the version that a state of the fork before reads at an epoch.
+
+The epoch is before the upgrade, and not before the start of the earlier fork. -/
+theorem versionAt_eq_of_nextConsensusFork {fork0 : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork0}
+    {earlier later : ForkedBeaconState preset} {upgrade epoch : Epoch}
+    -- The genesis fork is Phase 0.
+    {phase0 : fork0 = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    -- Steps of a chain lead from genesis to `earlier`.
+    (toEarlier : Relation.ReflTransGen (ChainStep config checks) ⟨fork0, genesis⟩ earlier)
+    -- Steps of a chain lead from genesis to `later`.
+    (toLater : Relation.ReflTransGen (ChainStep config checks) ⟨fork0, genesis⟩ later)
+    -- The fork of `later` follows that of `earlier`, from the epoch `upgrade`.
+    (next : config.nextConsensusFork earlier.fork = some (later.fork, upgrade))
+    -- The epoch is before the upgrade.
+    (before : epoch < upgrade)
+    -- The epoch is not before the epoch that `earlier` records for its own fork.
+    (started : earlier.state.forkVersions.epoch ≤ epoch) :
+    -- Both states read the same version at the epoch.
+    later.state.forkVersions.versionAt epoch = earlier.state.forkVersions.versionAt epoch := by
+  rcases forkEntry_of_genesis_chainSteps initialized toLater with
+    ⟨early, -⟩ | ⟨previous, first, nextLater, versionsLater⟩
+  · exact absurd (altair_le_of_nextConsensusFork next) (Nat.not_le_of_lt early)
+  · -- The fork before that of `later` is that of `earlier`, and `later` reads it before `upgrade`.
+    obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextLater next
+    have readLater :
+        later.state.forkVersions.versionAt epoch = config.forkVersion earlier.fork := by
+      simp [ForkVersions.versionAt, versionsLater, before]
+    rw [readLater]
+    -- From the start of its fork, `earlier` reads the version of that fork.
+    rcases forkEntry_of_genesis_chainSteps initialized toEarlier with
+      ⟨early, versionsEarlier⟩ | ⟨_, _, _, versionsEarlier⟩
+    · rw [forkVersion_of_lt_altair early]
+      simp [ForkVersions.versionAt, versionsEarlier]
+    · have notBefore : ¬epoch < earlier.state.forkVersions.epoch := UInt64.not_lt.mpr started
+      rw [versionsEarlier] at notBefore
+      simp [ForkVersions.versionAt, notBefore, versionsEarlier]
+
 /-- The fork version of an epoch is one of the two stored versions. -/
 theorem ForkVersions.versionAt_eq_or_eq (versions : ForkVersions) (epoch : Epoch) :
     versions.versionAt epoch = versions.previousVersion ∨
