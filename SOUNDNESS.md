@@ -9390,6 +9390,16 @@ A validator that an accepted slashing leaves slashed was slashed already, or it 
 In the second case it was slashable at the epoch of the state before the slashing.
 `processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
 
+Starting an exit does not shield a validator from slashing, at any fork: by its definition, the slashable check ends at the withdrawable epoch, not the exit epoch.
+`initiateValidatorExit_slashable`, `processVoluntaryExit_slashable` and, from Electra, `queueConsolidation_slashable` (`Consensus/Proofs/Transition/ExitSlashing.lean`) show it for the record the exit leaves.
+Its exit epoch is after the current epoch.
+If the validator was activated by the current epoch, it is slashable exactly when it was unslashed, at each epoch from the current one up to, not including, the exit epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+That includes the epochs from its exit epoch on, where it is not active.
+A full withdrawal request starts the same exit (`withdrawalRequest_cases`).
+`processAttesterSlashing_slashed_of_slashable` then slashes it when an accepted attester slashing names it.
+`processProposerSlashing_eq_slashValidator` shows that a proposer slashing whose checks pass gives what slashing its proposer gives.
+The statements are about the record the exit leaves; a later state keeps the window only while that record keeps its epochs.
+
 Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
 `signedConflict_of_slashed` (`DirectSafety/Signatures.lean`) reads that slashing as signatures, as `signedConflict_of_accountable` does for accountable keys.
 Take a run from a genesis built from deposits to a state `x`, and a tail from `x`.

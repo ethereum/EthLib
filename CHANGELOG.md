@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, starting an exit leaves an activated, unslashed validator slashable until its withdrawable epoch, past its exit epoch ([#7166](https://github.com/ethereum/EthLib/pull/7166)).
+  It holds for a voluntary exit at every fork and, from Electra, for the source of a consolidation.
+  A proposer slashing whose checks pass gives what slashing its proposer gives.
+  `initiateValidatorExit_slashable`, `processVoluntaryExit_slashable`, `queueConsolidation_slashable` and `processProposerSlashing_eq_slashValidator` (new, `Consensus/Proofs/Transition/ExitSlashing.lean`) prove it.
+
 - In Lean, the import of column sidecars that a node built itself has a closed form ([#7165](https://github.com/ethereum/EthLib/pull/7165)).
   It keeps each built sidecar whose key is not yet seen, and only the first of each key.
   It records that key, and publishes the sidecar when the node subscribes to its subnet.
