@@ -174,14 +174,9 @@ private theorem loadKept_requestPartialWithdrawal {electra : .pectra ≤ fork}
       .ok after) :
     LoadKept state after := by
   refine ⟨(sameSizes_requestPartialWithdrawal computed).1, ?_⟩
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    exact (loadKept_computeExitEpochAndUpdateChurn churned).2
-  · cases computed
-    rfl
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · rfl
+  · exact (loadKept_computeExitEpochAndUpdateChurn churned).2
 
 /-- A withdrawal request keeps the count. -/
 theorem loadKept_processWithdrawalRequest {electra : .pectra ≤ fork}

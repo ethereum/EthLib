@@ -745,15 +745,12 @@ private theorem withdrawalRequest_consolidationFrame {fork : Fork}
   · rfl
   · have frame := initiateExit_consolidationFrame electra initiated
     rw [frame]
-  · simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok] at paid
-    obtain ⟨_, _, _, _, paid⟩ := paid
-    split at paid
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at paid
-      obtain ⟨⟨queued, epoch⟩, called, _, _, _, _, rfl⟩ := paid
-      have frame := exitUpdate_consolidationFrame electra called
+  · rcases requestPartialWithdrawal_steps paid with
+        rfl | ⟨_, queued, epoch, _, _, called, -, -, rfl⟩
+    · rfl
+    · have frame := exitUpdate_consolidationFrame electra called
       change ((departureQueues electra queued).2.2.1, (departureQueues electra queued).2.2.2.1) = _
       rw [frame]
-    · cases paid; rfl
 
 private theorem epoch_consolidationFrame {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork)

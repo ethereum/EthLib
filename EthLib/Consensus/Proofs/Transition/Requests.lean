@@ -401,21 +401,43 @@ theorem processPendingConsolidations_of_slashable
   have late : ¬source.withdrawableEpoch ≤ getCurrentEpoch state + 1 := UInt64.not_le.mpr early
   exact mem_dropWhile_of_eq_false (by simp [found, unslashed, late]) pending
 
+/-- A successful request for a partial withdrawal leaves the state, or updates the exit churn.
+
+When it updates the exit churn, it also appends one entry to the queue of the churned state. -/
+theorem requestPartialWithdrawal_steps {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    {validator : Validator} {amount owed : Gwei}
+    (computed : requestPartialWithdrawal config state electra index validator amount owed =
+      .ok after) :
+    -- Either the state stays as it was.
+    after = state ∨
+      -- Or the churn of exits takes the amount `toWithdraw`, and gives `churned` and `exitEpoch`.
+      ∃ toWithdraw churned exitEpoch withdrawableEpoch pending,
+        computeExitEpochAndUpdateChurn config state electra toWithdraw = .ok (churned, exitEpoch) ∧
+        -- The entry becomes withdrawable `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after that.
+        addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawableEpoch ∧
+        -- The entry of the request joins the queue of `churned`, which gives `pending`.
+        appendWithinLimit (churned.pendingPartialWithdrawals electra)
+            { validatorIndex := index, amount := toWithdraw, withdrawableEpoch } = .ok pending ∧
+        -- The result is `churned` with the queue `pending`.
+        after = { churned with pendingPartialWithdrawals := fun _ => pending } := by
+  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
+  obtain ⟨_, _, _, _, computed⟩ := computed
+  split at computed
+  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
+    obtain ⟨⟨_, _⟩, churned, _, delayed, _, appended, rfl⟩ := computed
+    exact .inr ⟨_, _, _, _, _, churned, mapError_ok_iff.mp delayed, appended, rfl⟩
+  · exact .inl (Except.ok.inj computed).symm
+
 /-- A request for a partial withdrawal keeps the sizes of the registry and the balances. -/
 theorem sameSizes_requestPartialWithdrawal {electra : .pectra ≤ fork} {index : ValidatorIndex}
     {validator : Validator} {amount owed : Gwei}
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     SameSizes state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    obtain ⟨_, validators, balances⟩ := computeExitEpochAndUpdateChurn_earliest churned
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact SameSizes.refl _
+  · obtain ⟨_, validators, balances⟩ := computeExitEpochAndUpdateChurn_earliest churned
     exact ⟨congrArg (·.data.size) validators, congrArg (·.data.size) balances⟩
-  · cases computed
-    exact SameSizes.refl _
 
 /-- A withdrawal request keeps the sizes of the registry and the balances. -/
 theorem sameSizes_processWithdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
@@ -849,14 +871,9 @@ theorem requestPartialWithdrawal_kept {fork : Fork} {s t : BeaconState preset fo
     t.validators = s.validators ∧ t.balances = s.balances ∧
       t.pendingConsolidations = s.pendingConsolidations ∧
       t.depositBalanceToConsume = s.depositBalanceToConsume := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  · cases ok
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl⟩
+  · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- From Electra: when a withdrawal request is accepted for a validator.

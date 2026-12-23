@@ -3285,12 +3285,10 @@ private theorem CapStep.partialWithdrawal
       (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       -- It keeps the activation reserve of each key scheduled after the current epoch.
       (ScheduledFree s → ScheduledFree t) := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨middle, _⟩, churned, _, _, pending, appended, rfl⟩ := ok
-    have validators := (computeExitEpochAndUpdateChurn_earliest churned).2.1
+  rcases requestPartialWithdrawal_steps ok with
+      rfl | ⟨_, middle, _, _, pending, churned, -, appended, rfl⟩
+  · exact ⟨CapStepR.refl _, id, fun _ held _ => held, fun _ _ => Nat.le_refl _, id⟩
+  · have validators := (computeExitEpochAndUpdateChurn_earliest churned).2.1
     have queue : middle.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
       obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
       rfl
@@ -3332,7 +3330,6 @@ private theorem CapStep.partialWithdrawal
       apply held.transfer forward (congrArg (·.data) validators)
       intro j w b found far assigned read low
       exact ⟨b, by simpa [balances] using read, low⟩
-  · cases ok; exact ⟨CapStepR.refl _, id, fun _ held _ => held, fun _ _ => Nat.le_refl _, id⟩
 
 private theorem CapStepR.withdrawalRequest {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {request : WithdrawalRequest}

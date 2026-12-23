@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `requestPartialWithdrawal_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) splits a successful request for a partial withdrawal into its two outcomes once, for the 18 proofs in 16 files that took it apart step by step ([#7216](https://github.com/ethereum/EthLib/pull/7216)).
+  Either the state stays as it was, or the exit churn takes the amount withdrawn and the entry joins the queue of the state that the churn gives.
+  The entry becomes withdrawable `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after the exit epoch.
+  No existing statement changes.
+
 - In Lean, before Altair, the Beacon API ideal attestation rewards compute at the last slot of an epoch past the first ([#7211](https://github.com/ethereum/EthLib/pull/7211)).
   `idealAttestationRewards_ok_of_lt_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) states it with `RewardsFitBeforeAltair`, which holds on mainnet and minimal for a budget of `2^57` Gwei (`rewardsFitBeforeAltair_mainnet`, `rewardsFitBeforeAltair_minimal`).
   Its other hypotheses are those of `processRewardsAndPenalties_total_of_lt_altair`, or follow from them.

@@ -2330,17 +2330,11 @@ private theorem QuietStep.withdrawalRequest {fork : Fork} {electra : .pectra ≤
   rcases withdrawalRequest_cases ok with rfl | ⟨index, _, _, exited⟩ | ⟨index, v, owed, _, paid⟩
   · exact .refl ordered
   · exact .initiateValidatorExit exited ordered finite
-  · simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure,
-      Except.pure] at paid
-    obtain ⟨_, _, _, _, paid⟩ := paid
-    split at paid
-    · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at paid
-      obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := paid
-      -- The result is a pair, so the equation is taken apart by its components.
+  · rcases requestPartialWithdrawal_steps paid with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+    · exact .refl ordered
+    · -- The result is a pair, so the equation is taken apart by its components.
       obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
       exact ⟨.of_validators rfl rfl ordered, rfl, rfl, rfl, rfl, id⟩
-    · cases paid
-      exact .refl ordered
 
 /-- A fold of steps, each of which keeps a property at the same current epoch, keeps it. -/
 theorem foldlM_step {α : Type} {fork : Fork}

@@ -224,15 +224,10 @@ private theorem partialWithdrawal {electra : .pectra ≤ fork} {index : Validato
     {v : Validator} {amount owed : Gwei}
     (ok : requestPartialWithdrawal config state electra index v amount owed = .ok after) :
     QueueKept state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    -- The result is a pair, so the equation is taken apart by its components.
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · rfl
+  · -- The result is a pair, so the equation is taken apart by its components.
     obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
-    rfl
-  · cases ok
     rfl
 
 private theorem withdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
