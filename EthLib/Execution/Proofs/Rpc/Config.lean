@@ -200,6 +200,23 @@ theorem ChainView.configReport_no_genesis (v : ChainView) (absent : v.genesis = 
   simp [ChainView.configReport, ChainView.forkIdSchedule?, absent, throw, throwThe,
     MonadExceptOf.throw]
 
+/-- The report reads only the genesis context, fork rules, Merge block, and head number and time. -/
+theorem ChainView.configReport_congr {one other : ChainView}
+    -- Both views have the same genesis hash and timestamp, or both have none.
+    (sameGenesis : one.genesis = other.genesis)
+    -- Both views have the same fork rules.
+    (sameConfig : one.config = other.config)
+    -- Both views have the same block for the Merge in the fork ID.
+    (sameMerge : one.mergeForkBlock = other.mergeForkBlock)
+    -- Both views have heads at the same block number.
+    (sameNumber : one.head.block.header.number = other.head.block.header.number)
+    -- Both views have heads at the same timestamp.
+    (sameTime : one.head.block.header.timestamp = other.head.block.header.timestamp) :
+    -- Both views give the same report, or fail with the same error.
+    one.configReport = other.configReport := by
+  unfold ChainView.configReport ChainView.forkIdSchedule?
+  rw [sameGenesis, sameConfig, sameMerge, sameNumber, sameTime]
+
 /-- A successful report comes from the view's fork schedule, with the configurations it selects. -/
 theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
     -- The view gives the report `r`.
