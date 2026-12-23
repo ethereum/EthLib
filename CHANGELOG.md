@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, along an honest run from Fulu with no ejection whose exit it could reach, the registry of the first state decides `NoExitAtBoundary` at the last state ([#7193](https://github.com/ethereum/EthLib/pull/7193)).
+  The honest blocks of the liveness model carry no voluntary exit, no slashing and no request of the execution layer, so an exit comes only from the first registry or from an ejection.
+  `Run.Honest.noExitAtBoundary_iff` (new, `Consensus/Proofs/NoExitAlongRuns.lean`) proves it, from a first state with activation before exit and a last epoch below `FAR_FUTURE_EPOCH`.
+  Under the same assumptions but the activation order, `Run.Honest.signersAtEnds_of_unscheduled` (same file) gives `Run.SignersAtEnds` when no unslashed validator of the first registry has an exit within the epochs of the run.
+  Under the same assumptions, `Run.Honest.signersWithinActive_of_unexited` (same file) gives `SignersWithinActive` after `processSlot` at the last state when none has its exit at the last epoch.
+  `exists_ejected_not_noExitAtBoundary` (same file) shows what the ejection assumption excludes: once the run reaches the exit epoch of an ejection, `NoExitAtBoundary` fails.
+
 - In Lean, a burst of yamux Window Updates from the peer, each with SYN alone and no delta, is characterized ([#7196](https://github.com/ethereum/EthLib/pull/7196)).
   When the table holds only open streams, with nonzero IDs at most the highest ID of their opener, the burst is accepted iff its IDs rise strictly past the peer's highest ID and have the peer's parity.
   After an accepted burst, the backlog grows by its length, up to the room left before the bound of 256, and only the first IDs that fit open a stream.
