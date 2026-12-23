@@ -6484,7 +6484,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `ProposalAt.extendsPayload_of_timely` and `ProposalAt.paymentRelease_of_timely` no longer take proofs of a positive slot duration and of the verification of the parent payload, and `VoteAt.head_full_of_timely` no longer takes the second ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, `ProposalAt.extendsPayload_of_timely` and `ProposalAt.paymentRelease_of_timely` no longer take proofs of a positive slot duration and of the verification of the parent payload, and `VoteAt.head_full_of_timely` no longer takes the second ([#7131](https://github.com/ethereum/EthLib/pull/7131)).
   Omit the `slots` and `verified` arguments; the conclusions are unchanged.
   `ProposalAt.rooted` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) gives the fresh root of an accepted proposal.
   `Store.isPayloadVerified_of_mem_getNodeChildren` (new, `Consensus/Proofs/ForkChoice/Head.lean`) gives payload verification for a full child.
