@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the stored targets of a slasher bound those at nearby epochs of a fixed window, so a span update can stop early ([#7204](https://github.com/ethereum/EthLib/pull/7204)).
+  `Spans.exists_minTarget_le_of_le` (new, `Consensus/Proofs/Slasher.lean`) shows that a stored least target gives one at most it at each earlier epoch of the window.
+  `Spans.exists_le_maxTarget_of_le_of_lt` (new, same file) shows that a stored greatest target gives one at least it at each later epoch of the window before that target.
 - In Lean, `valuationAtO` extends `orderAtO` to a valuation of any fraction field of a Weierstrass curve's coordinate ring ([#7202](https://github.com/ethereum/EthLib/pull/7202)).
   `exists_pow_valuationAtO_of_pole` (new, `Cryptography/Proofs/MillerValuation.lean`) proves that every valuation into `ℤᵐ⁰` trivial on `F` with a pole at `x` is a positive power of `valuationAtO`.
   `eq_valuationAtO_iff` (new) proves that `valuationAtO` is the only one with the value `exp (-1)` at `uniformizerAtO`, which is `-x / y`.
@@ -872,10 +875,6 @@ Not yet released.
   The log holds only Data and Window Update frames without flags on that stream, and each receive window starts at the peer's send window.
   `run_both_ok_iff` and `run_sideEvents_windows` (new, `Networking/Proofs/Libp2p/YamuxSession.lean`) prove that, and give each side's exact windows, which count the Data and Window Updates in flight.
   `run_drain_inFlight` (new, same file) proves that receiving the peer's in-flight frames, in any order, succeeds, and gives each side's windows after it, which mirror once both sides have drained.
-
-- In Lean, two theorems show when a slasher can stop updating spans in a fixed window.
-  From a stored minimum `t`, `Spans.exists_minTarget_le_of_le` (new, `Consensus/Proofs/Slasher.lean`) gives a minimum at most `t` at every earlier epoch in the window.
-  From a stored maximum `t`, `Spans.exists_le_maxTarget_of_le_of_lt` (new, same file) gives a maximum at least `t` at every later epoch in the window strictly before `t`.
 
 - In Lean, the spans that a slasher stores over a fixed window depend only on which votes it is given, not on their order or repeats ([#6972](https://github.com/ethereum/EthLib/pull/6972)).
   `Spans.record_comm` and `Spans.record_record_self` (new, `Consensus/Proofs/Slasher.lean`) show that recording two votes commutes and that recording a vote twice is recording it once.
