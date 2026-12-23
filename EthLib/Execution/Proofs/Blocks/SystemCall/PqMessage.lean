@@ -10,6 +10,9 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.PqInput
 
 A [validator][v] or [builder][b] registration runs after the value transfer.
 
+It pays at least the fixed [fee][fee].
+
+[fee]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#shared
 [v]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request
 [b]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract
 -/
@@ -28,21 +31,28 @@ open EthLib.Execution.Blocks.RequestQueue (requestLog)
 
 /-- The code, proof call site and queue layout of a registration contract. -/
 structure Registration where
+  /-- The address of the contract. -/
   address : Address
+  /-- The runtime code installed at that address. -/
   code : ByteArray
-  pc : Nat
-  offset : Nat
-  slots : Nat
+  /-- The position of the STATICCALL to the verifier in the code. -/
+  callPc : Nat
+  /-- The bytes of call data before the signature, which the record and the log copy. -/
+  inputSize : Nat
+  /-- The storage slots that one queued record occupies. -/
+  recordSlots : Nat
+  /-- The bytes that the dequeue reads back from the queue slot at an index. -/
   record : (U256 → U256) → U256 → ByteArray
+  /-- The storage after appending the caller's record to the queue. -/
   write : Address → ByteArray → (U256 → U256) → U256 → U256
 
 /-- The validator record includes the 42 bytes that follow the signed keys. -/
 def validator : Registration :=
   { address := VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
     code := VALIDATOR_CODE
-    pc := 262
-    offset := VALIDATOR_PQ_REGISTRATION_INPUT_SIZE
-    slots := 5
+    callPc := 262
+    inputSize := VALIDATOR_PQ_REGISTRATION_INPUT_SIZE
+    recordSlots := 5
     record := validatorRecord
     write := validatorAfterAdd }
 
@@ -50,9 +60,9 @@ def validator : Registration :=
 def builder : Registration :=
   { address := BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
     code := BUILDER_CODE
-    pc := 246
-    offset := BUILDER_PQ_REGISTRATION_INPUT_SIZE
-    slots := 4
+    callPc := 246
+    inputSize := BUILDER_PQ_REGISTRATION_INPUT_SIZE
+    recordSlots := 4
     record := builderRecord
     write := builderAfterAdd }
 
@@ -74,17 +84,18 @@ structure PaidCall (r : Registration) (m : Message .hegota) (s paid : Transactio
   route : m.txEnv.precompiles = some
   -- The transfer to the registration contract executes before byte zero.
   transfer : m.shouldTransferValue = true
+  -- The fixed fee of EIP-8483, 0.0005 ETH in wei.
   fee : 500000000000000 ≤ m.value.toNat
   moved : s.moveEther .hegota m.caller m.currentTarget m.value = .ok paid
   -- Debiting this caller cannot remove an empty account and its storage.
   live : (s.getAccount m.caller).nonce ≠ 0 ∨
     (s.getAccount m.caller).codeHash ≠ State.EMPTY_CODE_HASH
   -- Exclude fee queries and 128-byte validator consolidations.
-  length : m.calldata.size = r.offset + 2264
+  length : m.calldata.size = r.inputSize + 2264
   openQueue : storageOf s m.currentTarget 0 = 0
   head : (storageOf s m.currentTarget 2).toNat ≤ (storageOf s m.currentTarget 3).toNat
   -- Even the last slot of the record at the old tail fits.
-  fits : 4 + r.slots * (storageOf s m.currentTarget 3).toNat + (r.slots - 1) < 2 ^ 256
+  fits : 4 + r.recordSlots * (storageOf s m.currentTarget 3).toNat + (r.recordSlots - 1) < 2 ^ 256
   depth : m.depth + 1 ≤ STACK_DEPTH_LIMIT
   -- This covers dispatch, the call and the check even if the child spends its grant.
   gas : 14404 ≤ m.gas
@@ -174,11 +185,11 @@ structure CallsVerifier (r : Registration) (m : Message .hegota) (paid : Transac
     Prop where
   sent : Sends (entryFrame m paid ss) caller msg
   length : msg.calldata.size = 2596
-  call : VerifierCall r.code verifier r.pc r.offset m paid (paidSubstate m ss) caller msg
+  call : VerifierCall r.code verifier r.callPc r.inputSize m paid (paidSubstate m ss) caller msg
 
 /-- The caller after STATICCALL, with the flag, output bytes, actual gas and child state. -/
 def resumed (r : Registration) (m : Message .hegota) (caller child : Evm .hegota Nat) :=
-  At r.code m (r.pc + 1) [if child.error.isNone then 1 else 0]
+  At r.code m (r.callPc + 1) [if child.error.isNone then 1 else 0]
     (replyMemory caller.memory child.output) (caller.gas + child.gas) child.state
     (incorporateChild .hegota caller child).substate child.output
 

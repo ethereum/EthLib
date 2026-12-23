@@ -1,26 +1,24 @@
 module
 
-public import EthLib.Execution.Proofs.Blocks.SystemCall.PqStatic
+public import EthLib.Execution.Proofs.Evm.Call.Run
 import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 import EthLib.Execution.Proofs.Evm.Call.Instructions
 
 /-!
-# Proofs: the size of the verifier response
+# Proofs: the output of a frame fits a word
 
 The output length of EVM bytecode fits the word that [RETURNDATASIZE][size] pushes.
 
-The [registration contract][eip] can therefore compare the full length with 32.
+So a caller can compare the full length of the return data with a constant.
 
 [size]: https://eips.ethereum.org/EIPS/eip-211#specification
-[eip]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request
 -/
 
 @[expose] public section
 
-namespace EthLib.Execution.Blocks.PqRegistrations
+namespace EthLib.Execution.Evm
 
 open EthLib.Base (Fork U256)
-open EthLib.Execution.Evm
 open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -393,41 +391,14 @@ private theorem resultFits_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
   · exact resultFits_messageInstruction hrun h
 
 /-- A frame whose initial output length fits one word preserves that bound. -/
-private theorem fits_runFrame [LawfulGasMeter Meter] {bound : Nat}
+theorem output_size_lt_of_runFrame [LawfulGasMeter Meter] {bound : Nat}
     {runChild : MessageRunner fork Meter bound} {evm after : Evm fork Meter}
     {within : GasMeter.gasHeld evm.gas ≤ bound}
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
-    Fits evm after :=
+    evm.output.size < 2 ^ 256 → after.output.size < 2 ^ 256 :=
   rel_runFrame_of_reaches (R := Fits) (Inv := fun _ => True) (C := fun _ _ _ => True)
     (fun _ h => h) (fun h1 h2 h => h2 (h1 h)) (fun _ _ => trivial)
     (fun _ _ _ _ => (show 0 < 2 ^ 256 by decide)) (fun _ _ hs => resultFits_step hs)
     (fun _ _ _ _ _ => trivial) trivial h
 
-/-- Without a precompile override the verifier returns a length that fits RETURNDATASIZE. -/
-theorem verifier_output_size {caller child : Evm .hegota Nat} {msg : Message .hegota}
-    (h : VerifierRun caller msg child) (haddr : msg.codeAddress = some LEANXMSS_VERIFIER_ADDRESS)
-    (hroute : msg.txEnv.precompiles = some) : child.output.size < 2 ^ 256 := by
-  have hp : precompileAddress .hegota msg = none := by
-    rw [precompileAddress, haddr, hroute]
-    decide +kernel
-  have plain : msg.codeAddress.filter (isProtocolVerifier .hegota) = none := by
-    rw [haddr]
-    decide +kernel
-  obtain ⟨ended, hr, rfl⟩ := EthLib.Base.map_ok_iff.mp h
-  rw [processMessage_unfold] at hr
-  obtain ⟨last, run, rfl⟩ := EthLib.Base.map_ok_iff.mp hr
-  -- The rollback changes no output bytes.
-  change (rollbackOnError caller.state last.val).output.size < _
-  suffices last.val.output.size < 2 ^ 256 by unfold rollbackOnError; split <;> exact this
-  dsimp only at run
-  split at run
-  all_goals
-    obtain ⟨_, -, run⟩ := EthLib.Base.bind_ok_iff.mp run
-    simp only [plain, hp] at run
-    split at run
-    · cases run
-    · rename_i after hrun
-      cases run
-      exact fits_runFrame hrun (show 0 < 2 ^ 256 by decide)
-
-end EthLib.Execution.Blocks.PqRegistrations
+end EthLib.Execution.Evm

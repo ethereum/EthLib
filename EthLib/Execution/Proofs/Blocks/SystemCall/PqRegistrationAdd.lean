@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqMessage
-public import EthLib.Execution.Proofs.Blocks.SystemCall.PqReturnSize
 
 /-!
 # Proof of possession for ordinary EIP-8483 registrations
@@ -38,18 +37,18 @@ def Committed (m : Message .hegota) (s : TransactionState) (ss : Substate) : Pro
 def Appended (r : Registration) (m : Message .hegota) (s : TransactionState) (ss : Substate) :
     Prop :=
   let read := storageOf s m.currentTarget
-  let bytes := requestLog m.caller (m.calldata.extract 0 r.offset)
+  let bytes := requestLog m.caller (m.calldata.extract 0 r.inputSize)
   ∃ evm, registrationRun m s ss = .ok evm ∧
     -- STOP returns no bytes.
     evm.error = none ∧ evm.output = .empty ∧
     -- The storage update is relative to the queue before the transfer.
     let post := storageOf evm.state m.currentTarget
     post = r.write m.caller m.calldata read ∧
-    -- The old tail is at or past the head and becomes the new record's index.
-    post 2 = read 2 ∧ (post 2).toNat ≤ (read 3).toNat ∧
+    -- The head stays and the old tail becomes the new record's index.
+    post 2 = read 2 ∧
     (post 3).toNat = (read 3).toNat + 1 ∧
     -- Dequeue reads the exact bytes emitted by LOG0.
-    r.record post (read 3) = bytes ∧ bytes.size = 20 + r.offset ∧
+    r.record post (read 3) = bytes ∧ bytes.size = 20 + r.inputSize ∧
     evm.substate.logs = (paidSubstate m ss).logs.push {
       address := m.currentTarget, topics := [], data := bytes }
 
@@ -88,7 +87,7 @@ theorem RegistrationResult.committed_iff (h : RegistrationResult r m s ss caller
     (gas : 700100 ≤ caller.gas + child.gas) :
     Committed m s ss ↔ Accepted child := by
   refine ⟨fun ⟨_, ran, ok, _⟩ => h.accepted_of_success ran ok, fun ok => ?_⟩
-  obtain ⟨evm, ran, clean, -, -, -, -, inc, -⟩ := h.accept ok gas
+  obtain ⟨evm, ran, clean, -, -, -, inc, -⟩ := h.accept ok gas
   refine ⟨evm, ran, clean, fun same => ?_⟩
   rw [same] at inc
   omega
@@ -102,7 +101,7 @@ def ChecksProof (r : Registration) (m : Message .hegota) (s paid : TransactionSt
       RegistrationResult r m s ss caller child
 
 /-- A successful STATICCALL to an empty verifier reverts the registration. -/
-theorem ChecksProof.missing_code (h : ChecksProof r m s paid ss .empty)
+private theorem ChecksProof.missing_code (h : ChecksProof r m s paid ss .empty)
     (route : m.txEnv.precompiles = some) : RolledBack m s ss := by
   obtain ⟨caller, msg, c, check⟩ := h
   have empty := c.call.installed
@@ -133,7 +132,7 @@ private def Stored (r : Registration) (m : Message .hegota) (child : Evm .hegota
       (r.write m.caller m.calldata (storageOf child.state m.currentTarget)) child.state last.state ∧
     last.substate.logs = sub.logs.push {
       address := m.currentTarget, topics := [],
-      data := requestLog m.caller (m.calldata.extract 0 r.offset) }
+      data := requestLog m.caller (m.calldata.extract 0 r.inputSize) }
 
 /-- The two response branches give the two message outcomes. -/
 private theorem result_of_response
@@ -153,12 +152,12 @@ private theorem result_of_response
     (record : let read := storageOf s m.currentTarget
       let post := r.write m.caller m.calldata read
       post 2 = read 2 ∧ (post 3).toNat = (read 3).toNat + 1 ∧
-      r.record post (read 3) = requestLog m.caller (m.calldata.extract 0 r.offset))
+      r.record post (read 3) = requestLog m.caller (m.calldata.extract 0 r.inputSize))
     -- For each postcondition the bytecode branches on the three response checks.
     (response : ∀ Q : Evm .hegota Nat → Prop,
       let sub := (incorporateChild .hegota caller child).substate
       (Accepted child → ∀ g, caller.gas + child.gas ≤ g + 100 →
-        Spec .hegota (At r.code m (r.pc + 17) [] (replyMemory caller.memory child.output)
+        Spec .hegota (At r.code m (r.callPc + 17) [] (replyMemory caller.memory child.output)
           g child.state sub child.output) Q) →
       (¬ Accepted child → ∀ last, Rejected child.state sub last →
         last.gas + 46 = caller.gas + child.gas → Q last) →
@@ -167,7 +166,7 @@ private theorem result_of_response
     (write : ∀ g, (child.state.getAccountOptional m.currentTarget).isSome = true →
       150 ≤ (replyMemory caller.memory child.output).size → 700000 ≤ g →
       let sub := (incorporateChild .hegota caller child).substate
-      Spec .hegota (At r.code m (r.pc + 17) [] (replyMemory caller.memory child.output)
+      Spec .hegota (At r.code m (r.callPc + 17) [] (replyMemory caller.memory child.output)
         g child.state sub child.output) (Stored r m child sub)) :
     -- Rejection rolls back and acceptance commits when the writes have enough gas.
     RegistrationResult r m s ss caller child := by
@@ -193,10 +192,8 @@ private theorem result_of_response
     have slots := funext writes.1
     rw [storage] at slots
     dsimp only at record
-    refine ⟨last, ran, clean, out, slots, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨last, ran, clean, out, slots, ?_, ?_, ?_, ?_, ?_⟩
     · rw [slots, record.1]
-    · rw [slots, record.1]
-      exact h.head
     · rw [slots, record.2.1]
     · rw [slots, record.2.2]
     · simp only [requestLog, ByteArray.size_append, ByteArray.size_extract, size_wordBytes,
@@ -376,7 +373,7 @@ theorem ChecksProof.result (h : ChecksProof r m s paid ss verifier)
 theorem ChecksProof.append_of_success {budget : Nat}
     -- The contract sends the proof and checks the response.
     (h : ChecksProof r m s paid ss verifier)
-    -- Allow 10000 gas through STATICCALL and 700100 gas after it.
+    -- Allow 10000 gas before the verifier runs and 700100 gas after it.
     (gas : 710100 + budget ≤ m.gas)
     -- The interpreter runs the first child message.
     (sent : Sends (entryFrame m paid ss) caller msg) (run : VerifierRun caller msg child)
@@ -402,19 +399,21 @@ theorem RegistrationResult.rolledBack_of_failure
   · exact size len
   · exact wrong (by rw [word, loadWord_wordBytes])
 
-/-- The parent keeps its logs and takes the rolled-back state and the remaining gas. -/
-theorem RolledBack.parent (parent : Evm .hegota Nat)
-    (h : RolledBack m parent.state ss) :
-    ∃ evm, registrationRun m parent.state ss = .ok evm ∧
-      let post := incorporateChild .hegota parent evm
-      post.substate.logs = parent.substate.logs ∧
-      TransactionState.ReadsAs post.state parent.state ∧
-      post.gas = parent.gas + evm.gas := by
-  obtain ⟨evm, run, err, -, reads, -⟩ := h
-  refine ⟨evm, run, ?_⟩
-  dsimp only
-  rw [incorporateChild_eq]
-  simp only [err, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-  exact ⟨trivial, reads, rfl⟩
+/-- Without verifier code, every registration reverts, as EIP-8483 requires. -/
+theorem rolledBack_of_empty_verifier
+    -- Select the validator or builder bytecode.
+    (kind : r = validator ∨ r = builder)
+    -- The call pays the devnet-1 fee and meets the queue and gas bounds.
+    (h : PaidCall r m s paid)
+    -- The verifier address holds no code.
+    (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok .empty) :
+    -- The registration reverts with no new record or registration log.
+    RolledBack m s ss := by
+  have direct : delegatedAddress .hegota ByteArray.empty = none := by decide +kernel
+  rcases kind with rfl | rfl
+  · by_cases zero : m.calldata.extract 48 80 = wordBytes 0
+    · exact validator_reverts_of_zero_prefix h zero
+    · exact (validator_checks_proof h zero lookup direct).missing_code h.route
+  · exact (builder_checks_proof h lookup direct).missing_code h.route
 
 end EthLib.Execution.Blocks.PqRegistrations
