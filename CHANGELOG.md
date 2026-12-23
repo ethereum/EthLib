@@ -619,11 +619,11 @@ Not yet released.
 
 - In Lean, callers can derive that the next honest proposer's head goes through the previous slot's block ([#7201](https://github.com/ethereum/EthLib/pull/7201)).
   `ProposalAt.isAncestor_getHead_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) supplies this premise for payload extension and payment release.
-  It requires a viable node, synchrony with a delay that fits before the next slot, and honest votes sent at the attestation deadline.
+  It requires a viable node, synchrony with a delay that fits before the next slot, honest stores that agree on blocks up to the proposal, and honest votes sent at the attestation deadline.
   The votes must pass the committee and checkpoint checks, and their stake must exceed all conflicting stake in the proposer's store plus the proposer boost.
+  `ProposalAt.extendsPayload_of_timely_of_votes` (new, same file) uses the two payload committee majorities and a viable full node to show that the proposal builds on the payload.
   `Store.isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas` (new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`) states the step in the store.
   Votes at or below a block that outweigh all conflicting votes plus the boost put it on the head's chain.
-  `ProposalAt.extendsPayload_of_timely_of_votes` (new, same file) uses the two payload committee majorities and a viable full node to show that the proposal builds on the payload.
 
 - In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment that its builder owes ([#7032](https://github.com/ethereum/EthLib/pull/7032)).
   `ProposalAt.paymentRelease_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs a parent other than the anchor block and a head through it.

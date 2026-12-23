@@ -16,9 +16,9 @@ import EthLib.Consensus.Proofs.Transition.Slot
 /-!
 # Proofs: builder reveal safety
 
-Under synchrony, enough honest votes put a block on the next honest proposer's chain.
+Under synchrony, honest votes that beat all conflicts and the boost put a block on the head's chain.
 
-The proposer builds on its viable full node when both payload committee votes pass.
+The proposer builds on its viable full node when both payload committee majorities hold.
 
 The proposal then applies the payload and queues the builder's payment if the window holds it.
 
@@ -140,9 +140,9 @@ section PreviousSlot
 
 /-! ## The next proposer's head
 
-The delay bound follows [Saltini et al., Sections 2 and 3.1][fcr].
+The delay bound follows [arXiv 2405.00549v4, Sections 2 and 3.1][fcr].
 
-[fcr]: https://arxiv.org/pdf/2405.00549v4
+[fcr]: https://arxiv.org/abs/2405.00549v4
 -/
 
 variable {anchor : Store preset fork}
@@ -186,6 +186,8 @@ variable {anchor : Store preset fork}
   -- Each voter is active and unslashed in that state.
   (active : backers.image UInt64.toNat ⊆ Store.voters state)
   -- Their stake exceeds all conflicting stake plus the boost, even if a rival gets it.
+  --
+  -- The bound is read under the parent bound, which the proof derives from the context.
   (margin : ∀ lower, ((e.world n).state v).stakeAgainstNode lower state root +
     ((e.world n).state v).boostScoreOfGloas config gloas <
       stake (balanceAt state) (backers.image UInt64.toNat))

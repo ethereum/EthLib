@@ -13844,14 +13844,15 @@ The proposer's up-to-date store counts them as the latest votes for the pending 
 
 The block must have a viable node.
 The voters must be active and unslashed in the justified state of the proposer.
-Their effective balances must sum to more than the weight of all conflicting latest votes in the proposer's store, plus the applicable proposer boost.
+Their effective balances must sum to more than the conflicting stake, plus the applicable proposer boost.
+That stake counts the validators that are active, unslashed and not known to equivocate, whose latest votes in the proposer's store conflict with the block.
 This bound includes conflicting votes of honest validators as well as those of the adversary.
 It is an assumption on the proposer's store, and no theorem yet bounds that conflicting weight from the network model.
 The voters are those of one slot, so an adversary whose latest votes on a rival branch outweigh them breaks the bound.
 Then at each fork on the path to the pending node, the child on that path outweighs every viable sibling (`Store.isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas`, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`).
 That theorem holds at any later slot, and it also counts votes for nodes below the pending node.
-For example, with no boost, a sibling of weight 41 beats a branch of weight 40 even if both payload committee majorities hold.
 Once the walk reaches the block, the two majorities suffice to select its viable full node over its empty node.
+The majorities do not replace the stake bound: with no boost, a sibling of weight 41 ETH beats a branch of 40 ETH, so the walk never reaches the block.
 `ProposalAt.extendsPayload_of_timely_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) combines the two steps.
 
 `VoteAt.head_full_of_timely` (same file) states the step of an honest attester of the next slot.
