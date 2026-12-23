@@ -2358,6 +2358,14 @@ These rules are not modelled:
 
 The subnets that the node subscribes to are an input; the source says only that they come from its custody and its sampling.
 
+`importBuiltDataColumnSidecars_eq` (`Consensus/Proofs/Gossip/CrossSeed.lean`) gives the import in closed form through `freshBuiltSidecars`.
+Those are the built sidecars whose key is not seen, in order, and only the first of each key.
+The import publishes each of those whose subnet the node subscribes to, and records the keys of all of them.
+It fails exactly when the configuration has no column subnet and one of them exists.
+`importBuiltDataColumnSidecars_append` shows that importing the built sidecars in two parts, the second from the seen keys after the first, gives one import.
+It follows from it by induction that importing them one at a time gives the same sidecars, seen keys and failures as one import.
+So a batch behaves as the source requires of each built sidecar, which it treats as if gossip had sent it.
+
 `findSdh_valid_bytes` (`Proofs/Kzg/Binding.lean`) is the evaluation binding of single proofs.
 Let the check accept one commitment at one point with two different values.
 Then a search over the two openings returns a strong Diffie–Hellman solution for the secret.

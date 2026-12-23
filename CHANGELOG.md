@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the import of column sidecars that a node built itself has a closed form ([#7165](https://github.com/ethereum/EthLib/pull/7165)).
+  It keeps each built sidecar whose key is not yet seen, and only the first of each key.
+  It records that key, and publishes the sidecar when the node subscribes to its subnet.
+  It fails exactly when there is no column subnet and some such sidecar exists.
+  Importing the built sidecars in two parts, one after the other, gives the same result as importing them at once.
+  `importBuiltDataColumnSidecars_eq` (new, `Consensus/Proofs/Gossip/CrossSeed.lean`) proves it through `freshBuiltSidecars` (new), and `importBuiltDataColumnSidecars_append` (new) proves the split.
+  `sameDataColumnSidecarKey_comm` (new) shows that sharing a key is symmetric.
+
 - In Lean, upgrading a light client header through a middle fork gives the same result, header or error, as upgrading it directly ([#7163](https://github.com/ethereum/EthLib/pull/7163)).
   So upgrading a header one fork at a time, through any chain of later forks, gives the same result as one direct upgrade.
   `LightClientHeader.upgrade_bind_upgrade` (`Consensus/Proofs/LightClient/Upgrade.lean`) proves it.
