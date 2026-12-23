@@ -8,11 +8,15 @@ public import EthLib.Cryptography.Proofs.Bls.CofactorSpan
 
 Source: RFC 9380 §7 and §8.8.1, where `h_eff = 1 - x = 3 * 11 * 10177 * 859267 * 52437899`.
 
-The cofactor of `E(Fp)` is `h = 0x396c8c005555e1568c00aaab0000aaab = (x - 1)^2 / 3`.
+`h = 0x396c8c005555e1568c00aaab0000aaab` is the cofactor of the [pairing-friendly draft][pfc].
 
-The kernel of `[h_eff]` has size `h` and its image has size `r`, so `#E(Fp) = h * r`.
+Torsion points give `h | #ker` and `r | #image`, and `#E(Fp) ≤ 2p + 1 < 2hr` allows nothing more.
 
-Every point of the `r`-subgroup has `h` rational preimages under `[h_eff]`, including one in `G1`.
+So the kernel of `[h_eff]` has size `h`, its image has size `r`, and `#E(Fp) = h * r`.
+
+Every point of the `r`-subgroup has `h` preimages under `[h_eff]`, one of them in that subgroup.
+
+[pfc]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-pairing-friendly-curves-11#section-4.2.1
 -/
 
 @[expose] public section
@@ -21,7 +25,9 @@ namespace EthLib.Cryptography.Bls.MapToCurve
 
 open G1 G1Rotation CofactorSpan
 
-/-- Cofactor `h = (x - 1)^2 / 3 = 3 * 11^2 * 10177^2 * 859267^2 * 52437899^2` of `E(Fp)`. -/
+/-- The cofactor `h` of `E(Fp)`, from the pairing-friendly curves draft, §4.2.1.
+
+It is `(x - 1)^2 / 3 = 3 * 11^2 * 10177^2 * 859267^2 * 52437899^2`. -/
 private def cofactor : Nat :=
   0x396c8c005555e1568c00aaab0000aaab
 
@@ -37,7 +43,8 @@ private theorem mem_clearing_ker {q : Nat} {P : curve.toAffine.Point}
 
 private theorem prime_sq_dvd_clearing_ker {q : Nat} {P Q : curve.toAffine.Point}
     (hq : q.Prime) (hdvd : q ∣ H_EFF_G1) (hP : q • P = 0) (hQ : q • Q = 0)
-    (hne : P ≠ 0) (hind : ∀ i : Fin q, Q ≠ i.val • P) : q ^ 2 ∣ Nat.card clearingHom.ker :=
+    (hne : P ≠ 0) (hind : ∀ i : Fin q, Q ≠ i.val • P) :
+    q ^ 2 ∣ Nat.card clearingHom.ker :=
   prime_sq_dvd_card_of_mem hq clearingHom.ker (mem_clearing_ker hdvd hP)
     (mem_clearing_ker hdvd hQ) hP hQ hne hind
 
@@ -61,7 +68,8 @@ private theorem cofactor_dvd_clearing_ker : cofactor ∣ Nat.card clearingHom.ke
 
 /-- A scalar inverse of `h_eff` modulo `r` inverts `[h_eff]` on every `r`-torsion point. -/
 private theorem exists_inverse_scalar :
-    ∃ m : Nat, ∀ P : curve.toAffine.Point, Fr.modulus • P = 0 → clearingHom (m • P) = P := by
+    ∃ m : Nat, ∀ P : curve.toAffine.Point,
+      Fr.modulus • P = 0 → clearingHom (m • P) = P := by
   obtain ⟨m, -, hm⟩ := Nat.exists_mul_mod_eq_one_of_coprime
     (show Nat.Coprime H_EFF_G1 Fr.modulus by decide) Fr.modulus_prime.one_lt
   refine ⟨m, fun P hP => ?_⟩
@@ -75,7 +83,7 @@ private theorem modulus_dvd_clearing_range : Fr.modulus ∣ Nat.card clearingHom
     ⟨m • toPoint generator, hm _ modulus_smul_generator⟩ modulus_smul_generator
     toPoint_generator_ne_zero
 
-/-- The elementary upper bound leaves no room for a second factor in either cardinality. -/
+/-- If `h ∣ a`, `r ∣ b` and `0 < a * b < 2 * h * r`, then `a = h` and `b = r`. -/
 private theorem eq_of_dvd_of_mul_lt {a b h r : Nat} (ha : h ∣ a) (hb : r ∣ b)
     (hpos : 0 < a * b) (hbound : a * b < h * r * 2) : a = h ∧ b = r := by
   obtain ⟨i, rfl⟩ := ha

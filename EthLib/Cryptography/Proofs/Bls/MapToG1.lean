@@ -66,6 +66,36 @@ private theorem sqrt_exceptional_ok :
     Fp.toModel_mul, Fp.toModel_inverse, Fp.toModel_ofNat]
   decide +kernel
 
+/-- `Z = 11` is not a square in `Fp`, as RFC 9380 §6.6.2 requires.
+
+A root `y` of `Z` would make the root of `-Z` over `y` a root of `-1`.
+
+But `-1` is not a square, since `p ≡ 3 (mod 4)`. -/
+theorem Z_not_isSquare : ¬IsSquare (Z : Fp) := by
+  rintro ⟨y, hy⟩
+  have hZ : toF Z = toF y * toF y := by rw [hy]; exact Fp.toZMod_mul y y
+  have hy0 : toF y ≠ 0 := fun h0 =>
+    (show Z ≠ (0 : Fp) by decide_eq_at_model [Z])
+      (Fp.toZMod_inj.mp (by rw [Fp.toZMod_zero]; exact hZ.trans (by rw [h0, mul_zero])))
+  apply Cryptography.Fp2.zmod_mul_self_ne_neg_one (by decide) (toF sqrtNegZ / toF y)
+  field_simp
+  linear_combination sqrtNegZ_sq - hZ
+
+/-- `g(B' / (Z A'))` is a square in `Fp`, the other side condition of RFC 9380 §6.6.2.
+
+Here `g(x) = x^3 + A' * x + B'` is the right-hand side of `E'`. -/
+theorem isSquare_g_exceptional :
+    IsSquare ((Bprime / (Z * Aprime)) ^ 3 + Aprime * (Bprime / (Z * Aprime)) + Bprime : Fp) := by
+  obtain ⟨c, hc⟩ : ∃ c, Fp.sqrt (g (Bprime * BaseField.inverse (Z * Aprime))) = .ok c := by
+    have hok := sqrt_exceptional_ok
+    cases hs : Fp.sqrt (g (Bprime * BaseField.inverse (Z * Aprime))) with
+    | ok c => exact ⟨c, rfl⟩
+    | error e => rw [hs] at hok; cases hok
+  refine ⟨c, ?_⟩
+  rw [Fp.sqrt_ok hc, g, Fp.baseField_inverse, Fp.inverse_eq_inv,
+    Fp.div_eq_mul_inv']
+  ring
+
 /-- `g(t * x1) = t^3 * g(x1)` when `x1 = (-B' / A') * (1 + 1 / (t^2 + t))`. -/
 private theorem g_mul (t : F) (ht : t * t + t ≠ 0) :
     let x := (-toF Bprime * (toF Aprime)⁻¹) * (1 + (t * t + t)⁻¹)

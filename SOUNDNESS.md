@@ -680,11 +680,6 @@ In characteristic 2 every element is a square, so there the condition on `Z` nev
 At `A = 0` the model divides by zero as Lean does, so there it is not the RFC's map; `aprime_ne_zero` and `bprime_ne_zero` (`Proofs/Bls/HashToCurve.lean`, `Proofs/Bls/SimpleSwuModel.lean`) show that `E'` meets both preconditions.
 For `E'` with `Z = -(2 + i)`, `Z` is not a square, since `-N(Z) = -5` is a square in `Fp` and `-1` is not, and `g(B' / (Z A'))` is a square, by its norm.
 `Affine.simpleSwu_eq_map_of_sqrt` (`Proofs/Bls/SimpleSwuModel.lean`) then states that the map as written gives the model's point for every choice of square root.
-For G1 (`Proofs/Bls/SimpleSwuG1Model.lean`), `Z_not_isSquare` and `isSquare_g_exceptional` prove the RFC 9380 §6.6.2 side conditions for `Z = 11`.
-`simpleSwuG1_eq_map_of_sqrt` then proves that the executable G1 map matches `Rfc9380Sswu.map` for every square root on `Fp`.
-In `Proofs/Bls/G1CofactorClearing.lean`, `G1.card_point` proves `#E(Fp) = h * r` for `h = 0x396c8c005555e1568c00aaab0000aaab`.
-`card_clearCofactorG1_fiber` and `exists_clearCofactorG1_eq` prove that `[h_eff]` maps `E(Fp)` onto the `r`-subgroup with fibers of size `h`.
-`clearCofactorG1_isInfinity_iff` proves that `[h_eff]` and `[h]` send the same valid points to infinity.
 The model also has `sgn0` of §4.1 for `m = 2` on pairs of `ZMod p`.
 The library's `sgn0` equals it through the map to `ZMod p` (`sgn0_eq_spec`).
 `Affine.simpleSwu_eq_map_rfc` states the map with that `sgn0` and with the constants of §8.8.2 written as the RFC writes them, `A' = 240 * I`, `B' = 1012 * (1 + I)` and `Z = -(2 + I)`.
@@ -728,6 +723,16 @@ For G1, `MapToCurve.isoG1Hom` (`Proofs/Bls/MapToG1Hom.lean`) is the 11-isogeny o
 `MapToCurve.dualG1Hom` maps back, and `dualG1Hom_comp_isoG1Hom` and `isoG1Hom_comp_dualG1Hom` prove that both compositions are multiplication by 11.
 `card_ker_isoG1Hom` and `card_ker_dualG1Hom` prove that both kernels have 11 points.
 No theorem states the degree of the map as a rational map.
+
+For G1 with `Z = 11`, `Z_not_isSquare` and `isSquare_g_exceptional` (`Proofs/Bls/MapToG1.lean`) prove the two conditions the model needs: `Z` is not a square, and `g(B' / (Z A'))` is.
+`simpleSwuG1_eq_map_of_sqrt` (`Proofs/Bls/SimpleSwuG1Model.lean`) then proves that the map of §6.6.2 as written gives the model's point for every choice of square root on `Fp`.
+Its `sgn0` is that of §4.1 for `m = 1`, the parity of the value in `ZMod p`.
+Its constants are the library's `A'`, `B'` and `Z`, whose definitions hold the values that §8.8.1 prints.
+No theorem restates them as the RFC writes them.
+`G1.card_point` (`Proofs/Bls/G1CofactorClearing.lean`) proves `#E(Fp) = h * r`, with `h = 0x396c8c005555e1568c00aaab0000aaab` the cofactor of the pairing-friendly curves draft, §4.2.1.
+`clearCofactorG1_inSubgroup` (same file) proves that `[h_eff]` maps `E(Fp)` into the `r`-subgroup.
+`exists_clearCofactorG1_eq` proves that it reaches every point of that subgroup, and `card_clearCofactorG1_fiber` that each such point has `h` preimages.
+`clearCofactorG1_isInfinity_iff` proves that `[h_eff]` and `[h]` send the same valid points to infinity.
 
 `discreteTVDist_fpFromBytesL` (`Proofs/Bls/HashToFieldUniform.lean`) proves that a coordinate that the hash to the field reads from 64 uniform bytes is at statistical distance `b (p - b) / (p 2^512)` from uniform, with `b = 2^512 mod p`, and `discreteTVDist_fpFromBytesL_lt` that this is below `2^-134`.
 RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharper bound holds only for this `p`.
@@ -3322,7 +3327,7 @@ So `bls12MapFpToG1_isOk_iff` and `bls12MapFp2ToG2_isOk_iff` (`Map.lean`) prove t
 `inSubgroup_of_bls12MapFpToG1_eq_ok` and `inSubgroup_of_bls12MapFp2ToG2_eq_ok` prove that every output encodes a valid point of the subgroup.
 `bytesToG1_of_bls12MapFpToG1_eq_ok` and `bytesToG2_of_bls12MapFp2ToG2_eq_ok` prove that the point decoder, with the subgroup check, accepts that output.
 `bls12MapFpToG1_pad` and `bls12MapFp2ToG2_pad` prove that the padded encoding of every field element succeeds with enough gas.
-`bls12MapFpToG1_eq_ok_rfc9380_iff` (`Map.lean`) joins the EIP-2537 `MAP_FP_TO_G1` precompile with the RFC 9380 §6.6.2 model point for every choice of square root on `Fp`.
+`bls12MapFpToG1_eq_ok_rfc9380_iff` (`Map.lean`) proves that every output of `MAP_FP_TO_G1` encodes the library's isogeny and cofactor clearing applied to the RFC 9380 §6.6.2 model point, for every choice of square root on `Fp`.
 
 No theorem relates the module to the execution-specs code it follows.
 

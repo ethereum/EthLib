@@ -16,6 +16,8 @@ Each precompile then succeeds exactly when its padded field element decodes.
 Every output encodes a valid point of the subgroup of order `r`.
 
 Every output passes the point decoder of EIP-2537 with the subgroup check.
+
+The output of MAP_FP_TO_G1 is the cleared isogeny image of the RFC 9380 §6.6.2 point.
 -/
 
 @[expose] public section
@@ -76,48 +78,44 @@ theorem bls12MapFpToG1_pad (u : Fp) {gas : Nat} (hgas : GAS_G1MAP ≤ gas) :
     ⟨?_, hgas, _, u, P, unpadFp_pad _, bytesToFieldElement_toBE u, hP, rfl⟩⟩
   simp [ByteArray.size, zeroPad, PAD_BYTES]
 
-/-- MAP_FP_TO_G1 succeeds exactly when the input decodes and returns the RFC 9380 point. -/
+/-- MAP_FP_TO_G1 succeeds exactly on 64 decodable bytes with at least its price in gas.
+
+Its output encodes the cleared isogeny image of the RFC 9380 §6.6.2 point of the input. -/
 theorem bls12MapFpToG1_eq_ok_rfc9380_iff
     -- Any square-root function on `Fp`.
     {sqrt : Fp → Fp} (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
     -- Precompile input, available gas, and returned bytes.
     (data : ByteArray) (gas : Nat) (out : ByteArray) :
-    -- Output matches the cleared isogeny image of the RFC 9380 §6.6.2 point.
+    -- The input decodes to `u`, and the output is the cleared isogeny image of its SSWU point.
     bls12MapFpToG1 data gas = .ok out ↔
       data.size = 64 ∧ GAS_G1MAP ≤ gas ∧
-        ∃ (raw : List UInt8) (u x y : Fp),
-          unpadFp data.data.toList = .ok raw ∧
-          bytesToFieldElement raw = .ok u ∧
-          (x, y) = Cryptography.Models.Rfc9380Sswu.map sqrt (fun a : Fp => a.val % 2 == 1)
-            Cryptography.Bls.MapToCurve.Aprime Cryptography.Bls.MapToCurve.Bprime
-            Cryptography.Bls.MapToCurve.Z u ∧
+        ∃ raw u, unpadFp data.data.toList = .ok raw ∧ bytesToFieldElement raw = .ok u ∧
           out = ⟨(padG1 (g1ToBytes (Cryptography.Bls.MapToCurve.clearCofactorG1
-            (Cryptography.Bls.MapToCurve.isoMapG1 x y)))).toArray⟩ := by
+            (Function.uncurry Cryptography.Bls.MapToCurve.isoMapG1
+              (Cryptography.Models.Rfc9380Sswu.map sqrt (fun a : Fp => (Fp.toZMod a).val % 2 == 1)
+                Cryptography.Bls.MapToCurve.Aprime Cryptography.Bls.MapToCurve.Bprime
+                Cryptography.Bls.MapToCurve.Z u))))).toArray⟩ := by
+  -- The map to G1 is the cleared isogeny image of the model point.
+  have hmap (u : Fp) : Cryptography.Bls.MapToCurve.mapToG1 u =
+      .ok (Cryptography.Bls.MapToCurve.clearCofactorG1
+        (Function.uncurry Cryptography.Bls.MapToCurve.isoMapG1
+          (Cryptography.Models.Rfc9380Sswu.map sqrt (fun a : Fp => (Fp.toZMod a).val % 2 == 1)
+            Cryptography.Bls.MapToCurve.Aprime Cryptography.Bls.MapToCurve.Bprime
+            Cryptography.Bls.MapToCurve.Z u))) := by
+    have hswu := Cryptography.Bls.MapToCurve.simpleSwuG1_eq_map_of_sqrt hsqrt u
+    -- Name the model point, so that no step evaluates it.
+    generalize Cryptography.Models.Rfc9380Sswu.map sqrt _ _ _ _ u = point at hswu ⊢
+    obtain ⟨x, y⟩ := point
+    rw [Cryptography.Bls.MapToCurve.mapToG1, hswu, Function.uncurry_apply_pair]
+    rfl
   rw [bls12MapFpToG1_eq_ok_iff]
   constructor
   · rintro ⟨hsize, hgas, raw, u, P, hr, hu, hP, rfl⟩
-    rcases hxy : Cryptography.Models.Rfc9380Sswu.map sqrt (fun a : Fp => a.val % 2 == 1)
-      Cryptography.Bls.MapToCurve.Aprime Cryptography.Bls.MapToCurve.Bprime
-      Cryptography.Bls.MapToCurve.Z u with ⟨x, y⟩
-    have hswu := Cryptography.Bls.MapToCurve.simpleSwuG1_eq_map_of_sqrt hsqrt u
-    rw [hxy] at hswu
-    have hmap : Cryptography.Bls.MapToCurve.mapToG1 u =
-        .ok (Cryptography.Bls.MapToCurve.clearCofactorG1
-          (Cryptography.Bls.MapToCurve.isoMapG1 x y)) := by
-      rw [Cryptography.Bls.MapToCurve.mapToG1, hswu]
-      rfl
-    have heq := Except.ok.inj (hP.symm.trans hmap)
+    have heq := Except.ok.inj (hP.symm.trans (hmap u))
     subst P
-    exact ⟨hsize, hgas, raw, u, x, y, hr, hu, hxy.symm, rfl⟩
-  · rintro ⟨hsize, hgas, raw, u, x, y, hr, hu, hxy, rfl⟩
-    have hswu := Cryptography.Bls.MapToCurve.simpleSwuG1_eq_map_of_sqrt hsqrt u
-    rw [← hxy] at hswu
-    have hmap : Cryptography.Bls.MapToCurve.mapToG1 u =
-        .ok (Cryptography.Bls.MapToCurve.clearCofactorG1
-          (Cryptography.Bls.MapToCurve.isoMapG1 x y)) := by
-      rw [Cryptography.Bls.MapToCurve.mapToG1, hswu]
-      rfl
-    exact ⟨hsize, hgas, raw, u, _, hr, hu, hmap, rfl⟩
+    exact ⟨hsize, hgas, raw, u, hr, hu, rfl⟩
+  · rintro ⟨hsize, hgas, raw, u, hr, hu, rfl⟩
+    exact ⟨hsize, hgas, raw, u, _, hr, hu, hmap u, rfl⟩
 
 /-! ## MAP_FP2_TO_G2 -/
 
