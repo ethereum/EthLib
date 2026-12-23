@@ -35,6 +35,7 @@ private theorem isActiveAt_of_upgradeToPq {pre : BeaconState preset .hegota}
     (computed : upgradeToPq config pre = .ok after)
     -- The epoch is at or before the epoch of the upgrade.
     {epoch : Epoch} (within : epoch ≤ getCurrentEpoch pre) (position : Nat) :
+    -- Activity before the upgrade, cut in its epoch to the registered validators.
     isActiveAt last.state epoch position = (isActiveAt pre epoch position &&
       (decide (epoch < getCurrentEpoch pre) ||
         (getValidatorPqRegistrations pre).any (·.validatorIndex == position.toUInt64))) := by
@@ -45,8 +46,7 @@ private theorem isActiveAt_of_upgradeToPq {pre : BeaconState preset .hegota}
     (UInt64.le_trans within (same ▸ getCurrentEpoch_le_activityFixedEpoch after)) position
   rw [kept, ← upgradeToPq_isActiveAt computed]
 
-/-- No exit at the boundary means each unslashed validator active in the previous epoch stays
-active. -/
+/-- No exit at the boundary means each unslashed validator active before stays active. -/
 private theorem noExitAtBoundary_iff_isActiveAt {state : BeaconState preset fork} :
     NoExitAtBoundary state ↔ ∀ (i : Nat) (v : Validator), state.validators.data[i]? = some v →
       v.slashed = false → isActiveAt state (getPreviousEpoch state) i = true →
@@ -77,9 +77,10 @@ theorem noExitAtBoundary_iff_of_upgradeToPq {pre : BeaconState preset .hegota}
     (same : getCurrentEpoch last.state = getCurrentEpoch pre)
     -- The epoch of the upgrade is past genesis.
     (late : 0 < (getCurrentEpoch pre).toNat) :
+    -- No validator exits at the boundary exactly when
     NoExitAtBoundary last.state ↔
       ∀ (position : Nat) (validator : Validator),
-        -- Each unslashed validator of the last state that was active in the epoch before
+        -- each unslashed validator of the last state that was active in the epoch before
         last.state.validators.data[position]? = some validator → validator.slashed = false →
         isActiveAt pre (getPreviousEpoch pre) position = true →
           -- is active in the epoch of the upgrade by the state before the upgrade,
@@ -135,6 +136,7 @@ theorem not_signersWithinActive_of_upgradeToPq {pre : BeaconState preset .hegota
     (more : absent < left)
     -- The roots of the slot are cached.
     (cachedOk : processSlot last.state = .ok cached) :
+    -- The bound on the signers fails at the cached state.
     ¬ SignersWithinActive config cached := by
   intro within
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk

@@ -589,6 +589,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.Shape
 public import EthLib.Consensus.Proofs.Transition.Totality.ShapeBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.Signers
 public import EthLib.Consensus.Proofs.Transition.Totality.SignersBeforeAltair
+public import EthLib.Consensus.Proofs.Transition.Totality.SignersUpgradePq
 public import EthLib.Consensus.Proofs.Transition.Totality.SlashedBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.SlashValidator
 public import EthLib.Consensus.Proofs.Transition.Totality.Slashings
@@ -608,7 +609,6 @@ public import EthLib.Consensus.Proofs.Transition.UpgradePq.Contract
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.Builders
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.DepositKeys
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.PendingDeposits
-public import EthLib.Consensus.Proofs.Transition.UpgradePq.Signers
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.Validators
 public import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 public import EthLib.Consensus.Proofs.Transition.ValidatorKeys

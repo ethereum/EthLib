@@ -14529,7 +14529,7 @@ An honest run need not keep the third either: a validator that signed in the pre
 `Run.signersAtEnds_of_noExitAtBoundary` (`Proofs/Transition/Totality/ChainRun.lean`) gives the third when `NoExitAtBoundary` holds at the state before each slot step of the `Run` that ends an epoch.
 `Run.signersAtEnds_of_noExitAtBoundary` also assumes well formed pending attestations at the first state, and before Altair a positive inclusion delay.
 No theorem shows `NoExitAtBoundary` along a `Run`, honest or not: the epoch transition can eject a validator, and the first state can hold exits.
-`noExitAtBoundary_iff_of_upgradeToPq` (`Proofs/Transition/UpgradePq/Signers.lean`) covers a `Run` that stays in the epoch of the upgrade to PQ, past genesis.
+`noExitAtBoundary_iff_of_upgradeToPq` (`Proofs/Transition/Totality/SignersUpgradePq.lean`) covers a `Run` that stays in the epoch of the upgrade to PQ, past genesis.
 There `NoExitAtBoundary` holds exactly when each unslashed validator active in the epoch before is active in the epoch of the upgrade, by the state before it, and holds a PQ registration.
 `not_signersWithinActive_of_upgradeToPq` (same file) gives a sufficient condition for `SignersWithinActive` to fail there once the roots of the slot are cached: the signers without a registration outweigh the active validators that did not sign.
 A block that is not honest can also carry voluntary exits, and from Electra the requests of a payload can exit a validator.
