@@ -445,7 +445,7 @@ theorem SameFreshness.validateOptimisticUpdateAtLightClient_eq
   simp only [validateOptimisticUpdateAtLightClient, same.validateOptimisticUpdate_eq update,
     same.2.2]
 
-/-- Recording a newer finality update is freshness-equivalent to keeping only that update. -/
+/-- A newer finality update, once recorded, is the only finality update that freshness needs. -/
 theorem recordFinalityUpdate_sameFreshness_singleton
     {update : LightClientFinalityUpdate preset fork}
     -- The update is newer than every finality update forwarded before.
@@ -459,7 +459,7 @@ theorem recordFinalityUpdate_sameFreshness_singleton
     exact newer
   exact sameFreshness_iff_allAbove.mpr ⟨allAbove_cons_of_allAbove finalityRank _ _ above, rfl, rfl⟩
 
-/-- Recording a newer optimistic update is freshness-equivalent to keeping only that update. -/
+/-- A newer optimistic update, once recorded, is the only optimistic update that freshness needs. -/
 theorem recordOptimisticUpdate_sameFreshness_singleton
     {update : LightClientOptimisticUpdate preset fork}
     -- Each optimistic update forwarded before attests an earlier slot.
