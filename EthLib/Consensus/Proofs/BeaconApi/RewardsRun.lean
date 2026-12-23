@@ -6,11 +6,11 @@ public import EthLib.Consensus.Proofs.Transition.Totality.Run
 /-!
 # Proofs: the ideal attestation rewards compute on each state of a run before Altair
 
-`idealAttestationRewards_ok_of_lt_altair` takes the bounds of the rewards step as hypotheses.
+The attestation rewards answer reads the state after justification and finalization.
 
-A bounded run keeps all of them, at the end of each epoch past the first.
+Before Altair, the bounds of a run give that state, and its ideal rewards compute.
 
-On mainnet such a run starts at the empty state at genesis, and lasts up to the Altair fork.
+On mainnet the run lasts `2.25 * 10^6` epochs, from a start epoch of at most `2^40`.
 -/
 
 @[expose] public section
@@ -19,13 +19,13 @@ namespace EthLib.Consensus.BeaconApi
 
 open Base
 
-variable {preset : Preset} {config : Config} {fork : Fork} {state : BeaconState preset fork}
+variable {preset : Preset} {config : Config} {fork : Fork}
 
-/-- Before Altair, the ideal attestation rewards compute at the end of each epoch of a run.
+/-- Before Altair, the ideal rewards of the state that the answer reads compute on a run.
 
-The epoch must be past the first, and before the last epoch of the run. -/
-theorem idealAttestationRewards_ok_of_run
-    -- The bounds at the start, a budget, a count of epochs, the last epoch and the epochs passed.
+The state is at the end of an epoch after the genesis epoch, and at most at the last epoch. -/
+theorem idealAttestationRewards_ok_of_run {state : BeaconState preset fork}
+    -- The bounds at the start, a budget, a count of epochs, the last epoch and an epoch count.
     {start : RunStart} {budget epochs lastEpoch elapsed : Nat}
     -- The fork is before Altair.
     (before : fork < .altair)
@@ -41,53 +41,57 @@ theorem idealAttestationRewards_ok_of_run
     (wellFormed : PendingWellFormed state)
     -- The committee and the signers of each recent pending attestation succeed.
     (resolved : PendingResolved state)
-    -- The state is at most as many epochs past the start as the run counts.
+    -- The epoch count of the bounds is at most the epochs of the run.
     (counted : elapsed ≤ epochs)
-    -- Its epoch is before the last one.
-    (ended : (getCurrentEpoch state).toNat < lastEpoch)
-    -- Its epoch is past the first.
+    -- The epoch of the state is at most the last one.
+    (ended : (getCurrentEpoch state).toNat ≤ lastEpoch)
+    -- It is after the genesis epoch.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
-    -- It is at the last slot of its epoch.
+    -- The state is at the last slot of its epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
-    -- The ideal attestation rewards compute.
-    ∃ ideal, idealAttestationRewards state = .ok ideal := by
-  -- The slot is before the first slot of the next epoch, so its sum with the buffer fits.
-  have spe : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-    have := UInt64.toNat_inj.not.mpr conditions.positive.slotsPerEpoch
-    simp only [UInt64.toNat_zero] at this
+    -- Justification and finalization give `rewarded`, the state that the answer reads.
+    ∃ rewarded ideal, stateBeforeRewards config state = .ok rewarded ∧
+      -- Its ideal attestation rewards compute.
+      idealAttestationRewards rewarded = .ok ideal := by
+  have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
+  have room := conditions.slot_add_historicalRoot_lt (state := state) ended
+  have within : state.RegistryWithinLimit := holds.size_le.trans conditions.load.1
+  have summed := holds.effective_le conditions counted
+  have tripled : 3 * (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state) <
+      2 ^ 64 := by
+    have := conditions.tripled
     omega
-  have slotLt : state.slot.toNat <
-      ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat := by
-    rw [getCurrentEpoch_toNat, Nat.succ_mul]
-    exact Nat.lt_div_mul_add spe
-  have slotMul : ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤
-      (lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
-    Nat.mul_le_mul_right _ (by omega)
-  have slotRoom := conditions.slotRoom
-  have room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 := by omega
-  -- The finalized epoch is at most both justified epochs, and these are at most the previous one.
-  have finalized : FinalizedSettled state := by
-    have ordered := invariant.ordered
-    have settled := invariant.settled
-    unfold CheckpointsOrdered at ordered
-    unfold JustifiedSettled at settled
-    unfold FinalizedSettled
-    simp only [UInt64.le_iff_toNat_le] at ordered settled ⊢
-    omega
-  exact idealAttestationRewards_ok_of_lt_altair before conditions.positive.increment
-    conditions.positive.proposerReward conditions.roots conditions.fitBefore later last room
-    (holds.size_le.trans conditions.load.1)
-    (fun validator member => (UInt64.le_iff_toNat_le.mp (shaped.capped validator member)).trans
-      (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator))
-    (holds.effective_le conditions counted) finalized resolved wellFormed
+  obtain ⟨rewarded, justifiedOk⟩ := processJustificationAndFinalization_total conditions.roots
+    last room within invariant.ordered invariant.settled tripled shaped.participationMatches
+    resolved
+  -- Justification and finalization change only the checkpoints and their bits.
+  have kept : rewarded.slot = state.slot ∧ rewarded.validators = state.validators := by
+    rw [processJustificationAndFinalization_eq justifiedOk]
+    exact ⟨rfl, rfl⟩
+  obtain ⟨slot, validators⟩ := kept
+  have epoch : getCurrentEpoch rewarded = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, slot]
+  -- They leave the finalized epoch at most the previous epoch.
+  obtain ⟨ideal, idealOk⟩ := idealAttestationRewards_ok_of_lt_altair before
+    conditions.positive.increment conditions.positive.proposerReward conditions.roots
+    conditions.fitBefore (by rw [epoch]; exact later) (by rw [slot]; exact last)
+    (by rw [slot]; exact room)
+    (by unfold BeaconState.RegistryWithinLimit; rw [validators]; exact within)
+    (by rw [validators]; exact shaped.le_largest)
+    (by unfold effectiveBalanceSum; rw [validators]; exact summed)
+    (processJustificationAndFinalization_finalizedSettled invariant.ordered invariant.settled
+      justifiedOk)
+    (resolved.of_processJustificationAndFinalization justifiedOk)
+    (wellFormed.of_processJustificationAndFinalization justifiedOk)
+  refine ⟨rewarded, ideal, ?_, idealOk⟩
+  simp only [stateBeforeRewards, notAltair, ↓reduceDIte, justifiedOk, bind, Except.bind, pure,
+    Except.pure]
 
-/-- On mainnet before Altair, the ideal attestation rewards compute on each state of a run.
+/-- On mainnet before Altair, the ideal rewards of the state that the answer reads compute.
 
-The state must be at the end of an epoch past the first.
+The state keeps the facts of a run from a start epoch of at most `2^40`.
 
-It must be within `2.25 * 10^6` epochs of the start of the run, which is at most `2^40`.
-
-`runHolds_emptyGenesisState` starts such a run at the empty state at genesis. -/
+It is at the end of an epoch after the genesis epoch, within `2.25 * 10^6` epochs of the start. -/
 theorem idealAttestationRewards_ok_mainnet {state : BeaconState Preset.mainnet fork}
     -- The first epoch of the run.
     {startEpoch : Nat}
@@ -97,14 +101,16 @@ theorem idealAttestationRewards_ok_mainnet {state : BeaconState Preset.mainnet f
     (holds : RunHolds Config.mainnet (RunStart.mainnet startEpoch) (2 ^ 57) startEpoch state)
     -- The fork is before Altair.
     (before : fork < .altair)
-    -- The epoch of the state is within `2.25 * 10^6` epochs of the start.
-    (ended : (getCurrentEpoch state).toNat < startEpoch + 2250000)
-    -- Its epoch is past the first.
+    -- The epoch of the state is at most `2.25 * 10^6` epochs past the start.
+    (ended : (getCurrentEpoch state).toNat ≤ startEpoch + 2250000)
+    -- It is after the genesis epoch.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
-    -- It is at the last slot of its epoch.
+    -- The state is at the last slot of its epoch.
     (last : (state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0) :
-    -- The ideal attestation rewards compute.
-    ∃ ideal, idealAttestationRewards state = .ok ideal := by
+    -- Justification and finalization give `rewarded`, the state that the answer reads.
+    ∃ rewarded ideal, stateBeforeRewards Config.mainnet state = .ok rewarded ∧
+      -- Its ideal attestation rewards compute.
+      idealAttestationRewards rewarded = .ok ideal := by
   have started := holds.started
   exact idealAttestationRewards_ok_of_run before (runConditions_mainnet early) holds.bounded
     holds.invariant holds.shaped holds.wellFormed holds.resolved (by omega) ended later last
