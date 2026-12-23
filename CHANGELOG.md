@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the base price of CREATE and CREATE2 is at least 12000 execution gas at every fork ([#7218](https://github.com/ethereum/EthLib/pull/7218)).
+  `createBaseCost_ge` (new, `Execution/Evm/Call/Create.lean`) states it; the price is 32000 before Glamsterdam (Yellow Paper Appendix G) and 12000 from it (EIP-8038).
+  The termination, gas meter and child gas proofs of a creation now use it.
+  No existing statement changes.
+
 - In Lean, from Electra, a successful request for a partial withdrawal either keeps the state or charges the exit churn and queues one entry ([#7216](https://github.com/ethereum/EthLib/pull/7216)).
   `requestPartialWithdrawal_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) states it, and 18 proofs in 16 files now use it.
   The exit churn takes an amount, whose value `requestPartialWithdrawal_cases` gives.
