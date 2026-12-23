@@ -13,13 +13,7 @@ Not yet released.
   For two nonempty batches on G1, the costs are equal exactly when both batches have at least 128 pairs.
   On G2, they are equal exactly when both have at least 127 pairs, or when each has 1 pair.
   `bls12G1MsmGas_add_le`, `bls12G1MsmGas_add_eq_iff`, `discountG1_le_of_le` and `discountG1_of_le` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`), the same for G2 (new, `G2.lean`), and `msmDiscount_le_of_le` (new, `Gas.lean`) prove it.
-  `bls12G1MsmGas_add_le`, `bls12G1MsmGas_add_eq_iff`, `discountG1_le_of_le` and `G1_K_DISCOUNT_succ_le` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`), the same for G2 (new, `G2.lean`), and `msmDiscount_le_of_le` (new, `Gas.lean`) prove it.
-  For two nonempty batches, the costs are equal exactly when both reach the flat tail of the discount.
-  That tail starts at 128 pairs on G1 and 127 on G2; on G2, two batches of 1 pair also cost the same.
-  `bls12G1MsmGas_add_le`, `bls12G1MsmGas_add_eq_iff` and `discountG1_le_of_le` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`), the same for G2 (new, `G2.lean`), and `msmDiscount_le_of_le` (new, `Gas.lean`) prove it.
-- In Lean, batching two EIP-2537 BLS12-381 multi-scalar multiplications never costs more gas than running them apart ([#7168](https://github.com/ethereum/EthLib/pull/7168)).
-  Batching saves no gas exactly when one side is empty, both sides reach the flat discount tail (128 pairs on G1, 127 on G2), or two single-pair G2 calls are combined.
-  `bls12G1MsmGas_add_le` and `bls12G1MsmGas_add_eq_iff` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`) and `bls12G2MsmGas_add_le` and `bls12G2MsmGas_add_eq_iff` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G2.lean`) prove it.
+
 - In Lean, the Poly1305 modulus `2^130 - 5` is prime, and each tag of a message comes from `2^128` of the 256-bit one-time keys ([#7170](https://github.com/ethereum/EthLib/pull/7170)).
   Two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys, Theorem 3.3 of Poly1305-AES, and two one-block messages reach it.
   Within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.
