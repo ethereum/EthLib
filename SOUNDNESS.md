@@ -14264,16 +14264,16 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Then each value has probability at most `3 / 2^256`, which is below `1.36 / r`, and the bounds grow by that factor.
   The real hash reads an encoding of those inputs.
   The encoding is injective on the batches that the checks accept: their arrays have matching lengths, and each cell has 64 values.
+  `CellBatch.challengeInput_injOn` (`Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) proves it for batches of cells whose cell count and indices are also below `2^64`.
   In `prEvent_batchErrorPoly_root_le`, `prEvent_cellErrorPoly_root_le`, `prEvent_cellInput_root_le` and `prEvent_blobInput_root_le`, the adversary queries that oracle at most `q` times.
   In `prEvent_blobInput_root_le`, the evaluation challenges `computeChallenge` are a fixed function of the blobs and commitments, not part of the oracle.
   Their hash input starts with a different 16-byte domain tag from that of the batch challenge, so the two hashes never read the same bytes.
   So the bound `(q + 1) (n - 1) / r` covers grinding, where the adversary hashes many batches and keeps one whose challenge is a root.
   `blobBindingAdvantage_le` instead models both individual and batch challenges with one shared cache and uniform answers in `Fr`.
   Its typed keys erase polynomial annotations and stand for the two domain-separated byte encodings.
-  `keyChallengeInput_injective` (`Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) proves those two encodings jointly injective.
-  `keyChallengeInput_ne_cellChallengeInput` separates both from the cell-batch encoding.
-  `cellChallengeInput_injOn` proves the cell-batch encoding injective on batches with matching lengths, 64 values per cell, and counts and indices below `2^64`.
-  That theorem also assumes correct representations from the adversary, a reading of the algebraic group model.
+  `HashKey.challengeInput_injective` (`Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) proves that distinct keys encode to distinct bytes.
+  `HashKey.challengeInput_ne_cellBatch` separates those bytes from the encoding of every batch of cells.
+  `blobBindingAdvantage_le` also assumes correct representations from the adversary, a reading of the algebraic group model.
   The theorems say nothing about an attack that uses the structure of SHA-256.
 
 When the message of a transaction succeeds, the refund counter that it settles is at least zero, so taking its natural number never changes it (`TransactionRun.refundCounter_nonneg`, `Execution/Proofs/Transactions/Refund.lean`).

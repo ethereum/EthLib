@@ -76,6 +76,10 @@ private theorem bytesToBlsField_of_fromBytesBE {y : Bytes32} {x : Fr}
     bytesToBlsField (blsFieldToBytes x) = .ok x :=
   bytesToBlsField_of_fromBytesBE (Bls.Fr.fromBytesBE_toBytesBE x)
 
+/-- The canonical 32-byte encoding of a field element determines it. -/
+theorem blsFieldToBytes_injective : Function.Injective blsFieldToBytes := fun x y h =>
+  Except.ok.inj (by rw [← bytesToBlsField_blsFieldToBytes x, h, bytesToBlsField_blsFieldToBytes])
+
 /-- Field element `i` of a flattened vector of 32-byte chunks is chunk `i`. -/
 @[simp] theorem fieldElementBytes_flatten {k : Nat} (v : Vector Bytes32 k) (i : Fin k) :
     fieldElementBytes (k := k) v.flatten i = v[i] := by
