@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.EpochReads
 public import EthLib.Consensus.Proofs.Transition.EpochUpdates
 public import EthLib.Consensus.Proofs.Transition.PartialWithdrawalQueue
+import EthLib.Consensus.Proofs.Transition.PartialWithdrawalQueueBound
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 import EthLib.Consensus.Proofs.Transition.ActiveKept
@@ -1212,12 +1213,6 @@ So the blocks of one epoch pay a validator at most the entries of the queue at t
 Of those, only the entries due by then count.
 -/
 
-/-- Starting the exit of a validator keeps the queue. -/
-private theorem partialsSame_initiateValidatorExit {index : ValidatorIndex}
-    (computed : initiateValidatorExit config state index = .ok after) :
-    PartialsSame state after :=
-  fun _ => pendingPartialWithdrawals_initiateValidatorExit computed
-
 /-! ### Slots keep the queue of pending partial withdrawals
 
 From Electra, only two steps of a block write the queue of pending partial withdrawals.
@@ -1230,53 +1225,6 @@ No step of a slot or of an epoch writes it.
 section Partials
 
 variable {fork : Fork} {state after : BeaconState preset fork}
-
-/-- Keeping the queue satisfies the laws of the epoch steps. -/
-private theorem partialsEpochFrameLaws : EpochFrameLaws (@PartialsSame preset fork) where
-  refl := PartialsSame.refl
-  trans := PartialsSame.trans
-  setValidatorAt := fun set _ _ _ _ _ => .of_frame fun e => departureQueues_setValidatorAt e set
-  increaseBalance := fun computed => .of_frame fun e => departureQueues_increase e computed
-  decreaseBalance := fun computed => .of_frame fun e => departureQueues_decrease e computed
-  initiateValidatorExit := partialsSame_initiateValidatorExit
-  addValidatorToRegistry := fun computed _ =>
-    .of_frame fun e => addValidator_departureQueues e computed
-  eth1DataVotes _ _ := fun _ => rfl
-  inactivityScores _ _ := fun _ => rfl
-  slashings _ _ := fun _ => rfl
-  randaoMixes _ _ := fun _ => rfl
-  historicalRoots _ _ := fun _ => rfl
-  historicalSummaries _ _ := fun _ => rfl
-  participationRecords _ := fun _ => rfl
-  pendingDeposits _ _ _ := fun _ => rfl
-  pendingConsolidations _ _ := fun _ => rfl
-  syncCommittees _ _ _ := fun _ => rfl
-  proposerLookahead _ _ := fun _ => rfl
-  ptcWindow _ _ := fun _ => rfl
-  aggregationWindow _ _ := fun _ => rfl
-
-/-- From Altair, the epoch transition keeps the queue. -/
-private theorem partialsSame_processEpoch (altair : .altair ≤ fork)
-    (computed : processEpoch config checks state = .ok after) : PartialsSame state after := by
-  rw [processEpoch_of_altair altair] at computed
-  obtain ⟨justified, rooted, justifiedOk, head, tail⟩ :=
-    partialsEpochFrameLaws.processEpochAltair_rotationSplit
-      (fun _ ok => by rw [processBuilderPendingPayments_eq ok]; exact fun _ => rfl) computed
-  exact (PartialsSame.of_frame fun e => justification_departureQueues e justifiedOk).trans <|
-    head.trans <|
-    (show PartialsSame rooted (processParticipationFlagUpdates rooted altair) from
-      fun _ => rfl).trans tail
-
-/-- One slot keeps the queue: it caches roots, and at the end of an epoch runs the transition. -/
-private theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
-    (computed : advanceSlot config checks state = .ok after) : PartialsSame state after := by
-  intro electra
-  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
-  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
-  · rw [cachedEq] at epochedOk
-    exact partialsSame_processEpoch altair epochedOk electra
-  · rw [AdvanceSlotRun.result, same, cachedEq]
 
 /-- From Altair, advancing to a later slot keeps the queue of pending partial withdrawals. -/
 theorem processSlots_pendingPartialWithdrawals (altair : .altair ≤ fork) {slot : Slot}
@@ -1477,14 +1425,6 @@ private theorem withdrawalRequest_queueAppend {fork : Fork} {s t : BeaconState p
   · exact .of_same (partialsSame_initiateValidatorExit exited)
   · exact partialWithdrawal_queueAppend withdrawn
 
-private theorem slashValidator_partialsSame {fork : Fork} {s t : BeaconState preset fork}
-    {index : ValidatorIndex} {whistleblower : Option ValidatorIndex}
-    (ok : slashValidator config s index whistleblower = .ok t) : PartialsSame s t := by
-  intro electra
-  obtain ⟨exited, exitedOk, frame⟩ := slashValidator_departureQueues electra ok
-  exact (pendingPartialWithdrawals_eq_of_queues (congrArg (·.2.2.2.2) frame)).trans
-    (partialsSame_initiateValidatorExit exitedOk electra)
-
 private theorem proposerSlashing_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {slashing : ProposerSlashing _}
     (ok : processProposerSlashing config checks s slashing = .ok t) : PartialsSame s t := by
@@ -1497,18 +1437,6 @@ private theorem attesterSlashing_partialsSame {fork : Fork} {s t : BeaconState p
   have foldedOk := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   exact foldlM_slashIfSlashable_rel PartialsSame PartialsSame.refl .trans
     (fun _ _ slashed => slashValidator_partialsSame slashed) foldedOk
-
-private theorem consolidationRequest_partialsSame {fork : Fork} {s t : BeaconState preset fork}
-    {electra : .pectra ≤ fork} {request : ConsolidationRequest}
-    (ok : processConsolidationRequest config s electra request = .ok t) : PartialsSame s t := by
-  rcases consolidationRequest_cases ok with rfl | ⟨_, _, -, switched⟩ | ⟨_, _, _, _, -, queued⟩
-  · exact PartialsSame.refl _
-  · exact .of_frame fun e => switchToCompounding_departureQueues e switched
-  · intro e
-    obtain ⟨run, rfl⟩ := queueConsolidation_steps queued
-    obtain ⟨_, written⟩ := setValidator_ok run.writtenOk
-    rw [ConsolidationRun.result, written]
-    rfl
 
 private theorem executionRequests_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {electra : .pectra ≤ fork ∧ fork < .glamsterdam}

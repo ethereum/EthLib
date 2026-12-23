@@ -2043,4 +2043,88 @@ theorem Store.ForwardReachable.justified_before_current
     rw [← stateEpoch] at this
     omega
 
+/-- On a reachable store, block processing and fork choice agree on whether a vote is same-slot.
+
+The vote must be on the chain of the block whose state is checked. -/
+theorem Store.ReachableAt.isAttestationSameSlot_eq {head : Root}
+    {state : BeaconState preset fork} {data : AttestationData}
+    {votedBlock : ForkedBeaconBlock preset}
+    -- The store is reachable from the anchor state and block.
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
+    -- The anchor state keeps the invariant of the state transition.
+    (anchor : Invariant anchorState)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The historical root window covers at least two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The anchor state does not hash to the zero root.
+    (anchorRoot : hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
+    -- The store holds the state of the block `head`.
+    (storedState : store.blockStates[head]? = some ⟨fork, state⟩)
+    -- The voted block is stored in the fork-choice store.
+    (storedBlock : store.blocks[data.beaconBlockRoot]? = some votedBlock)
+    -- The voted block is the ancestor of `head` at the attestation slot.
+    (canonical : store.ancestorRoots fork head data.slot data.beaconBlockRoot)
+    -- The attestation slot is after the anchor state slot.
+    (afterAnchor : anchorState.slot < data.slot)
+    -- The attestation slot is strictly before the state slot.
+    (beforeState : data.slot.toNat < state.slot.toNat)
+    -- Adding the historical root window to the attestation slot does not overflow.
+    (fits : data.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The slot before the attestation slot lies within the state historical root window.
+    (inWindow : state.slot.toNat < data.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    -- The same-slot check of the state compares the voted block slot to the attestation slot.
+    isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot) := by
+  have afterNat := UInt64.lt_iff_toNat_lt.mp afterAnchor
+  have positive : data.slot ≠ 0 := fun zero => by simp [zero] at afterNat
+  have one : (1 : UInt64) ≤ data.slot := UInt64.le_iff_toNat_le.mpr (by simp; omega)
+  have prevNat := UInt64.toNat_sub_of_le data.slot 1 one
+  rw [UInt64.toNat_one] at prevNat
+  have prevAfter : anchorState.slot ≤ data.slot - 1 := UInt64.le_iff_toNat_le.mpr (by omega)
+  have prevLe : data.slot - 1 ≤ data.slot := UInt64.sub_le one
+  have nonempty : 0 < preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by omega
+  obtain ⟨here, hereRead⟩ := getBlockRootAtSlot_exists beforeState fits (by omega) nonempty
+  obtain ⟨prev, prevRead⟩ := getBlockRootAtSlot_exists (state := state) (slot := data.slot - 1)
+    (by omega) (by omega) (by omega) nonempty
+  have roots :=
+    (reachable.chainRoots anchor anchorSlot window storedState).resolve_right anchorRoot
+  obtain ⟨expected, expectedWalk, expectedRoot⟩ := canonical
+  obtain ⟨hereNode, hereWalk, hereRoot⟩ := roots.window _ _
+    (UInt64.le_of_lt afterAnchor) hereRead
+  obtain ⟨prevNode, prevWalk, prevRoot⟩ := roots.window _ _ prevAfter prevRead
+  have hereEq : here = data.beaconBlockRoot := by
+    rw [expectedWalk, Except.ok.injEq] at hereWalk
+    exact hereRoot.symm.trans ((congrArg ForkChoiceNode.root hereWalk).symm.trans expectedRoot)
+  have knownExpected : store.blocks[expected.root]? = some votedBlock := by
+    rwa [expectedRoot]
+  obtain ⟨known, knownAt, blockBelow⟩ := Store.getAncestor_le expectedWalk
+  rw [knownExpected, Option.some.injEq] at knownAt
+  subst known
+  have sameBefore : prev = data.beaconBlockRoot ↔ votedBlock.slot ≤ data.slot - 1 := by
+    constructor
+    · intro same
+      obtain ⟨block, found, before⟩ := Store.getAncestor_le prevWalk
+      rw [prevRoot, same, storedBlock, Option.some.injEq] at found
+      exact found ▸ before
+    · intro lower
+      have stop := Store.getAncestor_of_le (fork := fork) knownExpected lower
+      rw [Store.getAncestor_trans prevLe expectedWalk, stop, Except.ok.injEq] at prevWalk
+      exact prevRoot.symm.trans ((congrArg ForkChoiceNode.root prevWalk).symm.trans expectedRoot)
+  have sameSlot : prev ≠ data.beaconBlockRoot ↔ votedBlock.slot = data.slot := by
+    constructor
+    · intro different
+      have aboveNat : ¬ votedBlock.slot.toNat ≤ (data.slot - 1).toNat :=
+        fun low => different (sameBefore.mpr (UInt64.le_iff_toNat_le.mpr low))
+      have belowNat := UInt64.le_iff_toNat_le.mp blockBelow
+      rw [prevNat] at aboveNat
+      exact UInt64.toNat_inj.mp (by omega)
+    · intro same earlier
+      have low := UInt64.le_iff_toNat_le.mp (sameBefore.mp earlier)
+      rw [same, prevNat] at low
+      omega
+  simp only [isAttestationSameSlot, positive, ↓reduceIte, hereRead, prevRead, hereEq,
+    bind, Except.bind, beq_self_eq_true, Bool.true_and, pure, Except.pure, Except.ok.injEq]
+  apply Bool.eq_iff_iff.mpr
+  simpa [beq_iff_eq, ne_comm] using sameSlot
+
 end EthLib.Consensus

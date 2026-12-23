@@ -39,7 +39,7 @@ variable (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank : Ra
   (standing : PeerId → Standing) (now : Nat) (s : RouterState)
 
 /-- The mesh of a topic after a heartbeat: the maintained mesh if joined, else none. -/
-private theorem mesh_eq (t : String) :
+theorem peersOf_heartbeat_mesh (t : String) :
     peersOf (heartbeat p c sel rank standing now s).1.mesh t =
       if t ∈ s.topics then meshAfter p c sel rank standing now s t else [] :=
   peersOf_map _ _ t
@@ -108,7 +108,7 @@ private theorem kept_nodup (hsel : sel.Lawful) (m best : List PeerId) (hnd : m.N
     omega
 
 /-- A pruned mesh keeps at most the target number of peers, all from the mesh. -/
-private theorem keepPeers_le (hsel : sel.Lawful) (o m : List PeerId) :
+theorem keepPeers_le (hsel : sel.Lawful) (o m : List PeerId) :
     (keepPeers p c sel rank o m).length ≤ p.D ∧ ∀ q ∈ keepPeers p c sel rank o m, q ∈ m := by
   obtain ⟨hbl, hbm, -⟩ := best_spec p c rank m
   have hperm := List.mergeSort_perm m rank
@@ -131,7 +131,7 @@ private theorem keepPeers_le (hsel : sel.Lawful) (o m : List PeerId) :
         (List.mem_filter.1 (List.mem_filter.1 (List.mem_of_mem_take hq)).1).1
 
 /-- A pruned mesh without repeated peers keeps the target number of peers, or the whole mesh. -/
-private theorem keepPeers_length (hsel : sel.Lawful) (o m : List PeerId) (hnd : m.Nodup) :
+theorem keepPeers_length (hsel : sel.Lawful) (o m : List PeerId) (hnd : m.Nodup) :
     (keepPeers p c sel rank o m).length = min p.D m.length := by
   obtain ⟨hbl, hbm, hbn⟩ := best_spec p c rank m
   simp only [keepPeers]
@@ -144,7 +144,7 @@ private theorem keepPeers_length (hsel : sel.Lawful) (o m : List PeerId) (hnd : 
   omega
 
 /-- A pruned mesh without repeated peers keeps the outbound count of outbound peers, or all. -/
-private theorem keepPeers_outbound (hsel : sel.Lawful) (o m : List PeerId) (hnd : m.Nodup)
+theorem keepPeers_outbound (hsel : sel.Lawful) (o m : List PeerId) (hnd : m.Nodup)
     (hdo : c.dOut ≤ p.D) (hm : p.D ≤ m.length) :
     min c.dOut (m.filter (· ∈ o)).length ≤
       ((keepPeers p c sel rank o m).filter (· ∈ o)).length := by
@@ -191,7 +191,7 @@ private theorem mem_nonNegativeMesh {t : String} {q : PeerId} :
   simp [nonNegativeMesh, List.mem_eraseDups]
 
 /-- The members of the GRAFT candidates. -/
-private theorem mem_graftCandidates {t : String} {m : List PeerId} {q : PeerId} :
+theorem mem_graftCandidates {t : String} {m : List PeerId} {q : PeerId} :
     q ∈ graftCandidates standing now s t m ↔
       q ∈ topicPeers s t ∧ graftable standing now s t q = true ∧ q ∉ m := by
   simp [graftCandidates, List.mem_eraseDups]
@@ -202,7 +202,7 @@ private theorem graftCandidates_nodup (t : String) (m : List PeerId) :
   EthLib.Base.nodup_eraseDups _
 
 /-- A pruned mesh without repeated peers keeps no peer twice. -/
-private theorem keepPeers_nodup (hsel : sel.Lawful) (o m : List PeerId) (hnd : m.Nodup) :
+theorem keepPeers_nodup (hsel : sel.Lawful) (o m : List PeerId) (hnd : m.Nodup) :
     (keepPeers p c sel rank o m).Nodup := by
   obtain ⟨hbl, hbm, hbn⟩ := best_spec p c rank m
   have hperm := List.mergeSort_perm m rank
@@ -467,7 +467,7 @@ private theorem partialGossipOf_spec (hsel : sel.Lawful) (s' : RouterState) (u :
 Outbound grafts may take a mesh past the high bound, so the bound adds the outbound count. -/
 theorem heartbeat_mesh_le (hsel : sel.Lawful) (hD : p.D ≤ p.D_high) (t : String) :
     (peersOf (heartbeat p c sel rank standing now s).1.mesh t).length ≤ p.D_high + c.dOut := by
-  rw [mesh_eq]
+  rw [peersOf_heartbeat_mesh]
   split
   · exact meshAfter_le p c sel rank standing now s hsel hD t
   · simp
@@ -478,7 +478,7 @@ So only outbound peers can take a mesh past the high bound. -/
 theorem heartbeat_mesh_le_inbound (hsel : sel.Lawful) (hD : p.D ≤ p.D_high) (t : String) :
     ((peersOf (heartbeat p c sel rank standing now s).1.mesh t).filter
       (· ∉ s.outbound)).length ≤ p.D_high := by
-  rw [mesh_eq]
+  rw [peersOf_heartbeat_mesh]
   split
   · exact meshAfter_le_inbound p c sel rank standing now s hsel hD t
   · simp
@@ -486,7 +486,7 @@ theorem heartbeat_mesh_le_inbound (hsel : sel.Lawful) (hD : p.D ≤ p.D_high) (t
 /-- After a heartbeat, no mesh holds a peer twice. -/
 theorem heartbeat_mesh_nodup (hsel : sel.Lawful) (t : String) :
     (peersOf (heartbeat p c sel rank standing now s).1.mesh t).Nodup := by
-  rw [mesh_eq]
+  rw [peersOf_heartbeat_mesh]
   split
   · exact meshAfter_nodup p c sel rank standing now s hsel t
   · exact List.nodup_nil
@@ -499,7 +499,7 @@ theorem heartbeat_mesh_ge (hsel : sel.Lawful) {t : String}
     min p.D ((nonNegativeMesh standing s t).length +
         (graftCandidates standing now s t (nonNegativeMesh standing s t)).length) ≤
       (peersOf (heartbeat p c sel rank standing now s).1.mesh t).length := by
-  rw [mesh_eq]
+  rw [peersOf_heartbeat_mesh]
   simp only [ht, ↓reduceIte]
   exact meshAfter_ge p c sel rank standing now s hsel t hlow
 
@@ -507,7 +507,7 @@ theorem heartbeat_mesh_ge (hsel : sel.Lawful) {t : String}
 theorem heartbeat_no_negative (hsel : sel.Lawful) {t : String} {q : PeerId}
     (hq : q ∈ peersOf (heartbeat p c sel rank standing now s).1.mesh t) :
     (standing q).negative = false := by
-  rw [mesh_eq] at hq
+  rw [peersOf_heartbeat_mesh] at hq
   split at hq
   · refine meshAfter_mem p c sel rank standing now s hsel t (fun q => (standing q).negative = false)
       (fun q hq => ((mem_nonNegativeMesh standing s).1 hq).2) (fun m q hq => ?_) q hq
@@ -579,7 +579,7 @@ theorem heartbeat_explicit (hsel : sel.Lawful) (h : ∀ t, ∀ q ∈ peersOf s.m
       q ∉ (heartbeat p c sel rank standing now s).1.explicit := by
   intro t q hq
   rw [heartbeat_explicit_eq]
-  rw [mesh_eq] at hq
+  rw [peersOf_heartbeat_mesh] at hq
   split at hq
   · refine meshAfter_mem p c sel rank standing now s hsel t (· ∉ s.explicit)
       (fun q hq => h t q ((mem_nonNegativeMesh standing s).1 hq).1) (fun m q hq => ?_) q hq
@@ -599,7 +599,7 @@ theorem heartbeat_outbound (hsel : sel.Lawful) (hD : p.D ≤ p.D_high) (hc : c.d
     min c.dOut (((nonNegativeMesh standing s t).filter (· ∈ s.outbound)).length) ≤
       ((peersOf (heartbeat p c sel rank standing now s).1.mesh t).filter
         (· ∈ s.outbound)).length := by
-  rw [mesh_eq]
+  rw [peersOf_heartbeat_mesh]
   simp only [ht, ↓reduceIte]
   exact meshAfter_outbound p c sel rank standing now s hsel hD hc t hhigh
 
@@ -622,7 +622,7 @@ theorem heartbeat_mesh_eq
           -- It picks them among the outbound peers that it may GRAFT.
           ((graftCandidates standing now s t (nonNegativeMesh standing s t)).filter
             (· ∈ s.outbound)) := by
-  rw [mesh_eq]
+  rw [peersOf_heartbeat_mesh]
   simp only [ht, ↓reduceIte]
   unfold meshAfter
   dsimp only
@@ -678,7 +678,7 @@ theorem heartbeat_graft {t : String} {q : PeerId}
     (hnew : q ∈ peersOf (heartbeat p c sel rank standing now s).1.mesh t)
     (hold : q ∉ peersOf s.mesh t) :
     (q, graftOf t) ∈ (heartbeat p c sel rank standing now s).2.control := by
-  rw [mesh_eq] at hnew
+  rw [peersOf_heartbeat_mesh] at hnew
   split at hnew
   · rename_i ht
     simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map]
@@ -693,7 +693,7 @@ theorem heartbeat_prune {t : String} (ht : t ∈ s.topics) {q : PeerId}
     (hold : q ∈ peersOf s.mesh t)
     (hnew : q ∉ peersOf (heartbeat p c sel rank standing now s).1.mesh t) :
     (q, pruneOf t c.pruneBackoffS) ∈ (heartbeat p c sel rank standing now s).2.control := by
-  rw [mesh_eq] at hnew
+  rw [peersOf_heartbeat_mesh] at hnew
   simp only [ht, ↓reduceIte] at hnew
   have hrem : q ∈ (peersOf s.mesh t).filter (· ∉ meshAfter p c sel rank standing now s t) :=
     List.mem_filter.2 ⟨hold, by simpa using hnew⟩
@@ -705,7 +705,7 @@ theorem heartbeat_graft_event {t : String} {q : PeerId}
     (hnew : q ∈ peersOf (heartbeat p c sel rank standing now s).1.mesh t)
     (hold : q ∉ peersOf s.mesh t) :
     (q, .graft t) ∈ (heartbeat p c sel rank standing now s).2.events := by
-  rw [mesh_eq] at hnew
+  rw [peersOf_heartbeat_mesh] at hnew
   split at hnew
   · rename_i ht
     simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map]
@@ -718,7 +718,7 @@ theorem heartbeat_prune_event {t : String} (ht : t ∈ s.topics) {q : PeerId}
     (hold : q ∈ peersOf s.mesh t)
     (hnew : q ∉ peersOf (heartbeat p c sel rank standing now s).1.mesh t) :
     (q, .prune t) ∈ (heartbeat p c sel rank standing now s).2.events := by
-  rw [mesh_eq] at hnew
+  rw [peersOf_heartbeat_mesh] at hnew
   simp only [ht, ↓reduceIte] at hnew
   have hrem : q ∈ (peersOf s.mesh t).filter (· ∉ meshAfter p c sel rank standing now s t) :=
     List.mem_filter.2 ⟨hold, by simpa using hnew⟩
@@ -733,7 +733,7 @@ theorem heartbeat_prune_backoff {t : String} (ht : t ∈ s.topics) {q : PeerId}
     (hnew : q ∉ peersOf (heartbeat p c sel rank standing now s).1.mesh t) :
     now + c.pruneBackoffS.toNat * 1000 ≤
       backoffEnd (heartbeat p c sel rank standing now s).1.backoff t q := by
-  rw [mesh_eq] at hnew
+  rw [peersOf_heartbeat_mesh] at hnew
   simp only [ht, ↓reduceIte] at hnew
   have hrem : q ∈ (peersOf s.mesh t).filter (· ∉ meshAfter p c sel rank standing now s t) :=
     List.mem_filter.2 ⟨hold, by simpa using hnew⟩

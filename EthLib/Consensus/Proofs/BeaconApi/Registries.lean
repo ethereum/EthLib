@@ -548,6 +548,61 @@ theorem stateBuilders_nodup (state : BeaconState preset fork) (gloas : .glamster
   split at h <;> cases h
   rfl
 
+/-- A status filter keeps the entries of the unfiltered builders answer that pass it. -/
+theorem stateBuilders_eq_filter (state : BeaconState preset fork)
+    -- The state is from Gloas.
+    (gloas : .glamsterdam ≤ fork)
+    (ids : List ValidatorId) (filter : List BuilderStatus) :
+    -- The answer with the filter is the unfiltered answer, filtered on the status of each entry.
+    stateBuilders state gloas ids filter =
+      (stateBuilders state gloas ids []).filter fun entry =>
+        builderStatusPasses filter entry.status := by
+  unfold stateBuilders
+  rw [List.filter_filterMap]
+  refine filterMap_congr fun index _ => ?_
+  cases (state.builders gloas).data[index.toNat]? <;>
+    cases (builderStatus state gloas index).toOption <;>
+    simp [bind, builderStatusPasses, Option.filter]
+
+/-- Every index in range gives a builder status. -/
+private theorem exists_builderStatus_eq_ok_of_lt {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex}
+    (inside : index.toNat < (state.builders gloas).data.size) :
+    ∃ status, builderStatus state gloas index = .ok status := by
+  have found : getBuilder state gloas index = .ok (state.builders gloas).data[index.toNat] := by
+    simp [getBuilder, Array.getElem?_eq_getElem inside]
+  unfold builderStatus
+  simp only [found, isActiveBuilder, bind, Except.bind, pure, Except.pure]
+  split
+  · exact ⟨.exited, rfl⟩
+  · split
+    · exact ⟨.active, rfl⟩
+    · exact ⟨.pending, rfl⟩
+
+/-- With no identifier and no filter, the builders answer lists each registry index below 2^64. -/
+theorem map_index_stateBuilders_nil_nil (state : BeaconState preset fork)
+    -- The state is from Gloas.
+    (gloas : .glamsterdam ≤ fork) :
+    -- The indices of the whole answer are the initial segment of the registry fitting in 64 bits.
+    (stateBuilders state gloas [] []).map (·.index.toNat) =
+      List.range (min (state.builders gloas).data.size UInt64.size) := by
+  unfold stateBuilders selectIndices
+  simp only [List.isEmpty_nil, ↓reduceIte, List.filterMap_map, List.map_filterMap]
+  -- Each position of the range gives an entry that carries the position as its index.
+  refine (filterMap_congr fun position member => ?_).trans List.filterMap_some
+  have below : position < min (state.builders gloas).data.size UInt64.size :=
+    List.mem_range.mp member
+  have inside : position < (state.builders gloas).data.size :=
+    Nat.lt_of_lt_of_le below (Nat.min_le_left _ _)
+  have fits : position < UInt64.size :=
+    Nat.lt_of_lt_of_le below (Nat.min_le_right _ _)
+  have toNatEq : (UInt64.ofNat position).toNat = position := UInt64.toNat_ofNat_of_lt' fits
+  obtain ⟨status, computed⟩ :=
+    exists_builderStatus_eq_ok_of_lt (state := state) (gloas := gloas)
+      (index := UInt64.ofNat position) (by rwa [toNatEq])
+  simp [Function.comp, toNatEq, Array.getElem?_eq_getElem inside, computed, Except.toOption,
+    builderStatusPasses]
+
 /-- An index names a builder when it is below the size of the registry, and nothing otherwise. -/
 theorem resolveBuilderId_index {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {i index : BuilderIndex} :

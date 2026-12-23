@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
 public import EthLib.Execution.Proofs.Blocks.Unfold
+public import EthLib.Execution.Proofs.Evm.Logic.GasMonoCode
 
 /-!
 # Proofs: the beacon roots contract of EIP-4788 does what its EIP describes
@@ -59,6 +60,10 @@ def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 97
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/
 theorem supportedCode_CODE : SupportedCode CODE = true := by
+  decide +kernel
+
+/-- The opcode scan skips PUSH data and finds only opcodes monotone in gas. -/
+theorem gasMonoCode_CODE : GasMonoCode CODE = true := by
   decide +kernel
 
 /-- The slot of the timestamp `t`: `t` modulo 8191. -/

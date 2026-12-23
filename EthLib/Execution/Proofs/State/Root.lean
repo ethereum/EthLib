@@ -508,7 +508,9 @@ theorem findStateCollision_self (hash : ByteArray → Hash32) (state : State) :
     · rfl
   · rfl
 
-/-- Binding of the state root: two states with one root agree on every account and its storage. -/
+/-- Binding of the state root: two states with one root agree on every account and its storage.
+
+Otherwise the search over the two states returns a collision of the hash. -/
 theorem stateRoot_binding (hash : ByteArray → Hash32) {state₁ state₂ : State} {root' : Hash32}
     -- The first state has the state root `root'`.
     (hroot₁ : stateRoot hash state₁ = .ok root')

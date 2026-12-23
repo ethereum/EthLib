@@ -35,9 +35,11 @@ variable {fork : Fork}
 
 /-! ## Results that do not abort
 
-Every instruction of `Logic/RunMono.lean` never aborts, except SSTORE and EXTCODESIZE.
+No instruction of `Logic/RunMono.lean` aborts, but SSTORE, EXTCODESIZE and the reads of numbers.
 
 The write of SSTORE may fail, and so may the read of code of EXTCODESIZE.
+
+A number from the environment that fits no word aborts, after its read.
 -/
 
 /-- The result `r` is no error that aborts the whole run. -/
@@ -111,6 +113,20 @@ theorem noAbort_mstore (evm : Evm fork Nat) : NoAbort (mstoreStep evm) :=
   NoAbort.bind (errorsMeet_popWord _) fun _ =>
     NoAbort.bind (errorsMeet_popWord _) fun _ =>
       NoAbort.bind (errorsMeet_chargeGasAndMemory _ _ _) fun _ => NoAbort.ok _
+
+/-- MSTORE8 fails only out of gas or of stack. -/
+theorem noAbort_mstore8 (evm : Evm fork Nat) : NoAbort (mstore8Step evm) :=
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popWord _) fun _ =>
+      NoAbort.bind (errorsMeet_chargeGasAndMemory _ _ _) fun _ => NoAbort.ok _
+
+/-- A copy of a buffer to memory fails only out of gas or of stack. -/
+theorem noAbort_copyToMemory (base : Nat) (source : ByteArray) (evm : Evm fork Nat) :
+    NoAbort (copyToMemory base source evm) :=
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popWord _) fun _ =>
+      NoAbort.bind (errorsMeet_popWord _) fun _ =>
+        NoAbort.bind (errorsMeet_chargeGasAndMemory _ _ _) fun _ => NoAbort.ok _
 
 /-- KECCAK256 fails only out of gas or of stack. -/
 theorem noAbort_keccak256 (evm : Evm fork Nat) : NoAbort (keccak256Step evm) :=

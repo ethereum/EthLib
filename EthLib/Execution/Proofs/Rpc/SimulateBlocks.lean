@@ -216,6 +216,26 @@ private theorem planSimulate_spec {v : ChainView} {payload : SimulatePayload} {p
       · simp [throw, throwThe, MonadExceptOf.throw] at hxy
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- The forks of the blocks in a plan never decrease along the list. -/
+theorem planSimulate_forks_pairwise {v : ChainView} {payload : SimulatePayload} {p : BlockParam}
+    -- Take the choices of the node and the plan.
+    {choices : SimulateChoices} {plan : SimulatePlan}
+    -- Planning the simulation gives `plan`.
+    (h : v.planSimulate payload p choices = .ok plan) :
+    -- Every later block of the plan has a fork at or after each earlier block.
+    plan.blocks.Pairwise (fun a b => a.2 ≤ b.2) := by
+  obtain ⟨hMap, hOrder, hFork⟩ := planSimulate_spec h
+  have hPair : (plan.blocks.map Prod.fst).Pairwise
+      (fun a b => a.number < b.number ∧ a.time < b.time) := by
+    rw [hMap]
+    exact pairwise_of_checkOrder hOrder
+  rw [List.pairwise_map] at hPair
+  refine hPair.imp_of_mem fun {a b} ma mb increasing => ?_
+  obtain ⟨later, same, lower⟩ := ChainConfig.activeFork_mono (hFork a ma)
+    (Nat.le_of_lt increasing.1) (Nat.le_of_lt increasing.2)
+  rw [hFork b mb, Option.some.injEq] at same
+  exact same ▸ lower
+
 /-- Each block of a plan has a fork no earlier than the given fork.
 
 The given fork must be the active fork of the header of the base block. -/

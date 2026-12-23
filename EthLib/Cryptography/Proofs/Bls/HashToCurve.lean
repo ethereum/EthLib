@@ -359,7 +359,7 @@ theorem affine_of_sqrt_x2 {F : Type} [BaseField F] (u y : Fp2 F)
   rfl
 
 /-- Negating a nonzero element of `Fp` flips its parity, since `p` is odd. -/
-private theorem fp_sgn0_neg {a : Fp} (h : a ≠ 0) : BaseField.sgn0 (-a) = !BaseField.sgn0 a := by
+theorem fp_sgn0_neg {a : Fp} (h : a ≠ 0) : BaseField.sgn0 (-a) = !BaseField.sgn0 a := by
   have h0 : 0 < a.val := Nat.pos_of_ne_zero (fun hh => h (Fp.ext (hh.trans Fp.val_zero.symm)))
   have hlt := Fp.val_lt a
   have hv : (-a).val = Fp.modulus - a.val := by rw [Fp.val_neg, Nat.mod_eq_of_lt (by omega)]

@@ -77,6 +77,175 @@ Not yet released.
   `Run.validator_xmssPubkey_vrfRoot_fixed` (new, `Consensus/Proofs/Transition/ValidatorVrfKeys.lean`) proves it along every run that does not cross into PQ.
   `Run.randaoReveal_opens_initial_vrfRoot` (new, same file) shows that from PQ an accepted RANDAO reveal opens the VRF root its proposer held at the start of the run.
 
+- In Lean, the steps of GAS and of a call with no value of its own split into cases under any gas meter ([#7190](https://github.com/ethereum/EthLib/pull/7190)).
+  The state gas meter of EIP-8037 is one such meter.
+  GAS fails, or pays its price and pushes the gas left after the charge.
+  A call along a route fails, or at the greatest depth goes on with no message, or sends a message.
+  The frame after the call is stated field by field, all but its meter.
+  So is the sent message, all but its gas for CALL from Glamsterdam, and its reservoir is that of the meter after the payment.
+  `callStep_cases_of_routes`, `step_gas_cases`, `StepFails.keepReads`, `CallSkipped`, `CallSendsAny` and `CallResumed` (new, `Execution/Proofs/Evm/Logic/CallStepMeter.lean`) state and prove it.
+  `accessDelegation_of_routes_meter` (new, `Execution/Proofs/Evm/Logic/Route.lean`) reads a delegation under any meter, and `accessDelegation_of_routes` now follows from it.
+  `callStep_fails_of_missing` and `callStep_fails_of_missing_of_sendsValue` (`Execution/Proofs/Evm/Logic/CallSteps.lean`) now hold under any meter, and `callStep_fails_of_getCode_error` (new, same file) fails a call whose address has no readable code.
+
+- In Lean, a triple whose runner may fail on a named set of messages carries to the state gas meter of EIP-8037 ([#7188](https://github.com/ethereum/EthLib/pull/7188)).
+  Under one counter, the runner may fail only on the messages of a set `S`, named with the frame that sends each.
+  Under the state gas meter, the runner may fail only on the messages that cover one of `S`.
+  The frame that sends such a message follows the frame that sends the message of `S`.
+  `Evm.Logic.CoversMessage` (new) names those messages.
+  `Evm.Logic.HoareOn.meterCovers` and `Evm.Logic.SpecOn.covered` (new, `Execution/Proofs/Evm/Logic/MeterRun.lean`) prove it, with the hypotheses of `HoareUnder.meterCovers`.
+  `HoareUnder.meterCovers` and `SpecUnder.covered` now follow from them, with the set of every message.
+  `Evm.Logic.tableRunner_meetsOk` (new) shows that each frame of the runner under one counter meets the assumption under one counter.
+  It asks nothing of the errors of the runner of the state gas meter.
+
+- In Lean, the `alt_bn128` (EIP-197) and BLS12-381 (EIP-2537) pairings are powers of the reduced Tate pairing `f_{r,Q}(P)^((p^12 - 1) / r)`, with the `G2` point `Q` first, by exponents prime to `r` ([#7181](https://github.com/ethereum/EthLib/pull/7181)).
+  On `alt_bn128` the exponent is `24 u^3 + 18 u^2 + 6 u + 1`; on BLS12-381 it is `r - (4 |x|^3 - 2 |x|)`.
+  `ratioAt_zpow_eq_lines_zpow`, `shiftCoeff12`, `productCoeff12`, `isCertificate12`, `ateDivisor_sum_eq_of_certificate12` and `pow_eq_pow_of_zpow_eq` (new, `Cryptography/Proofs/MillerTate.lean`) give the general step.
+  `Ate.tateValue`, `pairingToTateExponent`, `tateToPairingExponent`, `tate_eq_pairing_pow`, `pairing_eq_tate_pow` and `coprime_pairingToTateExponent_modulus` (new, `Cryptography/Proofs/AltBn128/PairingTate.lean` and `Cryptography/Proofs/Bls/PairingTate.lean`) prove it for each curve.
+
+- In Lean, a gas-monotone counter specification that stops at a chosen point of a frame carries to any lawful gas meter, up to that point ([#7187](https://github.com/ethereum/EthLib/pull/7187)).
+  Either the run under the meter ends in a stopped frame, which meets the postcondition if it has no error.
+  Or the run passes a frame that meets the stop point under counters of arbitrarily large gas.
+  The counter run before that point holds no GAS, since GAS is not monotone in gas, and sends no message.
+  The run from that frame ends where the whole run ends, so a proof can go on past it, for example over a call.
+  `runFrame_of_hoareG_until` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) proves it, and `runFrame_of_hoareG` now follows from it.
+  `asCounter` (new, public) moves a frame to a counter of a given gas.
+  The simp lemma `at_asCounter` (new) reads a running frame of it field by field.
+
+- In Lean, the BLS12-381 curve `E(Fp)` has exactly `h * r` points, with the cofactor `h = 0x396c8c005555e1568c00aaab0000aaab` ([#7179](https://github.com/ethereum/EthLib/pull/7179)).
+  The effective cofactor clearing `[h_eff]` maps `E(Fp)` onto the `r`-subgroup, with `h` preimages for each point, and has the same kernel as `[h]`.
+  The simplified SWU map of G1 gives the RFC 9380 §6.6.2 model point for every square root on `Fp`, and EIP-2537 `MAP_FP_TO_G1` returns the cleared isogeny image of that point.
+  `G1.card_point`, `card_clearCofactorG1_fiber`, `exists_clearCofactorG1_eq` and `clearCofactorG1_isInfinity_iff` (new, `Cryptography/Proofs/Bls/G1CofactorClearing.lean`), `Z_not_isSquare` and `isSquare_g_exceptional` (new, `Cryptography/Proofs/Bls/MapToG1.lean`), `simpleSwuG1_eq_map_of_sqrt` (new, `Cryptography/Proofs/Bls/SimpleSwuG1Model.lean`), `HashToCurve.fp_sgn0_neg` (now public, `Cryptography/Proofs/Bls/HashToCurve.lean`) and `bls12MapFpToG1_eq_ok_rfc9380_iff` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/Map.lean`) prove it.
+
+- In Lean, two mplex endpoints over a reliable ordered pipe never refuse a frame that its sender accepted ([#7180](https://github.com/ethereum/EthLib/pull/7180)).
+  From empty tables, a side accepts every frame still in flight from its peer, in send order.
+  Once each side has received all that the other sent, both agree on the next ID of each opener.
+  Each table is then the other's, with local and remote swapped.
+  Two accepted runs with the same frames each way, in any order, leave the same table.
+  `eventFrames` and `StreamState.swapSides` (new, `Networking/Proofs/Libp2p/MplexFlight.lean`) state it, and `run_drain_inFlight`, `next_eq_peer_next`, `find?_eq_peer_find?`, `next_eq_of_mem_iff` and `find?_eq_of_mem_iff` (new, same file) prove it.
+
+- In Lean, an `eth_getProof` answer that passes its check against the root of a state gives the outcome of that state ([#7184](https://github.com/ethereum/EthLib/pull/7184)).
+  For an address with an account, it gives the account, the storage root and every slot word of the state; for an address with none, the fields of an absent account and the word 0 for each slot.
+  Otherwise a search over the answer and the state returns a collision of the hash.
+  `verify_sound_state`, `findGetProofCollision`, `findGetProofCollision_valid` and `findGetProofCollision_ofState` (new, `Execution/Proofs/State/AccountProofSound.lean`) prove it.
+
+- In Lean, one EIP-2537 BLS12-381 MSM call on two batches of pairs never costs more precompile gas than one call on each batch ([#7168](https://github.com/ethereum/EthLib/pull/7168)).
+  For two nonempty batches on G1, the costs are equal exactly when both batches have at least 128 pairs.
+  On G2, they are equal exactly when both have at least 127 pairs, or when each has 1 pair.
+  `bls12G1MsmGas_add_le`, `bls12G1MsmGas_add_eq_iff`, `discountG1_le_of_le` and `discountG1_of_le` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`), the same for G2 (new, `G2.lean`), and `msmDiscount_le_of_le` (new, `Gas.lean`) prove it.
+
+- In Lean, the Poly1305 modulus `2^130 - 5` is prime, and each tag of a message comes from `2^128` of the 256-bit one-time keys ([#7170](https://github.com/ethereum/EthLib/pull/7170)).
+  Two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys, Theorem 3.3 of Poly1305-AES, and two one-block messages reach it.
+  Within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.
+  Two encryptions under one key and nonce fit at most `8 * L` pairs of a clamped `r` and an `s`, with `L` the blocks of the longer MAC input.
+  The real pair forges a tag for any other input within the limits.
+  `prime_poly1305Modulus`, `card_range_clampR`, `card_clampR_fiber_eq`, `card_poly1305_eq`, `card_poly1305_eq_of_clampR`, `card_poly1305_pair_le`, `exists_poly1305_pair_sharp`, `macData_injective` and `exists_nonceReuse_keyRecovery` (new, `Cryptography/Proofs/ChaCha20Poly1305/Poly1305Security.lean`) prove it.
+
+- In Lean, an EIP-7702 authorization applied again, right after it applies without error, changes nothing, at every fork and under every gas meter ([#7167](https://github.com/ethereum/EthLib/pull/7167)).
+  Once an authority accepts an authorization, its nonce has grown by one, so it refuses every authorization at the nonce that it used.
+  Two equal authorizations next to each other in a list give the result of one.
+  `authorityAccepts_applyAuthorization_eq_false`, `applyAuthorization_repeat` and `foldlM_applyAuthorization_append_cons_cons_self` (new, `Execution/Proofs/Transactions/Authorization.lean`) prove it.
+
+- In Lean, the alt_bn128 twist over `Fp2` is cyclic with exactly `q (2 p - q)` points, and its Frobenius map `pi` satisfies `pi^2 - (6 u^2 + 1) pi + p = 0` ([#7169](https://github.com/ethereum/EthLib/pull/7169)).
+  Three fast `G_2` subgroup checks accept exactly the points `Q` of the twist with `q Q = O`, the check of ECPAIRING.
+  They come from El Housni, Guillevic and Piellard (ePrint 2022/352) and from Dai, Lin, Zhao and Zhou (ePrint 2022/348).
+  `card_twist_point`, `isAddCyclic_twist_point`, `frobenius_charpoly`, `mulNat_order_eq_infinity_iff_frobenius`, `mulNat_order_eq_infinity_iff_ate` and `mulNat_order_eq_infinity_iff_seed` (new, `Cryptography/Proofs/AltBn128/G2Subgroup.lean`) prove it.
+
+- In Lean, joining accepted consensus era files decodes to their groups, with positions moved by the bytes before them ([#7164](https://github.com/ethereum/EthLib/pull/7164)).
+  Two joined e2store files fail with the error code of the first file that fails.
+  A partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at the Version record of a group.
+  `decodeEra_append`, `decodeEra_append_mapError`, `decodeEra_append_splits_iff`, `decodeEra_eq_takeWhile_of_append`, `decodeEra_eq_dropWhile_of_append`, `decodeEra_concat_of_mapM`, `decodeEra_partition_iff` and `EraGroup.shiftDown_shiftUp` (new, `Consensus/Proofs/History/EraSplice.lean`) prove it, with the new `EraGroup.shiftUp` and `EraGroup.shiftDown`.
+
+- In Lean, starting an exit leaves an activated, unslashed validator slashable until its withdrawable epoch, past its exit epoch ([#7166](https://github.com/ethereum/EthLib/pull/7166)).
+  It holds for a voluntary exit at every fork and, from Electra, for the source of a consolidation.
+  A proposer slashing whose checks pass gives what slashing its proposer gives.
+  `initiateValidatorExit_slashable`, `processVoluntaryExit_slashable`, `queueConsolidation_slashable` and `processProposerSlashing_eq_slashValidator` (new, `Consensus/Proofs/Transition/ExitSlashing.lean`) prove it.
+
+- In Lean, the import of column sidecars that a node built itself has a closed form ([#7165](https://github.com/ethereum/EthLib/pull/7165)).
+  It keeps each built sidecar whose key is not yet seen, and only the first of each key.
+  It records that key, and publishes the sidecar when the node subscribes to its subnet.
+  It fails exactly when there is no column subnet and some such sidecar exists.
+  Importing the built sidecars in two parts, one after the other, gives the same result as importing them at once.
+  `importBuiltDataColumnSidecars_eq` (new, `Consensus/Proofs/Gossip/CrossSeed.lean`) proves it through `freshBuiltSidecars` (new), and `importBuiltDataColumnSidecars_append` (new) proves the split.
+  `sameDataColumnSidecarKey_comm` (new) shows that sharing a key is symmetric.
+
+- In Lean, upgrading a light client header through a middle fork gives the same result, header or error, as upgrading it directly ([#7163](https://github.com/ethereum/EthLib/pull/7163)).
+  So upgrading a header one fork at a time, through any chain of later forks, gives the same result as one direct upgrade.
+  `LightClientHeader.upgrade_bind_upgrade` (`Consensus/Proofs/LightClient/Upgrade.lean`) proves it.
+
+- In Lean, two gossipsub heartbeats in a row leave each mesh of a joined topic within `D_high` peers ([#7160](https://github.com/ethereum/EthLib/pull/7160)).
+  The heartbeats read the same peer scores, and no backoff held before the first one, for a peer of a joined topic, ends between them.
+  A heartbeat keeps each joined mesh exactly when the meshes are bounded and no graftable peer can fill a deficit.
+  A bounded mesh holds no peer twice, no negative peer and at most `D_high` peers.
+  The heartbeat of EthLib leaves out opportunistic grafting.
+  `MeshDeficitsExhausted`, `MeshesBounded`, `twoHeartbeats_mesh_eq`, `twoHeartbeats_meshesBounded`, `heartbeat_meshDeficitsExhausted`, `heartbeat_meshes_fixed_iff`, `heartbeat_noGraft_iff_of_meshesBounded` and `heartbeat_quiet_of_meshesBounded` (new, `Networking/Proofs/Gossip/HeartbeatSettling.lean`) prove it.
+  `peersOf_heartbeat_mesh`, `keepPeers_le`, `keepPeers_length`, `keepPeers_outbound`, `keepPeers_nodup` and `mem_graftCandidates` (`Networking/Proofs/Gossip/Heartbeat.lean`) are now public.
+
+- In Lean, a consensus run keeps the queue of pending partial withdrawals within `PENDING_PARTIAL_WITHDRAWALS_LIMIT` when its first state does, and so along every run from genesis ([#7158](https://github.com/ethereum/EthLib/pull/7158)).
+  From Gloas the queue has no limit in its type, so only the check on withdrawal requests keeps it within the limit.
+  `Run.pendingPartialWithdrawals_size_le` (new, `Consensus/Proofs/Transition/PartialWithdrawalQueueBound.lean`) proves it.
+  The lemmas that slots, epochs, slashings and consolidation requests keep the queue move there from `Consensus/Proofs/Transition/EffectiveFall.lean` and become public, and `processUpgrades_fromGloas` moves to `Consensus/Proofs/Transition/ForkBoundary.lean`.
+
+- In Lean, a backfill in batches fails at the first rejected batch, and otherwise goes on below the oldest accepted block ([#7159](https://github.com/ethereum/EthLib/pull/7159)).
+  When a node lowers its earliest available slot and prepends blocks below the old one, a range answer changes exactly when its start lies in the gap that opens.
+  That gap runs from the new earliest available slot up to the old one, which it excludes.
+  `backfillBlocks_append_of_error`, `backfillBlocks_append_of_ok` and `serveBlocksByRange_eq_of_olderPrefix_iff` (new, `Consensus/Proofs/ReqResp/Serving.lean`) prove it.
+
+- In Lean, distinct keys of the KZG blob-binding game, and distinct well-formed batches of cells, encode to distinct bytes ([#7155](https://github.com/ethereum/EthLib/pull/7155)).
+  So an oracle on those keys is one on the bytes that the real hash reads.
+  `HashKey.challengeInput_injective`, `HashKey.challengeInput_ne_cellBatch` and `CellBatch.challengeInput_injOn` (new, `Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) prove it.
+  The three challenges now hash named byte encodings: `blobChallengeInput`, `openingBatchChallengeInput` (`Cryptography/Kzg/Core.lean`) and `cellBatchChallengeInput` (`Cryptography/Kzg/Cells.lean`), with unchanged bytes.
+  `flatMap_inj_of_length_of_forall_mem` (new, `Base/Proofs/List.lean`) and `blsFieldToBytes_injective` (new, `Cryptography/Proofs/Kzg/Polynomials.lean`) are the shared facts they use.
+
+- In Lean, a genesis state built from deposits that passes `isValidGenesisState` has at least `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT` active validators at its current epoch ([#7152](https://github.com/ethereum/EthLib/pull/7152)).
+  `initializeBeaconStateFromEth1_active_of_isValidGenesisState` (new, `Consensus/Proofs/Transition/Genesis.lean`) and `Genesis.active_of_isValidGenesisState` (new, `Consensus/Proofs/Transition/Trace.lean`) prove it.
+  When that count is nonzero, such a state has an active validator, so `dutiesResponse_proposer_no_active` does not apply to it.
+
+- In Lean, from Istanbul, a full stack at SELFBALANCE with gas for its price halts the frame on a stack overflow ([#7156](https://github.com/ethereum/EthLib/pull/7156)).
+  `stack_overflowG_of_selfbalance` and `stack_overflow_of_selfbalance` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts and keeps its starting state and substate.
+  Besides the opcode, the premises are that the fork is Istanbul or later, the stack holds 1024 words and the gas is at least 5.
+
+- In Lean, a status filter keeps the entries of the unfiltered Beacon API builders answer that pass it, in order, and a request with no identifier and no filter lists every registry index that fits in 64 bits, in increasing order ([#7153](https://github.com/ethereum/EthLib/pull/7153)).
+  `stateBuilders_eq_filter` and `map_index_stateBuilders_nil_nil` (new, `Consensus/Proofs/BeaconApi/Registries.lean`) prove these facts for a state from Gloas on.
+
+- In Lean, two chain views built by `viewOf` from the same configuration with an explicit genesis context return the same `eth_config` answer when their head block number and timestamp match ([#7144](https://github.com/ethereum/EthLib/pull/7144)).
+  `ethConfig_eq_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves it.
+  `ChainView.configReport_congr` (new, `Execution/Proofs/Rpc/Config.lean`) is the general fact: the report reads only the view's genesis context, fork rules and Merge block, and the head's number and timestamp.
+  The given context itself stays trusted.
+
+- In Lean, a committee subscription built from a Beacon API attester duty meets the committee count check of attestation gossip and gets the subnet that gossip computes ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
+  This holds on any state that chain steps reach from an ancestor of the duty state, when activity of the duty epoch is fixed at that ancestor.
+  `AttesterDuty.committeesAtSlot_eq_of_chainSteps` and `BeaconCommitteeSubscription.subnet_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) prove the equal count, then the index bound and the subnet.
+  `getCommitteeCountPerSlot_eq_of_chainSteps` moves to `Consensus/Proofs/Transition/ActiveKept.lean`.
+
+- In Lean, the forks of blocks in an `eth_simulateV1` plan never decrease.
+  So when the first planned block with calls is from Glamsterdam, or no planned block has calls, tracing transfers leaves the answer unchanged ([#7143](https://github.com/ethereum/EthLib/pull/7143)).
+  `pairwise_of_checkOrder` (new, `Execution/Proofs/Rpc/Simulate.lean`) orders the planned blocks, `planSimulate_forks_pairwise` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) orders their forks, and `planSimulate_glamsterdam_le_or_nil_iff_first` and `simulate_traceTransfers_of_first_calls` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) reduce the hypothesis to the first planned block with calls.
+
+- In Lean, from Glamsterdam, a call with less gas than the price it knows before it reads the callee halts the frame ([#7142](https://github.com/ethereum/EthLib/pull/7142)).
+  `price_shortG_of_callStep` and `price_short_of_callStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, CALL, CALLCODE, DELEGATECALL or STATICCALL halts the frame and keeps its starting state and substate.
+  Besides the opcode, one premise is that the fork is Glamsterdam or later.
+  The other is that the gas is below the sum of the price of the access to the address, the price of the value for CALL and CALLCODE, and the growth of memory.
+  The error is out of gas, or a write in a static context for CALL with a nonzero value in a static frame.
+  `callStep_eq_error_of_gas_lt` (new, same file) is the step fact: the call step fails with that error.
+
+- In Lean, a state that the Beacon API names in a reachable store reports the zero root at each checkpoint at epoch 0, when a chain from the genesis state of deposits reaches the anchor state ([#7140](https://github.com/ethereum/EthLib/pull/7140)).
+  `GenesisCheckpointsZero.of_reachable` (new, `Consensus/Proofs/BeaconApi/StateQueries.lean`) carries that property from the anchor state to each kept state, and `finalityCheckpoints_of_resolveStateId` (new, same file) gives the answer for a named state.
+
+- In Lean, a KZG vanishing polynomial, when its construction succeeds, takes at each point `x` the product of `x - r` over its roots `r` ([#7137](https://github.com/ethereum/EthLib/pull/7137)).
+  `evalPolyAt_vanishingPolynomialcoeff` (new, `Cryptography/Proofs/Kzg/Polynomials.lean`) proves `evalPolyAt v x = (xs.toList.map (x - ·)).prod` when `vanishingPolynomialcoeff xs = .ok v`.
+
+- In Lean, on a reachable fork-choice store, the same-slot check of block processing agrees with the comparison of the voted block's slot to the attestation slot that fork choice and gossip make ([#7139](https://github.com/ethereum/EthLib/pull/7139)).
+  `Store.ReachableAt.isAttestationSameSlot_eq` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) proves `isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot)` on the state of a block, for a vote for its ancestor at a slot after the slot of the anchor state, with both that slot and the slot before it in the window of roots.
+
+- In Lean, the encoded headers of a validated chain segment answer an eth GetBlockHeaders request that rises and skips no block, across fork changes ([#7138](https://github.com/ethereum/EthLib/pull/7138)).
+  `checkHeaders_complete` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for a request that starts at the first block, by number or by hash, and asks for at least as many headers.
+  `encodedBlockHeader` (new, same file) gives the wire form of a header: its RLP item and the bytes that encode it.
+  `headerParent_toItem` (new, `Execution/Proofs/Network/Blocks.lean`) reads the parent hash back from the item of a header.
+
+- In Lean, the Beacon API sync committee rewards of every member sum to the participant reward times the signed seats minus the unsigned seats ([#7132](https://github.com/ethereum/EthLib/pull/7132)).
+  `syncCommitteeRewards_sum` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) proves that sum for a request that names no validator, counting the set bits of the sync aggregate.
+  `seatsReward_eq` (new, same file) writes the reward of one validator as the participant reward times twice its signed seats minus all its seats.
+
 - In Lean, the conversion of an RFC 8259 value to a document is characterized for numbers, arrays, and objects ([#7126](https://github.com/ethereum/EthLib/pull/7126)).
   `Number.toJsonNumber_eq_none_iff` (new, `Base/Proofs/Json/Document.lean`) proves that a number has no Lean JSON number exactly when its power of ten exceeds 100000, the limit EthLib sets under RFC 8259 §9.
   `Value.toJson_arr` (new, same file) proves that an array converts item by item, in order, or stops at the first refused item.
@@ -7358,6 +7527,11 @@ Not yet released.
   `padToMessage` moves from `Cryptography/Xmss/Checks.lean` to `Cryptography/Xmss/Types.lean`, in the same namespace.
   Eight messages that Foundry computed are pinned in `tests/execution/pq_registration/registration_messages.json`.
 
+- In Lean, `servesAccountRange` (new, `Execution/Network/Snap.lean`) says whether an AccountRange answer follows GetAccountRange (0x00) of snap.md, for the accounts that a node holds under each state root ([#7182](https://github.com/ethereum/EthLib/pull/7182)).
+  It wants the accounts from the starting hash up to the limit hash, then the first account after the limit hash, and it accepts any prefix of them, with at least one account when one is wanted.
+  Unlike the rule for storage, it reads the limit hash: an answer holds one account past it at most.
+  `accountRangeWanted_eq_none_iff`, `servesAccountRange_of_none`, `servesAccountRange_of_some`, `servesAccountRange_wanted`, `servesAccountRange_nil_of_some`, `mem_of_servesAccountRange` and `getLast_of_servesAccountRange` (new, `Execution/Proofs/Network/Snap.lean`) state its properties.
+
 - The Python package installs the `ethlib-statetest` and `ethlib-t8n` commands ([#6878](https://github.com/ethereum/EthLib/pull/6878)).
   `ethlib-statetest` runs the state tests of fixture files and writes their results.
   It reads each transaction from `txbytes`, or else from `transaction` and `indexes`, signed with its `secretKey`.
@@ -7392,6 +7566,39 @@ Not yet released.
   Use the sender's current nonce and include the network sidecar when the transaction carries blobs.
   A nonce below the sender's gets code 1 and a nonce above it gets code 2.
   An invalid proof frame or missing payment approval gets `-32003`.
+
+- In Lean, `Evm.Logic.tableRunner_lift` (`Execution/Proofs/Evm/Logic/MeterRun.lean`) takes a set `S` of messages on which the runner under one counter may fail ([#7188](https://github.com/ethereum/EthLib/pull/7188)).
+  Its last frame fails on a message of `S` (`FailsOn`), not on any message (`AbortsBy`).
+  The frame that it reaches then fails on a message that covers one of `S`.
+  For the old hypothesis, pass `endsIn.imp_right AbortsBy.failsOn` with `S := fun _ _ => True`, and read the old conclusion through `FailsOn.abortsBy`.
+  `Evm.Logic.tableRunner_meets` becomes `tableRunner_meetsOk`: it takes `MeetsOk` (pass `Meets.meetsOk`) and concludes `MeetsOk`.
+  The abort half of `Meets`, and `Evm.Logic.tableRunner_error` behind it, are no longer stated.
+
+- In Lean, the checks of a Merkle proof and of a range proof reject a node on the path that Appendix D of the Yellow Paper never builds ([#7186](https://github.com/ethereum/EthLib/pull/7186)).
+  A node held inside its parent must encode in fewer than 32 bytes, and a node held by hash in 32 or more, except the root.
+  A child given as bytes must be empty or a 32-byte hash, also off the path.
+  A branch must set at least two of its 16 children and its value, and the child of an extension must be a branch.
+  Before, such a proof passed when its hashes matched; the errors `inlineNode` (109), `hashedNode` (110), `sparseBranch` (111) and `extensionChild` (112) are new.
+  `decodeNode_eq_ok_iff` (`Execution/Proofs/Trie/Proof.lean`) adds these conditions to what the decoding accepts.
+  `decodeNode_extension`, `decodeNode_branch`, `walk_extension`, `walk_branch_nil`, `walk_branch_cons` and `resolve_hash` (same file) and `lookupNode_hash` (`Execution/Proofs/Trie/Range.lean`) take them as hypotheses.
+  `decodeNode_seventeen` states them, and the extension case of `walk_decoded` follows the new `followBranch`.
+  `resolve_unencoded`, `follow_child`, `resolve_binding` and `lookupNode_unencoded` take the new argument `isRoot` of `resolve` and `lookupNode`.
+
+- In Lean, the check of a Merkle proof for one key reads a leaf with an empty value as no value, as it already read a branch whose value is empty ([#7177](https://github.com/ethereum/EthLib/pull/7177)).
+  Appendix D of the Yellow Paper reads the empty value `()` of a branch as no key, a trie with a root holds no empty value, and the export already returned no bytes for both.
+  `walk_leaf` and `walk_decoded` (`Execution/Proofs/Trie/Proof.lean`) state the leaf case with the condition that the value is not empty.
+  `verifyProof_value_ne_empty` (new, same file) proves that a verified value is never empty.
+
+- In Lean, `Ate.frobenius_generator` is renamed `Point2.frobenius_generator` and moves to `Cryptography/Proofs/AltBn128/G2Order.lean` ([#7169](https://github.com/ethereum/EthLib/pull/7169)).
+  Replace the old name with the new one; the statement is unchanged.
+
+- In Lean, `ProposalAt.extendsPayload_of_timely` and `ProposalAt.paymentRelease_of_timely` no longer take proofs of a positive slot duration and of the verification of the parent payload ([#7131](https://github.com/ethereum/EthLib/pull/7131)).
+  `VoteAt.head_full_of_timely` no longer takes the proof of verification.
+  `Store.isAncestor_full_getHead_of_shouldExtendPayload`, `Store.isAncestor_full_getHead_of_timely` and `Store.Reachable.isAncestor_full_getHead_of_timely` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) no longer take it either.
+  Omit the `slots` and `verified` arguments; the conclusions are unchanged.
+  `ProposalAt.exists_fresh_root` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) gives the root of the proposed block, at which the store of the proposer held no block.
+  `Store.isPayloadVerified_of_mem_getNodeChildren` (new, `Consensus/Proofs/ForkChoice/Head.lean`) gives payload verification for a full child.
+  `Store.isPayloadVerified_of_mem_getFilteredNodeTree` (new, `PayloadReveal.lean`) gives it for a full node of the filtered tree.
 
 - In Lean, rounding an amount down to an increment fails with a division by zero on a zero increment, as the consensus specification does.
   `roundToIncrement` (`Consensus/Churn.lean`) and `getValidatorFromDeposit` (`Consensus/Transition/Operations.lean`) return an `Except ArithError`, and give `.error .divisionByZero`.

@@ -1906,6 +1906,8 @@ theorem activeStep_processConsolidationRequest {electra : .pectra ≤ fork}
 
 The epoch must be at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
 
+That bound is capped at `2^64 - 1`.
+
 Neither run may cross into PQ, whose upgrade changes the registry and the rule of the count.
 -/
 theorem getCommitteeCountPerSlot_eq_of_chainSteps {config : Config} {checks : SignatureChecks}

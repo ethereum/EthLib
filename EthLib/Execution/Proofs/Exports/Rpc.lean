@@ -2,7 +2,10 @@ module
 
 public import EthLib.Execution.Exports.Rpc
 import all EthLib.Execution.Exports.Rpc
+import all EthLib.Base.Exports.Result
 import EthLib.Execution.Proofs.Blocks.History
+import EthLib.Execution.Proofs.Rpc.Config
+import EthLib.Base.Proofs.Except
 
 /-!
 # Proofs: the chain view of the RPC export
@@ -10,6 +13,10 @@ import EthLib.Execution.Proofs.Blocks.History
 A run of each block on all the records before it gives the records of the view.
 
 From Paris the view passes only the last 255 recent blocks, which gives the same records.
+
+When the configuration names the genesis context, views built from it answer `eth_config` alike.
+
+That holds when their heads have the same block number and timestamp.
 -/
 
 @[expose] public section
@@ -134,5 +141,91 @@ theorem recordsOf_eq (verifiers : Evm.ProofVerifiers) (config : ChainConfig) (ch
   -- Each step is the next record on all the records before it.
   rw [nextRecord_eq verifiers config checkSeal lowest _ records rfl]
   simp only [bind_assoc]
+
+/-- A view built from a configuration that names a genesis context keeps that context.
+
+It also keeps the fork rules and the Merge fork block that it reads from that configuration. -/
+private theorem viewOf_genesis_context {verifiers : Evm.ProofVerifiers} {inputs : ViewInputs}
+    {view : ChainView} {context : Base.Hash32 × Nat}
+    (contextRead : configGenesis inputs.1.toJson = .ok (some context))
+    (built : viewOf verifiers inputs = .ok view) :
+    view.genesis = some context ∧
+      Base.ChainConfig.Exports.configOfJson inputs.1.toJson = .ok view.config ∧
+      configNat inputs.1.toJson "mergeForkBlock" = .ok view.mergeForkBlock := by
+  rcases inputs with ⟨raw, stateBytes, blocks, ⟨head, safe, finalized⟩, network, sealCheck⟩
+  dsimp only at contextRead ⊢
+  unfold viewOf at built
+  dsimp only at built
+  rw [contextRead, Base.ok_bind] at built
+  obtain ⟨mergeBlock, mergeRead, built⟩ := Base.bind_ok_iff.mp built
+  obtain ⟨config, configRead, built⟩ := Base.bind_ok_iff.mp built
+  obtain ⟨_, _, built⟩ := Base.bind_ok_iff.mp built
+  obtain ⟨_, _, built⟩ := Base.bind_ok_iff.mp built
+  -- Every refusal of the export is an error, so it contradicts the built view.
+  obtain _ | ⟨first, rest⟩ := blocks
+  · cases built
+  dsimp only at built
+  rw [pure_bind] at built
+  obtain ⟨⟨fork, lowest⟩, _, built⟩ := Base.bind_ok_iff.mp built
+  dsimp only at built
+  -- The lowest block passes the checks of its fork, state root and transactions.
+  by_cases active : config.activeFork lowest.header.number lowest.header.timestamp.toNat = some fork
+  on_goal 2 => rw [ite_eq_right active] at built; cases built
+  rw [ite_eq_left active] at built
+  obtain ⟨root, _, built⟩ := Base.bind_ok_iff.mp built
+  by_cases sameRoot : root = lowest.header.stateRoot
+  on_goal 2 => rw [ite_eq_right sameRoot] at built; cases built
+  rw [ite_eq_left sameRoot] at built
+  by_cases empty : lowest.transactions.isEmpty = true
+  on_goal 2 => rw [ite_eq_right empty] at built; cases built
+  rw [ite_eq_left empty] at built
+  obtain ⟨record, _, built⟩ := Base.bind_ok_iff.mp built
+  -- Block zero gives its own context, which must then equal the one the configuration names.
+  rcases blockZero : record.genesis with _ | actual <;> rw [blockZero] at built <;>
+    dsimp only at built
+  on_goal 2 =>
+    by_cases same : context = actual
+    on_goal 2 => rw [ite_eq_right same] at built; cases built
+    rw [ite_eq_left same] at built
+    subst same
+  all_goals
+    obtain ⟨_, genesisRead, built⟩ := Base.bind_ok_iff.mp built
+    cases genesisRead
+    obtain ⟨records, _, built⟩ := Base.bind_ok_iff.mp built
+    -- The records are not empty, and the head is the last one.
+    split at built
+    · cases built
+    split at built
+    case isFalse => cases built
+    cases built
+    exact ⟨rfl, configRead, mergeRead⟩
+
+/-- Views built from one configuration that names a genesis context answer `eth_config` alike.
+
+That holds when their heads have the same block number and timestamp. -/
+theorem ethConfig_eq_of_viewOf {oneVerifiers otherVerifiers : Evm.ProofVerifiers}
+    {oneInput otherInput : ViewInputs} {one other : ChainView} {context : Base.Hash32 × Nat}
+    -- One view is built from its inputs, with its proof verifiers.
+    (oneBuilt : viewOf oneVerifiers oneInput = .ok one)
+    -- The other view is built from its own inputs, with its own proof verifiers.
+    (otherBuilt : viewOf otherVerifiers otherInput = .ok other)
+    -- Both inputs carry the same configuration.
+    (sameConfig : oneInput.1.toJson = otherInput.1.toJson)
+    -- The configuration gives an explicit genesis hash and timestamp.
+    (genesisRead : configGenesis oneInput.1.toJson = .ok (some context))
+    -- Both views have heads at the same block number.
+    (sameNumber : one.head.block.header.number = other.head.block.header.number)
+    -- Both views have heads at the same timestamp.
+    (sameTime : one.head.block.header.timestamp = other.head.block.header.timestamp) :
+    -- Both views return the same `eth_config` answer.
+    one.ethConfig = other.ethConfig := by
+  obtain ⟨oneGenesis, oneConfig, oneMerge⟩ := viewOf_genesis_context genesisRead oneBuilt
+  obtain ⟨otherGenesis, otherConfig, otherMerge⟩ :=
+    viewOf_genesis_context (sameConfig ▸ genesisRead) otherBuilt
+  rw [sameConfig, otherConfig, Except.ok.injEq] at oneConfig
+  rw [sameConfig, otherMerge, Except.ok.injEq] at oneMerge
+  unfold ChainView.ethConfig
+  rw [ChainView.configReport_congr (oneGenesis.trans otherGenesis.symm) oneConfig.symm
+    oneMerge.symm sameNumber sameTime]
 
 end EthLib.Execution.Rpc.Exports

@@ -378,4 +378,11 @@ theorem headerNumber_toItem {fork : Fork} (h : Blocks.Header fork) :
   simp [headerNumber, HEADER_NUMBER_INDEX, Item.toItems, bind, Except.bind]
   exact LawfulCodec.ofItem_toItem _
 
+/-- Reading the first field of a header's RLP item gives its parent hash. -/
+theorem headerParent_toItem {fork : Fork} (h : Blocks.Header fork) :
+    headerParent (Codec.toItem h) = .ok h.parentHash := by
+  rw [Blocks.Header.toItem_eq]
+  simp only [headerParent, Item.toItems, ok_bind]
+  exact LawfulCodec.ofItem_toItem _
+
 end EthLib.Execution.Network

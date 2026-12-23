@@ -45,6 +45,14 @@ theorem addOrderOf_generator : addOrderOf (toPoint generator) = Fr.modulus := by
   rw [← toPoint_mulNat _ isOnCurve_generator, mulNat_order_generator]
   rfl
 
+/-- The Frobenius map of the twist sends `P2` to `p P2`, with `p` reduced modulo `q`. -/
+theorem frobenius_generator :
+    AltBn128.frobenius generator = mulNat (Fp.modulus % Fr.modulus) generator := by
+  -- The inverse that ends the scalar product is taken by the Euclidean algorithm.
+  unfold mulNat Fp2.inv
+  rw [instFieldOps_eq_euclidOps]
+  decide +kernel
+
 end Point2
 
 end EthLib.Cryptography.AltBn128

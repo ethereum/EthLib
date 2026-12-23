@@ -64,7 +64,7 @@ def rangeProofBelow (hash : ByteArray → Hash32) (nodes : List (Hash32 × ByteA
     -- On the path of an end, it takes the nodes of the range proof.
     | .boundary =>
       referencedNodes nodes reference ++
-        match (lookupNode nodes reference).bind decodeNode with
+        match (lookupNode nodes reference pre.isEmpty).bind decodeNode with
         | .ok (.extension keySegment subnode) =>
           if keySegment = path.take keySegment.length then
             rangeProofBelow hash nodes left right fuel subnode (pre ++ keySegment) entries
@@ -185,8 +185,9 @@ private theorem honest_of_prefix {entries : List (List Nibble × ByteArray)} {pr
 /-- The walk follows a reference with the node that the range check reads for it. -/
 private theorem resolve_referencedNodes (hash : ByteArray → Hash32)
     {nodes : List (Hash32 × ByteArray)} (hnodes : ∀ node ∈ nodes, node.1 = hash node.2)
-    {reference item : Item} (h : lookupNode nodes reference = .ok item) (rest : List ByteArray) :
-    resolve hash reference (referencedNodes nodes reference ++ rest) = .ok (item, rest) := by
+    {reference item : Item} {isRoot : Bool} (h : lookupNode nodes reference isRoot = .ok item)
+    (rest : List ByteArray) :
+    resolve hash reference (referencedNodes nodes reference ++ rest) isRoot = .ok (item, rest) := by
   cases reference with
   | list items =>
     simp only [lookupNode, Except.ok.injEq] at h
@@ -211,6 +212,10 @@ private theorem resolve_referencedNodes (hash : ByteArray → Hash32)
           simp only [beq_iff_eq] at hmatch hhash
           simp only [Option.map_some, Option.toList_some, List.cons_append, resolve, hsize,
             ↓reduceIte, ← hhash, hmatch]
+          -- The node passes the size check, as the check of the range reads it.
+          cases hlong : (isRoot || decide (32 ≤ encoded.size))
+          · simp [hlong] at h
+          simp only [hlong, ↓reduceIte] at h ⊢
           cases hdecode : decode encoded with
           | error => simp [hdecode, Except.mapError] at h
           | ok decoded =>
@@ -250,7 +255,8 @@ private theorem follow_rangeProofBelow
       path.length < fuel' →
       -- For any nodes `rest`, the walk follows the key's path on its proof, then `rest`.
       ∀ rest, follow hash fuel' reference path
-          (rangeProofBelow hash nodes left right fuel reference pre entries path ++ rest) =
+          (rangeProofBelow hash nodes left right fuel reference pre entries path ++ rest)
+          pre.isEmpty =
         -- It gives the value that the entries give the key, and leaves the nodes `rest`.
         .ok (lookupAt entries pre.length path, rest)
   | 0, _, _, _, _, _, _, hcheck, _, _, _, _, _, _ => by cases hcheck
@@ -297,13 +303,13 @@ private theorem follow_rangeProofBelow
             obtain ⟨encoded, hencode, rfl⟩ := encode_of_encodeInternalNode hheld
             obtain ⟨below, hbelow⟩ := proofBelow_ok hash (path.length + 1) hnode path
             simp only [hencode, hbelow, pure, Except.pure]
-            exact follow_child hash hencode (walk_honest hash fuel' (path.length + 1)
-              (honest_of_prefix hpre hnodup hvalues) hfuel (Nat.lt_succ_self _) hnode hbelow)
+            exact fun rest => follow_child hash hencode (walk_honest hash fuel' (path.length + 1)
+              (honest_of_prefix hpre hnodup hvalues) hfuel (Nat.lt_succ_self _) hnode hbelow) rest
           · simp [hnode, hheld, hsame] at hcheck
     | boundary =>
       simp only [hplace] at hcheck ⊢
       obtain ⟨fuel', rfl⟩ : ∃ n, fuel' = n + 1 := ⟨fuel' - 1, by omega⟩
-      cases hlookup : lookupNode nodes reference with
+      cases hlookup : lookupNode nodes reference pre.isEmpty with
       | error => simp [hlookup, Except.mapError, Bind.bind, Except.bind] at hcheck
       | ok item =>
         intro rest
@@ -338,6 +344,8 @@ private theorem follow_rangeProofBelow
                 by_cases hentries : entries = [(pre ++ restOfKey, value)]
                 · subst hentries
                   rw [lookupAt_single, List.drop_left, List.nil_append]
+                  -- The value of the entry is not empty, so the leaf sets the key.
+                  simp [hvalues _ List.mem_cons_self]
                 · simp [hentries, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
               · -- A key outside the range: no entry here, and the key is another one.
                 rw [ite_eq_right hin] at hcheck
@@ -365,7 +373,45 @@ private theorem follow_rangeProofBelow
                 · simp [hentries, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
             | extension keySegment subnode =>
               dsimp only at hcheck ⊢
-              have hsegment : keySegment ≠ [] := ((decodeNode_eq_ok_iff _ _).mp hdecode).2 _ _ rfl
+              obtain ⟨hsegment, -, hchildRef⟩ :=
+                ((decodeNode_eq_ok_iff _ _).mp hdecode).2.1 _ _ rfl
+              -- The check reads the child where the proof holds it, or builds it from the entries.
+              have hsplit : (rangePlace left right (pre ++ keySegment) = .boundary →
+                    ∃ child, lookupNode nodes subnode = .ok child ∧ isBranchItem child = true) ∧
+                  (rangePlace left right (pre ++ keySegment) = .inside →
+                    ∃ subnodes value, patricialize hash entries (pre ++ keySegment).length =
+                      .ok (some (.branch subnodes value))) ∧
+                  (if (entries.all fun x => (pre ++ keySegment).isPrefixOf x.fst) = true then
+                    checkSubtree hash nodes left right fuel subnode (pre ++ keySegment) entries
+                  else throw RangeError.mismatch) = .ok result := by
+                cases hdeep : rangePlace left right (pre ++ keySegment) with
+                | boundary =>
+                  simp only [hdeep, ↓reduceIte, reduceCtorEq] at hcheck
+                  cases hl : lookupNode nodes subnode with
+                  | error => simp [hl] at hcheck
+                  | ok child =>
+                    cases hb : isBranchItem child
+                    · simp [hl, hb, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw]
+                        at hcheck
+                    · simp only [hl, hb, ↓reduceIte] at hcheck
+                      exact ⟨fun _ => ⟨child, rfl, hb⟩, nofun, hcheck⟩
+                | inside =>
+                  simp only [hdeep, ↓reduceIte, reduceCtorEq, List.length_append] at hcheck ⊢
+                  cases hp : patricialize hash entries (pre.length + keySegment.length) with
+                  | error => simp [hp] at hcheck
+                  | ok node =>
+                    simp only [hp] at hcheck
+                    rcases node with _ | (_ | _ | ⟨subnodes, value⟩)
+                    all_goals try simp [throw, throwThe, MonadExcept.throw,
+                      MonadExceptOf.throw] at hcheck
+                    exact ⟨nofun, fun _ => ⟨subnodes, value, rfl⟩, hcheck⟩
+                | before =>
+                  simp only [hdeep, ↓reduceIte, reduceCtorEq] at hcheck
+                  exact ⟨nofun, nofun, hcheck⟩
+                | after =>
+                  simp only [hdeep, ↓reduceIte, reduceCtorEq] at hcheck
+                  exact ⟨nofun, nofun, hcheck⟩
+              obtain ⟨hboundary, hinside, hcheck⟩ := hsplit
               by_cases hprefixes :
                   (entries.all fun x => (pre ++ keySegment).isPrefixOf x.fst) = true
               · rw [ite_eq_left hprefixes] at hcheck
@@ -393,7 +439,75 @@ private theorem follow_rangeProofBelow
                   have ih := follow_rangeProofBelow hash hnodes hleft fuel hcheck hfull' hright
                     hpre' hnodup hvalues (fuel' := fuel')
                     (by simp only [List.length_drop]; omega) rest
-                  rwa [List.length_append] at ih
+                  have hdeeper : (pre ++ keySegment).isEmpty = false := by simp [hsegment]
+                  rw [List.length_append, hdeeper] at ih
+                  refine followBranch_of_follow ih fun item rest' hresolve => ?_
+                  -- The child that the walk reaches is a branch, wherever its subtree lies.
+                  obtain ⟨fuel, rfl⟩ : ∃ f, fuel = f + 1 := by
+                    cases fuel with
+                    | zero => cases hcheck
+                    | succ fuel => exact ⟨fuel, rfl⟩
+                  rw [rangeProofBelow] at hresolve
+                  rw [checkSubtree] at hcheck
+                  cases hdeep : rangePlace left right (pre ++ keySegment) with
+                  | boundary =>
+                    -- The proof holds the child, which the check reads as a branch.
+                    obtain ⟨child, hl, hb⟩ := hboundary hdeep
+                    simp only [hdeep, hdeeper] at hresolve
+                    rw [List.append_assoc, resolve_referencedNodes hash hnodes hl] at hresolve
+                    cases hresolve
+                    exact hb
+                  | inside =>
+                    -- The entries build the child, a branch, which its parent holds.
+                    obtain ⟨subnodes, value, hp⟩ := hinside hdeep
+                    simp only [hdeep, hp, Bind.bind, Except.bind, Except.mapError] at hcheck
+                    cases hheld : encodeInternalNode hash (some (.branch subnodes value)) with
+                    | error => simp [hheld] at hcheck
+                    | ok held =>
+                      simp only [hheld] at hcheck
+                      by_cases hsame : held = subnode
+                      · subst hsame
+                        obtain ⟨encoded, hencode, rfl⟩ := encode_of_encodeInternalNode hheld
+                        obtain ⟨below, hbelow⟩ := proofBelow_ok hash
+                          ((path.drop keySegment.length).length + 1) hp
+                          (path.drop keySegment.length)
+                        simp only [hdeep, hp, hencode, hbelow, Bind.bind, Except.bind, pure,
+                          Except.pure, List.append_assoc] at hresolve
+                        split at hresolve
+                        · rw [List.nil_append, resolve_unencoded] at hresolve
+                          cases hresolve
+                          simp [unencoded, isBranchItem]
+                        · rename_i hlong
+                          rw [List.singleton_append,
+                            resolve_hash hash hencode (.inr (Nat.not_lt.mp hlong))] at hresolve
+                          cases hresolve
+                          simp [unencoded, isBranchItem]
+                      · simp [hsame] at hcheck
+                  | before =>
+                    -- The key is at least the first end, so it is not below the subtree.
+                    have := append_lt_of_rangePlace_before hdeep (path.drop keySegment.length)
+                    rw [← hfull'] at this
+                    exact absurd hleft (List.not_le.mpr this)
+                  | after =>
+                    -- The subtree after the range holds the child, so the key is after it too.
+                    obtain ⟨last, hlast, hlt⟩ :=
+                      lt_append_of_rangePlace_after hdeep (path.drop keySegment.length)
+                    rw [← hfull'] at hlt
+                    simp only [hdeep] at hcheck
+                    have hne : subnode ≠ .bytes .empty := by
+                      rintro rfl
+                      rcases hchildRef with h | ⟨digest, h, hsize⟩
+                      · cases h
+                      · cases h
+                        exact hsize ByteArray.size_empty
+                    by_cases hentries : entries.isEmpty = true
+                    · simp only [hentries, ↓reduceIte, Except.ok.injEq] at hcheck
+                      rcases hright with hright | hright
+                      · simp only [hlast, Option.all_some, decide_eq_true_eq] at hright
+                        exact absurd hlt (List.not_lt.mpr hright)
+                      · subst hright
+                        simp [hne] at hcheck
+                    · simp [hentries] at hcheck
                 · rw [ite_eq_right hfollow, ite_eq_right hfollow,
                     lookupAt_extension_none hcommon hfollow]
                   rfl
@@ -455,7 +569,8 @@ private theorem follow_rangeProofBelow
                         ((List.filter_sublist.map _).nodup hnodup)
                         (fun entry hmem => hvalues entry (List.mem_filter.mp hmem).1)
                         (fuel' := fuel') (by simp only [List.length_cons] at hfuel; omega) rest
-                      rw [List.length_append, List.length_singleton] at ih
+                      rw [List.length_append, List.length_singleton,
+                        show (pre ++ [nibble]).isEmpty = false by simp] at ih
                       rw [lookupAt_branch]
                       exact ih
                 · simp [hlong, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
@@ -465,7 +580,7 @@ private theorem follow_rangeProofBelow
 private theorem verifyProof_of_follow (hash : ByteArray → Hash32) {root : Hash32}
     {key : ByteArray} {proof : List ByteArray} {value : Option ByteArray}
     (h : follow hash ((bytesToNibbleList key).length + 1) (.bytes ⟨root.toArray⟩)
-      (bytesToNibbleList key) proof = .ok (value, [])) :
+      (bytesToNibbleList key) proof true = .ok (value, [])) :
     verifyProof hash root false key proof = .ok value := by
   unfold follow at h
   -- A proof of no nodes cannot resolve the root, so the proof has a node and reads as itself.
@@ -474,7 +589,7 @@ private theorem verifyProof_of_follow (hash : ByteArray → Hash32) {root : Hash
     simp [resolve, size_hashBytes, Except.bind] at h
   simp only [verifyProof, keyPath_eq, Bool.false_eq_true, ↓reduceIte, Bind.bind,
     readNodes_of_ne_nil hash root hne]
-  cases hres : resolve hash (.bytes ⟨root.toArray⟩) proof with
+  cases hres : resolve hash (.bytes ⟨root.toArray⟩) proof true with
   | error => simp [hres, Except.bind] at h
   | ok next =>
     simp only [hres, Except.bind] at h ⊢
@@ -574,7 +689,7 @@ theorem verifyProof_rangeKeyProof
           have hwalk := follow_rangeProofBelow hash hnodes hstart _ hverify
             (path := bytesToNibbleList ⟨key.toArray⟩) (List.nil_append _).symm hright
             (fun _ _ => List.nil_prefix) hnodup hvalues (Nat.lt_succ_self _) []
-          rw [List.append_nil] at hwalk
+          rw [List.append_nil, List.isEmpty_nil] at hwalk
           rw [verifyProof_of_follow hash hwalk, ← hobj, List.length_nil]
           -- One path means one key.
           simp only [lookupAt, List.drop_zero, List.find?_map, Option.map_map]

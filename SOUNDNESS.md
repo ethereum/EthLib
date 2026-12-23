@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1653 | 166 |
-| altair | 1673 | 170 |
-| bellatrix | 1683 | 171 |
-| shapella | 1693 | 170 |
-| dencun | 1707 | 171 |
-| pectra | 1733 | 171 |
-| fusaka | 1739 | 171 |
-| glamsterdam | 1855 | 180 |
-| hegota | 1852 | 185 |
-| pq | 1848 | 197 |
+| phase0 | 1655 | 166 |
+| altair | 1675 | 170 |
+| bellatrix | 1685 | 171 |
+| shapella | 1695 | 170 |
+| dencun | 1709 | 171 |
+| pectra | 1735 | 171 |
+| fusaka | 1741 | 171 |
+| glamsterdam | 1857 | 180 |
+| hegota | 1854 | 185 |
+| pq | 1851 | 197 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -658,6 +658,8 @@ Let `pi` be the map `(x, y) -> (x^q, y^q)`, and let the quotient for `Q` have th
 Let `z^(N n)` be 1 for every nonzero `z`, with `n = sum_j c_j q^j`.
 Then the pairing is linear in a point `P` fixed by `pi`, when `N` is even, and linear in `Q`.
 `Q` lies in a group that `pi` maps into itself, and where `pi` fixes only `O`.
+`ratioAt_zpow_eq_lines_zpow` (`Proofs/MillerTate.lean`) proves that a power of that quotient at `P` is a power of Miller's function of `m` at `P`.
+It needs a polynomial multiplier that turns the ate divisor into a multiple of Miller's divisor of `m`.
 `frobenius_of_mem` (`Proofs/Bls/AteFrobenius.lean`) applies these results to BLS12-381, where `pi` acts as the BLS parameter `x = -|x|` on the untwist of `G2`.
 `eq_zero_of_frobenius_eq` proves that `pi` fixes only `O` there, because `r` does not divide `|x| + 1`.
 `frobenius_iterate_seven` proves that `pi^7` acts as `|x|` there, because `r` divides `|x|^7 + |x|`.
@@ -666,6 +668,8 @@ Then the pairing is linear in a point `P` fixed by `pi`, when `N` is even, and l
 `ateValue_add_left` (`Proofs/Bls/PairingAte.lean`) proves that Miller's function of `|x|` and `Q`, at `P` and raised to `N`, is linear in a point `P` that `pi` fixes.
 `ateValue_add_right` proves that it is linear in `Q` on the untwist of `G2`.
 `pairing_eq_ateValue` proves that the pairing of a valid finite point `P` of `G1` and a valid point `Q` of the subgroup of `G2` is that value raised to `p^6`.
+`tate_eq_pairing_pow` and `pairing_eq_tate_pow` (`Proofs/Bls/PairingTate.lean`) prove that the pairing and the reduced Tate pairing `f_{r,Q}(P)^N` are powers of each other.
+The exponent is `r - (4 |x|^3 - 2 |x|)`, and its inverse modulo `r` goes back.
 The alt_bn128 section lists the same application to alt_bn128.
 
 The pairing of the two generators equals the value that [draft-irtf-cfrg-pairing-friendly-curves-11](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-pairing-friendly-curves-11) publishes in Appendix B.
@@ -740,6 +744,16 @@ For G1, `MapToCurve.isoG1Hom` (`Proofs/Bls/MapToG1Hom.lean`) is the 11-isogeny o
 `MapToCurve.dualG1Hom` maps back, and `dualG1Hom_comp_isoG1Hom` and `isoG1Hom_comp_dualG1Hom` prove that both compositions are multiplication by 11.
 `card_ker_isoG1Hom` and `card_ker_dualG1Hom` prove that both kernels have 11 points.
 No theorem states the degree of the map as a rational map.
+
+For G1 with `Z = 11`, `Z_not_isSquare` and `isSquare_g_exceptional` (`Proofs/Bls/MapToG1.lean`) prove the two conditions the model needs: `Z` is not a square, and `g(B' / (Z A'))` is.
+`simpleSwuG1_eq_map_of_sqrt` (`Proofs/Bls/SimpleSwuG1Model.lean`) then proves that the map of §6.6.2 as written gives the model's point for every choice of square root on `Fp`.
+Its `sgn0` is that of §4.1 for `m = 1`, the parity of the value in `ZMod p`.
+Its constants are the library's `A'`, `B'` and `Z`, whose definitions hold the values that §8.8.1 prints.
+No theorem restates them as the RFC writes them.
+`G1.card_point` (`Proofs/Bls/G1CofactorClearing.lean`) proves `#E(Fp) = h * r`, with `h = 0x396c8c005555e1568c00aaab0000aaab` the cofactor of the pairing-friendly curves draft, §4.2.1.
+`clearCofactorG1_inSubgroup` (same file) proves that `[h_eff]` maps `E(Fp)` into the `r`-subgroup.
+`exists_clearCofactorG1_eq` proves that it reaches every point of that subgroup, and `card_clearCofactorG1_fiber` that each such point has `h` preimages.
+`clearCofactorG1_isInfinity_iff` proves that `[h_eff]` and `[h]` send the same valid points to infinity.
 
 `discreteTVDist_fpFromBytesL` (`Proofs/Bls/HashToFieldUniform.lean`) proves that a coordinate that the hash to the field reads from 64 uniform bytes is at statistical distance `b (p - b) / (p 2^512)` from uniform, with `b = 2^512 mod p`, and `discreteTVDist_fpFromBytesL_lt` that this is below `2^-134`.
 RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharper bound holds only for this `p`.
@@ -1016,6 +1030,9 @@ The alt_bn128 theorems check the constants and the group law of `G_1`, which the
 `instField` (`Proofs/AltBn128/Fp2.lean`) proves that `Fp2` is a field, and `toPoint_add` (`Proofs/AltBn128/Twist.lean`) proves the group law of the twist that holds `G_2`.
 `mulNat_order_eq_infinity_iff` proves that the `G_2` subgroup check of ECPAIRING accepts exactly the points `Q` on the twist with `q Q = O`.
 `addOrderOf_generator` (`Proofs/AltBn128/G2Order.lean`) proves that the generator `P2` of EIP-197 lies on the twist and has order `q`.
+`card_twist_point` and `isAddCyclic_twist_point` (`Proofs/AltBn128/G2Subgroup.lean`) prove that the twist is cyclic with exactly `q (2 p - q)` points.
+`frobenius_charpoly` proves that the Frobenius map `pi` of the twist satisfies `pi^2 - (6 u^2 + 1) pi + p = 0` on every point.
+`mulNat_order_eq_infinity_iff_frobenius`, `mulNat_order_eq_infinity_iff_ate` and `mulNat_order_eq_infinity_iff_seed` prove that three fast `G_2` subgroup checks (ePrint 2022/352 and 2022/348) accept exactly the points with `q Q = O`.
 `instField` (`Proofs/AltBn128/Fp12.lean`) proves that `Fp12`, where the pairing lands, is a field with the product of the specification.
 `card_eq` proves that it has `p^12` elements, and `irreducible_poly` that `X^12 - 18 X^6 + 82` is irreducible over `ZMod p`.
 `finalExponentiation_eq_pow` (`Proofs/AltBn128/FinalExponentiation.lean`) proves that the final exponentiation of the pairing check raises its argument to `(p^12 - 1) / q`.
@@ -1034,7 +1051,7 @@ The pairing law is stated as a structure, `AltBn128.PairingLaws` (`Proofs/AltBn1
 It states the check of EIP-197: the pairs `(a_i P1, b_i P2)` pass exactly when `sum_i a_i b_i = 0`.
 `PairingLaws.of_bilinear` (`Proofs/AltBn128/PairingBilinear.lean`) derives it from one smaller hypothesis, `PairingBilinear`: `e(a P1, b P2) = e(P1, P2)^(a b)` for all `a` and `b` in `Fr`.
 `AltBn128.pairingLaws` (`Proofs/AltBn128/PairingAte.lean`) proves `AltBn128.PairingLaws` from it.
-`Ate.frobenius_generator` (`Proofs/AltBn128/PairingAte.lean`) proves, by a kernel computation on the twist, that the Frobenius map of the specification sends `P2` to `p P2`.
+`Point2.frobenius_generator` (`Proofs/AltBn128/G2Order.lean`) proves, by a kernel computation on the twist, that the Frobenius map of the specification sends `P2` to `p P2`.
 `Ate.frobenius_of_mem` proves that `pi` acts as `p` on the untwist of `G_2`.
 `Ate.eq_zero_of_frobenius_eq` proves that `pi` fixes only `O` there, because `q` does not divide `p - 1`.
 `Ate.ratioDivisor_ateLines` proves that the three values of the pairing, with the verticals through the two sums, have the divisor `s ((Q') - (O)) + ((pi Q') - (O)) + ((pi^8 Q') - (O)) - ((pi^9 Q') - (O))`, with `s = 6 u + 2`.
@@ -1042,6 +1059,8 @@ It states the check of EIP-197: the pairs `(a_i P1, b_i P2)` pass exactly when `
 `Ate.ateValue_add_left` proves that these lines at `P`, raised to `N`, are linear in a point `P` that `pi` fixes.
 `Ate.ateValue_add_right` proves that they are linear in `Q'` on the untwist of `G_2`.
 `Ate.pairing_eq_ateValue` proves that the pairing of a finite `P` on the curve and a `Q` on the twist whose untwist lies in `G_2` is that value.
+`tate_eq_pairing_pow` and `pairing_eq_tate_pow` (`Proofs/AltBn128/PairingTate.lean`) prove that the pairing and the reduced Tate pairing `f_{q,Q'}(P)^N` are powers of each other, for every `Q` that passes the subgroup check.
+The exponent is `24 u^3 + 18 u^2 + 6 u + 1`, and its inverse modulo `q` goes back.
 `Point2.nsmul_order_eq_zero_iff` (`Proofs/AltBn128/G2Torsion.lean`) proves that every point `Q` with `q Q = O` on the twist is a multiple of `P2`, as EIP-197 says.
 `Point2.mulNat_order_eq_infinity_iff_exists` restates it for the subgroup check of ECPAIRING, and `Point.exists_eq_mulNat_generator` (`Proofs/AltBn128/Order.lean`) does the same for `P1`.
 `exists_mulNat_generator_of_decodePair` (`Execution/Proofs/Evm/Precompiles/AltBn128/Pairing.lean`) combines them: every pair that ECPAIRING decodes is a pair of multiples of the generators, where the law above holds.
@@ -1264,6 +1283,19 @@ The theorems hold for every input, with no evaluation of test vectors in the ker
 Like the theorems above, they are about what the definitions compute, not about their security or their timing.
 The Python tests compare the bindings with the RFC 7748 and RFC 8439 vectors.
 The million-iteration X25519 vector requires `ETHLIB_SLOW_VECTORS=1`.
+
+Poly1305 has security theorems too (`Proofs/ChaCha20Poly1305/Poly1305Security.lean`).
+They count one-time keys among all `2^256`, so they bound probabilities only for a uniform one-time key.
+RFC 8439 §2.5 requires that key to be unpredictable, and the AEAD derives it with ChaCha20, whose pseudorandomness no theorem proves.
+`prime_poly1305Modulus` proves that `2^130 - 5` is prime.
+`card_range_clampR` and `card_clampR_fiber_eq` prove that the clamp of `r` takes `2^106` values, each from `2^150` keys.
+`card_poly1305_eq` proves that each tag of a message comes from `2^128` keys, and `card_poly1305_eq_of_clampR` gives `2^22` keys for each clamped `r`.
+`card_poly1305_pair_le` proves Theorem 3.3 of [Poly1305-AES](https://cr.yp.to/mac/poly1305-20050329.pdf): two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys.
+`exists_poly1305_pair_sharp` proves that two one-block messages reach that bound.
+`macData_injective` proves that, within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.
+`exists_nonceReuse_keyRecovery` proves that two encryptions under one key and nonce fit at most `8 * L` pairs of a clamped `r` and an `s`, with `L` the blocks of the longer MAC input.
+The real pair of the one-time key forges a tag for any other AAD and ciphertext within the limits.
+RFC 8439 §4 forbids that reuse; the theorem bounds how many pairs fit, not the cost of finding them.
 
 ### libp2p TLS certificates
 
@@ -2377,6 +2409,14 @@ These rules are not modelled:
 
 The subnets that the node subscribes to are an input; the source says only that they come from its custody and its sampling.
 
+`importBuiltDataColumnSidecars_eq` (`Consensus/Proofs/Gossip/CrossSeed.lean`) gives the import in closed form through `freshBuiltSidecars`.
+Those are the built sidecars whose key is not seen, in order, and only the first of each key.
+The import publishes each of those whose subnet the node subscribes to, and records the keys of all of them.
+It fails exactly when the configuration has no column subnet and one of them exists.
+`importBuiltDataColumnSidecars_append` shows that importing the built sidecars in two parts, the second from the seen keys after the first, gives one import.
+It follows from it by induction that importing them one at a time gives the same sidecars, seen keys and failures as one import.
+So a batch behaves as the source requires of each built sidecar, which it treats as if gossip had sent it.
+
 `findSdh_valid_bytes` (`Proofs/Kzg/Binding.lean`) is the evaluation binding of single proofs.
 Let the check accept one commitment at one point with two different values.
 Then a search over the two openings returns a strong Diffie–Hellman solution for the secret.
@@ -2504,7 +2544,12 @@ From Berlin, the constant price of BALANCE, EXTCODESIZE, EXTCODECOPY and EXTCODE
 From Glamsterdam, EXTCODESIZE and EXTCODECOPY add a second warm access for the read of the code, by EIP-8038.
 EXTCODESIZE and EXTCODECOPY abort when the state lacks the code of the account, but they pay their price first.
 So below the price their errors halt only the frame (`errorsMeet_accountStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsState.lean`).
-SELFBALANCE is the only one of these that can overflow the stack, and no rule covers that overflow.
+SELFBALANCE is the only one of these that can overflow the stack.
+`Logic.stack_overflow_of_selfbalance` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a full stack at SELFBALANCE from Istanbul, with the one-counter meter, outside a pure frame, which does not admit SELFBALANCE (EIP-8141).
+SELFBALANCE pays its price of 5 (EIP-1884 §Specification), then pushes the balance of the current account (`readFrame_of_length_eq`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
+With at least the price in gas, the frame halts on a stack overflow, and keeps its starting state and substate.
+SELFBALANCE records the read of the current account before it pays, and the halt discards that record with the rest of the step.
+Below the price, `Logic.gas_short_of_accountStep` applies instead.
 `Logic.gas_short_of_sload` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for too little gas at SLOAD, at every fork with the one-counter meter.
 Its constant price is 50, then 200 from Tangerine Whistle (EIP-150) and 800 from Istanbul (EIP-1884).
 From Berlin, it is 100, the price of a warm read, and a cold read costs more by EIP-2929.
@@ -2532,7 +2577,21 @@ The rule leaves out a creation that pays the price and then fails: init code ove
 `Logic.create_halts_of_isStatic` and `Logic.create2_halts_of_isStatic` (`Proofs/Evm/Logic/Static.lean`) state that a step from any static frame at CREATE or CREATE2 halts it with an error, whatever its gas.
 The halt tactic does not apply this rule, since it has no case for an opcode that sends a message.
 A creation pops three or four words and pushes one, so it cannot overflow the stack.
-No rule covers a stack overflow or too little gas at the other instructions or the calls.
+`Logic.price_short_of_callStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for CALL, CALLCODE, DELEGATECALL and STATICCALL from Glamsterdam with less gas than the price they know before they read the callee, with the one-counter meter; in a pure frame, it assumes that the opcode is admitted and the callee is a precompile that EIP-8141 allows.
+That price is the access to the address, 3000 when cold and 100 when warm, plus 11300 for a nonzero value at CALL and CALLCODE, plus the growth of memory.
+The access is cold or warm by EIP-2929 §Specification.
+From Glamsterdam, EIP-8038 sets the cold price (§Parameters) and the price of the value (§`CALL`/`CALLCODE`).
+The frame checks that price before it reads the address (EIP-7928, Gas Validation Before State Access).
+The frame halts out of gas, or for CALL with a nonzero value in a static frame on the error of a write in a static context, and keeps its starting state and substate.
+`Logic.callStep_eq_error_of_gas_lt` (same file) states that the step fails with that error, and neither error aborts the run.
+The halt keeps the frame from before the step, so it keeps the substate without the access to the address.
+Before Glamsterdam no check comes before the access to the address, and a later halt keeps that access, so no rule that keeps the starting substate holds there.
+The halt tactic does not apply this rule, since it has no case for an opcode that sends a message.
+The rule leaves out a call that pays that price and then fails, on the access to a delegate or the price of a new account.
+`Logic.callStep_fails_of_routes` (`Proofs/Evm/Logic/CallSteps.lean`), `Logic.callStep_value_fails_of_routes` and `Logic.callStep_callcode_value_fails_of_routes` (`Proofs/Evm/Logic/Call.lean`) state that such a step fails, or halts the frame with an error.
+Each asks for less gas than the price of the call before the gas it passes on.
+A call pops six or seven words and pushes one, so it cannot overflow the stack.
+No rule covers a stack overflow or too little gas at the other instructions, or too little gas at a call before Glamsterdam.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.
@@ -3475,7 +3534,12 @@ So the sum is taken in the full group of points of each curve.
 Each scalar `m_i` is the integer of its 32 bytes, not reduced modulo the subgroup order, as EIP-2537 allows.
 `inSubgroup_of_mem_g1Msm` and `inSubgroup_of_mem_g2Msm` prove that every decoded point lies in the subgroup.
 `toPoint_g1Msm_generator` and `toPoint_g2Msm_generator` apply this to the generator with any scalar.
+
 `G1.lean` and `G2.lean` also bound the MSM discounts, so an MSM never costs more than its separate multiplications.
+`bls12G1MsmGas_add_le` and `bls12G2MsmGas_add_le` prove that one MSM call on two batches of pairs never costs more precompile gas than one call on each batch.
+`bls12G1MsmGas_add_eq_iff` and `bls12G2MsmGas_add_eq_iff` prove when the two costs are equal for two nonempty batches.
+On G1 they are equal exactly when both batches have at least 128 pairs.
+On G2 they are equal exactly when both have at least 127 pairs, or when each has 1 pair.
 
 `bls12Pairing_eq_ok_iff` (`Pairing.lean` in the same directory) proves that the pairing check succeeds exactly when every padding is zero and every point decodes with the subgroup check.
 It then returns the word of `pairingCheck` on the decoded pairs.
@@ -3490,6 +3554,7 @@ So `bls12MapFpToG1_isOk_iff` and `bls12MapFp2ToG2_isOk_iff` (`Map.lean`) prove t
 `inSubgroup_of_bls12MapFpToG1_eq_ok` and `inSubgroup_of_bls12MapFp2ToG2_eq_ok` prove that every output encodes a valid point of the subgroup.
 `bytesToG1_of_bls12MapFpToG1_eq_ok` and `bytesToG2_of_bls12MapFp2ToG2_eq_ok` prove that the point decoder, with the subgroup check, accepts that output.
 `bls12MapFpToG1_pad` and `bls12MapFp2ToG2_pad` prove that the padded encoding of every field element succeeds with enough gas.
+`bls12MapFpToG1_eq_ok_rfc9380_iff` (`Map.lean`) proves that every output of `MAP_FP_TO_G1` encodes the library's isogeny and cofactor clearing applied to the RFC 9380 §6.6.2 model point, for every choice of square root on `Fp`.
 
 No theorem relates the module to the execution-specs code it follows.
 
@@ -3888,6 +3953,10 @@ That covers the frame transactions of EIP-8141 (`Execution/Proofs/Transactions/F
 
 `chargesWithin_nat` proves this last condition for the meter up to BPO5.
 `chargesWithin_stateGasMeter` proves it for the meter of EIP-8037.
+
+`authorityAccepts_applyAuthorization_eq_false` proves that an authority refuses every authorization at the nonce of one it has just accepted, since its nonce has grown by one.
+`applyAuthorization_repeat` proves that an authorization applied again, right after it applies without error, changes nothing, at every fork and under every gas meter.
+`foldlM_applyAuthorization_append_cons_cons_self` proves that two equal authorizations next to each other, anywhere in a list, give the result of one.
 
 ### Merkle Patricia Trie
 
@@ -4950,6 +5019,16 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
   It takes only outbound peers that it may GRAFT, until it holds `D_out` outbound peers or runs out of them.
   So a mesh at `D_low` takes no peer to reach `D`, and one that holds at least `D_out` outbound peers is unchanged.
 - No mesh holds a peer with a negative score.
+- After two heartbeats, the second has only pruned the meshes above `D_high`, so the meshes are bounded (`twoHeartbeats_mesh_eq`, `twoHeartbeats_meshesBounded`, `Networking/Proofs/Gossip/HeartbeatSettling.lean`).
+  A bounded mesh of a joined topic holds no peer twice, no negative peer and at most `D_high` peers.
+  This needs `D_low ≤ D ≤ D_high`, `D_out ≤ D`, and the same peer scores at both heartbeats, with no other step of the router between them.
+  It also needs that no backoff held before the first heartbeat, for a peer of a joined topic, ends between them.
+- After one heartbeat, at a time when no peer has become graftable since it, no graftable peer can fill a deficit of a mesh (`heartbeat_meshDeficitsExhausted`).
+  A deficit is fewer than `D_low` peers, or fewer than `D_out` outbound peers for an outbound peer.
+- A heartbeat keeps each joined mesh exactly when the meshes are bounded and no deficit can be filled at its time (`heartbeat_meshes_fixed_iff`).
+  On bounded meshes, it names no GRAFT event under the same condition (`heartbeat_noGraft_iff_of_meshesBounded`).
+  It then keeps the backoffs, sends no GRAFT or PRUNE and leaves the meshes bounded (`heartbeat_quiet_of_meshesBounded`).
+  This holds for the heartbeat of EthLib, which leaves out opportunistic grafting: that grafting can still change such a mesh.
 - A mesh of a joined topic pruned for oversubscription keeps `D_out` outbound peers, or all the outbound peers it held once its negative peers left.
   This needs `D ≤ D_high` and `D_out ≤ D`.
 - Every peer added to a mesh gets a GRAFT, and the heartbeat names its arrival for the score (`heartbeat_graft_event`).
@@ -5162,6 +5241,11 @@ A reset, or a close each way, takes the stream out of the table, and the rules b
 `step_find?_of_ne` (`Networking/Proofs/Libp2p/MplexSession.lean`) proves that an accepted frame changes the state of its own stream only.
 `run_receive_writeAfterClose` proves that, from an empty table, once the peer has closed or reset a stream, this side refuses its later data on it, or drops it once the stream has closed both ways.
 `closed_of_reset` and `closed_of_closes` prove that a reset, or a close each way, closes a stream, and `run_closed_stays` that a closed stream never opens again.
+`run_drain_inFlight` (`Networking/Proofs/Libp2p/MplexFlight.lean`) proves that, from empty tables over a reliable ordered pipe, a side accepts every frame still in flight from its peer.
+The pipe is not modelled: this theorem assumes that each side's received frames are a prefix of its peer's sent frames.
+It rests on EthLib's choice to accept and drop the peer's frames that cross a reset by this side, a case the source leaves open.
+`next_eq_peer_next` and `find?_eq_peer_find?` prove that, once each side has received all that the other sent, both agree on the next ID of each opener and hold mirrored tables.
+`next_eq_of_mem_iff` and `find?_eq_of_mem_iff` prove that two accepted runs with the same frames each way, in any order, leave the same table.
 
 An event of `run` is a frame paired with whether this side received it or sends it.
 The events on streams that this side opened never change the streams that the peer opened, and the reverse holds too.
@@ -5302,6 +5386,9 @@ For this form, EthLib takes two readings:
 Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.nextNumber_eq_none_iff`).
 A header after it fails with `pastGenesis`, which carries the two numbers and no expected one (`followsIn_eq_error_pastGenesis`).
 No theorem checks a header against the chain or its validity rules.
+In the other direction, `checkHeaders_complete` (`Execution/Proofs/Network/ChainHeaders.lean`) proves that the encoded headers of a validated chain segment pass `checkHeaders`.
+It covers a rising request that skips no block, starts at the first block, by number or by hash, and asks for at least as many headers.
+Falling and skipping requests remain open.
 
 ### The block bodies of the eth protocol
 
@@ -5721,6 +5808,17 @@ The fork of the envelope chooses the scheme, so EthLib assumes, as the source do
 EthLib takes the skip when the state is at PQ and the epoch of the block is before the PQ fork epoch; `verifyBackfilledEnvelopeSignature_of_before_pq` states it.
 The model does not say when a node runs the signature check, nor how it stores the envelopes that it cannot check.
 
+The networking specification caps an answer to a request for blocks by range at the request limit of the fork.
+That limit is `MAX_REQUEST_BLOCKS` before Deneb and `MAX_REQUEST_BLOCKS_DENEB` from Deneb, so a backfill fetched with such requests runs in batches.
+`backfillBlocks_append_of_error` shows that a rejected batch makes the backfill of it and any older batch fail with the same error.
+`backfillBlocks_append_of_ok` shows that after an accepted batch, the backfill goes on with the next batch below its oldest block.
+`serveBlocksByRange_eq_of_olderPrefix_iff` takes blocks prepended below the earliest available slot.
+It shows that, with the earliest available slot lowered, a range answer changes exactly when its start lies in the gap that the lowered slot opens.
+That gap runs from the new earliest available slot up to the old one, which it excludes.
+The caller supplies the relation between the two histories.
+The new blocks come first, each below the old earliest available slot, and that slot does not rise.
+No theorem derives that relation from a backfill.
+
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
 The source adds that a node that serves all blocks of the retention period of sidecars, but not all sidecars, gives the earliest slot from which it serves all sidecars.
 `advertisedEarliestSlot` takes that rule, with the start of the retention period as an input that the caller computes: the earlier first slot of the blob and column retention periods.
@@ -5915,6 +6013,13 @@ Neither is the type of a block record, so the choice reads no block that is not 
 `decodeEra_versionAt` and `decodeEra_groupRecords` (`Consensus/Proofs/History/Era.lean`) state that the position a group records is that of the Version record right before its indices.
 `decodeEra_entry` states that every entry that marks no empty slot has its block.
 `decodeEra_emptySlot` states that every empty slot but the first slot of the era repeats the block root of the slot before it.
+
+The [era document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md?plain=1#L52) says that each group is a full, independent era file, so groups can be split and combined.
+`decodeEra_append` and `decodeEra_concat_of_mapM` (`Consensus/Proofs/History/EraSplice.lean`) state that joining accepted files decodes to their groups, with the positions of each file moved by the byte sizes of the files before it.
+`decodeEra_append_mapError` states that two joined e2store files fail with the error code of the first file that fails.
+Otherwise they decode to the groups of both, the right ones moved up by the size of the left file.
+`decodeEra_append_splits_iff` and `decodeEra_partition_iff` state that a partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at the Version record of a group.
+`decodeEra_eq_takeWhile_of_append` and `decodeEra_eq_dropWhile_of_append` state that, at such a cut, the halves decode to the groups before the cut and to the groups after it, moved back.
 
 ### The parts of an ere file
 
@@ -8638,6 +8743,9 @@ The upgraded header has the upgrade of the payload header of the body, by `Light
 In each of these theorems, the alternative is a SHA-256 collision that a search names.
 The search is over the two branch climbs, or over the hash inputs of two execution header roots.
 
+`LightClientHeader.upgrade_bind_upgrade` (`Consensus/Proofs/LightClient/Upgrade.lean`) shows that upgrading a header through a middle fork gives the same result, header or error, as upgrading it directly.
+So upgrading a header one fork at a time, through any chain of later forks, gives the same result as one direct upgrade.
+
 From Gloas, `isValidLightClientHeader_parentBlockHash` binds the block hash of a header at a slot from Gloas to the parent block hash of the bid of a Gloas body.
 `isValidLightClientHeader_executionBlockHash` binds it, for an earlier slot from Capella, to the block hash of the payload of a body from Capella to Fulu that is from Deneb exactly when the slot is.
 For such a slot, `getLcExecutionRoot_rebuild` shows that the execution root is rebuilt from the block hash.
@@ -9364,7 +9472,10 @@ From Gloas it also needs the conditions of the honest block of Gloas.
   It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
   On the PQ branch it holds at every fork: from PQ, `BuilderDebtCovered` lets a builder that has started to exit still owe queued withdrawals and the reserve of the late path, but no pending payment.
   The upgrade to PQ queues the payments of a builder that did not register and that reached the quorum, and makes that builder withdrawable; the sweep of builders pays such a builder only once the payload has read the whole queue.
-  The others are assumptions with no proof of preservation yet: each registry has at most 2^40 entries, the next withdrawal index leaves room for one payload, and the queue of partial withdrawals has fewer than 2^64 entries.
+  `Run.pendingPartialWithdrawals_size_le` (`Consensus/Proofs/Transition/PartialWithdrawalQueueBound.lean`) bounds the queue of partial withdrawals by `PENDING_PARTIAL_WITHDRAWALS_LIMIT` along a run whose first state meets that bound, as every state before Gloas does, so along every run from genesis.
+  That limit is a 64-bit value, so the bound gives the condition that the queue has fewer than 2^64 entries.
+  The statements above take that condition as a hypothesis.
+  The other conditions are assumptions with no proof of preservation yet: each registry has at most 2^40 entries and the next withdrawal index leaves room for one payload.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
 Then the block, signed by the proposer, passes the block step of a run with the signature and state-root checks, it is an honest step, and it gives the flag to every honest member of those slots.
@@ -9691,6 +9802,17 @@ The drift of that bound is counted from the anchor, so the bound loosens as the 
 The theorem assumes that every block was imported with the setting of the signature checks of the run from genesis, and that no upgrade is due at a held slot.
 It also assumes a run from a genesis built from deposits to the anchor state, and the stake floor at each held state up to one epoch past the justified epoch.
 
+`Store.ReachableAt.isAttestationSameSlot_eq` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) ties the same-slot check of block processing to that of fork choice and gossip.
+Take the state of a block of a reachable store, and a vote for the ancestor of that block at the vote slot.
+The vote slot is after the slot of the anchor state, and both the vote slot and the slot before it are in the window of roots of the state.
+The check on that state then says whether the voted block sits at the vote slot, as fork choice and gossip compare it.
+Let that block be the one that includes the vote.
+Block processing keeps the slot and the roots of the state (`processBlock_slot` in `Consensus/Proofs/Transition/Slot.lean`, `processBlock_blockRoots` in `TargetVotes.lean`).
+The check reads only those (`isAttestationSameSlot_congr`), so it gives the same answer on the state that processes the vote.
+Under the same bounds, a vote off that chain can get the other answer: the check then never returns true, while fork choice and gossip may still find the voted block at the vote slot.
+The theorem assumes the invariant at the anchor state, an anchor block at or before the anchor state, a buffer of roots that covers at least two epochs, and no overflow of the vote slot plus that buffer.
+It also assumes an anchor state that does not hash to the zero root.
+
 `Store.ReachableAt.isViableLeaf_finalized` shows that each viable leaf of a reachable store has the finalized block as its checkpoint block at the finalized epoch.
 The viability check of the specification passes at a genesis finalized epoch whatever the root, so `Store.isViableLeaf_finalized` (`Ghost.lean`) leaves that epoch out.
 In a reachable store the finalized checkpoint is then the anchor checkpoint, and only the anchor block can hold the leaf's chain at slot 0.
@@ -9864,6 +9986,16 @@ The fork versions at the target epochs stay hypotheses, as in the single slashin
 A validator that an accepted slashing leaves slashed was slashed already, or it is in both attestations.
 In the second case it was slashable at the epoch of the state before the slashing.
 `processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
+
+Starting an exit does not shield a validator from slashing, at any fork: by its definition, the slashable check ends at the withdrawable epoch, not the exit epoch.
+`initiateValidatorExit_slashable`, `processVoluntaryExit_slashable` and, from Electra, `queueConsolidation_slashable` (`Consensus/Proofs/Transition/ExitSlashing.lean`) show it for the record the exit leaves.
+Its exit epoch is after the current epoch.
+If the validator was activated by the current epoch, it is slashable exactly when it was unslashed, at each epoch from the current one up to, not including, the exit epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+That includes the epochs from its exit epoch on, where it is not active.
+A full withdrawal request starts the same exit (`withdrawalRequest_cases`).
+`processAttesterSlashing_slashed_of_slashable` then slashes it when an accepted attester slashing names it.
+`processProposerSlashing_eq_slashValidator` shows that a proposer slashing whose checks pass gives what slashing its proposer gives.
+The statements are about the record the exit leaves; a later state keeps the window only while that record keeps its epochs.
 
 Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
 
@@ -10707,6 +10839,10 @@ Each chain blob schedule must start at genesis or at a fork time, as EIP-7892 ti
 The head must have reached every scheduled fork block because the reported fork IDs depend on those blocks.
 The method also needs the genesis hash and timestamp, which the export reads from block zero or takes as inputs for a pruned chain.
 For a pruned chain that context is trusted, and no theorem ties it to the retained blocks.
+When the configuration supplies that context, two views built from that configuration return the same `eth_config` answer when their heads have the same number and timestamp (`ethConfig_eq_of_viewOf`, `Proofs/Exports/Rpc.lean`).
+It holds whatever blocks each view keeps.
+Without block zero, nothing checks the context against those blocks.
+In general, the report reads only the view's genesis context, fork rules and Merge block, and the head's number and timestamp (`ChainView.configReport_congr`, `Proofs/Rpc/Config.lean`).
 
 A signed transaction of every kind reads back from its JSON form (`transactionOfJson_transactionJson`, `Proofs/Rpc/Transaction.lean`).
 A typed transaction holds its parity as a 256-bit number, while the schema types it as a byte, so the round trip asks that parity to be below 256.
@@ -11269,7 +11405,10 @@ The plan gives each block the active fork at the number and the time of that blo
 Under any configuration, the active fork never decreases as the number and the time grow (`ChainConfig.activeFork_mono`, `Base/Proofs/ChainConfig/Basic.lean`).
 So each block of the plan has a fork no earlier than the active fork of the header of the base block (`planSimulate_fork_le`, `Proofs/Rpc/SimulateBlocks.lean`).
 When that fork is Glamsterdam or later, the answer is the same either way (`simulate_traceTransfers_of_base`, `Proofs/Rpc/SimulateCalls.lean`).
-When that fork is before Glamsterdam, or no fork is active at the base block, no theorem derives the hypothesis on the blocks of the plan.
+The forks of the blocks of a plan never decrease, whatever the fork of the base block (`planSimulate_forks_pairwise`, `Proofs/Rpc/SimulateBlocks.lean`).
+So every block of a plan is from Glamsterdam or has no calls exactly when the first planned block with calls, if any, is from Glamsterdam (`planSimulate_glamsterdam_le_or_nil_iff_first`, `Proofs/Rpc/SimulateCalls.lean`).
+When that first call block is from Glamsterdam, or no planned block has calls, the simulation gives the same answer either way (`simulate_traceTransfers_of_first_calls`, same file).
+When the first planned block with calls is before Glamsterdam, no theorem relates the two answers.
 
 `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee` of [`fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml) report base fees, gas ratios and tips, and the base fee per blob gas of the block after the latest one (`Execution/Rpc/Fees.lean`).
 The text of `eth_feeHistory` computes the threshold of a reward percentile as `G * p / 100` in binary64 arithmetic, truncated to an integer.
@@ -11583,6 +11722,8 @@ Later it justifies only the previous or the current epoch, and copies the other 
 The current epoch is then at least 2, so both epochs are after epoch 0, by `getPreviousEpoch_toNat`.
 The slot step, the rest of the epoch transition, each block and each upgrade copy the three checkpoints.
 Their frames say so: `frame_processSlot`, `processEpoch_frame`, `frame_processBlock` and `upgradeFrame_upgradeNext`.
+`GenesisCheckpointsZero.of_reachable` shows that each checkpoint at epoch 0 keeps the zero root in each state that a reachable store keeps, when the anchor state has it.
+`finalityCheckpoints_of_resolveStateId` then gives the answer for each state that an identifier names, when a chain from the genesis state of deposits reaches the anchor state.
 `pendingDeposits_error_iff` and the five theorems beside it show that each field that a fork adds gives the error with code 400 exactly when the state is before that fork.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_state_queries.py`) checks the root against the hash tree root of the state.
 It checks each other answer against the JSON of the whole state, on one state of the minimal preset per fork, with a distinct value in each field that a query reads.
@@ -11625,6 +11766,8 @@ The reader of a request refuses more than 64 identifiers in a query string with 
 `StatusName.parse_status_name` and `StatusName.parse_group_name` show that the reader of a filter takes the name of each status and of each group.
 From Gloas, the builders answer follows the same rule, with the status that the state gives each builder.
 `stateBuilders_mem` says which entries it holds, and `stateBuilders_nodup` that each index appears at most once.
+A status filter keeps the entries of the unfiltered builders answer that pass it, in order (`stateBuilders_eq_filter`).
+With no identifier and no filter, the answer lists every registry index that fits in 64 bits, in increasing order (`map_index_stateBuilders_nil_nil`).
 `resolveBuilderId_index` and `resolveBuilderId_pubkey` say which builder an index or, before PQ, a 48-byte public key names.
 From PQ the keys of validators and builders are 40-byte leanXMSS keys.
 For validators, [ethereum/beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684) (head [e20171e](https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/apis/beacon/states/validator.yaml)), still open, adds any 32 bytes from PQ to the identifiers, and keeps any 48 bytes at every fork.
@@ -11827,6 +11970,9 @@ With that bound, `getBlockRootAtSlot_error` (`Consensus/Proofs/Accessors.lean`) 
 It reads the clause of `computeProposerIndex` that refuses a draw with no candidate, and `epochProposers` gives that refusal code 500.
 That epoch gets code 500, not code 400.
 It needs an epoch of at least one slot.
+`initializeBeaconStateFromEth1_active_of_isValidGenesisState` (`Consensus/Proofs/Transition/Genesis.lean`) and `Genesis.active_of_isValidGenesisState` (`Consensus/Proofs/Transition/Trace.lean`) bound the active validators at a genesis state valid for launch.
+A genesis state built from deposits that passes `isValidGenesisState` has at least `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT` active validators at its current epoch.
+When that count is nonzero, the hypothesis of `dutiesResponse_proposer_no_active` on no active validator fails there.
 `dutiesResponse_proposer_internal_iff_of_lt_fulu` shows that before Fulu a proposer answer gets code 500 at the current epoch exactly when the draw of that epoch fails.
 It needs the bound of `dependentRoot_error` on the slot of the state.
 It reads the clause of `epochProposers` that gives a failed draw code 500.
@@ -11896,7 +12042,8 @@ These cases of code 500 remain without a theorem:
   On mainnet and minimal, `drawFits_presets` and `Run.effectiveBalance_capped` exclude the first along a run from genesis.
   `ProposersDrawEnd.of_atCap` gives the end when an active validator is at the cap of the draw, which no theorem shows along a chain.
   `Genesis` does not require a state valid for launch, and `initializeBeaconStateFromEth1` has no check that refuses an empty list of deposits.
-  So no theorem excludes a reachable state with no active validator, where, before Fulu and with epochs of at least one slot, both proposer answers get code 500 by `dutiesResponse_proposer_no_active`.
+  `Genesis.active_of_isValidGenesisState` excludes a genesis state with no active validator only when it passes `isValidGenesisState` with a nonzero `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT`.
+  No other theorem excludes a reachable state with no active validator, where, before Fulu and with epochs of at least one slot, both proposer answers get code 500 by `dutiesResponse_proposer_no_active`.
 - No theorem excludes code 500 from the proposer, attester and PTC answers where a bound of their error theorems fails.
   On mainnet and minimal, code 500 from a PTC assignment needs a slot of the state within two epochs of `2^64`.
   Code 500 from an attester assignment needs such a slot, or a registry of more than `2^40` validators.
@@ -11954,7 +12101,12 @@ A distributed validator middleware, not the beacon node, answers the two selecti
 Its sync request must hold only selections of the current slot, and the answer one selection for each, in order; `syncSelectionsAnswerMatches_iff` shows that the check of the answer holds exactly when each answer has the validator, slot and subcommittee of the request entry at its position.
 When an answer repeats a validator at a slot, EthLib reads the first selection, since the source gives no rule.
 A sync committee subscription with a seat outside the committee is refused with code 400, a choice of EthLib, since the source gives no rule for it.
-The subscription subnets, the custody requirement and the aggregation decisions have no theorem of their own.
+`BeaconCommitteeSubscription.subnet_of_attesterDuties` (`Consensus/Proofs/BeaconApi/Preparation.lean`) covers the subnet of a subscription built from an attester duty.
+Take a duty state and another state, both reached by chain steps from one state at which activity of the duty epoch is fixed, and neither chain crossing into PQ.
+`AttesterDuty.committeesAtSlot_eq_of_chainSteps` (same file) shows that the duty has the count of committees per slot of the other state.
+The committee index of the duty is then below that count, and the subscription gives the subnet result that gossip computes from it.
+This applies to gossip when its head state is reached in that way, which no theorem shows for a store.
+The sync committee subscription subnets, the list of subnets that aggregators join, the custody requirement and the aggregation decisions have no theorem of their own.
 No test checks these definitions against a client, since no vector exists for them.
 
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.
@@ -12318,10 +12470,13 @@ The entry is empty exactly when the validator signed none of these votes.
 
 The sync committee rewards of a block are in the same module, read from the state that the sync aggregate step of the block reads.
 `syncCommitteeRewards_reward` shows that the reward of a member is the sum over its seats of the participant reward that the transition computes, counted for a seat that signed and against a seat that did not.
+`seatsReward_eq` writes that sum as the participant reward times twice the signed seats of the member minus all its seats.
 `syncCommitteeRewards_indices` shows that the answer names each requested member once, in increasing order of index.
 `syncCommitteeRewards_balance` shows that the sync aggregate step moves the balance of a member that is not the proposer by exactly its reward.
 `syncCommitteeRewards_balance_of_proposer` shows that the proposer moves by its reward plus its share of the reward of each seat that signed.
 Both assume that the balance covers the participant reward once per seat of the member, since a balance stops at zero.
+`syncCommitteeRewards_sum` shows that the rewards of an answer for every member sum to the participant reward times the difference between the set and the unset bits of the sync aggregate.
+That sum counts the amounts of the answer, before any balance stops at zero, and leaves out the share of the proposer.
 `syncCommitteeRewardsResponse_ok` shows that an answer comes only from a state of Altair to Heze, and lists the rewards of the request.
 `syncCommitteeRewardsResponse_of_not` shows code 400 before Altair and from PQ, and `syncCommitteeRewardsResponse_of_lt_altair` is its case before Altair.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
@@ -12838,8 +12993,9 @@ Points that remain open:
   `Run.getRandaoMix_of_lt` shows that each held epoch before the start of the run keeps its mix.
   `Run.getSeed_eq_fold` gives the seed of an epoch from that fold, up to the epoch `MIN_SEED_LOOKAHEAD + 1` before it, when the run holds that epoch.
 - The source says that a state before finalization reports epoch 0 and the zero root.
-  `finalityCheckpoints_of_genesis_chainSteps` covers each state that a chain from the Phase 0 genesis state of deposits reaches.
-  No theorem yet ties the states that a store keeps, from any anchor, to such a chain, so the answers of the API are not covered.
+  `finalityCheckpoints_of_resolveStateId` (`Consensus/Proofs/BeaconApi/StateQueries.lean`) covers each state that an identifier names in a reachable store, when a chain from the Phase 0 genesis state of deposits reaches the anchor state.
+  For an anchor state from checkpoint sync, the node cannot check that chain, so it remains an assumption.
+  Stores after invalid payload removals are not covered yet.
 - The source puts the `Eth-Consensus-Version` header on the SSZ answers too; the SSZ export gives the bytes only, and the version is the one of the JSON answer.
 - The source fixes the proposer lookahead at 64 items, the mainnet value; EthLib follows the preset, as the SSZ type of the source does, so the minimal preset gives 16.
 - The schema gives the condition of each of the nine validator statuses, and its conditions are not disjoint.
@@ -14362,7 +14518,8 @@ When its proposer is slashed, the payment is cancelled, as the specification def
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
-Assume that the store has verified the payload of the block, that more than half of its payload committee voted that the payload was timely and that its blob data is available, and that the full node of the block is viable.
+Assume that more than half of its payload committee voted that the payload was timely and that its blob data is available, and that the full node of the block is viable.
+The filtered tree holds a full node only as a child of its pending node, and the store lists that child only once it has verified the payload, so the theorem derives the verification.
 Assume also that the head of the store goes through the block.
 The duty puts the block of the head before the slot of the proposal, so that assumption says that the head is a node of the block, and it alone makes the block the parent of the proposal.
 The theorem derives that the head is the full node, so the bid of the proposal builds on the block hash of the bid of that block, and its parent is full.
@@ -14370,6 +14527,7 @@ The theorem takes the proposer's store as it is, so it does not show how the vot
 The assumption on the head is a statement on the weights of the votes in that store, and no theorem yet derives it from the network model.
 The guide also lets a proposer build on the parent of a late head; that case is outside `ProposalAt`, as above.
 `VoteAt.head_full_of_timely` (same file) states the step of an honest attester of the next slot, under the same assumptions on its store.
+It derives the verification of the payload in the same way.
 Either the head is then the full node of the block, and the vote names it with index 1.
 Or the head is a block of the next slot that builds on that full node, and the vote has index 0.
 During the next slot, the fork choice gives the empty and the full node of the block no weight, so these votes weigh on that choice only from the slot after.
@@ -14967,13 +15125,16 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Then each value has probability at most `3 / 2^256`, which is below `1.36 / r`, and the bounds grow by that factor.
   The real hash reads an encoding of those inputs.
   The encoding is injective on the batches that the checks accept: their arrays have matching lengths, and each cell has 64 values.
+  `CellBatch.challengeInput_injOn` (`Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) proves it for batches of cells whose cell count and indices are also below `2^64`.
   In `prEvent_batchErrorPoly_root_le`, `prEvent_cellErrorPoly_root_le`, `prEvent_cellInput_root_le` and `prEvent_blobInput_root_le`, the adversary queries that oracle at most `q` times.
   In `prEvent_blobInput_root_le`, the evaluation challenges `computeChallenge` are a fixed function of the blobs and commitments, not part of the oracle.
   Their hash input starts with a different 16-byte domain tag from that of the batch challenge, so the two hashes never read the same bytes.
   So the bound `(q + 1) (n - 1) / r` covers grinding, where the adversary hashes many batches and keeps one whose challenge is a root.
   `blobBindingAdvantage_le` instead models both individual and batch challenges with one shared cache and uniform answers in `Fr`.
-  Its typed keys erase polynomial annotations and stand for the two domain-separated byte encodings; no theorem proves those encodings jointly injective.
-  That theorem also assumes correct representations from the adversary, a reading of the algebraic group model.
+  Its typed keys erase polynomial annotations and stand for the two domain-separated byte encodings.
+  `HashKey.challengeInput_injective` (`Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) proves that distinct keys encode to distinct bytes.
+  `HashKey.challengeInput_ne_cellBatch` separates those bytes from the encoding of every batch of cells.
+  `blobBindingAdvantage_le` also assumes correct representations from the adversary, a reading of the algebraic group model.
   The theorems say nothing about an attack that uses the structure of SHA-256.
 
 When the message of a transaction succeeds, the refund counter that it settles is at least zero, so taking its natural number never changes it (`TransactionRun.refundCounter_nonneg`, `Execution/Proofs/Transactions/Refund.lean`).

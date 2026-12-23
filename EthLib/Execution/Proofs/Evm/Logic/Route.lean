@@ -114,6 +114,57 @@ theorem Routes.recordAccountRead {state : State.TransactionState} {address : Add
     (routeState state route).isAccountAlive address = state.isAccountAlive address := by
   cases route <;> simp [routeState]
 
+/-- A call along a route reads and accesses the delegate of the route, if any, under any meter.
+
+From Glamsterdam, the access fails if the gas left cannot pay the prior price and the delegate's.
+-/
+theorem accessDelegation_of_routes_meter {Meter : Type} [GasMeter Meter]
+    -- The frame, the address of the call, the price known before the delegate, the code, its route.
+    {evm : Evm fork Meter} {address : Address} {known : Nat} {calleeCode : ByteArray}
+    {route : Route}
+    -- The account at the address holds the code `calleeCode`.
+    (hcode : evm.state.getCode (evm.state.getAccount address).codeHash = .ok calleeCode)
+    -- The call to an account with that code follows `route`.
+    (hroute : Routes fork evm.state calleeCode route)
+    -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
+    (hverifier : route.isSome → isProtocolVerifier fork address = false) :
+    -- The access fails from Glamsterdam when the gas is short, and otherwise follows the route.
+    accessDelegation evm address known =
+      -- From Glamsterdam, a delegate fails it when the gas cannot cover the known and route prices.
+      if route.isSome ∧ fork ≥ .glamsterdam ∧ GasMeter.gasLeft evm.gas <
+          known + routeCost fork evm.substate.accessedAddresses route then
+        .error .outOfGas
+      -- Otherwise the callee runs the code of the route, at the price of the route.
+      else .ok
+        ({ codeAddress := routeAddr address route, code := routeCode calleeCode route,
+           delegated := route.isSome,
+           accessCost := routeCost fork evm.substate.accessedAddresses route },
+          -- The frame records the read of the delegate and accesses it.
+          { evm with
+            state := routeState evm.state route, substate := routeSub evm.substate route }) := by
+  rcases route with _ | ⟨d, dCode⟩
+  · have hdel : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork address = false
+        then delegatedAddress fork calleeCode else none) = none := by
+      split
+      · exact hroute (‹_ ∧ _›).1
+      · rfl
+    simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode, hdel,
+      Except.mapError, bind, Except.bind, pure, Except.pure, routeAddr, routeCode, routeState,
+      routeSub, routeCost]
+  · obtain ⟨hpec, hdel, hdcode⟩ := hroute
+    -- A delegation exists only from Pectra, so the access of EIP-2929 is priced.
+    have hfork : Fork.berlin ≤ fork := Nat.le_trans (by decide) hpec
+    have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork address = false
+        then delegatedAddress fork calleeCode else none) = some d := by
+      simp [hpec, hdel, hverifier rfl]
+    simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode, hdel',
+      Except.mapError, bind, Except.bind, pure, Except.pure, routeAddr, routeCode, routeState,
+      routeSub, routeCost, accessAddress, hfork, checkGas, recordAccountRead, hdcode]
+    by_cases hc : Fork.glamsterdam ≤ fork ∧ GasMeter.gasLeft evm.gas < known +
+        accountAccessCost fork (AccessKind.of d evm.substate.accessedAddresses) <;>
+      simp only [hc, ↓reduceIte]
+    rfl
+
 /-- A call along a route reads and accesses the delegate of the route, if any, and runs its code.
 
 From Glamsterdam, the access fails if the gas cannot pay the prior price and the delegate's access.
@@ -141,30 +192,9 @@ theorem accessDelegation_of_routes
            accessCost := routeCost fork evm.substate.accessedAddresses route },
           -- The frame records the read of the delegate and accesses it.
           { evm with
-            state := routeState evm.state route, substate := routeSub evm.substate route }) := by
-  rcases route with _ | ⟨d, dCode⟩
-  · have hdel : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork address = false
-        then delegatedAddress fork calleeCode else none) = none := by
-      split
-      · exact hroute (‹_ ∧ _›).1
-      · rfl
-    simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode, hdel,
-      Except.mapError, bind, Except.bind, pure, Except.pure, routeAddr, routeCode, routeState,
-      routeSub, routeCost]
-  · obtain ⟨hpec, hdel, hdcode⟩ := hroute
-    -- A delegation exists only from Pectra, so the access of EIP-2929 is priced.
-    have hfork : Fork.berlin ≤ fork := Nat.le_trans (by decide) hpec
-    have hdel' : (if Fork.pectra ≤ fork ∧ isProtocolVerifier fork address = false
-        then delegatedAddress fork calleeCode else none) = some d := by
-      simp [hpec, hdel, hverifier rfl]
-    simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode, hdel',
-      Except.mapError, bind, Except.bind, pure, Except.pure, routeAddr, routeCode, routeState,
-      routeSub, routeCost, accessAddress, hfork, checkGas, recordAccountRead, hdcode,
-      GasMeter.gasLeft]
-    by_cases hc : Fork.glamsterdam ≤ fork ∧ evm.gas < known +
-        accountAccessCost fork (AccessKind.of d evm.substate.accessedAddresses) <;>
-      simp only [hc, ↓reduceIte]
-    rfl
+            state := routeState evm.state route, substate := routeSub evm.substate route }) :=
+  -- The gas left of one counter is the counter itself.
+  accessDelegation_of_routes_meter hcode hroute hverifier
 
 /-! ## The step of a call along a route -/
 

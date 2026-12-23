@@ -304,6 +304,7 @@ public import EthLib.Consensus.Proofs.Gossip.SidecarInclusion
 public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
 public import EthLib.Consensus.Proofs.Gossip.Topics
 public import EthLib.Consensus.Proofs.History.Era
+public import EthLib.Consensus.Proofs.History.EraSplice
 public import EthLib.Consensus.Proofs.HonestBuilder
 public import EthLib.Consensus.Proofs.HonestAggregation
 public import EthLib.Consensus.Proofs.HonestAggregateIndex
@@ -432,6 +433,7 @@ public import EthLib.Consensus.Proofs.Transition.HelperReads
 public import EthLib.Consensus.Proofs.Transition.PayloadCounts
 public import EthLib.Consensus.Proofs.Transition.Execution
 public import EthLib.Consensus.Proofs.Transition.ExitProvenancePq
+public import EthLib.Consensus.Proofs.Transition.ExitSlashing
 public import EthLib.Consensus.Proofs.Transition.ExitStep
 public import EthLib.Consensus.Proofs.Transition.FfgFinality
 public import EthLib.Consensus.Proofs.Transition.FfgFinalityChain
@@ -472,6 +474,7 @@ public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.ParentPayload
 public import EthLib.Consensus.Proofs.Transition.ParentRequests
 public import EthLib.Consensus.Proofs.Transition.PartialWithdrawalQueue
+public import EthLib.Consensus.Proofs.Transition.PartialWithdrawalQueueBound
 public import EthLib.Consensus.Proofs.Transition.ParticipationFlagsKept
 public import EthLib.Consensus.Proofs.Transition.ParticipationFrames
 public import EthLib.Consensus.Proofs.Transition.Payload

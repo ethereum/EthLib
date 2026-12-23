@@ -44,6 +44,7 @@ public import EthLib.Cryptography.Proofs.Kzg.BlobVerifier
 public import EthLib.Cryptography.Proofs.Kzg.BlobBindingAdvantage
 public import EthLib.Cryptography.Proofs.Kzg.BlobBindingBsdh
 public import EthLib.Cryptography.Proofs.Kzg.CellBatchBinding
+public import EthLib.Cryptography.Proofs.Kzg.ChallengeEncoding
 public import EthLib.Cryptography.Proofs.Kzg.CellBinding
 public import EthLib.Cryptography.Proofs.Kzg.CellVerifier
 public import EthLib.Cryptography.Proofs.Kzg.Arsdh

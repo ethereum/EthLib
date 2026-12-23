@@ -773,33 +773,45 @@ theorem _root_.Array.findIdx?_of_prefix {α : Type} {u s : Array α} {p : α →
   · rw [← get k inside lt]; exact hit
   · rw [← get j (Nat.lt_trans lt' inside) (Nat.lt_trans lt' lt)]; exact earlier j lt'
 
-/-- If pieces of one nonzero length determine their values, so do the joined pieces. -/
-theorem flatMap_inj_of_length {α β : Type} {f : α → List β} {n : Nat} (pos : 0 < n)
-    (length : ∀ x, (f x).length = n) (inj : ∀ x y, f x = f y → x = y) :
-    ∀ {l l' : List α}, l.flatMap f = l'.flatMap f → l = l' := by
+/-- Pieces of one nonzero length that determine the items passing a test determine their lists. -/
+theorem flatMap_inj_of_length_of_forall_mem {α β : Type} {f : α → List β} {test : α → Prop}
+    {n : Nat} (pos : 0 < n) (length : ∀ x, test x → (f x).length = n)
+    (inj : ∀ x y, test x → test y → f x = f y → x = y) :
+    ∀ {l l' : List α}, (∀ x ∈ l, test x) → (∀ y ∈ l', test y) →
+      l.flatMap f = l'.flatMap f → l = l' := by
   intro l
   induction l with
   | nil =>
-    intro l' h
+    intro l' _ hl' h
     cases l' with
     | nil => rfl
     | cons y l' =>
       have := congrArg List.length h
       simp only [List.flatMap_nil, List.flatMap_cons, List.length_nil, List.length_append,
-        length] at this
+        length y (hl' y List.mem_cons_self)] at this
       omega
   | cons x l ih =>
-    intro l' h
+    intro l' hl hl' h
     cases l' with
     | nil =>
       have := congrArg List.length h
       simp only [List.flatMap_nil, List.flatMap_cons, List.length_nil, List.length_append,
-        length] at this
+        length x (hl x List.mem_cons_self)] at this
       omega
     | cons y l' =>
+      have hx := hl x List.mem_cons_self
+      have hy := hl' y List.mem_cons_self
       simp only [List.flatMap_cons] at h
-      obtain ⟨hxy, hl⟩ := List.append_inj h (by rw [length, length])
-      rw [inj x y hxy, ih hl]
+      obtain ⟨hxy, hrest⟩ := List.append_inj h (by rw [length x hx, length y hy])
+      rw [inj x y hx hy hxy, ih (fun z hz => hl z (List.mem_cons_of_mem x hz))
+        (fun z hz => hl' z (List.mem_cons_of_mem y hz)) hrest]
+
+/-- If pieces of one nonzero length determine their values, so do the joined pieces. -/
+theorem flatMap_inj_of_length {α β : Type} {f : α → List β} {n : Nat} (pos : 0 < n)
+    (length : ∀ x, (f x).length = n) (inj : ∀ x y, f x = f y → x = y) :
+    ∀ {l l' : List α}, l.flatMap f = l'.flatMap f → l = l' :=
+  fun h => flatMap_inj_of_length_of_forall_mem (test := fun _ => True) pos
+    (fun x _ => length x) (fun x y _ _ => inj x y) (fun _ _ => trivial) (fun _ _ => trivial) h
 
 /-- The set built by the pass that finds a repeated element holds exactly the list's elements. -/
 private theorem foldr_later_contains {α : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α]

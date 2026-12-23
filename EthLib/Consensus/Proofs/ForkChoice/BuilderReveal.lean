@@ -45,8 +45,6 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset}
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is no later than the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- A slot has a duration.
-    (slots : 0 < config.SLOT_DURATION_MS)
     -- The validator `v` is honest.
     {v : ValidatorIndex} (honest : v ∈ J) {next : Slot} {time n : ℕ}
     {signed : SignedBeaconBlock preset fork}
@@ -61,8 +59,6 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset}
     (found : ((e.world n).state v).blocks[root]? = some ⟨fork, block⟩)
     -- That block is of the slot just before `next`.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
-    -- That store has verified the payload of the block.
-    (verified : ((e.world n).state v).isPayloadVerified root = true)
     {timelyVotes availableVotes : Array (Option Bool)}
     -- The store holds the timeliness votes of the payload committee for the block.
     (timelyFound : ((e.world n).state v).payloadTimelinessVote[root]? = some timelyVotes)
@@ -89,6 +85,13 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset}
   -- The store of the proposer is reachable from the anchor, and linked under its parent root.
   have reachable := e.reachable_of_start (start v honest ▸ Store.ReachableAt.anchor anchored) n
   have linked := reachable.linked_of_unknown anchorSlot unknown
+  -- The store accepted the block under a fresh root, so its clock gave a current slot.
+  obtain ⟨after, added⟩ := proposal.accepted
+  obtain ⟨blockRoot, rooted, new⟩ := proposal.exists_fresh_root
+  -- A clock that gives a slot has a positive slot duration.
+  have slots : 0 < config.SLOT_DURATION_MS := by
+    obtain ⟨⟨_, currentOk, -⟩, -⟩ := Store.onBlock_checks rooted new added
+    exact Store.slotDuration_pos currentOk
   -- The store is at the slot `next` when it proposes.
   obtain ⟨begin, beginOk, timeEq⟩ := proposal.atStart
   have current := e.getCurrentSlot_of_slot_start slots proposal.genesis beginOk
@@ -96,23 +99,16 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset}
   -- The head goes through the full node of the block.
   obtain ⟨head, parent, headOk, headRoot, parentFound, status⟩ := proposal.onHead
   have full := reachable.isAncestor_full_getHead_of_timely anchorSlot unknown gloas found nextOk
-    current verified timelyFound timely availableFound available tree fullIn headOk
+    current timelyFound timely availableFound available tree fullIn headOk
     (through head headOk)
   -- The parent of the accepted block sits before the slot `next`.
-  obtain ⟨after, added⟩ := proposal.accepted
-  obtain ⟨blockRoot, rooted⟩ :
-      ∃ blockRoot, Serialization.Ssz.SszType.hashTreeRoot signed.message = .ok blockRoot := by
-    revert added
-    unfold Store.onBlock
-    cases Serialization.Ssz.SszType.hashTreeRoot signed.message <;>
-      simp [Except.mapError, bind, Except.bind]
   -- The store holds the state after the parent, at the fork of the anchor.
   obtain ⟨parentState, parentStateFound⟩ := reachable.reachable.blockState_of_block parentFound
   obtain ⟨parentValue, parentStateEq⟩ := reachable.blockState_of_fork parentStateFound
   rw [parentStateEq] at parentStateFound
   have parentBelow : parent.slot < next := proposal.inSlot ▸
-    parentSlot_of_onBlock (parentState := ⟨fork, parentValue⟩) linked rooted
-      (by simp [proposal.fresh blockRoot rooted]) added parentFound parentStateFound
+    parentSlot_of_onBlock (parentState := ⟨fork, parentValue⟩) linked rooted new added parentFound
+      parentStateFound
   -- So the parent sits at or before the slot of the block.
   have parentLe : parent.slot ≤ block.slot := by
     have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
@@ -340,8 +336,6 @@ theorem VoteAt.head_full_of_timely {anchor : Store preset}
     (found : ((e.world n).state v).blocks[r]? = some ⟨fork, parent⟩)
     -- The parent block is at the slot just before `next`.
     (succ : Uint64.addChecked parent.slot 1 = .ok next)
-    -- The store has verified the payload of the parent block.
-    (verified : ((e.world n).state v).isPayloadVerified r = true)
     {tv av : Array (Option Bool)}
     -- The store holds the timeliness votes for the parent block.
     (times : ((e.world n).state v).payloadTimelinessVote[r]? = some tv)
@@ -381,7 +375,7 @@ theorem VoteAt.head_full_of_timely {anchor : Store preset}
   have current := getCurrentSlot_of_attestationDeadline vote.genesis vote.upToDate.1
     deadline dueOk inside
   have full := reach.isAncestor_full_getHead_of_timely anchorSlot unknown gloas found succ
-    current verified times timely votes available tree viable headOk (through head headOk)
+    current times timely votes available tree viable headOk (through head headOk)
   refine ⟨head, headOk, voted, full, ?_⟩
   obtain ⟨h, entry, _, _, read, held, -, -, made⟩ := vote.honestData
   obtain rfl : h = head := Except.ok.inj (read.symm.trans headOk)
@@ -402,8 +396,6 @@ theorem ProposalAt.paymentRelease_of_timely {anchor : Store preset}
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is no later than the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- A slot has positive duration.
-    (slots : 0 < config.SLOT_DURATION_MS)
     -- Validator `v` is honest.
     {v : ValidatorIndex} (honest : v ∈ J) {next : Slot} {time n : ℕ}
     {signed : SignedBeaconBlock preset fork}
@@ -420,8 +412,6 @@ theorem ProposalAt.paymentRelease_of_timely {anchor : Store preset}
     (other : parent ≠ anchorBlock)
     -- The parent block is at the slot just before `next`.
     (succ : Uint64.addChecked parent.slot 1 = .ok next)
-    -- The store has verified the payload of the parent block.
-    (verified : ((e.world n).state v).isPayloadVerified r = true)
     {tv av : Array (Option Bool)}
     -- The store holds the timeliness votes for the parent block.
     (times : ((e.world n).state v).payloadTimelinessVote[r]? = some tv)
@@ -481,8 +471,8 @@ theorem ProposalAt.paymentRelease_of_timely {anchor : Store preset}
               parent.proposerIndex).withdrawal]) := by
   have reach := e.reachable_of_start (start v honest ▸ Store.ReachableAt.anchor anchored) n
   obtain ⟨parentRoot, extendsBid⟩ := proposal.extendsPayload_of_timely anchored start
-    anchorSlot slots honest unknown (gloas := gloas) found succ verified times timely votes
-    available tree viable through
+    anchorSlot honest unknown (gloas := gloas) found succ times timely votes available tree viable
+    through
   -- The state stored for the parent holds its bid, at the slot of its header.
   obtain ⟨post, held, -, -⟩ := reach.blockStatesFromParents found
   obtain ⟨-, -, bodyRoot, -, header⟩ := reach.blockState_header found held other
