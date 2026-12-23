@@ -5019,6 +5019,9 @@ For this form, EthLib takes two readings:
 Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.nextNumber_eq_none_iff`).
 A header after it fails with `pastGenesis`, which carries the two numbers and no expected one (`followsIn_eq_error_pastGenesis`).
 No theorem checks a header against the chain or its validity rules.
+In the other direction, `checkHeaders_complete` (`Execution/Proofs/Network/ChainHeaders.lean`) proves that the encoded headers of a validated chain segment pass `checkHeaders`.
+It covers a rising request that skips no block, starts at the first block, by number or by hash, and asks for at least as many headers.
+Falling and skipping requests remain open.
 
 ### The block bodies of the eth protocol
 
