@@ -1,10 +1,10 @@
 module
 
 public import EthLib.Base.U256
-public import EthLib.Consensus.Proofs.HonestBuilder
 public import EthLib.Consensus.Proofs.XmssLeaves
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Cryptography.Proofs.Xmss.SignatureLeaves
+import EthLib.Consensus.Proofs.HonestBuilder
 
 /-!
 # Proofs of leaf freshness for the signatures released by one leanXMSS key
@@ -222,14 +222,12 @@ theorem nodup_append_prefix (trace : XmssReleaseTrace publicKey pubkey prover fi
   have whole := trace.nodup_append encodes distinct below
   exact whole.sublist (((part.sublist.filterMap XmssEvent.fresh).map _).append_left _)
 
-/-- Each fresh signature carries an index below the key's capacity. -/
-theorem lt_keyLeaves (trace : XmssReleaseTrace publicKey pubkey prover first events last)
-    (encodes : ∀ sk, publicKey sk = pubkey → prover.EncodesLeafOn sk) :
+/-- The decoded leaf index fits in 32 bits for any list of events. -/
+theorem lt_keyLeaves (events : List XmssEvent) :
     ∀ i ∈ xmssReleaseLeaves events, i < 2 ^ 32 := by
-  obtain ⟨_, run, sub⟩ := trace.exists_run encodes
   intro i member
-  obtain ⟨leaf, drawn, rfl⟩ := List.mem_map.mp (sub.subset member)
-  exact UInt64.lt_iff_toNat_lt.mp (run.lt_keyLeaves leaf drawn)
+  obtain ⟨⟨_, sig⟩, _, rfl⟩ := List.mem_map.mp member
+  exact sig.toLeanVM.fields.leafIndex.isLt
 
 /-- The history and both sets of signatures stay disjoint through a crash and restart. -/
 theorem nodup_append_restart
@@ -282,7 +280,7 @@ theorem nil_of_exhausted {record : XMSSLeafCounter}
   intro i member
   have lower := Nat.le_trans (UInt64.le_iff_toNat_le.mp full)
     (trace.le_of_restart encodes i member)
-  exact Nat.not_lt.mpr lower (trace.lt_keyLeaves encodes i member)
+  exact Nat.not_lt.mpr lower (lt_keyLeaves events i member)
 
 /-- A covered draw at the last leaf releases its signature and the next request fails. -/
 theorem release_last
