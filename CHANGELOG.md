@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a gas-monotone counter specification that stops at a chosen point of a frame carries to any lawful gas meter, up to that point ([#7187](https://github.com/ethereum/EthLib/pull/7187)).
+  Either the run under the meter ends in a stopped frame, which meets the postcondition if it has no error.
+  Or the run passes a frame that meets the stop point under counters of arbitrarily large gas.
+  The counter run before that point holds no GAS, since GAS is not monotone in gas, and sends no message.
+  The run from that frame ends where the whole run ends, so a proof can go on past it, for example over a call.
+  `runFrame_of_hoareG_until` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) proves it, and `runFrame_of_hoareG` now follows from it.
+  `asCounter` (new, public) moves a frame to a counter of a given gas.
+  The simp lemma `at_asCounter` (new) reads a running frame of it field by field.
+
 - In Lean, the BLS12-381 curve `E(Fp)` has exactly `h * r` points, with the cofactor `h = 0x396c8c005555e1568c00aaab0000aaab` ([#7179](https://github.com/ethereum/EthLib/pull/7179)).
   The effective cofactor clearing `[h_eff]` maps `E(Fp)` onto the `r`-subgroup, with `h` preimages for each point, and has the same kernel as `[h]`.
   The simplified SWU map of G1 gives the RFC 9380 §6.6.2 model point for every square root on `Fp`, and EIP-2537 `MAP_FP_TO_G1` returns the cleared isogeny image of that point.

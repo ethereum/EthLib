@@ -22,15 +22,43 @@ open GasCosts
 variable {fork : Fork} {M : Type}
 variable {α β γ δ : Type}
 
--- Replacing the meter leaves exactly the twelve non-gas fields unchanged.
-private def counter (s : Evm fork M) (g : Nat) : Evm fork Nat :=
+/-- The frame with its meter replaced by a counter of `g` gas.
+
+The twelve other fields stay unchanged. -/
+def asCounter (s : Evm fork M) (g : Nat) : Evm fork Nat :=
   { pc := s.pc, stack := s.stack, memory := s.memory, code := s.code,
     validJumpDestinations := s.validJumpDestinations, gas := g, running := s.running,
     message := s.message, output := s.output, returnData := s.returnData,
     state := s.state, substate := s.substate, error := s.error }
 
+/-- A frame moved to a counter is a running frame of a code when its fields match.
+
+The counter holds exactly the named gas. -/
+@[simp]
+theorem at_asCounter
+    -- Take the fields that the running frame names.
+    {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
+    {memory : ByteArray} {gas : Nat} {state : TransactionState} {substate : Substate}
+    {returnData : ByteArray}
+    -- Take a frame `s` under any meter, and a counter of `g` gas.
+    {s : Evm fork M} {g : Nat} :
+    -- The moved frame is the running frame with these fields exactly when the following hold.
+    At code message pc stack memory gas state substate returnData (asCounter s g) ↔
+      -- The code, its jump destinations and the message match.
+      s.code = code ∧ s.validJumpDestinations = validJumpDestinations code ∧
+        s.message = message ∧
+        -- The program counter, the stack and the memory match.
+        s.pc = pc ∧ s.stack.val = stack ∧ s.memory = memory ∧
+        -- The counter holds the named gas.
+        g = gas ∧
+        -- The frame runs, with no error and an empty output.
+        s.running = true ∧ s.error = none ∧ s.output = .empty ∧
+        -- The state, the substate and the return data match.
+        s.state = state ∧ s.substate = substate ∧ s.returnData = returnData :=
+  Iff.rfl
+
 -- A result with its frame moved to a counter of `g` gas.
-private def pair {A : Type} (p : A × Evm fork M) (g : Nat) := (p.1, counter p.2 g)
+private def pair {A : Type} (p : A × Evm fork M) (g : Nat) := (p.1, asCounter p.2 g)
 
 -- Any requested lower bound on the remaining counter can be met by funding the input.
 private def SimUp (P : α → Nat → Except EvmError β → Prop) (x : Except EvmError α)
@@ -46,7 +74,7 @@ private def Live (s : Evm fork M) : Prop := s.running = true ∨ s.error = none
 
 -- A live frame under the meter has a counter frame with at least `b` gas.
 private def FrameHit (s : Evm fork M) (b : Nat) (y : Except EvmError (Evm fork Nat)) : Prop :=
-  Live s → Hit counter s b y
+  Live s → Hit asCounter s b y
 
 -- Ask for the budget required by the continuation as the output bound of the first action.
 private theorem chainUp {P : γ → Nat → Except EvmError δ → Prop}
@@ -81,7 +109,7 @@ private theorem branchUp {P : α → Nat → Except EvmError β → Prop}
   by_cases h : p <;> simp only [h, ↓reduceIte] <;> assumption
 
 private theorem doneUp (x : Evm fork M) :
-    SimUp FrameHit (pure x) (fun g => pure (counter x g)) := by
+    SimUp FrameHit (pure x) (fun g => pure (asCounter x g)) := by
   intro z ok b
   cases ok
   exact ⟨b, fun g hg _ => ⟨g, hg, rfl⟩⟩
@@ -98,13 +126,13 @@ private theorem failUp {P : α → Nat → Except EvmError β → Prop}
   cases h
 
 private theorem popUp (s : Evm fork M) :
-    SimUp (Hit pair) (popWord s) (fun g => popWord (counter s g)) := by
+    SimUp (Hit pair) (popWord s) (fun g => popWord (asCounter s g)) := by
   unfold popWord
   refine sameUp fun p => ?_
   exact pureUp _ _
 
 private theorem pushUp (s : Evm fork M) (x : U256) :
-    SimUp (Hit counter) (pushWord s x) (fun g => pushWord (counter s g) x) := by
+    SimUp (Hit asCounter) (pushWord s x) (fun g => pushWord (asCounter s g) x) := by
   unfold pushWord
   refine sameUp fun st => ?_
   exact pureUp _ _
@@ -112,7 +140,7 @@ private theorem pushUp (s : Evm fork M) (x : U256) :
 variable [GasMeter M]
 
 private theorem payUp (s : Evm fork M) (n : Nat) :
-    SimUp (Hit counter) (chargeGas s n) (fun g => chargeGas (counter s g) n) := by
+    SimUp (Hit asCounter) (chargeGas s n) (fun g => chargeGas (asCounter s g) n) := by
   intro z ok b
   obtain ⟨m, _, rfl⟩ := chargeGas_eq_ok_iff_charge.mp ok
   refine ⟨n + b, fun g hg => ⟨g - n, by omega, ?_⟩⟩
@@ -121,8 +149,8 @@ private theorem payUp (s : Evm fork M) (n : Nat) :
 -- A continuation may mention the frame before the charge as well as the one after it.
 private theorem paidUp {P : γ → Nat → Except EvmError δ → Prop} {s : Evm fork M} {n : Nat}
     {l : Evm fork M → Except EvmError γ} {r : Nat → Evm fork Nat → Except EvmError δ}
-    (rest : ∀ t, SimUp P (l t) (fun g => r (g + n) (counter t g))) :
-    SimUp P (chargeGas s n >>= l) (fun g => chargeGas (counter s g) n >>= r g) := by
+    (rest : ∀ t, SimUp P (l t) (fun g => r (g + n) (asCounter t g))) :
+    SimUp P (chargeGas s n >>= l) (fun g => chargeGas (asCounter s g) n >>= r g) := by
   intro z ok b
   obtain ⟨t, ht, hz⟩ := bind_ok_iff.mp ok
   obtain ⟨m, _, rfl⟩ := chargeGas_eq_ok_iff_charge.mp ht
@@ -130,7 +158,7 @@ private theorem paidUp {P : γ → Nat → Except EvmError δ → Prop} {s : Evm
   refine ⟨c + n, fun g hg => ?_⟩
   obtain ⟨u, rfl⟩ := Nat.exists_eq_add_of_le (show n ≤ g by omega)
   rw [Nat.add_comm n u]
-  have he : chargeGas (counter s (u + n)) n = .ok (counter s u) := by
+  have he : chargeGas (asCounter s (u + n)) n = .ok (asCounter s u) := by
     apply chargeGas_eq_ok_iff_charge.mpr
     refine ⟨u, (ite_eq_right (show ¬u + n < n by omega)).trans ?_, rfl⟩
     exact congrArg Except.ok (Nat.add_sub_cancel u n)
@@ -139,9 +167,9 @@ private theorem paidUp {P : γ → Nat → Except EvmError δ → Prop} {s : Evm
   exact hc u (by omega)
 
 private theorem memoryUp (s : Evm fork M) (n : Nat) (rs : List (U256 × U256)) :
-    SimUp (Hit counter) (chargeGasAndMemory s n rs)
-      (fun g => chargeGasAndMemory (counter s g) n rs) := by
-  dsimp only [chargeGasAndMemory, counter]
+    SimUp (Hit asCounter) (chargeGasAndMemory s n rs)
+      (fun g => chargeGasAndMemory (asCounter s g) n rs) := by
+  dsimp only [chargeGasAndMemory, asCounter]
   refine chainUp (payUp s _) fun t _ => ?_
   exact pureUp _ _
 
@@ -157,7 +185,7 @@ local macro "lift_chain" : tactic => `(tactic| repeat (first
 -- An instruction under the meter lifts to the same instruction under a counter.
 private def LiftsRun (l : Evm fork M → Except EvmError (Evm fork M))
     (r : Evm fork Nat → Except EvmError (Evm fork Nat)) : Prop :=
-  ∀ s, SimUp FrameHit (l s) (fun g => r (counter s g))
+  ∀ s, SimUp FrameHit (l s) (fun g => r (asCounter s g))
 
 private theorem binaryUp (n : Nat) (f : U256 → U256 → U256) :
     LiftsRun (fork := fork) (M := M) (binaryOp n f) (binaryOp n f) := by
@@ -165,7 +193,7 @@ private theorem binaryUp (n : Nat) (f : U256 → U256 → U256) :
 
 omit [GasMeter M] in
 private theorem topicsUp (s : Evm fork M) (n : Nat) :
-    SimUp (Hit pair) (popTopics s n) (fun g => popTopics (counter s g) n) := by
+    SimUp (Hit pair) (popTopics s n) (fun g => popTopics (asCounter s g) n) := by
   induction n generalizing s with
   | zero => simp only [popTopics]; exact pureUp _ _
   | succ n ih =>
@@ -177,13 +205,13 @@ private theorem topicsUp (s : Evm fork M) (n : Nat) :
 
 omit [GasMeter M] in
 private theorem accessUp (s : Evm fork M) (g : Nat) (a : Address) :
-    accessAddress (counter s g) a = pair (accessAddress s a) g := by
+    accessAddress (asCounter s g) a = pair (accessAddress s a) g := by
   unfold accessAddress
   split <;> rfl
 
 omit [GasMeter M] in
 private theorem accessKeyUp (s : Evm fork M) (g : Nat) (a : Address) (k : Bytes32) :
-    accessStorageKey (counter s g) a k = pair (accessStorageKey s a k) g := by
+    accessStorageKey (asCounter s g) a k = pair (accessStorageKey s a k) g := by
   unfold accessStorageKey
   split <;> rfl
 
@@ -216,7 +244,7 @@ private theorem dupNUp (n : Fin 16) :
   intro s
   unfold dupN
   refine chainUp (payUp s _) fun t _ => ?_
-  dsimp only [counter]
+  dsimp only [asCounter]
   cases t.stack.val[n.val]? with
   | none => exact failUp
   | some x =>
@@ -228,7 +256,7 @@ private theorem swapNUp (n : Fin 16) :
   intro s
   unfold swapN
   refine chainUp (payUp s _) fun t _ => ?_
-  dsimp only [counter]
+  dsimp only [asCounter]
   generalize t.stack = st
   rcases st with ⟨_ | ⟨x, xs⟩, h⟩
   · exact failUp
@@ -240,7 +268,7 @@ private theorem dupnStepUp :
   intro s
   unfold dupnStep
   refine chainUp (payUp s _) fun t _ => ?_
-  dsimp only [counter]
+  dsimp only [asCounter]
   cases decodeSingle (immediateByte t.code t.pc) with
   | none => exact failUp
   | some n =>
@@ -254,7 +282,7 @@ private theorem swapnStepUp :
   intro s
   unfold swapnStep
   refine chainUp (payUp s _) fun t _ => ?_
-  dsimp only [counter]
+  dsimp only [asCounter]
   cases decodeSingle (immediateByte t.code t.pc) with
   | none => exact failUp
   | some n =>
@@ -266,7 +294,7 @@ private theorem exchangeStepUp :
   intro s
   unfold exchangeStep
   refine chainUp (payUp s _) fun t _ => ?_
-  dsimp only [counter]
+  dsimp only [asCounter]
   cases decodePair (immediateByte t.code t.pc) with
   | none => exact failUp
   | some p =>
@@ -285,14 +313,14 @@ private theorem jumpStepUp :
     LiftsRun (fork := fork) (M := M) jumpStep jumpStep := by
   intro s
   unfold jumpStep; lift_chain
-  dsimp only [counter, pair]
+  dsimp only [asCounter, pair]
   split <;> lift_chain
 
 private theorem jumpiStepUp :
     LiftsRun (fork := fork) (M := M) jumpiStep jumpiStep := by
   intro s
   unfold jumpiStep; lift_chain
-  dsimp only [counter, pair]
+  dsimp only [asCounter, pair]
   repeat' split
   all_goals lift_chain
 
@@ -322,7 +350,7 @@ private theorem calldataloadStepUp :
 
 private theorem copyToMemoryUp (n : Nat) (data : ByteArray) (s : Evm fork M) :
     SimUp FrameHit (copyToMemory n data s)
-      (fun g => copyToMemory n data (counter s g)) := by
+      (fun g => copyToMemory n data (asCounter s g)) := by
   unfold copyToMemory; lift_chain
 
 private theorem returndatacopyStepUp :
@@ -332,9 +360,9 @@ private theorem returndatacopyStepUp :
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
-  dsimp only [counter, pair]
+  dsimp only [asCounter, pair]
   refine chainUp (payUp _ _) fun _ _ => ?_
-  dsimp only [counter, pair]
+  dsimp only [asCounter, pair]
   split <;> try exact failUp
   exact doneUp _
 
@@ -354,7 +382,7 @@ private theorem tstoreStepUp :
     LiftsRun (fork := fork) (M := M) tstoreStep tstoreStep := by
   intro s
   unfold tstoreStep; lift_chain
-  dsimp only [counter, pair]
+  dsimp only [asCounter, pair]
   split <;> lift_chain
 
 private theorem logStepUp (n : Nat) :
@@ -365,7 +393,7 @@ private theorem logStepUp (n : Nat) :
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
   refine chainUp (topicsUp _ _) fun ⟨_, _⟩ _ => ?_
   refine chainUp (memoryUp _ _ _) fun _ _ => ?_
-  dsimp only [counter, pair]
+  dsimp only [asCounter, pair]
   split <;> try exact failUp
   exact doneUp _
 
@@ -419,13 +447,13 @@ private theorem sloadStepUp :
   unfold sloadStep
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
   simp only [pair, accessKeyUp]
-  dsimp only [counter, pair]
+  dsimp only [asCounter, pair]
   refine chainUp (payUp (M := M) _ _) fun _ _ => ?_
   refine chainUp (pushUp _ _) fun _ _ => ?_
   exact doneUp _
 
 private theorem readUp {n : Nat} {f : Evm fork M → U256} {h : Evm fork Nat → U256}
-    (eq : ∀ s g, h (counter s g) = f s) :
+    (eq : ∀ s g, h (asCounter s g) = f s) :
     LiftsRun (readFrame n f) (readFrame n h) := by
   intro s
   unfold readFrame
@@ -435,7 +463,7 @@ private theorem readUp {n : Nat} {f : Evm fork M → U256} {h : Evm fork Nat →
   exact doneUp _
 
 private theorem numberUp {n : Nat} {f : Evm fork M → Nat} {h : Evm fork Nat → Nat}
-    (eq : ∀ s g, h (counter s g) = f s) :
+    (eq : ∀ s g, h (asCounter s g) = f s) :
     LiftsRun (readNumber n f) (readNumber n h) := by
   intro s
   simp only [readNumber, eq]
@@ -446,7 +474,7 @@ private theorem numberUp {n : Nat} {f : Evm fork M → Nat} {h : Evm fork Nat �
     cases bad
 
 private theorem outputUp (s : Evm fork M) :
-    SimUp (Hit counter) (haltWithOutput s) (fun g => haltWithOutput (counter s g)) := by
+    SimUp (Hit asCounter) (haltWithOutput s) (fun g => haltWithOutput (asCounter s g)) := by
   unfold haltWithOutput
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
@@ -465,7 +493,7 @@ private theorem revertUp : LiftsRun (M := M) (fork := fork) revertStep revertSte
   exact doneUp _
 
 private theorem stateUp (s : Evm fork M) (n : Nat) :
-    SimUp (Hit counter) (chargeStateGas s n) (fun g => chargeStateGas (counter s g) n) := by
+    SimUp (Hit asCounter) (chargeStateGas s n) (fun g => chargeStateGas (asCounter s g) n) := by
   intro z ok b
   obtain ⟨m, _, he⟩ := bind_ok_iff.mp ok
   cases he
@@ -490,12 +518,12 @@ private theorem guardUp {P : α → Nat → Except EvmError β → Prop}
 private theorem checkUp {P : α → Nat → Except EvmError β → Prop}
     {s : Evm fork M} {n : Nat} {x : Unit → Except EvmError α}
     {y : Nat → Unit → Except EvmError β} (rest : SimUp P (x ()) (fun g => y g ())) :
-    SimUp P (checkGas s n >>= x) (fun g => checkGas (counter s g) n >>= y g) := by
+    SimUp P (checkGas s n >>= x) (fun g => checkGas (asCounter s g) n >>= y g) := by
   intro z ok b
   obtain ⟨⟨⟩, _, hz⟩ := bind_ok_iff.mp ok
   obtain ⟨c, hc⟩ := rest z hz b
   refine ⟨c + n, fun g hg => ?_⟩
-  have h : ¬(fork ≥ .glamsterdam ∧ GasMeter.gasLeft (counter s g).gas < n) :=
+  have h : ¬(fork ≥ .glamsterdam ∧ GasMeter.gasLeft (asCounter s g).gas < n) :=
     fun h => (show ¬g < n by omega) h.2
   simp only [checkGas, h, ↓reduceIte]
   exact hc g (by omega)
@@ -523,12 +551,12 @@ private theorem keepFrame {s : Evm fork M} {t : Nat → Evm fork Nat}
 
 omit [GasMeter M] in
 private theorem recordUp (s : Evm fork M) (g : Nat) (a : Address) (k : Bytes32) :
-    recordStorageRead (counter s g) a k = counter (recordStorageRead s a k) g := rfl
+    recordStorageRead (asCounter s g) a k = asCounter (recordStorageRead s a k) g := rfl
 
 private theorem sstoreUp : LiftsRun (M := M) (fork := fork) sstoreStep sstoreStep := by
   intro s
   unfold sstoreStep
-  dsimp only [counter]
+  dsimp only [asCounter]
   by_cases h : fork ≥ .glamsterdam ∧ s.message.isStatic <;> simp only [h, ↓reduceIte]
   · exact failUp
   refine chainUp (popUp _) fun ⟨key, _⟩ _ => ?_
@@ -539,10 +567,10 @@ private theorem sstoreUp : LiftsRun (M := M) (fork := fork) sstoreStep sstoreSte
     exact (Nat.not_le_of_lt hg) h.2
   simp only [pair, accessKeyUp, recordUp]
   refine keepFrame ?_
-  dsimp only [counter]
+  dsimp only [asCounter]
   refine chainUp (payUp (M := M) _ _) fun _ _ => ?_
   refine chainUp (stateUp _ _) fun _ _ => ?_
-  dsimp only [counter]
+  dsimp only [asCounter]
   split <;> try exact failUp
   refine sameUp fun _ => ?_
   exact doneUp _
@@ -551,7 +579,7 @@ omit [GasMeter M] in
 private theorem finishUp (a : Address) (n : Nat) :
     LiftsRun (M := M) (finishSelfdestruct fork a n) (finishSelfdestruct fork a n) := by
   intro s
-  dsimp only [finishSelfdestruct, counter]
+  dsimp only [finishSelfdestruct, asCounter]
   split <;> try exact failUp
   refine sameUp fun _ => ?_
   exact doneUp _
@@ -559,7 +587,7 @@ private theorem finishUp (a : Address) (n : Nat) :
 private theorem destroyUp :
     LiftsRun (M := M) (selfdestructStep fork) (selfdestructStep fork) := by
   intro s
-  dsimp only [selfdestructStep, counter]
+  dsimp only [selfdestructStep, asCounter]
   by_cases h : fork ≥ .glamsterdam ∧ s.message.isStatic <;> simp only [h, ↓reduceIte]
   · exact failUp
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
@@ -567,7 +595,7 @@ private theorem destroyUp :
   refine checkUp ?_
   refine keepFrame ?_
   refine paidUp fun _ => ?_
-  dsimp +instances only [recordAccountRead, counter]
+  dsimp +instances only [recordAccountRead, asCounter]
   refine chainUp (stateUp (M := M) _ _) fun _ _ => ?_
   exact finishUp _ _ _
 
@@ -575,7 +603,7 @@ private theorem destroyUp :
 private def StepHit (r : StepResult fork M) (b : Nat)
     (y : Except EvmError (StepResult fork Nat)) : Prop :=
   match r with
-  | .next t => Live t → ∃ g ≥ b, y = .ok (.next (counter t g))
+  | .next t => Live t → ∃ g ≥ b, y = .ok (.next (asCounter t g))
   | .child .. => ∃ s m k, y = .ok (.child s m k)
 
 private theorem keepStep {s : Evm fork M} {t : Nat → Evm fork Nat}
@@ -610,7 +638,7 @@ private theorem asStep {x : Except EvmError (Evm fork M)}
 
 omit [GasMeter M] in
 private theorem valueUp (kind : CallKind) (s : Evm fork M) :
-    SimUp (Hit pair) (popCallValue kind s) (fun g => popCallValue kind (counter s g)) := by
+    SimUp (Hit pair) (popCallValue kind s) (fun g => popCallValue kind (asCounter s g)) := by
   unfold popCallValue
   split
   · exact popUp _
@@ -619,7 +647,7 @@ private theorem valueUp (kind : CallKind) (s : Evm fork M) :
 omit [GasMeter M] in
 private theorem operandsUp (kind : CallKind) (s : Evm fork M) :
     SimUp (Hit pair) (popCallOperands kind s)
-      (fun g => popCallOperands kind (counter s g)) := by
+      (fun g => popCallOperands kind (asCounter s g)) := by
   unfold popCallOperands
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
   refine chainUp (popUp _) fun ⟨_, _⟩ _ => ?_
@@ -632,7 +660,7 @@ private theorem operandsUp (kind : CallKind) (s : Evm fork M) :
 
 private theorem delegationUp (s : Evm fork M) (a : Address) (n : Nat) :
     SimUp (Hit pair) (accessDelegation s a n)
-      (fun g => accessDelegation (counter s g) a n) := by
+      (fun g => accessDelegation (asCounter s g) a n) := by
   unfold accessDelegation bindDelegation
   refine sameUp fun code => ?_
   simp only [accessUp, pair]
@@ -649,7 +677,7 @@ private def grant (call : CallOperands) : Nat :=
 
 -- The gas that the counter grants to the call, with the frame moved to a counter.
 private def funded (call : CallOperands) (p : Nat × Evm fork M) (g : Nat) :=
-  (grant call, counter p.2 g)
+  (grant call, asCounter p.2 g)
 
 private theorem grantUp (s : Evm fork M) (call : CallOperands) (mem extra : Nat) :
     -- With enough gas, the counter machine grants the full call gas without hitting the cap.
@@ -660,7 +688,7 @@ private theorem grantUp (s : Evm fork M) (call : CallOperands) (mem extra : Nat)
         return (k.subCall, t))
       (fun g => do
         let k := messageCallGas fork call.value call.gas.toNat g mem extra
-        let t ← chargeGas (counter s g) (k.cost + mem)
+        let t ← chargeGas (asCounter s g) (k.cost + mem)
         return (k.subCall, t)) := by
   intro z ok b
   obtain ⟨t, ht, hz⟩ := bind_ok_iff.mp ok
@@ -676,8 +704,8 @@ private theorem grantUp (s : Evm fork M) (call : CallOperands) (mem extra : Nat)
     unfold messageCallGas messageCallGasUsing
     dsimp only
     split <;> first | rfl | rw [cap]; rfl
-  have pay : chargeGas (counter s g) (n + extra + mem) =
-      .ok (counter s (g - (n + extra + mem))) := by
+  have pay : chargeGas (asCounter s g) (n + extra + mem) =
+      .ok (asCounter s (g - (n + extra + mem))) := by
     exact chargeGas_eq_ok_iff_charge.mpr
       ⟨_, ite_eq_right (show ¬g < n + extra + mem by omega), rfl⟩
   refine ⟨_, show g - (n + extra + mem) ≥ b by omega, ?_⟩
@@ -688,7 +716,7 @@ private theorem grantUp (s : Evm fork M) (call : CallOperands) (mem extra : Nat)
 private theorem payCallUp (s : Evm fork M) (kind : CallKind) (call : CallOperands)
     (mem extra acct : Nat) :
     SimUp (Hit (funded call)) (payCall kind call mem extra acct s)
-      (fun g => payCall kind call mem extra acct (counter s g)) := by
+      (fun g => payCall kind call mem extra acct (asCounter s g)) := by
   simp only [payCall_eq]
   split
   · refine chainUp (payUp s _) fun t _ => ?_
@@ -698,7 +726,7 @@ private theorem payCallUp (s : Evm fork M) (kind : CallKind) (call : CallOperand
 
 private theorem skipUp (s : Evm fork M) (lo hi pool : Nat) :
     SimUp StepHit (.next <$> skipCall s lo pool)
-      (fun g => .next <$> skipCall (counter s g) hi 0) := by
+      (fun g => .next <$> skipCall (asCounter s g) hi 0) := by
   apply asStep
   unfold skipCall pushWord
   simp only [bind_assoc]
@@ -710,8 +738,8 @@ private theorem skipUp (s : Evm fork M) (lo hi pool : Nat) :
 private theorem endCallUp (s : Evm fork M) (kind : CallKind) (call : CallOperands)
     (callee : Callee) (lo hi acct expand : Nat) :
     SimUp StepHit (finishCall kind call callee lo acct expand s)
-      (fun g => finishCall kind call callee hi acct expand (counter s g)) := by
-  dsimp only [finishCall, finishCallUsing, genericCall, callerFrame, recordAccountRead, counter]
+      (fun g => finishCall kind call callee hi acct expand (asCounter s g)) := by
+  dsimp only [finishCall, finishCallUsing, genericCall, callerFrame, recordAccountRead, asCounter]
   refine branchUp failUp ?_
   refine branchUp (skipUp _ _ _ _) ?_
   refine branchUp (skipUp _ _ _ _) ?_
@@ -720,17 +748,17 @@ private theorem endCallUp (s : Evm fork M) (kind : CallKind) (call : CallOperand
   exact ⟨0, fun _ _ => ⟨_, _, _, rfl⟩⟩
 
 private theorem callUp (s : Evm fork M) (kind : CallKind) :
-    SimUp StepHit (callStep kind s) (fun g => callStep kind (counter s g)) := by
+    SimUp StepHit (callStep kind s) (fun g => callStep kind (asCounter s g)) := by
   simp only [callStep_eq]
   refine chainUp (operandsUp kind s) fun ⟨call, t⟩ _ => ?_
   simp only [pair, accessUp]
-  dsimp +instances only [counter]
+  dsimp +instances only [asCounter]
   refine branchUp failUp ?_
   refine checkUp ?_
   refine keepStep ?_
   refine chainUp (delegationUp (M := M) _ _ _) fun ⟨callee, u⟩ _ => ?_
   refine keepStep ?_
-  dsimp only [pair, counter]
+  dsimp only [pair, asCounter]
   refine chainUp (payCallUp u _ _ _ _ _) fun ⟨lo, v⟩ _ => ?_
   exact endCallUp v kind call callee lo (grant call) _ _
 
@@ -903,22 +931,22 @@ omit [GasMeter M] in
 private theorem gasAt {s : Evm fork M} (running : s.running = true)
     (inside : s.pc < s.code.size) (dec : Op.ofByte fork s.code[s.pc] = some .gas)
     (room : s.stack.val.length ≠ STACK_LIMIT) (n : Nat) (hn : 2 ≤ n) :
-    ∃ z, step fork (counter s n) = .ok (.next z) ∧ z.running = true ∧
+    ∃ z, step fork (asCounter s n) = .ok (.next z) ∧ z.running = true ∧
       z.stack.val.head? = some (BitVec.ofNat 256 (n - 2)) := by
-  rw [step_of_instruction (evm := counter s n) inside dec instruction_gas]
+  rw [step_of_instruction (evm := asCounter s n) inside dec instruction_gas]
   have enough : ¬n < OPCODE_GAS := Nat.not_lt.mpr hn
-  simp only [readFrame, chargeGas, GasMeter.charge, GasMeter.gasLeft, counter, enough,
+  simp only [readFrame, chargeGas, GasMeter.charge, GasMeter.gasLeft, asCounter, enough,
     ↓reduceIte, bind, Except.bind, pushWord, Stack.push, room, ↓reduceDIte,
     pure, Except.pure, Functor.map, Except.map]
   exact ⟨_, rfl, running, rfl⟩
 
 omit [GasMeter M] in
-private theorem gasForces {s : Evm fork M} {g : Nat} (mono : GasMono (counter s g))
+private theorem gasForces {s : Evm fork M} {g : Nat} (mono : GasMono (asCounter s g))
     {n : Nat} (le : n ≤ g) {z : Evm fork Nat}
-    (stepOk : step fork (counter s n) = .ok (.next z)) (run : z.running = true) :
-    step fork (counter s g) = .ok (.next (addGas (g - n) z)) := by
-  have eq : counter s g = addGas (g - n) (counter s n) := by
-    simp only [addGas, counter, Nat.add_sub_of_le le]
+    (stepOk : step fork (asCounter s n) = .ok (.next z)) (run : z.running = true) :
+    step fork (asCounter s g) = .ok (.next (addGas (g - n) z)) := by
+  have eq : asCounter s g = addGas (g - n) (asCounter s n) := by
+    simp only [addGas, asCounter, Nat.add_sub_of_le le]
   rcases mono _ _ eq with (⟨_, he⟩ | ⟨t, ht, stopped, _⟩) | ⟨t, ht, h⟩
   · rw [stepOk] at he; cases he
   · rw [stepOk] at ht; cases ht; rw [run] at stopped; cases stopped
@@ -927,7 +955,7 @@ private theorem gasForces {s : Evm fork M} {g : Nat} (mono : GasMono (counter s 
 private theorem gasImpossible {s : Evm fork M} (running : s.running = true)
     (inside : s.pc < s.code.size) (dec : Op.ofByte fork s.code[s.pc] = some .gas)
     {r : StepResult fork M} (ok : step fork s = .ok r)
-    {g : Nat} (large : 3 ≤ g) (mono : GasMono (counter s g)) : False := by
+    {g : Nat} (large : 3 ≤ g) (mono : GasMono (asCounter s g)) : False := by
   have room : s.stack.val.length ≠ STACK_LIMIT := by
     intro full
     rw [step_of_instruction inside dec instruction_gas] at ok
@@ -947,18 +975,18 @@ private theorem ordinaryUp {s : Evm fork M} {op : Op}
     {l : Evm fork M → Except EvmError (Evm fork M)}
     {r : Evm fork Nat → Except EvmError (Evm fork Nat)}
     (dl : instruction fork op = some l) (dr : instruction fork op = some r)
-    (sim : SimUp FrameHit (l s) (fun g => r (counter s g))) :
-    SimUp StepHit (step fork s) (fun g => step fork (counter s g)) := by
-  have hi : ∀ g, step fork (counter s g) = .next <$> r (counter s g) :=
-    fun g => step_of_instruction (evm := counter s g) inside dec dr
+    (sim : SimUp FrameHit (l s) (fun g => r (asCounter s g))) :
+    SimUp StepHit (step fork s) (fun g => step fork (asCounter s g)) := by
+  have hi : ∀ g, step fork (asCounter s g) = .next <$> r (asCounter s g) :=
+    fun g => step_of_instruction (evm := asCounter s g) inside dec dr
   rw [step_of_instruction inside dec dl]
   simp only [hi]
   exact asStep sim
 
 private theorem stepUp {s : Evm fork M} (running : s.running = true)
-    {g : Nat} (ready : MeterReady (counter s g))
-    (large : 3 ≤ g) (mono : GasMono (counter s g)) :
-    SimUp StepHit (step fork s) (fun n => step fork (counter s n)) := by
+    {g : Nat} (ready : MeterReady (asCounter s g))
+    (large : 3 ≤ g) (mono : GasMono (asCounter s g)) :
+    SimUp StepHit (step fork s) (fun n => step fork (asCounter s n)) := by
   by_cases inside : s.pc < s.code.size
   · cases dec : Op.ofByte fork s.code[s.pc] with
     | none => rw [step_of_ofByte_eq_none inside dec]; exact failUp
@@ -971,8 +999,8 @@ private theorem stepUp {s : Evm fork M} (running : s.running = true)
       rcases meterSupported_of_supportedCode ready.1 pos atPc with ok | ⟨rfl, _⟩
       · cases call : callKindOf op with
         | some kind =>
-          have hi : ∀ n, step fork (counter s n) = callStep kind (counter s n) :=
-            fun n => step_of_callKindOf (evm := counter s n) inside dec call
+          have hi : ∀ n, step fork (asCounter s n) = callStep kind (asCounter s n) :=
+            fun n => step_of_callKindOf (evm := asCounter s n) inside dec call
           rw [step_of_callKindOf inside dec call]
           simp only [hi]
           exact callUp s kind
@@ -982,41 +1010,57 @@ private theorem stepUp {s : Evm fork M} (running : s.running = true)
       · intro r ok
         exact (gasImpossible running inside dec ok large mono).elim
   · have past := Nat.le_of_not_lt inside
-    have hi : ∀ n, step fork (counter s n) = .next <$> stopStep (counter s n) :=
-      fun n => step_of_size_le (evm := counter s n) past
+    have hi : ∀ n, step fork (asCounter s n) = .next <$> stopStep (asCounter s n) :=
+      fun n => step_of_size_le (evm := asCounter s n) past
     rw [step_of_size_le past]
     simp only [hi]
     exact asStep (stopStepUp s)
 
-variable {Q : TransactionState → ByteArray → Substate → Prop}
+variable {Q R : Evm fork Nat → Prop}
 
--- A counter frame that stopped, meeting `Q` with no error, or that is stuck.
-private def Post (Q : TransactionState → ByteArray → Substate → Prop) (z : Evm fork Nat) :=
-  (z.running = false ∧ (z.error = none → Q z.state z.output z.substate)) ∨ Stuck z
+-- A counter frame that stopped, meeting `Q` with no error, that is stuck, or that meets `R`.
+private def Post (Q R : Evm fork Nat → Prop) (z : Evm fork Nat) :=
+  (z.running = false ∧ (z.error = none → Q z)) ∨ Stuck z ∨ R z
 
 -- Keep a counter trace for arbitrarily large budgets at each point of the concrete run.
-private def Traces (Q : TransactionState → ByteArray → Substate → Prop) (s : Evm fork M) :=
-  ∀ b, ∃ g ≥ b, MeterReady (counter s g) ∧
-    ∃ z, Reaches (StepG fork) (counter s g) z ∧ Post Q z
+private def Traces (Q R : Evm fork Nat → Prop) (s : Evm fork M) :=
+  ∀ b, ∃ g ≥ b, MeterReady (asCounter s g) ∧
+    ∃ z, Reaches (StepG fork) (asCounter s g) z ∧ Post Q R z
+
+-- From some budget upward, the frame moved to a counter does not meet `R`.
+private def Clear (R : Evm fork Nat → Prop) (s : Evm fork M) :=
+  ∃ c, ∀ g ≥ c, ¬R (asCounter s g)
+
+-- A clear frame has traces for arbitrarily large budgets that do not start in `R`.
+omit [GasMeter M] in
+private theorem clearTrace {s : Evm fork M} (tr : Traces Q R s) (clear : Clear R s) (b : Nat) :
+    ∃ g ≥ b, ¬R (asCounter s g) ∧ MeterReady (asCounter s g) ∧
+      ∃ z, Reaches (StepG fork) (asCounter s g) z ∧ Post Q R z := by
+  obtain ⟨c, hc⟩ := clear
+  obtain ⟨g, hg, rest⟩ := tr (max b c)
+  exact ⟨g, Nat.le_trans (Nat.le_max_left b c) hg,
+    hc g (Nat.le_trans (Nat.le_max_right b c) hg), rest⟩
 
 omit [GasMeter M] in
-private theorem traceMono {s : Evm fork M} (running : s.running = true) (tr : Traces Q s) :
-    ∃ g ≥ 3, MeterReady (counter s g) ∧ GasMono (counter s g) := by
-  obtain ⟨g, hg, ready, z, reach, post⟩ := tr 3
+private theorem traceMono {s : Evm fork M} (running : s.running = true) (tr : Traces Q R s)
+    (clear : Clear R s) :
+    ∃ g ≥ 3, MeterReady (asCounter s g) ∧ GasMono (asCounter s g) := by
+  obtain ⟨g, hg, free, ready, z, reach, post⟩ := clearTrace tr clear 3
   refine ⟨g, hg, ready, ?_⟩
   cases reach with
   | step h _ => exact h.2
   | refl =>
-    rcases post with ⟨stop, _⟩ | stuck
+    rcases post with ⟨stop, _⟩ | stuck | hit
     · exact absurd running (by rw [show s.running = false from stop]; decide)
     · exact fun k t h => .inl (stuck.2 k t h)
+    · exact (free hit).elim
 
 private theorem noChild {s : Evm fork M} (running : s.running = true)
-    (tr : Traces Q s) {a m k}
+    (tr : Traces Q R s) (clear : Clear R s) {a m k}
     (child : step fork s = .ok (.child a m k)) : False := by
-  obtain ⟨g, hg, ready, mono⟩ := traceMono running tr
+  obtain ⟨g, hg, ready, mono⟩ := traceMono running tr clear
   obtain ⟨c, hc⟩ := stepUp running ready hg mono _ child 0
-  obtain ⟨n, hn, _, z, reach, post⟩ := tr c
+  obtain ⟨n, hn, free, _, z, reach, post⟩ := clearTrace tr clear c
   obtain ⟨t, msg, resume, he⟩ := hc n hn
   dsimp only at he
   cases reach with
@@ -1025,83 +1069,142 @@ private theorem noChild {s : Evm fork M} (running : s.running = true)
     | next _ hs => rw [he] at hs; cases hs
     | halt _ hs _ => rw [he] at hs; cases hs
   | refl =>
-    rcases post with ⟨stop, _⟩ | stuck
+    rcases post with ⟨stop, _⟩ | stuck | hit
     · exact absurd running (by rw [show s.running = false from stop]; decide)
-    · rcases stuck.2 0 (counter s n) rfl with ⟨_, e⟩ | ⟨_, e, _⟩ <;> rw [he] at e <;> cases e
+    · rcases stuck.2 0 (asCounter s n) rfl with ⟨_, e⟩ | ⟨_, e, _⟩ <;> rw [he] at e <;> cases e
+    · exact (free hit).elim
 
 -- The step under the meter cannot be stuck when its result is live.
 --
 -- The counter step is deterministic, so the rest of the counter run follows it.
 private theorem traceNext {s t : Evm fork M} (running : s.running = true)
-    (tr : Traces Q s) (next : step fork s = .ok (.next t))
-    (live : Live t) : Traces Q t := by
+    (tr : Traces Q R s) (clear : Clear R s) (next : step fork s = .ok (.next t))
+    (live : Live t) : Traces Q R t := by
   intro b
-  obtain ⟨g, hg, ready, mono⟩ := traceMono running tr
+  obtain ⟨g, hg, ready, mono⟩ := traceMono running tr clear
   obtain ⟨c, hc⟩ := stepUp running ready hg mono _ next b
-  obtain ⟨n, hn, scan, z, reach, post⟩ := tr c
+  obtain ⟨n, hn, free, scan, z, reach, post⟩ := clearTrace tr clear c
   obtain ⟨u, hu, he⟩ := hc n hn live
   dsimp only at he
-  have hs : Step fork (counter s n) (counter t u) := .next running he
+  have hs : Step fork (asCounter s n) (asCounter t u) := .next running he
   refine ⟨u, hu, (step_meterReady hs scan).1, z, ?_, post⟩
   cases reach with
   | step h tail => exact hs.deterministic h.1 ▸ tail
   | refl =>
-    rcases post with ⟨stop, _⟩ | stuck
+    rcases post with ⟨stop, _⟩ | stuck | hit
     · exact absurd running (by rw [show s.running = false from stop]; decide)
-    · rcases stuck.2 0 (counter s n) rfl with ⟨_, e⟩ | ⟨v, e, stopped, err⟩
+    · rcases stuck.2 0 (asCounter s n) rfl with ⟨_, e⟩ | ⟨v, e, stopped, err⟩
       · rw [he] at e; cases e
       · rw [he] at e; cases e
         rcases live with run | ok
         · exact absurd run (by rw [show t.running = false from stopped]; decide)
         · exact (err ok).elim
+    · exact (free hit).elim
 
 variable [LawfulGasMeter M] {bound : Nat} {runChild : MessageRunner fork M bound}
 
--- Follow the loop under the meter.
+-- Follow the loop under the meter, and stop at the first frame that meets `R` for large budgets.
 --
 -- Only a step to a next frame calls for the induction hypothesis.
-private theorem runUp {s after : Evm fork M} {within : GasMeter.gasHeld s.gas ≤ bound}
-    (tr : Traces Q s)
-    (run : runFrame (step fork) (step_decreases fork) bound runChild s within = .ok after)
-    (ok : after.error = none) :
-    after.running = false ∧ Q after.state after.output after.substate := by
+private theorem runUntil {s after : Evm fork M}
+    -- The gas held by the frame fits the run bound.
+    {within : GasMeter.gasHeld s.gas ≤ bound}
+    -- The frame has counter traces for arbitrarily large budgets.
+    (tr : Traces Q R s)
+    -- The frame run under `M` ends in `after`.
+    (run : runFrame (step fork) (step_decreases fork) bound runChild s within = .ok after) :
+    -- The frame has stopped, and with no error it meets `Q` under arbitrarily large counters.
+    (after.running = false ∧ (after.error = none → ∀ b, ∃ g ≥ b, Q (asCounter after g))) ∨
+    -- Or the run reaches a frame `m` in `R`, and the run from `m` ends in `after`.
+    ∃ m, Reaches (Step fork) s m ∧ (∀ b, ∃ g ≥ b, R (asCounter m g)) ∧
+      ∃ within', runFrame (step fork) (step_decreases fork) bound runChild m within' =
+        .ok after := by
   generalize h : measure s = n
   induction n using Nat.strongRecOn generalizing s with
   | ind n ih =>
+    by_cases hit : ∀ b, ∃ g ≥ b, R (asCounter s g)
+    · exact .inr ⟨s, .refl s, hit, _, run⟩
+    -- Otherwise some budget bounds the counters at which `s` meets `R`.
+    have clear : Clear R s := Classical.byContradiction fun no =>
+      hit fun b => Classical.byContradiction fun none => no ⟨b, fun g hg hr => none ⟨g, hg, hr⟩⟩
     cases running : s.running with
     | false =>
       rw [runFrame_of_running_eq_false running] at run
       cases run
-      obtain ⟨g, _, _, z, reach, post⟩ := tr 0
+      refine .inl ⟨running, fun ok b => ?_⟩
+      obtain ⟨g, hg, free, _, z, reach, post⟩ := clearTrace tr clear b
       have eq := reach.eq_of_stopped (fun h => h.1.running) running
       subst z
-      rcases post with ⟨_, good⟩ | stuck
-      · exact ⟨running, good ok⟩
+      rcases post with ⟨_, good⟩ | stuck | hit
+      · exact ⟨g, hg, good ok⟩
       · exact absurd (running.symm.trans stuck.1) (by decide)
+      · exact (free hit).elim
     | true =>
       cases hs : step fork s with
       | error e =>
         cases ha : e.aborts with
         | true => rw [runFrame_of_step_eq_abort running hs ha] at run; cases run
-        | false => rw [runFrame_of_step_eq_error running hs ha] at run; cases run; cases ok
+        | false =>
+          -- The frame halts with the error, so the postcondition holds vacuously.
+          rw [runFrame_of_step_eq_error running hs ha] at run
+          cases run
+          exact .inl ⟨rfl, fun ok => nomatch ok⟩
       | ok r =>
         cases r with
-        | child => exact (noChild running tr hs).elim
+        | child => exact (noChild running tr clear hs).elim
         | next t =>
           rw [runFrame_of_step_eq_next running hs] at run
-          have live : Live t := by
-            cases ht : t.running with
-            | true => exact .inl ht
-            | false => rw [runFrame_of_running_eq_false ht] at run; cases run; exact .inr ok
-          have lower : measure t < measure s := step_decreases fork running hs
-          exact ih _ (h ▸ lower) (traceNext running tr hs live) run rfl
+          rcases Classical.em (Live t) with live | dead
+          · have lower : measure t < measure s := step_decreases fork running hs
+            rcases ih _ (h ▸ lower) (traceNext running tr clear hs live) run rfl with
+              done | ⟨m, reach, hitm, rest⟩
+            · exact .inl done
+            · exact .inr ⟨m, .step (.next running hs) reach, hitm, rest⟩
+          · -- The next frame stopped with an error, so the loop ends there.
+            have stopped : t.running = false := by
+              cases ht : t.running
+              · rfl
+              · exact (dead (.inl ht)).elim
+            rw [runFrame_of_running_eq_false stopped] at run
+            cases run
+            exact .inl ⟨stopped, fun ok => (dead (.inr ok)).elim⟩
+
+/-- A gas-monotone counter triple from a frame carries to any lawful meter, up to a point `R`.
+
+The run under the meter stops, meeting `Q` when it has no error, or it passes a frame in `R`.
+
+Before it stops or reaches that point, the frame runs no GAS and sends no message. -/
+theorem runFrame_of_hoareG_until {P : Evm fork Nat → Prop} {s after : Evm fork M}
+    -- The gas held by the frame fits the run bound.
+    {within : GasMeter.gasHeld s.gas ≤ bound}
+    -- Under counters of arbitrarily large gas, the frame is ready for the meter and meets `P`.
+    (pre : ∀ b, ∃ g ≥ b, MeterReady (asCounter s g) ∧ P (asCounter s g))
+    -- From `P`, a counter run stops, and meets `Q` if it has no error.
+    --
+    -- Or it gets stuck, or it reaches a frame that meets `R`.
+    (spec : HoareG fork P fun z =>
+      (z.running = false ∧ (z.error = none → Q z)) ∨ Stuck z ∨ R z)
+    -- The frame run under `M` ends in `after`.
+    (run : runFrame (step fork) (step_decreases fork) bound runChild s within = .ok after) :
+    -- The frame has stopped, and with no error it meets `Q` under arbitrarily large counters.
+    (after.running = false ∧ (after.error = none → ∀ b, ∃ g ≥ b, Q (asCounter after g))) ∨
+    -- Or the run reaches a frame `m` that meets `R` under counters of arbitrarily large gas.
+    --
+    -- The run from `m` ends in `after`.
+    ∃ m, Reaches (Step fork) s m ∧ (∀ b, ∃ g ≥ b, R (asCounter m g)) ∧
+      ∃ within', runFrame (step fork) (step_decreases fork) bound runChild m within' =
+        .ok after := by
+  refine runUntil (fun b => ?_) run
+  obtain ⟨g, hg, ready, hp⟩ := pre b
+  exact ⟨g, hg, ready, spec _ hp⟩
 
 /-- A gas-monotone counter specification of a frame that sends no message carries to any meter.
 
 The meter must be lawful, and the code must pass the meter-support scan.
 
 When the run of the frame ends with no error, the frame has stopped and meets the postcondition. -/
-theorem runFrame_of_hoareG {code : ByteArray} {B : Nat}
+theorem runFrame_of_hoareG {Q : TransactionState → ByteArray → Substate → Prop}
+    {code : ByteArray} {B : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {meter : M} {after : Evm fork M}
     -- The gas held by the frame fits the run bound.
@@ -1123,14 +1226,24 @@ theorem runFrame_of_hoareG {code : ByteArray} {B : Nat}
     -- The frame has stopped, and its final state, output and substate meet `Q`.
     after.running = false ∧ Q after.state after.output after.substate := by
   subst code
-  refine runUp ?_ run ok
-  intro b
-  let g := B + b
-  have start : At message.code message 0 [] .empty g state substate .empty
-      (counter (startFrame message state substate meter) g) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨hs, flags, pos, _⟩ := start.ready supported (zero_boundary _)
-  exact ⟨g, Nat.le_add_left _ _, ⟨hs, flags, fun _ => pos⟩,
-    spec g (Nat.le_add_right _ _) _ start⟩
+  -- The start frame under every counter of at least `B` gas, with no point to stop at.
+  rcases runFrame_of_hoareG_until
+      (P := fun z => ∃ g ≥ B, At message.code message 0 [] .empty g state substate .empty z)
+      (Q := fun z => Q z.state z.output z.substate) (R := fun _ => False)
+      (fun b => by
+        have hat : At message.code message 0 [] .empty (B + b) state substate .empty
+            (asCounter (startFrame message state substate meter) (B + b)) :=
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        obtain ⟨hs, flags, pos, _⟩ := hat.ready supported (zero_boundary _)
+        exact ⟨B + b, Nat.le_add_left _ _, ⟨hs, flags, fun _ => pos⟩,
+          B + b, Nat.le_add_right _ _, hat⟩)
+      (fun z ⟨g, hg, hat⟩ => by
+        obtain ⟨a, reach, post⟩ := spec g hg z hat
+        exact ⟨a, reach, post.imp_right .inl⟩)
+      run with ⟨stopped, good⟩ | ⟨_, _, never, _⟩
+  · obtain ⟨_, _, hq⟩ := good ok 0
+    exact ⟨stopped, hq⟩
+  · obtain ⟨_, _, f⟩ := never 0
+    exact f.elim
 
 end EthLib.Execution.Evm.Logic
