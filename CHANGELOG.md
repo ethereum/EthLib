@@ -14,6 +14,7 @@ Not yet released.
   It assumes synchrony, processing strictly before the deadline, one block sent by the proposer for the slot, unforged proposals, no root collisions and a shared finalized checkpoint.
   It also assumes block admission, conditions on the anchor, and conditions on the voters' blocks of the slot, ancestry, boost eligibility, the parent payload and competing votes.
   `Execution.slotPaymentReleased_of_synchronous_proposal` (new, same file) uses this result to release a funded payment when the included votes set flags and the weight reaches the quorum.
+
 - In Lean, a lawful plain or progressive SSZ container serializes by assembling the encodings of its fields in order ([#7208](https://github.com/ethereum/EthLib/pull/7208)).
   `SszType.serialize_eq_assemble` (new, `Serialization/Proofs/Ssz/Typed/Container.lean`) covers the bytes on success and the exact error on failure.
   `PartialDataColumnSidecar.lawful_of_depth` (new, `Consensus/Proofs/DataAvailability/Column.lean`) asks for a positive inclusion proof depth only before Gloas, where the sidecar has a header.
