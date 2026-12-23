@@ -81,7 +81,9 @@ Some structures gain fields at forks, such as the block header at London.
 A field that a fork adds has an item only from that fork on.
 So the count of items of a block header depends on the fork.
 
-The withdrawal, the log, the account and the block header each give the tuple of their fields, and their codec writes that tuple as a list.
+The withdrawal, the log, the account and the block header each give the tuple of their fields.
+The six record types in a block access list do the same.
+Each codec writes its tuple as a list.
 The Yellow Paper writes the header as `RLP(L_H(H))`, where `L_H(H)` is that tuple.
 Each field of the tuple is one item, and a field that a fork adds is one item from that fork on.
 The count of items is checked first: a list of another length fails with both counts.
