@@ -1,14 +1,17 @@
 module
 
 public import EthLib.Cryptography.Proofs.AltBn128.PairingAte
-public import EthLib.Cryptography.Proofs.MillerWeil
+public import EthLib.Cryptography.Proofs.AltBn128.Nondegenerate
+public import EthLib.Cryptography.Proofs.MillerTate
 
 /-!
-# Proofs: exact invertible ate-to-Tate power law for alt_bn128
+# Proofs: the alt_bn128 pairing and the reduced Tate pairing are powers of each other
 
 Source: EIP-197 and Vercauteren, "Optimal pairings" (ePrint 2008/096).
 
-The `alt_bn128` optimal ate and reduced Tate pairings are invertible powers on `G1 × G2`.
+The reduced Tate pairing here is `t(Q, P) = f_{r,Q}(P)^((p^12 - 1) / r)`, with the `G2` point first.
+
+On `G1 × G2`, it is the pairing to a power prime to `r`, so each one gives the other.
 -/
 
 @[expose] public section
@@ -17,14 +20,15 @@ namespace EthLib.Cryptography.AltBn128
 
 open EthLib.Cryptography.Miller
 
-/-- Exponent relating `alt_bn128` optimal ate to the reduced Tate pairing. -/
-def ateToTateExponent : ℕ :=
-  2938613980197495895076858233552560042278411335567699396369
+-- The multiplier and the factor below give this exponent: `a / d` modulo `r`.
+/-- The exponent `24 u^3 + 18 u^2 + 6 u + 1` that takes the pairing to the reduced Tate pairing. -/
+def ateToTateExponent : ℕ := 24 * BN_U ^ 3 + 18 * BN_U ^ 2 + 6 * BN_U + 1
 
-/-- Inverse exponent modulo `r` recovering `alt_bn128` optimal ate from the reduced Tate pairing. -/
+/-- The inverse of that exponent modulo `r`; it takes the Tate pairing back to the pairing. -/
 def tateToAteExponent : ℕ :=
   21888242871839275209022642834368543561368262755397566088919001846935119466945
 
+-- The multiplier `A(t) = sum_i a_i t^i`: `A L = d r` modulo `t^12 - 1`, for the ate polynomial `L`.
 private def bnMultiplier : List (ℕ × ℤ) :=
   let u : ℤ := 4965661367192848881
   [(0, 2 + 39 * u + 282 * u ^ 2 + 1164 * u ^ 3 + 3132 * u ^ 4 + 5472 * u ^ 5 + 5616 * u ^ 6 +
@@ -41,10 +45,12 @@ private def bnMultiplier : List (ℕ × ℤ) :=
    (10, -1 - 11 * u - 60 * u ^ 2 - 174 * u ^ 3 - 252 * u ^ 4 - 144 * u ^ 5),
    (11, -1 - 2 * u + 12 * u ^ 2 + 42 * u ^ 3 + 36 * u ^ 4)]
 
+-- The factor `d` of that identity.
 private def bnFactor : ℤ :=
   let u : ℤ := 4965661367192848881
   72 * u + 360 * u ^ 2 + 648 * u ^ 3 + 432 * u ^ 4
 
+-- The inverse of `d` modulo `r`.
 private def bnUnit : ℤ :=
   14592161914559516815932917406078911019618255840955412807114500177014811606720
 
@@ -54,9 +60,9 @@ private theorem bnCertificate :
   decide
 
 private theorem bnKill (z : Fp12) (hz : z ≠ 0) : (z ^ FINAL_EXPONENT) ^ Fr.modulus = 1 := by
-  rw [← pow_mul, show FINAL_EXPONENT * Fr.modulus = Fp.modulus ^ 12 - 1 by decide,
-    ← Fp12.card_eq]
-  exact FiniteField.pow_card_sub_one_eq_one z hz
+  rw [← finalExponentiation_eq_pow]
+  exact finalExponentiation_pow_modulus
+    (by rw [finalExponentiation_eq_pow]; exact pow_ne_zero _ hz)
 
 private theorem bnPowerLaws {P : Point} {Q : Point2} (hp : P.isOnCurve = true)
     (hq : Q.isOnCurve = true) (hg : untwist Q.toPoint ∈ Ate.g2Subgroup) :
@@ -86,29 +92,29 @@ private theorem bnPowerLaws {P : Point} {Q : Point2} (hp : P.isOnCurve = true)
     (hm.ratioAt_ne_zero hpg) ((LinesIn.lines hg Fr.modulus).ratioAt_ne_zero hpg)
     bnKill rel bnUnit (by decide) (by decide) (by decide)
 
-/-- The ate-to-Tate exponent is coprime to the `alt_bn128` subgroup order `r`. -/
+/-- The exponent from the pairing to the Tate pairing is prime to the group order `r`. -/
 theorem coprime_ateToTateExponent_modulus : Nat.Coprime ateToTateExponent Fr.modulus := by
   decide
 
-/-- The reduced Tate pairing on `alt_bn128` equals the optimal ate pairing raised to `c`. -/
+/-- The reduced Tate pairing is the pairing to the power `24 u^3 + 18 u^2 + 6 u + 1`. -/
 theorem tate_eq_pairing_pow
-    -- On-curve G1 point `P`.
+    -- A point `P` of `G1` on the curve.
     {P : Point} (hp : P.isOnCurve = true)
-    -- On-curve G2 point `Q` whose untwist lies in the `r`-torsion Frobenius eigenspace.
+    -- A point `Q` of `G2` on the twist, whose untwist lies in the untwist of `G2`.
     {Q : Point2} (hq : Q.isOnCurve = true) (hg : untwist Q.toPoint ∈ Ate.g2Subgroup) :
-    -- The reduced Tate pairing equals `pairing P Q ^ ateToTateExponent`.
+    -- The Tate value of the untwist of `Q` at `P` is the pairing to that power.
     ratioAt (lines ambientCurve Fr.modulus (untwist Q.toPoint))
         (Ate.g1Hom P.toPoint) ^ FINAL_EXPONENT =
       pairing P Q ^ ateToTateExponent :=
   (bnPowerLaws hp hq hg).1
 
-/-- The `alt_bn128` optimal ate pairing equals the reduced Tate pairing raised to `c⁻¹`. -/
+/-- The pairing is the reduced Tate pairing to the inverse power modulo `r`. -/
 theorem pairing_eq_tate_pow
-    -- On-curve G1 point `P`.
+    -- A point `P` of `G1` on the curve.
     {P : Point} (hp : P.isOnCurve = true)
-    -- On-curve G2 point `Q` whose untwist lies in the `r`-torsion Frobenius eigenspace.
+    -- A point `Q` of `G2` on the twist, whose untwist lies in the untwist of `G2`.
     {Q : Point2} (hq : Q.isOnCurve = true) (hg : untwist Q.toPoint ∈ Ate.g2Subgroup) :
-    -- The optimal ate pairing equals the reduced Tate pairing raised to `tateToAteExponent`.
+    -- The pairing is the Tate value of the untwist of `Q` at `P` to the inverse power.
     pairing P Q =
       (ratioAt (lines ambientCurve Fr.modulus (untwist Q.toPoint))
         (Ate.g1Hom P.toPoint) ^ FINAL_EXPONENT) ^ tateToAteExponent :=
