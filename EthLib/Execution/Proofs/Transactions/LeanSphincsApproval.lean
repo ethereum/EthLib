@@ -120,18 +120,20 @@ private theorem leanSphincs_message
       (by rw [start, hd])] at literal
     exact literal
 
-/-- An included transaction has a leanSPHINCS proof under this key for its full signature hash. -/
+/-- The block's leanSPHINCS check accepted a proof under this key for the full signature hash.
+
+Acceptance by that check says nothing on who signed. -/
 def HasLeanSphincsProof (blockEnv : BlockEnvironment fork) (included : FrameIncluded fork)
     (tx : FrameTransaction) (key : ByteArray) : Prop :=
   let digest := bytesOfVector included.validation.signatureHash40
-  -- Validation computed the 40-byte signature hash of this transaction.
+  -- The digest is the 40-byte signature hash of this transaction.
   frameSignatureHash40 tx = .ok included.validation.signatureHash40 ∧
   -- The public key has the length of a leanSPHINCS key.
   key.size = LEANSPHINCS_PUBLIC_KEY_LENGTH ∧
   -- A proof frame in the same transaction targets the leanSPHINCS verifier.
   ∃ frame ∈ tx.frames, frame.mode = .proof ∧
     tx.resolveTarget frame = LEANSPHINCS_VERIFIER ∧
-    -- The frame carries the digest itself, or the 40 zero bytes that stand for it.
+    -- On the wire, the frame carries the digest itself, or the 40 zero bytes that stand for it.
     (frame.data.extract 42 82 = digest ∨ (frame.data.extract 42 82).data.all (· == 0) = true) ∧
     -- The resolved claim is the key followed by the full digest.
     (included.env tx).resolvedClaim frame.data = ByteArray.mk #[40, 40] ++ key ++ digest ∧
