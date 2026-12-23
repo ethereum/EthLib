@@ -157,6 +157,141 @@ theorem bls12G1MsmGas_le (k : Nat) : bls12G1MsmGas k ≤ k * GAS_G1MUL :=
 theorem discountG1_of_lt {k : Nat} (hk : 128 < k) : discountG1 k = 519 :=
   msmDiscount_of_lt G1_K_DISCOUNT G1_MAX_DISCOUNT hk
 
+/-- Table bounds and monotonicity facts over the first 128 entries of the G1 discount table. -/
+private theorem discountG1_table_facts : ∀ k : Fin 129,
+    (1 ≤ k.val → k.val < 128 → discountG1 (k.val + 1) ≤ discountG1 k.val) ∧
+    (1 ≤ k.val → k.val ≤ 126 → discountG1 (k.val + 2) < discountG1 k.val) := by decide
+
+/-- From 128 pairs onward, the G1 discount stays at 519 thousandths. -/
+private theorem discountG1_of_le {k : Nat} (hk : 128 ≤ k) : discountG1 k = 519 := by
+  by_cases h : k = 128
+  · subst h
+    rfl
+  · exact discountG1_of_lt (by omega)
+
+/-- The G1 discount does not rise with the pair count from 1 pair onward. -/
+private theorem discountG1_anti {a b : Nat} (ha : 1 ≤ a) (hab : a ≤ b) :
+    discountG1 b ≤ discountG1 a := by
+  obtain ⟨d, rfl⟩ : ∃ d, b = a + d := ⟨b - a, by omega⟩
+  clear hab
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    by_cases hb : a + d < 128
+    · have hstep : discountG1 (a + (d + 1)) ≤ discountG1 (a + d) := by
+        have he : a + (d + 1) = (a + d) + 1 := by omega
+        rw [he]
+        exact (discountG1_table_facts ⟨a + d, by omega⟩).1
+          (Nat.le_trans ha (Nat.le_add_right a d)) hb
+      exact Nat.le_trans hstep ih
+    · have h : discountG1 (a + (d + 1)) = discountG1 (a + d) := by
+        rw [discountG1_of_le (by omega), discountG1_of_le (by omega)]
+      rw [h]
+      exact ih
+
+/-- Below the flat tail on the left, adding two positive G1 counts lowers a discount. -/
+private theorem discountG1_add_lt_left {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b) (ha128 : a < 128) :
+    discountG1 (a + b) < discountG1 a ∨ discountG1 (a + b) < discountG1 b := by
+  by_cases hb1 : b = 1
+  · subst hb1
+    right
+    have h1 : discountG1 (a + 1) ≤ discountG1 2 :=
+      discountG1_anti (a := 2) (b := a + 1) (by omega) (by omega)
+    have h2 : discountG1 2 = 949 := rfl
+    have h3 : discountG1 1 = 1000 := rfl
+    omega
+  · left
+    by_cases ha126 : a ≤ 126
+    · have h1 : discountG1 (a + b) ≤ discountG1 (a + 2) :=
+        discountG1_anti (by omega) (by omega)
+      have h2 : discountG1 (a + 2) < discountG1 a :=
+        (discountG1_table_facts ⟨a, by omega⟩).2 ha ha126
+      omega
+    · have ha127 : a = 127 := by omega
+      subst ha127
+      have h1 : discountG1 (127 + b) = 519 := discountG1_of_le (by omega)
+      have h2 : discountG1 127 = 520 := rfl
+      omega
+
+/-- Outside the flat tail, combining two positive G1 counts lowers at least one discount. -/
+private theorem discountG1_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
+    (h : ¬(128 ≤ a ∧ 128 ≤ b)) :
+    discountG1 (a + b) < discountG1 a ∨ discountG1 (a + b) < discountG1 b := by
+  by_cases ha128 : a < 128
+  · exact discountG1_add_lt_left ha hb ha128
+  · have h' := discountG1_add_lt_left hb ha (by omega)
+    rw [Nat.add_comm b a] at h'
+    exact h'.symm
+
+/-- Exact closed form of the G1 MSM gas price without division. -/
+private theorem bls12G1MsmGas_eq (k : Nat) : bls12G1MsmGas k = 12 * k * discountG1 k := by
+  have h : bls12G1MsmGas k = k * 12000 * discountG1 k / 1000 := rfl
+  rw [h, Nat.mul_comm k 12000, Nat.mul_assoc, Nat.mul_assoc 12 k (discountG1 k)]
+  omega
+
+/-- Batching two G1 multi-scalar multiplications never costs more gas than running them apart. -/
+theorem bls12G1MsmGas_add_le (a b : Nat) :
+    -- The batched price is at most the sum of the two separate prices.
+    bls12G1MsmGas (a + b) ≤ bls12G1MsmGas a + bls12G1MsmGas b := by
+  rw [bls12G1MsmGas_eq, bls12G1MsmGas_eq, bls12G1MsmGas_eq]
+  by_cases ha : a = 0
+  · subst ha
+    simp
+  by_cases hb : b = 0
+  · subst hb
+    simp
+  have hx1 : discountG1 (a + b) ≤ discountG1 a := discountG1_anti (by omega) (by omega)
+  have hx2 : discountG1 (a + b) ≤ discountG1 b := discountG1_anti (by omega) (by omega)
+  have hp1 : a * discountG1 (a + b) ≤ a * discountG1 a := Nat.mul_le_mul_left a hx1
+  have hp2 : b * discountG1 (a + b) ≤ b * discountG1 b := Nat.mul_le_mul_left b hx2
+  have e1 : 12 * (a + b) * discountG1 (a + b) =
+      12 * (a * discountG1 (a + b)) + 12 * (b * discountG1 (a + b)) := by
+    rw [Nat.left_distrib, Nat.add_mul, Nat.mul_assoc, Nat.mul_assoc]
+  rw [e1, Nat.mul_assoc 12 a, Nat.mul_assoc 12 b]
+  omega
+
+/-- Batching two G1 multi-scalar multiplications saves no gas in the empty or tail cases.
+
+That holds exactly when one side is empty or both have at least 128 pairs. -/
+theorem bls12G1MsmGas_add_eq_iff (a b : Nat) :
+    -- The batched price equals the sum of the separate prices in exactly these cases.
+    bls12G1MsmGas (a + b) = bls12G1MsmGas a + bls12G1MsmGas b ↔
+      a = 0 ∨ b = 0 ∨ 128 ≤ a ∧ 128 ≤ b := by
+  rw [bls12G1MsmGas_eq, bls12G1MsmGas_eq, bls12G1MsmGas_eq]
+  by_cases ha : a = 0
+  · subst ha
+    simp
+  by_cases hb : b = 0
+  · subst hb
+    simp
+  have ha1 : 1 ≤ a := by omega
+  have hb1 : 1 ≤ b := by omega
+  have hx1 : discountG1 (a + b) ≤ discountG1 a := discountG1_anti ha1 (by omega)
+  have hx2 : discountG1 (a + b) ≤ discountG1 b := discountG1_anti hb1 (by omega)
+  have hp1 : a * discountG1 (a + b) ≤ a * discountG1 a := Nat.mul_le_mul_left a hx1
+  have hp2 : b * discountG1 (a + b) ≤ b * discountG1 b := Nat.mul_le_mul_left b hx2
+  have e1 : 12 * (a + b) * discountG1 (a + b) =
+      12 * (a * discountG1 (a + b)) + 12 * (b * discountG1 (a + b)) := by
+    rw [Nat.left_distrib, Nat.add_mul, Nat.mul_assoc, Nat.mul_assoc]
+  rw [e1, Nat.mul_assoc 12 a, Nat.mul_assoc 12 b]
+  constructor
+  · intro heq
+    by_cases htail : 128 ≤ a ∧ 128 ≤ b
+    · exact Or.inr (Or.inr htail)
+    · exfalso
+      rcases discountG1_add_lt ha1 hb1 htail with hd | hd
+      · have hs : a * discountG1 (a + b) < a * discountG1 a :=
+          (Nat.mul_lt_mul_left (by omega)).mpr hd
+        omega
+      · have hs : b * discountG1 (a + b) < b * discountG1 b :=
+          (Nat.mul_lt_mul_left (by omega)).mpr hd
+        omega
+  · intro hcase
+    rcases hcase with rfl | rfl | ⟨ha128, hb128⟩
+    · simp
+    · simp
+    · rw [discountG1_of_le (by omega), discountG1_of_le ha128, discountG1_of_le hb128]
+
 /-! ## MAP_FP_TO_G1 -/
 
 /-- MAP_FP_TO_G1 rejects any length other than 64 bytes, whatever the gas. -/

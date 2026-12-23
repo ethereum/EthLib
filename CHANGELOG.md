@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, batching two EIP-2537 BLS12-381 multi-scalar multiplications never costs more gas than running them apart ([#7168](https://github.com/ethereum/EthLib/pull/7168)).
+  Batching saves no gas exactly when one side is empty, both sides reach the flat discount tail (128 pairs on G1, 127 on G2), or two single-pair G2 calls are combined.
+  `bls12G1MsmGas_add_le` and `bls12G1MsmGas_add_eq_iff` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`) and `bls12G2MsmGas_add_le` and `bls12G2MsmGas_add_eq_iff` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G2.lean`) prove it.
 - In Lean, the Poly1305 modulus `2^130 - 5` is prime, and each tag of a message comes from `2^128` of the 256-bit one-time keys ([#7170](https://github.com/ethereum/EthLib/pull/7170)).
   Two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys, Theorem 3.3 of Poly1305-AES, and two one-block messages reach it.
   Within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.
