@@ -25,16 +25,18 @@ From Berlin, less than 2100 gas at SLOAD of a cold slot halts the frame too.
 
 So does a creation with less gas than its price before the message.
 
+From Glamsterdam, so does a call with less gas than the price it knows before it reads the callee.
+
 So does a full stack with gas for the price, at an environment opcode that reads a word.
 
-The halt tactic applies all these rules but the last three.
+The halt tactic applies all these rules but the last four.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Evm.Logic
 
-open EthLib.Base (ErrorsMeet Fork U256)
+open EthLib.Base (ErrorsMeet Fork U256 toAddressMasked)
 open GasCosts (CALL_STIPEND)
 
 variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
@@ -659,6 +661,122 @@ theorem price_short_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : O
       (Faulted (if fork ≥ .glamsterdam ∧ message.isStatic then .writeInStaticContext else .outOfGas)
         state substate) :=
   (price_shortG_of_createStep hlt hbyte hop hnone hrun hgas).toSpec
+
+/-- From Glamsterdam, a call with less gas than its known price fails before it reads the callee. -/
+private theorem callStep_of_gas_lt_known {kind : CallKind} {evm : Evm fork Nat}
+    -- The operands, and the stack below them.
+    {g a v i isz o osz : U256} {rest : List U256}
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- CALL and CALLCODE pop the value `v`, and DELEGATECALL and STATICCALL pop none.
+    (hst : evm.stack.val =
+      g :: a :: ((if kind.sendsValue then [v] else []) ++ i :: isz :: o :: osz :: rest))
+    -- The frame holds less gas than the access, the value and the growth of memory.
+    (hgas : evm.gas <
+        callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
+          callValueCost fork (if kind.sendsValue then v else 0) +
+        (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) :
+    -- CALL with a value in a static frame fails on the write, and otherwise out of gas.
+    callStep kind evm = .error (if kind = .call ∧ evm.message.isStatic ∧ v ≠ 0 then
+      .writeInStaticContext else .outOfGas) := by
+  -- The pops give the operands that the stack holds.
+  obtain ⟨after, hp⟩ : ∃ after, popCallOperands kind evm =
+      .ok (⟨g, toAddressMasked a, if kind.sendsValue then v else 0, i, isz, o, osz⟩, after) := by
+    rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
+      state, substate, error⟩
+    simp only at hst
+    subst hst
+    cases kind <;> exact ⟨_, rfl⟩
+  have hG : fork ≥ .glamsterdam := hfork
+  have hberlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
+  refine (callStep_eq_error_iff (by split <;> rfl)).mpr (.inr ⟨_, after, hp, ?_⟩)
+  by_cases hS : kind = .call ∧ evm.message.isStatic = true ∧ v ≠ 0
+  -- CALL with a nonzero value in a static frame fails right after its pops.
+  · exact .inl ⟨hG, hS.1, hS.2.1,
+      by simpa only [hS.1, CallKind.sendsValue, ↓reduceIte] using hS.2.2, ite_eq_left hS⟩
+  -- Any other call fails on the check of its known price.
+  · refine .inr ⟨fun h => hS ⟨h.1, h.2.1,
+      by simpa only [h.1, CallKind.sendsValue, ↓reduceIte] using h.2.2⟩, hG, ?_, ite_eq_right hS⟩
+    simpa only [accessAddress, hberlin, ↓reduceIte, GasMeter.gasLeft] using hgas
+
+/-- With the one-counter meter, a call short of its known price halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_callStep {kind : CallKind} {byte : UInt8} {op : Op}
+    -- The operands, and the stack below them.
+    {g a v i isz o osz : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The opcode is no instruction of the frame alone.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- It runs the step of that call.
+    (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
+    -- The fork is Glamsterdam or later, which checks the known price before the read (EIP-7928).
+    (hfork : .glamsterdam ≤ fork)
+    -- The frame holds less gas than the price of the access to the address, cold or warm.
+    (hgas : gas < callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
+        -- It adds the price of the value, which DELEGATECALL and STATICCALL do not send.
+        callValueCost fork (if kind.sendsValue then v else 0) +
+      -- It adds the growth of memory.
+      (extendMemory memory.size [(i, isz), (o, osz)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc
+        -- CALL and CALLCODE pop the value `v`, and DELEGATECALL and STATICCALL pop none.
+        (g :: a :: ((if kind.sendsValue then [v] else []) ++ i :: isz :: o :: osz :: rest))
+        memory gas state substate returnData)
+      -- CALL with a value in a static frame halts on the write, and otherwise out of gas.
+      --
+      -- The frame halted with no output, no gas, and its starting state and substate.
+      (Faulted
+        (if kind = .call ∧ message.isStatic ∧ v ≠ 0 then .writeInStaticContext else .outOfGas)
+        state substate) :=
+  (At.faultG_of_fails_le_allowed (allowed := (· = if kind = .call ∧ message.isStatic ∧ v ≠ 0 then
+      .writeInStaticContext else .outOfGas))
+    fun evm hcode hm hpc hst hmem hss hle => by
+    subst hcode hm hpc hmem hss
+    rw [step_of_messageInstruction hlt (by rw [hbyte]; exact hop) hnone hrun]
+    -- The check fails with the gas of the frame, or with less.
+    have h := callStep_of_gas_lt_known hfork hst (Nat.lt_of_le_of_lt hle hgas)
+    -- Neither error aborts the run.
+    refine ⟨_, rfl, by split <;> rfl, by rw [h]⟩).consequence (fun _ h => h)
+    -- The only admitted error is the one of the conclusion.
+    fun _ ⟨_, he, h⟩ => he ▸ h
+
+/-- With the one-counter meter, a call short of its known price halts the frame. -/
+theorem price_short_of_callStep {kind : CallKind} {byte : UInt8} {op : Op}
+    -- The operands, and the stack below them.
+    {g a v i isz o osz : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The opcode is no instruction of the frame alone.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- It runs the step of that call.
+    (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
+    -- The fork is Glamsterdam or later, which checks the known price before the read (EIP-7928).
+    (hfork : .glamsterdam ≤ fork)
+    -- The frame holds less gas than the price of the access to the address, cold or warm.
+    (hgas : gas < callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
+        -- It adds the price of the value, which DELEGATECALL and STATICCALL do not send.
+        callValueCost fork (if kind.sendsValue then v else 0) +
+      -- It adds the growth of memory.
+      (extendMemory memory.size [(i, isz), (o, osz)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc
+        (g :: a :: ((if kind.sendsValue then [v] else []) ++ i :: isz :: o :: osz :: rest))
+        memory gas state substate returnData)
+      -- It halts on the write of CALL with a value in a static frame, and otherwise out of gas.
+      (Faulted
+        (if kind = .call ∧ message.isStatic ∧ v ≠ 0 then .writeInStaticContext else .outOfGas)
+        state substate) :=
+  (price_shortG_of_callStep hlt hbyte hop hnone hrun hfork hgas).toSpec
 
 open Lean.Parser.Tactic
 
