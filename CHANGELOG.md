@@ -13,8 +13,7 @@ Not yet released.
   `ethConfig_eq_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves it.
   `ChainView.configReport_congr` (new, `Execution/Proofs/Rpc/Config.lean`) is the general fact: the report reads only the view's genesis context, fork rules and Merge block, and the head's number and timestamp.
   The given context itself stays trusted.
-- In Lean, two chain views built by `viewOf` from the same configuration JSON with an explicit genesis context return the same `eth_config` answer when their head block number and timestamp match ([#7144](https://github.com/ethereum/EthLib/pull/7144)).
-  `ethConfig_eq_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves `full.ethConfig = retained.ethConfig` for any two views sharing that config JSON and head header fields.
+
 - In Lean, a committee subscription built from a Beacon API attester duty meets the committee count check of attestation gossip and gets the subnet that gossip computes ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
   This holds on any state that chain steps reach from an ancestor of the duty state, when activity of the duty epoch is fixed at that ancestor.
   `AttesterDuty.committeesAtSlot_eq_of_chainSteps` and `BeaconCommitteeSubscription.subnet_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) prove the equal count, then the index bound and the subnet.
