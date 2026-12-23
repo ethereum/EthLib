@@ -6,9 +6,10 @@ import EthLib.Execution.Proofs.Evm.Instructions.ControlFlow
 import EthLib.Execution.Proofs.Evm.Instructions.EnvironmentData
 import EthLib.Execution.Proofs.Evm.Instructions.Return
 import EthLib.Execution.Proofs.Evm.Logic.Copy
-import EthLib.Execution.Proofs.Evm.Logic.Create
+public import EthLib.Execution.Proofs.Evm.Logic.Create
 import EthLib.Execution.Proofs.Evm.Logic.Region
-import EthLib.Execution.Proofs.Evm.Logic.Rules
+public import EthLib.Execution.Proofs.Evm.Logic.Rules
+import EthLib.Execution.Proofs.Evm.Logic.Stack
 import EthLib.Execution.Proofs.Evm.Padding.Basic
 
 /-!
@@ -20,6 +21,8 @@ Shorter call data is out of scope here.
 
 The rest is the init code, and the run returns the new address, reverts with no data, or halts.
 
+From Berlin to before Glamsterdam, the success path also has its exact gas and the deposited code.
+
 Source: [EIP-7997, Specification][eip-7997].
 
 [eip-7997]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7997.md#specification
@@ -30,12 +33,19 @@ Source: [EIP-7997, Specification][eip-7997].
 namespace EthLib.Execution.Evm.DeterministicFactory
 
 open EthLib.Base (Address Fork U256 toAddressMasked toAddressMasked_toU256)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 open EthLib.Execution.Evm.Logic
 open GasCosts
 
+/-- `FACTORY_ADDRESS` of [EIP-7997][eip-7997], `0x4e59…956c`, where the factory lives.
+
+[eip-7997]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7997.md#specification -/
+def FACTORY_ADDRESS : Address :=
+  Address.ofNat 0x4e59b44847b379578588920cA78FbF26c0B4956C
+
 /-- The runtime code of the factory, 69 bytes, as [EIP-7997][eip-7997] gives it.
 
-The address of the factory and its account in the state are out of scope here.
+The account of the factory in the state is out of scope here.
 
 [eip-7997]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7997.md#specification -/
 def runtimeCode : ByteArray := { data := #[0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
@@ -376,6 +386,14 @@ private theorem createStep_create2_cases {evm : Evm fork Meter} {value start siz
     (∃ caller message resume, result = .child caller message resume ∧ message.value = value ∧
       message.code = initCode ∧
       message.currentTarget = create2Address evm.message.currentTarget salt initCode ∧
+      -- It runs in the block and the transaction of the creator.
+      message.blockEnv = evm.message.blockEnv ∧ message.txEnv = evm.message.txEnv ∧
+      -- It moves its value, keeps the precompiles, and is no CALLCODE.
+      message.shouldTransferValue = true ∧ message.disablePrecompiles = false ∧
+      message.isCallCode = false ∧
+      -- It takes the reservoir of the meter of the creator, which the creator gives up.
+      (∃ meter : Meter, caller.gas = GasMeter.drain meter ∧
+        message.reservoir = GasMeter.reservoir meter) ∧
       -- The creator then resumes with the new address, or 0, on top of `rest`.
       ∀ child after, resume child = .ok after → after.running = evm.running ∧
         after.pc = evm.pc + 1 ∧ after.code = evm.code ∧ after.message = evm.message ∧
@@ -430,7 +448,10 @@ private theorem createStep_create2_cases {evm : Evm fork Meter} {value start siz
     split at h
     · -- The message of the creation runs the init code at the new address.
       cases h
-      refine .inr (.inr ⟨_, _, _, rfl, rfl, rfl, rfl, fun child after resumed => ?_⟩)
+      refine .inr (.inr ⟨_, _, _, rfl, rfl, rfl, rfl, ?_, ?_, rfl, rfl, rfl, ⟨_, rfl, rfl⟩,
+        fun child after resumed => ?_⟩)
+      · simp [accessAddress_eq, recordAccountRead]
+      · simp [accessAddress_eq, recordAccountRead]
       obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8⟩ := resumeCreate_keeps resumed
       simp only [accessAddress_eq] at k1 k2 k3 k4 k5 k6 k7 k8
       exact ⟨k1, k2, k3, k4, k5, k6, k7, k8⟩
@@ -717,7 +738,7 @@ private theorem atCreate2 {message : Message fork} {salt size : U256} {memory : 
     rw [created] at hstep
     rcases createStep_create2_cases hstack created with ⟨_, _, rfl⟩ |
         ⟨after, rfl, ar, ap, ac, am, ast, amem, avj, aerr⟩ |
-        ⟨caller, sent, resume, rfl, -, -, -, resumed⟩
+        ⟨caller, sent, resume, rfl, -, -, -, -, -, -, -, -, -, resumed⟩
     · -- The step halts.
       rw [runFrame_of_step_eq_next hrunning hstep, runFrame_of_running_eq_false rfl] at hs
       cases hs
@@ -844,7 +865,7 @@ theorem create2_step (hfork : .constantinople ≤ fork) {evm : Evm fork Meter}
   | ok result =>
     rcases createStep_create2_cases hstack created with ⟨before, error, rfl⟩ |
         ⟨after, rfl, ar, ap, ac, am, ast, amem, avj, aerr⟩ |
-        ⟨caller, message, resume, rfl, hvalue, hinit, htarget, resumed⟩
+        ⟨caller, message, resume, rfl, hvalue, hinit, htarget, -, -, -, -, -, -, resumed⟩
     · exact .inr (.inl ⟨before, error, rfl⟩)
     · rw [hmemory] at amem
       rw [hpc] at ap
@@ -941,5 +962,624 @@ theorem runFrame_outcome (hfork : .constantinople ≤ fork) {bound : Nat}
   · exact ⟨rfl, .inr (.inr ⟨_, _, rfl⟩)⟩
   · exact ⟨halted, .inl returned⟩
   · exact ⟨halted, .inr (.inl reverted)⟩
+
+/-! ## The success path under one counter
+
+The rules of CREATE2 used here are proved from Berlin to before Glamsterdam.
+
+There the gas of the run is exact; the forks from Constantinople to Istanbul are not covered.
+-/
+
+/-- The gas that the factory pays from its start to CREATE2, for call data of at least 32 bytes. -/
+def gasBeforeCreate2 (message : Message fork) : Nat :=
+  -- PUSH32, CALLDATASIZE, ADD, PUSH1, DUP2, PUSH1 and DUP3: 3 + 2 + 3 + 3 + 3 + 3 + 3.
+  20 +
+    -- CALLDATACOPY: 3, then 3 a word of init code, then memory grown over the init code.
+    (3 + 3 * wordCount (message.calldata.size - 32) +
+      memoryGasCost (message.calldata.size - 32)) +
+    -- DUP1, CALLDATALOAD, DUP3, DUP3 and CALLVALUE: 3 + 3 + 3 + 3 + 2.
+    14
+
+/-- The price of the CREATE2 of the factory before Glamsterdam: memory already covers the code. -/
+def create2Price (fork : Fork) (message : Message fork) : Nat :=
+  -- 32000, the base price of a creation.
+  createBaseCost fork +
+    -- 6 gas a word, to hash the init code, by EIP-1014.
+    OPCODE_KECCAK256_PER_WORD * wordCount (message.calldata.size - 32) +
+    -- From Shanghai, 2 gas a word of init code, by EIP-3860.
+    (if fork ≥ .shapella then initCodeCost (message.calldata.size - 32) else 0)
+
+/-- The gas that the factory pays after CREATE2 to return the new address. -/
+def gasToReturn (message : Message fork) : Nat :=
+  -- DUP1, ISZERO, ISZERO, PUSH1 and JUMPI: 3 + 3 + 3 + 3 + 10.
+  22 +
+    -- JUMPDEST, DUP1, DUP3 and MSTORE: 1 + 3 + 3 + 3.
+    10 +
+    -- MSTORE grows memory to one word only when the init code is empty.
+    (if message.calldata.size = 32 then 3 else 0) +
+    -- POP, POP, POP, PUSH1, PUSH1 and RETURN: 2 + 2 + 2 + 3 + 3 + 0, in memory already grown.
+    12
+
+/-- The gas that the factory pays after CREATE2 to revert with no data. -/
+def gasToRevert : Nat :=
+  -- DUP1, ISZERO, ISZERO, PUSH1 and JUMPI: 3 + 3 + 3 + 3 + 10.
+  22 +
+    -- DUP2, DUP3 and REVERT: 3 + 3 + 0, since no data needs memory.
+    6
+
+/-- Memory grown over the init code from nothing costs the price of the init code's size. -/
+private theorem cost_extendMemory_initCode {message : Message fork}
+    (hsize : message.calldata.size < 2 ^ 256) :
+    (extendMemory 0 [(0, initCodeSize message)]).cost =
+      memoryGasCost (message.calldata.size - 32) := by
+  have hn := toNat_initCodeSize hsize
+  by_cases zero : initCodeSize message = 0
+  · rw [zero, extendMemory_of_length_eq_zero]
+    rw [zero] at hn
+    rw [← hn]
+    rfl
+  · have h0 : (0 : U256).toNat = 0 := rfl
+    have hpos : 0 < (0 : U256).toNat + (initCodeSize message).toNat := by
+      have : (initCodeSize message).toNat ≠ 0 := fun h => zero (BitVec.eq_of_toNat_eq h)
+      omega
+    rw [extendMemory_of_lt (by rfl) zero hpos]
+    simp only [h0, Nat.zero_add, hn, memoryGasCost_ceil32]
+    rfl
+
+/-- Memory before CREATE2 covers the init code in whole words. -/
+private theorem size_memoryBeforeCreate {message : Message fork}
+    (hsize : message.calldata.size < 2 ^ 256) :
+    (memoryBeforeCreate message).size = ceil32 (message.calldata.size - 32) := by
+  have hn := toNat_initCodeSize hsize
+  -- Memory grows from nothing to the init code rounded up to whole words.
+  have grown : (extendMemory 0 [(0, initCodeSize message)]).expandBy =
+      ceil32 (message.calldata.size - 32) := by
+    by_cases zero : initCodeSize message = 0
+    · rw [zero, extendMemory_of_length_eq_zero]
+      rw [zero] at hn
+      rw [← hn]
+      rfl
+    · have h0 : (0 : U256).toNat = 0 := rfl
+      have hpos : 0 < (0 : U256).toNat + (initCodeSize message).toNat := by
+        have : (initCodeSize message).toNat ≠ 0 := fun h => zero (BitVec.eq_of_toNat_eq h)
+        omega
+      rw [extendMemory_of_lt (by rfl) zero hpos]
+      simp only [h0, Nat.zero_add, hn, Nat.sub_zero]
+  -- The copy of the init code fits in it.
+  have copied : (bufferBytes message.calldata 32 (message.calldata.size - 32)).size =
+      message.calldata.size - 32 := size_bufferBytes _ _ _
+  unfold memoryBeforeCreate
+  rw [size_memoryWrite_of_fit, size_memoryExtend, grown]
+  · exact Nat.zero_add _
+  · intro _
+    rw [size_memoryExtend, grown, copied]
+    have := le_ceil32 (message.calldata.size - 32)
+    simp only [ByteArray.size_empty]
+    omega
+
+/-- From pc 0 to CREATE2 at pc 47 under one counter: the operands, the init code and the gas. -/
+private theorem toCreate2At {message : Message fork} {gas : Nat} {state : TransactionState}
+    {substate : Substate} {returnData : ByteArray}
+    -- The call data holds the 32 bytes of the salt, and its size fits a word.
+    (hlong : 32 ≤ message.calldata.size) (hsize : message.calldata.size < 2 ^ 256)
+    -- The frame holds the gas of the run to CREATE2.
+    (hgas : gasBeforeCreate2 message ≤ gas) :
+    -- From the start, the run reaches CREATE2 with its operands and the init code in memory.
+    Hoare fork (At runtimeCode message 0 [] .empty gas state substate returnData)
+      (At runtimeCode message 47 [message.value, 0, initCodeSize message,
+        loadWord message.calldata 0 32, 0, initCodeSize message] (memoryBeforeCreate message)
+        (gas - gasBeforeCreate2 message) state substate returnData) := by
+  have hcopy := cost_extendMemory_initCode hsize
+  have hn := toNat_initCodeSize hsize
+  have hadd : OPCODE_ADD = 3 := rfl
+  have hwords :
+      wordCount (initCodeSize message).toNat = wordCount (message.calldata.size - 32) := by
+    rw [hn]
+  have hcopy' : (extendMemory ByteArray.empty.size [(0, initCodeSize message)]).cost =
+      memoryGasCost (message.calldata.size - 32) := hcopy
+  unfold gasBeforeCreate2 at hgas ⊢
+  -- PUSH32 `2^256 - 32`, CALLDATASIZE and ADD leave the size of the init code.
+  refine Triple.seq (Logic.push (n := 32) (word := BitVec.ofNat 256 (2 ^ 256 - 32)) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by omega) (by simp [STACK_LIMIT])) ?_
+  refine Triple.seq (Logic.calldatasize (by decide) (by decide) (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Triple.seq (Logic.binary (byte := 0x01) (by decide) (by decide)
+    (ofByte_of_decode (op := .add) rfl (Nat.zero_le _)) instruction_add
+    (by omega)) ?_
+  rw [add_eq_initCodeSize hlong hsize]
+  -- PUSH1 0, DUP2, PUSH1 32, DUP3 and CALLDATACOPY copy the init code to offset 0.
+  refine Triple.seq (Logic.push (n := 1) (word := 0) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by omega) (by simp [STACK_LIMIT])) ?_
+  refine Triple.seq (Logic.dup 1 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Triple.seq (Logic.push (n := 1) (word := 32) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by omega) (by simp [STACK_LIMIT])) ?_
+  refine Triple.seq (Logic.dup 2 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  have memory : memoryWrite (memoryExtend .empty
+      (extendMemory ByteArray.empty.size [(0, initCodeSize message)]).expandBy) (0 : U256).toNat
+      ⟨(bufferRead message.calldata (32 : U256).toNat (initCodeSize message).toNat).toArray⟩ =
+      memoryBeforeCreate message := by
+    rw [← bufferBytes_eq, hn]
+    rfl
+  refine Triple.seq (Hoare.memory_eq (Logic.calldatacopy (by decide) (by decide)
+    (by rw [hn, show ByteArray.empty.size = 0 from rfl, hcopy]; omega)) memory) ?_
+  -- DUP1 and CALLDATALOAD read the salt, then DUP3, DUP3 and CALLVALUE end the operands.
+  refine Triple.seq (Logic.dup 0 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Triple.seq (Logic.calldataload (by decide) (by decide) (by omega)) ?_
+  refine Triple.seq (Logic.dup 2 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Triple.seq (Logic.dup 2 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  exact Hoare.gas_eq (Logic.callvalue (by decide) (by decide) (by omega)
+    (by simp [STACK_LIMIT])) (by omega)
+
+/-- From pc 48 under one counter, with an address other than 0 on top: return its 20 bytes. -/
+private theorem returnsAt {message : Message fork} {size : U256} {memory : ByteArray} {gas : Nat}
+    {state : TransactionState} {substate : Substate} {returnData : ByteArray} {address : Address}
+    -- The word of the address is not 0, and memory holds whole words.
+    (nonzero : address.toU256 ≠ 0) (aligned : memory.size % 32 = 0)
+    -- The frame holds the gas of the run, with the growth of memory for the word.
+    (hgas : 44 + (extendMemory memory.size [(0, 32)]).cost ≤ gas) :
+    -- The run returns the 20 bytes of the address, and pays the gas of the run.
+    Spec fork (At runtimeCode message 48 [address.toU256, 0, size] memory gas state substate
+        returnData)
+      (Halted false { data := address.toArray }
+        (gas - (44 + (extendMemory memory.size [(0, 32)]).cost)) state substate) := by
+  have hiz : OPCODE_ISZERO = 3 := rfl
+  have twice : isZero (isZero address.toU256) ≠ 0 := fun h => nonzero ((isZero_isZero _).mp h)
+  -- DUP1, ISZERO, ISZERO, PUSH1 57 and JUMPI jump to 57 on a word other than 0.
+  refine Spec.seq (Logic.dup 0 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Spec.seq (Logic.unary (byte := 0x15) (by decide) (by decide)
+    (ofByte_of_decode (op := .iszero) rfl (Nat.zero_le _)) instruction_iszero (by omega)) ?_
+  refine Spec.seq (Logic.unary (byte := 0x15) (by decide) (by decide)
+    (ofByte_of_decode (op := .iszero) rfl (Nat.zero_le _)) instruction_iszero (by omega)) ?_
+  refine Spec.seq (Logic.push (n := 1) (word := 57) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by omega) (by simp [STACK_LIMIT])) ?_
+  refine Spec.seq (Logic.jumpi_taken (by decide) (by decide) (by omega) twice (by decide)) ?_
+  -- JUMPDEST, DUP1, DUP3 and MSTORE store the word of the address at 0.
+  refine Spec.seq (Logic.jumpdest (by decide) (by decide) (by omega)) ?_
+  refine Spec.seq (Logic.dup 0 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Spec.seq (Logic.dup 2 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Spec.seq (Logic.mstore (by decide) (by decide) (by omega)) ?_
+  -- POP three times, PUSH1 20, PUSH1 12 and RETURN return the 20 low bytes of the word.
+  refine Spec.seq (Logic.pop (by decide) (by decide) (by omega)) ?_
+  refine Spec.seq (Logic.pop (by decide) (by decide) (by omega)) ?_
+  refine Spec.seq (Logic.pop (by decide) (by decide) (by omega)) ?_
+  refine Spec.seq (Logic.push (n := 1) (word := 20) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by omega) (by simp [STACK_LIMIT])) ?_
+  refine Spec.seq (Logic.push (n := 1) (word := 12) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by omega) (by simp [STACK_LIMIT])) ?_
+  -- Memory holds the stored word, so the return of its 20 low bytes grows nothing.
+  have word : (wordBytes address.toU256).size = 32 := Vector.size_toArray _
+  have fit : (0 : U256).toNat + (wordBytes address.toU256).size ≤
+      memory.size + (extendMemory memory.size [(0, 32)]).expandBy := by
+    have := le_ceil32_add_expandBy memory.size [(0, 32)] (0, 32) (List.mem_singleton_self _)
+      (by decide)
+    rw [ceil32_of_mod aligned] at this
+    rw [word]
+    exact this
+  have free : (extendMemory (memoryWrite (memoryExtend memory
+      (extendMemory memory.size [(0, 32)]).expandBy) (0 : U256).toNat
+      (wordBytes address.toU256)).size [(12, 20)]).cost = 0 := by
+    rw [extendMemory_of_le]
+    rw [size_memoryWrite_of_fit (fun _ => by rw [size_memoryExtend]; exact fit),
+      size_memoryExtend]
+    rw [word] at fit
+    exact fit
+  refine Spec.consequence (Logic.«return» (by decide) (by decide) (by omega)) (fun _ h => h) ?_
+  rintro evm ⟨stopped, error, output, hg, hs, hss⟩
+  refine ⟨stopped, error, output.trans (returned_address aligned), ?_, hs, hss⟩
+  rw [hg]
+  omega
+
+/-- From pc 48 under one counter, with 0 on top: revert with no data. -/
+private theorem revertsAt (hfork : .byzantium ≤ fork) {message : Message fork} {size : U256}
+    {memory : ByteArray} {gas : Nat} {state : TransactionState} {substate : Substate}
+    {returnData : ByteArray} (hgas : gasToRevert ≤ gas) :
+    Spec fork (At runtimeCode message 48 [0, 0, size] memory gas state substate returnData)
+      (Halted true .empty (gas - gasToRevert) state substate) := by
+  have hiz : OPCODE_ISZERO = 3 := rfl
+  unfold gasToRevert at hgas ⊢
+  -- DUP1, ISZERO, ISZERO, PUSH1 57 and JUMPI go on to the next opcode on 0.
+  refine Spec.seq (Logic.dup 0 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Spec.seq (Logic.unary (byte := 0x15) (by decide) (by decide)
+    (ofByte_of_decode (op := .iszero) rfl (Nat.zero_le _)) instruction_iszero (by omega)) ?_
+  refine Spec.seq (Logic.unary (byte := 0x15) (by decide) (by decide)
+    (ofByte_of_decode (op := .iszero) rfl (Nat.zero_le _)) instruction_iszero (by omega)) ?_
+  refine Spec.seq (Logic.push (n := 1) (word := 57) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by omega) (by simp [STACK_LIMIT])) ?_
+  refine Spec.seq (Logic.jumpi_of_eq_zero (by decide) (by decide) (by omega) (by decide)) ?_
+  -- DUP2, DUP3 and REVERT revert with the 0 bytes from 0.
+  refine Spec.seq (Logic.dup 1 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Spec.seq (Logic.dup 2 (by decide) (by decide) rfl (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  refine Spec.consequence (Logic.revert hfork (by decide) (by decide)
+    (by rw [extendMemory_of_length_eq_zero]; exact Nat.zero_le _)) (fun _ h => h) ?_
+  rintro evm ⟨stopped, error, output, hg, hs, hss⟩
+  refine ⟨stopped, error, ?_, ?_, hs, hss⟩
+  · rw [output]
+    unfold memoryReadBytes
+    exact ite_eq_left (by decide)
+  · have free : (extendMemory memory.size [(0, 0)]).cost = 0 := by
+      rw [extendMemory_of_length_eq_zero]
+    rw [hg]
+    omega
+
+/-- From pc 48 under one counter, after CREATE2: return an address other than 0, or revert. -/
+private theorem endsAt (hbyz : .byzantium ≤ fork) {message : Message fork} {succeeded : Bool}
+    {address : Address} {size : U256} {memory : ByteArray} {gas : Nat} {state : TransactionState}
+    {substate : Substate} {returnData : ByteArray}
+    -- The call data holds the 32 bytes of the salt.
+    (hlong : 32 ≤ message.calldata.size)
+    -- Memory holds the init code in whole words.
+    (hmemory : memory.size = ceil32 (message.calldata.size - 32))
+    -- The frame holds the gas of the return.
+    (hgas : gasToReturn message ≤ gas) :
+    -- CREATE2 left the address on success, and 0 otherwise.
+    Spec fork (At runtimeCode message 48 ((if succeeded then address.toU256 else 0) :: [0, size])
+        memory gas state substate returnData)
+      fun stopped => if succeeded ∧ address.toU256 ≠ 0 then
+          Halted false { data := address.toArray } (gas - gasToReturn message) state substate
+            stopped
+        else Halted true .empty (gas - gasToRevert) state substate stopped := by
+  have aligned : memory.size % 32 = 0 := by rw [hmemory]; exact ceil32_mod _
+  -- MSTORE grows memory to one word only when it is empty.
+  have hstore : (extendMemory memory.size [(0, 32)]).cost =
+      if message.calldata.size = 32 then 3 else 0 := by
+    rw [hmemory]
+    by_cases h32 : message.calldata.size = 32
+    · rw [ite_eq_left h32, h32]
+      decide
+    · rw [ite_eq_right h32, extendMemory_of_le]
+      have := le_ceil32 (message.calldata.size - 32)
+      have := ceil32_mod (message.calldata.size - 32)
+      show 0 + 32 ≤ _
+      omega
+  unfold gasToReturn at hgas
+  by_cases ok : succeeded = true ∧ address.toU256 ≠ 0
+  · -- On success at an address other than 0, the factory returns it.
+    rw [ite_eq_left ok.1]
+    refine Spec.consequence (returnsAt ok.2 aligned (by rw [hstore]; omega)) (fun _ h => h) ?_
+    rintro stopped ⟨stopped', error, output, hg, hs, hss⟩
+    rw [ite_eq_left ok]
+    refine ⟨stopped', error, output, ?_, hs, hss⟩
+    rw [hg, hstore]
+    unfold gasToReturn
+    omega
+  · -- Otherwise the word is 0, and the factory reverts.
+    have zero : (if succeeded then address.toU256 else 0) = 0 := by
+      by_cases hs : succeeded = true
+      · rw [ite_eq_left hs]
+        exact Classical.not_not.mp fun h => ok ⟨hs, h⟩
+      · rw [ite_eq_right hs]
+    rw [zero]
+    refine Spec.consequence (revertsAt hbyz (by unfold gasToRevert; omega)) (fun _ h => h) ?_
+    intro stopped h
+    rw [ite_eq_right ok]
+    exact h
+
+/-- From Berlin to before Glamsterdam, the factory runs CREATE2, then returns or reverts. -/
+theorem specUnder_create2
+    -- The fork is Berlin or later, and before Glamsterdam, as the rule of CREATE2 asks.
+    (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
+    -- The assumption on the frame that ends the creation, and the message of the factory.
+    {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop} {message : Message fork}
+    -- The gas, the state, the substate and the return data of the frame.
+    {gas : Nat} {state : TransactionState} {substate : Substate} {returnData : ByteArray}
+    -- The call data holds the 32 bytes of the salt, and its size fits a word.
+    (hlong : 32 ≤ message.calldata.size) (hsize : message.calldata.size < 2 ^ 256)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
+    (hinit : (maxInitCodeSize fork).all (message.calldata.size - 32 ≤ ·))
+    -- The factory holds the value of the call.
+    (hbal : message.value ≤ (state.getAccount message.currentTarget).balance)
+    -- Its nonce is not `2^64 - 1`.
+    (hnonce : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
+    -- The depth of the frame leaves room for one more frame.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The CREATE2 address holds no code and a nonce of 0, as EIP-684 asks.
+    (hdeploy : state.accountDeployable (create2Address message.currentTarget
+      (loadWord message.calldata 0 32) (message.calldata.extract 32 message.calldata.size)) = true)
+    -- The gas covers the run to CREATE2, its price, and 64 times the run after it.
+    (hgas : gasBeforeCreate2 message + create2Price fork message + 64 * gasToReturn message ≤ gas) :
+    -- `address` is the CREATE2 address of the factory, the salt and the init code.
+    let address := create2Address message.currentTarget (loadWord message.calldata 0 32)
+      (message.calldata.extract 32 message.calldata.size)
+    -- `left` is the gas left once CREATE2 is paid.
+    let left := gas - (gasBeforeCreate2 message + create2Price fork message)
+    -- Under the assumption, the frame of the factory at its start runs to a stopped frame.
+    SpecUnder fork callee (At runtimeCode message 0 [] .empty gas state substate returnData)
+      -- Some frame `caller`, message `msg` and frame `child` that ends it meet the assumption.
+      fun stopped => ∃ caller msg child, callee caller msg child ∧
+        -- That frame holds at most the gas of the message.
+        child.gas ≤ msg.gas ∧
+        -- The state of the factory has its nonce grown, after the reads of both accounts.
+        ((state.recordAccountRead message.currentTarget).recordAccountRead address).incrementNonce
+          fork message.currentTarget = .ok caller.state ∧
+        -- The creation accesses the new address, by EIP-2929.
+        caller.substate = { substate with
+          accessedAddresses := substate.accessedAddresses.insert address } ∧
+        -- The factory passes on all but one 64th of the gas left, by EIP-150.
+        msg.gas = left - left / 64 ∧
+        -- The message comes from the factory.
+        msg.caller = message.currentTarget ∧
+        -- It has no target.
+        msg.target = none ∧
+        -- It runs at the new address.
+        msg.currentTarget = address ∧
+        -- It has no code address.
+        msg.codeAddress = none ∧
+        -- Its code is the call data past the salt.
+        msg.code = message.calldata.extract 32 message.calldata.size ∧
+        -- It has no data.
+        msg.calldata = .empty ∧
+        -- It carries the value of the call.
+        msg.value = message.value ∧
+        -- It is one frame deeper.
+        msg.depth = message.depth + 1 ∧
+        -- It is not static.
+        msg.isStatic = false ∧
+        -- When the creation succeeds at an address other than 0, the factory returns it.
+        if child.error.isNone ∧ address.toU256 ≠ 0 then
+          Halted false { data := address.toArray } (left / 64 + child.gas - gasToReturn message)
+            (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+            stopped
+        -- Otherwise it reverts with no data.
+        else
+          Halted true .empty (left / 64 + child.gas - gasToRevert)
+            (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+            stopped := by
+  intro address left
+  have hbyz : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
+  have hn := toNat_initCodeSize hsize
+  have hwords :
+      wordCount (initCodeSize message).toNat = wordCount (message.calldata.size - 32) := by
+    rw [hn]
+  obtain ⟨aligned, initCode⟩ := grownMemory hlong hsize
+  -- Memory before CREATE2 already covers the init code, so CREATE2 grows nothing.
+  have covered : extendMemory (memoryBeforeCreate message).size [(0, initCodeSize message)] =
+      { cost := 0, expandBy := 0 } :=
+    extendMemory_of_le (by
+      rw [size_memoryBeforeCreate hsize, hn]
+      have := le_ceil32 (message.calldata.size - 32)
+      have h0 : (0 : U256).toNat = 0 := rfl
+      omega)
+  have free : (extendMemory (memoryBeforeCreate message).size
+      [(0, initCodeSize message)]).cost = 0 := by rw [covered]
+  -- The run reaches CREATE2 with the operands, the init code and the gas left.
+  refine SpecUnder.seq (HoareUnder.of_hoare (toCreate2At hlong hsize (by omega))) ?_
+  -- CREATE2 sends the creation, and the factory resumes with the new address or 0.
+  refine SpecUnder.seq (create2With hfork hglam (by decide) (by decide) hstatic
+    (by rw [hn]; exact hinit) hbal hnonce hdepth (by rw [initCode]; rfl) hdeploy
+    (by rw [hwords, hn, free]; unfold create2Price gasToReturn at hgas; omega)) ?_
+  -- What is left is the end of the run from each resumed frame, which sends no message.
+  intro bound runChild meets evm ⟨caller, msg, child, hcallee, hle, hstate, hsub, hmg, hcaller,
+    htarget, hcur, hcodeaddr, hcode, hdata, hvalue, hdepth', hstatic', hat⟩ within
+  have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
+  have h6 : OPCODE_KECCAK256_PER_WORD = 6 := rfl
+  have hleft : left = gas - (gasBeforeCreate2 message + create2Price fork message) := rfl
+  unfold create2Price at hleft
+  rw [createMessageGas_of_tangerineWhistle htw, hwords, hn, free] at hmg hat
+  -- Memory after CREATE2 covers the init code in whole words.
+  have hgrown : (memoryExtend (memoryBeforeCreate message) (extendMemory
+      (memoryBeforeCreate message).size [(0, initCodeSize message)]).expandBy).size =
+      ceil32 (message.calldata.size - 32) := by
+    rw [size_memoryExtend, covered, size_memoryBeforeCreate hsize]
+    rfl
+  -- The factory gets back one 64th of the gas left, and the gas that the creation leaves.
+  refine (SpecUnder.of_spec (callee := callee) (Spec.consequence
+    (endsAt hbyz hlong hgrown (by unfold create2Price at hgas; omega)) (fun _ h => h) ?_)) bound
+    runChild meets evm hat within
+  intro stopped ended
+  refine ⟨caller, msg, child, hcallee, hle, hstate, hsub, by rw [hmg]; omega, hcaller, htarget,
+    hcur, hcodeaddr, hcode.trans initCode, hdata, hvalue, hdepth', hstatic', ?_⟩
+  by_cases ok : child.error.isNone = true ∧ address.toU256 ≠ 0
+  · rw [ite_eq_left ok] at ended ⊢
+    obtain ⟨stopped', error, output, hg, hs, hss⟩ := ended
+    exact ⟨stopped', error, output, by rw [hg]; omega, hs, hss⟩
+  · rw [ite_eq_right ok] at ended ⊢
+    obtain ⟨stopped', error, output, hg, hs, hss⟩ := ended
+    exact ⟨stopped', error, output, by rw [hg]; omega, hs, hss⟩
+
+/-- From Berlin to before Glamsterdam, a factory call whose creation deposits code returns. -/
+theorem runFrame_deploys
+    -- The fork is Berlin or later, and before Glamsterdam.
+    (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
+    -- The message of the call, the fields of its frame, and the code that the creation deposits.
+    {message : Message fork} {gas : Nat} {state : TransactionState} {substate : Substate}
+    {returnData code : ByteArray} {address : Address}
+    -- The frame runs at the address of the factory; its code in the state is out of scope.
+    (hfactory : message.currentTarget = FACTORY_ADDRESS)
+    -- The call data holds the 32 bytes of the salt, and its size fits a word.
+    (hlong : 32 ≤ message.calldata.size) (hsize : message.calldata.size < 2 ^ 256)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
+    (hinit : (maxInitCodeSize fork).all (message.calldata.size - 32 ≤ ·))
+    -- The factory holds the value of the call.
+    (hbal : message.value ≤ (state.getAccount FACTORY_ADDRESS).balance)
+    -- Its nonce is not `2^64 - 1`.
+    (hnonce : (state.getAccount FACTORY_ADDRESS).nonce ≠ MAX_NONCE)
+    -- The depth of the frame leaves room for one more frame.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- `address` is the CREATE2 address of the factory, the salt and the init code.
+    (haddress : create2Address FACTORY_ADDRESS (loadWord message.calldata 0 32)
+      (message.calldata.extract 32 message.calldata.size) = address)
+    -- It holds no code and a nonce of 0, as EIP-684 asks.
+    (hdeploy : state.accountDeployable address = true)
+    -- Its word is not 0: on a word of 0, the factory reverts even after a successful creation.
+    (hzero : address.toU256 ≠ 0)
+    -- The gas covers the run to CREATE2, its price, and 64 times the run after it.
+    --
+    -- So the one 64th of the gas left that the factory keeps pays for the return.
+    (hgas : gasBeforeCreate2 message + create2Price fork message + 64 * gasToReturn message ≤ gas)
+    -- The creation that CREATE2 sends deposits `code`: each field of its message is fixed below.
+    (deposits : ∀ (msg : Message fork) (created : TransactionState),
+      -- The message runs in the block of the call.
+      msg.blockEnv = message.blockEnv →
+      -- It runs in the transaction of the call.
+      msg.txEnv = message.txEnv →
+      -- It comes from the factory.
+      msg.caller = FACTORY_ADDRESS →
+      -- It has no target.
+      msg.target = none →
+      -- It runs at the CREATE2 address.
+      msg.currentTarget = address →
+      -- It has all but one 64th of the gas left once CREATE2 is paid.
+      msg.gas = (gas - (gasBeforeCreate2 message + create2Price fork message)) -
+        (gas - (gasBeforeCreate2 message + create2Price fork message)) / 64 →
+      -- It has no reservoir.
+      msg.reservoir = 0 →
+      -- It carries the value of the call.
+      msg.value = message.value →
+      -- It moves that value.
+      msg.shouldTransferValue = true →
+      -- Its code is the call data past the salt.
+      msg.code = message.calldata.extract 32 message.calldata.size →
+      -- It has no data.
+      msg.calldata = .empty →
+      -- It has no code address.
+      msg.codeAddress = none →
+      -- It is one frame deeper.
+      msg.depth = message.depth + 1 →
+      -- It is not static.
+      msg.isStatic = false →
+      -- It runs the precompiles.
+      msg.disablePrecompiles = false →
+      -- It is no CALLCODE.
+      msg.isCallCode = false →
+      -- It starts from the state of the factory with its nonce grown, after the reads.
+      ((state.recordAccountRead FACTORY_ADDRESS).recordAccountRead address).incrementNonce fork
+        FACTORY_ADDRESS = .ok created →
+      -- The creation then ends with no error, and the new account holds `code`.
+      ∃ ended, processCreateMessage (Meter := Nat) fork msg created
+          ({ substate with accessedAddresses := substate.accessedAddresses.insert address } :
+            Substate).child = .ok ended ∧
+        ended.val.error = none ∧ ended.val.state.getAccountCode address = .ok code)
+    -- The bound on the gas of messages, and a frame of the factory.
+    {bound : Nat} {evm : Evm fork Nat}
+    -- The frame is at the start of the factory, with the fields above.
+    (hat : At runtimeCode message 0 [] .empty gas state substate returnData evm)
+    -- Its gas is within the bound.
+    (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The run of the frame, with the runner of the interpreter, stops with a frame `stopped`.
+    ∃ stopped, runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) evm
+        within = .ok stopped ∧
+      -- It has stopped.
+      stopped.running = false ∧
+      -- It has no error.
+      stopped.error = none ∧
+      -- It returns the 20 bytes of the CREATE2 address.
+      stopped.output = { data := address.toArray } ∧
+      -- The account at that address holds `code`.
+      stopped.state.getAccountCode address = .ok code := by
+  subst haddress
+  have hbyz : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
+  have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
+  have h6 : OPCODE_KECCAK256_PER_WORD = 6 := rfl
+  have hn := toNat_initCodeSize hsize
+  have hwords :
+      wordCount (initCodeSize message).toNat = wordCount (message.calldata.size - 32) := by
+    rw [hn]
+  obtain ⟨-, initCode⟩ := grownMemory hlong hsize
+  have covered : extendMemory (memoryBeforeCreate message).size [(0, initCodeSize message)] =
+      { cost := 0, expandBy := 0 } :=
+    extendMemory_of_le (by
+      rw [size_memoryBeforeCreate hsize, hn]
+      have := le_ceil32 (message.calldata.size - 32)
+      have h0 : (0 : U256).toNat = 0 := rfl
+      omega)
+  have free : (extendMemory (memoryBeforeCreate message).size
+      [(0, initCodeSize message)]).cost = 0 := by rw [covered]
+  unfold create2Price gasToReturn at hgas
+  -- The run reaches CREATE2 at pc 47.
+  obtain ⟨mid, reach, hcode, hjumps, hmessage, hpc, hstack, hmemory, hgasMid, hrunning, herror,
+      houtput, hstate, hsubstate, -⟩ := toCreate2At hlong hsize (by omega) evm hat
+  rw [runFrame_eq_of_reaches Step.gasHeld_le Step.runFrame_eq reach within]
+  -- CREATE2 sends the creation of the init code at the CREATE2 address.
+  obtain ⟨caller, msg, created, c1, c2, c3, c4, c5, c6, c7, c8, c9, co, c10, c11, m1, m2, m3, m4,
+      m5, m6, m7, m8, m9, m10⟩ :=
+    createStep_child hfork hglam (scheme := .create2 (loadWord message.calldata 0 32))
+      (value := message.value) (start := 0) (size := initCodeSize message)
+      (rest := [0, initCodeSize message]) hstack (by rw [hmessage]; exact hstatic)
+      (by rw [hn]; exact hinit) (by rw [hstate, hmessage, hfactory]; exact hbal)
+      (by rw [hstate, hmessage, hfactory]; exact hnonce) (by rw [hmessage]; exact hdepth)
+      (by rw [hmessage, hmemory, initCode, hfactory]; rfl) (by rw [hstate]; exact hdeploy)
+      (by
+        show createBaseCost fork + OPCODE_KECCAK256_PER_WORD * wordCount _ + _ + _ ≤ _
+        rw [hmemory, hgasMid, hwords, hn, free]
+        omega)
+  have sent : step fork mid = .ok (.child caller msg (resumeCreate fork caller 0
+      (create2Address FACTORY_ADDRESS (loadWord message.calldata 0 32)
+        (message.calldata.extract 32 message.calldata.size)))) := by
+    rw [step_of_messageInstruction (by rw [hcode, hpc]; decide)
+      (by simp only [hcode, hpc]; exact ofByte_of_decode rfl (Nat.le_trans (by decide) hfork))
+      instruction_create2 (messageInstruction_create2 (Nat.le_trans (by decide) hfork))]
+    exact created
+  -- The creation deposits `code`, by the hypothesis on its message.
+  simp only [CreateScheme.kind, CreateKind.hashCost] at m1 c7
+  rw [createMessageGas_of_tangerineWhistle htw, hmemory, hgasMid, hwords, hn, free] at m1 c7
+  rw [hsubstate] at c11
+  rw [hstate, hmessage, hfactory] at c10
+  -- It runs in the block and the transaction of the call, and moves the value.
+  obtain ⟨e1, e2, e3, e4, e5, e6⟩ : msg.blockEnv = mid.message.blockEnv ∧
+      msg.txEnv = mid.message.txEnv ∧ msg.shouldTransferValue = true ∧
+      msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧ msg.reservoir = 0 := by
+    rcases createStep_create2_cases hstack created with ⟨_, _, h⟩ | ⟨_, h, -⟩ |
+        ⟨_, _, _, h, -, -, -, e1, e2, e3, e4, e5, ⟨_, -, e6⟩, -⟩
+    · cases h
+    · cases h
+    · cases h
+      exact ⟨e1, e2, e3, e4, e5, e6⟩
+  obtain ⟨ended, ran, ok, deposited⟩ := deposits msg caller.state (by rw [e1, hmessage])
+    (by rw [e2, hmessage]) (by rw [m2, hmessage, hfactory]) m3 m4
+    (by rw [m1]; unfold create2Price; omega) e6 m8 e3 (m6.trans (by rw [hmemory, initCode])) m7
+    m5 (by rw [m9, hmessage]) m10 e4 e5 c10
+  rw [← c11] at ran
+  have lt : msg.gas < bound :=
+    Nat.lt_of_lt_of_le (step_decreases fork hrunning sent).1
+      (Nat.le_trans (reach.gasHeld_le Step.gasHeld_le) within)
+  have ranChild : processRunner fork bound caller msg lt = .ok ended := by
+    simp only [processRunner, m3]
+    exact ran
+  -- The factory resumes with the new address on top of its stack.
+  obtain ⟨after, resumed, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ :=
+    resumeCreate_eq (child := ended.val) (address := create2Address FACTORY_ADDRESS
+      (loadWord message.calldata 0 32) (message.calldata.extract 32 message.calldata.size))
+      (by rw [c5]; simp [STACK_LIMIT])
+  rw [runFrame_of_step_eq_child hrunning sent lt ranChild resumed]
+  -- From there the run returns the address, which the creation left in the state.
+  have succeeded : ended.val.error.isNone = true := by rw [ok]; rfl
+  have grown : caller.memory.size = ceil32 (message.calldata.size - 32) := by
+    rw [c6, hmemory, size_memoryExtend, covered, size_memoryBeforeCreate hsize]
+    rfl
+  have held : ended.val.gas ≤ msg.gas := ended.property
+  have start : evm.gas ≤ bound := within
+  have hstart : evm.gas = gas := hat.2.2.2.2.2.2.1
+  have resumedAt : At runtimeCode message 48 ((if ended.val.error.isNone then
+      (create2Address FACTORY_ADDRESS (loadWord message.calldata 0 32)
+        (message.calldata.extract 32 message.calldata.size)).toU256 else 0) ::
+      [0, initCodeSize message]) caller.memory after.gas after.state after.substate
+      after.returnData after :=
+    ⟨by rw [a1, c1, hcode], by rw [a2, c2, hjumps], by rw [a3, c3, hmessage],
+      by rw [a4, c4, hpc], by rw [a5, c5], a6, rfl, by rw [a8, c8, hrunning],
+      by rw [a9, c9, herror], by rw [ao, co, houtput], rfl, rfl, rfl⟩
+  obtain ⟨stopped, ran', ends⟩ := Spec.runFrame (runChild := processRunner fork bound)
+    (endsAt hbyz hlong grown (by rw [a7, c7]; unfold gasToReturn; omega)) resumedAt
+    (show after.gas ≤ bound by rw [a7, c7]; omega)
+  rw [ite_eq_left ⟨succeeded, hzero⟩] at ends
+  obtain ⟨stoppedFlag, error, output, -, hstopped, -⟩ := ends
+  refine ⟨stopped, ran', stoppedFlag, error, output, ?_⟩
+  rw [hstopped, a10]
+  simp only [incorporateChild, succeeded, ite_true]
+  exact deposited
 
 end EthLib.Execution.Evm.DeterministicFactory
