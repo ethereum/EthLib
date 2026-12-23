@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, before Altair, the Beacon API ideal attestation rewards compute at the end of each epoch of a bounded run past the first ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, before Altair, the Beacon API ideal attestation rewards compute at the end of each epoch of a bounded run past the first ([#7223](https://github.com/ethereum/EthLib/pull/7223)).
   `idealAttestationRewards_ok_of_run` (new, `Consensus/Proofs/BeaconApi/RewardsRun.lean`) derives the hypotheses of `idealAttestationRewards_ok_of_lt_altair` from the facts of the run.
   `idealAttestationRewards_ok_mainnet` (new, same file) states it on mainnet, for a run of `2.25 * 10^6` epochs with a budget of `2^57` Gwei.
+  No existing statement changes.
 - In Lean, on mainnet and minimal, a store that the handlers build with a forward clock never answers the attestation data with code 500, if it has a head and the empty slots from the head state succeed ([#7221](https://github.com/ethereum/EthLib/pull/7221)).
   `produceAttestationData_ne_internal_of_forwardReachable_mainnet` and `produceAttestationData_ne_internal_of_forwardReachable_minimal` (new, `Consensus/Proofs/BeaconApi/ValidatorDataReachable.lean`) drop the four hypotheses of the general theorem on the preset and the configuration.
   No existing public statement changes.
