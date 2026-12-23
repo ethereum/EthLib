@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, a KZG vanishing polynomial, when its construction succeeds, takes at each point `x` the product of `x - r` over its roots `r` ([#7137](https://github.com/ethereum/EthLib/pull/7137)).
   `evalPolyAt_vanishingPolynomialcoeff` (new, `Cryptography/Proofs/Kzg/Polynomials.lean`) proves `evalPolyAt v x = (xs.toList.map (x - ·)).prod` when `vanishingPolynomialcoeff xs = .ok v`.
-- In Lean, evaluating a KZG vanishing polynomial at any point equals the product of its linear factors ([#7137](https://github.com/ethereum/EthLib/pull/7137)).
+
 - In Lean, on a reachable fork-choice store, the same-slot check of block processing agrees with the comparison of the voted block's slot to the attestation slot that fork choice and gossip make ([#7139](https://github.com/ethereum/EthLib/pull/7139)).
   `Store.Reachable.isAttestationSameSlot_eq` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) proves `isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot)` on the state of a block, for a vote for its ancestor at a slot after the slot of the anchor state, with both that slot and the slot before it in the window of roots.
 
