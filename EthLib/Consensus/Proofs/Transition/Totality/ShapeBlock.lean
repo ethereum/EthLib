@@ -182,14 +182,9 @@ private theorem Kept.partialWithdrawal {electra : .pectra ≤ fork} {index : Val
     {validator : Validator} {amount owed : Gwei}
     (ok : requestPartialWithdrawal config s electra index validator amount owed = .ok t) :
     Kept s t := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    exact (Kept.exitChurn churned).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases ok
-    exact Kept.refl _
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact Kept.refl _
+  · exact (Kept.exitChurn churned).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.withdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
     (ok : processWithdrawalRequest config s electra request = .ok t) : Kept s t := by

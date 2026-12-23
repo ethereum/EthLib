@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, a successful request for a partial withdrawal either keeps the state or charges the exit churn and queues one entry ([#7216](https://github.com/ethereum/EthLib/pull/7216)).
+  `requestPartialWithdrawal_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) states it, and 18 proofs in 16 files now use it.
+  The exit churn takes an amount, whose value `requestPartialWithdrawal_cases` gives.
+  An entry for that amount joins the pending partial withdrawals of the state that the churn returns.
+  The entry becomes withdrawable `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after the exit epoch.
+  No existing statement changes.
+
 - In Lean, before Altair, the Beacon API ideal attestation rewards compute at the last slot of an epoch past the first ([#7211](https://github.com/ethereum/EthLib/pull/7211)).
   `idealAttestationRewards_ok_of_lt_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) states it with `RewardsFitBeforeAltair`, which holds on mainnet and minimal for a budget of `2^57` Gwei (`rewardsFitBeforeAltair_mainnet`, `rewardsFitBeforeAltair_minimal`).
   Its other hypotheses are those of `processRewardsAndPenalties_total_of_lt_altair`, or follow from them.

@@ -211,15 +211,10 @@ private theorem of_processDeposit {d : Deposit}
 private theorem of_requestPartialWithdrawal {electra : .pectra ≤ fork} {i : ValidatorIndex}
     {v : Validator} {a o : Gwei} (ok : requestPartialWithdrawal config s electra i v a o = .ok t) :
     CredentialMoves P s t := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact refl _
+  · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     exact of_data rfl
-  · cases ok
-    exact refl _
 
 private theorem of_processWithdrawalRequest {electra : .pectra ≤ fork} {r : WithdrawalRequest}
     (ok : processWithdrawalRequest config s electra r = .ok t) : CredentialMoves P s t := by

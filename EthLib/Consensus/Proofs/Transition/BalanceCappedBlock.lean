@@ -456,12 +456,10 @@ private theorem still_requestPartialWithdrawal {electra : .pectra ≤ fork}
     {position : ValidatorIndex} {validator : Validator} {amount owed : Gwei}
     (computed : requestPartialWithdrawal config state electra position validator amount owed =
       .ok after) {index : Nat} (other : position.toNat ≠ index) : Still index state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨churnedState, _⟩, churned, _, _, pending, pendingOk, rfl⟩ := computed
-    have kept := computeExitEpochAndUpdateChurn_earliest churned
+  rcases requestPartialWithdrawal_steps computed with
+      rfl | ⟨_, churnedState, _, _, pending, churned, -, pendingOk, rfl⟩
+  · exact Still.refl _ _
+  · have kept := computeExitEpochAndUpdateChurn_earliest churned
     refine ⟨by rw [kept.2.2], by rw [kept.2.1], fun quiet electra' member inside => ?_⟩
     have pushed := appendWithinLimit_data pendingOk
     simp only at inside
@@ -475,8 +473,6 @@ private theorem still_requestPartialWithdrawal {electra : .pectra ≤ fork}
       rw [queue] at old
       exact quiet electra member old
     · exact other
-  · cases computed
-    exact Still.refl _ _
 
 /-- A withdrawal request from another key keeps the balance and the validator of this one.
 
