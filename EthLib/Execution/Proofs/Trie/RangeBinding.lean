@@ -338,6 +338,8 @@ private theorem follow_rangeProofBelow
                 by_cases hentries : entries = [(pre ++ restOfKey, value)]
                 · subst hentries
                   rw [lookupAt_single, List.drop_left, List.nil_append]
+                  -- The value of the entry is not empty, so the leaf sets the key.
+                  simp [hvalues _ List.mem_cons_self]
                 · simp [hentries, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
               · -- A key outside the range: no entry here, and the key is another one.
                 rw [ite_eq_right hin] at hcheck

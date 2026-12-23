@@ -142,7 +142,10 @@ def walk (hash : ByteArray → Hash32) :
       -- A leaf holds only the key whose rest of path it stores.
       --
       -- A leaf with another rest shows the key not set, as EIP-1186 says.
-      | .leaf restOfKey value => return (if restOfKey = path then some value else none, proof)
+      --
+      -- Appendix D stores no pair with an empty value, so a leaf with an empty value sets no key.
+      | .leaf restOfKey value =>
+        return (if restOfKey = path ∧ value.size ≠ 0 then some value else none, proof)
       | .extension keySegment subnode =>
         -- The path follows the extension when it starts with its run of nibbles.
         if keySegment = path.take keySegment.length then

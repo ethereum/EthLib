@@ -769,8 +769,9 @@ theorem walk_decoded (hash : ByteArray → Hash32) (fuel : Nat) {items : List It
     -- One more step of the walk on the items goes by the decoded node.
     walk hash (fuel + 1) (.list items) path proof
       = match decoded with
-        -- A leaf gives its value when its rest of key is the path, else no value.
-        | .leaf restOfKey value => .ok (if restOfKey = path then some value else none, proof)
+        -- A leaf gives its value when its rest of key is the path and the value is not empty.
+        | .leaf restOfKey value =>
+          .ok (if restOfKey = path ∧ value.size ≠ 0 then some value else none, proof)
         -- An extension that the path starts with is followed, else the key is not set.
         | .extension keySegment subnode =>
           if keySegment = path.take keySegment.length then follow hash fuel subnode (path.drop keySegment.length) proof
@@ -791,11 +792,11 @@ theorem walk_decoded (hash : ByteArray → Hash32) (fuel : Nat) {items : List It
     simp only [walk, hdecode, Bind.bind, Except.bind]
     cases path <;> rfl
 
-/-- A leaf: its value when the path is the rest of its key. -/
+/-- A leaf: its value when the path is the rest of its key, unless that value is empty. -/
 theorem walk_leaf (hash : ByteArray → Hash32) (fuel : Nat) (restOfKey : List Nibble) (value : ByteArray)
     (path : List Nibble) (proof : List ByteArray) :
     walk hash (fuel + 1) (unencoded (some (.leaf restOfKey value))) path proof
-      = .ok (if restOfKey = path then some value else none, proof) :=
+      = .ok (if restOfKey = path ∧ value.size ≠ 0 then some value else none, proof) :=
   walk_decoded hash fuel (decodeNode_leaf restOfKey value) path proof
 
 /-- An extension: the node after it when the path follows it, and no value otherwise. -/
@@ -915,7 +916,9 @@ theorem walk_honest (hash : ByteArray → Hash32) :
       subst hstep hobj
       intro rest
       rw [walk_leaf, lookupAt_single]
-      simp
+      -- An honest value is never empty.
+      have hfull := honest.full _ List.mem_cons_self
+      simp [hfull]
     | extension keySegment subnode child hsegment hcommon hchild hsubnode =>
       obtain ⟨encoded, hencode, rfl⟩ := encode_of_encodeInternalNode hsubnode
       by_cases hfollow : keySegment = path.take keySegment.length
@@ -1171,6 +1174,71 @@ theorem verifyProof_nil_eq_ok_iff {hash : ByteArray → Hash32} {root : Hash32} 
     simp [eq_comm]
   · -- Any other root needs its node, which the proof does not hold.
     simp [verifyProof, readNodes, hroot, resolve, size_hashBytes, Bind.bind, Except.bind]
+
+/-- A value that the walk gives is never the empty byte string. -/
+theorem walk_value_ne_empty (hash : ByteArray → Hash32) :
+    (fuel : Nat) → (node : Item) → (path : List Nibble) → {proof rest : List ByteArray} →
+      {value : ByteArray} → walk hash fuel node path proof = .ok (some value, rest) →
+      value.size ≠ 0
+  | 0, _, _, _, _, _, h => by cases h
+  | fuel + 1, .bytes data, path, proof, rest, value, h => by
+    simp only [walk] at h
+    split at h <;> simp_all
+  | fuel + 1, .list items, path, proof, rest, value, h => by
+    cases hdecode : decodeNode (.list items) with
+    | error => simp [walk, hdecode, Bind.bind, Except.bind] at h
+    | ok decoded =>
+      -- A child that the walk follows gives a value only from a walk below it.
+      have hfollow : ∀ (reference : Item) (restOfPath : List Nibble),
+          follow hash fuel reference restOfPath proof = .ok (some value, rest) →
+            value.size ≠ 0 := by
+        intro reference restOfPath hfollow
+        simp only [follow] at hfollow
+        cases hresolve : resolve hash reference proof with
+        | error => simp [hresolve, Except.bind] at hfollow
+        | ok next =>
+          simp only [hresolve, Except.bind] at hfollow
+          exact walk_value_ne_empty hash fuel _ _ hfollow
+      rw [walk_decoded hash fuel hdecode] at h
+      cases decoded with
+      | leaf restOfKey leafValue =>
+        -- A leaf gives only a value that is not empty.
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        split at h <;> simp_all
+      | extension keySegment subnode =>
+        dsimp only at h
+        split at h
+        · exact hfollow _ _ h
+        · simp at h
+      | branch subnodes branchValue =>
+        cases path with
+        | nil =>
+          -- A branch gives only a value that is not empty.
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          split at h <;> simp_all
+        | cons nibble restOfPath => exact hfollow _ _ h
+
+/-- A value that a proof verifies is never the empty byte string, so no bytes can mean no value. -/
+theorem verifyProof_value_ne_empty (hash : ByteArray → Hash32) {root : Hash32} {secured : Bool}
+    {key : ByteArray} {proof : List ByteArray} {value : ByteArray}
+    (h : verifyProof hash root secured key proof = .ok (some value)) : value.size ≠ 0 := by
+  simp only [verifyProof, Bind.bind, Except.bind] at h
+  cases hresolve : resolve hash (.bytes ⟨root.toArray⟩) (readNodes hash root proof) with
+  | error => simp [hresolve] at h
+  | ok next =>
+    simp only [hresolve] at h
+    cases hwalk : walk hash ((keyPath hash secured key).length + 1) next.1
+        (keyPath hash secured key) next.2 with
+    | error => simp [hwalk] at h
+    | ok outcome =>
+      simp only [hwalk] at h
+      split at h
+      · simp only [pure, Except.pure, Except.ok.injEq] at h
+        obtain ⟨found, unused⟩ := outcome
+        dsimp only at h
+        subst h
+        exact walk_value_ne_empty hash _ _ _ hwalk
+      · cases h
 
 /-- In a plain trie, the value that a proof gives is the value of the key itself, which `trieGet` reads. -/
 theorem valueAt_plain (hash : ByteArray → Hash32) (data : List (ByteArray × ByteArray)) (key : ByteArray) :
