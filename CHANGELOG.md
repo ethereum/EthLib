@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean on the PQ branch, the preset committee bounds and `2^40`-key cap now derive the PQ shuffle room and committee existence for late-vote plausible liveness ([#7157](https://github.com/ethereum/EthLib/pull/7157)).
   `Preset.PqContinuationCommitteesFit`, `Preset.pqContinuationCommitteesFit_mainnet`, `Preset.pqContinuationCommitteesFit_minimal`, `shuffleRoom_of_size_le_of_pq`, and `committees_of_size_le_of_pq` (new, `Consensus/Proofs/PlausibleLiveness.lean`) give the PQ committee bounds.
-  `PqLateContinuationSteps`, `PqLateContinuationSteps.toConditions`, and `plausible_liveness_beacon_pq_late_of_steps` (new, `Consensus/Proofs/PlausibleLivenessPqLate.lean`) drop the `shuffleRoom` and `committees` continuation fields from `plausible_liveness_beacon_pq_late`.
+  `PqLateContinuationSteps`, `PqLateContinuationSteps.toConditions`, and `plausible_liveness_beacon_pq_late_of_steps` (new, `Consensus/Proofs/PlausibleLivenessPqLate.lean`) restate `plausible_liveness_beacon_pq_late` with a continuation that leaves out its `shuffleRoom` and `committees` fields, and the preset bounds instead.
 
 - In Lean on the PQ branch, EIP-8483 validator self-registration and builder registration require a successful proof of possession check ([#7150](https://github.com/ethereum/EthLib/pull/7150)).
   `PqRegistrations.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) shows that the leanXMSS verifier call must succeed and return exactly the 32-byte word one.

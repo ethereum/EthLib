@@ -20,6 +20,8 @@ Honest validators with two thirds of the stake and a margin can extend the chain
 
 This is Theorem 2 of Casper FFG on the beacon chain.
 
+The bounds on the committees of a state of the continuation also serve the PQ endpoints.
+
 The paper is [arXiv 1710.09437v4](https://arxiv.org/abs/1710.09437v4).
 -/
 
@@ -136,7 +138,9 @@ theorem Preset.continuationCommitteesFit_minimal : Preset.minimal.ContinuationCo
 
 /-- The bounds on the preset that let every PQ committee of a state with at most `2^40` keys read.
 
-They match the pre-PQ committee bounds, with the PQ limit on committees of a slot. -/
+They are the bounds before PQ, with the PQ limit on the committees of a slot.
+
+They leave out the registry limit, since from PQ the state itself has at most `2^40` keys. -/
 structure Preset.PqContinuationCommitteesFit (preset : Preset) : Prop where
   /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
   seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
@@ -183,6 +187,45 @@ theorem shuffleRoom_of_size_le (valid : config.CommitteeCountsValid preset) {for
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 :=
   (committeeCount_fits valid _ (committeeRoom_of_size_le state fit before few)).2
 
+/-- With at most `2^40` keys and committee room, every committee of the epoch has a value. -/
+private theorem committees_of_committeeRoom (valid : config.CommitteeCountsValid preset)
+    {fork : Base.Fork} (state : BeaconState preset fork)
+    -- Assume the preset meets the parameters of accountable safety.
+    (parameters : DirectSafety.Parameters preset)
+    -- Assume the epoch of the latest slot, plus the history of mixes, fits in 64 bits.
+    (seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- Assume the shuffle has at most 256 rounds.
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
+    -- Assume the registry has at most `2^40` keys.
+    (few : state.validators.data.size ≤ 2 ^ 40)
+    -- Assume the keys plus one times a bound on the committees of the epoch fit in 64 bits.
+    (committeeRoom : (state.validators.data.size + 1) *
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    -- The facts below hold for every slot in the current epoch.
+    ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch state →
+      -- The committees of the slot, one for each committee index of a slot, have values.
+      ∃ committees : List (Array ValidatorIndex), (List.range
+          (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
+        (fun position => getBeaconCommittee config state slot position.toUInt64) =
+          .ok committees := by
+  intro slot epochEq
+  -- The epoch of a slot is at most that of the latest slot, so its seed fits.
+  have seedRoom : (computeEpochAtSlot preset slot).toNat +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64 := by
+    have epochLe : (computeEpochAtSlot preset slot).toNat ≤
+        (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat := by
+      simp only [computeEpochAtSlot, UInt64.toNat_div]
+      exact Nat.div_le_div_right (by have := slot.toNat_lt; omega)
+    omega
+  -- The seed lookahead of accountable safety is shorter than the history of mixes.
+  have lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat := by
+    have := parameters.lookahead
+    omega
+  rw [← epochEq]
+  exact getBeaconCommittees_exists valid seedRoom lookahead few rounds
+    committeeRoom parameters.slots
+
 /-- With at most `2^40` keys, every committee of each slot of the current epoch has a value. -/
 theorem committees_of_size_le (valid : config.CommitteeCountsValid preset) {fork : Base.Fork}
     (state : BeaconState preset fork)
@@ -199,24 +242,9 @@ theorem committees_of_size_le (valid : config.CommitteeCountsValid preset) {fork
       ∃ committees : List (Array ValidatorIndex), (List.range
           (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
         (fun position => getBeaconCommittee config state slot position.toUInt64) =
-          .ok committees := by
-  intro slot epochEq
-  -- The epoch of a slot is at most that of the latest slot, so its seed fits.
-  have seedRoom : (computeEpochAtSlot preset slot).toNat +
-      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64 := by
-    have epochLe : (computeEpochAtSlot preset slot).toNat ≤
-        (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat := by
-      simp only [computeEpochAtSlot, UInt64.toNat_div]
-      exact Nat.div_le_div_right (by have := slot.toNat_lt; omega)
-    have := fit.seeds
-    omega
-  -- The seed lookahead of accountable safety is shorter than the history of mixes.
-  have lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat := by
-    have := parameters.lookahead
-    omega
-  rw [← epochEq]
-  exact getBeaconCommittees_exists valid seedRoom lookahead few fit.rounds
-    (committeeRoom_of_size_le state fit before few) parameters.slots
+          .ok committees :=
+  committees_of_committeeRoom valid state parameters fit.seeds fit.rounds few
+    (committeeRoom_of_size_le state fit before few)
 
 /-- From PQ, with at most `2^40` keys, the keys plus one times a bound on the committees fit. -/
 private theorem committeeRoom_of_size_le_of_pq {fork : Base.Fork} (state : BeaconState preset fork)
@@ -260,24 +288,9 @@ theorem committees_of_size_le_of_pq (valid : config.CommitteeCountsValid preset)
       ∃ committees : List (Array ValidatorIndex), (List.range
           (getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat).mapM
         (fun position => getBeaconCommittee config state slot position.toUInt64) =
-          .ok committees := by
-  intro slot epochEq
-  -- The epoch of a slot is at most that of the latest slot, so its seed fits.
-  have seedRoom : (computeEpochAtSlot preset slot).toNat +
-      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64 := by
-    have epochLe : (computeEpochAtSlot preset slot).toNat ≤
-        (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat := by
-      simp only [computeEpochAtSlot, UInt64.toNat_div]
-      exact Nat.div_le_div_right (by have := slot.toNat_lt; omega)
-    have := fit.seeds
-    omega
-  -- The seed lookahead of accountable safety is shorter than the history of mixes.
-  have lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat := by
-    have := parameters.lookahead
-    omega
-  rw [← epochEq]
-  exact getBeaconCommittees_exists valid seedRoom lookahead few fit.rounds
-    (committeeRoom_of_size_le_of_pq state fit pq few) parameters.slots
+          .ok committees :=
+  committees_of_committeeRoom valid state parameters fit.seeds fit.rounds few
+    (committeeRoom_of_size_le_of_pq state fit pq few)
 
 /-- The bounds on the preset that let a count of active validators bound every committee.
 

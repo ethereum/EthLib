@@ -185,8 +185,7 @@ private theorem exists_epochStagePqLate
         preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat →
       late slot ∧ ∃ proposal ∈ proposals, slot < proposal ∧
         slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
-        (computeEpochAtSlot preset proposal).toNat =
-          (computeEpochAtSlot preset slot).toNat + 1 ∧
+        (computeEpochAtSlot preset proposal).toNat = (computeEpochAtSlot preset slot).toNat + 1 ∧
         proposal.toNat ≤ slot.toNat + gap)
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks x w),
       run.HonestRecent config honest payloadVote late key vrfSeed signing → run.BlocksAt proposals →
@@ -447,8 +446,7 @@ theorem plausible_liveness_beacon_pq_late
         preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat →
       late slot ∧ ∃ proposal ∈ proposals, slot < proposal ∧
         slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
-        (computeEpochAtSlot preset proposal).toNat =
-          (computeEpochAtSlot preset slot).toNat + 1 ∧
+        (computeEpochAtSlot preset proposal).toNat = (computeEpochAtSlot preset slot).toNat + 1 ∧
         proposal.toNat ≤ slot.toNat + gap)
     -- Each state of an honest run from `x` with recent votes, up to `e + 4`, meets the conditions.
     --
@@ -836,8 +834,7 @@ theorem plausible_liveness_beacon_pq_late_of_steps
           preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat →
       late slot ∧ ∃ proposal ∈ proposals, slot < proposal ∧
         slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
-        (computeEpochAtSlot preset proposal).toNat =
-          (computeEpochAtSlot preset slot).toNat + 1 ∧
+        (computeEpochAtSlot preset proposal).toNat = (computeEpochAtSlot preset slot).toNat + 1 ∧
         proposal.toNat ≤ slot.toNat + gap)
     -- Assume the PQ committees of a state with at most `2^40` keys read.
     (fit : preset.PqContinuationCommitteesFit)
