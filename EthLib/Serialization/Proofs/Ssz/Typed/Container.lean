@@ -20,6 +20,30 @@ namespace EthLib.Serialization.Ssz
 
 open SszType SszFields
 
+/-- A lawful container serializes by assembling the encodings of its fields in order. -/
+theorem SszType.serialize_eq_assemble {α : Type} [SszType α] [LawfulSszType α]
+    -- The container and the names, types and values of its fields.
+    (a : α) {names : List String} {fields : List Desc} {values : List Value}
+    -- A plain or progressive container declares these fields in this order.
+    (shape : desc α = .container names fields ∨
+      ∃ active, desc α = .progressiveContainer active names fields)
+    -- The container holds these field values.
+    (held : toValue a = .seq values) :
+    -- Serialize the fields in order, propagating the first failure.
+    SszType.serialize a = (do
+      let parts ← (fields.zip values).mapM fun field => Ssz.serialize field.1 field.2
+      -- Fixed fields sit in place and the rest leave offsets to their bodies.
+      assemble (fields.map Desc.isFixed) parts) := by
+  have fit := LawfulSszType.fits a
+  rw [SszType.serialize_eq]
+  rw [held] at fit ⊢
+  -- Both kinds of container have one value per field, so pairing the lists loses no field.
+  rcases shape with declared | ⟨_, declared⟩ <;> rw [declared] at fit ⊢
+  all_goals
+    have paired : fields.length = values.length := by cases fit; assumption
+    rw [← serializeFields_eq_mapM paired]
+    rfl
+
 /-- The laws of the fields of a container, as those of a typed value hold for one field. -/
 class LawfulSszFields (β : Type) [SszFields β] : Prop where
   /-- Every field type is well formed. -/
