@@ -572,7 +572,7 @@ syntax "evm_mem" : tactic
 
 macro_rules
   | `(tactic| evm_mem) => `(tactic| simp only [extendMemory,
-      ceil32, wordCount, memoryGasCost, keccak256Cost, WORD_BYTES, MEMORY_PER_WORD,
+      ceil32, wordCount, Nat.ceilDiv, memoryGasCost, keccak256Cost, WORD_BYTES, MEMORY_PER_WORD,
       OPCODE_KECCAK256_BASE, OPCODE_KECCAK256_PER_WORD, BitVec.reduceToNat, Nat.reduceMod,
       Nat.reduceAdd, Nat.reduceSub, Nat.reduceMul, Nat.reduceDiv, Nat.reducePow, BitVec.reduceEq,
       Nat.reduceEqDiff, Nat.reduceLeDiff, Nat.reduceLT, ↓reduceIte, Nat.add_zero, Nat.zero_add,
