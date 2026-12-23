@@ -195,7 +195,7 @@ A progressive container also needs a layout that ends on a set bit and sets one 
 The layout has at most 256 bits.
 A compatible union needs a legal declaration, by the same rules as an untyped one.
 
-By [`SszType.serialize_eq_assemble`](../Proofs/Ssz/Typed/Container.lean), serializing a lawful [container](https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/container.py#L172-L191) or [progressive container](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md#serialization) gives the same result as assembling its field encodings.
+By [typed container serialization](../Proofs/Ssz/Typed/Container.lean), serializing a lawful [container](https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/container.py#L172-L191) or [progressive container](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md#serialization) gives the same result as assembling its field encodings.
 Each declared field has one value, so serializing the fields in order gives one part per field or the first error.
 Assembly writes fixed-size fields in place and a four-byte little-endian offset for each variable-size field, then appends the bodies in order.
 Assembly rejects the encoding if its [total size](https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/offsets.py#L9-L22), including the last body, reaches `2^32` bytes.

@@ -20,16 +20,6 @@ namespace EthLib.Serialization.Ssz
 
 open SszType SszFields
 
-/-- With one value per declaration, the field loop serializes each pair in order. -/
-private theorem serializeFields_eq_mapM : ∀ {fields : List Desc} {values : List Value},
-    fields.length = values.length →
-    serializeFields fields values =
-      (fields.zip values).mapM fun field => Ssz.serialize field.1 field.2
-  | [], [], _ => serializeFields_nil
-  | _ :: fields, _ :: values, paired => by
-    have rest : fields.length = values.length := by simpa using paired
-    rw [serializeFields_cons, serializeFields_eq_mapM rest, List.zip_cons_cons, List.mapM_cons]
-
 /-- A lawful container serializes by assembling the encodings of its fields in order. -/
 theorem SszType.serialize_eq_assemble {α : Type} [SszType α] [LawfulSszType α]
     -- The container and the names, types and values of its fields.

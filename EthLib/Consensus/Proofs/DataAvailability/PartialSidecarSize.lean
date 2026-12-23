@@ -87,7 +87,8 @@ private theorem size_of_serialize_partialSidecar {preset : Preset} {fork : Fork}
   simp only [SszFields.descs, SszFields.toValues, absent, ↓reduceIte, ↓reduceDIte,
     List.zip_cons_cons, List.zip_nil_right, mapM_cons_ok, List.mapM_nil, pure, Except.pure,
     Except.ok.injEq, ← SszType.serialize_eq] at wrote
-  simp [SszType.desc, gloas, Desc.isFixed, Desc.fixedSize] at wrote
+  simp only [↓existsAndEq, and_self, and_true, SszType.desc, gloas, ↓reduceIte, List.map_cons,
+    Desc.isFixed, Desc.fixedSize, Option.isSome_none, List.map_nil] at wrote
   obtain ⟨bitmapBytes, cellsBytes, proofsBytes, ⟨bitmapWrote, cellsWrote, proofsWrote⟩,
     assembled⟩ := wrote
   have size := assemble_size _ _ _ assembled

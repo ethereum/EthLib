@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a lawful plain or progressive SSZ container serializes by assembling the encodings of its fields in order ([#7208](https://github.com/ethereum/EthLib/pull/7208)).
+  `SszType.serialize_eq_assemble` (new, `Serialization/Proofs/Ssz/Typed/Container.lean`) covers the bytes on success and the exact error on failure.
+  The size proofs for partial sidecars use this equality at Gloas and later forks.
+  `PartialDataColumnSidecar.lawful_of_depth` (new) asks for a positive inclusion proof depth only before Gloas, where the sidecar has a header, so it is lawful from Gloas at any depth.
+  `serializeFields_eq_mapM` (new, `Serialization/Proofs/Ssz/Codec/Loops.lean`) serializes the fields of a struct as a map over field and value pairs of equal count.
 - In Lean, `decodeGossipAtTopic_beaconAttestation_eq_ok_iff` gives the exact conditions for decoding a message on an attestation subnet ([#7207](https://github.com/ethereum/EthLib/pull/7207)).
   It holds when the digest selects Electra or a later fork and the payload cap `n` is at most `2^32 - 1`.
   The subnet must be in range and the compressed input must fit in `32 + n + n / 6` bytes.
@@ -34,10 +39,6 @@ Not yet released.
   From Altair, an unslashed quorum of those voters can justify that epoch's checkpoint.
   `VoteCoverage.next_source` shows that honest votes at their deadlines in the next anchored epoch then use that checkpoint as their source.
   Both theorems are new, in `Consensus/Proofs/VoteInclusion.lean`; they serve the inclusion step of [#6516](https://github.com/ethereum/EthLib/issues/6516).
-
-- In Lean, a lawful plain or progressive SSZ container serializes by assembling the encodings of its fields in order.
-  `SszType.serialize_eq_assemble` (new, `Serialization/Proofs/Ssz/Typed/Container.lean`) covers the bytes on success and the exact error on failure.
-  The size proofs for partial sidecars use this equality at Gloas and later forks.
 
 - In Lean, the Keymanager API sees the stored builder configurations only through the answers of a get ([#7197](https://github.com/ethereum/EthLib/pull/7197)).
   Two tables that answer every get alike give every run of requests the same responses.
