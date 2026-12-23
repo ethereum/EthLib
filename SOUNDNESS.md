@@ -623,7 +623,10 @@ Miller's algorithm (`Proofs/MillerFunction.lean`) multiplies the values at `P` o
 `linesDivisor_lines` proves that the divisors assigned to these factors add up to `s (Q) - (s Q) - (s - 1) (O)`, the divisor of Miller's function `f_{s,Q}` (Lemma 2, equation (7)).
 The affine part of each divisor is proved through fractional ideals.
 `orderAtO` (`Proofs/MillerOrder.lean`) is EthLib's definition of the order at `O` of a nonzero element of the coordinate ring: minus the degree of its norm over `F[X]`.
-On a nonsingular curve it is the order at `O` by a standard fact (Silverman, *The Arithmetic of Elliptic Curves*, Chapter III, where `x` and `y` have the orders `-2` and `-3` at `O`), and no theorem here proves that identification.
+On a nonsingular curve it is the order at `O` by a standard fact (Silverman, *The Arithmetic of Elliptic Curves*, Chapter III, where `x` and `y` have the orders `-2` and `-3` at `O`).
+`valuationAtO_algebraMap`, `isDiscreteValuationRing_valuationAtO`, `maximalIdeal_valuationAtO`, and `residueFieldEquiv_valuationAtO` (`Proofs/MillerValuation.lean`) prove that identification on any fraction field.
+`-x / y` (`uniformizerAtO`) generates the maximal ideal of this discrete valuation ring.
+`exists_leadCoeffO_factor` shows that `leadCoeffO` gives the leading term, and `valuationSubring_eq_of_pole_at_x` and `eq_valuationAtO_of_uniformizer` prove uniqueness of the place at infinity.
 `orderAtO_lineElem` proves that, for this definition, each line of the loop has at `O` the coefficient that its divisor gives: `-2` for a vertical, `-3` for a line, `0` for `(O, O)`.
 `orderAtO_lines` proves that the lines of `f_{s,Q}` have together `millerDivisor W s Q 0`, the coefficient of `O` in `s (Q) - (s Q) - (s - 1) (O)`.
 It is `-(s - 1)` when neither `Q` nor `s Q` is `O`, and `-s` when `s Q` is `O` but `Q` is not, as for `s` the order of `Q`.

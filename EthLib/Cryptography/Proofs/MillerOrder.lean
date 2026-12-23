@@ -16,7 +16,6 @@ On a nonsingular curve it is the order at `O`, from the orders of `x` and `y` th
 
 These are `-2` and `-3` by [Silverman][silverman], Chapter III.
 
-No theorem here proves that identification.
 
 [silverman]: https://doi.org/10.1007/978-0-387-09494-6
 -/
@@ -38,9 +37,7 @@ For a nonzero element on a nonsingular curve, it is the order at `O`.
 
 The norm of `p + q Y` has the larger of the degrees of `p^2` and `q^2 X^3`.
 
-At `O`, `x` and `y` have the orders `-2` and `-3`, so `p + q Y` has minus that degree.
-
-No theorem here proves that identification. -/
+At `O`, `x` and `y` have the orders `-2` and `-3`, so `p + q Y` has minus that degree. -/
 noncomputable def orderAtO (f : W.CoordinateRing) : ℤ :=
   -((Algebra.norm F[X] f).natDegree : ℤ)
 
