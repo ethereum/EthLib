@@ -29,12 +29,15 @@ variable {config : Config} {store : Store preset fork}
 variable {tally : Except ForkChoiceError VoteTally}
 
 /-- From Gloas, a full node of the filtered tree has a payload that the store has verified. -/
-theorem isPayloadVerified_of_mem_getFilteredNodeTree (gloas : .glamsterdam ≤ fork)
+theorem isPayloadVerified_of_mem_getFilteredNodeTree
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {nodes : List ForkChoiceNode} {root : Root}
     -- The nodes that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The full node of `root` is among them.
     (fullIn : { root, payloadStatus := .full } ∈ nodes) :
+    -- Then the store has verified the payload of the full node.
     store.isPayloadVerified gloas root = true := by
   obtain ⟨-, -, start | ⟨_, -, _, childrenOk, mem⟩⟩ := filterNodeTree_mem tree _ fullIn
   · -- The tree starts at a pending node, not at a full one.

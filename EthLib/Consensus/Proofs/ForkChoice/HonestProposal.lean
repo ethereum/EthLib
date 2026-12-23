@@ -842,7 +842,7 @@ theorem ProposalAt.mem_view {J : Set ValidatorIndex}
   rw [proposal.atTime, Nat.max_zero]
   exact late
 
-/-- The proposed block has a root, and the store of the proposer holds no block there. -/
+/-- The proposed block has a root at which the proposer's store held no block before it. -/
 theorem ProposalAt.exists_fresh_root {J : Set ValidatorIndex}
     {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J} {v : ValidatorIndex} {slot : Slot} {time n : ℕ}

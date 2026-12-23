@@ -6488,7 +6488,7 @@ Not yet released.
   `VoteAt.head_full_of_timely` no longer takes the proof of verification.
   `Store.isAncestor_full_getHead_of_shouldExtendPayload`, `Store.isAncestor_full_getHead_of_timely` and `Store.Reachable.isAncestor_full_getHead_of_timely` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) no longer take it either.
   Omit the `slots` and `verified` arguments; the conclusions are unchanged.
-  `ProposalAt.exists_fresh_root` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) gives the fresh root of an accepted proposal.
+  `ProposalAt.exists_fresh_root` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) gives the root of the proposed block, at which the store of the proposer held no block.
   `Store.isPayloadVerified_of_mem_getNodeChildren` (new, `Consensus/Proofs/ForkChoice/Head.lean`) gives payload verification for a full child.
   `Store.isPayloadVerified_of_mem_getFilteredNodeTree` (new, `PayloadReveal.lean`) gives it for a full node of the filtered tree.
 

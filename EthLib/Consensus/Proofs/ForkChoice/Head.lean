@@ -370,12 +370,15 @@ theorem mem_getNodeChildren_of_gloas {node child : ForkChoiceNode}
     cases built
 
 /-- From Gloas, a full child of a node has a root whose payload the store has verified. -/
-theorem isPayloadVerified_of_mem_getNodeChildren (gloas : .glamsterdam ≤ fork)
+theorem isPayloadVerified_of_mem_getNodeChildren
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {node child : ForkChoiceNode} {children : List ForkChoiceNode}
     -- The children of the node are `children`.
     (found : store.getNodeChildren node = .ok children)
     -- The child is one of them, and it is full.
     (mem : child ∈ children) (full : child.payloadStatus = .full) :
+    -- Then the store has verified the payload of the child.
     store.isPayloadVerified gloas child.root = true := by
   by_cases pending : node.payloadStatus = .pending
   · -- A pending node has its full node as a child only once the payload is verified.

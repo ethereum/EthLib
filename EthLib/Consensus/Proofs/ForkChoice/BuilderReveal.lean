@@ -85,10 +85,10 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
   -- The store of the proposer is reachable from the anchor, and linked under its parent root.
   have reachable := e.reachable_of_start (start v honest ▸ Store.Reachable.anchor anchored) n
   have linked := reachable.linked_of_unknown anchorSlot unknown
-  -- The proposed block has a root that the store did not hold, so the store read its slot.
+  -- The store accepted the block under a fresh root, so its clock gave a current slot.
   obtain ⟨after, added⟩ := proposal.accepted
   obtain ⟨blockRoot, rooted, new⟩ := proposal.exists_fresh_root
-  -- So a slot has a duration.
+  -- A clock that gives a slot has a positive slot duration.
   have slots : 0 < config.SLOT_DURATION_MS := by
     obtain ⟨⟨_, currentOk, -⟩, -⟩ := Store.onBlock_checks rooted new added
     exact Store.slotDuration_pos currentOk
