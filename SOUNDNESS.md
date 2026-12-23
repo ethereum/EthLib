@@ -3273,8 +3273,9 @@ They also assume that the preset accepts 1,024 requests of each type per payload
 The proofs for [validator self-registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request) and [builder registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract) start with a paid call to the installed devnet-1 bytecode.
 They use one gas counter at Hegotá and exclude 128-byte validator consolidations.
 `PqRegistrations.PaidCall` requires a direct, writable call from a non-system address, an enabled queue with room for the record and at least 14,404 gas at entry.
-It also requires the fixed fee, exactly 2,394 or 2,352 bytes of call data and no payment approval.
-It assumes that the queue head is at or before the tail, and that the caller has a nonzero nonce or code.
+The queue is enabled when its slot 0 is zero, a stronger condition than the contract's test against the inhibitor.
+It also requires the fixed fee, exactly 2,394 or 2,352 bytes of call data, no payment approval and room for one more call depth.
+It excludes the pure context of a proof frame and any remap of the precompiles, and assumes a caller with a nonzero nonce or code.
 The verifier code lookup must succeed without delegation.
 
 `PqRegistrations.verifier_of_success` shows that a registration can succeed only if the contract sends the prescribed 2,596 bytes to the leanXMSS verifier by STATICCALL.

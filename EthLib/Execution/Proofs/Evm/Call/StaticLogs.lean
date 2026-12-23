@@ -2,14 +2,15 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.StaticMessage
 import EthLib.Execution.Proofs.Evm.Call.StepRules
-import EthLib.Execution.Proofs.Evm.Logic.Call
 
 /-!
 # Proofs: a static message emits no logs
 
 A [static call][static] and its descendants emit no contract or [transfer logs][logs].
 
-The frame that returns from it holds the logs it started with.
+From Paris, the frame that returns from it holds the logs it started with.
+
+From Hegotá, this needs a frame that may not approve payment.
 
 [static]: https://eips.ethereum.org/EIPS/eip-214#specification
 [logs]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7708.md#eth-transfer-logs
@@ -121,7 +122,7 @@ private theorem preserves_call
 
 /-- A static message, including all nested calls, returns the logs it started with. -/
 theorem processMessage_logs_static [LawfulGasMeter Meter]
-    -- The fork is Paris or later: before Paris a call touches the account that it calls.
+    -- The proof carries the state invariant of a static message, which holds from Paris.
     (hfork : .paris ≤ fork)
     -- The message starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
@@ -129,7 +130,7 @@ theorem processMessage_logs_static [LawfulGasMeter Meter]
     {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The message is a static message of the state.
     (hmsg : StaticMessage state message)
-    -- From Hegotá, its frame may not approve payment: that writes the state even when static.
+    -- From Hegotá, that invariant also needs a frame that may not approve payment.
     (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
     -- The message runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended) :

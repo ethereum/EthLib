@@ -76,8 +76,6 @@ structure PaidCall (r : Registration) (m : Message .hegota) (s paid : Transactio
   installed : s.getCode (s.getAccount r.address).codeHash = .ok r.code
   ordinary : m.caller ≠ SYSTEM_ADDRESS
   writable : m.isStatic = false
-  direct : m.isCallCode = false
-  normal : m.creating = false
   impure : m.txEnv.pure = false
   -- A frame with payment approval could write even inside a static call.
   noPayment : NoPayment m.txEnv
@@ -93,7 +91,6 @@ structure PaidCall (r : Registration) (m : Message .hegota) (s paid : Transactio
   -- Exclude fee queries and 128-byte validator consolidations.
   length : m.calldata.size = r.inputSize + 2264
   openQueue : storageOf s m.currentTarget 0 = 0
-  head : (storageOf s m.currentTarget 2).toNat ≤ (storageOf s m.currentTarget 3).toNat
   -- Even the last slot of the record at the old tail fits.
   fits : 4 + r.recordSlots * (storageOf s m.currentTarget 3).toNat + (r.recordSlots - 1) < 2 ^ 256
   depth : m.depth + 1 ≤ STACK_DEPTH_LIMIT

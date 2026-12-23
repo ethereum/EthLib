@@ -15,8 +15,8 @@ Not yet released.
   If the check passes and enough gas remains, the contract appends one record and logs its bytes (`PqRegistrations.ChecksProof.append_of_success`, new, same file).
   Without verifier code, every registration reverts (`PqRegistrations.rolledBack_of_empty_verifier`, new, same file).
   These proofs cover paid calls to the installed Hegotá contracts with one gas counter.
-  `Evm.output_size_lt_of_runFrame` (new, `Execution/Proofs/Evm/Call/OutputSize.lean`) shows that the output of a frame fits a word.
-  `Evm.processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that from Paris a static message returns the logs it started with.
+  `Evm.output_size_lt_of_runFrame` (new, `Execution/Proofs/Evm/Call/OutputSize.lean`) shows that a run of a frame keeps its output length below `2^256`.
+  `Evm.processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that from Paris a static message returns the logs it started with, when its frame cannot approve payment from Hegotá.
 
 - In Lean on the PQ branch, a keyed account whose stored key names the leanSPHINCS verifier passes `VERIFY` only with a proof over the full 40-byte signature hash of EIP-8141 ([#7149](https://github.com/ethereum/EthLib/pull/7149)).
   `Execution.Transactions.checkFrameInclusion_keyedVerify_leanSphincs` (new, `Execution/Proofs/Transactions/LeanSphincsApproval.lean`) proves it for an included and processed transaction, with the key read from the account's storage after the earlier frames.

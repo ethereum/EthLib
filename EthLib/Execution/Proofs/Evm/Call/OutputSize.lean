@@ -7,7 +7,7 @@ import EthLib.Execution.Proofs.Evm.Call.Instructions
 /-!
 # Proofs: the output of a frame fits a word
 
-The output length of EVM bytecode fits the word that [RETURNDATASIZE][size] pushes.
+A run of EVM bytecode keeps its output length within the word that [RETURNDATASIZE][size] pushes.
 
 So a caller can compare the full length of the return data with a constant.
 
