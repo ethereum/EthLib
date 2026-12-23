@@ -491,6 +491,63 @@ def trieNodesAnswer (groups : List PathGroup) (nodes : List ByteArray) : Bool :=
   -- At most one node per path asked for; an empty answer passes.
   nodes.length ≤ nodeCount groups
 
+/-! ## The account range that a node sends -/
+
+/-- The accounts of the state trie under a state root, by increasing hash, when the node has them.
+
+Each account carries its body in slim form. -/
+abbrev AccountsByRoot : Type := (stateRoot : Hash32) → Option (List (RangeEntry Item))
+
+/--
+The accounts that a GetAccountRange request asks for, in order.
+
+They are those from the starting hash up to the limit hash, both included.
+
+Without one, they are the first account after the limit hash, if any.
+-/
+def accountRangeWanted (accountsAt : AccountsByRoot) (root start limit : Hash32) :
+    Option (List (RangeEntry Item)) := do
+  -- None when the node does not have the state of the root.
+  let stored ← accountsAt root
+  -- The accounts from the starting hash on, the starting hash included.
+  --
+  -- The comparison of the bytes, from the first, is the order of the keys in the trie.
+  let fromStart := stored.filter fun entry => !decide (entry.hash.toList < start.toList)
+  -- The limit hash is the account hash after which to stop serving data.
+  let inside := fromStart.filter fun entry => !decide (limit.toList < entry.hash.toList)
+  -- If no accounts exist between the two hashes, the first account after the limit hash.
+  return if inside.isEmpty then fromStart.take 1 else inside
+
+/--
+Whether an AccountRange answer follows the section GetAccountRange (0x00) for its request.
+
+`accountsAt` gives, under a state root, the accounts by increasing hash with their slim bodies.
+
+The sources are the sections [GetAccountRange (0x00)][get] and [AccountRange (0x01)][range].
+
+[get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getaccountrange-0x00
+[range]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01
+-/
+def servesAccountRange (accountsAt : AccountsByRoot) (root start limit : Hash32)
+    (accounts : List (RangeEntry Item)) (proof : List ByteArray) : Bool :=
+  -- The rule judges one answer, so it cannot ask that the node always answers.
+  --
+  -- The proof must cover the starting hash and the last account sent.
+  --
+  -- The range check of the requester decides that, so the rule leaves the proof out.
+  --
+  -- The byte limit is soft, and the node may send less data, so a shorter answer passes.
+  match accountRangeWanted accountsAt root start limit with
+  -- Without the state of the root, the node must send the empty reply.
+  --
+  -- That reply holds no account and no proof.
+  | none => accounts.isEmpty && proof.isEmpty
+  | some wanted =>
+    -- Consecutive accounts from the starting hash, so the wanted accounts up to some point.
+    accounts.isPrefixOf wanted &&
+      -- The node must return at least one account, unless none is wanted.
+      (wanted.isEmpty || !accounts.isEmpty)
+
 /-! ## The storage ranges that a node sends -/
 
 /-- Whether ranges follow wanted ranges: whole ones in order, then a prefix of the next one. -/

@@ -731,4 +731,146 @@ theorem servesStorageRanges_missing
     · rfl
     · simpa using (h _).mp hs
 
+/-! ## The account range that a node sends -/
+
+/-- The request finds no state exactly when the node lacks the root. -/
+theorem accountRangeWanted_eq_none_iff {accountsAt : AccountsByRoot} {root start limit : Hash32} :
+    accountRangeWanted accountsAt root start limit = none ↔ accountsAt root = none := by
+  unfold accountRangeWanted
+  cases accountsAt root <;> simp
+
+/-- Without the state, the only answer that follows the rule is the empty reply. -/
+theorem servesAccountRange_of_none {accountsAt : AccountsByRoot} {root start limit : Hash32}
+    (h : accountRangeWanted accountsAt root start limit = none)
+    {accounts : List (RangeEntry Item)} {proof : List ByteArray} :
+    servesAccountRange accountsAt root start limit accounts proof = true ↔
+      accounts = [] ∧ proof = [] := by
+  simp [servesAccountRange, h]
+
+/-- With the state, an answer follows the rule exactly when it starts the wanted accounts.
+
+It must hold an account when one is wanted. -/
+theorem servesAccountRange_of_some {accountsAt : AccountsByRoot} {root start limit : Hash32}
+    {wanted : List (RangeEntry Item)}
+    (h : accountRangeWanted accountsAt root start limit = some wanted)
+    {accounts : List (RangeEntry Item)} {proof : List ByteArray} :
+    servesAccountRange accountsAt root start limit accounts proof = true ↔
+      accounts <+: wanted ∧ (wanted ≠ [] → accounts ≠ []) := by
+  simp only [servesAccountRange, h, Bool.and_eq_true, List.isPrefixOf_iff_prefix, Bool.or_eq_true,
+    List.isEmpty_iff, Bool.not_eq_true', List.isEmpty_eq_false_iff]
+  constructor
+  · rintro ⟨hp, hw⟩
+    exact ⟨hp, fun hne => hw.resolve_left hne⟩
+  · rintro ⟨hp, hw⟩
+    exact ⟨hp, (Classical.em (wanted = [])).imp id hw⟩
+
+/-- With the state, the wanted accounts themselves follow the rule, with any proof. -/
+theorem servesAccountRange_wanted {accountsAt : AccountsByRoot} {root start limit : Hash32}
+    {wanted : List (RangeEntry Item)}
+    (h : accountRangeWanted accountsAt root start limit = some wanted)
+    (proof : List ByteArray) :
+    servesAccountRange accountsAt root start limit wanted proof = true :=
+  (servesAccountRange_of_some h).mpr ⟨List.prefix_refl _, id⟩
+
+/-- The wanted accounts, with the state: those up to the limit hash, else the first one after it. -/
+private theorem accountRangeWanted_of_some {accountsAt : AccountsByRoot}
+    -- Take the root, the two hashes and the accounts that the node holds under the root.
+    {root start limit : Hash32} {stored : List (RangeEntry Item)}
+    -- The node holds those accounts under the root.
+    (hroot : accountsAt root = some stored) :
+    -- The request wants the accounts below.
+    accountRangeWanted accountsAt root start limit =
+      -- With no account from the starting hash up to the limit hash.
+      some (if (stored.filter fun entry => !decide (entry.hash.toList < start.toList)).filter
+          (fun entry => !decide (limit.toList < entry.hash.toList)) = [] then
+        -- The first account from the starting hash on, if any.
+        (stored.filter fun entry => !decide (entry.hash.toList < start.toList)).take 1
+      -- Else the accounts from the starting hash up to the limit hash.
+      else (stored.filter fun entry => !decide (entry.hash.toList < start.toList)).filter
+          fun entry => !decide (limit.toList < entry.hash.toList)) := by
+  simp [accountRangeWanted, hroot, List.isEmpty_iff]
+
+/-- With the state of an account from the starting hash on, the empty reply breaks the rule.
+
+So the requester never reads the answer of a node with such an account as that reply. -/
+theorem servesAccountRange_nil_of_some {accountsAt : AccountsByRoot} {root start limit : Hash32}
+    -- Take the accounts that the node holds under the root.
+    {stored : List (RangeEntry Item)} (hroot : accountsAt root = some stored)
+    -- One of them is at the starting hash or after it.
+    {entry : RangeEntry Item} (hentry : entry ∈ stored) (hstart : ¬entry.hash.toList < start.toList)
+    (proof : List ByteArray) :
+    servesAccountRange accountsAt root start limit [] proof = false := by
+  -- The account is among those from the starting hash on, so some account is wanted.
+  have hfrom : entry ∈ stored.filter fun entry => !decide (entry.hash.toList < start.toList) :=
+    List.mem_filter.mpr ⟨hentry, by simpa using hstart⟩
+  have hne : (stored.filter fun entry => !decide (entry.hash.toList < start.toList)) ≠ [] :=
+    List.ne_nil_of_mem hfrom
+  cases hs : servesAccountRange accountsAt root start limit [] proof
+  · rfl
+  · have hw := ((servesAccountRange_of_some (accountRangeWanted_of_some hroot)).mp hs).2
+    split at hw
+    · exact absurd rfl (hw (by simpa [List.take_eq_nil_iff] using hne))
+    · exact absurd rfl (hw (by assumption))
+
+/-- Every account of an answer that follows the rule is stored, at the starting hash or after. -/
+theorem mem_of_servesAccountRange {accountsAt : AccountsByRoot} {root start limit : Hash32}
+    -- Take the accounts that the node holds under the root.
+    {stored : List (RangeEntry Item)} (hroot : accountsAt root = some stored)
+    -- Take an answer and its proof.
+    {accounts : List (RangeEntry Item)} {proof : List ByteArray}
+    -- The answer follows the rule.
+    (h : servesAccountRange accountsAt root start limit accounts proof = true)
+    -- Take an account of the answer.
+    {entry : RangeEntry Item} (hentry : entry ∈ accounts) :
+    -- The node holds it, and it is not before the starting hash.
+    entry ∈ stored ∧ ¬entry.hash.toList < start.toList := by
+  have hp := ((servesAccountRange_of_some (accountRangeWanted_of_some hroot)).mp h).1
+  have hwanted := hp.subset hentry
+  -- Both forms of the wanted accounts are taken from those from the starting hash on.
+  have hfrom : entry ∈ stored.filter fun entry => !decide (entry.hash.toList < start.toList) := by
+    split at hwanted
+    · exact List.mem_of_mem_take hwanted
+    · exact (List.mem_filter.mp hwanted).1
+  simpa using List.mem_filter.mp hfrom
+
+/-- An answer that follows the rule passes the limit hash only with one account.
+
+The node then holds no account from the starting hash up to the limit hash. -/
+theorem eq_singleton_of_servesAccountRange {accountsAt : AccountsByRoot} {root start limit : Hash32}
+    -- Take the accounts that the node holds under the root.
+    {stored : List (RangeEntry Item)} (hroot : accountsAt root = some stored)
+    -- Take an answer and its proof.
+    {accounts : List (RangeEntry Item)} {proof : List ByteArray}
+    -- The answer follows the rule.
+    (h : servesAccountRange accountsAt root start limit accounts proof = true)
+    -- Take an account of the answer.
+    {entry : RangeEntry Item} (hentry : entry ∈ accounts)
+    -- That account is after the limit hash.
+    (hpast : limit.toList < entry.hash.toList) :
+    -- The answer holds that account alone.
+    accounts = [entry] ∧
+      -- Every stored account at the starting hash or after it is after the limit hash.
+      ∀ other ∈ stored, ¬other.hash.toList < start.toList → limit.toList < other.hash.toList := by
+  have hp := ((servesAccountRange_of_some (accountRangeWanted_of_some hroot)).mp h).1
+  have hwanted := hp.subset hentry
+  split at hp
+  · rename_i hinside
+    refine ⟨?_, fun other hother hstart => ?_⟩
+    · -- The answer starts a list of at most one account, and holds `entry`.
+      have hlength := hp.length_le
+      simp only [List.length_take] at hlength
+      match accounts, hentry with
+      | [single], hentry => simp_all
+      | _ :: _ :: _, _ => simp at hlength; omega
+    · -- No account from the starting hash on is up to the limit hash.
+      have hnot := List.filter_eq_nil_iff.mp hinside other
+        (List.mem_filter.mpr ⟨hother, by simpa using hstart⟩)
+      simpa using hnot
+  · -- Every wanted account is up to the limit hash, so `entry` is not one.
+    split at hwanted
+    · contradiction
+    · have := (List.mem_filter.mp hwanted).2
+      simp only [Bool.not_eq_true', decide_eq_false_iff_not] at this
+      exact absurd hpast this
+
 end EthLib.Execution.Network
