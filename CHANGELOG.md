@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a successful keyed `VERIFY` with the exported leanSPHINCS verifier covers the full 40-byte transaction signature hash ([#7149](https://github.com/ethereum/EthLib/pull/7149)).
+  `checkFrameInclusion_keyedVerify_leanSphincs` (new, `Execution/Proofs/Transactions/LeanSphincsApproval.lean`) proves that in an included and fully processed transaction, the verifier accepted a signature under the key the native check read.
 - In Lean on the PQ branch, replacing proofs of an EIP-8141 frame transaction that its protocol verifiers accept keeps its inclusion and its whole output ([#7148](https://github.com/ethereum/EthLib/pull/7148)).
   `processFrameTransaction_ok_of_acceptedReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) proves that each new proof of the same claim and length gives the same state, payer, receipts, settlement and logs, when the original runs to an output.
   `processFrameTransaction_of_rejectedProtocolProof` (new, `Execution/Proofs/Transactions/FrameSubstitution.lean`) proves that, after the earlier proof frames ran, a proof frame at a protocol verifier makes the transaction invalid at that index when its limit misses the warm access charge or the verifier rejects its proof.
