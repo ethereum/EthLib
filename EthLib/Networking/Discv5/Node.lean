@@ -193,7 +193,7 @@ structure LocalNode where
   staticKey : Fn
   /-- The node ID of the node. -/
   nodeId : NodeId
-  /-- The record of the node, which a handshake packet carries when the peer's copy is older. -/
+  /-- The record of the node, sent in a handshake when the peer's copy is missing or older. -/
   record : ByteArray
   /-- The sequence number of the record of the node. -/
   enrSeq : UInt64
@@ -328,12 +328,21 @@ def receiveWhoareyou (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
       | some destKey =>
         -- A new session, whose count of outgoing messages starts at 0.
         let nonce := counterNonce 0 rand.nonceTail
-        -- Step 3: node A includes its record when the `enr-seq` of the challenge is lower.
+        -- Step 3: node A includes its record when the challenge's `enr-seq` is below its own.
         --
-        -- Handshake Message Packet also requires the record when `enr-seq` is zero.
+        -- Handshake Message Packet: when `enr-seq` is zero, the record must be sent.
         --
-        -- The two rules differ only for a record of sequence number 0; EthLib follows step 3.
-        let record := if challenge.enrSeq < node.enrSeq then node.record else .empty
+        -- So the record goes with every challenge of `enr-seq` zero.
+        --
+        -- That holds even when the node's own record has sequence number 0.
+        --
+        -- The wire text allows no record only when `enr-seq` matches the node's own number.
+        --
+        -- So for an `enr-seq` higher than its own, the wire text requires the record.
+        --
+        -- Step 3 does not, and EthLib follows step 3 there.
+        let record :=
+          if challenge.enrSeq = 0 ∨ challenge.enrSeq < node.enrSeq then node.record else .empty
         -- Step 3: the request is re-sent as a handshake message packet, under `initiator-key`.
         match sealHandshake rand.ephemeralKey node.staticKey challenge.challengeData node.nodeId
             request.id destKey rand.maskingIv nonce record request.plaintext with
