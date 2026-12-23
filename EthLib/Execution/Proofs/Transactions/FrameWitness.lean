@@ -414,13 +414,6 @@ theorem frameData_replaceProofData (view : FrameView) (data : Frame → ByteArra
 
 /-! ## Independent replacements at each position -/
 
-/-- A replacement preserves the resolved claim, including substitution of the signature hash. -/
-theorem ProofReplacement.resolvedClaim {f g : Frame} (change : ProofReplacement f g)
-    (env : FrameTxEnv) : env.resolvedClaim g.data = env.resolvedClaim f.data := by
-  rcases change with rfl | ⟨_, _, rfl, _, hc⟩
-  · rfl
-  · exact resolveClaim_eq_of_extract hc _
-
 /-- A read that no single replacement function changes also ignores a replacement per position. -/
 private theorem eq_of_proofReplacements {α : Type} {frames others : List Frame}
     (changes : List.Forall₂ ProofReplacement frames others) (read : List Frame → α)

@@ -198,6 +198,8 @@ theorem processFrameTransaction_ok_of_acceptedReplacements
     -- The original transaction passes the inclusion checks in this block.
     (admitted : checkFrameInclusion chainId block used state tx = .ok included)
     -- At each position the frame stays, or a protocol verifier accepts its new proof.
+    --
+    -- The check reads only the target, sender and signature hash, which the replacement keeps.
     (changes : List.Forall₂ (fun f g => ProofReplacement f g ∧
       (f = g ∨ AcceptsProtocolProof block (included.env tx) g)) tx.frames frames)
     -- The original transaction runs to an output.
