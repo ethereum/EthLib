@@ -9390,9 +9390,12 @@ A validator that an accepted slashing leaves slashed was slashed already, or it 
 In the second case it was slashable at the epoch of the state before the slashing.
 `processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
 
-From Electra, starting an exit does not shield a validator from slashing.
-`initiateValidatorExit_slashableWindow`, `processVoluntaryExit_slashableWindow`, `queueConsolidation_slashableWindow` and `withdrawalExit_slashableWindow` (`Consensus/Proofs/Transition/ExitSlashing.lean`) show that voluntary exits, consolidation requests and full withdrawal requests keep the validator inside its slashable window.
-`isSlashableValidator_iff_of_window`, `processAttesterSlashing_slashed_of_window` and `processProposerSlashing_eq_slashValidator_of_window` show that an unslashed validator in that window remains slashable by accepted attester and proposer slashings.
+Starting an exit does not shield a validator from slashing, at any fork: slashability ends at the withdrawable epoch, not the exit epoch.
+`initiateValidatorExit_slashable`, `processVoluntaryExit_slashable` and, from Electra, `queueConsolidation_slashable` (`Consensus/Proofs/Transition/ExitSlashing.lean`) show it for the record the exit leaves.
+Its exit epoch is after the current epoch, and it is slashable exactly when unslashed at every epoch from the current one until the exit epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, so also at epochs where it is no longer active.
+A full withdrawal request starts the same exit (`withdrawalRequest_cases`).
+`processAttesterSlashing_slashed_of_slashable` then slashes it when an accepted attester slashing names it, and `processProposerSlashing_eq_slashValidator` shows that a proposer slashing whose checks pass is the slashing of its proposer.
+The statements are about the record the exit leaves; a later state keeps the window only while that record keeps its epochs.
 
 Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
 `signedConflict_of_slashed` (`DirectSafety/Signatures.lean`) reads that slashing as signatures, as `signedConflict_of_accountable` does for accountable keys.
