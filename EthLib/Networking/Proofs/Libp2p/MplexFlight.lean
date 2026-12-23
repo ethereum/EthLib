@@ -1,17 +1,23 @@
 module
 
 public import EthLib.Networking.Proofs.Libp2p.MplexSession
+import Mathlib.Data.List.Induction
 
 /-!
-# Proofs: ordered delivery and two-endpoint agreement for mplex
+# Proofs: two mplex endpoints over a reliable ordered pipe
 
-Source: libp2p mplex protocol specification.
+Mplex runs over a reliable ordered pipe between two peers, as the section Protocol of
+[mplex][mplex] says.
 
-When two endpoints start empty with pending suffixes, each suffix can be delivered in order.
+So each side has received a prefix of the frames that its peer sent, in send order.
 
-Once both sides drain, their allocation cursors and stream tables agree under endpoint reflection.
+From empty tables, the peer then accepts every frame still in flight, without error.
 
-Any two valid histories with the same sent and received frame sets leave the same cursors and table.
+Once each side has received all that the other sent, the two tables mirror each other.
+
+Two accepted runs with the same frames each way, in any order, leave the same table.
+
+[mplex]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/mplex/README.md#protocol
 -/
 
 @[expose] public section
@@ -20,24 +26,24 @@ namespace EthLib.Networking.Proofs.Libp2p.MplexSession
 
 open EthLib.Networking.Libp2p.Mplex
 
-/-- Frames transmitted (`remote = false`) or received (`remote = true`) in an event log. -/
-def directionFrames (remote : Bool) (events : List (Bool × Frame)) : List Frame :=
-  (events.filter fun e => e.1 == remote).map Prod.snd
+/-- The frames received (`true`) or sent (`false`) among the events of one side. -/
+def eventFrames (received : Bool) (events : List (Bool × Frame)) : List Frame :=
+  (events.filter fun e => e.1 == received).map Prod.snd
 
-/-- Swap local and remote flags of a stream state to view it from the peer's side. -/
-def StreamState.swapSides (s : StreamState) : StreamState :=
+/-- The state of a stream as the peer sees it: local and remote flags swapped. -/
+def _root_.EthLib.Networking.Libp2p.Mplex.StreamState.swapSides (s : StreamState) : StreamState :=
   { localClosed := s.remoteClosed
     remoteClosed := s.localClosed
     localReset := s.remoteReset
     remoteReset := s.localReset }
 
-private theorem directionFrames_append (remote : Bool) (a b : List (Bool × Frame)) :
-    directionFrames remote (a ++ b) = directionFrames remote a ++ directionFrames remote b := by
-  simp [directionFrames]
+private theorem eventFrames_append (remote : Bool) (a b : List (Bool × Frame)) :
+    eventFrames remote (a ++ b) = eventFrames remote a ++ eventFrames remote b := by
+  simp [eventFrames]
 
-private theorem mem_directionFrames {remote : Bool} {events : List (Bool × Frame)} {f : Frame} :
-    f ∈ directionFrames remote events ↔ (remote, f) ∈ events := by
-  simp only [directionFrames, List.mem_map, List.mem_filter, beq_iff_eq]
+private theorem mem_eventFrames {remote : Bool} {events : List (Bool × Frame)} {f : Frame} :
+    f ∈ eventFrames remote events ↔ (remote, f) ∈ events := by
+  simp only [eventFrames, List.mem_map, List.mem_filter, beq_iff_eq]
   constructor
   · rintro ⟨⟨u, v⟩, ⟨hm, hu⟩, hv⟩
     change u = remote at hu
@@ -67,19 +73,19 @@ private theorem run_snoc {events : List (Bool × Frame)} {r : Bool} {f : Frame} 
 
 /-- Locate a sent frame in a mixed event log while retaining the preceding sends. -/
 private theorem split_at_send {a : List (Bool × Frame)} {pre post : List Frame} {f : Frame}
-    (h : directionFrames false a = pre ++ f :: post) :
-    ∃ p t : List (Bool × Frame), a = p ++ (false, f) :: t ∧ directionFrames false p = pre := by
+    (h : eventFrames false a = pre ++ f :: post) :
+    ∃ p t : List (Bool × Frame), a = p ++ (false, f) :: t ∧ eventFrames false p = pre := by
   induction a generalizing pre with
-  | nil => simp [directionFrames] at h
+  | nil => simp [eventFrames] at h
   | cons e xs ih =>
     obtain ⟨r, g⟩ := e
     cases r with
     | true =>
-      change directionFrames false xs = _ at h
+      change eventFrames false xs = _ at h
       obtain ⟨p, t, hsplit, hp⟩ := ih h
       exact ⟨(true, g) :: p, t, congrArg (List.cons _) hsplit, hp⟩
     | false =>
-      change g :: directionFrames false xs = _ at h
+      change g :: eventFrames false xs = _ at h
       cases pre with
       | nil =>
         have hg : g = f := (List.cons.inj h).1
@@ -89,15 +95,6 @@ private theorem split_at_send {a : List (Bool × Frame)} {pre post : List Frame}
         obtain ⟨rfl, hrest⟩ := List.cons.inj h
         obtain ⟨p, t, hsplit, hp⟩ := ih hrest
         exact ⟨(false, g) :: p, t, congrArg (List.cons _) hsplit, congrArg (List.cons _) hp⟩
-
-private theorem snoc_induction {P : List (Bool × Frame) → Prop} (xs : List (Bool × Frame))
-    (nil : P []) (snoc : ∀ l e, P l → P (l ++ [e])) : P xs := by
-  suffices h : ∀ ys : List (Bool × Frame), P ys.reverse by
-    simpa only [List.reverse_reverse] using h xs.reverse
-  intro ys
-  induction ys with
-  | nil => exact nil
-  | cons x t ih => rw [List.reverse_cons]; exact snoc _ _ ih
 
 private theorem step_newStream_spec {s t : Streams} {r : Bool} {f : Frame}
     (hopen : f.flag = .newStream) (h : step r s f = .ok t) :
@@ -124,11 +121,11 @@ private theorem step_next_eq_of_ne_newStream {s t : Streams} {r : Bool} {f : Fra
   · exact (hne hf).elim
   all_goals
     cases hlook : s.find? k <;> simp only [hf, hlook] at h <;>
-      (try split at h) <;> (try split at h) <;>
+      split at h <;> (try split at h) <;>
       cases h <;> first | rfl | exact next_set _ _ _ _
 
 private def Covered (xs : List (Bool × Frame)) (o : Bool) (i : Nat) : Prop :=
-  ∃ f ∈ directionFrames (!o) xs, f.flag = .newStream ∧ i ≤ f.streamId
+  ∃ f ∈ eventFrames (!o) xs, f.flag = .newStream ∧ i ≤ f.streamId
 
 private theorem lt_next_step_iff {s t : Streams} {r : Bool} {f : Frame}
     (h : step r s f = .ok t) (o : Bool) (i : Nat) :
@@ -147,20 +144,20 @@ private theorem lt_next_step_iff {s t : Streams} {r : Bool} {f : Frame}
 private theorem lt_next_iff_covered {s : Streams} {xs : List (Bool × Frame)}
     (h : run {} xs = .ok s) (o : Bool) (i : Nat) :
     i < s.next o ↔ Covered xs o i := by
-  induction xs using snoc_induction generalizing s with
+  induction xs using List.reverseRecOn generalizing s with
   | nil =>
     have he : s = {} := (Except.ok.inj h).symm
     subst s
-    cases o <;> simp [Covered, directionFrames, Streams.next]
-  | snoc xs e ih =>
+    cases o <;> simp [Covered, eventFrames, Streams.next]
+  | append_singleton xs e ih =>
     obtain ⟨r, f⟩ := e
     obtain ⟨u, hold, hlast⟩ := run_snoc h
     rw [lt_next_step_iff hlast, ih hold]
     unfold Covered
     by_cases ho : r = !o
     · subst r
-      rw [directionFrames_append]
-      have hright : directionFrames (!o) [(!o, f)] = [f] := by simp [directionFrames]
+      rw [eventFrames_append]
+      have hright : eventFrames (!o) [(!o, f)] = [f] := by simp [eventFrames]
       rw [hright]
       simp only [List.mem_append, List.mem_singleton]
       symm
@@ -172,8 +169,8 @@ private theorem lt_next_iff_covered {s : Streams} {xs : List (Bool × Frame)}
       · rintro (⟨g, hm, hval⟩ | ⟨_, hval⟩)
         · exact ⟨g, .inl hm, hval⟩
         · exact ⟨f, .inr rfl, hval⟩
-    · rw [directionFrames_append]
-      have hright : directionFrames (!o) [(r, f)] = [] := by simp [directionFrames, ho]
+    · rw [eventFrames_append]
+      have hright : eventFrames (!o) [(r, f)] = [] := by simp [eventFrames, ho]
       simp [hright, ho]
 
 private def atKey (k : StreamKey) (e : Bool × Frame) : Bool := streamKey e.1 e.2 == k
@@ -251,7 +248,7 @@ private theorem step_find?_none_eq_marks {s t : Streams} {r : Bool} {f : Frame} 
   unfold step at h
   generalize streamKey r f = k at h hlost ⊢
   cases hf : f.flag <;> simp only [hf, hlost] at h <;>
-    (try split at h) <;> (try split at h) <;> cases h <;>
+    split at h <;> (try split at h) <;> cases h <;>
     first | exact (hne hf).elim | exact hlost
 
 private theorem step_find?_some_eq_marks {s t : Streams} {r : Bool} {f : Frame} {a : Marks}
@@ -315,13 +312,13 @@ private theorem step_error_of_unopened {r : Bool} {t : Streams} {f : Frame}
 private theorem run_marks_and_clear {xs : List (Bool × Frame)} {s : Streams}
     (h : run {} xs = .ok s) (k : StreamKey) :
     s.find? k = (logMarks k xs).value ∧ (s.next k.2 ≤ k.1 → logMarks k xs = {}) := by
-  induction xs using snoc_induction generalizing s with
+  induction xs using List.reverseRecOn generalizing s with
   | nil =>
     have he : s = {} := (Except.ok.inj h).symm
     subst s
     refine ⟨?_, fun _ => rfl⟩
     cases k.2 <;> simp [Streams.find?, logMarks, Marks.value]
-  | snoc xs e ih =>
+  | append_singleton xs e ih =>
     obtain ⟨r, f⟩ := e
     obtain ⟨t, hprev, hcur⟩ := run_snoc h
     obtain ⟨hold, hclear⟩ := ih hprev
@@ -355,17 +352,6 @@ private theorem find?_eq_logMarks {xs : List (Bool × Frame)} {s : Streams}
     (h : run {} xs = .ok s) (k : StreamKey) :
     s.find? k = (logMarks k xs).value := (run_marks_and_clear h k).1
 
-private theorem active_stream_bounds {xs : List (Bool × Frame)} {s : Streams}
-    {k : StreamKey} {x : StreamState} (h : run {} xs = .ok s) (hseen : s.find? k = some x) :
-    x.remoteReset = false ∧ k.1 < s.next k.2 := by
-  obtain ⟨hread, hclear⟩ := run_marks_and_clear h k
-  rw [hread] at hseen
-  refine ⟨?_, Nat.lt_of_not_ge ?_⟩
-  · rw [(Marks.of_value_some hseen).2.2]
-  · intro hhigh
-    rw [hclear hhigh] at hseen
-    cases hseen
-
 private def flipKey (k : StreamKey) : StreamKey := (k.1, !k.2)
 
 private theorem flipKey_flipKey (k : StreamKey) : flipKey (flipKey k) = k := by
@@ -392,8 +378,8 @@ private theorem tagMarks_true_eq_swap (k : StreamKey) (f : Frame) :
     simp [tagMarks, atKey, he, hne, Marks.swap]
 
 private theorem any_split_directions (p : Bool × Frame → Bool) (xs : List (Bool × Frame)) :
-    xs.any p = ((directionFrames false xs).any (fun f => p (false, f)) ||
-      (directionFrames true xs).any (fun f => p (true, f))) := by
+    xs.any p = ((eventFrames false xs).any (fun f => p (false, f)) ||
+      (eventFrames true xs).any (fun f => p (true, f))) := by
   induction xs with
   | nil => rfl
   | cons e xs ih =>
@@ -419,8 +405,8 @@ private theorem outgoing_remoteFin_false (k : StreamKey) (fs : List Frame) :
   split at hf <;> cases hf
 
 private theorem logMarks_eq_join_directions (k : StreamKey) (xs : List (Bool × Frame)) :
-    logMarks k xs = (outgoingMarks k (directionFrames false xs)).join
-      (outgoingMarks (flipKey k) (directionFrames true xs)).swap := by
+    logMarks k xs = (outgoingMarks k (eventFrames false xs)).join
+      (outgoingMarks (flipKey k) (eventFrames true xs)).swap := by
   unfold logMarks
   rw [any_split_directions, any_split_directions, any_split_directions, any_split_directions]
   simp only [tagMarks_true_eq_swap, Marks.swap, outgoingMarks, Marks.join,
@@ -428,7 +414,7 @@ private theorem logMarks_eq_join_directions (k : StreamKey) (xs : List (Bool × 
 
 private theorem localClosed_eq_peer_remoteClosed {a b : List (Bool × Frame)} {s t : Streams}
     (ha : run {} a = .ok s) (hb : run {} b = .ok t)
-    (hsame : directionFrames false a = directionFrames true b)
+    (hsame : eventFrames false a = eventFrames true b)
     {k : StreamKey} {x y : StreamState}
     (hx : s.find? k = some x) (hy : t.find? (flipKey k) = some y) :
     x.localClosed = y.remoteClosed := by
@@ -439,8 +425,8 @@ private theorem localClosed_eq_peer_remoteClosed {a b : List (Bool × Frame)} {s
   simp [Marks.join, Marks.swap, outgoingMarks]
 
 private theorem logMarks_flip_eq_swap {a b : List (Bool × Frame)}
-    (hab : directionFrames false a = directionFrames true b)
-    (hba : directionFrames false b = directionFrames true a) (k : StreamKey) :
+    (hab : eventFrames false a = eventFrames true b)
+    (hba : eventFrames false b = eventFrames true a) (k : StreamKey) :
     logMarks (flipKey k) b = (logMarks k a).swap := by
   rw [logMarks_eq_join_directions, logMarks_eq_join_directions, flipKey_flipKey, hab, hba]
   simp only [Marks.join, Marks.swap, Bool.or_comm]
@@ -453,7 +439,7 @@ private theorem Marks.swap_value (m : Marks) :
 
 private theorem next_le_peer_next {a b : List (Bool × Frame)} {s t : Streams}
     (ha : run {} a = .ok s) (hb : run {} b = .ok t) (o : Bool)
-    (hsent : ∀ f ∈ directionFrames (!o) a, f ∈ directionFrames o b) :
+    (hsent : ∀ f ∈ eventFrames (!o) a, f ∈ eventFrames o b) :
     s.next o ≤ t.next (!o) := by
   apply Nat.le_of_not_gt
   intro hgt
@@ -462,9 +448,19 @@ private theorem next_le_peer_next {a b : List (Bool × Frame)} {s t : Streams}
     ⟨f, by rw [Bool.not_not]; exact hsent f hm, hop, hle⟩
   exact Nat.lt_irrefl _ hlt
 
-private theorem next_eq_peer_next {a b : List (Bool × Frame)} {s t : Streams}
-    (ha : run {} a = .ok s) (hb : run {} b = .ok t) (o : Bool)
-    (hsame : directionFrames (!o) a = directionFrames o b) :
+/-- Once a side has received all that its peer sent, both sides agree on the peer's next ID. -/
+theorem next_eq_peer_next
+    -- Event logs and resulting stream tables of both endpoints from empty tables.
+    {a b : List (Bool × Frame)} {s t : Streams}
+    -- The first endpoint runs `a` from empty to `s`.
+    (ha : run {} a = .ok s)
+    -- The second endpoint runs `b` from empty to `t`.
+    (hb : run {} b = .ok t)
+    -- The opener, as the first endpoint sees it: the first when `true`, the second when `false`.
+    (o : Bool)
+    -- The other endpoint has received exactly the frames that the opener sent.
+    (hsame : eventFrames (!o) a = eventFrames o b) :
+    -- Both endpoints hold the same next ID for that opener.
     s.next o = t.next (!o) := by
   apply Nat.le_antisymm (next_le_peer_next ha hb o (by rw [hsame]; exact fun _ h => h))
   have hrev := next_le_peer_next hb ha (!o) (by rw [Bool.not_not, hsame]; exact fun _ h => h)
@@ -474,8 +470,8 @@ private theorem next_eq_peer_next {a b : List (Bool × Frame)} {s t : Streams}
 /-- A frame accepted for sending can be received once prior sends arrived and receives match. -/
 private theorem step_receive_ok_of_send {a b : List (Bool × Frame)} {s t u : Streams} {f : Frame}
     (ha : run {} a = .ok s) (hb : run {} b = .ok t)
-    (hab : directionFrames false a = directionFrames true b)
-    (hba : ∀ g ∈ directionFrames true a, g ∈ directionFrames false b)
+    (hab : eventFrames false a = eventFrames true b)
+    (hba : ∀ g ∈ eventFrames true a, g ∈ eventFrames false b)
     (hok : step false s f = .ok u) : ∃ v, step true t f = .ok v := by
   have hupper : s.next true = t.next false := next_eq_peer_next ha hb true hab
   have hoffset (o : Bool) : s.next o ≤ t.next (!o) := by
@@ -494,7 +490,7 @@ private theorem step_receive_ok_of_send {a b : List (Bool × Frame)} {s t u : St
       have hempty : t.find? (f.streamId, false) = none := by
         cases he : t.find? (f.streamId, false) with
         | none => rfl
-        | some x => exact (hnotlt (active_stream_bounds hb he).2).elim
+        | some x => exact (hnotlt (run_open hb he).2).elim
       unfold step at hrx
       simp only [hk, hop, hempty, hnotlt, ↓reduceIte] at hrx
       cases hrx
@@ -510,7 +506,7 @@ private theorem step_receive_ok_of_send {a b : List (Bool × Frame)} {s t u : St
       | some x =>
         have hlt : f.streamId < t.next (streamKey true f).2 := by
           rw [streamKey_true_eq_flip]
-          exact Nat.lt_of_lt_of_le (active_stream_bounds ha hs).2 (hoffset _)
+          exact Nat.lt_of_lt_of_le (run_open ha hs).2 (hoffset _)
         cases ht : t.find? (streamKey true f) with
         | none =>
           unfold step at hrx
@@ -523,31 +519,20 @@ private theorem step_receive_ok_of_send {a b : List (Bool × Frame)} {s t u : St
         | some y =>
           have hclosed := localClosed_eq_peer_remoteClosed ha hb hab hs
             ((streamKey_true_eq_flip f) ▸ ht)
-          have hnr := (active_stream_bounds hb ht).1
+          have hnr : y.remoteReset = false := by
+            have hfin := (run_open hb ht).1
+            simp only [StreamState.finished, Bool.or_eq_false_iff] at hfin
+            exact hfin.1.2
           unfold step at hrx hok
           cases hf : f.flag <;> simp only [hf, ht, hs, hnr, hclosed, Bool.false_eq_true,
             Bool.or_false, ↓reduceIte] at hrx hok
           · exact hop hf
           all_goals
-            (try split at hrx) <;> (try split at hok) <;> (try cases hrx) <;> (try cases hok)
-            all_goals
-              rename_i h1 h2
-              simp [h1] at h2
-
-private def incomingEvents (fs : List Frame) : List (Bool × Frame) :=
-  fs.map fun f => (true, f)
-
-private theorem directionFrames_true_incoming (fs : List Frame) :
-    directionFrames true (incomingEvents fs) = fs := by
-  induction fs with
-  | nil => rfl
-  | cons f fs ih => exact congrArg (List.cons f) ih
-
-private theorem directionFrames_false_incoming (fs : List Frame) :
-    directionFrames false (incomingEvents fs) = [] := by
-  induction fs with
-  | nil => rfl
-  | cons f fs ih => exact ih
+            first
+            | cases hrx
+            | split at hrx
+              · split at hok <;> simp_all
+              · cases hrx
 
 private theorem run_follow {a b : List (Bool × Frame)} {s u : Streams}
     (ha : run {} a = .ok s) (hb : run s b = .ok u) : run {} (a ++ b) = .ok u := by
@@ -562,21 +547,21 @@ private theorem step_ok_of_run_cons {a : List (Bool × Frame)} {s u : Streams}
   | ok v => exact ⟨v, rfl⟩
   | error _ => simp only [h] at hok; cases hok
 
-/-- Deliver every pending in-flight frame from `a` to `b` in send order. -/
-theorem run_drain_of_flight
+/-- The peer accepts every frame still in flight, in send order, without error. -/
+theorem run_drain_inFlight
     -- Event logs and resulting stream tables of both endpoints from empty tables.
     {a b : List (Bool × Frame)} {s t : Streams}
     -- The first endpoint runs `a` from empty to `s`.
     (ha : run {} a = .ok s)
     -- The second endpoint runs `b` from empty to `t`.
     (hb : run {} b = .ok t)
-    -- Pending frames sent by each side that have not yet arrived at the peer.
+    -- The frames each side sent that have not yet reached the other.
     {p q : List Frame}
-    -- The first endpoint's sends are the second's receives followed by `p`.
-    (hab : directionFrames false a = directionFrames true b ++ p)
-    -- The second endpoint's sends are the first's receives followed by `q`.
-    (hba : directionFrames false b = directionFrames true a ++ q) :
-    -- The peer can receive its pending suffix `p` in order without error.
+    -- Over the ordered pipe, the second has received the first's sends, except `p` at the end.
+    (hab : eventFrames false a = eventFrames true b ++ p)
+    -- Over the ordered pipe, the first has received the second's sends, except `q` at the end.
+    (hba : eventFrames false b = eventFrames true a ++ q) :
+    -- The second endpoint receives the frames of `p` in turn, and refuses none.
     ∃ v, run t (p.map fun f => (true, f)) = .ok v := by
   induction p generalizing b t with
   | nil => exact ⟨t, rfl⟩
@@ -586,61 +571,40 @@ theorem run_drain_of_flight
     rw [hleft] at hcut
     obtain ⟨x, hnow, hrest⟩ := run_cut hcut
     obtain ⟨u, hgood⟩ := step_ok_of_run_cons hrest
-    have hheard (g : Frame) (hm : g ∈ directionFrames true l) : g ∈ directionFrames false b := by
-      rw [hba, hleft, directionFrames_append]
+    have hheard (g : Frame) (hm : g ∈ eventFrames true l) : g ∈ eventFrames false b := by
+      rw [hba, hleft, eventFrames_append]
       exact List.mem_append_left _ (List.mem_append_left _ hm)
     obtain ⟨y, hfirst⟩ := step_receive_ok_of_send hnow hb hsame hheard hgood
     have hb' : run {} (b ++ [(true, f)]) = .ok y :=
       run_follow hb (by rw [run_single]; exact hfirst)
-    have hab' : directionFrames false a = directionFrames true (b ++ [(true, f)]) ++ fs := by
-      rw [directionFrames_append, List.append_assoc, hab]
+    have hab' : eventFrames false a = eventFrames true (b ++ [(true, f)]) ++ fs := by
+      rw [eventFrames_append, List.append_assoc, hab]
       rfl
-    have hba' : directionFrames false (b ++ [(true, f)]) = directionFrames true a ++ q := by
-      rw [directionFrames_append, hba]
+    have hba' : eventFrames false (b ++ [(true, f)]) = eventFrames true a ++ q := by
+      rw [eventFrames_append, hba]
       exact List.append_nil _
     obtain ⟨v, hlast⟩ := ih hb' hab' hba'
     refine ⟨v, ?_⟩
-    change run t ((true, f) :: incomingEvents fs) = .ok v
+    rw [List.map_cons]
     rw [run_cons]
     simp only [hfirst]
     exact hlast
 
-/-- Two drained endpoints with matched sent and received traffic share opposite cursors. -/
-theorem next_eq_of_paired
+/-- Once each side has received all that the other sent, each table is the other's, mirrored. -/
+theorem find?_eq_peer_find?
     -- Event logs and resulting stream tables of both endpoints from empty tables.
     {a b : List (Bool × Frame)} {s t : Streams}
     -- The first endpoint runs `a` from empty to `s`.
     (ha : run {} a = .ok s)
     -- The second endpoint runs `b` from empty to `t`.
     (hb : run {} b = .ok t)
-    -- The first endpoint's sends match the second's receives.
-    (hab : directionFrames false a = directionFrames true b)
-    -- The second endpoint's sends match the first's receives.
-    (hba : directionFrames false b = directionFrames true a)
-    -- Opener side to query.
-    (o : Bool) :
-    -- Allocation cursors match across opposite opener flags.
-    s.next o = t.next (!o) := by
-  refine next_eq_peer_next ha hb o ?_
-  cases o
-  · exact hba.symm
-  · exact hab
-
-/-- Two drained endpoints with matched sent and received traffic have reflected stream tables. -/
-theorem find?_eq_of_paired
-    -- Event logs and resulting stream tables of both endpoints from empty tables.
-    {a b : List (Bool × Frame)} {s t : Streams}
-    -- The first endpoint runs `a` from empty to `s`.
-    (ha : run {} a = .ok s)
-    -- The second endpoint runs `b` from empty to `t`.
-    (hb : run {} b = .ok t)
-    -- The first endpoint's sends match the second's receives.
-    (hab : directionFrames false a = directionFrames true b)
-    -- The second endpoint's sends match the first's receives.
-    (hba : directionFrames false b = directionFrames true a)
-    -- Stream ID and opener side to query.
+    -- The second endpoint has received exactly the frames that the first sent.
+    (hab : eventFrames false a = eventFrames true b)
+    -- The first endpoint has received exactly the frames that the second sent.
+    (hba : eventFrames false b = eventFrames true a)
+    -- A stream ID, and whether the first endpoint opened the stream.
     (i : Nat) (o : Bool) :
-    -- Stream lookup equals the peer's lookup with local and remote flags swapped.
+    -- The first endpoint's state of the stream is the second's, with local and remote swapped.
     s.find? (i, o) = (t.find? (i, !o)).map StreamState.swapSides := by
   rw [find?_eq_logMarks ha, find?_eq_logMarks hb]
   have hdual : logMarks (i, o) a = (logMarks (i, !o) b).swap := by
@@ -672,7 +636,7 @@ theorem next_eq_of_mem_iff
     s.next o = t.next o := by
   have hlt (i : Nat) : i < s.next o ↔ i < t.next o := by
     rw [lt_next_iff_covered ha, lt_next_iff_covered hb]
-    simp only [Covered, mem_directionFrames, hsame]
+    simp only [Covered, mem_eventFrames, hsame]
   exact Nat.le_antisymm
     (Nat.le_of_not_gt (mt (hlt _).mp (Nat.lt_irrefl _)))
     (Nat.le_of_not_gt (mt (hlt _).mpr (Nat.lt_irrefl _)))
