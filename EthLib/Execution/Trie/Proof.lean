@@ -137,12 +137,17 @@ def walk (hash : ByteArray → Hash32) :
     | .bytes data => if data.size = 0 then .ok (none, proof) else .error .invalidNode
     | .list _ => do
       match ← decodeNode node with
-      -- The path ends at a leaf with the rest of the key: the key is set.
+      -- The path ends at a leaf with the rest of the key and a value: the key is set.
       --
       -- A leaf holds only the key whose rest of path it stores.
       --
       -- A leaf with another rest shows the key not set, as EIP-1186 says.
-      | .leaf restOfKey value => return (if restOfKey = path then some value else none, proof)
+      --
+      -- A branch with the empty value `()` of Appendix D sets no key.
+      --
+      -- A trie with a root holds no empty value, so a leaf with an empty value sets no key either.
+      | .leaf restOfKey value =>
+        return (if restOfKey = path ∧ value.size ≠ 0 then some value else none, proof)
       | .extension keySegment subnode =>
         -- The path follows the extension when it starts with its run of nibbles.
         if keySegment = path.take keySegment.length then

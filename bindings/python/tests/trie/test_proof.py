@@ -155,6 +155,22 @@ def test_leaf_proof() -> None:
     assert trie.verify_proof(_LEAF_ROOT, _KEY, [_LEAF], secured=False) == bytes([5])
 
 
+# A branch with the empty value () of Appendix D of the Yellow Paper sets no key, nor does a leaf.
+# The export gives no bytes for both, so these vectors pin the export, not the Lean value.
+_EMPTY_VALUE_NODES = [
+    # A leaf at the path 0x12 with the empty value: the list of the path 0x2012 and of b"".
+    pytest.param(bytes.fromhex("c482201280"), b"\x12", id="leaf"),
+    # A branch of 16 empty children and the empty value, where the empty key ends.
+    pytest.param(bytes.fromhex("d1" + "80" * 17), b"", id="branch"),
+]
+
+
+@pytest.mark.parametrize(("node", "key"), _EMPTY_VALUE_NODES)
+def test_empty_value_sets_no_key(node: bytes, key: bytes) -> None:
+    """A leaf or a branch with an empty value at the end of the path shows the key not set."""
+    assert trie.verify_proof(keccak256(node), key, [node], secured=False) is None
+
+
 def test_rejects_unused_node() -> None:
     """A proof that holds a node beyond those of the path is rejected, even if the path holds."""
     with raises(

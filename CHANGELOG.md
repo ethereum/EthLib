@@ -6602,6 +6602,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the check of a Merkle proof for one key reads a leaf with an empty value as no value, as it already read a branch whose value is empty ([#7177](https://github.com/ethereum/EthLib/pull/7177)).
+  Appendix D of the Yellow Paper reads the empty value `()` of a branch as no key, a trie with a root holds no empty value, and the export already returned no bytes for both.
+  `walk_leaf` and `walk_decoded` (`Execution/Proofs/Trie/Proof.lean`) state the leaf case with the condition that the value is not empty.
+  `verifyProof_value_ne_empty` (new, same file) proves that a verified value is never empty.
+
 - In Lean, `Ate.frobenius_generator` is renamed `Point2.frobenius_generator` and moves to `Cryptography/Proofs/AltBn128/G2Order.lean` ([#7169](https://github.com/ethereum/EthLib/pull/7169)).
   Replace the old name with the new one; the statement is unchanged.
 
