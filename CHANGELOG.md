@@ -14,6 +14,7 @@ Not yet released.
   `idealAttestationRewards_ok_mainnet` (new, same file) states it on mainnet, for a chain with blocks (`ChainHolds`) of 6500 epochs from a start epoch of at most `2^40`, with a budget of `2^57` Gwei.
   `RunConditions.slot_add_historicalRoot_lt`, `PendingResolved.of_processJustificationAndFinalization` and `PendingWellFormed.of_processJustificationAndFinalization` (new) share facts that the epoch proofs proved inline, and `Shaped.le_largest` is now public.
   No existing statement changes.
+
 - In Lean, on mainnet and minimal, a store that the handlers build with a forward clock never answers the attestation data with code 500, if it has a head and the empty slots from the head state succeed ([#7221](https://github.com/ethereum/EthLib/pull/7221)).
   `produceAttestationData_ne_internal_of_forwardReachable_mainnet` and `produceAttestationData_ne_internal_of_forwardReachable_minimal` (new, `Consensus/Proofs/BeaconApi/ValidatorDataReachable.lean`) drop the four hypotheses of the general theorem on the preset and the configuration.
   No existing public statement changes.
