@@ -12,7 +12,6 @@ Not yet released.
 - In Lean on the PQ branch, no chain step outside the upgrade to PQ rewrites a validator's leanXMSS key or VRF root ([#7135](https://github.com/ethereum/EthLib/pull/7135)).
   `Run.validator_xmssPubkey_vrfRoot_fixed` (new, `Consensus/Proofs/Transition/ValidatorVrfKeys.lean`) proves it along every run that does not cross into PQ.
   `Run.randaoReveal_opens_initial_vrfRoot` (new, same file) shows that from PQ an accepted RANDAO reveal opens the VRF root its proposer held at the start of the run.
-  `Run.processRandao_ne_invalidRandaoReveal_of_initial_vrfSeed` (new, same file) shows that the RANDAO step never rejects the honest reveal from the seed of that root.
 
 - In Lean, the conversion of an RFC 8259 value to a document is characterized for numbers, arrays, and objects ([#7126](https://github.com/ethereum/EthLib/pull/7126)).
   `Number.toJsonNumber_eq_none_iff` (new, `Base/Proofs/Json/Document.lean`) proves that a number has no Lean JSON number exactly when its power of ten exceeds 100000, the limit EthLib sets under RFC 8259 §9.

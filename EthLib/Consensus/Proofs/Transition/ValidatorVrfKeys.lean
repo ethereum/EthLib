@@ -1,9 +1,7 @@
 module
 
-public import EthLib.Consensus.Proofs.HonestVrf
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.Trace
-import EthLib.Consensus.Proofs.HonestValidator
 import EthLib.Consensus.Proofs.Transition.Committees
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
@@ -31,7 +29,7 @@ private structure Same (old later : Validator) : Prop where
   xmssPubkey : later.xmssPubkey = old.xmssPubkey
   vrfRoot : later.vrfRoot = old.vrfRoot
 
-/-- A validator has the leanXMSS key and VRF root it has. -/
+/-- A validator record keeps its own leanXMSS key and VRF root. -/
 private theorem Same.refl (validator : Validator) : Same validator validator := ⟨rfl, rfl⟩
 
 /-- Keeping the leanXMSS key and VRF root composes. -/
@@ -165,7 +163,7 @@ private theorem kept_slashValidator {slashedIndex : ValidatorIndex}
     (Kept.increaseBalance run.raisedOk).trans <|
     (Kept.increaseBalance run.whistleblowerPaidOk).trans (.of_data (by rw [cancelled]))
 
-/-- The block header marks a proposer slashed at most; it leaves the keys and VRF roots. -/
+/-- The block header step stores the new header and writes no validator record. -/
 private theorem kept_processBlockHeader {block : BeaconBlock preset fork}
     (computed : processBlockHeader state block = .ok after) : Kept state after := by
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq computed
@@ -600,7 +598,9 @@ private theorem kept_run {first last : ForkedBeaconState preset}
 
 /-! ## What the chain keeps -/
 
-/-- A run that does not cross into PQ keeps every validator's leanXMSS key and VRF root. -/
+/-- A run that does not cross into PQ keeps every validator's leanXMSS key and VRF root.
+
+Before PQ the specification sets both to zero, so the content is in the runs from PQ. -/
 theorem Run.validator_xmssPubkey_vrfRoot_fixed {first last : ForkedBeaconState preset}
     {index : Nat} {validator : Validator}
     -- A beacon-chain run from `first` to `last`.
@@ -618,10 +618,8 @@ theorem Run.validator_xmssPubkey_vrfRoot_fixed {first last : ForkedBeaconState p
   obtain ⟨later, laterFound, same⟩ := (kept_run run within).validators index validator found
   exact ⟨later, laterFound, same.xmssPubkey, same.vrfRoot⟩
 
-/-- From PQ, the record that the reveal check of a later state reads has the root of the start.
-
-The proposer of the later state is a validator of the first state. -/
-private theorem proposer_of_run {first last : ForkedBeaconState preset}
+/-- From PQ, a validator's record at the end of a run has its VRF root from the start. -/
+private theorem vrfRoot_of_run {first last : ForkedBeaconState preset}
     (run : Run config checks first last) (pq : Fork.pq ≤ first.fork) {index : ValidatorIndex}
     {validator proposer : Validator}
     (found : first.state.validators.data[index.toNat]? = some validator)
@@ -641,7 +639,7 @@ theorem Run.randaoReveal_opens_initial_vrfRoot {first last : ForkedBeaconState p
     (run : Run config checks first last)
     -- The run starts at PQ or later.
     (pq : Fork.pq ≤ first.fork)
-    -- The end state is at PQ or later, as the run implies; the reveal of the body needs it.
+    -- The end state is at PQ or later, as the reveal of the body requires.
     (late : Fork.pq ≤ last.fork)
     -- The validator is present in `first` at `index`.
     (found : first.state.validators.data[index.toNat]? = some validator)
@@ -654,39 +652,9 @@ theorem Run.randaoReveal_opens_initial_vrfRoot {first last : ForkedBeaconState p
       true := by
   obtain ⟨step, -⟩ := processRandao_eq revealed
   have same : step.index = index := Except.ok.inj (step.indexOk.symm.trans proposes)
-  have root := proposer_of_run run pq found (same ▸ step.proposerOk)
+  have root := vrfRoot_of_run run pq found (same ▸ step.proposerOk)
   have valid := step.revealOk
   rw [randaoRevealValid_of_pq_le late, root] at valid
   exact Except.ok.inj valid
-
-/-- From PQ, the RANDAO step never rejects as invalid the honest reveal of the proposer.
-
-The reveal comes from the seed of the VRF root that the proposer holds at the start of the run.
-
-The slot of the end state must be below `2^32`, the number of leaves of the tree. -/
-theorem Run.processRandao_ne_invalidRandaoReveal_of_initial_vrfSeed
-    {first last : ForkedBeaconState preset} {index : ValidatorIndex}
-    {validator proposer : Validator} {vrfSeed : Bytes32} {body : BeaconBlockBody preset last.fork}
-    -- A beacon-chain run from `first` to `last`.
-    (run : Run config checks first last)
-    -- The run starts at PQ or later.
-    (pq : Fork.pq ≤ first.fork)
-    -- The end state is at PQ or later, as the run implies; the reveal of the body needs it.
-    (late : Fork.pq ≤ last.fork)
-    -- The validator is present in `first` at `index`, with the VRF root of `vrfSeed`.
-    (found : first.state.validators.data[index.toNat]? = some validator)
-    (committed : validator.vrfRoot = computeVrfRoot vrfSeed)
-    -- It is the beacon proposer of `last`, registered there as `proposer`.
-    (proposes : getBeaconProposerIndex last.state = .ok index)
-    (registered : getValidator last.state index = .ok proposer)
-    -- The slot of `last` lies within the VRF tree.
-    (inTree : last.state.slot.toNat < 2 ^ Cryptography.Vrf.VRF_TREE_DEPTH.toNat)
-    -- The block body carries the honest VRF proof for that slot.
-    (revealed : body.vrfReveal late = computeVrfProof vrfSeed last.state.slot) :
-    -- The RANDAO step fails for no invalid reveal.
-    ∀ invalidIndex epoch, processRandao config checks last.state body ≠
-      .error (.invalidRandaoReveal invalidIndex epoch) :=
-  processRandao_ne_invalidRandaoReveal_of_vrf late proposes registered
-    ((proposer_of_run run pq found registered).trans committed) revealed inTree
 
 end EthLib.Consensus
