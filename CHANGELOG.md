@@ -6794,6 +6794,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the RLP codecs of the six records of a block access list come from the tuples of their fields ([#7220](https://github.com/ethereum/EthLib/pull/7220)).
+  `StorageChange`, `BalanceChange`, `NonceChange`, `CodeChange`, `SlotChanges` and `AccountChanges` (`Execution/Blocks/BlockAccessList.lean`) use `Codec.ofFieldTuple`, and their lawful codecs use `LawfulCodec.ofFieldTuple`.
+  Their encodings, accepted inputs and errors are unchanged.
+  The `toItem` and `ofItem` functions of the six records are removed: use `Codec.toItem` and `Codec.ofItem`.
+  The tactics `peel_decode_fields`, `decode_fields_toItem` and `simp_record_roundtrip` (`Serialization/Proofs/Rlp/Codec.lean`) are removed; `LawfulCodec.ofItem_toItem` and `LawfulCodec.toItem_of_ofItem` give the round trips of a record.
+
 - In Lean, `DirectSafety.processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) covers a block in a later epoch than `x`, within the bounds of its premise, across fork upgrades ([#7203](https://github.com/ethereum/EthLib/pull/7203)).
   The fork of the block is quantified per block: `attesters` and `penalty` move from the top-level hypotheses to premises of each block, and `sameFork1`, `sameFork2` and the one-epoch bound are gone.
   Each vote is read at the fork of the block, or at the fork before it with its target before the upgrade; for the old hypotheses, pass `.inl sameFork1` and `.inl sameFork2`.

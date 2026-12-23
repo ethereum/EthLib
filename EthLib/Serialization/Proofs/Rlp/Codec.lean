@@ -514,46 +514,6 @@ theorem Item.eq_of_readField {count : Nat} {items rest : List Item} {x : α}
     obtain ⟨rfl, rfl⟩ := h
     rw [hItem]
 
-/-- From the unfolded decode `h` of a record, peel the list check and its first `n` field reads. -/
-scoped macro "peel_decode_fields " h:ident n:num " with " hItem:ident hRest:ident : tactic =>
-  `(tactic| (
-    obtain ⟨items, hFields, hNext⟩ := bind_ok_iff.mp $h
-    -- The first given name records that the item is a list of the required length.
-    have $hItem := Item.fields_eq_ok.mp hFields
-    -- Each read takes the item of one field from the front of the rest.
-    iterate $n
-      obtain ⟨⟨_, _⟩, hRead, hNext⟩ := bind_ok_iff.mp hNext
-      -- Its equation stays unnamed, for `subst_vars`: the field's item, then the remaining items.
-      have := Item.eq_of_readField hRead
-    -- The second given name holds the decode of the remaining fields.
-    have $hRest := hNext
-    clear hNext))
-
-/-- Close `toItem c = item` from the unfolded decode `h` of `c`, which reads exactly `n` fields. -/
-scoped macro "decode_fields_toItem " h:ident n:num : tactic => `(tactic| (
-  first
-  -- Check the field count before using the round trip of the whole record.
-  | have _ := (Item.fields_bind_eq_ok (count := $n)).mp $h
-    exact LawfulCodec.toItem_of_ofItem $h
-  -- When proving the law itself, use the equations for the individual reads.
-  | peel_decode_fields $h $n with hItem hRest
-    obtain rfl := Except.ok.inj hRest
-    obtain ⟨rfl, hLen⟩ := hItem
-    subst_vars
-    -- The fields fill the count, so no item is left.
-    simp at hLen
-    subst hLen
-    -- The item of the record is the list of its field items.
-    rfl))
-
-/-- Close `dec (enc c) = .ok c` for a record with a lawful codec or individual field reads. -/
-scoped macro "simp_record_roundtrip " dec:ident enc:ident : tactic => `(tactic| (
-  -- Read back the whole record when its codec is lawful, or each field from its own item.
-  simp only [$dec:ident, $enc:ident, Item.fields, Item.toItems, List.length_cons, List.length_nil,
-    ↓reduceIte, Item.readField_cons, LawfulCodec.ofItem_toItem, bind, Except.bind, pure,
-    Except.pure]
-  done))
-
 /-- Close `dec (enc c) = .ok c` for a decoder that matches a fixed list of items.
 
 Each item decodes with its lawful codec. -/

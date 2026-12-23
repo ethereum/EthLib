@@ -3,7 +3,6 @@ module
 public import EthLib.Base.Proofs.Hex
 public import EthLib.Cryptography.Bls.Fp12
 public import EthLib.Cryptography.Hash.Keccak
-public import EthLib.Execution.Proofs.Blocks.BlockAccessList
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Networking.Proofs.Quic.Frame
 public import EthLib.Networking.Proofs.Quic.Packet
@@ -43,23 +42,6 @@ example (a b : Cryptography.Bls.Fp12) :
 example (x : Serialization.Rlp.Item) (b : ByteArray) (h : Serialization.Rlp.encode x = .ok b) :
     Serialization.Rlp.decode b = .ok x :=
   Serialization.Rlp.decode_encode x b h
-
-section
-
-open Execution.Blocks Serialization.Rlp
-
--- A consumer reads a storage change back through the named record functions.
-example (c : StorageChange) : StorageChange.ofItem (StorageChange.toItem c) = .ok c := by
-  simp_record_roundtrip StorageChange.ofItem StorageChange.toItem
-
--- A proof that unfolds the account decoder still has to give the right field count.
-example {item : Item} {a : AccountChanges} (h : AccountChanges.ofItem item = .ok a) :
-    Codec.toItem a = item := by
-  unfold AccountChanges.ofItem at h
-  fail_if_success decode_fields_toItem h 5
-  decode_fields_toItem h 6
-
-end
 
 -- A proof about an SSZ root of a typed value reduces it to the root of the untyped value.
 example {α : Type} [Serialization.Ssz.SszType α] [Serialization.Ssz.LawfulSszType α] {a : α}

@@ -46,18 +46,11 @@ structure StorageChange where
   value : U256
   deriving DecidableEq, Repr
 
+/-- The item `[block_access_index, new_value]` of EIP-7928. -/
 instance : Codec StorageChange := .ofFieldTuple
   -- The position in the block and the new value of the slot.
   (fun c => (c.blockAccessIndex, c.value))
   (fun (blockAccessIndex, value) => { blockAccessIndex, value })
-
-/-- The item `[block_access_index, new_value]` of EIP-7928. -/
-def StorageChange.toItem (c : StorageChange) : Item :=
-  Codec.toItem c
-
-/-- The change that an item `[block_access_index, new_value]` of EIP-7928 holds. -/
-def StorageChange.ofItem (item : Item) : Except RlpError StorageChange :=
-  Codec.ofItem item
 
 /-- The balance of an account after a position in the block. -/
 structure BalanceChange where
@@ -67,18 +60,11 @@ structure BalanceChange where
   balance : U256
   deriving DecidableEq, Repr
 
+/-- The item `[block_access_index, post_balance]` of EIP-7928. -/
 instance : Codec BalanceChange := .ofFieldTuple
   -- The position in the block and the new balance in wei.
   (fun c => (c.blockAccessIndex, c.balance))
   (fun (blockAccessIndex, balance) => { blockAccessIndex, balance })
-
-/-- The item `[block_access_index, post_balance]` of EIP-7928. -/
-def BalanceChange.toItem (c : BalanceChange) : Item :=
-  Codec.toItem c
-
-/-- The change that an item `[block_access_index, post_balance]` of EIP-7928 holds. -/
-def BalanceChange.ofItem (item : Item) : Except RlpError BalanceChange :=
-  Codec.ofItem item
 
 /-- The nonce of an account after a position in the block. -/
 structure NonceChange where
@@ -88,18 +74,11 @@ structure NonceChange where
   nonce : UInt64
   deriving DecidableEq, Repr
 
+/-- The item `[block_access_index, new_nonce]` of EIP-7928. -/
 instance : Codec NonceChange := .ofFieldTuple
   -- The position in the block and the new nonce.
   (fun c => (c.blockAccessIndex, c.nonce))
   (fun (blockAccessIndex, nonce) => { blockAccessIndex, nonce })
-
-/-- The item `[block_access_index, new_nonce]` of EIP-7928. -/
-def NonceChange.toItem (c : NonceChange) : Item :=
-  Codec.toItem c
-
-/-- The change that an item `[block_access_index, new_nonce]` of EIP-7928 holds. -/
-def NonceChange.ofItem (item : Item) : Except RlpError NonceChange :=
-  Codec.ofItem item
 
 /-- The code of an account after a position in the block. -/
 structure CodeChange where
@@ -109,18 +88,11 @@ structure CodeChange where
   code : ByteArray
   deriving DecidableEq
 
+/-- The item `[block_access_index, new_code]` of EIP-7928. -/
 instance : Codec CodeChange := .ofFieldTuple
   -- The position in the block and the new code as a byte string.
   (fun c => (c.blockAccessIndex, c.code))
   (fun (blockAccessIndex, code) => { blockAccessIndex, code })
-
-/-- The item `[block_access_index, new_code]` of EIP-7928. -/
-def CodeChange.toItem (c : CodeChange) : Item :=
-  Codec.toItem c
-
-/-- The change that an item `[block_access_index, new_code]` of EIP-7928 holds. -/
-def CodeChange.ofItem (item : Item) : Except RlpError CodeChange :=
-  Codec.ofItem item
 
 /-- The changes of one storage slot of an account. -/
 structure SlotChanges where
@@ -130,18 +102,11 @@ structure SlotChanges where
   changes : List StorageChange
   deriving DecidableEq, Repr
 
+/-- The item `[slot, [changes]]` of EIP-7928. -/
 instance : Codec SlotChanges := .ofFieldTuple
   -- The storage key and the list of changes to that slot.
   (fun s => (s.slot, s.changes))
   (fun (slot, changes) => { slot, changes })
-
-/-- The item `[slot, [changes]]` of EIP-7928. -/
-def SlotChanges.toItem (s : SlotChanges) : Item :=
-  Codec.toItem s
-
-/-- The slot changes that an item `[slot, [changes]]` of EIP-7928 holds. -/
-def SlotChanges.ofItem (item : Item) : Except RlpError SlotChanges :=
-  Codec.ofItem item
 
 /-- An account that the block touches, and its changes, field by field. -/
 structure AccountChanges where
@@ -159,6 +124,7 @@ structure AccountChanges where
   codeChanges : List CodeChange
   deriving DecidableEq
 
+/-- The item of an account in EIP-7928: its address, then its five lists, in order. -/
 instance : Codec AccountChanges := .ofFieldTuple
   (fun a => (
     -- The address of the account.
@@ -175,14 +141,6 @@ instance : Codec AccountChanges := .ofFieldTuple
     a.codeChanges))
   (fun (address, storageChanges, storageReads, balanceChanges, nonceChanges, codeChanges) =>
     { address, storageChanges, storageReads, balanceChanges, nonceChanges, codeChanges })
-
-/-- The item of an account in EIP-7928: its address, then its five lists, in order. -/
-def AccountChanges.toItem (a : AccountChanges) : Item :=
-  Codec.toItem a
-
-/-- The account that an item of six fields holds, in the order of EIP-7928. -/
-def AccountChanges.ofItem (item : Item) : Except RlpError AccountChanges :=
-  Codec.ofItem item
 
 /-- The block access list: one entry for each account that the block touches.
 
