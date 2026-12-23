@@ -14182,12 +14182,12 @@ It has the execution address of the first deposit, and the sum of both amounts a
 `processBuilderDepositRequest_pq_newKey_topUp_ok_iff` (same file) shows that the second builder deposit applies exactly when that sum is below `2^64`.
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#why-are-deposits-no-longer-signed) names this as the risk that a first deposit is front-run, and names the preregistrations of EIP-8205 as the defence.
 EthLib models no preregistration at PQ, so nothing in EthLib prevents a first deposit from being front-run.
-A key registered before the upgrade names its validator along a chain from the upgraded state.
-`findIdx?_registeredKey_of_chainSteps` (`Consensus/Proofs/Transition/PqRegisteredKey.lean`) proves that the search for it finds the registered validator itself.
-It assumes that no two validators share a key before the upgrade, and that no two registrations share one.
-It also assumes that no two BLS keys derive one legacy key.
+
+A key registered at Heze, before the upgrade, is no new key at PQ: it already names its validator.
+`findIdx?_registeredKey_of_chainSteps` (`Consensus/Proofs/Transition/PqRegisteredKey.lean`) proves that, along a chain from the upgraded state, the search for it finds the registered validator itself.
+It assumes only that no two registrations share a key.
 `applyPendingDeposit_registeredKey` (same file) shows that a deposit to that key raises the balance of that validator.
-It holds in any state whose distinct keys extend those after the upgrade.
+It holds in any state whose keys extend those after the upgrade.
 It reads neither the withdrawal credentials of the deposit nor a signature.
 No theorem connects it to the states at which epoch processing applies the pending deposits.
 

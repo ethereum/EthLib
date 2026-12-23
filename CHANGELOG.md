@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
-  `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, and `findIdx?_registeredKey` (new, same file) for any state whose distinct keys extend those after the upgrade.
+  `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, `upgradeToPq_findIdx?_registeredKey` (new, same file) for the upgraded state, and `findIdx?_registeredKey` (new, same file) for any state whose keys extend those after the upgrade.
+  They assume only that no two registrations share a key.
   `applyPendingDeposit_registeredKey` (new, same file) shows that a deposit to that key raises the balance of that validator.
   `PqMigrated.pubkey_cases` (`Consensus/Proofs/Transition/ValidatorKeysPq.lean`) is now public.
 
@@ -7560,6 +7561,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `applyPendingDeposit_known_increase` (`Consensus/Proofs/Transition/Operations.lean`) now holds at every fork ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
+  It drops the hypothesis `fork < .pq`, and its `known` hypothesis searches for `depositRegistryKey fork deposit.pubkey`.
+  A caller before PQ rewrites its search with `depositRegistryKey_of_lt_pq` (same file).
 
 - On the PQ branch, `eth_config` reports Hegotá when the chain schedules it by timestamp ([#7141](https://github.com/ethereum/EthLib/pull/7141)).
   Before activation, `last` shows Hegotá and `next` does too if no other supported fork intervenes.
@@ -16336,11 +16341,6 @@ Not yet released.
   `TrustedSetup.ofHex_torsion`, `TrustedSetup.ofHex_lagrangeTorsion`, `TrustedSetup.ofHex_lagrangeOfMonomial`, `TrustedSetup.ofHex_wellFormed`, `computeCellsAndKzgProofs_blob_spec_ofHex` and `recoverCellsAndKzgProofs_spec_ofHex` no longer exist.
   A caller that needs them states the subgroup membership of the embedded setup, or `TrustedSetup.LagrangeOfMonomial` of it, as a hypothesis, as the theorems on any setup do.
   `lake exe known-answers` checks both on compiled code, and CI runs it.
-
-### Changes that break callers
-
-- `applyPendingDeposit_known_increase` (`Consensus/Proofs/Transition/Operations.lean`) now holds at every fork: it drops the hypothesis `fork < .pq`, and its `known` hypothesis searches for `depositRegistryKey fork deposit.pubkey`.
-  No declaration used it.
 
 ## 0.3.0
 

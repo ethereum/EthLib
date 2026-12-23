@@ -4,11 +4,11 @@ public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.ValidatorKeysPq
 
 /-!
-# Proofs: a key registered before PQ names its validator until a deposit reaches it
+# Proofs: a key registered before PQ names its validator along a chain
 
-After the upgrade, the steps of a chain keep the keys as a prefix and keep them distinct.
+After the upgrade to PQ, only the registered validator holds the key it registered.
 
-So the search for a registered key finds its validator.
+The steps of a chain keep the keys as a prefix, so the search for that key still finds it.
 
 A deposit to that key raises the balance of that validator.
 -/
@@ -32,7 +32,6 @@ private theorem upgradeToPq_registered_pubkey
     (inside : position < pre.validators.data.size)
     -- That validator has a registration with `pqData`.
     (registered : (validatorPqData pre)[position.toUInt64]? = some pqData) :
-    -- The validator at `position` after the upgrade holds the request form of the registered key.
     ∃ migrated, post.validators.data[position]? = some migrated ∧
       migrated.pubkey = requestPubkey ⟨pqKey pqData⟩ := by
   obtain ⟨migrated, found, holds⟩ :=
@@ -45,48 +44,112 @@ private theorem upgradeToPq_registered_pubkey
   · rw [registered] at missing
     cases missing
 
-/-- In a state whose distinct keys extend those after the upgrade, a registered key is found.
+/-- After the upgrade to PQ, no other validator holds the registered key of a validator.
 
-The search finds the registered validator itself, at its position before the upgrade.
+Another registered validator holds the key of another registration.
 
-The keys after the upgrade must be distinct. -/
+An unregistered one holds a legacy key, and the upgrade drops a registration of a legacy key. -/
+private theorem upgradeToPq_registeredKey_unique
+    -- The upgrade takes `pre` to `post`.
+    (computed : upgradeToPq config pre = .ok post)
+    -- No two registrations share a key or an owner.
+    (registrations : PqRegistrationsDistinct pre ⟨Nat.le_refl _, by decide⟩)
+    -- The registry before the upgrade has a validator at `position`.
+    (inside : position < pre.validators.data.size)
+    -- That validator has a registration with `pqData`.
+    (registered : (validatorPqData pre)[position.toUInt64]? = some pqData)
+    -- The validator at `other` after the upgrade holds the registered key.
+    {other : Nat} (otherInside : other < post.validators.data.size)
+    (holds : post.validators.data[other].pubkey = requestPubkey ⟨pqKey pqData⟩) :
+    other = position := by
+  obtain ⟨validators, _, _, _, _, computedValidators, _, _, _, _, shape⟩ :=
+    upgradeToPq_ok_iff.mp computed
+  have same : post.validators.data = validators := by rw [shape]; rfl
+  obtain ⟨size, bound, migrated⟩ := computeValidators_ok computedValidators
+  have otherPre : other < pre.validators.data.size := by
+    rw [← size, ← same]; exact otherInside
+  have entry : post.validators.data[other] = validators[other] := by simp only [same]
+  rw [entry] at holds
+  obtain ⟨r, member, index, self, data, fresh⟩ := validatorPqData_getElem?_eq_some registered
+  rcases (migrated other otherPre).pubkey_cases with ⟨dq, foundQ, keyQ⟩ | ⟨-, keyQ⟩ <;>
+    rw [keyQ] at holds <;> have inner := requestPubkey_injective holds
+  · -- Two registrations for themselves with one key are one registration, with one owner.
+    obtain ⟨rq, memberQ, indexQ, selfQ, dataQ, -⟩ := validatorPqData_getElem?_eq_some foundQ
+    have keys : rq.distinctKey = r.distinctKey := by
+      simp only [ValidatorPQRegistration.distinctKey, self, selfQ, ↓reduceIte, data, dataQ]
+      exact congrArg (Sum.inl ∘ XMSSPubkey.bytes) inner
+    have sameR := List.inj_on_of_nodup_map registrations.1 (Array.mem_toList_iff.mpr memberQ)
+      (Array.mem_toList_iff.mpr member) keys
+    have indices : other.toUInt64 = position.toUInt64 := by rw [← indexQ, ← index, sameR]
+    have := congrArg UInt64.toNat indices
+    rw [Nat.toUInt64_eq, Nat.toUInt64_eq, UInt64.toNat_ofNat', UInt64.toNat_ofNat',
+      Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at this
+    exact this
+  · -- A registered key is the legacy key of no validator.
+    exact absurd (congrArg XMSSPubkey.bytes inner) (fresh _ (Array.getElem_mem otherPre))
+
+/-- Right after the upgrade to PQ, the search for a registered key finds its validator.
+
+No two registrations may share a key. -/
+theorem upgradeToPq_findIdx?_registeredKey
+    -- The upgrade takes `pre` to `post`.
+    (computed : upgradeToPq config pre = .ok post)
+    -- No two registrations share a key or an owner.
+    (registrations : PqRegistrationsDistinct pre ⟨Nat.le_refl _, by decide⟩)
+    -- The registry before the upgrade has a validator at `position`.
+    (inside : position < pre.validators.data.size)
+    -- That validator has a registration with `pqData`.
+    (registered : (validatorPqData pre)[position.toUInt64]? = some pqData) :
+    -- The first validator of `post` with the registered key is at `position`.
+    post.validators.data.findIdx? (·.pubkey == requestPubkey ⟨pqKey pqData⟩) = some position := by
+  obtain ⟨migrated, found, key⟩ := upgradeToPq_registered_pubkey computed inside registered
+  obtain ⟨small, rfl⟩ := Array.getElem?_eq_some_iff.mp found
+  refine Array.findIdx?_eq_some_iff_getElem.mpr ⟨small, by simp [key], ?_⟩
+  intro other lt holds
+  have equal := upgradeToPq_registeredKey_unique computed registrations inside registered
+    (Nat.lt_trans lt small) (by simpa using holds)
+  omega
+
+/-- In a state whose keys extend those after the upgrade, the search for a registered key finds it.
+
+No two registrations may share a key. -/
 theorem findIdx?_registeredKey {state : BeaconState preset fork}
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
+    -- No two registrations share a key or an owner.
+    (registrations : PqRegistrationsDistinct pre ⟨Nat.le_refl _, by decide⟩)
     -- The registry before the upgrade has a validator at `position`.
     (inside : position < pre.validators.data.size)
     -- That validator has a registration with `pqData`.
     (registered : (validatorPqData pre)[position.toUInt64]? = some pqData)
     -- The keys after the upgrade are a prefix of the keys of `state`.
-    (kept : validatorKeys post <+: validatorKeys state)
-    -- The keys of `state` are distinct.
-    (unique : PubkeysDistinct state) :
+    (kept : validatorKeys post <+: validatorKeys state) :
     -- The first validator of `state` with the registered key is at `position`.
     state.validators.data.findIdx? (·.pubkey == requestPubkey ⟨pqKey pqData⟩) = some position := by
-  obtain ⟨migrated, found, key⟩ := upgradeToPq_registered_pubkey computed inside registered
-  obtain ⟨current, currentFound, same⟩ := validators_getElem?_of_validatorKeys_prefix kept found
-  obtain ⟨small, rfl⟩ := Array.getElem?_eq_some_iff.mp currentFound
-  refine Array.findIdx?_eq_some_iff_getElem.mpr ⟨small, by simp [same, key], ?_⟩
-  -- A validator before `position` with that key would share it with the one at `position`.
-  intro other lt holds
-  have equal := unique.index_eq (Array.getElem?_eq_getElem (Nat.lt_trans lt small))
-    (Array.getElem?_eq_getElem small) (by simpa [same, key] using holds)
-  omega
+  obtain ⟨small, hit, earlier⟩ := Array.findIdx?_eq_some_iff_getElem.mp
+    (upgradeToPq_findIdx?_registeredKey computed registrations inside registered)
+  -- Each validator of `post` keeps its key at its position in `state`.
+  have keeps : ∀ j (lj : j < post.validators.data.size), ∃ lt : j < state.validators.data.size,
+      state.validators.data[j].pubkey = post.validators.data[j].pubkey := by
+    intro j lj
+    obtain ⟨current, found, same⟩ :=
+      validators_getElem?_of_validatorKeys_prefix kept (Array.getElem?_eq_getElem lj)
+    obtain ⟨lt, rfl⟩ := Array.getElem?_eq_some_iff.mp found
+    exact ⟨lt, same⟩
+  obtain ⟨lt, same⟩ := keeps position small
+  refine Array.findIdx?_eq_some_iff_getElem.mpr ⟨lt, by rw [same]; exact hit, fun j before => ?_⟩
+  obtain ⟨_, sameJ⟩ := keeps j (Nat.lt_trans before small)
+  rw [sameJ]
+  exact earlier j before
 
 /-- Along a chain from the upgrade to PQ, a registered key names the registered validator itself.
 
-No two validators may share a key before the upgrade, and no two registrations a key.
-
-Two BLS keys must not derive one legacy key, a collision of SHAKE256 at 40 bytes. -/
+No two registrations may share a key. -/
 theorem findIdx?_registeredKey_of_chainSteps {last : ForkedBeaconState preset}
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
-    -- No two validators share a key before the upgrade.
-    (distinct : PubkeysDistinct pre)
-    -- No two registrations share a key.
+    -- No two registrations share a key or an owner.
     (registrations : PqRegistrationsDistinct pre ⟨Nat.le_refl _, by decide⟩)
-    -- No two keys before the upgrade derive one legacy key.
-    (noCollision : ¬ LegacyKeyCollision (validatorKeys pre))
     -- The registry before the upgrade has a validator at `position`.
     (inside : position < pre.validators.data.size)
     -- That validator has a registration with `pqData`.
@@ -95,33 +158,28 @@ theorem findIdx?_registeredKey_of_chainSteps {last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨.pq, post⟩ last) :
     -- The first validator of `last` with the registered key is at `position`.
     last.state.validators.data.findIdx? (·.pubkey == requestPubkey ⟨pqKey pqData⟩) =
-      some position := by
-  have upgraded := (upgradeToPq_pubkeysDistinct computed distinct registrations).resolve_right
-    noCollision
+      some position :=
   -- The chain starts at PQ, so it never crosses into it.
-  obtain ⟨kept, keptDistinct⟩ :=
-    validatorKeys_prefix_and_distinct_of_chainSteps steps (.inr (Nat.le_refl _))
-  exact findIdx?_registeredKey computed inside registered kept (keptDistinct upgraded)
+  findIdx?_registeredKey computed registrations inside registered
+    (validatorKeys_prefix_and_distinct_of_chainSteps steps (.inr (Nat.le_refl _))).1
 
 /-- A deposit to a key registered before PQ raises the balance of the registered validator.
 
-It holds in any state whose distinct keys extend those after the upgrade.
-
-A chain from the upgrade keeps that, by `validatorKeys_prefix_and_distinct_of_chainSteps`.
+It holds in any state whose keys extend those after the upgrade, as along a chain from it.
 
 No hypothesis reads the withdrawal credentials of the deposit, and none checks a signature. -/
 theorem applyPendingDeposit_registeredKey {state after : BeaconState preset fork}
     {deposit : PendingDeposit}
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
+    -- No two registrations share a key or an owner.
+    (registrations : PqRegistrationsDistinct pre ⟨Nat.le_refl _, by decide⟩)
     -- The registry before the upgrade has a validator at `position`.
     (inside : position < pre.validators.data.size)
     -- That validator has a registration with `pqData`.
     (registered : (validatorPqData pre)[position.toUInt64]? = some pqData)
     -- The keys after the upgrade are a prefix of the keys of `state`.
     (kept : validatorKeys post <+: validatorKeys state)
-    -- The keys of `state` are distinct.
-    (unique : PubkeysDistinct state)
     -- The deposit names the registered key, in the form of the registry.
     (named : depositRegistryKey fork deposit.pubkey = requestPubkey ⟨pqKey pqData⟩)
     -- The deposit takes `state` to `after`.
@@ -130,7 +188,7 @@ theorem applyPendingDeposit_registeredKey {state after : BeaconState preset fork
     ∃ index : ValidatorIndex, index.toNat = position ∧
       -- The deposit raises the balance at that index by its amount.
       increaseBalance state index deposit.amount = .ok after := by
-  have found := findIdx?_registeredKey computed inside registered kept unique
+  have found := findIdx?_registeredKey computed registrations inside registered kept
   rw [← named] at found
   exact applyPendingDeposit_known_increase found applied
 
