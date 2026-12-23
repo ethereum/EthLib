@@ -102,42 +102,26 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
         (if call.value = 0 then 0 else p.allowance fork) ≤ GasMeter.gasHeld evm.gas)
     (h : finishCall kind call callee subCall newAccount expandBy e = .ok result) :
     StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
-  split at h
-  · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    show p.potential after ≤ p.potential evm
+  rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
+  · show p.potential after ≤ p.potential evm
     rw [p.potential_skipCall hs]
     refine Nat.le_trans (Nat.add_le_add_right (p.potential_refillStateGas _ _) _) ?_
     simp only [LogPrice.potential, substate_callerFrame, gas_callerFrame,
       LawfulGasMeter.gasHeld_drain]
     rw [logs]
     split at gas <;> omega
-  · unfold genericCall at h
-    split at h
-    · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-      show p.potential after ≤ p.potential evm
-      rw [p.potential_skipCall hs]
-      refine Nat.le_trans (Nat.add_le_add_right (p.potential_refillStateGas _ _) _) ?_
-      simp only [LogPrice.potential, substate_callerFrame, gas_callerFrame, gas_callMessage,
-        LawfulGasMeter.gasHeld_drain]
-      rw [logs]
-      split at gas <;> omega
-    · cases h
-      -- The sending instruction pays for the transfer log with gas the message never receives.
-      refine keeps_child logs ?_ (fun _ _ hres => p.potential_resumeCall hres)
-      simp only [gas_callerFrame, gas_callMessage, LawfulGasMeter.gasHeld_drain]
-      refine Nat.le_trans (Nat.add_le_add_left ?_ _) gas
-      unfold LogPrice.messageAllowance
-      by_cases hk : kind = CallKind.delegatecall
-      · subst hk
-        simp
-      · by_cases hv : call.value = 0
-        · simp [hk, hv]
-        · simp only [hv, ↓reduceIte]
-          exact ite_le_left _ _
+  · -- The sending instruction pays for the transfer log with gas the message never receives.
+    refine keeps_child logs ?_ (fun _ _ hres => p.potential_resumeCall hres)
+    simp only [gas_callerFrame, gas_callMessage, LawfulGasMeter.gasHeld_drain]
+    refine Nat.le_trans (Nat.add_le_add_left ?_ _) gas
+    unfold LogPrice.messageAllowance
+    by_cases hk : kind = CallKind.delegatecall
+    · subst hk
+      simp
+    · by_cases hv : call.value = 0
+      · simp [hk, hv]
+      · simp only [hv, ↓reduceIte]
+        exact ite_le_left _ _
 
 /-- A frame halted with the logs of an earlier frame has no more potential than it. -/
 private theorem logsRel_exceptionalHalt [LawfulGasMeter Meter] {evm e : Evm fork Meter}
@@ -166,7 +150,7 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
     cases h
   have l2 := logs_accessAddress e1 call.address
   have g2 := (accessAddress_pays e1 call.address).gasHeld
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
   rw [hacc] at l2 g2
   dsimp only at l2 g2
   simp only [hacc] at h
@@ -179,7 +163,7 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
     rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
       have above : callValueCost fork call.value ≤
-          callExtraGas fork kind e4.state call cold callee := by
+          callExtraGas fork kind e4.state call access callee := by
         unfold callExtraGas
         omega
       obtain ⟨l5, g5⟩ := p.payCall_gasHeld above h5

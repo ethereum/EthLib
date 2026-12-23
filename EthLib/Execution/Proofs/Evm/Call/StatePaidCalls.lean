@@ -447,7 +447,7 @@ theorem pays_callStep {kind : CallKind} {evm : Evm fork FrameGasMeter}
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
   have pa := gasSpent_accessAddress e1 call.address
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
   rw [hacc] at pa
   simp only [hacc] at h
   have s3 : GasSpent evm (recordAccountRead e2 call.address) :=
@@ -460,7 +460,7 @@ theorem pays_callStep {kind : CallKind} {evm : Evm fork FrameGasMeter}
     rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
       have above : callValueCost fork call.value ≤
-          callExtraGas fork kind e4.state call cold callee := by
+          callExtraGas fork kind e4.state call access callee := by
         unfold callExtraGas
         omega
       obtain ⟨m5, r5, p5, b5, q5, c, g5, paid⟩ := payCall_facts above h5

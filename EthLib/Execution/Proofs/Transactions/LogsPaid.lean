@@ -4,17 +4,18 @@ public import EthLib.Execution.Blocks.Receipt
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaid
 public import EthLib.Execution.Proofs.Transactions.Replay
+import EthLib.Execution.Proofs.Transactions.StateGasUsed
 
 /-!
 # Proofs: the logs of a transaction are paid for, so its receipt encodes
 
 The logs of a transaction weigh at most a quarter of its gas, plus one transfer log of EIP-7708.
 
-The bound holds for any weight and factor of logs that every LOG instruction pays.
+From Glamsterdam, the gas that its block counts for it pays for its logs and its intrinsic gas.
 
-When its gas limit is below `2^64`, its logs weigh far less than `2^64`.
+Both bounds hold at any price of logs that every LOG instruction pays, up to one transfer log.
 
-Its receipt then has an RLP encoding, when the gas it records is below `2^64` too.
+With its gas limit and the gas it records below `2^64`, its receipt has an RLP encoding.
 
 That removes one cause of failure of a receipt: a payload too long to encode.
 -/
@@ -54,6 +55,60 @@ private theorem weightOf_ofFrame (p : LogPrice) {Meter : Type} [GasMeter Meter]
   · simp [LogPrice.weightOf]
   · exact Nat.le_refl _
 
+/-- A message call halts with no log, or its first frame pays for its logs.
+
+The gas that the first frame holds pays, at a price, for the logs and for the gas still held.
+
+One transfer log may count beyond that gas. -/
+private theorem processMessageCall_logs_cases (p : LogPrice) {Meter : Type} [GasMeter Meter]
+    -- The meter obeys the laws of a gas meter.
+    [LawfulGasMeter Meter]
+    -- The inputs of the message call and its output.
+    {chainId : Nat} {message : Message fork} {state : State.TransactionState}
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    {output : CallOutput}
+    -- The message starts with no logs.
+    (hempty : substate.logs = #[])
+    -- The message call succeeds with `output`.
+    (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
+      .ok output) :
+    -- Either the call halts before its first frame, and keeps its reservoir.
+    (∃ read e, output = .ofHalt read message.reservoir e) ∨
+    -- Or its first frame `first` runs to a frame `evm`, which gives the output.
+    ∃ first, ∃ evm : Evm fork Meter, ∃ refund touched,
+      prepareFirstFrame (Meter := Meter) chainId message state substate auths paid = .ok first ∧
+      output = .ofFrame evm refund touched ∧
+      -- Each relation that the operations of the meter keep holds from `first` to `evm`.
+      (∀ {Q : Meter → Meter → Prop}, MeterRules Q → Q first.meter evm.gas) ∧
+      -- The gas that `first` holds pays for the logs and for the gas that `evm` holds.
+      p.factor * p.weightOf output.logs.toList + GasMeter.gasHeld evm.gas ≤
+        GasMeter.gasHeld first.meter + p.allowance fork := by
+  rcases processMessageCall_ok_cases h with ⟨e, _, -, -, rfl⟩ | ⟨first, hfirst, hrun⟩
+  · exact .inl ⟨_, e, rfl⟩
+  -- The first frame starts with the logs of the message, which are none.
+  have hlogs : p.weightOf first.substate.logs.toList = 0 := by
+    obtain ⟨-, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields hfirst
+    rw [hs]
+    show p.weightOf substate.logs.toList = 0
+    rw [hempty]
+    rfl
+  have finish : ∀ (evm : Evm fork Meter) refund touched,
+      p.factor * p.weightOf evm.substate.logs.toList + GasMeter.gasHeld evm.gas ≤
+        p.factor * p.weightOf first.substate.logs.toList + GasMeter.gasHeld first.meter +
+          p.allowance fork →
+      p.factor * p.weightOf (CallOutput.ofFrame evm refund touched).logs.toList +
+          GasMeter.gasHeld evm.gas ≤ GasMeter.gasHeld first.meter + p.allowance fork := by
+    intro evm refund touched hbound
+    have := Nat.mul_le_mul_left p.factor (weightOf_ofFrame p (evm := evm) (refund := refund)
+      (touched := touched))
+    rw [hlogs, Nat.mul_zero] at hbound
+    omega
+  rcases hrun with ⟨-, evm, _, hrun, rfl⟩ | ⟨_, -, evm, _, hrun, rfl⟩
+  · exact .inr ⟨first, evm, _, _, hfirst, rfl, fun rules => rules.processCreateMessage hrun,
+      finish evm _ _ (p.processCreateMessage_logs hrun)⟩
+  · exact .inr ⟨first, evm, _, _, hfirst, rfl, fun rules => rules.processMessage hrun,
+      finish evm _ _ (p.processMessage_logs hrun)⟩
+
 /-- A message writes logs of at most its gas, at a price, plus one transfer log. -/
 private theorem processMessageCall_weightOf (p : LogPrice) {Meter : Type} [GasMeter Meter]
     -- The meter obeys the laws of a gas meter.
@@ -71,39 +126,42 @@ private theorem processMessageCall_weightOf (p : LogPrice) {Meter : Type} [GasMe
       .ok output) :
     -- The factor of the price times the weight of the logs is at most the gas plus the allowance.
     p.factor * p.weightOf output.logs.toList ≤ message.gas + p.allowance fork := by
-  rw [processMessageCall_unfold] at h
-  -- A message that fails keeps no log.
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      simp [CallOutput.ofHalt, LogPrice.weightOf]
-  rename_i first hfirst
-  obtain ⟨-, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields hfirst
-  have kept : first.substate.logs = substate.logs := by rw [hs]
-  have hlogs : p.weightOf first.substate.logs.toList = 0 := by
-    rw [kept, hempty]
-    rfl
-  have hheld := gasHeld_prepareFirstFrame hcommit hfirst
-  split at h
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
-    have hbound := p.processCreateMessage_logs hrun
-    dsimp only at hbound
-    have := Nat.mul_le_mul_left p.factor (weightOf_ofFrame p (evm := evm) (refund := 0)
-      (touched := evm.substate.touchedAccounts))
-    rw [hlogs, Nat.mul_zero] at hbound
+  rcases processMessageCall_logs_cases p hempty h with
+    ⟨_, _, rfl⟩ | ⟨first, evm, _, _, hfirst, -, -, hpaid⟩
+  -- A message that halts before its first frame keeps no log.
+  · simp [CallOutput.ofHalt, LogPrice.weightOf]
+  · have := gasHeld_prepareFirstFrame hcommit hfirst
     omega
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
-    have hbound := p.processMessage_logs hrun
-    dsimp only at hbound
-    have := Nat.mul_le_mul_left p.factor (weightOf_ofFrame p (evm := evm) (refund := first.refund)
-      (touched := if fork ≥ .spuriousDragon ∧ fork < .paris ∧
-        evm.state.accountExistsAndIsEmpty ‹_› then evm.substate.touchedAccounts.insert ‹_›
-        else evm.substate.touchedAccounts))
-    rw [hlogs, Nat.mul_zero] at hbound
+
+/-- The gas and the reservoir of a message pay for its logs, at a price, and for what it leaves.
+
+They also pay for the net state gas that it uses, and one transfer log may count beyond them. -/
+private theorem processMessageCall_weightOf_add_le (p : LogPrice)
+    -- The inputs of the message call and its output.
+    {chainId : Nat} {message : Message fork} {state : State.TransactionState}
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    {output : CallOutput}
+    -- The message starts with no logs.
+    (hempty : substate.logs = #[])
+    -- The message call succeeds with `output`.
+    (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
+      .ok output) :
+    -- The logs, the gas left, the reservoir left and the net state gas used add up.
+    (p.factor * p.weightOf output.logs.toList + output.gasLeft + output.reservoir : Int) +
+        output.stateGasUsed ≤
+      -- They take at most the gas and the reservoir of the message, plus the allowance.
+      message.gas + message.reservoir + p.allowance fork := by
+  rcases processMessageCall_logs_cases p hempty h with
+    ⟨_, _, rfl⟩ | ⟨first, evm, _, _, hfirst, rfl, kept, hpaid⟩
+  · simp only [CallOutput.ofHalt, LogPrice.weightOf, List.map_nil, List.sum_nil]
     omega
+  -- The run keeps the starting reservoir and the committed spill of its first frame.
+  obtain ⟨hgrant, hcommitted⟩ := kept StateGasMeter.meterRules
+  obtain ⟨hreservoir, hspent⟩ := stateGasMeter_prepareFirstFrame hfirst
+  rw [gasLeft_ofFrame, reservoir_ofFrame, stateGasUsed_ofFrame]
+  simp only [GasMeter.gasHeld, GasMeter.gasLeft, GasMeter.reservoir, GasMeter.stateGasUsed,
+    StateGasMeter.gasHeld, StateGasMeter.stateGasUsed] at hpaid ⊢
+  omega
 
 /-- A message writes logs of at most a quarter of its gas, plus one transfer log. -/
 theorem processMessageCall_logsWeight {Meter : Type} [GasMeter Meter]
@@ -165,6 +223,37 @@ theorem processTransaction_weightOf (p : LogPrice) {env : BlockEnvironment fork}
     show meter.gasLeft + 0 ≤ meter.gasLeft + meter.spill
     omega
   · exact runTransaction_logs p (fun _ => Nat.le_refl _) h
+
+/-- From Glamsterdam, the execution gas that a block counts for a transaction pays for its logs.
+
+It pays for them at a price, and for the intrinsic gas too.
+
+One transfer log may count beyond that gas.
+
+The gas limit must cover the intrinsic gas. -/
+theorem processTransaction_weightOf_le_blockGas_of_glamsterdam (p : LogPrice)
+    -- Take the block, the transaction as included, and its output.
+    {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
+    {out : TransactionOutput}
+    -- The fork is Glamsterdam or later.
+    (hGlam : .glamsterdam ≤ fork)
+    -- The gas limit covers the intrinsic gas, as the checks of a transaction ask.
+    (hGas : included.intrinsicGas ≤ tx.gas.toNat)
+    -- The transaction runs to the output `out`.
+    (h : processTransaction env block included tx = .ok out) :
+    -- The logs at the price, plus the intrinsic gas, take at most that gas and the allowance.
+    p.factor * p.weightOf out.logs.toList + included.intrinsicGas ≤
+      out.blockGas.execution + p.allowance fork := by
+  rw [processTransaction_of_glamsterdam hGlam] at h
+  obtain ⟨target, bought, message, output, _, _, _, hTarget, hBought, hMessage, hOutput, -, -,
+    rfl⟩ := runTransaction_eq_ok_iff.mp h
+  have hpaid := processMessageCall_weightOf_add_le p rfl hOutput
+  -- The net state gas is not negative, so the block takes exactly that amount off.
+  have hstate := stateGasUsed_nonneg_of_buyGas hGlam hTarget hBought hMessage hOutput
+  have hsum := allocateGas_add fork tx included.intrinsicGas
+  have hgas := gas_transactionMessage hMessage
+  simp only [transactionBlockGas, hGlam, ↓reduceIte, GE.ge] at hpaid ⊢
+  omega
 
 /-- A transaction that runs writes logs of at most a quarter of its gas limit, and one transfer log.
 

@@ -508,7 +508,7 @@ theorem effectiveBalanceSum_addValidatorToRegistry_le {pubkey : Cryptography.Bls
     List.sum_append_nat]
   refine Nat.add_le_add_left ?_ _
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-  exact UInt64.le_iff_toNat_le.mp (getValidatorFromDeposit_effectiveBalance_le _ _ _)
+  exact UInt64.le_iff_toNat_le.mp (validatorOfDeposit_effectiveBalance_le _ _ _)
 
 /-- A deposit raises the sum of the effective balances by at most its amount. -/
 theorem effectiveBalanceSum_applyPendingDeposit_le {config : Config}

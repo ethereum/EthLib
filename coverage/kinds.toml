@@ -60,8 +60,9 @@ refinement = [
   "EthLib.Consensus.Proofs.Transition.FfgVotes",
   "EthLib.Consensus.Proofs.Transition.InactivityLeakStake",
   "EthLib.Consensus.Proofs.Transition.WeakSubjectivitySafety",
-  # The Keccak permutation and sponge of the specification against the model over bit vectors.
+  # The Keccak permutation, sponge and SHAKE256 of the specification against the bit model.
   "EthLib.Cryptography.Proofs.Hash.Keccak.BitsPermutation",
+  "EthLib.Cryptography.Proofs.Hash.Keccak.BitsShake",
   "EthLib.Cryptography.Proofs.Hash.Keccak.BitsSponge",
   # The Keccak-f[1600] export against the model over bit vectors.
   "EthLib.Cryptography.Proofs.Exports.Keccak",

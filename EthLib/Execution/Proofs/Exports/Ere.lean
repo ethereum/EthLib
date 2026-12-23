@@ -91,7 +91,8 @@ private theorem ereBlockOfArgs_ereBlockArgs (start i : Nat) (block : EreBlock)
     cases proof with
     | none =>
       cases td <;> simp [ereBlockOfArgs, ereBlockArgs, Option.mapM, U256.ofNat?_toNat,
-        bind, pure, Except.bind, Except.pure] <;> rfl
+        bind, pure, Except.bind, Except.pure]
+      rfl
     | some proof =>
       cases proof with
       | genesis data =>

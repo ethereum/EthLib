@@ -167,7 +167,6 @@ theorem holdsAll_memoryWrite_keep {memory value : ByteArray} {start : Nat}
   · exact holds_memoryWrite hw
   obtain ⟨whole, hmem, hpart⟩ := List.mem_flatMap.mp hfact
   have hold := h whole hmem
-  have fit := hold.1
   unfold outside at hpart
   split at hpart
   · next hapart =>
@@ -973,8 +972,8 @@ theorem extcodecopy_known
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam.
     (hglam : fork < .glamsterdam)
-    -- The operands, the rest of the stack, whether the address is cold, and the code `c`.
-    {word start offset length : U256} {rest : List U256} {cold : Bool} {c : ByteArray}
+    -- The operands, the rest of the stack, whether the address is cold or warm, and the code `c`.
+    {word start offset length : U256} {rest : List U256} {access : AccessKind} {c : ByteArray}
     -- The counter is within the code.
     (hlt : pc < code.size)
     -- The byte at the counter is EXTCODECOPY.
@@ -983,10 +982,10 @@ theorem extcodecopy_known
     (hz : length ≠ 0)
     -- The account of the address has the code `c` in the state.
     (hcode : state.getCode (state.getAccount (Base.toAddressMasked word)).codeHash = .ok c)
-    -- The flag `cold` says whether the address is not yet accessed.
-    (hcold : decide (Base.toAddressMasked word ∉ substate.accessedAddresses) = cold)
+    -- The access is cold exactly when the address is not yet accessed.
+    (haccess : AccessKind.of (Base.toAddressMasked word) substate.accessedAddresses = access)
     -- The frame has 2600 for a cold address or 100 for a warm one, 3 gas a word and the growth.
-    (hgas : (if cold then 2600 else 100) + 3 * wordCount length.toNat +
+    (hgas : (if access = .cold then 2600 else 100) + 3 * wordCount length.toNat +
       (extendMemory size [(start, length)]).cost ≤ gas) :
     -- The steps lead from each frame of the first assertion to a frame of the second.
     Hoare fork
@@ -1000,7 +999,7 @@ theorem extcodecopy_known
           -- It keeps the facts apart from the range.
           facts.filter (Apart start.toNat length.toNat))
         -- It pays the access, 3 gas a word and the growth.
-        (gas - ((if cold then 2600 else 100) + 3 * wordCount length.toNat +
+        (gas - ((if access = .cold then 2600 else 100) + 3 * wordCount length.toNat +
           (extendMemory size [(start, length)]).cost))
         -- It records the read of the account in the state.
         (state.recordAccountRead (Base.toAddressMasked word))
@@ -1010,7 +1009,7 @@ theorem extcodecopy_known
             substate.accessedAddresses.insert (Base.toAddressMasked word) } returnData) := by
   rintro evm ⟨hat, hsize, hmod, hall⟩
   rw [← hsize] at hgas
-  obtain ⟨after, hreach, hat'⟩ := extcodecopy hfork hglam hlt hbyte hcode hcold hgas evm hat
+  obtain ⟨after, hreach, hat'⟩ := extcodecopy hfork hglam hlt hbyte hcode haccess hgas evm hat
   rw [hsize] at hat'
   exact ⟨after, hreach, (known_of_write hz (size_bufferRead _ _ _) (List.mem_singleton_self _)
     hsize hmod hall hat').mono (sub_keep _)⟩

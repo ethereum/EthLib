@@ -187,7 +187,8 @@ private theorem BuilderDebtCovered.settleParentPayment {gloas : .glamsterdam ≤
         simp only [latePaymentOpen, found]
       simp only [pendingBuilderTotal, lateBidValue, opened, and_true, Array.toList_push,
         owedBy_append]
-      split <;> simp_all [owedBy] <;> omega
+      split <;> simp_all [owedBy]
+      omega
     · cases computed
       exact holds.toSettled newer rfl rfl (fun _ => Nat.le_add_right _ _) (fun _ => Nat.le_refl _)
         fun _ _ empty => empty
@@ -330,7 +331,7 @@ theorem builderRequests_paymentFields
       s.builderPendingWithdrawals = state.builderPendingWithdrawals ∧
       s.latestExecutionPayloadBid = state.latestExecutionPayloadBid)
     (fun _ _ _ before ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact before) ⟨rfl, rfl, rfl, rfl⟩ depositsOk
   exact foldlM_ok_invariant (fun s => s.slot = state.slot ∧
       s.builderPendingPayments = state.builderPendingPayments ∧

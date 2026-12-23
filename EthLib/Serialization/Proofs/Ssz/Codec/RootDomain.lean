@@ -147,7 +147,7 @@ private theorem bits_fits (data : Array Bool) (limit : Option Nat) (mixin : Opti
   intro capacity named
   have bound := bounded capacity named
   simp only [packBits, Base.byteArray_size_mk, Array.size_ofFn, chunksForBytes, chunksForBits,
-    bytesPerChunk] at *
+    bytesPerChunk, Nat.ceilDiv] at *
   omega
 
 /-- A well-formed type and an admissible value whose counts fit supply a valid layout. -/
@@ -381,20 +381,6 @@ private theorem commitmentSized_of_basic {shape : Desc} {value : Value}
   · exact .bool _
   · exact .uint _ _
 
-/-- Every child that a successful materialization reads has a root. -/
-private theorem layoutChunksAt_children {budget : Nat} {layout : MerkleLayout}
-    {chunks : Array Bytes} (made : layoutChunksAt budget layout = .ok chunks)
-    {slots : List (Option (Desc × Value))} (nested : layout.leaves = .nested slots)
-    {child : Desc} {inner : Value} (member : some (child, inner) ∈ slots) :
-    ∃ root, hashTreeRootAt budget child inner = .ok root := by
-  rw [layoutChunksAt_eq, nested] at made
-  simp only [Option.getD_none, Leaves.count, List.drop_zero, Nat.sub_zero, List.take_length,
-    bind, Except.bind] at made
-  split at made
-  · cases made
-  rename_i roots mapped
-  exact Base.mapM_ok_of_mem mapped _ member
-
 /-- Every type of a list whose counts are bounded has its counts bounded. -/
 theorem Desc.countsBounded_of_mem : ∀ {shapes : List Desc} {shape : Desc},
     Desc.allCountsBounded shapes = true → shape ∈ shapes → shape.countsBounded = true
@@ -466,7 +452,8 @@ theorem commitmentSized_of_hashTreeRootAt : ∀ {budget : Nat} {shape : Desc} {v
     have descend : ∀ {slots : List (Option (Desc × Value))}, layout.leaves = .nested slots →
         ∀ {child inner}, some (child, inner) ∈ slots → Fits child inner →
         CommitmentSized child inner := fun nested _ _ member childFits => by
-      obtain ⟨_, childRooted⟩ := layoutChunksAt_children made nested member
+      obtain ⟨_, childRooted⟩ :=
+        layoutChunksAt_child_root budget layout chunks made _ nested _ _ member
       exact commitmentSized_of_hashTreeRootAt childFits childRooted
     cases fitted with
     | bool => exact .bool _

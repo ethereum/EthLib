@@ -224,6 +224,17 @@ theorem increaseBalance_eq_error_of_overflow {state : BeaconState preset fork}
   simp [increaseBalance, getBalance, inside, addChecked, Nat.not_lt.mpr overflows, liftArith,
     bind, Except.bind, Except.mapError]
 
+/-- Raising a balance never divides by zero. -/
+theorem increaseBalance_ne_divisionByZero {state : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei} :
+    increaseBalance state index delta ≠ .error (.arith .divisionByZero) := by
+  by_cases inside : index.toNat < state.balances.data.size
+  · by_cases fits : state.balances.data[index.toNat].toNat + delta.toNat < 2 ^ 64
+    · rw [increaseBalance_eq_ok_iff.mpr ⟨inside, fits, rfl⟩]
+      simp
+    · simp [increaseBalance_eq_error_of_overflow inside (Nat.not_lt.mp fits)]
+  · simp [increaseBalance_eq_error_of_le delta (Nat.not_lt.mp inside)]
+
 /-- Lowering a balance at an index past the balances fails with that index. -/
 theorem decreaseBalance_eq_error_of_le {state : BeaconState preset fork}
     {index : ValidatorIndex} (delta : Gwei) (outside : state.balances.data.size ≤ index.toNat) :
@@ -566,6 +577,10 @@ structure SlashValidatorRun (config : Config) (state : BeaconState preset fork)
   whistleblowerPaidOk : increaseBalance raised (whistleblowerIndex.getD proposer)
     (validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT -
       reward) = .ok whistleblowerPaid
+  /-- The quotient of the first penalty is not zero. -/
+  penaltyQuotient : (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0
+  /-- The quotient of the whistleblower reward is not zero. -/
+  rewardQuotient : (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0
 
 /-- The result of a successful slashing.
 
@@ -578,20 +593,36 @@ abbrev SlashValidatorRun.result {config : Config} {state : BeaconState preset fo
     cancelProposerPayments run.whistleblowerPaid gloas slashedIndex
   else run.whistleblowerPaid
 
+/-- The whistleblower reward is the effective balance over the reward quotient of the fork.
+
+It fails exactly when that quotient is zero. -/
+theorem whistleblowerReward_eq_ok_iff {validator : Validator} {reward : Gwei} :
+    whistleblowerReward preset fork validator = .ok reward ↔
+      (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0 ∧
+        validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT =
+          reward := by
+  unfold whistleblowerReward divChecked
+  split <;> simp_all [liftArith, Except.mapError]
+
 /-- The steps of a successful slashing, in order. -/
 theorem slashValidator_ok {config : Config} {state after : BeaconState preset fork}
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     ∃ run : SlashValidatorRun config state slashedIndex whistleblowerIndex, after = run.result := by
-  simp only [slashValidator, whistleblowerReward, bind_ok_iff, liftArith, mapError_ok_iff]
+  simp only [slashValidator, whistleblowerReward_eq_ok_iff, bind_ok_iff, liftArith, mapError_ok_iff]
     at computed
   obtain ⟨exited, exitedOk, validator, found, withdrawable, delay, marked, markedOk, slashed,
-    slashedOk, total, totalOk, slashings, slashingsOk, lowered, loweredOk, proposer, proposerOk,
-    reward, rewardOk, raised, raisedOk, whistleblowerPaid, whistleblowerPaidOk, done⟩ := computed
+    slashedOk, total, totalOk, slashings, slashingsOk, penalty, penaltyOk, lowered, loweredOk,
+    proposer, proposerOk, _, ⟨rewardQuotient, rfl⟩, reward, rewardOk, raised, raisedOk,
+    whistleblowerPaid, whistleblowerPaidOk, done⟩ := computed
+  -- A quotient that is not zero gives the penalty that the run states.
+  obtain ⟨penaltyQuotient, penaltyValue⟩ := divChecked_ok_iff.mp penaltyOk
+  obtain rfl : penalty = _ := UInt64.toNat_inj.mp (penaltyValue.trans (UInt64.toNat_div _ _).symm)
   simp only [pure, Except.pure, Except.ok.injEq] at done
   exact ⟨⟨exited, validator, withdrawable, marked, slashed, total, slashings, lowered, proposer,
     reward, raised, whistleblowerPaid, exitedOk, found, delay, markedOk, slashedOk, totalOk,
-    slashingsOk, loweredOk, proposerOk, rewardOk, raisedOk, whistleblowerPaidOk⟩, done.symm⟩
+    slashingsOk, loweredOk, proposerOk, rewardOk, raisedOk, whistleblowerPaidOk, penaltyQuotient,
+    rewardQuotient⟩, done.symm⟩
 
 /-- The fields that a slashing writes after the whistleblower is paid. -/
 structure SlashValidatorWrites (preset : Preset) (fork : Base.Fork) where
@@ -690,7 +721,8 @@ theorem le_foldl_maxExitEpoch (validators : List Validator) (start : Epoch) :
     obtain ⟨startLe, restLe⟩ := ih (max start first.exitEpoch)
     have leMax : start ≤ max start first.exitEpoch ∧ first.exitEpoch ≤ max start first.exitEpoch := by
       simp only [max]
-      split <;> simp_all [UInt64.le_iff_toNat_le] <;> omega
+      split <;> simp_all [UInt64.le_iff_toNat_le]
+      omega
     have trans : ∀ a b c : UInt64, a ≤ b → b ≤ c → a ≤ c := fun a b c ab bc => by
       rw [UInt64.le_iff_toNat_le] at *; omega
     refine ⟨trans _ _ _ leMax.1 startLe, fun validator mem => ?_⟩
@@ -1541,11 +1573,12 @@ From Altair it is one eighth of the reward.
 
 From Altair it fails exactly when eight times the reward reaches `2^64`.
 
-Before Altair it is the reward over the proposer reward quotient of the preset, and never fails. -/
+Before Altair it is the reward over the proposer reward quotient, and fails if that is zero. -/
 theorem proposerShare_eq_ok_iff {reward share : Gwei} :
     proposerShare preset fork reward = .ok share ↔
       if .altair ≤ fork then reward.toNat * 8 < 2 ^ 64 ∧ share.toNat = reward.toNat / 8
-      else share.toNat = reward.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat := by
+      else preset.PROPOSER_REWARD_QUOTIENT ≠ 0 ∧
+        share.toNat = reward.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat := by
   unfold proposerShare
   split
   · have weight : PROPOSER_WEIGHT.toNat = 8 := rfl
@@ -1563,17 +1596,35 @@ theorem proposerShare_eq_ok_iff {reward share : Gwei} :
       · rw [← UInt64.toNat_inj, UInt64.toNat_div, UInt64.toNat_mul, weight, Nat.mod_eq_of_lt fits,
           denominator, value]
         omega
-  · simp only [pure, Except.pure, Except.ok.injEq]
-    rw [eq_comm, ← UInt64.toNat_inj, UInt64.toNat_div]
+  · rw [liftArith, mapError_ok_iff, divChecked_ok_iff]
+
+/-- The proposer share divides by zero exactly when the proposer reward quotient is zero.
+
+That holds only before Altair, since from Altair the share does not read that quotient. -/
+theorem proposerShare_eq_divisionByZero_iff {reward : Gwei} :
+    proposerShare preset fork reward = .error (.arith .divisionByZero) ↔
+      fork < .altair ∧ preset.PROPOSER_REWARD_QUOTIENT = 0 := by
+  unfold proposerShare
+  split
+  · rename_i altair
+    refine ⟨fun failed => ?_, fun ⟨before, _⟩ => absurd altair (Nat.not_le_of_lt before)⟩
+    -- From Altair the denominator is a constant, so only the product can fail, by an overflow.
+    simp only [liftArith, bind_eq_error_iff, mapError_eq_error_iff, mulChecked_error_iff, pure,
+      Except.pure, reduceCtorEq, and_false, exists_false, or_false] at failed
+    obtain ⟨_, ⟨rfl, -⟩, other⟩ := failed
+    cases other
+  · rename_i before
+    simp only [liftArith, mapError_eq_error_iff, divChecked_error_iff, AccessorError.arith.injEq]
+    exact ⟨fun ⟨_, ⟨_, zero⟩, _⟩ => ⟨Nat.lt_of_not_le before, zero⟩,
+      fun ⟨_, zero⟩ => ⟨_, ⟨rfl, zero⟩, rfl⟩⟩
 
 /-- The share of a whistleblower reward that goes to the proposer is at most the reward. -/
 theorem proposerShare_le {reward share : Gwei}
     (computed : proposerShare preset fork reward = .ok share) : share.toNat ≤ reward.toNat := by
   have value := proposerShare_eq_ok_iff.mp computed
   split at value
-  · rw [value.2]
-    exact Nat.div_le_self _ _
-  · rw [value]
+  all_goals
+    rw [value.2]
     exact Nat.div_le_self _ _
 
 /-- Starting an exit keeps the balances. -/
@@ -1625,19 +1676,20 @@ theorem effectiveBalance_initiateValidatorExit {config : Config}
 
 /-- The share that the proposer of a slashing earns, of the reward for the slashed validator.
 
-That validator is read in the state before the slashing. -/
+That reward is the effective balance, read in the state before the slashing, over its quotient. -/
 theorem SlashValidatorRun.proposerShare_ok {config : Config} {state : BeaconState preset fork}
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
     {validator : Validator} (run : SlashValidatorRun config state slashedIndex whistleblowerIndex)
     (found : getValidator state slashedIndex = .ok validator) :
-    proposerShare preset fork (whistleblowerReward preset fork validator) = .ok run.reward := by
+    proposerShare preset fork
+      (validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT) =
+        .ok run.reward := by
   -- The exit keeps the effective balance of the validator.
   obtain ⟨-, -, -, exitedValidator, exitedFound, effective⟩ :=
     effectiveBalance_initiateValidatorExit found run.exitedOk
   rw [run.validatorOk, Except.ok.injEq] at exitedFound
   subst exitedFound
-  rw [whistleblowerReward, ← effective]
-  exact run.rewardOk
+  exact effective ▸ run.rewardOk
 
 /-- The balances after a slashing, read from the values of its run. -/
 theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState preset fork}
@@ -1663,10 +1715,10 @@ theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState 
         (if run.proposer.toNat = j then run.reward.toNat else 0) +
         -- The whistleblower gains the rest.
         (if (whistleblowerIndex.getD run.proposer).toNat = j then
-          (whistleblowerReward preset fork validator).toNat - run.reward.toNat
+          -- The reward is the effective balance of the slashed validator over its quotient.
+          (validator.effectiveBalance /
+            (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - run.reward.toNat
         else 0) := by
-  have bound := UInt64.le_iff_toNat_le.mpr (proposerShare_le (run.proposerShare_ok found))
-  rw [whistleblowerReward] at bound
   -- The exit keeps the balances and the effective balance of the validator.
   obtain ⟨balances, -, -, exitedValidator, exitedFound, effective⟩ :=
     effectiveBalance_initiateValidatorExit found run.exitedOk
@@ -1674,7 +1726,8 @@ theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState 
   subst exitedFound
   have paidOk := run.whistleblowerPaidOk
   have loweredOk := run.loweredOk
-  rw [effective] at paidOk loweredOk
+  have bound := UInt64.le_iff_toNat_le.mpr (proposerShare_le run.rewardOk)
+  rw [effective] at paidOk loweredOk bound
   obtain ⟨_, markedEq⟩ := setValidator_ok run.markedOk
   have start : ({ run.marked with slashings := run.slashings } :
       BeaconState preset fork).balances.data[j]? = some balance := by
@@ -1688,8 +1741,7 @@ theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState 
   obtain ⟨paid, paidAt, paidValue⟩ := balance_increaseBalance paidOk rewardedAt
   -- The writes after the whistleblower is paid keep the balances.
   refine ⟨paid, by rw [run.balances_result]; exact paidAt, ?_⟩
-  rw [paidValue, rewardedValue, penalizedValue, whistleblowerReward,
-    UInt64.toNat_sub_of_le _ _ bound]
+  rw [paidValue, rewardedValue, penalizedValue, UInt64.toNat_sub_of_le _ _ bound]
 
 /-- The balances after a slashing, with a whistleblower that is by default the proposer. -/
 theorem balance_slashValidator {config : Config} {state after : BeaconState preset fork}

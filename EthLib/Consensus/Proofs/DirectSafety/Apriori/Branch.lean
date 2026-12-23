@@ -125,7 +125,6 @@ private theorem epochReplay_events_core {f : Fork}
     have z5 := c5.2 nofun
     have z6 := c6.2 nofun
     have z8 := c8.2 nofun
-    have o7 := c7.1
     omega
 
 /-- The replay of an epoch, from Altair, runs justification and inactivity, then the rewards. -/

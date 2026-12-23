@@ -34,18 +34,18 @@ private theorem istanbul_le_of_glamsterdam (h : fork ≥ .glamsterdam) : fork �
 
 /-- The price of SSTORE, fork by fork, from the three values of the slot. -/
 theorem sstoreCost_eq
-    -- Let the slot hold `original` first and `current` now, take `new`, and be cold if `cold`.
-    (original current new : U256) (cold : Bool) :
+    -- Let the slot hold `original` first and `current` now, take `new`, with a cold or warm access.
+    (original current new : U256) (access : AccessKind) :
     -- The price of SSTORE is as below.
-    sstoreCost fork original current new cold =
+    sstoreCost fork original current new access =
       -- From Glamsterdam, the price starts with a cold or a warm access.
       if fork ≥ .glamsterdam then
-        (if cold then COLD_STORAGE_ACCESS else WARM_ACCESS) +
+        (if access = .cold then COLD_STORAGE_ACCESS else WARM_ACCESS) +
           -- Add the price of a write when a slot that holds its original value changes.
           if original = current ∧ current ≠ new then STORAGE_WRITE else 0
       -- From Istanbul, the price starts with the cold surcharge if the slot is cold.
       else if fork ≥ .istanbul then
-        (if cold then COLD_STORAGE_ACCESS else 0) +
+        (if access = .cold then COLD_STORAGE_ACCESS else 0) +
           -- A change of a slot that holds its original value pays a set or a reset.
           if original = current ∧ current ≠ new then
             -- It pays a set from an original zero, and a reset otherwise.
@@ -63,7 +63,7 @@ theorem sstoreCost_eq
     (try exact absurd (hg ‹_›) ‹_›) <;>
     by_cases a : current = new <;> by_cases b : original = current <;>
     by_cases z : original = 0 <;> by_cases z2 : new = 0 <;> by_cases z3 : current = 0 <;>
-    cases cold <;> simp_all <;> grind
+    cases access <;> simp_all
 
 /-- The change of the refund counter by SSTORE, fork by fork, from the three values. -/
 theorem sstoreRefund_eq
@@ -99,7 +99,7 @@ theorem sstoreRefund_eq
     (try exact absurd (hg ‹_›) ‹_›) <;>
     by_cases a : current = new <;> by_cases b : original = current <;>
     by_cases z : original = 0 <;> by_cases z2 : new = 0 <;> by_cases z3 : current = 0 <;>
-    by_cases r : original = new <;> simp_all <;> grind
+    by_cases r : original = new <;> simp_all
 
 /-- The state gas of SSTORE: from Glamsterdam, that of a new slot. -/
 theorem sstoreStateGas_eq (original current new : U256) :
@@ -128,17 +128,17 @@ theorem sstoreRefund_noop (h : fork ≥ .istanbul) (original current : U256) :
 
 /-- From Istanbul to BPO5, a write of the current value costs a read, and the cold surcharge. -/
 theorem sstoreCost_noop (h : fork ≥ .istanbul) (hlt : fork < .glamsterdam)
-    (original current : U256) (cold : Bool) :
-    sstoreCost fork original current current cold =
-      (if cold then COLD_STORAGE_ACCESS else 0) + sstoreReadCost fork := by
+    (original current : U256) (access : AccessKind) :
+    sstoreCost fork original current current access =
+      (if access = .cold then COLD_STORAGE_ACCESS else 0) + sstoreReadCost fork := by
   have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
   simp [sstoreCost_eq, h, hg]
 
 /-- From Glamsterdam, a write of the current value costs one access, and no state gas. -/
 theorem sstore_noop_of_glamsterdam (h : fork ≥ .glamsterdam) (original current : U256)
-    (cold : Bool) :
-    sstoreCost fork original current current cold =
-        (if cold then COLD_STORAGE_ACCESS else WARM_ACCESS) ∧
+    (access : AccessKind) :
+    sstoreCost fork original current current access =
+        (if access = .cold then COLD_STORAGE_ACCESS else WARM_ACCESS) ∧
       sstoreStateGas fork original current current = 0 ∧
       sstoreStateRefill fork original current current = 0 := by
   refine ⟨by simp [sstoreCost_eq, h], ?_, ?_⟩ <;>
@@ -148,15 +148,16 @@ theorem sstore_noop_of_glamsterdam (h : fork ≥ .glamsterdam) (original current
 
 That is net of refunds, and a cold first access adds its price. -/
 theorem sstore_restore (h : fork ≥ .istanbul) (hlt : fork < .glamsterdam) (original new : U256)
-    (cold : Bool) :
-    ((sstoreCost fork original original new cold + sstoreCost fork original new original false :
+    (access : AccessKind) :
+    ((sstoreCost fork original original new access + sstoreCost fork original new original .warm :
       Nat) : Int) -
       (sstoreRefund fork original original new + sstoreRefund fork original new original) =
-      (if cold then COLD_STORAGE_ACCESS else 0) + 2 * sstoreReadCost fork := by
+      (if access = .cold then COLD_STORAGE_ACCESS else 0) +
+        2 * sstoreReadCost fork := by
   by_cases hne : original = new
   · subst hne
     rw [sstoreCost_noop h hlt, sstoreCost_noop h hlt, sstoreRefund_noop h]
-    cases cold <;> simp <;> omega
+    cases access <;> simp <;> omega
   have hne : original ≠ new := hne
   have hne' : new ≠ original := Ne.symm hne
   have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
@@ -164,28 +165,29 @@ theorem sstore_restore (h : fork ≥ .istanbul) (hlt : fork < .glamsterdam) (ori
   unfold sstoreResetCost sstoreReadCost
   simp only [hg, ite_false]
   by_cases hb : fork ≥ .berlin <;> by_cases h0 : original = 0 <;> by_cases h1 : new = 0 <;>
-    cases cold <;> simp [h, hb, h0, h1, hne, hne'] <;> simp_all <;> omega
+    cases access <;> simp [h, hb, h0, h1, hne, hne'] <;> simp_all <;> omega
 
 /-- From Berlin to BPO5, a write costs at most a cold access and the price to fill a slot. -/
 theorem sstoreCost_le (h : fork ≥ .berlin) (hlt : fork < .glamsterdam)
-    (original current new : U256) (cold : Bool) :
-    sstoreCost fork original current new cold ≤ COLD_STORAGE_ACCESS + STORAGE_SET := by
+    (original current new : U256) (access : AccessKind) :
+    sstoreCost fork original current new access ≤ COLD_STORAGE_ACCESS + STORAGE_SET := by
   have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
   have hi : fork ≥ .istanbul := Nat.le_trans (by decide) h
   rw [sstoreCost_eq]
   unfold sstoreResetCost sstoreReadCost
   simp only [hg, hi, h, ite_false, ite_true]
-  cases cold <;> simp only [ite_true, Bool.false_eq_true, ite_false, COLD_STORAGE_ACCESS,
+  cases access <;> simp only [reduceCtorEq, ↓reduceIte, COLD_STORAGE_ACCESS,
     STORAGE_SET, COLD_STORAGE_WRITE, WARM_ACCESS] <;> split <;> (try split) <;> omega
 
 /-- The charge of a storage write when one counter pays both execution gas and state gas. -/
-def sstoreTotalCost (fork : Fork) (original current new : U256) (cold : Bool) : Nat :=
-  sstoreCost fork original current new cold + sstoreStateGas fork original current new
+def sstoreTotalCost (fork : Fork) (original current new : U256) (access : AccessKind) : Nat :=
+  sstoreCost fork original current new access + sstoreStateGas fork original current new
 
 /-- Before Glamsterdam, a write charges no state gas, so its total charge is its price. -/
 theorem sstoreTotalCost_of_lt (hlt : fork < .glamsterdam) (original current new : U256)
-    (cold : Bool) :
-    sstoreTotalCost fork original current new cold = sstoreCost fork original current new cold := by
+    (access : AccessKind) :
+    sstoreTotalCost fork original current new access =
+      sstoreCost fork original current new access := by
   have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
   simp [sstoreTotalCost, sstoreStateGas_eq, hg]
 
@@ -212,15 +214,16 @@ theorem storageGasScale_of_lt (h : fork < .glamsterdam) : storageGasScale fork =
   simp only [storageGasScale, hn, ↓reduceIte]
 
 /-- From Berlin, the total charge of a write is at most 22,100 gas times the factor. -/
-theorem sstoreTotalCost_le (hfork : fork ≥ .berlin) (original current new : U256) (cold : Bool) :
-    sstoreTotalCost fork original current new cold ≤ 22100 * storageGasScale fork := by
+theorem sstoreTotalCost_le (hfork : fork ≥ .berlin) (original current new : U256)
+    (access : AccessKind) :
+    sstoreTotalCost fork original current new access ≤ 22100 * storageGasScale fork := by
   by_cases hglam : fork ≥ .glamsterdam
-  · have he : sstoreCost fork original current new cold ≤ 12100 := by
+  · have he : sstoreCost fork original current new access ≤ 12100 := by
       rw [sstoreCost_eq, ite_eq_left hglam]
       have hw : (if original = current ∧ current ≠ new then STORAGE_WRITE else 0) ≤ 10000 := by
         split <;> decide
-      cases cold <;> simp only [Bool.false_eq_true, ↓reduceIte, COLD_STORAGE_ACCESS,
-        WARM_ACCESS] <;> omega
+      cases access <;>
+        simp only [reduceCtorEq, ↓reduceIte, COLD_STORAGE_ACCESS, WARM_ACCESS] <;> omega
     have hs : sstoreStateGas fork original current new ≤ 97920 := by
       rw [sstoreStateGas_eq]
       split <;> decide
@@ -228,7 +231,7 @@ theorem sstoreTotalCost_le (hfork : fork ≥ .berlin) (original current new : U2
     omega
   · have hlt := Nat.lt_of_not_ge hglam
     rw [sstoreTotalCost_of_lt hlt, storageGasScale_of_lt hlt]
-    have hcost := sstoreCost_le hfork hlt original current new cold
+    have hcost := sstoreCost_le hfork hlt original current new access
     simp only [COLD_STORAGE_ACCESS, STORAGE_SET] at hcost
     omega
 
@@ -236,15 +239,15 @@ theorem sstoreTotalCost_le (hfork : fork ≥ .berlin) (original current new : U2
 theorem sstore_restore_of_glamsterdam
     -- The fork is Glamsterdam or later.
     (h : fork ≥ .glamsterdam)
-    -- Let the slot hold `original`, take `new` as its first write, and start cold if `cold`.
-    (original new : U256) (cold : Bool) :
+    -- Let the slot hold `original`, take `new` as its first write, with a cold or warm access.
+    (original new : U256) (access : AccessKind) :
     -- Take the prices of the first write, maybe on a cold slot, and the second, on a warm one.
-    ((sstoreCost fork original original new cold + sstoreCost fork original new original false :
+    ((sstoreCost fork original original new access + sstoreCost fork original new original .warm :
       Nat) : Int) -
       -- Subtract the refunds of both writes.
       (sstoreRefund fork original original new + sstoreRefund fork original new original) =
       -- The result is a cold or a warm access, then a warm access.
-      (if cold then COLD_STORAGE_ACCESS else WARM_ACCESS) + WARM_ACCESS ∧
+      (if access = .cold then COLD_STORAGE_ACCESS else WARM_ACCESS) + WARM_ACCESS ∧
     -- The state gas that the two writes charge equals the state gas that they refill.
     sstoreStateGas fork original original new + sstoreStateGas fork original new original =
       sstoreStateRefill fork original original new + sstoreStateRefill fork original new original
@@ -252,14 +255,14 @@ theorem sstore_restore_of_glamsterdam
   have hi : fork ≥ .istanbul := Nat.le_trans (by decide) h
   by_cases hne : original = new
   · subst hne
-    obtain ⟨c₁, g₁, r₁⟩ := sstore_noop_of_glamsterdam h original original cold
-    obtain ⟨c₂, -, -⟩ := sstore_noop_of_glamsterdam h original original false
+    obtain ⟨c₁, g₁, r₁⟩ := sstore_noop_of_glamsterdam h original original access
+    obtain ⟨c₂, -, -⟩ := sstore_noop_of_glamsterdam h original original .warm
     rw [c₁, c₂, g₁, r₁, sstoreRefund_noop hi]
-    cases cold <;> simp
+    cases access <;> simp
   have hne' : new ≠ original := Ne.symm hne
   simp only [sstoreCost_eq, sstoreRefund_eq, sstoreStateGas_eq, sstoreStateRefill_eq]
   by_cases h0 : original = 0 <;> by_cases h1 : new = 0 <;>
-    cases cold <;> simp [h, hi, h0, h1, hne, hne'] <;> simp_all <;> omega
+    cases access <;> simp [h, hi, h0, h1, hne, hne'] <;> simp_all <;> omega
 
 /-- SSTORE charges state gas only to set a slot that is zero now and was at the start. -/
 theorem sstoreStateGas_ne_zero {original current new : U256}
@@ -286,8 +289,8 @@ theorem storageSetStateGas_eq : STORAGE_SET_STATE_GAS = 97920 := rfl
 
 /-- Before Istanbul, a write costs 20000 to fill a zero slot, and 5000 otherwise. -/
 theorem sstoreCost_of_lt_istanbul (h : fork < .istanbul) (original current new : U256)
-    (cold : Bool) :
-    sstoreCost fork original current new cold =
+    (access : AccessKind) :
+    sstoreCost fork original current new access =
       if new ≠ 0 ∧ current = 0 then STORAGE_SET else COLD_STORAGE_WRITE := by
   have : ¬fork ≥ .istanbul := Nat.not_le_of_lt h
   have hg : ¬fork ≥ .glamsterdam := fun hg => this (Nat.le_trans (by decide) hg)
@@ -295,7 +298,7 @@ theorem sstoreCost_of_lt_istanbul (h : fork < .istanbul) (original current new :
 
 /-- Before Berlin, an access to a slot is warm and leaves the frame as it is. -/
 theorem accessStorageKey_of_lt_berlin (h : fork < .berlin) (evm : Evm fork Meter) (a : Address)
-    (key : Bytes32) : accessStorageKey evm a key = (false, evm) := by
+    (key : Bytes32) : accessStorageKey evm a key = (.warm, evm) := by
   have : ¬fork ≥ .berlin := Nat.not_le_of_lt h
   simp [accessStorageKey, this]
 
@@ -303,14 +306,14 @@ theorem accessStorageKey_of_lt_berlin (h : fork < .berlin) (evm : Evm fork Meter
 theorem accessStorageKey_fst (h : fork ≥ .berlin) (evm : Evm fork Meter) (a : Address)
     (key : Bytes32) :
     (accessStorageKey evm a key).1 =
-      decide (key ∉ evm.substate.accessedStorageKeys.getD a ∅) := by
+      AccessKind.of key (evm.substate.accessedStorageKeys.getD a ∅) := by
   simp [accessStorageKey, h]
 
 /-- A second access to the same slot is warm. -/
 theorem accessStorageKey_accessStorageKey_fst (evm : Evm fork Meter) (a : Address)
-    (key : Bytes32) : (accessStorageKey (accessStorageKey evm a key).2 a key).1 = false := by
+    (key : Bytes32) : (accessStorageKey (accessStorageKey evm a key).2 a key).1 = .warm := by
   by_cases h : fork ≥ .berlin
-  · simp [accessStorageKey, h]
+  · simp [accessStorageKey, AccessKind.of, h]
   · simp [accessStorageKey, h]
 
 /-- An access to a slot keeps the message, the state and the accessed addresses. -/
@@ -365,7 +368,26 @@ theorem sloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
   simp only [sloadStep, popWord, chargeGas, recordStorageRead, pushWord, advance, hstack,
     Stack.pop]
   simp only [bind, Except.bind, pure, Except.pure, hacc]
-  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
+  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room]
+  rfl
+
+/-- From Berlin, a cold SLOAD fails with the error of the charge when the meter cannot pay 2100. -/
+theorem sloadStep_of_cold_of_charge_eq_error
+    -- The fork is Berlin or later, where a cold read costs 2100 (EIP-2929 §Parameters).
+    (hfork : .berlin ≤ fork)
+    -- Take a frame, the key on top of its stack, the rest of the stack and an error.
+    {evm : Evm fork Meter} {word : U256} {rest : List U256} {e : EvmError}
+    -- The stack holds the key on top of `rest`.
+    (h : evm.stack.val = word :: rest)
+    -- The slot is cold: the transaction has not accessed it yet (EIP-2929, Storage read changes).
+    (hcold : U256.toBeBytes word ∉
+      evm.substate.accessedStorageKeys.getD evm.message.currentTarget ∅)
+    -- The meter cannot pay the price of a cold read.
+    (hc : GasMeter.charge evm.gas COLD_STORAGE_ACCESS = .error e) :
+    -- SLOAD fails with the error of the charge.
+    sloadStep evm = .error e := by
+  rw [sloadStep_cons h]
+  simp [accessStorageKey, AccessKind.of, hfork, hcold, sloadCost, hc, Except.map]
 
 /-- SSTORE never completes in a static frame, or when the current address has no account.
 
@@ -431,6 +453,27 @@ theorem sstoreStep_of_gasLeft_le (h : fork ≥ .istanbul) {evm : Evm fork Meter}
     · simp [hd] at hst
   simp [sstoreStep, first, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure, h,
     low, throw, throwThe, MonadExceptOf.throw]
+
+/-- From Istanbul, SSTORE with 2300 gas left or less fails without an abort.
+
+From Glamsterdam, a static frame fails first, on a write in a static context. -/
+theorem sstoreStep_fails_of_gasLeft_le (h : fork ≥ .istanbul) {evm : Evm fork Meter}
+    (low : GasMeter.gasLeft evm.gas ≤ CALL_STIPEND) :
+    ∃ e, e.aborts = false ∧ sstoreStep evm = .error e := by
+  by_cases first : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
+  · exact ⟨_, rfl, sstoreStep_of_isStatic first.1 first.2⟩
+  match hs : evm.stack.val with
+  | key :: new :: rest =>
+    -- Otherwise the stipend check of EIP-2200 fails out of gas.
+    refine ⟨_, rfl, sstoreStep_of_gasLeft_le h hs low ?_⟩
+    by_cases hg : fork ≥ .glamsterdam
+    · exact .inr (Bool.eq_false_iff.mpr fun static => first ⟨hg, static⟩)
+    · exact .inl (Nat.lt_of_not_le hg)
+  -- With fewer than two words, a pop fails on a short stack.
+  | [] | [_] =>
+    have hstack : evm.stack = ⟨_, hs ▸ evm.stack.property⟩ := Subtype.ext hs
+    refine ⟨.stackUnderflow, rfl, ?_⟩
+    simp [sstoreStep, first, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure]
 
 omit [GasMeter Meter] in
 /-- An access to a slot keeps memory. -/

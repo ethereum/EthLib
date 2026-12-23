@@ -36,19 +36,6 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 The effective balances are aligned when each is a whole number of increments.
 -/
 
-/-- An updated effective balance is the old one, or the balance rounded down and capped. -/
-theorem updatedEffectiveBalance_cases {largest balance effectiveBalance result : Gwei}
-    (computed : updatedEffectiveBalance preset largest balance effectiveBalance = .ok result) :
-    result = effectiveBalance ∨
-      result = min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest := by
-  simp only [updatedEffectiveBalance, bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, leaves, _, computed⟩ := computed
-  split at computed
-  · split at computed
-    · cases computed
-    · exact .inr (Except.ok.inj computed).symm
-  · exact .inl (Except.ok.inj computed).symm
-
 /-- The downward band of hysteresis, in Gwei: a quarter of an increment on mainnet.
 
 The Phase 0 beacon chain specification sets the quotient 4 and multiplier 1, §Presets, Misc. -/
@@ -104,9 +91,10 @@ theorem updatedEffectiveBalance_split {largest balance effectiveBalance result :
   have sumNat := (addChecked_ok_iff.mp hs).2
   simp only [hs] at computed
   by_cases lt : sum < effectiveBalance
-  · simp only [lt, ↓reduceIte] at computed
-    split at computed
-    · cases computed
+  · rcases rounded : roundToIncrement preset balance with _ | value
+    · simp [lt, rounded] at computed
+    obtain ⟨-, rfl⟩ := roundToIncrement_ok_iff.mp rounded
+    simp only [lt, rounded, ↓reduceIte] at computed
     have := UInt64.lt_iff_toNat_lt.mp lt
     exact .inr ⟨(Except.ok.inj computed).symm, .inl (by omega)⟩
   · simp [lt] at computed
@@ -116,14 +104,22 @@ theorem updatedEffectiveBalance_split {largest balance effectiveBalance result :
     simp only [hs2] at computed
     have := Nat.not_lt.mp (fun h => lt (UInt64.lt_iff_toNat_lt.mpr h))
     by_cases lt2 : sum2 < balance
-    · simp only [lt2, decide_true, ↓reduceIte] at computed
-      split at computed
-      · cases computed
+    · rcases rounded : roundToIncrement preset balance with _ | value
+      · simp [lt2, rounded] at computed
+      obtain ⟨-, rfl⟩ := roundToIncrement_ok_iff.mp rounded
+      simp only [lt2, rounded, decide_true, ↓reduceIte] at computed
       have := UInt64.lt_iff_toNat_lt.mp lt2
       exact .inr ⟨(Except.ok.inj computed).symm, .inr (by omega)⟩
     · simp [lt2] at computed
       have := Nat.not_lt.mp (fun h => lt2 (UInt64.lt_iff_toNat_lt.mpr h))
       exact .inl ⟨computed.symm, by omega, by omega⟩
+
+/-- An updated effective balance is the old one, or the balance rounded down and capped. -/
+theorem updatedEffectiveBalance_cases {largest balance effectiveBalance result : Gwei}
+    (computed : updatedEffectiveBalance preset largest balance effectiveBalance = .ok result) :
+    result = effectiveBalance ∨
+      result = min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest :=
+  (updatedEffectiveBalance_split computed).imp And.left And.left
 
 /-- The balance rounded down to an increment is that balance less the remainder. -/
 theorem toNat_rounded {balance : Gwei} :
@@ -145,7 +141,13 @@ theorem updatedEffectiveBalance_of_le {first second balance effectiveBalance : G
       rw [toNat_rounded]
       exact Nat.sub_le _ _
     rw [UInt64.min_def, ite_eq_left low]
-  simp only [updatedEffectiveBalance, floor belowFirst, floor belowSecond]
+  rcases rounded : roundToIncrement preset balance with _ | value
+  -- An increment of zero fails before either cap.
+  · simp only [updatedEffectiveBalance, rounded, liftArith, liftAccessor, Except.mapError,
+      error_bind]
+  · obtain ⟨-, rfl⟩ := roundToIncrement_ok_iff.mp rounded
+    simp only [updatedEffectiveBalance, rounded, liftArith, liftAccessor, Except.mapError, ok_bind,
+      floor belowFirst, floor belowSecond]
 
 /-- The rounded balance capped at the largest is either the rounded balance or the largest. -/
 private theorem toNat_min_rounded {balance largest : Gwei} :
@@ -269,19 +271,20 @@ private theorem updatedEffectiveBalance_of_increment_eq_zero
     mulChecked_ok_iff.mpr ⟨by simp, by simp⟩
   have sum (amount : Gwei) : addChecked amount 0 = .ok amount :=
     addChecked_ok_iff.mpr ⟨by simpa using amount.toNat_lt, by simp⟩
-  simp only [updatedEffectiveBalance, leavesBand, step, band, sum, liftArith, liftAccessor,
+  -- Rounding a balance down to an increment of zero is a division by zero.
+  have rounded : roundToIncrement preset balance = .error .divisionByZero :=
+    roundToIncrement_error_iff.mpr ⟨rfl, zero⟩
+  simp only [updatedEffectiveBalance, leavesBand, step, band, sum, rounded, liftArith, liftAccessor,
     Except.mapError, bind, Except.bind, pure, Except.pure]
   -- With bands of zero, a balance leaves them exactly when it is not the effective balance.
   rcases Nat.lt_trichotomy balance.toNat effectiveBalance.toNat with lt | eq | gt
   · have lt := UInt64.lt_iff_toNat_lt.mpr lt
-    simp only [lt, ↓reduceIte, zero, (UInt64.ne_of_lt lt)]
-    rfl
+    simp only [lt, ↓reduceIte, UInt64.ne_of_lt lt]
   · obtain rfl := UInt64.toNat_inj.mp eq
     simp
   · have gt := UInt64.lt_iff_toNat_lt.mpr gt
-    simp only [UInt64.not_lt.mpr (UInt64.le_of_lt gt), gt, ↓reduceIte, decide_true, zero,
+    simp only [UInt64.not_lt.mpr (UInt64.le_of_lt gt), gt, ↓reduceIte, decide_true,
       (UInt64.ne_of_lt gt).symm]
-    rfl
 
 /-- The update of an effective balance divides by zero exactly on a zero divisor that it uses.
 
@@ -302,6 +305,7 @@ theorem updatedEffectiveBalance_eq_divisionByZero_iff {largest balance effective
   · rw [updatedEffectiveBalance_of_increment_eq_zero zero quotient]
     by_cases same : balance = effectiveBalance <;> simp [same, quotient, zero]
   -- With both divisors positive, the update fails only with an overflow of a band or of a sum.
+  have rounded := (roundToIncrement_ok_iff (amount := balance)).mpr ⟨zero, rfl⟩
   simp only [quotient, zero, false_and, or_self, iff_false]
   rw [updatedEffectiveBalance, divChecked_ok_iff.mpr ⟨quotient, UInt64.toNat_div _ _⟩]
   simp only [leavesBand, liftArith, liftAccessor, Except.mapError, bind, Except.bind, pure,
@@ -320,11 +324,11 @@ theorem updatedEffectiveBalance_eq_divisionByZero_iff {largest balance effective
       | ok lowered =>
         simp only
         by_cases below : lowered < effectiveBalance
-        · simp [below, zero]
+        · simp [below, rounded]
         · simp only [below, ↓reduceIte]
           cases high : addChecked effectiveBalance upward with
           | error fault => rw [(addChecked_error_iff.mp high).1]; simp
-          | ok raised => by_cases above : raised < balance <;> simp [above, zero]
+          | ok raised => by_cases above : raised < balance <;> simp [above, rounded]
 
 /-- The increment of the mainnet preset is positive and at most its upward band. -/
 theorem Preset.incrementWithinUpwardBand_mainnet : Preset.mainnet.IncrementWithinUpwardBand := by

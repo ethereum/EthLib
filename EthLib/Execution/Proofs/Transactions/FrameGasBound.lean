@@ -168,7 +168,7 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
   rw [ite_eq_right proof] at h
   -- A target access above the limit fails the frame, which uses its whole execution limit.
   by_cases haccess : frame.limits.execution.toNat <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left haccess] at h
     cases h
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩

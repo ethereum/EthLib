@@ -1291,7 +1291,7 @@ private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState pr
     refine ⟨rfl, rfl, rfl, rfl, .inr ⟨_, validators, balances, ?_, rfl, rfl, rfl, rfl⟩⟩
     -- The new validator is built from an amount of 0.
     apply UInt64.toNat_inj.mp
-    simp [getValidatorFromDeposit, UInt64.toNat_min]
+    simp [validatorOfDeposit, validatorOfRounded, UInt64.toNat_min]
   · exact absurd (Nat.lt_of_lt_of_le early electra) (Nat.lt_irrefl _)
 
 /-- A block deposit from Electra replays as its recorded event, keeping the queue and ownership. -/

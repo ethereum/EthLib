@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DepositPubkey
 public import EthLib.Consensus.Proofs.HonestVrf
+public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Transition.Operations
 public import EthLib.Cryptography.Bls.Compress
 
@@ -93,19 +94,19 @@ theorem computeDepositVrfRoot_requestPubkey (key : XMSSPubkey) (root : Bytes40)
     (ite_eq_left rfl)
 
 /-- From PQ, the validator built from a deposit holds the VRF root of the deposit. -/
-theorem getValidatorFromDeposit_vrfRoot (config : Config) (state : BeaconState preset fork)
+theorem validatorOfDeposit_vrfRoot (config : Config) (state : BeaconState preset fork)
     (pq : .pq ≤ fork) (deposit : PendingDeposit) :
-    (getValidatorFromDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
+    (validatorOfDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
       deposit.amount (depositExtras config state deposit)).vrfRoot =
       computeDepositVrfRoot deposit.pubkey.bytes deposit.signature := by
-  unfold getValidatorFromDeposit depositExtras
+  unfold validatorOfDeposit validatorOfRounded depositExtras
   simp only [pq, ↓reduceIte]
   split <;> rfl
 
 /-- From PQ, a deposit that puts the VRF root of a seed first admits each honest reveal.
 
 The key is in request form, and the slot is in the tree. -/
-theorem isValidVrfProof_getValidatorFromDeposit (config : Config)
+theorem isValidVrfProof_validatorOfDeposit (config : Config)
     -- A state from PQ, a leanXMSS key and the seed of a VRF tree.
     (state : BeaconState preset fork) (pq : .pq ≤ fork) (key : XMSSPubkey) (vrfSeed : Bytes32)
     -- The 56 bytes after the root in the signature field, then the other deposit fields.
@@ -114,13 +115,13 @@ theorem isValidVrfProof_getValidatorFromDeposit (config : Config)
     {slot : Slot} (inTree : slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat) :
     -- The validator of the deposit accepts the reveal of the seed at that slot.
     isValidVrfProof
-      (getValidatorFromDeposit preset fork (requestPubkey key) withdrawalCredentials amount
+      (validatorOfDeposit preset fork (requestPubkey key) withdrawalCredentials amount
         (depositExtras config state
           ⟨requestPubkey key, withdrawalCredentials, amount, computeVrfRoot vrfSeed ++ rest,
             queued⟩)).vrfRoot
       slot (computeVrfProof vrfSeed slot) = true := by
   -- The validator holds the root of the deposit, which is the root of the seed.
-  have held := getValidatorFromDeposit_vrfRoot config state pq
+  have held := validatorOfDeposit_vrfRoot config state pq
     ⟨requestPubkey key, withdrawalCredentials, amount, computeVrfRoot vrfSeed ++ rest, queued⟩
   dsimp only at held
   rw [held, computeDepositVrfRoot_requestPubkey]

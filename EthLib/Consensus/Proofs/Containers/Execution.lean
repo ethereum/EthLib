@@ -9,6 +9,7 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.ForkKind
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 public import EthLib.Serialization.Proofs.Ssz.Typed.Since
 public import EthLib.Serialization.Proofs.Ssz.Type.Legality
+import EthLib.Serialization.Proofs.Ssz.Codec.Bounds
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootUnfold
 public import EthLib.Serialization.Proofs.Ssz.Codec.Summary
 
@@ -20,6 +21,8 @@ At every fork, the payload is a lawful SSZ container, so its bytes decode back t
 Its SSZ type holds the fields that exist at that fork, in their order.
 
 So its bytes and its root are those of that plain list of fields.
+
+From Gloas, the number of its bytes has an exact formula in the preset and the sizes of its lists.
 -/
 
 @[expose] public section
@@ -361,5 +364,180 @@ theorem ExecutionPayload.hashTreeRoot_header {preset : Preset} {fork : Fork}
     simp [SszType.desc, SszType.toValue, SszFields.descs, SszFields.toValues,
       ExecutionPayload.fieldDescs, ExecutionPayload.fieldValues, capella, deneb,
           gloas]
+
+/-- A field of fixed width takes that width in a container. -/
+private theorem fieldSize_of_fixedSize {α : Type} [SszType α] [LawfulSszType α]
+    {a : α} {size width : Nat} (fixed : (desc α).fixedSize = some width)
+    (represented : Representable (desc α) (toValue a) size) :
+    fieldSize (desc α) size = width := by
+  have bounds := withinBounds_of_representable represented (LawfulSszType.fits a)
+  have sizes := bounds_of_fixedSize (desc α) fixed
+  have low := bounds.1
+  rw [sizes.1] at low
+  simp only [fieldSize, offsetWidth_of_fixedSize fixed, Nat.add_zero]
+  exact Nat.le_antisymm (bounds.2 width sizes.2) low
+
+/-- A progressive list takes the sum of the container sizes of its elements. -/
+private theorem size_of_representable_progressiveList {α : Type} [SszType α]
+    {limit : Option Nat} {xs : List α} {size : Nat} (width : α → Nat)
+    (represented : Representable (.progressiveList (desc α) limit) (.seq (xs.map toValue)) size)
+    (each : ∀ (a : α) (k : Nat), Representable (desc α) (toValue a) k →
+      fieldSize (desc α) k = width a) :
+    size = (xs.map width).sum := by
+  cases represented with
+  | progressiveList elements _ =>
+    rw [List.map_map]
+    congr 1
+    exact List.map_congr_left fun a member => each a _ (elements _ (List.mem_map_of_mem member))
+
+/-- A bounded byte list takes its bytes and a 4-byte offset in a container. -/
+private theorem fieldSize_byteList {limit size : Nat} {a : SszList UInt8 limit}
+    (represented : Representable (desc (SszList UInt8 limit)) (toValue a) size) :
+    fieldSize (desc (SszList UInt8 limit)) size = a.data.size + 4 := by
+  change Representable (.byteList limit) (.bytes ⟨a.data⟩) size at represented
+  cases represented
+  rfl
+
+/-- A progressive byte list takes its bytes and a 4-byte offset in a container. -/
+private theorem fieldSize_progressiveBytes {a : ProgressiveList UInt8} {size : Nat}
+    (represented : Representable (desc (ProgressiveList UInt8)) (toValue a) size) :
+    fieldSize (desc (ProgressiveList UInt8)) size = a.data.size + 4 := by
+  have sum := size_of_representable_progressiveList (xs := a.data.toList) (fun _ => 1)
+    represented (fun _ _ byte => fieldSize_of_fixedSize (by decide) byte)
+  rw [List.map_const', List.sum_replicate_nat] at sum
+  change size + 4 = _
+  simpa using sum
+
+/-- From Gloas, the transactions take a 4-byte offset and their bytes for each transaction. -/
+private theorem size_transactions_of_ge {preset : Preset} {fork : Fork}
+    (gloas : .glamsterdam ≤ fork) {payload : ExecutionPayload preset fork} {size : Nat}
+    (represented : Representable
+      (desc (LimitedProgressiveList (ProgressiveList UInt8)
+        preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat))
+      (toValue payload.transactions) size) :
+    size = (payload.transactions.data.toList.map fun tx => tx.data.size + 4).sum := by
+  -- From Gloas, each transaction stands for a progressive byte list.
+  let asBytes : Transaction preset fork → ProgressiveList UInt8 := fun tx => ⟨tx.data⟩
+  have value : toValue payload.transactions =
+      .seq ((payload.transactions.data.toList.map asBytes).map toValue) := by
+    simp only [toValue, List.map_map]
+    congr 1
+    exact List.map_congr_left fun _ _ => by simp [asBytes, Function.comp, gloas]
+  rw [value] at represented
+  have sum := size_of_representable_progressiveList (fun tx => tx.data.size + 4) represented
+    (fun _ _ bytes => fieldSize_progressiveBytes bytes)
+  rwa [List.map_map] at sum
+
+/-- From Gloas, the withdrawals take 44 bytes each. -/
+private theorem size_withdrawals_of_ge {preset : Preset} {fork : Fork}
+    (gloas : .glamsterdam ≤ fork) {payload : ExecutionPayload preset fork} {size : Nat}
+    (represented : Representable
+      (desc (LimitedProgressiveList Withdrawal preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat))
+      (toValue (payload.withdrawals (Nat.le_trans (by decide) gloas))) size) :
+    size = 44 * (payload.withdrawals (Nat.le_trans (by decide) gloas)).data.size := by
+  have sum := size_of_representable_progressiveList (fun _ => 44) represented
+    (fun _ _ withdrawal => fieldSize_of_fixedSize (by decide) withdrawal)
+  simpa [List.map_const', List.sum_replicate_nat, Nat.mul_comm] using sum
+
+/-- A progressive container takes the sum of the container sizes of its fields. -/
+private theorem size_of_representable_progressiveContainer {active : List Bool}
+    {names : List String} {fields : List Desc} {values : List Value} {size : Nat}
+    (represented : Representable (.progressiveContainer active names fields) (.seq values) size) :
+    ∃ sizes : Desc → Value → Nat,
+      (∀ pair ∈ fields.zip values, Representable pair.1 pair.2 (sizes pair.1 pair.2)) ∧
+      size = ((fields.zip values).map fun pair => fieldSize pair.1 (sizes pair.1 pair.2)).sum := by
+  cases represented with
+  | progressiveContainer each _ => exact ⟨_, each, rfl⟩
+
+/-- The widths of the nineteen Gloas fields, in their order, add up to the closed form.
+
+Six 32-byte fields, a 20-byte address, seven 8-byte integers and four offsets make 284 bytes.
+
+A separate lemma keeps `omega` off the large atoms of the payload, where it times out. -/
+private theorem payload_width_sum (bloom extra txCount txBytes withdrawals access : Nat) :
+    32 + (20 + (32 + (32 + (bloom + (32 + (8 + (8 + (8 + (8 + (extra + 4 + (32 + (32 +
+      (txBytes + txCount * 4 + 4 + (44 * withdrawals + 4 + (8 + (8 + (access + 4 +
+        (8 + 0)))))))))))))))))) =
+    284 + bloom + extra + 4 * txCount + txBytes + 44 * withdrawals + access := by
+  omega
+
+/-- From Gloas, the exact number of bytes of a serialized payload.
+
+[EIP-7688] makes the payload a progressive container.
+
+Each offset has 4 bytes in the [SSZ specification].
+
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types
+[SSZ specification]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/offsets.py#L9 -/
+theorem ExecutionPayload.serialize_size_of_ge_glamsterdam {preset : Preset} {fork : Fork}
+    -- The Bloom filter has a byte, as for the laws of the payload.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {payload : ExecutionPayload preset fork} {bytes : ByteArray}
+    -- The payload serializes to `bytes`.
+    (serialized : SszType.serialize payload = .ok bytes) :
+    -- 284 bytes of fixed fields and offsets, then the Bloom filter and the extra data.
+    bytes.size = 284 + preset.BYTES_PER_LOGS_BLOOM.toNat + payload.extraData.data.size +
+      -- Each transaction takes an offset and its bytes.
+      4 * payload.transactions.data.size +
+      (payload.transactions.data.toList.map fun tx => tx.data.size).sum +
+      -- Each withdrawal takes 8, 8, 20 and 8 bytes.
+      44 * (payload.withdrawals (Nat.le_trans (by decide) gloas)).data.size +
+      -- The block access list takes its bytes.
+      (payload.blockAccessList gloas).data.size := by
+  rw [ExecutionPayload.serialize_eq payload] at serialized
+  have represented := representable_of_serialize _ _ _ serialized
+  have progressive : ExecutionPayload.fieldsDesc preset fork =
+      .progressiveContainer ExecutionPayload.activeFields (ExecutionPayload.names fork)
+        (ExecutionPayload.fieldDescs preset fork) := by
+    simp [ExecutionPayload.fieldsDesc, gloas]
+  rw [progressive] at represented
+  obtain ⟨sizes, each, total⟩ := size_of_representable_progressiveContainer represented
+  rw [total]
+  have deneb : Fork.dencun ≤ fork := Nat.le_trans (by decide) gloas
+  have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) gloas
+  simp only [ExecutionPayload.fieldDescs, ExecutionPayload.fieldValues, gloas, deneb, capella,
+    ite_true, dite_eq_left, List.cons_append, List.nil_append, List.zip_cons_cons,
+    List.zip_nil_left, List.forall_mem_cons, List.not_mem_nil] at each
+  simp only [ExecutionPayload.fieldDescs, ExecutionPayload.fieldValues, gloas, deneb, capella,
+    ite_true, dite_eq_left, List.cons_append, List.nil_append, List.zip_cons_cons,
+    List.zip_nil_left, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  rcases each with ⟨parentHash, feeRecipient, stateRoot, receiptsRoot, logsBloom, prevRandao,
+    blockNumber, gasLimit, gasUsed, timestamp, extraData, baseFee, blockHash, transactions,
+    withdrawals, blobGasUsed, excessBlobGas, blockAccessList, slotNumber, _⟩
+  -- Each field of fixed width takes that width.
+  have parentHashSize := fieldSize_of_fixedSize (width := 32) (by decide) parentHash
+  have feeRecipientSize := fieldSize_of_fixedSize (width := 20) (by decide) feeRecipient
+  have stateRootSize := fieldSize_of_fixedSize (width := 32) (by decide) stateRoot
+  have receiptsRootSize := fieldSize_of_fixedSize (width := 32) (by decide) receiptsRoot
+  have logsBloomSize := fieldSize_of_fixedSize (width := preset.BYTES_PER_LOGS_BLOOM.toNat)
+    (by simp [desc, Desc.fixedSize]) logsBloom
+  have prevRandaoSize := fieldSize_of_fixedSize (width := 32) (by decide) prevRandao
+  have blockNumberSize := fieldSize_of_fixedSize (width := 8) (by decide) blockNumber
+  have gasLimitSize := fieldSize_of_fixedSize (width := 8) (by decide) gasLimit
+  have gasUsedSize := fieldSize_of_fixedSize (width := 8) (by decide) gasUsed
+  have timestampSize := fieldSize_of_fixedSize (width := 8) (by decide) timestamp
+  have baseFeeSize := fieldSize_of_fixedSize (width := 32) (by decide) baseFee
+  have blockHashSize := fieldSize_of_fixedSize (width := 32) (by decide) blockHash
+  have blobGasUsedSize := fieldSize_of_fixedSize (width := 8) (by decide) blobGasUsed
+  have excessBlobGasSize := fieldSize_of_fixedSize (width := 8) (by decide) excessBlobGas
+  have slotNumberSize := fieldSize_of_fixedSize (width := 8) (by decide) slotNumber
+  -- Each list takes an offset and its own bytes.
+  have extraDataSize := fieldSize_byteList extraData
+  have blockAccessListSize := fieldSize_progressiveBytes blockAccessList
+  have transactionsSize := size_transactions_of_ge gloas (payload := payload) transactions
+  have withdrawalsSize := size_withdrawals_of_ge gloas (payload := payload) withdrawals
+  have transactionsOffset : offsetWidth (desc (LimitedProgressiveList (ProgressiveList UInt8)
+      preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat)) = 4 := rfl
+  have withdrawalsOffset : offsetWidth (desc (LimitedProgressiveList Withdrawal
+      preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)) = 4 := rfl
+  simp only [parentHashSize, feeRecipientSize, stateRootSize, receiptsRootSize, logsBloomSize,
+    prevRandaoSize, blockNumberSize, gasLimitSize, gasUsedSize, timestampSize, extraDataSize,
+    baseFeeSize, blockHashSize, blobGasUsedSize, excessBlobGasSize, blockAccessListSize,
+    slotNumberSize]
+  simp only [fieldSize, transactionsSize, withdrawalsSize, transactionsOffset, withdrawalsOffset,
+    Base.sum_map_add, List.map_const', List.sum_replicate_nat, Array.length_toList]
+  exact payload_width_sum _ _ _ _ _ _
 
 end EthLib.Consensus

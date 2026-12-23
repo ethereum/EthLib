@@ -25,7 +25,7 @@ theorem packBytes_injective {left right : Bytes} (lengths : left.size = right.si
   have indexEq : i / bytesPerChunk * bytesPerChunk + i % bytesPerChunk = i := by simpa [Nat.mul_comm] using Nat.div_add_mod i bytesPerChunk
   -- Every original payload byte lies inside one of the rounded-up packed nodes.
   have inLeft : i / bytesPerChunk < (packBytes left).size := by
-    simp only [packBytes_size, bytesPerChunk] at *
+    simp only [packBytes_size, bytesPerChunk, Nat.ceilDiv] at *
     omega
   have inRight : i / bytesPerChunk < (packBytes right).size := packed ▸ inLeft
   -- Reading a packed byte inside the payload returns the corresponding original byte.
@@ -51,7 +51,7 @@ theorem packBits_injective {left right : Array Bool} {byteCount : Nat}
 theorem packedBits_injective {left right : Array Bool} (lengths : left.size = right.size)
     (packed : packedBits left = packedBits right) : left = right := by
   -- First remove node padding using the known packed-byte count, then unpack the known number of bits.
-  apply packBits_injective lengths (byteCount := (left.size + 7) / 8) (by omega)
+  apply packBits_injective lengths (byteCount := left.size.ceilDiv 8) (by unfold Nat.ceilDiv; omega)
   apply packBytes_injective (by simp [packBits, lengths])
   simpa [packedBits, lengths] using packed
 

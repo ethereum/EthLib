@@ -33,12 +33,12 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U2
 
 /-! ## A run with less gas -/
 
-section Loop
+/-- A running frame whose step fails does not run to a frame with no error in the loop.
 
-variable {bound : Nat} {runChild : MessageRunner fork Nat bound}
-
-/-- A running frame whose step fails does not run to a frame with no error in the loop. -/
-theorem error_ne_none_of_stepFails {low s : Evm fork Nat} (running : low.running = true)
+It holds under any lawful gas meter. -/
+theorem error_ne_none_of_stepFails {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {bound : Nat} {runChild : MessageRunner fork Meter bound} {low s : Evm fork Meter}
+    (running : low.running = true)
     (fails : StepFails (step fork low)) {within : GasMeter.gasHeld low.gas ≤ bound}
     (hs : runFrame (step fork) (step_decreases fork) bound runChild low within = .ok s) :
     s.error ≠ none := by
@@ -52,6 +52,10 @@ theorem error_ne_none_of_stepFails {low s : Evm fork Nat} (running : low.running
   · rw [runFrame_of_step_eq_next running hb, runFrame_of_running_eq_false hbr] at hs
     cases hs
     exact hbe
+
+section Loop
+
+variable {bound : Nat} {runChild : MessageRunner fork Nat bound}
 
 /-- A chain of steps from frames monotone in gas, from `low` with `k` more gas to `z`.
 
@@ -309,6 +313,28 @@ theorem At.stuck {byte : UInt8} {op : Op} {run : Evm fork Nat → Except EvmErro
   · exact .inl ⟨e, by rw [he]; rfl⟩
   · exact .inr ⟨b, by rw [hb]; rfl, hbr, hbe⟩
 
+/-- In a pure frame, an opcode that the pure context does not admit is stuck.
+
+It halts with an error at every fork and with any gas. -/
+theorem impure_stuck {byte : UInt8} {op : Op}
+    (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
+    (hpure : message.txEnv.pure = true) (hadmitted : op.pureAdmitted = false) :
+    HoareG fork (At code message pc stack memory gas state substate returnData) Stuck := by
+  refine Triple.of_imp fun evm hat => ⟨hat.2.2.2.2.2.2.2.1, ?_⟩
+  obtain ⟨hcode, -, hm, hpc, -⟩ := hat
+  rintro k low rfl
+  have hc : low.code = code := hcode
+  have hp : low.pc = pc := hpc
+  have hpl : low.message.txEnv.pure = true := by
+    rw [show low.message = message from hm]
+    exact hpure
+  subst hc hp
+  have hdec : Op.ofByte fork low.code[low.pc] = some op := by rw [hbyte]; exact decoded
+  refine .inl ⟨.impureInstruction low.code[low.pc], ?_⟩
+  simp only [step, stepWith, hlt, ↓reduceDIte, hdec, hpl, hadmitted, Bool.not_false,
+    Bool.and_self, ite_true]
+  rfl
+
 /-- SSTORE in a static frame, or when the current address has no account, is stuck.
 
 It fails, or halts with an error, at every fork and with any gas. -/
@@ -352,12 +378,9 @@ theorem sstore_low_stuck (hist : Fork.istanbul ≤ fork) {key new : U256} {rest 
     HoareG fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
       Stuck := by
   refine At.stuck hlt hbyte (ofByte_of_decode (op := .sstore) rfl (Fork.frontier_le _))
-    instruction_sstore fun l _ hst _ hg => .inl ?_
-  by_cases first : fork ≥ .glamsterdam ∧ l.message.isStatic = true
-  · exact ⟨_, sstoreStep_of_isStatic first.1 first.2⟩
-  · refine ⟨_, sstoreStep_of_gasLeft_le hist hst (by simp only [GasMeter.gasLeft]; omega) ?_⟩
-    by_cases hg : fork ≥ .glamsterdam
-    · exact .inr (by simpa [hg] using first)
-    · exact .inl (Nat.lt_of_not_le hg)
+    instruction_sstore fun l _ _ _ hg => .inl ?_
+  obtain ⟨e, -, he⟩ :=
+    sstoreStep_fails_of_gasLeft_le (evm := l) hist (by simp only [GasMeter.gasLeft]; omega)
+  exact ⟨e, he⟩
 
 end EthLib.Execution.Evm.Logic

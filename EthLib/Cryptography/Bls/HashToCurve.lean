@@ -113,7 +113,7 @@ def expandMessageXmd
   if dst.size = 0 then
     throw .expandMessageEmptyDst
   -- Step 1: `ell = ceil(len_in_bytes / b_in_bytes)`, with `b_in_bytes = 32` for SHA-256.
-  let ell := (lenInBytes + Hash.Sha256.DIGEST_SIZE_BYTES - 1) / Hash.Sha256.DIGEST_SIZE_BYTES
+  let ell := lenInBytes.ceilDiv Hash.Sha256.DIGEST_SIZE_BYTES
   -- Step 2: abort if `len_in_bytes > 65535`, since step 5 writes it in two bytes.
   if lenInBytes > 65535 then
     throw (.expandMessageOutputTooLong lenInBytes)

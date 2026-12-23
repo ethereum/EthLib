@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 public import EthLib.Execution.Proofs.Blocks.AccessListCoverage
 public import EthLib.Execution.Proofs.Blocks.AccessListFollow
 public import EthLib.Execution.Proofs.Blocks.AccessListRebuild
+public import EthLib.Execution.Proofs.Blocks.AccessListSupport
 public import EthLib.Execution.Proofs.Blocks.BaseFeeBound
 public import EthLib.Execution.Proofs.Blocks.BaseFeeChain
 public import EthLib.Execution.Proofs.Blocks.Block
@@ -22,6 +23,7 @@ public import EthLib.Execution.Proofs.Blocks.ChainRunInvariants
 public import EthLib.Execution.Proofs.Blocks.CodeRules
 public import EthLib.Execution.Proofs.Blocks.CodesHashed
 public import EthLib.Execution.Proofs.Blocks.Codes
+public import EthLib.Execution.Proofs.Blocks.Credited
 public import EthLib.Execution.Proofs.Blocks.DaoFork
 public import EthLib.Execution.Proofs.Blocks.EmptyStorage
 public import EthLib.Execution.Proofs.Blocks.EoaEtherProvenance
@@ -38,6 +40,7 @@ public import EthLib.Execution.Proofs.Blocks.IndicatorsKept
 public import EthLib.Execution.Proofs.Blocks.KeepsNonceOrCode
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 public import EthLib.Execution.Proofs.Blocks.NoAccount
+public import EthLib.Execution.Proofs.Blocks.NoEmptyAccount
 public import EthLib.Execution.Proofs.Blocks.Overflow
 public import EthLib.Execution.Proofs.Blocks.ProofOfWork
 public import EthLib.Execution.Proofs.Blocks.Header
@@ -62,6 +65,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.AddCost
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddPath
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AmountBytes
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconRoots
+public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconRootsRing
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderDeposits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderExits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderQueue

@@ -198,10 +198,10 @@ def MessagesStatePaid (fork : Fork) : Prop :=
 
 /-- The state gas paid for one storage word is bounded by its execution charge. -/
 private theorem payKeyWord_stateGas {sender : Address} {index : Nat} {slot : Bytes32}
-    {original current new : U256} {cold : Bool} {p paid : KeyPayment}
-    (h : payKeyWord fork sender index slot original current new cold p = some paid) :
+    {original current new : U256} {access : AccessKind} {p paid : KeyPayment}
+    (h : payKeyWord fork sender index slot original current new access p = some paid) :
     p.pool + 8160 * paid.gasLeft ≤ paid.pool + 8160 * p.gasLeft := by
-  have bound := sstoreStateGas_le fork original current new cold
+  have bound := sstoreStateGas_le fork original current new access
   unfold payKeyWord at h
   dsimp only at h
   -- The credit is nonnegative regardless of which frame paid for the slot.
@@ -326,7 +326,7 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
     exact Nat.zero_le _
   rw [ite_eq_right proof] at h
   by_cases short : budget <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at h
     cases h
     exact Nat.zero_le _

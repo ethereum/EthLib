@@ -51,7 +51,7 @@ def RunMono (run : Evm fork Nat → Except EvmError (Evm fork Nat)) : Prop :=
   ∀ evm k, Follows k (run evm) (run (addGas k evm))
 
 /-- A result of a step that is no success: an error, or a stopped frame with an error. -/
-def StepFails (r : Except EvmError (StepResult fork Nat)) : Prop :=
+def StepFails {Meter : Type} (r : Except EvmError (StepResult fork Meter)) : Prop :=
   (∃ e, r = .error e) ∨ ∃ b, r = .ok (.next b) ∧ b.running = false ∧ b.error ≠ none
 
 /-- The result `lo` of a step fails, or it is a frame `b`, and `hi` is `b` with `k` more gas. -/

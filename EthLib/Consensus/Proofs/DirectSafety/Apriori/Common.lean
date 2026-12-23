@@ -1739,7 +1739,6 @@ theorem selected_capacityWith {x : ForkedBeaconState preset} {high : Nat}
       have := cutoff c member
       omega
     simp [empty]
-  have within : delay ≤ horizonEnd x high := Nat.le_of_not_lt late
   let K := horizonEnd x high - delay
   obtain ⟨f, injective, facts⟩ := injection
   let guarded := fun called : IndexedDepartureCall preset config =>

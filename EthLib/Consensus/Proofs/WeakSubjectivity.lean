@@ -643,16 +643,16 @@ theorem computeWeakSubjectivityPeriodElectra_le
   -- The churn is the rounded maximum of the minimum and the share of the total.
   obtain ⟨_, htotal', -, hchurn⟩ := getBalanceChurnLimit_ok_iff.mp hchurn
   cases htotal.symm.trans htotal'
-  subst hchurn
   generalize hQ : config.CHURN_LIMIT_QUOTIENT.toNat = Q at *
   generalize hm : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = m at *
   generalize hi : preset.EFFECTIVE_BALANCE_INCREMENT.toNat = i at *
   generalize ht : total.toNat = t at *
-  -- A zero increment would make the minimum churn zero, since `m % 0 = m`.
+  -- `m` is a whole number of increments, so it would be zero with a zero increment.
   have hincrement : 0 < i := Nat.pos_of_ne_zero fun zero => by
     rw [zero, Nat.mod_zero] at hwhole
     omega
-  rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div, hQ, hm, hi, ht] at hvalue hpos
+  rw [toNat_roundToIncrement hchurn, UInt64.toNat_max, UInt64.toNat_div, hQ, hm, hi, ht]
+    at hvalue hpos
   rw [hvalue]
   refine Nat.add_le_add_left ?_ _
   generalize hx : max m (t / Q) = x at hvalue hpos
@@ -730,8 +730,7 @@ theorem le_computeWeakSubjectivityPeriodElectra_mainnet
   obtain ⟨_, totalChurn, -, churnValue⟩ := getBalanceChurnLimit_ok_iff.mp churnOk
   cases totalOk.symm.trans totalChurn
   obtain ⟨-, -, hpos, -, hvalue⟩ := balanceChurnPeriod_eq_ok_iff.mp hperiod
-  subst churnValue
-  simp only [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div] at hpos hvalue
+  simp only [toNat_roundToIncrement churnValue, UInt64.toNat_max, UInt64.toNat_div] at hpos hvalue
   have hdelay : Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = 256 := by decide
   have hi : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
   have hQ : Config.mainnet.CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
@@ -787,18 +786,16 @@ private theorem gloasWeightedChurn_bounds
     Except.ok.injEq] at hac
   obtain ⟨_, htotalExit, -, hex⟩ := getExitChurnLimit_ok_iff.mp hex
   cases htotal.symm.trans htotalExit
-  have hconsQ' : config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT ≠ 0 := fun zero => by
-    simp [zero] at hconsQ
-  simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, htotal, liftArith, divChecked,
-    hconsQ', Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hco
-  subst hac hex hco
+  obtain ⟨_, htotalCons, -, hco⟩ := (getConsolidationChurnLimit_ok_iff_of_gloas gloas).mp hco
+  cases htotal.symm.trans htotalCons
+  subst hac
   generalize hQe : config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat = Qe at *
   generalize hQc : config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat = Qc at *
   generalize hm : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = m at *
   generalize hM : config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat = M at *
   generalize hi : preset.EFFECTIVE_BALANCE_INCREMENT.toNat = i at *
   generalize ht : total.toNat = t at *
-  rw [UInt64.toNat_min, toNat_roundToIncrement, toNat_roundToIncrement, UInt64.toNat_max,
+  rw [UInt64.toNat_min, toNat_roundToIncrement hex, toNat_roundToIncrement hco, UInt64.toNat_max,
     UInt64.toNat_div, UInt64.toNat_div, hQe, hQc, hm, hM, hi, ht] at hch
   generalize hx : max m (t / Qe) = x at hch
   -- Rounding to the increment loses less than `i` in each share.
@@ -858,7 +855,9 @@ theorem computeWeakSubjectivityPeriodGloas_le
   obtain ⟨total, churn, htotal, hchurn, hperiod⟩ :=
     computeWeakSubjectivityPeriodGloas_eq_ok_iff.mp h
   obtain ⟨-, -, hpos, -, hvalue⟩ := balanceChurnPeriod_eq_ok_iff.mp hperiod
-  -- A zero increment would make the minimum churn zero, and the activation floor then fails.
+  -- `m` is a whole number of increments, so it would be zero with a zero increment.
+  --
+  -- The activation floor would then fail.
   have hincrement : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     Nat.pos_of_ne_zero fun zero => by
       rw [zero, Nat.mod_zero] at hwhole

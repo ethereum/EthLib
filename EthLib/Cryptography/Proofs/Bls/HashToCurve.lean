@@ -423,9 +423,6 @@ private theorem y2_aux (Zc u t g y1 : Fp2) (h1 : t = Zc * (u * u)) (hy : y1 * y1
   subst h1
   linear_combination (Zc * Zc * (u * u) * (u * u) * (u * u)) * hy
 
-private theorem square_eq_mul (a : Fp2) : FieldOps.square a = a * a := by
-  rw [Cryptography.Fp2.fieldOps_square, Cryptography.Fp2.square_eq Fp.embedding]
-
 /-- The denominator `tv4 = A' * (tv2 = 0 ? Z : -tv2)` is not 0. -/
 private theorem tv4_ne_zero {tv2 tv4 : Fp2}
     (h4 : tv4 = Aprime * (if tv2.isZero then Z else -tv2)) : tv4 ≠ 0 := by
@@ -553,7 +550,7 @@ theorem simpleSwu_eq_affine (u : Fp2) :
     Affine.simpleSwu u = .ok ((simpleSwu u).1 / (simpleSwu u).2.1, (simpleSwu u).2.2) := by
   refine simpleSwu_cases u (fun p => Affine.simpleSwu u = .ok (p.1 / p.2.1, p.2.2)) ?_
   intro tv1 tv2 tv3 tv4 gx1 tv6 h1 h2 h3 h4 hg h6
-  simp only [square_eq_mul, Fp2.one_eq_one] at h1 h2 h3 hg h6
+  simp only [Fp2.fieldOps_square_eq_mul, Fp2.one_eq_one] at h1 h2 h3 hg h6
   dsimp only
   exact affine_eq_parts h1 h2 h3 h4 hg h6
 

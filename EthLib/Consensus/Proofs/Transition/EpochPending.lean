@@ -89,11 +89,7 @@ theorem depositTargetStatus_applyPendingDeposit {deposit : PendingDeposit} (earl
   rw [depositExtras_of_lt_pq early] at added
   have pushed := addValidatorToRegistry_validators_eq_push added
   -- The new validator has no exit before the far future, and no epoch passes the far future.
-  have far : ¬FAR_FUTURE_EPOCH < nextEpoch := by
-    rw [UInt64.lt_iff_toNat_lt]
-    have := nextEpoch.toNat_lt
-    have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-    omega
+  have far : ¬FAR_FUTURE_EPOCH < nextEpoch := UInt64.not_lt.mpr (le_farFuture nextEpoch)
   have small := addValidatorToRegistry_size_lt added
   simp only [depositTargetStatus, getValidator, pushed, Array.findIdx?_push,
     depositRegistryKey_of_lt_pq early]
@@ -110,10 +106,10 @@ theorem depositTargetStatus_applyPendingDeposit {deposit : PendingDeposit} (earl
   | none =>
     simp only [Option.none_or]
     by_cases key : deposit.pubkey = pubkey
-    · simp [getValidatorFromDeposit, depositRegistryKey_of_lt_pq early, DepositExtras.none, key,
-        far, ofNatChecked_of_lt small, liftArith, Except.mapError, bind, Except.bind, pure,
-        Except.pure, Nat.mod_eq_of_lt small]
-    · simp [getValidatorFromDeposit, depositRegistryKey_of_lt_pq early, key]
+    · simp [validatorOfDeposit, validatorOfRounded, depositRegistryKey_of_lt_pq early,
+        DepositExtras.none, key, far, ofNatChecked_of_lt small, liftArith, Except.mapError, bind,
+        Except.bind, pure, Except.pure, Nat.mod_eq_of_lt small]
+    · simp [validatorOfDeposit, validatorOfRounded, depositRegistryKey_of_lt_pq early, key]
 
 /-- At every fork, a deposit keeps the two tests at a key that a validator had before.
 
@@ -147,7 +143,7 @@ theorem depositTargetStatus_applyPendingDeposit_of_ne_or_held {deposit : Pending
     | ok index =>
       simp only [getElem?_toNat_eq_of_ofNatChecked (mapError_ok_iff.mp converted),
         Array.getElem?_push_lt below, Array.getElem?_eq_getElem below]
-  | none => simp [getValidatorFromDeposit, Ne.symm differ]
+  | none => simp [validatorOfDeposit, validatorOfRounded, Ne.symm differ]
 
 /-- At every fork, the tests at a key succeed before a deposit when they succeed after it.
 
@@ -1220,7 +1216,6 @@ theorem processPendingDeposits_finalized
   have before := congrArg (List.count deposit) facts.split
   rw [kept] at fewer
   simp only [List.count_append] at fewer before
-  have bound := facts.movedSublist.count_le deposit
   exact depositWaits_eq_false_iff.mp (facts.noneStop deposit (List.count_pos_iff.mp (by omega)))
 
 /-- A ready first deposit that fits in the churn is applied, and the pass goes on with the rest. -/

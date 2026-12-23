@@ -116,8 +116,7 @@ private theorem activateAtGenesis_eq {state after : BeaconState preset fork} {in
       -- The slashed flag stays.
       (∀ original, state.validators.data[index]? = some original →
         validator.slashed = original.slashed) := by
-  simp only [activateAtGenesis, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, found, balance, read, set⟩ := computed
+  obtain ⟨validator, balance, found, read, -, set⟩ := activateAtGenesis_ok_iff.mp computed
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   refine ⟨inside, _, balance, rfl, getBalanceAt_eq_ok_iff.mp read, ?_, ?_, ?_, ?_⟩
   · split <;> rfl

@@ -564,41 +564,6 @@ theorem exists_loadProtection_of_importKeystorePairs
       simp only [importKeystorePairs, List.getElem?_cons_succ] at imported passed
       exact ih found imported passed
 
-/-- After a key is imported with data, the record limits the blocks of that key.
-
-A block that it accepts meets conditions 1 and 2 of EIP-3076 against those blocks in the data. -/
-theorem checkBlockSigning_of_loadProtection {data held : Interchange} {pubkey : BLSPubkey}
-    {slot : Slot} {root : Root}
-    (passed : (loadProtection (some data) pubkey held).checkBlock pubkey slot root = .ok ()) :
-    checkBlockSigning (data.blocksOf pubkey) slot root = .ok () := by
-  rw [← blocksOf_entriesOf (keys := [pubkey]) (List.mem_singleton_self pubkey)]
-  simp only [loadProtection] at passed
-  split at passed
-  · rename_i empty
-    have none : (data.entriesOf [pubkey]).data = [] := List.isEmpty_iff.mp empty
-    simp [Interchange.blocksOf, none, checkBlockSigning, checkBlockSlot, minBlockSlot, ensure,
-      bind, Except.bind]
-  · exact checkBlockSigning_of_foldl_importFile (files := [data.entriesOf [pubkey]]) passed _
-      (by simp)
-
-/-- After a key is imported with data, the record limits the votes of that key.
-
-A vote that it accepts meets conditions 3, 4 and 5 of EIP-3076 against those votes in the data. -/
-theorem checkAttestationSigning_of_loadProtection {data held : Interchange} {pubkey : BLSPubkey}
-    {source target : Epoch} {root : Root}
-    (passed : (loadProtection (some data) pubkey held).checkAttestation pubkey source target root =
-      .ok ()) :
-    checkAttestationSigning (data.attestationsOf pubkey) source target root = .ok () := by
-  rw [← attestationsOf_entriesOf (keys := [pubkey]) (List.mem_singleton_self pubkey)]
-  simp only [loadProtection] at passed
-  split at passed
-  · rename_i empty
-    have none : (data.entriesOf [pubkey]).data = [] := List.isEmpty_iff.mp empty
-    simp [Interchange.attestationsOf, none, checkAttestationSigning, checkSourceEpoch,
-      checkTargetEpoch, minSourceEpoch, minTargetEpoch, ensure, bind, Except.bind]
-  · exact checkAttestationSigning_of_foldl_importFile (files := [data.entriesOf [pubkey]]) passed _
-      (by simp)
-
 /-- After a key is imported with data, a block that the record accepts is after the key's blocks.
 
 Those are the blocks of the key in the data. -/
@@ -648,6 +613,26 @@ theorem lt_targetEpoch_of_loadProtection {data held : Interchange} {pubkey : BLS
     simp [Interchange.attestationsOf, none]
   · intro old member
     exact lt_targetEpoch_of_importFile passed old (List.mem_append_right _ member)
+
+/-- After a key is imported with data, the record limits the blocks of that key.
+
+A block that it accepts meets conditions 1 and 2 of EIP-3076 against those blocks in the data. -/
+theorem checkBlockSigning_of_loadProtection {data held : Interchange} {pubkey : BLSPubkey}
+    {slot : Slot} {root : Root}
+    (passed : (loadProtection (some data) pubkey held).checkBlock pubkey slot root = .ok ()) :
+    checkBlockSigning (data.blocksOf pubkey) slot root = .ok () :=
+  checkBlockSigning_of_all_lt (lt_slot_of_loadProtection passed)
+
+/-- After a key is imported with data, the record limits the votes of that key.
+
+A vote that it accepts meets conditions 3, 4 and 5 of EIP-3076 against those votes in the data. -/
+theorem checkAttestationSigning_of_loadProtection {data held : Interchange} {pubkey : BLSPubkey}
+    {source target : Epoch} {root : Root}
+    (passed : (loadProtection (some data) pubkey held).checkAttestation pubkey source target root =
+      .ok ()) :
+    checkAttestationSigning (data.attestationsOf pubkey) source target root = .ok () :=
+  checkAttestationSigning_of_all_le_of_all_lt (le_sourceEpoch_of_loadProtection passed)
+    (lt_targetEpoch_of_loadProtection passed)
 
 /-! ## The call -/
 
@@ -852,31 +837,6 @@ private theorem exists_loadProtection_of_importKeystores {accepts : Interchange 
   rw [show new = (importKeystorePairs text limits (some data) state _).2 by rw [← eq]] at passed
   exact exists_loadProtection_of_importKeystorePairs back found imported decoded passed
 
-/-- After a call, a block the record accepts, of a key imported with data, meets two rules. -/
-theorem checkBlockSigning_of_importKeystores {i : Nat} {keystore password : String}
-    {data : Interchange} {key : LocalKey} {slot : Slot} {root : Root}
-    -- The call succeeds with the statuses `statuses` and the new state `new`.
-    (call : importKeystores text limits state request = .ok (statuses, new))
-    -- The request holds the keystore `keystore` at position `i`.
-    (atKeystore : request.keystores[i]? = some keystore)
-    -- It holds the password `password` at the same position.
-    (atPassword : request.passwords[i]? = some password)
-    -- That keystore gets the status imported.
-    (imported : statuses[i]? = some .imported)
-    -- The request sends slashing protection data that reads as `data`.
-    (sent : request.slashingProtection = some (.ok data))
-    -- The keystore decodes, with its password, to the key `key`.
-    (decoded : decodeKeystore text limits keystore password = .ok key)
-    -- After the call, the record accepts a block of the key at `slot` with root `root`.
-    (passed : new.slashingProtection.checkBlock key.pubkey slot root = .ok ()) :
-    -- The block meets conditions 1 and 2 of EIP-3076 against the blocks of the key in the data.
-    checkBlockSigning (data.blocksOf key.pubkey) slot root = .ok () := by
-  obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
-    (accepts := fun record => record.checkBlock key.pubkey slot root = .ok ())
-    (fun _ _ accepted => checkBlock_of_loadProtection accepted) call atKeystore atPassword
-    imported sent decoded passed
-  exact checkBlockSigning_of_loadProtection accepted
-
 /-- After a call, a block the record accepts, of a key imported with data, is after its blocks. -/
 theorem lt_slot_of_importKeystores {i : Nat} {keystore password : String}
     {data : Interchange} {key : LocalKey} {slot : Slot} {root : Root}
@@ -902,9 +862,9 @@ theorem lt_slot_of_importKeystores {i : Nat} {keystore password : String}
     imported sent decoded passed
   exact lt_slot_of_loadProtection accepted
 
-/-- After a call, a vote the record accepts, of a key imported with data, meets three rules. -/
-theorem checkAttestationSigning_of_importKeystores {i : Nat} {keystore password : String}
-    {data : Interchange} {key : LocalKey} {source target : Epoch} {root : Root}
+/-- After a call, a block the record accepts, of a key imported with data, meets two rules. -/
+theorem checkBlockSigning_of_importKeystores {i : Nat} {keystore password : String}
+    {data : Interchange} {key : LocalKey} {slot : Slot} {root : Root}
     -- The call succeeds with the statuses `statuses` and the new state `new`.
     (call : importKeystores text limits state request = .ok (statuses, new))
     -- The request holds the keystore `keystore` at position `i`.
@@ -917,17 +877,16 @@ theorem checkAttestationSigning_of_importKeystores {i : Nat} {keystore password 
     (sent : request.slashingProtection = some (.ok data))
     -- The keystore decodes, with its password, to the key `key`.
     (decoded : decodeKeystore text limits keystore password = .ok key)
-    -- After the call, the record accepts a vote of the key from `source` to `target`.
-    (passed : new.slashingProtection.checkAttestation key.pubkey source target root = .ok ()) :
-    -- The vote meets conditions 3, 4 and 5 of EIP-3076 against the votes of the key in the data.
-    checkAttestationSigning (data.attestationsOf key.pubkey) source target root = .ok () := by
-  obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
-    (accepts := fun record => record.checkAttestation key.pubkey source target root = .ok ())
-    (fun _ _ accepted => checkAttestation_of_loadProtection accepted) call atKeystore atPassword
-    imported sent decoded passed
-  exact checkAttestationSigning_of_loadProtection accepted
+    -- After the call, the record accepts a block of the key at `slot` with root `root`.
+    (passed : new.slashingProtection.checkBlock key.pubkey slot root = .ok ()) :
+    -- The block meets conditions 1 and 2 of EIP-3076 against the blocks of the key in the data.
+    checkBlockSigning (data.blocksOf key.pubkey) slot root = .ok () :=
+  checkBlockSigning_of_all_lt
+    (lt_slot_of_importKeystores call atKeystore atPassword imported sent decoded passed)
 
-/-- After a call, a vote the record accepts, of a key imported with data, is after its votes. -/
+/-- After a call, a vote the record accepts, of a key imported with data, bounds its votes.
+
+Its source is at least, and its target after, those of each vote of the key in the data. -/
 theorem sourceEpoch_targetEpoch_of_importKeystores {i : Nat} {keystore password : String}
     {data : Interchange} {key : LocalKey} {source target : Epoch} {root : Root}
     -- The call succeeds with the statuses `statuses` and the new state `new`.
@@ -953,6 +912,30 @@ theorem sourceEpoch_targetEpoch_of_importKeystores {i : Nat} {keystore password 
     imported sent decoded passed
   exact fun old member => ⟨le_sourceEpoch_of_loadProtection accepted old member,
     lt_targetEpoch_of_loadProtection accepted old member⟩
+
+/-- After a call, a vote the record accepts, of a key imported with data, meets three rules. -/
+theorem checkAttestationSigning_of_importKeystores {i : Nat} {keystore password : String}
+    {data : Interchange} {key : LocalKey} {source target : Epoch} {root : Root}
+    -- The call succeeds with the statuses `statuses` and the new state `new`.
+    (call : importKeystores text limits state request = .ok (statuses, new))
+    -- The request holds the keystore `keystore` at position `i`.
+    (atKeystore : request.keystores[i]? = some keystore)
+    -- It holds the password `password` at the same position.
+    (atPassword : request.passwords[i]? = some password)
+    -- That keystore gets the status imported.
+    (imported : statuses[i]? = some .imported)
+    -- The request sends slashing protection data that reads as `data`.
+    (sent : request.slashingProtection = some (.ok data))
+    -- The keystore decodes, with its password, to the key `key`.
+    (decoded : decodeKeystore text limits keystore password = .ok key)
+    -- After the call, the record accepts a vote of the key from `source` to `target`.
+    (passed : new.slashingProtection.checkAttestation key.pubkey source target root = .ok ()) :
+    -- The vote meets conditions 3, 4 and 5 of EIP-3076 against the votes of the key in the data.
+    checkAttestationSigning (data.attestationsOf key.pubkey) source target root = .ok () := by
+  have bounds := sourceEpoch_targetEpoch_of_importKeystores call atKeystore atPassword imported
+    sent decoded passed
+  exact checkAttestationSigning_of_all_le_of_all_lt (fun old member => (bounds old member).1)
+    (fun old member => (bounds old member).2)
 
 /-- A request with no keystore succeeds with no status, whatever its slashing protection data. -/
 theorem importKeystores_of_keystores_eq_nil (empty : request.keystores = [])

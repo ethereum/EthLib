@@ -33,7 +33,6 @@ private theorem listSlices_none_eq (element : Desc) (cap : Nat) (data : Bytes)
   unfold listSlices
   by_cases h1 : data.size ≥ 2 ^ (8 * bytesPerOffset)
   · simp [h1, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
-  have h1' : data.size < 2 ^ (8 * bytesPerOffset) := Nat.lt_of_not_le h1
   by_cases h2 : data.size = 0
   · simp [h2]
   cases hf : element.fixedSize with
@@ -45,7 +44,6 @@ private theorem listSlices_none_eq (element : Desc) (cap : Nat) (data : Bytes)
     by_cases hw : width = 0 <;> by_cases hm : data.size % width = 0 <;>
       simp [h1, h2, hw, hm, h3]
   | none =>
-    have hb : bytesPerOffset = 4 := rfl
     simp [h1, h2]
     generalize readUint data 0 bytesPerOffset = first
     by_cases hd : data.size < first

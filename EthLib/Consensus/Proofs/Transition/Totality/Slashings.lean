@@ -246,11 +246,6 @@ theorem processSlashings_total
     unfold slashingsSum
     rw [sumOk]
     rfl
-  have product' : (sum * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER).toNat =
-      sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat := by
-    rw [UInt64.toNat_mul, Nat.mod_eq_of_lt]
-    rw [sumVal]
-    simpa [slashedBalanceSum] using slashed
   have mulOk : liftAccessor (liftArith (mulChecked sum
       (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER)) =
       .ok (sum * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER) := by

@@ -39,7 +39,11 @@ The specification raises an error on a division by zero and on a remainder by ze
 
 In Lean a division of 64-bit integers by zero returns zero, and a remainder returns the dividend.
 
-So with a zero divisor a step can succeed in Lean where the specification fails.
+Some of these divisions are checked and fail on zero, as the specification does.
+
+Others are not, so with a zero divisor a step can succeed in Lean where the specification fails.
+
+Either way, a proof that a step succeeds needs the divisor positive.
 
 The lengths of the circular buffers are not listed here.
 
@@ -49,7 +53,7 @@ structure Preset.DivisorsPositive (preset : Preset) : Prop where
   slotsPerEpoch : preset.SLOTS_PER_EPOCH ≠ 0
   -- It also counts balances in increments, as the slashings do at every fork.
   --
-  -- The update of a balance outside its band takes a remainder by it.
+  -- Rounding a churn or a balance down to an increment takes a remainder by it.
   increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0
   -- The update of an effective balance divides the increment by the hysteresis quotient.
   hysteresis : preset.HYSTERESIS_QUOTIENT ≠ 0
@@ -65,18 +69,26 @@ structure Preset.DivisorsPositive (preset : Preset) : Prop where
   syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0
   -- The count of committees is the active validators of a slot over the target committee size.
   committeeSize : preset.TARGET_COMMITTEE_SIZE ≠ 0
-  -- The base rewards divide by the quotient of the proposer reward.
+  -- The proposer share of a base reward divides by the quotient of the proposer reward.
   proposerReward : preset.PROPOSER_REWARD_QUOTIENT ≠ 0
   -- The inactivity penalty divides by the quotient of its fork.
   --
-  -- From Altair that division is checked, so the specification and Lean agree there.
-  --
-  -- A checked division fails on zero in both, but a proof that a step succeeds needs it positive.
-  --
-  -- So a proof that the penalty succeeds still needs the quotient positive.
+  -- That division fails on zero, so a proof that the penalty succeeds needs the quotient positive.
   inactivityPenalty : preset.INACTIVITY_PENALTY_QUOTIENT ≠ 0
   inactivityPenaltyAltair : preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR ≠ 0
   inactivityPenaltyBellatrix : preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX ≠ 0
+
+/-- The inactivity penalty quotient of each fork is positive. -/
+theorem Preset.DivisorsPositive.inactivityQuotient {preset : Preset} {fork : Base.Fork}
+    (positive : preset.DivisorsPositive) :
+    (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0 := by
+  unfold parameters
+  dsimp only
+  split
+  · exact positive.inactivityPenaltyBellatrix
+  · split
+    · exact positive.inactivityPenaltyAltair
+    · exact positive.inactivityPenalty
 
 /-- Each divisor of the mainnet preset is positive. -/
 theorem Preset.divisorsPositive_mainnet : Preset.mainnet.DivisorsPositive := by

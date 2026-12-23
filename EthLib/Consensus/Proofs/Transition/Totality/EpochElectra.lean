@@ -59,7 +59,7 @@ private theorem foldlM_applyPendingDeposit_effectiveBalance_lt {config : Config}
         rcases Array.mem_push.mp member' with member' | rfl
         · exact held validator member'
         · exact Nat.lt_of_le_of_lt
-            (UInt64.le_iff_toNat_le.mp (getValidatorFromDeposit_effectiveBalance_le _ _ _))
+            (UInt64.le_iff_toNat_le.mp (validatorOfDeposit_effectiveBalance_le _ _ _))
             (amounts deposit member))
     old computed
 
@@ -302,7 +302,6 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     ∃ after, processEpoch config checks state = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
-  have notBefore : ¬fork < .pectra := Nat.not_lt.mpr electra
   have next : state.slot.toNat + 1 < 2 ^ 64 := by
     have := roots.reach
     have := roots.twoSlots
@@ -479,7 +478,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
   obtain ⟨deposited, depositedOk, loaded7, matched7, supply7, size7, consolidations7, epoch7,
     -, -, -, capped7⟩ := processPendingDeposits_total config checks reset electra
     -- The withdrawal delay of a legacy deposit fits below the ceiling's room.
-    (fun _ => by rw [currentEpoch6]; omega) configPositive.exitQuotient
+    (fun _ => by rw [currentEpoch6]; omega) configPositive.exitQuotient positive.increment
     (by rw [load6]; exact loaded)
     (by rw [frame6]; exact matched5)
     (fun altair => by

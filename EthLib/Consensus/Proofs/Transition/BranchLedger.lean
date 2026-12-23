@@ -952,7 +952,6 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
     split
     · rename_i zero
       obtain ⟨credit0, -, slash0⟩ := zero
-      have credit0' : (∑ i ∈ positions with recent i, base i) + syncProposer = 0 := credit0
       suffices empty : props = ∅ by rw [empty]; rfl
       by_contra nonempty
       rcases tally.propsPos (Finset.nonempty_iff_ne_empty.mpr nonempty) with

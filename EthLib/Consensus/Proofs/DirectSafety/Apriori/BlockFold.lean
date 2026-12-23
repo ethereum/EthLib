@@ -954,7 +954,6 @@ private theorem blockReplay_early
       (BlockFrame.foldlM (fun _ _ _ one => frame_processDepositRequest one) requestsList)
     (RegistryLifecycle.foldlM (fun _ _ _ one => registryLifecycle_processDepositRequest one)
           requestsList)
-  have syncFrame := frame_processSyncAggregate syncOk
   have composite :=
     ((operationReplay_header (x := x) (high := high) (rounding := rounding) electra
       headerOk).guarded G).append
@@ -1121,7 +1120,7 @@ private theorem stage_builderRequests {guard : Ownership → Prop} {x : ForkedBe
   -- Each request writes only the registry of builders.
   have kept : SixKept s t := SixKept.trans
     (foldlM_ok_rel SixKept refl SixKept.trans (fun _ _ _ one => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq one
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders one
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩) depositsOk)
     (foldlM_ok_rel SixKept refl SixKept.trans (fun _ _ _ one => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders one

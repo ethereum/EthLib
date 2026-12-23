@@ -353,8 +353,6 @@ private theorem RunBounded.of_processBlock
       (slashedBalanceSum after - slashedBalanceSum state) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
       blockRewardCap preset state ≤ budget)
-    -- The state before has its shape.
-    (shaped : Shaped state)
     -- The effective balances after the block are within their caps.
     (cappedAfter : EffectiveBalancesCapped after)
     -- The current epoch plus one plus the longest lookahead is at most the exit ceiling.
@@ -394,7 +392,6 @@ private theorem RunBounded.of_processBlock
     simp only [UInt64.toNat_zero] at this
     omega
   have increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT := UInt64.lt_iff_toNat_lt.mpr positive
-  have capped := shaped.capped
   have effectiveLe := holds.effective_le baseRun le
   -- The effective balances rise by at most `MAX_EFFECTIVE_BALANCE` for each new validator.
   --
@@ -579,13 +576,6 @@ private theorem ChainCharge.of_processBlock
     omega
   have sharesLe := Nat.mul_le_mul_right (departingAt state (getCurrentEpoch state).toNat) shareLe
   rw [Nat.mul_assoc] at sharesLe
-  have share := Nat.div_mul_le_self
-    (flagRewardWeight preset (blockPerIncrement preset state) after -
-      flagRewardWeight preset (blockPerIncrement preset state) state) 448
-  have cappedBefore := Nat.min_le_left
-    (flagRewardWeight preset (blockPerIncrement preset state) state)
-    (448 * (step.rewards +
-      preset.departureReward * departingAt state (getCurrentEpoch state).toNat))
   -- The weight after the block is within its cap, so the cap stays.
   have weightCapped : min (flagRewardWeight preset (blockPerIncrement preset state) after)
       (448 * (step.rewards +
@@ -805,12 +795,9 @@ theorem ChainHolds.of_processBlock
   have whistle := covers.whistle_le fork (slashedBalanceSum after - slashedBalanceSum state)
   have whistleCover := covers.whistle
   have slashedCover := covers.slashed
-  -- So the whistleblower rewards and the rise of the slashed balances stay within their bounds.
+  -- So the whistleblower rewards stay within their bound.
   have whistledLe : whistled + (slashedBalanceSum after - slashedBalanceSum state) /
       (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤ step.whistle := by
-    omega
-  have raisedLe : raised' + (slashedBalanceSum after - slashedBalanceSum state) ≤
-      step.slashed := by
     omega
   -- After the block, flags are set only at active validators, and effective balances capped.
   have flagsAfter := holds.flagged.of_processBlock blockOk
@@ -854,7 +841,7 @@ theorem ChainHolds.of_processBlock
         (448 * (step.rewards +
           preset.departureReward * departingAt state (getCurrentEpoch state).toNat))
       omega)
-    (by have := charge.slashed; omega) (by omega) holds.shaped shaped.capped
+    (by have := charge.slashed; omega) (by omega) shaped.capped
     (baseRun.first_le_ceilingAt fits started) bounded blockOk
   -- Spending before the blocks is spending after them, so the raised conditions apply.
   rw [← RunStart.spend_afterChain] at raisedRun
@@ -1248,8 +1235,11 @@ private theorem slashingTurn_exitRoom
     exact ⟨exited, ok⟩
 
 /-- At the turn of an attester slashing of a block, slashing any validator in the registry succeeds.
--/
-theorem slashValidator_total_of_block [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+
+It needs a first penalty quotient that is not zero. -/
+theorem slashValidator_total_of_block
+    -- The slashings vector has a nonzero length.
+    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     -- The start of the bounds, the block step, the limits, the counts, and the state before.
     {start : RunStart} {step : BlockStep} {limits : BlockLimits}
     {budget epochs lastEpoch startEpoch blocks : Nat} {forked : ForkedBeaconState preset}
@@ -1268,6 +1258,8 @@ theorem slashValidator_total_of_block [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
     -- An engine, a block, the state at its slot, the state at the turn, and a position `j`.
     {fork : Fork} {engine : ExecutionEngine preset fork}
     {block : BeaconBlock preset fork} {advanced turn : BeaconState preset fork} {j : Nat}
+    -- The quotient of the first penalty is not zero at the fork of the block.
+    (penalty : (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0)
     -- The slots up to the block take `forked` to `advanced`, at the fork of the block.
     (advancedOk : advanceSlotsAcross config checks
       (block.slot.toNat - forked.state.slot.toNat) forked = .ok ⟨fork, advanced⟩)
@@ -1331,7 +1323,16 @@ theorem slashValidator_total_of_block [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
     bounded.deposits atJ named read
   have exitTurn := slashingTurn_exitRoom conditions fits covers.ceiling withdrawable
     activationIncrement advancedHolds raised le turned bounded.withdrawals capped inside
-  refine slashValidator_total_of_room found ⟨exitTurn, ?_, Uint64.ne_zero_of_neZero_toNat,
+  -- The whistleblower quotient is at least 512, and the chain has a positive proposer quotient.
+  have divisors : preset.SlashingDivisorsPositive fork :=
+    { penalty
+      reward := fun zero => by
+        have := covers.quotient fork
+        rw [zero, UInt64.toNat_zero] at this
+        omega
+      share := fun _ => conditions.run.positive.proposerReward }
+  refine slashValidator_total_of_room divisors found
+    ⟨exitTurn, ?_, Uint64.ne_zero_of_neZero_toNat,
     slashedRoom, rewardRoom, ⟨block.proposerIndex, _, turnProposer,
       getBalance_eq_ok_iff.mpr (Array.getElem?_eq_getElem proposerInside),
       balanceRoom _ _ (Array.getElem?_eq_getElem proposerInside)⟩,

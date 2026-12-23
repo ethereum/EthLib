@@ -124,42 +124,6 @@ theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
   rw [List.mem_singleton.mp member]
   exact below
 
-/-- Two states that chain steps reach from one state have the same count of committees per slot.
-
-The epoch must be at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
-
-Neither run may cross into PQ, whose upgrade changes the registry and the rule of the count.
--/
-theorem getCommitteeCountPerSlot_eq_of_chainSteps {config : Config} {checks : SignatureChecks}
-    {base duty last : ForkedBeaconState preset} {epoch : Epoch}
-    -- The epoch is at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
-    (fixed : epoch ≤ activityFixedEpoch base.state)
-    -- Chain steps reach the duty state from the common state.
-    (toDuty : Relation.ReflTransGen (ChainStep config checks) base duty)
-    -- Chain steps reach the later state from the common state.
-    (toLast : Relation.ReflTransGen (ChainStep config checks) base last)
-    -- The run to the duty state does not cross into PQ.
-    (dutyWithin : PqUncrossed base.fork duty.fork)
-    -- The run to the later state does not cross into PQ.
-    (lastWithin : PqUncrossed base.fork last.fork) :
-    getCommitteeCountPerSlot config last.state epoch =
-      getCommitteeCountPerSlot config duty.state epoch := by
-  -- Both states are before PQ, or both are from PQ, so the two forks give one rule of the count.
-  have rules : getCommitteeCountPerSlot config last.state epoch =
-      getCommitteeCountPerSlot config last.state epoch duty.fork := by
-    by_cases late : Fork.pq ≤ duty.fork
-    · have lastLate : Fork.pq ≤ last.fork := Nat.le_trans
-        (dutyWithin.resolve_left (Nat.not_lt.mpr late)) (fork_le_of_chainSteps toLast)
-      simp only [getCommitteeCountPerSlot, committeeCountOf, late, lastLate, ↓reduceIte]
-    · have lastEarly : ¬Fork.pq ≤ last.fork := fun lastLate => late (Nat.le_trans
-        (lastWithin.resolve_left (Nat.not_lt.mpr lastLate)) (fork_le_of_chainSteps toDuty))
-      simp only [getCommitteeCountPerSlot, committeeCountOf, late, lastEarly, ↓reduceIte]
-  rw [rules]
-  have keptLast := activeKept_of_chainSteps toLast lastWithin
-  have keptDuty := activeKept_of_chainSteps toDuty dutyWithin
-  exact (keptLast.getCommitteeCountPerSlot_eq fixed duty.fork).trans
-    (keptDuty.getCommitteeCountPerSlot_eq fixed duty.fork).symm
-
 /-- Before Electra, an honest aggregate has its index below the count in a later state of its chain.
 
 The count is the number of committees of a slot, in the target epoch of the aggregate.

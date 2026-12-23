@@ -381,11 +381,9 @@ private theorem logStep_stateFree (n : Nat) :
 private theorem stackOnlyStep_stateFree {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : stackOnlyStep fork op = some run) : StateFree run := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  cases op <;> simp only [stackOnlyStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
   all_goals first
-    | cases hstep
     | with_reducible exact unaryOp_stateFree _ _
     | with_reducible exact binaryOp_stateFree _ _
     | with_reducible exact ternaryOp_stateFree _ _
@@ -430,22 +428,17 @@ private theorem memoryDataStep_stateFree {op : Op}
 private theorem returnOpStep_stateFree {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : returnOpStep fork op = some run) : StateFree run := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  · subst hstep
-    exact returnStep_stateFree
-  · split at hstep
-    · cases hstep
-      exact revertStep_stateFree
-    · cases hstep
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  · exact returnStep_stateFree
+  · exact revertStep_stateFree
 
 private theorem environmentStep_stateFree {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some run) : StateFree run := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
   all_goals first
-    | cases hstep
     | with_reducible exact blockhashStep_stateFree
     | with_reducible exact blobhashStep_stateFree _
     | with_reducible exact readFrame_stateFree _ _ fun _ _ => rfl
@@ -733,8 +726,8 @@ private theorem extcodesizeStep_keeps :
   all_goals first
     | (have _ : fork ≥ .berlin := berlin
        generalize GasMeter.charge e1.gas (externalBaseCost fork
-         (decide ¬Base.toAddressMasked word ∈ e1.substate.accessedAddresses)) = c)
-    | generalize GasMeter.charge e1.gas (externalBaseCost fork false) = c
+         (AccessKind.of (Base.toAddressMasked word) e1.substate.accessedAddresses)) = c)
+    | generalize GasMeter.charge e1.gas (externalBaseCost fork .warm) = c
   all_goals
     cases c with
     | error e => exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
@@ -797,10 +790,10 @@ private theorem extcodecopyStep_keeps :
   all_goals first
     | (have _ : fork ≥ .berlin := berlin
        generalize GasMeter.charge e1.gas (externalBaseCost fork
-         (decide ¬Base.toAddressMasked word ∈ e1.substate.accessedAddresses) +
+         (AccessKind.of (Base.toAddressMasked word) e1.substate.accessedAddresses) +
            GasCosts.OPCODE_COPY_PER_WORD * wordCount size.toNat +
            (extendMemory e1.memory.size [(start, size)]).cost) = c)
-    | generalize GasMeter.charge e1.gas (externalBaseCost fork false +
+    | generalize GasMeter.charge e1.gas (externalBaseCost fork .warm +
            GasCosts.OPCODE_COPY_PER_WORD * wordCount size.toNat +
            (extendMemory e1.memory.size [(start, size)]).cost) = c
   all_goals
@@ -829,9 +822,9 @@ private theorem extcodecopyStep_keeps :
 
 /-- The write of SSTORE once it has read its slot: refill, pay, check the frame, write. -/
 private def sstoreWrite (address : Address) (key : Bytes32) (original current new : U256)
-    (cold : Bool) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
+    (access : AccessKind) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let evm := refillSlotStateGas evm address key (sstoreStateRefill fork original current new)
-  let evm ← chargeGas evm (sstoreCost fork original current new cold)
+  let evm ← chargeGas evm (sstoreCost fork original current new access)
   let evm ← chargeSlotStateGas evm address key (sstoreStateGas fork original current new)
   if evm.message.isStatic then
     throw .writeInStaticContext
@@ -847,9 +840,9 @@ private def sstoreRest (word new : U256) (evm : Evm fork Meter) :
   let address := evm.message.currentTarget
   let original := evm.state.getStorageOriginal address key
   let current := evm.state.getStorage address key
-  let (cold, evm) := accessStorageKey evm address key
+  let (access, evm) := accessStorageKey evm address key
   let evm := recordStorageRead evm address key
-  keepReads evm id (sstoreWrite address key original current new cold evm)
+  keepReads evm id (sstoreWrite address key original current new access evm)
 
 omit [GasMeter Meter] in
 private theorem popWord_cons {evm : Evm fork Meter} {x : U256} {rest : List U256}
@@ -902,28 +895,28 @@ private theorem chargeSlotStateGas_withState (evm : Evm fork Meter)
         rfl
 
 private theorem sstoreWrite_keeps {address : Address} {key : Bytes32} {original current new : U256}
-    -- Take whether the slot is cold, a frame, and another state.
-    {cold : Bool} {evm : Evm fork Meter} {other : State.TransactionState}
+    -- Take whether the slot is cold or warm, a frame, and another state.
+    {access : AccessKind} {evm : Evm fork Meter} {other : State.TransactionState}
     -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
     -- The transaction has already written the account of the slot, or it is in the first set.
     (ha : address ∈ evm.state.accountWrites ∨ account address) :
     -- A failure of the SSTORE write that does not abort the run is the same with the other state.
-    (∀ err, sstoreWrite address key original current new cold evm = .error err →
+    (∀ err, sstoreWrite address key original current new access evm = .error err →
         err.aborts = false →
-        sstoreWrite address key original current new cold { evm with state := other } =
+        sstoreWrite address key original current new access { evm with state := other } =
           .error err) ∧
       -- Take a success of the write.
-      ∀ a1, sstoreWrite address key original current new cold evm = .ok a1 →
+      ∀ a1, sstoreWrite address key original current new access evm = .ok a1 →
         -- With the other state, the write succeeds too.
-        ∃ a2, sstoreWrite address key original current new cold { evm with state := other } =
+        ∃ a2, sstoreWrite address key original current new access { evm with state := other } =
           -- The two frames agree on the sets.
           .ok a2 ∧ FrameAgrees account slot code a1 a2 := by
   simp only [sstoreWrite, refillSlotStateGas_withState, chargeGas_withState,
     chargeSlotStateGas_withState, bind_map_left]
   rcases h4 : chargeGas
       (refillSlotStateGas evm address key (sstoreStateRefill fork original current new))
-      (sstoreCost fork original current new cold) with e | f4
+      (sstoreCost fork original current new access) with e | f4
   · exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
   have s4 : f4.state = evm.state :=
     (chargeGas_sameContext h4).state.trans (state_refillSlotStateGas _ _ _ _)
@@ -1013,7 +1006,7 @@ private theorem sstoreRest_ok {word new : U256} {evm a1 : Evm fork Meter}
   simp only [sstoreRest] at h ⊢
   simp only [horig, hcur, accessStorageKey_withState]
   rcases hacc : accessStorageKey evm evm.message.currentTarget (U256.toBeBytes word) with
-    ⟨cold, g⟩
+    ⟨access, g⟩
   simp only [hacc] at h ⊢
   have sg : g.state = evm.state := by
     have := state_accessStorageKey evm evm.message.currentTarget (U256.toBeBytes word)
@@ -1026,7 +1019,7 @@ private theorem sstoreRest_ok {word new : U256} {evm a1 : Evm fork Meter}
   obtain ⟨herr, hok⟩ := sstoreWrite_keeps (original :=
     evm.state.getStorageOriginal evm.message.currentTarget (U256.toBeBytes word))
     (current := evm.state.getStorage evm.message.currentTarget (U256.toBeBytes word))
-    (new := new) (cold := cold) (key := U256.toBeBytes word) hagE (.inr hcurrent)
+    (new := new) (access := access) (key := U256.toBeBytes word) hagE (.inr hcurrent)
   have hrec : recordStorageRead { g with state := other } evm.message.currentTarget
       (U256.toBeBytes word) =
       { recordStorageRead g evm.message.currentTarget (U256.toBeBytes word) with
@@ -1138,26 +1131,26 @@ private theorem finishSelfdestruct_keeps {beneficiary : Address} {refund : Nat}
     exact ⟨_, rfl, rfl, ht⟩
 
 /-- The rest of SELFDESTRUCT once it has read its beneficiary: price, pay, then finish. -/
-private def selfdestructWrite (beneficiary : Address) (cold : Bool) (evm : Evm fork Meter) :
+private def selfdestructWrite (beneficiary : Address) (access : AccessKind) (evm : Evm fork Meter) :
     Except EvmError (Evm fork Meter) := do
   let originator := evm.message.currentTarget
   let createsAccount := selfdestructCreatesAccount fork evm.state originator beneficiary
   let refund :=
     if originator ∈ evm.substate.accountsToDelete then 0
     else selfdestructRefund fork
-  let evm ← chargeGas evm (selfdestructCost fork cold createsAccount)
+  let evm ← chargeGas evm (selfdestructCost fork access createsAccount)
   let evm ← chargeStateGas evm (selfdestructStateGas fork createsAccount)
   finishSelfdestruct fork beneficiary refund evm
 
 private theorem selfdestructStep_eq (evm : Evm fork Meter) : selfdestructStep fork evm = (do
     if fork ≥ .glamsterdam ∧ evm.message.isStatic then throw .writeInStaticContext
     let (word, evm) ← popWord evm
-    let (cold, evm) := accessAddress evm (toAddressMasked word)
-    checkGas evm (selfdestructCost fork cold false)
+    let (access, evm) := accessAddress evm (toAddressMasked word)
+    checkGas evm (selfdestructCost fork access false)
     let evm := recordAccountRead evm (toAddressMasked word)
-    keepReads evm id (selfdestructWrite (toAddressMasked word) cold evm)) := rfl
+    keepReads evm id (selfdestructWrite (toAddressMasked word) access evm)) := rfl
 
-private theorem selfdestructWrite_keeps {beneficiary : Address} {cold : Bool}
+private theorem selfdestructWrite_keeps {beneficiary : Address} {access : AccessKind}
     -- Take a frame and another state.
     {evm : Evm fork Meter} {other : State.TransactionState}
     -- The state of the frame and the other state agree on the three sets.
@@ -1167,12 +1160,12 @@ private theorem selfdestructWrite_keeps {beneficiary : Address} {cold : Bool}
     -- The beneficiary is in the first set.
     (hb : account beneficiary) :
     -- Each failure of the rest of SELFDESTRUCT after its read is the same with the other state.
-    (∀ err, selfdestructWrite beneficiary cold evm = .error err →
-        selfdestructWrite beneficiary cold { evm with state := other } = .error err) ∧
+    (∀ err, selfdestructWrite beneficiary access evm = .error err →
+        selfdestructWrite beneficiary access { evm with state := other } = .error err) ∧
       -- Take a success of that rest.
-      ∀ a1, selfdestructWrite beneficiary cold evm = .ok a1 →
+      ∀ a1, selfdestructWrite beneficiary access evm = .ok a1 →
         -- With the other state, it succeeds too.
-        ∃ a2, selfdestructWrite beneficiary cold { evm with state := other } = .ok a2 ∧
+        ∃ a2, selfdestructWrite beneficiary access { evm with state := other } = .ok a2 ∧
           -- The two frames agree on the sets.
           FrameAgrees account slot code a1 a2 := by
   have hcreates : selfdestructCreatesAccount fork other evm.message.currentTarget beneficiary =
@@ -1182,7 +1175,7 @@ private theorem selfdestructWrite_keeps {beneficiary : Address} {cold : Bool}
       hag.accountExists_eq (.inr hb)]
   simp only [selfdestructWrite, hcreates, chargeGas_withState, chargeStateGas_withState,
     bind_map_left]
-  rcases h4 : chargeGas evm (selfdestructCost fork cold
+  rcases h4 : chargeGas evm (selfdestructCost fork access
       (selfdestructCreatesAccount fork evm.state evm.message.currentTarget beneficiary)) with
     e | f4
   · exact ⟨fun _ h => h, fun _ h => by cases h⟩
@@ -1216,35 +1209,32 @@ private theorem selfdestructStep_keeps :
       simp [selfdestructStep_eq, static, popWord_of_nil (evm := { e1 with state := s' }) hs,
         bind, Except.bind]
   obtain ⟨f1, hp1, -, -⟩ := popWord_cons hs
-  rcases hacc : accessAddress f1 (toAddressMasked word) with ⟨cold, g⟩
+  rcases hacc : accessAddress f1 (toAddressMasked word) with ⟨access, g⟩
   have sg : g.state = e1.state ∧ g.message = e1.message := by
     obtain ⟨_, hg⟩ := accessAddress_snd f1 (toAddressMasked word)
     rw [hacc] at hg
     simp only at hg
     rw [hg]
     exact ⟨(popWord_sameContext hp1).state, (popWord_sameContext hp1).message⟩
-  have hacc2 : accessAddress { f1 with state := s } (toAddressMasked word) =
-      (cold, { g with state := s }) := by
-    rw [accessAddress_withState, hacc]
-  rcases hcheck : checkGas g (selfdestructCost fork cold false) with e | ⟨⟩
+  rcases hcheck : checkGas g (selfdestructCost fork access false) with e | ⟨⟩
   · exact keeps_of_error (error := e) fun s' => by
-      have hcheck2 : checkGas { g with state := s' } (selfdestructCost fork cold false) =
+      have hcheck2 : checkGas { g with state := s' } (selfdestructCost fork access false) =
           .error e := hcheck
       rw [selfdestructStep_eq]
       simp only [static, ↓reduceIte, popWord_withState, hp1, Base.map_ok, Base.ok_bind,
         accessAddress_withState, hacc, hcheck2]
       rfl
-  have hcheck2 : checkGas { g with state := s } (selfdestructCost fork cold false) = .ok () :=
+  have hcheck2 : checkGas { g with state := s } (selfdestructCost fork access false) = .ok () :=
     hcheck
   have k1 : selfdestructStep fork e1 = keepReads (recordAccountRead g (toAddressMasked word)) id
-      (selfdestructWrite (toAddressMasked word) cold
+      (selfdestructWrite (toAddressMasked word) access
         (recordAccountRead g (toAddressMasked word))) := by
     rw [selfdestructStep_eq]
     simp only [static, ↓reduceIte, hp1, Base.ok_bind, hacc, hcheck]
   have k2 : selfdestructStep fork { e1 with state := s } =
       keepReads { recordAccountRead g (toAddressMasked word) with
           state := s.recordAccountRead (toAddressMasked word) } id
-        (selfdestructWrite (toAddressMasked word) cold
+        (selfdestructWrite (toAddressMasked word) access
           { recordAccountRead g (toAddressMasked word) with
             state := s.recordAccountRead (toAddressMasked word) }) := by
     rw [selfdestructStep_eq]
@@ -1266,7 +1256,7 @@ private theorem selfdestructStep_keeps :
         (s.recordAccountRead (toAddressMasked word)) := by
       simp only [recordAccountRead, sg.1]
       exact hrel.state.recordAccountRead _
-    obtain ⟨herr, hok⟩ := selfdestructWrite_keeps (cold := cold) hag
+    obtain ⟨herr, hok⟩ := selfdestructWrite_keeps (access := access) hag
       (by simp only [recordAccountRead, sg.2]; exact hcurrent) hb
     exact keepReads_keeps hag (fun err h _ => herr err h) hok h
 
@@ -1398,11 +1388,9 @@ private theorem setselfdelegateStep_keeps :
 private theorem accountStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) : KeepsAgreement account slot code run := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
+  cases op <;> simp only [accountStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
   all_goals first
-    | cases hstep
     | with_reducible exact balanceStep_keeps
     | with_reducible exact selfbalance_keeps
     | with_reducible exact extcodesizeStep_keeps
@@ -1421,7 +1409,7 @@ private theorem transientStorageStep_keeps {op : Op}
     (hstep : transientStorageStep fork op = some run) :
     KeepsAgreement account slot code run := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+    cases hstep
   · exact tloadStep_keeps
   · exact tstoreStep_keeps
   · exact vouchStep_keeps
@@ -1617,13 +1605,9 @@ private theorem instruction_keeps {op : Op}
       fun h => (memoryDataStep_sameContext hf h).state
   · refine KeepsAgreement.inFrame ?_
     refine keepsAgreement_of_stateFree (returnOpStep_stateFree hf) fun h => ?_
-    cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
-    · subst hf
-      exact (returnStep_sameContext h).state
-    · split at hf
-      · cases hf
-        exact (revertStep_sameContext h).state
-      · cases hf
+    cases op <;> simp only [returnOpStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+    · exact (returnStep_sameContext h).state
+    · exact (revertStep_sameContext h).state
   · refine KeepsAgreement.inFrame ?_
     exact keepsAgreement_of_stateFree (environmentStep_stateFree hf)
       fun h => (environmentStep_sameContext hf h).state

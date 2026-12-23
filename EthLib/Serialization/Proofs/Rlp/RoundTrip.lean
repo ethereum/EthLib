@@ -281,7 +281,9 @@ theorem encode_list_head (items : List Item) (e : ByteArray) (h : encode (.list 
   unfold readPrefix readPrefix.readLongLength at hList
   simp only [UInt8.not_le] at hLow
   repeat' split at hList
-  all_goals (try simp only at hList) <;> (repeat' split at hList) <;> simp at hList
+  all_goals
+    try simp only at hList
+    (repeat' split at hList) <;> simp at hList
 
 mutual
 

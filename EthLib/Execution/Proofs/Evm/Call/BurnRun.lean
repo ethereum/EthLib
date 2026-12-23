@@ -375,7 +375,9 @@ theorem RunBurns.ended_eq {start : BurnStart fork Meter} {ended ended' : Evm for
   induction h generalizing ended' log' with
   | stopped | halt | skipPrecompile | precompile | verifierSkip | verifierHalt =>
     cases h' <;> simp_all
-  | next _ _ _ ih | bodyFrame _ _ _ ih => cases h' <;> simp_all <;> exact ih ‹_›
+  | next _ _ _ ih | bodyFrame _ _ _ ih =>
+    cases h' <;> simp_all
+    exact ih ‹_›
   | child _ hs _ resumed _ ihRun ihTail =>
     cases h' with
     | child _ hs' run' resumed' tail' =>

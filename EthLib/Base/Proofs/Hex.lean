@@ -251,54 +251,6 @@ theorem hexBytes?_flatMap (bytes : List UInt8) :
     hexBytes? (bytes.flatMap byteHexDigits) = some ⟨bytes.toArray⟩ := by
   simp [hexBytes?, hexBytesFrom?_flatMap]
 
-/-- Lowering a raised character lowers the character itself. -/
-theorem _root_.Char.toLower_toUpper (c : Char) : c.toUpper.toLower = c.toLower := by
-  have ea : 'a'.val.toNat = 97 := rfl
-  have ez : 'z'.val.toNat = 122 := rfl
-  have eA : 'A'.val.toNat = 65 := rfl
-  have eZ : 'Z'.val.toNat = 90 := rfl
-  by_cases h : 'a'.val ≤ c.val ∧ c.val ≤ 'z'.val
-  · have hn : 97 ≤ c.val.toNat ∧ c.val.toNat ≤ 122 := by
-      simpa only [UInt32.le_iff_toNat_le, ea, ez] using h
-    have hu : c.toUpper.val.toNat + 32 = c.val.toNat := by
-      simp only [Char.toUpper, h, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
-      omega
-    have hl : ¬ (c.val ≥ 'A'.val ∧ c.val ≤ 'Z'.val) := by
-      simp only [ge_iff_le, UInt32.le_iff_toNat_le, eA, eZ]
-      omega
-    have hU : c.toUpper.val ≥ 'A'.val ∧ c.toUpper.val ≤ 'Z'.val := by
-      simp only [ge_iff_le, UInt32.le_iff_toNat_le, eA, eZ]
-      omega
-    apply Char.ext
-    apply UInt32.toNat_inj.mp
-    simp only [Char.toLower, hl, hU, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
-    omega
-  · simp only [Char.toUpper, h, ↓reduceDIte]
-
-/-- Raising a lowered character raises the character itself. -/
-theorem _root_.Char.toUpper_toLower (c : Char) : c.toLower.toUpper = c.toUpper := by
-  have ea : 'a'.val.toNat = 97 := rfl
-  have ez : 'z'.val.toNat = 122 := rfl
-  have eA : 'A'.val.toNat = 65 := rfl
-  have eZ : 'Z'.val.toNat = 90 := rfl
-  by_cases h : c.val ≥ 'A'.val ∧ c.val ≤ 'Z'.val
-  · have hn : 65 ≤ c.val.toNat ∧ c.val.toNat ≤ 90 := by
-      simpa only [ge_iff_le, UInt32.le_iff_toNat_le, eA, eZ] using h
-    have hl : c.toLower.val.toNat = c.val.toNat + 32 := by
-      simp only [Char.toLower, h, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
-      omega
-    have hu : ¬ ('a'.val ≤ c.val ∧ c.val ≤ 'z'.val) := by
-      simp only [UInt32.le_iff_toNat_le, ea, ez]
-      omega
-    have hL : 'a'.val ≤ c.toLower.val ∧ c.toLower.val ≤ 'z'.val := by
-      simp only [UInt32.le_iff_toNat_le, ea, ez]
-      omega
-    apply Char.ext
-    apply UInt32.toNat_inj.mp
-    simp only [Char.toUpper, hu, hL, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
-    omega
-  · simp only [Char.toLower, h, ↓reduceDIte]
-
 /-- A character is its lowered form, or the raised form of its lowered form. -/
 theorem _root_.Char.eq_toLower_or_eq_toUpper_toLower (c : Char) :
     c = c.toLower ∨ c = c.toLower.toUpper := by
@@ -319,6 +271,13 @@ theorem _root_.Char.eq_toLower_or_eq_toUpper_toLower (c : Char) :
     simp only [Char.toUpper, hL, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
     omega
   · exact .inl (by simp only [Char.toLower, h, ↓reduceDIte])
+
+/-- A character that lowers to `d` is `d`, or `d` raised. -/
+theorem _root_.Char.eq_or_eq_toUpper_of_toLower_eq {c d : Char} (h : c.toLower = d) :
+    c = d ∨ c = d.toUpper := by
+  rcases Char.eq_toLower_or_eq_toUpper_toLower c with h' | h' <;> rw [h] at h'
+  · exact .inl h'
+  · exact .inr h'
 
 /-- Each lowercase digit stays itself when lowered. -/
 private theorem toLower_hexDigitChar (d : Fin 16) : (hexDigitChar d).toLower = hexDigitChar d := by
@@ -366,5 +325,45 @@ theorem map_toLower_of_hexBytesFrom? {cs : List Char} {out r : ByteArray}
       apply ByteArray.ext
       simp
     · simp [hhigh, hlow, hmap, byteHexDigits_mul_add]
+
+/-- A lowered character is never an uppercase hex letter. -/
+private theorem not_upperHexLetter_toLower (c : Char) : ¬ ('A' ≤ c.toLower ∧ c.toLower ≤ 'F') := by
+  have eA : 'A'.val.toNat = 65 := rfl
+  have eF : 'F'.val.toNat = 70 := rfl
+  have eZ : 'Z'.val.toNat = 90 := rfl
+  have ea : 'a'.val.toNat = 97 := rfl
+  simp only [Char.le_def, UInt32.le_iff_toNat_le, eA, eF]
+  unfold Char.toLower
+  split
+  -- An uppercase letter lowers to 97 or more.
+  · rename_i h
+    simp only [ge_iff_le, UInt32.le_iff_toNat_le, eA, eZ] at h
+    simp only [UInt32.toNat_add, UInt32.toNat_sub, eA, ea]
+    omega
+  -- Any other character stays itself, outside A to Z.
+  · rename_i h
+    simp only [ge_iff_le, UInt32.le_iff_toNat_le, eA, eZ] at h
+    omega
+
+/-- A hex digit has the same value in lowercase, whether or not the reader takes uppercase. -/
+theorem hexValue?_toLower (c : Char) (upper : Bool) : hexValue? c.toLower upper = hexValue? c := by
+  -- The case flag only matters for an uppercase letter, which a lowered character is not.
+  have flag : hexValue? c.toLower upper = hexValue? c.toLower := by
+    cases upper
+    · simp [hexValue?, not_upperHexLetter_toLower]
+    · rfl
+  rw [flag]
+  rcases Char.eq_toLower_or_eq_toUpper_toLower c with h | h
+  · rw [← h]
+  · exact (hexValue?_toUpper c.toLower).symm.trans (congrArg (hexValue? ·) h.symm)
+
+/-- Pairs of digits decode to the same bytes with every digit in lowercase. -/
+theorem hexBytesFrom?_map_toLower :
+    ∀ (digits : List Char) (out : ByteArray),
+      hexBytesFrom? (digits.map Char.toLower) out = hexBytesFrom? digits out
+  | [], _ => rfl
+  | [_], _ => rfl
+  | high :: low :: rest, out => by
+    simp only [List.map_cons, hexBytesFrom?, hexValue?_toLower, hexBytesFrom?_map_toLower rest]
 
 end EthLib.Base

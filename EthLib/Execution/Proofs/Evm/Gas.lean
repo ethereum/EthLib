@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Evm.Gas.Memory
 public import EthLib.Execution.Proofs.Evm.Gas.MemoryBound
 public import EthLib.Execution.Proofs.Evm.Gas.Prices
 public import EthLib.Execution.Proofs.Evm.Gas.StateGas
+public import EthLib.Execution.Proofs.Evm.Gas.StateGasRebase
 public import EthLib.Execution.Proofs.Evm.Gas.StateGasRun
 
 /-!

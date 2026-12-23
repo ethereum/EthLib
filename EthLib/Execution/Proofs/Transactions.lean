@@ -10,6 +10,8 @@ public import EthLib.Execution.Proofs.Transactions.Codes
 public import EthLib.Execution.Proofs.Transactions.Created
 public import EthLib.Execution.Proofs.Transactions.DefaultVerify
 public import EthLib.Execution.Proofs.Transactions.DeleteMarked
+public import EthLib.Execution.Proofs.Transactions.CounterMeter
+public import EthLib.Execution.Proofs.Transactions.Credited
 public import EthLib.Execution.Proofs.Transactions.Deletion
 public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 public import EthLib.Execution.Proofs.Transactions.EcdsaDisabledKept
@@ -41,15 +43,18 @@ public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.FrameTransientStorage
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
 public import EthLib.Execution.Proofs.Transactions.FrameWitness
+public import EthLib.Execution.Proofs.Transactions.FirstFrameRebase
 public import EthLib.Execution.Proofs.Transactions.Funded
 public import EthLib.Execution.Proofs.Transactions.HasClaim
 public import EthLib.Execution.Proofs.Transactions.IndicatorsKept
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.KeepsNonceOrCode
 public import EthLib.Execution.Proofs.Transactions.LeanSphincsFloorCapacity
+public import EthLib.Execution.Proofs.Transactions.LoggedMoves
 public import EthLib.Execution.Proofs.Transactions.LogsPaid
 public import EthLib.Execution.Proofs.Transactions.Network
 public import EthLib.Execution.Proofs.Transactions.NoAccount
+public import EthLib.Execution.Proofs.Transactions.NoEmptyAccount
 public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Transactions.NoninterferenceRun
 public import EthLib.Execution.Proofs.Transactions.Depth

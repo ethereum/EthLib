@@ -291,7 +291,6 @@ theorem quorumDrift_le_quorumReserve
       have largest := Finset.le_sup (f := fun i => if current i = true then syncP i else 0)
         position
       simp only [active, ↓reduceIte] at largest
-      have most : syncP v.toNat ≤ syncPMax := largest
       simp only [member, ↓reduceIte]
       omega
   have voterSum := Finset.sum_le_sum each

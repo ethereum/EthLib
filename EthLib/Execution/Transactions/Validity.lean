@@ -224,9 +224,9 @@ def BaseCostCase.cost (baseCase : BaseCostCase) (fork : Fork) : Nat :=
   -- A call to the sender pays only for the sender, even if it sends value.
   | .selfCall => TX_BASE_COST
   -- A call to another account pays `COLD_ACCOUNT_ACCESS`, 3000 gas.
-  | .otherNoValue => TX_BASE_COST + accountAccessCost fork true
+  | .otherNoValue => TX_BASE_COST + accountAccessCost fork .cold
   -- For a call to another account with nonzero value, add `TX_VALUE_COST`, 6000 gas.
-  | .otherValue => TX_BASE_COST + (accountAccessCost fork true + TX_VALUE_COST)
+  | .otherValue => TX_BASE_COST + (accountAccessCost fork .cold + TX_VALUE_COST)
 
 /-- The base of the intrinsic gas of a transaction from `sender`, at `fork`.
 

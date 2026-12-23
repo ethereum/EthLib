@@ -837,14 +837,14 @@ private theorem pendingFrame_processAttesterSlashing {slashing : AttesterSlashin
     (show PendingFrame state (state, false).1 from PendingFrame.refl state) folded
 
 /-- A validator from a deposit is active in no epoch. -/
-theorem isActiveValidator_getValidatorFromDeposit {pubkey : Cryptography.Bls.BLSPubkey}
+theorem isActiveValidator_validatorOfDeposit {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei} {extras : DepositExtras} (epoch : Epoch) :
-    isActiveValidator (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount
-      extras) epoch = false := by
+    isActiveValidator (validatorOfDeposit preset fork pubkey withdrawalCredentials amount extras)
+      epoch = false := by
   have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   have bounded := epoch.toNat_lt
   have exitBounded := extras.exitEpoch.toNat_lt
-  simp only [getValidatorFromDeposit, isActiveValidator, UInt64.le_iff_toNat_le,
+  simp only [validatorOfDeposit, validatorOfRounded, isActiveValidator, UInt64.le_iff_toNat_le,
     UInt64.lt_iff_toNat_lt, farNat, Bool.and_eq_false_iff, decide_eq_false_iff_not]
   omega
 
@@ -864,7 +864,7 @@ theorem activeStep_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
   split
   · rename_i last
     subst last
-    simp [isActiveValidator_getValidatorFromDeposit]
+    simp [isActiveValidator_validatorOfDeposit]
   · rfl
 
 /-- A new validator is never active, so adding it keeps activity, mixes, attestations and slot. -/
@@ -1055,7 +1055,6 @@ private theorem keeps_foldlM_activateValidator :
       mapError_ok_iff] at step
     obtain ⟨validator, found, activation, activationOk, set⟩ := step
     have activationEq := (computeActivationExitEpoch_ok_iff.mp activationOk).2
-    have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     -- Neither the old nor the new activation epoch is at or before the fixed epoch.
     have first : Keeps state middle := keeps_setValidator found (fun _ le =>
       isActiveValidator_eq_of_activation (pending index List.mem_cons_self validator found)

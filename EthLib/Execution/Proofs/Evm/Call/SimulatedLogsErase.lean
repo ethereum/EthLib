@@ -327,15 +327,12 @@ macro_rules
   | `(tactic| keep_dispatch $op $hstep $dispatch [$defs,*]) =>
     `(tactic| (
       cases $op:ident <;>
-        simp only [$dispatch:ident, Option.some.injEq, reduceCtorEq] at $hstep:ident
-      all_goals (try split at $hstep:ident) <;>
-        (try simp only [Option.some.injEq, reduceCtorEq] at $hstep:ident) <;>
-        (try subst $hstep:ident)
-      all_goals first
-        | cases $hstep:ident
-        | (intro logs evm
-           simp only [$defs,*]
-           prepend_free)))
+        simp only [$dispatch:ident, reduceCtorEq] at $hstep:ident
+      all_goals (try split at $hstep:ident) <;> cases $hstep:ident
+      all_goals
+        intro logs evm
+        simp only [$defs,*]
+        prepend_free))
 
 /-- SSTORE keeps the logs in front, with the state gas of its slot from Hegotá. -/
 private theorem sstoreStep_keeps : Keeps (sstoreStep (fork := fork) (Meter := Meter)) := by
@@ -737,7 +734,8 @@ private theorem rollbackOnError_prepend (logs : Array Blocks.Log) (snapshot : Tr
       (rollbackOnError snapshot evm).prependSimulatedLogs logs := by
   unfold rollbackOnError
   by_cases h : evm.error.isSome = true <;>
-    simp only [prepend_proj, h, ite_true, ite_false, Bool.false_eq_true] <;> rfl
+    simp only [prepend_proj, h, ite_true, ite_false, Bool.false_eq_true]
+  rfl
 
 /-- The check of the code of the account that signed keeps the logs in front. -/
 private theorem checkSignerCode_prepend (logs : Array Blocks.Log) (signer : Address)

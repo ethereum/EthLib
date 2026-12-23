@@ -53,12 +53,12 @@ structure KeyPayment where
 
 /-- The gas and ownership changes for one word, or a halt when a pool cannot pay. -/
 def payKeyWord (fork : Fork) (sender : Address) (index : Nat) (slot : Bytes32)
-    (original current new : U256) (cold : Bool) (p : KeyPayment) : Option KeyPayment :=
+    (original current new : U256) (access : AccessKind) (p : KeyPayment) : Option KeyPayment :=
   let refill := sstoreStateRefill fork original current new
   let (st, credit) := p.st.refillSlot sender slot index refill
   let pool := p.pool + credit
   -- EIP-8141, Set-key operation, step 5. Use the same costs and refund as SSTORE.
-  let cost := sstoreCost fork original current new cold
+  let cost := sstoreCost fork original current new access
   let charge := sstoreStateGas fork original current new
   if p.gasLeft < cost ∨ pool < charge then none else
   let st := if charge = 0 then st else st.setOwner sender slot index
@@ -82,9 +82,9 @@ def priceKeyWords (fork : Fork) (state : TransactionState) (sender : Address) (i
   | (slot, new) :: rest =>
     -- EIP-2200. The stipend check comes before the read, which precedes the charge.
     if p.gasLeft ≤ CALL_STIPEND then { slots := [], paid := none } else
-    let cold := !warm[sender]?.any (·.contains slot)
+    let access : AccessKind := if warm[sender]?.any (·.contains slot) then .warm else .cold
     match payKeyWord fork sender index slot (state.getStorageOriginal sender slot)
-        (state.getStorage sender slot) new cold p with
+        (state.getStorage sender slot) new access p with
     | none => { slots := [slot], paid := none }
     | some next =>
       let tail := priceKeyWords fork state sender index warm next rest

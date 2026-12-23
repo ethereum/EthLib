@@ -83,20 +83,10 @@ private theorem finishCall_child_pays {kind : CallKind} {call : CallOperands} {c
       -- The resume is that of a call from `caller`, for some output range.
       ∃ newAccount outputStart outputSize,
         resume = resumeCall fork caller newAccount outputStart outputSize := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  · dsimp only at h
-    have paidCaller := paid.callerFrame expandBy
-    split at h
-    · simp only [Functor.map, Except.map] at h
-      split at h <;> cases h
-    · unfold genericCall at h
-      split at h
-      · simp only [Functor.map, Except.map] at h
-        split at h <;> cases h
-      · cases h
-        exact ⟨paidCaller.mono (by simp only [callMessage]; omega), _, _, _, rfl⟩
+  rcases finishCall_eq_ok h with ⟨-, ⟨_, hc, -⟩ | ⟨-, -, hc⟩⟩
+  · cases hc
+  · cases hc
+    exact ⟨(paid.callerFrame expandBy).mono (by simp only [callMessage]; omega), _, _, _, rfl⟩
 
 /-- A call that has paid more than the gas of its message sends it, and resumes its caller. -/
 theorem finishCall_child_lt {kind : CallKind} {call : CallOperands} {callee : Callee}
@@ -132,7 +122,7 @@ private theorem callStep_child_pays {kind : CallKind} {evm caller : Evm fork Met
   dsimp only at h
   split at h
   · cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
   have p2 : Pays 0 e1 e2 := by
     have := accessAddress_pays e1 call.address
     rwa [hacc] at this
@@ -146,7 +136,7 @@ private theorem callStep_child_pays {kind : CallKind} {evm caller : Evm fork Met
     rcases keepReads_eq_ok h with h | ⟨e, he⟩
     · obtain ⟨⟨subCall, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨pos, above⟩ := callExtraGas_bounds (fork := fork) (kind := kind)
-        (state := e3.state) (call := call) (cold := cold) (callee := callee)
+        (state := e3.state) (call := call) (access := access) (callee := callee)
       obtain ⟨cost, lt, p4⟩ := payCall_pays pos above h4
       have paid := ((((popCallOperands_pays h1).trans p2).trans
         (recordAccountRead_pays _ call.address)).trans (accessDelegation_pays h3)).trans p4

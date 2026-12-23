@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Nat
 public import EthLib.Cryptography.Hash.Hmac
 
 /-!
@@ -77,7 +78,7 @@ def expand (prk info : ByteArray) (length : Nat) : Except HkdfError ByteArray :=
   else if 255 * HASH_LEN < length then .error (.outputTooLong length)
   else
     -- `N = ceil(L/HashLen)`.
-    let count := (length + HASH_LEN - 1) / HASH_LEN
+    let count := length.ceilDiv HASH_LEN
     -- `T(0)` is the empty string, and `OKM` is the first `L` octets of `T`.
     .ok ((expandBlocks prk info ByteArray.empty 1 count).extract 0 length)
 
@@ -104,7 +105,8 @@ theorem expand_size {prk info okm : ByteArray} {length : Nat}
   simp only [short, long, ite_false] at h
   -- The blocks cover the output, so the extraction keeps the requested length.
   obtain rfl := Except.ok.inj h
-  simp only [ByteArray.size_extract, expandBlocks_size, HASH_LEN, Sha256.DIGEST_SIZE_BYTES]
+  simp only [ByteArray.size_extract, expandBlocks_size, HASH_LEN, Sha256.DIGEST_SIZE_BYTES,
+    Nat.ceilDiv]
   omega
 
 /--

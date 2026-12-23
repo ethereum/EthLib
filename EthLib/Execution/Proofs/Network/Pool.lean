@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Network.Pool
+public import EthLib.Execution.Proofs.State.Credited
 public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.FrameTransactions.Codec
@@ -73,6 +74,27 @@ theorem admitToPool_eq_missingCode {sender : Address} {gas : Nat} {error : State
       .error (.missingCode (state.getAccount sender).codeHash) := by
   simp [admitToPool, ht, Nat.not_lt.mpr hn, Nat.not_lt.mpr hb, hf, hc, failIf, Except.mapError,
     bind, Except.bind]
+
+/-- A transaction that a pool keeps at a state is kept at any state that only credits its sender.
+
+The two states are read at the same fork and for the same chain.
+
+From Hegotá, the later state must also read the sender's code hash to the same code. -/
+theorem admitToPool_of_onlyCredited {later : TransactionState} {sender : Address}
+    -- The pool keeps the transaction at `state`, for `sender`.
+    (h : admitToPool fork chainId state tx = .ok sender)
+    -- The later state only credits the sender.
+    (credited : (state.getAccount sender).OnlyCredited (later.getAccount sender))
+    -- From Hegotá, the later state reads the sender's code hash to the same code.
+    (code : .hegota ≤ fork → later.getCode (state.getAccount sender).codeHash =
+      state.getCode (state.getAccount sender).codeHash) :
+    -- The pool keeps the transaction at `later` too.
+    admitToPool fork chainId later tx = .ok sender := by
+  obtain ⟨gas, alone, fresh, funds, eoa⟩ := admitToPool_eq_ok_iff.mp h
+  refine admitToPool_eq_ok_iff.mpr ⟨gas, alone, credited.nonce ▸ fresh,
+    Nat.le_trans funds (BitVec.le_def.mp credited.balance), fun hf => ?_⟩
+  obtain ⟨read, hread, plain⟩ := eoa hf
+  exact ⟨read, by rw [credited.codeHash, code hf, hread], plain⟩
 
 /-- A transaction that may enter the next block at a state is kept by a pool at that state.
 

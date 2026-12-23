@@ -160,7 +160,7 @@ private theorem evalAux_prepend (q : Fr) (a : PolynomialCoeff) (x : Fr) (n : Nat
     evalCoeffPolyAux (#[q] ++ a) x (n+1) = q + x * evalCoeffPolyAux a x n := by
   induction n with
   | zero =>
-    simp only [evalCoeffPolyAux, Fr.powNat_zero, Fr.zero_def, Fr.one_def]
+    simp only [evalCoeffPolyAux, Fr.powNat_zero, Fr.zero_def, Fr.one_eq_one]
     rw [getElem!_pos _ 0 (by simp), Array.getElem_append_left (by simp)]
     change 0 + q * 1 = q + x * 0
     exact prepend_zero_identity q x
@@ -300,7 +300,6 @@ theorem dividePolynomialcoeff_eq_loop (a b : PolynomialCoeff)
   refine congrArg Except.ok (Eq.trans (congrArg Prod.snd
     (Array.foldl_hom F (g₂ := G) ?_)).symm (congrArg Prod.snd hstate))
   intro x t
-  have ht := t.isLt
   simp only [F, G, Vector.size_toArray]
   rw [getElem!_pos x.1.toArray _ (by simp; omega), getElem!_pos b _ (by omega),
     ← toArray_foldl_subtract _ _ _ _ (by omega)]

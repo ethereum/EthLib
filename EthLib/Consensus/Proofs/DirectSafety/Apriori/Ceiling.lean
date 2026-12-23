@@ -354,8 +354,7 @@ private theorem replayRewards_unscaled_credits_zero
     | false => rw [(absent rfl).1]; rfl
     | true =>
       obtain ⟨base, baseOk, _⟩ := paid rfl
-      simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff] at baseOk
-      obtain ⟨_, _, perIncrement, per, _⟩ := baseOk
+      obtain ⟨_, _, -, per, -⟩ := getBaseReward_eq_mul_of_altair altair baseOk
       simp only [getBaseRewardPerIncrement, liftArith, mapError_ok_iff, bind_ok_iff] at per
       obtain ⟨_, scaled, _⟩ := per
       exact (unscaled (mulChecked_ok_iff.mp scaled).1).elim
@@ -447,8 +446,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
     · exact .inr ⟨quiet.1, quiet.2.1, zero⟩
     by_cases scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64
-    · simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok] at sourceOk
-      obtain ⟨_, _, _, _, total, passTotal, _⟩ := sourceOk
+    · obtain ⟨_, _, total, _, -, -, passTotal, -⟩ := getFlagIndexDeltas_ok_iff.mp sourceOk
       have totalOk : getTotalActiveBalance r.state = .ok total := totalSame.symm.trans passTotal
       have value := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)).2.2
       have positive : 0 < total.toNat := by
@@ -2247,9 +2245,6 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
   refine ⟨later, found, cap, ?_⟩
   rcases payment with unchanged | ⟨capella, expected, computed, paid⟩
   · have kept := unchanged.2 i.toNat
-    have below := Nat.min_le_left
-      (actualBalanceAt event.before i.toNat - floorPartialDebit i event)
-      (maxEffectiveBalanceAtFork preset event.before.fork later).toNat
     omega
   · have sizeAt : s.validators.data.size ≤ y.state.validators.data.size := by
       have grows := (during.trans suffix).size_le
@@ -2264,10 +2259,6 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
         have kept := step.balanceEvents_withdrawals_parentEmpty
           within holds replayed _ member source
           gloas full i.toNat
-        have below := Nat.min_le_left
-          (actualBalanceAt ⟨x.fork, s⟩ i.toNat -
-            floorPartialDebit i ⟨tag, ⟨x.fork, s⟩, finish, debit, credit⟩)
-          (maxEffectiveBalanceAtFork preset x.fork later).toNat
         dsimp only at kept ⊢
         omega
       · exact floorPartialDebit_sweep_gloas gloas capella full expected computed

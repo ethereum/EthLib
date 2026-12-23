@@ -1,4 +1,4 @@
-"""The txpool methods of ethereum/execution-apis over pools built by hand and from fixtures."""
+"""The methods of ethereum/execution-apis that read a pool, built by hand or from fixtures."""
 
 import json
 from typing import Any, Final
@@ -21,6 +21,13 @@ STATUS: Final = read_fixture(FIXTURES / "txpool_status" / "get-status.io")
 
 # The fixture of txpool_contentFrom, for an address with no transaction in the pool.
 CONTENT_FROM: Final = read_fixture(FIXTURES / "txpool_contentFrom" / "get-content-from-address.io")
+
+# The fixtures of eth_getTransactionByHash, two of them for hashes that no block holds.
+LOOKUPS: Final = [
+    exchange
+    for path in sorted((FIXTURES / "eth_getTransactionByHash").glob("*.io"))
+    for exchange in read_fixture(path).exchanges
+]
 
 # The sender of the content fixture with nonces 1, 2 and 3; its account has nonce 0 at the head.
 SENDER: Final = "0x0c2c51a0990aee1d73c1228de158688341557508"
@@ -132,6 +139,44 @@ def test_a_gap_queues_the_nonces_after_it() -> None:
     pool = [pool_transfer(nonce)[0] for nonce in (0, 1, 2, 4)]
     (got,) = _serve(pool, [_request("txpool_status", [])])
     assert got["result"] == {"pending": "0x3", "queued": "0x1"}
+
+
+def test_a_lookup_by_hash_finds_a_pool_transaction() -> None:
+    """A lookup by hash gives a pending or a queued transaction as the pool lists it."""
+    sender = "0x" + secp256k1.address(POOL_KEY).hex()
+    # Nonce 1 is missing, so nonce 2 is queued.
+    (pending, pending_hash), (queued, queued_hash) = pool_transfer(0), pool_transfer(2)
+    requests = [_request("txpool_contentFrom", [sender])]
+    requests += [_request("eth_getTransactionByHash", [h]) for h in (pending_hash, queued_hash)]
+    listed, first, second = (got["result"] for got in _serve([pending, queued], requests))
+    assert (first["hash"], second["hash"]) == (pending_hash, queued_hash)
+    assert first == listed["pending"]["0"]
+    assert second == listed["queued"]["2"]
+
+
+def test_a_lookup_by_hash_finds_a_transaction_that_the_content_leaves_out() -> None:
+    """A lookup by hash finds a transaction of the pool that the content leaves out.
+
+    Of two transactions with the same sender and nonce, `txpool_content` lists only the first.
+    """
+    sender = "0x" + secp256k1.address(POOL_KEY).hex()
+    kept, kept_hash = pool_transfer(0, value=1)
+    left_out, left_out_hash = pool_transfer(0, value=2)
+    requests = [_request("txpool_contentFrom", [sender])]
+    requests += [_request("eth_getTransactionByHash", [left_out_hash])]
+    listed, found = _serve([kept, left_out], requests)
+    assert listed["result"]["pending"]["0"]["hash"] == kept_hash
+    assert listed["result"]["queued"] == {}
+    assert found["result"]["hash"] == left_out_hash
+    assert found["result"]["value"] == "0x2"
+
+
+def test_a_lookup_by_hash_names_the_block_before_the_pool() -> None:
+    """With the transactions of the fixtures in the pool too, each lookup answers its fixture."""
+    answers = [exchange.response for exchange in LOOKUPS]
+    # The reader of a pool transaction ignores the fields of its block.
+    pool = [answer["result"] for answer in answers if answer["result"] is not None]
+    assert _serve(pool, [exchange.request for exchange in LOOKUPS]) == answers
 
 
 def _typed(type_: int, fields: list[rlp.Item]) -> tuple[bytes, dict[str, str]]:

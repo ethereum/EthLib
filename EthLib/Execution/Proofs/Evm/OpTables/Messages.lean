@@ -167,10 +167,10 @@ theorem payCall_moves {kind : CallKind} {call : CallOperands}
 
 /-- The extra price of a call, less its stipend, is at least the warm price of the call. -/
 theorem callBaseCost_le_callExtraGas {kind : CallKind} {state : State.TransactionState}
-    {call : CallOperands} {cold : Bool} {callee : Callee} :
-    callBaseCost fork false + (if call.value = 0 then 0 else CALL_STIPEND) ≤
-      callExtraGas fork kind state call cold callee := by
-  have := callBaseCost_le fork cold
+    {call : CallOperands} {access : AccessKind} {callee : Callee} :
+    callBaseCost fork .warm + (if call.value = 0 then 0 else CALL_STIPEND) ≤
+      callExtraGas fork kind state call access callee := by
+  have := callBaseCost_le fork access
   unfold callExtraGas
   split
   · omega
@@ -186,34 +186,20 @@ theorem callerFrame_moves (evm : Evm fork Meter) (expandBy : Nat) :
 /-- The end of a call that has taken its words and paid follows the tables. -/
 theorem finishCall_follows {kind : CallKind} {call : CallOperands} {callee : Callee}
     {subCall newAccount expandBy takes : Nat} {before evm : Evm fork Meter}
-    {result : StepResult fork Meter} (paid : Moves takes 0 (subCall + callBaseCost fork false)
+    {result : StepResult fork Meter} (paid : Moves takes 0 (subCall + callBaseCost fork .warm)
       before evm) (pos : 1 ≤ takes)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
-    result.FollowsTables takes 1 (callBaseCost fork false) before := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
+    result.FollowsTables takes 1 (callBaseCost fork .warm) before := by
   have caller := (paid.trans (callerFrame_moves evm expandBy)).weaken (t' := takes) (l' := 0)
-    (p' := subCall + callBaseCost fork false)
-  have skip : ∀ {after}, skipCall (refillStateGas (callerFrame evm expandBy) newAccount) subCall
-      (GasMeter.reservoir evm.gas) = .ok after →
-      StepResult.FollowsTables takes 1 (callBaseCost fork false) before (.next after) :=
-    fun hs => (skipCall_moves ((caller.trans (refillStateGas_moves _ _)).weaken) hs).toFollows
-  split at h
-  · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    exact skip hs
-  · unfold genericCall at h
-    split at h
-    · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-      exact skip hs
-    · cases h
-      exact followsTablesChild_of_moves caller.weaken pos fun _ _ hr => resumeCall_code_stack hr
+    (p' := subCall + callBaseCost fork .warm)
+  rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
+  · exact (skipCall_moves ((caller.trans (refillStateGas_moves _ _)).weaken) hs).toFollows
+  · exact followsTablesChild_of_moves caller.weaken pos fun _ _ hr => resumeCall_code_stack hr
 
 /-- A call takes its words and pays at least its price, or halts once it has read the state. -/
 theorem callStep_follows {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
-    result.FollowsTables (if kind.sendsValue then 7 else 6) 1 (callBaseCost fork false) evm := by
+    result.FollowsTables (if kind.sendsValue then 7 else 6) 1 (callBaseCost fork .warm) evm := by
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have m1 := popCallOperands_moves h1
@@ -221,7 +207,7 @@ theorem callStep_follows {kind : CallKind} {evm : Evm fork Meter}
   dsimp only at h
   split at h
   · cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
   have m2 : Moves 0 0 0 e1 e2 := by
     have := accessAddress_moves e1 call.address
     rwa [hacc] at this
@@ -238,14 +224,14 @@ theorem callStep_follows {kind : CallKind} {evm : Evm fork Meter}
     rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
     · obtain ⟨⟨subCall, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
       have bounds := callBaseCost_le_callExtraGas (fork := fork) (kind := kind)
-        (state := e3.state) (call := call) (cold := cold) (callee := callee)
+        (state := e3.state) (call := call) (access := access) (callee := callee)
       have above :
-          call.value ≠ 0 → CALL_STIPEND < callExtraGas fork kind e3.state call cold callee :=
+          call.value ≠ 0 → CALL_STIPEND < callExtraGas fork kind e3.state call access callee :=
         fun hv => (callExtraGas_bounds (fork := fork)).2 hv
       have m4 := payCall_moves above h4
       exact finishCall_follows ((pre3.trans m4).weaken (hp := by
         have : (if call.value = 0 then 0 else CALL_STIPEND) ≤
-            callExtraGas fork kind e3.state call cold callee := by
+            callExtraGas fork kind e3.state call access callee := by
           omega
         omega)) pos h
     · exact FollowsTables.halt pre3 (by omega) he
@@ -323,28 +309,17 @@ theorem messageInstruction_follows {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, callInstructionFor,
-      Option.some.injEq, reduceCtorEq] at hc <;>
+    cases op <;> simp only [callInstruction, callInstructionFor, reduceCtorEq] at hc <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
-    all_goals first
-      | (subst hc; exact callStep_follows h)
-      | (split at hc
-         · simp only [Option.some.injEq] at hc
-           subst hc
-           exact callStep_follows h
-         · cases hc)
+    all_goals (try split at hc) <;> cases hc
+    all_goals exact callStep_follows h
   | none =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hrun <;>
+    cases op <;> simp only [createInstruction, reduceCtorEq] at hrun <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
-    all_goals first
-      | (subst hrun; exact createStep_follows h)
-      | (split at hrun
-         · simp only [Option.some.injEq] at hrun
-           subst hrun
-           exact createStep_follows h
-         · cases hrun)
+    all_goals (try split at hrun) <;> cases hrun
+    all_goals exact createStep_follows h
 
 end EthLib.Execution.Evm

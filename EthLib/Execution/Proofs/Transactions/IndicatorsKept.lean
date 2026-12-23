@@ -747,7 +747,7 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
     exact stored.of_sameWrites hw hp
   rw [ite_eq_right proof] at h
   by_cases short : frame.limits.execution.toNat <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at h
     cases h
     exact stored
@@ -1016,7 +1016,7 @@ theorem executeFrame_call_of_ecdsaDisabled {blockEnv : BlockEnvironment fork} {e
     split <;> exact noSetKey
   rw [ite_eq_right hmode] at h
   by_cases short : frame.limits.execution.toNat <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at h
     cases h
     simp [failedReceipt] at success

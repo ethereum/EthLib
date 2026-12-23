@@ -136,7 +136,6 @@ theorem serialize_size_le_computeMaxPartialDataColumnSidecarSize_of_largest {pre
   have size := size_of_serialize_partialSidecar gloas wrote
   have moreCells := Nat.mul_le_mul_right BYTES_PER_CELL cells
   have moreProofs := Nat.mul_le_mul_right BYTES_PER_PROOF proofs
-  have moreBits := Nat.div_le_div_right (c := 8) bits
   have max : 2 ^ 32 ≤ UINT64_MAX.toNat := by decide
   rw [toNat_computeMaxPartialDataColumnSidecarSize, minSize_partialDataColumnSidecar, Nat.mul_add]
   omega

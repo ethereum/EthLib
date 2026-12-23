@@ -462,16 +462,6 @@ private theorem haltError_code (e : EvmError) :
   unfold haltError
   split <;> decide
 
-/-- Buying the gas keeps the block state of the transaction. -/
-private theorem buyGas_blockState {fork : Fork} {env : BlockEnvironment fork}
-    {st st' : TransactionState} {a : Address} {t : Transaction}
-    (h : buyGas env st a t = .ok st') : st'.blockState = st.blockState := by
-  unfold buyGas at h
-  rw [paidBaseFee_empty] at h
-  obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h
-  rw [State.TransactionState.blockState_modifyState h2,
-    State.TransactionState.blockState_incrementNonce h1]
-
 /-- Taking the nonce, and the fee when one is named, fails only when a fee is named. -/
 private theorem bought_error {b : Bool} {fork fork' : Fork} {env : BlockEnvironment fork'}
     {st : TransactionState} {a : Address} {t : Transaction} {g : State.StateError → RpcError}
@@ -498,7 +488,7 @@ private theorem bought_ok {b : Bool} {fork fork' : Fork} {env : BlockEnvironment
       (b = false → (st'.getAccount a).balance = (st.getAccount a).balance) := by
   have h := mapError_ok_iff.mp h
   split at h
-  · exact ⟨buyGas_blockState h, by simp_all⟩
+  · exact ⟨blockState_buyGas h, by simp_all⟩
   · refine ⟨State.TransactionState.blockState_incrementNonce h, fun _ => ?_⟩
     rw [(State.TransactionState.getAccount_incrementNonce h).1]
 

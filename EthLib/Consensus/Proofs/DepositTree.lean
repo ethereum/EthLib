@@ -605,7 +605,8 @@ private theorem fromSnapshotParts_spec {roots : List Root} {count height : Nat}
       intro count rest fits zero
       rw [Nat.mod_eq_of_lt fits] at zero
       subst zero
-      cases rest <;> rw [fromSnapshotParts.eq_def] <;> simp
+      cases rest <;> rw [fromSnapshotParts.eq_def]
+      simp
     by_cases bit : count.testBit height
     · match upper, high with
       | [last], high =>
@@ -918,7 +919,6 @@ private theorem toList_generateProof {height : Nat} {tree : DepositMerkleTree}
     | succ h => simp [generateProof] at walked
   | @node h left right leftLeaves rightLeaves hl hr packed ihl ihr =>
     have fitsl := hl.length_le
-    have fitsr := hr.length_le
     have split : index % 2 ^ (h + 1) = index % 2 ^ h + 2 ^ h * (index / 2 ^ h % 2) := by
       simpa using Nat.mod_pow_succ (x := index) (b := 2) (k := h)
     have top : index % 2 ^ (h + 1) / 2 ^ h = index / 2 ^ h % 2 := by

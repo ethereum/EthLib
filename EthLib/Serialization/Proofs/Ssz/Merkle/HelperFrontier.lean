@@ -145,10 +145,10 @@ theorem path_shift_positive {index step : Nat} (named : 1 ≤ index)
   have reaches := shiftRight_depth named
   have distance : step + 1 + (Nat.log2 index - (step + 1)) = Nat.log2 index := by omega
   have upper : 1 ≤ index >>> (step + 1) := by
-    have small := shiftRight_le (index >>> (step + 1)) (Nat.log2 index - (step + 1))
+    have small := Nat.shiftRight_le (index >>> (step + 1)) (Nat.log2 index - (step + 1))
     rw [← Nat.shiftRight_add, distance, reaches] at small
     exact small
-  rw [shiftRight_succ] at upper
+  rw [Nat.shiftRight_succ] at upper
   omega
 
 /-- Every recorded path node lies below the root and is bounded by its original claim. -/
@@ -160,7 +160,7 @@ theorem claimPaths_bounds {indices : List Nat} (valid : ∀ index ∈ indices, 2
   obtain ⟨step, inRange, same⟩ := List.mem_map.mp stepMember
   subst index
   exact ⟨path_shift_positive (by have := valid claim claimed; omega)
-    (List.mem_range.mp inRange), claim, claimed, shiftRight_le _ _⟩
+    (List.mem_range.mp inRange), claim, claimed, Nat.shiftRight_le _ _⟩
 
 /-- An unclaimed ancestor has a child on one of the requested paths. -/
 theorem claimPaths_child {indices : List Nat} (nonempty : indices ≠ [])
@@ -180,7 +180,7 @@ theorem claimPaths_child {indices : List Nat} (nonempty : indices ≠ [])
       · apply List.mem_flatMap.mpr
         refine ⟨claim, by simp, List.mem_map.mpr ?_⟩
         exact ⟨Nat.log2 claim - 1, List.mem_range.mpr (by omega), rfl⟩
-      · rw [← shiftRight_succ, Nat.sub_add_cancel deep, shiftRight_depth named]
+      · rw [← Nat.shiftRight_succ, Nat.sub_add_cancel deep, shiftRight_depth named]
   · obtain ⟨claim, claimed, stepMember⟩ := List.mem_flatMap.mp member
     obtain ⟨step, inRange, same⟩ := List.mem_map.mp stepMember
     -- An unclaimed ancestor cannot be the branch's initial requested position.
@@ -191,7 +191,7 @@ theorem claimPaths_child {indices : List Nat} (nonempty : indices ≠ [])
     · apply List.mem_flatMap.mpr
       refine ⟨claim, claimed, List.mem_map.mpr ?_⟩
       exact ⟨step - 1, List.mem_range.mpr (by have := List.mem_range.mp inRange; omega), rfl⟩
-    · rw [← shiftRight_succ, Nat.sub_add_cancel positive, same]
+    · rw [← Nat.shiftRight_succ, Nat.sub_add_cancel positive, same]
 
 /-- Both children of an unclaimed ancestor are either reconstructible or supplied as helpers. -/
 theorem helperFrontier_children {indices helpers : List Nat}
@@ -251,7 +251,7 @@ theorem claimPaths_parent {indices : List Nat} (valid : ∀ index ∈ indices, 2
   -- The next position in the branch is one additional right shift.
   obtain ⟨claim, claimed, stepMember⟩ := List.mem_flatMap.mp member
   obtain ⟨step, inRange, same⟩ := List.mem_map.mp stepMember
-  rw [← same, ← shiftRight_succ]
+  rw [← same, ← Nat.shiftRight_succ]
   have below := List.mem_range.mp inRange
   by_cases last : step + 1 = Nat.log2 claim
   · left

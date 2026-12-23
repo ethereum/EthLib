@@ -193,7 +193,7 @@ theorem encodeList_of_length_le {bytes : List UInt8} (h : bytes.length ≤ 5) :
   · rename_i b0 b1 b2 b3 b4 rest
     -- Five bytes and nothing after them: the empty rest has no characters.
     cases rest with
-    | nil => simp [encodeList, encodeGroup, charCount, digits]
+    | nil => simp [encodeList, encodeGroup, charCount, digits, Nat.ceilDiv]
     | cons _ _ => simp at h
   · rfl
 
@@ -202,7 +202,7 @@ theorem length_encodeList :
     (bytes : List UInt8) → (encodeList bytes).length = charCount bytes.length
   | _ :: _ :: _ :: _ :: _ :: rest => by
     simp only [encodeList, List.length_append, length_encodeGroup, length_encodeList rest,
-      List.length_cons, List.length_nil, charCount]
+      List.length_cons, List.length_nil, charCount, Nat.ceilDiv]
     omega
   | [] => by rw [encodeList_of_length_le (by simp), length_encodeGroup]
   | [_] => by rw [encodeList_of_length_le (by simp), length_encodeGroup]
@@ -226,25 +226,26 @@ theorem decodeList_encodeList : (start : Nat) → (bytes : List UInt8) →
     -- The group of five bytes is eight characters, written out.
     have group := decodeGroup_encodeGroup start (group := [b0, b1, b2, b3, b4]) (by simp)
     have tail := decodeList_encodeList (start + 8) rest
-    simp only [encodeGroup, List.length_cons, List.length_nil, charCount, digits] at group
+    simp only [encodeGroup, List.length_cons, List.length_nil, charCount, Nat.ceilDiv,
+      digits] at group
     simp only [encodeList, encodeGroup, List.length_cons, List.length_nil, charCount, digits,
-      List.cons_append, List.nil_append, decodeList, group, tail, bind, Except.bind, pure,
-      Except.pure]
+      Nat.ceilDiv, List.cons_append, List.nil_append, decodeList, group, tail, bind, Except.bind,
+      pure, Except.pure]
   | start, [] => by
     rw [encodeList_of_length_le (by simp), decodeList_of_length_lt (by simp [length_encodeGroup,
-      charCount]), decodeGroup_encodeGroup _ (by simp)]
+      charCount, Nat.ceilDiv]), decodeGroup_encodeGroup _ (by simp)]
   | start, [b0] => by
     rw [encodeList_of_length_le (by simp), decodeList_of_length_lt (by simp [length_encodeGroup,
-      charCount]), decodeGroup_encodeGroup _ (by simp)]
+      charCount, Nat.ceilDiv]), decodeGroup_encodeGroup _ (by simp)]
   | start, [b0, b1] => by
     rw [encodeList_of_length_le (by simp), decodeList_of_length_lt (by simp [length_encodeGroup,
-      charCount]), decodeGroup_encodeGroup _ (by simp)]
+      charCount, Nat.ceilDiv]), decodeGroup_encodeGroup _ (by simp)]
   | start, [b0, b1, b2] => by
     rw [encodeList_of_length_le (by simp), decodeList_of_length_lt (by simp [length_encodeGroup,
-      charCount]), decodeGroup_encodeGroup _ (by simp)]
+      charCount, Nat.ceilDiv]), decodeGroup_encodeGroup _ (by simp)]
   | start, [b0, b1, b2, b3] => by
     rw [encodeList_of_length_le (by simp), decodeList_of_length_lt (by simp [length_encodeGroup,
-      charCount]), decodeGroup_encodeGroup _ (by simp)]
+      charCount, Nat.ceilDiv]), decodeGroup_encodeGroup _ (by simp)]
 
 /-- The encoder writes back every list of characters that the decoder accepts. -/
 theorem encodeList_of_decodeList {start : Nat} {cs : List Char} {bytes : List UInt8}

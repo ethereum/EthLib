@@ -440,8 +440,6 @@ private theorem placeInChurnQueue_bound {earliest first churn left₀ amount epo
 
 /-- A churn of exits that is computed is at least one increment and at most one churn bound. -/
 private theorem exitChurnLimitAtFork_bounds
-    -- The increment is positive.
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The least churn is at least one increment.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
     -- The largest churn of activations and exits is at least one increment.
@@ -457,19 +455,17 @@ private theorem exitChurnLimitAtFork_bounds
       churn.toNat ≤ exitChurnCeiling config s := by
   unfold exitChurnLimitAtFork at computed
   split at computed
-  · obtain ⟨total, totalOk, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
+  · obtain ⟨total, totalOk, -, rounded⟩ := getExitChurnLimit_ok_iff.mp computed
     have totalLe := (getTotalActiveBalance_bounds totalOk).2
-    obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds (config := config) total
-      config.CHURN_LIMIT_QUOTIENT_GLOAS increment minimum
+    obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds minimum rounded
     unfold exitChurnCeiling
     exact ⟨lower, by omega⟩
   · simp only [getActivationExitChurnLimit, bind_ok_iff, pure, Except.pure,
       Except.ok.injEq] at computed
     obtain ⟨_, wholeOk, rfl⟩ := computed
-    obtain ⟨total, totalOk, -, rfl⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+    obtain ⟨total, totalOk, -, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
     have totalLe := (getTotalActiveBalance_bounds totalOk).2
-    obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds (config := config) total
-      config.CHURN_LIMIT_QUOTIENT increment minimum
+    obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds minimum rounded
     have maximum := UInt64.le_iff_toNat_le.mp maximum
     rw [UInt64.toNat_min]
     unfold exitChurnCeiling
@@ -503,7 +499,7 @@ private theorem exitChurn_bound
   have firstLe := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
   have opens := holds.opens
   obtain ⟨lower, upper⟩ :=
-    exitChurnLimitAtFork_bounds rates.increment rates.minimum rates.maximum run.perEpochChurnOk
+    exitChurnLimitAtFork_bounds rates.minimum rates.maximum run.perEpochChurnOk
   have positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     UInt64.lt_iff_toNat_lt.mp rates.increment
   obtain ⟨epochLe, leftLe⟩ := placeInChurnQueue_bound run.placed positive lower
@@ -756,8 +752,6 @@ private theorem depositRequests_balanceSum {electra : .pectra ≤ fork}
 
 /-- A consolidation churn above the activation balance places its source within its cost. -/
 private theorem consolidationChurn_bound
-    -- The increment is positive.
-    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The increment is at most the least balance to activate.
     (activation : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- Two states, from Electra, an amount, the churn, an epoch and a bound.
@@ -780,8 +774,10 @@ private theorem consolidationChurn_bound
   -- The churn of the run is the one given.
   have used : run.perEpochChurn = churn := Except.ok.inj (run.perEpochChurnOk.symm.trans churnOk)
   have firstLe := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
+  -- The churn computes, so the increment is not zero.
   have positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
-    UInt64.lt_iff_toNat_lt.mp increment
+    Nat.pos_of_ne_zero fun zero =>
+      increment_ne_zero_of_getConsolidationChurnLimit churnOk (UInt64.toNat_inj.mp zero)
   have lower : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ run.perEpochChurn.toNat := by
     have := UInt64.le_iff_toNat_le.mp activation
     have := UInt64.lt_iff_toNat_lt.mp above
@@ -811,7 +807,7 @@ private theorem moves_queueConsolidation
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   have fits := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).1
   intro r u holds
-  have epochLe := consolidationChurn_bound rates.increment rates.activation
+  have epochLe := consolidationChurn_bound rates.activation
     holds.opens (holds.consolidationQueue _) churnOk above run.churned
   have set := run.writtenOk
   rw [setValidator_eq_setValidatorAt] at set
@@ -870,11 +866,10 @@ private theorem Plain.add {a b : BeaconState preset fork} {key : Cryptography.Bl
       b.exitBalanceToConsume = a.exitBalanceToConsume := by
     obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
     exact ⟨rfl, rfl, rfl, rfl⟩
-  refine ⟨shape.1, ⟨[((getValidatorFromDeposit preset fork key credentials amount).exitEpoch,
-    (getValidatorFromDeposit preset fork key credentials amount).effectiveBalance)],
-    by simp [keys, pushed], by simp [getValidatorFromDeposit, DepositExtras.none]⟩, shape.2.1,
-    shape.2.2.1,
-    shape.2.2.2⟩
+  refine ⟨shape.1, ⟨[((validatorOfDeposit preset fork key credentials amount).exitEpoch,
+    (validatorOfDeposit preset fork key credentials amount).effectiveBalance)],
+    by simp [keys, pushed], by simp [validatorOfDeposit, validatorOfRounded, DepositExtras.none]⟩,
+    shape.2.1, shape.2.2.1, shape.2.2.2⟩
 
 private theorem Plain.deposit {a b : BeaconState preset fork} {before : fork < .hegota}
     {deposit : Deposit} (ok : processDeposit config checks before a deposit = .ok b) :
@@ -1018,7 +1013,7 @@ private theorem moves_parentPayload (rates : Rates preset config)
     rw [settleParentPayment_eq settledOk]
     exact capped
   have builders := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact Plain.of_validators) buildersOk
   have exits := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok

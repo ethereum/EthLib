@@ -157,7 +157,7 @@ private theorem resolveStep_field_eleven {fields : List Desc} {names : List Stri
     (Desc.container names fields).resolveStep (.field "blob_kzg_commitments")
       = .ok (27, some field) := by
   have leaves : nextPow2 fields.length = 16 := by
-    rcases count with count | count <;> rw [count] <;> simp [nextPow2, depthFor]
+    rcases count with count | count <;> rw [count] <;> simp [nextPow2, depthFor, Nat.ceilDiv]
   simp [Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition, Desc.elementType, fieldType,
     fieldOrdinal, Desc.chunkCount, named, chosen, leaves, Bind.bind, Except.bind, Pure.pure,
     Except.pure]
@@ -186,8 +186,8 @@ private theorem getGeneralizedIndex_listElement {element : Desc} {limit index : 
   have resolved : (Desc.list element limit).resolveStep (.position index) =
       .ok (2 * nextPow2 limit + index, some element) := by
     rw [resolveStep_list element limit index inside, Desc.itemLength_composite composite]
-    have nodes : (limit * bytesPerChunk + bytesPerChunk - 1) / bytesPerChunk = limit := by
-      unfold bytesPerChunk; omega
+    have nodes : (limit * bytesPerChunk).ceilDiv bytesPerChunk = limit := by
+      unfold Nat.ceilDiv bytesPerChunk; omega
     have position : index * bytesPerChunk / bytesPerChunk = index := by
       unfold bytesPerChunk; omega
     rw [nodes, position, gindexConcat_mixed_leaf inside]

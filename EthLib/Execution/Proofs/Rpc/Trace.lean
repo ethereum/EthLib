@@ -463,8 +463,8 @@ theorem record_logs_of_disableStorage {fork : Fork} {Meter : Type} [GasMeter Met
   simp only [h, ite_true, true_or]
   -- The two tracers have the same entries, so the step adds an entry to both or to neither.
   by_cases c : evm.code.size = 0 ∨ (config.limit ≠ 0 ∧ config.limit ≤ tracer.logs.size)
-  · simp only [c, ite_true]; constructor <;> first | trivial | rfl
-  · simp only [c, ite_false]; constructor <;> first | trivial | rfl
+  · simp only [c, ite_true]; constructor <;> trivial
+  · simp only [c, ite_false]; constructor <;> trivial
 
 /-- A step keeps the refund of the authorizations that the logger holds. -/
 theorem record_authorizationRefund {fork : Fork} {Meter : Type} [GasMeter Meter]

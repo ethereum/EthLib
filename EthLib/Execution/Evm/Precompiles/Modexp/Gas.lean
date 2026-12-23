@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Fork
+public import EthLib.Base.Nat
 public import EthLib.Execution.Evm.Precompiles.Modexp.Constants
 
 /-!
@@ -33,7 +34,7 @@ open EthLib.Base (Fork)
 def complexity (fork : Fork) (baseLen modLen : Nat) : Nat :=
   let maxLength := max baseLen modLen
   -- The 8-byte words of the longer length, rounded up.
-  let words := (maxLength + WORD_BYTES - 1) / WORD_BYTES
+  let words := maxLength.ceilDiv WORD_BYTES
   if fork ≥ .fusaka then
     -- EIP-7883: a flat 16 up to 32 bytes, and twice the square of the words above.
     if maxLength > SMALL_LENGTH_BYTES then 2 * words ^ 2 else MIN_COMPLEXITY

@@ -855,7 +855,6 @@ private theorem firstUpdate_of_retained_firstDown_regime
         (Array.getElem?_eq_some_iff.mp located).1 left right decreases
     subst step
     have order := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
-    have nZero : (getCurrentEpoch n.state).toNat = 0 := by omega
     have equal := run_same_epoch_effective (Run.nil.snoc (.slot ok))
       (UInt64.toNat_inj.mp (by
         have previous := UInt64.le_iff_toNat_le.mp

@@ -220,7 +220,9 @@ private theorem slashingFoldRoom_step (gloas : Fork.glamsterdam ≤ fork)
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
-    (vector : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0) {rest : List ValidatorIndex}
+    (vector : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0)
+    (divisors : preset.SlashingDivisorsPositive fork)
+    {rest : List ValidatorIndex}
     (room : SlashingFoldRoom config electra s bound (index :: rest)) :
     ∃ after later, slashValidator config s index = .ok after ∧
       SlashingFoldRoom config electra after later rest ∧ slashedFlag after index = .ok true ∧
@@ -240,7 +242,7 @@ private theorem slashingFoldRoom_step (gloas : Fork.glamsterdam ≤ fork)
   have fits := room.reward index List.mem_cons_self
   rw [own, ← UInt64.toNat_div] at fits
   -- The room covers the one slashing of the first validator.
-  obtain ⟨after, ok⟩ := slashValidator_total_of_room found
+  obtain ⟨after, ok⟩ := slashValidator_total_of_room divisors found
     ⟨initiateValidatorExit_total_of_electra electra (by rw [ite_eq_left gloas]; exact quotient)
       room.within room.summed increment minimum maximum inside room.first room.queue room.exits
       (by omega) room.room, room.window, vector,
@@ -349,7 +351,8 @@ private theorem slashingFoldRoom_fold_ok (gloas : Fork.glamsterdam ≤ fork)
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
-    (vector : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0) :
+    (vector : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0)
+    (divisors : preset.SlashingDivisorsPositive fork) :
     ∀ (indices : List ValidatorIndex) (s : BeaconState preset fork) (bound : Nat),
       SlashingFoldRoom config electra s bound indices →
       ∃ after, indices.foldlM (fun s index => slashValidator config s index) s = .ok after ∧
@@ -358,10 +361,10 @@ private theorem slashingFoldRoom_fold_ok (gloas : Fork.glamsterdam ≤ fork)
   | [], s, _, _ => ⟨s, rfl, fun _ member => absurd member List.not_mem_nil, fun _ set => set⟩
   | index :: rest, s, _, room => by
     obtain ⟨middle, later, ok, next, flag, keeps⟩ :=
-      slashingFoldRoom_step gloas electra quotient increment minimum maximum vector room
+      slashingFoldRoom_step gloas electra quotient increment minimum maximum vector divisors room
     obtain ⟨after, folded, flags, kept⟩ :=
-      slashingFoldRoom_fold_ok gloas electra quotient increment minimum maximum vector rest
-        middle later next
+      slashingFoldRoom_fold_ok gloas electra quotient increment minimum maximum vector divisors
+        rest middle later next
     refine ⟨after, ?_, fun other member => ?_, fun other set => kept other (keeps other set)⟩
     · rw [List.foldlM_cons, ok]
       exact folded
@@ -398,6 +401,8 @@ theorem processAttesterSlashing_ok_of_room (gloas : Fork.glamsterdam ≤ fork)
       3 * exitChurnCeiling config state < 2 ^ 64)
     (window : (getCurrentEpoch state).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat < 2 ^ 64)
     (vector : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0)
+    -- The quotients of the penalty and of the rewards of a slashing are not zero.
+    (divisors : preset.SlashingDivisorsPositive fork)
     (slashed : ∀ amount,
       readCircular state.slashings.elements (getCurrentEpoch state) = .ok amount →
       amount.toNat + (((slashingIndices slashing).filter marks).map fun index =>
@@ -420,7 +425,7 @@ theorem processAttesterSlashing_ok_of_room (gloas : Fork.glamsterdam ≤ fork)
     ⟨fun zero => vector (UInt64.toNat_inj.mp (by simpa using zero))⟩
   obtain ⟨amount, amountOk⟩ := readCircular_total state.slashings.elements (getCurrentEpoch state)
   obtain ⟨after, folded, flags, -⟩ := slashingFoldRoom_fold_ok gloas electra quotient increment
-    minimum maximum vector ((slashingIndices slashing).filter marks) state bound
+    minimum maximum vector divisors ((slashingIndices slashing).filter marks) state bound
     ⟨within, summed, fun index member => by
         obtain ⟨_, found, -⟩ := marked index (List.mem_filter.mp member).1
         obtain ⟨inside, -⟩ := Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)
@@ -509,12 +514,14 @@ theorem processAttesterSlashing_ok_of_single_of_pq_le (pq : Fork.pq ≤ fork)
     (proved2 : checks.xmss.verifyAggregates
       #[{ pubkeys := #[validator.xmssPubkey], message := padToMessage root2 }]
       ⟨(slashing.attestation2.proof pq).data⟩ = true)
+    -- The quotients of the penalty and of the rewards of a slashing are not zero.
+    (divisors : preset.SlashingDivisorsPositive fork)
     (room : SlashRoom config state validator index) :
     ∃ after, processAttesterSlashing config checks state slashing = .ok after ∧
       slashedFlag after index = .ok true := by
   have same := processAttesterSlashing_eq_slashValidator_of_single_of_pq_le pq first second
     conflict found slashable domained1 rooted1 domained2 rooted2 proved1 proved2
-  obtain ⟨after, slashed⟩ := slashValidator_total_of_room found room
+  obtain ⟨after, slashed⟩ := slashValidator_total_of_room divisors found room
   exact ⟨after, by rw [same, slashed, liftAccessor_ok], (slashValidator_slashedFlag slashed).1⟩
 
 /-- From PQ, a signed header whose leanXMSS signature verifies passes the header check. -/
@@ -590,12 +597,14 @@ theorem processProposerSlashing_ok_of_pq_le (pq : Fork.pq ≤ fork)
       (slashing.signedHeader1.xmssSignature pq) = true)
     (signed2 : checks.xmss.verify validator.xmssPubkey (padToMessage root2)
       (slashing.signedHeader2.xmssSignature pq) = true)
+    -- The quotients of the penalty and of the rewards of a slashing are not zero.
+    (divisors : preset.SlashingDivisorsPositive fork)
     (room : SlashRoom config state validator slashing.signedHeader1.message.proposerIndex) :
     ∃ after, processProposerSlashing config checks state slashing = .ok after ∧
       slashedFlag after slashing.signedHeader1.message.proposerIndex = .ok true := by
   have same := processProposerSlashing_eq_slashValidator_of_pq_le pq sameSlot sameProposer
     distinct found slashable domained1 rooted1 domained2 rooted2 signed1 signed2
-  obtain ⟨after, slashed⟩ := slashValidator_total_of_room found room
+  obtain ⟨after, slashed⟩ := slashValidator_total_of_room divisors found room
   exact ⟨after, by rw [same, slashed, liftAccessor_ok], (slashValidator_slashedFlag slashed).1⟩
 
 end EthLib.Consensus

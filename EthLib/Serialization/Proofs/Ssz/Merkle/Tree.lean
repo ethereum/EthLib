@@ -157,7 +157,7 @@ theorem merkleizeProgressiveUncheckedM_ofHash_eq (hash : ByteArray → ByteArray
 
 /-- Packing uses the smallest number of whole nodes that can hold the bytes. -/
 @[simp] theorem packBytes_size (data : Bytes) :
-    (packBytes data).size = (data.size + bytesPerChunk - 1) / bytesPerChunk := by
+    (packBytes data).size = data.size.ceilDiv bytesPerChunk := by
   -- One array position is allocated for each window, including a final partial window.
   simp only [packBytes, Array.size_ofFn]
 

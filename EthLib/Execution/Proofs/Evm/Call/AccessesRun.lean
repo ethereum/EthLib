@@ -84,15 +84,15 @@ omit [GasMeter Meter] in
 /-- An access to a storage key that the frame has accessed is warm. -/
 theorem accessStorageKey_fst_of_mem {evm : Evm fork Meter} {address : Address} {key : Bytes32}
     (h : key ∈ evm.substate.accessedStorageKeys.getD address ∅) :
-    (accessStorageKey evm address key).1 = false := by
+    (accessStorageKey evm address key).1 = .warm := by
   unfold accessStorageKey
-  split <;> simp [h]
+  split <;> simp [AccessKind.of, h]
 
 omit [GasMeter Meter] in
 /-- An access to an address that the frame has accessed is warm. -/
 theorem accessAddress_fst_of_mem {evm : Evm fork Meter} {address : Address}
-    (h : address ∈ evm.substate.accessedAddresses) : (accessAddress evm address).1 = false := by
+    (h : address ∈ evm.substate.accessedAddresses) : (accessAddress evm address).1 = .warm := by
   unfold accessAddress
-  split <;> simp [h]
+  split <;> simp [AccessKind.of, h]
 
 end EthLib.Execution.Evm

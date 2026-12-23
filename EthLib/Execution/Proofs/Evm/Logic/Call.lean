@@ -50,7 +50,7 @@ theorem callStep_child
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The frame has the gas for the access and the growth of memory.
-    (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
     (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
@@ -62,7 +62,7 @@ theorem callStep_child
       let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
       -- The call asks for `g` gas, sends no value, and has the access as its extra price.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)))
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses))
       -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
         { evm with
@@ -99,7 +99,7 @@ theorem callStep_call
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The frame has the gas for the access and the growth of memory.
-    (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
     (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
@@ -111,7 +111,7 @@ theorem callStep_call
       let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
       -- The call asks for `g` gas, sends no value, and has the access as its extra price.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)))
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses))
       -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
         { evm with
@@ -146,7 +146,7 @@ theorem callStep_staticcall
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The frame has the gas for the access and the growth of memory.
-    (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
     (hpure : evm.message.txEnv.pure = true → pureCallee fork (toAddressMasked a) = true) :
@@ -158,7 +158,7 @@ theorem callStep_staticcall
       let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
       -- The call asks for `g` gas, sends no value, and has the access as its extra price.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)))
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses))
       -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
         { evm with
@@ -227,7 +227,7 @@ theorem callStep_value_of_routes
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access, the route, any new account, the price of the value and memory.
-    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
@@ -245,7 +245,7 @@ theorem callStep_value_of_routes
       let dc := routeCost fork accessed route
       -- The call asks for `g` gas, sends the value `v`, and adds the route to the extra price.
       let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) + dc +
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) + dc +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v)
       -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
@@ -290,7 +290,8 @@ theorem callStep_value_of_routes
   by_cases hng : fork ≥ .glamsterdam
   · have hC : callValueCost fork v = ACCOUNT_WRITE + CALL_STIPEND := by
       simp [callValueCost, hv', hng]
-    generalize hB : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) = B
+    generalize hB : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) substate.accessedAddresses) = B
       at hgas ⊢
     generalize hN : (if state.isAccountAlive (toAddressMasked a) = false then NEW_ACCOUNT_STATE_GAS
       else 0) = N
@@ -331,7 +332,8 @@ theorem callStep_value_of_routes
     omega
   · simp only [callNewAccountGas_of_lt (Nat.lt_of_not_le hng)] at hgas ⊢
     have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
-    generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+    generalize hE : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
       D + (if state.isAccountAlive (toAddressMasked a) = true then 0 else NEW_ACCOUNT) +
       CALL_VALUE = E
     generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M at hgas ⊢
@@ -376,7 +378,7 @@ theorem callStep_value
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access, the price of the value, any new account and the growth of memory.
-    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
@@ -389,7 +391,7 @@ theorem callStep_value
       let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
       -- The call asks for `g` gas, sends the value `v`, and has the extra price above.
       let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v)
       -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
@@ -433,7 +435,7 @@ theorem callStep_value_skip_of_routes
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
     -- The gas covers the access, the route, any new account, the price of the value and memory.
-    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
@@ -447,7 +449,7 @@ theorem callStep_value_skip_of_routes
     let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
     -- The call would ask for `g` gas and send `v`, and its extra price adds the route.
     let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
-      (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+      (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
         routeCost fork accessed route + callNewAccountGas fork evm.state (toAddressMasked a) v +
         callValueCost fork v)
     -- The step succeeds and the frame goes on with a state `after`.
@@ -496,7 +498,8 @@ theorem callStep_value_skip_of_routes
   by_cases hng : fork ≥ .glamsterdam
   · have hC : callValueCost fork v = ACCOUNT_WRITE + CALL_STIPEND := by
       simp [callValueCost, hv', hng]
-    generalize hB : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) = B
+    generalize hB : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) substate.accessedAddresses) = B
       at hgas ⊢
     generalize hN : (if state.isAccountAlive (toAddressMasked a) = false then NEW_ACCOUNT_STATE_GAS
       else 0) = N
@@ -537,7 +540,8 @@ theorem callStep_value_skip_of_routes
       bind, Except.bind, pure, Except.pure]
   · simp only [callNewAccountGas_of_lt (Nat.lt_of_not_le hng)] at hgas ⊢
     have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
-    generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+    generalize hE : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
       D + (if state.isAccountAlive (toAddressMasked a) = true then 0 else NEW_ACCOUNT) +
       CALL_VALUE = E
     generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M at hgas ⊢
@@ -580,7 +584,7 @@ theorem callStep_value_skip
     -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     -- The frame has the gas for the extra price of a call with value and the growth of memory.
-    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
@@ -601,13 +605,13 @@ theorem callStep_value_skip
       -- The frame pays the extra price, the gas it would pass on and the growth of memory.
       after.gas = evm.gas - ((messageCallGas fork v g.toNat evm.gas
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
-          (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
             callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v)).cost +
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) +
         -- It gets back the gas it would pass on and the stipend of 2300, but no state gas.
         (messageCallGas fork v g.toNat evm.gas
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
-          (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
             callNewAccountGas fork evm.state (toAddressMasked a) v +
             callValueCost fork v)).subCall ∧
       -- The frame keeps its running flag, its error and its output.
@@ -644,7 +648,7 @@ theorem callStep_callcode_value_of_routes
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access, the route, the price of the value and memory, but no new account.
-    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
           callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
@@ -662,7 +666,7 @@ theorem callStep_callcode_value_of_routes
       let dc := routeCost fork accessed route
       -- The call asks for `g` gas, sends the value `v`, and adds the route to the extra price.
       let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) + dc +
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) + dc +
           callValueCost fork v)
       -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
@@ -702,7 +706,7 @@ theorem callStep_callcode_value_of_routes
   have hbal' : ¬(state.getAccount message.currentTarget).balance < v := by
     simpa [BitVec.lt_def, BitVec.le_def] using hbal
   -- CALLCODE pays in one charge at every fork, as CALL does before Glamsterdam.
-  generalize hB : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) =
+  generalize hB : callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) =
     B at hgas ⊢
   generalize hD : routeCost fork (substate.accessedAddresses.insert (toAddressMasked a)) route =
     D at hgas ⊢
@@ -742,7 +746,7 @@ theorem callStep_callcode_value
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access, the price of the value and memory, but no new account.
-    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
@@ -755,7 +759,7 @@ theorem callStep_callcode_value
       let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
       -- The call asks for `g` gas, sends the value `v`, and has the extra price above.
       let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           callValueCost fork v)
       -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
@@ -795,7 +799,7 @@ theorem callStep_callcode_value_skip_of_routes
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
     -- The gas covers the access, the route, the price of the value and the growth of memory.
-    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
           callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
@@ -809,7 +813,7 @@ theorem callStep_callcode_value_skip_of_routes
     let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
     -- The call would ask for `g` gas and send `v`, and its extra price adds the route.
     let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
-      (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+      (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
         routeCost fork accessed route + callValueCost fork v)
     -- The step succeeds and the frame goes on with a state `after`.
     ∃ after, callStep .callcode evm = .ok (.next after) ∧
@@ -852,7 +856,7 @@ theorem callStep_callcode_value_skip_of_routes
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hlen : rest.length ≠ STACK_LIMIT := by simp at hl; omega
   -- CALLCODE pays in one charge at every fork, and refills no state gas, since it pays none.
-  generalize hB : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) =
+  generalize hB : callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) =
     B at hgas ⊢
   generalize hD : routeCost fork (substate.accessedAddresses.insert (toAddressMasked a)) route =
     D at hgas ⊢
@@ -890,7 +894,7 @@ theorem callStep_callcode_value_skip
     -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     -- The frame has the gas for the access, the price of the value and the growth of memory.
-    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
@@ -911,12 +915,12 @@ theorem callStep_callcode_value_skip
       -- It pays the call and memory, and gets back the gas it would pass on, with any stipend.
       after.gas = evm.gas - ((messageCallGas fork v g.toNat evm.gas
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
-          (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
             callValueCost fork v)).cost +
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) +
         (messageCallGas fork v g.toNat evm.gas
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
-          (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
             callValueCost fork v)).subCall ∧
       -- The frame keeps running, with no error and its output.
       after.running = evm.running ∧
@@ -950,7 +954,7 @@ theorem callStep_value_fails_of_routes
     -- The gas is below the price of the call before the gas it passes on.
     (hgas : evm.gas <
       -- That price is the access to the address.
-      (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+      (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           -- It adds the access to the delegate, if any.
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
           -- It adds any new account and the price of the value.
@@ -985,11 +989,12 @@ theorem callStep_value_fails_of_routes
         bind, Except.bind, pure, Except.pure, hS', himpure, throw, throwThe, MonadExceptOf.throw]
     have impure := eq_false himpure
     have short : gas <
-        callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) + D +
+        callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) + D +
           callNewAccountGas fork state (toAddressMasked a) v + callValueCost fork v +
           (extendMemory memory.size [(i, isz), (o, osz)]).cost := by
       simpa using hgas
-    generalize hB : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) =
+    generalize hB : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) substate.accessedAddresses) =
       B at short
     generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M at short
     -- The check of the access, the price of the value and memory comes first.
@@ -1040,7 +1045,8 @@ theorem callStep_value_fails_of_routes
         callNewAccountCost fork state (toAddressMasked a) v := by
       have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
       simp [callNewAccountCost, hsd]
-    generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+    generalize hE : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
       D + callNewAccountCost fork state (toAddressMasked a) v + callValueCost fork v = E
     generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M
     have short : gas < E + M := by
@@ -1071,7 +1077,7 @@ theorem callStep_value_fails
     (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     -- The gas is below the sum of the access, any new account, the price of the value and memory.
     (hgas : evm.gas <
-      (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+      (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) :
     -- The step fails, or halts the frame with an error.
@@ -1096,7 +1102,7 @@ theorem callStep_callcode_value_fails_of_routes
     -- The gas is below the price of the call before the gas it passes on.
     (hgas : evm.gas <
       -- That price is the access to the address.
-      (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+      (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           -- It adds the access to the delegate, if any, and the price of the value.
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
           callValueCost fork v) +
@@ -1125,7 +1131,8 @@ theorem callStep_callcode_value_fails_of_routes
     D at hgas
   -- From Glamsterdam, the check before the read of the callee fails, or the check of the delegate.
   by_cases hng : fork ≥ .glamsterdam
-  · generalize hB : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) =
+  · generalize hB : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) substate.accessedAddresses) =
       B at hgas
     generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M at hgas
     by_cases c1 : gas < B + callValueCost fork v + M
@@ -1149,7 +1156,8 @@ theorem callStep_callcode_value_fails_of_routes
       c1, hacc, hD, impure, hsome, recordAccountRead, keepReads, GasMeter.gasLeft, c2]
     exact .inr ⟨_, rfl, rfl, nofun⟩
   -- Before, the one charge of the call fails, and the frame halts.
-  · generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+  · generalize hE : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
       D + callValueCost fork v = E
     generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M
     have short : gas < E + M := by
@@ -1180,7 +1188,7 @@ theorem callStep_callcode_value_fails
     (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     -- The gas is below the sum of the access, the price of the value and memory.
     (hgas : evm.gas <
-      (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+      (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           callValueCost fork v) +
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) :
     -- The step fails, or halts the frame with an error.
@@ -1191,9 +1199,10 @@ theorem callStep_callcode_value_fails
 
 /-- From Berlin to before Glamsterdam, a call pays 2600 for a cold address, 100 for a warm one. -/
 theorem callBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
-    (cold : Bool) : callBaseCost fork cold = if cold then 2600 else 100 := by
+    (access : AccessKind) :
+    callBaseCost fork access = if access = .cold then 2600 else 100 := by
   have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
-  simp [callBaseCost, hfork, accountAccessCost, hng, WARM_ACCESS]
+  cases access <;> simp [callBaseCost, hfork, accountAccessCost, hng, WARM_ACCESS]
 
 /-- CALL is no instruction of the frame alone: it sends a message. -/
 theorem instruction_call : instruction (Meter := Nat) fork .call = none := by
@@ -1222,8 +1231,8 @@ theorem callKindWith
     {byte : UInt8} {op : Op} {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is `byte`.
@@ -1241,9 +1250,9 @@ theorem callKindWith
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The frame has the gas for the access of EIP-2929 and the growth of memory.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- A pure frame runs only an admitted opcode, and calls only an allowed precompile, by EIP-8141.
@@ -1268,7 +1277,7 @@ theorem callKindWith
         -- The message gets the gas asked for, at most all but one 64th of what is left, by EIP-150.
         msg.gas = (messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-          (callBaseCost fork cold)).subCall ∧
+          (callBaseCost fork access)).subCall ∧
         -- The sender is the current account, or the sender of the current message for DELEGATECALL.
         msg.caller = (if kind = .delegatecall then message.caller else message.currentTarget) ∧
         -- CALL and STATICCALL run on `to`, and CALLCODE and DELEGATECALL on the current account.
@@ -1302,14 +1311,14 @@ theorem callKindWith
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold)).cost +
+            (callBaseCost fork access)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after := by
-  subst hcold
+  subst haccess
   refine (callKindRoute (route := none) hfork hlt hbyte decoded hnone hrun hcode hdel hdepth
     (by simpa only [routeCost, Nat.add_zero] using hgas) (by simp) hpure).toUnder.consequence
     (fun _ h => h) ?_
@@ -1327,8 +1336,8 @@ theorem callWith
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is CALL.
@@ -1340,9 +1349,9 @@ theorem callWith
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory for both ranges.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
@@ -1366,7 +1375,7 @@ theorem callWith
         -- The message gets the gas asked for, at most all but one 64th of what is left, by EIP-150.
         msg.gas = (messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-          (callBaseCost fork cold)).subCall ∧
+          (callBaseCost fork access)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
         -- The message runs on `to`.
@@ -1398,7 +1407,7 @@ theorem callWith
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold)).cost +
+            (callBaseCost fork access)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
@@ -1407,7 +1416,7 @@ theorem callWith
           child.output after :=
   callKindWith (kind := .call) hfork hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
-    messageInstruction_call hcode hdel hdepth hcold hgas
+    messageInstruction_call hcode hdel hdepth haccess hgas
     (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- CALL with no value, to `to`, along the route `route`, with ranges of input and output. -/
@@ -1431,7 +1440,7 @@ theorem callRoute
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access to `to`, the price of the route, and the growth of memory.
-    (hgas : callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
+    (hgas : callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses) +
       routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -1466,7 +1475,7 @@ theorem callRoute
           -- The caller pays the call, the route and memory, and gets back what the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
+            (callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses) +
               routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
@@ -1487,8 +1496,8 @@ theorem call
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the starts of the ranges and the rest of the stack.
     {asked to inputStart outputStart : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is CALL.
@@ -1500,9 +1509,9 @@ theorem call
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access.
-    (hgas : (callBaseCost fork cold) ≤ gas)
+    (hgas : (callBaseCost fork access) ≤ gas)
     -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
     (hpure : message.txEnv.pure = false) :
     -- The rule holds under the assumption `callee` on the frame that ends the message.
@@ -1521,7 +1530,7 @@ theorem call
         caller.substate = { substate with
           accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
         -- The message gets the gas asked for, at most all but one 64th of what is left, by EIP-150.
-        msg.gas = (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork cold)).subCall ∧
+        msg.gas = (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork access)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
         -- The message runs on `to`.
@@ -1545,7 +1554,7 @@ theorem call
           -- With empty ranges, memory does not grow.
           memory
           -- The caller pays the call, and gets back the gas that the callee leaves.
-          (gas - (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork cold)).cost +
+          (gas - (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork access)).cost +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
@@ -1554,7 +1563,7 @@ theorem call
   have hext : extendMemory memory.size [(inputStart, 0), (outputStart, 0)] = ⟨0, 0⟩ := by
     simp [extendMemory]
   have h := callWith (callee := callee) (asked := asked) (inputSize := 0) (outputSize := 0)
-    (rest := rest) (returnData := returnData) hfork hlt hbyte hcode hdel hdepth hcold
+    (rest := rest) (returnData := returnData) hfork hlt hbyte hcode hdel hdepth haccess
     (by rw [hext]; exact hgas) hpure
   rw [hext] at h
   refine h.consequence (fun _ hp => hp) ?_
@@ -1586,8 +1595,8 @@ theorem staticcallWith
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is STATICCALL.
@@ -1599,9 +1608,9 @@ theorem staticcallWith
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory for both ranges.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
@@ -1625,7 +1634,7 @@ theorem staticcallWith
         -- The message gets the gas asked for, at most all but one 64th of what is left, by EIP-150.
         msg.gas = (messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-          (callBaseCost fork cold)).subCall ∧
+          (callBaseCost fork access)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
         -- The message runs on `to`.
@@ -1657,7 +1666,7 @@ theorem staticcallWith
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold)).cost +
+            (callBaseCost fork access)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
@@ -1666,7 +1675,7 @@ theorem staticcallWith
           child.output after :=
   callKindWith (kind := .staticcall) hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
-    (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hcode hdel hdepth hcold hgas
+    (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hcode hdel hdepth haccess hgas
     fun h => ⟨rfl, hpure h⟩
 
 /-- From Berlin, STATICCALL with empty ranges of input and output, to `to`. -/
@@ -1677,8 +1686,8 @@ theorem staticcall
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the starts of the ranges and the rest of the stack.
     {asked to inputStart outputStart : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is STATICCALL.
@@ -1690,9 +1699,9 @@ theorem staticcall
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access.
-    (hgas : (callBaseCost fork cold) ≤ gas)
+    (hgas : (callBaseCost fork access) ≤ gas)
     -- A pure frame calls only an allowed precompile, by EIP-8141, or the step halts.
     (hpure : message.txEnv.pure = true → pureCallee fork (toAddressMasked to) = true) :
     -- The rule holds under the assumption `callee` on the frame that ends the message.
@@ -1711,7 +1720,7 @@ theorem staticcall
         caller.substate = { substate with
           accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
         -- The message gets the gas asked for, at most all but one 64th of what is left, by EIP-150.
-        msg.gas = (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork cold)).subCall ∧
+        msg.gas = (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork access)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
         -- The message runs on `to`.
@@ -1735,7 +1744,7 @@ theorem staticcall
           -- With empty ranges, memory does not grow.
           memory
           -- The caller pays the call, and gets back the gas that the callee leaves.
-          (gas - (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork cold)).cost +
+          (gas - (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork access)).cost +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
@@ -1744,7 +1753,7 @@ theorem staticcall
   have hext : extendMemory memory.size [(inputStart, 0), (outputStart, 0)] = ⟨0, 0⟩ := by
     simp [extendMemory]
   have h := staticcallWith (callee := callee) (asked := asked) (inputSize := 0) (outputSize := 0)
-    (rest := rest) (returnData := returnData) hfork hlt hbyte hcode hdel hdepth hcold
+    (rest := rest) (returnData := returnData) hfork hlt hbyte hcode hdel hdepth haccess
     (by rw [hext]; exact hgas) hpure
   rw [hext] at h
   refine h.consequence (fun _ hp => hp) ?_
@@ -1776,8 +1785,8 @@ theorem delegatecallWith
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is DELEGATECALL.
@@ -1789,9 +1798,9 @@ theorem delegatecallWith
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory for both ranges.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
@@ -1815,7 +1824,7 @@ theorem delegatecallWith
         -- The message gets the gas asked for, at most all but one 64th of what is left, by EIP-150.
         msg.gas = (messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-          (callBaseCost fork cold)).subCall ∧
+          (callBaseCost fork access)).subCall ∧
         -- The message keeps the sender of the current message.
         msg.caller = message.caller ∧
         -- The message runs on the current account.
@@ -1847,7 +1856,7 @@ theorem delegatecallWith
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold)).cost +
+            (callBaseCost fork access)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
@@ -1856,8 +1865,8 @@ theorem delegatecallWith
           child.output after :=
   callKindWith (kind := .delegatecall) hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_delegatecall
-    (messageInstruction_delegatecall (Nat.le_trans (by decide) hfork)) hcode hdel hdepth hcold hgas
-    (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
+    (messageInstruction_delegatecall (Nat.le_trans (by decide) hfork)) hcode hdel hdepth haccess
+    hgas (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- CALLCODE is no instruction of the frame alone: it sends a message. -/
 theorem instruction_callcode : instruction (Meter := Nat) fork .callcode = none := by
@@ -1880,8 +1889,8 @@ theorem callcodeWith
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is CALLCODE.
@@ -1893,9 +1902,9 @@ theorem callcodeWith
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory for both ranges.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
@@ -1919,7 +1928,7 @@ theorem callcodeWith
         -- The message gets the gas asked for, at most all but one 64th of what is left, by EIP-150.
         msg.gas = (messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-          (callBaseCost fork cold)).subCall ∧
+          (callBaseCost fork access)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
         -- The message runs on the current account.
@@ -1951,7 +1960,7 @@ theorem callcodeWith
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold)).cost +
+            (callBaseCost fork access)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
@@ -1960,7 +1969,7 @@ theorem callcodeWith
           child.output after :=
   callKindWith (kind := .callcode) hfork hlt hbyte
     (ofByte_of_decode (op := .callcode) rfl (Fork.frontier_le _)) instruction_callcode
-    messageInstruction_callcode hcode hdel hdepth hcold hgas
+    messageInstruction_callcode hcode hdel hdepth haccess hgas
     (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
 
 /-- From Berlin, CALLCODE with any value `v`, 0 included, to `to` along a route. -/
@@ -1971,8 +1980,8 @@ theorem callcodeValueRoute
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- `route` leads from that code to the code that runs, and `dc` is its price.
     {route : Route} {dc : Nat}
     -- The program counter is inside the code.
@@ -1988,11 +1997,11 @@ theorem callcodeValueRoute
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The route costs `dc` once `to` is accessed: 0, or the access to the delegate.
     (hdc : routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route = dc)
     -- The gas covers the access, the route, the price of the value and memory, but no new account.
-    (hgas : (callBaseCost fork cold + dc + callValueCost fork v) +
+    (hgas : (callBaseCost fork access + dc + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
@@ -2019,7 +2028,7 @@ theorem callcodeValueRoute
         -- The message gets the gas that EIP-150 allows, and the stipend of 2300 when `v` is not 0.
         msg.gas = (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + dc + callValueCost fork v)).subCall ∧
+            (callBaseCost fork access + dc + callValueCost fork v)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
         -- The message runs on the current account.
@@ -2059,7 +2068,7 @@ theorem callcodeValueRoute
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + dc + callValueCost fork v)).cost +
+            (callBaseCost fork access + dc + callValueCost fork v)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
@@ -2068,7 +2077,7 @@ theorem callcodeValueRoute
           child.output after := by
   apply HoareUnder.of_child
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
-  subst hm hg hs hss hcold hdc hmem
+  subst hm hg hs hss haccess hdc hmem
   obtain ⟨stack, hstack, hstep⟩ :=
     callStep_callcode_value_of_routes hfork hst hbal hcode hroute hdepth hgas
       hverifier (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
@@ -2099,8 +2108,8 @@ theorem callcodeValue
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is CALLCODE.
@@ -2114,9 +2123,9 @@ theorem callcodeValue
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the price of the value and memory, but no new account.
-    (hgas : (callBaseCost fork cold + callValueCost fork v) +
+    (hgas : (callBaseCost fork access + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
@@ -2140,7 +2149,7 @@ theorem callcodeValue
         -- The message gets the gas that EIP-150 allows, and the stipend of 2300 when `v` is not 0.
         msg.gas = (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + callValueCost fork v)).subCall ∧
+            (callBaseCost fork access + callValueCost fork v)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
         -- The message runs the code of `to` on the current account.
@@ -2180,14 +2189,14 @@ theorem callcodeValue
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + callValueCost fork v)).cost +
+            (callBaseCost fork access + callValueCost fork v)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
           -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
-  (callcodeValueRoute (route := none) hfork hlt hbyte hbal hcode hdel hdepth hcold rfl
+  (callcodeValueRoute (route := none) hfork hlt hbyte hbal hcode hdel hdepth haccess rfl
     hgas (by simp) hpure).consequence (fun _ h => h) fun _ h => h
 
 /-- From Berlin, CALL with a value `v`, which is not 0, to `to` along a route. -/
@@ -2198,8 +2207,8 @@ theorem callValueRoute
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- `route` leads from that code to the code that runs, and `dc` is its price.
     {route : Route} {dc : Nat}
     -- The program counter is inside the code.
@@ -2219,11 +2228,11 @@ theorem callValueRoute
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The route costs `dc` once `to` is accessed: 0, or the access to the delegate.
     (hdc : routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route = dc)
     -- The gas covers the access, the route, any new account, the price of the value and memory.
-    (hgas : (callBaseCost fork cold + dc +
+    (hgas : (callBaseCost fork access + dc +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -2251,7 +2260,7 @@ theorem callValueRoute
         -- The message gets the gas that EIP-150 allows, and the stipend of 2300.
         msg.gas = (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + dc + callNewAccountGas fork state (toAddressMasked to) v +
+            (callBaseCost fork access + dc + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
@@ -2292,7 +2301,7 @@ theorem callValueRoute
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + dc + callNewAccountGas fork state (toAddressMasked to) v +
+            (callBaseCost fork access + dc + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
@@ -2302,7 +2311,7 @@ theorem callValueRoute
           child.output after := by
   apply HoareUnder.of_child
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
-  subst hm hg hs hss hcold hdc hmem
+  subst hm hg hs hss haccess hdc hmem
   obtain ⟨stack, hstack, hstep⟩ :=
     callStep_value_of_routes hfork hst hv hstatic hbal hcode hroute hdepth hgas
       hverifier (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
@@ -2331,8 +2340,8 @@ theorem callValue
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is CALL.
@@ -2350,9 +2359,9 @@ theorem callValue
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the price of the value, any new account and the growth of memory.
-    (hgas : (callBaseCost fork cold +
+    (hgas : (callBaseCost fork access +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -2377,7 +2386,7 @@ theorem callValue
         -- The message gets the gas that EIP-150 allows, and the stipend of 2300.
         msg.gas = (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
+            (callBaseCost fork access + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
@@ -2418,7 +2427,7 @@ theorem callValue
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
+            (callBaseCost fork access + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
@@ -2426,7 +2435,7 @@ theorem callValue
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
-  (callValueRoute (route := none) hfork hlt hbyte hv hstatic hbal hcode hdel hdepth hcold rfl
+  (callValueRoute (route := none) hfork hlt hbyte hv hstatic hbal hcode hdel hdepth haccess rfl
     hgas (by simp) hpure).consequence (fun _ h => h) fun _ h => h
 
 /-- From Berlin, CALL with a value along a route that the balance or depth limit stops pushes 0. -/
@@ -2435,8 +2444,8 @@ theorem callValueSkipRoute
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- `route` leads from that code to the code that runs, and `dc` is its price.
     {route : Route} {dc : Nat}
     -- The program counter is inside the code.
@@ -2455,11 +2464,11 @@ theorem callValueSkipRoute
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The route costs `dc` once `to` is accessed: 0, or the access to the delegate.
     (hdc : routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route = dc)
     -- The gas covers the access, the route, any new account, the price of the value and memory.
-    (hgas : (callBaseCost fork cold + dc +
+    (hgas : (callBaseCost fork access + dc +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -2481,13 +2490,13 @@ theorem callValueSkipRoute
         -- The frame pays the extra price, the gas it would pass on and the growth of memory.
         (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + dc + callNewAccountGas fork state (toAddressMasked to) v +
+            (callBaseCost fork access + dc + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
           -- The frame gets back the gas it would pass on and the stipend of 2300, but no state gas.
           (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + dc + callNewAccountGas fork state (toAddressMasked to) v +
+            (callBaseCost fork access + dc + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).subCall)
         -- The state records reads of `to`, of any delegate and of the current account.
         ((routeState (state.recordAccountRead (toAddressMasked to)) route).recordAccountRead
@@ -2499,7 +2508,7 @@ theorem callValueSkipRoute
         .empty) := by
   apply Triple.of_step
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
-  subst hm hg hs hss hcold hdc hmem
+  subst hm hg hs hss haccess hdc hmem
   obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
     callStep_value_skip_of_routes hfork hst hv hstatic hskip hcode hroute hgas
       hverifier (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
@@ -2516,8 +2525,8 @@ theorem callValueSkip
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is CALL.
@@ -2534,9 +2543,9 @@ theorem callValueSkip
     -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the extra price of a call with value and the growth of memory.
-    (hgas : (callBaseCost fork cold +
+    (hgas : (callBaseCost fork access +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -2556,13 +2565,13 @@ theorem callValueSkip
         -- The frame pays the extra price, the gas it would pass on and the growth of memory.
         (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
+            (callBaseCost fork access + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
           -- The frame gets back the gas it would pass on and the stipend of 2300, but no state gas.
           (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
+            (callBaseCost fork access + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).subCall)
         -- The state records reads of `to` and of the current account.
         ((state.recordAccountRead (toAddressMasked to)).recordAccountRead message.currentTarget)
@@ -2573,7 +2582,7 @@ theorem callValueSkip
         .empty) := by
   simpa only [routeCost, routeState, routeSub, Nat.add_zero] using
     callValueSkipRoute (route := none) (dc := 0) hfork hlt hbyte hv hstatic hskip hcode hdel
-      hcold rfl (by simpa only [Nat.add_zero] using hgas) (by simp) hpure
+      haccess rfl (by simpa only [Nat.add_zero] using hgas) (by simp) hpure
 
 /-- From Berlin, CALLCODE along a route that a low balance or the depth limit stops pushes 0. -/
 theorem callcodeValueSkipRoute
@@ -2581,8 +2590,8 @@ theorem callcodeValueSkipRoute
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- `route` leads from that code to the code that runs, and `dc` is its price.
     {route : Route} {dc : Nat}
     -- The program counter is inside the code.
@@ -2597,11 +2606,11 @@ theorem callcodeValueSkipRoute
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The route costs `dc` once `to` is accessed: 0, or the access to the delegate.
     (hdc : routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route = dc)
     -- The gas covers the access, the route, the price of the value and the growth of memory.
-    (hgas : (callBaseCost fork cold + dc + callValueCost fork v) +
+    (hgas : (callBaseCost fork access + dc + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
@@ -2622,12 +2631,12 @@ theorem callcodeValueSkipRoute
         -- The frame pays the extra price, the gas it would pass on and the growth of memory.
         (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + dc + callValueCost fork v)).cost +
+            (callBaseCost fork access + dc + callValueCost fork v)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
           -- The frame gets back the gas that it would pass on, with the stipend when `v` is not 0.
           (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + dc + callValueCost fork v)).subCall)
+            (callBaseCost fork access + dc + callValueCost fork v)).subCall)
         -- The state records reads of `to`, of any delegate and of the current account.
         ((routeState (state.recordAccountRead (toAddressMasked to)) route).recordAccountRead
           message.currentTarget)
@@ -2638,7 +2647,7 @@ theorem callcodeValueSkipRoute
         .empty) := by
   apply Triple.of_step
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
-  subst hm hg hs hss hcold hdc hmem
+  subst hm hg hs hss haccess hdc hmem
   obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
     callStep_callcode_value_skip_of_routes hfork hst hskip hcode hroute hgas
       hverifier (fun h => absurd (h.symm.trans hpure) Bool.noConfusion)
@@ -2657,8 +2666,8 @@ theorem callcodeValueSkip
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
-    {cold : Bool} {calleeCode : ByteArray}
+    -- `access` is the kind of the access to `to`, and `calleeCode` is the code of the callee.
+    {access : AccessKind} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is CALLCODE.
@@ -2671,9 +2680,9 @@ theorem callcodeValueSkip
     -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress fork calleeCode = none)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access, the price of the value and the growth of memory.
-    (hgas : (callBaseCost fork cold + callValueCost fork v) +
+    (hgas : (callBaseCost fork access + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
@@ -2692,12 +2701,12 @@ theorem callcodeValueSkip
         -- The frame pays the extra price, the gas it would pass on and the growth of memory.
         (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + callValueCost fork v)).cost +
+            (callBaseCost fork access + callValueCost fork v)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
           -- The frame gets back the gas that it would pass on, with the stipend when `v` is not 0.
           (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-            (callBaseCost fork cold + callValueCost fork v)).subCall)
+            (callBaseCost fork access + callValueCost fork v)).subCall)
         -- The state records reads of `to` and of the current account.
         ((state.recordAccountRead (toAddressMasked to)).recordAccountRead message.currentTarget)
         -- The substate adds `to` to the accessed addresses.
@@ -2706,7 +2715,7 @@ theorem callcodeValueSkip
         -- The return data of the frame is empty.
         .empty) := by
   simpa only [routeCost, routeState, routeSub, Nat.add_zero] using
-    callcodeValueSkipRoute (route := none) (dc := 0) hfork hlt hbyte hskip hcode hdel hcold rfl
+    callcodeValueSkipRoute (route := none) (dc := 0) hfork hlt hbyte hskip hcode hdel haccess rfl
       (by simpa only [Nat.add_zero] using hgas) (by simp) hpure
 
 /-- The assumption that a call to no code and no precompile ends with no error and no output. -/
@@ -2801,8 +2810,8 @@ theorem staticcall_noCode
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold.
-    {cold : Bool}
+    -- `access` is the kind of the access to `to`, cold or warm.
+    {access : AccessKind}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is STATICCALL.
@@ -2817,9 +2826,9 @@ theorem staticcall_noCode
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory for both ranges.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- A pure frame halts on a call to an address that is no allowed precompile, by EIP-8141.
@@ -2838,12 +2847,12 @@ theorem staticcall_noCode
         -- The caller pays the call and memory, and gets back the gas `childGas`.
         (gas - ((messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-          (callBaseCost fork cold)).cost +
+          (callBaseCost fork access)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
           childGas)
         -- Its return data is empty, so only a check of the size of that data rejects the call.
         state' substate' .empty after := by
-  subst hcold
+  subst haccess
   have h := callKindRoute (kind := .staticcall) (route := none) (asked := asked)
     (inputStart := inputStart) (inputSize := inputSize) (outputStart := outputStart)
     (outputSize := outputSize) (memory := memory) (gas := gas) (state := state)
@@ -2878,8 +2887,8 @@ theorem staticcall_noCode_returndatasize
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold.
-    {cold : Bool}
+    -- `access` is the kind of the access to `to`, cold or warm.
+    {access : AccessKind}
     -- The code holds the byte after the program counter too.
     (hlt : pc + 1 < code.size)
     -- The byte at the program counter is STATICCALL.
@@ -2896,15 +2905,15 @@ theorem staticcall_noCode_returndatasize
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory for both ranges.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The gas left after the call covers RETURNDATASIZE.
     (hgasNext : 2 ≤ gas - ((messageCallGas fork 0 asked.toNat gas
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-      (callBaseCost fork cold)).cost +
+      (callBaseCost fork access)).cost +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost))
     -- The stack has room for the word of RETURNDATASIZE, as it always has after the call.
     (hstack : rest.length + 1 < STACK_LIMIT)
@@ -2920,14 +2929,15 @@ theorem staticcall_noCode_returndatasize
       fun after => ∃ memory' gas' state' substate', At code message (pc + 2) (0 :: 1 :: rest)
         -- Memory, gas, state and substate are left open.
         memory' gas' state' substate' .empty after := by
-  refine (staticcall_noCode hfork (by omega) hbyte hcode hpre hverifier hdepth hcold hgas hpure).seq
+  refine (staticcall_noCode hfork (by omega) hbyte hcode hpre hverifier hdepth haccess hgas
+      hpure).seq
     (HoareUnder.of_exists (R := fun (x : Nat × State.TransactionState × Substate) =>
       At code message (pc + 1) (1 :: rest)
         (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
         (gas - ((messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-          (callBaseCost fork cold)).cost +
+          (callBaseCost fork access)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
           x.1)
         x.2.1 x.2.2 .empty)

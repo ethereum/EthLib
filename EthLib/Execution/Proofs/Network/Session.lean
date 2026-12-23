@@ -179,7 +179,7 @@ theorem sendEth_pendingRequests (fork : Fork) (session next : EthSession) (m : M
       if m.isRequest then session.pendingRequests ++ [m] else session.pendingRequests := by
   cases m <;> cases hb : session.statusSent && session.remoteStatus.isSome <;>
     simp [sendEth, hb, Message.isRequest, Message.transactionHashes] at h ⊢
-  all_goals first | (obtain ⟨_, _, _, rfl⟩ := h; rfl) | (subst h; rfl)
+  all_goals (obtain ⟨_, _, _, rfl⟩ := h; rfl)
 
 /-- One send records the hashes of its message as sent, and keeps the hashes received.
 
@@ -190,11 +190,7 @@ private theorem sendEth_step (fork : Fork) (session next : EthSession) (m : Mess
       next.receivedTxs = session.receivedTxs ∧ next.announcedTxs = session.announcedTxs := by
   cases m <;> cases hb : session.statusSent && session.remoteStatus.isSome <;>
     simp [sendEth, hb, EthEvent.sentHashes, Message.transactionHashes, Message.isRequest] at h ⊢
-  all_goals first
-    | (obtain ⟨_, rfl⟩ := h; simp)
-    | (obtain ⟨_, ha, _, rfl⟩ := h; simp [ha])
-    | (obtain ⟨_, ha, rfl⟩ := h; simp [ha])
-    | (subst h; simp)
+  all_goals (obtain ⟨_, rfl⟩ := h; simp)
 
 /-- One send of a Transactions message keeps its hashes fresh. -/
 private theorem sendEth_transactions (fork : Fork) (session next : EthSession) (txs : List Encoded)

@@ -55,7 +55,8 @@ theorem ForkSchedule.remainder_checksumInput_append (g : Hash32) (forks : List A
   have : ForkSchedule.checksumInput g (forks ++ [a])
       = ForkSchedule.checksumInput g forks ++
         ⟨(ByteOrder.toBE 8 (activationValue a)).toArray⟩ := by
-    simp [ForkSchedule.checksumInput, ByteArray.ext_iff, ByteArray.data_append] <;> rfl
+    simp [ForkSchedule.checksumInput, ByteArray.ext_iff, ByteArray.data_append]
+    rfl
   rw [this, Crc.remainder_append]
   rfl
 

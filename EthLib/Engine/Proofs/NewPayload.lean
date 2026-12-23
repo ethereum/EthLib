@@ -367,7 +367,6 @@ private theorem status_cases_of_checkNewPayload {config : ChainConfig} {version 
            | exact ‹¬version = 1› hv
            | solve_by_elim
            | (cases he; done))
-      | ((by_cases hv : version = 1 <;> simp [hv]) <;> done)
 
 /-- A payload that fails the checks is invalid, or has an invalid block hash at version 1.
 
@@ -561,7 +560,6 @@ theorem newPayloadOnChain_of_not_parent {transition : TransitionConfiguration}
   cases hLast : chain.recent.getLast? with
   | none => simp [newPayloadOnChain, hCheck, hLast, bind, Except.bind, pure, Except.pure]
   | some parent =>
-    have hHash := hParent parent hLast
     cases hP : parent.header.hash <;>
       simp_all [newPayloadOnChain, bind, Except.bind, pure, Except.pure, Except.toOption]
 

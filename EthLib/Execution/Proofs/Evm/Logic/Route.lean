@@ -75,7 +75,7 @@ def routeCode (c : ByteArray) : Route → ByteArray
 The access is cold when the delegate is not in the accessed addresses `accessed`. -/
 def routeCost (fork : Fork) (accessed : Std.ExtTreeSet Address) : Route → Nat
   | none => 0
-  | some (d, _) => accountAccessCost fork (decide (d ∉ accessed))
+  | some (d, _) => accountAccessCost fork (AccessKind.of d accessed)
 
 /-- The state once the call follows the route, with the read of the delegate recorded. -/
 def routeState (state : State.TransactionState) : Route → State.TransactionState
@@ -162,8 +162,9 @@ theorem accessDelegation_of_routes
       routeSub, routeCost, accessAddress, hfork, checkGas, recordAccountRead, hdcode,
       GasMeter.gasLeft]
     by_cases hc : Fork.glamsterdam ≤ fork ∧ evm.gas < known +
-        accountAccessCost fork (!decide (d ∈ evm.substate.accessedAddresses)) <;>
-      simp only [hc, ↓reduceIte] <;> rfl
+        accountAccessCost fork (AccessKind.of d evm.substate.accessedAddresses) <;>
+      simp only [hc, ↓reduceIte]
+    rfl
 
 /-! ## The step of a call along a route -/
 
@@ -182,7 +183,8 @@ theorem callStep_of_routes
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
     -- The call pays `cb` for the access to the address.
-    (hcb : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) = cb)
+    (hcb : callBaseCost fork
+      (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) = cb)
     -- It pays `dc` for the route.
     (hdc : routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route = dc)
     -- It pays `growth` for memory.
@@ -289,7 +291,7 @@ theorem callStep_of_routes
         simp only [h, ↓reduceIte]
   have hextra : ∀ st : State.TransactionState, callExtraGas fork kind st
       ⟨g, toAddressMasked a, 0, i, isz, o, osz⟩
-      (decide (toAddressMasked a ∉ evm.substate.accessedAddresses))
+      (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses)
       ⟨routeAddr (toAddressMasked a) route, routeCode calleeCode route, route.isSome, dc⟩ =
       cb + dc := by
     intro st
@@ -347,7 +349,7 @@ def CallSends (kind : CallKind) (message : Message fork) (memory : ByteArray) (g
     -- The gas left is what remains after the access, the route and the growth of memory.
     msg.gas = (messageCallGas fork 0 asked.toNat gas
       (extendMemory memory.size [(i, isz), (o, osz)]).cost
-      (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
+      (callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses) +
         routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route)).subCall ∧
     -- It gets no reservoir, since the meter has one counter.
     msg.reservoir = 0 ∧
@@ -392,7 +394,7 @@ theorem callStep_child_of_routes
     -- The depth of the message, one more than that of the frame, is at most `STACK_DEPTH_LIMIT`.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access to the address, the route and the growth of memory.
-    (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+    (hgas : callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
       routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas)
     -- From Hegotá, a call to a protocol verifier follows no delegation, by EIP-8141.
@@ -409,7 +411,7 @@ theorem callStep_child_of_routes
       let dc := routeCost fork accessed route
       -- The charge of the call is the gas passed on, the access and the route, with no value.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost
-        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) + dc)
+        (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) + dc)
       -- The calling frame `caller` is the frame after the payment, as it waits for its message.
       let caller := callerFrame
         { evm with
@@ -436,7 +438,7 @@ theorem callStep_child_of_routes
     hverifier hpure
   refine ⟨stack, hstack, ?_⟩
   simp only at h ⊢
-  generalize callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) =
+  generalize callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) =
     cb at h hgas ⊢
   generalize routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route =
     dc at h hgas ⊢
@@ -523,7 +525,7 @@ theorem callKindRoute
     -- The depth of the message, one more than that of the frame, is at most `STACK_DEPTH_LIMIT`.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access to `to`, the price of the route, and the growth of memory.
-    (hgas : callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
+    (hgas : callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses) +
       routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -561,7 +563,7 @@ theorem callKindRoute
             -- From Glamsterdam a cold access costs 3000, not 2600, by EIP-8038.
             --
             -- The rule pays it.
-            (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
+            (callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses) +
               routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             -- The caller gets back the gas that the callee leaves.

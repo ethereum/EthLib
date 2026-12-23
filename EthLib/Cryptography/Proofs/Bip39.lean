@@ -476,8 +476,6 @@ theorem entropyToMnemonic_of_mnemonicToEntropy {mnemonic : String} {entropy : By
         have read : ofBE E.toList = ofIndices digits / 2 ^ cs := by
           rw [← hE, Base.toList_eq_data_toList]
           exact Base.ByteOrder.ofBE_toBE_of_lt high_lt
-        have valid : validEntropyBits (8 * E.size) = true := by
-          rw [size]; exact ((Bool.and_eq_true _ _).mp guard).2
         simp only [size, hcs, read, ← beq_iff_eq.mp agree, Nat.div_add_mod']
         -- The sentence has `n` words again, and they are the words of the digits.
         have count : wordCount (32 * n / 3) = n := by

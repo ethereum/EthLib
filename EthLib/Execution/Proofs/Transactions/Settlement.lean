@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.List
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.Transactions.Validity
 public import EthLib.Execution.Transactions.Settlement
+import EthLib.Execution.Proofs.State.Frame
 
 /-!
 # Proofs: the settlement of the gas of a transaction
@@ -273,6 +274,18 @@ theorem settleGas_eq_ok_iff {fork : Fork} {env : BlockEnvironment fork}
   simp only [settleGas, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq]
   exact exists_congr fun _ => and_congr_right fun _ =>
     ⟨fun ⟨_, h, e1, e2⟩ => e1 ▸ e2 ▸ ⟨h, rfl⟩, fun ⟨h, e⟩ => ⟨_, h, rfl, e.symm⟩⟩
+
+/-- Buying gas that succeeds keeps the block state, at every fork and for any lifted rules.
+
+It only raises the nonce of the sender and takes the fee from its balance. -/
+theorem blockState_buyGas {fork : Fork} {env : BlockEnvironment fork}
+    {state state' : TransactionState} {sender : Address} {tx : Transaction}
+    {lifted : LiftedRules} (h : buyGas env state sender tx lifted = .ok state') :
+    state'.blockState = state.blockState := by
+  unfold buyGas at h
+  obtain ⟨bumped, hbumped, h⟩ := bind_ok_iff.mp h
+  exact (TransactionState.blockState_modifyState h).trans
+    (TransactionState.blockState_incrementNonce hbumped)
 
 /-- The purchase of gas fails only with a short balance of the sender. -/
 theorem error_buyGas {fork : Fork} {env : BlockEnvironment fork} {state : TransactionState}

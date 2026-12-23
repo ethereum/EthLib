@@ -230,8 +230,8 @@ theorem staticcall_noCode_meter
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold.
-    {cold : Bool}
+    -- `access` is the kind of the access to `to`, cold or warm.
+    {access : AccessKind}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
     -- The byte at the program counter is STATICCALL.
@@ -246,9 +246,9 @@ theorem staticcall_noCode_meter
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory for both ranges.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The code passes the check of the state gas meter.
@@ -271,13 +271,13 @@ theorem staticcall_noCode_meter
         -- The caller pays the call and memory, and gets back the gas `childGas`.
         (gas - ((messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-          (callBaseCost fork cold)).cost +
+          (callBaseCost fork access)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
           childGas)
         -- The state and substate after the call are left open.
         state' substate' .empty after) := by
   refine (HoareUnder.meterCovers (staticcall_noCode hfork hlt hbyte hcode hpre hverifier hdepth
-    hcold hgas hpure)
+    haccess hgas hpure)
     (fun _ hat => hat.ready supported (.inr boundary)
       (decode_ne_txparam hlt hbyte (by decide)))
     (fun _ ⟨_, _, _, hat⟩ => .inl hat.2.2.2.2.2.2.2.2.1)
@@ -292,8 +292,8 @@ theorem staticcall_noCode_returndatasize_meter
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold.
-    {cold : Bool}
+    -- `access` is the kind of the access to `to`, cold or warm.
+    {access : AccessKind}
     -- The code holds the byte after the program counter too.
     (hlt : pc + 1 < code.size)
     -- The byte at the program counter is STATICCALL.
@@ -310,15 +310,15 @@ theorem staticcall_noCode_returndatasize_meter
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory for both ranges.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
     -- The gas left after the call covers RETURNDATASIZE.
     (hgasNext : 2 ≤ gas - ((messageCallGas fork 0 asked.toNat gas
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
-      (callBaseCost fork cold)).cost +
+      (callBaseCost fork access)).cost +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost))
     -- The stack has room for the word of RETURNDATASIZE.
     (hstack : rest.length + 1 < STACK_LIMIT)
@@ -339,7 +339,7 @@ theorem staticcall_noCode_returndatasize_meter
         -- The stack holds 0 above 1, and the return data is empty.
         (0 :: 1 :: rest) memory' gas' state' substate' .empty after) := by
   refine (HoareUnder.meterCovers (staticcall_noCode_returndatasize hfork hlt hbyte hbyteNext hcode
-    hpre hverifier hdepth hcold hgas hgasNext hstack hpure)
+    hpre hverifier hdepth haccess hgas hgasNext hstack hpure)
     (fun _ hat => hat.ready supported (.inr boundary)
       (decode_ne_txparam (by omega) hbyte (by decide)))
     (fun _ ⟨_, _, _, _, hat⟩ => .inl hat.2.2.2.2.2.2.2.2.1)
@@ -362,8 +362,8 @@ theorem staticcall_returnsWord
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop} {word : U256}
     -- Take the gas asked for, the address, the input range, the output start and the stack below.
     {asked to inputStart inputSize outputStart : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold.
-    {cold : Bool}
+    -- `access` is the kind of the access to `to`, cold or warm.
+    {access : AccessKind}
     -- The code holds the byte after the program counter too.
     (hlt : pc + 1 < code.size)
     -- The byte at the program counter is STATICCALL.
@@ -382,14 +382,14 @@ theorem staticcall_returnsWord
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory, with an output range of 32 bytes.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost ≤ gas)
     -- The gas left after the call covers RETURNDATASIZE, before the callee gives any back.
     (hgasNext : 2 ≤ gas - ((messageCallGas fork 0 asked.toNat gas
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
-      (callBaseCost fork cold)).cost +
+      (callBaseCost fork access)).cost +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost))
     -- The stack has room for the word of RETURNDATASIZE.
     (hstack : rest.length + 1 < STACK_LIMIT)
@@ -402,7 +402,7 @@ theorem staticcall_returnsWord
       msg.depth = message.depth + 1 →
       msg.gas = (messageCallGas fork 0 asked.toNat gas
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
-        (callBaseCost fork cold)).subCall →
+        (callBaseCost fork access)).subCall →
       msg.calldata = memoryReadBytes (memoryExtend memory
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
         inputStart.toNat inputSize.toNat →
@@ -438,7 +438,7 @@ theorem staticcall_returnsWord
         -- The frame keeps at least the gas left after the call, and pays 2 for RETURNDATASIZE.
         (gas - ((messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
-          (callBaseCost fork cold)).cost +
+          (callBaseCost fork access)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost) +
           childGas - 2)
         -- The state and substate are left open, and the return data is the bytes of `word`.
@@ -447,7 +447,7 @@ theorem staticcall_returnsWord
         Holds (memoryWrite (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
           outputStart.toNat (wordBytes word)) outputStart.toNat (wordBytes word) := by
-  subst hcold
+  subst haccess
   have h := callKindRoute (kind := .staticcall) (route := none) (asked := asked)
     (inputStart := inputStart) (inputSize := inputSize) (outputStart := outputStart)
     (outputSize := 32) (memory := memory) (gas := gas) (state := state)
@@ -475,7 +475,8 @@ theorem staticcall_returnsWord
           outputStart.toNat (wordBytes word))
         (gas - ((messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
-          (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)))).cost +
+          (callBaseCost fork
+            (AccessKind.of (toAddressMasked to) substate.accessedAddresses))).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost) +
           x.1)
         x.2.1 x.2.2 (wordBytes word) after := by
@@ -533,8 +534,8 @@ theorem staticcall_returnsWord_meter
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop} {word : U256}
     -- Take the gas asked for, the address, the input range, the output start and the stack below.
     {asked to inputStart inputSize outputStart : U256} {rest : List U256}
-    -- `cold` says whether the access to `to` is cold.
-    {cold : Bool}
+    -- `access` is the kind of the access to `to`, cold or warm.
+    {access : AccessKind}
     -- The code holds the byte after the program counter too.
     (hlt : pc + 1 < code.size)
     -- The byte at the program counter is STATICCALL.
@@ -553,14 +554,14 @@ theorem staticcall_returnsWord_meter
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
-    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The gas covers the access and the growth of memory, with an output range of 32 bytes.
-    (hgas : (callBaseCost fork cold) +
+    (hgas : (callBaseCost fork access) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost ≤ gas)
     -- The gas left after the call covers RETURNDATASIZE, before the callee gives any back.
     (hgasNext : 2 ≤ gas - ((messageCallGas fork 0 asked.toNat gas
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
-      (callBaseCost fork cold)).cost +
+      (callBaseCost fork access)).cost +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost))
     -- The stack has room for the word of RETURNDATASIZE.
     (hstack : rest.length + 1 < STACK_LIMIT)
@@ -573,7 +574,7 @@ theorem staticcall_returnsWord_meter
       msg.depth = message.depth + 1 →
       msg.gas = (messageCallGas fork 0 asked.toNat gas
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
-        (callBaseCost fork cold)).subCall →
+        (callBaseCost fork access)).subCall →
       msg.calldata = memoryReadBytes (memoryExtend memory
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
         inputStart.toNat inputSize.toNat →
@@ -617,7 +618,7 @@ theorem staticcall_returnsWord_meter
         -- The frame keeps at least the gas left after the call, and pays 2 for RETURNDATASIZE.
         (gas - ((messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
-          (callBaseCost fork cold)).cost +
+          (callBaseCost fork access)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost) +
           childGas - 2)
         -- The state and substate are left open, and the return data is the bytes of `word`.
@@ -626,8 +627,8 @@ theorem staticcall_returnsWord_meter
         Holds (memoryWrite (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
           outputStart.toNat (wordBytes word)) outputStart.toNat (wordBytes word)) := by
-  refine ((staticcall_returnsWord hfork hlt hbyte hbyteNext hcode hdel hpre hverifier hdepth hcold
-    hgas hgasNext hstack hmod hG hQ hpure).runsAsMeter
+  refine ((staticcall_returnsWord hfork hlt hbyte hbyteNext hcode hdel hpre hverifier hdepth
+    haccess hgas hgasNext hstack hmod hG hQ hpure).runsAsMeter
       (fun _ hat => hat.ready supported (.inr boundary)
         (decode_ne_txparam (by omega) hbyte (by decide)))
     (fun _ ⟨_, _, _, hat, _⟩ => .inl hat.2.2.2.2.2.2.2.2.1) gCovers).consequence

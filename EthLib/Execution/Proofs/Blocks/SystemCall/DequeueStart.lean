@@ -174,7 +174,6 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
   have hb' := hbounded
   rw [hr] at hb'
   obtain ⟨hht, hex⟩ := hb'
-  have ht := (r 3).isLt
   -- The caller check, from byte 0 to the PUSH of `wsys` bytes at byte 23.
   evm_step [hl, hsys.byte0, hsys.byte1, hsys.byte22, hsys.push1]
   evm_step [hl, hsys.byte0, hsys.byte1, hsys.byte22, hsys.push1]

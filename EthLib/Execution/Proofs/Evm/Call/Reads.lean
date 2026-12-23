@@ -209,7 +209,7 @@ theorem accessDelegation_accessCost_of_delegate {evm after : Evm fork Meter}
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
     {delegate : Address} (hd : delegatedAddress fork code = some delegate) :
     callee.accessCost =
-      accountAccessCost fork (decide (delegate ∉ evm.substate.accessedAddresses)) := by
+      accountAccessCost fork (AccessKind.of delegate evm.substate.accessedAddresses) := by
   obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra verifier hc hd
   rw [← accessAddress_fst (Nat.le_trans (by decide) pectra)]
 
@@ -265,15 +265,9 @@ theorem state_finishCall {kind : CallKind} {call : CallOperands} {callee : Calle
     match (generalizing := false) result with
     | .next after | .child after _ _ =>
       after.state = evm.state.recordAccountRead evm.message.currentTarget := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
-  split at h
-  · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    have same := state_skipCall hs
-    exact same
-  · exact state_genericCall h
+  rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
+  · exact state_skipCall hs
+  · rfl
 
 /-- A call records its target, a resolved delegate, and then the current account.
 

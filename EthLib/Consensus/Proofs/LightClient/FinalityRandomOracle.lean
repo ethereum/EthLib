@@ -167,7 +167,7 @@ theorem hashTreeRootM_beaconBlockHeader {m : Type → Type} [Monad m] [LawfulMon
     pure_bind]
   simp only [merkleizeBoundedUncheckedM, List.size_toArray, List.length_cons, List.length_nil,
     Nat.zero_add, Nat.reduceAdd, Nat.lt_irrefl, ↓reduceIte, ExceptT.run_lift,
-    show depthFor 5 = 3 by simp [depthFor]]
+    show depthFor 5 = 3 by simp [depthFor, Nat.ceilDiv]]
   simp [subtreeAtM, combineM, padded, Hasher.ofHash, zeroRootM]
   rfl
 

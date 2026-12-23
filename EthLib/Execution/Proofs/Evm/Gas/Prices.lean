@@ -37,81 +37,85 @@ theorem maxMessageCallGas_ge (gas : Nat) : 63 * gas ≤ 64 * maxMessageCallGas g
 /-- The price of init code as 2 times the length rounded up to whole words, over 32. -/
 theorem initCodeCost_eq (initCodeLength : Nat) :
     initCodeCost initCodeLength = CODE_INIT_PER_WORD * ceil32 initCodeLength / 32 := by
-  have := ceil32_mod initCodeLength
-  unfold initCodeCost wordCount WORD_BYTES CODE_INIT_PER_WORD
+  unfold initCodeCost ceil32 wordCount Nat.ceilDiv WORD_BYTES CODE_INIT_PER_WORD
   omega
 
+/-- Two accesses have the same kind when their items are accessed in the same cases. -/
+theorem AccessKind.of_congr {α β γ δ : Type} [Membership α γ] [Membership β δ] {a : α}
+    {s : γ} {b : β} {t : δ} [Decidable (a ∈ s)] [Decidable (b ∈ t)] (h : a ∈ s ↔ b ∈ t) :
+    AccessKind.of a s = AccessKind.of b t := by
+  simp only [AccessKind.of, h]
+
 /-- From Berlin, SLOAD pays the price of a cold or a warm access to the slot. -/
-theorem sloadCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (cold : Bool) :
-    sloadCost fork cold = if cold then COLD_STORAGE_ACCESS else WARM_ACCESS := by
-  simp [sloadCost, h]
+theorem sloadCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (access : AccessKind) :
+    sloadCost fork access = if access = .cold then COLD_STORAGE_ACCESS else WARM_ACCESS := by
+  cases access <;> simp [sloadCost, h]
 
 /-- From Berlin, BALANCE pays the price of a cold or a warm access to the account. -/
-theorem balanceCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (cold : Bool) :
-    balanceCost fork cold = accountAccessCost fork cold := by
+theorem balanceCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (access : AccessKind) :
+    balanceCost fork access = accountAccessCost fork access := by
   simp [balanceCost, h]
 
 /-- From Berlin to Glamsterdam, EXTCODESIZE and EXTCODECOPY pay the price of an access. -/
 theorem externalBaseCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin)
-    (h' : fork < .glamsterdam) (cold : Bool) :
-    externalBaseCost fork cold = accountAccessCost fork cold := by
+    (h' : fork < .glamsterdam) (access : AccessKind) :
+    externalBaseCost fork access = accountAccessCost fork access := by
   have hn : ¬ fork ≥ Fork.glamsterdam := Nat.not_le.mpr h'
   simp [externalBaseCost, h, hn]
 
 /-- From Glamsterdam, EXTCODESIZE and EXTCODECOPY also pay a warm access to read the code. -/
 theorem externalBaseCost_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam)
-    (cold : Bool) : externalBaseCost fork cold = accountAccessCost fork cold + WARM_ACCESS := by
+    (access : AccessKind) :
+    externalBaseCost fork access = accountAccessCost fork access + WARM_ACCESS := by
   simp [externalBaseCost, h]
 
 /-- From Berlin, EXTCODEHASH pays the price of a cold or a warm access to the account. -/
-theorem extcodehashCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (cold : Bool) :
-    extcodehashCost fork cold = accountAccessCost fork cold := by
+theorem extcodehashCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (access : AccessKind) :
+    extcodehashCost fork access = accountAccessCost fork access := by
   simp [extcodehashCost, h]
 
 /-- From Berlin, the calls pay the price of a cold or a warm access to the account. -/
-theorem callBaseCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (cold : Bool) :
-    callBaseCost fork cold = accountAccessCost fork cold := by
+theorem callBaseCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (access : AccessKind) :
+    callBaseCost fork access = accountAccessCost fork access := by
   simp [callBaseCost, h]
 
 /-- A call to a warm account pays at most what it pays to a cold one. -/
-theorem callBaseCost_le_cold (fork : Fork) (cold : Bool) :
-    callBaseCost fork cold ≤ callBaseCost fork true := by
-  cases cold
-  · simp only [callBaseCost, accountAccessCost, WARM_ACCESS, Bool.false_eq_true,
-      ite_false, ite_true]
+theorem callBaseCost_le_cold (fork : Fork) (access : AccessKind) :
+    callBaseCost fork access ≤ callBaseCost fork .cold := by
+  cases access
+  · exact Nat.le_refl _
+  · simp only [callBaseCost, accountAccessCost, WARM_ACCESS]
     split
     · split <;> omega
     · exact Nat.le_refl _
-  · exact Nat.le_refl _
 
 /-- A call to a cold account pays at least what it pays to a warm one. -/
-theorem callBaseCost_le (fork : Fork) (cold : Bool) :
-    callBaseCost fork false ≤ callBaseCost fork cold := by
-  cases cold
+theorem callBaseCost_le (fork : Fork) (access : AccessKind) :
+    callBaseCost fork .warm ≤ callBaseCost fork access := by
+  cases access
+  · exact callBaseCost_le_cold fork .warm
   · exact Nat.le_refl _
-  · exact callBaseCost_le_cold fork false
 
 /-- A cold access to an account costs at least a warm one. -/
-theorem accountAccessCost_le (fork : Fork) (cold : Bool) :
-    accountAccessCost fork false ≤ accountAccessCost fork cold := by
-  cases cold
-  · exact Nat.le_refl _
-  · unfold accountAccessCost
-    simp only [Bool.false_eq_true, ↓reduceIte]
+theorem accountAccessCost_le (fork : Fork) (access : AccessKind) :
+    accountAccessCost fork .warm ≤ accountAccessCost fork access := by
+  cases access
+  · simp only [accountAccessCost]
     split <;> decide
+  · exact Nat.le_refl _
 
 /-- BALANCE of a cold account costs at least that of a warm one. -/
-theorem balanceCost_le (fork : Fork) (cold : Bool) :
-    balanceCost fork false ≤ balanceCost fork cold := by
+theorem balanceCost_le (fork : Fork) (access : AccessKind) :
+    balanceCost fork .warm ≤ balanceCost fork access := by
   unfold balanceCost
   split
-  · exact accountAccessCost_le fork cold
+  · exact accountAccessCost_le fork access
   · exact Nat.le_refl _
 
 /-- EXTCODESIZE and EXTCODECOPY of a cold account cost at least those of a warm one. -/
-theorem externalBaseCost_le (fork : Fork) (cold : Bool) :
-    externalBaseCost fork false ≤ externalBaseCost fork cold := by
-  have := accountAccessCost_le fork cold
+theorem externalBaseCost_le (fork : Fork) (access : AccessKind) :
+    externalBaseCost fork .warm ≤ externalBaseCost fork access := by
+  have := accountAccessCost_le fork access
   unfold externalBaseCost
   split
   · omega
@@ -120,21 +124,22 @@ theorem externalBaseCost_le (fork : Fork) (cold : Bool) :
     · exact Nat.le_refl _
 
 /-- EXTCODEHASH of a cold account costs at least that of a warm one. -/
-theorem extcodehashCost_le (fork : Fork) (cold : Bool) :
-    extcodehashCost fork false ≤ extcodehashCost fork cold := by
+theorem extcodehashCost_le (fork : Fork) (access : AccessKind) :
+    extcodehashCost fork .warm ≤ extcodehashCost fork access := by
   unfold extcodehashCost
   split
-  · exact accountAccessCost_le fork cold
+  · exact accountAccessCost_le fork access
   · exact Nat.le_refl _
 
 /-- SLOAD of a cold slot costs at least that of a warm one. -/
-theorem sloadCost_le (fork : Fork) (cold : Bool) : sloadCost fork false ≤ sloadCost fork cold := by
-  cases cold
-  · exact Nat.le_refl _
+theorem sloadCost_le (fork : Fork) (access : AccessKind) :
+    sloadCost fork .warm ≤ sloadCost fork access := by
+  cases access
   · unfold sloadCost
     split
     · decide
     · exact Nat.le_refl _
+  · exact Nat.le_refl _
 
 /-- From Istanbul, a byte of call data costs the standard price of its tokens.
 
@@ -165,7 +170,7 @@ A cold access to an account costs 3000, and the refund to clear a slot is 11616.
 theorem eip8038Prices_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) :
     accessListAddressCost fork = 2900 ∧
       accessListStorageKeyCost fork = 2000 ∧
-      accountAccessCost fork true = 3000 ∧
+      accountAccessCost fork .cold = 3000 ∧
       storageClearRefund fork = 11616 := by
   dsimp only [accessListAddressCost, accessListStorageKeyCost, accountAccessCost,
     storageClearRefund]

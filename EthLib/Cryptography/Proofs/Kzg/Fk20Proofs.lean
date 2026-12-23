@@ -523,10 +523,6 @@ theorem dividePolynomialcoeff_binomialVanishing {f : PolynomialCoeff} {n : Nat}
         rw [coeff_coefficientPolynomial, ← Nat.add_sub_cancel n 1, ← hb_sz]
         exact hb_lead_ne
       exact le_antisymm hle hge
-    have hb_ne_zero : coefficientPolynomial b ≠ 0 := by
-      intro h0
-      rw [h0, Polynomial.degree_zero] at hb_deg_eq
-      exact WithBot.bot_ne_coe hb_deg_eq
     have hdiff_mul :
         (coefficientPolynomial q - coefficientPolynomial (toeplitzQuotient f n c)) *
             coefficientPolynomial b =
@@ -573,7 +569,7 @@ def fk20CellsAndProofs (setup : TrustedSetup) (polynomialCoeff : PolynomialCoeff
   let n := FIELD_ELEMENTS_PER_CELL
   let size := polynomialCoeff.size
   let cells := cellsOfExtendedEvaluations (extendedEvaluations polynomialCoeff hp)
-  let shifts := (size + n - 1) / n - 1
+  let shifts := size.ceilDiv n - 1
   let proofs := (Task.spawn fun _ =>
     let tasks := (Array.range shifts).map fun e => Task.spawn fun _ =>
       let d := e + 1
@@ -901,7 +897,7 @@ theorem fk20CellsAndProofs_eq_perCellSpec
   have hn_pos : 0 < n := by decide
   have hf_mod : polynomialCoeff.size < Fr.modulus :=
     lt_of_le_of_lt hp (by decide : FIELD_ELEMENTS_PER_EXT_BLOB < Fr.modulus)
-  have hshifts_le : (polynomialCoeff.size + n - 1) / n - 1 ≤ N :=
+  have hshifts_le : polynomialCoeff.size.ceilDiv n - 1 ≤ N :=
     shifts_le_cells_per_ext_blob hp
   have hq_sz : (toeplitzQuotient polynomialCoeff n c).size = polynomialCoeff.size - n :=
     size_toeplitzQuotient polynomialCoeff n c
@@ -916,7 +912,7 @@ theorem fk20CellsAndProofs_eq_perCellSpec
     by rw [fk20CellsAndProofs_fst setup hp]
        exact getElem!_cellsOfExtendedEvaluations_extendedEvaluations hp hcoset, ?_⟩
   -- Unpack the spawned tasks inside `fk20CellsAndProofs`.
-  let shifts := (polynomialCoeff.size + n - 1) / n - 1
+  let shifts := polynomialCoeff.size.ceilDiv n - 1
   let hs := (Array.range shifts).map fun e =>
     Bls.G1.msm (setup.g1Monomial.toArray.extract 0 (polynomialCoeff.size - n * (e + 1)))
       (polynomialCoeff.extract (n * (e + 1)) polynomialCoeff.size)
@@ -1124,7 +1120,6 @@ theorem recoverCellsAndKzgProofs_ok_eq
     | ok es => rw [hm] at hdec'; exact ⟨es, rfl, Except.ok.inj hdec'⟩
   obtain ⟨es, hes, hes_arr⟩ := hlist_ok
   have hlen_es := Base.mapM_ok_length hes
-  have hmem_es := Base.mapM_ok_of_mem hes
   have hcosets_len : cosetsEvals.size = cellIndices.size := by
     rw [← hes_arr, List.size_toArray, hlen_es, Array.length_toList, hlen]
   have hrec : recoverPolynomialcoeff cellIndices cosetsEvals = .ok p :=

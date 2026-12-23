@@ -3,7 +3,6 @@ module
 public import EthLib.Execution.Proofs.History.Era1
 public import EthLib.Serialization.Proofs.E2store
 public import EthLib.Networking.Proofs.Snappy.FrameEncode
-import EthLib.Base.Proofs.List
 import EthLib.Base.Proofs.U256
 
 /-!
@@ -164,14 +163,10 @@ theorem encodeEra1_ok_iff {era1 : Era1} :
       (∀ record ∈ era1FrontRecords era1, record.data.size < 2 ^ 32) ∧
       -- So has the index: 8 bytes for the first number, for each block and for the count.
       16 + 8 * era1.blocks.length < 2 ^ 32 := by
-  -- The index record of the writer, of 8 bytes per word.
+  -- The index has one offset per block.
   have hidx : (E2store.encodeIndex ⟨era1.startingNumber, era1Offsets era1⟩).size =
       16 + 8 * era1.blocks.length := by
-    simp only [E2store.encodeIndex, E2store.uint64Bytes, E2store.int64Bytes, ByteArray.size,
-      List.size_toArray, List.length_append, Vector.length_toList, List.length_flatMap,
-      era1Offsets, List.length_map, E2store.length_groupStarts]
-    simp [List.map_const', Function.comp_def, E2store.length_groupStarts]
-    omega
+    simp only [E2store.size_encodeIndex, era1Offsets, List.length_map, E2store.length_groupStarts]
   unfold encodeEra1
   by_cases hs : era1.startingNumber < 2 ^ 64
   · simp only [hs, ↓reduceIte, true_and]
@@ -319,11 +314,6 @@ theorem decodeEra1_encodeEra1 {bytes out : ByteArray} {era1 : Era1}
   have hstartIdx : out.size - 8 - idxData.size =
       E2store.encodedSize front := by omega
   -- Each block takes four records, after the Version record.
-  have hfrontLen : 1 + 4 * era1.blocks.length ≤ front.length := by
-    rw [hfront']
-    simp only [List.length_cons, List.length_append,
-      Base.length_flatMap_eq_mul (f := era1BlockRecords) (k := 4) fun _ _ => rfl]
-    omega
   have hcheck : (List.range era1.blocks.length).find? (fun i =>
       decide (((out.size - 8 - idxData.size : Nat) : Int) + offs.toArray.getD i 0 ≠
         ((E2store.recordStarts 0 (front ++ [idxRec])).toArray.getD (1 + 4 * i) 0 : Nat))) =

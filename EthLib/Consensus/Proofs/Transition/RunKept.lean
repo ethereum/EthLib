@@ -190,6 +190,37 @@ theorem runKept_of_processSlots_of_stateTransition {middle : Slot}
     (fun ok => runKept_processSlots ok) (fun ok => runKept_processBlock ok)
     midOk atOrAfter computed
 
+/-- The seed of an epoch is kept when each mix outside the positions of a span of epochs is kept.
+
+The epoch is at most `MIN_SEED_LOOKAHEAD` after the start of the span.
+
+The span ends before the mix that the seed of the epoch reads is written again. -/
+theorem getSeed_eq_of_mixes_apart {post : Base.Fork} {other : BeaconState preset post}
+    {first last epoch : Epoch}
+    -- Each mix at a position that no epoch of the span takes is the same in both states.
+    (mixes : ∀ read : Epoch, (∀ written : Epoch, first ≤ written → written ≤ last →
+        written % preset.EPOCHS_PER_HISTORICAL_VECTOR ≠
+          read % preset.EPOCHS_PER_HISTORICAL_VECTOR) →
+      readCircular other.randaoMixes.elements read = readCircular state.randaoMixes.elements read)
+    -- The epoch is at most the start of the span plus `MIN_SEED_LOOKAHEAD`.
+    (final : epoch.toNat ≤ first.toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The span ends before the mix that the seed of the epoch reads is written again.
+    (inRing : last.toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Any seed domain type.
+    (domainType : DomainType) :
+    -- The seed of the epoch is the same in both states.
+    getSeed other epoch domainType = getSeed state epoch domainType := by
+  -- The seed reads the mix `MIN_SEED_LOOKAHEAD + 1` epochs back, which no epoch of the span takes.
+  refine getSeed_eq_of_mix domainType fun shifted reads =>
+    mixes shifted fun written low high same => ?_
+  have lowLe := UInt64.le_iff_toNat_le.mp low
+  have highLe := UInt64.le_iff_toNat_le.mp high
+  have same := congrArg UInt64.toNat same
+  rw [UInt64.toNat_mod, UInt64.toNat_mod] at same
+  exact Nat.mod_ne_of_sub_lt (low := written.toNat) (high := shifted.toNat)
+    (length := preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (by omega) (by omega) same.symm
+
 /-- A run keeps the active indices and the attester seed of each early enough epoch. -/
 theorem RunKept.seedKept
     -- The state `after` follows `state` by a run of slots and blocks within one fork.
@@ -207,17 +238,11 @@ theorem RunKept.seedKept
       -- The checked active indices of the epoch are the same in both states.
       getActiveValidatorIndicesChecked after epoch = getActiveValidatorIndicesChecked state epoch ∧
       -- The attester seed of the epoch is the same in both states.
-      getSeed after epoch DOMAIN_BEACON_ATTESTER = getSeed state epoch DOMAIN_BEACON_ATTESTER := by
+      getSeed after epoch DOMAIN_BEACON_ATTESTER = getSeed state epoch DOMAIN_BEACON_ATTESTER :=
   -- The seed reads the mix `MIN_SEED_LOOKAHEAD + 1` epochs before the epoch, final by the bound.
-  refine ⟨run.active.getActiveValidatorIndices_eq fixed,
+  ⟨run.active.getActiveValidatorIndices_eq fixed,
     run.active.getActiveValidatorIndicesChecked_eq fixed,
-    getSeed_eq_of_mix _ fun shifted reads => run.mixes shifted fun written low high same => ?_⟩
-  have lowLe := UInt64.le_iff_toNat_le.mp low
-  have highLe := UInt64.le_iff_toNat_le.mp high
-  have same := congrArg UInt64.toNat same
-  rw [UInt64.toNat_mod, UInt64.toNat_mod] at same
-  exact Nat.mod_ne_of_sub_lt (low := written.toNat) (high := shifted.toNat)
-    (length := preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (by omega) (by omega) same.symm
+    getSeed_eq_of_mixes_apart run.mixes final inRing _⟩
 
 /-- A run keeps the committees of each epoch up to its start plus `MIN_SEED_LOOKAHEAD`.
 

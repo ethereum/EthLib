@@ -223,29 +223,19 @@ private theorem finishCall_paysSlots {kind : CallKind} {call : CallOperands} {ca
     (herr : evm.error = start.error) (hle : slotSurplus start + newAccount ≤ slotSurplus evm)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     StepResult.Keeps PaysSlots ChildPays start result := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
   -- The calling frame passes its whole reservoir to its message.
   --
   -- That raises its surplus by that reservoir.
   have hc := slotSurplus_callerFrame evm expandBy
   have hr := slotSurplus_refillStateGas (callerFrame evm expandBy) newAccount
   have hres : GasMeter.reservoir evm.gas = evm.gas.reservoir := rfl
-  split at h
-  · -- A frame that lacks the value gets back the reservoir and the state gas of the new account.
-    obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
+  rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
+  · -- The current account lacks the value, or the depth limit stops the call.
+    --
+    -- The frame gets back the reservoir and the state gas of the new account.
     obtain ⟨e1, l1⟩ := skipCall_slotSurplus hs
     exact PaysSlots.of_le running (e1.trans herr) (by omega)
-  unfold genericCall at h
-  split at h
-  · -- A frame at the greatest depth gets them back too.
-    obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    obtain ⟨e1, l1⟩ := skipCall_slotSurplus hs
-    exact PaysSlots.of_le running (e1.trans herr) (by simp only [callMessage] at l1; omega)
-  · cases h
-    refine ⟨PaysSlots.of_le running herr (by omega), fun child after hres hpays => ?_⟩
+  · refine ⟨PaysSlots.of_le running herr (by omega), fun child after hres hpays => ?_⟩
     -- The caller takes back the child, which paid for its slots from the reservoir passed on.
     obtain ⟨e1, l1⟩ := resumeCall_slotSurplus hpays.1 hpays.2 hres
     exact PaysSlots.of_le running (e1.trans herr) (by simp only [callMessage] at l1; omega)

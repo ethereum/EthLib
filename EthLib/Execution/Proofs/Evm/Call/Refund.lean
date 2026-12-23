@@ -870,54 +870,6 @@ theorem callRefund_rollbackOnError {message : Message fork}
     exact ⟨nonceOrCodeSlots_restoreTxState slotsOf_clearedSlots hpar cplain.1 cplain.2,
       stuckSlots_restoreTxState hpar cplain.2⟩
 
-/-- The frame that ends a creation, after the deposit of code.
-
-It may put back the state, with an error.
-
-It may keep the state, the substate and no error, and may then store the code. -/
-private theorem depositCode_refund {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (h : depositCode fork snapshot evm = .ok after) :
-    (after.state = evm.state.restoreTxState snapshot ∧ after.error ≠ none) ∨
-      (evm.error = none ∧ after.error = none ∧ after.substate = evm.substate ∧
-        (after.state = evm.state ∨
-          evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
-          ∃ codeHash, after.state =
-            (evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
-              evm.message.currentTarget)) := by
-  unfold depositCode at h
-  dsimp only at h
-  split at h
-  · rename_i hs
-    cases h
-    exact .inl ⟨rfl, Option.isSome_iff_ne_none.mp hs⟩
-  rename_i hok
-  have hnone : evm.error = none := by simpa using hok
-  split at h
-  · -- A deposit of an indicator fails, or points the account to it.
-    cases h
-    rcases depositIndicator_eq _ evm _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
-    · rw [he]
-      exact .inl ⟨rfl, by simp⟩
-    · rw [he]
-      exact .inr ⟨hnone, hnone, rfl, .inr (.inr ⟨_, rfl⟩)⟩
-  split at h
-  · cases h
-    exact .inl ⟨rfl, by simp⟩
-  split at h
-  · cases h
-    exact .inl ⟨rfl, by simp⟩
-  split at h
-  · cases h
-    split
-    · exact .inl ⟨rfl, by simp⟩
-    · exact .inr ⟨hnone, hnone, rfl, .inl rfl⟩
-  split at h
-  · cases h
-    exact .inl ⟨rfl, by simp⟩
-  obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact .inr ⟨hnone, hnone, rfl, .inr (.inl (Base.mapError_ok_iff.mp hst))⟩
-
 /-- From Spurious Dragon, a creation ends as it should, once its init code ends as a call does. -/
 theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
     {message : Message fork} {state prepared : TransactionState} {substate : Substate}
@@ -945,7 +897,7 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
     CreatesPlain.trans kprep (createsPlain_prepareCreation hnc hp) hc
   have pevm : evm.state.blockState = state.blockState := hpar.trans (blockState_prepareCreation hp)
   have hprep := fillableRefund_prepareCreation_le (txEnv := message.txEnv) hnc hp
-  rcases depositCode_refund hd with ⟨hs, herr⟩ | ⟨hevm, herr, hsub, hs⟩
+  rcases depositCode_cases_error hd with ⟨hs, herr⟩ | ⟨hevm, herr, hsub, hs⟩
   · -- A failed creation puts back the state.
     refine ⟨⟨kcreate, ?_⟩, hfresh', fun he => absurd he herr, fun _ => ?_⟩
     · rw [hs]
@@ -963,7 +915,7 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
         (nonceOrCodeClearedSlots after.state = nonceOrCodeClearedSlots evm.state ∧
           after.state.createdAccounts = evm.state.createdAccounts ∧
           TransactionState.SameOutside [evm.message.currentTarget] evm.state after.state) := by
-      rcases hs with hs | hs | ⟨codeHash, hs⟩
+      rcases hs with hs | hs | ⟨codeHash, -, hs⟩
       · exact .inl hs
       · exact .inr ⟨nonceOrCodeSlots_setCode slotsOf_clearedSlots hnonce_evm hs,
           TransactionState.createdAccounts_setCode hs, TransactionState.sameOutside_setCode hs⟩
@@ -1168,7 +1120,7 @@ theorem counterEnds_depositCode {message : Message fork} {state prepared : Trans
     CounterEnds message state substate meter after := by
   -- A creation that succeeds had an init code that succeeded, and keeps its substate.
   intro herr
-  rcases depositCode_refund hd with ⟨-, hfail⟩ | ⟨hevm, -, hsub, -⟩
+  rcases depositCode_cases_error hd with ⟨-, hfail⟩ | ⟨hevm, -, hsub, -⟩
   · exact absurd herr hfail
   · rw [hsub]
     exact hm hevm
@@ -1219,5 +1171,77 @@ theorem processCreateMessage_refundCounter_le_of_lt_istanbul [LawfulGasMeter Met
     (hok : ended.val.error = none) :
     substate.refundCounter ≤ ended.val.substate.refundCounter :=
   (counter_induction hfork message.gas).2 message state substate meter held rfl ended h hok
+
+/-! ## A message that starts with no cleared slot -/
+
+/-- With no cleared slot, no slot is stuck, and no refund is fillable. -/
+private theorem fillableRefund_of_nonceOrCodeClearedSlots_eq_empty
+    (txEnv : TransactionEnvironment fork) {state : TransactionState}
+    (hclear : nonceOrCodeClearedSlots state = ∅) : fillableRefund fork txEnv state = 0 := by
+  have stuck : stuckSlots fork txEnv state = ∅ :=
+    Finset.subset_empty.mp (hclear ▸ stuckSlots_subset txEnv state)
+  simp [fillableRefund, clearedRefund, hclear, stuck]
+
+/-- A successful call ends with at least its starting refund counter, from no cleared slot.
+
+Only slots at accounts with a nonce or code count. -/
+theorem processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
+    [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message, and `ended` is the frame that ends the call.
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- When the message has code, its current account has a nonce or code.
+    (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
+    -- From Hegotá, when the message has code, its current account holds code or was created.
+    (home : .hegota ≤ fork → message.code.size ≠ 0 → CodeOrCreated state message.currentTarget)
+    -- No slot of an account with a nonce or code is cleared.
+    --
+    -- A cleared slot holds 0 now and held a word other than 0 before the transaction.
+    (hclear : nonceOrCodeClearedSlots state = ∅)
+    -- The call ends with the frame `ended`.
+    (h : processMessage fork message state substate meter held = .ok ended)
+    -- The frame ends with no error.
+    (hok : ended.val.error = none) :
+    -- The counter of `ended` is at least the counter that the message starts from.
+    substate.refundCounter ≤ ended.val.substate.refundCounter := by
+  by_cases hfork : fork < .istanbul
+  · -- Before Istanbul, no write lowers the counter.
+    exact processMessage_refundCounter_le_of_lt_istanbul hfork h hok
+  -- From Istanbul, the counter grows at least by the refund of the slots it leaves cleared.
+  have := processMessage_clearedRefund_le (Nat.le_trans (by decide) (Nat.not_lt.mp hfork))
+    hcode home h hok
+  have hstart := fillableRefund_of_nonceOrCodeClearedSlots_eq_empty message.txEnv hclear
+  have hend := fillableRefund_nonneg message.txEnv ended.val.state
+  omega
+
+/-- A successful creation ends with at least its starting refund counter, from no cleared slot.
+
+Only slots at accounts with a nonce or code count. -/
+theorem processCreateMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
+    [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message, and `ended` is the frame that ends it.
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The address of the creation has no nonce or code.
+    (hcode : ¬HasNonceOrCode state message.currentTarget)
+    -- No slot of an account with a nonce or code is cleared.
+    --
+    -- A cleared slot holds 0 now and held a word other than 0 before the transaction.
+    (hclear : nonceOrCodeClearedSlots state = ∅)
+    -- The creation ends with the frame `ended`.
+    (h : processCreateMessage fork message state substate meter held = .ok ended)
+    -- The frame ends with no error.
+    (hok : ended.val.error = none) :
+    -- The counter of `ended` is at least the counter that the message starts from.
+    substate.refundCounter ≤ ended.val.substate.refundCounter := by
+  by_cases hfork : fork < .istanbul
+  · -- Before Istanbul, no write lowers the counter.
+    exact processCreateMessage_refundCounter_le_of_lt_istanbul hfork h hok
+  -- From Istanbul, the counter grows at least by the refund of the slots it leaves cleared.
+  have := processCreateMessage_clearedRefund_le (Nat.le_trans (by decide) (Nat.not_lt.mp hfork))
+    hcode h hok
+  have hstart := fillableRefund_of_nonceOrCodeClearedSlots_eq_empty message.txEnv hclear
+  have hend := fillableRefund_nonneg message.txEnv ended.val.state
+  omega
 
 end EthLib.Execution.Evm

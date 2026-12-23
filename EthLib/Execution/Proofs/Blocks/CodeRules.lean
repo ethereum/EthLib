@@ -77,6 +77,21 @@ theorem keepsCodeOrigin_processMessageCall [LawfulGasMeter Meter] {chainId : Nat
   · rw [hs]
     exact (vfirst.trans (keepsCodeOrigin_processMessage hrun)).trans hframe
 
+/-- A message call that gives an output runs on the block state of the state it starts from.
+
+That holds for any authorizations and any lawful gas meter.
+
+The call may halt with an error that the output records, in its preparation or its first frame.
+
+Only an aborting error leaves no output. -/
+theorem blockState_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
+      .ok output) :
+    output.state.blockState = state.blockState :=
+  (keepsCodeOrigin_processMessageCall h).blockState
+
 /-- A run of a transaction keeps the origin of the code hashes of its block. -/
 private theorem keepsCodeOrigin_runTransaction [LawfulGasMeter Meter]
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}

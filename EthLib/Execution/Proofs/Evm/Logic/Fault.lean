@@ -139,7 +139,9 @@ By the tables of the opcodes, it also covers a short stack and a bad immediate b
 
 For six tables it covers a stack overflow.
 
-For those and the opcodes that read the environment or an account, it covers too little gas.
+For those, SLOAD and the opcodes that read the environment or an account, it covers too little gas.
+
+From Istanbul, it covers SSTORE with at most 2300 gas.
 
 The rewrite rules `ls` turn the facts about the code into facts about numbers. -/
 syntax "evm_fault" " [" simpLemma,* "]" : tactic

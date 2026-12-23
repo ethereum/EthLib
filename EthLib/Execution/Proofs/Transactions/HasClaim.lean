@@ -295,9 +295,9 @@ theorem processFrameTransaction_provesClaim_of_isProtocolVerifier {fork : Fork}
         env.tx.resolveTarget frame = address ∧
         env.resolvedClaim frame.data = claim ∧
         -- Its limit covers the warm access, and the verifier accepts the claim and the proof.
-        accountAccessCost fork false ≤ frame.limits.execution.toNat ∧
+        accountAccessCost fork .warm ≤ frame.limits.execution.toNat ∧
         proveProtocolInput blockEnv.verifiers address (claim ++ frame.proof)
-          (frame.limits.execution.toNat - accountAccessCost fork false) = true := by
+          (frame.limits.execution.toNat - accountAccessCost fork .warm) = true := by
   obtain ⟨i, hi, run0, state1, -, -, -, -, -, hmode, htargetU, hres, hproved⟩ :=
     processFrameTransaction_provesClaim hval hproc hclaim
   have htarget : env.tx.resolveTarget (env.tx.frames[i]'hi) = address :=
@@ -331,9 +331,9 @@ theorem checkFrameInclusion_provesClaim_of_isProtocolVerifier {fork : Fork} {cha
         tx.resolveTarget frame = address ∧
         (included.env tx).resolvedClaim frame.data = claim ∧
         -- Its limit covers the warm access, and the verifier accepts the claim and the proof.
-        accountAccessCost fork false ≤ frame.limits.execution.toNat ∧
+        accountAccessCost fork .warm ≤ frame.limits.execution.toNat ∧
         proveProtocolInput blockEnv.verifiers address (claim ++ frame.proof)
-          (frame.limits.execution.toNat - accountAccessCost fork false) = true := by
+          (frame.limits.execution.toNat - accountAccessCost fork .warm) = true := by
   exact processFrameTransaction_provesClaim_of_isProtocolVerifier (env := included.env tx)
     (validateFrameTransaction_of_check (checkFrameInclusion_ok hinc).1) hproc hver hclaim
 
@@ -359,7 +359,7 @@ theorem checkFrameInclusion_provesWordClaim_secp256k1 {fork : Fork} {chainId : U
         tx.resolveTarget frame = SECP256K1_VERIFIER ∧
         (included.env tx).resolvedClaim frame.data = wordClaim key msg ∧
         -- Its limit covers the access and the price, and the signature verifies.
-        accountAccessCost fork false + SECP256K1_VERIFIER_GAS ≤
+        accountAccessCost fork .warm + SECP256K1_VERIFIER_GAS ≤
           frame.limits.execution.toNat ∧
         secp256k1Verifier key.toBeBytes msg.toBeBytes frame.proof = true := by
   obtain ⟨frame, hmem, hmode, htarget, hres, haccess, hprove⟩ :=

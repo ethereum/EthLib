@@ -163,7 +163,7 @@ private def granted (be : BlockEnvironment fork) (env : FrameTxEnv) (f : Frame) 
     (state : TransactionState) (pool : Nat) (st : FrameTxState) : FrameRun :=
   let base : FrameRun := { run with state := { run.state with transientStorage := ∅ } }
   let t := env.tx.resolveTarget f
-  after ⟨⟨.success, ⟨accountAccessCost fork (t ∉ frameWarm fork be base),
+  after ⟨⟨.success, ⟨accountAccessCost fork (AccessKind.of t (frameWarm fork be base)),
       f.limits.state.toNat - pool⟩, []⟩, 0,
     { state := state, st := st, receipts := run.receipts,
       journal := { run.journal with warmAddresses := (frameWarm fork be base).insert t } }⟩
@@ -190,10 +190,10 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
       f.limits.state.toNat run.st f
     -- A successful run paid for access and obtained approval.
     (∀ r, runFrames fork be env gp pc (f :: rest) i ⟨run, none, false⟩ = .ok r →
-      accountAccessCost fork (t ∉ frameWarm fork be base) ≤ f.limits.execution.toNat ∧
+      accountAccessCost fork (AccessKind.of t (frameWarm fork be base)) ≤ f.limits.execution.toNat ∧
         ∃ state pool st, code = .approved state pool st) ∧
     -- Once the frame can pay for access, approval advances the loop.
-    (accountAccessCost fork (t ∉ frameWarm fork be base) ≤ f.limits.execution.toNat →
+    (accountAccessCost fork (AccessKind.of t (frameWarm fork be base)) ≤ f.limits.execution.toNat →
       (∀ state pool st, code = .approved state pool st →
         runFrames fork be env gp pc (f :: rest) i ⟨run, none, false⟩ =
           runFrames fork be env gp pc rest (i + 1)
@@ -205,11 +205,13 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
   have loop := runFrames_step (be := be) (env := env) (gp := gp) (pc := pc) (i := i) (run := run)
     rest (.inr mode) nb
   have notProof : ¬ f.mode = .proof := by rw [mode]; decide
-  have short : f.limits.execution.toNat < accountAccessCost fork (t ∉ frameWarm fork be base) →
+  have short : f.limits.execution.toNat < accountAccessCost fork
+      (AccessKind.of t (frameWarm fork be base)) →
       ∃ o, executeFrame fork be env gp pc i f base = .ok o ∧ o.receipt.status = .failure := by
     intro less
     exact ⟨_, executeFrame_of_lt_access notProof less, rfl⟩
-  have enough : accountAccessCost fork (t ∉ frameWarm fork be base) ≤ f.limits.execution.toNat →
+  have enough : accountAccessCost fork
+      (AccessKind.of t (frameWarm fork be base)) ≤ f.limits.execution.toNat →
       (∀ state pool st, code = .approved state pool st → ∃ o,
         executeFrame fork be env gp pc i f base = .ok o ∧ o.receipt.status = .success ∧
           after o = granted be env f run state pool st) ∧
@@ -232,7 +234,7 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
   · have fails : ∀ o, executeFrame fork be env gp pc i f base = .ok o →
         o.receipt.status ≠ .failure := fun o ran bad =>
       nomatch (((loop.1 o ran).2.2 bad mode).symm.trans ok)
-    have cost : accountAccessCost fork (t ∉ frameWarm fork be base) ≤
+    have cost : accountAccessCost fork (AccessKind.of t (frameWarm fork be base)) ≤
         f.limits.execution.toNat := by
       apply Nat.not_lt.mp
       intro less
@@ -278,9 +280,9 @@ private theorem runFrames_proof {be1 be2 : BlockEnvironment fork}
       ∀ run, executeFrame fork be2 (withEscrow env c) gp2 pc2 i f run =
         .ok ⟨⟨if holds then .success else .failure, ⟨f.limits.execution.toNat, 0⟩, []⟩, 0,
           run⟩ := by
-    refine ⟨decide (accountAccessCost fork false ≤ f.limits.execution.toNat) &&
+    refine ⟨decide (accountAccessCost fork .warm ≤ f.limits.execution.toNat) &&
       proveProtocolInput be2.verifiers (env.tx.resolveTarget f) (verifierInput env f)
-        (f.limits.execution.toNat - accountAccessCost fork false),
+        (f.limits.execution.toNat - accountAccessCost fork .warm),
       fun run => ?_, fun run => ?_⟩
     · rw [executeFrame_of_proof mode, proveClaim_of_isProtocolVerifier hp, hver]
       rfl

@@ -1753,7 +1753,6 @@ private theorem request {track : Prop} {electra : .pectra ≤ fork} {request : C
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
     -- The target is found in the registry, by its pubkey.
     obtain ⟨found, -, index⟩ := Option.map_eq_some_iff.mp accepted.targetFirst
-    have targetInside := found.isLt
     -- The request names two different pubkeys, so two different indices.
     exact ⟨fun tracked => (queue (holds.1 tracked).1 accepted.sourceAt active.1
         accepted.sourceStays (delay tracked) queued).2 (holds.1 tracked),

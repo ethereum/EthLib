@@ -76,8 +76,7 @@ theorem genesis_header {g : ForkedBeaconState preset}
   have activatedHeader : activated.latestBlockHeader = deposited.latestBlockHeader :=
     foldlM_ok_invariant (fun s => s.latestBlockHeader = deposited.latestBlockHeader)
       (fun _ _ _ same ok => by
-        simp only [activateAtGenesis, bind_ok_iff, liftAccessor_ok] at ok
-        obtain ⟨_, _, _, _, set⟩ := ok
+        obtain ⟨_, _, -, -, -, set⟩ := activateAtGenesis_ok_iff.mp ok
         exact (payloadInputs_setValidatorAt set).latestBlockHeader.trans same) rfl act
   rw [stateEq]
   change activated.latestBlockHeader.slot = 0 ∧
@@ -240,8 +239,6 @@ theorem Run.cross_split {x y : ForkedBeaconState preset} (tail : Run config chec
         (getCurrentEpoch n.state).toNat = k + 1 := by
   obtain ⟨m, n, pre, step, post, split, hm, hn⟩ :=
     Run.split_at_flip tail (fun z => k < (getCurrentEpoch z.state).toNat) (by omega) high
-  have missing : ¬k < (getCurrentEpoch m.state).toNat := hm
-  have gained : k < (getCurrentEpoch n.state).toNat := hn
   have bound := step.chainStep.epoch_le_succ
   have crossing : getCurrentEpoch m.state < getCurrentEpoch n.state :=
     UInt64.lt_iff_toNat_lt.mpr (by omega)

@@ -165,14 +165,12 @@ GCM encrypts block `k` of the text, counted from 0, under `J_0` incremented `k +
 theorem blocks_le_of_checkLengths {t : Nat} {iv text aad : ByteArray}
     (h : checkLengths t iv text aad = .ok ()) : (text.size + 15) / 16 ≤ 2 ^ 32 - 2 := by
   by_cases hlen : 8 * text.size ≤ 2 ^ 39 - 256
-  · have h39 : (2 : Nat) ^ 39 - 256 = 549755813632 := by decide
-    have h32 : (2 : Nat) ^ 32 - 2 = 4294967294 := by decide
-    omega
+  · omega
   · -- Every branch of the checks then throws, so they cannot succeed.
     unfold checkLengths at h
     simp only [hlen] at h
     repeat' split at h
-    all_goals first | contradiction | cases h
+    all_goals contradiction
 
 /-- Block `k` of GCTR from `inc_32(J_0)`, counted from 0, uses `J_0` incremented `k + 1` times.
 

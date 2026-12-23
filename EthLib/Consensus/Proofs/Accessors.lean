@@ -807,6 +807,12 @@ theorem getCurrentEpoch_toNat (state : BeaconState preset fork) :
     (getCurrentEpoch state).toNat = state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
   simp [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div]
 
+/-- Every epoch is at most the far future one. -/
+theorem le_farFuture (epoch : Epoch) : epoch ≤ FAR_FUTURE_EPOCH := by
+  have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+  have small := epoch.toNat_lt
+  exact UInt64.le_iff_toNat_le.mpr (by omega)
+
 /-- With at least two slots in an epoch, the current epoch is never the far future one. -/
 theorem getCurrentEpoch_ne_farFuture (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (state : BeaconState preset fork) : getCurrentEpoch state ≠ FAR_FUTURE_EPOCH := by
@@ -886,6 +892,17 @@ theorem getPreviousEpoch_le (state : BeaconState preset fork) :
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt lt)]
     omega
   · exact UInt64.zero_le
+
+/-- The current or the previous epoch is at most the current one, and at most one before it. -/
+theorem recentEpoch_bounds (state : BeaconState preset fork) (current : Bool) :
+    (if current then getCurrentEpoch state else getPreviousEpoch state) ≤
+        getCurrentEpoch state ∧
+      (getCurrentEpoch state).toNat ≤
+        (if current then getCurrentEpoch state else getPreviousEpoch state).toNat + 1 := by
+  have previous := getPreviousEpoch_toNat state
+  cases current
+  · exact ⟨getPreviousEpoch_le state, by simp only [Bool.false_eq_true, ↓reduceIte]; omega⟩
+  · exact ⟨UInt64.le_refl _, by simp⟩
 
 /-- After genesis, the previous epoch is the epoch just before the current one. -/
 theorem getPreviousEpoch_add_one {state : BeaconState preset fork}
@@ -1971,19 +1988,11 @@ theorem exists_getBeaconCommittee_eq {rulesFork : Fork} {state : BeaconState pre
     rw [Nat.mul_comm]
     exact Nat.div_add_mod _ _
   have productSmall : position / perSlot * perSlot < 2 ^ 64 := by omega
-  have productOk := mulChecked_of_lt (a := UInt64.ofNat (epoch.toNat * length + position / perSlot)
-    % preset.SLOTS_PER_EPOCH) (b := getCommitteeCountPerSlot config state epoch rulesFork)
-    (by rw [placeNat, perEq]; exact productSmall)
   have productNat :
       (UInt64.ofNat (epoch.toNat * length + position / perSlot) % preset.SLOTS_PER_EPOCH *
         getCommitteeCountPerSlot config state epoch rulesFork).toNat =
           position / perSlot * perSlot := by
     rw [UInt64.toNat_mul, placeNat, perEq, Nat.mod_eq_of_lt productSmall]
-  have sumOk := addChecked_of_lt
-    (a := UInt64.ofNat (epoch.toNat * length + position / perSlot) % preset.SLOTS_PER_EPOCH *
-      getCommitteeCountPerSlot config state epoch rulesFork)
-    (b := UInt64.ofNat (position % perSlot))
-    (by rw [productNat, indexNat, split]; omega)
   have countOk := mulChecked_of_lt (a := getCommitteeCountPerSlot config state epoch rulesFork)
     (b := preset.SLOTS_PER_EPOCH) (by rw [perEq, lengthEq]; exact countFits)
   have positionEq :
@@ -3192,6 +3201,17 @@ theorem writeCircularRooted_of_eq_zero {α : Type} [SszType α] {n : UInt64}
     (buffer : RootedVector α n.toNat) (i : UInt64) (value : α) (zero : n = 0) :
     writeCircularRooted buffer i value = .error (.arith .divisionByZero) := by
   simp [writeCircularRooted, zero]
+
+/-- A read of a circular buffer returns the entry at `i mod n`, which a buffer of length 0 lacks. -/
+theorem readCircular_ok_iff {α : Type} {n : UInt64} {buffer : Vector α n.toNat} {i : UInt64}
+    {value : α} : readCircular buffer i = .ok value ↔ buffer[(i % n).toNat]? = some value := by
+  unfold readCircular
+  split
+  · rename_i zero
+    subst zero
+    simp
+  · rename_i nonzero
+    rw [Except.ok.injEq, Vector.getElem?_eq_getElem (toNat_mod_lt nonzero), Option.some.injEq]
 
 /-- A read of a circular buffer of positive length succeeds. -/
 theorem readCircular_total {α : Type} {n : UInt64} [NeZero n.toNat] (buffer : Vector α n.toNat)

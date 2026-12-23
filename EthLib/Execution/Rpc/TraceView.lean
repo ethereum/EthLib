@@ -121,7 +121,7 @@ def stepErrorText : EvmError → String
 /-- Memory as words of 32 bytes, the last one padded with zeros. -/
 def memoryWords (memory : ByteArray) : List Json :=
   -- Chunks of 32 bytes, chunk `i` from offset `32 i`, each written as a 32-byte word.
-  (List.range ((memory.size + 31) / 32)).map fun i =>
+  (List.range (memory.size.ceilDiv 32)).map fun i =>
     dataJson ((List.range 32).map fun j => byteAtOrZero memory (32 * i + j))
 
 /-- The JSON of an entry of the opcode logger.

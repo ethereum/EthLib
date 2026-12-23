@@ -43,22 +43,25 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- An amount rounded down to a whole number of effective balance increments. -/
-def roundToIncrement (preset : Preset) (amount : Gwei) : Gwei :=
-  -- `x - x mod EFFECTIVE_BALANCE_INCREMENT`.
-  amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT
+/-- An amount rounded down to a whole number of effective balance increments.
+
+An increment of 0 is an error. -/
+def roundToIncrement (preset : Preset) (amount : Gwei) : Except ArithError Gwei :=
+  -- `x - x mod EFFECTIVE_BALANCE_INCREMENT`, which does not wrap.
+  return amount - (← modChecked amount preset.EFFECTIVE_BALANCE_INCREMENT)
 
 /-- From Electra: the churn of the current epoch, before its split.
 
-A quotient of 0 is an error. -/
+A quotient of 0 is an error, and so is an increment of 0. -/
 def getBalanceChurnLimit (config : Config) (state : BeaconState preset fork) :
     Except AccessorError Gwei := do
   -- For the total active balance `T`, rounded down to an increment:
   --
   -- `max(MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA, floor(T / CHURN_LIMIT_QUOTIENT))`.
-  return roundToIncrement preset
-    (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-      (← liftArith (divChecked (← getTotalActiveBalance state) config.CHURN_LIMIT_QUOTIENT)))
+  let total ← getTotalActiveBalance state
+  liftArith do
+    roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+      (← divChecked total config.CHURN_LIMIT_QUOTIENT))
 
 /-- From Electra: the part of the churn that activations and exits share, up to a maximum. -/
 def getActivationExitChurnLimit (config : Config) (state : BeaconState preset fork) :
@@ -68,7 +71,7 @@ def getActivationExitChurnLimit (config : Config) (state : BeaconState preset fo
 
 /-- From Gloas: the churn of exits, as [EIP-8061] specifies.
 
-A quotient of 0 is an error.
+A quotient of 0 is an error, and so is an increment of 0.
 
 [EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
 -/
@@ -77,9 +80,10 @@ def getExitChurnLimit (config : Config) (state : BeaconState preset fork) :
   -- EIP-8061, for the total active balance `T`, rounded down to an increment, with no cap:
   --
   -- `max(MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA, floor(T / CHURN_LIMIT_QUOTIENT_GLOAS))`.
-  return roundToIncrement preset
-    (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-      (← liftArith (divChecked (← getTotalActiveBalance state) config.CHURN_LIMIT_QUOTIENT_GLOAS)))
+  let total ← getTotalActiveBalance state
+  liftArith do
+    roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+      (← divChecked total config.CHURN_LIMIT_QUOTIENT_GLOAS))
 
 /-- From Gloas: the churn of activations, which is the churn of exits up to a maximum. -/
 def getActivationChurnLimit (config : Config) (state : BeaconState preset fork) :
@@ -91,15 +95,18 @@ def getActivationChurnLimit (config : Config) (state : BeaconState preset fork) 
 
 In Electra it is the part of the churn that activations and exits do not take.
 
-From Gloas it is its own share of the total active balance, and a quotient of 0 is an error. -/
+From Gloas it is its own share of the total active balance.
+
+A quotient of 0 is an error, and so is an increment of 0. -/
 def getConsolidationChurnLimit (config : Config) (state : BeaconState preset fork) :
     Except AccessorError Gwei := do
   -- From Gloas, EIP-8061, for the total active balance `T`, with no minimum and no cap:
   --
   -- `floor(T / CONSOLIDATION_CHURN_LIMIT_QUOTIENT)`, rounded down to an increment.
   if .glamsterdam ≤ fork then
-    return roundToIncrement preset (← liftArith
-      (divChecked (← getTotalActiveBalance state) config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT))
+    let total ← getTotalActiveBalance state
+    liftArith do
+      roundToIncrement preset (← divChecked total config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT)
   -- In Electra, the churn of the epoch less the part of activations and exits.
   else
     -- The second churn is the first one up to a maximum, so the difference does not wrap.

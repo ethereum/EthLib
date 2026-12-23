@@ -102,9 +102,9 @@ theorem accountStep_fails {op : Op} {f : Evm fork Meter → Except EvmError (Evm
     {evm : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8} {e : EvmError}
     (hf : accountStep fork op = some f) (hw : op.stackWords immediate = some (takes, leaves))
     (h : f evm = .error e) : FailsByTables takes leaves evm e := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf <;>
+  cases op <;> simp only [accountStep, reduceCtorEq] at hf <;>
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;> obtain ⟨rfl, rfl⟩ := hw
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  all_goals (try split at hf) <;> cases hf
   case balance => exact balanceStep_fails h
   case extcodesize => exact extcodesizeStep_fails h
   case extcodecopy => exact extcodecopyStep_fails h
@@ -112,7 +112,6 @@ theorem accountStep_fails {op : Op} {f : Evm fork Meter → Except EvmError (Evm
   case selfbalance.isTrue =>
     dsimp only at h
     exact .of_stack (b := recordAccountRead evm evm.message.currentTarget) rfl (readFrame_fails h)
-  all_goals cases hf
 
 /-- After an access, a charge of at least the price fails when the frame held less than it. -/
 private theorem chargeGas_access_ne_ok {evm before after : Evm fork Meter} {address : Address}
@@ -133,9 +132,7 @@ theorem errorsMeet_accountStep_of_gasHeld_lt {op : Op}
     (hf : accountStep fork op = some f)
     (hgas : GasMeter.gasHeld evm.gas < op.constantGas fork) :
     ErrorsMeet (·.aborts = false) (f evm) := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
-  all_goals try cases hf
+  cases op <;> simp only [accountStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   -- SELFBALANCE charges and pushes its word.
   case selfbalance.isTrue => exact errorsMeet_readFrame _ _ _
   all_goals
@@ -363,7 +360,7 @@ theorem instruction_fails {op : Op} {run : Evm fork Meter → Except EvmError (E
     · exact sloadStep_fails h
     · exact sstoreStep_fails h
   · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
-      simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
+      cases hf <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
     · exact tloadStep_fails h

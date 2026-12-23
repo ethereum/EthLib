@@ -17,8 +17,8 @@ theorem ParentsAgree.branchConsistent {tree : Nat → Bytes} {height index : Nat
   have positive := path_shift_positive named below
   have low : 2 ≤ index >>> step := positive
   have bound : gindexDepthOf (index >>> step) ≤ height :=
-    Nat.le_trans (gindexDepthOf_mono (by omega) (shiftRight_le index step)) bounded
-  rw [shiftRight_succ, gindexBit_parity]
+    Nat.le_trans (gindexDepthOf_mono (by omega) (Nat.shiftRight_le index step)) bounded
+  rw [Nat.shiftRight_succ, gindexBit_parity]
   simp only [decide_eq_true_eq]
   -- Parity decides whether this path node is the left or right child of its parent.
   rcases Nat.mod_two_eq_zero_or_one (index >>> step) with even | odd

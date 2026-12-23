@@ -388,7 +388,9 @@ private theorem map_size_iff {items : List Item} {encodings : List ByteArray} :
     List.Forall₂ (fun item e => encode item = .ok e) items encodings →
     ∀ {sizes : List Nat}, encodings.map (·.size) = sizes ↔
       List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) items sizes
-  | .nil, sizes => by cases sizes <;> simp <;> nofun
+  | .nil, sizes => by
+    cases sizes <;> simp
+    nofun
   | .cons (a := item) (b := e) hHead hRest, sizes => by
     cases sizes with
     | nil => simp only [List.map_cons, reduceCtorEq, false_iff]; nofun

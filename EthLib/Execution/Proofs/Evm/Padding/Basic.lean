@@ -48,23 +48,6 @@ def SwapsCodeChild (run : Evm fork Meter → Except EvmError (StepResult fork Me
       run { evm with code, validJumpDestinations := jumps } =
         StepResult.withCode code jumps <$> run evm
 
-/-! ## Sequences in the monad of errors -/
-
-namespace Padding
-
-/-- A success in the monad of errors is its pure value. -/
-theorem pure_eq_ok {ε α : Type} (a : α) : (pure a : Except ε α) = Except.ok a := rfl
-
-/-- An error stops a sequence of steps. -/
-theorem error_bind_eq {ε α β : Type} (e : ε) (k : α → Except ε β) :
-    (Except.error e >>= k) = Except.error e := rfl
-
-/-- A map keeps an error. -/
-theorem map_error_eq {ε α β : Type} (e : ε) (f : α → β) :
-    f <$> (Except.error e : Except ε α) = Except.error e := rfl
-
-end Padding
-
 omit [GasMeter Meter] in
 /-- Two results that send a message agree when their parts agree. -/
 theorem ok_child_eq {c₁ c₂ : Evm fork Meter} {m₁ m₂ : Message fork}
@@ -84,7 +67,7 @@ theorem keepReads_map {α β : Type} {e₁ e₂ : Evm fork Meter} {h₁ : Evm fo
   subst hx
   cases x₂ with
   | error err =>
-    simp only [keepReads, EthLib.Execution.Evm.Padding.map_error_eq]
+    simp only [keepReads, EthLib.Base.map_error]
     split <;> simp [hh, Functor.map, Except.map]
   | ok a => rfl
 
@@ -93,10 +76,10 @@ theorem keepReads_map {α β : Type} {e₁ e₂ : Evm fork Meter} {h₁ : Evm fo
 omit [GasMeter Meter] in
 /-- An access to an address changes only the accessed addresses, from Berlin. -/
 theorem accessAddress_eq (evm : Evm fork Meter) (address : Address) :
-    -- The access gives a flag and a frame.
+    -- The access gives its kind and a frame.
     accessAddress evm address =
-      -- The flag holds exactly when the fork is Berlin or later and the address is not accessed.
-      (decide (fork ≥ .berlin) && decide (address ∉ evm.substate.accessedAddresses),
+      -- It is cold exactly when the fork is Berlin or later and the address is not accessed.
+      (if fork ≥ .berlin then AccessKind.of address evm.substate.accessedAddresses else .warm,
         -- The frame is the same, but from Berlin the address joins the accessed addresses.
         { evm with
           substate := if fork ≥ .berlin then
@@ -109,12 +92,13 @@ theorem accessAddress_eq (evm : Evm fork Meter) (address : Address) :
 omit [GasMeter Meter] in
 /-- An access to a storage key changes only the accessed storage keys, from Berlin. -/
 theorem accessStorageKey_eq (evm : Evm fork Meter) (address : Address) (key : Bytes32) :
-    -- The access gives a flag and a frame.
+    -- The access gives its kind and a frame.
     accessStorageKey evm address key =
-      -- The flag needs the fork to be Berlin or later.
-      (decide (fork ≥ .berlin) &&
+      -- A cold access needs the fork to be Berlin or later.
+      (if fork ≥ .berlin then
           -- It also needs the key not to be among the accessed keys of the address.
-          decide (key ∉ evm.substate.accessedStorageKeys.getD address ∅),
+          AccessKind.of key (evm.substate.accessedStorageKeys.getD address ∅)
+        else .warm,
         -- The frame is the same, but from Berlin the key joins the accessed keys of the address.
         { evm with
           substate := if fork ≥ .berlin then
@@ -160,9 +144,9 @@ macro_rules
                readNumber, unaryOp, binaryOp, ternaryOp, haltWithOutput, resumeCreate,
                resumeCall, incorporateChild, touchedOnSuccess, touchedOnError,
                StepResult.withCode, throw, throwThe, MonadExceptOf.throw, bind_assoc,
-               EthLib.Execution.Evm.Padding.pure_eq_ok, EthLib.Base.ok_bind,
-               EthLib.Execution.Evm.Padding.error_bind_eq, EthLib.Base.map_ok,
-               EthLib.Execution.Evm.Padding.map_error_eq, map_bind, Functor.map_map,
+               EthLib.Base.pure_eq_ok, EthLib.Base.ok_bind,
+               EthLib.Base.error_bind, EthLib.Base.map_ok,
+               EthLib.Base.map_error, map_bind, Functor.map_map,
                Function.comp_def, id_eq, $ids,*])
 
 /-- Unfold a step, then match its parts on both sides, with the code replaced on the left.
@@ -186,9 +170,9 @@ macro_rules
                  | refine ok_child_eq rfl rfl fun _ => ?_
                  -- A branch, on a condition that reads no code.
                  | (split <;> try simp only [*, bind_assoc,
-                     EthLib.Execution.Evm.Padding.pure_eq_ok, EthLib.Base.ok_bind,
-                     EthLib.Execution.Evm.Padding.error_bind_eq, EthLib.Base.map_ok,
-                     EthLib.Execution.Evm.Padding.map_error_eq, map_bind,
+                     EthLib.Base.pure_eq_ok, EthLib.Base.ok_bind,
+                     EthLib.Base.error_bind, EthLib.Base.map_ok,
+                     EthLib.Base.map_error, map_bind,
                      Functor.map_map, ite_true, ite_false, true_and, and_true,
                      not_false_eq_true]))))
 

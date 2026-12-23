@@ -298,7 +298,6 @@ theorem active_recent_window_keys {g x y : ForkedBeaconState preset}
           have exitAssigned := finiteBelow finiteX exitLe
           have exitSame := kept.exitEpoch exitAssigned
           have epochSame : getCurrentEpoch y.state = getCurrentEpoch x.state := by
-            have prevX := getPreviousEpoch_toNat x.state
             have prevY := getPreviousEpoch_toNat y.state
             have le := UInt64.le_iff_toNat_le.mp later
             have exitNat := UInt64.le_iff_toNat_le.mp exitLe

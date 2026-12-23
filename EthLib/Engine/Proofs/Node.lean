@@ -984,6 +984,26 @@ theorem forkchoiceUpdatedBuildStep_keeps (node : Node) (builder : Builder) (vers
     exact storeBuild_keeps _ _ _ _ _
   · exact ⟨rfl, rfl, rfl⟩
 
+/-- Storing a build keeps the configuration of the transition. -/
+theorem storeBuild_transition (node : Node) (builder : Builder) (version : Nat)
+    (params : Lean.Json) (id : PayloadId) :
+    (node.storeBuild builder version params id).transition = node.transition := by
+  simp only [storeBuild]
+  repeat' split
+  all_goals rfl
+
+/-- An update that builds keeps the configuration of the transition that the update gives. -/
+theorem forkchoiceUpdatedBuildStep_transition (node : Node) (builder : Builder) (version : Nat)
+    (params : Lean.Json) :
+    (node.forkchoiceUpdatedBuildStep builder version params).2.transition =
+      (node.forkchoiceUpdatedStep version params).2.transition := by
+  simp only [forkchoiceUpdatedBuildStep]
+  split
+  · rename_i status id next h
+    rw [h]
+    exact storeBuild_transition _ _ _ _ _
+  · rfl
+
 /-- An update keeps the builds. -/
 theorem forkchoiceUpdatedStep_builds (node : Node) (version : Nat) (params : Lean.Json) :
     (node.forkchoiceUpdatedStep version params).2.builds = node.builds := by
@@ -1135,6 +1155,16 @@ theorem newPayloadStep_config (node : Node) (version : Nat) (params : Lean.Json)
     (node.newPayloadStep version params).2.config = node.config :=
   (congrArg Node.config (newPayloadStep_with_blocks node version params) :)
 
+/-- A step of `engine_newPayload` keeps the builds. -/
+theorem newPayloadStep_builds (node : Node) (version : Nat) (params : Lean.Json) :
+    (node.newPayloadStep version params).2.builds = node.builds :=
+  (congrArg Node.builds (newPayloadStep_with_blocks node version params) :)
+
+/-- A step of `engine_newPayload` keeps the configuration of the transition. -/
+theorem newPayloadStep_transition (node : Node) (version : Nat) (params : Lean.Json) :
+    (node.newPayloadStep version params).2.transition = node.transition :=
+  (congrArg Node.transition (newPayloadStep_with_blocks node version params) :)
+
 /-- Validation keeps the configuration of the chain. -/
 theorem validateChain_config (node : Node) (fuel : Nat) (hash : Hash32) :
     (node.validateChain fuel hash).config = node.config :=
@@ -1144,6 +1174,16 @@ theorem validateChain_config (node : Node) (fuel : Nat) (hash : Hash32) :
 theorem forkchoiceUpdatedStep_config (node : Node) (version : Nat) (params : Lean.Json) :
     (node.forkchoiceUpdatedStep version params).2.config = node.config := by
   have hv := congrArg Node.config (validateHead_with_blocks node version params)
+  simp only [forkchoiceUpdatedStep]
+  split
+  · exact hv
+  · simp only [forkchoiceUpdatedOnValidatedHead]
+    split <;> exact hv
+
+/-- A step of `engine_forkchoiceUpdated` keeps the configuration of the transition. -/
+theorem forkchoiceUpdatedStep_transition (node : Node) (version : Nat) (params : Lean.Json) :
+    (node.forkchoiceUpdatedStep version params).2.transition = node.transition := by
+  have hv := congrArg Node.transition (validateHead_with_blocks node version params)
   simp only [forkchoiceUpdatedStep]
   split
   · exact hv
@@ -1161,6 +1201,45 @@ theorem Reachable.config {start node : Node} (hr : Reachable start node) :
     rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).2.1, forkchoiceUpdatedStep_config, ih]
   | getPayload setup version id _ ih => exact ih
   | adoptCustody columns _ ih => exact ih
+
+/-- Every node that the steps reach keeps the configuration of the transition. -/
+theorem Reachable.transition {start node : Node} (hr : Reachable start node) :
+    node.transition = start.transition := by
+  induction hr with
+  | refl => rfl
+  | newPayload version params _ ih => rw [newPayloadStep_transition, ih]
+  | forkchoiceUpdated version params _ ih => rw [forkchoiceUpdatedStep_transition, ih]
+  | forkchoiceUpdatedBuild builder version params _ ih =>
+    rw [forkchoiceUpdatedBuildStep_transition, forkchoiceUpdatedStep_transition, ih]
+  | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => exact ih
+
+/-- A build stored under a payload ID stays stored in every node that the steps reach. -/
+theorem Reachable.payloadStore_of_some {start node : Node} {id : PayloadId}
+    {stored : StoredPayload} (hr : Reachable start node) (h : start.payloadStore id = some stored) :
+    node.payloadStore id = some stored := by
+  induction hr with
+  | refl => exact h
+  | newPayload version params _ ih =>
+    simpa only [payloadStore, newPayloadStep_builds] using ih
+  | forkchoiceUpdated version params _ ih =>
+    simpa only [payloadStore, forkchoiceUpdatedStep_builds] using ih
+  | forkchoiceUpdatedBuild builder version params _ ih =>
+    exact forkchoiceUpdatedBuildStep_payloadStore_of_some ih
+  | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => exact ih
+
+/-- Two runs of steps, one after the other, form one run. -/
+theorem Reachable.trans {start middle last : Node} (first : Reachable start middle)
+    (second : Reachable middle last) : Reachable start last := by
+  induction second with
+  | refl => exact first
+  | newPayload version params _ ih => exact ih.newPayload version params
+  | forkchoiceUpdated version params _ ih => exact ih.forkchoiceUpdated version params
+  | forkchoiceUpdatedBuild builder version params _ ih =>
+    exact ih.forkchoiceUpdatedBuild builder version params
+  | getPayload setup version id _ ih => exact ih.getPayload setup version id
+  | adoptCustody columns _ ih => exact ih.adoptCustody columns
 
 /-! ## The known hashes only grow -/
 

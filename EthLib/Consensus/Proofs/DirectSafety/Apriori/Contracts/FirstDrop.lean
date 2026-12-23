@@ -746,7 +746,6 @@ private theorem slashed_cross (ρn ρd s M k d g cap EB Pm Pn pen EB' : ℕ) (hM
     simp
   have hsplit : ρn * (k + 1 + 1) = ρn * k + 2 * ρn := by ring
   obtain ⟨m, rfl⟩ : ∃ m, M = m + 1 := ⟨M - 1, by omega⟩
-  have m1 : 1 ≤ m := by omega
   obtain ⟨b, hb⟩ : ∃ b, ρd = ρn * k + 2 * ρn + b := ⟨ρd - ρn * k - 2 * ρn, by omega⟩
   obtain ⟨c1, hc1⟩ : ∃ c, ρd = c + ρn := ⟨ρd - ρn, by omega⟩
   obtain ⟨c2, hc2⟩ : ∃ c, ρd = c + 2 * ρn := ⟨ρd - 2 * ρn, by omega⟩
@@ -792,7 +791,6 @@ private theorem slashed_cross (ρn ρd s M k d g cap EB Pm Pn pen EB' : ℕ) (hM
           have A5 := hx (m * (Pm + d))
           ring_nf at A1 A2 A3 A4 A5 ⊢
           omega
-        have P3 := Nat.mul_le_mul_left (ρd * (m + 1)) P2
         refine Nat.le_of_mul_le_mul_left (c := m * ρd) ?_ (Nat.mul_pos (by omega) bpos)
         calc m * ρd * (m * (b * G)) = m * (ρd * (m * (b * G))) := by ring
           _ ≤ m * (c2 * ((m + 1) * (ρd * (Pm + d) + c) + ρd * (d + s))) := Nat.mul_le_mul_left m L
@@ -2710,7 +2708,6 @@ private theorem scalar_decrease_gap {largest amount old effective : Gwei}
     (lower : effective < old) :
     preset.downwardBand < old.toNat - amount.toNat := by
   have lowerNat := UInt64.lt_iff_toNat_lt.mp lower
-  have cappedNat := UInt64.le_iff_toNat_le.mp capped
   rcases updatedEffectiveBalance_split computed with ⟨same, _⟩ | ⟨rounded, down | up⟩
   · subst effective
     omega

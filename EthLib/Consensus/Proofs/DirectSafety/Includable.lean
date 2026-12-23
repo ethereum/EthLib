@@ -597,6 +597,8 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The increment is at most the least balance to activate.
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    -- The quotient of the first penalty is not zero at the fork of `x`.
+    (penalty : (parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0)
     -- The state `x` keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks x.state)
     (beforePq : x.fork < .pq)
@@ -662,9 +664,6 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
   have inside := (Array.getElem?_eq_some_iff.mp found).1
   have numeric := toNat_toUInt64_of_lt registry inside
   -- The slots stay in the epoch of `x` or reach the next one.
-  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-    have := conditions.run.slots
-    omega
   obtain ⟨slots⟩ := run_of_advanceSlotsAcross _ advancedOk
   have slotsSteps := slots.chainSteps
   have advancedSlot : advanced.slot.toNat = block.slot.toNat := by
@@ -780,7 +779,7 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
       rw [numeric]
       exact (Array.getElem?_eq_some_iff.mp currentFound).1
     obtain ⟨after, slashed⟩ := slashValidator_total_of_block conditions fits covers withdrawable
-      activationIncrement holds advancedOk later turned bounded blockWithin signers
+      activationIncrement holds penalty advancedOk later turned bounded blockWithin signers
       (.of_fork_lt_pq advancedOk beforePq) atJ
       (by rfl) insideTurn
     refine ⟨after, ?_⟩
@@ -836,6 +835,8 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
     (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- An increment is at most the least balance to activate.
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    -- The quotient of the first penalty is not zero at the fork of `x`.
+    (penalty : (parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT ≠ 0)
     -- The facts of a chain hold at `x`, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks x.state)
     -- The state `x` is before PQ, where attester slashings carry BLS signatures.
@@ -919,9 +920,9 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
   refine ⟨i.toUInt64, validator, ⟨getValidator_eq_ok_iff.mpr (by rwa [numeric]), rfl⟩, ?_⟩
   intro engine block advanced turn j advancedOk later nextAtMost crossing turned bounded atJ
   obtain ⟨current, currentFound, currentKey, outcome⟩ := attesterSlashing_accepted_of_lifetime
-    shared genesis conditions fits covers withdrawable activationIncrement holds beforePq within
-    found ⟨activation, withdrawal⟩ pair sameFork1 sameFork2 s1 s2 verified1 verified2 attesters
-    advancedOk later nextAtMost crossing turned bounded atJ
+    shared genesis conditions fits covers withdrawable activationIncrement penalty holds beforePq
+    within found ⟨activation, withdrawal⟩ pair sameFork1 sameFork2 s1 s2 verified1 verified2
+    attesters advancedOk later nextAtMost crossing turned bounded atJ
   have found : getValidator turn i.toUInt64 = .ok current :=
     getValidator_eq_ok_iff.mpr (by rwa [numeric])
   -- After a successful slashing, the validator at that index is slashed and keeps the key.

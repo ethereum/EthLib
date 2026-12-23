@@ -86,7 +86,7 @@ def pairUp (height : Nat) (level : Array Bytes) : Array Bytes :=
   -- A level of `n` entries has `ceil(n / 2)` parents above it.
   --
   -- An odd last entry is paired with the zero subtree.
-  Array.ofFn (n := (level.size + 1) / 2) fun index => parentAt height level index
+  Array.ofFn (n := level.size.ceilDiv 2) fun index => parentAt height level index
 
 /--
 The given level, whose subtrees have a height, then the given count of levels above it.
@@ -147,7 +147,7 @@ theorem getElem?_writeEntry {level : Array Bytes} {position : Nat} (within : pos
 /-- An entry of a paired-up level is the parent of two entries below, inside the level. -/
 theorem getElem?_pairUp (height : Nat) (level : Array Bytes) (index : Nat) :
     (pairUp height level)[index]?
-      = if index < (level.size + 1) / 2 then some (parentAt height level index) else none := by
+      = if index < level.size.ceilDiv 2 then some (parentAt height level index) else none := by
   simp only [pairUp, Array.getElem?_ofFn]
   split <;> rfl
 
@@ -158,7 +158,7 @@ theorem pairUp_writeEntry (height : Nat) (level : Array Bytes) {position : Nat}
       = writeEntry (pairUp height level) (position / 2)
           (parentAt height (writeEntry level position node) (position / 2)) := by
   have higher : position / 2 ≤ (pairUp height level).size := by
-    simp only [pairUp, Array.size_ofFn]
+    simp only [pairUp, Array.size_ofFn, Nat.ceilDiv]
     omega
   have size : (writeEntry level position node).size = max level.size (position + 1) := by
     unfold writeEntry
@@ -168,16 +168,16 @@ theorem pairUp_writeEntry (height : Nat) (level : Array Bytes) {position : Nat}
   rw [getElem?_writeEntry higher, getElem?_pairUp, getElem?_pairUp, size]
   by_cases same : position / 2 = index
   · subst same
-    rw [ite_eq_left (by omega), ite_eq_left rfl]
+    rw [ite_eq_left (by unfold Nat.ceilDiv; omega), ite_eq_left rfl]
   · -- The two entries under another parent are not the one written.
     have unchanged : parentAt height (writeEntry level position node) index
         = parentAt height level index := by
       simp only [parentAt_eq, getElem?_writeEntry within]
       rw [ite_eq_right (by omega), ite_eq_right (by omega)]
     rw [unchanged, ite_eq_right same]
-    by_cases inside : index < (level.size + 1) / 2
-    · rw [ite_eq_left inside, ite_eq_left (by omega)]
-    · rw [ite_eq_right inside, ite_eq_right (by omega)]
+    by_cases inside : index < level.size.ceilDiv 2
+    · rw [ite_eq_left inside, ite_eq_left (by unfold Nat.ceilDiv at inside ⊢; omega)]
+    · rw [ite_eq_right inside, ite_eq_right (by unfold Nat.ceilDiv at inside ⊢; omega)]
 
 /--
 Updating the levels of a tree gives the levels of the tree over the written first level.
@@ -193,7 +193,7 @@ theorem updateLevels_buildLevels :
     simp [buildLevels, updateLevels]
   | above + 1, height, level, position, within, node => by
     have higher : position / 2 ≤ (pairUp height level).size := by
-      simp only [pairUp, Array.size_ofFn]
+      simp only [pairUp, Array.size_ofFn, Nat.ceilDiv]
       omega
     rw [buildLevels, buildLevels, pairUp_writeEntry height level within,
       ← updateLevels_buildLevels above (height + 1) _ higher]
@@ -300,7 +300,7 @@ def packedChunk {α : Type} [SszType α] (elements : Array α) (index : Nat) : B
 /-- The leaves of basic elements, each holding the elements that share it. -/
 def packedChunks {α : Type} [SszType α] (elements : Array α) : Array Bytes :=
   -- `n` elements fill `ceil(n / k)` chunks, as their packing does.
-  Array.ofFn fun index : Fin ((elements.size + perChunk α - 1) / perChunk α) =>
+  Array.ofFn fun index : Fin (elements.size.ceilDiv (perChunk α)) =>
     packedChunk elements index
 
 /-- The leaves of a rooted sequence: packed elements if they are basic, else their roots. -/
@@ -321,7 +321,7 @@ def leafIndex (α : Type) [SszType α] (index : Nat) : Nat :=
 /-- The count of leaves that a count of elements fills. -/
 def leafCount (α : Type) [SszType α] (count : Nat) : Nat :=
   -- `n` packed elements fill `ceil(n / k)` chunks, and `n` composite ones `n` leaves.
-  if (desc α).isBasic then (count + perChunk α - 1) / perChunk α else count
+  if (desc α).isBasic then count.ceilDiv (perChunk α) else count
 
 /-- The leaf that holds the element at an index, once that element is the one given. -/
 def leafNode {α : Type} [SszType α] (elements : Array α) (index : Nat) (a : α) : Bytes :=
@@ -334,8 +334,8 @@ theorem perChunk_pos (α : Type) [SszType α] : 0 < perChunk α :=
 
 /-- Leaf `index` lies within the leaves of `count` elements exactly when its first element does. -/
 theorem lt_chunks_iff {per : Nat} (positive : 0 < per) (index count : Nat) :
-    index < (count + per - 1) / per ↔ index * per < count := by
-  rw [Nat.lt_div_iff_mul_lt positive]
+    index < count.ceilDiv per ↔ index * per < count := by
+  rw [Nat.ceilDiv, Nat.lt_div_iff_mul_lt positive]
   omega
 
 /-- An element sits in leaf `chunk` exactly when it lies in that leaf's run of elements. -/
@@ -379,7 +379,7 @@ theorem leafIndex_le {α : Type} [SszType α] {elements : Array α} {index : Nat
     (within : index ≤ elements.size) : leafIndex α index ≤ (sequenceLeaves elements).size := by
   unfold leafIndex sequenceLeaves
   split
-  · simp only [packedChunks, Array.size_ofFn]
+  · simp only [packedChunks, Array.size_ofFn, Nat.ceilDiv]
     apply Nat.le_of_lt_succ
     rw [Nat.lt_succ_iff, Nat.le_div_iff_mul_le (perChunk_pos α)]
     have := Nat.div_mul_le_self index (perChunk α)
@@ -419,7 +419,7 @@ theorem sequenceLeaves_write {α : Type} [SszType α] {elements written : Array 
   split
   · -- Basic elements: only the leaf of the written element reads it.
     have within : index / perChunk α ≤ (packedChunks elements).size := by
-      simp only [packedChunks, Array.size_ofFn]
+      simp only [packedChunks, Array.size_ofFn, Nat.ceilDiv]
       apply Nat.le_of_lt_succ
       rw [Nat.lt_succ_iff, Nat.le_div_iff_mul_le positive]
       have := Nat.div_mul_le_self index (perChunk α)

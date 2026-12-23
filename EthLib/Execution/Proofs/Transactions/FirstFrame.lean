@@ -13,6 +13,8 @@ A creation and a call each have a run of the preparation of their first frame.
 A run holds the value of each step of that preparation with its fact.
 
 Proofs about the first frame start from them instead of the steps of the preparation.
+
+A creation at an address with code or a nonce fails to start, by EIP-684.
 -/
 
 @[expose] public section
@@ -159,6 +161,24 @@ theorem size_ne_zero_of_firstFrameCode {code : ByteArray} {framed : Bool} {targe
   · exact (h rfl).elim
   · exact h
 
+/-- A creation at an address with code or a nonce fails to start, at every fork, by EIP-684.
+
+The error comes with the state after the read of the created address. -/
+theorem prepareFirstFrame_create_of_accountDeployable_eq_false (htarget : message.target = none)
+    (hcollision : state.accountDeployable message.currentTarget = false) :
+    prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .error (.addressCollision message.currentTarget,
+        state.recordAccountRead message.currentTarget) := by
+  unfold prepareFirstFrame
+  rw [htarget]
+  -- The local definitions unfold, so the read of the created address and the check come first.
+  dsimp only
+  -- The read of the created address leaves its account, so the check of EIP-684 fails.
+  have hread : (state.recordAccountRead message.currentTarget).accountDeployable
+      message.currentTarget = false := hcollision
+  simp only [hread, Bool.false_eq_true, ↓reduceIte]
+  rfl
+
 /-- The fact that the message is a call, then each value that prepares its frame with its fact. -/
 structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : TransactionState)
     (substate : Substate) (auths : List Authorization) (paid : Std.ExtTreeSet Address)
@@ -225,7 +245,7 @@ structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : Tr
     --
     -- Before Glamsterdam the access is free, so the meter stays the meter after the state gas.
     if fork ≥ .glamsterdam then
-      GasMeter.charge meter (accountAccessCost fork (address ∉ done.accessed)) = .ok charged
+      GasMeter.charge meter (accountAccessCost fork (.of address done.accessed)) = .ok charged
     else charged = meter
   /-- The code of the delegate, unconstrained without a delegate. -/
   delegateCode : ByteArray
@@ -417,7 +437,7 @@ theorem prepareFirstFrame_call_eq_ok {target : Address}
           else none) = some delegate ∧
         -- From Glamsterdam, the access to the delegate is paid.
         (if fork ≥ .glamsterdam then
-          GasMeter.charge meter (accountAccessCost fork (delegate ∉ done.accessed)) = .ok meter'
+          GasMeter.charge meter (accountAccessCost fork (.of delegate done.accessed)) = .ok meter'
         else meter' = meter) ∧
         -- The delegate holds `code'`.
         ((read.recordAccountRead target).recordAccountRead delegate).getCode

@@ -811,4 +811,238 @@ theorem getObjVal?_canonical_mkObj_of_not_mem {pairs : List (String × Lean.Json
     ← Toolchain.Json.mkObj_eq, getObjVal?_mkObj_of_not_mem absent]
   rfl
 
+/-! ## Converting a value to a document -/
+
+/-- A number is refused exactly when it scales by a power of ten above the RFC 8259 §9 limit. -/
+theorem Number.toJsonNumber_eq_none_iff {number : Number} :
+    number.toJsonNumber = none ↔ (maxExponent : Int) < number.exponent := by
+  obtain ⟨mantissa, power | power⟩ := number
+  · simp [Number.toJsonNumber]
+  · simp only [Number.toJsonNumber, reduceCtorEq, false_iff]
+    omega
+
+/-- Items convert in order after those already converted, or the first refusal is returned. -/
+private theorem itemsToJson_eq : ∀ (items : List Value) (acc : Array Lean.Json),
+    itemsToJson items acc = (items.mapM Value.toJson).map (acc ++ ·.toArray)
+  | [], acc => by simp [itemsToJson, Except.map, pure, Except.pure]
+  | item :: rest, acc => by
+    rw [itemsToJson]
+    cases hitem : item.toJson with
+    | error _ => simp [List.mapM_cons, hitem, bind, Except.bind, Except.map]
+    | ok head =>
+      simp only [bind, Except.bind]
+      rw [itemsToJson_eq rest]
+      simp only [List.mapM_cons, hitem, bind, Except.bind, pure, Except.pure]
+      cases rest.mapM Value.toJson <;> simp [Except.map]
+
+/-- An array converts to the array of its converted items, in order, or to the first refusal. -/
+theorem Value.toJson_arr (items : List Value) :
+    (Value.arr items).toJson = (items.mapM Value.toJson).map fun values => .arr values.toArray := by
+  rw [Value.toJson, itemsToJson_eq]
+  cases items.mapM Value.toJson <;> simp [Except.map, bind, Except.bind, pure, Except.pure]
+
+/-- Inserting a name leaves the presence of every other name unchanged. -/
+private theorem contains_insert_of_ne {acc : Std.TreeMap.Raw String Lean.Json} (wf : acc.WF)
+    {name other : String} {value : Lean.Json} (different : name ≠ other) :
+    (acc.insert name value).contains other = acc.contains other := by
+  have : ¬ compare name other = .eq := fun equal =>
+    different (Std.LawfulEqOrd.compare_eq_iff_eq.mp equal)
+  simp [Std.TreeMap.Raw.contains_insert wf, this]
+
+/-- Members insert onto a well-formed table exactly when no name repeats and each value converts. -/
+private theorem membersToJson_eq_ok_iff :
+    -- For every list of members, table built so far and resulting `table`:
+    ∀ {members : List (String × Value)} {acc table : Std.TreeMap.Raw String Lean.Json},
+      -- The table built so far is well-formed.
+      acc.WF →
+      -- Inserting the members onto it gives `table`
+      (membersToJson members acc = .ok table ↔
+        -- exactly when the member names are distinct,
+        (members.map Prod.fst).Nodup ∧
+          -- no member name is already in the table,
+          (∀ pair ∈ members, acc.contains pair.1 = false) ∧
+          -- and the members convert to entries that, inserted in order onto it, give `table`.
+          ∃ entries : List (String × Lean.Json),
+            members.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) = .ok entries ∧
+              table = entries.foldl (fun cur pair => cur.insert pair.1 pair.2) acc)
+  | [], acc, table, _ => by
+    rw [membersToJson]
+    constructor
+    · intro h
+      exact ⟨List.nodup_nil, by simp, [], rfl, (Except.ok.inj h).symm⟩
+    · rintro ⟨-, -, entries, hmap, htab⟩
+      cases Except.ok.inj hmap
+      rw [htab]
+      rfl
+  | (name, item) :: rest, acc, table, wf => by
+    rw [membersToJson]
+    cases hcont : acc.contains name with
+    | true =>
+      constructor
+      · intro h
+        cases h
+      · rintro ⟨-, hfresh, -⟩
+        have hfalse := hfresh (name, item) List.mem_cons_self
+        rw [hcont] at hfalse
+        cases hfalse
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      cases hitem : item.toJson with
+      | error err =>
+        constructor
+        · intro h
+          cases h
+        · rintro ⟨-, -, entries, hmap, -⟩
+          simp [List.mapM_cons, hitem, Except.map, bind, Except.bind] at hmap
+      | ok val =>
+        have wf' : (acc.insert name val).WF := wf.insert
+        constructor
+        · intro h
+          obtain ⟨hnodup, hfresh, entries, hmap, htab⟩ :=
+            (membersToJson_eq_ok_iff (members := rest) wf').mp h
+          have hnotmem : name ∉ rest.map Prod.fst := by
+            intro hmem
+            obtain ⟨pair, hp, rfl⟩ := List.mem_map.mp hmem
+            have hfalse := hfresh pair hp
+            rw [Std.TreeMap.Raw.contains_insert_self wf] at hfalse
+            cases hfalse
+          refine ⟨List.nodup_cons.mpr ⟨hnotmem, hnodup⟩, ?_, (name, val) :: entries, ?_, htab⟩
+          · intro pair hp
+            rcases List.mem_cons.mp hp with rfl | hp
+            · exact hcont
+            · have hfalse := hfresh pair hp
+              rw [Std.TreeMap.Raw.contains_insert wf] at hfalse
+              exact (Bool.or_eq_false_iff.mp hfalse).2
+          · simp only [List.mapM_cons, hitem, hmap]
+            rfl
+        · rintro ⟨hnodup, hfresh, entries, hmap, htab⟩
+          cases hrest : rest.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) with
+          | error err =>
+            simp only [List.mapM_cons, hitem, hrest] at hmap
+            cases hmap
+          | ok tail =>
+            simp only [List.mapM_cons, hitem, hrest] at hmap
+            obtain rfl : (name, val) :: tail = entries := Except.ok.inj hmap
+            obtain ⟨hnotmem, hnodup'⟩ := List.nodup_cons.mp hnodup
+            apply (membersToJson_eq_ok_iff (members := rest) wf').mpr
+            refine ⟨hnodup', fun pair hp => ?_, tail, hrest, htab⟩
+            rw [contains_insert_of_ne wf fun heq =>
+              hnotmem (List.mem_map.mpr ⟨pair, hp, heq.symm⟩)]
+            exact hfresh pair (List.mem_cons_of_mem _ hp)
+
+/-- An object converts exactly when its names are distinct and its values convert. -/
+theorem Value.toJson_obj_eq_ok_iff {members : List (String × Value)}
+    {table : Std.TreeMap.Raw String Lean.Json} :
+    -- Converting the object gives `table`
+    (Value.obj members).toJson = .ok (.obj table) ↔
+      -- exactly when the member names are distinct
+      (members.map Prod.fst).Nodup ∧
+        -- and the members convert to entries that, inserted in order into `∅`, give `table`.
+        ∃ entries : List (String × Lean.Json),
+          members.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) = .ok entries ∧
+            table = entries.foldl (fun acc pair => acc.insert pair.1 pair.2) ∅ := by
+  have hobj : (Value.obj members).toJson = .ok (.obj table) ↔
+      membersToJson members ∅ = .ok table := by
+    rw [Value.toJson]
+    cases h : membersToJson members ∅ <;> simp [bind, Except.bind, pure, Except.pure]
+  rw [hobj, membersToJson_eq_ok_iff Std.TreeMap.Raw.WF.emptyc]
+  constructor
+  · rintro ⟨hnodup, -, entries, hmap, htab⟩
+    exact ⟨hnodup, entries, hmap, htab⟩
+  · rintro ⟨hnodup, entries, hmap, htab⟩
+    exact ⟨hnodup, fun _ _ => Std.TreeMap.Raw.contains_emptyc, entries, hmap, htab⟩
+
+/-- Converting object members preserves their names. -/
+private theorem map_fst_of_mapM_members :
+    ∀ {members : List (String × Value)} {entries : List (String × Lean.Json)},
+      members.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) = .ok entries →
+      entries.map Prod.fst = members.map Prod.fst
+  | [], entries, hmap => by
+    cases Except.ok.inj hmap
+    rfl
+  | (k, v) :: rest, entries, hmap => by
+    rw [List.mapM_cons] at hmap
+    cases hv : v.toJson with
+    | error _ =>
+      rw [hv] at hmap
+      cases hmap
+    | ok j =>
+      rw [hv] at hmap
+      cases hrest : rest.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) with
+      | error _ =>
+        rw [hrest] at hmap
+        cases hmap
+      | ok tail =>
+        rw [hrest] at hmap
+        have hmap : (k, j) :: tail = entries := Except.ok.inj hmap
+        subst hmap
+        simp [map_fst_of_mapM_members hrest]
+
+/-- Membership in converted object entries matches member conversion. -/
+private theorem mem_of_mapM_members :
+    ∀ {members : List (String × Value)} {entries : List (String × Lean.Json)},
+      members.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) = .ok entries →
+      ∀ name value, (name, value) ∈ entries ↔
+        ∃ item : Value, (name, item) ∈ members ∧ item.toJson = .ok value
+  | [], entries, hmap, name, value => by
+    cases Except.ok.inj hmap
+    simp
+  | (k, v) :: rest, entries, hmap, name, value => by
+    rw [List.mapM_cons] at hmap
+    cases hv : v.toJson with
+    | error _ =>
+      rw [hv] at hmap
+      cases hmap
+    | ok j =>
+      rw [hv] at hmap
+      cases hrest : rest.mapM (fun pair => pair.2.toJson.map (pair.1, ·)) with
+      | error _ =>
+        rw [hrest] at hmap
+        cases hmap
+      | ok tail =>
+        rw [hrest] at hmap
+        have hmap : (k, j) :: tail = entries := Except.ok.inj hmap
+        subst hmap
+        constructor
+        · intro hmem
+          rcases List.mem_cons.mp hmem with heq | hmem
+          · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+            exact ⟨v, List.mem_cons_self, hv⟩
+          · obtain ⟨item, hmi, hvi⟩ := (mem_of_mapM_members hrest name value).mp hmem
+            exact ⟨item, List.mem_cons_of_mem _ hmi, hvi⟩
+        · rintro ⟨item, hmem, hvi⟩
+          rcases List.mem_cons.mp hmem with heq | hmem
+          · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+            rw [hv] at hvi
+            cases Except.ok.inj hvi
+            exact List.mem_cons_self
+          · exact List.mem_cons_of_mem _
+              ((mem_of_mapM_members hrest name value).mpr ⟨item, hmem, hvi⟩)
+
+/-- A name of a converted object gives a value exactly when a member of that name converts to it. -/
+theorem Value.getElem?_eq_some_iff_of_toJson_obj {members : List (String × Value)}
+    {table : Std.TreeMap.Raw String Lean.Json}
+    -- The object converts to `table`.
+    (converted : (Value.obj members).toJson = .ok (.obj table)) {name : String}
+    {value : Lean.Json} :
+    -- Looking up `name` in `table` gives `value`
+    table[name]? = some value ↔
+      -- exactly when a member named `name` converts to `value`.
+      ∃ item : Value, (name, item) ∈ members ∧ item.toJson = .ok value := by
+  obtain ⟨distinct, entries, converts, rfl⟩ := Value.toJson_obj_eq_ok_iff.mp converted
+  rw [← map_fst_of_mapM_members converts] at distinct
+  rw [← mem_of_mapM_members converts name value]
+  change (insertAll id entries ∅)[name]? = some value ↔ (name, value) ∈ entries
+  constructor
+  · intro found
+    by_cases held : name ∈ entries.map Prod.fst
+    · obtain ⟨⟨_, stored⟩, mem, rfl⟩ := List.mem_map.mp held
+      rw [getElem?_insertAll_of_mem id entries ∅ Std.TreeMap.Raw.WF.emptyc distinct mem] at found
+      cases Option.some.inj found
+      exact mem
+    · rw [getElem?_insertAll_of_not_mem id entries ∅ Std.TreeMap.Raw.WF.emptyc held,
+        Std.TreeMap.Raw.getElem?_emptyc] at found
+      cases found
+  · exact getElem?_insertAll_of_mem id entries ∅ Std.TreeMap.Raw.WF.emptyc distinct
+
 end EthLib.Base.Json

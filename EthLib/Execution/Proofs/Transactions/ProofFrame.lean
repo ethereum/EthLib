@@ -258,9 +258,9 @@ The claim reads no state. -/
 theorem proveClaim_of_isProtocolVerifier
     (hverifier : isProtocolVerifier fork (env.tx.resolveTarget frame) = true) :
     proveClaim fork blockEnv env gasPrice precompiles index frame run =
-      .ok (decide (accountAccessCost fork false ≤ frame.limits.execution.toNat) &&
+      .ok (decide (accountAccessCost fork .warm ≤ frame.limits.execution.toNat) &&
           proveProtocolInput blockEnv.verifiers (env.tx.resolveTarget frame)
-            (verifierInput env frame) (frame.limits.execution.toNat - accountAccessCost fork false),
+            (verifierInput env frame) (frame.limits.execution.toNat - accountAccessCost fork .warm),
         run.state) := by
   -- The verifier is warm, in the own access sets of the frame.
   have hwarm : env.tx.resolveTarget frame ∈ proofFrameWarm fork := by
@@ -268,11 +268,13 @@ theorem proveClaim_of_isProtocolVerifier
       simp only [isProtocolVerifier, Bool.and_eq_true, List.contains_iff_mem] at hverifier
       exact hverifier.2
     simp [proofFrameWarm, Std.ExtTreeSet.mem_insertMany_list, hmem]
+  have hkind : AccessKind.of (env.tx.resolveTarget frame) (proofFrameWarm fork) = .warm :=
+    ite_eq_left hwarm
   unfold proveClaim
-  by_cases hpay : accountAccessCost fork false ≤ frame.limits.execution.toNat
-  · simp [hwarm, hverifier, hpay, Nat.not_lt.mpr hpay]
+  by_cases hpay : accountAccessCost fork .warm ≤ frame.limits.execution.toNat
+  · simp [hkind, hverifier, hpay, Nat.not_lt.mpr hpay]
     rfl
-  · simp [hwarm, hpay, Nat.lt_of_not_le hpay]
+  · simp [hkind, hpay, Nat.lt_of_not_le hpay]
     rfl
 
 /-- A claim only reads: it keeps the writes of the state, its block and its created accounts. -/
@@ -470,7 +472,7 @@ theorem proveClaim_of_contractVerifier {code : ByteArray}
     (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
     (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
     (hbudget : accountAccessCost fork
-      (env.tx.resolveTarget frame ∉ proofFrameWarm fork) ≤
+      (AccessKind.of (env.tx.resolveTarget frame) (proofFrameWarm fork)) ≤
         frame.limits.execution.toNat)
     (hnonempty : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash ≠
       State.EMPTY_CODE_HASH)
@@ -534,7 +536,7 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
     (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
     -- The execution limit of the frame pays the access to the target.
     (hbudget : accountAccessCost fork
-      (env.tx.resolveTarget frame ∉ proofFrameWarm fork) ≤
+      (AccessKind.of (env.tx.resolveTarget frame) (proofFrameWarm fork)) ≤
         frame.limits.execution.toNat)
     -- The account at the target has code, not the empty code.
     (hnonempty : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash ≠

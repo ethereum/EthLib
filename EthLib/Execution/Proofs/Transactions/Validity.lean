@@ -8,7 +8,7 @@ import EthLib.Execution.Proofs.State.Nonce
 /-!
 # Proofs: the intrinsic gas and the rules of a transaction
 
-The theorems bound the intrinsic gas.
+The theorems bound the intrinsic gas, and through it the counts of the parts it prices.
 
 They also give the exact condition for a transaction to pass each of its rules.
 
@@ -39,7 +39,7 @@ theorem baseCost_eq
         -- A call to the sender adds nothing.
         | some to => if to = sender then 0 else
             -- A call to another account adds a cold access, and a value price if it sends value.
-            accountAccessCost fork true + if tx.value = 0 then 0 else TX_VALUE_COST
+            accountAccessCost fork .cold + if tx.value = 0 then 0 else TX_VALUE_COST
       -- Before Glamsterdam, the base is 21000.
       else TX_BASE := by
   by_cases hf : fork ≥ .glamsterdam
@@ -246,6 +246,86 @@ theorem intrinsicGas_le_minimumGas (fork : Fork) (sender : Address) (tx : Transa
 theorem calldataFloor_le_minimumGas {fork : Fork} (hFork : fork ≥ .pectra) (sender : Address)
     (tx : Transaction) : calldataFloor fork sender tx ≤ minimumGas fork sender tx := by
   simp only [minimumGas, hFork, ↓reduceIte]
+  omega
+
+/-- A gas limit covers the least gas limit exactly when it covers each of its parts.
+
+They are the intrinsic gas and, from Pectra, the call data floor.
+
+[EIP-7623](https://eips.ethereum.org/EIPS/eip-7623#specification) rejects a lower gas limit. -/
+theorem minimumGas_le_iff
+    {fork : Fork} {sender : Address} {tx : Transaction} {gasLimit : Nat} :
+    minimumGas fork sender tx ≤ gasLimit ↔
+      -- The gas limit covers the intrinsic gas.
+      intrinsicGas fork sender tx ≤ gasLimit ∧
+        -- From Pectra, it covers the call data floor.
+        (fork ≥ .pectra → calldataFloor fork sender tx ≤ gasLimit) := by
+  by_cases hFork : fork ≥ .pectra <;> simp [minimumGas, hFork, Nat.max_le]
+
+/-- Each data byte, access list address, access list key and authorization costs at least 4 gas.
+
+So 4 times their count is at most the intrinsic gas, at every fork. -/
+theorem four_mul_itemCount_le_intrinsicGas (fork : Fork) (sender : Address) (tx : Transaction) :
+    -- Four times the count of bytes of data,
+    4 * (tx.data.size +
+      -- of addresses of the access list,
+      tx.accesses.length +
+      -- of storage keys of the access list,
+      (tx.accesses.map fun access => access.slots.length).sum +
+      -- and of authorizations, is at most the intrinsic gas.
+      tx.authorizations.length) ≤ intrinsicGas fork sender tx := by
+  -- A zero byte costs 4, `G_txdatazero` of Yellow Paper Appendix G.
+  have zeros := zeroBytes_le_size tx.data
+  -- A nonzero byte costs 68, and 16 from Istanbul (EIP-2028, Specification).
+  have nonzero : 4 ≤ txDataNonZeroCost fork := by unfold txDataNonZeroCost; split <;> omega
+  -- An address costs 2400 (EIP-2930, Parameters).
+  --
+  -- It costs 2900 from Glamsterdam (EIP-8038, Parameters).
+  have address : 4 ≤ accessListAddressCost fork := by
+    unfold accessListAddressCost
+    split
+    · rename_i glamsterdam
+      simp only [accountAccessCost, WARM_ACCESS, glamsterdam, ↓reduceIte]
+      decide
+    · omega
+  -- A storage key costs 1900 (EIP-2930, Parameters).
+  --
+  -- It costs 2000 from Glamsterdam (EIP-8038, Parameters).
+  have key : 4 ≤ accessListStorageKeyCost fork := by
+    unfold accessListStorageKeyCost
+    split
+    · decide
+    · omega
+  -- An authorization costs 25000 (EIP-7702, Parameters).
+  --
+  -- From Glamsterdam it costs `EXECUTION_PER_AUTH_BASE_COST`, 7816 (EIP-8037, Parameter changes).
+  have authorization : 4 ≤ authorizationCost fork := by unfold authorizationCost; split <;> decide
+  have := Nat.mul_le_mul_right (tx.data.size - zeroBytes tx.data) nonzero
+  have := Nat.mul_le_mul_right tx.accesses.length address
+  have := Nat.mul_le_mul_right (tx.accesses.map fun access => access.slots.length).sum key
+  have := Nat.mul_le_mul_right tx.authorizations.length authorization
+  rw [intrinsicGas_eq, dataCost_eq]
+  simp only [accessListCost, accessListCharges, TX_DATA_PER_ZERO]
+  omega
+
+/-- A gas limit that covers the least gas limit covers 4 gas for each priced item.
+
+The items are the data bytes, the access list addresses and keys, and the authorizations.
+
+So their total count is at most a quarter of the gas limit. -/
+theorem itemCount_le_div_four_of_minimumGas_le {fork : Fork} {sender : Address}
+    {tx : Transaction} {gasLimit : Nat}
+    -- The gas limit covers the least gas limit of the transaction.
+    (covers : minimumGas fork sender tx ≤ gasLimit) :
+    -- The count of bytes of data, of addresses and of storage keys of the access list,
+    tx.data.size + tx.accesses.length + (tx.accesses.map fun access => access.slots.length).sum +
+      -- and of authorizations, is at most a quarter of the gas limit.
+      tx.authorizations.length ≤ gasLimit / 4 := by
+  have := four_mul_itemCount_le_intrinsicGas fork sender tx
+  -- The least gas limit covers the intrinsic gas.
+  --
+  -- From Pectra, the floor of EIP-7623 (Specification) can only raise it.
+  have := intrinsicGas_le_minimumGas fork sender tx
   omega
 
 /-! ## When the call data floor binds -/

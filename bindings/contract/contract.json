@@ -17772,6 +17772,27 @@
    "docstring":
    "The trace of one transaction in the lines of EIP-3155: one per step, then the summary.\n\nThe arguments are those of the run export.\n\nThey are the name of the fork, the chain ID, the transaction, the state and the block."},
   {"summary":
+   "Run each post entry of each test of a state test file, given as its text.",
+   "signature": "(text: str, trace: bool) -> tuple[list[str], str, bool]",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Transactions.Exports.stateTestExport",
+   "method": "state_test",
+   "errors": [],
+   "error_class": "TransactionError",
+   "docstring":
+   "Run each post entry of each test of a state test file, given as its text.\n\nWith `trace`, it gives the EIP-3155 lines of each run, or the root line alone for a refusal.\n\nIt gives the result of each entry as a JSON array, then whether every entry passed.\n\nEach result has the name, pass, state root and fork of its entry, and its error if any."},
+  {"summary":
+   "Run a t8n: the alloc, environment and transactions files, given as texts, at a network.",
+   "signature":
+   "(fork: str, chain_id: str, alloc: str, env: str, txs: str, reward: str) -> tuple[str, str, str]",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Transactions.Exports.t8nExport",
+   "method": "t8n",
+   "errors": [],
+   "error_class": "TransactionError",
+   "docstring":
+   "Run a t8n: the alloc, environment and transactions files, given as texts, at a network.\n\nIt gives the texts of `result.json` and `alloc.json`, then the RLP of the transactions that ran.\n\nA transaction that may not enter the block is listed in `rejected`, and the block goes on.\n\nThe chain ID and the block reward are texts; an empty reward is the fork's.\n\nIt declines Amsterdam, ommers, early withdrawals, and a reward it cannot pay as asked."},
+  {"summary":
    "Check the network form of a transaction with blobs at the named fork.",
    "signature": "(fork: str, network: bytes) -> bytes",
    "sequence_reader": null,

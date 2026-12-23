@@ -114,13 +114,15 @@ def getBaseRewardPerIncrement (preset : Preset) (totalActiveBalance : Gwei) :
 /-- The base reward of a validator, under the total active balance of the state.
 
 The caller reads the total from the state once, and passes it for every validator.
+
+From Altair an increment of 0 is an error, and a total of 0 is one at every fork.
 -/
 def getBaseReward (state : BeaconState preset fork) (totalActiveBalance : Gwei)
     (index : ValidatorIndex) : Except AccessorError Gwei := do
   let effectiveBalance := (← getValidator state index).effectiveBalance
   -- From Altair: the base reward per increment, times the whole increments of effective balance.
   if .altair ≤ fork then
-    let increments := effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT
+    let increments ← liftArith (divChecked effectiveBalance preset.EFFECTIVE_BALANCE_INCREMENT)
     liftArith (mulChecked increments (← getBaseRewardPerIncrement preset totalActiveBalance))
   else
     -- Before Altair: `b * BASE_REWARD_FACTOR / isqrt(total)`, with `b` the effective balance.
@@ -228,9 +230,7 @@ def payloadMatches (state : BeaconState preset fork) (gloas : .glamsterdam ≤ f
   -- The bit read is then that of the latest block at or before the slot of the vote.
   let blockSlot ← if .pq ≤ fork then getLatestBlockSlot state data.slot parentSlot
     else pure parentSlot
-  let position := (blockSlot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat
-  let some available := (state.executionPayloadAvailability gloas).bits[position]?
-    | throw (.bitOutOfRange position)
+  let available ← readCircular (state.executionPayloadAvailability gloas).bits blockSlot
   return data.index == if available then 1 else 0
 
 /-- The least inclusion delay of an attestation at a fork, from PQ the one that [EIP-8530] adds.

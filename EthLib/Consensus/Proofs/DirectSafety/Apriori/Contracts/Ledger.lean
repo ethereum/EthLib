@@ -1613,7 +1613,6 @@ theorem ReservedReplay.fresh_baseline_sum_le
   apply List.sum_le_sum
   intro pair member
   have paired := List.forall₂_zip history.paired_baselines (List.mem_filter.mp member).1
-  have selected := (List.mem_filter.mp member).2
   cases tagEq : pair.1.1.tag <;> simp_all
 
 end RunContracts

@@ -852,11 +852,10 @@ private theorem registryGrows_addValidatorToRegistry {pubkey : BLSPubkey}
   exact Nat.le_succ _
 
 /-- A validator from a deposit has a whole number of increments as effective balance. -/
-private theorem getValidatorFromDeposit_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
+private theorem validatorOfDeposit_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
     (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei)
     (extras : DepositExtras) :
-    (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount
-      extras).effectiveBalance %
+    (validatorOfDeposit preset fork pubkey withdrawalCredentials amount extras).effectiveBalance %
       preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
   exact min_sub_mod_mod_self _ (maxEffectiveBalanceAtFork_aligned maxAligned _)
 
@@ -872,7 +871,7 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     MutatorFrame state after := by
   have keys : validatorKeys after = validatorKeys state ++ [depositRegistryKey fork pubkey] := by
     simp [validatorKeys, addValidatorToRegistry_validators_eq_push computed,
-      getValidatorFromDeposit]
+      validatorOfDeposit, validatorOfRounded]
   -- It goes at the end of the registry, so the keys before stay a prefix.
   have kept : validatorKeys state <+: validatorKeys after := by
     rw [keys]
@@ -902,13 +901,13 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     obtain ⟨_, found⟩ := Array.getElem?_of_mem member
     rcases addValidatorToRegistry_validator computed found with old | rfl
     · exact ordered validator (Array.mem_of_getElem? old)
-    · simpa only [getValidatorFromDeposit] using extras.ordered
+    · simpa only [validatorOfDeposit, validatorOfRounded] using extras.ordered
   have aligned : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       EffectiveBalancesAligned after := fun maxAligned holds validator member => by
     obtain ⟨_, found⟩ := Array.getElem?_of_mem member
     rcases addValidatorToRegistry_validator computed found with old | rfl
     · exact holds validator (Array.mem_of_getElem? old)
-    · exact getValidatorFromDeposit_aligned maxAligned _ _ _ _
+    · exact validatorOfDeposit_aligned maxAligned _ _ _ _
   have grows := registryGrows_addValidatorToRegistry computed
   -- The new validator has zero PQ fields before PQ, and the request form of its key from PQ.
   have keysFit : KeysOfFork state → KeysOfFork after := fun keys validator member => by
@@ -916,8 +915,8 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     rcases addValidatorToRegistry_validator computed found with old | rfl
     · exact keys validator (Array.mem_of_getElem? old)
     · by_cases pq : Fork.pq ≤ fork
-      · simp [Validator.KeysAt, pq, getValidatorFromDeposit, depositRegistryKey]
-      · simp [Validator.KeysAt, pq, getValidatorFromDeposit]
+      · simp [Validator.KeysAt, pq, validatorOfDeposit, validatorOfRounded, depositRegistryKey]
+      · simp [Validator.KeysAt, pq, validatorOfDeposit, validatorOfRounded]
   have indexable : state.RegistryIndexable → after.RegistryIndexable := fun _ => by
     unfold BeaconState.RegistryIndexable
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]

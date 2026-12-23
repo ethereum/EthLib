@@ -337,9 +337,6 @@ theorem exists_counted_quorumWith (valid : config.CommitteeCountsValid preset)
           (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).toFinset ≤
         3 * stake (fun index => balanceAt z.state index.toNat) counted := by
   obtain ⟨list, listOk⟩ := committees
-  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-    have := roots.twoSlots
-    omega
   obtain ⟨fixed, activeZ⟩ := active_of_run lookahead tail (.inl beforePq) high active
   have unslashedZ : ∀ i ∈ honest,
       (z.state.validators.data[i.toNat]?).map (·.slashed) = some false :=

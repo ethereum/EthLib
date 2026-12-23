@@ -272,7 +272,7 @@ theorem processMessage_eq_error_cases [LawfulGasMeter Meter] {message : Message 
         · rename_i hrun
           cases hdo
           exact Or.inl ⟨_, _, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
-            by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+            by split <;> rfl⟩, rfl, hrun⟩
         · cases hdo
       · simp only [hpa] at hdo
         split at hdo
@@ -283,7 +283,7 @@ theorem processMessage_eq_error_cases [LawfulGasMeter Meter] {message : Message 
           · rename_i hrun
             cases hdo
             exact Or.inr ⟨_, _, addr, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
-              by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+              by split <;> rfl⟩, rfl, hrun⟩
     · simp only [hpv] at hdo
       split at hdo <;> cases hdo
   · rename_i transfers
@@ -568,19 +568,19 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
             exact call (by first
                 | exact Or.inr ⟨‹message.shouldTransferValue = true ∧ message.value ≠ 0›,
                     Base.mapError_ok_iff.mp hm,
-                    by first | rfl | (split <;> first | rfl | contradiction)⟩
+                    rfl⟩
                 | (cases hm
                    exact Or.inl ⟨‹_›, rfl,
-                     by first | rfl | (split <;> first | rfl | contradiction)⟩))
+                     rfl⟩))
               (verifierSkip _ hv ‹_›)
           · cases hdo
             exact call (by first
                 | exact Or.inr ⟨‹message.shouldTransferValue = true ∧ message.value ≠ 0›,
                     Base.mapError_ok_iff.mp hm,
-                    by first | rfl | (split <;> first | rfl | contradiction)⟩
+                    rfl⟩
                 | (cases hm
                    exact Or.inl ⟨‹_›, rfl,
-                     by first | rfl | (split <;> first | rfl | contradiction)⟩))
+                     rfl⟩))
               (verifierHalt _ hv (Bool.eq_false_iff.mpr ‹_›))
         simp only [hv] at hdo
         rcases hpa : precompileAddress fork message with _ | addr
@@ -592,7 +592,7 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
             refine call (by first
                 | exact Or.inr ⟨‹message.shouldTransferValue = true ∧ message.value ≠ 0›,
                     Base.mapError_ok_iff.mp hm,
-                    by first | rfl | (split <;> first | rfl | contradiction)⟩
+                    by first | rfl | (split <;> rfl)⟩
                 | (cases hm
                    exact Or.inl ⟨‹_›, rfl,
                      by first | rfl | (split <;> first | rfl | contradiction)⟩))
@@ -614,11 +614,9 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
           · cases hdo
             exact call (by first
                 | exact Or.inr ⟨‹message.shouldTransferValue = true ∧ message.value ≠ 0›,
-                    Base.mapError_ok_iff.mp hm,
-                    by first | rfl | (split <;> first | rfl | contradiction)⟩
+                    Base.mapError_ok_iff.mp hm, rfl⟩
                 | (cases hm
-                   exact Or.inl ⟨‹_›, rfl,
-                     by first | rfl | (split <;> first | rfl | contradiction)⟩))
+                   exact Or.inl ⟨‹_›, rfl, rfl⟩))
               (skip _ hpa hv (.inl ‹_›))
           · split at hdo
             · rename_i after hrp
@@ -626,7 +624,7 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
               exact call (by first
                 | exact Or.inr ⟨‹message.shouldTransferValue = true ∧ message.value ≠ 0›,
                     Base.mapError_ok_iff.mp hm,
-                    by first | rfl | (split <;> first | rfl | contradiction)⟩
+                    by first | rfl | (split <;> rfl)⟩
                 | (cases hm
                    exact Or.inl ⟨‹_›, rfl,
                      by first | rfl | (split <;> first | rfl | contradiction)⟩))
@@ -635,11 +633,9 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
               cases hdo
               exact call (by first
                 | exact Or.inr ⟨‹message.shouldTransferValue = true ∧ message.value ≠ 0›,
-                    Base.mapError_ok_iff.mp hm,
-                    by first | rfl | (split <;> first | rfl | contradiction)⟩
+                    Base.mapError_ok_iff.mp hm, rfl⟩
                 | (cases hm
-                   exact Or.inl ⟨‹_›, rfl,
-                     by first | rfl | (split <;> first | rfl | contradiction)⟩))
+                   exact Or.inl ⟨‹_›, rfl, rfl⟩))
                 (skip _ hpa hv (.inr (by split at hnone <;> first | exact hnone | contradiction)))
             · cases hdo
     refine ⟨callCase, ?_⟩

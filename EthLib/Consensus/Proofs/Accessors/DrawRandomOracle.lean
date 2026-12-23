@@ -227,8 +227,6 @@ private theorem drawAccepts_reads (preset : Preset) (fork : Base.Fork) (balance 
     · simp only [drawAccepts, electra, ↓reduceIte, Vector.getElem_ofFn]
       simp
     · simp only [drawsPerHash, electra, ↓reduceIte, Fin.mk.injEq] at blocks places
-      have left := Nat.mod_add_div i 16
-      have right := Nat.mod_add_div i' 16
       have := j.isLt
       have := j'.isLt
       exact ⟨by omega, Fin.ext (by omega)⟩
@@ -237,8 +235,6 @@ private theorem drawAccepts_reads (preset : Preset) (fork : Base.Fork) (balance 
       fun i i' j j' blocks places => ?_⟩
     · simp only [drawAccepts, electra, ↓reduceIte, Vector.getElem_replicate]
     · simp only [drawsPerHash, electra, ↓reduceIte, Fin.mk.injEq] at blocks places
-      have left := Nat.mod_add_div i 32
-      have right := Nat.mod_add_div i' 32
       exact ⟨by omega, Subsingleton.elim _ _⟩
 
 /-- The first `n` draws of one seed behave as draws on independent uniform digests. -/

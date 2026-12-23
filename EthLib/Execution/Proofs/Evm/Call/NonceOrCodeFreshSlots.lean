@@ -99,12 +99,7 @@ theorem nonceOrCodeSlots_ofBlock (hs : SlotsOf slots P) (hP : ∀ word, ¬P word
     (block : BlockState) : nonceOrCodeSlots slots (.ofBlock block) = ∅ := by
   ext ⟨address, key⟩
   simp only [mem_nonceOrCodeSlots hs, Finset.notMem_empty, iff_false, not_and]
-  -- With no write, no wipe and no creation, every word is the word before the transaction.
-  have h : (TransactionState.ofBlock block).getStorage address key =
-      (TransactionState.ofBlock block).getStorageOriginal address key := by
-    simp [TransactionState.getStorage, TransactionState.getStorageOriginal,
-      TransactionState.ofBlock, State.StorageMap.slot]
-  rw [h]
+  rw [TransactionState.getStorageOriginal_ofBlock]
   exact fun _ => hP _
 
 /-- A state with more reads counts the same slots. -/

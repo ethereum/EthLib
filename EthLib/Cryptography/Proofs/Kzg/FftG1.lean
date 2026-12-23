@@ -204,18 +204,6 @@ theorem valid_getElem!_fftG1 {k : Nat} (vals : Array G1) (roots : Array Fr)
     rw [fftG1, dite_eq_right (fun h => hrs (h.2.trans hn))]
     exact hvalid j hj
 
-/-- Sum splitting into even and odd indices in any additive commutative monoid. -/
-private theorem sum_range_even_odd_add {M : Type*} [AddCommMonoid M]
-    (m : Nat) (f : Nat → M) :
-    (∑ i ∈ Finset.range (2 * m), f i) =
-      (∑ i ∈ Finset.range m, f (2 * i)) + ∑ i ∈ Finset.range m, f (2 * i + 1) := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [Nat.mul_succ, Finset.sum_range_succ, Finset.sum_range_succ,
-      ih, Finset.sum_range_succ, Finset.sum_range_succ]
-    abel
-
 /-- Entry `j` of the transform in `G1` evaluates the discrete Fourier transform in `G1`. -/
 theorem toPoint_getElem!_fftG1
     -- A size `2^k` and a scalar `ω`.
@@ -251,7 +239,6 @@ theorem toPoint_getElem!_fftG1
     have hpk : 0 < 2 ^ k := Nat.two_pow_pos k
     have h2 : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [pow_succ]; ring
     have hhalf : vals.size / 2 = 2 ^ k := by rw [hn, h2]; omega
-    have hsz : 1 < vals.size := by rw [hn, h2]; omega
     have hω2 : IsPrimitiveRoot (ω ^ 2) (2 ^ k) :=
       hω.pow (Nat.two_pow_pos (k + 1)) h2
     have hpow1 : ω ^ (2 ^ (k + 1)) = 1 := hω.pow_eq_one
@@ -300,7 +287,7 @@ theorem toPoint_getElem!_fftG1
     -- Unfold one G1 butterfly step and split the target sum into even and odd indices.
     rw [getElem!_fftG1_step vals roots (h2 ▸ hn) (h2 ▸ hrs) j (h2 ▸ hj),
       show (2 : Nat) ^ (k + 1) = 2 * 2 ^ k from h2,
-      sum_range_even_odd_add (2 ^ k) (fun i => (ω ^ (i * j)).val • G1.toPoint vals[i]!)]
+      sum_range_split_even_odd (2 ^ k) (fun i => (ω ^ (i * j)).val • G1.toPoint vals[i]!)]
     by_cases hjk : j < 2 ^ k
     · -- Top half: l[j] + [omega^j] r[j].
       have hvl := valid_getElem!_fftG1 (fftHalveG1 vals 0) (fftHalve roots 0) hsize0 hv0 j hjk

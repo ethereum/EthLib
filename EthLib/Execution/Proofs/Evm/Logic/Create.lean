@@ -34,6 +34,14 @@ private theorem not_lt_createMessageGas (gas : Nat) : ¬gas < createMessageGas f
   · exact Nat.not_lt.mpr (maxMessageCallGas_le gas)
   · exact Nat.lt_irrefl gas
 
+/-- Init code not longer than a size within the limit is within the limit too. -/
+private theorem maxInitCodeSize_any_lt_eq_false {size length : Nat}
+    (hsize : (maxInitCodeSize fork).all (size ≤ ·)) (hlength : length ≤ size) :
+    (maxInitCodeSize fork).any (· < length) = false := by
+  revert hsize
+  cases maxInitCodeSize fork <;> simp
+  omega
+
 /-- The step of CREATE or CREATE2, by the scheme `scheme`, sends a message that runs init code. -/
 theorem createStep_child
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
@@ -131,11 +139,7 @@ theorem createStep_child
     state, substate, error⟩
   simp only at hst hstatic hbal hnonce hdepth haddr hdeploy hgas hread ⊢
   subst hst
-  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
-      false := by
-    revert hinit
-    cases maxInitCodeSize fork <;> simp <;> omega
+  have hlim := maxInitCodeSize_any_lt_eq_false hinit hread
   obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
     ((state.recordAccountRead message.currentTarget).recordAccountRead address)
     message.currentTarget
@@ -212,11 +216,7 @@ theorem createStep_skip {scheme : CreateScheme}
     state, substate, error⟩
   simp only at hst hstatic hskip hgas hread ⊢
   subst hst
-  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
-      false := by
-    revert hinit
-    cases maxInitCodeSize fork <;> simp <;> omega
+  have hlim := maxInitCodeSize_any_lt_eq_false hinit hread
   have hlen : rest.length ≠ STACK_LIMIT := by
     cases scheme <;> simp [CreateScheme.words] at hl <;> omega
   -- At every fork, the frame passes the static checks and the limit of init code, then skips.
@@ -307,11 +307,7 @@ theorem createStep_collision {scheme : CreateScheme}
     state, substate, error⟩
   simp only at hst hstatic hbal hnonce hdepth haddr hclash hgas hread ⊢
   subst hst
-  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
-      false := by
-    revert hinit
-    cases maxInitCodeSize fork <;> simp <;> omega
+  have hlim := maxInitCodeSize_any_lt_eq_false hinit hread
   have hlen : rest.length ≠ STACK_LIMIT := by
     cases scheme <;> simp [CreateScheme.words] at hl <;> omega
   -- An address with code or a nonce is alive, so the creation pays no state gas for it.
@@ -499,7 +495,8 @@ theorem instruction_create : instruction (Meter := Nat) fork .create = none := b
     Option.orElse]
 
 /-- CREATE2 is no instruction of the frame alone: it sends a message. -/
-theorem instruction_create2 : instruction (Meter := Nat) fork .create2 = none := by
+theorem instruction_create2 {Meter : Type} [GasMeter Meter] :
+    instruction (Meter := Meter) fork .create2 = none := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
     selfdestructOpStep, frameStep, setselfdelegateOpStep, HOrElse.hOrElse, OrElse.orElse,
@@ -512,8 +509,9 @@ theorem messageInstruction_create :
     HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- From Constantinople, CREATE2 runs the step of a creation with a salt. -/
-theorem messageInstruction_create2 (hfork : .constantinople ≤ fork) :
-    messageInstruction (Meter := Nat) fork .create2 = some (createStep .create2) := by
+theorem messageInstruction_create2 {Meter : Type} [GasMeter Meter]
+    (hfork : .constantinople ≤ fork) :
+    messageInstruction (Meter := Meter) fork .create2 = some (createStep .create2) := by
   simp [messageInstruction, callInstruction, callInstructionFor, createInstruction,
     HOrElse.hOrElse, OrElse.orElse, Option.orElse, hfork]
 

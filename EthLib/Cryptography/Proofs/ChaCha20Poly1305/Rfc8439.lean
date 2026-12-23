@@ -224,7 +224,7 @@ The bound is `counter + ⌈len / 64⌉ ≤ 2^32`, so no counter wraps, RFC 8439 
 theorem crypt_eq_ok_iff_spec (key : Key) (counter : UInt32) (nonce : Nonce)
     (input output : ByteArray) :
     crypt key counter nonce input = .ok output ↔
-      counter.toNat + (input.size + 63) / 64 ≤ 2 ^ 32 ∧
+      counter.toNat + input.size.ceilDiv 64 ≤ 2 ^ 32 ∧
         output.data.toList =
           Rfc8439.encrypt key.toList counter.toNat nonce.toList input.data.toList := by
   rw [crypt_eq_ok_iff]
@@ -235,7 +235,7 @@ theorem crypt_eq_ok_iff_spec (key : Key) (counter : UInt32) (nonce : Nonce)
       (counter + UInt32.ofNat (j / 64)).toNat = counter.toNat + j / 64 := by
     intro j hj
     have : counter.toNat + j / 64 < 2 ^ 32 := by
-      have : j / 64 < (input.size + 63) / 64 := by omega
+      have : j / 64 < input.size.ceilDiv 64 := by unfold Nat.ceilDiv; omega
       omega
     rw [UInt32.toNat_add, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (a := j / 64) (by omega),
       Nat.mod_eq_of_lt this]
@@ -247,8 +247,6 @@ theorem crypt_eq_ok_iff_spec (key : Key) (counter : UInt32) (nonce : Nonce)
     by_cases hj : j < input.size
     · have hb := bytes j hj
       rw [Base.byteAtOrZero_of_lt (by omega), Base.byteAtOrZero_of_lt hj] at hb
-      have key64 : j % 64 < (block key (counter + UInt32.ofNat (j / 64)) nonce).toList.length := by
-        simp; omega
       rw [Array.getElem?_toList, Array.getElem?_eq_getElem (show j < output.size by omega),
         Array.getElem?_toList,
         Array.getElem?_eq_getElem hj, Option.bind_some,
@@ -377,7 +375,7 @@ theorem encrypt_eq_ok_iff_spec (key : Key) (nonce : Nonce) (aad plaintext cipher
   cases hc : crypt key 1 nonce plaintext with
   | error e =>
     simp only [crypt] at hc
-    rw [ite_eq_right (by simp; omega)] at hc
+    rw [ite_eq_right (by simp [Nat.ceilDiv]; omega)] at hc
     contradiction
   | ok c =>
     have listed : c.data.toList = Rfc8439.encrypt key.toList 1 nonce.toList plaintext.data.toList :=
@@ -411,16 +409,14 @@ theorem decrypt_eq_ok_iff_spec (key : Key) (nonce : Nonce) (aad ciphertext : Byt
   simp only [ha, hp, ite_false, bind, Except.bind, Rfc8439.aeadDecrypt]
   rw [← macData_eq_spec, ← poly1305Key_eq_spec, ← poly1305_eq_spec]
   by_cases ht : poly1305 (poly1305Key key nonce) (macData aad ciphertext) = tag
-  · have htl : (poly1305 (poly1305Key key nonce) (macData aad ciphertext)).toList = tag.toList :=
-      congrArg Vector.toList ht
-    simp only [ht, ite_true, Option.some.injEq]
+  · simp only [ht, ite_true, Option.some.injEq]
     rw [crypt_eq_ok_iff_spec]
     have one : (1 : UInt32).toNat = 1 := rfl
     constructor
     · rintro ⟨-, h⟩
       exact ⟨by omega, by omega, h.symm⟩
     · rintro ⟨-, -, h⟩
-      exact ⟨by omega, h.symm⟩
+      exact ⟨by unfold Nat.ceilDiv; omega, h.symm⟩
   · have htl : (poly1305 (poly1305Key key nonce) (macData aad ciphertext)).toList ≠ tag.toList :=
       fun h => ht (Vector.toList_inj.mp h)
     simp only [ht, htl, ite_false, throw, throwThe, MonadExceptOf.throw, reduceCtorEq, false_iff]

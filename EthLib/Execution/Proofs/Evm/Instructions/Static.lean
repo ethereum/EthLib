@@ -512,7 +512,7 @@ theorem staticStep_transientStorageStep_of_isStatic {op : Op}
     (hstep : transientStorageStep fork op = some step) {evm after : Evm fork Meter}
     (static : evm.message.isStatic = true) (h : step evm = .ok after) : StaticStep evm after := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+    cases hstep
   case tload => exact StaticStep.of_sameContext (tloadStep_sameContext h)
   case tstore => exact absurd h (tstoreStep_ne_ok_of_isStatic static)
   case vouch => exact absurd h (vouchStep_ne_ok_of_isStatic static)
@@ -522,12 +522,10 @@ theorem staticStep_returnOpStep {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : returnOpStep fork op = some step) {evm after : Evm fork Meter}
     (h : step evm = .ok after) : StaticStep evm after := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  case «return» => subst hstep; exact StaticStep.of_sameContext (returnStep_sameContext h)
-  case revert =>
-    split at hstep
-    · cases hstep; exact StaticStep.of_sameContext (revertStep_sameContext h)
-    · cases hstep
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  case «return» => exact StaticStep.of_sameContext (returnStep_sameContext h)
+  case revert.isTrue => exact StaticStep.of_sameContext (revertStep_sameContext h)
 
 /-- APPROVE is a static step in a frame that may not approve payment. -/
 theorem staticStep_approveStep_of_noPayment {evm after : Evm fork Meter}

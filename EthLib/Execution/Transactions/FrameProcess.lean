@@ -148,7 +148,7 @@ def frameCall (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
   let origin := frameOrigin env frame
   let warm := frameWarm fork blockEnv run
   -- The execution gas left after the access to the target.
-  let gas := frame.limits.execution.toNat - accountAccessCost fork (target ∉ warm)
+  let gas := frame.limits.execution.toNat - accountAccessCost fork (AccessKind.of target warm)
   let txEnv : TransactionEnvironment fork :=
     { origin, gasPrice, blobVersionedHashes := fun _ => tx.blobVersionedHashes, precompiles,
       frame := some ⟨env, index, run.receipts⟩ }
@@ -183,7 +183,8 @@ def proofMessage (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
     (run : FrameRun) (code : ByteArray) : Message fork :=
   let target := env.tx.resolveTarget frame
   -- The access to the verifier, against the own access sets of the frame.
-  let gas := frame.limits.execution.toNat - accountAccessCost fork (target ∉ proofFrameWarm fork)
+  let gas := frame.limits.execution.toNat - accountAccessCost fork
+      (AccessKind.of target (proofFrameWarm fork))
   -- A contract verifier runs in the pure context, on the resolved claim and the proof.
   let txEnv : TransactionEnvironment fork :=
     { origin := ENTRY_POINT, gasPrice, blobVersionedHashes := fun _ => env.tx.blobVersionedHashes,
@@ -216,7 +217,7 @@ def proveClaim (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEn
   --
   -- A frame that cannot pay it halts.
   let warm := proofFrameWarm fork
-  let access := accountAccessCost fork (target ∉ warm)
+  let access := accountAccessCost fork (AccessKind.of target warm)
   if budget < access then return (false, run.state)
   let gas := budget - access
   -- A protocol verifier evaluates the claim natively, and reads no state.
@@ -473,7 +474,7 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
   let view : FrameView := ⟨env, index, run.receipts⟩
   let warm := frameWarm fork blockEnv run
   -- EIP-8141, Behavior: the access to the resolved target, warm or cold, before anything else.
-  let access := accountAccessCost fork (target ∉ warm)
+  let access := accountAccessCost fork (AccessKind.of target warm)
   let failed := fun (execution : Nat) => FrameOutcome.mk (failedReceipt execution) 0 run
   if budget < access then return failed budget
   let warm := warm.insert target

@@ -310,20 +310,20 @@ private theorem payCall_rel {g1 g2 : Evm fork Meter}
     | ok m1 => exact ⟨rfl, rfl, hrel.state⟩
 
 /-- The rest of a call once it has resolved its callee: it pays, then sends its message. -/
-private def callPay (kind : CallKind) (call : CallOperands) (cold : Bool)
+private def callPay (kind : CallKind) (call : CallOperands) (access : AccessKind)
     (memoryCost expandBy : Nat) (callee : Callee) (evm : Evm fork Meter) :
     Except EvmError (StepResult fork Meter) := do
-  let extraGas := callExtraGas fork kind evm.state call cold callee
+  let extraGas := callExtraGas fork kind evm.state call access callee
   let newAccount := callNewAccountStateGas fork kind evm.state call
   let (subCall, evm) ← payCall kind call memoryCost extraGas newAccount evm
   finishCall kind call callee subCall newAccount expandBy evm
 
 /-- The rest of a call once it has read its address: it resolves a delegation, then pays. -/
-private def callResolve (kind : CallKind) (call : CallOperands) (cold : Bool)
+private def callResolve (kind : CallKind) (call : CallOperands) (access : AccessKind)
     (known memoryCost expandBy : Nat) (evm : Evm fork Meter) :
     Except EvmError (StepResult fork Meter) := do
   let (callee, evm) ← accessDelegation evm call.address known
-  keepReads evm .next (callPay kind call cold memoryCost expandBy callee evm)
+  keepReads evm .next (callPay kind call access memoryCost expandBy callee evm)
 
 /-- A call pops, checks, reads its address, then resolves its callee. -/
 private theorem callStep_eq_resolve
@@ -338,24 +338,24 @@ private theorem callStep_eq_resolve
       throw (.impureInstruction 0xfa)
     let ranges := [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
     let growth := extendMemory evm.memory.size ranges
-    let (cold, evm) := accessAddress evm call.address
-    let known := callBaseCost fork cold + callValueCost fork call.value + growth.cost
+    let (access, evm) := accessAddress evm call.address
+    let known := callBaseCost fork access + callValueCost fork call.value + growth.cost
     checkGas evm known
     let evm := recordAccountRead evm call.address
-    keepReads evm .next (callResolve kind call cold known growth.cost growth.expandBy evm)) :=
+    keepReads evm .next (callResolve kind call access known growth.cost growth.expandBy evm)) :=
   Evm.callStep_eq kind evm
 
 /-- A call that has resolved its callee gives agreeing results from agreeing frames. -/
 private theorem callPay_rel {g1 g2 : Evm fork Meter}
     (hrel : FrameAgrees account slot code g1 g2) {call : CallOperands}
     (haddress : account call.address) (hcurrent : account g1.message.currentTarget)
-    (kind : CallKind) (cold : Bool) (memoryCost expandBy : Nat) (callee : Callee) :
+    (kind : CallKind) (access : AccessKind) (memoryCost expandBy : Nat) (callee : Callee) :
     Base.ExceptRel (StepAgrees account slot code)
-      (callPay kind call cold memoryCost expandBy callee g1)
-      (callPay kind call cold memoryCost expandBy callee g2) := by
+      (callPay kind call access memoryCost expandBy callee g1)
+      (callPay kind call access memoryCost expandBy callee g2) := by
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
-  have hextra : callExtraGas fork kind s call cold callee =
-      callExtraGas fork kind g1.state call cold callee := by
+  have hextra : callExtraGas fork kind s call access callee =
+      callExtraGas fork kind g1.state call access callee := by
     simp only [callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
       hrel.state.isAccountAlive_eq (.inr haddress), hrel.state.accountExists_eq (.inr haddress)]
   have hnew : callNewAccountStateGas fork kind s call =
@@ -511,10 +511,10 @@ private theorem mem_recordAccountRead {tx : TransactionState} {a b : Address}
   simp [State.TransactionState.recordAccountRead, Std.ExtTreeSet.mem_insert, h]
 
 /-- The rest of a call keeps every read of the frame that starts it. -/
-private theorem callPay_reads {kind : CallKind} {call : CallOperands} {cold : Bool}
+private theorem callPay_reads {kind : CallKind} {call : CallOperands} {access : AccessKind}
     {memoryCost expandBy : Nat} {callee : Callee} {g : Evm fork Meter}
     {r : StepResult fork Meter}
-    (h : keepReads g .next (callPay kind call cold memoryCost expandBy callee g) = .ok r) :
+    (h : keepReads g .next (callPay kind call access memoryCost expandBy callee g) = .ok r) :
     ∀ a, a ∈ g.state.accountReads → a ∈ r.state.accountReads := by
   intro a hmem
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
@@ -539,10 +539,10 @@ private theorem callPay_reads {kind : CallKind} {call : CallOperands} {cold : Bo
 private theorem callResolve_sim {g1 g2 : Evm fork Meter}
     (hrel : FrameAgrees account slot code g1 g2) {call : CallOperands}
     (haddress : account call.address) (hcodes : CodesIn account code g1.state)
-    (hcurrent : account g1.message.currentTarget) (kind : CallKind) (cold : Bool)
+    (hcurrent : account g1.message.currentTarget) (kind : CallKind) (access : AccessKind)
     (known memoryCost expandBy : Nat) :
-    Sim account slot code (callResolve kind call cold known memoryCost expandBy g1)
-      (callResolve kind call cold known memoryCost expandBy g2) := by
+    Sim account slot code (callResolve kind call access known memoryCost expandBy g1)
+      (callResolve kind call access known memoryCost expandBy g2) := by
   obtain ⟨herr, hok⟩ := accessDelegation_rel hrel haddress hcodes known
   unfold callResolve
   refine ⟨fun err h nab => ?_, fun r1 h reads => ?_⟩
@@ -558,7 +558,7 @@ private theorem callResolve_sim {g1 g2 : Evm fork Meter}
       hok callee g1' hd fun a hmem => reads.account a (callPay_reads h a hmem)
     rw [hd2]
     have hrel2 := keepReads_rel hfr (callPay_rel hfr haddress
-      (by rw [accessDelegation_message hd]; exact hcurrent) kind cold memoryCost expandBy callee)
+      (by rw [accessDelegation_message hd]; exact hcurrent) kind access memoryCost expandBy callee)
     exact (Sim.of_rel hrel2).2 r1 h reads
 
 omit [GasMeter Meter] in
@@ -862,7 +862,6 @@ private theorem launchFrom_sim {g1 g2 : Evm fork Meter}
     rw [Base.ok_bind, Base.ok_bind, accessAddress_withState g1 s address]
     dsimp only
     have hqs : (accessAddress g1 address).2.state = g1.state := state_accessAddress _ _
-    have hqm : (accessAddress g1 address).2.message = g1.message := accessAddress_message _ _
     have hframe : FrameAgrees account slot code
         (recordAccountRead (accessAddress g1 address).2 address)
         (recordAccountRead { (accessAddress g1 address).2 with state := s } address) :=
@@ -945,7 +944,8 @@ private theorem popScheme_withState (kind : CreateKind) (evm : Evm fork Meter)
       (fun p => (p.1, { p.2 with state := other })) <$> kind.popScheme evm := by
   cases kind <;>
     simp only [CreateKind.popScheme, popWord_withState, bind_map_left,
-      map_bind, map_pure] <;> rfl
+      map_bind, map_pure]
+  rfl
 
 /-- The payment of a creation moves a replaced state through unchanged. -/
 private theorem createPay_withState (kind : CreateKind) (evm : Evm fork Meter)

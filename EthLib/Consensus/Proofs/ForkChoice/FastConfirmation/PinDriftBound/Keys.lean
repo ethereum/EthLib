@@ -600,11 +600,7 @@ private theorem flagReward_le {f : Fork}
     exact zero formula
   simp only [Bool.false_eq_true, ↓reduceIte] at formula
   have index : v.toUInt64.toNat = v := toNat_toUInt64_of_indexable indexable inside
-  obtain ⟨per, perOk⟩ : ∃ per, getBaseRewardPerIncrement preset total = .ok per := by
-    simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff] at baseOk
-    obtain ⟨_, -, per, perOk, -⟩ := baseOk
-    exact ⟨per, perOk⟩
-  obtain ⟨validator, found, baseEq⟩ := getBaseReward_eq_mul_of_altair altair perOk baseOk
+  obtain ⟨validator, per, found, perOk, baseEq⟩ := getBaseReward_eq_mul_of_altair altair baseOk
   rw [index] at found
   have stakeV : balanceAt state v = validator.effectiveBalance.toNat := by
     simp [balanceAt, found]
@@ -1736,25 +1732,6 @@ theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
         exact fun i => processDeposit_balance_le electra computed i)
     engine s block ok
 
-/-- No operation of a block records a consolidation event. -/
-theorem blockReplay_noConsolidations {f : Fork}
-    (early : f < .glamsterdam) (engine : ExecutionEngine preset f) (s : BeaconState preset f)
-    (block : BeaconBlock preset f) {post : BalanceReplay preset f}
-    (ok : blockBalanceReplay (config := config) (checks := checks)
-      early engine s block = .ok post) : ∀ e ∈ post.2, e.source ≠ .consolidations :=
-  blockReplay_invariant early (fun l => ∀ e ∈ l, e.source ≠ .consolidations)
-    (fun _ h => by simp at h)
-    (fun l e _ notConsolidation held e' member => by
-      rcases List.mem_append.mp member with old | new
-      · exact held e' old
-      · exact (List.mem_singleton.mp new) ▸ notConsolidation)
-    (fun l s t _ dep credit debit held _ e' member => by
-      rcases List.mem_append.mp member with old | new
-      · exact held e' old
-      · obtain rfl := List.mem_singleton.mp new
-        exact fun eq => by cases eq)
-    engine s block ok
-
 /-- From Gloas, a block replay records no deposit event and no consolidation event.
 
 The payload of the parent records excess events, and the block's operations record other sources.
@@ -1848,21 +1825,6 @@ theorem blockStep_unconditional {f : Fork} {s t : BeaconState preset f}
   · exact fun e member deposit => absurd deposit (gloasBlockReplay_sources
       (Nat.le_of_not_lt early) engine s signed.message
       (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed) e member).1
-
-/-- No block step records a consolidation event, at every fork. -/
-theorem blockStep_noConsolidations {f : Fork} {s t : BeaconState preset f}
-    {engine : ExecutionEngine preset f} {signed : SignedBeaconBlock preset f}
-    {due : upgradeDue config ⟨f, s⟩ = false}
-    {ok : applySignedBlock config checks engine s signed true = .ok t}
-    {events : List (BalanceEvent preset)}
-    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
-    ∀ e ∈ events, e.source ≠ .consolidations := by
-  by_cases early : f < .glamsterdam
-  · exact blockReplay_noConsolidations early engine s signed.message
-      (Step.balanceEvents_block early replayed)
-  · exact fun e member => (gloasBlockReplay_sources (Nat.le_of_not_lt early) engine s
-      signed.message (Step.balanceEvents_block_gloas (Nat.le_of_not_lt early) replayed) e
-      member).2
 
 /-- The deposit events of an epoch replay leave the balance of an exiting key alone.
 
@@ -1994,7 +1956,7 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
         · exact liftSlot e (priorSlot e old sourceEq)
         · cases step with
           | block engine signed due ok =>
-            exact absurd sourceEq (PinDrift.Internal.blockStep_noConsolidations addedOk e new)
+            exact absurd sourceEq (Step.block_balanceEvents_no_consolidations addedOk e new)
           | slot ok => exact ⟨_, _, ok, added, .last pre _, addedOk, new⟩
     · simp only [selected, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at rest
       subst rest
@@ -2254,8 +2216,6 @@ private theorem old_entry_bound {x : ForkedBeaconState preset} {high : ℕ} {f :
     have withdrawX := UInt64.le_iff_toNat_le.mp (facts.keptX _ v w foundX foundP assignedX)
     rw [facts.nextNat] at dueNat
     have exitNat := congrArg UInt64.toNat exitEq
-    have exitDelay : w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
-        w.withdrawableEpoch.toNat := exitDelayP
     have dueX : v.slashed = false ∧ v.withdrawableEpoch.toNat ≤ high + 1 :=
       ⟨slashedX, by have := facts.next; omega⟩
     simp only [dueX, and_self, ↓reduceIte]
@@ -2475,7 +2435,6 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     -- The cached state is the state of the step, up to its roots.
     have lifeMC : RegistryLifecycle m.state run.cached := .of_data (by rw [cachedEq])
     have slotMC : run.cached.slot = m.state.slot := by rw [cachedEq]
-    have queueMC : fundingSources run.cached = fundingSources m.state := by rw [cachedEq]; rfl
     have orderedC : OrderedAt config run.cached := by rw [cachedEq]; exact orderedM
     have capMC : Internal.CapStep config m.state run.cached := by
       rw [cachedEq]; exact Internal.CapStep.data
@@ -2644,7 +2603,7 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
         refine ⟨0, block_step inFork (by omega) ok started shape, fun {added} addedOk T => ?_⟩
         have none : (added.filter (·.source = .consolidations)) = [] :=
           List.filter_eq_nil_iff.mpr fun e member => by
-            simpa using PinDrift.Internal.blockStep_noConsolidations addedOk e member
+            simpa using Step.block_balanceEvents_no_consolidations addedOk e member
         simp [none]
       | slot ok =>
         obtain ⟨r, shapeLast, credits⟩ := slot_step_targets shared pre genesis caps delay electra
@@ -2662,7 +2621,6 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
       omega
     · simp only [selected, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at rest
       subst rest
-      have growth' := growth (r := r) (T := T)
       omega
 
 /-- The caps of the entries of a queue, as the caps of their sources that X lets move. -/
@@ -3195,7 +3153,6 @@ theorem Run.start_state {x y : ForkedBeaconState preset} (tail : Run config chec
   have lowY := UInt64.le_iff_toNat_le.mp activeY
   have highY := ordered vy foundY
   have exitBound := vy.exitEpoch.toNat_lt
-  have fixedWindow : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := window
   -- Activity at the epoch `A` of the key, as the end state reads it.
   have activeAtA : isActiveAt y.state vy.activationEpoch i = true := by
     refine isActiveAt_eq_true_iff.mpr ⟨vy, foundY, ?_⟩
@@ -3220,7 +3177,6 @@ theorem Run.start_state {x y : ForkedBeaconState preset} (tail : Run config chec
     have := pending vx foundX
     have := UInt64.le_iff_toNat_le.mp activeX.1
     omega
-  have startEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   obtain ⟨z, pre, post, epoch, split⟩ :=
     Run.exists_epoch_split tail (vy.activationEpoch.toNat - 2) (by omega) (by omega)
   have zWithin := (within_pq_split (fork_le_of_chainSteps pre.chainSteps)
@@ -3418,8 +3374,7 @@ private theorem same_arith (b' b cap K band X sl Q Bq EB : ℕ)
         have : Q * sl ≤ Q * Bq := by omega
         exact Nat.le_of_mul_le_mul_left this (by omega)
       omega
-    · have above : K < C := Nat.lt_of_not_ge cK
-      have : min b' K = K := by
+    · have : min b' K = K := by
         apply min_eq_right
         have := min_le_left b' cap
         omega
@@ -3800,10 +3755,8 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
     PinDrift.Internal.stakeFloorAtWith_anti (Nat.le_succ t)
   have hzero : pinFloor config x high t ≤ pinFloor config x high 0 :=
     PinDrift.Internal.stakeFloorAtWith_anti (Nat.zero_le t)
-  have nWithin := step
   have cxIn : (getCurrentEpoch x.state).toNat ≤ high + 1 := by omega
   have ratio := c.ratio (s := t + 1) (by omega)
-  have roomT := c.room
   have hφ : 6 * Q ≤ pinFloor config x high (t + 1) := by
     have := c.big
     omega
@@ -3868,7 +3821,6 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
               1) / (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
           else 0)) := by
   classical
-  have hxm := fork_le_of_chainSteps hm.chainSteps
   have mn := fork_le_of_chainSteps seg.chainSteps
   have mBelow : m.fork ≤ c.top := Nat.le_trans mn below
   have shared' := c.shared.append hm
@@ -4036,12 +3988,9 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
       (rm.append (ins.snoc (Step.slot ok))) := by
   classical
   obtain ⟨events, replay, ih⟩ := claim
-  have mp := fork_le_of_chainSteps ins.chainSteps
-  have pn : p.fork ≤ n.fork := (Step.slot ok).chainStep.fork_le
   have hm : Run config checks x m := hz.append rm
   have xm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hm.chainSteps)
   have zm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rm.chainSteps)
-  have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hz.chainSteps)
   -- the events of the segment
   obtain ⟨eseg, hseg⟩ := (ins.snoc (Step.slot ok)).balanceEvents_ok_any_fork high
   have local_ : (ins.snoc (Step.slot ok)).balanceEvents (getCurrentEpoch m.state).toNat =
@@ -4355,7 +4304,6 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
     exact activated0
   have cmN : (getCurrentEpoch m.state).toNat = (getCurrentEpoch p.state).toNat :=
     congrArg UInt64.toNat cm
-  have restEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
   obtain ⟨eins, hins⟩ := ins.balanceEvents_ok_any_fork high
   have local_ : ins.balanceEvents (getCurrentEpoch m.state).toNat = .ok eins := by
     rw [← balanceEvents_eq_of_endpoint_le (high := high)
@@ -4594,8 +4542,6 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
       ⟨q, n', rq, ok', rest, adv, eq, -, hp, upgrades⟩
     · exact runState p rp rest eq
     · have step := runState n' (rq.snoc (Step.slot ok')) rest eq
-      have qFork : x.fork ≤ q.fork :=
-        Nat.le_trans (fork_le_of_chainSteps hz.chainSteps) (fork_le_of_chainSteps rq.chainSteps)
       have data := mid_data (config := config) (checks := checks) (s := ⟨q.fork, adv⟩)
         ((c.fits_at (hz.append rq) (Nat.le_trans (Nat.le_trans
           (fork_le_of_chainSteps rest.chainSteps)
@@ -4684,7 +4630,6 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     rw [UInt64.toNat_add]
     have : (1 : UInt64).toNat = 1 := rfl
     rw [this]
-    have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     exact Nat.mod_eq_of_lt (by omega)
   have lessAct : getCurrentEpoch z.state + 1 < v0.activationEpoch :=
     UInt64.lt_iff_toNat_lt.mpr (by rw [plusOne]; omega)
@@ -4794,8 +4739,6 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   obtain rfl := Option.some.inj (foundY.symm.trans foundA)
   have farToNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   have exitBound := vy.exitEpoch.toNat_lt
-  have xz := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
-  have zy := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
   have actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH := by
     intro h
     rw [sameAct] at h

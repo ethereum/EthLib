@@ -370,9 +370,9 @@ theorem countP_committeeSize_eq_zero (size count : Nat) :
   -- With at least as many indices as committees, every committee has a member.
   rw [Nat.sub_eq_zero_of_le atLeast, List.countP_eq_zero]
   intro i _
-  have one : 1 ≤ size / count := (Nat.le_div_iff_mul_le positive).mpr (by omega)
   rcases committeeSize_eq_div_or_add_one (size := size) (count := count) i with sized | sized <;>
-    simp [sized] <;> omega
+    simp [sized]
+  omega
 
 private theorem le_div_of_le {size index count : Nat} (positive : 0 < count)
     (past : count ≤ index) : size ≤ size * index / count :=
@@ -810,7 +810,6 @@ theorem computeCommittee_eq_roundCountTooLarge_iff {preset : Preset}
   all_goals repeat' split
   all_goals
     (simp_all [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, Shuffle.committeeSize]; try omega)
-  all_goals exact ⟨fun named => ⟨by omega, by omega, named⟩, fun named => named.2.2⟩
 
 /-- A cut succeeds exactly when its checks pass, and those of the shuffle for a nonempty one. -/
 theorem exists_computeCommittee_eq_ok_iff {preset : Preset} {indices : Array ValidatorIndex}

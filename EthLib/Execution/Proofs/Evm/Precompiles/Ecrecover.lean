@@ -217,7 +217,7 @@ theorem vouchSlot_congr {d1 d2 : ByteArray}
 
 They are the price of the call and the check of the signer's code, and 3000 was the price before. -/
 theorem ecrecoverGas_add_warm_check {fork : Fork} (h : fork ≥ .hegota) :
-    ecrecoverGas fork + externalBaseCost fork false = GAS_ECRECOVER := by
+    ecrecoverGas fork + externalBaseCost fork .warm = GAS_ECRECOVER := by
   have hg : fork ≥ .glamsterdam :=
     Nat.le_trans (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx) h
   simp [ecrecoverGas, externalBaseCost, accountAccessCost, h, hg, GAS_ECRECOVER,
@@ -225,7 +225,7 @@ theorem ecrecoverGas_add_warm_check {fork : Fork} (h : fork ≥ .hegota) :
 
 /-- From Hegotá, the two charges of a recovery whose signer is cold add to 5900. -/
 theorem ecrecoverGas_add_cold_check {fork : Fork} (h : fork ≥ .hegota) :
-    ecrecoverGas fork + externalBaseCost fork true = 5900 := by
+    ecrecoverGas fork + externalBaseCost fork .cold = 5900 := by
   have hg : fork ≥ .glamsterdam :=
     Nat.le_trans (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx) h
   simp [ecrecoverGas, externalBaseCost, accountAccessCost, h, hg, GAS_ECRECOVER,
@@ -355,7 +355,7 @@ The recovery keeps 3000 from Hegotá, where the precompile charges 2800. -/
 theorem executionPerAuthBaseCost_eq :
     EXECUTION_PER_AUTH_BASE_COST =
       101 * 16 + Precompiles.Ecrecover.GAS_ECRECOVER +
-        accountAccessCost .glamsterdam true + 2 * WARM_ACCESS := by
+        accountAccessCost .glamsterdam .cold + 2 * WARM_ACCESS := by
   decide
 
 end EthLib.Execution.Evm

@@ -148,16 +148,16 @@ theorem getStorage_setStorage_of_ne {tx tx' : TransactionState} {address other :
     (hne : other ≠ address ∨ otherKey ≠ key) :
     tx'.getStorage other otherKey = tx.getStorage other otherKey := by
   obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
-  rcases hne with hne | hne
+  by_cases haddress : other = address
+  -- At the same address the key differs, so the write misses it.
+  · subst haddress
+    simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
+      Ne.symm (hne.resolve_left (· rfl)), Std.ExtTreeMap.getD_eq_getD_getElem?]
+    cases tx.storageWrites[other]? <;> simp <;> rfl
+  -- At another address the write leaves its storage.
   · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-      Ne.symm hne] <;> rfl
-  · by_cases haddress : other = address
-    · subst haddress
-      simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-        Ne.symm hne, Std.ExtTreeMap.getD_eq_getD_getElem?] <;> try rfl
-      cases tx.storageWrites[other]? <;> simp <;> rfl
-    · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-        Ne.symm haddress] <;> rfl
+      Ne.symm haddress]
+    rfl
 
 /-- A storage write leaves every word of the transient storage. -/
 theorem getTransientStorage_setStorage {tx tx' : TransactionState} {address : Address}
@@ -297,7 +297,10 @@ theorem modifyState_clearTransient (fork : Fork) (tx : TransactionState) (addres
   generalize (tx.recordAccountRead address).setAccount address (some account) = tx
   rw [show (({ tx with transientStorage := ∅ } : TransactionState).accountExistsAndIsEmpty address)
     = tx.accountExistsAndIsEmpty address from rfl]
-  split <;> rw [map_pure] <;> rfl
+  split
+  · rw [map_pure]
+    rfl
+  · rw [map_pure]
 
 /-- Clearing the transient storage commutes with clearing an account and keeping its balance. -/
 theorem clearAccountPreservingBalance_clearTransient (fork : Fork) (tx : TransactionState)
@@ -805,6 +808,49 @@ theorem _root_.EthLib.Execution.State.Account.credit_frame {address : Address} {
   split at h <;> cases h
   rfl
 
+/-- A debit succeeds exactly when the account holds the amount, and then takes it. -/
+theorem _root_.EthLib.Execution.State.Account.debit_eq_ok_iff {address : Address}
+    {amount : U256} {account after : Account} :
+    -- The debit of `amount` from `account` succeeds with the account `after` exactly when
+    account.debit address amount = .ok after ↔
+      -- the balance is at least the amount,
+      ¬ account.balance < amount ∧
+        -- and `after` has the amount taken from the balance and keeps every other field.
+        after = { account with balance := account.balance - amount } := by
+  unfold Account.debit
+  split
+  · rename_i short
+    exact ⟨nofun, fun h => absurd short h.1⟩
+  · rename_i funds
+    exact ⟨fun h => ⟨funds, by cases h; rfl⟩, fun h => by rw [h.2]⟩
+
+/-- A credit succeeds exactly when the new balance stays below 2^256, and then adds the amount. -/
+theorem _root_.EthLib.Execution.State.Account.credit_eq_ok_iff {address : Address}
+    {amount : U256} {account after : Account} :
+    -- The credit of `amount` to `account` succeeds with the account `after` exactly when
+    account.credit address amount = .ok after ↔
+      -- the sum of the balance and the amount is below 2^256,
+      account.balance.toNat + amount.toNat < 2 ^ 256 ∧
+        -- and `after` has the amount added to the balance and keeps every other field.
+        after = { account with balance := account.balance + amount } := by
+  unfold Account.credit
+  split
+  · rename_i fits
+    exact ⟨fun h => ⟨fits, by cases h; rfl⟩, fun h => by rw [h.2]⟩
+  · rename_i over
+    exact ⟨nofun, fun h => absurd h.1 over⟩
+
+/-- A move of ether succeeds exactly when its debit, then its credit, succeed: the definition. -/
+theorem moveEther_eq_ok_iff_debit_credit {fork : Fork} {tx moved : TransactionState}
+    {sender recipient : Address} {amount : U256} :
+    -- The move of `amount` from the sender to the recipient gives the state `moved` exactly when
+    tx.moveEther fork sender recipient amount = .ok moved ↔
+      -- the debit of the sender gives some state `debited`,
+      ∃ debited, tx.modifyState fork sender (Account.debit sender amount) = .ok debited ∧
+        -- and the credit of the recipient in `debited` gives `moved`.
+        debited.modifyState fork recipient (Account.credit recipient amount) = .ok moved :=
+  Base.bind_ok_iff
+
 /-- Moving ether fails when the sender holds less than the amount. -/
 theorem moveEther_insufficient (fork : Fork) (tx : TransactionState) (sender recipient : Address)
     (amount : U256) (h : (tx.getAccount sender).balance < amount) :
@@ -1212,6 +1258,15 @@ theorem getStorageOriginal_modifyState {fork : Fork} {tx tx' : TransactionState}
   obtain ⟨account, -, rfl⟩ := modifyState_eq_ok_iff.mp h
   split <;> rfl
 
+/-- A new code keeps every word before the transaction. -/
+theorem getStorageOriginal_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :
+    tx'.getStorageOriginal = tx.getStorageOriginal := by
+  dsimp only [setCode, storeCode] at h
+  split at h
+  · exact getStorageOriginal_modifyState h
+  · exact (getStorageOriginal_modifyState h).trans rfl
+
 /-- A wipe of the storage keeps every word before the transaction. -/
 theorem getStorageOriginal_destroyStorage (tx : TransactionState) (address : Address) :
     (tx.destroyStorage address).getStorageOriginal = tx.getStorageOriginal := rfl
@@ -1497,7 +1552,8 @@ theorem getAccount_foldlM_createEther {α : Type} {fork : Fork} (target : α →
     obtain ⟨hb', hn', hc'⟩ := ih h address
     refine ⟨?_, hn'.trans hn, hc'.trans hc⟩
     rw [hb', hb]
-    by_cases hsame : target x = address <;> simp [hsame] <;> omega
+    by_cases hsame : target x = address <;> simp [hsame]
+    omega
 
 /-- Creating ether for each item of a list succeeds exactly when no balance would reach 2^256.
 
@@ -1534,7 +1590,8 @@ theorem foldlM_createEther_isOk_iff {α : Type} {fork : Fork} (target : α → A
       rw [ih]
       refine forall_congr' fun address => ?_
       rw [(getAccount_createEther hmid address).1]
-      by_cases hsame : target x = address <;> simp [hsame] <;> omega
+      by_cases hsame : target x = address <;> simp [hsame]
+      omega
 
 /-- Creating ether for each item of a list fails only at an address whose balance overflows.
 
@@ -1692,7 +1749,7 @@ theorem reads_setStorage {tx tx' : TransactionState} {address : Address} {key : 
   exact ⟨rfl, rfl⟩
 
 /-- A written account exists, so it is empty exactly when it is the empty account. -/
-private theorem accountExistsAndIsEmpty_setAccount_self (tx : TransactionState)
+theorem accountExistsAndIsEmpty_setAccount_self (tx : TransactionState)
     (address : Address) (account : Account) :
     (tx.setAccount address (some account)).accountExistsAndIsEmpty address =
       decide (account = EMPTY_ACCOUNT) := by

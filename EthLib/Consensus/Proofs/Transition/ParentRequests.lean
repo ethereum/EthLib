@@ -282,7 +282,7 @@ theorem exitChurnLimit_le_of_withinBudget {budget scoreBound : Nat}
     (computed : exitChurnLimitAtFork config state = .ok churn) : churn.toNat ≤ budget := by
   unfold exitChurnLimitAtFork at computed
   rw [ite_eq_left gloas] at computed
-  obtain ⟨total, totalOk, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
+  obtain ⟨total, totalOk, -, rounded⟩ := getExitChurnLimit_ok_iff.mp computed
   obtain ⟨other, otherOk, -, small⟩ := getTotalActiveBalance_exists_ok holds.within
     (Nat.lt_of_le_of_lt holds.effectiveBalanceSum_le fits)
   rw [totalOk, Except.ok.injEq] at otherOk
@@ -303,7 +303,7 @@ theorem exitChurnLimit_le_of_withinBudget {budget scoreBound : Nat}
     · exact shareLe
     · exact minChurn
   -- Rounding down to an increment does not raise it.
-  rw [toNat_roundToIncrement]
+  rw [toNat_roundToIncrement rounded]
   omega
 
 /-- The conditions on the budget that the exit churn of a parent payload needs. -/
@@ -742,7 +742,7 @@ theorem processParentExecutionPayload_withinBudget {checks : SignatureChecks}
       (fun _ _ _ held ok => held.consolidationRequest caps ok) withdrawn consolidationsOk
     have built := foldlM_ok_invariant (PayloadCarried scoreBound state _)
       (fun _ _ _ held ok => by
-        obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+        obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
         exact held.of_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl) consolidated buildersOk
     have builderExited := foldlM_ok_invariant (PayloadCarried scoreBound state _)
       (fun _ _ _ held ok => by

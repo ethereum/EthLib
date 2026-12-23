@@ -270,8 +270,7 @@ theorem instruction_of_approveSince (rules : FrameStepRules fork R) {op : Op}
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf
     case sload => subst hf; exact rules.static (staticStep_sloadStep h)
     case sstore => subst hf; exact rules.sstoreStep h
-  · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
-      simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;> cases hf
     · exact rules.sameContext (tloadStep_sameContext h)
     · exact rules.tstoreStep h
     · exact rules.vouchStep h

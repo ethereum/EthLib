@@ -256,7 +256,8 @@ theorem dupN_keeps (rules : ContextRules R) {n : Fin 16} {evm after : Evm fork M
 theorem swapN_keeps (rules : ContextRules R) {n : Fin 16} {evm after : Evm fork Meter}
     (h : swapN n evm = .ok after) : R evm after := by
   obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h <;> (try split at h) <;> cases h <;> exact rules.post (rules.charge h1)
+  split at h <;> (try split at h) <;> cases h
+  exact rules.post (rules.charge h1)
 
 /-- EXP keeps the relation. -/
 theorem expStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
@@ -290,9 +291,8 @@ theorem keccak256Step_keeps (rules : MemoryRules R) {evm after : Evm fork Meter}
 theorem stackOnlyStep_keeps (rules : MemoryRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : stackOnlyStep fork op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hf <;>
-    (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf) <;>
-    subst hf <;> first
+  cases op <;> simp only [stackOnlyStep, reduceCtorEq] at hf <;> (try split at hf) <;>
+    cases hf <;> first
     | exact rules.binaryOp_keeps h
     | exact rules.unaryOp_keeps h
     | exact rules.ternaryOp_keeps h

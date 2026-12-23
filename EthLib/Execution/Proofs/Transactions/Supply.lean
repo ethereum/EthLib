@@ -51,19 +51,9 @@ variable {Meter : Type} [GasMeter Meter]
 /-- An authorization keeps the supply: it only sets a code and raises a nonce. -/
 theorem supply_applyAuthorization {chainId : Nat} {done done' : Delegations Meter}
     {auth : Authorization} (h : applyAuthorization fork chainId done auth = .ok done') :
-    done'.state.supply = done.state.supply := by
-  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
-    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
-  · rfl
-  · exact State.TransactionState.supply_recordAccountRead _ _
-  · obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
-    rw [hstate] at hdelegate
-    obtain ⟨coded, hcode, hdelegate⟩ := bind_ok_iff.mp hdelegate
-    obtain ⟨bumped, hnonce, hdelegate⟩ := bind_ok_iff.mp hdelegate
-    cases hdelegate
-    have e1 := State.TransactionState.supply_setCode hcode
-    simp only [State.TransactionState.supply_recordAccountRead] at e1
-    exact (State.TransactionState.supply_incrementNonce hnonce).trans e1
+    done'.state.supply = done.state.supply :=
+  State.TransactionState.supply_eq_of_balanceOf fun address =>
+    congrArg BitVec.toNat (balance_applyAuthorization h address)
 
 /-- Authorizations that succeed keep the supply. -/
 theorem supply_foldlM_applyAuthorization {chainId : Nat} :
@@ -73,6 +63,19 @@ theorem supply_foldlM_applyAuthorization {chainId : Nat} :
   fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => b.state.supply = a.state.supply)
     (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ h => supply_applyAuthorization h)
 
+/-- The first frame of a transaction starts with every balance of the state before it. -/
+theorem balanceOf_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    -- The preparation gives the first frame `first`.
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) (address : Address) :
+    -- Any address holds the same balance before and after.
+    first.state.balanceOf address = state.balanceOf address :=
+  prepareFirstFrame_state_of (P := fun s => s.balanceOf address = state.balanceOf address) rfl
+    (fun _ hdone => congrArg BitVec.toNat (balance_foldlM_applyAuthorization address hdone))
+    (fun _ _ held => held) h
+
 /-- The first frame of a transaction starts with the supply of the state before it. -/
 theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
@@ -80,9 +83,7 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     first.state.supply = state.supply :=
-  prepareFirstFrame_state_of (P := fun s => s.supply = state.supply) rfl
-    (fun _ hdone => supply_foldlM_applyAuthorization hdone)
-    (fun s address v => (State.TransactionState.supply_recordAccountRead s address).trans v) h
+  State.TransactionState.supply_eq_of_balanceOf (balanceOf_prepareFirstFrame h)
 
 /-- The output of a frame keeps or lowers the supply of the frame, and its created accounts. -/
 theorem supplyLe_ofFrame (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address) :
@@ -123,6 +124,26 @@ theorem supplyLe_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
 end Meter
 
 /-! ## The purchase and the settlement of gas -/
+
+/-- Buying the gas takes the gas limit at the effective gas price and the blob fee from the sender.
+
+It keeps the balance of every other address. -/
+theorem balanceOf_buyGas {env : BlockEnvironment fork} {state bought : State.TransactionState}
+    {sender : Address}
+    -- The purchase gives the state `bought`.
+    (h : buyGas env state sender tx = .ok bought) (address : Address) :
+    -- The balance after plus what the address paid is the balance before.
+    bought.balanceOf address +
+        (if sender = address then tx.gas.toNat * effectiveGasPrice (baseFeeOf env) tx +
+          calculateTotalBlobGas tx * blobGasPriceOf env else 0) =
+      state.balanceOf address := by
+  split
+  · subst sender
+    obtain ⟨funds, paid, -⟩ := buyGas_sender rfl h
+    unfold balanceOf
+    omega
+  · exact State.TransactionState.balanceOf_eq_of_getAccountOptional
+      (sameOutside_buyGas h address (by simpa using Ne.symm ‹_›)).1
 
 /-- Buying the gas lowers the supply by the gas limit times the price per gas, plus the blob fee. -/
 theorem supply_buyGas {env : BlockEnvironment fork} {state state' : State.TransactionState}
@@ -275,6 +296,40 @@ theorem supply_deleteAccounts {state state' : State.TransactionState} {output : 
       unfold deletedBalances
       split <;> simp [hnil]
     omega
+
+/-- From Glamsterdam, the deletions at the end of a transaction keep every balance.
+
+An account to delete keeps its balance, by step 2.2 of [EIP-8246][e8246].
+
+A touched account that goes is empty.
+
+[e8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification -/
+theorem balanceOf_deleteAccounts
+    -- The fork is Glamsterdam or later, where EIP-8246 applies.
+    (hfork : .glamsterdam ≤ fork)
+    {state final : State.TransactionState} {output : CallOutput}
+    -- The deletions give the state `final`.
+    (h : deleteAccounts fork state output = .ok final) (address : Address) :
+    -- Any address holds the same balance before and after.
+    final.balanceOf address = state.balanceOf address := by
+  have read := getAccountOptional_deleteAccounts h address
+  simp only [ge_iff_le, hfork, true_and] at read
+  have after : final.getAccount address =
+      (final.getAccountOptional address).getD State.EMPTY_ACCOUNT := rfl
+  split at read
+  · unfold balanceOf
+    split at read
+    · rw [after, read]
+      rfl
+    · rename_i spent
+      rw [after, read, Decidable.not_not.mp spent]
+      rfl
+  · split at read
+    · rename_i gone
+      unfold balanceOf
+      rw [after, read, State.TransactionState.eq_empty_of_accountExistsAndIsEmpty gone.2.2]
+      rfl
+    · exact State.TransactionState.balanceOf_eq_of_getAccountOptional read
 
 /-! ## The transaction -/
 

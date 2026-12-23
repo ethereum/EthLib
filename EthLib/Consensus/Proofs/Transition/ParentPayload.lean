@@ -106,7 +106,9 @@ theorem ExecutionRequests.toFork_pq_toFork_hegota (requests : ExecutionRequests 
     (requests.toFork .pq (by decide)).toFork .hegota (by decide) = requests := by
   cases requests
   simp only [ExecutionRequests.toFork]
-  congr <;> funext since <;> first | exact absurd since (by decide) | simp
+  congr
+  funext since
+  exact absurd since (by decide)
 
 /-- From PQ, the requests of a Heze parent in the form of PQ take the root of their Heze form.
 

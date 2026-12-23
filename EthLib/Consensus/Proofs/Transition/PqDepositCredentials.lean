@@ -77,13 +77,13 @@ private theorem findIdx?_push_newKey
     (sameKey : depositRegistryKey fork second.pubkey = depositRegistryKey fork first.pubkey)
     -- The registry of `middle` ends with the validator of the first deposit.
     (added : middle.validators.data = state.validators.data.push
-      (getValidatorFromDeposit preset fork first.pubkey first.withdrawalCredentials first.amount
+      (validatorOfDeposit preset fork first.pubkey first.withdrawalCredentials first.amount
         (depositExtras config state first))) :
     -- The key of the second deposit is found at the size of the old registry.
     middle.validators.data.findIdx? (·.pubkey == depositRegistryKey fork second.pubkey) =
       some state.validators.data.size := by
   -- The validator of a deposit has the key of the deposit, in the form of the registry.
-  have key : (getValidatorFromDeposit preset fork first.pubkey first.withdrawalCredentials
+  have key : (validatorOfDeposit preset fork first.pubkey first.withdrawalCredentials
       first.amount (depositExtras config state first)).pubkey =
         depositRegistryKey fork first.pubkey := rfl
   rw [added, Array.findIdx?_push, sameKey, new]
@@ -111,7 +111,7 @@ theorem applyPendingDeposit_pq_newKey_topUp (pq : .pq ≤ fork)
     -- The second deposit takes `middle` to `after`.
     (two : applyPendingDeposit config checks middle second = .ok after) :
     -- The registry gets the validator of the first deposit at its end.
-    after.validators.data = state.validators.data.push (getValidatorFromDeposit preset fork
+    after.validators.data = state.validators.data.push (validatorOfDeposit preset fork
         first.pubkey first.withdrawalCredentials first.amount
         (depositExtras config state first)) ∧
       -- The balances get the sum of both amounts at their end.

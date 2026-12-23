@@ -189,15 +189,15 @@ theorem Item.fields_list {count : Nat} {items : List Item} (h : items.length = c
 /-- A scalar below `2 ^ bits` reads back as itself. -/
 theorem Item.toScalarBelow_scalar {bits n : Nat} (h : n < 2 ^ bits) :
     (Item.scalar n).toScalarBelow bits = .ok n := by
-  -- `BE` of a scalar below `2 ^ bits` has at most `(bits + 7) / 8` bytes.
-  have hsize : (bigEndian n).size ≤ (bits + 7) / 8 := by
+  -- `BE` of a scalar below `2 ^ bits` has at most `ceil(bits / 8)` bytes.
+  have hsize : (bigEndian n).size ≤ bits.ceilDiv 8 := by
     refine bigEndian_size_le n _ (Nat.lt_of_lt_of_le h ?_)
     rw [show (256 : Nat) = 2 ^ 8 from rfl, ← Nat.pow_mul]
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+    exact Nat.pow_le_pow_right (by decide) (by unfold Nat.ceilDiv; omega)
   simp only [Item.toScalarBelow, Item.scalar] at hsize ⊢
   have hs := toScalar_scalar n
   simp only [Item.scalar] at hs
-  have hshort : ¬((bits + 7) / 8 < (bigEndian n).size ∧ (bigEndian n)[0]? ≠ some 0) :=
+  have hshort : ¬(bits.ceilDiv 8 < (bigEndian n).size ∧ (bigEndian n)[0]? ≠ some 0) :=
     fun hc => absurd hc.1 (Nat.not_lt.mpr hsize)
   simp [hshort, hs, h, bind, Except.bind]
 
@@ -212,7 +212,7 @@ theorem Item.eq_scalar_of_toScalarBelow {bits n : Nat} {item : Item}
         Except RlpError Nat) = .ok n := by
     cases item with
     | bytes data =>
-      by_cases hs : (bits + 7) / 8 < data.size ∧ data[0]? ≠ some 0
+      by_cases hs : bits.ceilDiv 8 < data.size ∧ data[0]? ≠ some 0
       · simp [hs, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
       · simpa [hs] using h
     | list xs => simpa using h

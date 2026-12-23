@@ -642,8 +642,8 @@ theorem le_size_chargeGasAndMemory_of_mod {evm after : Evm fork Meter} {cost : N
   have aligned := ceil32_add_expandBy_mod evm.memory.size ranges
   have above := le_ceil32 evm.memory.size
   have below : ceil32 evm.memory.size < evm.memory.size + 32 := by
-    unfold ceil32 WORD_BYTES
-    split <;> omega
+    unfold ceil32 wordCount Nat.ceilDiv WORD_BYTES
+    omega
   -- Both sums are multiples of 32 less than 32 apart, so the size was already rounded.
   omega
 

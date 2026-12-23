@@ -87,9 +87,6 @@ private theorem stake_exitingBy_le (x : ForkedBeaconState preset) (e : Epoch)
     (List.mem_toFinset.mp inside)
   rw [found, Option.some.injEq] at found''
   subst found''
-  have facts := active
-  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at facts
-  have after := UInt64.lt_iff_toNat_lt.mp facts.2
   have exitNat := UInt64.le_iff_toNat_le.mp exit
   have window : v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat +
       (e.toNat - (getCurrentEpoch x.state).toNat - 1) + 1 := by

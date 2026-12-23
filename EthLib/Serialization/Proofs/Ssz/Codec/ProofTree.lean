@@ -100,7 +100,7 @@ theorem gindexDepthOf_shift {index : Nat} (named : 1 ≤ index) :
     have previous := ih (by omega)
     have parent := gindexDepthOf_parent
         (path_shift_positive named (by omega : step < Nat.log2 index))
-    rw [shiftRight_succ]
+    rw [Nat.shiftRight_succ]
     omega
 
 /-- An ancestor below the root keeps the first turn of the original branch. -/

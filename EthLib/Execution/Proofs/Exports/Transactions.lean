@@ -69,6 +69,17 @@ private theorem ofEnvironmentItem_verifiers {fork : Fork} {chainId : UInt64}
     rfl
   · cases read
 
+/-- A block environment read from its item has the chain ID given. -/
+private theorem ofEnvironmentItem_chainId {fork : Fork} {chainId : UInt64}
+    {item : Serialization.Rlp.Item} {env : Evm.BlockEnvironment fork}
+    (read : ofEnvironmentItem fork chainId item = .ok env) : env.chainId = chainId := by
+  unfold ofEnvironmentItem at read
+  simp only [bind, Except.bind] at read
+  repeat' split at read
+  all_goals first
+    | contradiction
+    | (simp only [pure, Except.pure, Except.ok.injEq] at read; subst read; rfl)
+
 /-- When the transaction run export succeeds with a pass flag, the EIP-3155 trace export succeeds.
 
 The run must reject every proof of the protocol verifiers, as the trace does.
@@ -109,8 +120,12 @@ theorem traceEip3155Of_summary_matches_runOf
   have rejects : env.verifiers = .rejectAll := by
     obtain ⟨item, -, read⟩ := bind_ok_iff.mp (mapError_ok_iff.mp (mapError_ok_iff.mp envRes))
     exact ofEnvironmentItem_verifiers read
+  -- The block environment read has the chain ID given, so the trace checks inclusion as the run.
+  have chainEq : env.chainId = chainId := by
+    obtain ⟨_, -, read⟩ := bind_ok_iff.mp (mapError_ok_iff.mp (mapError_ok_iff.mp envRes))
+    exact ofEnvironmentItem_chainId read
   obtain ⟨⟩ := env
-  dsimp only at rejects
+  dsimp only at rejects chainEq
   subst rejects
   dsimp only at ran
   -- A frame transaction runs with no pass flag, so the transaction is another one.
@@ -164,11 +179,15 @@ theorem traceEip3155Of_summary_matches_runOf
   obtain ⟨⟨traced, tracer⟩, tracedOk, rfl⟩ := map_ok_iff.mp erased
   refine ⟨(eip3155Lines fork (.ofRun traced tracer) computedRoot).map objectLine, computedRoot,
     traced.messageOutput, ?_, rfl, ?_⟩
-  · simp only [traceEip3155Of, decoded, preRes, envRes, incRes, ok_bind]
+  · dsimp only at rootOk
+    subst chainEq
+    simp only [traceEip3155Of, traceOn, decoded, preRes, envRes,
+      Transactions.BlockGas.zero, incRes, ok_bind]
     simp only [toResult, tracedOk, mapError_ok_bind, State.Exports.rootOf, rootOk, ok_bind,
       pure, Except.pure]
     rw [show (⟨computedRoot.toArray⟩ : ByteArray) = bytesOfVector computedRoot from rfl,
       exactBytes?_bytesOfVector]
+    rfl
   · subst named
     simp [eip3155Lines, eip3155SummaryFields, Rpc.TransactionTrace.ofRun]
 

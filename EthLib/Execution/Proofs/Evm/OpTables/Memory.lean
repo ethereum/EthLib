@@ -183,16 +183,12 @@ theorem returnOpStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Ev
     {evm after : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8}
     (hf : returnOpStep fork op = some f) (hw : op.stackWords immediate = some (takes, leaves))
     (h : f evm = .ok after) : Moves takes leaves (op.constantGas fork) evm after := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf <;>
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hf <;>
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;> obtain ⟨rfl, rfl⟩ := hw
-  · subst hf
-    exact haltWithOutput_moves h
-  · split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      obtain ⟨_, h1, rfl⟩ := revertStep_eq_ok h
-      exact (haltWithOutput_moves h1).keep rfl rfl rfl rfl
-    · cases hf
+  all_goals (try split at hf) <;> cases hf
+  · exact haltWithOutput_moves h
+  · obtain ⟨_, h1, rfl⟩ := revertStep_eq_ok h
+    exact (haltWithOutput_moves h1).keep rfl rfl rfl rfl
 
 /-! ## The environment -/
 
@@ -221,11 +217,10 @@ theorem environmentStep_moves {op : Op} {f : Evm fork Meter → Except EvmError 
     {evm after : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8}
     (hf : environmentStep fork op = some f) (hw : op.stackWords immediate = some (takes, leaves))
     (h : f evm = .ok after) : Moves takes leaves (op.constantGas fork) evm after := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf <;>
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hf <;>
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;> obtain ⟨rfl, rfl⟩ := hw
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  all_goals (try split at hf) <;> cases hf
   all_goals first
-    | cases hf
     | exact readFrame_moves h
     | exact readNumber_moves h
     | exact blockhashStep_moves h

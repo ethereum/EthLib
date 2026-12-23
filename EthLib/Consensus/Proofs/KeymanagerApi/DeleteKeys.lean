@@ -245,7 +245,8 @@ theorem error_iff_of_deleteKeys {i : Nat} {pubkey : BLSPubkey}
   simp only [Option.map_some, Option.some.injEq]
   unfold deleteLocalKey
   cases readonly : before.isReadonly pubkey <;> cases remote : before.isRemote pubkey <;>
-    cases active : before.isActive pubkey <;> simp [finalStatus] <;> split <;> simp
+    cases active : before.isActive pubkey <;> simp [finalStatus]
+  split <;> simp
 
 /-- A key that the client signs with through a remote signer, and not read-only, gets an error.
 

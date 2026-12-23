@@ -273,9 +273,7 @@ theorem attemptApproval_pool {state state' : TransactionState} {view : FrameView
     | (simp only [pure, reduceCtorEq] at h; done)
     | (left; simp only [pure, ApprovalOutcome.approved.injEq] at h
        obtain ⟨rfl, rfl, rfl⟩ := h
-       first
-         | exact ⟨rfl, rfl, rfl⟩
-         | (refine ⟨rfl, rfl, ?_⟩; split <;> rfl))
+       exact ⟨rfl, rfl, rfl⟩)
     | (right; simp only [pure, ApprovalOutcome.approved.injEq] at h
        obtain ⟨rfl, rfl, rfl⟩ := h
        refine ⟨_, _, _, by omega, rfl, by assumption, by assumption, ?_, rfl,

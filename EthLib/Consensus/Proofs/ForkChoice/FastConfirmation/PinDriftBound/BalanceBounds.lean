@@ -198,11 +198,6 @@ theorem rate_per_increment (I WD F P e0 D : ℕ) (hI : 0 < I) (hWD : 0 < WD)
   · obtain ⟨m, hm⟩ := Nat.dvd_of_mod_eq_zero alignedE
     have e : e0 / I = m := by rw [hm, Nat.mul_div_cancel_left _ hI]
     rw [e] at rateLow
-    have big : 11 ≤ e0 := Nat.le_trans (by
-      have := Nat.mul_le_mul (show 11 ≤ 11 * D by omega)
-        (Nat.le_add_left 1 (m * P * F / WD))
-      simpa using this) rateLow
-    have mPos : 0 < m := Nat.pos_of_ne_zero (fun z => by rw [z] at hm; omega)
     have a : m * P * F < WD * (m * P * F / WD + 1) := Nat.lt_mul_div_succ _ hWD
     have b := Nat.mul_lt_mul_of_pos_left a (show 0 < 11 * D by omega)
     have d := Nat.mul_le_mul_left WD rateLow
@@ -1117,11 +1112,6 @@ theorem inducedR_le
       (pinTerms config pulled anc fin).depthFin * config.INACTIVITY_SCORE_BIAS.toNat) /
     (config.INACTIVITY_SCORE_BIAS.toNat *
       (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat))
-  have n2 := Nat.zero_le (preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
-    ((pinTerms config pulled anc fin).scoreMaxFin +
-      (pinTerms config pulled anc fin).depthFin * config.INACTIVITY_SCORE_BIAS.toNat) /
-    (config.INACTIVITY_SCORE_BIAS.toNat *
-      (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat))
   rcases Nat.eq_zero_or_pos s with rfl | sPos
   · rcases rate with rate | rfl <;>
       simp only [Nat.add_zero, Nat.zero_add, Nat.mul_zero, Nat.zero_mul,
@@ -1496,9 +1486,7 @@ theorem effective_ceiling_flip
         (by rw [headPost]; exact List.mem_cons_self)
       have capsPre := lowRun pre inside flatM
       have capsPost := highRun post insideN largeN
-      have atX := kind x inside
       have atY := kind y (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps tail.chainSteps))
-      have capX := capCeil _ headMem
       have capY := capCeil _ lastMem
       have effX := capped _ headMem
       have effN := capped _ nMem
@@ -1829,7 +1817,6 @@ theorem c_ceiling
       (.of_lt_pq h.beforePq) notSlot
       electra i highC epochM (by rw [cut]; exact replayedC)
     rw [cut] at fc
-    have minLe : preset.MIN_ACTIVATION_BALANCE.toNat ≤ capI := capMin ▸ capSP
     obtain ⟨gc, hform, hgc, bPre, bPost⟩ := c_ceiling_abstract_flip pre step post
       (run_justified_separated ((shared.append fromFin).append ((pre.snoc step).append post))
         h.genesis).1.registryIndexable (h.beforePq) electra i inside highC P
@@ -2611,7 +2598,6 @@ theorem activated_key_at_pulled
   classical
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨toPulled⟩ := h.toPulled
-  have near := h.near
   -- the key at the split, at R and at C, with the activation of the finalized state
   obtain ⟨x, foundSplit, lifeFin⟩ :=
     (fromFin.registryLifecycle (Nat.lt_or_ge _ _)).validators v.toNat w found

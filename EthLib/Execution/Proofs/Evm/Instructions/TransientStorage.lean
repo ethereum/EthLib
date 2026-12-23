@@ -336,7 +336,7 @@ theorem tloadStep_sameContext {evm after : Evm fork Meter} (h : tloadStep evm = 
 theorem isSome_transientStorageStep {op : Op} :
     (transientStorageStep (Meter := Meter) fork op).isSome ↔
       op ∈ [.tload, .tstore, .vouch] ∧ op.since ≤ fork := by
-  cases op <;> simp [transientStorageStep, Op.since] <;> split <;> simp_all
+  cases op <;> simp [transientStorageStep, Op.since]
 
 /-- Each instruction of transient or vouch storage keeps memory. -/
 theorem memory_transientStorageStep {op : Op}
@@ -344,7 +344,7 @@ theorem memory_transientStorageStep {op : Op}
     (hstep : transientStorageStep fork op = some step) {evm after : Evm fork Meter}
     (h : step evm = .ok after) : after.memory = evm.memory := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+    cases hstep
   case tload =>
     obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h

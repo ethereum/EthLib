@@ -79,9 +79,6 @@ theorem getHelperIndices_full_level {indices helpers : List Nat} {depth : Nat}
     Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm, ← splitUp]; exact upper)
   have even : 2 ^ (depth - step) = 2 * 2 ^ (depth - step - 1) := by
     rw [← Nat.pow_succ', Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega)]
-  have evenUp : 2 ^ (depth - step + 1) = 4 * 2 ^ (depth - step - 1) := by
-    rw [Nat.pow_succ, even]
-    omega
   have half := gindexSibling_half (claim / 2 ^ step)
   have parity := gindexSibling_parity (claim / 2 ^ step)
   have siblingLower : 2 ^ (depth - step) ≤ gindexSibling (claim / 2 ^ step) := by omega
@@ -131,7 +128,7 @@ private theorem claimPaths_lt {indices : List Nat} {depth : Nat}
   obtain ⟨step, _, reached⟩ := List.mem_map.mp stepMember
   have claimDepth : Nat.log2 claim = depth := uniform claim claimed
   have bound : claim < 2 ^ (depth + 1) := claimDepth ▸ Nat.lt_log2_self
-  exact Nat.lt_of_le_of_lt (reached ▸ shiftRight_le claim step) bound
+  exact Nat.lt_of_le_of_lt (reached ▸ Nat.shiftRight_le claim step) bound
 
 private theorem helper_lt {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
@@ -142,7 +139,6 @@ private theorem helper_lt {indices helpers : List Nat} {depth : Nat}
   obtain ⟨ancestor, onPath, flipped⟩ := List.mem_map.mp mapped
   subst node
   have bound := claimPaths_lt uniform onPath
-  have even : (2:Nat) ^ (depth + 1) = 2 * 2 ^ depth := Nat.pow_succ'
   have half := gindexSibling_half ancestor
   have parity := gindexSibling_parity ancestor
   omega
@@ -175,7 +171,6 @@ private theorem frontier_subset_children {indices helpers : List Nat} {depth : N
     · exact ⟨Or.inr supplied, helper_lt built uniform supplied⟩
     · have onPath := mem_sharedPaths.mp shared
       exact ⟨Or.inl onPath, claimPaths_lt uniform onPath⟩
-  have even : (2:Nat) ^ (depth + 1) = 2 * 2 ^ depth := Nat.pow_succ'
   have small : node / 2 < 2 ^ depth := by omega
   obtain ⟨_, _, parent⟩ := helperFrontier_sibling built classified
   refine List.mem_flatMap.mpr ⟨node / 2, ?_, ?_⟩
@@ -275,8 +270,6 @@ theorem getHelperIndices_length_le_shared {indices helpers : List Nat} {depth : 
   have children := getHelperIndices_length_add_le built uniform
   have shared := sharedPaths_length_le uniform valid (Nat.log2 indices.length)
   have reaches : 2 ^ Nat.log2 indices.length ≤ indices.length := Nat.log2_self_le (by omega)
-  have double : (2:Nat) ^ (Nat.log2 indices.length + 1)
-      = 2 * 2 ^ Nat.log2 indices.length := Nat.pow_succ'
   rw [Nat.mul_comm]
   omega
 
@@ -353,10 +346,9 @@ theorem getHelperIndices_length_add_ge {indices helpers : List Nat} {depth : Nat
       simpa using reached ▸ claimed
     · have claimDepth : Nat.log2 claim = depth := uniform claim claimed
       have upper : claim < 2 ^ (depth + 1) := claimDepth ▸ Nat.lt_log2_self
-      have even : (2:Nat) ^ (depth + 1) = 2 * 2 ^ depth := Nat.pow_succ'
       have climbed : claim >>> step ≤ claim >>> 1 := by
         rw [show step = 1 + (step - 1) by omega, Nat.shiftRight_add]
-        exact shiftRight_le _ _
+        exact Nat.shiftRight_le _ _
       rw [Nat.shiftRight_eq_div_pow] at climbed
       omega
   omega
@@ -394,7 +386,6 @@ private theorem digitSum_le_pred :
     by_cases zero : value = 0
     · simp [zero, digitSum]
     rw [digitSum_step value (by omega)]
-    have grow : (2:Nat) ^ (levels + 2) = 2 * 2 ^ (levels + 1) := Nat.pow_succ'
     rcases Nat.mod_two_eq_zero_or_one value with even | odd
     · have half : value / 2 < 2 ^ (levels + 1) := by omega
       have below := digitSum_le (levels + 1) (value / 2) half
@@ -486,8 +477,7 @@ private theorem run_mem_claimPaths {first count depth shift node : Nat}
   · exact ⟨first, List.mem_range'_1.mpr ⟨Nat.le_refl _, by omega⟩, List.mem_map.mpr
       ⟨shift, List.mem_range.mpr (by rw [mark first (Nat.le_refl _) (by omega)]; omega),
         start.symm⟩⟩
-  · have same : first >>> shift = first / 2 ^ shift := Nat.shiftRight_eq_div_pow first shift
-    have step : first / 2 ^ shift + 1 ≤ node := by omega
+  · have step : first / 2 ^ shift + 1 ≤ node := by omega
     have atLeast : first ≤ node * 2 ^ shift := by
       have grow : (first / 2 ^ shift + 1) * 2 ^ shift ≤ node * 2 ^ shift :=
         Nat.mul_le_mul_right _ step
@@ -513,7 +503,6 @@ theorem sharedPaths_length_ge_run {first count depth : Nat}
     (upper : first + count ≤ 2 ^ (depth + 1)) :
     depth + 2 * count
       ≤ (sharedPaths (List.range' first count)).length + 2 + Nat.log2 count := by
-  have double : (2:Nat) ^ (depth + 1) = 2 * 2 ^ depth := Nat.pow_succ'
   have lastUpper : first + count - 1 < 2 ^ (depth + 1) := by omega
   have ordered : first ≤ first + count - 1 := by omega
   have inner : ∀ shift, shift < depth → (List.range' (first >>> shift)

@@ -646,12 +646,6 @@ theorem processBuilderExitRequest_error_of_le {request : BuilderExitRequest}
   simp [processBuilderExitRequest, found, liftAccessor, liftArith, ofNatChecked,
     ofNat?, Nat.not_lt.mpr large, Except.mapError, bind, Except.bind]
 
-/-- A builder deposit changes only the registry of builders. -/
-theorem processBuilderDepositRequest_eq {request : BuilderDepositRequest}
-    (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
-    ∃ builders, after = { state with builders := builders } :=
-  processBuilderDepositRequest_builders computed
-
 /-- From PQ, the exit of a new builder at a reused index, or the overflow of its epoch. -/
 private theorem initiateBuilderExit_newBuilder_reuse {index : Nat} {builder : Builder}
     (inside : index < (state.builders gloas).data.size)

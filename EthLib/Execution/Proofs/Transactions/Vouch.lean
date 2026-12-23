@@ -42,7 +42,7 @@ theorem executeFrame_eq_of_vouch
     (selected : runsDefaultOperation fork run.state env frame (env.tx.resolveTarget frame)
       precompiles VOUCH_SELECTOR = true)
     -- There is enough gas to enter.
-    (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+    (paid : accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The sender can cover the transfer to itself.
     (balance : frame.value.toNat ≤ (run.state.getAccount env.tx.sender).balance.toNat) :
@@ -53,7 +53,7 @@ theorem executeFrame_eq_of_vouch
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok (executeVouch fork env frame
         { run with state := run.state.recordAccountRead sender } sender
-        (accountAccessCost fork (sender ∉ warm)) (warm.insert sender)) := by
+        (accountAccessCost fork (AccessKind.of sender warm)) (warm.insert sender)) := by
   have guards := selected
   simp only [runsDefaultOperation, Bool.and_eq_true, beq_iff_eq, and_assoc] at guards
   have ht : env.tx.resolveTarget frame = env.tx.sender := guards.2.2.1
@@ -81,10 +81,10 @@ theorem executeFrame_vouch_success
     let budget := frame.limits.execution.toNat
     let warm := frameWarm fork blockEnv run
     let state := run.state.recordAccountRead sender
-    let gas := budget - accountAccessCost fork (sender ∉ warm)
+    let gas := budget - accountAccessCost fork (AccessKind.of sender warm)
     let check := senderKeyCheck fork state env sender gas run.journal.warmKeys
     -- The frame paid for entry, and the sender covered the transfer to itself.
-    accountAccessCost fork (sender ∉ warm) ≤ budget ∧
+    accountAccessCost fork (AccessKind.of sender warm) ≤ budget ∧
     frame.value.toNat ≤ (run.state.getAccount sender).balance.toNat ∧
     -- The transaction proves the current key and can pay for the write.
     check.result = some true ∧ OPCODE_VOUCH ≤ check.gasLeft ∧
@@ -112,7 +112,7 @@ theorem executeFrame_vouch_success
   have ht : env.tx.resolveTarget frame = env.tx.sender := guards.2.2.1
   have mode : frame.mode = .sender := guards.2.1
   -- A frame that cannot pay for entry fails.
-  have paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+  have paid : accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat := by
     refine Nat.not_lt.mp fun short => ?_
     rw [executeFrame_of_lt_access (by simp [mode]) (by rwa [ht])] at ran
@@ -155,7 +155,7 @@ theorem executeFrame_vouch_failure
     (selected : runsDefaultOperation fork run.state env frame (env.tx.resolveTarget frame)
       precompiles VOUCH_SELECTOR = true)
     -- The frame has enough execution gas to pay for entry.
-    (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+    (paid : accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The sender has enough balance for the transfer to itself.
     (balance : frame.value.toNat ≤ (run.state.getAccount env.tx.sender).balance.toNat)
@@ -166,7 +166,7 @@ theorem executeFrame_vouch_failure
     -- Compute the sender's key check after the entry charge.
     let sender := env.tx.sender
     let budget := frame.limits.execution.toNat
-    let access := accountAccessCost fork (sender ∉ frameWarm fork blockEnv run)
+    let access := accountAccessCost fork (AccessKind.of sender (frameWarm fork blockEnv run))
     let state := run.state.recordAccountRead sender
     let check := senderKeyCheck fork state env sender (budget - access) run.journal.warmKeys
     -- A malformed payload causes no key reads.
@@ -227,7 +227,7 @@ theorem vouchStorage_executeFrame_of_failure {blockEnv : BlockEnvironment fork}
     exact (congrArg TransactionState.vouchStorage (proveClaim_readsMore claim).rest).trans rfl
   rw [ite_eq_right proof] at ran
   by_cases short : frame.limits.execution.toNat <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at ran
     cases ran
     rfl

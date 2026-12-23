@@ -305,7 +305,7 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
     exact steps.claim valid hc
   rw [ite_eq_right proof] at h
   by_cases short : frame.limits.execution.toNat <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at h
     cases h
     exact valid
@@ -484,7 +484,7 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
     · cases h
   rw [ite_eq_right proof] at h
   by_cases short : frame.limits.execution.toNat <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at h
     cases h
   rw [ite_eq_right short] at h

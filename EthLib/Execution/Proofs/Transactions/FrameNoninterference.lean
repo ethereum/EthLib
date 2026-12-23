@@ -398,7 +398,7 @@ theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block accou
   simp only [bind, Except.bind, pure, Except.pure] at h ⊢
   -- The access to the verifier costs the same in both runs.
   by_cases hlt : frame.limits.execution.toNat <
-      accountAccessCost fork (decide ¬env.tx.resolveTarget frame ∈ proofFrameWarm fork)
+      accountAccessCost fork (AccessKind.of (env.tx.resolveTarget frame) (proofFrameWarm fork))
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at h ⊢
     cases h
     exact ⟨_, rfl, hagree⟩
@@ -803,8 +803,8 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
   have hmem1 : target ∈ (run.state.recordAccountRead target).accountReads :=
     (TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)
   -- The access to the target costs the same in both runs.
-  by_cases hlt : frame.limits.execution.toNat < accountAccessCost fork (decide ¬target ∈
-      (run.journal.warmAddresses.insert blockEnv.coinbase).insertMany (precompileAddresses fork))
+  by_cases hlt : frame.limits.execution.toNat < accountAccessCost fork (AccessKind.of target
+      ((run.journal.warmAddresses.insert blockEnv.coinbase).insertMany (precompileAddresses fork)))
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at h ⊢
     cases h
     exact ⟨_, rfl, rfl, hagree⟩

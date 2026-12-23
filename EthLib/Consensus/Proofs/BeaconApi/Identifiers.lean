@@ -163,7 +163,6 @@ theorem parseRegistryId_kind (kind other : String) (text : String) :
       (parseRegistryId other fork text).mapError fun _ => invalidId kind text := by
   unfold parseRegistryId
   repeat' split <;> try rfl
-  all_goals simp_all [Except.mapError]
 
 /-- An identifier reads back from its text, a leanXMSS key from PQ. -/
 theorem parseRegistryId_print (kind : String) (id : RegistryId)

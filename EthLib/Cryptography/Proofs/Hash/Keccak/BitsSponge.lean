@@ -67,6 +67,18 @@ theorem messageBits_get (msg : ByteArray) (i : Nat) (h : i < 8 * msg.size) :
   simp only [Array.getElem_toList] at result
   exact result
 
+/-- Bit `k` of the bits of a byte string is bit `k % 8` of byte `k / 8`, and false past its end. -/
+theorem messageBits_getD (msg : ByteArray) (k : Nat) :
+    (messageBits msg).getD k false =
+      (EthLib.Base.byteAtOrZero msg (k / 8)).toNat.testBit (k % 8) := by
+  by_cases hk : k < 8 * msg.size
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [messageBits_length]; exact hk),
+      Option.getD_some, messageBits_get msg k hk, EthLib.Base.byteAtOrZero_of_lt (by omega),
+      ByteArray.getElem_eq_getElem_data]
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by rw [messageBits_length]; omega),
+      Option.getD_none, EthLib.Base.byteAtOrZero_of_size_le (by omega)]
+    simp
+
 /-- The bits of two joined byte strings are the bits of the first, then of the second. -/
 theorem messageBits_append (a b : ByteArray) :
     messageBits (a ++ b) = messageBits a ++ messageBits b := by
@@ -176,10 +188,6 @@ theorem absorbBlock_ofLanes {rate : Nat} (hlanes : 8 ∣ rate)
   obtain ⟨m, rfl⟩ := hlanes
   funext x y z
   have hz := z.isLt
-  have hk : x.val + 5 * y.val < 25 := by
-    have := x.isLt
-    have := y.isLt
-    omega
   have address : index x y z = 64 * (x.val + 5 * y.val) + z.val := rfl
   simp only [ofLanes, Keccak.Internal.absorbBlock_lane, UInt64.toBitVec_xor,
     BitVec.getLsbD_xor, absorb, Keccak.Internal.blockLane]
@@ -234,8 +242,6 @@ theorem paddedBlock_eq {rate : Nat} (hr : 0 < rate) (msg : ByteArray)
   have heq : 8 * rate * i.val + j = j + 8 * (rate * i.val) := by
     rw [Nat.mul_assoc, Nat.add_comm]
   have bitBound : 8 * rate * i.val + j < 8 * (Keccak.pad rate msg).size := by
-    have hmul8 : 8 * (rate * i.val + j / 8 + 1) ≤ 8 * (Keccak.pad rate msg).size :=
-      Nat.mul_le_mul_left 8 inside
     omega
   have bit := messageBits_get (Keccak.pad rate msg) (8 * rate * i.val + j) bitBound
   simp only [paddedBits_eq hr] at bit
@@ -248,21 +254,23 @@ theorem paddedBlock_eq {rate : Nat} (hr : 0 < rate) (msg : ByteArray)
     dite_eq_left inside, ByteArray.getElem_eq_getElem_data]
   exact bit
 
+/-- The bits of the zero lane state are the zero state of the model. -/
+theorem ofLanes_zero : ofLanes Keccak.State.zero = fun _ _ _ => false := by
+  funext x y z
+  simp [ofLanes, Keccak.State.lane]
+
 /-- The lane sponge at `rate` bytes absorbs every message to the state of the bit model. -/
 theorem absorbAll_eq {rate : Nat} (hr : 0 < rate) (hlanes : 8 ∣ rate) (msg : ByteArray) :
     ofLanes (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) rate 0x01
         msg.size (Keccak.Internal.laneAt msg))) =
       absorbAll (rateBits := 8 * rate) (Nat.mul_pos (by decide) hr) msg := by
-  have zero : ofLanes Keccak.State.zero = (fun _ _ _ => false) := by
-    funext x y z
-    simp [ofLanes, Keccak.State.lane]
   have values : (List.finRange ((padded (8 * rate) msg).length / (8 * rate))).map Fin.val =
       List.range (Keccak.blockCount rate msg.size) := by
     rw [← padded_blockCount_eq hr]
     apply List.ext_getElem (by simp)
     intro j _ _
     simp
-  rw [Keccak.spongeAbsorb_eq, absorbBlocks_ofLanes hlanes, zero, absorbAll, ← values,
+  rw [Keccak.spongeAbsorb_eq, absorbBlocks_ofLanes hlanes, ofLanes_zero, absorbAll, ← values,
     List.foldl_map]
   simp only [Nat.zero_add, paddedBlock_eq hr]
 
@@ -346,6 +354,21 @@ theorem outputByte_ofLanes (a : Keccak.State) {i : Nat} (hi : i < 200) :
     Fin.ext (by simp only [xy, hdiv]; omega)
   have hz : (8 * i + j) % 64 = 8 * (i % 8) + j := by omega
   simp only [stateBit, ofLanes, zcoord, hx, hy, hz]
+
+/-- Output byte `i` of the bits of a lane state, for `i < 200`, is byte `i` of that state. -/
+theorem outputByte_eq_byte (a : Keccak.State) {i : Nat} (hi : i < 200) :
+    outputByte (ofLanes a) i = a.byte i := by
+  have get := Keccak.getD_bytesOfLane (a.lane ⟨(i / 8) % 5, by omega⟩ ⟨i / 40, by omega⟩) (i % 8)
+    (Nat.mod_lt _ (by decide))
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem
+    (by simp [Keccak.Internal.bytesOfLane]; omega), Option.getD_some] at get
+  -- Lane `((i / 8) % 5, i / 40)` is lane `i / 8`.
+  have lane : a.lane ⟨(i / 8) % 5, by omega⟩ ⟨i / 40, by omega⟩ = a.getD (i / 8) := by
+    rw [Keccak.State.lane_eq_get, ← Keccak.State.getD_val, Keccak.laneIndex_val]
+    congr 1
+    show (i / 8) % 5 + 5 * (i / 40) = i / 8
+    omega
+  rw [outputByte_ofLanes a hi, get, lane, Keccak.State.byte]
 
 /-- Each of the first 32 output bytes of the model is the squeezed Keccak-256 byte. -/
 theorem outputByte_eq_squeeze (a : Keccak.State) (i : Fin 32) :

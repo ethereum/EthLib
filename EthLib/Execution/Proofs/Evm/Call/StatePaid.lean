@@ -173,8 +173,8 @@ private theorem chargeCodeDeposit_paid {meter after : FrameGasMeter} {size : Nat
         omega
       · dsimp only
         omega
-      · simp only [CPSB, OPCODE_KECCAK256_PER_WORD, wordCount, ceil32, WORD_BYTES]
-        by_cases hs : size % 32 = 0 <;> simp only [hs, ↓reduceIte] <;> omega
+      · simp only [CPSB, OPCODE_KECCAK256_PER_WORD, wordCount, WORD_BYTES, Nat.ceilDiv]
+        omega
   · obtain ⟨hle, rfl⟩ := FrameGasMeter.charge_eq_ok h
     exact ⟨rfl, 0, size * CODE_DEPOSIT_PER_BYTE, by dsimp only; omega, by dsimp only; omega,
       Nat.zero_le _⟩

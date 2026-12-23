@@ -13,6 +13,10 @@ requires-python = ">=3.10"
 authors = [{ name = "ethereum" }]
 urls = { homepage = "https://github.com/ethereum/ethlib" }
 
+[project.scripts]
+ethlib-statetest = "ethlib.execution.tools.statetest:main"
+ethlib-t8n = "ethlib.execution.tools.t8n:main"
+
 [project.optional-dependencies]
 # Protocol 12 uses the same 40-byte profile as the spec package in lake-manifest.json.
 pq = ["py-lean-pq==0.25.0; python_version >= '3.11'"]

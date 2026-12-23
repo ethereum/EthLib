@@ -318,14 +318,6 @@ private theorem chainPassesTerminalCheck_of_forkchoiceUpdated
     · simp [hT, pure, Except.pure] at hf
   · rfl
 
-/-- Storing a build keeps the configuration of the transition. -/
-private theorem storeBuild_transition (node : Node) (builder : Builder) (version : Nat)
-    (params : Lean.Json) (id : PayloadId) :
-    (node.storeBuild builder version params id).transition = node.transition := by
-  simp only [storeBuild]
-  repeat' split
-  all_goals rfl
-
 /-- The payload of an update's build, sent back for validation, is valid with its own hash. -/
 theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadStatus}
     {pid : PayloadId} {next : Node} {setup : TrustedSetup} {version' version'' : Nat}
@@ -396,14 +388,7 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
     rw [this, hMid]
     rfl
   have hTr : next.transition = (node.validateHead version params).transition := by
-    have : (node.forkchoiceUpdatedBuildStep builder version params).2.transition =
-        (node.forkchoiceUpdatedStep version params).2.transition := by
-      simp only [forkchoiceUpdatedBuildStep]
-      split
-      · rename_i h
-        rw [h]
-        exact storeBuild_transition _ _ _ _ _
-      · rfl
+    have := forkchoiceUpdatedBuildStep_transition node builder version params
     simp only [hStep] at this
     rw [this, hMid]
     rfl

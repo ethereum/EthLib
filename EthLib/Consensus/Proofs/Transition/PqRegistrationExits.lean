@@ -219,7 +219,7 @@ private theorem ExitBlocked.processBuilderDepositRequest {heze : .hegota ≤ for
     {request : BuilderDepositRequest} (held : ExitBlocked heze index s)
     (computed : processBuilderDepositRequest config checks s gloas request = .ok t) :
     ExitBlocked heze index t := by
-  obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq computed
+  obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders computed
   exact held
 
 /-- A builder exit request keeps it. -/

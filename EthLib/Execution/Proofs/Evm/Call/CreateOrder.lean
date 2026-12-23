@@ -108,17 +108,6 @@ private instance (fork : Fork) (account : Account) : Decidable (DeletedAsEmpty f
   unfold DeletedAsEmpty
   infer_instance
 
-/-- A new account is empty exactly when it is the empty account. -/
-private theorem accountExistsAndIsEmpty_setAccount_self (tx : TransactionState)
-    (address : Address) (account : Account) :
-    (tx.setAccount address (some account)).accountExistsAndIsEmpty address =
-      decide (account = EMPTY_ACCOUNT) := by
-  obtain ⟨nonce, balance, codeHash⟩ := account
-  simp only [accountExistsAndIsEmpty, getAccountOptional_setAccount_self, EMPTY_ACCOUNT,
-    Account.mk.injEq]
-  by_cases h1 : nonce = 0 <;> by_cases h2 : codeHash = EMPTY_CODE_HASH <;>
-    by_cases h3 : balance = 0 <;> simp [h1, h2, h3]
-
 /-- A change sets the new account, or deletes it with its storage when it is deleted as empty. -/
 private theorem viewOf_modifyState {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {f : Account → Except StateError Account} {account : Account}
@@ -211,38 +200,6 @@ private theorem spuriousDragon_le_of_paris_le {fork : Fork} (h : fork ≥ .paris
     fork ≥ .spuriousDragon :=
   Nat.le_trans (by decide) h
 
-/-- A move of ether is a debit, then a credit. -/
-private theorem moveEther_split {fork : Fork} {tx moved : TransactionState}
-    {sender recipient : Address} {amount : U256}
-    (h : tx.moveEther fork sender recipient amount = .ok moved) : ∃ debited,
-      tx.modifyState fork sender (Account.debit sender amount) = .ok debited ∧
-      debited.modifyState fork recipient (Account.credit recipient amount) = .ok moved := by
-  unfold moveEther at h
-  cases h1 : tx.modifyState fork sender (Account.debit sender amount) with
-  | error e => rw [h1] at h; cases h
-  | ok debited => rw [h1] at h; exact ⟨debited, rfl, h⟩
-
-/-- A debit that succeeds leaves at least the amount, and takes it. -/
-private theorem debit_ok {sender : Address} {amount : U256} {before after : Account}
-    (h : Account.debit sender amount before = .ok after) :
-    ¬ before.balance < amount ∧ after = { before with balance := before.balance - amount } := by
-  unfold Account.debit at h
-  split at h
-  · cases h
-  · rename_i hfunds
-    exact ⟨hfunds, by cases h; rfl⟩
-
-/-- A credit that succeeds stays below 2^256, and adds the amount. -/
-private theorem credit_ok {recipient : Address} {amount : U256} {before after : Account}
-    (h : Account.credit recipient amount before = .ok after) :
-    before.balance.toNat + amount.toNat < 2 ^ 256 ∧
-      after = { before with balance := before.balance + amount } := by
-  unfold Account.credit at h
-  split at h
-  · rename_i hfit
-    exact ⟨hfit, by cases h; rfl⟩
-  · cases h
-
 /-! ## The two orders -/
 
 /-- The reads after a creation that moves `value` from the caller to the target.
@@ -275,13 +232,13 @@ private theorem viewOf_moveEther_prepareCreation {fork : Fork}
     -- The reads are those of the creation.
     viewOf prepared =
       createdView fork (viewOf tx) caller target callerAccount (tx.getAccount target) value := by
-  obtain ⟨debited, h1, h2⟩ := moveEther_split hmove
+  obtain ⟨debited, h1, h2⟩ := moveEther_eq_ok_iff_debit_credit.mp hmove
   have hgc : tx.getAccount caller = callerAccount := by
     rw [getAccount_eq_viewOf]
     simp [viewOf, hcaller]
   obtain ⟨acc1, hd, -⟩ := modifyState_eq_ok_iff.mp h1
   rw [hgc] at hd
-  obtain ⟨-, rfl⟩ := debit_ok hd
+  obtain ⟨-, rfl⟩ := Account.debit_eq_ok_iff.mp hd
   -- The caller keeps its nonce, so the debit never deletes it.
   have v1 := viewOf_modifyState_keep (by rw [hgc]; exact hd) h1
     (not_deletedAsEmpty_of_nonce (fork := fork)
@@ -291,7 +248,7 @@ private theorem viewOf_moveEther_prepareCreation {fork : Fork}
     simp [CreationView.setAccount, Ne.symm hne]
   obtain ⟨acc2, hcr, -⟩ := modifyState_eq_ok_iff.mp h2
   rw [hga] at hcr
-  obtain ⟨-, rfl⟩ := credit_ok hcr
+  obtain ⟨-, rfl⟩ := Account.credit_eq_ok_iff.mp hcr
   have v2 := viewOf_modifyState (by rw [hga]; exact hcr) h2
   rw [viewOf_prepareCreation (by rw [(moveEther_nonce_codeHash hmove target).1]; exact guard)
     hprepare]
@@ -495,9 +452,9 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
   generalize message.currentTarget = target at *
   generalize message.value = value at *
   -- Moving first: the debit of the caller, then the credit of the target, which keeps both.
-  obtain ⟨debited, h1, h2⟩ := moveEther_split hmove
+  obtain ⟨debited, h1, h2⟩ := moveEther_eq_ok_iff_debit_credit.mp hmove
   obtain ⟨acc1, hd, -⟩ := modifyState_eq_ok_iff.mp h1
-  obtain ⟨hfunds, rfl⟩ := debit_ok hd
+  obtain ⟨hfunds, rfl⟩ := Account.debit_eq_ok_iff.mp hd
   rw [modifyState_eq_keep hd (not_deletedAsEmpty_of_nonce hnonce), Except.ok.injEq] at h1
   subst h1
   have hgt : ((tx.recordAccountRead caller).setAccount caller
@@ -506,7 +463,7 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
     simp [getAccount, getAccountOptional_setAccount_of_ne _ _ (Ne.symm hne)]
   obtain ⟨acc2, hcr, -⟩ := modifyState_eq_ok_iff.mp h2
   rw [hgt] at hcr
-  obtain ⟨hfit, rfl⟩ := credit_ok hcr
+  obtain ⟨hfit, rfl⟩ := Account.credit_eq_ok_iff.mp hcr
   rw [modifyState_eq_keep (by rw [hgt]; exact hcr)
     (not_deletedAsEmpty_of_balance (add_ne_zero_of_fit hvalue hfit)), Except.ok.injEq] at h2
   subst h2
@@ -600,19 +557,14 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
     congr 1
     unfold touchAccount
     split <;> apply eq_of_fields
-    -- Only the written accounts and the read accounts come in another order.
+    -- Only the written accounts come in another order.
     all_goals try rfl
-    all_goals first
-      | (apply Std.ExtTreeMap.ext_getElem?
-         intro other
-         simp only [accountWrites_setAccount, accountWrites_recordAccountRead, accountWrites_wipe,
-           Std.ExtTreeMap.getElem?_insert, Std.compare_eq_iff_eq]
-         by_cases h1 : target = other <;> by_cases h2 : caller = other <;> simp [h1, h2])
-      | (apply Std.ExtTreeSet.ext_mem
-         intro other
-         simp only [accountReads_setAccount, accountReads_recordAccountRead, accountReads_wipe,
-           Std.ExtTreeSet.mem_insert, Std.compare_eq_iff_eq]
-         by_cases h1 : target = other <;> by_cases h2 : caller = other <;> simp [h1, h2])
+    all_goals
+      apply Std.ExtTreeMap.ext_getElem?
+      intro other
+      simp only [accountWrites_setAccount, accountWrites_recordAccountRead, accountWrites_wipe,
+        Std.ExtTreeMap.getElem?_insert, Std.compare_eq_iff_eq]
+      by_cases h1 : target = other <;> by_cases h2 : caller = other <;> simp [h1, h2]
 
 /-- Moving a zero value, then preparing the target, reads as the start of a creation.
 

@@ -83,7 +83,7 @@ def provesKey (env : FrameTxEnv) (verifier : Address) (key : ByteArray) : Bool :
 def keyReadCost (fork : Fork) (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
     (target : Address) (slot : Bytes32) : Nat :=
   -- Each slot is distinct, so its price depends only on the warm keys at entry.
-  sloadCost fork (!warm[target]?.any (·.contains slot))
+  sloadCost fork (if warm[target]?.any (·.contains slot) then .warm else .cold)
 
 /-- Check the key of a keyed account against the resolved claims of its transaction.
 

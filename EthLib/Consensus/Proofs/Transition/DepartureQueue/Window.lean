@@ -513,16 +513,17 @@ theorem exitChurnLimitAtFork_le_of_forks {f h : Fork} {s : BeaconState preset f}
     simp only [exitChurnLimitAtFork, late, ↓reduceIte, getActivationExitChurnLimit, bind_ok_iff,
       pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨whole, wholeOk, rfl⟩ := computed
-    obtain ⟨sum, sumOk, -, rfl⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
-    refine ⟨roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-      (sum / config.CHURN_LIMIT_QUOTIENT_GLOAS)), ?_, ?_⟩
-    · simp only [exitChurnLimitAtFork, targetLate, ↓reduceIte]
-      exact getExitChurnLimit_ok_iff.mpr ⟨sum, total.trans sumOk, ordered.exitQuotient, rfl⟩
-    · rw [UInt64.toNat_min, toNat_roundToIncrement, toNat_roundToIncrement, UInt64.toNat_max,
-        UInt64.toNat_max, UInt64.toNat_div, UInt64.toNat_div]
-      exact Nat.le_trans (Nat.min_le_right _ _) (round_le_round (max_le_max_left _
-        (Nat.div_le_div_left (UInt64.le_iff_toNat_le.mp ordered.exitShare)
-          (toNat_pos_of_ne ordered.exitQuotient))))
+    obtain ⟨sum, sumOk, -, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+    -- The churn of the earlier fork is computed, so the increment is not zero.
+    have later := (roundToIncrement_ok_iff (amount := max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+      (sum / config.CHURN_LIMIT_QUOTIENT_GLOAS))).mpr ⟨(roundToIncrement_ok_iff.mp rounded).1, rfl⟩
+    refine ⟨_, (ite_eq_left targetLate).trans (getExitChurnLimit_ok_iff.mpr
+      ⟨sum, total.trans sumOk, ordered.exitQuotient, later⟩), ?_⟩
+    rw [UInt64.toNat_min, toNat_roundToIncrement rounded, toNat_roundToIncrement later,
+      UInt64.toNat_max, UInt64.toNat_max, UInt64.toNat_div, UInt64.toNat_div]
+    exact Nat.le_trans (Nat.min_le_right _ _) (round_le_round (max_le_max_left _
+      (Nat.div_le_div_left (UInt64.le_iff_toNat_le.mp ordered.exitShare)
+        (toNat_pos_of_ne ordered.exitQuotient))))
   · -- Both forks are before Gloas, so both churns read the same total by the same rule.
     refine ⟨rate, ?_, Nat.le_refl _⟩
     rw [← computed]
@@ -557,28 +558,32 @@ theorem consolidationChurnLimit_le_of_forks {f h : Fork} {s : BeaconState preset
       simp [getActivationExitChurnLimit, wholeOk, bind, Except.bind, pure, Except.pure]
     -- In Electra the consolidation churn is the balance churn less the activation and exit churn.
     have parts := getConsolidationChurnLimit_add (Nat.lt_of_not_ge late) computed exitOk wholeOk
-    obtain ⟨sum, sumOk, -, rfl⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
-    refine ⟨roundToIncrement preset (sum / config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT), ?_, ?_⟩
-    · simp [getConsolidationChurnLimit, targetLate, liftArith, Uint64.divChecked, total, sumOk,
-        ordered.consolidationQuotient, bind, Except.bind, Except.mapError, pure, Except.pure]
-    · -- A positive Electra consolidation churn needs a balance churn above the cap.
-      --
-      -- That balance churn is above the least churn, so it is the rounded share of the total.
-      have floor := UInt64.le_iff_toNat_le.mp ordered.floor
-      have shares := round_le_round (increment := preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-        (Nat.div_le_div_left (a := sum.toNat)
-          (UInt64.le_iff_toNat_le.mp ordered.consolidationShare)
-          (toNat_pos_of_ne ordered.consolidationQuotient))
-      rw [UInt64.toNat_min, toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div] at parts
-      rw [toNat_roundToIncrement, UInt64.toNat_div]
-      have rounded := Nat.mod_le (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
-        (sum.toNat / config.CHURN_LIMIT_QUOTIENT.toNat)) preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-      rcases Nat.le_total config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
-        (sum.toNat / config.CHURN_LIMIT_QUOTIENT.toNat) with low | high
-      · rw [Nat.max_eq_right low] at parts rounded
-        omega
-      · rw [Nat.max_eq_left high] at parts rounded
-        omega
+    obtain ⟨sum, sumOk, -, wholeRounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+    -- The churn of the earlier fork is computed, so the increment is not zero.
+    have later := (roundToIncrement_ok_iff
+      (amount := sum / config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT)).mpr
+        ⟨(roundToIncrement_ok_iff.mp wholeRounded).1, rfl⟩
+    refine ⟨_, (getConsolidationChurnLimit_ok_iff_of_gloas targetLate).mpr
+      ⟨sum, total.trans sumOk, ordered.consolidationQuotient, later⟩, ?_⟩
+    -- A positive Electra consolidation churn needs a balance churn above the cap.
+    --
+    -- That balance churn is above the least churn, so it is the rounded share of the total.
+    have floor := UInt64.le_iff_toNat_le.mp ordered.floor
+    have shares := round_le_round (increment := preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+      (Nat.div_le_div_left (a := sum.toNat)
+        (UInt64.le_iff_toNat_le.mp ordered.consolidationShare)
+        (toNat_pos_of_ne ordered.consolidationQuotient))
+    rw [UInt64.toNat_min, toNat_roundToIncrement wholeRounded, UInt64.toNat_max,
+      UInt64.toNat_div] at parts
+    rw [toNat_roundToIncrement later, UInt64.toNat_div]
+    have rounded := Nat.mod_le (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
+      (sum.toNat / config.CHURN_LIMIT_QUOTIENT.toNat)) preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+    rcases Nat.le_total config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
+      (sum.toNat / config.CHURN_LIMIT_QUOTIENT.toNat) with low | high
+    · rw [Nat.max_eq_right low] at parts rounded
+      omega
+    · rw [Nat.max_eq_left high] at parts rounded
+      omega
   · -- Both forks are before Gloas, so both churns read the same total by the same rule.
     refine ⟨rate, ?_, Nat.le_refl _⟩
     rw [← computed]

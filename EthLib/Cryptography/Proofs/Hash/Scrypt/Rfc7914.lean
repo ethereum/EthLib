@@ -109,7 +109,6 @@ theorem toModel_salsa208Core (s : State) :
 private theorem uint32Bytes_eq_leBytes (w : UInt32) :
     [uint32Byte w 0, uint32Byte w 1, uint32Byte w 2, uint32Byte w 3] =
       leBytes 4 w.toNat := by
-  have hw := w.toNat_lt
   simp only [leBytes, List.cons.injEq, and_true]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.mp <;>
     simp [uint32Byte, UInt32.toNat_toUInt8, UInt32.toNat_shiftRight, Nat.shiftRight_eq_div_pow,
@@ -275,7 +274,6 @@ private theorem filter_range_parity (b : Nat) (hb : b < 2) :
 theorem blockMixCore_eq_spec (r : Nat) (positive : 0 < r) (input : MixBlock r) :
     (blockMixCore r positive input).val.data.toList =
       Rfc7914.blockMix r input.val.data.toList := by
-  have size := input.property
   have previous := State.toList_bytes_ofBytes input.val (128 * r - 64) (by omega)
   have last : List.take 64 (List.drop (128 * r - 64) input.val.data.toList) =
       Rfc7914.block64 input.val.data.toList (2 * r - 1) := by

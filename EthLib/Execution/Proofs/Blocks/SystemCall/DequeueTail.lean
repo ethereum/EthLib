@@ -123,7 +123,6 @@ theorem move_then_pending
       returnData) Q := by
   have hl : ∀ i, i < 30 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have hscale := one_le_storageGasScale fork
-  have ht := (r 3).isLt
   have hnh : add (r 2) (BitVec.ofNat 256 c) = BitVec.ofNat 256 ((r 2).toNat + c) := by
     apply BitVec.eq_of_toNat_eq
     simp only [add, BitVec.toNat_add, BitVec.toNat_ofNat]
@@ -627,7 +626,6 @@ theorem spec_head
     have h : Nat.min ((r 3).toNat - (r 2).toNat) max ≤ (r 3).toNat - (r 2).toNat :=
       Nat.min_le_left _ _
     omega
-  have ht := (r 3).isLt
   have hsz := hc.size_lt
   generalize hc' : numDequeued max r = c at hc2 hle hMs ⊢
   have hcm : size * c < 2 ^ 256 := Nat.lt_of_le_of_lt (Nat.mul_le_mul_left size hc2) hmax

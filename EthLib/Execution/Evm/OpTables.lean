@@ -115,7 +115,7 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   | .keccak256 => OPCODE_KECCAK256_BASE
   | .address => OPCODE_ADDRESS
   -- From Berlin, a warm access, and a cold one costs more, by EIP-2929.
-  | .balance => balanceCost fork false
+  | .balance => balanceCost fork .warm
   | .origin => OPCODE_ORIGIN
   | .caller => OPCODE_CALLER
   | .callvalue => OPCODE_CALLVALUE
@@ -126,12 +126,12 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   | .codesize => OPCODE_CODESIZE
   | .codecopy => OPCODE_CODECOPY_BASE
   | .gasprice => OPCODE_GASPRICE
-  | .extcodesize | .extcodecopy => externalBaseCost fork false
+  | .extcodesize | .extcodecopy => externalBaseCost fork .warm
   -- EIP-7851: `SETSELFDELEGATE_ACCESS_GAS` for each attempt, and the write on top.
   | .setselfdelegate => SETSELFDELEGATE_ACCESS_GAS
   | .returndatasize => OPCODE_RETURNDATASIZE
   | .returndatacopy => OPCODE_RETURNDATACOPY_BASE
-  | .extcodehash => extcodehashCost fork false
+  | .extcodehash => extcodehashCost fork .warm
   | .blockhash => OPCODE_BLOCKHASH
   | .coinbase => OPCODE_COINBASE
   | .timestamp => OPCODE_TIMESTAMP
@@ -148,7 +148,7 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   | .mload => OPCODE_MLOAD_BASE
   | .mstore => OPCODE_MSTORE_BASE
   | .mstore8 => OPCODE_MSTORE8_BASE
-  | .sload => sloadCost fork false
+  | .sload => sloadCost fork .warm
   -- From Istanbul, EIP-2200 prices a write that changes nothing as a read.
   --
   -- From Berlin, that read is a warm access, by EIP-2929.
@@ -177,7 +177,7 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   -- The init code, the hash of CREATE2 and the gas passed on are dynamic.
   | .create | .create2 => createBaseCost fork
   -- The access, the value, a new account, a delegate and the gas passed on are dynamic.
-  | .call | .callcode | .delegatecall | .staticcall => callBaseCost fork false
+  | .call | .callcode | .delegatecall | .staticcall => callBaseCost fork .warm
   -- A cold or a new beneficiary is dynamic.
   | .selfdestruct => selfdestructBaseCost fork
   -- EIP-8141: APPROVE pays only for the growth of memory, as RETURN does.

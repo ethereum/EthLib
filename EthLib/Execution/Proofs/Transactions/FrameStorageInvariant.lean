@@ -229,7 +229,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     exact good.of_sameWrites hw hp hcr (proveClaim_pendingCode hc)
   rw [ite_eq_right proof] at h
   by_cases short : frame.limits.execution.toNat <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at h
     cases h
     exact good

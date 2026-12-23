@@ -162,7 +162,6 @@ theorem exists_lanesBytes_eq {l : List UInt8} (h : 8 ∣ l.length) : ∃ a, lane
   refine ⟨(List.range n).toArray.map fun j => laneAt ⟨l.toArray⟩ (8 * j), ?_⟩
   apply List.ext_getElem (by simp [hn])
   intro i h1 h2
-  have hi : i < 8 * n := by simpa [hn] using h2
   rw [List.getElem_eq_getD (fallback := 0), List.getElem_eq_getD (fallback := 0),
     show i = 8 * (i / 8) + i % 8 by omega, lanesBytes,
     getD_flatMap_bytesOfLane _ _ _ (by omega)]

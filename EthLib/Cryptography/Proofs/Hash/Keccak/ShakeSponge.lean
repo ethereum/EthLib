@@ -206,7 +206,8 @@ def paddingShake (rate len : Nat) : ByteArray :=
 def padShake (rate : Nat) (msg : ByteArray) : ByteArray :=
   msg ++ paddingShake rate msg.size
 
-private theorem size_paddingShake (rate len : Nat) :
+/-- The SHAKE256 padding of a message of `len` bytes has `rate - len % rate` bytes. -/
+theorem size_paddingShake (rate len : Nat) :
     (paddingShake rate len).size = rate - len % rate := by
   simp [paddingShake, ByteArray.size]
 
@@ -688,7 +689,6 @@ private theorem absorbBlock_padShake_last (S : State) (msg : ByteArray) :
       have hlt8 : bit % 8 < 8 := by omega
       have heq : 8 * (bit / 8) % 64 + bit % 8 = bit := by omega
       simpa [UInt64.toBitVec_toUInt8, UInt64.toBitVec_shiftRight, hlt8, heq] using hbj
-    have hbp : msg.size % RATE_256 < RATE_256 := Nat.mod_lt _ (by decide)
     have hxor : (Internal.xorBlockByte RATE_256
         (Internal.absorbBlock RATE_256 S (Internal.laneAt (pad RATE_256 msg))
           (RATE_256 * (blockCount RATE_256 msg.size - 1)))
@@ -753,8 +753,7 @@ private theorem absorbBlock_padShake_last (S : State) (msg : ByteArray) :
       have hpos : RATE_256 * (blockCount RATE_256 msg.size - 1) +
           8 * (x.val + 5 * y.val) + i ≠ msg.size := by omega
       simp [hpos]
-  · have hbp : msg.size % RATE_256 < RATE_256 := Nat.mod_lt _ (by decide)
-    have hxor : (Internal.xorBlockByte RATE_256
+  · have hxor : (Internal.xorBlockByte RATE_256
         (Internal.absorbBlock RATE_256 S (Internal.laneAt (pad RATE_256 msg))
           (RATE_256 * (blockCount RATE_256 msg.size - 1)))
         (msg.size % RATE_256) 0x1E).lane x y =

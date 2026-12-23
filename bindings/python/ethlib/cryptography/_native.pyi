@@ -2270,6 +2270,14 @@ def tx_trace_eip3155(fork: str, chain_id: int, tx: bytes, state: bytes, env: byt
     """The trace of one transaction in the lines of EIP-3155: one per step, then the summary."""
     ...
 
+def state_test(text: str, trace: bool, /) -> tuple[list[str], str, bool]:
+    """Run each post entry of each test of a state test file, given as its text."""
+    ...
+
+def t8n(fork: str, chain_id: str, alloc: str, env: str, txs: str, reward: str, /) -> tuple[str, str, str]:
+    """Run a t8n: the alloc, environment and transactions files, given as texts, at a network."""
+    ...
+
 def tx_network_check(fork: str, network: bytes, /) -> bytes:
     """Check the network form of a transaction with blobs at the named fork."""
     ...

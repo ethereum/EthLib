@@ -35,8 +35,6 @@ theorem readPreamble_encode {n : Nat} (rest : List UInt8) (hn : n ≤ maxUncompr
     omega
   have hlen := Encoding.Varint.length_encodeAux_le n preambleMaxLength
   have hidx := Encoding.Varint.findIdx_encodeAux rest (by decide) hn' hlen
-  have hpos : 0 < (Encoding.Varint.encodeAux n preambleMaxLength).length :=
-    List.length_pos_iff.mpr (Encoding.Varint.encodeAux_ne_nil (by decide))
   -- The last byte of the encoding lies inside the five-byte window.
   have hw : ((Encoding.Varint.encodeAux n preambleMaxLength ++ rest).take
       preambleMaxLength).findIdx (·.toNat < Encoding.Varint.continuation) <
@@ -202,7 +200,6 @@ theorem decompressElements_succ_fuel (declared : Nat) (input : List UInt8) (out 
       | nil => rfl
       | cons tag rest =>
           simp only [List.length_cons] at h
-          have hr : rest.length ≤ fuel := by omega
           -- Every recursive call reads a suffix of the rest.
           simp (disch := simp only [List.length_drop]; omega) only [decompressElements, ih]
           congr

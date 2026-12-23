@@ -46,7 +46,6 @@ private theorem saturatingSub_ne_succ {epoch : UInt64} (noWrap : epoch + 1 ≠ 0
 
 private theorem ne_add_one (epoch : UInt64) : epoch ≠ epoch + 1 := by
   intro same
-  have bound := epoch.toNat_lt
   have value := congrArg UInt64.toNat same
   simp only [UInt64.toNat_add, UInt64.toNat_one] at value
   omega

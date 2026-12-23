@@ -1178,7 +1178,6 @@ private theorem cut_balance_le
   have half := Internal.depthFin_lt_half h
   have finSplit : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
-  have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have late : (getCurrentEpoch pulled).toNat + 1 < wP.withdrawableEpoch.toNat := by
     omega
   have notWithdrawn : (pinTerms config pulled anc fin).withdrawnRB v.toNat = false := by
@@ -1229,7 +1228,6 @@ private theorem cut_balance_le
       | none => simp [f] at flagS
       | some u => exact (Array.getElem?_eq_some_iff.mp f).1)
     obtain ⟨c, toC, fromC, cutC, insideC, clean, before, startEB, -⟩ := first
-    have incPos := h.bands.1
     have remainder := Nat.mod_le (actualBalanceAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat)
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat
     refine le_max_of_le_right
@@ -1711,8 +1709,6 @@ theorem budget_branchR
           wP.withdrawableEpoch.toNat := by
         have same : (getCurrentEpoch split).toNat = (getCurrentEpoch b).toNat := by
           rw [sameEpoch]
-        have late : (getCurrentEpoch m.state).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
-            wP.withdrawableEpoch.toNat := withdrawable
         omega
       simpa [foundP] using key
     refine ⟨cut, ?_⟩
@@ -2684,9 +2680,6 @@ theorem earlier_charge
     -- The Electra premise rules this case out until the other steps drop it.
     have top := Internal.effective_le_max_pre (shared.append (fromFin.append pre)) h.genesis h.caps
       (Nat.lt_of_le_of_lt aFork before) i
-    have cut : Internal.topUpC tailC highC i ≤ Internal.credC tailC highC i := by
-      unfold Internal.credC
-      omega
     omega
   rw [← fits] at sources
   have finalized := UInt64.le_iff_toNat_le.mp h.finalized

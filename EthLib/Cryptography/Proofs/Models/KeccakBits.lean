@@ -8,7 +8,7 @@ The source is [FIPS 202][fips202]:
 - sections 3.1 to 3.4 define the state and permutation;
 - section 4, Algorithm 8, defines the sponge;
 - section 5.1, Algorithm 9, defines pad10*1;
-- section 5.2 defines KECCAK[c];
+- sections 5.2 and 6.2 define KECCAK[c] and SHAKE256;
 - Appendix B.1 orders bits within each byte from least significant to most significant.
 
 Keccak-256 is KECCAK[512] with a 256-bit output.
@@ -219,5 +219,24 @@ def keccak256 (msg : ByteArray) : Vector UInt8 32 :=
 /-- Original Keccak-512, FIPS 202 sections 4 and 5.2, at the 576-bit rate. -/
 def keccak512 (msg : ByteArray) : Vector UInt8 64 :=
   sponge (rateBits := 576) (by decide) (by decide) msg
+
+/-- SHAKE256, FIPS 202 section 6.2: `SHAKE256(M, d) = KECCAK[512](M || 1111, d)`.
+
+The output is `outBytes` bytes, so `d = 8 * outBytes`. -/
+def shake256 (msg : ByteArray) (outBytes : Nat) : Vector UInt8 outBytes :=
+  -- Section 6.2: `N = M || 1111`.
+  let N := messageBits msg ++ [true, true, true, true]
+  -- Algorithm 8, step 1: `P = N || pad(r, m)` for the `m` bits of `N`, with `r = 1600 - 512`.
+  let P := N ++ padding 1088 N.length
+  -- Steps 2 to 6: from `S = 0^b`, `S = f(S ⊕ (P_i || 0^c))` for each block `P_i` of `r` bits.
+  --
+  -- Step 1 fills the last block, so no read goes past the end of `P`.
+  let S := (List.range (P.length / 1088)).foldl (fun S i =>
+    permutation (absorb S (Vector.ofFn fun j : Fin 1088 => P.getD (1088 * i + j) false)))
+    (fun _ _ _ => false)
+  -- Steps 7 to 10: `Z = Trunc_r(S) || Trunc_r(f(S)) || Trunc_r(f(f(S))) || ...`, cut to `d` bits.
+  Vector.ofFn fun i =>
+    -- Byte `i` of `Z` is byte `i % 136` of `S` after `i / 136` more calls of `f`.
+    outputByte ((List.range (i.val / 136)).foldl (fun S _ => permutation S) S) (i.val % 136)
 
 end EthLib.Cryptography.Models.KeccakBits

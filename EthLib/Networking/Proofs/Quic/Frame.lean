@@ -275,7 +275,6 @@ theorem valid_ack_iff_sum_le
   · intro fits
     have twice := two_mul_length_le_of_ackRangesValid _ _
       ((ackRangesValid_iff_sum_le (a.largest.val - a.firstRange.val) a.ranges).mpr (by omega))
-    have bound := a.largest.isLt
     omega
 
 /-- A decoded ACK frame acknowledges no negative packet number, RFC 9000 §19.3.1. -/

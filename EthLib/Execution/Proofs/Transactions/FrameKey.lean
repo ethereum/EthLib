@@ -128,7 +128,9 @@ theorem checkAccountKey_paid_reads
   generalize keyReadCost fork warm target (KEY_SLOT + 2).toBeBytes = last
   -- Split first at each shortfall, then at the length boundaries.
   repeat' split
-  all_goals simp only [Option.some_ne_none, true_iff, false_iff, true_and] <;> omega
+  all_goals
+    simp only [Option.some_ne_none, true_iff, false_iff, true_and]
+    omega
 
 /-- A keyed account's indicator cannot be the empty code. -/
 theorem codeHash_ne_empty_of_isKeyedAccount {state : TransactionState} {target : Address}
@@ -163,7 +165,7 @@ theorem executeFrame_keyedVerify_success
     -- Its receipt records success.
     (success : outcome.receipt.status = .success) :
     -- The check has the gas left after target access.
-    let access := accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+    let access := accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
     let state := run.state.recordAccountRead target
     let check := checkAccountKey fork state env target (frame.limits.execution.toNat - access)
       run.journal.warmKeys
@@ -193,7 +195,7 @@ theorem executeFrame_keyedVerify_success
     verifyApproval, Bool.false_eq_true, verifyKeyCheck, false_or] at ran
   dsimp only
   by_cases short : frame.limits.execution.toNat <
-      accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+      accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at ran
     cases ran
     cases success
@@ -240,12 +242,12 @@ theorem executeFrame_keyedVerify_failure
     -- The frame runs to completion.
     (ran : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     -- The execution limit covers the target access.
-    (paid : accountAccessCost fork (target ∉ frameWarm fork blockEnv run) ≤
+    (paid : accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- Verification failed after entry.
     (failed : outcome.receipt.status = .failure) :
     -- A bad scope or nonempty data can prevent the key reads.
-    let access := accountAccessCost fork (target ∉ frameWarm fork blockEnv run)
+    let access := accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
     let state := run.state.recordAccountRead target
     let check := verifyKeyCheck fork state env frame target false
       (frame.limits.execution.toNat - access) run.journal.warmKeys
@@ -307,7 +309,7 @@ theorem executeFrame_keyedSetDelegate_success
     -- Check the key in storage at the start of this frame with the gas left after entry.
     let sender := env.tx.sender
     let budget := frame.limits.execution.toNat
-    let access := accountAccessCost fork (sender ∉ frameWarm fork blockEnv run)
+    let access := accountAccessCost fork (AccessKind.of sender (frameWarm fork blockEnv run))
     let state := run.state.recordAccountRead sender
     let check := checkAccountKey fork state env sender (budget - access) run.journal.warmKeys
     -- The frame paid for entry, and the sender covered the transfer to itself.
@@ -342,7 +344,7 @@ theorem executeFrame_keyedSetDelegate_success
   have hk : runsKeyedSetDelegate fork (run.state.recordAccountRead env.tx.sender)
       env frame env.tx.sender precompiles = true := keyed
   -- A frame that cannot pay for entry fails.
-  have paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+  have paid : accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat := by
     refine Nat.not_lt.mp fun short => ?_
     rw [executeFrame_of_lt_access (by simp [mode]) (by rwa [ht])] at ran
@@ -390,7 +392,7 @@ theorem executeFrame_keyedSetDelegate_failure
     (keyed : runsKeyedSetDelegate fork run.state env frame (env.tx.resolveTarget frame)
       precompiles = true)
     -- The frame pays for entry.
-    (paid : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+    (paid : accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The sender can cover the transfer to itself.
     (balance : frame.value.toNat ≤ (run.state.getAccount env.tx.sender).balance.toNat)
@@ -401,7 +403,7 @@ theorem executeFrame_keyedSetDelegate_failure
     -- A malformed destination prevents any key reads.
     let sender := env.tx.sender
     let budget := frame.limits.execution.toNat
-    let access := accountAccessCost fork (sender ∉ frameWarm fork blockEnv run)
+    let access := accountAccessCost fork (AccessKind.of sender (frameWarm fork blockEnv run))
     let state := run.state.recordAccountRead sender
     let delegate := setDelegateRecipient frame.data
     let check := keyedSetDelegateCheck fork state env sender delegate (budget - access)

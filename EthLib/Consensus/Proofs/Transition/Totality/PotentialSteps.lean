@@ -956,7 +956,7 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     consolidationsOk
   have builders := PotentialRiseOn.foldlM_zero (P := PotentialShape epoch) (epoch := epoch)
     (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact PotentialRise.of_same rfl rfl rfl rfl rfl) buildersOk
   have exits := PotentialRiseOn.foldlM_zero (P := PotentialShape epoch) (epoch := epoch)
     (fun _ _ _ ok => by
@@ -1046,7 +1046,7 @@ theorem addValidatorToRegistry_potential {s t : BeaconState preset fork}
     unfold potentialShareAt potentialShare
     rw [pushed, Array.getElem?_push_size, fresh]
     have effective := UInt64.le_iff_toNat_le.mp
-      (getValidatorFromDeposit_effectiveBalance_le (preset := preset) (fork := fork)
+      (validatorOfDeposit_effectiveBalance_le (preset := preset) (fork := fork)
         (extras := extras) key credentials amount)
     simp only [Option.map_some, Option.getD_some]
     split

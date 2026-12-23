@@ -15,6 +15,8 @@ public import EthLib.Execution.Exports.Pow
 public import EthLib.Execution.Exports.Precompiles
 public import EthLib.Execution.Exports.Rpc
 public import EthLib.Execution.Exports.State
+public import EthLib.Execution.Exports.StateTest
+public import EthLib.Execution.Exports.T8n
 public import EthLib.Execution.Exports.Transactions
 public import EthLib.Execution.Exports.Transition
 public import EthLib.Execution.Exports.Trie

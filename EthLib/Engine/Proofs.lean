@@ -23,6 +23,7 @@ public import EthLib.Engine.Proofs.Node.Custody
 public import EthLib.Engine.Proofs.Node.Grounded
 public import EthLib.Engine.Proofs.Node.LatestValid
 public import EthLib.Engine.Proofs.Node.Proposal
+public import EthLib.Engine.Proofs.Node.ProposalReplay
 public import EthLib.Engine.Proofs.Node.Replay
 public import EthLib.Engine.Proofs.Node.ReplayRuns
 public import EthLib.Engine.Proofs.Node.View

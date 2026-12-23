@@ -61,7 +61,7 @@ private theorem slashFlags_addValidator {state after : BeaconState preset fork}
   · simp [Array.getElem?_push, before, Nat.ne_of_lt before]
   · by_cases atEnd : i = state.validators.data.size
     · subst i
-      simp [getValidatorFromDeposit]
+      simp [validatorOfDeposit, validatorOfRounded]
     · simp [Array.getElem?_push, before, atEnd]
 
 /-- The existing epoch traversal preserves default-false positional slashing flags. -/

@@ -84,15 +84,15 @@ theorem mask_take (destId : NodeId) (iv : Vector UInt8 16) (data : List UInt8) (
   simp only [mask, Aes.ctr, List.toList_toArray, List.size_toArray, ByteArray.size,
     List.length_take]
   -- Both sides use the blocks of the whole data, which cover the prefix too.
-  have hn : (min k data.length + 15) / 16 + ((data.length + 15) / 16 -
-      (min k data.length + 15) / 16) = (data.length + 15) / 16 := by
-    have : (min k data.length + 15) / 16 ≤ (data.length + 15) / 16 :=
+  have hn : (min k data.length).ceilDiv 16 + (data.length.ceilDiv 16 -
+      (min k data.length).ceilDiv 16) = data.length.ceilDiv 16 := by
+    have : (min k data.length).ceilDiv 16 ≤ data.length.ceilDiv 16 :=
       Nat.div_le_div_right (by omega)
     omega
   have hmore := xorKeystream_add (Aes.ciph .aes128 (maskingKey destId)) 128
-    ((min k data.length + 15) / 16)
-    ((data.length + 15) / 16 - (min k data.length + 15) / 16) iv (data.take k)
-    (by simp [List.length_take]; omega)
+    ((min k data.length).ceilDiv 16)
+    (data.length.ceilDiv 16 - (min k data.length).ceilDiv 16) iv (data.take k)
+    (by simp [List.length_take, Nat.ceilDiv]; omega)
   rw [hn] at hmore
   rw [← hmore, xorKeystream_take]
 

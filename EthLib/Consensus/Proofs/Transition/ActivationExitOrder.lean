@@ -58,15 +58,9 @@ def ActivationExitOrPassed (s : BeaconState preset fork) : Prop :=
 
 namespace ActivationExitOrder
 
-private theorem far_max (e : Epoch) : e ≤ FAR_FUTURE_EPOCH := by
-  have := e.toNat_lt
-  change e.toNat ≤ (FAR_FUTURE_EPOCH).toNat
-  change e.toNat ≤ 18446744073709551615
-  omega
-
 private theorem exit_pending {v : Validator} (ordered : v.activationEpoch ≤ v.exitEpoch)
     (pending : v.activationEpoch = FAR_FUTURE_EPOCH) : v.exitEpoch = FAR_FUTURE_EPOCH := by
-  exact UInt64.le_antisymm (far_max _) (pending ▸ ordered)
+  exact UInt64.le_antisymm (le_farFuture _) (pending ▸ ordered)
 
 /-- An assigned exit comes at least the seed lookahead and one epoch after the activation. -/
 private def Gap (preset : Preset) (v : Validator) : Prop :=
@@ -218,7 +212,7 @@ private theorem eligibleStep_queue {bound : Epoch} {old : Validator} (epoch : Ep
   intro held assigned
   have below := held assigned
   rw [queued] at below
-  exact UInt64.le_trans (far_max epoch) below
+  exact UInt64.le_trans (le_farFuture epoch) below
 
 private theorem addValidator_keeps {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
     {amount : Gwei}
@@ -398,7 +392,7 @@ private theorem append {v : Validator}
     fun h w member => ?_, fun h w member => ?_⟩ <;>
     rw [added] at member <;> rcases Array.mem_push.mp member with member | rfl
   · exact h w member
-  · rw [pending f]; exact far_max _
+  · rw [pending f]; exact le_farFuture _
   · exact h w member
   · exact waits
   · exact h w member
@@ -416,7 +410,7 @@ private theorem append {v : Validator}
   · rw [epoch]; exact h w member
   · -- The new validator has no exit, or one that has passed.
     rw [epoch]
-    exact settled.imp (fun far => by rw [far]; exact far_max _) id
+    exact settled.imp (fun far => by rw [far]; exact le_farFuture _) id
   · rw [epoch]; exact h w member
   · rw [epoch]
     exact ⟨fun assigned => .inr (settled.resolve_left assigned),
@@ -570,7 +564,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
         -- An unassigned exit keeps the largest withdrawable epoch.
         rw [held.1 far, UInt64.max_def]
         split
-        · exact UInt64.le_antisymm (far_max _) (by assumption)
+        · exact UInt64.le_antisymm (le_farFuture _) (by assumption)
         · rfl,
         -- The slashed validator is out of reach of the bound.
         fun unslashed => by simp at unslashed⟩)
@@ -579,7 +573,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
         -- An unassigned exit keeps the largest withdrawable epoch.
         rw [held.1 far, UInt64.max_def]
         split
-        · exact UInt64.le_antisymm (far_max _) (by assumption)
+        · exact UInt64.le_antisymm (le_farFuture _) (by assumption)
         · rfl,
         -- The exit has just started, so it is assigned unless the delay is zero.
         fun _ far => (initiateValidatorExit_assigned run.exitedOk run.validatorOk).resolve_left
@@ -634,14 +628,14 @@ It has no withdrawable epoch before its exit is assigned, and it is not slashed.
 This holds at every fork, PQ included, where a legacy deposit exits at once. -/
 private theorem deposit_withdrawals {pubkey : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (deposit : PendingDeposit) :
-    Delayed config (getValidatorFromDeposit preset fork pubkey credentials amount
+    Delayed config (validatorOfDeposit preset fork pubkey credentials amount
         (depositExtras config state deposit)) ∧
-      Unassigned config (getValidatorFromDeposit preset fork pubkey credentials amount
+      Unassigned config (validatorOfDeposit preset fork pubkey credentials amount
         (depositExtras config state deposit)) := by
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   -- The validator takes its exit and withdrawable epochs from the extras, and is not slashed.
   change (_ ≠ FAR_FUTURE_EPOCH → _) ∧ (_ ∧ ((false : Bool) = true → _))
-  simp only [getValidatorFromDeposit]
+  simp only [validatorOfDeposit, validatorOfRounded]
   refine ⟨?_, ?_, nofun⟩ <;>
     rcases depositExtras_cases (config := config) (state := state) deposit with
       ⟨exit, withdrawable⟩ | ⟨-, -, exit, withdrawable⟩
@@ -670,13 +664,16 @@ private theorem applyPendingDeposit {deposit : PendingDeposit} (early : full →
   · exact increaseBalance ok
   · -- The new validator never activates; before PQ it does not exit either.
     exact append (addValidatorToRegistry_validators_eq_push ok)
-      (fun f => by simp only [getValidatorFromDeposit, depositExtras_of_lt_pq (early f)]; rfl) rfl
+      (fun f => by
+        simp only [validatorOfDeposit, validatorOfRounded, depositExtras_of_lt_pq (early f)]; rfl)
+      rfl
       (addValidator_keeps ok).2 (addValidator_keeps ok).1 (deposit_withdrawals _).1
       (deposit_withdrawals _).2
-      (fun f => by simp only [getValidatorFromDeposit, depositExtras_of_lt_pq (early f)]; rfl)
+      (fun f => by
+        simp only [validatorOfDeposit, validatorOfRounded, depositExtras_of_lt_pq (early f)]; rfl)
       (settled := by
         -- At PQ a legacy deposit exits at the current epoch.
-        simp only [getValidatorFromDeposit]
+        simp only [validatorOfDeposit, validatorOfRounded]
         rcases depositExtras_cases (config := config) (state := state) deposit with
           ⟨exit, -⟩ | ⟨-, -, exit, -⟩
         · exact .inl exit
@@ -849,8 +846,7 @@ private theorem genesisDeposit {before : fork < .hegota} {leaves : Array Deposit
 private theorem activateAtGenesis {index : Nat}
     (ok : Consensus.activateAtGenesis state index = .ok after) :
     Kept full delayed config state after := by
-  simp only [Consensus.activateAtGenesis, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, _, _, set⟩ := ok
+  obtain ⟨v, _, found, -, -, set⟩ := activateAtGenesis_ok_iff.mp ok
   apply setValidatorAt found set (uppers := by split <;> exact id)
     (unassigns := by split <;> exact id)
     (keepsGapOrPassed := by
@@ -961,17 +957,17 @@ private theorem updateRegistryEntryElectra {epoch : Epoch} {index : Nat}
       (settles := fun held => held.imp (fun order => by
         change epoch ≤ v.exitEpoch
         rw [exit_pending order far]
-        exact far_max _) id)
+        exact le_farFuture _) id)
       (reachesOrPassed := fun held =>
         ⟨fun assigned => (held.1 assigned).imp (fun late => by
           -- An epoch past the largest one is the largest one.
           rw [far] at late
-          exact UInt64.le_trans (far_max _) late) id,
+          exact UInt64.le_trans (le_farFuture _) late) id,
         fun slashed => absurd far (held.2 slashed).2⟩)
     · intro h
       change epoch ≤ v.exitEpoch
       rw [exit_pending h (activationEpoch_of_isEligibleForActivation eligible)]
-      exact far_max _
+      exact le_farFuture _
     · intro gap assigned
       exact absurd (gap_far gap (activationEpoch_of_isEligibleForActivation eligible)) assigned
     · intro _ _
@@ -1000,7 +996,7 @@ private theorem foldActivateValidator :
       (fun h => by
       change _ ≤ old.exitEpoch
       rw [exit_pending h farOld]
-      exact far_max _) id (fun gap assigned =>
+      exact le_farFuture _) id (fun gap assigned =>
         absurd (gap_far gap farOld) assigned) (fun _ _ => by subst equal; exact low)
       (reaches := fun gap held => ⟨fun assigned => absurd (gap_far gap farOld) assigned,
         fun slashed => absurd farOld (held.2 slashed).2⟩)
@@ -1008,12 +1004,12 @@ private theorem foldActivateValidator :
       (settles := fun held => held.imp (fun order => by
         change _ ≤ old.exitEpoch
         rw [exit_pending order farOld]
-        exact far_max _) id)
+        exact le_farFuture _) id)
       (reachesOrPassed := fun held =>
         ⟨fun assigned => (held.1 assigned).imp (fun late => by
           -- An epoch past the largest one is the largest one.
           rw [farOld] at late
-          exact UInt64.le_trans (far_max _) late) id,
+          exact UInt64.le_trans (le_farFuture _) late) id,
         fun slashed => absurd farOld (held.2 slashed).2⟩)
     refine kept.trans (foldActivateValidator restUnique (fun other member => ?_) tail)
     have distinct : other ≠ index := fun same => absent (same ▸ member)

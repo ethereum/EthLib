@@ -12,13 +12,13 @@ namespace EthLib.Serialization.Ssz
 private theorem byte_position_inside (count ordinal : Nat) (inside : ordinal < count) :
     ordinal / bytesPerChunk < chunksForBytes count := by
   -- Rounding the byte count upward includes the chunk containing every earlier byte.
-  simp only [chunksForBytes, bytesPerChunk]
+  simp only [chunksForBytes, bytesPerChunk, Nat.ceilDiv]
   omega
 
 private theorem bit_position_inside (count ordinal : Nat) (inside : ordinal < count) :
     ordinal / (8 * bytesPerChunk) < chunksForBits count := by
   -- Each complete chunk covers 256 consecutive bits, including a partial final group.
-  simp only [chunksForBits, bytesPerChunk]
+  simp only [chunksForBits, bytesPerChunk, Nat.ceilDiv]
   omega
 
 private theorem packing_materialized (budget : Nat) (chunks : Array Bytes)
@@ -58,7 +58,7 @@ theorem PathSelects.byteList (limit : Nat) (data : Bytes)
       ?_ (packing_materialized _ _ _ _) rfl rfl rfl ?_ chunkInside ?_
     · simp [merkleLayout, Nat.not_lt.mpr within, lengthWord_of_lt count, Bind.bind, Except.bind,
         Pure.pure, Except.pure]
-    · simp only [packBytes_size, chunksForBytes, bytesPerChunk]; omega
+    · simp only [packBytes_size, chunksForBytes, bytesPerChunk, Nat.ceilDiv]; omega
     -- The list’s length word adds one left turn before the packed chunk’s own path.
     · have joined := gindexConcat_mixed_leaf chunkInside
       simp only [chunksForBytes] at joined ⊢
@@ -96,7 +96,7 @@ theorem PathSelects.bitList (limit : Nat) (data : Array Bool)
       ?_ (packing_materialized _ _ _ _) rfl rfl rfl ?_ chunkInside ?_
     · simp [merkleLayout, Nat.not_lt.mpr within, lengthWord_of_lt count, Bind.bind, Except.bind,
         Pure.pure, Except.pure]
-    · simp only [packedBits_size, chunksForBits, bytesPerChunk]; omega
+    · simp only [packedBits_size, chunksForBits, bytesPerChunk, Nat.ceilDiv]; omega
     -- The list’s length word adds one left turn before the packed chunk’s own path.
     · have joined := gindexConcat_mixed_leaf chunkInside
       simp only [chunksForBits] at joined ⊢
@@ -173,7 +173,7 @@ theorem PathSelects.list_basic (element : Desc) (limit : Nat) (values : List Val
         lengthWord_of_lt count, Bind.bind, Except.bind, Pure.pure, Except.pure]
     -- An element-count bound also bounds the total bytes because every element has the same width.
     · have bytesWithin := Nat.mul_le_mul_right element.itemLength within
-      simp only [packElements, packBytes_size, size, chunksForBytes, bytesPerChunk]
+      simp only [packElements, packBytes_size, size, chunksForBytes, bytesPerChunk, Nat.ceilDiv]
       omega
     -- The list’s length word adds one left turn before the packed chunk’s own path.
     · have joined := gindexConcat_mixed_leaf chunkInside

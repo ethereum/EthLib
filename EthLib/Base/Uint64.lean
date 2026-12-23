@@ -49,6 +49,10 @@ def mulChecked (a b : UInt64) : Except ArithError UInt64 :=
 def divChecked (a b : UInt64) : Except ArithError UInt64 :=
   if b = 0 then .error .divisionByZero else .ok (a / b)
 
+/-- `a mod b`, the remainder of the division rounded down, an error if `b = 0`. -/
+def modChecked (a b : UInt64) : Except ArithError UInt64 :=
+  if b = 0 then .error .divisionByZero else .ok (a % b)
+
 /-- `n` as a 64-bit integer, or none if `n` is `2^64` or more. -/
 def ofNat? (n : Nat) : Option UInt64 :=
   if h : n < 2 ^ 64 then some (UInt64.ofNatLT n h) else none

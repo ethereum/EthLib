@@ -1658,6 +1658,12 @@
 #define DOC_tx_trace_eip3155 \
   "The trace of one transaction in the lines of EIP-3155: one per step, then the summary."
 
+#define DOC_state_test \
+  "Run each post entry of each test of a state test file, given as its text."
+
+#define DOC_t8n \
+  "Run a t8n: the alloc, environment and transactions files, given as texts, at a network."
+
 #define DOC_tx_network_check \
   "Check the network form of a transaction with blobs at the named fork."
 

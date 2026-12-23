@@ -233,6 +233,32 @@ theorem receiptInfos_eq_ok {r : BlockRecord} {config : ChainConfig} {infos : Lis
     rw [e1, e2] at hri
     simpa [gasBefore, logsBefore] using hri
 
+/-- Each log object of a receipt object of a block has the hash of that block. -/
+theorem receiptInfo_blockHash {r : BlockRecord} {config : ChainConfig}
+    {index before firstLog : Nat} {tx : Transaction} {receipt : Receipt r.fork}
+    {info : ReceiptInfo} (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
+    ∀ l ∈ info.logs, l.blockHash = r.hash := by
+  unfold receiptInfo logInfos at h
+  -- The outcome of the receipt comes first, then the hash and the sender of the transaction.
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  obtain ⟨ti, hti, h⟩ := bind_ok_iff.mp h
+  obtain ⟨sender, hash, -, -, rfl⟩ := transactionInfo_eq_ok.mp hti
+  cases hto : tx.to <;> simp only [hto] at h <;>
+    obtain ⟨address, -, h⟩ := bind_ok_iff.mp h <;> cases Except.ok.inj h
+  all_goals
+    simp only [List.mem_map, Prod.exists]
+    rintro l ⟨x, i, -, rfl⟩
+    rfl
+
+/-- Each log object of the receipt objects of a block has the hash of that block. -/
+theorem receiptInfos_blockHash {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
+    ∀ info ∈ infos, ∀ l ∈ info.logs, l.blockHash = r.hash := by
+  intro info hi
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hi
+  obtain ⟨_, _, _, _, hri⟩ := (receiptInfos_eq_ok h).2.2 k hk
+  exact receiptInfo_blockHash hri
+
 /-- The object of a receipt is built when its transaction has a hash and a sender.
 
 Computing the address of a creation never fails, since each nonce is below `2^256`. -/
@@ -515,8 +541,7 @@ private theorem logIndex_receiptInfosFrom {r : BlockRecord} {config : ChainConfi
     obtain ⟨rest, hrest, h⟩ := bind_ok_iff.mp h
     have h : info :: rest = infos := by simpa [pure, Except.pure] using h
     subst h
-    obtain ⟨-, -, -, -, -, hlog, hidx, -⟩ := receiptInfo_eq_ok hinfo
-    have hlen : info.logs.length = receipt.logs.length := by simpa using congrArg List.length hlog
+    obtain ⟨-, -, -, -, -, -, hidx, -⟩ := receiptInfo_eq_ok hinfo
     simp only [List.flatMap_cons, List.map_append, hidx, ih hrest, List.map_cons, List.sum_cons,
       List.range_add, List.map_map]
     congr 1
@@ -594,6 +619,63 @@ theorem sum_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     rw [e, List.pairwise_cons]
     exact ⟨fun _ _ => Nat.zero_le _, hmono⟩)
   simpa using this
+
+/-- The gas of the receipt objects of a block is the growth of the cumulative gas of its receipts.
+
+That is the weight of each tip in the fee history. -/
+theorem map_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
+    infos.map (·.gasUsed) = r.gasUsedList := by
+  obtain ⟨hlen, -, hk⟩ := receiptInfos_eq_ok h
+  refine List.ext_getElem (by simp [gasUsedList, hlen]) fun k hk1 _ => ?_
+  have hk' : k < infos.length := by simpa using hk1
+  obtain ⟨tx, receipt, -, hrec, hinfo⟩ := hk k hk'
+  rw [List.getElem_map, (receiptInfo_eq_ok hinfo).2.2.2.1]
+  have hkr : k < r.receipts.length := hlen ▸ hk'
+  rw [List.getElem?_eq_getElem hkr, Option.map_some, Option.some.injEq] at hrec
+  subst hrec
+  cases k with
+  | zero => simp [gasUsedList, gasBefore]
+  | succ j =>
+    simp [gasUsedList, gasBefore, List.getLast?_take,
+      List.getElem?_eq_getElem (show j < r.receipts.length by omega)]
+
+/-- The tips of a block, as the fee history weighs them, come from its receipt objects.
+
+Each is the effective gas price of an object minus the base fee of the block, with its gas. -/
+theorem tips_eq_of_receiptInfos {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos)
+    -- No transaction of the block is a frame transaction, whose tip EIP-8141 sets otherwise.
+    (regular : ∀ tx ∈ r.block.transactions, tx.isFrame = false) :
+    r.tips config = infos.map fun info => (info.effectiveGasPrice - r.baseFee, info.gasUsed) := by
+  obtain ⟨hlen, htx, hk⟩ := receiptInfos_eq_ok h
+  -- Without a frame transaction, each tip is the effective gas price minus the base fee.
+  have htips : r.tips config = (r.block.transactions.map fun tx =>
+      effectiveGasPrice r.baseFee tx - r.baseFee).zip r.gasUsedList := by
+    unfold tips
+    revert regular
+    generalize r.block.transactions = txs
+    generalize r.gasUsedList = gas
+    intro regular
+    induction txs generalizing gas with
+    | nil => simp
+    | cons tx txs ih =>
+      cases gas with
+      | nil => simp
+      | cons g gas =>
+        simp only [List.forall_mem_cons] at regular
+        have htip : tipPerGas r.baseFee (r.blobGasPrice config) tx g =
+            effectiveGasPrice r.baseFee tx - r.baseFee := by
+          cases tx <;> simp_all [tipPerGas, Transaction.isFrame]
+        simp [htip, ih gas regular.2]
+  -- The price of each object is the effective gas price of its transaction.
+  have hprice : r.block.transactions.map (fun tx => effectiveGasPrice r.baseFee tx - r.baseFee) =
+      infos.map (·.effectiveGasPrice - r.baseFee) := by
+    refine List.ext_getElem (by simp [hlen, htx]) fun k _ hk2 => ?_
+    obtain ⟨tx, receipt, htxk, -, hinfo⟩ := hk k (by simpa using hk2)
+    obtain ⟨_, htxk⟩ := List.getElem?_eq_some_iff.mp htxk
+    simp [htxk, (receiptInfo_eq_ok hinfo).2.2.2.2.2.2.2.2]
+  rw [htips, hprice, ← map_gasUsed_receiptInfos h, List.zip_map']
 
 end BlockRecord
 

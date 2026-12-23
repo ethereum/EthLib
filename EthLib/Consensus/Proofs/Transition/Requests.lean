@@ -326,9 +326,6 @@ theorem balance_passPendingConsolidations {nextEpoch : Epoch} {j : Nat} {validat
         (decreaseBalance_validators (liftAccessor_ok.mp loweredOk))
     obtain ⟨now, nowAt, rose⟩ :=
       balance_passPendingConsolidations waiting recur (by rw [same]; exact found) grownAt
-    have up : kept.toNat ≤ grown.toNat := by
-      rw [grownEq]
-      exact Nat.le_add_right _ _
     exact ⟨now, nowAt, by omega⟩
 
 /-- A step of the pending consolidations that succeeds runs one pass at the next epoch.
@@ -1234,5 +1231,69 @@ theorem foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal
         · have := covered (by omega)
           omega)
     ⟨found, Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩ computed
+
+/-! ## A consolidation request naming an exiting validator -/
+
+/-- The first validator with a key has one index. -/
+private theorem index_eq_of_findValidatorByPubkey {state : BeaconState preset fork}
+    {key : Cryptography.Bls.BLSPubkey} {i j : ValidatorIndex}
+    (firstI : (findValidatorByPubkey state key).map (·.val) = some i.toNat)
+    (firstJ : (findValidatorByPubkey state key).map (·.val) = some j.toNat) :
+    i = j :=
+  UInt64.toNat_inj.mp (Option.some.inj (firstI.symm.trans firstJ))
+
+/-- From Electra, a consolidation request whose source has an exit epoch set keeps the state.
+
+Reading the churn limit or converting an index can fail, so the statement assumes success. -/
+theorem processConsolidationRequest_eq_of_source_exitEpoch_ne {electra : .pectra ≤ fork}
+    {request : ConsolidationRequest} {index : ValidatorIndex} {validator : Validator}
+    -- The first validator with the source key of the request is at `index`.
+    (first : (findValidatorByPubkey state request.sourcePubkey).map (·.val) = some index.toNat)
+    -- The registry holds `validator` there.
+    (found : state.validators.data[index.toNat]? = some validator)
+    -- Its exit is initiated: its exit epoch is not `FAR_FUTURE_EPOCH`.
+    (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The request takes `state` to `after`.
+    (ok : processConsolidationRequest config state electra request = .ok after) :
+    -- The state is unchanged.
+    after = state := by
+  rcases consolidationRequest_cases ok with rfl | ⟨j, other, switch, _⟩ |
+    ⟨sourceIndex, source, _, _, accepted, _⟩
+  · rfl
+  · -- A switch needs an exit epoch of `FAR_FUTURE_EPOCH`.
+    obtain rfl := index_eq_of_findValidatorByPubkey switch.first first
+    obtain rfl := Option.some.inj (switch.found.symm.trans found)
+    simpa [isValidSwitchToCompoundingRequest, exiting] using switch.valid
+  · -- A queued consolidation needs a source with an exit epoch of `FAR_FUTURE_EPOCH`.
+    obtain rfl := index_eq_of_findValidatorByPubkey accepted.sourceFirst first
+    obtain rfl := Option.some.inj (accepted.sourceAt.symm.trans found)
+    exact absurd accepted.sourceStays exiting
+
+/-- From Electra, a consolidation request whose target has an exit epoch set keeps the state.
+
+Reading the churn limit or converting an index can fail, so the statement assumes success. -/
+theorem processConsolidationRequest_eq_of_target_exitEpoch_ne {electra : .pectra ≤ fork}
+    {request : ConsolidationRequest} {index : ValidatorIndex} {validator : Validator}
+    -- The first validator with the target key of the request is at `index`.
+    (first : (findValidatorByPubkey state request.targetPubkey).map (·.val) = some index.toNat)
+    -- The registry holds `validator` there.
+    (found : state.validators.data[index.toNat]? = some validator)
+    -- Its exit is initiated: its exit epoch is not `FAR_FUTURE_EPOCH`.
+    (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The request takes `state` to `after`.
+    (ok : processConsolidationRequest config state electra request = .ok after) :
+    -- The state is unchanged.
+    after = state := by
+  rcases consolidationRequest_cases ok with rfl | ⟨j, other, switch, _⟩ |
+    ⟨_, _, targetIndex, target, accepted, _⟩
+  · rfl
+  · -- A switch has one key for source and target, and needs an exit epoch of `FAR_FUTURE_EPOCH`.
+    obtain rfl := index_eq_of_findValidatorByPubkey switch.first (switch.same ▸ first)
+    obtain rfl := Option.some.inj (switch.found.symm.trans found)
+    simpa [isValidSwitchToCompoundingRequest, exiting] using switch.valid
+  · -- A queued consolidation needs a target with an exit epoch of `FAR_FUTURE_EPOCH`.
+    obtain rfl := index_eq_of_findValidatorByPubkey accepted.targetFirst first
+    obtain rfl := Option.some.inj (accepted.targetAt.symm.trans found)
+    exact absurd accepted.targetStays exiting
 
 end EthLib.Consensus

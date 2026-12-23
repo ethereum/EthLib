@@ -668,8 +668,6 @@ theorem ratioAt_mul_ratioAt_left
     evalDivisor_sub_linesDivisor (ratioAt_zero M) fun R hR => hne R (hC.mem R
       (by rwa [linesZeros_add]))] at hw
   have h12 : P₁ + P₂ ∈ Fix := Fix.add_mem ((hFix _).mpr hP₁) ((hFix _).mpr hP₂)
-  have a₁ := hne P₁ ((hFix _).mpr hP₁)
-  have a₂ := hne P₂ ((hFix _).mpr hP₂)
   have a₃ := hne _ h12
   have a₄ := hne _ (Fix.neg_mem h12)
   simp only [chordRatio, linesZeros, Multiset.singleton_bind, lineZeros, add_neg_cancel,

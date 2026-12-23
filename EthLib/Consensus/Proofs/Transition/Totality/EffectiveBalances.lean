@@ -65,6 +65,7 @@ private theorem updatedEffectiveBalance_exists_ok
   obtain ⟨down, up⟩ := bands
   have stepOk := divChecked_ok_iff.mpr
     ⟨quotient, UInt64.toNat_div preset.EFFECTIVE_BALANCE_INCREMENT _⟩
+  have rounded := (roundToIncrement_ok_iff (amount := balance)).mpr ⟨increment, rfl⟩
   have downOk := mulChecked_of_lt (Nat.lt_trans down (by decide))
   have upOk := mulChecked_of_lt (Nat.lt_trans up (by decide))
   have downNat := (mulChecked_ok_iff.mp downOk).2
@@ -76,7 +77,7 @@ private theorem updatedEffectiveBalance_exists_ok
     (b := preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT *
       preset.HYSTERESIS_UPWARD_MULTIPLIER) (by omega)
   simp only [updatedEffectiveBalance, leavesBand, liftAccessor, liftArith, stepOk, downOk, upOk,
-    sumDown, sumUp, increment, Except.mapError, bind, Except.bind, pure, Except.pure, ↓reduceIte]
+    sumDown, sumUp, rounded, Except.mapError, bind, Except.bind, pure, Except.pure]
   split
   -- The test of the band succeeds, since both of its sums fit.
   · rename_i heq

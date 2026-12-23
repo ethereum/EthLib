@@ -218,6 +218,10 @@ theorem val_decodeUCoordinate (u : Key) :
     Nat.mod_eq_of_lt (val_lt_256_pow_32 u), Nat.mod_eq_of_lt (Nat.lt_trans u.isLt modulus_lt),
     Nat.mod_eq_of_lt u.isLt]
 
+/-- Encoding a coordinate is injective, since decoding inverts it. -/
+theorem encodeUCoordinate_injective : Function.Injective encodeUCoordinate :=
+  Function.LeftInverse.injective decodeUCoordinate_encodeUCoordinate
+
 /-- Decoding then encoding returns the bytes exactly when they read as a number below the prime.
 
 So the round trip changes the bytes with bit 255 set, and the noncanonical values.

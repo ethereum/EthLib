@@ -24,105 +24,183 @@ open EthLib.Base (Fork)
 
 /-- An opcode of the EVM at some fork. -/
 inductive Op where
+  /-- STOP: halts the frame with no output. -/
   | stop
+  /-- ADD: pushes the sum of the top two items, modulo 2^256. -/
   | add
+  /-- MUL: pushes the product of the top two items, modulo 2^256. -/
   | mul
+  /-- SUB: pushes the top item minus the second, modulo 2^256. -/
   | sub
+  /-- DIV: pushes the unsigned quotient of the top item by the second, or 0 for a zero divisor. -/
   | div
+  /-- SDIV: pushes the signed quotient of the top item by the second, or 0 for a zero divisor. -/
   | sdiv
+  /-- MOD: pushes the unsigned remainder of the top item by the second, or 0 for a zero divisor. -/
   | mod
+  /-- SMOD: pushes the signed remainder, with the sign of the dividend, or 0 for a zero divisor. -/
   | smod
+  /-- ADDMOD: pushes `(a + b) mod N` without overflow, or 0 when `N` is 0. -/
   | addmod
+  /-- MULMOD: pushes `(a * b) mod N` without overflow, or 0 when `N` is 0. -/
   | mulmod
+  /-- EXP: pushes the top item to the power of the second, modulo 2^256. -/
   | exp
+  /-- SIGNEXTEND: extends the sign of byte `b`, from the low end, of the second item. -/
   | signextend
+  /-- LT: pushes 1 if the top item is less than the second, unsigned, else 0. -/
   | lt
+  /-- GT: pushes 1 if the top item is greater than the second, unsigned, else 0. -/
   | gt
+  /-- SLT: pushes 1 if the top item is less than the second, signed, else 0. -/
   | slt
+  /-- SGT: pushes 1 if the top item is greater than the second, signed, else 0. -/
   | sgt
+  /-- EQ: pushes 1 if the top two items are equal, else 0. -/
   | eq
+  /-- ISZERO: pushes 1 if the top item is 0, else 0. -/
   | iszero
+  /-- AND: pushes the bitwise AND of the top two items. -/
   | and
+  /-- OR: pushes the bitwise OR of the top two items. -/
   | or
+  /-- XOR: pushes the bitwise XOR of the top two items. -/
   | xor
+  /-- NOT: pushes the bitwise complement of the top item. -/
   | not
+  /-- BYTE: pushes byte `i`, from the high end, of the second item, or 0 for `i ≥ 32`. -/
   | byte
+  /-- SHL: shifts the second item left by the top item, from Constantinople by EIP-145. -/
   | shl
+  /-- SHR: shifts the second item right, filling with 0, from Constantinople by EIP-145. -/
   | shr
+  /-- SAR: shifts the second item right, keeping its sign, from Constantinople by EIP-145. -/
   | sar
+  /-- CLZ: pushes the number of leading zero bits of the top item, from Fusaka by EIP-7939. -/
   | clz
+  /-- KECCAK256: pushes the Keccak-256 hash of a range of memory. -/
   | keccak256
+  /-- ADDRESS: pushes the address of the account that runs the code. -/
   | address
+  /-- BALANCE: pushes the balance of an account, in wei. -/
   | balance
+  /-- ORIGIN: pushes the sender of the transaction. -/
   | origin
+  /-- CALLER: pushes the caller of this frame, which DELEGATECALL keeps from the parent frame. -/
   | caller
+  /-- CALLVALUE: pushes the value of this frame, which DELEGATECALL keeps from the parent frame. -/
   | callvalue
+  /-- CALLDATALOAD: pushes 32 bytes of the call data from an offset, padded with 0. -/
   | calldataload
+  /-- CALLDATASIZE: pushes the size of the call data, in bytes. -/
   | calldatasize
+  /-- CALLDATACOPY: copies a range of the call data to memory. -/
   | calldatacopy
+  /-- CODESIZE: pushes the size of the running code, in bytes. -/
   | codesize
+  /-- CODECOPY: copies a range of the running code to memory. -/
   | codecopy
+  /-- GASPRICE: pushes the price per unit of gas that the transaction pays. -/
   | gasprice
+  /-- EXTCODESIZE: pushes the size of the code of an account, in bytes. -/
   | extcodesize
+  /-- EXTCODECOPY: copies a range of the code of an account to memory. -/
   | extcodecopy
+  /-- RETURNDATASIZE: pushes the size of the output of the last call, from Byzantium by EIP-211. -/
   | returndatasize
+  /-- RETURNDATACOPY: copies the output of the last call to memory, from Byzantium by EIP-211. -/
   | returndatacopy
+  /-- EXTCODEHASH: pushes the hash of the code of an account, from Constantinople by EIP-1052. -/
   | extcodehash
+  /-- BLOCKHASH: pushes the hash of one of the 256 most recent blocks, or 0. -/
   | blockhash
+  /-- COINBASE: pushes the address of the beneficiary of the block. -/
   | coinbase
+  /-- TIMESTAMP: pushes the timestamp of the block. -/
   | timestamp
+  /-- NUMBER: pushes the number of the block. -/
   | number
-  /-- PREVRANDAO, which is DIFFICULTY before Paris, by EIP-4399. -/
+  /-- PREVRANDAO: pushes the RANDAO mix, or the difficulty before Paris, by EIP-4399. -/
   | prevrandao
+  /-- GASLIMIT: pushes the gas limit of the block. -/
   | gaslimit
+  /-- CHAINID: pushes the chain identifier, from Istanbul by EIP-1344. -/
   | chainid
+  /-- SELFBALANCE: pushes the balance of the running account, from Istanbul by EIP-1884. -/
   | selfbalance
+  /-- BASEFEE: pushes the base fee of the block, from London by EIP-3198. -/
   | basefee
+  /-- BLOBHASH: pushes a versioned hash of a blob of the transaction, from Dencun by EIP-4844. -/
   | blobhash
+  /-- BLOBBASEFEE: pushes the blob base fee of the block, from Dencun by EIP-7516. -/
   | blobbasefee
-  /-- SLOTNUM, which pushes the slot of the block, by EIP-7843. -/
+  /-- SLOTNUM: pushes the slot of the block, from Glamsterdam by EIP-7843. -/
   | slotnum
+  /-- POP: removes the top item of the stack. -/
   | pop
+  /-- MLOAD: pushes the 32 bytes of memory at an offset. -/
   | mload
+  /-- MSTORE: writes an item to the 32 bytes of memory at an offset. -/
   | mstore
+  /-- MSTORE8: writes the low byte of an item to memory at an offset. -/
   | mstore8
+  /-- SLOAD: pushes a storage slot of the running account. -/
   | sload
+  /-- SSTORE: writes a storage slot of the running account. -/
   | sstore
+  /-- JUMP: moves the program counter to a JUMPDEST. -/
   | jump
+  /-- JUMPI: moves the program counter to a JUMPDEST when a condition is not 0. -/
   | jumpi
+  /-- PC: pushes the position of this instruction in the code. -/
   | pc
+  /-- MSIZE: pushes the size of the active memory, in bytes. -/
   | msize
+  /-- GAS: pushes the gas left after this instruction. -/
   | gas
+  /-- JUMPDEST: marks a valid target of JUMP and JUMPI, and does nothing. -/
   | jumpdest
+  /-- TLOAD: pushes a slot of transient storage, from Dencun by EIP-1153. -/
   | tload
+  /-- TSTORE: writes a slot of transient storage, from Dencun by EIP-1153. -/
   | tstore
-  /-- VOUCH writes a vouch for ECRECOVER under EIP-8565. -/
+  /-- VOUCH: writes a vouch for ECRECOVER, by EIP-8565. -/
   | vouch
+  /-- MCOPY: copies a range of memory to another offset, from Dencun by EIP-5656. -/
   | mcopy
-  /-- PUSHn, which pushes the next `n` bytes of code, for `n` from 0 to 32. -/
+  /-- PUSHn: pushes the next `n ≤ 32` bytes of code, with PUSH0 from Shapella by EIP-3855. -/
   | push (n : Fin 33)
-  /-- DUP(n + 1), which copies the item at depth `n` of the stack to its top. -/
+  /-- DUP(n + 1): copies the item at depth `n` of the stack to its top. -/
   | dup (n : Fin 16)
-  /-- SWAP(n + 1), which exchanges the top of the stack with the item at depth `n + 1`. -/
+  /-- SWAP(n + 1): exchanges the top of the stack with the item at depth `n + 1`. -/
   | swap (n : Fin 16)
-  /-- LOGn, which emits a log with `n` topics, for `n` from 0 to 4. -/
+  /-- LOGn: emits a log with `n` topics, for `n` from 0 to 4. -/
   | log (n : Fin 5)
-  /-- DUPN, which copies an item deeper than DUP16 reaches, by EIP-8024. -/
+  /-- DUPN: copies to the top an item beyond DUP16, from Glamsterdam by EIP-8024. -/
   | dupn
-  /-- SWAPN, which exchanges the top with an item deeper than SWAP16 reaches, by EIP-8024. -/
+  /-- SWAPN: exchanges the top with an item beyond SWAP16, from Glamsterdam by EIP-8024. -/
   | swapn
-  /-- EXCHANGE, which exchanges two items below the top, by EIP-8024. -/
+  /-- EXCHANGE: exchanges two items below the top, from Glamsterdam by EIP-8024. -/
   | exchange
-  /-- SETSELFDELEGATE, which delegates the current account and disables its key, by EIP-7851. -/
+  /-- SETSELFDELEGATE: delegates the current account and disables its key, by EIP-7851. -/
   | setselfdelegate
+  /-- CREATE: creates an account whose init code is a range of memory. -/
   | create
+  /-- CALL: runs the code of an account in a new frame, with a value. -/
   | call
+  /-- CALLCODE: runs the code of an account on the storage of the running account. -/
   | callcode
+  /-- RETURN: halts the frame with a range of memory as its output. -/
   | «return»
+  /-- DELEGATECALL: runs a code with the caller and value of this frame, from Homestead by EIP-7. -/
   | delegatecall
+  /-- CREATE2: creates an account at an address from a salt, from Constantinople by EIP-1014. -/
   | create2
+  /-- STATICCALL: calls an account in a read-only frame, from Byzantium by EIP-214. -/
   | staticcall
+  /-- REVERT: halts the frame with an output and undoes its changes, from Byzantium by EIP-140. -/
   | revert
+  /-- SELFDESTRUCT: sends the balance of the running account to a beneficiary. -/
   | selfdestruct
   /-- APPROVE, which approves execution or payment of a frame transaction, by EIP-8141. -/
   | approve
@@ -140,112 +218,190 @@ inductive Op where
 
 namespace Op
 
-/-- The byte of an opcode. -/
+/-- The byte of an opcode.
+
+Each case names its source: Appendix H.2, Instruction Set, of the [Yellow Paper][yp], or an EIP.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+-/
 def toByte : Op → UInt8
-  -- The bytes of Appendix H.2.
-  --
-  -- The EIP that adds a later opcode gives its byte.
+  -- STOP: Yellow Paper, Appendix H.2, Instruction Set.
   | .stop => 0x00
+  -- ADD: Yellow Paper, Appendix H.2, Instruction Set.
   | .add => 0x01
+  -- MUL: Yellow Paper, Appendix H.2, Instruction Set.
   | .mul => 0x02
+  -- SUB: Yellow Paper, Appendix H.2, Instruction Set.
   | .sub => 0x03
+  -- DIV: Yellow Paper, Appendix H.2, Instruction Set.
   | .div => 0x04
+  -- SDIV: Yellow Paper, Appendix H.2, Instruction Set.
   | .sdiv => 0x05
+  -- MOD: Yellow Paper, Appendix H.2, Instruction Set.
   | .mod => 0x06
+  -- SMOD: Yellow Paper, Appendix H.2, Instruction Set.
   | .smod => 0x07
+  -- ADDMOD: Yellow Paper, Appendix H.2, Instruction Set.
   | .addmod => 0x08
+  -- MULMOD: Yellow Paper, Appendix H.2, Instruction Set.
   | .mulmod => 0x09
+  -- EXP: Yellow Paper, Appendix H.2, Instruction Set.
   | .exp => 0x0a
+  -- SIGNEXTEND: Yellow Paper, Appendix H.2, Instruction Set.
   | .signextend => 0x0b
+  -- LT: Yellow Paper, Appendix H.2, Instruction Set.
   | .lt => 0x10
+  -- GT: Yellow Paper, Appendix H.2, Instruction Set.
   | .gt => 0x11
+  -- SLT: Yellow Paper, Appendix H.2, Instruction Set.
   | .slt => 0x12
+  -- SGT: Yellow Paper, Appendix H.2, Instruction Set.
   | .sgt => 0x13
+  -- EQ: Yellow Paper, Appendix H.2, Instruction Set.
   | .eq => 0x14
+  -- ISZERO: Yellow Paper, Appendix H.2, Instruction Set.
   | .iszero => 0x15
+  -- AND: Yellow Paper, Appendix H.2, Instruction Set.
   | .and => 0x16
+  -- OR: Yellow Paper, Appendix H.2, Instruction Set.
   | .or => 0x17
+  -- XOR: Yellow Paper, Appendix H.2, Instruction Set.
   | .xor => 0x18
+  -- NOT: Yellow Paper, Appendix H.2, Instruction Set.
   | .not => 0x19
+  -- BYTE: Yellow Paper, Appendix H.2, Instruction Set.
   | .byte => 0x1a
+  -- SHL: EIP-145 §Specification.
   | .shl => 0x1b
+  -- SHR: EIP-145 §Specification.
   | .shr => 0x1c
+  -- SAR: EIP-145 §Specification.
   | .sar => 0x1d
-  -- EIP-7939 §Specification.
+  -- CLZ: EIP-7939 §Specification.
   | .clz => 0x1e
+  -- KECCAK256: Yellow Paper, Appendix H.2, Instruction Set.
   | .keccak256 => 0x20
+  -- ADDRESS: Yellow Paper, Appendix H.2, Instruction Set.
   | .address => 0x30
+  -- BALANCE: Yellow Paper, Appendix H.2, Instruction Set.
   | .balance => 0x31
+  -- ORIGIN: Yellow Paper, Appendix H.2, Instruction Set.
   | .origin => 0x32
+  -- CALLER: Yellow Paper, Appendix H.2, Instruction Set.
   | .caller => 0x33
+  -- CALLVALUE: Yellow Paper, Appendix H.2, Instruction Set.
   | .callvalue => 0x34
+  -- CALLDATALOAD: Yellow Paper, Appendix H.2, Instruction Set.
   | .calldataload => 0x35
+  -- CALLDATASIZE: Yellow Paper, Appendix H.2, Instruction Set.
   | .calldatasize => 0x36
+  -- CALLDATACOPY: Yellow Paper, Appendix H.2, Instruction Set.
   | .calldatacopy => 0x37
+  -- CODESIZE: Yellow Paper, Appendix H.2, Instruction Set.
   | .codesize => 0x38
+  -- CODECOPY: Yellow Paper, Appendix H.2, Instruction Set.
   | .codecopy => 0x39
+  -- GASPRICE: Yellow Paper, Appendix H.2, Instruction Set.
   | .gasprice => 0x3a
+  -- EXTCODESIZE: Yellow Paper, Appendix H.2, Instruction Set.
   | .extcodesize => 0x3b
+  -- EXTCODECOPY: Yellow Paper, Appendix H.2, Instruction Set.
   | .extcodecopy => 0x3c
+  -- RETURNDATASIZE: EIP-211 §Specification.
   | .returndatasize => 0x3d
+  -- RETURNDATACOPY: EIP-211 §Specification.
   | .returndatacopy => 0x3e
+  -- EXTCODEHASH: EIP-1052 §Specification.
   | .extcodehash => 0x3f
+  -- BLOCKHASH: Yellow Paper, Appendix H.2, Instruction Set.
   | .blockhash => 0x40
+  -- COINBASE: Yellow Paper, Appendix H.2, Instruction Set.
   | .coinbase => 0x41
+  -- TIMESTAMP: Yellow Paper, Appendix H.2, Instruction Set.
   | .timestamp => 0x42
+  -- NUMBER: Yellow Paper, Appendix H.2, Instruction Set.
   | .number => 0x43
+  -- PREVRANDAO: the byte of DIFFICULTY in the Yellow Paper, Appendix H.2, kept by EIP-4399.
   | .prevrandao => 0x44
+  -- GASLIMIT: Yellow Paper, Appendix H.2, Instruction Set.
   | .gaslimit => 0x45
+  -- CHAINID: EIP-1344 §Specification.
   | .chainid => 0x46
+  -- SELFBALANCE: EIP-1884 §Specification.
   | .selfbalance => 0x47
+  -- BASEFEE: EIP-3198 §Specification.
   | .basefee => 0x48
-  -- `HASH_OPCODE_BYTE` of EIP-4844 §Parameters.
+  -- BLOBHASH: `HASH_OPCODE_BYTE` of EIP-4844 §Parameters.
   | .blobhash => 0x49
-  -- EIP-7516 §Specification.
+  -- BLOBBASEFEE: EIP-7516 §Specification.
   | .blobbasefee => 0x4a
-  -- EIP-7843 §Specification.
+  -- SLOTNUM: EIP-7843 §Specification.
   | .slotnum => 0x4b
+  -- POP: Yellow Paper, Appendix H.2, Instruction Set.
   | .pop => 0x50
+  -- MLOAD: Yellow Paper, Appendix H.2, Instruction Set.
   | .mload => 0x51
+  -- MSTORE: Yellow Paper, Appendix H.2, Instruction Set.
   | .mstore => 0x52
+  -- MSTORE8: Yellow Paper, Appendix H.2, Instruction Set.
   | .mstore8 => 0x53
+  -- SLOAD: Yellow Paper, Appendix H.2, Instruction Set.
   | .sload => 0x54
+  -- SSTORE: Yellow Paper, Appendix H.2, Instruction Set.
   | .sstore => 0x55
+  -- JUMP: Yellow Paper, Appendix H.2, Instruction Set.
   | .jump => 0x56
+  -- JUMPI: Yellow Paper, Appendix H.2, Instruction Set.
   | .jumpi => 0x57
+  -- PC: Yellow Paper, Appendix H.2, Instruction Set.
   | .pc => 0x58
+  -- MSIZE: Yellow Paper, Appendix H.2, Instruction Set.
   | .msize => 0x59
+  -- GAS: Yellow Paper, Appendix H.2, Instruction Set.
   | .gas => 0x5a
+  -- JUMPDEST: Yellow Paper, Appendix H.2, Instruction Set.
   | .jumpdest => 0x5b
-  -- EIP-1153 §Specification.
+  -- TLOAD: EIP-1153 §Specification.
   | .tload => 0x5c
+  -- TSTORE: EIP-1153 §Specification.
   | .tstore => 0x5d
-  -- EIP-8565 §Parameters.
+  -- VOUCH: EIP-8565 §Parameters.
   | .vouch => 0xa5
-  -- EIP-5656 §Specification.
+  -- MCOPY: EIP-5656 §Specification.
   | .mcopy => 0x5e
-  -- Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
+  -- Yellow Paper, Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
   | .push n => (0x5f + n.val).toUInt8
-  -- DUP1 to DUP16 are `0x80` to `0x8f`, so DUP(n + 1) is `0x80 + n`.
+  -- Yellow Paper, Appendix H.2: DUP1 to DUP16 are `0x80` to `0x8f`, so DUP(n + 1) is `0x80 + n`.
   | .dup n => (0x80 + n.val).toUInt8
-  -- SWAP1 to SWAP16 are `0x90` to `0x9f`, so SWAP(n + 1) is `0x90 + n`.
+  -- Yellow Paper, Appendix H.2: SWAP1 to SWAP16 are `0x90` to `0x9f`, so SWAP(n + 1) is `0x90 + n`.
   | .swap n => (0x90 + n.val).toUInt8
-  -- LOG0 to LOG4 are `0xa0` to `0xa4`, so LOGn is `0xa0 + n`.
+  -- Yellow Paper, Appendix H.2: LOG0 to LOG4 are `0xa0` to `0xa4`, so LOGn is `0xa0 + n`.
   | .log n => (0xa0 + n.val).toUInt8
-  -- EIP-8024 §Specification.
+  -- DUPN: EIP-8024 §Specification.
   | .dupn => 0xe6
+  -- SWAPN: EIP-8024 §Specification.
   | .swapn => 0xe7
+  -- EXCHANGE: EIP-8024 §Specification.
   | .exchange => 0xe8
-  -- EIP-7851 gives SETSELFDELEGATE the byte 0xa7.
+  -- SETSELFDELEGATE: EIP-7851 gives it the byte 0xa7.
   | .setselfdelegate => 0xa7
+  -- CREATE: Yellow Paper, Appendix H.2, Instruction Set.
   | .create => 0xf0
+  -- CALL: Yellow Paper, Appendix H.2, Instruction Set.
   | .call => 0xf1
+  -- CALLCODE: Yellow Paper, Appendix H.2, Instruction Set.
   | .callcode => 0xf2
+  -- RETURN: Yellow Paper, Appendix H.2, Instruction Set.
   | .«return» => 0xf3
+  -- DELEGATECALL: EIP-7 §Specification.
   | .delegatecall => 0xf4
+  -- CREATE2: EIP-1014 §Specification.
   | .create2 => 0xf5
+  -- STATICCALL: EIP-214 §Specification.
   | .staticcall => 0xfa
+  -- REVERT: EIP-140 §Specification.
   | .revert => 0xfd
+  -- SELFDESTRUCT: Yellow Paper, Appendix H.2, Instruction Set.
   | .selfdestruct => 0xff
   -- EIP-8141 gives the bytes of APPROVE and of the introspection instructions.
   | .approve => 0xaa
@@ -294,7 +450,7 @@ def since : Op → Fork
 /-- The opcode of a byte, at the fork that adds that opcode or later, or none. -/
 def decode (byte : UInt8) : Option Op :=
   let b := byte.toNat
-  -- Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
+  -- Yellow Paper, Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
   if h : 0x5f ≤ b ∧ b ≤ 0x7f then some (.push ⟨b - 0x5f, by omega⟩)
   -- DUP1 to DUP16 are `0x80` to `0x8f`, so DUP(n + 1) is `0x80 + n`.
   else if h : 0x80 ≤ b ∧ b ≤ 0x8f then some (.dup ⟨b - 0x80, by omega⟩)
@@ -302,7 +458,7 @@ def decode (byte : UInt8) : Option Op :=
   else if h : 0x90 ≤ b ∧ b ≤ 0x9f then some (.swap ⟨b - 0x90, by omega⟩)
   -- LOG0 to LOG4 are `0xa0` to `0xa4`, so LOGn is `0xa0 + n`.
   else if h : 0xa0 ≤ b ∧ b ≤ 0xa4 then some (.log ⟨b - 0xa0, by omega⟩)
-  -- Each other byte that Appendix H.2 or a later EIP gives to an opcode.
+  -- Each other byte that the Yellow Paper, Appendix H.2, or a later EIP gives to an opcode.
   else match b with
     | 0x00 => some .stop
     | 0x01 => some .add

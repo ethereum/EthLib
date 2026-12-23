@@ -427,8 +427,6 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
       else (w.state.consolidationBalanceToConsume electra).toNat) ≤
       (w.state.consolidationBalanceToConsume electra).toNat + consolidationCap + most := by
     split <;> omega
-  have epochEq : e = (getCurrentEpoch x.state).toNat := rfl
-  have mostEq : most = preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := rfl
   have chargesEq : (charges.map (·.amount)).sum =
       ((suffix.departureCharges.filter fun c =>
         (getCurrentEpoch x.state).toNat < c.epoch ∧ c.epoch ≤ high + 1).map (·.amount)).sum := rfl

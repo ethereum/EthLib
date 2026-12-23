@@ -62,7 +62,8 @@ theorem val_neg_mod_two {y : ZMod Fp.modulus} (hy : y ≠ 0) : (-y).val % 2 ≠ 
 theorem y_eq_of_parity {x y1 y2 : ZMod Fp.modulus} (h1 : y1 * y1 = x * x * x + 7)
     (h2 : y2 * y2 = x * x * x + 7) (hpar : y1.val % 2 = y2.val % 2) : y1 = y2 := by
   -- The two points share `x` and the parity of `y`, so they are equal, and so are their `y`.
-  have h := ShortWeierstrass.pointCode_injective (a := 0) (b := 7) (by decide : Fp.modulus % 2 = 1)
+  have h := ShortWeierstrass.pointCode_injective (W := ShortWeierstrass.curve 0 7)
+    (by decide : Fp.modulus % 2 = 1) rfl rfl
     (a₁ := .some x y1 (nonsingular_of h1)) (a₂ := .some x y2 (nonsingular_of h2))
     (by simp only [ShortWeierstrass.pointCode, hpar])
   exact (WeierstrassCurve.Affine.Point.some.inj h).2
@@ -73,9 +74,9 @@ def pointCode : curve.Point → Option (ZMod Fp.modulus × Bool)
   | .some x y _ => some (x, decide (y.val % 2 = 1))
 
 theorem pointCode_injective : Function.Injective pointCode := by
-  rw [show pointCode = ShortWeierstrass.pointCode (a := 0) (b := 7) by
+  rw [show pointCode = ShortWeierstrass.pointCode (W := ShortWeierstrass.curve 0 7) by
     funext p; cases p <;> rfl]
-  exact ShortWeierstrass.pointCode_injective (by decide)
+  exact ShortWeierstrass.pointCode_injective (by decide) rfl rfl
 
 instance : Finite curve.Point :=
   inferInstanceAs (Finite (ShortWeierstrass.curve (0 : ZMod Fp.modulus) 7).Point)

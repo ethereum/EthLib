@@ -240,7 +240,7 @@ theorem restore_commit (meter : StateGasMeter) :
     meter.commit.restore.gasLeft = meter.gasLeft ∧
       meter.commit.restore.reservoir = meter.reservoir := by
   simp only [commit, restore]
-  refine ⟨?_, ?_⟩ <;> first | trivial | omega
+  refine ⟨?_, ?_⟩ <;> trivial
 
 /-- A rollback to the start credits back every spill and leaves no net state gas. -/
 theorem restoreToEntry_spec (meter : StateGasMeter) :

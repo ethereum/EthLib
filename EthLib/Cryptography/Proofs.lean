@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Proofs.Hash
 public import EthLib.Cryptography.Proofs.Exports.Keccak
 public import EthLib.Cryptography.Proofs.Exports.Kzg
 public import EthLib.Cryptography.Proofs.Bls
+public import EthLib.Cryptography.Proofs.Models.Rfc9380IsoHom
 public import EthLib.Cryptography.Proofs.Kzg
 public import EthLib.Cryptography.Proofs.Merkle
 public import EthLib.Cryptography.Proofs.Ecdsa.Curve
@@ -74,6 +75,7 @@ public import EthLib.Cryptography.Proofs.X25519.Ladder
 public import EthLib.Cryptography.Proofs.X25519.Agreement
 public import EthLib.Cryptography.Proofs.X25519.SmallOrder
 public import EthLib.Cryptography.Proofs.X25519.Torsion
+public import EthLib.Cryptography.Proofs.X25519.Order
 public import EthLib.Cryptography.Proofs.X25519.Twist
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305
 public import EthLib.Cryptography.Proofs.Octets

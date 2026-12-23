@@ -90,8 +90,9 @@ theorem equal_SYSTEM_ADDRESS_of_ne {a : Address} (h : a ≠ SYSTEM_ADDRESS) :
     h (EthLib.Base.Address.toU256_injective (toU256_SYSTEM_ADDRESS.trans e)).symm
 
 /-- Each of the two prices of a read of storage from Berlin, 2100 and 100, is at most 2100. -/
-theorem sloadPrice_le (cold : Bool) : (if cold then 2100 else 100) ≤ 2100 := by
-  cases cold <;> decide
+theorem sloadPrice_le (access : AccessKind) :
+    (if access = .cold then 2100 else 100) ≤ 2100 := by
+  cases access <;> decide
 
 /-- The growth of empty memory to one word costs 3 and adds 32 bytes. -/
 theorem extendMemory_word : extendMemory 0 [(0, 32)] = ⟨3, 32⟩ := by decide

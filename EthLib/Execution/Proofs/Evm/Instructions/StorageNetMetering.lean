@@ -48,9 +48,9 @@ variable {fork : Fork}
 /-- A sum over writes telescopes when each write adds the change of a potential.
 
 Each write meets the start value, or the value of the write before. -/
-private theorem sum_steps_telescope (φ : U256 → Int) (f : U256 → U256 × Bool → Int)
+private theorem sum_steps_telescope (φ : U256 → Int) (f : U256 → U256 × AccessKind → Int)
     (hf : ∀ current write, f current write = φ write.1 - φ current) :
-    ∀ (start : U256) (writes : List (U256 × Bool)),
+    ∀ (start : U256) (writes : List (U256 × AccessKind)),
       (((start :: writes.map Prod.fst).zip writes).map fun p => f p.1 p.2).sum =
         φ ((writes.map Prod.fst).getLastD start) - φ start
   | start, [] => by simp
@@ -64,8 +64,8 @@ private theorem sum_steps_telescope (φ : U256 → Int) (f : U256 → U256 × Bo
 
 The potential of a value is the write price when it differs from the original value. -/
 private theorem sstore_write_step (h : fork ≥ .glamsterdam) (original current new : U256)
-    (cold : Bool) :
-    ((sstoreCost fork original current new cold : Int) - sloadCost fork cold -
+    (access : AccessKind) :
+    ((sstoreCost fork original current new access : Int) - sloadCost fork access -
         if (sstoreCase fork original current new).restores then (STORAGE_WRITE : Int) else 0) =
       (if new ≠ original then (STORAGE_WRITE : Int) else 0) -
         if current ≠ original then (STORAGE_WRITE : Int) else 0 := by
@@ -73,17 +73,17 @@ private theorem sstore_write_step (h : fork ≥ .glamsterdam) (original current 
   have hi : fork ≥ .istanbul := Nat.le_trans (by decide) h
   simp only [sstoreCost_eq, h, sloadCost, hb, sstoreCase, hi, ite_true, decide_eq_true_eq]
   by_cases a : current = new <;> by_cases b : original = current <;>
-    by_cases c : original = new <;> cases cold <;> simp_all <;> grind
+    by_cases c : original = new <;> cases access <;> simp_all <;> grind
 
 /-- From Glamsterdam, the write prices of a transaction's writes to one slot net to at most one.
 
 Net of accesses and restore refunds, the writes pay it once if the last value is not the original.
 
-Each write is a pair: the new value, and whether its access is cold. -/
+Each write is a pair: the new value, and the kind of its access. -/
 theorem sstore_write_net (h : fork ≥ .glamsterdam) (original : U256)
-    (writes : List (U256 × Bool)) :
-    (((original :: writes.map Prod.fst).zip writes).map fun (current, new, cold) =>
-        (sstoreCost fork original current new cold : Int) - sloadCost fork cold -
+    (writes : List (U256 × AccessKind)) :
+    (((original :: writes.map Prod.fst).zip writes).map fun (current, new, access) =>
+        (sstoreCost fork original current new access : Int) - sloadCost fork access -
           if (sstoreCase fork original current new).restores then (STORAGE_WRITE : Int)
           else 0).sum =
       if (writes.map Prod.fst).getLastD original ≠ original then (STORAGE_WRITE : Int) else 0 := by
@@ -103,8 +103,8 @@ theorem sstore_write_net (h : fork ≥ .glamsterdam) (original : U256)
 theorem sstore_clear_net
     -- The fork is Istanbul or later.
     (h : fork ≥ .istanbul)
-    -- Let `original` be the original value, and each write a pair of a new value and a cold flag.
-    (original : U256) (writes : List (U256 × Bool)) :
+    -- Let `original` be the original value, and each write a new value and an access kind.
+    (original : U256) (writes : List (U256 × AccessKind)) :
     -- Sum over the writes, each of which meets the original value or the value of the write before.
     (((original :: writes.map Prod.fst).zip writes).map fun (current, new, _) =>
         -- The case of the write comes from the original, current and new values.
@@ -126,7 +126,7 @@ theorem sstore_clear_net
     (fun current ⟨new, _⟩ => by
       simp only [sstoreCase, h, ite_true, decide_eq_true_eq]
       by_cases a : current = new <;> by_cases z : original = 0 <;> by_cases zc : current = 0 <;>
-        by_cases zn : new = 0 <;> simp_all <;> omega)
+        by_cases zn : new = 0 <;> simp_all)
     original writes
   simpa using this
 
@@ -136,12 +136,12 @@ theorem sstore_net
     (h : fork ≥ .glamsterdam)
     -- Let `original` be the original value of the slot.
     (original : U256)
-    -- Each write is a pair: the new value, and whether its access is cold.
-    (writes : List (U256 × Bool)) :
+    -- Each write is a pair: the new value, and the kind of its access.
+    (writes : List (U256 × AccessKind)) :
     -- Sum over the writes, each of which meets the original value or the value of the write before.
-    (((original :: writes.map Prod.fst).zip writes).map fun (current, new, cold) =>
+    (((original :: writes.map Prod.fst).zip writes).map fun (current, new, access) =>
         -- Each write adds its price less that of its access to the slot.
-        (sstoreCost fork original current new cold : Int) - sloadCost fork cold -
+        (sstoreCost fork original current new access : Int) - sloadCost fork access -
           -- Each write subtracts the change of the refund counter that it makes.
           sstoreRefund fork original current new).sum =
       -- The sum has the write price once if the last value is not the original.
@@ -159,11 +159,11 @@ theorem sstore_net
     (fun current write =>
       (sstoreCost fork original current write.1 write.2 : Int) - sloadCost fork write.2 -
         sstoreRefund fork original current write.1)
-    (fun current ⟨new, cold⟩ => by
+    (fun current ⟨new, access⟩ => by
       simp only [sstoreCost_eq, sstoreRefund_eq, h, hi, sloadCost, hb, hR, ite_true]
       by_cases a : current = new <;> by_cases b : original = current <;>
         by_cases c : original = new <;> by_cases z : original = 0 <;>
-        by_cases zc : current = 0 <;> by_cases zn : new = 0 <;> cases cold <;>
+        by_cases zc : current = 0 <;> by_cases zn : new = 0 <;> cases access <;>
         simp_all <;> grind)
     original writes
   simpa using this
@@ -176,14 +176,15 @@ theorem sstore_net_of_lt_glamsterdam
     (hlt : fork < .glamsterdam)
     -- Let `original` be the original value of the slot.
     (original : U256)
-    -- Each write is a pair: the new value, and whether its access is cold.
-    (writes : List (U256 × Bool)) :
+    -- Each write is a pair: the new value, and the kind of its access.
+    (writes : List (U256 × AccessKind)) :
     -- Sum over the writes, each of which meets the original value or the value of the write before.
-    (((original :: writes.map Prod.fst).zip writes).map fun (current, new, cold) =>
+    (((original :: writes.map Prod.fst).zip writes).map fun (current, new, access) =>
         -- Each write adds its price.
-        (sstoreCost fork original current new cold : Int) -
+        (sstoreCost fork original current new access : Int) -
           -- Each write subtracts the cold surcharge if its access is cold, and a read.
-          (if cold then (COLD_STORAGE_ACCESS : Int) else 0) - sstoreReadCost fork -
+          (if access = .cold then (COLD_STORAGE_ACCESS : Int) else 0) -
+            sstoreReadCost fork -
           -- Each write subtracts the change of the refund counter that it makes.
           sstoreRefund fork original current new).sum =
       -- The sum has one price if the last value is not the original.
@@ -204,13 +205,14 @@ theorem sstore_net_of_lt_glamsterdam
       else 0) - if original ≠ 0 ∧ x = 0 then R else 0)
     (fun current write =>
       (sstoreCost fork original current write.1 write.2 : Int) -
-        (if write.2 then (COLD_STORAGE_ACCESS : Int) else 0) - sstoreReadCost fork -
+        (if write.2 = .cold then (COLD_STORAGE_ACCESS : Int) else 0) -
+        sstoreReadCost fork -
         sstoreRefund fork original current write.1)
-    (fun current ⟨new, cold⟩ => by
+    (fun current ⟨new, access⟩ => by
       simp only [sstoreCost_eq, sstoreRefund_eq, h, hg, hR, ite_true, ite_false]
       by_cases a : current = new <;> by_cases b : original = current <;>
         by_cases c : original = new <;> by_cases z : original = 0 <;>
-        by_cases zc : current = 0 <;> by_cases zn : new = 0 <;> cases cold <;>
+        by_cases zc : current = 0 <;> by_cases zn : new = 0 <;> cases access <;>
         simp_all <;> grind)
     original writes
   simpa using this
@@ -221,8 +223,8 @@ theorem sstore_state_net
     (h : fork ≥ .glamsterdam)
     -- Let `original` be the original value of the slot.
     (original : U256)
-    -- Each write is a pair: the new value, and whether its access is cold.
-    (writes : List (U256 × Bool)) :
+    -- Each write is a pair: the new value, and the kind of its access.
+    (writes : List (U256 × AccessKind)) :
     -- Sum over the writes, each of which meets the original value or the value of the write before.
     (((original :: writes.map Prod.fst).zip writes).map fun (current, new, _) =>
         -- A nonzero write to a slot zero now and at the start adds the state gas of a new slot.

@@ -305,6 +305,12 @@ def stateEntryItem (state : State.State) (address : Address) (account : State.Ac
   return .list [Codec.toItem address, Codec.toItem nonce, Codec.toItem balance, Codec.toItem code,
     .list (storage.map fun (key, value) => Item.list [Codec.toItem key, Codec.toItem value])]
 
+/-- The hash of the encoding of the logs of a run, which a state test checks. -/
+def logsHashOf (out : TransactionOutput) : Result Hash32 := do
+  let logs ← toResult none ((encode (Codec.toItem out.logs.toList)).mapError
+    fun e => UnreadArgument.mk s!"logs: {rlpMessage e}")
+  return Cryptography.Hash.Keccak.keccak256 logs
+
 /-- What a run leaves, and the accounts of the state after it.
 
 They are the state root, the hash of the encoding of the logs and the gas used.
@@ -402,6 +408,22 @@ def objectLine (fields : List (String × Lean.Json)) : String :=
   "{" ++ ",".intercalate (fields.map fun (k, v) =>
     Base.Json.toText (.str k) ++ ":" ++ Base.Json.toText v) ++ "}"
 
+/-- Run one transaction on a state with the logger of EIP-3155, first in its block.
+
+It gives the output of the run, the logger and the state root after it. -/
+def traceOn {fork : Fork} (env : Evm.BlockEnvironment fork) (pre : State.State)
+    (tx : Transaction) : Result (TransactionOutput × Rpc.Tracer × Hash32) := do
+  let block : State.BlockState :=
+    { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅
+      storageClears := ∅ }
+  -- A transaction that may not enter the block fails with the code of its inclusion error.
+  let inc ← toResult none
+    (checkInclusion env.chainId env .zero (.ofBlock block) tx)
+  let (out, tracer) ← toResult none (Rpc.traceRun Rpc.eip3155Config env block inc tx)
+  let root ← State.Exports.rootOf out.block.applyChanges
+  let some root := Base.exactBytes? 32 root | rejectArgument none "a state root is not 32 bytes"
+  return (out, tracer, root)
+
 /-- The trace of one transaction in the lines of EIP-3155, run as the run export runs it.
 
 The logger records what the lines require, as their configuration says. -/
@@ -411,12 +433,7 @@ def traceEip3155Of (args : RunArgs) : Result (List String) := do
   let pre ← toResult none (State.Exports.ofInput state)
   let env ← toResult none ((decode env >>= ofEnvironmentItem fork chainId).mapError
     fun e => UnreadArgument.mk s!"block environment rejected: {rlpMessage e}")
-  let block : State.BlockState := ⟨pre, ∅, ∅, ∅, ∅⟩
-  let inc ← toResult none
-    (checkInclusion chainId env ⟨0, 0, 0⟩ (.ofBlock block) tx)
-  let (out, tracer) ← toResult none (Rpc.traceRun Rpc.eip3155Config env block inc tx)
-  let root ← State.Exports.rootOf out.block.applyChanges
-  let some root := Base.exactBytes? 32 root | rejectArgument none "a state root is not 32 bytes"
+  let (out, tracer, root) ← traceOn env pre tx
   return (Rpc.eip3155Lines fork (.ofRun out tracer) root).map objectLine
 
 /-- The trace of one transaction in the lines of EIP-3155: one per step, then the summary.

@@ -281,8 +281,6 @@ theorem BeaconBlockBody.sized_of_lt [LawfulSszType (BeaconBlockBody preset fork)
     Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_lt_of_lt (UInt64.toNat_lt x) (UInt64.toNat_lt y))
       (by decide)
   -- The lists of the fork and their limits.
-  have sszList : ∀ {α : Type} [SszType α] {n : Nat}, (SszType.desc (SszList α n)).countsBounded
-      = (decide (n < 2 ^ 256) && (SszType.desc α).countsBounded) := rfl
   have forkList : ∀ {α : Type} [SszType α] {n : Nat} {p : Option Nat},
       (SszType.desc (ForkList .glamsterdam fork α n p)).countsBounded
         = (decide (n < 2 ^ 256) && (SszType.desc α).countsBounded) := by
@@ -357,7 +355,7 @@ theorem BeaconBlock.getGeneralizedIndex_body {rest : List PathStep} {inner whole
   have named : (SszType.desc (BeaconBlock preset fork)).resolveStep (.field "body") =
       .ok (12, some (SszType.desc (BeaconBlockBody preset fork))) := by
     rw [desc]
-    simpa [nextPow2, depthFor] using resolveStep_container
+    simpa [nextPow2, depthFor, Nat.ceilDiv] using resolveStep_container
       ["slot", "proposer_index", "parent_root", "state_root", "body"]
       [SszType.desc Slot, SszType.desc ValidatorIndex, SszType.desc Root, SszType.desc Root,
         SszType.desc (BeaconBlockBody preset fork)] "body" 4 _ rfl rfl

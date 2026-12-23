@@ -223,9 +223,9 @@ theorem chargeSlotStateGas_facts {evm after : Evm fork FrameGasMeter} {address :
 /-- SSTORE draws at most 8160 state gas per unit of its execution gas.
 
 A write that fills a new slot is a write to a clean slot, which costs at least 10000. -/
-theorem sstoreStateGas_le (fork : Fork) (original current new : U256) (cold : Bool) :
+theorem sstoreStateGas_le (fork : Fork) (original current new : U256) (access : AccessKind) :
     sstoreStateGas fork original current new ≤
-      8160 * sstoreCost fork original current new cold := by
+      8160 * sstoreCost fork original current new access := by
   unfold sstoreStateGas
   split
   · rename_i hfill
@@ -297,9 +297,9 @@ theorem stateRel_sstoreStep {evm after : Evm fork FrameGasMeter} (he : evm.error
   · exact stateRel_exceptionalHalt pre e
 
 /-- SELFDESTRUCT pays at least 5000 execution gas whenever it draws state gas. -/
-theorem selfdestructStateGas_le (fork : Fork) (cold createsAccount : Bool) :
+theorem selfdestructStateGas_le (fork : Fork) (access : AccessKind) (createsAccount : Bool) :
     selfdestructStateGas fork createsAccount ≤
-      8160 * selfdestructCost fork cold createsAccount := by
+      8160 * selfdestructCost fork access createsAccount := by
   unfold selfdestructStateGas
   split
   · rename_i hc
@@ -320,7 +320,7 @@ theorem stateRel_selfdestructStep {evm after : Evm fork FrameGasMeter} (he : evm
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   have pa := gasSpent_accessAddress e1 (toAddressMasked w)
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
+  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨access, e2⟩
   rw [hacc] at pa
   simp only [hacc] at h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
@@ -332,7 +332,7 @@ theorem stateRel_selfdestructStep {evm after : Evm fork FrameGasMeter} (he : evm
     obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
     obtain ⟨m3, r3, p3, b3, g3, q3⟩ := chargeGas_facts h3
     obtain ⟨m4, r4, p4, b4, g4, q4⟩ := chargeStateGas_facts h4
-    have hle := selfdestructStateGas_le fork cold
+    have hle := selfdestructStateGas_le fork access
       (selfdestructCreatesAccount fork (recordAccountRead e2 (toAddressMasked w)).state
         (recordAccountRead e2 (toAddressMasked w)).message.currentTarget (toAddressMasked w))
     obtain ⟨r, m, p, q, b, g⟩ := pre

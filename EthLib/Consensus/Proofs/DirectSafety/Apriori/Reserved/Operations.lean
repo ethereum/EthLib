@@ -1899,7 +1899,7 @@ private theorem pass_deposit_shape_appended {fork : Fork} {stop : PendingDeposit
         · rename_i atEnd
           cases found
           have capped := UInt64.le_iff_toNat_le.mp
-            (getValidatorFromDeposit_effectiveBalance_le (preset := preset) (fork := fork)
+            (validatorOfDeposit_effectiveBalance_le (preset := preset) (fork := fork)
               (extras := depositExtras config u deposit) deposit.pubkey
               deposit.withdrawalCredentials deposit.amount)
           have balance : actualBalanceAt (⟨fork, v⟩ : ForkedBeaconState preset) j =
@@ -2670,8 +2670,6 @@ private theorem endpointCover_transfer {x u v : ForkedBeaconState preset} {posit
   -- It keeps its held tokens, and so its endpoint tokens.
   rw [ownedTransfer_endpoint_other transfer apart source target]
   have balance := others i source target
-  have capV := Nat.min_le_left (actualBalanceAt v i)
-    (maxEffectiveBalanceAtFork preset u.fork w).toNat
   omega
 
 /-- A step from `u` to `v` keeps the endpoint cover under two conditions. -/
@@ -4115,13 +4113,6 @@ private theorem processRegistryUpdates_lookup {fork : Fork} {u v : BeaconState p
   cases found''
   exact ⟨_, foundU, same, life⟩
 
-/-- Every epoch is at most the far future. -/
-theorem le_far (e : Epoch) : e ≤ FAR_FUTURE_EPOCH := by
-  rw [UInt64.le_iff_toNat_le]
-  have := e.toNat_lt
-  have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-  omega
-
 /-- Let a step keep every validator's key, effective balance, credentials and slashed flag.
 
 Then it keeps each entry of the registry. -/
@@ -4153,7 +4144,8 @@ theorem endpointCover_of_kept {x : ForkedBeaconState preset} {fork : Fork}
   have exits : getCurrentEpoch x.state < w₀.exitEpoch ∧ getCurrentEpoch u ≤ w₀.exitEpoch := by
     by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact ⟨UInt64.lt_of_lt_of_le notExited (le_far _), le_far _⟩
+      exact ⟨UInt64.lt_of_lt_of_le notExited (le_farFuture _),
+        le_farFuture _⟩
     · rw [← life.exitEpoch unset]
       exact ⟨notExited, epoch ▸ current⟩
   refine ⟨w₀, foundU, slashed clean, exits.1, exits.2, key.symm, ?_⟩
@@ -4180,17 +4172,17 @@ theorem futureCover_of_kept {x : ForkedBeaconState preset} {fork : Fork}
   refine ⟨w₀, foundU, ?_, ?_, slashed clean, ?_, key.symm, ?_⟩
   · by_cases unset : w₀.activationEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact UInt64.lt_of_lt_of_le laterU (le_far _)
+      exact UInt64.lt_of_lt_of_le laterU (le_farFuture _)
     · rw [← life.activationEpoch unset]
       exact laterU
   · by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact UInt64.lt_of_lt_of_le aheadU (le_far _)
+      exact UInt64.lt_of_lt_of_le aheadU (le_farFuture _)
     · rw [← life.exitEpoch unset]
       exact aheadU
   · by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
     · rw [unset]
-      exact UInt64.lt_of_lt_of_le notExited (le_far _)
+      exact UInt64.lt_of_lt_of_le notExited (le_farFuture _)
     · rw [← life.exitEpoch unset]
       exact notExited
   · simp only [effectiveAt, found, foundU, effective, Option.map_some, Option.getD_some, le_refl]
@@ -4258,11 +4250,6 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
     -- The reserve cut holds at `v` for the current epoch of `u`, `suffix` and `o`.
     ReserveCut x high ⟨fork, v⟩ (getCurrentEpoch u) suffix o := by
   -- The step may assign an activation, an exit and a withdrawable epoch, or set a slashed flag.
-  have far : ∀ e : Epoch, e ≤ FAR_FUTURE_EPOCH := fun e => by
-    rw [UInt64.le_iff_toNat_le]
-    have := e.toNat_lt
-    have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-    omega
   -- Each validator after the step is one before it, with the same fields that matter.
   have lookup : ∀ (i : Nat) (w : Validator), v.validators.data[i]? = some w →
       ∃ w₀, u.validators.data[i]? = some w₀ ∧ w.pubkey = w₀.pubkey ∧
@@ -4316,7 +4303,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
     have exitLe : w.exitEpoch ≤ w₀.exitEpoch := by
       by_cases unset : w₀.exitEpoch = FAR_FUTURE_EPOCH
       · rw [unset]
-        exact far _
+        exact le_farFuture _
       · rw [life.exitEpoch unset]
         exact UInt64.le_refl _
     have keep : ∀ e', isActiveValidator w e' = true → isActiveValidator w₀ e' = true := by
@@ -4387,7 +4374,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
       intro a b same late
       by_cases unset : b = FAR_FUTURE_EPOCH
       · rw [unset]
-        exact UInt64.lt_of_lt_of_le late (far _)
+        exact UInt64.lt_of_lt_of_le late (le_farFuture _)
       · rw [← same unset]
         exact late
     have support₀ : SupportedAt (getCurrentEpoch u) w₀ ∨

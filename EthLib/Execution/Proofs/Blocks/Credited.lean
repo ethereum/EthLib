@@ -1,0 +1,297 @@
+module
+
+public import EthLib.Execution.Proofs.Blocks.Replay
+public import EthLib.Execution.Proofs.Transactions.Credited
+
+/-!
+# Proofs: a block only credits an account that signs nothing in it
+
+The account has a nonce of at least 1 and no code.
+
+It signs no transaction of the block, and no authorization there for this chain and its nonce.
+
+Then it keeps its nonce, still has no code, and holds at least its old balance.
+
+The DAO transfer is the one exception, for the accounts that it empties.
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Blocks
+
+open EthLib.Base
+open EthLib.Execution.Evm
+open EthLib.Execution.State (Account BlockState EMPTY_CODE_HASH State TransactionState)
+open EthLib.Execution.State.TransactionState
+open EthLib.Execution.Transactions
+
+variable {fork : Fork} {address : Address}
+
+/-- An address signs no transaction of a block, and no authorization for `chainId` and `nonce`.
+
+An authorization for any chain, with the chain ID 0, counts as one for `chainId`. -/
+structure SignsNothingIn (chainId : Nat) (address : Address) (nonce : UInt64)
+    (block : Block fork Transaction) : Prop where
+  /-- The address sends no transaction of the block. -/
+  sender : ∀ tx ∈ block.transactions, recoverSender fork tx ≠ .ok address
+  /-- The address signs no authorization in the block that is in scope and names that nonce. -/
+  authority : ∀ tx ∈ block.transactions, ∀ auth ∈ tx.authorizations,
+    authorizationInScope chainId auth = true → recoverAuthority auth = some address →
+      auth.nonce ≠ nonce
+
+/-! ## The steps of a block -/
+
+/-- A system call only credits an account that has a nonce of at least 1 and no code. -/
+theorem onlyCredited_systemCall {env : BlockEnvironment fork} {block : BlockState}
+    {target : Address} {data : ByteArray} {out : SystemCallOutput}
+    -- The system call gives `out`.
+    (h : systemCall env block target data = .ok out)
+    -- The account has a nonce of at least 1.
+    (nonce : 1 ≤ ((TransactionState.ofBlock block).getAccount address).nonce)
+    -- The account has no code.
+    (code : ((TransactionState.ofBlock block).getAccount address).codeHash = EMPTY_CODE_HASH) :
+    -- The account keeps its nonce, still has no code, and holds at least its old balance.
+    ((TransactionState.ofBlock block).getAccount address).OnlyCredited
+      (out.postState.getAccount address) := by
+  -- The message of the call moves no value, so it only credits the account with either gas meter.
+  have credits : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {call : CallOutput},
+      processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env target data)
+        (.ofBlock block) (systemSubstate env target) = .ok call →
+      ((TransactionState.ofBlock block).getAccount address).OnlyCredited
+        (call.state.getAccount address) := fun hcall =>
+    (onlyCredited_processMessageCall hcall (fun _ ht => (Option.some.inj ht).symm) nofun
+      (.inr (NoPayment.of_none rfl))
+      ⟨nonce, by simp [TransactionState.ofBlock], code⟩ rfl
+      (by simp [systemSubstate, Substate.empty]) (by simp [TransactionState.ofBlock])).1
+  simp only [systemCall_unfold] at h
+  split at h <;>
+  · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact credits hcall
+
+/-- The DAO transfer only credits every account other than the ones that it empties. -/
+theorem onlyCredited_applyDaoFork {tx tx' : TransactionState}
+    -- The DAO transfer gives `tx'`.
+    (h : applyDaoFork fork tx = .ok tx')
+    -- The transfer does not empty the account.
+    (spared : address ∉ DAO_ACCOUNTS) :
+    -- The account keeps its nonce and code hash, and holds at least its old balance.
+    (tx.getAccount address).OnlyCredited (tx'.getAccount address) := by
+  refine foldlM_ok_invariant_of_mem
+    (fun mid : TransactionState => (tx.getAccount address).OnlyCredited (mid.getAccount address))
+    (fun _ _ _ mem credited step => credited.trans (onlyCredited_moveEther step ?_)) (.of_eq rfl) h
+  rintro rfl
+  exact spared mem
+
+/-- The rewards of a block only credit every account. -/
+theorem onlyCredited_payRewards {tx tx' : TransactionState} {coinbase : Address} {number : Nat}
+    {ommers : List (Address × Nat)}
+    -- The rewards of the block give `tx'`.
+    (h : payRewards fork tx coinbase number ommers = .ok tx') (address : Address) :
+    -- Every account keeps its nonce and code hash, and holds at least its old balance.
+    (tx.getAccount address).OnlyCredited (tx'.getAccount address) := by
+  unfold payRewards at h
+  split at h
+  · cases h
+    exact .of_eq rfl
+  · obtain ⟨mined, hmine, h⟩ := bind_ok_iff.mp h
+    exact (onlyCredited_createEther hmine address).trans
+      (onlyCredited_foldlM_createEther _ _ h address)
+
+/-! ## The body of a block -/
+
+/-- The body of a block only credits an account with no code that signs nothing in the block.
+
+The nonce must be at least 1.
+
+If the body makes the DAO transfer, the account must not be one that the transfer empties.
+
+From Hegotá, the block must hold no frame transaction. -/
+theorem onlyCredited_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    -- The body runs from the block state `start` to `output`.
+    (h : applyBody config env block start = .ok output)
+    -- The account has a nonce of at least 1.
+    (nonce : 1 ≤ ((TransactionState.ofBlock start).getAccount address).nonce)
+    -- The account has no code.
+    (code : ((TransactionState.ofBlock start).getAccount address).codeHash = EMPTY_CODE_HASH)
+    -- The account signs nothing in the block for this chain and its nonce.
+    (silent : SignsNothingIn env.chainId.toNat address
+      ((TransactionState.ofBlock start).getAccount address).nonce block)
+    -- If the block makes the DAO transfer, the account is not one that the transfer empties.
+    (dao : fork < .paris → daoForkBlock config = some block.header.number →
+      address ∉ DAO_ACCOUNTS)
+    -- The block comes before Hegotá, or holds no frame transaction.
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false) :
+    -- The account keeps its nonce, still has no code, and holds at least its old balance.
+    ((TransactionState.ofBlock start).getAccount address).OnlyCredited
+      ((TransactionState.ofBlock output.block).getAccount address) := by
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  -- Up to the block state `state`, the body has only credited the account.
+  let P : BlockState → Prop := fun state =>
+    ((TransactionState.ofBlock start).getAccount address).OnlyCredited
+      ((TransactionState.ofBlock state).getAccount address)
+  -- That stays true after a step that only credits the account and joins the body.
+  have joined : ∀ {state : BlockState} {body body' : BodyState} {tx : TransactionState}, P state →
+      ((TransactionState.ofBlock state).getAccount address).OnlyCredited (tx.getAccount address) →
+        body.joinCall tx = .ok body' → P body'.blockState := by
+    intro state body body' tx credited step hjoin
+    show Account.OnlyCredited _ _
+    rw [BodyState.getAccount_joinCall hjoin]
+    exact credited.trans step
+  -- It stays true after a system call that joins the body.
+  have called : ∀ {state : BlockState} {body body' : BodyState} {target : Address}
+      {data : ByteArray} {out : SystemCallOutput}, P state →
+      systemCall env state target data = .ok out → body.joinCall out.postState = .ok body' →
+        P body'.blockState :=
+    fun credited hout => joined credited
+      (onlyCredited_systemCall hout (credited.nonce ▸ nonce) (credited.codeHash.trans code))
+  -- It stays true after a step that only credits the account, run as its own transaction.
+  have ran : ∀ {state state' : BlockState}
+      {step : TransactionState → Except State.StateError TransactionState}, P state →
+      (∀ tx, step (.ofBlock state) = .ok tx →
+        ((TransactionState.ofBlock state).getAccount address).OnlyCredited
+          (tx.getAccount address)) → runAsTransaction state step = .ok state' → P state' := by
+    intro state state' step credited credits hrun
+    obtain ⟨tx, hstep, rfl⟩ := runAsTransaction_eq_ok hrun
+    show Account.OnlyCredited _ _
+    rw [getAccount_ofBlock_incorporateTxIntoBlock]
+    exact credited.trans (credits tx hstep)
+  -- The DAO transfer only credits the account, which is not one that the transfer empties.
+  have transferred : P run.transferred := by
+    have hdao := run.transferredOk
+    unfold daoTransfer at hdao
+    split at hdao
+    · rename_i active
+      exact ran (state := start) (.of_eq rfl)
+        (fun _ moved => onlyCredited_applyDaoFork moved (dao active.1 active.2)) hdao
+    · rw [← (Except.ok.inj hdao : start = run.transferred)]
+      exact .of_eq rfl
+  -- The system calls at the start of the block only credit the account.
+  have started : P run.started.blockState := by
+    obtain ⟨mid, hfirst, hnoFirst, hsecond, hnoSecond⟩ := startSystemCalls_eq_ok run.startedOk
+    have hmid : P mid.blockState := by
+      by_cases dencun : .dencun ≤ fork
+      · obtain ⟨out, hout, hjoin⟩ := hfirst dencun
+        exact called transferred hout hjoin
+      · rw [hnoFirst dencun]
+        exact transferred
+    by_cases pectra : .pectra ≤ fork
+    · obtain ⟨out, hout, hjoin⟩ := hsecond pectra
+      exact called hmid hout hjoin
+    · rw [hnoSecond pectra]
+      exact hmid
+  -- The transactions only credit the account, which sends none and accepts no authorization.
+  have processed : P run.txs.body.blockState := by
+    have htxs := run.txsOk
+    rw [applyTransactions_unfold] at htxs
+    refine foldlM_ok_invariant_of_mem (fun before : BodyOutput fork => P before.body.blockState)
+      (fun before item after mem credited hstep => ?_) started htxs
+    obtain ⟨tx, index⟩ := item
+    have member : tx ∈ block.transactions := List.fst_mem_of_mem_zipIdx mem
+    obtain ⟨txRun, rfl⟩ := applyTransaction_steps (applyBodyTransaction_regular hstep
+      (regular.imp_right fun hall => hall tx member)).2
+    obtain ⟨check, included⟩ := checkInclusion_steps txRun.includedOk
+    refine joined credited (onlyCredited_processTransaction txRun.outOk (credited.nonce ▸ nonce)
+      (credited.codeHash.trans code) (fun same => silent.sender tx member ?_) ?_) txRun.bodyOk
+    · rw [check.senderOk, ← same, included]
+    · exact acceptedBy_eq_nil_iff.mpr (credited.nonce ▸ silent.authority tx member)
+  -- The withdrawals only credit the account, since they only create ether.
+  have withdrawn : P run.withdrawn.blockState := by
+    by_cases shapella : .shapella ≤ fork
+    · obtain ⟨tx, htx, hjoin⟩ := run.withdrawnOk shapella
+      exact joined processed (onlyCredited_foldlM_createEther _ _ htx address) hjoin
+    · rw [run.withdrawnBefore shapella]
+      exact processed
+  -- The calls that read the requests only credit the account.
+  have requested : P run.requested.blockState := by
+    obtain ⟨hnoPectra, hpectra⟩ := blockRequests_eq_ok run.requestedOk
+    by_cases pectra : .pectra ≤ fork
+    · obtain ⟨_, read, -, hread, hresult⟩ := hpectra pectra
+      rw [(RequestsOutput.mk.inj hresult).1]
+      refine foldlM_ok_invariant (fun soFar : RequestsOutput => P soFar.body.blockState)
+        (fun soFar contract next credited hstep => ?_) withdrawn hread
+      obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
+      exact called credited (checkedSystemCall_ok hout).2.1 hjoin
+    · rw [(RequestsOutput.mk.inj (hnoPectra pectra)).1]
+      exact withdrawn
+  -- The rewards only credit the account, since they only create ether.
+  exact ran requested (fun _ paid => onlyCredited_payRewards paid address) run.rewardedOk
+
+/-! ## A block and a run of blocks -/
+
+/-- A block takes no ether from an account with no code that signs nothing in the block.
+
+The account also keeps its nonce, and has no code after the block.
+
+Its nonce must be at least 1 before the block.
+
+If the block makes the DAO transfer, the account must not be one that the transfer empties.
+
+From Hegotá, the block must hold no frame transaction. -/
+theorem onlyCredited_stateTransition {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State}
+    -- The block passes its transition on the chain, to the state `post`.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- The account has a nonce of at least 1.
+    (nonce : 1 ≤ (chain.account address).nonce)
+    -- The account has no code.
+    (code : (chain.account address).codeHash = EMPTY_CODE_HASH)
+    -- The account signs nothing in the block for this chain and its nonce.
+    (silent : SignsNothingIn chain.config.chainId.toNat address (chain.account address).nonce
+      block)
+    -- If the block makes the DAO transfer, the account is not one that the transfer empties.
+    (dao : fork < .paris → daoForkBlock chain.config = some block.header.number →
+      address ∉ DAO_ACCOUNTS)
+    -- The block comes before Hegotá, or holds no frame transaction.
+    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false) :
+    -- The account keeps its nonce, still has no code, and holds at least its old balance.
+    (chain.account address).OnlyCredited ((chain.addBlock block post).account address) := by
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
+  unfold BlockChain.account
+  rw [BlockChain.addBlock_state]
+  exact (onlyCredited_applyBody hbody nonce code silent dao regular).trans
+    (.of_eq (State.BlockState.getAccount_applyChanges run.body.output.block address))
+
+/-- A run of blocks takes no ether from an account with no code that signs nothing in them.
+
+The account also keeps its nonce, and has no code after the run.
+
+Its nonce must be at least 1 before the run.
+
+If a block makes the DAO transfer, the account must not be one that the transfer empties.
+
+From Hegotá, the blocks must hold no frame transaction. -/
+theorem ChainRunTo.onlyCredited {chain last : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)}
+    -- The blocks run from `chain` to `last`.
+    (run : ChainRunTo chain blocks last)
+    -- The account has a nonce of at least 1.
+    (nonce : 1 ≤ (chain.account address).nonce)
+    -- The account has no code.
+    (code : (chain.account address).codeHash = EMPTY_CODE_HASH)
+    -- The account signs nothing in any of the blocks for this chain and its nonce.
+    (silent : ∀ block ∈ blocks, SignsNothingIn chain.config.chainId.toNat address
+      (chain.account address).nonce block.2)
+    -- If one of the blocks makes the DAO transfer, the transfer does not empty the account.
+    (dao : ∀ block ∈ blocks, block.1 < .paris →
+      daoForkBlock chain.config = some block.2.header.number → address ∉ DAO_ACCOUNTS)
+    -- Each block comes before Hegotá, or holds no frame transaction.
+    (regular : RunRegular blocks) :
+    -- The account keeps its nonce, still has no code, and holds at least its old balance.
+    (chain.account address).OnlyCredited (last.account address) := by
+  induction run with
+  | nil => exact .of_eq rfl
+  | cons checkSeal transition _ ih =>
+    -- The first block only credits the account.
+    have credited := onlyCredited_stateTransition transition nonce code
+      (silent _ List.mem_cons_self) (dao _ List.mem_cons_self) (regular _ List.mem_cons_self)
+    -- The nonce and the configuration stay, so the premises hold on the chain after the block.
+    refine credited.trans (ih (credited.nonce ▸ nonce) (credited.codeHash.trans code)
+      (fun block mem => ?_) (fun block mem => dao block (List.mem_cons_of_mem _ mem))
+      fun block mem => regular block (List.mem_cons_of_mem _ mem))
+    rw [credited.nonce]
+    exact silent block (List.mem_cons_of_mem _ mem)
+
+end EthLib.Execution.Blocks

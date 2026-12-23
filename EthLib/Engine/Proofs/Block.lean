@@ -92,9 +92,6 @@ theorem decodeTransactions_of_encode {index : Nat} {bytes : List ByteArray}
 
 /-! ## Payload to block to payload -/
 
-private theorem pure_eq_ok {ε α : Type} {x y : α} : (pure x : Except ε α) = .ok y ↔ x = y := by
-  simp [pure, Except.pure]
-
 namespace ExecutionPayload
 
 /-- The block of a payload has the payload's block hash, no ommers, and the fields of EIP-3675.
@@ -107,8 +104,8 @@ theorem toBlock_shape {p : ExecutionPayload fork}
     b.header.hash = .ok p.blockHash ∧ b.ommers = [] ∧ b.header.ommersHash = EMPTY_OMMER_HASH ∧
       b.header.difficulty = 0 ∧ b.header.nonce = Vector.replicate 8 0 ∧
       b.header.prevRandao = p.prevRandao := by
-  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff, pure_eq_ok,
-    mapError_ok_iff] at h
+  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff,
+    Base.pure_eq_ok, Except.ok.injEq, mapError_ok_iff] at h
   obtain ⟨_, ⟨txs, -, root, -, _, -, _, ⟨wr, -, rfl⟩, rfl⟩, _, ⟨computed, hHash, hCheck⟩, rfl⟩ :=
     h
   have hComputed : computed = p.blockHash := by
@@ -125,8 +122,8 @@ theorem ofBlock_toBlock (hParis : .paris ≤ fork)
     {accessList : Since .glamsterdam fork ByteArray} {slot : Since .glamsterdam fork UInt64}
     {b : Block fork Transaction}
     (h : p.toBlock beacon requests accessList slot = .ok b) : ofBlock hParis b = some p := by
-  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff, pure_eq_ok,
-    mapError_ok_iff] at h
+  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff,
+    Base.pure_eq_ok, Except.ok.injEq, mapError_ok_iff] at h
   obtain ⟨_, ⟨txs, hTxs, root, -, _, -, _, ⟨wr, -, rfl⟩, rfl⟩, _, ⟨computed, hHash, hCheck⟩, rfl⟩ :=
     h
   have hComputed : computed = p.blockHash := by
@@ -281,8 +278,8 @@ theorem toBlock_accessList {p : ExecutionPayload fork} {beacon : Since .dencun f
     (hf : .glamsterdam ≤ fork) :
     (∃ bal : BlockAccessList, Serialization.Rlp.Codec.decode (accessList hf) = .ok bal) ∧
       b.header.blockAccessListHash hf = keccak256 (accessList hf) := by
-  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff, pure_eq_ok,
-    mapError_ok_iff] at h
+  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff,
+    Base.pure_eq_ok, Except.ok.injEq, mapError_ok_iff] at h
   obtain ⟨_, ⟨txs, -, root, -, accessHash, hAccess, _, ⟨wr, -, rfl⟩, rfl⟩, -, -, rfl⟩ := h
   exact (blockAccessListHashOf_eq_ok_iff _ _).mp (Since.sequence_eq_ok_iff.mp hAccess hf)
 
@@ -292,8 +289,8 @@ theorem toBlock_slotNumber {p : ExecutionPayload fork} {beacon : Since .dencun f
     {accessList : Since .glamsterdam fork ByteArray} {slot : Since .glamsterdam fork UInt64}
     {b : Block fork Transaction} (h : p.toBlock beacon requests accessList slot = .ok b)
     (hf : .glamsterdam ≤ fork) : b.header.slotNumber hf = slot hf := by
-  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff, pure_eq_ok,
-    mapError_ok_iff] at h
+  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff,
+    Base.pure_eq_ok, Except.ok.injEq, mapError_ok_iff] at h
   obtain ⟨_, ⟨txs, -, root, -, accessHash, -, _, ⟨wr, -, rfl⟩, rfl⟩, -, -, rfl⟩ := h
   rfl
 
@@ -303,8 +300,8 @@ theorem toBlock_requestsHash {p : ExecutionPayload fork} {beacon : Since .dencun
     {accessList : Since .glamsterdam fork ByteArray} {slot : Since .glamsterdam fork UInt64}
     {b : Block fork Transaction} (h : p.toBlock beacon requests accessList slot = .ok b)
     (hf : .pectra ≤ fork) : b.header.requestsHash hf = requestsHash (requests hf) := by
-  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff, pure_eq_ok,
-    mapError_ok_iff] at h
+  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff,
+    Base.pure_eq_ok, Except.ok.injEq, mapError_ok_iff] at h
   obtain ⟨_, ⟨txs, -, root, -, accessHash, -, _, ⟨wr, -, rfl⟩, rfl⟩, -, -, rfl⟩ := h
   rfl
 
@@ -314,8 +311,8 @@ theorem toBlock_number_timestamp {p : ExecutionPayload fork} {beacon : Since .de
     {accessList : Since .glamsterdam fork ByteArray} {slot : Since .glamsterdam fork UInt64}
     {b : Block fork Transaction} (h : p.toBlock beacon requests accessList slot = .ok b) :
     b.header.number = p.blockNumber.toNat ∧ b.header.timestamp.toNat = p.timestamp.toNat := by
-  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff, pure_eq_ok,
-    mapError_ok_iff] at h
+  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff,
+    Base.pure_eq_ok, Except.ok.injEq, mapError_ok_iff] at h
   obtain ⟨_, ⟨txs, -, root, -, accessHash, -, _, ⟨wr, -, rfl⟩, rfl⟩, -, -, rfl⟩ := h
   exact ⟨rfl, toNat_ofNat_timestamp _⟩
 

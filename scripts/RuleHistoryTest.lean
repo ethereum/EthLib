@@ -51,9 +51,32 @@ def cost : Fork → Nat
   | .early => 50
   | _ => 200
 
-/-- Two lines per fork, one for each `Bool`: 800, 2100 and 2100 cold, and 100 warm. -/
+/-- Two lines per fork, one for each `Bool`: 100 when true, and 800, 2100 and 2100 when false. -/
 def access (fork : Fork) (warm : Bool) : Nat :=
   if warm then 100 else if fork = .early then 800 else 2100
+
+/-- An enumeration with three constructors, in an order that is not alphabetical. -/
+inductive Size where
+  | small
+  | large
+  | medium
+
+/-- Three lines per fork, one per constructor in the order of the type: 1, 3 and 2. -/
+def weight (_ : Fork) : Size → Nat
+  | .small => 1
+  | .large => 3
+  | .medium => 2
+
+/-- An inductive whose constructor has a field, so it is not an enumeration. -/
+inductive Tagged where
+  | tag (n : Nat)
+
+/-- No line: the argument is not an enumeration. -/
+def tagged (_ : Fork) : Tagged → Nat
+  | .tag n => n
+
+/-- No line: a second fork is not an enumeration argument. -/
+def between (a b : Fork) : Nat := a.toNat + b.toNat
 
 /-- One line per fork, `none` where the rule has no value: none, none and `some 6`. -/
 def target : Fork → Option Nat

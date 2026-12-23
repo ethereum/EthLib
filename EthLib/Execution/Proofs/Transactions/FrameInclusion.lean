@@ -43,7 +43,8 @@ theorem checkGasCapacity_ok_iff {fork : Fork} {env : BlockEnvironment fork} {use
   by_cases h1 : env.gasLimit - used.execution < execution <;>
     by_cases h2 : env.gasLimit - used.state < state <;>
     by_cases h3 : maxBlobGasPerBlock env - used.blob < blob <;>
-    simp [h1, h2, h3, bind, Except.bind] <;> omega
+    simp [h1, h2, h3, bind, Except.bind]
+  omega
 
 /-- A transaction fails its capacity check exactly when one of its three gases exceeds what is left.
 

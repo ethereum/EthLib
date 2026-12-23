@@ -143,19 +143,15 @@ theorem transactionByHash_some {v : ChainView} {hash : Hash32} {info : Transacti
       obtain ⟨sender, hash', -, hh, rfl⟩ := BlockRecord.transactionInfo_eq_ok.mp hi
       exact ⟨r, hr, hget, hi, hhash, (Except.ok.inj (hh.symm.trans hhash))⟩
 
-/-- A lookup by hash finds nothing only when no canonical block has a transaction of it. -/
-theorem transactionByHash_none {v : ChainView} {hash : Hash32}
-    (h : v.transactionByHash hash = .ok none) :
-    ∀ r ∈ v.canonical, ∀ tx ∈ r.block.transactions, transactionHash tx ≠ .ok hash := by
-  unfold transactionByHash at h
-  cases hf : v.findTransaction hash with
-  | some p =>
-    simp only [hf] at h
-    cases hi : p.1.transactionInfo p.2.2 p.2.1 <;> simp [hi, Functor.map, Except.map] at h
-  | none =>
-    intro r hr
-    have := List.findSome?_eq_none_iff.mp hf r hr
-    exact findTransaction_block_none.mp (by simpa using this)
+/-- A lookup by hash finds nothing exactly when no canonical block has a transaction of it. -/
+theorem transactionByHash_eq_none_iff {v : ChainView} {hash : Hash32} :
+    v.transactionByHash hash = .ok none ↔
+      ∀ r ∈ v.canonical, ∀ tx ∈ r.block.transactions, transactionHash tx ≠ .ok hash := by
+  rw [← findTransaction_eq_none]
+  unfold transactionByHash
+  rcases v.findTransaction hash with _ | ⟨r, tx, index⟩
+  · simp
+  · cases hi : r.transactionInfo index tx <;> simp [hi, Functor.map, Except.map]
 
 /-- A lookup by block and index returns the transaction at that index of the block it names. -/
 theorem transactionByBlockAndIndex_some {v : ChainView} {p : BlockParam} {index : Nat}

@@ -209,6 +209,8 @@ theorem getBaseRewardPerIncrement_le (positive : preset.EFFECTIVE_BALANCE_INCREM
 theorem getBaseReward_le
     -- The fork is Altair or later, with a total balance and a reward per increment.
     (altair : .altair ≤ fork) {total per : Gwei}
+    -- The increment is not zero.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- The reward of one increment at that total is `per`.
     (perOk : getBaseRewardPerIncrement preset total = .ok per)
     -- It is at most its value at a total of one increment.
@@ -230,22 +232,11 @@ theorem getBaseReward_le
     rw [UInt64.toNat_div]
     exact Nat.mul_le_mul (Nat.div_le_div_right capped) perLe
   refine ⟨validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT * per, ?_, ?_⟩
-  · simp only [getBaseReward, getValidator, found, altair, ↓reduceIte, perOk, liftArith,
-      mulChecked_of_lt (Nat.lt_of_le_of_lt bound fits), bind, Except.bind, Except.mapError]
+  · simp only [getBaseReward, getValidator, found, altair, ↓reduceIte, perOk, liftArith, divChecked,
+      increment, mulChecked_of_lt (Nat.lt_of_le_of_lt bound fits), bind, Except.bind,
+      Except.mapError]
   · rw [UInt64.toNat_mul, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt bound fits)]
     exact bound
-
-/-- Adding an amount to the deltas succeeds when the index is inside and the sum fits. -/
-theorem addDelta_exists_ok {deltas : Array Gwei} {index : ValidatorIndex}
-    {amount : Gwei} (inside : index.toNat < deltas.size)
-    (fits : (deltas.getD index.toNat 0).toNat + amount.toNat < 2 ^ 64) :
-    ∃ result, addDelta deltas index amount = .ok result := by
-  have entry : deltas.getD index.toNat 0 = deltas[index.toNat] := by
-    simp [Array.getD_eq_getD_getElem?, inside]
-  rw [entry] at fits
-  refine ⟨deltas.set index.toNat (deltas[index.toNat] + amount) inside, ?_⟩
-  simp only [addDelta, inside, ↓reduceDIte, liftAccessor, liftArith, addChecked_of_lt fits,
-    Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- Adding an amount to a zero entry of the deltas succeeds. -/
 theorem addDelta_exists_ok_of_zero {deltas : Array Gwei} {index : ValidatorIndex}
@@ -255,7 +246,7 @@ theorem addDelta_exists_ok_of_zero {deltas : Array Gwei} {index : ValidatorIndex
   addDelta_exists_ok inside (by rw [zero, UInt64.toNat_zero, Nat.zero_add]; exact amount.toNat_lt)
 
 /-- One step of the deltas of a flag succeeds at an index whose two entries are zero. -/
-private theorem addFlagDelta_exists_ok
+theorem addFlagDelta_exists_ok
     -- A flag, the marks of the participants, the total balance and two counts of increments.
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {participated : Array Bool} {total participatingIncrements activeIncrements : Gwei}
@@ -478,6 +469,17 @@ theorem one_le_budgetIncrements (positive : preset.EFFECTIVE_BALANCE_INCREMENT �
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   exact Nat.div_pos (Nat.le_max_left _ _) incPos
 
+/-- Under the bounds and for a positive increment, the ceiling on base rewards is below `2^64`. -/
+theorem RewardsFit.baseRewardCeiling_lt {config : Config} {budget scoreBound : Nat}
+    (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (fit : RewardsFit preset config budget scoreBound) : preset.baseRewardCeiling < 2 ^ 64 := by
+  -- The source weight and the budget increments are positive, so the product bounds the ceiling.
+  have numerator := fit.flagNumerator _ (List.getElem_mem (l := PARTICIPATION_FLAG_WEIGHTS)
+    (n := 0) (by decide))
+  have weight : 0 < PARTICIPATION_FLAG_WEIGHTS[0].toNat := by decide
+  exact Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_mul_of_pos_right _ weight)
+    (Nat.le_mul_of_pos_right _ (one_le_budgetIncrements positive budget))) numerator
+
 /-- An amount up to the budget or one increment has at most the whole increments of the budget. -/
 theorem toNat_div_le_budgetIncrements {amount : Gwei} {budget : Nat}
     (bounded : amount.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat budget) :
@@ -580,10 +582,9 @@ private theorem getFlagIndexDeltas_exists_ok
       have lt := eligibleLt index member
       exact ⟨lt, by simpa using lt, by simpa using lt, replicate_getD_zero _ _,
         replicate_getD_zero _ _⟩)
-  refine ⟨deltas, ?_⟩
-  simp only [getFlagIndexDeltas, liftAccessor, participatingOk, balanceOk, totalOk, eligibleOk,
-    Except.mapError, bind, Except.bind]
-  exact folded
+  exact ⟨deltas, getFlagIndexDeltas_ok_iff.mpr
+    ⟨participating, participatingBalance, total, eligible, participatingOk, balanceOk, totalOk,
+      positive, eligibleOk, folded⟩⟩
 
 /-- A quotient by a positive multiple of a divisor, times that divisor, is at most the dividend. -/
 private theorem div_mul_mul_le {dividend factor divisor bound : Nat} (pos : 0 < factor)
@@ -687,11 +688,8 @@ private theorem getInactivityPenaltyDeltas_exists_ok
     (sized : ParticipationMatches state) :
     -- The inactivity deltas succeed.
     ∃ deltas, getInactivityPenaltyDeltas config state = .ok deltas := by
-  have quotientPos : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0 := by
-    simp only [parameters]
-    split_ifs
-    · exact positive.inactivityPenaltyBellatrix
-    · exact positive.inactivityPenaltyAltair
+  have quotientPos : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0 :=
+    positive.inactivityQuotient
   obtain ⟨matching, matchingOk, -⟩ := getUnslashedParticipatingIndices_exists_ok within altair
     TIMELY_TARGET_FLAG_INDEX (by decide) (Or.inl rfl) sized
   obtain ⟨eligible, eligibleOk⟩ := getEligibleValidatorIndices_exists_ok within
@@ -782,19 +780,12 @@ theorem processRewardsAndPenalties_total
     · omega
   obtain ⟨per, perOk, perLe⟩ :=
     getBaseRewardPerIncrement_le positive.increment fit.perIncrement low
-  have one := one_le_budgetIncrements positive.increment budget
-  -- The bound on base rewards fits, since the source weight and the budget increments are positive.
-  have ceilingLt : preset.baseRewardCeiling < 2 ^ 64 := by
-    have numerator := fit.flagNumerator _ (List.getElem_mem (l := PARTICIPATION_FLAG_WEIGHTS)
-      (n := 0) (by decide))
-    have weight : 0 < PARTICIPATION_FLAG_WEIGHTS[0].toNat := by decide
-    exact Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_mul_of_pos_right _ weight)
-      (Nat.le_mul_of_pos_right _ one)) numerator
+  have ceilingLt := fit.baseRewardCeiling_lt positive.increment
   have largest := capped
   have baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardCeiling := fun index lt =>
-    getBaseReward_le altair perOk perLe ceilingLt (Array.getElem?_eq_getElem lt)
+    getBaseReward_le altair positive.increment perOk perLe ceilingLt (Array.getElem?_eq_getElem lt)
       (largest _ (Array.getElem_mem lt))
   -- Each delta is added once to a zero entry, since each eligible index comes once.
   obtain ⟨flagDeltas, flagOk⟩ := mapM_exists_ok (f := getFlagIndexDeltas state altair)

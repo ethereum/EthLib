@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Participation
 public import EthLib.Consensus.Proofs.Accessors
+import Mathlib.Data.Nat.Sqrt
 
 /-!
 # Proofs: participation flags
@@ -195,11 +196,11 @@ theorem payloadMatches_of_not_sameSlot {state : BeaconState preset fork}
   simp only [notSame, bind, Except.bind, Bool.false_eq_true, ↓reduceIte]
   by_cases pq : .pq ≤ fork
   · simp only [pq, ↓reduceIte] at located ⊢
-    simp only [located, bit]
+    simp only [located, readCircular_ok_iff.mpr bit]
     rfl
   · simp only [pq, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at located ⊢
     subst located
-    simp only [bit]
+    simp only [readCircular_ok_iff.mpr bit]
 
 /-- From Gloas, an attestation earns the head flag only when its payload vote matches. -/
 theorem payloadMatches_of_head {state : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
@@ -429,22 +430,76 @@ theorem getAttestationParticipationFlagIndices_congr {state other : BeaconState 
 
 It counts once for each whole increment of the effective balance of the validator. -/
 theorem getBaseReward_eq_mul_of_altair {state : BeaconState preset fork}
-    (altair : .altair ≤ fork) {total perIncrement base : Gwei} {index : ValidatorIndex}
-    (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork) {total base : Gwei} {index : ValidatorIndex}
+    -- The base reward at the index is `base`, for the total active balance `total`.
     (computed : getBaseReward state total index = .ok base) :
-    ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+    -- The index names some `validator`.
+    ∃ validator perIncrement, state.validators.data[index.toNat]? = some validator ∧
+      -- The base reward per increment at that total is `perIncrement`.
+      getBaseRewardPerIncrement preset total = .ok perIncrement ∧
+      -- The base reward is their product, with the effective balance in whole increments.
       base.toNat = validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         perIncrement.toNat := by
-  simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff, per, Except.ok.injEq,
-    exists_eq_left', liftArith, mapError_ok_iff, mulChecked_ok_iff] at computed
-  obtain ⟨validator, found, -, product⟩ := computed
-  refine ⟨validator, ?_, by rw [product, UInt64.toNat_div]⟩
+  simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff, liftArith, mapError_ok_iff,
+    mulChecked_ok_iff, divChecked_ok_iff_div_eq] at computed
+  obtain ⟨validator, found, _, ⟨-, rfl⟩, perIncrement, per, -, product⟩ := computed
+  refine ⟨validator, perIncrement, ?_, per, by rw [product, UInt64.toNat_div]⟩
   unfold getValidator at found
   split at found
   · rename_i read
     cases found
     exact read
   · cases found
+
+/-- The base reward of a validator divides by zero exactly on a zero divisor that it reaches.
+
+From Altair that divisor is the increment or the root of the total, and before it the root. -/
+theorem getBaseReward_eq_divisionByZero_iff {state : BeaconState preset fork} {total : Gwei}
+    {index : ValidatorIndex} {validator : Validator}
+    -- The index names `validator`.
+    (found : getValidator state index = .ok validator) :
+    -- The base reward fails with a division by zero exactly in the cases below.
+    getBaseReward state total index = .error (.arith .divisionByZero) ↔
+      if .altair ≤ fork then
+        -- From Altair, the increment is zero.
+        preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∨
+          -- Or the total is zero, and the product for one increment fits in 64 bits.
+          (total = 0 ∧ preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+            preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+      -- Before Altair, the total is zero, and the product for the validator fits in 64 bits.
+      else total = 0 ∧
+        validator.effectiveBalance.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64 := by
+  have root (amount : Gwei) : integerSquareroot amount = 0 ↔ amount = 0 := by
+    rw [← UInt64.toNat_inj, ← UInt64.toNat_inj, toNat_integerSquareroot]
+    exact Nat.sqrt_eq_zero
+  unfold getBaseReward getBaseRewardPerIncrement
+  simp only [found, ok_bind]
+  split
+  · by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
+    · simp [zero, divChecked, liftArith, Except.mapError, bind, Except.bind]
+    · by_cases fits : preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+          preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64
+      · by_cases empty : total = 0
+        · simp [zero, divChecked, mulChecked_of_lt fits, root, empty, fits, liftArith,
+            Except.mapError, bind, Except.bind]
+        · simp only [divChecked, zero, root, empty, ↓reduceIte, mulChecked_of_lt fits, liftArith,
+            Except.mapError, bind, Except.bind, false_and, or_self, iff_false]
+          -- With both divisors positive, only the last product can fail, by an overflow.
+          cases product : mulChecked
+              (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT)
+              (preset.EFFECTIVE_BALANCE_INCREMENT * preset.BASE_REWARD_FACTOR /
+                integerSquareroot total) with
+          | ok _ => simp
+          | error fault => rw [(mulChecked_error_iff.mp product).1]; simp
+      · simp [zero, divChecked, mulChecked, fits, liftArith, Except.mapError, bind, Except.bind]
+  · by_cases fits : validator.effectiveBalance.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64
+    · by_cases empty : total = 0
+      · simp [divChecked, mulChecked_of_lt fits, root, empty, fits, liftArith, Except.mapError,
+          bind, Except.bind]
+      · simp [divChecked, mulChecked_of_lt fits, root, empty, liftArith, Except.mapError, bind,
+          Except.bind, pure, Except.pure]
+    · simp [mulChecked, fits, liftArith, Except.mapError, bind, Except.bind]
 
 /-- The base reward reads only the effective balance of its validator, the total and the fork. -/
 theorem getBaseReward_congr {f h : Base.Fork} {a : BeaconState preset f}

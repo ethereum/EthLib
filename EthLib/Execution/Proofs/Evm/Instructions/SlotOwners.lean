@@ -190,7 +190,7 @@ theorem FrameTxState.OwnersMatchStorage.of_sstoreStep (glamsterdam : .glamsterda
         FrameTxState.owner?_eraseOwner]
       -- Every branch leaves the owner of this slot as it was.
       repeat' split
-      all_goals first | exact live other otherKey | exact (same ‹_ ∧ _›).elim
+      all_goals exact live other otherKey
   · intro address key
     change (read.substate.frame.owner? address key).isSome = true ↔
       read.state.getStorageOriginal address key = 0 ∧ read.state.getStorage address key ≠ 0

@@ -335,18 +335,13 @@ theorem returnOpStep_keeps (rules : ChargeRules R) {op : Op}
     (h : f evm = .ok after) :
     R evm after ∨ ∃ mid, R evm mid ∧ mid.running = false ∧
       after = { mid with error := some .revert } := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
-  · subst hf
-    exact .inl (rules.haltWithOutput_keeps h)
-  · split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      obtain ⟨mid, h1, rfl⟩ := revertStep_eq_ok h
-      -- REVERT stops the frame with the revert error.
-      refine .inr ⟨mid, rules.haltWithOutput_keeps h1, ?_, rfl⟩
-      obtain ⟨_, _, _, _, _, -, -, -, rfl⟩ := haltWithOutput_eq_ok h1
-      rfl
-    · cases hf
+  cases op <;> simp only [returnOpStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+  · exact .inl (rules.haltWithOutput_keeps h)
+  · obtain ⟨mid, h1, rfl⟩ := revertStep_eq_ok h
+    -- REVERT stops the frame with the revert error.
+    refine .inr ⟨mid, rules.haltWithOutput_keeps h1, ?_, rfl⟩
+    obtain ⟨_, _, _, _, _, -, -, -, rfl⟩ := haltWithOutput_eq_ok h1
+    rfl
 
 /-! ## The instructions that read the environment -/
 
@@ -453,25 +448,10 @@ theorem transientStorageStep_keeps (rules : ChargeRules R) {op : Op}
     {evm after : Evm fork Meter}
     (hf : transientStorageStep fork op = some f) (h : f evm = .ok after) :
     R evm after := by
-  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf
-  case tload =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.tloadStep_keeps h
-    · cases hf
-  case tstore =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.tstoreStep_keeps h
-    · cases hf
-  case vouch =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.vouchStep_keeps h
-    · cases hf
+  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;> cases hf
+  case tload.isTrue => exact rules.tloadStep_keeps h
+  case tstore.isTrue => exact rules.tstoreStep_keeps h
+  case vouch.isTrue => exact rules.vouchStep_keeps h
 
 /-! ## The LOG instructions -/
 

@@ -22,6 +22,18 @@ package «EthLib» where
   -- The release version, the same as in `pyproject.toml` (`scripts/release_manifest.py`).
   version := v!"0.3.0"
   moreLeancArgs := #["-fPIC", "-ffunction-sections", "-fdata-sections"]
+  -- Turn on two linters for every library of this package.
+  --
+  -- `lake build --wfail` fails when one of them warns.
+  leanOptions := #[
+    -- Warn on each tactic that never runs.
+    --
+    -- Such a tactic is dead code, and it hides which step closes a goal.
+    ⟨`linter.extra.unreachableTactic, true⟩,
+    -- Warn on each `t <;> s` where `t` always leaves one goal, so `s` can be the next step.
+    --
+    -- Such a combinator makes a reader look for cases that do not exist.
+    ⟨`linter.extra.unnecessarySeqFocus, true⟩]
 
 require "leanprover-community" / "mathlib" @ git "v4.36.0"
 
@@ -182,7 +194,8 @@ lean_lib «Exports» where
     .one `EthLib.Execution.Exports.Network, .one `EthLib.Execution.Exports.Pow,
     .one `EthLib.Execution.Exports.Precompiles, .one `EthLib.Execution.Exports.Rpc,
     .one `EthLib.Execution.Exports.Session, .one `EthLib.Execution.Exports.Snap,
-    .one `EthLib.Execution.Exports.State, .one `EthLib.Execution.Exports.Transactions,
+    .one `EthLib.Execution.Exports.State, .one `EthLib.Execution.Exports.StateTest,
+    .one `EthLib.Execution.Exports.T8n, .one `EthLib.Execution.Exports.Transactions,
     .one `EthLib.Execution.Exports.Transition, .one `EthLib.Execution.Exports.Trie,
     .andSubmodules `EthLib.Consensus.Exports,
     .andSubmodules `EthLib.Serialization.Exports,

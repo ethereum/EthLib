@@ -258,31 +258,21 @@ private theorem consolidation_rate_le {fork : Fork}
     {stake : Nat} (bounded : total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat stake) :
     churn.toNat ≤ consolidationRate (preset := preset) (config := config) stake := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  -- The churn is computed, so its quotient is not 0.
-  have quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0 := by
-    simp only [getConsolidationChurnLimit, notGloas, ↓reduceIte, bind_ok_iff] at computed
-    obtain ⟨_, wholeOk, -⟩ := computed
-    exact (getBalanceChurnLimit_ok_iff.mp wholeOk).choose_spec.2.1
-  simp only [getConsolidationChurnLimit, notGloas, ↓reduceIte,
-    getActivationExitChurnLimit, getBalanceChurnLimit, read, liftArith, Uint64.divChecked,
-    quotient, Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at computed
-  subst churn
-  have rounded : ∀ amount : Gwei, (roundToIncrement preset amount).toNat ≤ amount.toNat := by
-    intro amount
-    have remainder : amount % preset.EFFECTIVE_BALANCE_INCREMENT ≤ amount :=
-      Base.Uint64.mod_le _ _
-    simp only [roundToIncrement, UInt64.toNat_sub_of_le _ _ remainder]
-    exact Nat.sub_le _ _
-  have subtract : min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT
-      (roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-        (total / config.CHURN_LIMIT_QUOTIENT))) ≤
-      roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-        (total / config.CHURN_LIMIT_QUOTIENT)) := by
+  simp only [getConsolidationChurnLimit, notGloas, ↓reduceIte, getActivationExitChurnLimit,
+    bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  -- The churn is the whole churn less the part of activations and exits, at most the whole.
+  obtain ⟨whole, wholeOk, _, ⟨again, againOk, rfl⟩, rfl⟩ := computed
+  obtain rfl := Except.ok.inj (wholeOk.symm.trans againOk)
+  obtain ⟨_, totalOk, -, rounded⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
+  cases read.symm.trans totalOk
+  have subtract : min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT whole ≤ whole := by
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_min]
     exact Nat.min_le_right _ _
   rw [UInt64.toNat_sub_of_le _ _ subtract, UInt64.toNat_min]
-  have upper := rounded (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-    (total / config.CHURN_LIMIT_QUOTIENT))
+  have upper : whole.toNat ≤ (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+      (total / config.CHURN_LIMIT_QUOTIENT)).toNat := by
+    rw [toNat_roundToIncrement rounded]
+    exact Nat.sub_le _ _
   rw [UInt64.toNat_max, UInt64.toNat_div] at upper
   have rate := max_le_max_left config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
     (Nat.div_le_div_right bounded (c := config.CHURN_LIMIT_QUOTIENT.toNat))
@@ -2733,20 +2723,6 @@ private theorem intervalLoss_zero_credit (e : BalanceEvent preset)
     · simp [actualBalanceAt, Array.getElem?_eq_none (Nat.le_of_not_lt within)]
   omega
 
-private theorem intervalLoss_upgrade_sources {s : ForkedBeaconState preset}
-    {events : List (BalanceEvent preset)}
-    (ok : upgradeBalanceReplay (config := config) (checks := checks) s = .ok events) :
-    ∀ e ∈ events, e.source = .crossing := by
-  fun_induction upgradeBalanceReplay (config := config) (checks := checks) s
-      generalizing events with
-  | case1 s due ih =>
-    obtain ⟨next, _, rest⟩ := bind_ok_iff.mp ok
-    obtain ⟨prior, priorOk, last⟩ := bind_ok_iff.mp rest
-    have sources := ih next priorOk
-    repeat' split at last
-    all_goals cases last; simpa using sources
-  | case2 => cases ok; simp
-
 private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     -- One step goes from `x` to `y`.
     (step : Step config checks x y)
@@ -2784,7 +2760,7 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
-    have sources := intervalLoss_upgrade_sources crossingOk
+    have sources := upgradeBalanceReplay_crossing crossingOk
     obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
     have nextOk := run.liftedNextOk
     obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := processEpochIfLastSlot_cases run.epochedOk
@@ -3537,7 +3513,6 @@ private theorem gloasBlockBalanceReplay_no_penalties {fork : Fork}
         .ok post) : ∀ e ∈ post.2, P e :=
     foldlM_ok_invariant (fun pre => ∀ e ∈ pre.2, P e)
       (fun _ _ _ prior ok => record kept prior ok) prior ok
-  have start : ∀ e ∈ (s, ([] : List (BalanceEvent preset))).2, P e := by simp
   -- The passes run in the order of the replay.
   --
   -- The payload of the parent records only events of the excess source.
@@ -5618,8 +5593,6 @@ private theorem intervalGain_excess_sum (x : ForkedBeaconState preset)
   have found := List.mem_zipIdx_iff_getElem?.mp member
   have inside := (List.getElem?_eq_some_iff.mp found).1
   have small : i < 2 ^ 64 := Nat.lt_of_lt_of_le (by simpa using inside) indexable
-  have numeric : i.toUInt64.toNat = i := by
-    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
   dsimp only [Function.comp_def]
   split <;> simp_all
   simp only [Nat.mod_eq_of_lt small]

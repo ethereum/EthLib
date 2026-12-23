@@ -71,6 +71,8 @@ def UpgradeReady (config : Config) (forked : ForkedBeaconState preset) : Prop :=
 theorem upgradeNext_exists_ok {forked : ForkedBeaconState preset}
     -- The upgrade to Electra divides by the churn quotient.
     (quotient : forked.fork = .dencun → config.CHURN_LIMIT_QUOTIENT ≠ 0)
+    -- It also rounds the churns down to an increment.
+    (increment : forked.fork = .dencun → preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (ready : UpgradeReady config forked) : ∃ next, upgradeNext config checks forked = .ok next := by
   obtain ⟨fork, pre⟩ := forked
   cases fork with
@@ -85,8 +87,8 @@ theorem upgradeNext_exists_ok {forked : ForkedBeaconState preset}
   | shapella => exact ⟨_, rfl⟩
   | dencun =>
     obtain ⟨matched, summed, room, queue⟩ := ready
-    obtain ⟨post, ok⟩ := upgradeToElectra_exists_ok (config := config) (quotient rfl) matched summed
-      room queue
+    obtain ⟨post, ok⟩ := upgradeToElectra_exists_ok (config := config) (quotient rfl)
+      (increment rfl) matched summed room queue
     exact ⟨⟨⟨.pectra, post⟩, (by decide : Fork.dencun < .pectra)⟩, by simp [upgradeNext, ok]⟩
   | pectra =>
     obtain ⟨seedRoom, look, slotRoom, drawable⟩ := ready

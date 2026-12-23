@@ -829,7 +829,6 @@ private theorem processOperations_honest {checks : SignatureChecks}
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the lists other than the attestations are empty, and so is each fold over them.
     rw [sameAtGloas gloas]
-    have fulu : .fusaka ≤ fork := Nat.le_trans (by decide) gloas
     -- The block carries no change of credentials and no payload vote.
     have changesEmpty := BeaconBlockBody.credentialChanges_eq_empty honestBlock.changes
     have votesEmpty : block.body.payloadVotes = #[] := by
@@ -1075,7 +1074,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
     have indexRoom := expectedDepositCount_index_lt (counted before)
     rw [indexI] at indexRoom
     obtain ⟨deposited, depositedOk, grownD⟩ := foldlM_processDeposit_exists_ok
-      (config := config) (checks := checks) before
+      (config := config) (checks := checks) before increment
       (deposits := (block.body.deposits before).data.toList) (state := attested)
       (fun position inside => by
         rw [indexA, eth1A before]

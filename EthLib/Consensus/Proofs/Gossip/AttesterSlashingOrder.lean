@@ -154,8 +154,6 @@ theorem validateAttesterSlashingCheapFirst_withoutReason :
     unfold validateAttesterSlashingCheapFirst validateAttesterSlashing
     simp only [head, bind, Except.bind, pure, Except.pure, ignoreUnless_andThenM,
       rejectUnless_andThenM]
-    repeat' split
-    all_goals rfl
   | ok state =>
     by_cases range1 : indicesInRange state slashing.attestation1 = true
     · -- An attestation whose indices name validators is checked without error.
@@ -205,8 +203,7 @@ theorem validateAttesterSlashingCheapFirst_withoutReason :
           rcases check1 with ⟨rfl, rfl⟩ | ⟨⟨_, rfl⟩, rfl⟩ <;>
           rcases check2 with ⟨rfl, rfl⟩ | ⟨⟨_, rfl⟩, rfl⟩ <;>
           cases fresh <;> cases data <;> cases slashable <;> cases valid1 <;> cases valid2
-          all_goals first | rfl | exact absurd (shape1 rfl) (by decide) |
-            exact absurd (shape2 rfl) (by decide)
+          all_goals rfl
       · -- The second range rejects, after a first validity check that cannot fail.
         unfold validateAttesterSlashingCheapFirst validateAttesterSlashing
         simp only [head, attestation1, range1, range2, bind, Except.bind, pure, Except.pure,
@@ -217,8 +214,6 @@ theorem validateAttesterSlashingCheapFirst_withoutReason :
       unfold validateAttesterSlashingCheapFirst validateAttesterSlashing
       simp only [head, range1, bind, Except.bind, pure, Except.pure, rejectUnless,
         Bool.false_eq_true, ↓reduceIte, andThenM]
-      repeat' split
-      all_goals simp_all [withoutReason, Except.map]
 
 /-- The cheapest order accepts exactly the attester slashings that the topic accepts. -/
 theorem validateAttesterSlashingCheapFirst_eq_accept_iff :

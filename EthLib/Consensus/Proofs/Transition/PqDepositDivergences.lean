@@ -177,12 +177,12 @@ theorem pendingDeposit_requestPubkey_diverges {pre : BeaconState preset .hegota}
 /-- From PQ, the validator of a legacy deposit takes the root derived from its key.
 
 The signature field of the deposit plays no part. -/
-theorem getValidatorFromDeposit_vrfRoot_legacy (pq : .pq ≤ fork) (state : BeaconState preset fork)
+theorem validatorOfDeposit_vrfRoot_legacy (pq : .pq ≤ fork) (state : BeaconState preset fork)
     (deposit : PendingDeposit) (legacy : isLegacyPubkey deposit.pubkey.bytes = true) :
-    (getValidatorFromDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
+    (validatorOfDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
       deposit.amount (depositExtras config state deposit)).vrfRoot =
       computeLegacyVrfRoot deposit.pubkey.bytes := by
-  rw [getValidatorFromDeposit_vrfRoot config state pq deposit]
+  rw [validatorOfDeposit_vrfRoot config state pq deposit]
   simp only [computeDepositVrfRoot, legacy, ↓reduceIte]
 
 end EthLib.Consensus

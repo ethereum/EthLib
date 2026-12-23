@@ -514,7 +514,7 @@ private theorem rise_parentPayload {s t : BeaconState preset fork}
   have consolidations := Rise.foldlM_zero (fun _ _ _ ok => rise_consolidationRequest ok)
     consolidationsOk
   have builders := Rise.foldlM_zero (fun _ _ _ ok => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
     exact Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩) buildersOk
   have exits := Rise.foldlM_zero (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
@@ -794,7 +794,7 @@ private theorem flags_parentPayload {s t : BeaconState preset fork}
     (ParticipationKept.foldlM (fun _ _ _ ok => flags_consolidationRequest ok)
       consolidationsOk).trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => by
-      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact ⟨rfl, rfl⟩) buildersOk).trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
@@ -1068,14 +1068,10 @@ private theorem baseAt_of_getBaseReward (altair : .altair ≤ fork)
       value.toNat = perIncrement)
     {index : ValidatorIndex} {base : Gwei} (computed : getBaseReward s total index = .ok base) :
     base.toNat = baseAt first perIncrement index.toNat := by
-  simp only [getBaseReward, altair, ↓reduceIte, bind_ok_iff, liftArith, mapError_ok_iff,
-    Uint64.mulChecked_ok_iff] at computed
-  obtain ⟨validator, found, read, readOk, -, value⟩ := computed
-  rw [← perIncrementOk read readOk]
-  rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
+  obtain ⟨validator, _, found, read, value⟩ := getBaseReward_eq_mul_of_altair altair computed
+  rw [← perIncrementOk _ read]
   rw [validators] at found
-  rw [value, UInt64.toNat_div]
-  simp [baseAt, effectiveAt, found]
+  simp [value, baseAt, effectiveAt, found]
 
 /-- Writing the flags of one position moves the flag sum by the change at that position. -/
 private theorem flagSumOf_step {base : Nat → Nat} {count : Nat}

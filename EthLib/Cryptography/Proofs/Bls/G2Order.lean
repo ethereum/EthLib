@@ -68,7 +68,7 @@ theorem modulus_smul_generator :
   rw [← toPoint_mulNat valid_generator]
   refine Point.toAffine_of_Z_eq_zero ?_
   rw [rep_z]
-  apply (isZero_iff (a := (generator.mulNat Fr.modulus).z)).mp
+  apply (Fp2.isZero_iff (a := (generator.mulNat Fr.modulus).z)).mp
   have h : ((generator : G2 Fp.Model).mulNat Fr.modulus).isInfinity = true := by
     decide +kernel
   rw [← map_generator Fp.toModel, ← map_mulNat, map_isInfinity,
@@ -79,7 +79,7 @@ theorem toPoint_generator_ne_zero : toPoint generator ≠ 0 := by
   -- Because `z = 1 ≠ 0`, `generator` maps to `Point.some ...`, which cannot equal `Point.zero`.
   have hz : ¬ (Fp2.one : Fp2).isZero = true := by rw [Fp2.one_isZero]; decide
   rw [toPoint, Point.toAffine_of_Z_ne_zero valid_generator
-    (by exact fun h => absurd (isZero_iff.mpr h) hz)]
+    (by exact fun h => absurd (Fp2.isZero_iff.mpr h) hz)]
   exact fun h => by cases h
 
 /-- Because `r` is prime and `[r] * g_2 = 0` with `g_2 ≠ 0`, the order of `g_2` is `r`. -/

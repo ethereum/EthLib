@@ -283,10 +283,6 @@ theorem Affine.simpleSwu_isoMapG2_valid {u : Fp2} {p : Fp2 × Fp2}
 
 /-! ## The isogeny of the specification, in Jacobian coordinates -/
 
--- The square of an element is its product by itself.
-private theorem square_eq_mul' (a : Fp2) : FieldOps.square a = a * a := by
-  rw [Cryptography.Fp2.fieldOps_square, Cryptography.Fp2.square_eq Fp.embedding]
-
 -- At `(x t, t, y)`, the Jacobian isogeny is the affine point scaled by `x_den y_den`.
 open WeierstrassCurve.Jacobian in
 private theorem isoMapG2_jacobian (x t y : Fp2) (ht : t ≠ 0) (h : y * y = swuG x) :
@@ -311,7 +307,7 @@ private theorem isoMapG2_jacobian (x t y : Fp2) (ht : t ≠ 0) (h : y * y = swuG
     Bool.eq_false_iff.mpr fun h => hB0 (Fp2.isZero_iff.mp h)
   have hDz : (t ^ 3 * d x ^ 3).isZero = false :=
     Bool.eq_false_iff.mpr fun h => hD0 (Fp2.isZero_iff.mp h)
-  simp only [isoMapG2, square_eq_mul', hA, hB, hC, hD, hBz, hDz, Bool.or_self,
+  simp only [isoMapG2, Fp2.fieldOps_square_eq_mul, hA, hB, hC, hD, hBz, hDz, Bool.or_self,
     Bool.false_eq_true, ↓reduceIte]
   rw [isoMapG2_eq hdx]
   have hv : G2.Valid ⟨xn x / (9 * (d x) ^ 2), y * yn x / (27 * (d x) ^ 3), Fp2.one⟩ :=

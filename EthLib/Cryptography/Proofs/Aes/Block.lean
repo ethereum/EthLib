@@ -116,7 +116,8 @@ theorem xtimes_xor (a b : UInt8) : xtimes (a ^^^ b) = xtimes a ^^^ xtimes b := b
   unfold xtimes
   rw [xor_and, xor_shiftLeft]
   rcases top a with ha | ha <;> rcases top b with hb | hb <;>
-    simp [ha, hb] <;> ac_nf <;> simp only [← UInt8.xor_assoc, UInt8.xor_self, UInt8.zero_xor]
+    simp [ha, hb] <;> ac_nf
+  simp only [← UInt8.xor_assoc, UInt8.xor_self, UInt8.zero_xor]
 
 theorem mulAux_xor (n : Nat) (b c c' : UInt8) :
     mulAux n b (c ^^^ c') = mulAux n b c ^^^ mulAux n b c' := by
@@ -133,7 +134,8 @@ theorem mulAux_xor (n : Nat) (b c c' : UInt8) :
   | succ n ih =>
     simp only [mulAux, xor_and, xor_shiftRight, ih]
     rcases low c with hc | hc <;> rcases low c' with hc' | hc' <;>
-      simp [hc, hc'] <;> ac_nf <;> simp only [← UInt8.xor_assoc, UInt8.xor_self, UInt8.zero_xor]
+      simp [hc, hc'] <;> ac_nf
+    simp only [← UInt8.xor_assoc, UInt8.xor_self, UInt8.zero_xor]
 
 /-- Multiplication by a fixed byte is additive in the other factor. -/
 theorem mul_xor (a c c' : UInt8) : mul a (c ^^^ c') = mul a c ^^^ mul a c' :=
@@ -767,18 +769,7 @@ private theorem mul_eq_spec (b c : UInt8) : mul b c = Spec.mul b c := by
     (fixLeft 0 List.mem_cons_self c) (fun m hm => fixLeft m (List.mem_cons_of_mem _ hm) c) b
 
 private theorem inv_eq_spec (b : UInt8) : Internal.inv b = Spec.inv b := by
-  have go : ∀ (l : List Bool) (acc : UInt8),
-      l.foldl (fun acc bit => if bit then mul (mul acc acc) b else mul acc acc) acc =
-        l.foldl (fun acc bit => if bit then Spec.mul (Spec.mul acc acc) b else Spec.mul acc acc)
-          acc := by
-    intro l
-    induction l with
-    | nil => intro acc; rfl
-    | cons bit rest ih =>
-      intro acc
-      cases bit <;> simp only [List.foldl_cons, ↓reduceIte, Bool.false_eq_true, mul_eq_spec] <;>
-        exact ih _
-  exact go _ 1
+  simp only [Internal.inv, Spec.inv, mul_eq_spec]
 
 /-- One pass over Table 4 computes each inverse of the model once and checks both affine maps. -/
 private theorem sbox_check (b : UInt8) :

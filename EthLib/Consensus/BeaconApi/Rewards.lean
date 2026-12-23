@@ -230,7 +230,9 @@ def attestingBalance (config : Config) (state : BeaconState preset fork)
 
 /-- From Altair: the reward of one flag for an eligible validator that set it.
 
-It is what the transition gives a validator that set it, at the participation of the epoch. -/
+It is what the transition gives a validator that set it, at the participation of the epoch.
+
+An increment of 0 is an error. -/
 def idealFlagReward (state : BeaconState preset fork) (altair : .altair ≤ fork)
     (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) (index : ValidatorIndex) :
     Except TransitionError Gwei := do
@@ -239,15 +241,15 @@ def idealFlagReward (state : BeaconState preset fork) (altair : .altair ≤ fork
   let participating ← liftAccessor (getUnslashedParticipatingIndices state altair
     flagIndex.val.toUInt64 (getPreviousEpoch state))
   let participatingBalance ← liftAccessor (getTotalBalance state participating)
-  let total ← liftAccessor (getTotalActiveBalance state)
+  -- That balance and the total active balance, each in whole increments, as the transition counts.
   let increment := preset.EFFECTIVE_BALANCE_INCREMENT
+  let participatingIncrements ← liftAccessor (liftArith (divChecked participatingBalance increment))
+  let total ← liftAccessor (getTotalActiveBalance state)
+  let activeIncrements ← liftAccessor (liftArith (divChecked total increment))
   let zeros : Array Gwei := Array.replicate size 0
   -- The delta that the transition gives the validator as one that set the flag.
-  --
-  -- The balances are counted in increments, as the transition counts them.
   let deltas ← addFlagDelta state flagIndex (Array.replicate size true) total
-    (participatingBalance / increment) (total / increment)
-    { rewards := zeros, penalties := zeros } index
+    participatingIncrements activeIncrements { rewards := zeros, penalties := zeros } index
   -- Its reward; a validator that set the flag pays no penalty for it.
   liftAccessor (rewardEntry deltas.rewards index.toNat)
 
@@ -495,8 +497,8 @@ def proposerSlashingReward (config : Config) (checks : SignatureChecks)
   -- That validator is read in the state before the slashing.
   let validator ← liftAccessor (getValidator state slashing.signedHeader1.message.proposerIndex)
   -- The proposer is the whistleblower of the slashings of its block, so it earns the whole reward.
-  let earned ←
-    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
+  let reward ← liftAccessor (whistleblowerReward preset fork validator)
+  let earned ← liftAccessor (liftArith (addChecked earned reward))
   return (after, earned)
 
 /-- A sum of what the proposer earned, with what it earns for a validator of an attester slashing.
@@ -507,7 +509,8 @@ def attesterSlashingIndexReward (state : BeaconState preset fork) (earned : Gwei
   let validator ← liftAccessor (getValidator state index)
   -- A validator that the state cannot slash, such as one already slashed, earns nothing.
   if isSlashableValidator validator (getCurrentEpoch state) then
-    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
+    let reward ← liftAccessor (whistleblowerReward preset fork validator)
+    liftAccessor (liftArith (addChecked earned reward))
   else pure earned
 
 /-- An attester slashing of a block, with what the proposer earns for it added to a sum. -/

@@ -43,7 +43,7 @@ theorem hkdf_eq_hkdf2 (chainingKey : ChainingKey) (input : ByteArray) :
   have hprk : Hkdf.HASH_LEN ≤ (Hkdf.extract (bytesOfVector chainingKey.bytes) input).size := by
     simp [Hkdf.extract, Hkdf.HASH_LEN, Hash.Sha256.DIGEST_SIZE_BYTES]
   rw [Hkdf.hkdf, Hkdf.expand_eq hprk (by decide)]
-  simp only [show (64 + Hkdf.HASH_LEN - 1) / Hkdf.HASH_LEN = 2 from rfl]
+  simp only [show (64 : Nat).ceilDiv Hkdf.HASH_LEN = 2 from rfl]
   rw [show 64 = (Hkdf.blocks (Hkdf.extract (bytesOfVector chainingKey.bytes) input)
       .empty 2).size by
     rw [Hkdf.blocks_size]; rfl, ByteArray.extract_zero_size]
@@ -100,9 +100,15 @@ theorem readMessage_ok {s next : HandshakeState} {message payload : ByteArray}
   · cases h
   cases h
   split at hv
-  next _ _ hi hs => (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl, .inl ⟨hi, hs⟩⟩
-  next _ _ hi hs => (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl, .inr (.inl ⟨hi, hs⟩)⟩
-  next _ _ hi hs => (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl, .inr (.inr ⟨hi, hs⟩)⟩
+  next _ _ hi hs =>
+    (repeat' split at hv) <;> cases hv
+    exact ⟨rfl, rfl, .inl ⟨hi, hs⟩⟩
+  next _ _ hi hs =>
+    (repeat' split at hv) <;> cases hv
+    exact ⟨rfl, rfl, .inr (.inl ⟨hi, hs⟩)⟩
+  next _ _ hi hs =>
+    (repeat' split at hv) <;> cases hv
+    exact ⟨rfl, rfl, .inr (.inr ⟨hi, hs⟩)⟩
   next => cases hv
 
 /-- Writing keeps the local keys and the remote ephemeral key. -/

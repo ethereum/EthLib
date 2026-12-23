@@ -114,11 +114,8 @@ theorem ereRuns_ok_iff {blocks : List EreBlock} :
 /-- The dynamic index has three fixed words and one word per offset, at 8 bytes per word. -/
 theorem size_encodeDynamicIndex (index : DynamicIndex) :
     (encodeDynamicIndex index).size = 24 + 8 * index.offsets.flatten.length := by
-  have offsetsSize : (index.offsets.flatten.flatMap E2store.int64Bytes).length =
-      8 * index.offsets.flatten.length :=
-    Base.length_flatMap_eq_mul fun _ _ => by simp [E2store.int64Bytes, E2store.uint64Bytes]
   simp only [encodeDynamicIndex, ByteArray.size, List.size_toArray, List.length_append,
-    offsetsSize, E2store.uint64Bytes, Vector.length_toList]
+    E2store.length_flatMap_int64Bytes, E2store.uint64Bytes, Vector.length_toList]
   omega
 
 /-- The ere writer succeeds exactly when the first number, the proof objects and the records fit. -/
@@ -692,17 +689,6 @@ private theorem foldr_rows (run : UInt16 → List Nat) (f : Nat → Int) (n : Na
       | zero => simp [hst]
       | succ k => simpa using hk k (by simpa using hk')
 
-/-- The list of the parts that an index names tells which parts a file holds. -/
-private theorem componentTypes_inj :
-    ∀ {r t p r' t' p' : Bool}, componentTypes r t p = componentTypes r' t' p' →
-      r = r' ∧ t = t' ∧ p = p' := by
-  decide
-
-/-- An index names 2 to 5 parts. -/
-private theorem length_componentTypes (r t p : Bool) :
-    2 ≤ (componentTypes r t p).length ∧ (componentTypes r t p).length ≤ 5 := by
-  cases r <;> cases t <;> cases p <;> decide
-
 /-- A place in rows of one length, joined, is a place in one row. -/
 private theorem getElem?_flatten_mul_add {α : Type} {c : Nat} :
     -- The statement holds for every list `rows` of rows.
@@ -731,7 +717,6 @@ private theorem toInt_ofNat_toNat_emod {x : Int} (h1 : -2 ^ 63 ≤ x) (h2 : x < 
     (BitVec.ofNat 64 (x % 2 ^ 64).toNat).toInt = x := by
   rw [BitVec.toInt_eq_toNat_bmod, BitVec.toNat_ofNat]
   have h0 : 0 ≤ x % 2 ^ 64 := Int.emod_nonneg _ (by decide)
-  have h3 : x % 2 ^ 64 < 2 ^ 64 := Int.emod_lt_of_pos _ (by decide)
   have e : (((x % 2 ^ 64).toNat % 2 ^ 64 : Nat) : Int) = x % 2 ^ 64 := by
     rw [Nat.mod_eq_of_lt (by omega)]
     omega
@@ -982,7 +967,7 @@ private theorem decodeEre_encodeEre_runs {bytes out : ByteArray} {ere : Ere}
         b.receipts.isSome = r0 ∧ b.totalDifficulty.isSome = t0 ∧ b.proof.isSome = p0 := by
     have h0 := decodeEre_components decoded (List.getElem_mem hnpos)
     exact ⟨_, _, _, h0, fun b hb =>
-      componentTypes_inj ((decodeEre_components decoded hb).symm.trans h0)⟩
+      componentTypes_injective ((decodeEre_components decoded hb).symm.trans h0)⟩
   generalize hHg : List.map (fun block =>
     (⟨COMPRESSED_HEADER, Networking.Snappy.encodeFrames block.header⟩ : E2store.Record))
     ere.blocks = H' at written
@@ -1150,7 +1135,6 @@ private theorem decodeEre_encodeEre_runs {bytes out : ByteArray} {ere : Ere}
         simp [hfirst, COMPRESSED_HEADER, COMPRESSED_BODY, COMPRESSED_SLIM_RECEIPTS]
       rw [e, f]
       refine ⟨by simp [this], by omega, fun i hi => ?_⟩
-      have hl : (H' ++ B').length = 1 + 2 * ere.blocks.length - 1 := by simp; omega
       rw [hfs, show 1 + 2 * ere.blocks.length + i = ((H' ++ B').length + i) + 1 by simp; omega,
         List.getElem?_cons_succ,
         show H' ++ (B' ++ (R' ++ (P' ++ (T' ++ (ere.others ++ A'))))) =
@@ -1215,7 +1199,7 @@ private theorem decodeEre_encodeEre_runs {bytes out : ByteArray} {ere : Ere}
   -- The index that the writer made reads back as itself.
   obtain ⟨hlo, hhi⟩ : 2 ≤ ere.components.length ∧ ere.components.length ≤ 5 := by
     rw [hcomp]
-    exact length_componentTypes r0 t0 p0
+    exact componentTypes_length r0 t0 p0
   have hrows : ∀ r ∈ offs, r.length = ere.components.length := by
     intro r hr
     obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hr

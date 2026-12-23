@@ -529,7 +529,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
     -- It transfers no value.
     (hvalue : frame.value = 0)
     -- It pays for the access of its target.
-    (hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+    (hbudget : accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The precompile map, which a simulation can override, sends the sender to no precompile.
     (hpre : ∀ address, precompiles env.tx.sender = some address →
@@ -538,10 +538,11 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
       match setDelegateOperation fork
           ((run.state.recordAccountRead env.tx.sender).writePendingCode fork) env frame
           (frame.limits.execution.toNat -
-            accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run))
+            accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)))
           frame.limits.state.toNat with
       | .reverted => .ok ⟨⟨.failure,
-          ⟨accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run), 0⟩, []⟩, 0,
+          ⟨accountAccessCost fork
+              (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)), 0⟩, []⟩, 0,
           { run with state := run.state.recordAccountRead env.tx.sender }⟩
       | .halted => .ok ⟨failedReceipt frame.limits.execution.toNat, 0,
           { run with state := run.state.recordAccountRead env.tx.sender }⟩
@@ -556,12 +557,12 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
   obtain ⟨hfork, hnotPre, hnotVer, hcodeHash, hmode, htarget, _, hselector⟩ :=
     runsSetDelegate_eq_true_iff.mp hruns
   rw [htarget] at hnotVer
-  let access := accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run)
+  let access := accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run))
   let state1 := run.state.recordAccountRead env.tx.sender
   have hnotProof : frame.mode ≠ .proof := by rw [hmode]; decide
   have hnotVerify : frame.mode ≠ .verify := by rw [hmode]; decide
   have hnotLt : ¬frame.limits.execution.toNat <
-      accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) :=
+      accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) :=
     Nat.not_lt.mpr hbudget
   have hnotParis : ¬fork < .paris := Nat.not_lt.mpr (Nat.le_trans (by decide) hfork)
   have hcode : state1.getCode (state1.getAccount env.tx.sender).codeHash = .ok .empty := by
@@ -570,6 +571,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
   have hgasEq : (frameCall fork blockEnv env gasPrice precompiles index frame
       { run with state := state1 }).1.gas = frame.limits.execution.toNat - access := by
     simp [frameCall, frameWarm, htarget, access]
+    rfl
   have hresEq : (frameCall fork blockEnv env gasPrice precompiles index frame
       { run with state := state1 }).1.reservoir = frame.limits.state.toNat := rfl
   have hfirst : prepareFirstFrame (Meter := FrameGasMeter) blockEnv.chainId.toNat
@@ -703,7 +705,7 @@ theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {en
     -- It transfers no value.
     (hvalue : frame.value = 0)
     -- The execution gas covers the target access.
-    (hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+    (hbudget : accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The precompile map, which a simulation can override, sends the sender to no precompile.
     (hpre : ∀ address, precompiles env.tx.sender = some address →
@@ -721,7 +723,8 @@ theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {en
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨⟨.failure,
         -- The only execution charge is the access to the sender.
-        ⟨accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run), 0⟩, []⟩,
+        ⟨accountAccessCost fork
+            (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)), 0⟩, []⟩,
         0, { run with state := run.state.recordAccountRead env.tx.sender }⟩ := by
   rw [executeFrame_eq_of_runsSetDelegate hruns hvalue hbudget hpre]
   rw [setDelegateOperation_eq_reverted_iff.mpr hrev]
@@ -736,7 +739,7 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
     -- It transfers no value.
     (hvalue : frame.value = 0)
     -- The execution gas covers the target access.
-    (hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+    (hbudget : accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The precompile map, which a simulation can override, sends the sender to no precompile.
     (hpre : ∀ address, precompiles env.tx.sender = some address →
@@ -757,7 +760,7 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
         (if run.state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
           AUTH_BASE_STATE_GAS ∨
       frame.limits.execution.toNat -
-        accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) <
+        accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) <
         SETSELFDELEGATE_WRITE_GAS) :
     -- The halt burns the execution budget, uses no state gas and keeps only the sender read.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
@@ -768,7 +771,7 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
   rw [TransactionState.writePendingCode_of_pendingCode_eq_empty fork hpend]
   have hhalted : setDelegateOperation fork (run.state.recordAccountRead env.tx.sender) env frame
       (frame.limits.execution.toNat -
-        accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run))
+        accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)))
       frame.limits.state.toNat = .halted :=
     setDelegateOperation_eq_halted_iff.mpr
       ⟨hsize, hzero, hdefault, hclaim,
@@ -801,7 +804,7 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
     -- The execution gas after target access covers the write.
     (hgas : SETSELFDELEGATE_WRITE_GAS ≤
       frame.limits.execution.toNat -
-        accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run))
+        accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)))
     -- The state gas covers the indicator and any new account charge.
     (hpool : (if run.state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
       AUTH_BASE_STATE_GAS ≤ frame.limits.state.toNat) :
@@ -814,7 +817,7 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
       executeFrame fork blockEnv env gasPrice precompiles index frame run =
         .ok ⟨⟨.success,
           -- The execution gas pays the access and write.
-          ⟨accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) +
+          ⟨accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) +
               SETSELFDELEGATE_WRITE_GAS,
             -- The state gas pays the indicator and any new account charge.
             (if run.state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
@@ -825,7 +828,8 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
             journal := { run.journal with
               warmAddresses := (frameWarm fork blockEnv run).insert env.tx.sender } }⟩ := by
   -- The write gas is not zero, so the budget also pays the target access.
-  have hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+  have hbudget : accountAccessCost fork
+      (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat := by
     have hwrite : 0 < SETSELFDELEGATE_WRITE_GAS := by decide
     omega
@@ -837,7 +841,7 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
   obtain ⟨written, hset, hop⟩ := setDelegateOperation_eq_written_of (fork := fork)
     (state := run.state.recordAccountRead env.tx.sender) (env := env) (frame := frame)
     (gasLeft := frame.limits.execution.toNat -
-      accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run))
+      accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)))
     (pool := frame.limits.state.toNat) hsize hzero hdefault hclaim hgas hpool'
   refine ⟨written, hset, ?_⟩
   rw [executeFrame_eq_of_runsSetDelegate hruns hvalue hbudget hpre]
@@ -846,9 +850,9 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
   dsimp only
   have hexec : frame.limits.execution.toNat -
       (frame.limits.execution.toNat -
-        accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) -
+        accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) -
         SETSELFDELEGATE_WRITE_GAS) =
-      accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) +
+      accountAccessCost fork (AccessKind.of env.tx.sender (frameWarm fork blockEnv run)) +
         SETSELFDELEGATE_WRITE_GAS := by omega
   have hstate : frame.limits.state.toNat -
       (frame.limits.state.toNat -

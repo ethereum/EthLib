@@ -436,6 +436,67 @@ theorem readRequests_requests {body : BodyState} {result : RequestsOutput}
     cases h
     simp
 
+/-- A fold over request contracts adds the request lists of each call's return data, in order. -/
+private theorem foldlM_requestLists {contracts : List RequestContract}
+    {start result : RequestsOutput}
+    -- The calls to `contracts` from `start` give `result`.
+    (h : contracts.foldlM (readRequest env) start = .ok result) :
+    -- One return data per contract exists, with the two properties below.
+    ∃ returnData : List ByteArray, returnData.length = contracts.length ∧
+      -- The fold adds the request lists of each contract and its return data, in order.
+      result.requestLists = start.requestLists ++
+        (List.zipWith (fun c d => requestList c.requestType d) contracts returnData).flatten ∧
+      -- The return data at index `j` is that of the call to contract `j` after those before it.
+      ∀ j (hj : j < contracts.length), ∃ mid out,
+        -- The calls to the contracts before index `j`, from `start`, give `mid`.
+        (contracts.take j).foldlM (readRequest env) start = .ok mid ∧
+        -- The checked call to contract `j`, on the body of `mid`, gives `out`.
+        checkedSystemCall env mid.body.blockState contracts[j].address .empty = .ok out ∧
+        -- Its return data is the entry at index `j`.
+        returnData[j]? = some out.returnData := by
+  induction contracts generalizing start with
+  | nil =>
+    simp only [List.foldlM_nil] at h
+    cases h
+    exact ⟨[], rfl, by simp, fun j hj => absurd hj (Nat.not_lt_zero j)⟩
+  | cons contract rest ih =>
+    rw [List.foldlM_cons] at h
+    obtain ⟨next, hNext, hRest⟩ := bind_ok_iff.mp h
+    obtain ⟨first, hFirst, -, hLists⟩ := readRequest_eq_ok hNext
+    obtain ⟨returnData, hLength, hResult, hCalls⟩ := ih hRest
+    refine ⟨first.returnData :: returnData, by simp [hLength], ?_, fun j hj => ?_⟩
+    · rw [hResult, hLists, List.zipWith_cons_cons, List.flatten_cons, List.append_assoc]
+    · cases j with
+      | zero => exact ⟨start, first, rfl, hFirst, rfl⟩
+      | succ j =>
+        obtain ⟨mid, out, hMid, hOut, hData⟩ := hCalls j (Nat.lt_of_succ_lt_succ hj)
+        refine ⟨mid, out, ?_, hOut, hData⟩
+        rw [List.take_succ_cons, List.foldlM_cons, hNext]
+        exact hMid
+
+/-- The requests of a block are the request lists of its contract calls, in contract order. -/
+theorem readRequests_requestLists {body : BodyState} {result : RequestsOutput}
+    -- Reading the requests of the block from the body gives `result`.
+    (h : readRequests env body = .ok result) :
+    -- One return data per request contract of the fork exists, with the two properties below.
+    ∃ returnData : List ByteArray, returnData.length = (requestContracts fork).length ∧
+      -- The request lists are those of each contract and its return data, in contract order.
+      result.requestLists = (List.zipWith (fun c d => requestList c.requestType d)
+        (requestContracts fork) returnData).flatten ∧
+      -- The return data at index `j` is that of the call to contract `j`, as the block runs it.
+      ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
+        -- The calls to the contracts before index `j`, from the body with no request, give `mid`.
+        ((requestContracts fork).take j).foldlM (readRequest env) { body, requestLists := [] } =
+          .ok mid ∧
+        -- The checked call to contract `j`, on the body of `mid`, gives `out`.
+        checkedSystemCall env mid.body.blockState (requestContracts fork)[j].address .empty =
+          .ok out ∧
+        -- Its return data is the entry at index `j`.
+        returnData[j]? = some out.returnData := by
+  rw [readRequests_unfold] at h
+  obtain ⟨returnData, hLength, hResult, hCalls⟩ := foldlM_requestLists h
+  exact ⟨returnData, hLength, by rw [hResult, List.nil_append], hCalls⟩
+
 /-- From Pectra up to BPO5, a block reads the withdrawal and consolidation requests only. -/
 theorem requestContracts_types_of_lt_glamsterdam (hpectra : .pectra ≤ fork)
     (h : fork < .glamsterdam) :

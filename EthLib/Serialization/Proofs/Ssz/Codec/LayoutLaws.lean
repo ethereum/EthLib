@@ -38,8 +38,6 @@ theorem merkleLayout_child_nesting (shape : Desc) (value : Value) (layout : Merk
   all_goals try solve
     | (repeat' split at success) <;> simp only [Except.ok.injEq, reduceCtorEq] at success <;>
         subst layout <;> cases nested
-    | subst layout
-      cases nested
   -- Sequence positions all have the declared element type, one type level below the sequence.
   case vector.seq element _ elements | list.seq element _ elements
     | progressiveList.seq element _ elements =>

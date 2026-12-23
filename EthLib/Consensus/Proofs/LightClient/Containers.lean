@@ -66,7 +66,8 @@ theorem lightClientGindices_eq_of_lt (altair : .altair ≤ fork) (beforeGloas : 
       BeaconState.names, untilNames, sinceNames, duringNames, List.idxOf?_cons, Bind.bind,
       Except.bind, Pure.pure, Except.pure, nextPow2, finalizedRootGindex,
       currentSyncCommitteeGindex, nextSyncCommitteeGindex]
-    simp [gindexConcat, gindexDepth, depthFor, Bind.bind, Except.bind, Pure.pure, Except.pure]
+    simp [gindexConcat, gindexDepth, depthFor, Nat.ceilDiv, Bind.bind, Except.bind, Pure.pure,
+      Except.pure]
 
 /-- From Gloas to Heze, the state type gives the three light client indices, at every preset.
 
@@ -95,7 +96,8 @@ theorem lightClientGindices_eq_of_glamsterdam_le (gloas : .glamsterdam ≤ fork)
       BeaconState.activeFields, layoutPosition, activePosition, progressiveChunkGindex,
       Bind.bind, Except.bind, Pure.pure, Except.pure, nextPow2, finalizedRootGindex,
       currentSyncCommitteeGindex, nextSyncCommitteeGindex]
-    simp [gindexConcat, gindexDepth, depthFor, Bind.bind, Except.bind, Pure.pure, Except.pure]
+    simp [gindexConcat, gindexDepth, depthFor, Nat.ceilDiv, Bind.bind, Except.bind, Pure.pure,
+      Except.pure]
 
 /-- The finalized root and the sync committees sit at the indices that the state type gives.
 
@@ -279,7 +281,8 @@ theorem BeaconBlockBody.desc_executionPayload (merged : .paris ≤ fork)
           rfl⟩
   obtain ⟨fields, desc, count, chosen⟩ := counted
   refine ⟨fields, desc, ?_, chosen⟩
-  rcases count with count | count | count | count <;> rw [count] <;> simp [nextPow2, depthFor]
+  rcases count with count | count | count | count <;> rw [count] <;>
+    simp [nextPow2, depthFor, Nat.ceilDiv]
 
 /-- From the Merge to the forks before Gloas, the block hash is field 12 of an execution payload.
 
@@ -304,7 +307,7 @@ theorem ExecutionPayload.desc_blockHash (merged : .paris ≤ fork)
   refine ⟨_, fields, desc, ExecutionPayload.idxOf?_blockHash, ?_, chosen⟩
   rw [count]
   split <;> try split
-  all_goals simp [nextPow2, depthFor]
+  all_goals simp [nextPow2, depthFor, Nat.ceilDiv]
 
 /-- From the Merge to the forks before Gloas, field 9 of a body is node 25 of its tree.
 
@@ -466,7 +469,7 @@ theorem executionBlockHashGindexGloas_eq_of_le (gloas : .glamsterdam ≤ fork) :
     rw [desc]
     have stepped := resolveStep_container ["message", "signature"] _ "message" 0 _ rfl first
     rw [SszFields.descs_signed_length] at stepped
-    simpa [nextPow2, depthFor] using stepped
+    simpa [nextPow2, depthFor, Nat.ceilDiv] using stepped
   exact getGeneralizedIndex_step (BeaconBlockBody.resolveStep_signedBid gloas)
     (getGeneralizedIndex_step signed
       (getGeneralizedIndex_step ExecutionPayloadBid.resolveStep_parentBlockHash
@@ -553,8 +556,8 @@ theorem payloadHeaderBlockHashGindex_eq {preset : Preset} {fork : Fork}
       Desc.elementType, fieldType, fieldOrdinal, Desc.chunkCount, SszType.desc, SszFields.descs,
       ExecutionPayloadHeader.names, sinceNames, List.idxOf?_cons,
       Bind.bind, Except.bind, Pure.pure, Except.pure, nextPow2, payloadHeaderBlockHashGindex]
-    simp [gindexConcat, gindexDepth, depthFor, Bind.bind, Except.bind, Pure.pure, Except.pure,
-      Except.toOption]
+    simp [gindexConcat, gindexDepth, depthFor, Nat.ceilDiv, Bind.bind, Except.bind, Pure.pure,
+      Except.pure, Except.toOption]
 
 /-- The block hash of the payload sits at the index that the type of the body gives.
 

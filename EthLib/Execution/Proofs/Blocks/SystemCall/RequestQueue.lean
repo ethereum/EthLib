@@ -698,7 +698,7 @@ theorem sstore_writes
   have hcost := sstoreTotalCost_le hfork
     (S.getStorageOriginal message.currentTarget (U256.toBeBytes key))
     (S.getStorage message.currentTarget (U256.toBeBytes key)) new
-    (decide (U256.toBeBytes key ∉ substate.accessedStorageKeys.getD message.currentTarget ∅))
+    (AccessKind.of (U256.toBeBytes key) (substate.accessedStorageKeys.getD message.currentTarget ∅))
   -- In a frame transaction, the write also records its frame, which keeps the logs.
   obtain ⟨S', hs, ho, -, ha, hc, -, hp, h⟩ := sstore_of_accountG_frame (code := code) (pc := pc)
     (gas := gas) (rest := rest) (key := key) (new := new) (memory := memory)
@@ -783,8 +783,8 @@ theorem sload_then (hfork : .berlin ≤ fork) {pc : Nat} {key : U256} {rest : Li
       Spec fork (At code message (pc + 1) (storageOf S message.currentTarget key :: rest) memory g
         (S.recordStorageRead message.currentTarget (U256.toBeBytes key)) ss returnData) Q) :
     Spec fork (At code message pc (key :: rest) memory gas S substate returnData) Q := by
-  have hp := sloadPrice_le (decide (U256.toBeBytes key ∉
-    substate.accessedStorageKeys.getD message.currentTarget ∅))
+  have hp := sloadPrice_le (AccessKind.of (U256.toBeBytes key)
+    (substate.accessedStorageKeys.getD message.currentTarget ∅))
   exact Triple.seq (sload hfork hlt hbyte rfl (Nat.le_trans hp hgas) hpure)
     (next _ _ (by omega) rfl)
 

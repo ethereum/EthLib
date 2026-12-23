@@ -54,11 +54,13 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 /-- The price of SELFDESTRUCT at fork `fork`, for a cold or warm beneficiary.
 
 `createsAccount` says whether the beneficiary gets an account it lacks. -/
-def selfdestructCost (fork : Fork) (cold createsAccount : Bool) : Nat :=
-  -- The base, 5000 from Tangerine Whistle and nothing before.
-  --
+def selfdestructCost (fork : Fork) (access : AccessKind) (createsAccount : Bool) : Nat :=
   -- From Berlin, a cold beneficiary costs the price of a cold access more.
-  selfdestructBaseCost fork + (if cold then accountAccessCost fork true else 0) +
+  let coldSurcharge := match access with
+    | .cold => accountAccessCost fork .cold
+    | .warm => 0
+  -- The base, 5000 from Tangerine Whistle and nothing before.
+  selfdestructBaseCost fork + coldSurcharge +
     -- From Tangerine Whistle, a beneficiary that gets an account costs 25000 more.
     --
     -- From Glamsterdam, it costs 9000, the write of an account, by EIP-8038.
@@ -171,13 +173,13 @@ def selfdestructStep (fork : Fork) (evm : Evm fork Meter) : Except EvmError (Evm
   -- EIP-2929: a beneficiary not in the accessed set costs a cold access more, and joins the set.
   --
   -- It joins before the gas check, whether or not ether moves; a halt discards the set either way.
-  let (cold, evm) := accessAddress evm beneficiary
+  let (access, evm) := accessAddress evm beneficiary
   -- From Glamsterdam, the frame must first hold the price for a beneficiary with an account.
   --
   -- Only then does it read the beneficiary.
   --
   -- EIP-7928 asks for both.
-  checkGas evm (selfdestructCost fork cold false)
+  checkGas evm (selfdestructCost fork access false)
   -- The read of the beneficiary, which EIP-7928 records, and which stays even on a halt.
   let evm := recordAccountRead evm beneficiary
   keepReads evm id do
@@ -195,7 +197,7 @@ def selfdestructStep (fork : Fork) (evm : Evm fork Meter) : Except EvmError (Evm
       if originator ∈ evm.substate.accountsToDelete then 0
       else selfdestructRefund fork
     -- The price: the base, a cold access, and a new account, by EIP-150, EIP-2929 and EIP-8038.
-    let evm ← chargeGas evm (selfdestructCost fork cold createsAccount)
+    let evm ← chargeGas evm (selfdestructCost fork access createsAccount)
     -- From Glamsterdam, the state gas of a new account, after the execution gas, by EIP-8037.
     let evm ← chargeStateGas evm (selfdestructStateGas fork createsAccount)
     finishSelfdestruct fork beneficiary refund evm

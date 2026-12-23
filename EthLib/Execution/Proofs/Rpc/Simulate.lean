@@ -197,7 +197,7 @@ private theorem checkOrder_cons_iff {blockTime number time : Nat} {b : PlannedBl
   by_cases h1 : number < b.number <;> by_cases h2 : time + blockTime * b.gap < b.time <;>
     by_cases h3 : b.number < 2 ^ 64 <;> by_cases h4 : b.time < 2 ^ 64 <;>
     simp only [ensure, h1, h2, h3, h4, ite_true, ite_false, bind, Except.bind, true_and,
-      false_and, and_false, reduceCtorEq] <;> simp
+      false_and, and_false, reduceCtorEq]
 
 private theorem pairwise_step {bt : Nat} (hbt : 0 < bt) {a τ gap n t : Nat}
     {rest : List (Nat × Nat)} (hgap : 0 < gap → n = a + 1 + gap) :
@@ -546,7 +546,8 @@ theorem applyAccountOverride_codeHash_of_none (s : State) (a : Address) {o : Acc
     (h : o.code = none) :
     (accountAt (applyAccountOverride s a o) a).codeHash = (accountAt s a).codeHash := by
   unfold applyAccountOverride
-  split <;> simp [accountAt, State.getAccountOptional, h] <;> rfl
+  split <;> simp [accountAt, State.getAccountOptional, h]
+  rfl
 
 /-- An override keeps the storage that it does not set. -/
 theorem applyAccountOverride_storage_of_none (s : State) (a : Address) {o : AccountOverride}

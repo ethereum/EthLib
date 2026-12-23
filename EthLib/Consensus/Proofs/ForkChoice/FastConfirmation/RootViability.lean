@@ -939,9 +939,6 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset} {Δ tim
     False := by
   -- The receiver's justified checkpoint has an honest signer, who votes in the call's epoch.
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
-  have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
-    have := params.roots
-    omega
   have forwardOf := e.forwardReachable
     (fun v hv => (anchored v hv) ▸ Store.ForwardReachable.anchor anchorStore)
   have forwardW := forwardOf k w receiver

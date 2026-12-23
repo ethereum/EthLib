@@ -25,6 +25,72 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+/-- At the end of an epoch, a slot of the previous epoch releases its payment iff it has the quorum.
+
+The quorum is the one that the state before the slot step reads. -/
+theorem advanceSlot_paymentRelease_iff {fork : Fork} {state after : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- The parent payment is fresh, as the builder debt invariant gives.
+    (fresh : ParentPaymentFresh state gloas)
+    -- A payment with a positive weight has a positive amount, as on a chain from Gloas.
+    (paid : WeightedPaymentsFunded state gloas)
+    -- The window's first half is empty in the genesis epoch, as on a chain from Gloas.
+    (genesis : GenesisFirstHalfEmpty state gloas)
+    -- The slot step takes `state` to `after`.
+    (computed : advanceSlot config checks state = .ok after)
+    -- That step ends an epoch.
+    (ends : after.slot % preset.SLOTS_PER_EPOCH = 0)
+    -- The epoch that it ends is the one after the epoch of the slot.
+    {slot : Slot} (following : (computeEpochAtSlot preset slot).toNat + 1 =
+      (getCurrentEpoch state).toNat) :
+    -- The state before the step reads a quorum, and the step releases the payments of a list.
+    ∃ quorum released, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
+      PaymentRelease state after gloas released ∧
+      -- The list holds the slot iff the weight of its payment before the step reaches the quorum.
+      (slot ∈ released ↔
+        quorum.toNat ≤ (⟨fork, state⟩ : ForkedBeaconState preset).slotPaymentWeight slot) := by
+  obtain ⟨released, release, -, -, pays⟩ := advanceSlot_release positive fresh paid genesis computed
+  -- The slot step reads the quorum on the states before the payments step.
+  obtain ⟨_, cached, -, cachedOk, -, ⟨inside, rfl⟩ | ⟨-, pending, _, pendingOk, -, paidOk, -⟩⟩ :=
+    advanceSlot_builderSplit (gloas := gloas) computed
+  · exact absurd ends inside
+  obtain ⟨quorum, quorumOk, -⟩ := processBuilderPendingPayments_spec paidOk
+  -- Neither the slot step nor a stage before the payments changes the quorum, so `state` reads it.
+  have same := getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments cachedOk pendingOk
+  -- The slot is of the previous epoch, so its payment is in the first half of the window.
+  have previous : computeEpochAtSlot preset slot = getPreviousEpoch state := by
+    apply UInt64.toNat_inj.mp
+    rw [getPreviousEpoch_toNat]
+    omega
+  have distinct : getPreviousEpoch state ≠ getCurrentEpoch state := fun same => by
+    have := congrArg UInt64.toNat same
+    rw [getPreviousEpoch_toNat] at this
+    omega
+  have located : slotPaymentPosition state slot = some (slot % preset.SLOTS_PER_EPOCH) := by
+    unfold slotPaymentPosition
+    simp [previous, distinct]
+  have below : (slot % preset.SLOTS_PER_EPOCH).toNat < preset.SLOTS_PER_EPOCH.toNat := by
+    rw [UInt64.toNat_mod]
+    exact Nat.mod_lt _ preset.slotsPerEpoch_toNat_pos
+  have weight : (⟨fork, state⟩ : ForkedBeaconState preset).slotPaymentWeight slot =
+      (paymentAt state gloas (slot % preset.SLOTS_PER_EPOCH).toNat).weight.toNat := by
+    simp only [ForkedBeaconState.slotPaymentWeight, gloas, ↓reduceDIte, located]
+  refine ⟨quorum, released, same.symm.trans quorumOk, release, (pays ends slot).trans ?_⟩
+  rw [weight, ← UInt64.le_iff_toNat_le]
+  -- The successful steps fix the states and the quorum that the release test reads.
+  constructor
+  · rintro ⟨_, _, _, _, cached', pending', quorum', located', -, enough⟩
+    cases cached'.symm.trans cachedOk
+    cases pending'.symm.trans pendingOk
+    cases quorum'.symm.trans quorumOk
+    cases located'.symm.trans located
+    exact enough
+  · exact fun enough => ⟨cached, pending, quorum, _, cachedOk, pendingOk, quorumOk, located, below,
+      enough⟩
+
 /-- From Gloas, a payment that its new same-slot voters bring to the quorum is released.
 
 The release comes at the end of the epoch after the slot, and queues a withdrawal to the proposer.
@@ -78,40 +144,12 @@ theorem Run.slotPaymentReleased_of_quorum
       quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters) :
     -- The slot step releases the payments of a list that holds the slot.
     ∃ released, PaymentRelease middle next gloas released ∧ slot ∈ released := by
-  obtain ⟨released, release, -, -, pays⟩ := advanceSlot_release positive
-    holds.covered.parentFresh holds.funded holds.genesis computed
-  refine ⟨released, release, (pays ends slot).mpr ?_⟩
-  -- The slot step reads the quorum on the states before the payments step.
-  obtain ⟨_, cached, -, cachedOk, -, ⟨inside, rfl⟩ | ⟨-, pending, paid, pendingOk, -, paidOk, -⟩⟩ :=
-    advanceSlot_builderSplit (gloas := gloas) computed
-  · exact absurd ends inside
-  obtain ⟨quorum, quorumOk, -⟩ := processBuilderPendingPayments_spec paidOk
-  -- The slot is of the previous epoch, so its payment is in the first half of the window.
-  have previous : computeEpochAtSlot preset slot = getPreviousEpoch middle := by
-    apply UInt64.toNat_inj.mp
-    rw [getPreviousEpoch_toNat]
-    omega
-  have distinct : getPreviousEpoch middle ≠ getCurrentEpoch middle := fun same => by
-    have := congrArg UInt64.toNat same
-    rw [getPreviousEpoch_toNat] at this
-    omega
-  have located : slotPaymentPosition middle slot = some (slot % preset.SLOTS_PER_EPOCH) := by
-    unfold slotPaymentPosition
-    simp [previous, distinct]
-  have below : (slot % preset.SLOTS_PER_EPOCH).toNat < preset.SLOTS_PER_EPOCH.toNat := by
-    rw [UInt64.toNat_mod]
-    exact Nat.mod_lt _ preset.slotsPerEpoch_toNat_pos
+  obtain ⟨quorum, released, quorumOk, release, pays⟩ := advanceSlot_paymentRelease_iff gloas
+    positive holds.covered.parentFresh holds.funded holds.genesis computed ends following
   -- The new voters bring the weight of the payment up to the quorum.
   have bound := run.slotPaymentWeight_ge slot apart gloasStart started funded voters balance
     unflagged flagged sameSlot balanceLe
-  have weight : (⟨fork, middle⟩ : ForkedBeaconState preset).slotPaymentWeight slot =
-      (paymentAt middle gloas (slot % preset.SLOTS_PER_EPOCH).toNat).weight.toNat := by
-    simp only [ForkedBeaconState.slotPaymentWeight, gloas, ↓reduceDIte, located]
-  -- Neither the slot step nor a stage before the payments changes the quorum, so `middle` reads it.
-  have same := getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments cachedOk pendingOk
-  have enough := reaches quorum (same.symm.trans quorumOk)
-  refine ⟨cached, pending, quorum, _, cachedOk, pendingOk, quorumOk, located, below,
-    UInt64.le_iff_toNat_le.mpr ?_⟩
-  omega
+  have enough := reaches quorum quorumOk
+  exact ⟨released, release, pays.mpr (by omega)⟩
 
 end EthLib.Consensus

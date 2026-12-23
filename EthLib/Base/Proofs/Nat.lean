@@ -1,11 +1,15 @@
 module
 
+public import EthLib.Base.Nat
+
 /-!
 # `Base.Proofs.Nat`
 
 Facts about natural numbers that Lean core does not prove and that several layers use.
 
 They cover remainders, repeated steps, hex digits, rounded quotients and the shares of a total.
+
+The quotient rounded up is the fewest blocks that cover a number, and it grows with the number.
 
 They also cover the bits and `log2` of a number.
 
@@ -241,5 +245,28 @@ theorem log2_small (index : Nat) (small : index ≤ 1) : Nat.log2 index = 0 := b
   rw [Nat.log2_def index]
   -- The definition stops at once below two.
   simp [show ¬ 2 ≤ index by omega]
+
+/-- A number of at least `10^e` has a binary logarithm of at least `e`.
+
+The reason is that `10^e` is at least `2^e`. -/
+theorem le_log2_of_ten_pow_le {n e : Nat} (le : 10 ^ e ≤ n) : e ≤ n.log2 :=
+  (Nat.le_log2 (Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.pow_pos (by decide)) le))).2 <|
+    Nat.le_trans (Nat.pow_le_pow_left (by decide) e) le
+
+/-- The quotient rounded up is at most `c` exactly when `c` blocks of `b` cover `a`. -/
+theorem _root_.Nat.ceilDiv_le_iff {a : Nat} {b : Nat} (pos : 0 < b) {c : Nat} :
+    a.ceilDiv b ≤ c ↔ a ≤ b * c := by
+  unfold Nat.ceilDiv
+  rw [Nat.div_le_iff_le_mul_add_pred pos]
+  omega
+
+/-- The blocks of the quotient rounded up cover the number. -/
+theorem _root_.Nat.le_mul_ceilDiv (a : Nat) {b : Nat} (pos : 0 < b) : a ≤ b * a.ceilDiv b :=
+  (Nat.ceilDiv_le_iff pos).mp (Nat.le_refl _)
+
+/-- More to cover needs no fewer blocks. -/
+theorem _root_.Nat.ceilDiv_mono {a a' : Nat} {b : Nat} (le : a ≤ a') :
+    a.ceilDiv b ≤ a'.ceilDiv b :=
+  Nat.div_le_div_right (by omega)
 
 end EthLib.Base

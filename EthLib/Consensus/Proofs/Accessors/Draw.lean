@@ -239,8 +239,6 @@ theorem draw_byte_ne_of_before_pectra {fork : Base.Fork} {i j : Nat}
     (before : ¬ .pectra ≤ fork) (same : i / drawsPerHash fork = j / drawsPerHash fork)
     (different : i ≠ j) : i % 32 ≠ j % 32 := by
   simp only [drawsPerHash, before, ↓reduceIte] at same
-  have left := Nat.mod_add_div i 32
-  have right := Nat.mod_add_div j 32
   omega
 
 /-- From Electra, the two-byte ranges of distinct draws of one hash block do not overlap. -/
@@ -249,8 +247,6 @@ theorem draw_bytes_ne_of_pectra {fork : Base.Fork} {i j a b : Nat}
     (different : i ≠ j) (leftByte : a < 2) (rightByte : b < 2) :
     i % 16 * 2 + a ≠ j % 16 * 2 + b := by
   simp only [drawsPerHash, electra, ↓reduceIte] at same
-  have left := Nat.mod_add_div i 16
-  have right := Nat.mod_add_div j 16
   omega
 
 end EthLib.Consensus

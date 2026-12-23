@@ -84,12 +84,12 @@ private theorem Joined.push {cap : Nat} {s t : BeaconState preset fork} {validat
 /-- A validator from a deposit has an effective balance at most `MAX_EFFECTIVE_BALANCE`.
 
 The deposit comes before Electra, or brings in no Gwei. -/
-private theorem getValidatorFromDeposit_effectiveBalance_le_max
+private theorem validatorOfDeposit_effectiveBalance_le_max
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (early : fork < .pectra ∨ amount = 0) :
-    (getValidatorFromDeposit preset fork pubkey credentials amount).effectiveBalance.toNat ≤
+    (validatorOfDeposit preset fork pubkey credentials amount).effectiveBalance.toNat ≤
       preset.MAX_EFFECTIVE_BALANCE.toNat := by
-  unfold getValidatorFromDeposit
+  unfold validatorOfDeposit validatorOfRounded
   rcases early with early | rfl
   · -- Before Electra the cap of every validator is `MAX_EFFECTIVE_BALANCE`.
     simp only [maxEffectiveBalanceAtFork, UInt64.toNat_min]
@@ -113,13 +113,13 @@ private theorem joined_processDeposit {before : fork < .hegota} {deposit : Depos
   · exact Joined.of_validators rfl
   · -- From Electra a deposit with a new key adds a validator with no Gwei.
     exact Joined.push (by simpa using addValidatorToRegistry_validators_eq_push added)
-      (getValidatorFromDeposit_effectiveBalance_le_max (.inr rfl))
+      (validatorOfDeposit_effectiveBalance_le_max (.inr rfl))
   · rcases applyPendingDeposit_cases applied with rfl | ⟨_, raised⟩ | ⟨_, added⟩
     · exact Joined.of_validators rfl
     · exact Joined.of_validators (by rw [increaseBalance_validators raised])
     · rw [depositExtras_of_lt_pq (Nat.lt_trans early (by decide))] at added
       exact Joined.push (by simpa using addValidatorToRegistry_validators_eq_push added)
-        (getValidatorFromDeposit_effectiveBalance_le_max (.inl early))
+        (validatorOfDeposit_effectiveBalance_le_max (.inl early))
 
 /-- A relation holds across a block when it holds across each step that keeps the registry. -/
 private theorem processBlock_cut_of

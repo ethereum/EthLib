@@ -1171,10 +1171,6 @@ This holds if `X * S * b + K * a * b ≤ K * a * X`. -/
 private theorem rate_final {X a b q P K S : ℕ} (hq : q * a ≤ X) (hP : X < (P + 1) * b)
     (ha : 0 < a) (hK : 0 < K)
     (key : X * S * b + K * a * b ≤ K * a * X) : q * S ≤ P * K := by
-  have hb : 0 < b := by
-    rcases Nat.eq_zero_or_pos b with h | h
-    · simp [h] at hP
-    · exact h
   have h1 : q * S * (a * b) ≤ X * S * b := by
     calc q * S * (a * b) = (q * a) * (S * b) := by ring
       _ ≤ X * (S * b) := Nat.mul_le_mul_right _ hq
@@ -1262,7 +1258,6 @@ private theorem rate_big_large {X K a : ℕ} (hK : 2 ^ 20 ≤ K) (s2 : 1000 ≤ 
   have f5 : 8 * (98 * K * a * a) ≤ 98 * K * a * X := by
     have := Nat.mul_le_mul_left (98 * K * a) s3'
     linarith
-  have hu : 0 ≤ K * a * X := Nat.zero_le _
   linarith
 
 /-- With fewer than `2 ^ 20` increments, the terms that the floors leave fit in `13 * K * a * X`. -/
@@ -1287,7 +1282,6 @@ private theorem rate_big_small {X K a : ℕ} (hK : 12 ≤ K) (small : K + 1 ≤ 
   have g6 : 490 * K * a * a ≤ 3 * K * a * X := by
     have := Nat.mul_le_mul_left (K * a) g5
     linarith
-  have hu : 0 ≤ K * a * X := Nat.zero_le _
   linarith
 
 /-- From eighteen increments of the pulled total, a quarter of it gives the pin's rate. -/
@@ -2048,7 +2042,6 @@ private theorem gloas_block_flip_balance
     actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) key.toNat ≤
       preset.MIN_ACTIVATION_BALANCE.toNat + (events.map (Internal.keyCredit key.toNat)).sum := by
   -- The parent's payload is the first pass of the replay, and later events add their credits.
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
   have normalized := replayed
   unfold gloasBlockBalanceReplay at normalized
   obtain ⟨paid, paidOk, rest⟩ := bind_ok_iff.mp normalized
@@ -4068,10 +4061,8 @@ private theorem slashed_deposit_held
   · have keptM := Run.registryKept (toU.invariant h.genesis.invariant) preR
       (.inl (Nat.lt_of_le_of_lt (Nat.le_trans step.chainStep.fork_le
         (fork_le_of_chainSteps postR.chainSteps)) (h.beforePq)))
-    obtain ⟨le1, moved1⟩ := wdKept i au a foundU found unset
-    obtain ⟨le2, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
-    have e1 := UInt64.le_iff_toNat_le.mp le1
-    have e2 := UInt64.le_iff_toNat_le.mp le2
+    obtain ⟨-, moved1⟩ := wdKept i au a foundU found unset
+    obtain ⟨-, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
     have eq1 : a.withdrawableEpoch = au.withdrawableEpoch := moved1.resolve_left (by simp [clean])
     have eq2 : bm.withdrawableEpoch = au.withdrawableEpoch := moved2.resolve_left (by simp [cleanM])
     have := congrArg UInt64.toNat eq1

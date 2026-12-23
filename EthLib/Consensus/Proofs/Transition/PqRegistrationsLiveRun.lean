@@ -136,16 +136,8 @@ private theorem passes_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubk
     intro position validator found far
     obtain ⟨inside, rfl⟩ := Array.getElem?_eq_some_iff.mp found
     exact ⟨_, by rw [pushed, Array.getElem?_push_lt inside], far⟩
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    exact live.of_kept rfl rfl rfl kept
-  split at computed
-  · cases computed
-    exact live.of_kept rfl rfl rfl kept
-  · cases computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  exact live.of_kept rfl rfl rfl kept
 
 private theorem passes_applyPendingDeposit {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :

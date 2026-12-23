@@ -3274,7 +3274,7 @@ private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam �
   obtain ⟨deposited, depositedOk, exited, exitedOk, registered, registeredOk,
     requested, requestedOk, _, -, rfl⟩ := action
   have depositedSame := coverage_fold_keeps (fun _ _ _ action => by
-    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq action
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders action
     rfl) depositedOk
   have exitedSame := coverage_fold_keeps (fun _ _ _ action => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders action
@@ -4295,7 +4295,7 @@ theorem funding_registration {fork : Fork} {s t : BeaconState preset fork}
     fundingPotential t queue ≤ fundingPotential s queue + amount.toNat := by
   obtain ⟨registry, balances⟩ := addValidatorToRegistry_push ok matched
   have cap := UInt64.le_iff_toNat_le.mp
-    (getValidatorFromDeposit_effectiveBalance_le (preset := preset) (fork := fork)
+    (validatorOfDeposit_effectiveBalance_le (preset := preset) (fork := fork)
       (extras := extras) key credentials amount)
   simpa only [Nat.max_eq_right cap] using
     funding_append queue _ amount registry balances matched (addValidatorToRegistry_slot ok)
@@ -6330,16 +6330,12 @@ theorem exit_rate_le_churn {fork : Fork} {s : BeaconState preset fork}
     (computed : exitChurnLimitAtFork config s = .ok rate) :
     rate.toNat ≤ activationExitChurn preset config total.toNat := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  have value : rate = min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT
-      (roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
-        (total / config.CHURN_LIMIT_QUOTIENT))) := by
-    simp only [exitChurnLimitAtFork, notGloas, ↓reduceIte, getActivationExitChurnLimit, bind_ok_iff,
-      pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, balanceOk, rfl⟩ := computed
-    obtain ⟨_, again, -, rfl⟩ := getBalanceChurnLimit_ok_iff.mp balanceOk
-    cases read.symm.trans again
-    rfl
-  rw [value, UInt64.toNat_min, toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
+  simp only [exitChurnLimitAtFork, notGloas, ↓reduceIte, getActivationExitChurnLimit, bind_ok_iff,
+    pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, balanceOk, rfl⟩ := computed
+  obtain ⟨_, again, -, value⟩ := getBalanceChurnLimit_ok_iff.mp balanceOk
+  cases read.symm.trans again
+  rw [UInt64.toNat_min, toNat_roundToIncrement value, UInt64.toNat_max, UInt64.toNat_div]
   have share := Nat.div_add_mod (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat)
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat
   have rounded :

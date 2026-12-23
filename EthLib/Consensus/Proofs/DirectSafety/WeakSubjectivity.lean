@@ -595,10 +595,6 @@ theorem sourceDriftWith_le_gloasEnvelope {x : ForkedBeaconState preset}
   have excess : epochs * (2 * exit + activation + 3 * consolidation - 3 * churn) =
       epochs * (2 * exit + activation + 3 * consolidation) - 3 * (epochs * churn) := by
     rw [Nat.mul_sub, Nat.mul_left_comm]
-  have below : 3 * (epochs * churn) ≤
-      epochs * (2 * exit + activation + 3 * consolidation) +
-        epochs * (2 * exit + activation + 3 * consolidation - 3 * churn) + 3 * (epochs * churn) :=
-    by omega
   split_ifs <;> omega
 
 /-- A larger bound on the rate beyond three churns gives a larger excess. -/
@@ -952,12 +948,12 @@ theorem gloasEnvelopeRate_sub_le_mainnet {x : ForkedBeaconState Preset.mainnet}
     Except.ok.injEq] at activationOk
   obtain ⟨_, totalExit, -, exitValue⟩ := getExitChurnLimit_ok_iff.mp exitOk
   cases totalOk.symm.trans totalExit
-  have quotient : Config.mainnet.CONSOLIDATION_CHURN_LIMIT_QUOTIENT ≠ 0 := by decide
-  simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, totalOk, liftArith, Uint64.divChecked,
-    quotient, Except.mapError, bind, Except.bind, pure, Except.pure,
-    Except.ok.injEq] at consolidationOk
-  subst activationOk exitValue consolidationOk
-  simp only [UInt64.toNat_min, toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div] at value
+  obtain ⟨_, totalConsolidation, -, consolidationValue⟩ :=
+    (getConsolidationChurnLimit_ok_iff_of_gloas gloas).mp consolidationOk
+  cases totalOk.symm.trans totalConsolidation
+  subst activationOk
+  simp only [UInt64.toNat_min, toNat_roundToIncrement exitValue,
+    toNat_roundToIncrement consolidationValue, UInt64.toNat_max, UInt64.toNat_div] at value
   -- The total is at least one increment.
   have floor := (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)).2.2
   -- Read each churn of the envelope at the funded window.

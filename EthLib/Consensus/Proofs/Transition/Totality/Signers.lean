@@ -2,7 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.Justification
 public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBeforeAltair
-import EthLib.Consensus.Proofs.Transition.FfgStake
+public import EthLib.Consensus.Proofs.Transition.FfgStake
 
 /-!
 # Proofs: the supply after one epoch, at every fork
@@ -83,6 +83,35 @@ theorem SignersWithinActive.of_signersActive (altair : .altair ≤ fork)
   -- The signers are among the active validators, so they weigh at most as much.
   exact getTotalBalance_le_of_subset (getTotalActiveBalance_ok active)
     (stay flagIndex indices listed) weighed
+
+/-- From Altair, the signers hold at most the total active balance, even when some left the set.
+
+It assumes, per flag, that unslashed signers that left weigh at most active ones outside them. -/
+theorem SignersWithinActive.of_stake_sdiff_le
+    -- The state is at Altair or later.
+    (altair : .altair ≤ fork)
+    -- Assume, per flag, unslashed signers not active now weigh at most active ones outside them.
+    (outweigh : ∀ (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length)
+      (indices : List ValidatorIndex),
+      getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+          (getPreviousEpoch state) = .ok indices →
+      Models.stake (fun index => balanceAt state index.toNat)
+          (indices.toFinset \
+            (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) ≤
+        Models.stake (fun index => balanceAt state index.toNat)
+          ((getActiveValidatorIndices state (getCurrentEpoch state)).toFinset \ indices.toFinset)) :
+    -- The signers of the previous epoch hold at most the total active balance.
+    SignersWithinActive config state := by
+  intro total active
+  refine ⟨fun before => absurd altair (Nat.not_le_of_lt before),
+    fun _ flagIndex indices participating listed weighed => ?_⟩
+  -- Both sets weigh their common part, plus what each lacks of the other.
+  have split := Models.stake_add_stake_sdiff (w := fun index => balanceAt state index.toNat)
+    indices.toFinset (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
+  have outweighs := outweigh flagIndex indices listed
+  rw [UInt64.le_iff_toNat_le, (getTotalBalance_ok_iff_stake.mp weighed).2.2,
+    (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok active)).2.2]
+  omega
 
 /-- Before Altair, the signers hold at most the total active balance when each is still active.
 

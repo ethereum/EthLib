@@ -84,18 +84,59 @@ def transactionGasRules (fork : Fork) (included : Included) (tx : Transaction)
     | .atCap _ => "transaction.refund.at-cap"
     | .capped _ => "transaction.refund.capped"
 
-/-- Record the gas rules of a completed opcode step. -/
+/-- The precompile or partial-charge rules of the first frame of a transaction. -/
+private def firstFrameRules {fork : Fork} (env : BlockEnvironment fork) (included : Included)
+    (tx : Transaction) (output : TransactionOutput) : Except EvmError (Array String) := do
+  let some target := tx.to | return #[]
+  unless Precompiles.isPrecompile fork target.toU256.toNat ||
+      (fork ≥ .glamsterdam && output.error == some .outOfGas) do
+    return #[]
+  let sender := included.sender
+  -- The block state of the output is the state that the transaction started from.
+  let state ← (buyGas env (.ofBlock output.state.blockState) sender tx).mapError EvmError.state
+  let txEnv : TransactionEnvironment fork :=
+    { origin := sender, gasPrice := included.gasPrice,
+      blobVersionedHashes := fun _ => tx.blobHashes, precompiles := some }
+  let gas := allocateGas fork tx included.intrinsicGas
+  let message ← transactionMessage env txEnv sender target gas.execution tx
+  let message := { message with reservoir := gas.reservoir }
+  let substate := startSubstate fork env.coinbase sender target tx
+  return withForkMeter fork fun Meter =>
+    let prepare (meter : GasMeter Meter) :=
+      letI := meter
+      prepareFirstFrame (Meter := Meter) env.chainId.toNat message state substate tx.authorizations
+        (paidWrites sender target tx)
+    let meter : GasMeter Meter := inferInstance
+    match prepare meter with
+    | .ok first => precompileGasRules first.message (GasMeter.gasLeft first.meter) output.error
+    | .error _ => partialChargeRules meter fun probe =>
+      match prepare probe with
+      | .error (e, _) => some e
+      | .ok _ => none
+
+/-- Add the transaction, halt and first-frame rules of a transaction that has run. -/
+private def finishTransaction {fork : Fork} (env : BlockEnvironment fork) (included : Included)
+    (tx : Transaction) (output : TransactionOutput) (counts : Counts) : Except EvmError Counts := do
+  let first ← firstFrameRules env included tx output
+  return addRules counts (transactionGasRules fork included tx output ++ haltRules output.error ++
+    first)
+
+/-- Record the gas rules of each step, each failed step and each ended child frame. -/
 def observeStep {fork : Fork} {Meter : Type} [GasMeter Meter] :
     RunObserver (StateT Counts (Except EvmError)) fork Meter
-  | .step evm (.ok step) => unless evm.code.isEmpty do modify (addRules · (stepGasRules evm step))
-  | _ => pure ()
+  | .step evm (.ok result) => do
+    unless evm.code.isEmpty do modify (addRules · (stepGasRules evm result))
+    if let .next after := result then
+      modify (addRules · (terminalStepRules evm after))
+  | .step evm (.error e) => modify (addRules · (failedStepRules evm e))
+  | .ended child => modify (addRules · (childGasRules child))
 
 /-- Run a transaction and count the gas rules that it uses. -/
 def countTransactionRules {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) :
     Except EvmError (TransactionOutput × Counts) := do
   let (output, counts) ← (processTransactionWith observeStep env block included tx).run {}
-  return (output, addRules counts (transactionGasRules fork included tx output))
+  return (output, ← finishTransaction env included tx output counts)
 
 /-- Encode the counts as a JSON object keyed by gas-rule label. -/
 def countsJson (counts : Counts) : Json :=
@@ -162,6 +203,8 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
   let chain : BlockChain := { config, state := pre, recent := ← recent.mapM (recentBlock config) }
   let ⟨fork, block⟩ ← Blocks.Exports.blockOf config forkName (← fromHexField request "block")
   let checkSeal : Bool ← field request "checkSeal"
+  let hashes ← toResult none (recentHashes chain.recent)
+  let env := blockEnvironment config hashes block.header
   let observer : BodyObserver (StateT Counts (Except EvmError))
       (StateT Counts (Except BlockError)) fork :=
     { -- The implicit system calls count no gas rule.
@@ -171,8 +214,9 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
       -- An error of a frame aborts the body, with the counts so far.
       abort := fun frameRun counts => (frameRun.run counts).mapError .aborted
       -- Each transaction counts its own gas rules once it has run.
-      onTransaction := fun _transactionIndex included tx output =>
-        modify (addRules · (transactionGasRules fork included tx output)) }
+      onTransaction := fun _transactionIndex included tx output counts => do
+        let counts ← (finishTransaction env included tx output counts).mapError BlockError.aborted
+        return ((), counts) }
   -- A failed transition discards the counts in the state of the observer.
   let (result, counts) ← toResult none ((stateTransitionWith observer chain block checkSeal).run {})
   let receipts ← toResult "receipts" (result.output.receipts.mapM fun (type, receipt) =>

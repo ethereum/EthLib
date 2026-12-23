@@ -131,6 +131,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.LeakFloor
 public import EthLib.Consensus.Proofs.DirectSafety.PayloadAttestationCalls
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.DirectSafety.DepositProofOfPossession
+public import EthLib.Consensus.Proofs.DirectSafety.RecordedOrder
 public import EthLib.Consensus.Proofs.DirectSafety.RiseBudget
 public import EthLib.Consensus.Proofs.DirectSafety.SlashedRise
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
@@ -256,6 +257,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.PayloadVotes
 public import EthLib.Consensus.Proofs.ForkChoice.PqCrossing
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerBoost
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerHead
+public import EthLib.Consensus.Proofs.ForkChoice.ProposerPayment
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableForks
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
@@ -274,6 +276,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
 public import EthLib.Consensus.Proofs.ForkChoice.VoteRecords
+public import EthLib.Consensus.Proofs.ForkChoice.VoteResidence
 public import EthLib.Consensus.Proofs.Enr
 public import EthLib.Consensus.Proofs.EpochAccounting
 public import EthLib.Consensus.Proofs.Exports.Parameters
@@ -351,6 +354,7 @@ public import EthLib.Consensus.Proofs.Models.ForkChoice.LmdGhost
 public import EthLib.Consensus.Proofs.Models.ForkChoice.PayloadTree
 public import EthLib.Consensus.Proofs.ReqResp.Bounds
 public import EthLib.Consensus.Proofs.ReqResp.Chunk
+public import EthLib.Consensus.Proofs.ReqResp.ColumnJoin
 public import EthLib.Consensus.Proofs.ReqResp.Concurrency
 public import EthLib.Consensus.Proofs.ReqResp.EnvelopeBackfill
 public import EthLib.Consensus.Proofs.ReqResp.Handshake
@@ -412,6 +416,7 @@ public import EthLib.Consensus.Proofs.Transition.Committees
 public import EthLib.Consensus.Proofs.Transition.CommitteeWindowsActive
 public import EthLib.Consensus.Proofs.Transition.ConsolidationReplay
 public import EthLib.Consensus.Proofs.Transition.ConsolidationWindow
+public import EthLib.Consensus.Proofs.Transition.DepartureQueue.Signers
 public import EthLib.Consensus.Proofs.Transition.DepositCarry
 public import EthLib.Consensus.Proofs.Transition.DepositKeys
 public import EthLib.Consensus.Proofs.Transition.EffectiveFall

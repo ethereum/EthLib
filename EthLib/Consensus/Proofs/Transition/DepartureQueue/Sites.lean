@@ -1940,7 +1940,7 @@ private theorem parentPayload_sites {fork : Fork}
       (fun u => departureQueues electra u = departureQueues electra consolidated ∧
         u.validators = consolidated.validators ∧ u.slot = consolidated.slot)
       (fun _ _ _ kept ok => by
-        obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
+        obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
         exact kept) ⟨rfl, rfl, rfl⟩ buildersOk
     exact foldlM_ok_invariant
       (fun u => departureQueues electra u = departureQueues electra consolidated ∧

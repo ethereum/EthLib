@@ -22,15 +22,13 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 theorem accountStep_swapsCode {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) : SwapsCode run := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | (intro evm code jumps _ _
-       try simp only [balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
-         TransactionState.getAccountCode]
-       swap_code)
+  cases op <;> simp only [accountStep, reduceCtorEq] at hstep
+  all_goals (try split at hstep) <;> cases hstep
+  all_goals
+    intro evm code jumps _ _
+    try simp only [balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
+      TransactionState.getAccountCode]
+    swap_code
 
 /-- SLOAD and SSTORE run the same on code with the same bytes. -/
 theorem storageStep_swapsCode {op : Op}
@@ -48,7 +46,7 @@ theorem transientStorageStep_swapsCode {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : transientStorageStep fork op = some run) : SwapsCode run := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
+    cases hstep <;>
     intro evm code jumps _ _
   · simp only [tloadStep]
     swap_code

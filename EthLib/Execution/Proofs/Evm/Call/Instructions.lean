@@ -466,8 +466,8 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
     obtain ⟨s, rfl⟩ : ∃ s, after = { evm with stack := s } := ⟨_, popCallOperands_eq_ok hp⟩
     simp only [callStep_eq]
     simp only [hp, bind, Except.bind]
-    obtain ⟨cold, gas⟩ := accessAddress_of_stack evm s call.address
-    rw [cold]
+    obtain ⟨access, gas⟩ := accessAddress_of_stack evm s call.address
+    rw [access]
     by_cases hs : fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
       rw [show (throw .writeInStaticContext : Except EvmError Unit) = .error .writeInStaticContext
@@ -642,6 +642,57 @@ theorem finishCall_of_skip {kind : CallKind} {call : CallOperands}
     cases h
     obtain ⟨stack, hst, rfl⟩ := skipCall_eq_ok hs
     exact ⟨_, stack, rfl, hst, rfl⟩
+
+/-- The end of a paid call that returns a result either runs no message, or sends its message.
+
+The call is then no CALL with a value from a static frame.
+
+It runs no message exactly when the current account lacks the value or the depth limit stops it. -/
+theorem finishCall_eq_ok {kind : CallKind} {call : CallOperands}
+    -- The callee, the message gas, the state gas of a new account, the memory growth and the frame.
+    {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
+    -- The result of the step that ends the call.
+    {result : StepResult fork Meter}
+    -- The end of the call returns `result`.
+    (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The call is no CALL with a value from a static frame.
+    ¬(kind = .call ∧ evm.message.isStatic = true ∧ call.value ≠ 0) ∧
+    -- The step sends no message, and the frame goes on with a state `after`.
+    ((∃ after, result = .next after ∧
+      -- The current account lacks the value, or the call goes past the depth limit.
+      ((evm.state.getAccount evm.message.currentTarget).balance < call.value ∨
+        evm.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
+      -- The calling frame gets back the message gas, the reservoir and the new account state gas.
+      skipCall (refillStateGas (callerFrame evm expandBy) newAccount) subCall
+        (GasMeter.reservoir evm.gas) = .ok after) ∨
+      -- Or the current account holds the value, and the call stays within the depth limit.
+      (call.value ≤ (evm.state.getAccount evm.message.currentTarget).balance ∧
+        evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
+        -- The step sends the message of the call from the calling frame, and resumes that frame.
+        result = .child (callerFrame evm expandBy)
+          (callMessage kind call callee subCall (GasMeter.reservoir evm.gas)
+            (callerFrame evm expandBy))
+          (resumeCall fork (callerFrame evm expandBy) newAccount call.outputStart
+            call.outputSize))) := by
+  unfold finishCall finishCallUsing at h
+  split at h
+  · cases h
+  rename_i allowed
+  refine ⟨allowed, ?_⟩
+  dsimp only at h
+  split at h
+  · rename_i balance
+    obtain ⟨after, returned, rfl⟩ := Base.map_ok_iff.mp h
+    exact .inl ⟨after, rfl, .inl balance, returned⟩
+  · rename_i funded
+    unfold genericCall at h
+    split at h
+    · rename_i depth
+      obtain ⟨after, returned, rfl⟩ := Base.map_ok_iff.mp h
+      exact .inl ⟨after, rfl, .inr depth, returned⟩
+    · rename_i within
+      cases h
+      exact .inr ⟨Nat.le_of_not_lt funded, Nat.le_of_not_lt within, rfl⟩
 
 /-! ## The caller after a callee that fails -/
 
@@ -830,26 +881,10 @@ theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
         32 = 0 := by
     rw [m4]
     exact size_memoryExtend_mod hmod1 _
-  have skip : ∀ {x : Evm fork Meter} {gas reservoir : Nat}, x.memory.size % 32 = 0 →
-      (.next <$> skipCall x gas reservoir) = .ok r → r.MemoryAligned := by
-    intro x gas reservoir hx hs
-    cases hc : skipCall x gas reservoir with
-    | error => simp [hc, Functor.map, Except.map] at hs
-    | ok after =>
-      simp only [hc, Functor.map, Except.map, Except.ok.injEq] at hs
-      subst hs
-      obtain ⟨stack, -, rfl⟩ := skipCall_eq_ok hc
-      exact hx
-  unfold finishCall finishCallUsing at hr
-  split at hr
-  · cases hr
-  dsimp only at hr
-  split at hr
-  · exact skip (by exact grown) hr
-  unfold genericCall at hr
-  split at hr
-  · exact skip (by exact grown) hr
-  cases hr
+  rcases finishCall_eq_ok hr with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
+  · -- The call is skipped: the frame keeps the memory of the caller, grown for both ranges.
+    obtain ⟨stack, -, rfl⟩ := skipCall_eq_ok hs
+    exact grown
   intro child after hresume
   rw [size_resumeCall (fun hnz => ?_) hresume]
   · exact grown

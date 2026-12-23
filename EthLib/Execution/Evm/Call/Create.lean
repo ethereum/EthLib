@@ -348,21 +348,14 @@ theorem messageInstruction_eq_some {op : Op}
   rcases hrun with hc | ⟨-, hc⟩
   -- A call: each opcode of the table is a call step of some kind.
   · left
-    cases op <;> simp only [callInstruction, callInstructionFor, Option.some.injEq,
-      reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc)
-    all_goals first
-      | exact ⟨_, rfl⟩
-      | exact ⟨_, hc.symm⟩
-      | cases hc
+    cases op <;> simp only [callInstruction, callInstructionFor, reduceCtorEq] at hc
+    all_goals (try split at hc) <;> cases hc
+    all_goals exact ⟨_, rfl⟩
   -- A creation: CREATE or CREATE2.
   · right
-    cases op <;> simp only [createInstruction, Option.some.injEq, reduceCtorEq] at hc
-    all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc)
-    all_goals first
-      | exact ⟨_, rfl⟩
-      | exact ⟨_, hc.symm⟩
-      | cases hc
+    cases op <;> simp only [createInstruction, reduceCtorEq] at hc
+    all_goals (try split at hc) <;> cases hc
+    all_goals exact ⟨_, rfl⟩
 
 /-! ## Each creation lowers the measure of the frame
 

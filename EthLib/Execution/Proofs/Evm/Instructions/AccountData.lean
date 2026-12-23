@@ -31,13 +31,13 @@ variable {fork : Fork} {Meter : Type}
 
 /-- Before Berlin, an access is warm and leaves the frame as it is. -/
 theorem accessAddress_of_lt_berlin (h : fork < .berlin) (evm : Evm fork Meter) (a : Address) :
-    accessAddress evm a = (false, evm) := by
+    accessAddress evm a = (.warm, evm) := by
   have : ¬fork ≥ .berlin := Nat.not_le_of_lt h
   simp [accessAddress, this]
 
 /-- From Berlin, an access is cold exactly when the transaction has not accessed the address. -/
 theorem accessAddress_fst (h : fork ≥ .berlin) (evm : Evm fork Meter) (a : Address) :
-    (accessAddress evm a).1 = decide (a ∉ evm.substate.accessedAddresses) := by
+    (accessAddress evm a).1 = AccessKind.of a evm.substate.accessedAddresses := by
   simp [accessAddress, h]
 
 /-- From Berlin, an access adds the address to the accessed addresses. -/
@@ -47,9 +47,9 @@ theorem mem_accessAddress (h : fork ≥ .berlin) (evm : Evm fork Meter) (a : Add
 
 /-- A second access to the same address is warm. -/
 theorem accessAddress_accessAddress_fst (evm : Evm fork Meter) (a : Address) :
-    (accessAddress (accessAddress evm a).2 a).1 = false := by
+    (accessAddress (accessAddress evm a).2 a).1 = .warm := by
   by_cases h : fork ≥ .berlin
-  · simp [accessAddress, h]
+  · simp [accessAddress, AccessKind.of, h]
   · simp [accessAddress, h]
 
 /-- An access keeps the message, the state and every part of the substate but its addresses. -/
@@ -101,7 +101,8 @@ theorem balanceStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U256} {
   simp only [balanceStep, popWord, chargeGas, recordAccountRead, pushWord, advance, hstack,
     Stack.pop]
   simp only [bind, Except.bind, pure, Except.pure, hacc]
-  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
+  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room]
+  rfl
 
 /-- EXTCODEHASH on an address word: access, pay, read, push the code hash of its account. -/
 theorem extcodehashStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U256}
@@ -137,7 +138,8 @@ theorem extcodehashStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U25
   simp only [extcodehashStep, popWord, chargeGas, recordAccountRead, pushWord, advance, hstack,
     Stack.pop]
   simp only [bind, Except.bind, pure, Except.pure, hacc]
-  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
+  rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room]
+  rfl
 
 /-- A failed read of an account's code aborts the whole execution. -/
 theorem aborts_of_getAccountCode {evm : Evm fork Meter} {address : Address} {e : EvmError}
@@ -261,7 +263,7 @@ theorem isSome_accountStep [GasMeter Meter] {op : Op} :
     (accountStep (Meter := Meter) fork op).isSome ↔
       op ∈ [.balance, .selfbalance, .extcodesize, .extcodecopy, .extcodehash] ∧
       op.since ≤ fork := by
-  cases op <;> simp [accountStep, Op.since, Fork.frontier_le] <;> split <;> simp_all
+  cases op <;> simp [accountStep, Op.since, Fork.frontier_le]
 
 /-- An access keeps memory. -/
 theorem memory_accessAddress (evm : Evm fork Meter) (a : Address) :
@@ -426,28 +428,12 @@ theorem extcodehashStep_keeps (rules : AccountRules R) {evm after : Evm fork Met
 theorem accountStep_keeps (rules : AccountRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : accountStep fork op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
-  case balance =>
-    subst hf
-    exact rules.balanceStep_keeps h
-  case extcodesize =>
-    subst hf
-    exact rules.extcodesizeStep_keeps h
-  case extcodecopy =>
-    subst hf
-    exact rules.extcodecopyStep_keeps h
-  case extcodehash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.extcodehashStep_keeps h
-    · cases hf
-  case selfbalance =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
-    · cases hf
+  cases op <;> simp only [accountStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
+  case balance => exact rules.balanceStep_keeps h
+  case extcodesize => exact rules.extcodesizeStep_keeps h
+  case extcodecopy => exact rules.extcodecopyStep_keeps h
+  case extcodehash.isTrue => exact rules.extcodehashStep_keeps h
+  case selfbalance.isTrue => exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
 
 end AccountRules
 

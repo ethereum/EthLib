@@ -407,8 +407,7 @@ theorem initializeBeaconStateFromEth1_pending {fork : Fork} {after : BeaconState
   have afterActivation : Empty activated := by
     refine foldlM_ok_invariant Empty (fun state index next empty ok => ?_) afterDeposits
       activatedOk
-    simp only [activateAtGenesis, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, _, _, set⟩ := ok
+    obtain ⟨_, _, -, -, -, set⟩ := activateAtGenesis_ok_iff.mp ok
     obtain ⟨_, rfl⟩ := setValidatorAt_ok set
     exact empty
   cases current

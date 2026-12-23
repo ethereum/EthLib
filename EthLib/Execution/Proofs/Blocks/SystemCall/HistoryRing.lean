@@ -2,7 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.StorageInvariant
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryStorage
-public import EthLib.Execution.Proofs.Evm.Logic.LessGas
+public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 
 /-!
 # Proofs: the history storage contract of EIP-2935 keeps its ring in every reachable state
@@ -11,7 +11,7 @@ The contract keeps the hashes in its first 8191 slots, so every other slot reads
 
 Each call that runs its code keeps that, whoever calls it and whatever its gas.
 
-So every state that a chain reaches from Cancun to BPO5 keeps it.
+So every state that a chain reaches from Cancun to before Hegotá keeps it.
 
 The chain must start where the contract holds its code and its storage meets the ring.
 
@@ -41,14 +41,6 @@ theorem ring_empty : Ring fun _ => 0 := fun _ _ => rfl
 
 variable {fork : Fork}
 
-/-- A state that reads as a state where the contract keeps its ring keeps it too. -/
-theorem goodAt_of_readsAs {tx S : TransactionState}
-    (h : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring S) (reads : TransactionState.ReadsAs tx S) :
-    GoodAt HISTORY_STORAGE_ADDRESS CODE Ring tx :=
-  h.of_keepsAt (.of_eq (by simp only [TransactionState.getAccount,
-      (reads.1 HISTORY_STORAGE_ADDRESS List.not_mem_nil).1])
-    reads.2 (funext (reads.1 HISTORY_STORAGE_ADDRESS List.not_mem_nil).2.1))
-
 /-- The write of a call from the system address keeps the ring. -/
 theorem goodAt_of_writesStorage {S tx : TransactionState} {number : Nat} {word : U256}
     (h : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring S)
@@ -68,30 +60,6 @@ theorem goodAt_of_writesStorage {S tx : TransactionState} {number : Nat} {word :
   simp only [storageOf, hne, ↓reduceIte] at this
   rw [this]
   exact hring slot hslot
-
-/-- In a pure frame, an opcode that the pure context does not admit is stuck.
-
-It halts with an error at every fork and with any gas. -/
-private theorem impure_stuck {code : ByteArray} {pc : Nat} {byte : UInt8} {op : Op}
-    {message : Message fork} {stack : List U256} {memory : ByteArray} {gas : Nat}
-    {state : TransactionState} {substate : Substate} {returnData : ByteArray}
-    (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
-    (hpure : message.txEnv.pure = true) (hadmitted : op.pureAdmitted = false) :
-    HoareG fork (At code message pc stack memory gas state substate returnData) Stuck := by
-  refine Triple.of_imp fun evm hat => ⟨hat.2.2.2.2.2.2.2.1, ?_⟩
-  obtain ⟨hcode, -, hm, hpc, -⟩ := hat
-  rintro k low rfl
-  have hc : low.code = code := hcode
-  have hp : low.pc = pc := hpc
-  have hpl : low.message.txEnv.pure = true := by
-    rw [show low.message = message from hm]
-    exact hpure
-  subst hc hp
-  have hdec : Op.ofByte fork low.code[low.pc] = some op := by rw [hbyte]; exact decoded
-  refine .inl ⟨.impureInstruction low.code[low.pc], ?_⟩
-  simp only [step, stepWith, hlt, ↓reduceDIte, hdec, hpl, hadmitted, Bool.not_false,
-    Bool.and_self, ite_true]
-  rfl
 
 /-- The frame of a call that runs the code, from the system address or not, at any gas. -/
 private theorem hoare_frame
@@ -182,26 +150,28 @@ theorem codeHyp_CODE : CodeHyp CODE where
     decide +kernel
   noDelegate := fun _ => delegatedAddress_CODE
 
-/-- From Shapella, each call that runs the code keeps the ring, with one counter of gas. -/
-theorem framesKeepCode (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :
-    FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Nat Ring := by
+/-- From Shapella to before Hegotá, each call that runs the code keeps the ring. -/
+theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) (early : fork < .hegota) :
+    FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Meter Ring := by
   intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
-  have start : At CODE message 0 [] .empty meter state substate .empty
-      (startFrame message state substate meter) := by
-    refine ⟨hcode, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rw [← hcode]
-    rfl
-  exact low_of_halts_or_stuck (B := 30000 * storageGasScale fork)
-    (fun _ hg => hoare_frame hyp hfork good hat hg) start within hrun herr
+  refine (runFrame_of_hoareG (B := 30000 * storageGasScale fork)
+    (Q := fun t _ _ => GoodAt HISTORY_STORAGE_ADDRESS CODE Ring t)
+    early within supportedCode_CODE hcode ?_ hrun herr).2
+  intro g hg
+  refine Triple.consequence (hoare_frame hyp hfork good hat hg) (fun _ h => h) ?_
+  rintro z (⟨stopped, kept⟩ | stuck)
+  · exact .inl ⟨stopped, fun _ => kept⟩
+  · exact .inr stuck
 
-/-- From Cancun to BPO5, the ring holds in every state that a chain reaches.
+/-- From Cancun to before Hegotá, the ring holds in every state that a chain reaches.
 
 The chain must start where the contract holds its code and its storage meets the ring.
 
 No block on the way may output or set a code that collides with the code of the contract. -/
 theorem ring_of_reaches {chain chain' : BlockChain}
-    -- The chain reaches `chain'` by blocks from Cancun to BPO5 that keep apart from the code.
-    (reaches : chain.Reaches (fun chain fork block => .dencun ≤ fork ∧ fork < .glamsterdam ∧
+    -- The chain reaches `chain'` by blocks from Cancun to before Hegotá, apart from the code.
+    (reaches : chain.Reaches (fun chain fork block => .dencun ≤ fork ∧ fork < .hegota ∧
       BlockApart CODE chain block) chain')
     -- In the state of `chain`, with no writes, the contract holds its code and meets the ring.
     (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring
@@ -220,10 +190,10 @@ theorem ring_of_reaches {chain chain' : BlockChain}
           codeWrites := ∅
           storageClears := ∅ }) :=
   reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
-    (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
-    (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg))
-    (fun _ _ _ h hg _ => absurd (Nat.lt_of_lt_of_le h.2.1 (by decide)) (Nat.not_lt.mpr hg))
+    (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1) h.2.1)
+    (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1) h.2.1)
+    (fun _ _ _ h hg _ => absurd h.2.1 (Nat.not_lt.mpr hg))
     (fun _ _ _ h => h.2.2)
-    (fun _ _ _ h hg => absurd (Nat.lt_of_lt_of_le h.2.1 (by decide)) (Nat.not_lt.mpr hg)) start
+    (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) start
 
 end EthLib.Execution.Blocks.HistoryStorage

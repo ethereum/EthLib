@@ -35,14 +35,8 @@ private theorem addValidatorToRegistry_registrations {state after : BeaconState 
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
       .ok after) :
     after.validatorPqRegistrations = state.validatorPqRegistrations := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rfl
-  · split at computed <;> cases computed
-    rfl
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  rfl
 
 /-- Before PQ, a deposit to a fresh key with non-BLS credentials adds its validator. -/
 private theorem applyPendingDeposit_of_new_compounding {config : Config} {checks : SignatureChecks}
@@ -64,10 +58,10 @@ private theorem applyPendingDeposit_of_new_compounding {config : Config} {checks
   exact computed
 
 /-- A validator constructed from a deposit has the deposit's registry key. -/
-private theorem getValidatorFromDeposit_pubkey (pubkey : BLSPubkey)
+private theorem validatorOfDeposit_pubkey (pubkey : BLSPubkey)
     (withdrawalCredentials : Bytes32)
     (amount : Gwei) (extras : DepositExtras) :
-    (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras).pubkey =
+    (validatorOfDeposit preset fork pubkey withdrawalCredentials amount extras).pubkey =
       depositRegistryKey fork pubkey := rfl
 
 /-- A key absent from a registry finds the validator appended by a push. -/
@@ -314,14 +308,14 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
     depositExtras_of_lt_pq early deposit
   -- The deposited validator, as `addValidatorToRegistry` builds it.
   have pushedNone : afterDeposit.validators.data = state.validators.data.push
-      (getValidatorFromDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
+      (validatorOfDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
         deposit.amount DepositExtras.none) := by
     rw [pushed, extrasNone]
   -- Its key is the request's key.
-  have keyMatch : (getValidatorFromDeposit preset fork deposit.pubkey
+  have keyMatch : (validatorOfDeposit preset fork deposit.pubkey
       deposit.withdrawalCredentials deposit.amount DepositExtras.none).pubkey =
         request.validatorPubkey := by
-    rw [getValidatorFromDeposit_pubkey]; exact named.symm
+    rw [validatorOfDeposit_pubkey]; exact named.symm
   -- No validator had the key, so the push puts the validator last.
   have hfresh : findValidatorByPubkey state request.validatorPubkey = none := by
     unfold findValidatorByPubkey
@@ -331,7 +325,7 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
     rw [named]
     simpa using fresh x member
   have foundMap := findValidatorByPubkey_push (state := state) (after := afterDeposit)
-    (validator := getValidatorFromDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
+    (validator := validatorOfDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
       deposit.amount DepositExtras.none) pushedNone hfresh keyMatch
   -- The found position, whose index is the registry size the deposit assigned.
   have indexNat : index.toNat = state.validators.data.size := (ofNatChecked_ok_iff.mp fits).2
@@ -342,19 +336,19 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
       rw [hpos] at foundMap
       simpa using foundMap
     -- The guards of the registration request hold of the deposited validator.
-    have exitEpoch : (getValidatorFromDeposit preset fork deposit.pubkey
+    have exitEpoch : (validatorOfDeposit preset fork deposit.pubkey
         deposit.withdrawalCredentials deposit.amount DepositExtras.none).exitEpoch =
           FAR_FUTURE_EPOCH := rfl
-    have execCred : hasExecutionWithdrawalCredential (getValidatorFromDeposit preset fork
+    have execCred : hasExecutionWithdrawalCredential (validatorOfDeposit preset fork
         deposit.pubkey deposit.withdrawalCredentials deposit.amount DepositExtras.none) = true := by
-      simp [getValidatorFromDeposit, hasExecutionWithdrawalCredential,
+      simp [validatorOfDeposit, validatorOfRounded, hasExecutionWithdrawalCredential,
         hasCompoundingWithdrawalCredential, compound]
-    have addr : credentialAddress (getValidatorFromDeposit preset fork deposit.pubkey
+    have addr : credentialAddress (validatorOfDeposit preset fork deposit.pubkey
         deposit.withdrawalCredentials deposit.amount DepositExtras.none).withdrawalCredentials =
           request.sourceAddress := by
-      simpa [getValidatorFromDeposit] using address
+      simpa [validatorOfDeposit, validatorOfRounded] using address
     have hv : afterDeposit.validators.data[index.toNat]? =
-        some (getValidatorFromDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
+        some (validatorOfDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
           deposit.amount DepositExtras.none) := by
       rw [pushedNone, indexNat, Array.getElem?_push_size]
     have absentAfter : (afterDeposit.validatorPqRegistrations heze).data.findFinIdx?
@@ -366,7 +360,7 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
       omega
     have accepted := processValidatorPqRegistrationRequest_registrations_ok
       (state := afterDeposit) heze (request := request) (pos := pos) (index := index)
-      (validator := getValidatorFromDeposit preset fork deposit.pubkey
+      (validator := validatorOfDeposit preset fork deposit.pubkey
         deposit.withdrawalCredentials deposit.amount DepositExtras.none)
       hpos hv (by rw [posNat]; exact fits) exitEpoch execCred addr target
       (by rw [keptDeposit]; exact freshKey) absentAfter
@@ -376,7 +370,7 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
         { afterDeposit with validatorPqRegistrations := fun _ =>
           ⟨(afterDeposit.validatorPqRegistrations heze).data.push
             ⟨index, request.pqData, index, request.sweepThreshold, afterDeposit.slot⟩⟩ }
-        index = .ok (getValidatorFromDeposit preset fork deposit.pubkey
+        index = .ok (validatorOfDeposit preset fork deposit.pubkey
           deposit.withdrawalCredentials deposit.amount DepositExtras.none) := by
       unfold getValidator
       rw [pushedNone, indexNat, Array.getElem?_push_size]

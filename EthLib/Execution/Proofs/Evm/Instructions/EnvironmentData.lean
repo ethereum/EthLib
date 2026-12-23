@@ -40,6 +40,15 @@ theorem readFrame_of_length_lt {cost : Nat} {value : Evm fork Meter → U256}
   rcases hc : GasMeter.charge evm.gas cost with _ | _ <;>
     simp [bind, Except.bind, pure, Except.pure, Except.map, full]
 
+/-- An instruction that reads the frame, on a full stack: pay, then fail on the push. -/
+theorem readFrame_of_length_eq {cost : Nat} {value : Evm fork Meter → U256}
+    {evm : Evm fork Meter} (full : evm.stack.val.length = STACK_LIMIT) :
+    readFrame cost value evm =
+      (GasMeter.charge evm.gas cost).bind fun _ => .error .stackOverflow := by
+  simp only [readFrame, chargeGas, pushWord, Stack.push]
+  rcases hc : GasMeter.charge evm.gas cost with _ | _ <;>
+    simp [bind, Except.bind, pure, Except.pure, full]
+
 /-- A hash is unknown exactly when its block is in the window and the list has no entry for it.
 
 That entry is the one that BLOCKHASH reads, which gives 0 when it is missing. -/
@@ -127,8 +136,8 @@ theorem isSome_environmentStep {op : Op} :
         .number, .prevrandao, .gaslimit, .chainid, .basefee, .blobhash, .blobbasefee,
         .slotnum] ∧
       op.since ≤ fork := by
-  cases op <;> simp [environmentStep, Op.since, Fork.frontier_le] <;> split <;>
-    simp_all
+  cases op <;> simp [environmentStep, Op.since, Fork.frontier_le]
+  split <;> simp_all
 
 /-- CHAINID, from Istanbul, on a stack with room: pay the base price, push the chain id. -/
 theorem environmentStep_chainid
@@ -273,19 +282,10 @@ theorem blobhashStep_keeps (rules : ContextRules R) {hf : .dencun ≤ fork}
 theorem environmentStep_keeps (rules : ContextRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : environmentStep fork op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
-  case blockhash =>
-    subst hf
-    exact rules.blockhashStep_keeps h
-  case blobhash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.blobhashStep_keeps h
-    · cases hf
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  cases op <;> simp only [environmentStep, reduceCtorEq] at hf <;> (try split at hf) <;> cases hf
   all_goals first
-    | cases hf
+    | exact rules.blockhashStep_keeps h
+    | exact rules.blobhashStep_keeps h
     | exact rules.readFrame_keeps h
     | exact rules.readNumber_keeps h
 

@@ -1310,8 +1310,6 @@ private theorem commonLedger_pre {g x y : ForkedBeaconState preset}
       drift (config := config) x high := by
   obtain ⟨genesis, _, _, _, early, endEpoch, _⟩ := id supported
   have uniqueY := (shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide))
-  have yBefore := (regime_of_supported shared tail supported).resolve_left
-    (Nat.not_le_of_gt before)
   obtain ⟨ledger, -⟩ := (LedgerCuts.ofStops tail fun i => Classical.choice
     (Stop.exists tail i)).roundLedger_pre shared supported before twoSlots
   obtain ⟨cuts⟩ := NewCohortCuts.exists tail ledger.toLedgerCuts high uniqueY early twoSlots
@@ -2315,7 +2313,7 @@ private theorem QuietStep.initiateValidatorExit {fork : Fork} {electra : .pectra
     have oldLate : getCurrentEpoch s < v.withdrawableEpoch := by
       have order := ordered v (Array.mem_of_getElem? read)
       rw [far] at order
-      rw [UInt64.le_antisymm (le_far _) order]
+      rw [UInt64.le_antisymm (le_farFuture _) order]
       exact finite
     have first : RegistryStep s queued := .of_validators data (by rw [shape]) ordered
     have second : RegistryStep queued t := RegistryStep.set readQ set

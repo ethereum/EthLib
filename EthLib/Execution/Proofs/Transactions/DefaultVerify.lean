@@ -209,7 +209,8 @@ theorem executeFrame_of_lt_access {blockEnv : BlockEnvironment fork} {env : Fram
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun} (hmode : frame.mode ≠ .proof)
     (hlt : frame.limits.execution.toNat <
-      accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run)) :
+      accountAccessCost fork
+          (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run))) :
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨failedReceipt frame.limits.execution.toNat, 0, run⟩ := by
   unfold executeFrame
@@ -228,7 +229,8 @@ theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env
     -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
     -- The execution limit covers target access.
-    (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
+    (hbudget : accountAccessCost fork
+        (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat) :
     -- The default code determines the outcome after target access.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
@@ -237,7 +239,8 @@ theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env
       -- Approval keeps the state changes and warms the target.
       | .approved state pool st =>
         .ok ⟨⟨.success,
-          ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run),
+          ⟨accountAccessCost fork
+              (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)),
            frame.limits.state.toNat - pool⟩, []⟩, 0,
           { run with
             state := state, st := st,
@@ -247,7 +250,8 @@ theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env
       -- Refusal charges only access and keeps the read.
       | .refused =>
         .ok ⟨⟨.failure,
-          ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run), 0⟩,
+          ⟨accountAccessCost fork
+              (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)), 0⟩,
           []⟩, 0, { run with state := run.state.recordAccountRead (env.tx.resolveTarget frame) }⟩
       -- A halt charges the full execution limit and keeps the read.
       | .halted =>
@@ -256,7 +260,8 @@ theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env
       -- A state error stops execution.
       | .aborted e => .error (.state e) := by
   have hnotLt : ¬frame.limits.execution.toNat <
-      accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) :=
+      accountAccessCost fork
+          (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)) :=
     Nat.not_lt.mpr hbudget
   unfold executeFrame
   simp only [hnotLt, hmode, hnotPre, hnotVer,
@@ -279,7 +284,8 @@ theorem executeFrame_defaultVerify_refused {blockEnv : BlockEnvironment fork} {e
     -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
     -- The execution limit covers target access.
-    (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
+    (hbudget : accountAccessCost fork
+        (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The default code refuses approval.
     (href : defaultVerifyCode fork (run.state.recordAccountRead (env.tx.resolveTarget frame))
@@ -287,7 +293,8 @@ theorem executeFrame_defaultVerify_refused {blockEnv : BlockEnvironment fork} {e
     -- The failed frame charges only for access and keeps only the target read.
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨⟨.failure,
-        ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run), 0⟩,
+        ⟨accountAccessCost fork
+            (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)), 0⟩,
         []⟩, 0,
         { run with state := run.state.recordAccountRead (env.tx.resolveTarget frame) }⟩ := by
   rw [executeFrame_eq_of_defaultVerify hmode hnotPre hnotVer hcode hbudget, href]
@@ -305,7 +312,8 @@ theorem executeFrame_defaultVerify_halted {blockEnv : BlockEnvironment fork} {en
     -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
     -- The execution limit covers target access.
-    (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
+    (hbudget : accountAccessCost fork
+        (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The default code halts.
     (hhalt : defaultVerifyCode fork (run.state.recordAccountRead (env.tx.resolveTarget frame))
@@ -329,7 +337,8 @@ theorem executeFrame_defaultVerify_approved_execution {blockEnv : BlockEnvironme
     -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
     -- The execution limit covers target access.
-    (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
+    (hbudget : accountAccessCost fork
+        (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The frame occupies this position in the transaction.
     (hframe : env.tx.frames[index]? = some frame)
@@ -350,7 +359,8 @@ theorem executeFrame_defaultVerify_approved_execution {blockEnv : BlockEnvironme
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       -- Success emits no logs and gives no refund.
       .ok ⟨⟨.success,
-        ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run), 0⟩,
+        ⟨accountAccessCost fork
+            (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)), 0⟩,
         []⟩, 0,
         { run with
           state := run.state.recordAccountRead (env.tx.resolveTarget frame),
@@ -381,7 +391,8 @@ theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment
     -- The target has the empty code hash.
     (hcode : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash = EMPTY_CODE_HASH)
     -- The execution limit covers target access.
-    (hbudget : accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run) ≤
+    (hbudget : accountAccessCost fork
+        (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)) ≤
       frame.limits.execution.toNat)
     -- The frame occupies this position in the transaction.
     (hframe : env.tx.frames[index]? = some frame)
@@ -418,7 +429,8 @@ theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       -- Success emits no logs and gives no refund.
       .ok ⟨⟨.success,
-        ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run),
+        ⟨accountAccessCost fork
+            (AccessKind.of (env.tx.resolveTarget frame) (frameWarm fork blockEnv run)),
          nonceStateGas run.state env.tx⟩,
         []⟩, 0,
         { run with
