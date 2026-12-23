@@ -522,6 +522,8 @@ def accountRangeWanted (accountsAt : AccountsByRoot) (root start limit : Hash32)
   -- EthLib's reading: a node may send that account after others too.
   --
   -- It shows that no account lies between the last one inside and the limit hash.
+  --
+  -- EthLib's reading: with the start past the limit hash, it is the first one from the start.
   return inside ++ (fromStart.filter fun entry => decide (limit.toList < entry.hash.toList)).take 1
 
 /--
@@ -530,6 +532,8 @@ Whether an AccountRange answer follows the section GetAccountRange (0x00) for it
 `accountsAt` gives, under a state root, the accounts by increasing hash with their slim bodies.
 
 Unlike the rule for storage, it reads the limit hash.
+
+It leaves the proof to the range check of the requester.
 
 The sources are the sections [GetAccountRange (0x00)][get] and [AccountRange (0x01)][range].
 

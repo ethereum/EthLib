@@ -751,11 +751,18 @@ theorem servesAccountRange_of_none {accountsAt : AccountsByRoot} {root start lim
 
 It must hold an account when one is wanted. -/
 theorem servesAccountRange_of_some {accountsAt : AccountsByRoot} {root start limit : Hash32}
+    -- Take the wanted accounts.
     {wanted : List (RangeEntry Item)}
+    -- The node has the state of the root, and the request wants `wanted`.
     (h : accountRangeWanted accountsAt root start limit = some wanted)
+    -- Take the accounts and the proof of the answer.
     {accounts : List (RangeEntry Item)} {proof : List ByteArray} :
+    -- The answer follows the rule.
     servesAccountRange accountsAt root start limit accounts proof = true ↔
-      accounts <+: wanted ∧ (wanted ≠ [] → accounts ≠ []) := by
+      -- Its accounts start the wanted ones.
+      accounts <+: wanted ∧
+        -- It holds an account when one is wanted.
+        (wanted ≠ [] → accounts ≠ []) := by
   simp only [servesAccountRange, h, Bool.and_eq_true, List.isPrefixOf_iff_prefix, Bool.or_eq_true,
     List.isEmpty_iff, Bool.not_eq_true', List.isEmpty_eq_false_iff]
   constructor
