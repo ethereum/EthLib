@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the light client gossip checks give the same outcome on the updates that a node forwarded and on the latest update of each topic, as long as each forwarded update was newer than those before, which acceptance requires ([#7195](https://github.com/ethereum/EthLib/pull/7195)).
+  `LightClientForwarded.SameFreshness` (new, `Consensus/Proofs/Gossip/LightClient.lean`) relates two histories that agree on both freshness checks and have the same latest finality update.
+  The six `SameFreshness.validate*_eq` theorems show that equivalent histories give the same outcome at every role, and `SameFreshness.prepend` that recording the same updates keeps them equivalent.
+  `recordFinalityUpdate_sameFreshness_singleton` and `recordOptimisticUpdate_sameFreshness_singleton` show that recording a newer update makes the earlier ones of its topic irrelevant.
+  `SameFreshness.latestOnly_recordFinalityUpdate` and `SameFreshness.latestOnly_recordOptimisticUpdate` show that recording a newer update keeps a history equivalent to its cut `latestOnly` (new), as the empty history is.
 - In Lean, every light-client gossip forwarding history has a minimal equivalent sublist ([#7195](https://github.com/ethereum/EthLib/pull/7195)).
   `LightClientForwarded.SameFreshness` and `LightClientForwarded.exists_minimal_sublist` (`Consensus/Proofs/Gossip/LightClient.lean`) prove that at most two finality updates and one optimistic update preserve all six validation checks and future extensions.
   `SameFreshness.prepend`, the six `SameFreshness.validate*_eq` theorems, `recordFinalityUpdate_sameFreshness_singleton`, and `recordOptimisticUpdate_sameFreshness_singleton` (same file) state congruence, check preservation, and singleton collapse after accepted updates.

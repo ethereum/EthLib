@@ -8,6 +8,10 @@ public import EthLib.Consensus.Gossip.LightClient
 A node accepts an update exactly when every check of its role passes.
 
 So an accepted update is newer than every update of its topic forwarded before.
+
+While each recorded update is newer, a history stays equivalent to its latest update of each topic.
+
+Every check then gives the same outcome on the history and on those latest updates.
 -/
 
 @[expose] public section
@@ -265,57 +269,12 @@ theorem validateOptimisticUpdate_recordOptimisticUpdate
 
 end Optimistic
 
-/-! ## Minimal forwarding histories -/
+/-! ## Keeping only the latest forwarded updates -/
 
 section History
 
 private def allAbove {α : Type} (rank : α → Nat) (items : List α) (item : α) : Bool :=
   items.all fun prior => decide (rank prior < rank item)
-
-private def HasHighestRank {α : Type} (rank : α → Nat) (items : List α) (best : α) : Prop :=
-  ∀ item ∈ items, rank item ≤ rank best
-
-private theorem exists_highestRank {α : Type} (rank : α → Nat) (head : α) (tail : List α) :
-    ∃ best ∈ head :: tail, HasHighestRank rank (head :: tail) best := by
-  induction tail generalizing head with
-  | nil => exact ⟨head, List.mem_cons_self, by simp [HasHighestRank]⟩
-  | cons next tail ih =>
-    obtain ⟨best, mem, top⟩ := ih next
-    by_cases le : rank head ≤ rank best
-    · exact ⟨best, List.mem_cons_of_mem _ mem, by simpa [HasHighestRank] using And.intro le top⟩
-    · refine ⟨head, List.mem_cons_self, ?_⟩
-      intro item itemMem
-      rcases List.mem_cons.mp itemMem with rfl | tailMem
-      · exact Nat.le_refl _
-      · exact Nat.le_trans (top _ tailMem) (Nat.le_of_not_ge le)
-
-private theorem allAbove_eq_singleton_iff {α : Type} (rank : α → Nat) (items : List α) (best : α)
-    (mem : best ∈ items) :
-    allAbove rank items = allAbove rank [best] ↔ HasHighestRank rank items best := by
-  constructor
-  · intro eq item itemMem
-    by_cases le : rank item ≤ rank best
-    · exact le
-    · have lt : rank best < rank item := Nat.lt_of_not_ge le
-      have above : allAbove rank items item = true := by
-        rw [eq]
-        simp [allAbove, lt]
-      have bad := of_decide_eq_true (List.all_eq_true.mp above item itemMem)
-      exact absurd bad (Nat.lt_irrefl _)
-  · intro top
-    funext item
-    rw [Bool.eq_iff_iff]
-    simp only [allAbove, List.all_eq_true, decide_eq_true_eq, List.mem_singleton, forall_eq]
-    exact ⟨fun all => all best mem,
-      fun lt prior priorMem => Nat.lt_of_le_of_lt (top prior priorMem) lt⟩
-
-private theorem eq_nil_of_allAbove_eq_nil {α : Type} (rank : α → Nat) (items : List α)
-    (eq : allAbove rank items = allAbove rank []) : items = [] := by
-  cases items with
-  | nil => rfl
-  | cons head tail =>
-    have bad := congrFun eq head
-    simp [allAbove] at bad
 
 private theorem allAbove_append {α : Type} (rank : α → Nat) (left right : List α) (item : α) :
     allAbove rank (left ++ right) item = (allAbove rank left item && allAbove rank right item) :=
@@ -324,66 +283,15 @@ private theorem allAbove_append {α : Type} (rank : α → Nat) (left right : Li
 private theorem allAbove_cons_of_allAbove {α : Type} (rank : α → Nat) (items : List α) (head : α)
     (newer : allAbove rank items head = true) :
     allAbove rank (head :: items) = allAbove rank [head] := by
-  refine (allAbove_eq_singleton_iff rank _ _ List.mem_cons_self).mpr ?_
-  intro item itemMem
-  rcases List.mem_cons.mp itemMem with rfl | tailMem
-  · exact Nat.le_refl _
-  · exact Nat.le_of_lt (of_decide_eq_true (List.all_eq_true.mp newer item tailMem))
-
-private theorem exists_minimal_rank_sublist {α β : Type} (rank : α → Nat) (read : Option α → β)
-    -- Input list of items.
-    (items : List α) :
-    -- Some sublist preserves freshness and head readout with length at most two, minimally.
-    ∃ compact : List α, compact.Sublist items ∧ allAbove rank items = allAbove rank compact ∧
-      read items.head? = read compact.head? ∧ compact.length ≤ 2 ∧
-      (compact.length ≤ 1 ↔ items = [] ∨
-        ∃ best ∈ items, HasHighestRank rank items best ∧ read items.head? = read (some best)) ∧
-      ∀ other : List α, other.Sublist items → allAbove rank items = allAbove rank other →
-        read items.head? = read other.head? → compact.length ≤ other.length := by
-  cases items with
-  | nil => exact ⟨[], .refl _, rfl, rfl, by simp, by simp, fun _ _ _ _ => Nat.zero_le _⟩
-  | cons head tail =>
-    by_cases one : ∃ best ∈ head :: tail,
-        HasHighestRank rank (head :: tail) best ∧ read (some head) = read (some best)
-    · obtain ⟨best, mem, top, eq⟩ := one
-      refine ⟨[best], List.singleton_sublist.mpr mem,
-        (allAbove_eq_singleton_iff rank _ _ mem).mpr top, eq,
-        by simp, ⟨fun _ => .inr ⟨best, mem, top, eq⟩, fun _ => Nat.le_refl _⟩, ?_⟩
-      intro other _ test _
-      cases other with
-      | nil => cases eq_nil_of_allAbove_eq_nil rank _ test
-      | cons => simp
-    · obtain ⟨best, mem, top⟩ := exists_highestRank rank head tail
-      have ne : best ≠ head := by
-        rintro rfl
-        exact one ⟨best, mem, top, rfl⟩
-      have inTail := (List.mem_cons.mp mem).resolve_left ne
-      have eqAbove : allAbove rank (head :: tail) = allAbove rank [head, best] := by
-        have pairTop : HasHighestRank rank [head, best] best := by
-          intro item itemMem
-          rcases List.mem_cons.mp itemMem with rfl | tailMem
-          · exact top _ List.mem_cons_self
-          · rw [List.mem_singleton.mp tailMem]
-            exact Nat.le_refl _
-        exact ((allAbove_eq_singleton_iff rank _ _ mem).mpr top).trans
-          ((allAbove_eq_singleton_iff rank [head, best] best (by simp)).mpr pairTop).symm
-      refine ⟨[head, best], (List.singleton_sublist.mpr inTail).cons_cons head, eqAbove, rfl,
-        by simp, ?_, ?_⟩
-      · simpa only [List.length_cons, List.length_nil, List.head?_cons, List.cons_ne_nil,
-          false_or, show ¬(0 + 1 + 1 ≤ 1) by simp, false_iff] using one
-      · intro other sub test rd
-        by_cases short : other.length < 2
-        · have len : other.length = 1 := by
-            have nz : other.length ≠ 0 := by
-              intro hz
-              rw [List.length_eq_zero_iff.mp hz] at test
-              cases eq_nil_of_allAbove_eq_nil rank _ test
-            omega
-          obtain ⟨z, rfl⟩ := List.length_eq_one_iff.mp len
-          have hz := List.singleton_sublist.mp sub
-          exact absurd ⟨z, hz, (allAbove_eq_singleton_iff rank _ _ hz).mp test, rd⟩ one
-        · simp only [List.length_cons, List.length_nil]
-          omega
+  funext item
+  simp only [allAbove, List.all_cons, List.all_nil, Bool.and_true]
+  cases lt : decide (rank head < rank item) with
+  | false => rfl
+  | true =>
+    simp only [Bool.true_and, List.all_eq_true, decide_eq_true_eq]
+    intro prior mem
+    exact Nat.lt_trans (of_decide_eq_true (List.all_eq_true.mp newer prior mem))
+      (of_decide_eq_true lt)
 
 private def finalityRank (update : LightClientFinalityUpdate preset fork) : Nat :=
   2 * update.finalizedHeader.beacon.slot.toNat + update.syncAggregate.hasSupermajority.toNat
@@ -416,22 +324,7 @@ private theorem all_optimisticSlot_eq_allAbove
   rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq, UInt64.lt_iff_toNat_lt]
   rfl
 
-/-- The latest forwarded finality update as an optimistic update, if it passes freshness. -/
-def liveFinalityAsOptimistic (forwarded : LightClientForwarded preset fork) :
-    Option (LightClientOptimisticUpdate preset fork) :=
-  (forwarded.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-    fun update =>
-      forwarded.optimisticUpdates.all fun prior =>
-        decide (prior.attestedHeader.beacon.slot < update.attestedHeader.beacon.slot)
-
-private theorem liveFinalityAsOptimistic_eq (forwarded : LightClientForwarded preset fork) :
-    forwarded.liveFinalityAsOptimistic =
-      (forwarded.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-        (allAbove optimisticRank forwarded.optimisticUpdates) := by
-  unfold liveFinalityAsOptimistic
-  congr 1
-
-/-- Two forwarding histories agree on every freshness check and on the live latest finality view. -/
+/-- Two histories agree on both freshness checks and on their latest finality update. -/
 def SameFreshness (first second : LightClientForwarded preset fork) : Prop :=
   -- Both histories accept the same finality updates as newer.
   (∀ update : LightClientFinalityUpdate preset fork,
@@ -445,23 +338,34 @@ def SameFreshness (first second : LightClientForwarded preset fork) : Prop :=
     second.optimisticUpdates.all
       (fun prior =>
         decide (prior.attestedHeader.beacon.slot < update.attestedHeader.beacon.slot))) ∧
-  -- Both histories expose the same live optimistic view of their latest finality update.
-  first.liveFinalityAsOptimistic = second.liveFinalityAsOptimistic
-
-/-- One forwarding history is a sublist of another on both topics. -/
-def Sublist (compact full : LightClientForwarded preset fork) : Prop :=
-  -- The finality history is an ordered sublist.
-  compact.finalityUpdates.Sublist full.finalityUpdates ∧
-  -- The optimistic history is an ordered sublist.
-  compact.optimisticUpdates.Sublist full.optimisticUpdates
+  -- Both histories have the same latest forwarded finality update, which a light client reads.
+  first.finalityUpdates.head? = second.finalityUpdates.head?
 
 private theorem sameFreshness_iff_allAbove {first second : LightClientForwarded preset fork} :
     first.SameFreshness second ↔
       allAbove finalityRank first.finalityUpdates = allAbove finalityRank second.finalityUpdates ∧
       allAbove optimisticRank first.optimisticUpdates =
         allAbove optimisticRank second.optimisticUpdates ∧
-      first.liveFinalityAsOptimistic = second.liveFinalityAsOptimistic := by
+      first.finalityUpdates.head? = second.finalityUpdates.head? := by
   simp only [SameFreshness, all_isNewerThan_eq_allAbove, all_optimisticSlot_eq_allAbove, funext_iff]
+
+/-- Every history is freshness-equivalent to itself. -/
+theorem SameFreshness.refl (forwarded : LightClientForwarded preset fork) :
+    forwarded.SameFreshness forwarded :=
+  ⟨fun _ => rfl, fun _ => rfl, rfl⟩
+
+/-- Freshness equivalence is symmetric. -/
+theorem SameFreshness.symm {first second : LightClientForwarded preset fork}
+    (same : first.SameFreshness second) : second.SameFreshness first :=
+  ⟨fun update => (same.1 update).symm, fun update => (same.2.1 update).symm, same.2.2.symm⟩
+
+/-- Freshness equivalence is transitive. -/
+theorem SameFreshness.trans {first second third : LightClientForwarded preset fork}
+    (firstSecond : first.SameFreshness second) (secondThird : second.SameFreshness third) :
+    first.SameFreshness third :=
+  ⟨fun update => (firstSecond.1 update).trans (secondThird.1 update),
+    fun update => (firstSecond.2.1 update).trans (secondThird.2.1 update),
+    firstSecond.2.2.trans secondThird.2.2⟩
 
 /-- Prepending the same updates to two freshness-equivalent histories preserves equivalence. -/
 theorem SameFreshness.prepend {first second : LightClientForwarded preset fork}
@@ -477,41 +381,15 @@ theorem SameFreshness.prepend {first second : LightClientForwarded preset fork}
         optimisticUpdates := optimistics ++ first.optimisticUpdates }
       { finalityUpdates := finalities ++ second.finalityUpdates
         optimisticUpdates := optimistics ++ second.optimisticUpdates } := by
-  obtain ⟨finEq, optEq, liveEq⟩ := sameFreshness_iff_allAbove.mp same
-  have optExt : allAbove optimisticRank (optimistics ++ first.optimisticUpdates) =
-      allAbove optimisticRank (optimistics ++ second.optimisticUpdates) := by
-    funext update
-    rw [allAbove_append, allAbove_append, optEq]
-  refine sameFreshness_iff_allAbove.mpr ⟨?_, optExt, ?_⟩
+  obtain ⟨finEq, optEq, headEq⟩ := sameFreshness_iff_allAbove.mp same
+  refine sameFreshness_iff_allAbove.mpr ⟨?_, ?_, ?_⟩
   · funext update
     rw [allAbove_append, allAbove_append, finEq]
+  · funext update
+    rw [allAbove_append, allAbove_append, optEq]
   · cases finalities with
-    | nil =>
-      rw [liveFinalityAsOptimistic_eq, liveFinalityAsOptimistic_eq]
-      rw [liveFinalityAsOptimistic_eq, liveFinalityAsOptimistic_eq] at liveEq
-      change ((first.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-        (allAbove optimisticRank (optimistics ++ first.optimisticUpdates))) =
-        ((second.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-          (allAbove optimisticRank (optimistics ++ second.optimisticUpdates)))
-      have filterSplit (items : List (LightClientOptimisticUpdate preset fork))
-          (head : Option (LightClientFinalityUpdate preset fork)) :
-          (head.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-            (allAbove optimisticRank (optimistics ++ items)) =
-          ((head.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-            (allAbove optimisticRank items)).filter (allAbove optimisticRank optimistics) := by
-        rw [Option.filter_filter]
-        congr 1
-        funext x
-        rw [allAbove_append, Bool.and_comm]
-      rw [filterSplit, filterSplit]
-      exact congrArg (Option.filter (allAbove optimisticRank optimistics)) liveEq
-    | cons head tail =>
-      rw [liveFinalityAsOptimistic_eq, liveFinalityAsOptimistic_eq]
-      change ((some head).map LightClientFinalityUpdate.toOptimisticUpdate).filter
-        (allAbove optimisticRank (optimistics ++ first.optimisticUpdates)) =
-        ((some head).map LightClientFinalityUpdate.toOptimisticUpdate).filter
-          (allAbove optimisticRank (optimistics ++ second.optimisticUpdates))
-      rw [optExt]
+    | nil => exact headEq
+    | cons head tail => rfl
 
 /-- Freshness-equivalent histories give the same common finality validation result. -/
 theorem SameFreshness.validateFinalityUpdate_eq {first second : LightClientForwarded preset fork}
@@ -564,161 +442,72 @@ theorem SameFreshness.validateOptimisticUpdateAtLightClient_eq
       genesisValidatorsRoot update currentTimeMs =
     second.validateOptimisticUpdateAtLightClient config genesisTimeMs checks store
       genesisValidatorsRoot update currentTimeMs := by
-  have optEq := same.validateOptimisticUpdate_eq (config := config)
-    (genesisTimeMs := genesisTimeMs) (currentTimeMs := currentTimeMs) update
-  cases fresh : allAbove optimisticRank first.optimisticUpdates update with
-  | false =>
-    have stale : first.optimisticUpdates.all
-        (fun prior =>
-          decide (prior.attestedHeader.beacon.slot < update.attestedHeader.beacon.slot)) =
-        false := by
-      rw [all_optimisticSlot_eq_allAbove, fresh]
-    have ignored : first.validateOptimisticUpdate config genesisTimeMs update currentTimeMs =
-        .ok (.ignore "optimistic update is not newer than a forwarded one") := by
-      simp [validateOptimisticUpdate, stale, ignoreUnless, ValidationResult.andThenM,
-        pure, Except.pure]
-    rw [validateOptimisticUpdateAtLightClient, validateOptimisticUpdateAtLightClient, ← optEq,
-      ignored]
-    rfl
-  | true =>
-    have freshSecond : allAbove optimisticRank second.optimisticUpdates update = true := by
-      rw [← all_optimisticSlot_eq_allAbove, ← same.2.1 update, all_optimisticSlot_eq_allAbove,
-        fresh]
-    have repeatEq :
-        decide (first.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate =
-          some update) =
-        decide (second.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate =
-          some update) := by
-      rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-      have hitFirst : first.liveFinalityAsOptimistic = some update ↔
-          first.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate =
-            some update := by
-        rw [liveFinalityAsOptimistic_eq]
-        simp [Option.filter_eq_some_iff, fresh]
-      have hitSecond : second.liveFinalityAsOptimistic = some update ↔
-          second.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate =
-            some update := by
-        rw [liveFinalityAsOptimistic_eq]
-        simp [Option.filter_eq_some_iff, freshSecond]
-      rw [← hitFirst, ← hitSecond, same.2.2]
-    simp only [validateOptimisticUpdateAtLightClient, optEq, repeatEq]
+  simp only [validateOptimisticUpdateAtLightClient, same.validateOptimisticUpdate_eq update,
+    same.2.2]
 
-/-- Recording an accepted finality update is freshness-equivalent to keeping only that update. -/
+/-- Recording a newer finality update is freshness-equivalent to keeping only that update. -/
 theorem recordFinalityUpdate_sameFreshness_singleton
     {update : LightClientFinalityUpdate preset fork}
-    -- The update passes the common finality checks.
-    (accepted : forwarded.validateFinalityUpdate config genesisTimeMs update currentTimeMs =
-      .ok .accept) :
+    -- The update is newer than every finality update forwarded before.
+    (newer : ∀ prior ∈ forwarded.finalityUpdates, update.isNewerThan prior = true) :
     -- Keeping only the new finality update agrees on freshness with recording it.
     (forwarded.recordFinalityUpdate update).SameFreshness
       { finalityUpdates := [update]
         optimisticUpdates := forwarded.optimisticUpdates } := by
-  have newer : allAbove finalityRank forwarded.finalityUpdates update = true := by
-    rw [← all_isNewerThan_eq_allAbove]
-    have h := (validateFinalityUpdate_eq_accept.mp accepted).1
-    simp only [List.all_eq_true]
-    intro prior mem
-    simp only [LightClientFinalityUpdate.isNewerThan, Bool.or_eq_true, Bool.and_eq_true,
-      Bool.not_eq_true', decide_eq_true_eq, beq_iff_eq, and_assoc]
-    exact h prior mem
-  exact sameFreshness_iff_allAbove.mpr ⟨allAbove_cons_of_allAbove finalityRank _ _ newer, rfl, rfl⟩
+  have above : allAbove finalityRank forwarded.finalityUpdates update = true := by
+    rw [← all_isNewerThan_eq_allAbove, List.all_eq_true]
+    exact newer
+  exact sameFreshness_iff_allAbove.mpr ⟨allAbove_cons_of_allAbove finalityRank _ _ above, rfl, rfl⟩
 
-/-- Recording an accepted optimistic update is freshness-equivalent to keeping only that update. -/
+/-- Recording a newer optimistic update is freshness-equivalent to keeping only that update. -/
 theorem recordOptimisticUpdate_sameFreshness_singleton
     {update : LightClientOptimisticUpdate preset fork}
-    -- The update passes the common optimistic checks.
-    (accepted : forwarded.validateOptimisticUpdate config genesisTimeMs update currentTimeMs =
-      .ok .accept) :
+    -- Each optimistic update forwarded before attests an earlier slot.
+    (newer : ∀ prior ∈ forwarded.optimisticUpdates,
+      prior.attestedHeader.beacon.slot < update.attestedHeader.beacon.slot) :
     -- Keeping only the new optimistic update agrees on freshness with recording it.
     (forwarded.recordOptimisticUpdate update).SameFreshness
       { finalityUpdates := forwarded.finalityUpdates
         optimisticUpdates := [update] } := by
-  have newer : allAbove optimisticRank forwarded.optimisticUpdates update = true := by
+  have above : allAbove optimisticRank forwarded.optimisticUpdates update = true := by
     rw [← all_optimisticSlot_eq_allAbove]
-    have h := (validateOptimisticUpdate_eq_accept.mp accepted).1
-    simp only [List.all_eq_true, decide_eq_true_eq]
-    exact h
-  have optEq := allAbove_cons_of_allAbove optimisticRank _ _ newer
-  refine sameFreshness_iff_allAbove.mpr ⟨rfl, optEq, ?_⟩
-  rw [liveFinalityAsOptimistic_eq, liveFinalityAsOptimistic_eq]
-  change (forwarded.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-    (allAbove optimisticRank (update :: forwarded.optimisticUpdates)) =
-    (forwarded.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-      (allAbove optimisticRank [update])
-  rw [optEq]
+    simpa only [List.all_eq_true, decide_eq_true_eq] using newer
+  exact sameFreshness_iff_allAbove.mpr
+    ⟨rfl, allAbove_cons_of_allAbove optimisticRank _ _ above, rfl⟩
 
-/-- Every history has a minimal equivalent sublist of at most two finality and one optimistic. -/
-theorem exists_minimal_sublist (forwarded : LightClientForwarded preset fork) :
-    -- Some compact history meets all five properties.
-    ∃ compact : LightClientForwarded preset fork,
-      -- `compact` is an ordered sublist on both topics.
-      compact.Sublist forwarded ∧
-      -- `compact` preserves all freshness checks and the live finality view.
-      forwarded.SameFreshness compact ∧
-      -- At most two finality updates are kept.
-      compact.finalityUpdates.length ≤ 2 ∧
-      -- At most one optimistic update is kept.
-      compact.optimisticUpdates.length ≤ 1 ∧
-      -- One finality update suffices iff empty or a highest-ranked update shares the head view.
-      (compact.finalityUpdates.length ≤ 1 ↔
-        forwarded.finalityUpdates = [] ∨
-          ∃ best ∈ forwarded.finalityUpdates,
-            (∀ prior ∈ forwarded.finalityUpdates,
-              prior.isNewerThan best = false) ∧
-            forwarded.liveFinalityAsOptimistic =
-              ({ forwarded with finalityUpdates := [best] }).liveFinalityAsOptimistic) ∧
-      -- No equivalent sublist is shorter on either topic.
-      ∀ other : LightClientForwarded preset fork,
-        other.Sublist forwarded → forwarded.SameFreshness other →
-          compact.finalityUpdates.length ≤ other.finalityUpdates.length ∧
-          compact.optimisticUpdates.length ≤ other.optimisticUpdates.length := by
-  let readLive : Option (LightClientFinalityUpdate preset fork) →
-      Option (LightClientOptimisticUpdate preset fork) :=
-    fun head => (head.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-      (allAbove optimisticRank forwarded.optimisticUpdates)
-  obtain ⟨fs, fsub, fage, rep, ftwo, fone, fmin⟩ :=
-    exists_minimal_rank_sublist finalityRank readLive forwarded.finalityUpdates
-  obtain ⟨os, osub, oage, _, _, oone, omin⟩ :=
-    exists_minimal_rank_sublist optimisticRank (fun _ => ()) forwarded.optimisticUpdates
-  have short : os.length ≤ 1 := by
-    apply oone.mpr
-    cases forwarded.optimisticUpdates with
-    | nil => exact .inl rfl
-    | cons head tail =>
-      obtain ⟨best, mem, top⟩ := exists_highestRank optimisticRank head tail
-      exact .inr ⟨best, mem, top, rfl⟩
-  refine ⟨{ finalityUpdates := fs, optimisticUpdates := os }, ⟨fsub, osub⟩, ?_, ftwo, short, ?_, ?_⟩
-  · refine sameFreshness_iff_allAbove.mpr ⟨fage, oage, ?_⟩
-    rw [liveFinalityAsOptimistic_eq, liveFinalityAsOptimistic_eq]
-    exact rep.trans (by
-      change (fs.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-        (allAbove optimisticRank forwarded.optimisticUpdates) =
-        (fs.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-          (allAbove optimisticRank os)
-      rw [oage])
-  · refine fone.trans ?_
-    refine or_congr_right (exists_congr fun best => and_congr_right fun _ => and_congr ?_ ?_)
-    · constructor
-      · intro top prior mem
-        rw [isNewerThan_eq_decide_rank, decide_eq_false_iff_not]
-        exact Nat.not_lt_of_ge (top prior mem)
-      · intro notNewer prior mem
-        have h := notNewer prior mem
-        rw [isNewerThan_eq_decide_rank, decide_eq_false_iff_not] at h
-        exact Nat.le_of_not_lt h
-    · rw [liveFinalityAsOptimistic_eq, liveFinalityAsOptimistic_eq]
-      rfl
-  · intro other sub same
-    obtain ⟨finEq, optEq, liveEq⟩ := sameFreshness_iff_allAbove.mp same
-    refine ⟨fmin _ sub.1 finEq ?_, omin _ sub.2 optEq rfl⟩
-    rw [liveFinalityAsOptimistic_eq, liveFinalityAsOptimistic_eq] at liveEq
-    change readLive forwarded.finalityUpdates.head? = readLive other.finalityUpdates.head?
-    exact liveEq.trans (by
-      change (other.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-        (allAbove optimisticRank other.optimisticUpdates) =
-        (other.finalityUpdates.head?.map LightClientFinalityUpdate.toOptimisticUpdate).filter
-          (allAbove optimisticRank forwarded.optimisticUpdates)
-      rw [optEq])
+/-- The history cut to the latest forwarded update of each topic. -/
+def latestOnly (forwarded : LightClientForwarded preset fork) : LightClientForwarded preset fork
+    where
+  -- The latest forwarded finality update, if any.
+  finalityUpdates := forwarded.finalityUpdates.take 1
+  -- The latest forwarded optimistic update, if any.
+  optimisticUpdates := forwarded.optimisticUpdates.take 1
+
+/-- Recording a newer finality update keeps a history equivalent to its latest updates. -/
+theorem SameFreshness.latestOnly_recordFinalityUpdate
+    {update : LightClientFinalityUpdate preset fork}
+    -- The history agrees on freshness with its latest updates.
+    (sameAsCut : forwarded.SameFreshness forwarded.latestOnly)
+    -- The update is newer than every finality update forwarded before.
+    (newer : ∀ prior ∈ forwarded.finalityUpdates, update.isNewerThan prior = true) :
+    -- After the update is recorded, the history still agrees with its latest updates.
+    (forwarded.recordFinalityUpdate update).SameFreshness
+      (forwarded.recordFinalityUpdate update).latestOnly :=
+  (recordFinalityUpdate_sameFreshness_singleton newer).trans ⟨fun _ => rfl, sameAsCut.2.1, rfl⟩
+
+/-- Recording a newer optimistic update keeps a history equivalent to its latest updates. -/
+theorem SameFreshness.latestOnly_recordOptimisticUpdate
+    {update : LightClientOptimisticUpdate preset fork}
+    -- The history agrees on freshness with its latest updates.
+    (sameAsCut : forwarded.SameFreshness forwarded.latestOnly)
+    -- Each optimistic update forwarded before attests an earlier slot.
+    (newer : ∀ prior ∈ forwarded.optimisticUpdates,
+      prior.attestedHeader.beacon.slot < update.attestedHeader.beacon.slot) :
+    -- After the update is recorded, the history still agrees with its latest updates.
+    (forwarded.recordOptimisticUpdate update).SameFreshness
+      (forwarded.recordOptimisticUpdate update).latestOnly :=
+  (recordOptimisticUpdate_sameFreshness_singleton newer).trans
+    ⟨sameAsCut.1, fun _ => rfl, sameAsCut.2.2⟩
 
 end History
 
