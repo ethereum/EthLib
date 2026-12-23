@@ -139,6 +139,22 @@ def test_handshake_sends_a_record_of_sequence_number_zero() -> None:
     assert state_b[0][0][3:5] == state_a[0][0][3:5]
 
 
+def test_handshake_with_a_record_that_fails_is_ignored() -> None:
+    # Step 4 of "Sessions": if the packet contains a node record, B must first validate it.
+    # B knows A's key, but A's handshake carries B's record, whose node ID is not A's.
+    node_a = (KEY_A, ID_A, RECORD_B, 1, [(ID_B, PUB_B, 1)], None)
+    state_a, findnode = _send(EMPTY, FINDNODE, 1)
+    state_b, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
+    state_a, (handshake,) = discv5.node_step(node_a, _randoms(3), 0, state_a, IP_B, PORT, whoareyou)
+    packet = discv5.decode_packet(ID_B, handshake)
+    assert packet["flag"] == 2
+    assert packet["record"] == RECORD_B
+    # B ignores the packet: no answer, no session, and the challenge stays for A.
+    after, replies = discv5.node_step(NODE_B, _randoms(4), 0, state_b, IP_A, PORT, handshake)
+    assert replies == []
+    assert after == state_b
+
+
 # A challenge lasts the handshake timeout of 1000 ms, and the stores of a node are bounded.
 TIMEOUT = 1000
 MAX_CHALLENGES = 1024
