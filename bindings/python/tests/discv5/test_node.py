@@ -127,9 +127,13 @@ def test_handshake_sends_a_record_of_sequence_number_zero() -> None:
         node_a, _randoms(1), 0, EMPTY, ID_B, IP_B, PORT, bytes([0xAA]) * 16, FINDNODE
     )
     state_b, (whoareyou,) = discv5.node_step(node_b, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
-    assert discv5.decode_packet(ID_A, whoareyou)["enr_seq"] == 0
+    challenge = discv5.decode_packet(ID_A, whoareyou)
+    assert challenge["flag"] == 1
+    assert challenge["enr_seq"] == 0
     state_a, (handshake,) = discv5.node_step(node_a, _randoms(3), 0, state_a, IP_B, PORT, whoareyou)
-    assert discv5.decode_packet(ID_B, handshake)["record"] == record_a
+    packet = discv5.decode_packet(ID_B, handshake)
+    assert packet["flag"] == 2
+    assert packet["record"] == record_a
     # B learns A's key from the record in the handshake, and both hold the same session keys.
     state_b, (_answer,) = discv5.node_step(node_b, _randoms(4), 0, state_b, IP_A, PORT, handshake)
     assert state_b[0][0][3:5] == state_a[0][0][3:5]

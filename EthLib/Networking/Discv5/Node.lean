@@ -193,7 +193,8 @@ structure LocalNode where
   staticKey : Fn
   /-- The node ID of the node. -/
   nodeId : NodeId
-  /-- The record of the node, which a handshake packet carries when the peer's copy is older. -/
+  /-- The record of the node, which a handshake packet carries when the peer has no copy or an
+  older one. -/
   record : ByteArray
   /-- The sequence number of the record of the node. -/
   enrSeq : UInt64
@@ -333,11 +334,15 @@ def receiveWhoareyou (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
         --
         -- Handshake Message Packet: when `enr-seq` is zero, the record must be sent.
         --
-        -- So the record goes with every challenge of `enr-seq` zero, even for a sequence number 0.
+        -- So the record goes with every challenge of `enr-seq` zero.
         --
-        -- Not in the source: for an `enr-seq` higher than its own, the wire text sends the record.
+        -- That holds even when the node's own record has sequence number 0.
         --
-        -- Step 3 does not, and EthLib follows step 3.
+        -- The wire text allows no record only when `enr-seq` matches the node's own number.
+        --
+        -- So for an `enr-seq` higher than its own, the wire text requires the record.
+        --
+        -- Step 3 does not, and EthLib follows step 3 there.
         let record :=
           if challenge.enrSeq = 0 ∨ challenge.enrSeq < node.enrSeq then node.record else .empty
         -- Step 3: the request is re-sent as a handshake message packet, under `initiator-key`.
