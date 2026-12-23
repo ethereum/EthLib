@@ -5696,9 +5696,10 @@ Neither is the type of a block record, so the choice reads no block that is not 
 `decodeEra_entry` states that every entry that marks no empty slot has its block.
 `decodeEra_emptySlot` states that every empty slot but the first slot of the era repeats the block root of the slot before it.
 
-`decodeEra_append_mapError`, `decodeEra_append_splits_iff`, `decodeEra_left_of_append`, `decodeEra_right_of_append`, `decodeEra_concat_of_mapM` and `decodeEra_partition_iff` (`Consensus/Proofs/History/EraSplice.lean`) characterize joining and splitting era files.
-Joining accepted files decodes to their groups with recorded positions shifted upward by the preceding byte sizes.
-A partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at a group Version position.
+The [era document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md?plain=1#L52) says that each group is a full, independent era file, so groups can be split and combined.
+`decodeEra_append`, `decodeEra_append_mapError` and `decodeEra_concat_of_mapM` (`Consensus/Proofs/History/EraSplice.lean`) state that joining accepted files decodes to their groups, with the positions of each file moved by the byte sizes of the files before it.
+`decodeEra_append_splits_iff` and `decodeEra_partition_iff` state that a partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at the Version record of a group.
+`decodeEra_eq_takeWhile_of_append` and `decodeEra_eq_dropWhile_of_append` state that, at such a cut, the halves decode to the groups before the cut and to the groups after it, moved back.
 
 ### The parts of an ere file
 

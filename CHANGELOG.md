@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, joining accepted consensus era files decodes to their groups, with positions moved by the bytes before them ([#7164](https://github.com/ethereum/EthLib/pull/7164)).
+  A partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at the Version record of a group.
+  `decodeEra_append`, `decodeEra_append_mapError`, `decodeEra_append_splits_iff`, `decodeEra_eq_takeWhile_of_append`, `decodeEra_eq_dropWhile_of_append`, `decodeEra_concat_of_mapM`, `decodeEra_partition_iff` and `EraGroup.shiftDown_shiftUp` (new, `Consensus/Proofs/History/EraSplice.lean`) prove it, with the new `EraGroup.shiftUp` and `EraGroup.shiftDown`.
 - In Lean, joining accepted consensus era files decodes to their groups with positions shifted by preceding byte sizes ([#7164](https://github.com/ethereum/EthLib/pull/7164)).
-  A partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at a group Version position.
   `EraGroup.shiftUp`, `EraGroup.shiftDown`, `decodeEra_append_mapError`, `decodeEra_append_splits_iff`, `decodeEra_left_of_append`, `decodeEra_right_of_append`, `decodeEra_concat_of_mapM` and `decodeEra_partition_iff` (new, `Consensus/Proofs/History/EraSplice.lean`) prove it.
 - In Lean, starting an exit leaves an activated, unslashed validator slashable until its withdrawable epoch, past its exit epoch ([#7166](https://github.com/ethereum/EthLib/pull/7166)).
   It holds for a voluntary exit at every fork and, from Electra, for the source of a consolidation.
