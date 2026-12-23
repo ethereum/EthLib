@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two gossipsub heartbeats in a row leave each mesh of a joined topic within `D_high` peers ([#7160](https://github.com/ethereum/EthLib/pull/7160)).
+  The heartbeats read the same peer scores, and no backoff held before the first one, for a peer of a joined topic, ends between them.
+  A heartbeat keeps each joined mesh exactly when the meshes are bounded and no graftable peer can fill a deficit.
+  A bounded mesh holds no peer twice, no negative peer and at most `D_high` peers.
+  The heartbeat of EthLib leaves out opportunistic grafting.
+  `MeshDeficitsExhausted`, `MeshesBounded`, `twoHeartbeats_mesh_eq`, `twoHeartbeats_meshesBounded`, `heartbeat_meshDeficitsExhausted`, `heartbeat_meshes_fixed_iff`, `heartbeat_noGraft_iff_of_meshesBounded` and `heartbeat_quiet_of_meshesBounded` (new, `Networking/Proofs/Gossip/HeartbeatSettling.lean`) prove it.
+  `peersOf_heartbeat_mesh`, `keepPeers_le`, `keepPeers_length`, `keepPeers_outbound`, `keepPeers_nodup` and `mem_graftCandidates` (`Networking/Proofs/Gossip/Heartbeat.lean`) are now public.
+
 - In Lean, a consensus run keeps the queue of pending partial withdrawals within `PENDING_PARTIAL_WITHDRAWALS_LIMIT` when its first state does, and so along every run from genesis ([#7158](https://github.com/ethereum/EthLib/pull/7158)).
   From Gloas the queue has no limit in its type, so only the check on withdrawal requests keeps it within the limit.
   `Run.pendingPartialWithdrawals_size_le` (new, `Consensus/Proofs/Transition/PartialWithdrawalQueueBound.lean`) proves it.
