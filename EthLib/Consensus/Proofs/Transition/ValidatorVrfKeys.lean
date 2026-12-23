@@ -600,7 +600,7 @@ private theorem kept_run {first last : ForkedBeaconState preset}
 
 /-- A run that does not cross into PQ keeps every validator's leanXMSS key and VRF root.
 
-Before PQ the specification sets both to zero, so the content is in the runs from PQ. -/
+Before PQ the specification has neither field, so the content is in the runs from PQ. -/
 theorem Run.validator_xmssPubkey_vrfRoot_fixed {first last : ForkedBeaconState preset}
     {index : Nat} {validator : Validator}
     -- A beacon-chain run from `first` to `last`.
@@ -639,11 +639,11 @@ theorem Run.randaoReveal_opens_initial_vrfRoot {first last : ForkedBeaconState p
     (run : Run config checks first last)
     -- The run starts at PQ or later.
     (pq : Fork.pq ≤ first.fork)
-    -- The end state is at PQ or later, as the reveal of the body requires.
+    -- The end state is at PQ or later, which the run implies and the reveal of the body needs.
     (late : Fork.pq ≤ last.fork)
     -- The validator is present in `first` at `index`.
     (found : first.state.validators.data[index.toNat]? = some validator)
-    -- That validator is the beacon proposer of `last`.
+    -- The beacon proposer of `last` has index `index`.
     (proposes : getBeaconProposerIndex last.state = .ok index)
     -- The RANDAO step of `body` succeeds on `last`.
     (revealed : processRandao config checks last.state body = .ok after) :
