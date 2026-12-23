@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the alt_bn128 sextic twist is cyclic of exact order `q * (2 * p - q)` and satisfies the global Frobenius characteristic polynomial ([#7169](https://github.com/ethereum/EthLib/pull/7169)).
+  Three fast `G_2` subgroup checks (Dai et al., ePrint 2021/1130) are equivalent to `q Q = O`, and cofactor clearing maps the twist onto `G_2` with uniform fiber size `2 * p - q`.
+  `card_twist_point`, `exists_addOrderOf_eq_card_twist`, `frobenius_charpoly`, `mulNat_order_eq_infinity_iff_frobenius`, `mulNat_order_eq_infinity_iff_ate`, `mulNat_order_eq_infinity_iff_seed`, `cofactor_nsmul_mem_torsion` and `card_cofactor_fiber` (new, `Cryptography/Proofs/AltBn128/G2Subgroup.lean`) prove it.
+
 - In Lean, joining accepted consensus era files decodes to their groups, with positions moved by the bytes before them ([#7164](https://github.com/ethereum/EthLib/pull/7164)).
   Two joined e2store files fail with the error code of the first file that fails.
   A partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at the Version record of a group.

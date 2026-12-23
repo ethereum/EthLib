@@ -999,6 +999,9 @@ The alt_bn128 theorems check the constants and the group law of `G_1`, which the
 `instField` (`Proofs/AltBn128/Fp2.lean`) proves that `Fp2` is a field, and `toPoint_add` (`Proofs/AltBn128/Twist.lean`) proves the group law of the twist that holds `G_2`.
 `mulNat_order_eq_infinity_iff` proves that the `G_2` subgroup check of ECPAIRING accepts exactly the points `Q` on the twist with `q Q = O`.
 `addOrderOf_generator` (`Proofs/AltBn128/G2Order.lean`) proves that the generator `P2` of EIP-197 lies on the twist and has order `q`.
+`card_twist_point` and `exists_addOrderOf_eq_card_twist` (`Proofs/AltBn128/G2Subgroup.lean`) prove that the twist is cyclic of exact order `q * (2 * p - q)`.
+`frobenius_charpoly` proves the global Frobenius characteristic polynomial on the twist, and `mulNat_order_eq_infinity_iff_frobenius`, `mulNat_order_eq_infinity_iff_ate` and `mulNat_order_eq_infinity_iff_seed` prove three fast `G_2` subgroup checks equivalent to `q Q = O` (Dai et al., ePrint 2021/1130).
+`cofactor_nsmul_mem_torsion` and `card_cofactor_fiber` prove that cofactor clearing maps the twist onto `G_2` with uniform fiber size `2 * p - q`.
 `instField` (`Proofs/AltBn128/Fp12.lean`) proves that `Fp12`, where the pairing lands, is a field with the product of the specification.
 `card_eq` proves that it has `p^12` elements, and `irreducible_poly` that `X^12 - 18 X^6 + 82` is irreducible over `ZMod p`.
 `finalExponentiation_eq_pow` (`Proofs/AltBn128/FinalExponentiation.lean`) proves that the final exponentiation of the pairing check raises its argument to `(p^12 - 1) / q`.
