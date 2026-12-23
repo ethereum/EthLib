@@ -663,7 +663,7 @@ theorem price_short_of_createStep {scheme : CreateScheme} {byte : UInt8} {op : O
   (price_shortG_of_createStep hlt hbyte hop hnone hrun hgas).toSpec
 
 /-- From Glamsterdam, a call with less gas than its known price fails before it reads the callee. -/
-private theorem callStep_eq_error_of_gas_lt {kind : CallKind} {evm : Evm fork Nat}
+theorem callStep_eq_error_of_gas_lt {kind : CallKind} {evm : Evm fork Nat}
     -- The operands, and the stack below them.
     {g a v i isz o osz : U256} {rest : List U256}
     -- The fork is Glamsterdam or later.
@@ -702,6 +702,8 @@ private theorem callStep_eq_error_of_gas_lt {kind : CallKind} {evm : Evm fork Na
     exact hgas
 
 /-- With the one-counter meter, from Glamsterdam a call short of its known price halts the frame.
+
+CALL with a nonzero value in a static frame halts on the write first.
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem price_shortG_of_callStep {kind : CallKind} {byte : UInt8} {op : Op}

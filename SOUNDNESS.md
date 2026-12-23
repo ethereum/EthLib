@@ -2519,13 +2519,13 @@ The access is cold or warm by EIP-2929 §Specification.
 From Glamsterdam, EIP-8038 sets the cold price (§Parameters) and the price of the value (§`CALL`/`CALLCODE`).
 The frame checks that price before it reads the address (EIP-7928, Gas Validation Before State Access).
 The frame halts out of gas, or for CALL with a nonzero value in a static frame on the error of a write in a static context, and keeps its starting state and substate.
-The step fails with that error (`callStep_eq_error_iff`, `Proofs/Evm/Call/Instructions.lean`), and neither error aborts the run.
+`Logic.callStep_eq_error_of_gas_lt` (same file) states that the step fails with that error, and neither error aborts the run.
 The halt keeps the frame from before the step, so it keeps the substate without the access to the address.
-Before Glamsterdam no check comes before the access to the address, and a later halt keeps that access, so no rule of this kind holds there.
+Before Glamsterdam no check comes before the access to the address, and a later halt keeps that access, so no rule that keeps the starting substate holds there.
+The halt tactic does not apply this rule, since it has no case for an opcode that sends a message.
 The rule leaves out a call that pays that price and then fails, on the access to a delegate or the price of a new account.
 `Logic.callStep_fails_of_routes` (`Proofs/Evm/Logic/CallSteps.lean`), `Logic.callStep_value_fails_of_routes` and `Logic.callStep_callcode_value_fails_of_routes` (`Proofs/Evm/Logic/Call.lean`) state that such a step fails, or halts the frame with an error.
 Each asks for less gas than the price of the call before the gas it passes on.
-The halt tactic does not apply this rule, since it has no case for an opcode that sends a message.
 A call pops six or seven words and pushes one, so it cannot overflow the stack.
 No rule covers a stack overflow or too little gas at the other instructions, or too little gas at a call before Glamsterdam.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.

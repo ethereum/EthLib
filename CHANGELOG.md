@@ -14,6 +14,7 @@ Not yet released.
   Besides the opcode, one premise is that the fork is Glamsterdam or later.
   The other is that the gas is below the sum of the price of the access to the address, the price of the value for CALL and CALLCODE, and the growth of memory.
   The error is out of gas, or a write in a static context for CALL with a nonzero value in a static frame.
+  `callStep_eq_error_of_gas_lt` (new, same file) is the step fact: the call step fails with that error.
 
 - In Lean, a state that the Beacon API names in a reachable store reports the zero root at each checkpoint at epoch 0, when a chain from the genesis state of deposits reaches the anchor state ([#7140](https://github.com/ethereum/EthLib/pull/7140)).
   `GenesisCheckpointsZero.of_reachable` (new, `Consensus/Proofs/BeaconApi/StateQueries.lean`) carries that property from the anchor state to each kept state, and `finalityCheckpoints_of_resolveStateId` (new, same file) gives the answer for a named state.
