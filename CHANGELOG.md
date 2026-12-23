@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, on a reachable fork-choice store, the same-slot check of block processing agrees with the comparison of the voted block's slot to the attestation slot that fork choice and gossip make ([#7139](https://github.com/ethereum/EthLib/pull/7139)).
-  `Store.Reachable.isAttestationSameSlot_eq` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) proves `isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot)` on the state of a block, for a vote for its ancestor at a slot after the slot of the anchor state and within the window of roots.
+  `Store.Reachable.isAttestationSameSlot_eq` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) proves `isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot)` on the state of a block, for a vote for its ancestor at a slot after the slot of the anchor state, with both that slot and the slot before it in the window of roots.
 - In Lean, on a reachable fork-choice store, the transition same-slot attestation check agrees with comparing the voted block's slot to the attestation slot ([#7139](https://github.com/ethereum/EthLib/pull/7139)).
   `isAttestationSameSlot_of_ancestorRoots` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) proves `isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot)` for a canonical ancestor vote at a positive slot within the historical root window.
 - In Lean, the encoded headers of a validated chain segment answer an eth GetBlockHeaders request that rises and skips no block, across fork changes ([#7138](https://github.com/ethereum/EthLib/pull/7138)).

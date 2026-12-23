@@ -9163,9 +9163,12 @@ It also assumes a run from a genesis built from deposits to the anchor state, an
 Take the state of a block of a reachable store, and a vote for the ancestor of that block at the vote slot.
 The vote slot is after the slot of the anchor state, and both the vote slot and the slot before it are in the window of roots of the state.
 The check on that state then says whether the voted block sits at the vote slot, as fork choice and gossip compare it.
-The check reads only the slot and the roots of a state, which a block keeps, so it gives the same answer on the state that processes the vote (`isAttestationSameSlot_congr`).
-A vote off that chain can get the other answer: the check then never returns true, while fork choice and gossip may still find the voted block at the vote slot.
-The theorem assumes a buffer of roots that covers at least two epochs, and an anchor state that does not hash to the zero root.
+Let that block be the one that includes the vote.
+Block processing keeps the slot and the roots of the state (`processBlock_slot` in `Consensus/Proofs/Transition/Slot.lean`, `processBlock_blockRoots` in `TargetVotes.lean`).
+The check reads only those (`isAttestationSameSlot_congr`), so it gives the same answer on the state that processes the vote.
+Under the same bounds, a vote off that chain can get the other answer: the check then never returns true, while fork choice and gossip may still find the voted block at the vote slot.
+The theorem assumes the invariant at the anchor state, an anchor block at or before the anchor state, a buffer of roots that covers at least two epochs, and no overflow of the vote slot plus that buffer.
+It also assumes an anchor state that does not hash to the zero root.
 
 `Store.Reachable.isViableLeaf_finalized` shows that each viable leaf of a reachable store has the finalized block as its checkpoint block at the finalized epoch.
 The viability check of the specification passes at a genesis finalized epoch whatever the root, so `Store.isViableLeaf_finalized` (`Ghost.lean`) leaves that epoch out.
