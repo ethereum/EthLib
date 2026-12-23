@@ -11,9 +11,9 @@ import EthLib.Consensus.Proofs.Transition.FfgStake
 
 The upgrade to PQ makes each validator without a PQ registration inactive from its epoch on.
 
-In that epoch, the condition that no validator exits at the epoch boundary reads the registrations.
+In that epoch, no validator exits at the boundary only if each one active before is registered.
 
-The signers of the epoch before that hold no registration can break the bound on the signers.
+Signers of the previous epoch without a registration can break the bound on the signers.
 -/
 
 @[expose] public section
@@ -24,7 +24,9 @@ open EthLib.Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks} {fork : Fork}
 
-/-- In the epoch of the upgrade, activity is that before it, cut to the registered validators. -/
+/-- Before the epoch of the upgrade, activity along the run is activity before the upgrade.
+
+In that epoch, only the validators that hold a PQ registration stay active. -/
 private theorem isActiveAt_of_upgradeToPq {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} {last : ForkedBeaconState preset}
     -- A run starts at the state after the upgrade.
@@ -43,7 +45,8 @@ private theorem isActiveAt_of_upgradeToPq {pre : BeaconState preset .hegota}
     (UInt64.le_trans within (same ▸ getCurrentEpoch_le_activityFixedEpoch after)) position
   rw [kept, ← upgradeToPq_isActiveAt computed]
 
-/-- With no exit at the boundary, activity in the previous epoch is activity in the current one. -/
+/-- No exit at the boundary means each unslashed validator active in the previous epoch stays
+active. -/
 private theorem noExitAtBoundary_iff_isActiveAt {state : BeaconState preset fork} :
     NoExitAtBoundary state ↔ ∀ (i : Nat) (v : Validator), state.validators.data[i]? = some v →
       v.slashed = false → isActiveAt state (getPreviousEpoch state) i = true →
@@ -61,8 +64,9 @@ private theorem noExitAtBoundary_iff_isActiveAt {state : BeaconState preset fork
       Bool.and_eq_true, decide_eq_true_eq, exits] at now
     exact UInt64.lt_irrefl _ now.2
 
-/-- In the epoch of the upgrade, no exit at the boundary means each unslashed validator active in
-the epoch before stays active and holds a PQ registration. -/
+/-- In the epoch of the upgrade after genesis, consider each unslashed validator active before.
+
+No validator exits at the boundary exactly when each such one stays active and is registered. -/
 theorem noExitAtBoundary_iff_of_upgradeToPq {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} {last : ForkedBeaconState preset}
     -- A run starts at the state after the upgrade.
@@ -78,7 +82,7 @@ theorem noExitAtBoundary_iff_of_upgradeToPq {pre : BeaconState preset .hegota}
         -- Each unslashed validator of the last state that was active in the epoch before
         last.state.validators.data[position]? = some validator → validator.slashed = false →
         isActiveAt pre (getPreviousEpoch pre) position = true →
-          -- is active in the epoch of the upgrade before it,
+          -- is active in the epoch of the upgrade by the state before the upgrade,
           isActiveAt pre (getCurrentEpoch pre) position = true ∧
             -- and a PQ registration names it.
             ∃ registration ∈ getValidatorPqRegistrations pre,
@@ -97,8 +101,9 @@ theorem noExitAtBoundary_iff_of_upgradeToPq {pre : BeaconState preset .hegota}
     Bool.and_eq_true, Array.any_eq_true']
   simp only [beq_iff_eq]
 
-/-- In the epoch of the upgrade, the bound on the signers fails when the signers without a PQ
-registration outweigh the active validators that did not sign. -/
+/-- In the epoch of the upgrade, the bound on the signers can fail once the roots are cached.
+
+It fails when the unregistered signers outweigh the active validators that did not sign. -/
 theorem not_signersWithinActive_of_upgradeToPq {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} {last : ForkedBeaconState preset}
     -- A run starts at the state after the upgrade.
@@ -107,12 +112,14 @@ theorem not_signersWithinActive_of_upgradeToPq {pre : BeaconState preset .hegota
     (computed : upgradeToPq config pre = .ok after)
     -- The run stays in the epoch of the upgrade.
     (same : getCurrentEpoch last.state = getCurrentEpoch pre)
-    (altair : .altair ≤ last.fork) (flag : Fin PARTICIPATION_FLAG_WEIGHTS.length)
+    -- A participation flag.
+    (flag : Fin PARTICIPATION_FLAG_WEIGHTS.length)
     {signers : List ValidatorIndex} {total signed left absent : Gwei}
     {cached : BeaconState preset last.fork}
     -- The unslashed validators that set the flag in the previous epoch.
-    (signersOk : getUnslashedParticipatingIndices last.state altair flag.val.toUInt64
-      (getPreviousEpoch last.state) = .ok signers)
+    (signersOk : getUnslashedParticipatingIndices last.state
+      (Nat.le_trans (show Fork.altair ≤ .pq by decide) (fork_le_of_chainSteps run.chainSteps))
+      flag.val.toUInt64 (getPreviousEpoch last.state) = .ok signers)
     -- The active balance of the last state.
     (totalOk : getTotalActiveBalance last.state = .ok total)
     -- The balance of the signers.
@@ -131,7 +138,7 @@ theorem not_signersWithinActive_of_upgradeToPq {pre : BeaconState preset .hegota
     ¬ SignersWithinActive config cached := by
   intro within
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  have bounded := (within total totalOk).2 altair flag signers signed signersOk signedOk
+  have bounded := (within total totalOk).2 _ flag signers signed signersOk signedOk
   obtain ⟨-, -, totalEq⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)
   obtain ⟨-, -, signedEq⟩ := getTotalBalance_ok_iff_stake.mp signedOk
   obtain ⟨-, -, leftEq⟩ := getTotalBalance_ok_iff_stake.mp leftOk
