@@ -14,9 +14,10 @@ Not yet released.
   The source must be the current justified checkpoint for a target in the current epoch, and the previous one otherwise.
   The source flag needs a delay of at most the integer square root of `SLOTS_PER_EPOCH`.
   The target flag needs the target root, and before Deneb a delay of at most `SLOTS_PER_EPOCH`.
-  The head flag needs the target root, the head root and the payload vote, at exactly the least inclusion delay of the fork: `MIN_ATTESTATION_INCLUSION_DELAY`, and from PQ the `MIN_ATTESTATION_INCLUSION_DELAY_PQ` of EIP-8530.
-  Before, the proofs gave only an upper bound on the flags, and the target flag of a matching target.
-  `inclusionDelay_eq_of_head_mem` (new) derives that head delay from it, and `getAttestationParticipationFlagIndices_spec` now follows from it.
+  The head flag also needs the head root and the payload vote to match.
+  Its delay must be exactly `MIN_ATTESTATION_INCLUSION_DELAY`, and from PQ `MIN_ATTESTATION_INCLUSION_DELAY_PQ`, which EIP-8530 adds.
+  Before, the proofs bounded the flags from above, gave the target flag of a matching target, and from Gloas the payload condition of the head flag.
+  `inclusionDelay_eq_of_head_mem` (new) derives the head delay from the characterization, and `getAttestationParticipationFlagIndices_spec` now follows from it too.
   `coverage/characterizes.txt` claims the theorem as the contract of `getAttestationParticipationFlagIndices`.
 
 - In Lean on the PQ branch, the preset committee bounds and a `2^40`-key cap give the shuffle room and committees of late-vote plausible liveness ([#7157](https://github.com/ethereum/EthLib/pull/7157)).

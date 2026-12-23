@@ -220,9 +220,7 @@ theorem getAttestationParticipationFlagIndices_spec {state : BeaconState preset 
     split <;> simp
   exact ((single _ _).append (single _ _)).append (single _ _)
 
-/-- An attestation earns the head flag only at the least inclusion delay of the fork.
-
-From PQ that delay is the one that EIP-8530 adds. -/
+/-- An attestation earns the head flag only at the least inclusion delay of the fork. -/
 theorem inclusionDelay_eq_of_head_mem {state : BeaconState preset fork}
     {data : AttestationData} {inclusionDelay : UInt64} {parentSlot : Slot} {flags : List UInt64}
     -- The flags that the attestation earns are `flags`.
@@ -230,6 +228,7 @@ theorem inclusionDelay_eq_of_head_mem {state : BeaconState preset fork}
       getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok flags)
     -- They hold the head flag.
     (head : TIMELY_HEAD_FLAG_INDEX ∈ flags) :
+    -- The delay is the least inclusion delay of the fork.
     inclusionDelay = minAttestationInclusionDelay preset fork := by
   obtain ⟨_, _, _, _, _, _, _, rfl⟩ := getAttestationParticipationFlagIndices_eq_ok_iff.mp computed
   simp only [List.mem_append] at head
