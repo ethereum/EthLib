@@ -5018,7 +5018,8 @@ For this form, EthLib takes two readings:
 `mul_le_headerNumber_of_checkHeaders` shows that the subtraction of the falling form is exact, and `headerNumber_getElem_zero_of_checkHeaders` gives the first number of a request by number.
 Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.nextNumber_eq_none_iff`).
 A header after it fails with `pastGenesis`, which carries the two numbers and no expected one (`followsIn_eq_error_pastGenesis`).
-No theorem checks a header against the chain or its validity rules.
+`checkHeaders_of_chainRun` (`Execution/Proofs/Network/ChainHeaders.lean`) proves that canonically encoded headers of a validated chain pass `checkHeaders` for a forward, unskipped number request.
+Falling or skipped requests and validity checks on unvalidated replies remain open.
 
 ### The block bodies of the eth protocol
 
