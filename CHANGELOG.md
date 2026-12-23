@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, one EIP-2537 BLS12-381 MSM call on two batches of pairs never costs more precompile gas than one call on each batch ([#7168](https://github.com/ethereum/EthLib/pull/7168)).
+  For two nonempty batches on G1, the costs are equal exactly when both batches have at least 128 pairs.
+  On G2, they are equal exactly when both have at least 127 pairs, or when each has 1 pair.
+  `bls12G1MsmGas_add_le`, `bls12G1MsmGas_add_eq_iff`, `discountG1_le_of_le` and `discountG1_of_le` (new, `Execution/Proofs/Evm/Precompiles/Bls12381/G1.lean`), the same for G2 (new, `G2.lean`), and `msmDiscount_le_of_le` (new, `Gas.lean`) prove it.
+
 - In Lean, the Poly1305 modulus `2^130 - 5` is prime, and each tag of a message comes from `2^128` of the 256-bit one-time keys ([#7170](https://github.com/ethereum/EthLib/pull/7170)).
   Two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys, Theorem 3.3 of Poly1305-AES, and two one-block messages reach it.
   Within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.

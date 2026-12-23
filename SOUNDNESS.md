@@ -3297,7 +3297,12 @@ So the sum is taken in the full group of points of each curve.
 Each scalar `m_i` is the integer of its 32 bytes, not reduced modulo the subgroup order, as EIP-2537 allows.
 `inSubgroup_of_mem_g1Msm` and `inSubgroup_of_mem_g2Msm` prove that every decoded point lies in the subgroup.
 `toPoint_g1Msm_generator` and `toPoint_g2Msm_generator` apply this to the generator with any scalar.
+
 `G1.lean` and `G2.lean` also bound the MSM discounts, so an MSM never costs more than its separate multiplications.
+`bls12G1MsmGas_add_le` and `bls12G2MsmGas_add_le` prove that one MSM call on two batches of pairs never costs more precompile gas than one call on each batch.
+`bls12G1MsmGas_add_eq_iff` and `bls12G2MsmGas_add_eq_iff` prove when the two costs are equal for two nonempty batches.
+On G1 they are equal exactly when both batches have at least 128 pairs.
+On G2 they are equal exactly when both have at least 127 pairs, or when each has 1 pair.
 
 `bls12Pairing_eq_ok_iff` (`Pairing.lean` in the same directory) proves that the pairing check succeeds exactly when every padding is zero and every point decodes with the subgroup check.
 It then returns the word of `pairingCheck` on the decoded pairs.
