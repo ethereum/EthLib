@@ -104,20 +104,20 @@ theorem XmssSigning.Room.nodup_append_signature_leaves (room : signing.Room vali
         signing.prover.sign (signing.key index) (signing.leaf index duty) message) :
     (used.map UInt64.toNat ++ (signing.duties index).map fun duty =>
       (signatureOf duty).toLeanVM.fields.leafIndex.val).Nodup := by
-  -- Read the indices as natural numbers, as leanVM does.
-  have fresh := (room.nodup_append_leaves member distinct below).map
-    (f := UInt64.toNat) (fun _ _ => UInt64.toNat_inj.mp)
-  rw [List.map_append, List.map_map] at fresh
-  -- The signature of each listed duty carries its assigned leaf.
-  have same : ((signing.duties index).map fun duty =>
-      (signatureOf duty).toLeanVM.fields.leafIndex.val) =
-      (signing.duties index).map (UInt64.toNat ∘ signing.leaf index) := by
-    apply List.map_congr_left
-    intro duty listed
-    obtain ⟨message, equation⟩ := signed duty listed
-    rw [equation]
-    exact encodes _ _ (room.leaf_lt_keyLeaves member listed)
-  rw [same]
-  exact fresh
+  obtain ⟨_, run⟩ := room.exists_run member
+  -- The earlier leaves lie below the counter, both persisted and in memory.
+  have under : ∀ leaf ∈ used,
+      XmssSigner.Below { record := signing.counter index, memory := some (signing.counter index) }
+        leaf :=
+    fun leaf hit => ⟨below leaf hit, fun _ inMemory => Option.some.inj inMemory ▸ below leaf hit⟩
+  -- The signature of each listed duty signs at its assigned leaf.
+  have made : List.Forall₂ (fun leaf signature => ∃ message,
+      signature = signing.prover.sign (signing.key index) leaf message)
+      ((signing.duties index).map (signing.leaf index))
+      ((signing.duties index).map signatureOf) := by
+    rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
+    exact signed
+  have fresh := run.nodup_append_leafIndex (List.Sublist.refl _) distinct under encodes made
+  rwa [List.map_map] at fresh
 
 end EthLib.Consensus

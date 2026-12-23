@@ -9503,6 +9503,14 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
     Some prover meets this condition for every key, together with the key pair assumption (`XMSSProver.exists_encodesLeafOn`).
     The key pair checks alone do not imply this condition.
     A prover that passes those checks still passes if we replace the requested leaf with zero on every call (`XMSSChecks.KeyPairOn.exists_not_encodesLeafOn`, `Cryptography/Proofs/Xmss/SignatureLeaves.lean`).
+  - `XmssSignerRun.nodup_append_leafIndex` (`Cryptography/Proofs/Xmss/SignatureLeaves.lean`) gives the same result for the signatures made at draws of any signer run.
+    They may sign proofs of possession, duties, bids or envelopes, and the run may crash, restart, and draw leaves whose signatures it never publishes.
+    It assumes the same prover condition, and that the earlier leaves of the key are distinct and below the signer at the start of the run.
+    It covers one signer of one key: it says nothing of two instances of the key or of a backup restored with an older counter.
+    Two instances that draw from one counter do repeat a leaf (`XmssSignerStep.not_nodup_of_shared_start`).
+    A proof of possession signed again at its own leaf, which EIP-8483 allows when the output is identical, is not a new draw of the run.
+    [Draft EIP-8483](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#reusing-a-leaf-for-proofs-of-possession) requires operators to use separate leanXMSS keys for each network and each validator or builder.
+    Freshness alone does not establish that [draft EIP-8530](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8530.md#keys-and-signatures) permits the leaf for the signed message.
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
 - For `e + 1` and `e + 2`, three times the honest stake outside any set of at most the missed slots' share of the active validators, plus one each, covers twice the active stake plus the stake margin at `x`, with the churns of Gloas.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.

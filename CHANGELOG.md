@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the leaf indices of signatures made at the draws of one leanXMSS signer run are distinct and avoid the earlier leaves of the key, when the prover writes the requested leaf into each signature ([#7147](https://github.com/ethereum/EthLib/pull/7147)).
+  `XmssSignerRun.nodup_append_leafIndex` (new, `Cryptography/Proofs/Xmss/SignatureLeaves.lean`) proves it for signatures of any purpose, such as EIP-8483 proofs of possession, duties, bids and envelopes.
+  The run may crash, restart, and draw leaves whose signatures it never publishes.
+  `XmssSigning.Room.nodup_append_signature_leaves` (`Consensus/Proofs/XmssDutySignatures.lean`) now derives from it; its statement is unchanged.
+
 - In Lean on the PQ branch, no chain step outside the upgrade to PQ rewrites a validator's leanXMSS key or VRF root ([#7135](https://github.com/ethereum/EthLib/pull/7135)).
   `Run.validator_xmssPubkey_vrfRoot_fixed` (new, `Consensus/Proofs/Transition/ValidatorVrfKeys.lean`) proves it along every run that does not cross into PQ.
   `Run.randaoReveal_opens_initial_vrfRoot` (new, same file) shows that from PQ an accepted RANDAO reveal opens the VRF root its proposer held at the start of the run.
