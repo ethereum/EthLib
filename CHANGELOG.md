@@ -6816,6 +6816,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a halt with an error and a non-empty output, as REVERT gives, is no longer a failure in `Fails` and `StepFails` ([#7225](https://github.com/ethereum/EthLib/pull/7225)).
+  The halted branch of each now also requires an empty output, so a frame whose step reverts with data is no longer `Stuck`.
+  A proof that builds the halted branch must also give the empty output, which an exceptional halt has by `rfl`.
+  `runFrame_of_hoareG_stops` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) carries a counter triple to any lawful meter: a stopped run halted with an error and an empty output, or it meets the stop clause of the triple.
+  `runFrame_of_hoareG_until` keeps its statement.
+  `failed_of_stepFails` (new, `Logic/LessGas.lean`) and `sstoreStep_halts_empty` (new, `Instructions/Storage.lean`) add the empty output to `error_ne_none_of_stepFails` and `sstoreStep_halts`, which keep their statements.
+
 - In Lean, `proposerSearch` now fails when it reaches a position outside the supplied candidates ([#7219](https://github.com/ethereum/EthLib/pull/7219)).
   It used to try validator zero at that position.
   Pass an order that keeps every position below the candidate count, or handle `AccessorError.shuffle` with `ShuffleError.indexOutOfRange`.

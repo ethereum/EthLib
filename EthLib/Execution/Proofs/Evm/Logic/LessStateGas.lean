@@ -80,9 +80,10 @@ variable {R : M → M → Prop}
 private def DomRel (R : M → M → Prop) (low hi : Evm fork M) : Prop :=
   hi = setMeter low hi.gas ∧ R low.gas hi.gas
 
--- The higher run matches each result of the lower one but an error or a stopped frame with one.
+-- The higher run matches each lower result but an error, or a halt with an error and no output.
 private def DomSim (R : M → M → Prop) (a b : Except EvmError (Evm fork M)) : Prop :=
-  ∀ x, a = .ok x → (x.running = false → x.error = none) → ∃ y, b = .ok y ∧ DomRel R x y
+  ∀ x, a = .ok x → (x.running = false → x.error = none ∨ x.output ≠ .empty) →
+    ∃ y, b = .ok y ∧ DomRel R x y
 
 section
 omit [GasMeter M]
@@ -129,7 +130,9 @@ private theorem keepReadsSim {a b : Evm fork M} {x y : Except EvmError (Evm fork
     split at hc
     · cases hc
     · cases hc
-      cases clean rfl
+      rcases clean rfl with h | h
+      · cases h
+      · exact absurd rfl h
   | ok x =>
     obtain ⟨z, hz, rel⟩ := h c hc clean
     exact ⟨z, by rw [hz]; rfl, rel⟩
@@ -426,17 +429,18 @@ private theorem instrSafe (laws : MeterDomLaws R) (ho : instruction fork op = so
 omit [GasMeter M] in
 private theorem nextSim {x y : Except EvmError (Evm fork M)} (h : DomSim R x y) :
     ((∃ e, StepResult.next <$> x = .error e) ∨
-      ∃ b, StepResult.next <$> x = .ok (.next b) ∧ b.running = false ∧ b.error ≠ none) ∨
+      ∃ b, StepResult.next <$> x = .ok (.next b) ∧ b.running = false ∧ b.error ≠ none ∧
+        b.output = .empty) ∨
     ∃ c d, (StepResult.next <$> x) = .ok (.next c) ∧
       (StepResult.next <$> y) = .ok (.next d) ∧ DomRel R c d := by
   cases x with
   | error => exact .inl (.inl ⟨_, rfl⟩)
   | ok a =>
-    by_cases ok : a.running = false → a.error = none
+    by_cases ok : a.running = false → a.error = none ∨ a.output ≠ .empty
     · obtain ⟨d, rfl, rel⟩ := h a rfl ok
       exact .inr ⟨a, d, rfl, rfl, rel⟩
     · exact .inl (.inr ⟨a, rfl, Classical.byContradiction fun ne => ok fun hf => (ne hf).elim,
-        fun he => ok fun _ => he⟩)
+        fun he => ok fun _ => .inl he, Classical.byContradiction fun ho => ok fun _ => .inr ho⟩)
 
 end Laws
 

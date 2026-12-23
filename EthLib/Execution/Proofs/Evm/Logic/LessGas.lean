@@ -33,6 +33,26 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U2
 
 /-! ## A run with less gas -/
 
+/-- A running frame whose step fails runs in the loop to a frame with an error and no output.
+
+It holds under any lawful gas meter. -/
+theorem failed_of_stepFails {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {bound : Nat} {runChild : MessageRunner fork Meter bound} {low s : Evm fork Meter}
+    (running : low.running = true)
+    (fails : StepFails (step fork low)) {within : GasMeter.gasHeld low.gas ≤ bound}
+    (hs : runFrame (step fork) (step_decreases fork) bound runChild low within = .ok s) :
+    s.error ≠ none ∧ s.output = .empty := by
+  rcases fails with ⟨e, he⟩ | ⟨b, hb, hbr, hbe⟩
+  · cases ab : e.aborts
+    · rw [runFrame_of_step_eq_error running he ab] at hs
+      cases hs
+      exact ⟨by simp [exceptionalHalt], rfl⟩
+    · rw [runFrame_of_step_eq_abort running he ab] at hs
+      cases hs
+  · rw [runFrame_of_step_eq_next running hb, runFrame_of_running_eq_false hbr] at hs
+    cases hs
+    exact hbe
+
 /-- A running frame whose step fails does not run to a frame with no error in the loop.
 
 It holds under any lawful gas meter. -/
@@ -41,17 +61,8 @@ theorem error_ne_none_of_stepFails {Meter : Type} [GasMeter Meter] [LawfulGasMet
     (running : low.running = true)
     (fails : StepFails (step fork low)) {within : GasMeter.gasHeld low.gas ≤ bound}
     (hs : runFrame (step fork) (step_decreases fork) bound runChild low within = .ok s) :
-    s.error ≠ none := by
-  rcases fails with ⟨e, he⟩ | ⟨b, hb, hbr, hbe⟩
-  · cases ab : e.aborts
-    · rw [runFrame_of_step_eq_error running he ab] at hs
-      cases hs
-      simp [exceptionalHalt]
-    · rw [runFrame_of_step_eq_abort running he ab] at hs
-      cases hs
-  · rw [runFrame_of_step_eq_next running hb, runFrame_of_running_eq_false hbr] at hs
-    cases hs
-    exact hbe
+    s.error ≠ none :=
+  (failed_of_stepFails running fails hs).1
 
 section Loop
 
@@ -317,8 +328,8 @@ theorem sstore_stuck {key new : U256} {rest : List U256}
     instruction_sstore fun low hm _ hs _ => ?_
   rcases h : sstoreStep low with e | b
   · exact .inl ⟨e, rfl⟩
-  · obtain ⟨hbr, hbe⟩ := sstoreStep_halts (by rw [hm, hs]; exact bad) h
-    exact .inr ⟨b, rfl, hbr, by simpa [Option.isSome_iff_ne_none] using hbe⟩
+  · obtain ⟨hbr, hbe, hbo⟩ := sstoreStep_halts_empty (by rw [hm, hs]; exact bad) h
+    exact .inr ⟨b, rfl, hbr, by simpa [Option.isSome_iff_ne_none] using hbe, hbo⟩
 
 /-- NUMBER is stuck when the number of the block does not fit a word.
 
