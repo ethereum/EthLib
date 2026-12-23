@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, no chain step outside the Hegota-to-PQ upgrade rewrites a validator's public key, leanXMSS key, or VRF root ([#7135](https://github.com/ethereum/EthLib/pull/7135)).
+  `Run.validator_keys_fixed` and `Run.validator_keys_agree` (new, `Consensus/Proofs/Transition/ValidatorVrfKeys.lean`) prove persistence and cross-fork agreement along runs that do not cross into PQ.
+  `Run.randaoReveal_opens_initial_vrfRoot` and `Run.honest_randaoReveal_valid` (new, same file) tie accepted and honest PQ RANDAO reveals to the proposer's initial VRF root.
+  `Run.migrated_validator_keys_fixed` (new, same file) carries the keys written by `upgradeToPq` along every later PQ run.
+
 - In Lean, the conversion of an RFC 8259 value to a document is characterized for numbers, arrays, and objects ([#7126](https://github.com/ethereum/EthLib/pull/7126)).
   `Number.toJsonNumber_eq_none_iff` (new, `Base/Proofs/Json/Document.lean`) proves that a number has no Lean JSON number exactly when its power of ten exceeds 100000, the limit EthLib sets under RFC 8259 §9.
   `Value.toJson_arr` (new, same file) proves that an array converts item by item, in order, or stops at the first refused item.
