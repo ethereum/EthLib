@@ -117,7 +117,7 @@ theorem produceAttestationData_ne_internal_of_forwardReachable_mainnet
     -- The answer never refuses with code 500, the code of an internal error.
     ¬ ∃ error, produceAttestationData .mainnet store optimistic slot committeeIndex =
       .error error ∧ error.code = 500 :=
-  -- A slot lasts 12000 ms, and an epoch has 32 slots, at most the 8192 recorded roots.
+  -- Slots of 12000 ms, epochs of 32 slots within the 8192 roots, and 64-bit room for those roots.
   produceAttestationData_ne_internal_of_forwardReachable forward (by decide) (by decide)
     (by decide) latest_slot_add_roots_lt_mainnet found advances
 
@@ -137,7 +137,7 @@ theorem produceAttestationData_ne_internal_of_forwardReachable_minimal
     -- The answer never refuses with code 500, the code of an internal error.
     ¬ ∃ error, produceAttestationData .minimal store optimistic slot committeeIndex =
       .error error ∧ error.code = 500 :=
-  -- A slot lasts 6000 ms, and an epoch has 8 slots, at most the 64 recorded roots.
+  -- Slots of 6000 ms, epochs of 8 slots within the 64 roots, and 64-bit room for those roots.
   produceAttestationData_ne_internal_of_forwardReachable forward (by decide) (by decide)
     (by decide) latest_slot_add_roots_lt_minimal found advances
 
