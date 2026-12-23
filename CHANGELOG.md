@@ -76,8 +76,8 @@ Not yet released.
   From Glamsterdam, a message of such code that ends with no error uses the state gas of a new slot per fresh slot, over the net change of the fresh slots of its state.
   A caller that sends a value must have a nonce that is not 0, or code, since a move that empties the caller deletes its storage.
   `ledgerKept_runFrame`, `freshSlots_moveEther` and `stateGasUsed_processMessage_of_ledgerCode` (new, `Execution/Proofs/Evm/Logic/StateGasLedger.lean`) prove it.
-  `Evm.Logic.AtOpcode` (new, `Execution/Proofs/Evm/Logic/MeterReach.lean`) states the condition on the program counter.
-  `Evm.Logic.step_atOpcode` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) proves that a step preserves it.
+  `Evm.Logic.AtOpcode` (new, `Execution/Proofs/Evm/Logic/MeterReach.lean`) states that a running frame has its counter at an opcode position or past the end of its code.
+  `Evm.Logic.step_atOpcode` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) proves that a step of a running frame with the jump destinations of its code preserves it.
   `Evm.Logic.next_boundary` and `Evm.Logic.landing` (`Execution/Proofs/Evm/Logic/MeterReach.lean`) are now public.
 
 - In Lean, recording a newer light client update preserves the equivalence between a forwarded history and its latest update of each topic, on which the gossip checks give the same outcome ([#7195](https://github.com/ethereum/EthLib/pull/7195)).

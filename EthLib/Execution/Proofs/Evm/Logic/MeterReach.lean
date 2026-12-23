@@ -334,12 +334,9 @@ theorem landing {low after : Evm fork Nat} {op : Op}
 def AtOpcode {M : Type} (evm : Evm fork M) : Prop :=
   evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code
 
-/-- A stopped frame satisfies the opcode position condition for any program counter. -/
-@[simp] theorem atOpcode_of_stopped {M : Type} {evm : Evm fork M} (stop : evm.running = false) :
-    AtOpcode evm := by
-  simp [AtOpcode, stop]
+/-- Each opcode of the code is one that the meter supports.
 
-/-- The code passes the check and its jump destinations match the scan.
+The frame has the jump destinations of its code.
 
 When the frame runs, its counter is at an opcode position or past the end of the code. -/
 def MeterReady (evm : Evm fork Nat) : Prop :=
