@@ -14,9 +14,9 @@ The blob and batch challenges come from [EIP-4844, Cryptographic helpers][eip-48
 
 The cell batch challenge comes from [EIP-7594, Networking][eip-7594].
 
-Distinct oracle keys of the random-oracle games encode to distinct bytes.
+Distinct keys of the blob-binding game encode to distinct bytes, as do well-formed cell batches.
 
-So a random oracle on those keys is one on the bytes that the real hash reads.
+A random oracle on those keys is then one on the bytes that the real hash reads.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#cryptographic-helpers
 [eip-7594]: https://eips.ethereum.org/EIPS/eip-7594#networking
@@ -199,7 +199,7 @@ end BlobBinding
 def CellBatch.challengeInput (x : CellBatch) : ByteArray :=
   cellBatchChallengeInput x.commitments x.commitmentIndices x.cellIndices x.cosetsEvals x.proofs
 
-/-- A batch of cells whose encoding has fixed-width fields. -/
+/-- A batch of cells with arrays of one length and fixed-width fields. -/
 structure CellBatch.WellFormed (x : CellBatch) : Prop where
   /-- One commitment index per cell. -/
   commitmentIndices_size : x.commitmentIndices.size = x.cellIndices.size

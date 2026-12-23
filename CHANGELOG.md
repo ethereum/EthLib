@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, distinct keys of the KZG random-oracle games encode to distinct bytes ([#7155](https://github.com/ethereum/EthLib/pull/7155)).
+- In Lean, distinct keys of the KZG blob-binding game, and distinct well-formed batches of cells, encode to distinct bytes ([#7155](https://github.com/ethereum/EthLib/pull/7155)).
   So an oracle on those keys is one on the bytes that the real hash reads.
   `HashKey.challengeInput_injective`, `HashKey.challengeInput_ne_cellBatch` and `CellBatch.challengeInput_injOn` (new, `Cryptography/Proofs/Kzg/ChallengeEncoding.lean`) prove it.
   The three challenges now hash named byte encodings: `blobChallengeInput`, `openingBatchChallengeInput` (`Cryptography/Kzg/Core.lean`) and `cellBatchChallengeInput` (`Cryptography/Kzg/Cells.lean`), with unchanged bytes.

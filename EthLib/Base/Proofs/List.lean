@@ -773,7 +773,7 @@ theorem _root_.Array.findIdx?_of_prefix {α : Type} {u s : Array α} {p : α →
   · rw [← get k inside lt]; exact hit
   · rw [← get j (Nat.lt_trans lt' inside) (Nat.lt_trans lt' lt)]; exact earlier j lt'
 
-/-- On items that pass a test, pieces of one nonzero length that determine them do so joined. -/
+/-- Pieces of one nonzero length that determine the items passing a test determine their lists. -/
 theorem flatMap_inj_of_length_of_forall_mem {α β : Type} {f : α → List β} {test : α → Prop}
     {n : Nat} (pos : 0 < n) (length : ∀ x, test x → (f x).length = n)
     (inj : ∀ x y, test x → test y → f x = f y → x = y) :
