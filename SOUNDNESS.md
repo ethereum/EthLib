@@ -10950,6 +10950,8 @@ The store keeps only the states after blocks, so this describes the answer of Et
 A state before finalization, whose finalized epoch is still 0, reports a finalized checkpoint of epoch 0 and the zero root, as the source says it should.
 A justified checkpoint at epoch 0 is reported with the zero root too.
 Both follow from `GenesisCheckpointsZero.of_chainSteps`, which shows that along a chain each checkpoint at epoch 0 keeps the zero root.
+`GenesisCheckpointsZero.of_reachable` lifts this to every block state in a reachable store.
+`finalityCheckpoints_of_resolveStateId_reachable` extends it to states resolved by the API when a chain from deposit genesis reaches the anchor.
 Justification returns the state unchanged when `getCurrentEpoch state ≤ GENESIS_EPOCH + 1`, as `processJustificationAndFinalization_reads` states.
 Later it justifies only the previous or the current epoch, and copies the other checkpoints, by `weighJustificationAndFinalization_checkpoints`.
 The current epoch is then at least 2, so both epochs are after epoch 0, by `getPreviousEpoch_toNat`.
@@ -12177,7 +12179,7 @@ Points that remain open:
   `Run.getSeed_eq_fold` gives the seed of an epoch from that fold, up to the epoch `MIN_SEED_LOOKAHEAD + 1` before it, when the run holds that epoch.
 - The source says that a state before finalization reports epoch 0 and the zero root.
   `finalityCheckpoints_of_genesis_chainSteps` covers each state that a chain from the Phase 0 genesis state of deposits reaches.
-  No theorem yet ties the states that a store keeps, from any anchor, to such a chain, so the answers of the API are not covered.
+  `finalityCheckpoints_of_resolveStateId_reachable` (`Consensus/Proofs/BeaconApi/StateQueries.lean`) covers states resolved from a reachable store whose anchor is reached by such a chain.
 - The source puts the `Eth-Consensus-Version` header on the SSZ answers too; the SSZ export gives the bytes only, and the version is the one of the JSON answer.
 - The source fixes the proposer lookahead at 64 items, the mainnet value; EthLib follows the preset, as the SSZ type of the source does, so the minimal preset gives 16.
 - The schema gives the condition of each of the nine validator statuses, and its conditions are not disjoint.

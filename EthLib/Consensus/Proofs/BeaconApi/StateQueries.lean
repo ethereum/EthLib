@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.Genesis
 public import EthLib.Consensus.Proofs.Transition.StateTransition
+import EthLib.Consensus.Proofs.BeaconApi.Identifiers
 
 /-!
 # Proofs: the answers of the Beacon API that read one field of a state
@@ -322,6 +323,89 @@ theorem finalityCheckpoints_of_genesis_chainSteps {eth1BlockHash : Hash32}
     rintro ⟨epoch, root⟩ member early
     obtain rfl : epoch = 0 := early
     obtain rfl : root = Vector.replicate 32 0 := holds _ member rfl
+    rfl
+  exact ⟨zero _ (by simp), zero _ (by simp), zero _ (by simp)⟩
+
+/-- Advancing slots within one fork keeps every checkpoint at epoch 0 with the zero root. -/
+private theorem GenesisCheckpointsZero.of_advanceSlots :
+    ∀ {count : Nat} {state after : BeaconState preset fork},
+      GenesisCheckpointsZero state →
+      advanceSlots config checks count state = .ok after →
+      GenesisCheckpointsZero after
+  | 0, _, _, holds, computed => by
+    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ holds
+  | _ + 1, _, _, holds, computed => by
+    simp only [advanceSlots, bind_ok_iff] at computed
+    obtain ⟨_, step, rest⟩ := computed
+    exact GenesisCheckpointsZero.of_advanceSlots (holds.of_advanceSlot step) rest
+
+/-- A single-fork state transition keeps every checkpoint at epoch 0 with the zero root. -/
+private theorem GenesisCheckpointsZero.of_stateTransition {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool} (holds : GenesisCheckpointsZero state)
+    (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    GenesisCheckpointsZero after := by
+  simp only [stateTransition, bind_ok_iff] at computed
+  obtain ⟨_, slotsOk, applied⟩ := computed
+  have advancedHolds := holds.of_advanceSlots (processSlots_ok_iff.mp slotsOk).2
+  exact advancedHolds.of_chainStep (ChainStep.block engine signed validateResult applied)
+
+/-- In a reachable store whose anchor keeps zero genesis checkpoints, every kept state does too. -/
+theorem GenesisCheckpointsZero.of_reachable
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- In the anchor state, every checkpoint at epoch 0 has the zero root.
+    (holds : GenesisCheckpointsZero anchorState) {root : Root}
+    {state : BeaconState preset fork}
+    -- The store keeps the state `state` after the block of root `root`.
+    (stored : store.blockStates[root]? = some state) :
+    -- Every checkpoint of `state` at epoch 0 has the zero root.
+    GenesisCheckpointsZero state := by
+  refine reachable.blockState_induction reachable.blockStatesFromParents
+    (fun _ kept => GenesisCheckpointsZero kept) (fun _ _ => holds) ?_ stored
+  intro _ _ _ _ _ _ _ _ _ _ _ _ _ transitioned parentHolds
+  exact parentHolds.of_stateTransition transitioned
+
+/-- In a store over a chain from genesis, a resolved state before finalization reports zero root. -/
+theorem finalityCheckpoints_of_resolveStateId_reachable {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesisFork : Fork}
+    {genesis : BeaconState preset genesisFork}
+    -- The fork of the genesis state is Phase 0.
+    {phase0 : genesisFork = .phase0}
+    -- The genesis state is the Phase 0 state that the deposits build from an Eth1 block.
+    (computed :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    -- A chain of slots, upgrades and blocks leads from the genesis state to the anchor state.
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
+      ⟨fork, anchorState⟩)
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    {stateId : StateId} {root : Root} {state : BeaconState preset fork}
+    -- The identifier names the state `state` in the store, after the block of root `root`.
+    (resolved : resolveStateId config store stateId = some (root, state)) :
+    -- A finalized checkpoint at epoch 0 is reported with the zero root.
+    (state.finalizedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).finalized =
+            { epoch := 0, root := Vector.replicate 32 0 }) ∧
+      -- A previous justified checkpoint at epoch 0 is reported with the zero root.
+      (state.previousJustifiedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).previousJustified =
+            { epoch := 0, root := Vector.replicate 32 0 }) ∧
+      -- A current justified checkpoint at epoch 0 is reported with the zero root.
+      (state.currentJustifiedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).currentJustified =
+            { epoch := 0, root := Vector.replicate 32 0 }) := by
+  have anchorHolds :=
+    (GenesisCheckpointsZero.of_initializeBeaconStateFromEth1 computed).of_chainSteps steps
+  have holds := anchorHolds.of_reachable reachable (blockStates_of_resolveStateId resolved)
+  have zero : ∀ checkpoint ∈ [state.previousJustifiedCheckpoint,
+      state.currentJustifiedCheckpoint, state.finalizedCheckpoint],
+      checkpoint.epoch = 0 → checkpoint = { epoch := 0, root := Vector.replicate 32 0 } := by
+    rintro ⟨epoch, value⟩ member early
+    obtain rfl : epoch = 0 := early
+    obtain rfl : value = Vector.replicate 32 0 := holds _ member rfl
     rfl
   exact ⟨zero _ (by simp), zero _ (by simp), zero _ (by simp)⟩
 
