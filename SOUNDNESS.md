@@ -14183,14 +14183,15 @@ It has the execution address of the first deposit, and the sum of both amounts a
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#why-are-deposits-no-longer-signed) names this as the risk that a first deposit is front-run, and names the preregistrations of EIP-8205 as the defence.
 EthLib models no preregistration at PQ, so nothing in EthLib prevents a first deposit from being front-run.
 
-A validator registered for itself at Heze keeps its registered key after the upgrade to PQ.
+A validator whose registration for itself survives the upgrade to PQ, since its key is the legacy key of no validator, keeps that key after it.
 `findIdx?_registeredKey_of_chainSteps` (`Consensus/Proofs/Transition/PqRegisteredKey.lean`) proves that, along a chain from the upgraded state, the search for that key finds the registered validator itself.
-Its hypothesis that no two registrations share a key or an owner holds on every run from genesis (`Run.pqRegistrationsDistinct`, `Consensus/Proofs/Transition/ValidatorKeysPq.lean`).
+It uses only that no two registrations share a key.
+That holds at every state of a run from genesis and after its next slot, which the upgrade reads (`Run.pqRegistrationsDistinct` and `advanceSlot_pqRegistrationsDistinct`, `Consensus/Proofs/Transition/ValidatorKeysPq.lean`).
 `applyPendingDeposit_registeredKey` (same file) shows that a deposit to that key raises the balance of that validator.
 It holds in any state whose keys extend those after the upgrade.
 No hypothesis constrains the withdrawal credentials of the deposit or a signature.
 No theorem connects it to the states at which epoch processing applies the pending deposits.
-A deposit at PQ to such a key is a top-up, so the front-running above concerns only keys first used at PQ.
+So a deposit at PQ to such a key is no first deposit, and cannot be front-run as above.
 
 At PQ, the window of aggregation committees sits at place 48 of the state, and the voluntary exit requests at place 7 of the execution requests (`BeaconState.fieldPlace_added_pq`, `ExecutionRequests.fieldPlace_voluntaryExits_pq`).
 The `pq` branch of consensus-specs at `4aa9b2e` puts them at places 50 and 9, after two lists in each container that ACDE 251 declined for Hegotá.

@@ -48,7 +48,7 @@ private theorem upgradeToPq_registered_pubkey
 
 /-- After the upgrade to PQ, no other validator holds the registered key of a validator.
 
-Another registered validator holds the key of another registration.
+Another registered validator holds the key of another registration, and registration keys differ.
 
 An unregistered one holds a legacy key, and the upgrade drops a registration of a legacy key. -/
 private theorem upgradeToPq_registeredKey_unique
@@ -94,7 +94,7 @@ private theorem upgradeToPq_registeredKey_unique
 
 /-- Right after the upgrade to PQ, the search for a registered key finds its validator.
 
-No two registrations may share a key or an owner. -/
+Of the distinct registrations, only the distinct keys are used. -/
 theorem upgradeToPq_findIdx?_registeredKey
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
@@ -116,7 +116,7 @@ theorem upgradeToPq_findIdx?_registeredKey
 
 /-- In a state whose keys extend those after the upgrade, the search for a registered key finds it.
 
-No two registrations may share a key or an owner. -/
+Of the distinct registrations, only the distinct keys are used. -/
 theorem findIdx?_registeredKey {state : BeaconState preset fork}
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
@@ -148,7 +148,7 @@ theorem findIdx?_registeredKey {state : BeaconState preset fork}
 
 /-- Along a chain from the upgrade to PQ, a registered key names the registered validator itself.
 
-No two registrations may share a key or an owner. -/
+Of the distinct registrations, only the distinct keys are used. -/
 theorem findIdx?_registeredKey_of_chainSteps {last : ForkedBeaconState preset}
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeToPq config pre = .ok post)
