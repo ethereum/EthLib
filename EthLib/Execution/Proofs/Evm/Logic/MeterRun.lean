@@ -651,6 +651,100 @@ def CoversMessage (S : Evm fork Nat → Message fork → Prop) (caller' : Evm fo
   ∃ caller message, FollowsMeter caller caller' ∧ MessageCovers message message' ∧
     S caller message
 
+/-- A reach under the runner of one counter, from a pair of the joint run, carries.
+
+The run under the state gas meter keeps each invariant that its steps keep from covering frames. -/
+theorem tableRunner_liftWith {Q : Evm fork Nat → Prop}
+    {start : Evm fork Nat × Evm fork StateGasMeter}
+    -- Take the bound under one counter, and the messages on which the runner may fail.
+    {boundLow : Nat} {S : Evm fork Nat → Message fork → Prop}
+    -- The first pair of the joint run is ready.
+    (startReady : JointReady bound start)
+    -- Each frame of `Q` has no error, or a revert.
+    (ends : ∀ low, Q low → Carried low.error)
+    -- Take an invariant of the frames under the state gas meter.
+    {J : Evm fork StateGasMeter → Prop}
+    -- A step must keep it from a frame that covers a running frame of checked code.
+    (keeps : ∀ {low : Evm fork Nat} {a b : Evm fork StateGasMeter}, MeterReady low →
+      low.running = true → MeterCovers low a → StepBy fork bound runChild a b → J a → J b)
+    -- Take two frames under one counter.
+    {low last : Evm fork Nat}
+    -- Under the runner of one counter, `low` reaches `last`.
+    (r : Reaches (StepBy fork boundLow (tableRunner runChild start boundLow)) low last)
+    -- The frame `last` is in `Q`, or sends a message of `S` that the runner fails.
+    (endsIn : Q last ∨ FailsOn S boundLow (tableRunner runChild start boundLow) last) :
+    -- Take any frame `high` that the joint run from `start` pairs with `low`, with the invariant.
+    ∀ {high}, Relation.ReflTransGen (JointStep runChild) start (low, high) → J high →
+      -- Under the runner of the state gas meter, `high` reaches a frame `high'`.
+      ∃ high', Reaches (StepBy fork bound runChild) high high' ∧
+        -- It covers a frame of `Q` and has the invariant.
+        (((∃ low', Q low' ∧ MeterCovers low' high') ∧ J high') ∨
+          -- Or its runner fails on a message that covers one of `S`.
+          FailsOn (CoversMessage S) bound runChild high') := by
+  induction r with
+  | refl =>
+    intro high reached hj
+    have ready := JointReady.reaches reached startReady
+    rcases endsIn with q | ⟨running, caller, message, resume, sent, hS, ltLow, e, failed⟩
+    · exact ⟨high, .refl _, .inl ⟨⟨_, q, ready.2.1 (ends _ q)⟩, hj⟩⟩
+    · obtain ⟨caller', message', resume', highOk, runsH, follows, covers, -⟩ :=
+        ready.sends running sent
+      have lt : message'.gas < bound :=
+        Nat.lt_of_lt_of_le (step_decreases fork runsH highOk).1 ready.2.2
+      rw [tableRunner_eq startReady reached running sent highOk lt ltLow] at failed
+      cases hr : runChild caller' message' lt with
+      | ok _ => simp [hr, Functor.map, Except.map] at failed
+      | error e' =>
+        exact ⟨high, .refl _, .inr ⟨runsH, caller', message', resume', highOk,
+          ⟨caller, message, follows, covers, hS⟩, lt, e', hr⟩⟩
+  | @step low next _ hs rest ih =>
+    intro high reached hj
+    have ready := JointReady.reaches reached startReady
+    have lowReady : LowReady low := ready.1
+    have nextReady : LowReady next := by
+      cases hs with
+      | step hl => exact lowReady.step hl
+      | child running sent _ _ resumed => exact lowReady.child running sent resumed
+      | childHalt => exact LowReady.exceptionalHalt _ lowReady _
+    -- A frame that steps on runs, so it has no error; otherwise it ends the reach.
+    have carried : Carried next.error := by
+      cases rest with
+      | refl =>
+        rcases endsIn with q | aborted
+        · exact ends _ q
+        · exact .inl (nextReady.2 aborted.1)
+      | step further _ => exact .inl (nextReady.2 further.running)
+    cases hs with
+    | step hl =>
+      obtain ⟨-, -, -, lift⟩ := step_meterReady hl lowReady.1
+      have covers := ready.2.1 (.inl (lowReady.2 hl.running))
+      obtain ⟨high', -, hh, -⟩ := lift carried high covers
+      obtain ⟨last', reach, fin⟩ := ih endsIn (reached.tail (.step hl hh))
+        (keeps lowReady.1 hl.running covers (.step hh) hj)
+      exact ⟨last', .step (.step hh) reach, fin⟩
+    | @child _ _ message _ _ running sent ltLow ran resumed =>
+      obtain ⟨caller', message', resume', highOk, runsH, -, -, resumes⟩ :=
+        ready.sends running sent
+      have lt : message'.gas < bound :=
+        Nat.lt_of_lt_of_le (step_decreases fork runsH highOk).1 ready.2.2
+      rw [tableRunner_eq startReady reached running sent highOk lt ltLow] at ran
+      obtain ⟨ended, ranH, rfl⟩ := EthLib.Base.map_ok_iff.mp ran
+      have lifted := resumes (lowerMeter ended.1 message) ended.1 (followsMeter_lowerMeter _ _)
+        rfl
+      obtain ⟨high', resumedH, -⟩ := (lifted.1 _ resumed).2 carried
+      obtain ⟨last', reach, fin⟩ :=
+        ih endsIn (reached.tail (.child running runsH sent highOk lt ranH resumed resumedH))
+          (keeps lowReady.1 running (ready.2.1 (.inl (lowReady.2 running)))
+            (.child runsH highOk lt ranH resumedH) hj)
+      exact ⟨last', .step (.child runsH highOk lt ranH resumedH) reach, fin⟩
+    | @childHalt _ _ _ child e running sent _ _ failed _ =>
+      -- The resume never fails with a revert, so the halt carries no error.
+      exfalso
+      rcases carried with h | h <;> simp only [exceptionalHalt, reduceCtorEq,
+        Option.some.injEq] at h
+      subst h
+      exact (lowReady.1.resumes running sent child.1).2 failed
+
 /-- A reach under the runner of one counter, from a pair of the joint run, carries. -/
 theorem tableRunner_lift {Q : Evm fork Nat → Prop} {start : Evm fork Nat × Evm fork StateGasMeter}
     -- Take the bound under one counter, and the messages on which the runner may fail.
@@ -671,70 +765,63 @@ theorem tableRunner_lift {Q : Evm fork Nat → Prop} {start : Evm fork Nat × Ev
       ∃ high', Reaches (StepBy fork bound runChild) high high' ∧
         -- It covers a frame of `Q`, or its runner fails on a message that covers one of `S`.
         ((∃ low', Q low' ∧ MeterCovers low' high') ∨
-          FailsOn (CoversMessage S) bound runChild high') := by
-  induction r with
-  | refl =>
-    intro high reached
-    have ready := JointReady.reaches reached startReady
-    rcases endsIn with q | ⟨running, caller, message, resume, sent, hS, ltLow, e, failed⟩
-    · exact ⟨high, .refl _, .inl ⟨_, q, ready.2.1 (ends _ q)⟩⟩
-    · obtain ⟨caller', message', resume', highOk, runsH, follows, covers, -⟩ :=
-        ready.sends running sent
-      have lt : message'.gas < bound :=
-        Nat.lt_of_lt_of_le (step_decreases fork runsH highOk).1 ready.2.2
-      rw [tableRunner_eq startReady reached running sent highOk lt ltLow] at failed
-      cases hr : runChild caller' message' lt with
-      | ok _ => simp [hr, Functor.map, Except.map] at failed
-      | error e' =>
-        exact ⟨high, .refl _, .inr ⟨runsH, caller', message', resume', highOk,
-          ⟨caller, message, follows, covers, hS⟩, lt, e', hr⟩⟩
-  | @step low next _ hs rest ih =>
-    intro high reached
-    have ready := JointReady.reaches reached startReady
-    have lowReady : LowReady low := ready.1
-    have nextReady : LowReady next := by
-      cases hs with
-      | step hl => exact lowReady.step hl
-      | child running sent _ _ resumed => exact lowReady.child running sent resumed
-      | childHalt => exact LowReady.exceptionalHalt _ lowReady _
-    -- A frame that steps on runs, so it has no error; otherwise it ends the reach.
-    have carried : Carried next.error := by
-      cases rest with
-      | refl =>
-        rcases endsIn with q | aborted
-        · exact ends _ q
-        · exact .inl (nextReady.2 aborted.1)
-      | step further _ => exact .inl (nextReady.2 further.running)
-    cases hs with
-    | step hl =>
-      obtain ⟨-, -, -, lift⟩ := step_meterReady hl lowReady.1
-      obtain ⟨high', -, hh, -⟩ := lift carried high (ready.2.1 (.inl (lowReady.2 hl.running)))
-      obtain ⟨last', reach, fin⟩ := ih endsIn (reached.tail (.step hl hh))
-      exact ⟨last', .step (.step hh) reach, fin⟩
-    | @child _ _ message _ _ running sent ltLow ran resumed =>
-      obtain ⟨caller', message', resume', highOk, runsH, -, -, resumes⟩ :=
-        ready.sends running sent
-      have lt : message'.gas < bound :=
-        Nat.lt_of_lt_of_le (step_decreases fork runsH highOk).1 ready.2.2
-      rw [tableRunner_eq startReady reached running sent highOk lt ltLow] at ran
-      obtain ⟨ended, ranH, rfl⟩ := EthLib.Base.map_ok_iff.mp ran
-      have lifted := resumes (lowerMeter ended.1 message) ended.1 (followsMeter_lowerMeter _ _)
-        rfl
-      obtain ⟨high', resumedH, -⟩ := (lifted.1 _ resumed).2 carried
-      obtain ⟨last', reach, fin⟩ :=
-        ih endsIn (reached.tail (.child running runsH sent highOk lt ranH resumed resumedH))
-      exact ⟨last', .step (.child runsH highOk lt ranH resumedH) reach, fin⟩
-    | @childHalt _ _ _ child e running sent _ _ failed _ =>
-      -- The resume never fails with a revert, so the halt carries no error.
-      exfalso
-      rcases carried with h | h <;> simp only [exceptionalHalt, reduceCtorEq,
-        Option.some.injEq] at h
-      subst h
-      exact (lowReady.1.resumes running sent child.1).2 failed
+          FailsOn (CoversMessage S) bound runChild high') := fun reached =>
+  -- It is the case of the invariant that always holds.
+  let ⟨high', reach, fin⟩ := tableRunner_liftWith startReady ends (J := fun _ => True)
+    (fun _ _ _ _ _ => trivial) r endsIn reached trivial
+  ⟨high', reach, fin.imp_left And.left⟩
 
 end Joint
 
 /-! ## Triples carried to the state gas meter -/
+
+/-- A triple over checked code, whose runner fails only on messages of `S`, carries.
+
+Under the state gas meter, the runner may fail on a message that covers one of `S`.
+
+The run under that meter keeps each invariant that its steps keep from covering frames. -/
+theorem HoareOn.meterCoversWith {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Take the assumption on the frames that end messages under the state gas meter.
+    {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- Take the messages on which the runner under one counter may fail.
+    {S : Evm fork Nat → Message fork → Prop}
+    -- Take the pre- and postcondition, and the triple under one counter.
+    {P Q : Evm fork Nat → Prop} (h : HoareOn fork callee S P Q)
+    -- Each frame of the precondition has checked code.
+    (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      -- Its flags of jump destinations are those of the scan of its code.
+      low.validJumpDestinations = validJumpDestinations low.code ∧
+      -- Its counter is past the end of the code, or at an opcode position.
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧
+      -- It has no error.
+      low.error = none)
+    -- The frames of the postcondition have no error, or a revert.
+    (ends : ∀ low, Q low → Carried low.error)
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
+    (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
+      MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
+      callee caller message (lowerMeter child message))
+    -- Take an invariant of the frames under the state gas meter.
+    {J : Evm fork StateGasMeter → Prop}
+    -- Under a runner that meets the assumption, a step from a covering frame must keep it.
+    (keeps : ∀ {bound : Nat} {runChild : MessageRunner fork StateGasMeter bound},
+      MeetsOk calleeH runChild → ∀ {low : Evm fork Nat} {a b : Evm fork StateGasMeter},
+      MeterReady low → low.running = true → MeterCovers low a → StepBy fork bound runChild a b →
+      J a → J b) :
+    -- Frames covering `P` with the invariant reach frames covering `Q` with it.
+    --
+    -- Or they fail on a message covering one of `S`.
+    HoareOn (Meter := StateGasMeter) fork calleeH (CoversMessage S)
+      (fun high => Covered P high ∧ J high)
+      fun high => (∃ low, Q low ∧ MeterCovers low high) ∧ J high := by
+  rintro bound runChild meets high ⟨⟨low, hp, follows, fits⟩, hj⟩ within
+  obtain ⟨supported, flags, boundary, normal⟩ := ready low hp
+  have startReady : JointReady bound (low, high) :=
+    ⟨⟨⟨supported, flags, fun _ => boundary⟩, fun _ => normal⟩, fun _ => ⟨fits, .inl follows⟩,
+      within⟩
+  obtain ⟨last, reach, endsIn⟩ := h low.gas (tableRunner runChild (low, high) low.gas)
+    (tableRunner_meetsOk startReady meets compat) low hp (Nat.le_refl _)
+  exact tableRunner_liftWith startReady ends (keeps meets) reach endsIn .refl hj
 
 /-- A triple over checked code, whose runner fails only on messages of `S`, carries.
 
@@ -762,15 +849,51 @@ theorem HoareOn.meterCovers {callee : Evm fork Nat → Message fork → Evm fork
       callee caller message (lowerMeter child message)) :
     -- Frames covering `P` reach frames covering `Q`, or fail on a message covering one of `S`.
     HoareOn (Meter := StateGasMeter) fork calleeH (CoversMessage S) (Covered P)
-      fun high => ∃ low, Q low ∧ MeterCovers low high := by
-  rintro bound runChild meets high ⟨low, hp, follows, fits⟩ within
-  obtain ⟨supported, flags, boundary, normal⟩ := ready low hp
-  have startReady : JointReady bound (low, high) :=
-    ⟨⟨⟨supported, flags, fun _ => boundary⟩, fun _ => normal⟩, fun _ => ⟨fits, .inl follows⟩,
-      within⟩
-  obtain ⟨last, reach, endsIn⟩ := h low.gas (tableRunner runChild (low, high) low.gas)
-    (tableRunner_meetsOk startReady meets compat) low hp (Nat.le_refl _)
-  exact tableRunner_lift startReady ends reach endsIn .refl
+      fun high => ∃ low, Q low ∧ MeterCovers low high :=
+  -- It is the case of the invariant that always holds.
+  (HoareOn.meterCoversWith h ready ends compat (J := fun _ => True)
+    fun _ _ _ _ _ _ _ _ _ => trivial).consequence (fun _ hp => ⟨hp, trivial⟩) fun _ hq => hq.1
+
+/-- A specification over checked code, whose runner fails only on messages of `S`, carries.
+
+Under the state gas meter, the runner may fail on a message that covers one of `S`.
+
+The run under that meter keeps each invariant that its steps keep from covering frames. -/
+theorem SpecOn.coveredWith {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Take the assumption on the frames that end messages under the state gas meter.
+    {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- Take the messages on which the runner under one counter may fail.
+    {S : Evm fork Nat → Message fork → Prop}
+    -- Take the pre- and postcondition, and the specification under one counter.
+    {P Q : Evm fork Nat → Prop} (h : SpecOn fork callee S P Q)
+    -- Each frame of the precondition has checked code.
+    (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      -- Its flags of jump destinations are those of the scan of its code.
+      low.validJumpDestinations = validJumpDestinations low.code ∧
+      -- Its counter is past the end of the code, or at an opcode position.
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧
+      -- It has no error.
+      low.error = none)
+    -- The frames of the postcondition have no error, or a revert.
+    (ends : ∀ low, Q low → Carried low.error)
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
+    (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
+      MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
+      callee caller message (lowerMeter child message))
+    -- Take an invariant of the frames under the state gas meter.
+    {J : Evm fork StateGasMeter → Prop}
+    -- Under a runner that meets the assumption, a step from a covering frame must keep it.
+    (keeps : ∀ {bound : Nat} {runChild : MessageRunner fork StateGasMeter bound},
+      MeetsOk calleeH runChild → ∀ {low : Evm fork Nat} {a b : Evm fork StateGasMeter},
+      MeterReady low → low.running = true → MeterCovers low a → StepBy fork bound runChild a b →
+      J a → J b) :
+    -- Frames covering `P` with the invariant stop in frames covering `Q` with it.
+    SpecOn (Meter := StateGasMeter) fork calleeH (CoversMessage S)
+      (fun high => Covered P high ∧ J high) fun high => Covered Q high ∧ J high :=
+  (HoareOn.meterCoversWith h ready (fun low hq => ends low hq.2) compat keeps).consequence
+    (fun _ hp => hp) fun _ ⟨⟨low, ⟨stopped, hq⟩, covers⟩, hj⟩ => by
+      obtain ⟨m, hm, rfl⟩ := covers.followsMeter_of_stopped stopped
+      exact ⟨stopped, ⟨low, hq, ⟨m, hm, rfl⟩, covers.1⟩, hj⟩
 
 /-- A specification over checked code, whose runner fails only on messages of `S`, carries.
 
@@ -798,10 +921,9 @@ theorem SpecOn.covered {callee : Evm fork Nat → Message fork → Evm fork Nat 
       callee caller message (lowerMeter child message)) :
     -- Frames covering `P` stop in frames covering `Q`, or fail on a message covering one of `S`.
     SpecOn (Meter := StateGasMeter) fork calleeH (CoversMessage S) (Covered P) (Covered Q) :=
-  (HoareOn.meterCovers h ready (fun low hq => ends low hq.2) compat).consequence
-    (fun _ hp => hp) fun _ ⟨low, ⟨stopped, hq⟩, covers⟩ => by
-      obtain ⟨m, hm, rfl⟩ := covers.followsMeter_of_stopped stopped
-      exact ⟨stopped, low, hq, ⟨m, hm, rfl⟩, covers.1⟩
+  -- It is the case of the invariant that always holds.
+  (SpecOn.coveredWith h ready ends compat (J := fun _ => True)
+    fun _ _ _ _ _ _ _ _ _ => trivial).consequence (fun _ hp => ⟨hp, trivial⟩) fun _ hq => hq.1
 
 /-- A triple under an assumption, over checked code, holds under the state gas meter. -/
 theorem HoareUnder.meterCovers {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
@@ -851,5 +973,39 @@ theorem SpecUnder.covered {callee : Evm fork Nat → Message fork → Evm fork N
     -- Under the state gas meter, it holds from frames covering `P` to frames covering `Q`.
     SpecUnder (Meter := StateGasMeter) fork calleeH (Covered P) (Covered Q) :=
   (SpecOn.covered h.toOn ready ends compat).toUnder
+
+/-- A specification under an assumption, over checked code, holds under the state gas meter.
+
+The run under that meter keeps each invariant that its steps keep from covering frames. -/
+theorem SpecUnder.coveredWith {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Take the assumption on the frames that end messages under the state gas meter.
+    {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- Take the pre- and postcondition, and the specification under one counter.
+    {P Q : Evm fork Nat → Prop} (h : SpecUnder fork callee P Q)
+    -- Each frame of the precondition has checked code.
+    (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      -- Its flags of jump destinations are those of the scan of its code.
+      low.validJumpDestinations = validJumpDestinations low.code ∧
+      -- Its counter is past the end of the code, or at an opcode position.
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧
+      -- It has no error.
+      low.error = none)
+    -- The frames of the postcondition have no error, or a revert.
+    (ends : ∀ low, Q low → Carried low.error)
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
+    (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
+      MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
+      callee caller message (lowerMeter child message))
+    -- Take an invariant of the frames under the state gas meter.
+    {J : Evm fork StateGasMeter → Prop}
+    -- Under a runner that meets the assumption, a step from a covering frame must keep it.
+    (keeps : ∀ {bound : Nat} {runChild : MessageRunner fork StateGasMeter bound},
+      MeetsOk calleeH runChild → ∀ {low : Evm fork Nat} {a b : Evm fork StateGasMeter},
+      MeterReady low → low.running = true → MeterCovers low a → StepBy fork bound runChild a b →
+      J a → J b) :
+    -- Under the state gas meter, it holds from frames covering `P` to frames covering `Q`.
+    SpecUnder (Meter := StateGasMeter) fork calleeH (fun high => Covered P high ∧ J high)
+      fun high => Covered Q high ∧ J high :=
+  (SpecOn.coveredWith h.toOn ready ends compat keeps).toUnder
 
 end EthLib.Execution.Evm.Logic

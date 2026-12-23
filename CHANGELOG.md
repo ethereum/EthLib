@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, under the state gas meter of EIP-8037, a static message uses no state gas, and a covered run keeps the ledger of state gas ([#7194](https://github.com/ethereum/EthLib/pull/7194)).
+  The ledger is the state gas used less that of the fresh slots, as `slotLedger` (new in #7192) states it.
+  From Glamsterdam, a static message that starts from its own meter ends with no state gas used and the fresh slots it started with.
+  A message that fails from its own meter uses no state gas, at every fork.
+  A step keeps the ledger in a static frame, or on an opcode that the ledger follows: every opcode but CALL, CALLCODE, DELEGATECALL, CREATE, CREATE2 and SELFDESTRUCT.
+  `ledgerOp`, `ChildLedger`, `ResultLedger.resume`, `resultLedger_step`, `stateGasUsed_processMessage_of_error`, `freshSlots_congr`, `processMessage_static_ledger`, `processRunner_childLedger`, `staticMessage_callStep_staticcall`, `LedgerCode`, `LedgerAt`, `ledgerAt_stepBy`, `Evm.Logic.SpecOn.coveredLedger` and `Evm.Logic.SpecUnder.coveredLedger` (new, `Execution/Proofs/Evm/Logic/StateGasLedger.lean`) prove it.
+  A specification over code that the ledger follows then carries to the state gas meter with its ledger, so a frame that stops with no error has the ledger of its start.
+  `tableRunner_liftWith`, `HoareOn.meterCoversWith`, `SpecOn.coveredWith` and `SpecUnder.coveredWith` (new, `Execution/Proofs/Evm/Logic/MeterRun.lean`) carry any invariant that the steps keep from covering frames; `tableRunner_lift`, `HoareOn.meterCovers` and `SpecOn.covered` keep their statements and now follow from them.
+
 - In Lean, under the state gas meter of EIP-8037, the state gas used less that of the fresh slots is a ledger that steps and calls keep ([#7192](https://github.com/ethereum/EthLib/pull/7192)).
   A fresh slot holds a nonzero word that was zero before the transaction.
   SSTORE changes the state gas used by its state charge less its refill, and from Glamsterdam that keeps the ledger.
