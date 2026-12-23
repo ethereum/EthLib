@@ -1251,6 +1251,19 @@ Like the theorems above, they are about what the definitions compute, not about 
 The Python tests compare the bindings with the RFC 7748 and RFC 8439 vectors.
 The million-iteration X25519 vector requires `ETHLIB_SLOW_VECTORS=1`.
 
+Poly1305 has security theorems too (`Proofs/ChaCha20Poly1305/Poly1305Security.lean`).
+They count one-time keys among all `2^256`, so they bound probabilities only for a uniform one-time key.
+RFC 8439 §2.5 requires that key to be unpredictable, and the AEAD derives it with ChaCha20, whose pseudorandomness no theorem proves.
+`prime_poly1305Modulus` proves that `2^130 - 5` is prime.
+`card_range_clampR` and `card_clampR_fiber_eq` prove that the clamp of `r` takes `2^106` values, each from `2^150` keys.
+`card_poly1305_eq` proves that each tag of a message comes from `2^128` keys, and `card_poly1305_eq_of_clampR` gives `2^22` keys for each clamped `r`.
+`card_poly1305_pair_le` proves Theorem 3.3 of [Poly1305-AES](https://cr.yp.to/mac/poly1305-20050329.pdf): two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys.
+`exists_poly1305_pair_sharp` proves that two one-block messages reach that bound.
+`macData_injective` proves that, within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.
+`exists_nonceReuse_keyRecovery` proves that two encryptions under one key and nonce fit at most `8 * L` pairs of a clamped `r` and an `s`, with `L` the blocks of the longer MAC input.
+The real pair of the one-time key forges a tag for any other AAD and ciphertext within the limits.
+RFC 8439 §4 forbids that reuse; the theorem bounds how many pairs fit, not the cost of finding them.
+
 ### libp2p TLS certificates
 
 `authenticate` (`Networking/Libp2p/Tls.lean`) follows the "Peer Authentication" and "libp2p Public Key Extension" sections of [libp2p TLS](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/tls/tls.md) at commit `dbb98ec`.

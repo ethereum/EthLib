@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the Poly1305 modulus `2^130 - 5` is prime, and each tag of a message comes from `2^128` of the 256-bit one-time keys ([#7170](https://github.com/ethereum/EthLib/pull/7170)).
+  Two distinct messages of at most `L` blocks get two chosen tags under at most `8 * L * 2^22` keys, Theorem 3.3 of Poly1305-AES, and two one-block messages reach it.
+  Within the limits of RFC 8439 §2.8, the MAC input determines the AAD and the ciphertext.
+  Two encryptions under one key and nonce fit at most `8 * L` pairs of a clamped `r` and an `s`, with `L` the blocks of the longer MAC input.
+  The real pair forges a tag for any other input within the limits.
+  `prime_poly1305Modulus`, `card_range_clampR`, `card_clampR_fiber_eq`, `card_poly1305_eq`, `card_poly1305_eq_of_clampR`, `card_poly1305_pair_le`, `exists_poly1305_pair_sharp`, `macData_injective` and `exists_nonceReuse_keyRecovery` (new, `Cryptography/Proofs/ChaCha20Poly1305/Poly1305Security.lean`) prove it.
+
 - In Lean, an EIP-7702 authorization applied again, right after it applies without error, changes nothing, at every fork and under every gas meter ([#7167](https://github.com/ethereum/EthLib/pull/7167)).
   Once an authority accepts an authorization, its nonce has grown by one, so it refuses every authorization at the nonce that it used.
   Two equal authorizations next to each other in a list give the result of one.
