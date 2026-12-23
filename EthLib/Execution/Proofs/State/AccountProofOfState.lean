@@ -64,7 +64,7 @@ theorem findKeyCollision_of_subset {hash : ByteArray → Hash32} {keys big : Lis
     fun hx hy hne => hash_ne_of_findKeyCollision hash big hnone _ (hsub _ hx) _ (hsub _ hy) hne))
 
 /-- A search by boolean equality of the keys finds the entry that a search by equality finds. -/
-theorem find_key_beq (data : List (ByteArray × ByteArray)) (key : ByteArray) :
+theorem find?_entry_beq_eq_find?_entry_eq (data : List (ByteArray × ByteArray)) (key : ByteArray) :
     (data.find? fun entry => entry.1 == key) = data.find? fun entry => entry.1 = key :=
   find?_congr data fun entry _ => by rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
 
@@ -164,7 +164,7 @@ theorem verify_ofState {hash : ByteArray → Hash32} {state : State} {address : 
   have hkeys := stateEntries_keys hentries
   have hvalue : valueAt hash ⟨true, entries⟩ ⟨address.toArray⟩ =
       (entries.find? fun entry => entry.1 = ⟨address.toArray⟩).map Prod.snd := by
-    rw [valueAt_secured hash ?_, find_key_beq]
+    rw [valueAt_secured hash ?_, find?_entry_beq_eq_find?_entry_eq]
     intro other hother hne
     rw [hkeys] at hother
     exact hash_ne_of_findKeyCollision hash _ hfirst other (List.mem_cons_of_mem _ hother) _
@@ -252,7 +252,7 @@ theorem verify_ofState {hash : ByteArray → Hash32} {state : State} {address : 
     subst hs
     have hvalueS : valueAt hash ⟨true, sentries⟩ ⟨key.slot.toArray⟩ =
         (sentries.find? fun entry => entry.1 = ⟨key.slot.toArray⟩).map Prod.snd := by
-      rw [valueAt_secured hash ?_, find_key_beq]
+      rw [valueAt_secured hash ?_, find?_entry_beq_eq_find?_entry_eq]
       intro other hother hne
       obtain ⟨k, hk', rfl⟩ := mem_storageEntries_keys hsentries other hother
       exact hash_ne_of_findKeyCollision hash _ hsecond _

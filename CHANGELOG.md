@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, an `eth_getProof` answer that passes its check against the root of a state gives the outcome, the account, the storage root and every slot word of that state ([#7184](https://github.com/ethereum/EthLib/pull/7184)).
+- In Lean, an `eth_getProof` answer that passes its check against the root of a state gives the outcome of that state ([#7184](https://github.com/ethereum/EthLib/pull/7184)).
+  For an address with an account, it gives the account, the storage root and every slot word of the state; for an address with none, the fields of an absent account and the word 0 for each slot.
   Otherwise a search over the answer and the state returns a collision of the hash.
   `verify_sound_state`, `findGetProofCollision`, `findGetProofCollision_valid` and `findGetProofCollision_ofState` (new, `Execution/Proofs/State/AccountProofSound.lean`) prove it.
 

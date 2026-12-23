@@ -7,9 +7,11 @@ import EthLib.Serialization.Proofs.Rlp.Codec
 /-!
 # Proofs: an answer of `eth_getProof` that passes the check matches the state
 
-An answer that passes its check against the root of a state gives the account of that state.
+An answer that passes its check against the root of a state gives the outcome of that state.
 
-The check covers the account proof and each slot proof, so the answer gives the words of the state.
+For an account, the answer then gives its fields, its storage root and the word of each slot.
+
+For no account, it gives the fields of an absent account and the word `0` for each slot.
 
 Otherwise a search over the answer and the state finds a collision of the hash.
 
@@ -31,7 +33,9 @@ namespace AccountProof
 
 /-- A collision of the hash that an answer shows against a state, if any.
 
-It looks for two keys with one hash among the address, the slots and the keys of the state.
+It looks for two addresses with one hash among the address and those of the state.
+
+It looks for two slots with one hash among the slots and the storage keys of the address.
 
 It then compares each proof of the answer, node by node, with the proof that the state gives. -/
 def findGetProofCollision (hash : ByteArray → Hash32) (state : State) (p : AccountProof) :
@@ -210,7 +214,11 @@ theorem findGetProofCollision_ofState (hash : ByteArray → Hash32) {state : Sta
     exact findProofCollision_readNodes_self hash _ _
   · rfl
 
-/-- Soundness of a whole answer against the root of a state: it gives the state's account. -/
+/-- An answer that passes against the root of a state gives the outcome that the state gives.
+
+For an account, it gives its fields, its storage root and each slot word.
+
+Otherwise the search over the answer and the state returns a collision. -/
 theorem verify_sound_state (hash : ByteArray → Hash32) {state : State} {stateRoot' : Hash32}
     -- Let `p` be the answer and `outcome` the outcome of its check.
     {p : AccountProof} {outcome : AccountOutcome}
@@ -257,7 +265,7 @@ theorem verify_sound_state (hash : ByteArray → Hash32) {state : State} {stateR
   have hkeys := stateEntries_keys hentries
   have hvalue : valueAt hash ⟨true, entries⟩ ⟨p.address.toArray⟩ =
       (entries.find? fun entry => entry.1 = ⟨p.address.toArray⟩).map Prod.snd := by
-    rw [valueAt_secured hash ?_, find_key_beq]
+    rw [valueAt_secured hash ?_, find?_entry_beq_eq_find?_entry_eq]
     intro other hother hne
     rw [hkeys] at hother
     exact hash_ne_of_findKeyCollision hash _ hfirst other (List.mem_cons_of_mem _ hother) _
@@ -342,7 +350,7 @@ theorem verify_sound_state (hash : ByteArray → Hash32) {state : State} {stateR
       have hvalueS : valueAt hash ⟨true, sentries⟩ ⟨p.storageProof[i].key.slot.toArray⟩ =
           (sentries.find? fun entry => entry.1 = ⟨p.storageProof[i].key.slot.toArray⟩).map
             Prod.snd := by
-        rw [valueAt_secured hash ?_, find_key_beq]
+        rw [valueAt_secured hash ?_, find?_entry_beq_eq_find?_entry_eq]
         intro other hother hne
         obtain ⟨k, hk', rfl⟩ := mem_storageEntries_keys hsentries other hother
         exact hash_ne_of_findKeyCollision hash _ hsecond _
