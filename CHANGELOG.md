@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the proof of proposer payment from Gloas can start from a timely honest proposal ([#7209](https://github.com/ethereum/EthLib/pull/7209), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `Execution.headAtDeadline_of_synchronous_proposal` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) gives the proposal root for every head that a tracked voter reads while up to date at the attestation deadline.
+  It assumes synchrony, processing strictly before the deadline, one block sent by the proposer for the slot, unforged proposals, no root collisions and a shared finalized checkpoint.
+  It also assumes block admission, conditions on the anchor, and conditions on the voters' blocks of the slot, ancestry, boost eligibility, the parent payload and competing votes.
+  `Execution.slotPaymentReleased_of_synchronous_proposal` (new, same file) uses this result to release a funded payment when the included votes set flags and the weight reaches the quorum.
 - In Lean, a lawful plain or progressive SSZ container serializes by assembling the encodings of its fields in order ([#7208](https://github.com/ethereum/EthLib/pull/7208)).
   `SszType.serialize_eq_assemble` (new, `Serialization/Proofs/Ssz/Typed/Container.lean`) covers the bytes on success and the exact error on failure.
   `PartialDataColumnSidecar.lawful_of_depth` (new, `Consensus/Proofs/DataAvailability/Column.lean`) asks for a positive inclusion proof depth only before Gloas, where the sidecar has a header.
@@ -453,11 +458,6 @@ Not yet released.
 
 - In Lean, the requests that the contracts of a block return are their request lists in contract order, each from the return data of its own call ([#7080](https://github.com/ethereum/EthLib/pull/7080)).
   `readRequests_requestLists` (new, `Execution/Proofs/Blocks/SystemCall.lean`) gives the return data of each request contract's call, run after the calls before it.
-
-- In Lean, the proof of proposer payment from Gloas can start from a timely honest proposal ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
-  `Execution.headAtDeadline_of_synchronous_proposal` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) gives the proposal root for every head that a tracked voter reads while up to date at the attestation deadline.
-  It assumes synchrony, processing strictly before the deadline and conditions on ancestry, boost eligibility, the parent payload and competing votes.
-  `Execution.slotPaymentReleased_of_synchronous_proposal` (new, same file) uses this result to release a funded payment when the included votes set flags and the weight reaches the quorum.
 
 - In Lean, the network model releases the payment of a slot from Gloas once the included votes of its honest committee members, whose stores head its block at the attestation deadline, reach the quorum ([#7075](https://github.com/ethereum/EthLib/pull/7075)).
   `Execution.sameSlot_of_headAtDeadline` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) shows that the votes of these validators in its epoch that the run carries are same-slot votes for the block.

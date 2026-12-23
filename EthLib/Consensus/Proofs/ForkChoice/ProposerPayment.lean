@@ -12,19 +12,19 @@ import EthLib.Consensus.Proofs.HonestAggregation
 /-!
 # Proofs: proposer unconditional payment in the network model
 
-We derive the head root at the attestation deadline for each tracked honest voter.
+Honest committee members whose stores head a block at its attestation deadline vote for it.
 
-It takes a timely proposal, synchrony, early processing and [fork-choice conditions][choice].
+Along a run, their votes in the epoch of its slot are same-slot votes at that slot.
 
-From Gloas, included same-slot votes can [release the payment][payments] at the next epoch's end.
+From Gloas, once their stake reaches the quorum, the end of the next epoch releases its payment.
+
+A timely honest proposal gives that head under synchrony and assumptions on the fork choice.
 
 [EIP-7732] calls this property proposer unconditional payment.
 
-See [arXiv 2405.00549v4][fcr] §2 for the network and §3.1 for how honest voters choose a head.
+See [arXiv 2405.00549v4][fcr] §2 for the network and §3.1 for the LMD-GHOST fork choice.
 
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
-[choice]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
-[payments]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-payments
 [fcr]: https://arxiv.org/abs/2405.00549v4
 -/
 
@@ -181,9 +181,9 @@ theorem Execution.slotPaymentReleased_of_headAtDeadline
 
 /-! ## From proposal to payment -/
 
-open Serialization.Ssz
-
 section SynchronousProposal
+
+open Serialization.Ssz
 
 variable {v : ValidatorIndex} {slot : Slot} {time n Δ : ℕ} {due : UInt64}
   {signed : SignedBeaconBlock preset fork} {root : Root}
@@ -214,7 +214,7 @@ variable {v : ValidatorIndex} {slot : Slot} {time n Δ : ℕ} {due : UInt64}
   (rooted : SszType.hashTreeRoot signed.message = .ok root)
   -- Its root differs from the value for no boost.
   (nonzero : root ≠ Vector.replicate 32 0)
-  -- Every block the proposer sends for this slot is this proposal.
+  -- An assumption on the proposer, which its duty implies: it sends one block for this slot.
   (uniqueSend : ∀ i (other : SignedBeaconBlock preset fork),
     e.events i = .send v (.block other) → other.message.slot = slot → other = signed)
   -- Only the named honest proposer can send its block first.
@@ -225,7 +225,7 @@ variable {v : ValidatorIndex} {slot : Slot} {time n Δ : ℕ} {due : UInt64}
   (dueOk : getAttestationDueMs config fork = .ok due)
   -- This deadline falls within the slot.
   (inSlot : due < config.SLOT_DURATION_MS)
-  -- Honest stores agree on blocks they both hold through the deadline.
+  -- An assumption on roots: honest stores agree on blocks they both hold through the deadline.
   (clear : ¬ HonestCollision (e := e) (time + due.toNat))
   -- Track a set of voters.
   (voters : Finset ValidatorIndex)
@@ -235,20 +235,20 @@ variable {v : ValidatorIndex} {slot : Slot} {time n Δ : ℕ} {due : UInt64}
   (processed : ∀ u ∈ voters, ∃ j, time + Δ ≤ (e.world j).time ∧
     (e.world j).time < time + due.toNat ∧
     UpToDate config checks sources (e.world j).time ((e.world j).view u) ((e.world j).state u) ∧
-    -- Through this time, up-to-date honest receivers admit delayed blocks that pass validation.
+    -- An assumption: up-to-date honest receivers admit delayed blocks that pass validation.
     BlocksAdmitted e 0 Δ (e.world j).time ∧
-    -- The proposal is fresh when sent, so it needs its own admission condition here.
+    -- The same assumption for the proposal, which is fresh when sent.
     (∀ state, ((e.world j).state u).validateOnBlock config checks sources signed root = .ok state →
       ∃ after, ((e.world j).state u).onBlock config checks sources signed = .ok after) ∧
-    -- The voter has the finalized checkpoint that the proposer had when it sent the block.
+    -- An assumption: the voter has the finalized checkpoint the proposer had when sending.
     ((e.world j).state u).finalizedCheckpoint = ((e.world n).state v).finalizedCheckpoint ∧
-    -- Its blocks of the slot name that proposer.
+    -- An assumption on the adversary: the voter's blocks of the slot name that proposer.
     (∀ (r : Root) (b : BeaconBlock preset fork), ((e.world j).state u).blocks[r]? = some b →
       b.slot = slot → b.proposerIndex = v) ∧
-    -- A held block cannot collide with the fresh proposal, which the proposer need not hold.
+    -- An assumption on roots: no held block collides with the proposal.
     ∀ b, ((e.world j).state u).blocks[root]? = some b →
       SszType.hashTreeRoot b = .ok root → b = signed.message)
-  -- Before the voter takes the proposal, its head and the parent share the dependent root.
+  -- An assumption on the head, at each earlier event where the voter lacks the proposal:
   (ancestry : ∀ u ∈ voters, ∀ m, (e.world m).time < time + due.toNat →
     let store := (e.world m).state u
     store.blocks[root]? = none →
@@ -261,21 +261,21 @@ variable {v : ValidatorIndex} {slot : Slot} {time n Δ : ℕ} {due : UInt64}
         store.blocks[common]? = some block ∧ dependentSlot ≤ block.slot ∧
         store.isAncestor { root := head.root } { root := common } = .ok true ∧
         store.isAncestor { root := signed.message.parentRoot } { root := common } = .ok true))
-  -- Each up-to-date voter that reads the filtered tree at the deadline lacks the anchor's parent.
+  -- An assumption on roots: an up-to-date voter at the deadline lacks the anchor's parent.
   (atDeadline : ∀ u ∈ voters, ∀ k,
     IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
     UpToDate config checks sources (e.world k).time ((e.world k).view u) ((e.world k).state u) →
     let store := (e.world k).state u
     ∀ nodes, store.getFilteredNodeTree config = .ok nodes →
     store.blocks[anchorBlock.parentRoot]? = none ∧
-      -- Once the voter holds and boosts the proposal, it is viable and the boost applies.
+      -- An assumption: once it holds and boosts the proposal, that is viable and boosted.
       (store.blocks[root]? = some signed.message → store.proposerBoostRoot = root →
         { root } ∈ nodes ∧ store.shouldApplyProposerBoost config network = .ok true ∧
         -- Its decision on the parent payload agrees with the head the proposer built on.
         (∀ parentHead extend, ((e.world n).state v).getHead config = .ok parentHead →
           store.shouldExtendPayload config network signed.message.parentRoot = .ok extend →
           extend = (parentHead.payloadStatus == .full)) ∧
-        -- Votes against the pending node weigh strictly less than the boost.
+        -- An assumption: votes against the pending node weigh less than the boost.
         ∃ score, store.getProposerScore config = .ok score ∧
           ∀ state, store.checkpointState store.justifiedCheckpoint = .ok state →
           ∀ lower, store.stakeAgainstNode lower state root < score.toNat))
@@ -317,16 +317,15 @@ theorem Execution.headAtDeadline_of_synchronous_proposal :
   have known := (forward j u receiver).reachable.finalized_known sound anchorSlot
     preset.slotsPerEpoch_toNat_pos window nonzeroState
   -- Synchrony delivers the parent and proposal, and the common checkpoint excludes a conflict.
-  rcases proposal.onBlock_ok_of_synchronous anchored start sync proposer receiver rooted arrived
-      caught known admitted fresh with accepted | conflict | collision
-  case inr.inl => exact (conflict (finalized ▸ proposal.finalizedOnChain)).elim
-  case inr.inr =>
-    obtain ⟨a, ha, b, hb, i, l, hi, hl, clash⟩ := collision
-    exact (clear ⟨a, ha, b, hb, i, l, hi.trans early.le, hl.trans early.le, clash⟩).elim
+  have accepted := (proposal.onBlock_ok_of_synchronous anchored start sync proposer receiver
+      rooted arrived caught known admitted fresh).resolve_right fun
+    | .inl conflict => conflict (finalized ▸ proposal.finalizedOnChain)
+    | .inr ⟨a, ha, b, hb, i, l, hi, hl, clash⟩ =>
+      clear ⟨a, ha, b, hb, i, l, hi.trans early.le, hl.trans early.le, clash⟩
   -- A collision with the proposal itself need not be a collision between two stores.
-  rcases proposal.held_of_synchronous anchored start sync proposer receiver rooted arrived
-      caught accepted with held | ⟨b, held, different, hash⟩
-  case inr => exact (different (distinct b held hash)).elim
+  have held := (proposal.held_of_synchronous anchored start sync proposer receiver rooted arrived
+      caught accepted).resolve_right fun ⟨b, stored, different, hash⟩ =>
+    different (distinct b stored hash)
   -- The anchor predates the slot, since the proposer built on an older head.
   obtain ⟨_, _, _, _, -, parentHeld, older, -⟩ := proposal.names
   have before := UInt64.lt_of_le_of_lt
@@ -352,7 +351,7 @@ theorem Execution.headAtDeadline_of_synchronous_proposal :
       rw [same, rooted, Except.ok.injEq] at hash
       exact hash.symm
   -- The successful head read supplies the filtered tree.
-  obtain ⟨nodes, _, tree, -⟩ := Store.getHead_leaf found
+  obtain ⟨nodes, -, tree, -⟩ := Store.getHead_leaf found
   obtain ⟨unknown, conditions⟩ := atDeadline u member k deadline ready nodes tree
   -- No other block took the boost in this slot, and the dependent roots agree at admission.
   obtain ⟨lower, boosted, leaf⟩ := boosted_leaf_of_proposal anchored anchorSlot start proposer
@@ -379,7 +378,7 @@ theorem Execution.headAtDeadline_of_synchronous_proposal :
   rw [← same, status]
   exact payload parentHead extend chosen decision
 
-/-- The next epoch queues the funded payment if included votes bring its weight to quorum. -/
+/-- The end of the next epoch queues the funded payment once its weight reaches the quorum. -/
 theorem Execution.slotPaymentReleased_of_synchronous_proposal
     -- The payment quorum is at least one gwei.
     (positive : preset.PaymentQuorumPositive)
