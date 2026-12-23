@@ -207,8 +207,12 @@ theorem ProposalAt.isAncestor_getHead_of_votes
   have reach := e.reachable_of_start (start v honest ▸ Store.Reachable.anchor anchored) n
   have lower := reach.parentsBelow anchorSlot unknown
   have current := proposal.currentSlot
-  refine Store.isAncestor_getHead_of_support_gt_conflicts lower gloas stateOk tree viable
-    found nextOk current active ?_ (margin lower) headOk
+  -- The slot of the proposal is one more than the slot of the block.
+  have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
+  simp only [UInt64.toNat_one] at sum
+  have after : block.slot < next := UInt64.lt_iff_toNat_lt.mpr (by omega)
+  refine Store.isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas lower gloas stateOk tree
+    viable found current after active ?_ (margin lower) headOk
   -- The deadline leaves time for each signed vote to reach the proposer.
   obtain ⟨begin, beginOk, timeEq⟩ := proposal.atStart
   obtain ⟨_, _, prevOk, dueOk, -⟩ := id deadline
@@ -243,15 +247,16 @@ theorem ProposalAt.isAncestor_getHead_of_votes
     LatestMessage.ofAttestation_rank_of_gloas gloas, dataSlot] at rank
   have latest := e.latestMessages_eq_duty_of_epoch_le slots anchored start honest hwJ vote
     dataEpoch seen signedBy read rank le_rfl le_rfl current (by
-      have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
-      simp only [UInt64.toNat_one] at sum
       simp [computeEpochAtSlot, UInt64.toNat_div, sum])
   -- A vote cast in the block's own slot supports its pending node.
   have pending := Store.getSupportedNode_of_same_slot (message := LatestMessage.ofAttestation a)
     gloas held (UInt64.le_of_eq dataSlot)
+  refine ⟨(some root, none), ?_, .refl _⟩
   rw [show w.toNat.toUInt64 = w from UInt64.ofNat_toNat]
-  simp [Store.latestNode, counted, latest, pending, Except.toOption,
-    ForkChoiceNode.toModel, PayloadStatus.toStatus]
+  simp only [Store.latestNode, List.contains_eq_mem, counted, decide_false,
+    Bool.false_eq_true, ↓reduceIte, latest, ForkChoiceNode.toModel, PayloadStatus.toStatus,
+    Except.toOption, Option.bind_some, pending, Option.map_some, Option.some.injEq,
+    Prod.mk.injEq, and_true]
   exact rootEq
 
 /-- With enough honest votes for the block, the proposer builds on its timely payload. -/

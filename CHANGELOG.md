@@ -617,9 +617,12 @@ Not yet released.
   `toRecordedRoot_le_of_contains`, `toRecordedRoot_conflicting_postForkRoots`, `toRecordedRoot_conflicting_finalized`, `checkpointWeights_epoch_lt_of_split` and `exists_forkedSets_of_split` (new) discharge parts of the premises of the forked accountable safety theorem.
   `header_binding` (`Consensus/Proofs/DirectSafety/Hashes.lean`) is now public.
 
-- In Lean, callers can derive that the next honest proposer's head goes through the previous slot's block ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, callers can derive that the next honest proposer's head goes through the previous slot's block ([#7201](https://github.com/ethereum/EthLib/pull/7201)).
   `ProposalAt.isAncestor_getHead_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) supplies this premise for payload extension and payment release.
-  It requires a viable node and timely delivery of checked honest votes whose stake exceeds all conflicting stake plus the proposer boost.
+  It requires a viable node, synchrony with a delay that fits before the next slot, and honest votes sent at the attestation deadline.
+  The votes must pass the committee and checkpoint checks, and their stake must exceed all conflicting stake in the proposer's store plus the proposer boost.
+  `Store.isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas` (new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`) states the step in the store.
+  Votes at or below a block that outweigh all conflicting votes plus the boost put it on the head's chain.
   `ProposalAt.extendsPayload_of_timely_of_votes` (new, same file) uses the two payload committee majorities and a viable full node to show that the proposal builds on the payload.
 
 - In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment that its builder owes ([#7032](https://github.com/ethereum/EthLib/pull/7032)).

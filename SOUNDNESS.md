@@ -13835,6 +13835,7 @@ The guide also lets a proposer build on the parent of a late head; that case is 
 `ProposalAt.isAncestor_getHead_of_votes` (same file) derives the head assumption at the event where the proposer sends the block.
 Take a set of honest validators who vote for the previous slot's block at its attestation deadline.
 Their votes must pass the committee check, and the proposer must read the target checkpoint of each vote on that block.
+That read is a premise, so the theorem needs no assumption on the anchor's epoch boundary or on nonzero state roots.
 The honest stores start at a common anchor and agree on blocks at each root through the proposal time.
 The proposer's store holds the previous block, and the parent root of the anchor names no block in that store.
 Assume synchrony with a delay bound strictly shorter than the time from the deadline to the next slot.
@@ -13843,10 +13844,13 @@ The proposer's up-to-date store counts them as the latest votes for the pending 
 
 The block must have a viable node.
 The voters must be active and unslashed in the justified state of the proposer.
-Their effective balances must sum to more than the weight of all conflicting latest votes plus the applicable proposer boost.
+Their effective balances must sum to more than the weight of all conflicting latest votes in the proposer's store, plus the applicable proposer boost.
 This bound includes conflicting votes of honest validators as well as those of the adversary.
-Then at each fork on the path to the pending node, the child on that path outweighs every viable sibling (`Store.isAncestor_getHead_of_support_gt_conflicts`, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`).
-For example, with no boost, a sibling of weight 41 beats a branch of weight 40 even if both payload committee votes pass.
+It is an assumption on the proposer's store, and no theorem yet bounds that conflicting weight from the network model.
+The voters are those of one slot, so an adversary whose latest votes on a rival branch outweigh them breaks the bound.
+Then at each fork on the path to the pending node, the child on that path outweighs every viable sibling (`Store.isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas`, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`).
+That theorem holds at any later slot, and it also counts votes for nodes below the pending node.
+For example, with no boost, a sibling of weight 41 beats a branch of weight 40 even if both payload committee majorities hold.
 Once the walk reaches the block, the two majorities suffice to select its viable full node over its empty node.
 `ProposalAt.extendsPayload_of_timely_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) combines the two steps.
 

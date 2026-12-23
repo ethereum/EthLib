@@ -11,7 +11,7 @@ Then the head descends from that block; from Gloas, on the payload-status nodes 
 
 From Gloas the boost must apply, and the block must build on the parent's payload node that wins.
 
-At the next slot, votes for a block can outweigh all conflicting votes plus the boost.
+From Gloas, votes that outweigh all conflicts plus the boost put a block on the head's chain.
 
 The boost is Buterin's [mitigation of balancing attacks][mitigation], "Proposed solution", step 3.
 
@@ -195,10 +195,10 @@ theorem stakeAgainstNode_eq_zero {lower : store.ParentsBelow} {root : Root}
   · exact notSubtree subtree
 
 /-- The head descends from a viable block whose votes outweigh all conflicts and the boost. -/
-theorem isAncestor_getHead_of_support_gt_conflicts
-    -- The viable nodes, the head, the block at `root` and the slot after it.
+theorem isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas
+    -- The viable nodes, the head, the block at `root` and the current slot.
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    {root : Root} {block : BeaconBlock preset fork} {current : Slot}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
     -- The justified state determines which validators count and their effective balances.
@@ -209,14 +209,15 @@ theorem isAncestor_getHead_of_support_gt_conflicts
     {status : PayloadStatus} (viable : { root, payloadStatus := status } ∈ nodes)
     -- The store holds the block at this root.
     (known : store.blocks[root]? = some block)
-    -- The slot after the block fits in 64 bits.
-    (nextOk : Uint64.addChecked block.slot 1 = .ok next)
-    -- The store is at that next slot.
-    (current : store.getCurrentSlot config = .ok next)
+    -- The store is at slot `current`.
+    (currentOk : store.getCurrentSlot config = .ok current)
+    -- The block is from an earlier slot.
+    (after : block.slot < current)
     -- The voters for the block are active and unslashed in the justified state.
     {backers : Finset ℕ} (active : backers ⊆ voters state)
-    -- Their latest votes count for its pending node.
-    (support : ∀ i ∈ backers, store.latestNode i.toUInt64 = some (some root, none))
+    -- Their latest votes count for its pending node or a node below it.
+    (support : ∀ i ∈ backers, ∃ node, store.latestNode i.toUInt64 = some node ∧
+      (nodeTree lower).Ancestor (some root, none) node)
     -- They outweigh all conflicting votes even if a rival gets the boost.
     (margin : store.stakeAgainstNode lower state root + store.boostScoreOfGloas config gloas <
       stake (balanceAt state) backers)
@@ -247,20 +248,20 @@ theorem isAncestor_getHead_of_support_gt_conflicts
     have heights := above.height_le
     rw [nodeTree_height, nodeTree_height] at heights
     simp only [blockTree_height_of nFound, blockTree_height_of known, ↓reduceIte] at heights
-    have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
-    simp only [UInt64.toNat_one] at sum
-    have fits := next.toNat_lt
-    refine isPreviousSlotPayloadDecision_eq_false nFound current ?_ ?_
+    have slotLt := UInt64.lt_iff_toNat_lt.mp after
+    have fits := current.toNat_lt
+    refine isPreviousSlotPayloadDecision_eq_false nFound currentOk ?_ ?_
     · split at heights <;> omega
     split at heights
     · exact .inl ‹_›
     · exact .inr (by omega)
   intro p _ c _ d _ _ cChild dChild toward other
-  -- Each vote for the pending node counts for the child on the path to it.
+  -- Each vote at or below the pending node counts for the child on the path to it.
   have onPath : stake (balanceAt state) backers ≤
       weight (voters state) (balanceAt state) (nodeView lower nodes) c.toModel := by
     refine stake_mono fun i hi => ?_
-    exact Finset.mem_filter.mpr ⟨active hi, _, support i hi, toward⟩
+    obtain ⟨node, latest, under⟩ := support i hi
+    exact Finset.mem_filter.mpr ⟨active hi, node, latest, toward.trans under⟩
   -- Every vote for a sibling conflicts with the pending node.
   have offPath : weight (voters state) (balanceAt state) (nodeView lower nodes) d.toModel ≤
       store.stakeAgainstNode lower state root := by
