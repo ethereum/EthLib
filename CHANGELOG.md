@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Altair, the Beacon API ideal attestation rewards compute at the last slot of an epoch past the first ([#7211](https://github.com/ethereum/EthLib/pull/7211)).
+  `idealAttestationRewards_ok_of_lt_altair` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) states it with `RewardsFitBeforeAltair`, which holds on mainnet and minimal for a budget of `2^57` Gwei (`rewardsFitBeforeAltair_mainnet`, `rewardsFitBeforeAltair_minimal`).
+  Its other hypotheses are those of `processRewardsAndPenalties_total_of_lt_altair`, or follow from them.
+  `getBaseReward_exists_le_of_lt_altair` (was the private `getBaseReward_le_of_lt_altair`), `baseRewardBoundBeforeAltair_mono`, `getMatchingHeadAttestations_exists_ok` (was the private `getMatchingHeadAttestations_previous`) and `componentDelta_exists_ok` (`Consensus/Proofs/Transition/Totality/RewardsBeforeAltair.lean`) are now public, and so is `getAttestingBalance_exists_ok` (`Consensus/Proofs/Transition/Totality/Justification.lean`).
+  No existing public statement changes.
+
 - In Lean, the trie node composition builds an extension or a branch that the shape of its keys determines ([#7213](https://github.com/ethereum/EthLib/pull/7213)).
   `patricialize_extension` (new, `Execution/Proofs/Trie/Proof.lean`) gives the extension over a nonempty segment that every path goes on with from the level, when two keys part right after it.
   `patricialize_branch` (new, same file) gives the branch, with the value of the last key that ends at the level, when two keys part there.
