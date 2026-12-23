@@ -743,10 +743,10 @@ theorem PqLateContinuationSteps.toConditions (valid : config.CommitteeCountsVali
     -- Then the state meets the full conditions of the PQ continuation.
     PqLateContinuationConditions config checks honest payloadVote key vrfSeed signing late
       proposals gap w :=
-  ⟨steps.pq, steps.room, steps.slot,
-    shuffleRoom_of_size_le_of_pq valid w.state fit steps.pq steps.room,
-    committees_of_size_le_of_pq valid w.state parameters fit steps.pq steps.room,
-    steps.committeeSizes, steps.propose⟩
+  { pq := steps.pq, room := steps.room, slot := steps.slot,
+    shuffleRoom := shuffleRoom_of_size_le_of_pq valid w.state fit steps.pq steps.room,
+    committees := committees_of_size_le_of_pq valid w.state parameters fit steps.pq steps.room,
+    committeeSizes := steps.committeeSizes, propose := steps.propose }
 
 /-- Plausible liveness from PQ with late votes, with shuffle room and committees from the key cap.
 
