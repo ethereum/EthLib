@@ -15,6 +15,8 @@ The powers helper returns powers.
 The decoding of a blob is described on its success and its failure paths.
 
 Evaluation at a domain point is a table lookup.
+
+The vanishing polynomial takes at each point the product of the point minus each root.
 -/
 
 @[expose] public section
@@ -847,7 +849,7 @@ private theorem foldlM_vanishing_eval (xs : List Fr)
       rw [ih q h, evalPolyAt_mulPoly x hq, evalPolyAt_linear_factor, List.map_cons,
         List.prod_cons, Fr.mul_assoc]
 
-/-- Evaluating a vanishing polynomial at any point gives the product of its linear factors. -/
+/-- A built vanishing polynomial takes at each point the product of the point minus each root. -/
 theorem evalPolyAt_vanishingPolynomialcoeff {xs : Array Fr} {v : PolynomialCoeff}
     -- The vanishing polynomial construction succeeds.
     (h : vanishingPolynomialcoeff xs = .ok v)
@@ -858,6 +860,7 @@ theorem evalPolyAt_vanishingPolynomialcoeff {xs : Array Fr} {v : PolynomialCoeff
   rw [foldlM_vanishing_eval xs.toList #[Fr.one] v x h, evalPolyAt_singleton, Fr.one_mul]
 
 /-- A list of field elements containing zero has product zero. -/
+-- Mathlib's version needs the field instance on `Fr`, which this file does not import.
 private theorem prod_eq_zero_of_mem : ∀ {xs : List Fr}, Fr.zero ∈ xs → xs.prod = Fr.zero
   | [], h => nomatch h
   | x :: xs, h => by
