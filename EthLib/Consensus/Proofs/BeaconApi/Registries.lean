@@ -433,7 +433,7 @@ private theorem exists_builderStatus_eq_ok_of_lt {state : BeaconState preset for
     · exact ⟨.active, rfl⟩
     · exact ⟨.pending, rfl⟩
 
-/-- With no identifier and no filter, the builders answer lists each 64-bit index in order. -/
+/-- With no identifier and no filter, the builders answer lists each registry index below 2^64. -/
 theorem map_index_stateBuilders_nil_nil (state : BeaconState preset fork)
     -- The state is from Gloas.
     (gloas : .glamsterdam ≤ fork) :
