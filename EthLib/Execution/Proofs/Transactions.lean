@@ -42,6 +42,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameSupply
 public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.FrameTransientStorage
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
+public import EthLib.Execution.Proofs.Transactions.FrameVerify
 public import EthLib.Execution.Proofs.Transactions.FrameWitness
 public import EthLib.Execution.Proofs.Transactions.FrameViewMap
 public import EthLib.Execution.Proofs.Transactions.FirstFrameView
@@ -52,6 +53,7 @@ public import EthLib.Execution.Proofs.Transactions.HasClaim
 public import EthLib.Execution.Proofs.Transactions.IndicatorsKept
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.KeepsNonceOrCode
+public import EthLib.Execution.Proofs.Transactions.LeanSphincsApproval
 public import EthLib.Execution.Proofs.Transactions.LeanSphincsFloorCapacity
 public import EthLib.Execution.Proofs.Transactions.LoggedMoves
 public import EthLib.Execution.Proofs.Transactions.LogsPaid
