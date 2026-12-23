@@ -236,7 +236,8 @@ private theorem cellChallengeInput_data (x : CellBatch) :
       ((ByteOrder.toBE 8 x.commitments.size).toList ++
       ((ByteOrder.toBE 8 x.cellIndices.size).toList ++
       -- Then the commitments and the cell blocks.
-      (x.commitments.toList.flatMap (fun c => c.bytes.toList) ++ x.cells.flatMap cellBlock))))) := by
+      (x.commitments.toList.flatMap (fun c => c.bytes.toList) ++
+        x.cells.flatMap cellBlock))))) := by
   simp only [CellBatch.challengeInput, cellBatchChallengeInput, CellBatch.cells,
     ← Array.foldl_toList]
   rw [foldl_data _ cellBlock ?step, foldl_data _ (fun c => c.bytes.toList)
