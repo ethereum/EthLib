@@ -5051,6 +5051,9 @@ The opening frame is still read as usual, then the stream is closed at once, so 
 The source also allows buffering such streams instead, in a bounded buffer; EthLib does not.
 The session counts the backlog as it goes, and `backlog_eq` proves that the count is that of the waiting streams in the table.
 `run_backlog` proves that a run of accepted frames keeps the backlog at most 256, and `run_backlog_empty` gives the bound for every run from an empty session.
+`run_remoteSyn_exists_ok_iff` takes a burst of Window Updates from the peer, each with SYN alone and no delta, on a table of open streams: it is accepted iff its IDs rise strictly past the peer's highest ID and have the peer's parity.
+`run_remoteSyn_backlog` and `run_remoteSyn_find?` prove that an accepted burst opens a stream for the first IDs of the burst, as many as the backlog has room for, and leaves every other ID as it was.
+`run_remoteSyn_remoteMax` proves that the peer's highest ID ends at the last ID of the burst, refused or not; a later SYN at or below it is `reusedId`.
 The export decodes every frame first, so the table does not check the size of the data again.
 
 ### The transaction pool of the eth protocol

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a burst of yamux Window Updates from the peer, each with SYN alone and no delta, is characterized ([#7196](https://github.com/ethereum/EthLib/pull/7196)).
+  When the table holds only open streams, with nonzero IDs at most the highest ID of their opener, the burst is accepted iff its IDs rise strictly past the peer's highest ID and have the peer's parity.
+  After an accepted burst, the backlog grows by its length, up to the room left before the bound of 256, and only the first IDs that fit open a stream.
+  The peer's highest ID ends at the last ID of the burst, refused or not.
+
 - In Lean, under the state gas meter of EIP-8037, a static message uses no state gas, and a covered run keeps the ledger of state gas ([#7194](https://github.com/ethereum/EthLib/pull/7194)).
   The ledger is the state gas used less that of the fresh slots, as `slotLedger` (new in #7192) states it.
   From Glamsterdam, a static message that starts from its own meter ends with no state gas used and the fresh slots it started with.
