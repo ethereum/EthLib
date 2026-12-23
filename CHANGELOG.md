@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an EIP-7702 authorization applied again, right after it applies without error, changes nothing, at every fork and under every gas meter ([#7167](https://github.com/ethereum/EthLib/pull/7167)).
+  Once an authority accepts an authorization, its nonce has grown by one, so it refuses every authorization at the nonce that it used.
+  Two equal authorizations next to each other in a list give the result of one.
+  `authorityAccepts_applyAuthorization_eq_false`, `applyAuthorization_repeat` and `foldlM_applyAuthorization_append_cons_cons_self` (new, `Execution/Proofs/Transactions/Authorization.lean`) prove it.
+
 - In Lean, the alt_bn128 twist over `Fp2` is cyclic with exactly `q (2 p - q)` points, and its Frobenius map `pi` satisfies `pi^2 - (6 u^2 + 1) pi + p = 0` ([#7169](https://github.com/ethereum/EthLib/pull/7169)).
   Three fast `G_2` subgroup checks accept exactly the points `Q` of the twist with `q Q = O`, the check of ECPAIRING.
   They come from El Housni, Guillevic and Piellard (ePrint 2022/352) and from Dai, Lin, Zhao and Zhou (ePrint 2022/348).
