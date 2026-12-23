@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the stored targets of a slasher bound those at nearby epochs of a fixed window, so a span update can stop early ([#7204](https://github.com/ethereum/EthLib/pull/7204)).
+  `Spans.exists_minTarget_le_of_le` (new, `Consensus/Proofs/Slasher.lean`) shows that a stored least target gives one at most it at each earlier epoch of the window.
+  `Spans.exists_le_maxTarget_of_le_of_lt` (new, same file) shows that a stored greatest target gives one at least it at each later epoch of the window before that target.
+
 - In Lean, `valuationAtO` extends `orderAtO` to a valuation of any fraction field of a Weierstrass curve's coordinate ring ([#7202](https://github.com/ethereum/EthLib/pull/7202)).
   `exists_pow_valuationAtO_of_pole` (new, `Cryptography/Proofs/MillerValuation.lean`) proves that every valuation into `ℤᵐ⁰` trivial on `F` with a pole at `x` is a positive power of `valuationAtO`.
   `eq_valuationAtO_iff` (new) proves that `valuationAtO` is the only one with the value `exp (-1)` at `uniformizerAtO`, which is `-x / y`.

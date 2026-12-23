@@ -492,6 +492,61 @@ theorem maxTarget_recordAll {first epoch : Epoch} {votes : List AttestationData}
     dsimp only [Option.map]
     rw [UInt64.add_comm, UInt64.sub_add_cancel]
 
+/-- In the window, a stored least target gives one at most it at each earlier epoch. -/
+theorem exists_minTarget_le_of_le {first earlier later laterTarget : Epoch}
+    {votes : List AttestationData}
+    -- The earlier epoch is not before the window.
+    (notBeforeWindow : first ≤ earlier)
+    -- The earlier epoch is at most the later one.
+    (ordered : earlier ≤ later)
+    -- The later epoch stores a least target.
+    (stored : (recordAll first votes : Spans window).minTarget later = some laterTarget) :
+    -- The earlier epoch stores a least target too, at most the one at the later epoch.
+    ∃ earlierTarget,
+      (recordAll first votes : Spans window).minTarget earlier = some earlierTarget ∧
+        earlierTarget ≤ laterTarget := by
+  -- A successful read puts the later epoch in the window.
+  by_cases inside : first ≤ later ∧ (later - first).toNat < window
+  case neg => simp [minTarget, position?, first_recordAll, inside] at stored
+  have offset : (earlier - first).toNat ≤ (later - first).toNat := by
+    rw [UInt64.toNat_sub_of_le _ _ notBeforeWindow, UInt64.toNat_sub_of_le _ _ inside.1]
+    exact Nat.sub_le_sub_right (UInt64.le_iff_toNat_le.mp ordered) _
+  rw [minTarget_recordAll inside] at stored
+  rw [minTarget_recordAll ⟨notBeforeWindow, Nat.lt_of_le_of_lt offset inside.2⟩, minSpan]
+  -- The vote that gives the least target at the later epoch also has its source after the earlier.
+  refine ⟨_, List.min?_eq_some_min (List.ne_nil_of_mem ?mem), List.min_le_of_mem ?mem⟩
+  have member := List.min?_mem stored
+  simp only [List.mem_map, List.mem_filter, decide_eq_true_eq] at member ⊢
+  obtain ⟨vote, ⟨keptVote, source⟩, target⟩ := member
+  exact ⟨vote, ⟨keptVote, UInt64.lt_of_le_of_lt ordered source⟩, target⟩
+
+/-- In the window, a stored greatest target gives one at least it at each later epoch before it. -/
+theorem exists_le_maxTarget_of_le_of_lt {first earlier later earlierTarget : Epoch}
+    {votes : List AttestationData}
+    -- The earlier epoch is at most the later one.
+    (ordered : earlier ≤ later)
+    -- The later epoch is not past the window.
+    (notPastWindow : (later - first).toNat < window)
+    -- The earlier epoch stores a greatest target.
+    (stored : (recordAll first votes : Spans window).maxTarget earlier = some earlierTarget)
+    -- The later epoch is before that target.
+    (beforeTarget : later < earlierTarget) :
+    -- The later epoch stores a greatest target too, at least the one at the earlier epoch.
+    ∃ laterTarget,
+      (recordAll first votes : Spans window).maxTarget later = some laterTarget ∧
+        earlierTarget ≤ laterTarget := by
+  -- A successful read puts the earlier epoch in the window.
+  by_cases inside : first ≤ earlier ∧ (earlier - first).toNat < window
+  case neg => simp [maxTarget, position?, first_recordAll, inside] at stored
+  rw [maxTarget_recordAll inside] at stored
+  rw [maxTarget_recordAll ⟨UInt64.le_trans inside.1 ordered, notPastWindow⟩, maxSpan]
+  -- The vote that gives the greatest target at the earlier epoch spans the later one.
+  refine ⟨_, List.max?_eq_some_max (List.ne_nil_of_mem ?mem), List.le_max_of_mem ?mem⟩
+  have member := List.max?_mem stored
+  simp only [List.mem_map, List.mem_filter, decide_eq_true_eq] at member ⊢
+  obtain ⟨vote, ⟨⟨keptVote, -⟩, source⟩, rfl⟩ := member
+  exact ⟨vote, ⟨⟨keptVote, beforeTarget⟩, UInt64.lt_of_lt_of_le source ordered⟩, rfl⟩
+
 /-- The stored check reports a new vote from the window exactly when the least span does.
 
 The span is over the kept votes. -/

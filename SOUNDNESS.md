@@ -8145,6 +8145,28 @@ On the kept votes, only the greatest span of the list rule may still report such
 These are facts about the stored spans: of two conflicting votes, the checks still report the one that arrives second.
 The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.
 
+The model writes every entry that a vote updates.
+An update that walks the entries one at a time may stop once a stored target is already as good as the new one.
+Take a vote with source `s` in the window and target `c` at least `s`.
+Recording it sets the least target at each epoch of the window before `s` to at most `c`.
+A walk visits those epochs backward from `s - 1`.
+Recording it also sets the greatest target at each epoch strictly between `s` and `c` to at least `c`.
+A walk visits those epochs forward from `s + 1`.
+The stop test compares target epochs, not distances: one stored target bounds the entries at other epochs, where its distance differs.
+An empty entry gives no stored target to compare, so the update writes it and goes on.
+
+Suppose the backward walk reads a least target `t` at epoch `j`, with `t <= c`.
+`exists_minTarget_le_of_le` shows that each epoch of the window up to `j` stores a least target at most `t`, so at most `c`.
+The remaining writes change nothing, so the walk can stop.
+
+Suppose the forward walk reads a greatest target `t` at epoch `i`, with `c <= t`.
+`exists_le_maxTarget_of_le_of_lt` shows that each epoch of the window from `i` and before `t` stores a greatest target at least `t`, so at least `c`.
+The walk visits only epochs before `c`, so the remaining writes change nothing and it can stop.
+The bound before `t` is needed: take a window from epoch 0 of eight epochs and a single vote with source 2 and target 5.
+It gives a greatest target of 5 at epoch 4, but none at epoch 5.
+
+Both facts hold for the spans of one fixed window; the walk that stops is argued here, not modelled.
+
 ### Optimistic sync
 
 `Consensus/ForkChoice/OptimisticSync.lean` holds the optimistic sync from Bellatrix: the blocks that a node imports before the execution layer judges their payload.
