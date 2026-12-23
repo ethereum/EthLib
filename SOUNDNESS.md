@@ -11891,8 +11891,14 @@ So from Altair, with a quotient of at least 2, the answer never gets the error o
 The exports read only the mainnet and minimal presets, which set that quotient to `3 * 2^24` at Altair and `2^24` from Bellatrix.
 A caller can replace the score bias of the configuration, but not the quotient, so only a preset built by hand breaks that condition.
 When both the quotient and the score bias are 1, an inactivity penalty is the effective balance times the inactivity score.
-A state built by hand can bring that product strictly between `2^63` and `2^64`, and the answer can then get the error of that check.
-No theorem states that case.
+A state built by hand can bring that product strictly between `2^63` and `2^64`, and the answer then gets the error of that check.
+`attestationRewardsResponse_outOfRangeState` (`Consensus/Proofs/BeaconApi/RewardsOutOfRange.lean`) shows such a state.
+It is at the last slot of epoch 1.
+Its preset is mainnet with a quotient of 1 at Altair, and its configuration is mainnet with a score bias of 1.
+Its one validator set no flag, and has an effective balance of 2048 ETH and an inactivity score of `5 * 10^6`.
+So the hypothesis on the quotient of `attestationRewardsResponse_ne_rewardOutOfRange_of_altair` cannot be dropped.
+Before Electra the transition caps each effective balance at 32 ETH, so no run of the transition reaches that state.
+No theorem states which reachable states get that error.
 A sync committee reward never leaves the range, and `syncCommitteeRewards_reward_lt` shows that each lies strictly between `-2^58` and `2^58`.
 So `syncCommitteeRewardsResponse_of_syncCommitteeRewards` shows that, from Altair, the answer serves every list of sync committee rewards that computes.
 `syncCommitteeRewardsResponse_ne_rewardOutOfRange` shows that it never gets the error of that check.

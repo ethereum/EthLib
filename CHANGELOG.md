@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a state built by hand gets the out-of-range error of the attestation rewards endpoint ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), closes [#7004](https://github.com/ethereum/EthLib/issues/7004)).
+  The preset is mainnet with an inactivity penalty quotient of 1 at Altair, and the configuration is mainnet with a score bias of 1.
+  `attestationRewardsResponse_outOfRangeState` (new, `Consensus/Proofs/BeaconApi/RewardsOutOfRange.lean`) states it, so `attestationRewardsResponse_ne_rewardOutOfRange_of_altair` needs its hypothesis on the quotient.
+  No existing statement changes.
+
 - In Lean, `VoteCoverage.included` gives the votes that blocks of an anchored epoch include for voters outside its missed set ([#7200](https://github.com/ethereum/EthLib/pull/7200)).
   Each vote needs time for both deliveries, successful aggregation and a later proposal on the same chain whose body holds the proposer's attestation for a group with the aggregate.
   From Altair, an unslashed quorum of those voters can justify that epoch's checkpoint.
