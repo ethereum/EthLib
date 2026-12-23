@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, `getLatestBlockSlot_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states `get_latest_block_slot` on every input, as the specification reads it.
-  A parent slot at or before the slot of the vote answers.
+- In Lean on the PQ branch, `getLatestBlockSlot_eq_ok_iff` (new, `Consensus/Proofs/Participation.lean`) characterizes the latest block slot on every input ([#7175](https://github.com/ethereum/EthLib/pull/7175)).
+  A parent slot at or before the slot of the vote is the answer.
   Otherwise the slot of the vote must read a root, and the answer is the start of the run of slots that read that root.
+  When the parent slot is at or before the slot of the vote, [#7114](https://github.com/ethereum/EthLib/pull/7114) only bounded the answer by that slot, and it proved no converse.
+  `coverage/characterizes.txt` claims the theorem as the contract of `getLatestBlockSlot`.
   The run stops at slot 0, at the oldest root that the state keeps, or after a slot with another root.
   Earlier, [#7114](https://github.com/ethereum/EthLib/pull/7114) proved that an answer before the parent slot starts such a run, and that every answer is at most the slot of the vote.
   The forward direction reuses its search lemma.
