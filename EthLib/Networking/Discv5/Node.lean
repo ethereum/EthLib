@@ -193,8 +193,7 @@ structure LocalNode where
   staticKey : Fn
   /-- The node ID of the node. -/
   nodeId : NodeId
-  /-- The record of the node, which a handshake packet carries when the peer has no copy or an
-  older one. -/
+  /-- The record of the node, sent in a handshake when the peer's copy is missing or older. -/
   record : ByteArray
   /-- The sequence number of the record of the node. -/
   enrSeq : UInt64
@@ -329,8 +328,7 @@ def receiveWhoareyou (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
       | some destKey =>
         -- A new session, whose count of outgoing messages starts at 0.
         let nonce := counterNonce 0 rand.nonceTail
-        -- Step 3: node A includes its record when the `enr-seq` of the challenge is lower than
-        -- its own sequence number.
+        -- Step 3: node A includes its record when the challenge's `enr-seq` is below its own.
         --
         -- Handshake Message Packet: when `enr-seq` is zero, the record must be sent.
         --
