@@ -14183,7 +14183,8 @@ It has the execution address of the first deposit, and the sum of both amounts a
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#why-are-deposits-no-longer-signed) names this as the risk that a first deposit is front-run, and names the preregistrations of EIP-8205 as the defence.
 EthLib models no preregistration at PQ, so nothing in EthLib prevents a first deposit from being front-run.
 
-A validator whose registration for itself survives the upgrade to PQ, since its key is the legacy key of no validator, keeps that key after it.
+The upgrade to PQ keeps a registration of a validator for itself when its key is the legacy key of no validator.
+That validator then holds the registered key.
 `findIdx?_registeredKey_of_chainSteps` (`Consensus/Proofs/Transition/PqRegisteredKey.lean`) proves that, along a chain from the upgraded state, the search for that key finds the registered validator itself.
 It uses only that no two registrations share a key.
 That holds at every state of a run from genesis and after its next slot, which the upgrade reads (`Run.pqRegistrationsDistinct` and `advanceSlot_pqRegistrationsDistinct`, `Consensus/Proofs/Transition/ValidatorKeysPq.lean`).
