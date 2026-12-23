@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, summing an unfiltered Beacon API sync committee rewards answer over distinct members equals the participant reward times twice the signed seats minus the preset committee size ([#7132](https://github.com/ethereum/EthLib/pull/7132)).
-  `seatsReward_eq` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) expresses a member's net reward as the participant reward times its signed minus unsigned seats.
-  `syncCommitteeRewards_sum`, `syncCommitteeRewards_sum_pos_iff`, and `syncCommitteeRewards_sum_eq_zero_iff` (new, same file) prove the total formula and characterize when it is positive or zero.
+- In Lean, the Beacon API sync committee rewards of every member sum to the participant reward times the signed seats minus the unsigned seats ([#7132](https://github.com/ethereum/EthLib/pull/7132)).
+  `syncCommitteeRewards_sum` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) proves that sum for a request that names no validator, counting the set bits of the sync aggregate.
+  `seatsReward_eq` (new, same file) writes the reward of one validator as the participant reward times twice its signed seats minus all its seats.
 
 - In Lean, the conversion of an RFC 8259 value to a document is characterized for numbers, arrays, and objects ([#7126](https://github.com/ethereum/EthLib/pull/7126)).
   `Number.toJsonNumber_eq_none_iff` (new, `Base/Proofs/Json/Document.lean`) proves that a number has no Lean JSON number exactly when its power of ten exceeds 100000, the limit EthLib sets under RFC 8259 §9.

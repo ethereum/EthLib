@@ -86,7 +86,7 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1485 | 99 |
+| phase0 | 1486 | 99 |
 | altair | 1504 | 101 |
 | bellatrix | 1513 | 101 |
 | shapella | 1524 | 101 |
@@ -11642,13 +11642,13 @@ The entry is empty exactly when the validator signed none of these votes.
 
 The sync committee rewards of a block are in the same module, read from the state that the sync aggregate step of the block reads.
 `syncCommitteeRewards_reward` shows that the reward of a member is the sum over its seats of the participant reward that the transition computes, counted for a seat that signed and against a seat that did not.
+`seatsReward_eq` writes that sum as the participant reward times twice the signed seats of the member minus all its seats.
 `syncCommitteeRewards_indices` shows that the answer names each requested member once, in increasing order of index.
 `syncCommitteeRewards_balance` shows that the sync aggregate step moves the balance of a member that is not the proposer by exactly its reward.
 `syncCommitteeRewards_balance_of_proposer` shows that the proposer moves by its reward plus its share of the reward of each seat that signed.
-`seatsReward_eq` writes a member's net reward as the participant reward times its signed minus unsigned seats.
-`syncCommitteeRewards_sum` sums an unfiltered answer over distinct members to the participant reward times the signed margin.
-`syncCommitteeRewards_sum_pos_iff` and `syncCommitteeRewards_sum_eq_zero_iff` characterize when that sum is positive or zero.
 Both assume that the balance covers the participant reward once per seat of the member, since a balance stops at zero.
+`syncCommitteeRewards_sum` shows that the rewards of an answer for every member sum to the participant reward times the difference between the set and the unset bits of the sync aggregate.
+That sum counts the amounts of the answer, before any balance stops at zero, and leaves out the share of the proposer.
 `syncCommitteeRewardsResponse_ok` shows that an answer comes only from a state of Altair or later, and lists the rewards of the request; `syncCommitteeRewardsResponse_of_lt_altair` shows code 400 before Altair.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
 It checks the selection of named members once each, by index or key, and code 400 for an invalid identifier and for a state before Altair.

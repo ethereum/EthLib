@@ -1771,6 +1771,7 @@ touched dencun EthLib.Consensus.BeaconApi.rootError
 touched pectra EthLib.Consensus.BeaconApi.rootError
 touched fusaka EthLib.Consensus.BeaconApi.rootError
 touched glamsterdam EthLib.Consensus.BeaconApi.rootError
+touched phase0 EthLib.Consensus.BeaconApi.seatsReward
 touched altair EthLib.Consensus.BeaconApi.seatsReward
 touched bellatrix EthLib.Consensus.BeaconApi.seatsReward
 touched shapella EthLib.Consensus.BeaconApi.seatsReward
