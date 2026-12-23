@@ -13950,7 +13950,7 @@ The selected voters must be active and unslashed in the proposer's justified sta
 If the empty node is viable, their stake must cover its weight, including any proposer boost it receives.
 `Store.isAncestor_full_getHead_of_empty_weight_le` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that the full node wins even on a tie at slot 102.
 It holds at every slot except the one after the block, where the payload committee decides instead.
-The proposal names the block at slot 100 as its parent and builds on the execution hash in that block's bid.
+The proposal names the block at slot 100 as its parent and builds on the block hash in that block's bid.
 This result still assumes the ancestry of the pending node and the votes of the payload committee in the voters' stores.
 
 No theorem states these remaining cases of reveal safety:

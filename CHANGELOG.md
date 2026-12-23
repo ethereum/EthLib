@@ -675,10 +675,11 @@ Not yet released.
   `header_binding` (`Consensus/Proofs/DirectSafety/Hashes.lean`) is now public.
 
 - In Lean, `ProposalAt.extendsPayload_of_skipped_slot` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) proves when an honest proposer extends a timely, available payload after one skipped slot ([#7217](https://github.com/ethereum/EthLib/pull/7217)).
-  Under the ancestry, viability and delivery assumptions, the proposer's store counts the latest votes of the selected honest validators for the full node.
-  If the empty node is viable, their stake must cover its weight, including any boost it receives.
-  The proposal then names the block as its parent and builds on the execution block hash of its bid.
-  `Store.isAncestor_full_getHead_of_empty_weight_le` (new, `Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that, except in the slot after a block, the head takes its viable full node unless the empty node is heavier.
+  The proposer and the selected honest voters hold the block and no child of it in the skipped slot, and their heads go through its pending node.
+  Each voter sees payload committee majorities for timeliness and data availability, and the votes reach the proposer in time.
+  If the empty node is viable, the voters' stake must cover its weight, including any boost it receives.
+  The proposal then names the block as its parent and builds on the block hash of its bid.
+  `Store.isAncestor_full_getHead_of_empty_weight_le` (new, `Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that, except in the slot after a block, a head through its pending node takes its viable full node unless the empty node is heavier.
 
 - In Lean, callers can derive that the next honest proposer's head goes through the previous slot's block ([#7201](https://github.com/ethereum/EthLib/pull/7201)).
   `ProposalAt.isAncestor_getHead_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) supplies this premise for payload extension and payment release.
