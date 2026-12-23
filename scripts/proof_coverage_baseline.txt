@@ -1038,6 +1038,13 @@ touched pectra EthLib.Consensus.BeaconApi.fieldSpelling
 touched fusaka EthLib.Consensus.BeaconApi.fieldSpelling
 touched glamsterdam EthLib.Consensus.BeaconApi.fieldSpelling
 touched phase0 EthLib.Consensus.BeaconApi.finalityCheckpoints
+touched altair EthLib.Consensus.BeaconApi.finalityCheckpoints
+touched bellatrix EthLib.Consensus.BeaconApi.finalityCheckpoints
+touched shapella EthLib.Consensus.BeaconApi.finalityCheckpoints
+touched dencun EthLib.Consensus.BeaconApi.finalityCheckpoints
+touched pectra EthLib.Consensus.BeaconApi.finalityCheckpoints
+touched fusaka EthLib.Consensus.BeaconApi.finalityCheckpoints
+touched glamsterdam EthLib.Consensus.BeaconApi.finalityCheckpoints
 touched phase0 EthLib.Consensus.BeaconApi.finalityUpdateEvent
 touched altair EthLib.Consensus.BeaconApi.finalityUpdateEvent
 touched bellatrix EthLib.Consensus.BeaconApi.finalityUpdateEvent

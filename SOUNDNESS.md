@@ -87,13 +87,13 @@ The report itself also prints the number of rules at each fork.
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
 | phase0 | 1486 | 99 |
-| altair | 1504 | 101 |
-| bellatrix | 1513 | 101 |
-| shapella | 1524 | 101 |
-| dencun | 1536 | 101 |
-| pectra | 1562 | 101 |
-| fusaka | 1569 | 101 |
-| glamsterdam | 1680 | 107 |
+| altair | 1505 | 101 |
+| bellatrix | 1514 | 101 |
+| shapella | 1525 | 101 |
+| dencun | 1537 | 101 |
+| pectra | 1563 | 101 |
+| fusaka | 1570 | 101 |
+| glamsterdam | 1681 | 107 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -10950,13 +10950,13 @@ The store keeps only the states after blocks, so this describes the answer of Et
 A state before finalization, whose finalized epoch is still 0, reports a finalized checkpoint of epoch 0 and the zero root, as the source says it should.
 A justified checkpoint at epoch 0 is reported with the zero root too.
 Both follow from `GenesisCheckpointsZero.of_chainSteps`, which shows that along a chain each checkpoint at epoch 0 keeps the zero root.
-`GenesisCheckpointsZero.of_reachable` lifts this to every block state in a reachable store.
-`finalityCheckpoints_of_resolveStateId_reachable` extends it to states resolved by the API when a chain from deposit genesis reaches the anchor.
 Justification returns the state unchanged when `getCurrentEpoch state ≤ GENESIS_EPOCH + 1`, as `processJustificationAndFinalization_reads` states.
 Later it justifies only the previous or the current epoch, and copies the other checkpoints, by `weighJustificationAndFinalization_checkpoints`.
 The current epoch is then at least 2, so both epochs are after epoch 0, by `getPreviousEpoch_toNat`.
 The slot step, the rest of the epoch transition, each block and each upgrade copy the three checkpoints.
 Their frames say so: `frame_processSlot`, `processEpoch_frame`, `frame_processBlock` and `upgradeFrame_upgradeNext`.
+`GenesisCheckpointsZero.of_reachable` shows that each checkpoint at epoch 0 keeps the zero root in each state that a reachable store keeps, when the anchor state has it.
+`finalityCheckpoints_of_resolveStateId` then gives the answer for each state that an identifier names, when a chain from the genesis state of deposits reaches the anchor state.
 `pendingDeposits_error_iff` and the five theorems beside it show that each field that a fork adds gives the error with code 400 exactly when the state is before that fork.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_state_queries.py`) checks the root against the hash tree root of the state.
 It checks each other answer against the JSON of the whole state, on one state of the minimal preset per fork, with a distinct value in each field that a query reads.
@@ -12178,8 +12178,9 @@ Points that remain open:
   `Run.getRandaoMix_of_lt` shows that each held epoch before the start of the run keeps its mix.
   `Run.getSeed_eq_fold` gives the seed of an epoch from that fold, up to the epoch `MIN_SEED_LOOKAHEAD + 1` before it, when the run holds that epoch.
 - The source says that a state before finalization reports epoch 0 and the zero root.
-  `finalityCheckpoints_of_genesis_chainSteps` covers each state that a chain from the Phase 0 genesis state of deposits reaches.
-  `finalityCheckpoints_of_resolveStateId_reachable` (`Consensus/Proofs/BeaconApi/StateQueries.lean`) covers states resolved from a reachable store whose anchor is reached by such a chain.
+  `finalityCheckpoints_of_resolveStateId` (`Consensus/Proofs/BeaconApi/StateQueries.lean`) covers each state that an identifier names in a reachable store, when a chain from the Phase 0 genesis state of deposits reaches the anchor state.
+  For an anchor state from checkpoint sync, the node cannot check that chain, so it remains an assumption.
+  Stores after invalid payload removals are not covered yet.
 - The source puts the `Eth-Consensus-Version` header on the SSZ answers too; the SSZ export gives the bytes only, and the version is the one of the JSON answer.
 - The source fixes the proposer lookahead at 64 items, the mainnet value; EthLib follows the preset, as the SSZ type of the source does, so the minimal preset gives 16.
 - The schema gives the condition of each of the nine validator statuses, and its conditions are not disjoint.
