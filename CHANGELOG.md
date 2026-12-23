@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on mainnet and minimal, a store that the handlers build with a forward clock never answers the attestation data with code 500 ([#7221](https://github.com/ethereum/EthLib/pull/7221)).
+  `produceAttestationData_ne_internal_of_forwardReachable_mainnet` and `produceAttestationData_ne_internal_of_forwardReachable_minimal` (new, `Consensus/Proofs/BeaconApi/ValidatorDataReachable.lean`) drop the three hypotheses of the general theorem on the preset and the configuration.
+  No existing public statement changes.
+
 - In Lean, the base price of CREATE and CREATE2 is at least 12000 execution gas at every fork ([#7218](https://github.com/ethereum/EthLib/pull/7218)).
   `createBaseCost_ge` (new, `Execution/Evm/Call/Create.lean`) states it; the price is 32000 before Glamsterdam (Yellow Paper Appendix G) and 12000 from it (EIP-8038).
   The termination, gas meter and child gas proofs of a creation now use it.
