@@ -380,6 +380,19 @@ def recordKey (srcId : NodeId) (record : ByteArray) : Option Point :=
     | .error _ => none
   | .error _ => none
 
+/-- The public key that a handshake packet from a peer is checked under.
+
+A record in the packet must verify; with no record, the key is the one the node already holds. -/
+def handshakeKey (node : LocalNode) (srcId : NodeId) (record : ByteArray) : Option Point :=
+  -- Step 4: if the packet contains a node record, B must first validate it.
+  --
+  -- A record that fails validation fails the handshake, even when B already holds a key of A.
+  --
+  -- A record that verifies has node ID `src-id`, the Keccak-256 hash of its key.
+  --
+  -- EthLib does not check that this key equals the key that B holds.
+  if record.isEmpty then node.publicKeyOf srcId else recordKey srcId record
+
 /-- The step for a handshake packet from an endpoint, which answers a pending challenge. -/
 def receiveHandshake (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (key : SessionCacheKey) (record bytes : ByteArray) : NodeState × List ByteArray :=
@@ -389,10 +402,8 @@ def receiveHandshake (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
   --
   -- Without a record of A, the packet must contain one, and it must verify.
   --
-  -- With one, EthLib takes the public key from it, and does not check the record in the packet.
-  --
-  -- That departs from step 4: the key that B already holds decides the handshake.
-  match state.challenge? now key, node.publicKeyOf key.nodeId <|> recordKey key.nodeId record with
+  -- A record in the packet must verify too, and then B uses its key.
+  match state.challenge? now key, handshakeKey node key.nodeId record with
   | some challenge, some srcKey =>
     -- Step 4: verify `id-signature`, derive the session keys, then decrypt the message.
     match openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes with
