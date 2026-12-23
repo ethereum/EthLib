@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an EIP-7702 authorization applied again, right after it applies without error, changes nothing, at every fork and under every gas meter ([#7167](https://github.com/ethereum/EthLib/pull/7167)).
+  Once an authority accepts an authorization, its nonce has grown by one, so it refuses every authorization at the nonce that it used.
+  Two equal authorizations next to each other in a list give the result of one.
+  `authorityAccepts_applyAuthorization_eq_false`, `applyAuthorization_repeat` and `foldlM_applyAuthorization_append_cons_cons_self` (new, `Execution/Proofs/Transactions/Authorization.lean`) prove it.
 - In Lean, repeating an EIP-7702 authorization right after it succeeds leaves the delegations unchanged, at every fork and under every gas meter ([#7167](https://github.com/ethereum/EthLib/pull/7167)).
   A duplicate authorization at the head of a list gives the same result as applying it once.
   `applyAuthorization_repeat` and `applyAuthorizations_cons_dup` (new, `Execution/Proofs/Transactions/Authorization.lean`) prove it.

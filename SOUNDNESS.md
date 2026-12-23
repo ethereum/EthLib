@@ -3645,8 +3645,9 @@ From Glamsterdam, it also assumes that every charge within the gas left succeeds
 `chargesWithin_nat` proves this last condition for the meter up to BPO5.
 `chargesWithin_stateGasMeter` proves it for the meter of EIP-8037.
 
-`applyAuthorization_repeat` proves that repeating an authorization right after it succeeds leaves the delegations unchanged, at every fork and under every gas meter.
-`applyAuthorizations_cons_dup` proves that a duplicate authorization at the head of a list does not change the result of applying the list.
+`authorityAccepts_applyAuthorization_eq_false` proves that an authority refuses every authorization at the nonce of one it has just accepted, since its nonce has grown by one.
+`applyAuthorization_repeat` proves that an authorization applied again, right after it applies without error, changes nothing, at every fork and under every gas meter.
+`foldlM_applyAuthorization_append_cons_cons_self` proves that two equal authorizations next to each other, anywhere in a list, give the result of one.
 
 ### Merkle Patricia Trie
 
