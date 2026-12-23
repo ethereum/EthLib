@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, EIP-8483 validator self-registration and builder registration require a successful proof of possession check ([#7150](https://github.com/ethereum/EthLib/pull/7150)).
+  `verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) shows that the leanXMSS verifier call must succeed and return exactly the 32-byte word one.
+  A failed check reverts the registration (`RegistrationResult.rolledBack_of_failure`, new, same file).
+  If the check passes and enough gas remains, the contract appends one record and logs its bytes (`ChecksProof.append_of_success`, new, same file).
+  These proofs cover paid calls to the installed Hegotá contracts with one gas counter.
+
 - In Lean on the PQ branch, a keyed account whose stored key names the leanSPHINCS verifier passes `VERIFY` only with a proof over the full 40-byte signature hash of EIP-8141 ([#7149](https://github.com/ethereum/EthLib/pull/7149)).
   `Execution.Transactions.checkFrameInclusion_keyedVerify_leanSphincs` (new, `Execution/Proofs/Transactions/LeanSphincsApproval.lean`) proves it for an included and processed transaction, with the key read from the account's storage after the earlier frames.
   `Execution.Transactions.checkFrameInclusion_provesKey_leanSphincs` (new, same file) proves that a matching key query at the leanSPHINCS verifier excludes the 32-byte hash.
