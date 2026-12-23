@@ -13934,11 +13934,30 @@ It derives the verification of the payload in the same way.
 Either the head is then the full node of the block, and the vote names it with index 1.
 Or the head is a block of the next slot that builds on that full node, and the vote has index 0.
 During the next slot, the fork choice gives the empty and the full node of the block no weight, so these votes weigh on that choice only from the slot after.
-Reveal safety covers more cases than these, and no theorem states them yet:
 
-- a proposer of the next slot that is not honest, or that does not propose;
-- skipped slots after the block;
-- the child staying in the chain at later slots.
+`ProposalAt.extendsPayload_of_skipped_slot` (same file) covers one skipped slot.
+For example, take a block at slot 100, honest votes at the deadline of slot 101 and an honest proposal at slot 102.
+Assume that the voters and proposer hold the block and no child of it at slot 101.
+In each store the head goes through the pending node of the block and its full node is viable.
+Each voter sees payload committee majorities for timeliness and data availability, so its vote names the block with index 1.
+The same delivery and agreement conditions as above apply to these votes.
+The delay bound must leave time for delivery before slot 102, the committee checks must pass and the proposer must read the same target checkpoints.
+The honest stores start at the common anchor and have no block collision through the proposal time.
+The parent root of the anchor names no block in the voters' stores or the proposer's store.
+The theorem derives that each selected voter's latest vote in the proposer's store supports the full node.
+
+The selected voters must be active and unslashed in the proposer's justified state.
+If the empty node is viable, their stake must cover its weight, including any proposer boost it receives.
+`Store.isAncestor_full_getHead_of_empty_weight_le` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that the full node wins even on a tie at slot 102.
+It holds at every slot except the one after the block, where the payload committee decides instead.
+The proposal names the block at slot 100 as its parent and builds on the block hash in that block's bid.
+This result still assumes the ancestry of the pending node and the votes of the payload committee in the voters' stores.
+
+No theorem states these remaining cases of reveal safety:
+
+- A dishonest proposal in the next slot.
+- Several skipped slots after the block.
+- The child staying in the chain at later slots.
 
 `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
 `processBlock_paymentRelease_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives its effect on the payment of the parent.
