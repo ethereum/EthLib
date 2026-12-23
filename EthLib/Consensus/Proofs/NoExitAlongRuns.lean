@@ -8,13 +8,15 @@ import EthLib.Consensus.Proofs.Transition.SlashedFlags
 import EthLib.Consensus.Proofs.Transition.Totality.SignersBeforeAltair
 
 /-!
-# Proofs: `NoExitAtBoundary` along honest runs from Fulu
+# Proofs: no exit at an epoch boundary along honest runs from Fulu
 
-On an honest run from Fulu without early ejections, the first registry decides the condition.
+On an honest run from Fulu, the first registry decides which validators exit at the last boundary.
 
-Unscheduled exits discharge `SignersAtEnds` and `SignersWithinActive` along the run.
+That holds when the run reaches no ejection.
 
-An epoch-end ejection breaks `NoExitAtBoundary` once an honest run reaches the assigned exit epoch.
+With no exit scheduled within the run, the signers stay within the active balance.
+
+An epoch-end ejection makes a validator exit at a boundary once an honest run reaches its exit.
 -/
 
 @[expose] public section
@@ -25,7 +27,7 @@ open EthLib.Base EthLib.Base.Uint64 EthLib.Cryptography.Bls
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks} {fork : Base.Fork}
 
-/-! ### Honest blocks keep the registry -/
+/-! ## Honest blocks keep the registry -/
 
 /-- An empty list of operations keeps the state. -/
 private theorem foldlM_nil_ok {α : Type} {f : BeaconState preset fork → α → Except TransitionError
@@ -70,7 +72,7 @@ private theorem operations_validators {state input after : BeaconState preset fo
       foldlM_nil_ok honest.attesterSlashings attestersOk,
       foldlM_nil_ok honest.proposerSlashings proposersOk]
 
-/-- The parent payload of an honest block keeps the validators. -/
+/-- From Gloas, a parent payload with no execution request keeps the validators. -/
 private theorem parent_validators {state after : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} (gloas : .glamsterdam ≤ fork)
     (noRequest : (body.parentExecutionRequests gloas).isEmpty gloas = true)
@@ -110,7 +112,7 @@ private theorem honestBlock_validators {engine : ExecutionEngine preset fork}
     computed
   exact final.trans (middle.trans first)
 
-/-! ### Epoch transitions -/
+/-! ## Epoch transitions -/
 
 /-- Each validator keeps its slashed flag and its exit epoch. -/
 private def Kept (old new : Array Validator) : Prop :=
@@ -182,11 +184,11 @@ private theorem currentEpoch_congr {s t : BeaconState preset fork} (same : t.slo
   unfold getCurrentEpoch
   rw [same]
 
-/-- The registry updates before an epoch bound set no exit up to it, unless they eject. -/
+/-- Above the ejection floor, an epoch keeps each unslashed exit or sets it past the bound. -/
 private theorem kept_epoch {bound : Epoch} {s t : BeaconState preset fork}
     -- The fork is at least Electra.
     (electra : .pectra ≤ fork)
-    -- No active unslashed validator is below `EJECTION_BALANCE` before the lookahead.
+    -- If epoch + lookahead < bound, each active, unslashed, unexited validator exceeds ejection.
     (floor : (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < bound.toNat →
       ∀ v ∈ s.validators.data, v.slashed = false → v.exitEpoch = FAR_FUTURE_EPOCH →
         isActiveValidator v (getCurrentEpoch s) = true →
@@ -224,7 +226,7 @@ private theorem kept_epoch {bound : Epoch} {s t : BeaconState preset fork}
   obtain ⟨u, foundU, slashedU, exitU⟩ := kept_trace rest (by decide) i w foundW
   exact ⟨u, foundU, slashedU.trans middle.1, by rw [exitU]; exact middle.2⟩
 
-/-! ### Slot steps and honest runs -/
+/-! ## Slot steps and honest runs -/
 
 /-- Unslashed validators stay unslashed, and an exit epoch up to the bound was already set. -/
 private def Moved (bound : Epoch) (old new : Array Validator) : Prop :=
@@ -267,7 +269,8 @@ private theorem moved_slot {bound : Epoch} {m n : ForkedBeaconState preset}
   have flags := slashedFlagAt_advanceSlotAcross ok
   have fresh := (Step.slot ok).new_validators_unassigned
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  have kept := DirectSafety.processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra upgraded
+  have kept :=
+    DirectSafety.processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra upgraded
   have epoch : ∀ (i : Nat) (v : Validator), m.state.validators.data[i]? = some v →
       v.slashed = false → ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = false ∧
         (w.exitEpoch = v.exitEpoch ∨ bound < w.exitEpoch) := by
@@ -344,7 +347,7 @@ private theorem moved_run {bound : Epoch} {honest : Finset ValidatorIndex}
       rw [same]
       exact .refl _ _
 
-/-! ### The condition along honest runs -/
+/-! ## The condition along honest runs -/
 
 private theorem active_iff {v : Validator} {epoch : Epoch} : isActiveValidator v epoch = true ↔
     v.activationEpoch ≤ epoch ∧ epoch < v.exitEpoch := by
@@ -405,7 +408,7 @@ private theorem noExit_iff {first last : ForkedBeaconState preset}
     · rw [← same]
       exact running
 
-/-- With no exit scheduled in the window, the condition holds at the last state. -/
+/-- With no exit scheduled up to the bound, no validator exits at the last boundary. -/
 private theorem noExit_of_unscheduled {first last : ForkedBeaconState preset} {bound : Epoch}
     (run : Run config checks first last) (within : getCurrentEpoch last.state ≤ bound)
     (moved : Moved (getCurrentEpoch last.state) first.state.validators.data
@@ -431,7 +434,7 @@ private theorem noExit_of_unscheduled {first last : ForkedBeaconState preset} {b
   rw [← same, exits] at late
   exact UInt64.lt_irrefl _ (UInt64.lt_of_lt_of_le late within)
 
-/-! ### Ejections -/
+/-! ## Ejections -/
 
 /-- The slot step that ends an epoch ejects a validator at or below the ejection balance.
 
@@ -439,7 +442,7 @@ With a positive withdrawability delay, the exit epoch is set. -/
 private theorem ejected_slot {m n : ForkedBeaconState preset}
     -- Fork is at least Electra.
     (electra : .pectra ≤ m.fork)
-    -- Slot step ending an epoch.
+    -- Slot step from `m` to `n`.
     (ok : advanceSlotAcross config checks m = .ok n)
     -- The slot ends an epoch.
     (ends : (m.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
@@ -453,9 +456,11 @@ private theorem ejected_slot {m n : ForkedBeaconState preset}
     (active : isActiveValidator v (getCurrentEpoch m.state) = true)
     -- Effective balance is at or below ejection balance.
     (low : v.effectiveBalance ≤ config.EJECTION_BALANCE) :
-    -- The updated record receives a future exit epoch.
+    -- The updated record is at `i` in `n`.
     ∃ w, n.state.validators.data[i]? = some w ∧
+      -- Its exit epoch lies past the lookahead window.
       (getCurrentEpoch m.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < w.exitEpoch.toNat ∧
+      -- With positive withdrawability delay, its exit epoch is finite.
       (0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat → w.exitEpoch ≠ FAR_FUTURE_EPOCH) := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
   rw [DirectSafety.processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra upgraded]
@@ -503,9 +508,9 @@ private theorem ejected_slot {m n : ForkedBeaconState preset}
   · rw [same]
     exact late.2
 
-/-! ### Public characterizations along honest runs -/
+/-! ## Public characterizations along honest runs -/
 
-/-- On an honest run from Fulu with an ordered start and no early ejection, the start decides it. -/
+/-- On an honest run from Fulu that reaches no ejection, the first registry decides the exits. -/
 theorem Run.Honest.noExitAtBoundary_iff
     -- Honest run from `first` to `last`.
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -517,7 +522,7 @@ theorem Run.Honest.noExitAtBoundary_iff
     (fulu : .fusaka ≤ first.fork)
     -- The last epoch is not `FAR_FUTURE_EPOCH`.
     (notFar : getCurrentEpoch last.state ≠ FAR_FUTURE_EPOCH)
-    -- No active unslashed validator is below `EJECTION_BALANCE` at an epoch end before lookahead.
+    -- At each epoch end with epoch + lookahead < last epoch, active unexited ones exceed ejection.
     (floor : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -538,7 +543,7 @@ theorem Run.Honest.noExitAtBoundary_iff
     (moved_run run notFar fulu honestRun fun ok member ends soon =>
       floor ok member ends soon) ordered
 
-/-- Honest runs from Fulu without early ejections or scheduled exits meet the epoch-end bound. -/
+/-- On honest runs from Fulu with no reached ejection or scheduled exit, signers fit each epoch. -/
 theorem Run.Honest.signersAtEnds_of_unscheduled
     -- Honest run from `first` to `last`.
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -550,7 +555,7 @@ theorem Run.Honest.signersAtEnds_of_unscheduled
     (fulu : .fusaka ≤ first.fork)
     -- The last epoch is not `FAR_FUTURE_EPOCH`.
     (notFar : getCurrentEpoch last.state ≠ FAR_FUTURE_EPOCH)
-    -- No active unslashed validator is below `EJECTION_BALANCE` at an epoch end before lookahead.
+    -- At each epoch end with epoch + lookahead < last epoch, active unexited ones exceed ejection.
     (floor : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -585,7 +590,7 @@ theorem Run.Honest.signersAtEnds_of_unscheduled
   rw [far] at ahead
   exact UInt64.lt_irrefl _ (UInt64.lt_of_le_of_lt ahead (lt_far notFar))
 
-/-- Honest runs from Fulu without early ejections or scheduled exits meet the signer bound. -/
+/-- After such a run, the signers fit the active balance once the slot is processed. -/
 theorem Run.Honest.signersWithinActive_of_unscheduled
     -- Honest run from `first` to `last`.
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -597,7 +602,7 @@ theorem Run.Honest.signersWithinActive_of_unscheduled
     (fulu : .fusaka ≤ first.fork)
     -- The last epoch is not `FAR_FUTURE_EPOCH`.
     (notFar : getCurrentEpoch last.state ≠ FAR_FUTURE_EPOCH)
-    -- No active unslashed validator is below `EJECTION_BALANCE` at an epoch end before lookahead.
+    -- At each epoch end with epoch + lookahead < last epoch, active unexited ones exceed ejection.
     (floor : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
