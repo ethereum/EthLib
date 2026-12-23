@@ -6583,6 +6583,10 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `servesAccountRange` (new, `Execution/Network/Snap.lean`) says whether an AccountRange answer follows GetAccountRange (0x00) of snap.md, for the accounts that a node holds under each state root ([#7182](https://github.com/ethereum/EthLib/pull/7182)).
+  It wants the accounts from the starting hash up to the limit hash, or else the first account after the limit hash, and it accepts a prefix that holds one account when one is wanted.
+  `accountRangeWanted_eq_none_iff`, `servesAccountRange_of_none`, `servesAccountRange_of_some`, `servesAccountRange_wanted`, `servesAccountRange_nil_of_some`, `mem_of_servesAccountRange` and `eq_singleton_of_servesAccountRange` (new, `Execution/Proofs/Network/Snap.lean`) state its properties.
+
 - The Python package installs the `ethlib-statetest` and `ethlib-t8n` commands ([#6878](https://github.com/ethereum/EthLib/pull/6878)).
   `ethlib-statetest` runs the state tests of fixture files and writes their results.
   It reads each transaction from `txbytes`, or else from `transaction` and `indexes`, signed with its `secretKey`.
