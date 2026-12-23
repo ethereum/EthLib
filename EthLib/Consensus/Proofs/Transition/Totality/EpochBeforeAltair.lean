@@ -146,6 +146,32 @@ private theorem getPendingAttestingIndices_eq_of_eq {other : BeaconState preset 
     getRandaoMix
   simp only [validators, mixes]
 
+/-- Justification and finalization keep the recent pending attestations resolved. -/
+theorem PendingResolved.of_processJustificationAndFinalization {after : BeaconState preset fork}
+    (computed : processJustificationAndFinalization state = .ok after)
+    (resolved : PendingResolved state) : PendingResolved after := by
+  -- The step keeps the registry, the mixes and the pending attestations.
+  have kept : after.validators = state.validators ∧ after.randaoMixes = state.randaoMixes ∧
+      after.previousEpochAttestations = state.previousEpochAttestations ∧
+      after.currentEpochAttestations = state.currentEpochAttestations := by
+    rw [processJustificationAndFinalization_eq computed]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨validators, mixes, previous, current⟩ := kept
+  intro early attestation member
+  rw [previous, current] at member
+  rw [getPendingAttestingIndices_eq_of_eq (other := after) (state := state)
+    (by rw [validators]) (by rw [mixes])]
+  exact resolved early attestation member
+
+/-- Justification and finalization keep the recent pending attestations well formed. -/
+theorem PendingWellFormed.of_processJustificationAndFinalization
+    {after : BeaconState preset fork}
+    (computed : processJustificationAndFinalization state = .ok after)
+    (wellFormed : PendingWellFormed state) : PendingWellFormed after := by
+  -- The step keeps the slot, the pending attestations and the registry.
+  rw [processJustificationAndFinalization_eq computed]
+  exact wellFormed
+
 /-- Before Altair, the epoch transition succeeds under bounds. -/
 theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChecks}
     {budget epochBound ceiling : Nat}
@@ -232,30 +258,15 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
   obtain ⟨justified, justifiedOk⟩ := processJustificationAndFinalization_total roots last room
     within ordered settled tripled (fun altair => absurd altair notAltair) resolved
   have kept1 : justified.slot = state.slot ∧ justified.validators = state.validators ∧
-      justified.balances = state.balances ∧ justified.randaoMixes = state.randaoMixes ∧
-      justified.slashings = state.slashings ∧ justified.historicalRoots = state.historicalRoots ∧
-      justified.previousEpochAttestations = state.previousEpochAttestations ∧
-      justified.currentEpochAttestations = state.currentEpochAttestations := by
-    obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedOk
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · have rest := weighJustificationAndFinalization_frame weighed
-      rw [← rest]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨slot1, validators1, balances1, mixes1, slashings1, roots1, previous1, current1⟩ := kept1
+      justified.balances = state.balances ∧ justified.slashings = state.slashings ∧
+      justified.historicalRoots = state.historicalRoots := by
+    rw [processJustificationAndFinalization_eq justifiedOk]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨slot1, validators1, balances1, slashings1, roots1⟩ := kept1
   have currentEpoch1 : getCurrentEpoch justified = getCurrentEpoch state := by
     simp only [getCurrentEpoch, slot1]
-  have previousEpoch1 : getPreviousEpoch justified = getPreviousEpoch state := by
-    simp only [getPreviousEpoch, currentEpoch1]
-  have resolved1 : PendingResolved justified := by
-    intro early attestation member
-    rw [previous1, current1] at member
-    rw [getPendingAttestingIndices_eq_of_eq (other := justified) (state := state)
-      (by rw [validators1]) (by rw [mixes1])]
-    exact resolved early attestation member
-  have wellFormed1 : PendingWellFormed justified := by
-    intro early
-    simp only [previous1, current1, previousEpoch1, currentEpoch1, validators1]
-    exact wellFormed early
+  have resolved1 := resolved.of_processJustificationAndFinalization justifiedOk
+  have wellFormed1 := wellFormed.of_processJustificationAndFinalization justifiedOk
   -- The rewards and penalties change only the balances, each to at most the ceiling.
   have matched1 : BalancesMatch justified := by
     unfold BalancesMatch at matched ⊢

@@ -11887,6 +11887,11 @@ Before Altair, `idealAttestationRewards_ok_of_lt_altair` shows that the ideal re
 Its other hypotheses are those of `processRewardsAndPenalties_total_of_lt_altair`, or follow from them.
 The epoch bound of those bounds is free, and it takes no inactivity penalty quotient.
 A validator with ideal votes pays no part that grows with the finality delay.
+`idealAttestationRewards_ok_of_run` (`Consensus/Proofs/BeaconApi/RewardsRun.lean`) runs justification and finalization on a state of a bounded run, as the answer does.
+On the state they give, the conditions and bounds of the run, the invariant, the shape and the pending attestations give those hypotheses.
+So the ideal rewards that the answer reads compute at the end of each epoch of the run after the genesis epoch.
+`idealAttestationRewards_ok_mainnet` states it on mainnet, for a state that keeps the facts of a chain with blocks (`ChainHolds`).
+The chain lasts 6500 epochs from a start epoch of at most `2^40`, with a budget of `2^57` Gwei, as `chainConditions_mainnet` allows.
 `netDelta_ok_iff` shows that each net amount requires both a reward and a penalty at the validator's index.
 `rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.
 Before Altair the transition adds four arrays of amounts at each position of the registry, as the source does.
