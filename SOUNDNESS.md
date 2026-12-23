@@ -9160,7 +9160,8 @@ The theorem assumes that every block was imported with the setting of the signat
 It also assumes a run from a genesis built from deposits to the anchor state, and the stake floor at each held state up to one epoch past the justified epoch.
 
 `Store.Reachable.isAttestationSameSlot_eq` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) ties the same-slot check of block processing to that of fork choice and gossip.
-Take the state of a block of a reachable store, and a vote for the ancestor of that block at the vote slot, after the anchor slot and in the window of roots of the state.
+Take the state of a block of a reachable store, and a vote for the ancestor of that block at the vote slot.
+The vote slot is after the anchor slot, and the slot before it is in the window of roots of the state.
 The check on that state then says whether the voted block sits at the vote slot, as fork choice and gossip compare it.
 The theorem assumes a buffer of roots of two epochs and an anchor state that does not hash to the zero root.
 
