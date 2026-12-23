@@ -75,7 +75,7 @@ private theorem mem_of_mem_groupsOf {records : List Located} {versionAt : Nat}
     · exact .inr (List.mem_cons_of_mem _ ((List.dropWhile_suffix _).subset hm))
 
 /-- The first record of what the loop over Version records skips to is a Version record. -/
-theorem version_head_dropWhile (rs : List Located) :
+private theorem version_head_dropWhile (rs : List Located) :
     ∀ r ∈ (rs.dropWhile (·.2.type != E2store.VERSION)).head?, r.2.type = E2store.VERSION := by
   induction rs with
   | nil => simp

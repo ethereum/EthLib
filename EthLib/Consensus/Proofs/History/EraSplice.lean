@@ -746,7 +746,7 @@ private theorem mapM_of_piecesAligned {preset : Preset} {config : Config}
 
 /-- The pieces of an accepted era file decode alone exactly when each one starts a group.
 
-Each piece must be nonempty, and the bytes before it must end at the Version record of a group. -/
+Each piece must be nonempty and start at the Version record of a group of the joined file. -/
 theorem decodeEra_partition_iff {preset : Preset} {config : Config}
     -- The byte pieces and the decoded groups of their concatenation.
     {pieces : List ByteArray} {groups : List (EraGroup preset)}

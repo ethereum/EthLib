@@ -10,6 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, joining accepted consensus era files decodes to their groups, with positions moved by the bytes before them ([#7164](https://github.com/ethereum/EthLib/pull/7164)).
+  Two joined e2store files fail with the error code of the first file that fails.
   A partition of an accepted file decodes piece by piece exactly when every piece is nonempty and starts at the Version record of a group.
   `decodeEra_append`, `decodeEra_append_mapError`, `decodeEra_append_splits_iff`, `decodeEra_eq_takeWhile_of_append`, `decodeEra_eq_dropWhile_of_append`, `decodeEra_concat_of_mapM`, `decodeEra_partition_iff` and `EraGroup.shiftDown_shiftUp` (new, `Consensus/Proofs/History/EraSplice.lean`) prove it, with the new `EraGroup.shiftUp` and `EraGroup.shiftDown`.
 - In Lean, joining accepted consensus era files decodes to their groups with positions shifted by preceding byte sizes ([#7164](https://github.com/ethereum/EthLib/pull/7164)).
