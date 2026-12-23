@@ -531,21 +531,27 @@ scoped macro "peel_decode_fields " h:ident n:num " with " hItem:ident hRest:iden
 
 /-- Close `toItem c = item` from the unfolded decode `h` of `c`, which reads exactly `n` fields. -/
 scoped macro "decode_fields_toItem " h:ident n:num : tactic => `(tactic| (
-  peel_decode_fields $h $n with hItem hRest
-  obtain rfl := Except.ok.inj hRest
-  obtain ⟨rfl, hLen⟩ := hItem
-  subst_vars
-  -- The fields fill the count, so no item is left.
-  simp at hLen
-  subst hLen
-  -- The item of the record is the list of its field items.
-  rfl))
+  first
+  -- Check the field count before using the round trip of the whole record.
+  | have _ := (Item.fields_bind_eq_ok (count := $n)).mp $h
+    exact LawfulCodec.toItem_of_ofItem $h
+  -- When proving the law itself, use the equations for the individual reads.
+  | peel_decode_fields $h $n with hItem hRest
+    obtain rfl := Except.ok.inj hRest
+    obtain ⟨rfl, hLen⟩ := hItem
+    subst_vars
+    -- The fields fill the count, so no item is left.
+    simp at hLen
+    subst hLen
+    -- The item of the record is the list of its field items.
+    rfl))
 
-/-- Close `dec (enc c) = .ok c` for a record read field by field from the front of its items. -/
+/-- Close `dec (enc c) = .ok c` for a record with a lawful codec or individual field reads. -/
 scoped macro "simp_record_roundtrip " dec:ident enc:ident : tactic => `(tactic| (
-  -- Unfold the decoder and the encoder, then read each field back from its own item.
+  -- Read back the whole record when its codec is lawful, or each field from its own item.
   simp only [$dec:ident, $enc:ident, Item.fields, Item.toItems, List.length_cons, List.length_nil,
-    ↓reduceIte, Item.readField_cons, bind, Except.bind, pure, Except.pure]
+    ↓reduceIte, Item.readField_cons, LawfulCodec.ofItem_toItem, bind, Except.bind, pure,
+    Except.pure]
   done))
 
 /-- Close `dec (enc c) = .ok c` for a decoder that matches a fixed list of items.

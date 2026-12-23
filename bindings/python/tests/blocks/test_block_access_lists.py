@@ -301,6 +301,23 @@ def test_encoding_rejected(case: dict[str, JsonValue]) -> None:
         blocks.block_access_list_hash(bytes.fromhex(as_str(case, "bal")))
 
 
+def test_account_field_count_before_address() -> None:
+    # EIP-7928 at EIPs edba685d, RLP Encoding, gives an account six fields.
+    # The missing code changes take precedence over the empty address.
+    bal = rlp.encode([[b"", [], [], [], []]])
+    with raises(blocks.BlockError, _REJECTED + "wrongFieldCount 6 5"):
+        blocks.block_access_list_hash(bal)
+
+
+def test_code_change_field_count() -> None:
+    # EIP-7928 at EIPs edba685d, RLP Encoding, puts the code changes last, at field 5.
+    # The change has an index but no bytecode.
+    bal = rlp.encode([[bytes(20), [], [], [], [], [[b"\x01"]]]])
+    message = _REJECTED + "inField 5 (EthLib.Serialization.Rlp.RlpError.wrongFieldCount 2 1)"
+    with raises(blocks.BlockError, message):
+        blocks.block_access_list_hash(bal)
+
+
 def _items(bal: bytes) -> int:
     """The items of a list: each account, and each storage key that it writes or reads."""
     accounts = [as_list(account) for account in as_list(rlp.decode(bal))]
