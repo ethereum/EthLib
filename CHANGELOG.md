@@ -6821,7 +6821,12 @@ Not yet released.
   A proof that builds the halted branch must also give the empty output, which an exceptional halt has by `rfl`.
   `runFrame_of_hoareG_stops` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) carries a counter triple to any lawful meter: a stopped run halted with an error and an empty output, or it meets the stop clause of the triple.
   `runFrame_of_hoareG_until` keeps its statement.
-  `failed_of_stepFails` (new, `Logic/LessGas.lean`) and `sstoreStep_halts_empty` (new, `Instructions/Storage.lean`) add the empty output to `error_ne_none_of_stepFails` and `sstoreStep_halts`, which keep their statements.
+  `failed_of_stepFails` (new, `Logic/LessGas.lean`) and `sstoreStep_halts_empty` (new, `Instructions/Storage.lean`) add the empty output to `error_ne_none_of_stepFails` and `sstoreStep_halts`, which keep their text, and `error_ne_none_of_stepFails` takes the stronger `StepFails` hypothesis, so it applies to fewer steps.
+- In Lean, the theorems on stuck frames now conclude an empty output too, and the premises on a clean end accept a halt with an output ([#7225](https://github.com/ethereum/EthLib/pull/7225) follow-up).
+  `not_ok_of_reaches`, `no_ok_stuck` and `no_ok_stuck_at` (`Execution/Proofs/Evm/Logic/LessGas.lean`) conclude `s.error ≠ none ∧ s.output = .empty`, where they concluded `s.error ≠ none`.
+  `reaches_low`, `low_of_reaches` and `low_of_halts_or_stuck` (same file), `StateGasRelated.reaches_low` and `StateGasRelated.low_of_halts_or_stuck` (`Logic/LessStateGas.lean`) take `s.error = none ∨ s.output ≠ .empty` in place of `s.error = none`.
+  `step_withStateGas_of_next` (`Logic/MeterExact.lean`) takes `after.running = false → after.error = none ∨ after.output ≠ .empty` in place of `after.running = false → after.error = none`.
+  A caller that has `s.error = none` passes `.inl` of it, and a caller that used the conclusion `s.error ≠ none` takes its first component.
 
 - In Lean, `proposerSearch` now fails when it reaches a position outside the supplied candidates ([#7219](https://github.com/ethereum/EthLib/pull/7219)).
   It used to try validator zero at that position.

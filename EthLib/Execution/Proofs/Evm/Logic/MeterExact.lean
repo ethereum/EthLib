@@ -180,8 +180,8 @@ theorem step_withStateGas_of_next {low after : Evm fork Nat} {meter : StateGasMe
     (spill : meter.spill = 0) (baseline : meter.baseline = meter.reservoir)
     -- The step under one counter gives the frame `after`.
     (next : step fork low = .ok (.next after))
-    -- The frame `after` halts only with no error.
-    (clean : after.running = false → after.error = none) :
+    -- The frame `after` halts only with no error, or with an output.
+    (clean : after.running = false → after.error = none ∨ after.output ≠ .empty) :
     -- The step under the state gas meter gives `after`, with the gas left shifted alike.
     step fork (withStateGas low meter) = .ok (.next (withStateGas after
       { meter with gasLeft := after.gas + (meter.gasLeft - low.gas) })) := by
@@ -192,7 +192,9 @@ theorem step_withStateGas_of_next {low after : Evm fork Nat} {meter : StateGasMe
   · rw [next] at failed; cases failed
   · rw [next] at failed
     cases failed
-    exact absurd (clean stopped) error.1
+    rcases clean stopped with e | o
+    · exact absurd e error.1
+    · exact absurd error.2 o
   rw [next] at hb
   cases hb
   -- That frame, under the meter that holds its counter, is the frame under the state gas meter.
@@ -236,9 +238,9 @@ theorem Reaches.withStateGas {low z : Evm fork Nat} {meter : StateGasMeter}
     exact .refl _
   | @step a b c first rest ih =>
     -- The frame after the first step halts only with no error: it is `z`, or it steps on.
-    have cleanMid : b.running = false → b.error = none := by
+    have cleanMid : b.running = false → b.error = none ∨ b.output ≠ .empty := by
       cases rest with
-      | refl => exact clean
+      | refl => exact fun stopped => .inl (clean stopped)
       | step second _ => intro stopped; rw [second.1.running] at stopped; cases stopped
     have next : Evm.step fork a = .ok (.next b) := by
       cases first.1 with
