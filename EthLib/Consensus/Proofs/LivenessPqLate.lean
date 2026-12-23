@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.LivenessPq
 public import EthLib.Consensus.Proofs.LivenessRecentVotes
 import EthLib.Consensus.Proofs.Transition.ParticipationFlagsKept
 import EthLib.Consensus.Proofs.PlausibleLivenessSteps
+import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.BuilderPayments
 import EthLib.Consensus.Proofs.Transition.Chain
 import EthLib.Consensus.Proofs.Transition.EpochDecomposition
@@ -318,6 +319,81 @@ structure PqLateContinuationConditions (config : Config) (checks : SignatureChec
             payloadVote slot < 2 ∧ ∀ data : AttestationData, data.slot = slot →
               getBlockRootAtSlot w.state slot = .ok data.beaconBlockRoot →
               isAttestationSameSlot w.state data = .ok true → payloadVote slot = 0
+
+/-- Along a PQ chain within four epochs, the active list of the last epoch matches the first. -/
+private theorem getActiveValidatorIndices_of_chainSteps_of_pq {x w : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) x w) (pq : .pq ≤ x.fork)
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    (within : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4) :
+    getActiveValidatorIndices w.state (getCurrentEpoch w.state) =
+      getActiveValidatorIndices x.state (getCurrentEpoch w.state) := by
+  have fixed : getCurrentEpoch w.state ≤ activityFixedEpoch x.state := by
+    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
+    have fits := (getCurrentEpoch w.state).toNat_lt
+    omega
+  exact (activeKept_of_chainSteps steps (.inr pq)).getActiveValidatorIndices_eq fixed
+
+/-- Along a PQ chain within four epochs, the committee count of the last epoch matches the first. -/
+private theorem getCommitteeCountPerSlot_of_chainSteps_of_pq {x w : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) x w) (pq : .pq ≤ x.fork)
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    (within : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4) :
+    getCommitteeCountPerSlot config w.state (getCurrentEpoch w.state) =
+      getCommitteeCountPerSlot config x.state (getCurrentEpoch w.state) := by
+  have sameFork := fork_eq_of_chainSteps_of_pq steps pq
+  have active := getActiveValidatorIndices_of_chainSteps_of_pq steps pq lookahead within
+  unfold getCommitteeCountPerSlot
+  rw [active]
+  exact congrArg (fun fork => committeeCountOf config preset fork (getCurrentEpoch w.state)
+    (getActiveValidatorIndices x.state (getCurrentEpoch w.state)).length.toUInt64) sameFork
+
+/-- Along a PQ chain within four epochs, the first state's active-count product bound transfers. -/
+theorem shuffleRoom_of_chainSteps_of_pq {x w : ForkedBeaconState preset}
+    -- Chain steps lead from `x` to `w`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) x w)
+    -- The first state is at PQ or later.
+    (pq : .pq ≤ x.fork)
+    -- The seed lookahead reaches four epochs.
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The last state stays within four epochs of the first.
+    (within : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4)
+    -- At the first state, active validators times epoch committees fit in 64 bits.
+    (room : (getActiveValidatorIndices x.state (getCurrentEpoch w.state)).length *
+      ((getCommitteeCountPerSlot config x.state (getCurrentEpoch w.state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64) :
+    -- The same 64-bit product bound holds at `w`.
+    (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).length *
+      ((getCommitteeCountPerSlot config w.state (getCurrentEpoch w.state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 := by
+  rw [getActiveValidatorIndices_of_chainSteps_of_pq steps pq lookahead within,
+    getCommitteeCountPerSlot_of_chainSteps_of_pq steps pq lookahead within]
+  exact room
+
+/-- Along a PQ chain within four epochs, the first state's capacity bounds each committee size. -/
+theorem committeeSize_le_of_chainSteps_of_pq {x w : ForkedBeaconState preset}
+    -- Chain steps lead from `x` to `w`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) x w)
+    -- The first state is at PQ or later.
+    (pq : .pq ≤ x.fork)
+    -- The seed lookahead reaches four epochs.
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The last state stays within four epochs of the first.
+    (within : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4)
+    -- At the first state, the epoch committees hold all active validators of that epoch.
+    (capacity : (getActiveValidatorIndices x.state (getCurrentEpoch w.state)).length ≤
+      (getCommitteeCountPerSlot config x.state (getCurrentEpoch w.state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat * preset.MAX_VALIDATORS_PER_COMMITTEE.toNat)
+    {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
+    -- The slot lies in the current epoch of `w`.
+    (slotEpoch : computeEpochAtSlot preset slot = getCurrentEpoch w.state)
+    -- The committee at that slot and index computes to `committee`.
+    (found : getBeaconCommittee config w.state slot index = .ok committee) :
+    -- That committee has at most the largest committee size of the preset.
+    committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat := by
+  apply size_le_of_getBeaconCommittee found
+  rw [slotEpoch, getActiveValidatorIndices_of_chainSteps_of_pq steps pq lookahead within,
+    getCommitteeCountPerSlot_of_chainSteps_of_pq steps pq lookahead within]
+  exact capacity
 
 /-! ## The continuation through one epoch with late votes -/
 

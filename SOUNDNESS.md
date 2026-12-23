@@ -9585,6 +9585,7 @@ It gathers the early votes of the epoch as `exists_epochContinuationPq` does.
 It also keeps each target flag of the previous epoch that its first state holds inside its registry, and gathers the previous flags of each late slot with a proposal of the epoch in reach.
 Its states meet `PqLateContinuationConditions`, which differs from `PqContinuationConditions` in three points.
 - Each state bounds the committee sizes of its epoch, for the next epoch to read for the previous one.
+  `shuffleRoom_of_chainSteps_of_pq` and `committeeSize_le_of_chainSteps_of_pq` (`Consensus/Proofs/LivenessPqLate.lean`) discharge both capacity fields along any PQ chain within four epochs from the starting state's scheduled populations.
 - A proposal meets the PQ conditions for a window with the late slots.
 - At a proposal, the payload vote of each late slot of the window is below 2, and 0 on the block of its own slot, as at its own slot.
   That is a choice of the model, as the payload votes are: the theorems hold for each such choice.

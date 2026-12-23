@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, along any PQ chain within four epochs of a starting state, the starting state's scheduled epoch populations discharge both committee-capacity premises of `PqLateContinuationConditions` ([#7154](https://github.com/ethereum/EthLib/pull/7154)).
+  `shuffleRoom_of_chainSteps_of_pq` and `committeeSize_le_of_chainSteps_of_pq` (new, `Consensus/Proofs/LivenessPqLate.lean`) prove the 64-bit product bound and the per-committee size bound.
+
 - In Lean on the PQ branch, EIP-8483 validator self-registration and builder registration require a successful proof of possession check ([#7150](https://github.com/ethereum/EthLib/pull/7150)).
   `PqRegistrations.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) shows that the leanXMSS verifier call must succeed and return exactly the 32-byte word one.
   A failed check reverts the registration (`PqRegistrations.RegistrationResult.rolledBack_of_failure`, new, same file).
