@@ -3505,6 +3505,26 @@ The sender always qualifies, since its nonce rises by one before the authorizati
 It ends two nonces above the transaction.
 `block_of_output` proves that the block after the transaction reads as the state that the transaction leaves.
 
+### Replacing unsigned proof bytes
+
+Suppose a frame transaction passes the inclusion checks and completes at Hegotá or later.
+Replace only the [unsigned proof bytes][unsigned8141] in proof frames that target protocol verifiers.
+At each position, keep the proof length and the encoded claim.
+The claim includes both length bytes, the key and the message before any substitution of the signing hash.
+Two identical frames can receive different proofs.
+The verifier must accept both proofs at each changed position with the gas left after the warm access charge.
+
+With the same block environment, starting state and precompiles, the replacement passes the same checks and completes.
+The runs agree on approvals, refunds, atomic batch rollbacks and skipped frames (`runFrames_of_acceptedReplacements`).
+They give the same final state, payer, receipts, ordered logs, gas use and fee split (`processFrameTransaction_ok_of_acceptedReplacements` in `Execution/Proofs/Transactions/FrameExecution.lean`).
+
+A proof of the right length can still fail.
+Suppose a transaction passes the inclusion checks and all frames before a protocol proof at index `i` succeed.
+If the proof frame cannot pay for access or verification, or the verifier rejects the proof, the transaction is invalid.
+The error identifies the frame as `claimFailed i` (`processFrameTransaction_of_rejectedProtocolProof` in `Execution/Proofs/Transactions/FrameSubstitution.lean`).
+
+[unsigned8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#unsigned-proof-bytes
+
 ### Transaction gas
 
 Four theorems in `Execution/Proofs/Transactions/Process.lean` give the gas used and the block gas of a transaction that runs.
