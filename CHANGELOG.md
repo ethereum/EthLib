@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, starting an exit leaves a validator slashable until its withdrawable epoch, past its exit epoch ([#7166](https://github.com/ethereum/EthLib/pull/7166)).
+- In Lean, starting an exit leaves an activated, unslashed validator slashable until its withdrawable epoch, past its exit epoch ([#7166](https://github.com/ethereum/EthLib/pull/7166)).
   It holds for a voluntary exit at every fork and, from Electra, for the source of a consolidation.
-  A proposer slashing whose checks pass is the slashing of its proposer.
+  A proposer slashing whose checks pass gives what slashing its proposer gives.
   `initiateValidatorExit_slashable`, `processVoluntaryExit_slashable`, `queueConsolidation_slashable` and `processProposerSlashing_eq_slashValidator` (new, `Consensus/Proofs/Transition/ExitSlashing.lean`) prove it.
 - In Lean, from Electra, starting an exit through a voluntary exit, consolidation request or full withdrawal request keeps the validator inside its slashable window ([#7166](https://github.com/ethereum/EthLib/pull/7166)).
   An unslashed validator in that window remains slashable by any accepted attester slashing or valid proposer slashing naming it.

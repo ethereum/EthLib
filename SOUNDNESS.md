@@ -9392,9 +9392,12 @@ In the second case it was slashable at the epoch of the state before the slashin
 
 Starting an exit does not shield a validator from slashing, at any fork: slashability ends at the withdrawable epoch, not the exit epoch.
 `initiateValidatorExit_slashable`, `processVoluntaryExit_slashable` and, from Electra, `queueConsolidation_slashable` (`Consensus/Proofs/Transition/ExitSlashing.lean`) show it for the record the exit leaves.
-Its exit epoch is after the current epoch, and it is slashable exactly when unslashed at every epoch from the current one until the exit epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, so also at epochs where it is no longer active.
+Its exit epoch is after the current epoch.
+If the validator was activated by the current epoch, it is slashable exactly when it was unslashed, at each epoch from the current one to the exit epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+That includes the epochs from its exit epoch on, where it is not active.
 A full withdrawal request starts the same exit (`withdrawalRequest_cases`).
-`processAttesterSlashing_slashed_of_slashable` then slashes it when an accepted attester slashing names it, and `processProposerSlashing_eq_slashValidator` shows that a proposer slashing whose checks pass is the slashing of its proposer.
+`processAttesterSlashing_slashed_of_slashable` then slashes it when an accepted attester slashing names it.
+`processProposerSlashing_eq_slashValidator` shows that a proposer slashing whose checks pass gives what slashing its proposer gives.
 The statements are about the record the exit leaves; a later state keeps the window only while that record keeps its epochs.
 
 Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
