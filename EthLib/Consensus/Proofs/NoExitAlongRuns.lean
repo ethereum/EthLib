@@ -538,7 +538,7 @@ theorem Run.Honest.noExitAtBoundary_iff
     (fulu : .fusaka ≤ first.fork)
     -- The last epoch is not `FAR_FUTURE_EPOCH`.
     (notFar : getCurrentEpoch last.state ≠ FAR_FUTURE_EPOCH)
-    -- At each epoch end with epoch + lookahead < last epoch, active unexited ones exceed ejection.
+    -- At epoch ends with epoch + lookahead < last, active unslashed unexited ones exceed ejection.
     (floor : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -571,7 +571,7 @@ theorem Run.Honest.signersAtEnds_of_unscheduled
     (fulu : .fusaka ≤ first.fork)
     -- The last epoch is not `FAR_FUTURE_EPOCH`.
     (notFar : getCurrentEpoch last.state ≠ FAR_FUTURE_EPOCH)
-    -- At each epoch end with epoch + lookahead < last epoch, active unexited ones exceed ejection.
+    -- At epoch ends with epoch + lookahead < last, active unslashed unexited ones exceed ejection.
     (floor : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -606,7 +606,7 @@ theorem Run.Honest.signersAtEnds_of_unscheduled
   rw [far] at ahead
   exact UInt64.lt_irrefl _ (UInt64.lt_of_le_of_lt ahead (lt_far notFar))
 
-/-- After an honest run from Fulu with no exit at its last epoch, the next slot fits signers. -/
+/-- After an honest run from Fulu with no exit at its last epoch, the cached slot fits signers. -/
 theorem Run.Honest.signersWithinActive_of_unexited
     -- Honest run from `first` to `last`.
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -618,7 +618,7 @@ theorem Run.Honest.signersWithinActive_of_unexited
     (fulu : .fusaka ≤ first.fork)
     -- The last epoch is not `FAR_FUTURE_EPOCH`.
     (notFar : getCurrentEpoch last.state ≠ FAR_FUTURE_EPOCH)
-    -- At each epoch end with epoch + lookahead < last epoch, active unexited ones exceed ejection.
+    -- At epoch ends with epoch + lookahead < last, active unslashed unexited ones exceed ejection.
     (floor : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
