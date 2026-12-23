@@ -5,25 +5,17 @@ public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.Rpc.Errors
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Execution.Proofs.Transactions.Network
+import EthLib.Execution.Proofs.Transactions.FrameInclusion
+import EthLib.Execution.Proofs.Transactions.FrameValidity
 
 /-!
 # Proofs: the submission of a raw transaction
 
-From Dencun, a blob transaction is read only in its network form.
-
 The hash that a submission returns is the hash of the transaction that its raw form holds.
 
-A network form is accepted only when its blobs pass their checks, KZG proofs included.
+A frame transaction must pass inclusion and its run at the sender's current nonce.
 
-The next block in which a transaction is checked has the next base fee of the fee history.
-
-A future nonce never fails the checks of the nonce.
-
-The code of a failed check is in a group that the method lists.
-
-It lies in the range of that group.
-
-Two failed checks get the same code only when they are of the same kind.
+The code of a failed check lies in a group that the method lists and names one kind of error.
 -/
 
 public section
@@ -186,6 +178,51 @@ theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : 
           exact ⟨rfl, hType, rfl⟩
         · exact fun h => h.1
 
+/-- A frame submission succeeds exactly when inclusion and the run both succeed.
+
+The result is the signature hash that the inclusion check computed. -/
+theorem ChainView.checkSubmission_frame_eq_ok_iff {v : ChainView}
+    -- The next block can hold its excess blob gas.
+    {fits : v.nextExcessBlobGas < 2 ^ 64} {tx : FrameTransactions.FrameTransaction} {h : Hash32} :
+    -- A successful check returns the hash of the frame transaction.
+    v.checkSubmission fits (.frame tx) = .ok h ↔
+      -- The frame inclusion checks pass in the next block, with no gas used before.
+      ∃ inc out, checkFrameInclusion v.config.chainId (v.nextEnvironment fits)
+          { execution := 0, state := 0, blob := 0 } v.submissionState tx = .ok inc ∧
+        -- The frames run with the same fees and state that passed those checks.
+        processFrameTransaction _ (v.nextEnvironment fits) inc.validation (inc.env tx) inc.fees
+          (baseFeeOf (v.nextEnvironment fits)) (blobGasPriceOf (v.nextEnvironment fits))
+          inc.state = .ok out ∧
+        -- The result is the signature hash that the inclusion checks computed.
+        inc.validation.signatureHash = h := by
+  simp only [ChainView.checkSubmission, bind_ok_iff, mapError_ok_iff, discard_ok_iff,
+    pure, Except.pure, Except.ok.injEq]
+  constructor
+  · rintro ⟨inc, hi, _, ⟨out, hr⟩, hh⟩
+    exact ⟨inc, out, hi, hr, hh⟩
+  · rintro ⟨inc, out, hi, hr, hh⟩
+    exact ⟨inc, hi, (), ⟨out, hr⟩, hh⟩
+
+/-- Submission succeeds exactly when decoding, any sidecar and the local check all succeed. -/
+theorem ChainView.sendRawTransaction_eq_ok_iff {v : ChainView} {bytes : ByteArray} {h : Hash32} :
+    -- The submission returns the hash.
+    v.sendRawTransaction bytes = .ok h ↔
+      -- The bytes decode at the fork of the next block.
+      ∃ raw, decodeRawTransaction (v.head.submissionFork v.config) bytes = .ok raw ∧
+        -- A network form passes the checks of its blobs.
+        (∀ w, raw = .network w →
+          validateNetwork v.kzgSetup (v.head.submissionFork v.config) w = .ok ()) ∧
+        -- The next excess blob gas fits 64 bits, and the local check returns the hash.
+        ∃ fits, v.checkSubmission fits raw.tx = .ok h := by
+  unfold ChainView.sendRawTransaction
+  simp only [bind_ok_iff, mapError_ok_iff]
+  apply exists_congr
+  intro raw
+  apply and_congr_right
+  intro _
+  cases raw <;> by_cases fits : v.nextExcessBlobGas < 2 ^ 64 <;>
+    simp [fits, bind_unit_ok_iff, mapError_ok_iff, throw, throwThe, MonadExceptOf.throw]
+
 /-- The hash of an accepted submission is the hash of the transaction of its raw form.
 
 That transaction leaves out the blobs, the commitments and the proofs of a network form. -/
@@ -193,34 +230,46 @@ theorem ChainView.sendRawTransaction_hash {v : ChainView} {bytes : ByteArray} {h
     (hok : v.sendRawTransaction bytes = .ok h) :
     ∃ raw, decodeRawTransaction (v.head.submissionFork v.config) bytes = .ok raw ∧
       transactionHash raw.tx = .ok h := by
-  unfold ChainView.sendRawTransaction at hok
-  simp only [Except.mapError, bind, Except.bind] at hok
-  rcases hd : decodeRawTransaction (v.head.submissionFork v.config) bytes with e | raw
-  · rw [hd] at hok
-    simp at hok
-  · refine ⟨raw, rfl, ?_⟩
-    rw [hd] at hok
-    rcases raw with tx | w <;> dsimp only [RawTransaction.tx] at hok ⊢
-    · repeat' (split at hok)
-      all_goals first | (cases hok; done) | (cases hok; assumption)
-    · rcases hv : validateNetwork v.kzgSetup (v.head.submissionFork v.config) w with e | u <;>
-        rw [hv] at hok
-      · cases hok
-      · dsimp only at hok
-        repeat' (split at hok)
-        all_goals first | (cases hok; done) | (cases hok; assumption)
+  obtain ⟨raw, hd, -, fits, hc⟩ := sendRawTransaction_eq_ok_iff.mp hok
+  refine ⟨raw, hd, ?_⟩
+  generalize raw.tx = tx at hc ⊢
+  cases tx with
+  | frame tx =>
+    obtain ⟨inc, -, hi, -, rfl⟩ := checkSubmission_frame_eq_ok_iff.mp hc
+    have valid := validateFrameTransaction_of_check (checkFrameInclusion_ok hi).1
+    exact transactionHash_frame_of_signatureHash (frameSignatureHash_of_validate valid)
+  | _ =>
+    obtain ⟨_, -, hh⟩ := bind_ok_iff.mp hc
+    exact mapError_ok_iff.mp hh
+
+/-- An accepted frame transaction has the sender's nonce at the head. -/
+theorem ChainView.nonce_eq_of_sendRawTransaction_frame {v : ChainView} {bytes : ByteArray}
+    {h : Hash32} {raw : RawTransaction} {tx : FrameTransactions.FrameTransaction}
+    -- The submission succeeded.
+    (hok : v.sendRawTransaction bytes = .ok h)
+    -- Its bytes decode at the fork of the next block.
+    (hd : decodeRawTransaction (v.head.submissionFork v.config) bytes = .ok raw)
+    -- The payload is a frame transaction, with or without a sidecar.
+    (ht : raw.tx = .frame tx) :
+    -- The sender has its nonce, with zero for an absent account.
+    ((v.head.postState.getAccountOptional tx.sender).getD State.EMPTY_ACCOUNT).nonce =
+      tx.nonce := by
+  obtain ⟨r, hr, -, fits, hc⟩ := sendRawTransaction_eq_ok_iff.mp hok
+  rw [hd, Except.ok.injEq] at hr
+  rw [← hr, ht] at hc
+  obtain ⟨_, _, hi, -⟩ := checkSubmission_frame_eq_ok_iff.mp hc
+  have hn := (checkFrameNonce_eq_ok_iff _ _).mp (checkFrameInclusion_checkFrameNonce hi)
+  refine UInt64.toNat_inj.mp ?_
+  simpa [ChainView.submissionState, State.TransactionState.ofBlock,
+    State.TransactionState.getAccount, State.TransactionState.getAccountOptional] using hn
 
 /-- A network form is accepted only when its counts, its versioned hashes and its proofs pass. -/
 theorem ChainView.validateNetwork_of_sendRawTransaction {v : ChainView} {bytes : ByteArray}
     {h : Hash32} {w : NetworkBlobTransaction} (hok : v.sendRawTransaction bytes = .ok h)
     (hd : decodeRawTransaction (v.head.submissionFork v.config) bytes = .ok (.network w)) :
     validateNetwork v.kzgSetup (v.head.submissionFork v.config) w = .ok () := by
-  unfold ChainView.sendRawTransaction at hok
-  simp only [Except.mapError, bind, Except.bind, hd] at hok
-  rcases hv : validateNetwork v.kzgSetup (v.head.submissionFork v.config) w with e | u
-  · rw [hv] at hok
-    cases hok
-  · rfl
+  obtain ⟨raw, hr, hv, -⟩ := sendRawTransaction_eq_ok_iff.mp hok
+  exact hv w (Except.ok.inj (hr.symm.trans hd))
 
 /-- A network form is accepted only when its KZG proofs verify. -/
 theorem ChainView.proofsVerify_of_sendRawTransaction {v : ChainView} {bytes : ByteArray}
@@ -263,7 +312,7 @@ theorem ChainView.sendRawTransaction_keccak {v : ChainView} {bytes : ByteArray} 
       cases hh
       rfl
 
-/-- The method answers `eth_sendRawTransaction` with the hash of the bytes that it reads. -/
+/-- The method answers `eth_sendRawTransaction` with the transaction hash on success. -/
 theorem ChainView.dispatchMethod_sendRawTransaction (v : ChainView) (j : Lean.Json) :
     v.dispatchMethod "eth_sendRawTransaction" [j] =
       (ChainView.readParam (Serialization.JsonRpc.bytes "transaction") j >>= fun b =>

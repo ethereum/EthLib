@@ -10,6 +10,7 @@ import pytest
 
 import json_values
 import yaml_values
+from ethlib import JsonValue
 from ethlib.cryptography import leansphincs, secp256k1
 from ethlib.cryptography.keccak import keccak256
 from ethlib.errors import BlockError, RpcError
@@ -17,7 +18,9 @@ from ethlib.execution import blocks, fees, rpc, transactions
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
 from frame_transactions import (
+    APPROVE_EXECUTION,
     APPROVE_EXECUTION_AND_PAYMENT,
+    APPROVE_PAYMENT,
     LEANSPHINCS_VERIFIER,
     SECP256K1_VERIFIER,
     Mode,
@@ -29,7 +32,9 @@ from frame_transactions import (
 )
 from json_values import as_object, as_str
 from raising import raises
-from rlp_items import as_int, as_list
+from rlp_items import as_bytes, as_int, as_list
+
+from .chain import FIXTURES, read_fixture, replay_chain, with_detail
 
 # The signature of the 40-byte signature hash, by lean-sphincs's Python reference.
 # `tests/sources.toml` and `SHA256SUMS` pin it, and `format.md` beside it says how it was made.
@@ -181,19 +186,21 @@ def _transaction(
     secp256k1_proof: bytes,
     fee_fields: tuple[int, int],
     blob_hashes: tuple[bytes, ...],
+    nonce: int = 0,
+    scope: int = APPROVE_EXECUTION_AND_PAYMENT,
 ) -> list[Item]:
     """The proof frames, the sender's approval and the calls it authorizes."""
     frames: list[Item] = [
         *proofs,
         _proof_frame(SECP256K1_VERIFIER, bytes(12) + SENDER, secp256k1_proof, 10_000),
-        frame(Mode.VERIFY, execution=50_000, flags=APPROVE_EXECUTION_AND_PAYMENT),
+        frame(Mode.VERIFY, execution=50_000, flags=scope),
         *calls,
     ]
     max_fee, tip = fee_fields
     return [
         int_bytes(CHAIN_ID),
         [],
-        b"",
+        int_bytes(nonce),
         SENDER,
         frames,
         [int_bytes(max_fee), int_bytes(tip)],
@@ -207,13 +214,18 @@ def _signed_frames(
     *,
     fee_fields: tuple[int, int] = (10**16, 1),
     blob_hashes: tuple[bytes, ...] = (),
+    nonce: int = 0,
+    scope: int = APPROVE_EXECUTION_AND_PAYMENT,
 ) -> bytes:
+    def payload(proof: bytes) -> list[Item]:
+        return _transaction(proofs, calls, proof, fee_fields, blob_hashes, nonce, scope)
+
     # The signature hash holds the length of each proof, not its bytes.
-    message = signature_hash(_transaction(proofs, calls, bytes(65), fee_fields, blob_hashes))
+    message = signature_hash(payload(bytes(65)))
     signature = secp256k1.sign(SENDER_KEY, message)
     # The secp256k1 verifier takes v || r || s, and the signer gives r || s || v.
     proof = signature[64:] + signature[:64]
-    return b"\x06" + rlp.encode(_transaction(proofs, calls, proof, fee_fields, blob_hashes))
+    return b"\x06" + rlp.encode(payload(proof))
 
 
 def _leansphincs_frame(key: bytes, proof: bytes, message: bytes = bytes(40)) -> list[Item]:
@@ -227,11 +239,11 @@ def _signed(key: bytes, leansphincs_proof: bytes, message: bytes = bytes(40)) ->
     return _signed_frames([_leansphincs_frame(key, leansphincs_proof, message)], [])
 
 
-def _ordinary_call() -> bytes:
+def _ordinary_call(*, nonce: int = 0) -> bytes:
     """A type 2 call from a different sender so either transaction can go first."""
     fields: list[Item] = [
         int_bytes(CHAIN_ID),
-        b"",
+        int_bytes(nonce),
         b"\x03",
         int_bytes(2_000_000_000),
         int_bytes(100_000),
@@ -436,6 +448,114 @@ def _frame_hash(tx: bytes) -> str:
     """EIP-8141, Transaction Hash: the canonical signature hash of a frame transaction."""
     fields = as_list(rlp.decode(tx[1:]))
     return "0x" + signature_hash(fields).hex()
+
+
+def _submit(raw: bytes, *, head: bytes | None = None) -> dict[str, JsonValue]:
+    """Submit against the state after an empty block unless the test supplies another head."""
+    request = _request("eth_sendRawTransaction", ["0x" + raw.hex()])
+    (response,) = _serve(_block() if head is None else head, [request])
+    assert response is not None
+    return as_object(json_values.parse(response))
+
+
+# EIP-8141, Transaction Hash, Behavior, Default code and Networking.
+# Repository: ethereum/EIPs
+# Commit: 255a0b123e449404e1fa8c732cd14a5afda3ca2b
+def test_submit_frame_before_hegota() -> None:
+    """The chain of the execution-apis fixtures predates type 6."""
+    raw = _signed(_claim_key(), _proof())
+    request = _request("eth_sendRawTransaction", ["0x" + raw.hex()])
+    (response,) = replay_chain().serve([request])
+    assert response is not None
+    assert as_object(json_values.parse(response), "error") == with_detail(
+        {"code": -32000, "message": "Invalid input"},
+        "transaction type 6 does not exist at the fork",
+    )
+
+
+def test_submit_frame_signature_hash() -> None:
+    """The identifier is the first 32 bytes of the message signed with leanSPHINCS."""
+    raw = _signed(_claim_key(), _proof())
+    expected = "0x" + _case().message[:32].hex()
+    assert _submit(raw) == {"jsonrpc": "2.0", "id": 1, "result": expected}
+
+
+def test_submit_frame_wrong_chain() -> None:
+    """The chain check precedes the proof check, which the changed payload would also fail."""
+    fields = as_list(rlp.decode(_signed_frames([], [])[1:]))
+    fields[0] = int_bytes(1)
+    assert _submit(b"\x06" + rlp.encode(fields))["error"] == with_detail(
+        {"code": -32003, "message": "Transaction rejected"}, f"chain ID 1, not {CHAIN_ID}"
+    )
+
+
+def test_submit_frame_invalid_proof() -> None:
+    """A proof of the right length preserves the identifier even when verification fails."""
+    raw = _signed(_claim_key(), bytes(len(_proof())))
+    assert _frame_hash(raw) == "0x" + _case().message[:32].hex()
+    assert _submit(raw)["error"] == with_detail(
+        {"code": -32003, "message": "Transaction rejected"},
+        "the frame transaction is invalid once its frames run",
+    )
+
+
+def test_submit_frame_without_payer() -> None:
+    """The sender approves execution alone, so no frame approves payment."""
+    raw = _signed_frames([], [], scope=APPROVE_EXECUTION)
+    assert _submit(raw)["error"] == with_detail(
+        {"code": -32003, "message": "Transaction rejected"},
+        "the frame transaction is invalid once its frames run",
+    )
+
+
+def test_submit_frame_separate_approvals() -> None:
+    """Local submission allows the sender to approve execution and payment in separate frames."""
+    # EIP-8141 restricts the public mempool to a single approval.
+    payment = frame(Mode.VERIFY, execution=10_000, flags=APPROVE_PAYMENT)
+    raw = _signed_frames([], [payment], scope=APPROVE_EXECUTION)
+    assert _submit(raw)["result"] == _frame_hash(raw)
+
+
+def test_submit_frame_failed_call_after_approval() -> None:
+    """A DEFAULT frame can run out of gas after approval and leave the transaction valid."""
+    # Even a warm access to the target costs more than one gas.
+    call = frame(Mode.DEFAULT, execution=1, target=LOGGER)
+    raw = _signed_frames([], [call])
+    assert _submit(raw)["result"] == _frame_hash(raw)
+
+
+def test_submit_frame_nonce_too_low() -> None:
+    """The head contains this transaction, so the sender has spent nonce zero."""
+    raw = _signed(_claim_key(), _proof())
+    assert json_values.as_int(_submit(raw, head=_valid_block()), "error", "code") == 1
+
+
+def test_submit_future_nonce() -> None:
+    """EthLib accepts a future nonce for type 2 and requires an exact match for type 6."""
+    ordinary = _ordinary_call(nonce=1)
+    assert _submit(ordinary)["result"] == "0x" + keccak256(ordinary).hex()
+    raw = _signed_frames([], [], nonce=1)
+    assert json_values.as_int(_submit(raw), "error", "code") == 2
+
+
+def test_submit_frame_with_blob() -> None:
+    """The network form carries the sidecar, which contributes no bytes to the identifier."""
+    (exchange,) = read_fixture(FIXTURES / "eth_sendRawTransaction/send-blob-tx.io").exchanges
+    blob_tx = _hex(as_str(json_values.parse(exchange.request), "params", 0))
+    body, version, blobs, commitments, proofs = as_list(rlp.decode(blob_tx[1:]))
+    raw = _signed_frames([], [], blob_hashes=(as_bytes(body, 10, 0),))
+    payload = rlp.decode(raw[1:])
+    assert _submit(raw)["error"] == with_detail(
+        {"code": -32000, "message": "Invalid input"},
+        "a frame transaction with blobs comes without its sidecar",
+    )
+    short = b"\x06" + rlp.encode([payload, version, blobs, commitments, as_list(proofs)[:-1]])
+    assert _submit(short)["error"] == with_detail(
+        {"code": -32000, "message": "Invalid input"},
+        "the counts of blobs, commitments and proofs do not match",
+    )
+    wrapped = b"\x06" + rlp.encode([payload, version, blobs, commitments, proofs])
+    assert _submit(wrapped)["result"] == _frame_hash(raw)
 
 
 @pytest.mark.parametrize("ordinary_index", [0, 1])

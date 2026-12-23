@@ -7305,6 +7305,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, from Hegotá, `eth_sendRawTransaction` accepts valid [EIP-8141 frame transactions](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash) and returns their 32-byte signature hash ([#7136](https://github.com/ethereum/EthLib/pull/7136)).
+  Previously, even a valid frame transaction failed with code 1001, invalid sender.
+  Use the sender's current nonce and include the network sidecar when the transaction carries blobs.
+  A nonce below the sender's gets code 1 and a nonce above it gets code 2.
+  An invalid proof frame or missing payment approval gets `-32003`.
+
 - In Lean, rounding an amount down to an increment fails with a division by zero on a zero increment, as the consensus specification does.
   `roundToIncrement` (`Consensus/Churn.lean`) and `getValidatorFromDeposit` (`Consensus/Transition/Operations.lean`) return an `Except ArithError`, and give `.error .divisionByZero`.
   The churn limits `getBalanceChurnLimit`, `getActivationExitChurnLimit`, `getExitChurnLimit`, `getActivationChurnLimit` and `getConsolidationChurnLimit` (`Consensus/Churn.lean`) give `.error (.arith .divisionByZero)`, an `AccessorError`.
