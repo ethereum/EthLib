@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the base price of CREATE and CREATE2 is at least 12000 execution gas at every fork ([#7218](https://github.com/ethereum/EthLib/pull/7218)).
-  `createBaseCost_ge` (new, `Execution/Evm/Call/Create.lean`) states it: 32000 before Glamsterdam and 12000 from it.
+  `createBaseCost_ge` (new, `Execution/Evm/Call/Create.lean`) states it; the price is 32000 before Glamsterdam (Yellow Paper Appendix G) and 12000 from it (EIP-8038).
   The termination, gas meter and child gas proofs of a creation now use it.
   No existing statement changes.
 
