@@ -14,6 +14,8 @@ An upgrade keeps the beacon header of a light client header, and the beacon head
 It keeps a valid header valid, under conditions on its slot and on the configuration.
 
 The upgrade of an Electra header to Gloas succeeds when the logs bloom of the preset is not empty.
+
+Upgrading a header in two fork steps agrees with upgrading it directly.
 -/
 
 @[expose] public section
@@ -623,5 +625,183 @@ theorem LightClientStore.upgrade_beacon {config : Config} {pre post : Fork}
   cases rest
   exact ⟨LightClientHeader.upgrade_beacon finalizedOk,
     LightClientHeader.upgrade_beacon optimisticOk⟩
+
+
+/-- Casting a replicated vector preserves replication. -/
+private theorem cast_replicate {α : Type} {n m : Nat} (eq : n = m) (a : α) :
+    (Vector.replicate n a).cast eq = Vector.replicate m a := by
+  subst eq
+  rfl
+
+/-- Upgrading an execution payload header in two fork steps agrees with upgrading it directly. -/
+private theorem ExecutionPayloadHeader.upgrade_comp {pre mid post : Fork} (first : pre ≤ mid)
+    (header : ExecutionPayloadHeader preset pre) :
+    (header.upgrade mid).upgrade post = header.upgrade post := by
+  cases header
+  delta ExecutionPayloadHeader.upgrade
+  congr 1 <;> funext x <;>
+    by_cases midCap : Fork.shapella ≤ mid <;> by_cases preCap : Fork.shapella ≤ pre <;>
+    by_cases midDen : Fork.dencun ≤ mid <;> by_cases preDen : Fork.dencun ≤ pre <;>
+    simp only [midCap, preCap, midDen, preDen, ↓reduceDIte] <;>
+    first
+      | exact absurd (Nat.le_trans preCap first) midCap
+      | exact absurd (Nat.le_trans preDen first) midDen
+
+/-- Upgrading the empty execution payload header returns the empty header at the target fork. -/
+private theorem ExecutionPayloadHeader.empty_upgrade {mid post : Fork} :
+    (ExecutionPayloadHeader.empty preset mid).upgrade post =
+      ExecutionPayloadHeader.empty preset post := by
+  delta ExecutionPayloadHeader.upgrade ExecutionPayloadHeader.empty
+  congr 1 <;> funext x <;>
+    by_cases midCap : Fork.shapella ≤ mid <;> by_cases midDen : Fork.dencun ≤ mid <;>
+    simp only [midCap, midDen, ↓reduceDIte]
+
+/-- Upgrading pre-Gloas header fields in two fork steps agrees with upgrading them directly. -/
+private theorem LightClientHeader.upgradeFields_comp {pre mid post : Fork} (first : pre ≤ mid)
+    (midBefore : mid < Fork.glamsterdam) (postBefore : post < Fork.glamsterdam)
+    (header : LightClientHeader preset pre) :
+    (header.upgradeFields mid (Nat.lt_of_le_of_lt first midBefore) midBefore).upgradeFields
+        post midBefore postBefore =
+      header.upgradeFields post (Nat.lt_of_le_of_lt first midBefore) postBefore := by
+  delta LightClientHeader.upgradeFields
+  congr 1 <;> funext x <;> dsimp only [] <;>
+    by_cases preCap : Fork.shapella ≤ pre <;> by_cases midCap : Fork.shapella ≤ mid <;>
+    (repeat first
+      | rw [dite_eq_left preCap]
+      | rw [dite_eq_right preCap]
+      | rw [dite_eq_left midCap]
+      | rw [dite_eq_right midCap]) <;>
+    first
+      | rfl
+      | exact ExecutionPayloadHeader.upgrade_comp first _
+      | exact ExecutionPayloadHeader.empty_upgrade
+      | exact absurd (Nat.le_trans preCap first) midCap
+      | exact cast_replicate _ _
+
+/-- Binding over equal-depth branch vectors agrees when the continuations agree up to cast. -/
+private theorem branchVector_bind_congr {d1 d2 : Nat} (eq : d1 = d2) (l : List Bytes32)
+    {post : Fork}
+    {f : Vector Bytes32 d1 → Except LightClientError (LightClientHeader preset post)}
+    {g : Vector Bytes32 d2 → Except LightClientError (LightClientHeader preset post)}
+    (same : ∀ v, f v = g (v.cast eq)) :
+    (branchVector d1 l) >>= f = (branchVector d2 l) >>= g := by
+  subst eq
+  congr 1
+  funext v
+  exact same v
+
+/-- Upgrading an Electra header to Gloas and then to a later fork agrees with direct conversion. -/
+private theorem LightClientHeader.toGloas_upgrade {mid post : Fork} (config : Config)
+    (midGloas : Fork.glamsterdam ≤ mid) (postGloas : Fork.glamsterdam ≤ post)
+    (second : mid ≤ post) (header : LightClientHeader preset Fork.pectra) :
+    (header.toGloas config midGloas) >>= (fun x => x.upgrade config post second) =
+      header.toGloas config postGloas := by
+  have depthEq : (executionBranchGindex mid).log2 = (executionBranchGindex post).log2 := by
+    delta executionBranchGindex
+    rw [ite_eq_left midGloas, ite_eq_left postGloas]
+  delta LightClientHeader.toGloas LightClientHeader.upgrade
+  by_cases empty : sameSszValue header (LightClientHeader.empty preset Fork.pectra) = true <;>
+    (repeat first
+      | rw [dite_eq_left midGloas]
+      | rw [ite_eq_left empty]
+      | rw [ite_eq_right empty]
+      | rw [pure_bind])
+  · congr 1
+    delta LightClientHeader.empty
+    congr 1 <;> funext x <;>
+      first | exact cast_replicate _ _ | exact absurd postGloas (Nat.not_le_of_lt x.2)
+  · by_cases deneb : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot
+    · dsimp only []
+      repeat rw [ite_eq_left deneb]
+      rw [bind_assoc]
+      congr 1
+      funext proof
+      rw [bind_assoc]
+      refine branchVector_bind_congr depthEq _ (fun branch => ?_)
+      rw [pure_bind]
+      repeat rw [dite_eq_left midGloas]
+    · by_cases capella : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot
+      · dsimp only []
+        repeat first | rw [ite_eq_right deneb] | rw [ite_eq_left capella]
+        rw [bind_assoc]
+        congr 1
+        funext proof
+        rw [bind_assoc]
+        refine branchVector_bind_congr depthEq _ (fun branch => ?_)
+        rw [pure_bind]
+        repeat rw [dite_eq_left midGloas]
+      · dsimp only []
+        repeat first
+          | rw [dite_eq_left midGloas]
+          | rw [ite_eq_right deneb]
+          | rw [ite_eq_right capella]
+          | rw [pure_bind]
+        congr 1
+        congr 1
+        funext x
+        exact cast_replicate _ _
+
+/-- Upgrading a header across two fork steps gives the same result as upgrading it directly. -/
+theorem LightClientHeader.upgrade_comp {config : Config} {pre mid post : Fork}
+    -- The first fork precedes the middle fork.
+    (first : pre ≤ mid)
+    -- The middle fork precedes the final fork.
+    (second : mid ≤ post)
+    -- The header at the starting fork.
+    (header : LightClientHeader preset pre) :
+    -- Upgrading in two steps returns the same result as upgrading directly.
+    (header.upgrade config mid first >>= fun midHeader => midHeader.upgrade config post second) =
+      header.upgrade config post (Nat.le_trans first second) := by
+  by_cases preGloas : Fork.glamsterdam ≤ pre
+  · have midGloas : Fork.glamsterdam ≤ mid := Nat.le_trans preGloas first
+    delta LightClientHeader.upgrade
+    repeat first | rw [dite_eq_left preGloas] | rw [dite_eq_left midGloas] | rw [pure_bind]
+    congr 1
+  · have preBefore : pre < Fork.glamsterdam := Nat.lt_of_not_le preGloas
+    by_cases midGloas : Fork.glamsterdam ≤ mid
+    · have step1 : header.upgrade config mid first =
+          (header.upgradeFields Fork.pectra preBefore (by decide)).toGloas config midGloas := by
+        delta LightClientHeader.upgrade
+        rw [dite_eq_right preGloas, dite_eq_left midGloas]
+      have postGloas : Fork.glamsterdam ≤ post := Nat.le_trans midGloas second
+      have direct : header.upgrade config post (Nat.le_trans first second) =
+          (header.upgradeFields Fork.pectra preBefore (by decide)).toGloas config postGloas := by
+        delta LightClientHeader.upgrade
+        rw [dite_eq_right preGloas, dite_eq_left postGloas]
+      rw [step1, direct]
+      exact LightClientHeader.toGloas_upgrade config midGloas postGloas second _
+    · have midBefore : mid < Fork.glamsterdam := Nat.lt_of_not_le midGloas
+      by_cases postGloas : Fork.glamsterdam ≤ post
+      · have step1 : header.upgrade config mid first =
+            pure (header.upgradeFields mid preBefore midBefore) := by
+          delta LightClientHeader.upgrade
+          rw [dite_eq_right preGloas, dite_eq_right midGloas]
+        have step2 : (header.upgradeFields mid preBefore midBefore).upgrade config post second =
+            ((header.upgradeFields mid preBefore midBefore).upgradeFields Fork.pectra midBefore
+              (by decide)).toGloas config postGloas := by
+          delta LightClientHeader.upgrade
+          rw [dite_eq_right midGloas, dite_eq_left postGloas]
+        have direct : header.upgrade config post (Nat.le_trans first second) =
+            (header.upgradeFields Fork.pectra preBefore (by decide)).toGloas config postGloas := by
+          delta LightClientHeader.upgrade
+          rw [dite_eq_right preGloas, dite_eq_left postGloas]
+        rw [step1, pure_bind, step2, direct,
+          LightClientHeader.upgradeFields_comp first midBefore (by decide) header]
+      · have postBefore : post < Fork.glamsterdam := Nat.lt_of_not_le postGloas
+        have step1 : header.upgrade config mid first =
+            pure (header.upgradeFields mid preBefore midBefore) := by
+          delta LightClientHeader.upgrade
+          rw [dite_eq_right preGloas, dite_eq_right midGloas]
+        have step2 : (header.upgradeFields mid preBefore midBefore).upgrade config post second =
+            pure ((header.upgradeFields mid preBefore midBefore).upgradeFields post
+              midBefore postBefore) := by
+          delta LightClientHeader.upgrade
+          rw [dite_eq_right midGloas, dite_eq_right postGloas]
+        have direct : header.upgrade config post (Nat.le_trans first second) =
+            pure (header.upgradeFields post preBefore postBefore) := by
+          delta LightClientHeader.upgrade
+          rw [dite_eq_right preGloas, dite_eq_right postGloas]
+        rw [step1, pure_bind, step2, direct,
+          LightClientHeader.upgradeFields_comp first midBefore postBefore header]
 
 end EthLib.Consensus

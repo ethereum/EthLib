@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, upgrading a light client header across two fork steps returns the same result as upgrading it directly ([#7163](https://github.com/ethereum/EthLib/pull/7163)).
+  This covers every pair of steps before Gloas, across Gloas and from Gloas.
+  `LightClientHeader.upgrade_comp` (`Consensus/Proofs/LightClient/Upgrade.lean`) proves it.
+
 - In Lean, two gossipsub heartbeats in a row leave each mesh of a joined topic within `D_high` peers ([#7160](https://github.com/ethereum/EthLib/pull/7160)).
   The heartbeats read the same peer scores, and no backoff held before the first one, for a peer of a joined topic, ends between them.
   A heartbeat keeps each joined mesh exactly when the meshes are bounded and no graftable peer can fill a deficit.

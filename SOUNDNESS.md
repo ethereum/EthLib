@@ -8363,6 +8363,9 @@ The upgraded header has the upgrade of the payload header of the body, by `Light
 In each of these theorems, the alternative is a SHA-256 collision that a search names.
 The search is over the two branch climbs, or over the hash inputs of two execution header roots.
 
+`LightClientHeader.upgrade_comp` (`Consensus/Proofs/LightClient/Upgrade.lean`) shows that upgrading a header across two fork steps returns the same result as upgrading it directly.
+This holds whether the steps stay before Gloas, cross Gloas or stay from Gloas.
+
 From Gloas, `isValidLightClientHeader_parentBlockHash` binds the block hash of a header at a slot from Gloas to the parent block hash of the bid of a Gloas body.
 `isValidLightClientHeader_executionBlockHash` binds it, for an earlier slot from Capella, to the block hash of the payload of a body from Capella to Fulu that is from Deneb exactly when the slot is.
 For such a slot, `getLcExecutionRoot_rebuild` shows that the execution root is rebuilt from the block hash.
