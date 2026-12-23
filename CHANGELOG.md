@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, from Electra, a successful request for a partial withdrawal either keeps the state or charges the exit churn and queues one entry ([#7216](https://github.com/ethereum/EthLib/pull/7216)).
   `requestPartialWithdrawal_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) states it, and 18 proofs in 16 files now use it.
-  The exit churn takes the amount to withdraw.
+  The exit churn takes an amount, whose value `requestPartialWithdrawal_cases` gives.
   An entry for that amount joins the pending partial withdrawals of the state that the churn returns.
   The entry becomes withdrawable `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after the exit epoch.
   No existing statement changes.
