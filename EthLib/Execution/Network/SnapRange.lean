@@ -14,9 +14,9 @@ The source is [`execution/snap.md`][snap] of the devp2p specifications.
 
 The checks do not read the limit hash: an answer past it is still a range of the trie.
 
-GetAccountRange (0x00) lets a peer pass the limit hash with one account only.
+GetAccountRange (0x00) makes a peer pass the limit hash in one case only.
 
-That account is the first one after the limit hash, when none lies between the two hashes.
+When no account lies between the two hashes, it must send the first account after the limit hash.
 -/
 
 @[expose] public section
