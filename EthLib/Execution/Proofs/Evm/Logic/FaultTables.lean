@@ -373,7 +373,7 @@ theorem gas_short_of_environmentStep {byte : UInt8} {op : Op}
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG_of_environmentStep hlt hbyte hop htable hgas).toSpec
 
-/-- A frame halts on a stack overflow, when its step fails on the gas alone and it holds the price.
+/-- A frame that holds the price halts on a stack overflow, when only the gas decides its error.
 
 Each frame at `pc` with that stack runs out of gas below `cost`, and overflows from `cost`. -/
 private theorem stack_overflowG_of_step {cost : Nat}
