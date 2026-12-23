@@ -78,6 +78,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryRing
 public import EthLib.Execution.Proofs.Blocks.SystemCall.ConsolidationRequests
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryStorage
 public import EthLib.Execution.Proofs.Blocks.SystemCall.LowGas
+public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrationAdd
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrations
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests

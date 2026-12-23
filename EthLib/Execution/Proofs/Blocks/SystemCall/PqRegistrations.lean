@@ -57,11 +57,11 @@ private theorem toBE_eq_ofNat (n x : Nat) :
       EthLib.Base.ByteOrder.toLE, Vector.getElem_ofFn]
 
 /-- The code of validators, stored as one number. -/
-private theorem validatorCode_eq_ofNat : VALIDATOR_CODE = NatCode.ofNat VALIDATOR_CODE_NUMBER 570 :=
+theorem validatorCode_eq_ofNat : VALIDATOR_CODE = NatCode.ofNat VALIDATOR_CODE_NUMBER 570 :=
   toBE_eq_ofNat 570 VALIDATOR_CODE_NUMBER
 
 /-- The number of the code of validators, as runs of at most 32 bytes in a balanced tree. -/
-private theorem validatorCodeNumber_eq : VALIDATOR_CODE_NUMBER =
+theorem validatorCodeNumber_eq : VALIDATOR_CODE_NUMBER =
     -- The number, in runs of 32 bytes.
     (((((0x3373fffffffffffffffffffffffffffffffffffffffe1461017a * 256 ^ 32 +
     0x575f547fffffffffffffffffffffffffffffffffffffffffffffffffffffffff) * 256 ^ 32 +
@@ -84,11 +84,11 @@ private theorem validatorCodeNumber_eq : VALIDATOR_CODE_NUMBER =
   decide +kernel
 
 /-- The code of builders, stored as one number. -/
-private theorem builderCode_eq_ofNat : BUILDER_CODE = NatCode.ofNat BUILDER_CODE_NUMBER 504 :=
+theorem builderCode_eq_ofNat : BUILDER_CODE = NatCode.ofNat BUILDER_CODE_NUMBER 504 :=
   toBE_eq_ofNat 504 BUILDER_CODE_NUMBER
 
 /-- The number of the code of builders, as runs of at most 32 bytes in a balanced tree. -/
-private theorem builderCodeNumber_eq : BUILDER_CODE_NUMBER =
+theorem builderCodeNumber_eq : BUILDER_CODE_NUMBER =
     -- The number, in runs of 32 bytes.
     (((((0x3373fffffffffffffffffffffffffffffffffffffffe1461 * 256 ^ 32 +
     0x0148575f547fffffffffffffffffffffffffffffffffffffffffffffffffffff) * 256 ^ 32 +
