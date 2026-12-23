@@ -278,9 +278,9 @@ theorem isValidGenesisState_iff :
           (getActiveValidatorIndices state GENESIS_EPOCH).length := by
   simp [isValidGenesisState]
 
-/-- A launch-valid genesis state built from deposits has enough active validators at its epoch.
+/-- A genesis state valid for launch has at least the minimum count of active validators.
 
-With a nonzero minimum launch count, no proposer draw at genesis is empty. -/
+Its current epoch is the genesis epoch, where the launch check counts them. -/
 theorem initializeBeaconStateFromEth1_active_of_isValidGenesisState {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
     -- The fork is Phase 0.

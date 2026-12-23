@@ -46,7 +46,7 @@ theorem Genesis.before {g : ForkedBeaconState preset} (genesis : Genesis config 
     g.fork < .altair :=
   lt_altair_of_phase0 genesis.phase0
 
-/-- A launch-valid genesis state built from deposits has enough active validators at its epoch. -/
+/-- A genesis state valid for launch has at least the minimum count of active validators. -/
 theorem Genesis.active_of_isValidGenesisState {g : ForkedBeaconState preset}
     -- The state is built at Phase 0 from an eth1 block and deposits.
     (genesis : Genesis config checks g)
