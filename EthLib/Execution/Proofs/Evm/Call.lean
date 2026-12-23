@@ -43,6 +43,8 @@ public import EthLib.Execution.Proofs.Evm.Call.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.NoEmptyAccount
 public import EthLib.Execution.Proofs.Evm.Call.Noninterference
 public import EthLib.Execution.Proofs.Evm.Call.NoninterferenceRun
+public import EthLib.Execution.Proofs.Evm.Call.OutputSize
+public import EthLib.Execution.Proofs.Evm.Call.StaticLogs
 public import EthLib.Execution.Proofs.Evm.Call.NoPendingAt
 public import EthLib.Execution.Proofs.Evm.Call.Nonce
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode

@@ -3270,6 +3270,25 @@ They assume that the queue head is at or before the tail and that the call data 
 `Engine.validatorPqRegistration_systemCall` and `Engine.builderPqRegistration_systemCall` (`Engine/Proofs/PqRegistrationRequests.lean`) add that the consensus layer decodes each output as the requests of type 5 or 6.
 They also assume that the preset accepts 1,024 requests of each type per payload, as both presets do.
 
+The proofs for [validator self-registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request) and [builder registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract) start with a paid call to the installed devnet-1 bytecode.
+They use one gas counter at Hegotá and exclude 128-byte validator consolidations.
+`PqRegistrations.PaidCall` requires a direct, writable call from a non-system address, an enabled queue with room for the record and at least 14,404 gas at entry.
+The queue is enabled when its slot 0 is zero, a stronger condition than the contract's test against the inhibitor.
+It also requires the fixed fee, exactly 2,394 or 2,352 bytes of call data, no payment approval and room for one more call depth.
+It excludes the pure context of a proof frame and any remap of the precompiles, and assumes a caller with a nonzero nonce or code.
+The verifier code lookup must succeed without delegation.
+
+`PqRegistrations.verifier_of_success` shows that a registration can succeed only if the contract sends the prescribed 2,596 bytes to the leanXMSS verifier by STATICCALL.
+The call must succeed and return exactly 32 bytes encoding the integer one.
+For example, if the verifier address holds no code, the call succeeds but returns no bytes.
+`PqRegistrations.rolledBack_of_empty_verifier` shows that every registration then reverts.
+A failed call, a wrong return length or any other word leaves no new record or registration log after rollback.
+The recorded reads and gas charges remain.
+
+When the check passes and at least 700,100 gas remains after the call, the contract advances the tail by one and emits one anonymous log.
+Its data match the queued record byte for byte, 150 bytes for a validator or 108 for a builder.
+The correctness of the verifier and the caller's authority to register the key lie outside these proofs.
+
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.
 Both ask that the execution gas held under the state gas meter fit a word.
