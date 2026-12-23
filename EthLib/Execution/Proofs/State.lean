@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.State.Account
 public import EthLib.Execution.Proofs.State.Nonce
 public import EthLib.Execution.Proofs.State.AccountProof
 public import EthLib.Execution.Proofs.State.AccountProofOfState
+public import EthLib.Execution.Proofs.State.AccountProofSound
 public import EthLib.Execution.Proofs.State.Alloc
 public import EthLib.Execution.Proofs.State.Agreement
 public import EthLib.Execution.Proofs.State.CodeAvailability

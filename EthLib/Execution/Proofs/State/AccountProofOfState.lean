@@ -57,19 +57,19 @@ theorem findAnswerCollision_empty (hash : ByteArray → Hash32) (address : Addre
   simp [findAnswerCollision, findKeyCollision, hstate, hstorage]
 
 /-- Distinct keys among those of a list where the search finds nothing have no collision. -/
-private theorem findKeyCollision_of_subset {hash : ByteArray → Hash32} {keys big : List ByteArray}
+theorem findKeyCollision_of_subset {hash : ByteArray → Hash32} {keys big : List ByteArray}
     (hnodup : keys.Nodup) (hsub : ∀ x ∈ keys, x ∈ big) (hnone : findKeyCollision hash big = none) :
     findKeyCollision hash keys = none :=
   findKeyCollision_of_nodup hash keys (List.pairwise_map.mpr (hnodup.imp_of_mem
     fun hx hy hne => hash_ne_of_findKeyCollision hash big hnone _ (hsub _ hx) _ (hsub _ hy) hne))
 
 /-- A search by boolean equality of the keys finds the entry that a search by equality finds. -/
-private theorem find_key_beq (data : List (ByteArray × ByteArray)) (key : ByteArray) :
+theorem find_key_beq (data : List (ByteArray × ByteArray)) (key : ByteArray) :
     (data.find? fun entry => entry.1 == key) = data.find? fun entry => entry.1 = key :=
   find?_congr data fun entry _ => by rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
 
 /-- The keys of the state entries are the addresses of the state, as bytes. -/
-private theorem stateEntries_keys {hash : ByteArray → Hash32} {state : State}
+theorem stateEntries_keys {hash : ByteArray → Hash32} {state : State}
     {entries : List (ByteArray × ByteArray)} (h : stateEntries hash state = .ok entries) :
     entries.map Prod.fst = state.accounts.keys.map fun a => (⟨a.toArray⟩ : ByteArray) := by
   rw [stateEntries_eq] at h
@@ -89,7 +89,7 @@ private theorem stateEntries_keys {hash : ByteArray → Hash32} {state : State}
         rw [← hentry]
 
 /-- Each key of the storage entries is a key of the storage, as bytes. -/
-private theorem mem_storageEntries_keys {storage : Std.ExtTreeMap Bytes32 U256}
+theorem mem_storageEntries_keys {storage : Std.ExtTreeMap Bytes32 U256}
     {entries : List (ByteArray × ByteArray)} (h : storageEntries storage = .ok entries) :
     ∀ x ∈ entries.map Prod.fst, ∃ key ∈ storage.keys, x = ⟨key.toArray⟩ := by
   intro x hx
