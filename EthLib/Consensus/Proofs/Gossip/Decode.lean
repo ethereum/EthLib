@@ -16,7 +16,9 @@ On a chain whose digests identify their forks, a message on an epoch's digest ha
 
 A message that a node serializes at that fork, sent on that topic, decodes and reads back.
 
-Decoding leaves the committee membership check in [EIP-7549] to gossip validation.
+From Electra, an attestation subnet in range takes any payload of at most 240 bytes.
+
+Gossip validation, with the committee membership check of [EIP-7549], comes after decoding.
 
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#mutation-over-gossip
 -/
@@ -148,6 +150,30 @@ theorem decodeGossipAtTopic_fork_of_digest {epoch : Epoch} {digest : ForkDigest}
   exact ⟨forkOfScheduledDigest_eq_ok_of_computed identify computed
     (forkOfScheduledDigest_of_found hf far), named.symm⟩
 
+/-- A topic string of a scheduled digest decodes exactly when the data fits its topic's bound. -/
+theorem decodeGossipAtTopic_topicString_eq_ok_iff
+    -- The digest, topic and compressed bytes of the message.
+    {digest : ForkDigest} {t : GossipTopic} {data : ByteArray}
+    -- The fork of the digest and the three values the decoder returns.
+    {selected fork : Base.Fork} {topic : GossipTopic} {payload : ByteArray}
+    -- The digest selects a scheduled fork.
+    (found : forkOfScheduledDigest config genesisValidatorsRoot digest = .ok selected) :
+    -- The decoder returns this triple exactly when all of the following hold.
+    decodeGossipAtTopic preset config genesisValidatorsRoot (topicString digest t.name) data =
+      .ok (fork, topic, payload) ↔
+      -- The fork is the one that the digest selects, and the topic is that of the string.
+      fork = selected ∧ topic = t ∧
+      -- The topic has a bound at that fork, and the payload decoder accepts the data at it.
+      ∃ bound, topicPayloadBound preset config selected t = some bound ∧
+        decodePayload config.MAX_PAYLOAD_SIZE bound data = .ok payload := by
+  unfold decodeGossipAtTopic
+  simp only [parseTopic_topicString_name, found, Except.mapError, bind, Except.bind, ofName?_name]
+  cases hb : topicPayloadBound preset config selected t with
+  | none => simp [throw, throwThe, MonadExceptOf.throw]
+  | some bound =>
+    cases hd : decodePayload config.MAX_PAYLOAD_SIZE bound data <;>
+      simp [hd, pure, Except.pure, eq_comm]
+
 /-- The exact conditions for decoding a message on an attestation subnet from Electra. -/
 theorem decodeGossipAtTopic_beaconAttestation_eq_ok_iff
     -- The digest, subnet and compressed bytes of the message.
@@ -176,19 +202,13 @@ theorem decodeGossipAtTopic_beaconAttestation_eq_ok_iff
       Networking.Snappy.decompress data = .ok payload ∧
       -- The payload may be shorter than a `SingleAttestation` and must fit the cap.
       payload.size ≤ min 240 config.MAX_PAYLOAD_SIZE.toNat := by
-  unfold decodeGossipAtTopic
-  simp only [parseTopic_topicString_name, found, Except.mapError, bind, Except.bind, ofName?_name,
-    Bounds.topicPayloadBound_beaconAttestation_of_pectra_le electra]
+  rw [decodeGossipAtTopic_topicString_eq_ok_iff found,
+    Bounds.topicPayloadBound_beaconAttestation_of_electra electra]
   by_cases below : subnet < config.ATTESTATION_SUBNET_COUNT
   · -- The payload decoder applies the cap again, which leaves the subnet bound unchanged.
-    have decoded := Networking.Proofs.Gossip.Payload.decodePayload_eq_ok_iff
-      (typeBound := min 240 config.MAX_PAYLOAD_SIZE) (data := data) (payload := payload) hcap
-    simp only [UInt64.toNat_min, Nat.min_assoc, Nat.min_self, UInt64.reduceToNat] at decoded
-    simp only [below, ↓reduceIte, true_and, ← decoded]
-    -- On success the last step returns the decompressed bytes without reading them as SSZ.
-    cases decodePayload config.MAX_PAYLOAD_SIZE (min 240 config.MAX_PAYLOAD_SIZE) data <;>
-      simp [pure, Except.pure, eq_comm]
-  · simp [below, throw, throwThe, MonadExceptOf.throw]
+    simp [below, Networking.Proofs.Gossip.Payload.decodePayload_eq_ok_iff hcap,
+      UInt64.toNat_min]
+  · simp [below]
 
 /-- A message that a node serializes at an epoch's fork decodes from the topic of its digest. -/
 theorem decodeGossipAtTopic_message {α : Type} [SszType α] [LawfulSszType α] {a : α}
