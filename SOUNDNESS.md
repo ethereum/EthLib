@@ -9524,38 +9524,41 @@ It takes the hypotheses of `ChainHolds.of_stateTransitionAcross` except the incl
 The success of the slots and of the steps before the slashing replaces the success of the whole block.
 It also takes a nonzero length of the slashings vector, which no fact of a chain gives.
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) puts the two together at a state `x` of a run from a genesis of deposits.
-The facts of a chain hold at `x`, and the penalty quotient is not zero at its fork.
+The facts of a chain hold at `x`.
 It takes a key whose validator is activated and not yet withdrawable at the epoch of `x`.
-Take a pair of votes (`VotePairAt`), each read at a state of a run from the genesis at the fork of `x`, with a signature on each signing root that verifies for the key alone.
+Take a pair of votes (`VotePairAt`), each read at a state of a run from the genesis, with a signature on each signing root that verifies for the key alone.
 The theorem takes these signatures and reading states as arguments; `SignedConflict` does not supply them, since it carries a relation of signatures, not the signatures themselves.
 The theorem names a validator of `x` with that key, chosen before the block.
 Unlike an active validator, it may have exited; as with an active one, it may already be slashed.
-Take any block within the limits, applied at `x` at a later slot in the epoch of `x` or in the next epoch, at the fork of `x`, whose body holds the slashing of that validator by those votes at a position.
+Take any block within the limits, applied at `x` at a later slot, whose body holds the slashing of that validator by those votes at a position.
+The slots up to the block may cross epochs and fork upgrades, and the penalty quotient is not zero at the fork of the block.
+Each vote is read at the fork of the block, or at the fork just before it.
+In the second case, its target epoch is before the upgrade to the fork of the block, and not before the start of the fork that reads it (`versionAt_eq_of_nextConsensusFork`, `Transition/ForkVersions.lean`).
+The block then reads the same fork version at that target.
 If the steps before that slashing succeed, then at the state they reach the validator still has the key.
 The slashing succeeds there.
 Otherwise the validator is already slashed there.
 After a slashing that succeeds, the validator at that index still has the key and is slashed, in the state right after that operation.
-The theorem does not carry the flag to the state after the block.
-When the validator is already slashed at the turn, the theorem shows that the slashing fails there, and so does the block.
-When the conflict and validity checks of both attestations pass there, the failure is at the last check of `processAttesterSlashing`, by `processAttesterSlashing_eq_noneSlashed_iff` with the one index of the slashing; no theorem states this for the single slashing.
+If the block succeeds, the validator at that index still has the key and is slashed after the block.
+When the validator is already slashed at the turn, the slashing fails at its last check with the count 1 (`noneSlashed`), and so does the block (`processAttesterSlashing_eq_noneSlashed_of_single`, `Transition/AttesterSlashingAccepted.lean`).
 It is conditional on that inclusion; it does not show that a proposer includes the slashing, or that the block passes its other checks.
 
-When the block is in the next epoch, the theorem takes three assumptions.
+When the block is in a later epoch than `x`, the theorem takes three assumptions.
 The first is that the block's epoch is at most the first epoch of the chain plus its number of epochs.
-The second bounds the signers at the last slot of the epoch of `x`, read once its roots are cached successfully.
-The signer epoch of that condition is the epoch before that of `x`, or epoch 0 itself when `x` is in epoch 0.
-The signers of that epoch hold at most the current total active balance of the cached state, which is the total active balance of the epoch of `x`.
+The second bounds the signers at the last slot of each epoch that the slots end, read once its roots are cached successfully.
+The signer epoch of that condition is the epoch before that of the slot, or epoch 0 itself in epoch 0.
+The signers of that epoch hold at most the current total active balance of the cached state, which is the total active balance of the epoch of the slot.
 Before Altair, these are the unslashed attesters of the pending attestations of the signer epoch that match the source.
 From Altair, for each participation flag, the unslashed validators active in the signer epoch that set it hold at most that balance; the bound is per flag, not on their union.
 The comparison is required only when the reads of those balances and indices succeed.
-No fact of a chain gives that comparison, and it can fail when signers of the signer epoch are not active in the epoch of `x`.
+No fact of a chain gives that comparison, and it can fail when signers of the signer epoch are not active in the epoch of the slot.
 The third is that, if the chosen validator is unslashed at `x`, the block's epoch is below its withdrawable epoch recorded at `x`.
+If no exit is set for it at `x`, the block's epoch is also at most the epoch of `x` plus `MAX_SEED_LOOKAHEAD` plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+An exit initiated at the epoch of `x` or later is at least `MAX_SEED_LOOKAHEAD + 1` epochs after the epoch of `x` (`compute_activation_exit_epoch` of the Phase 0 beacon chain specification, which Electra keeps as a floor in `compute_exit_epoch_and_update_churn`).
+The validator then becomes withdrawable the withdrawal delay after its exit (`initiate_validator_exit`, same specification).
+So up to that bound, a later exit does not make the validator withdrawable before the block.
 So a block at the first slot of an epoch is covered from any state `x` in the epoch before it, under these three assumptions.
 
-`processAttesterSlashing_single_slashed_or_accepted_across` (`DirectSafety/Includable.lean`) generalizes this to blocks across fork upgrades and multiple epochs.
-It also allows each vote to be read either at the block's fork or at the previous fork before the upgrade epoch.
-When the validator is already slashed at the turn, it proves the slashing fails with `noneSlashed 1` and the block fails.
-When the slashing succeeds, it carries the slashed flag and key through the rest of the block to the post-block state.
 The pairs of headers are left out: they arise only from a proposer slashing that a tail already processed, so that run already slashed the key.
 The relation of signatures is an argument; the theorems say who signed only when it is the relation of real signatures.
 

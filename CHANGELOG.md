@@ -9,9 +9,6 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, single-validator attester slashing in direct safety generalizes across fork upgrades and multiple epochs ([#7203](https://github.com/ethereum/EthLib/pull/7203)).
-  `processAttesterSlashing_single_slashed_or_accepted_across` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) allows votes read at the block's fork or the previous fork before the upgrade epoch, proves `.error (.noneSlashed 1)` and block rejection when already slashed, and carries the slashed flag through the rest of the block when accepted.
-
 - In Lean, `VoteCoverage.included` gives the votes that blocks of an anchored epoch include for voters outside its missed set ([#7200](https://github.com/ethereum/EthLib/pull/7200)).
   Each vote needs time for both deliveries, successful aggregation and a later proposal on the same chain whose body holds the proposer's attestation for a group with the aggregate.
   From Altair, an unslashed quorum of those voters can justify that epoch's checkpoint.
@@ -6736,6 +6733,13 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `DirectSafety.processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) covers a block any number of epochs after `x`, across fork upgrades ([#7203](https://github.com/ethereum/EthLib/pull/7203)).
+  The fork of the block is quantified per block: `attesters` and `penalty` move from the top-level hypotheses to premises of each block, and `sameFork1`, `sameFork2` and the one-epoch bound are gone.
+  Each vote is read at the fork of the block, or at the fork before it with its target before the upgrade; for the old hypotheses, pass `.inl sameFork1` and `.inl sameFork2`.
+  The premise for a later epoch also bounds the block, when no exit is set at `x`, by the lookahead and the withdrawal delay after `x`; a block in the next epoch meets it, since the delay is positive.
+  An already slashed validator now gives `.error (.noneSlashed 1)` for the slashing, and an accepted slashing leaves the validator slashed with its key after a block that succeeds.
+  `versionAt_eq_of_nextConsensusFork` (`Transition/ForkVersions.lean`) and `processAttesterSlashing_eq_noneSlashed_of_single` (`Transition/AttesterSlashingAccepted.lean`) are new.
 
 - In Lean, `Blocks.RequestQueue.sstore_writes` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) also states that the write keeps the words of storage from before the transaction ([#7199](https://github.com/ethereum/EthLib/pull/7199)).
   Its conclusion gains `S'.getStorageOriginal = S.getStorageOriginal` after the write of the slot; a caller that destructures it takes one more component.
