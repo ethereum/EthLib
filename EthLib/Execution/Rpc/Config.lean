@@ -156,7 +156,7 @@ def configObject (s : ForkSchedule) (number activationTime : Nat) :
   let some fork := s.config.activeFork number timestamp
     | throw (resourceNotFound.toRpcError (some "eth_config: no active fork"))
   if h : .dencun ≤ fork then
-    -- EthLib returns -32004 for a fork after Hegotá.
+    -- No meta-EIP defines a fork after Hegotá, so EthLib answers code -32004.
     unless fork ≤ .hegota do
       throw (methodNotSupported.toRpcError (some "eth_config: unsupported fork"))
     -- EIP-7910 supports no chain ID of 0, and EthLib answers code -32603.
@@ -187,7 +187,7 @@ def configObject (s : ForkSchedule) (number activationTime : Nat) :
 
 /-- Whether the fork at a future activation time falls within the report's upper bound. -/
 def configSupported (s : ForkSchedule) (number time : Nat) : Bool :=
-  -- Use the same upper bound as the current configuration.
+  -- EthLib's choice: the same upper bound, Hegotá, as the current configuration.
   match s.config.activeFork number (max s.genesisTime time) with
   | some fork => decide (fork ≤ .hegota)
   | none => false

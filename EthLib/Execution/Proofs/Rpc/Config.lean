@@ -314,7 +314,7 @@ theorem mem_configFutureTimes {s : ForkSchedule} {number timestamp time : Nat} :
       time ∈ s.forkTimes ∧ timestamp < time ∧ configSupported s number time = true := by
   simp [configFutureTimes]
 
-/-- A scheduled time after the head counts if the fork then active is Hegotá or earlier. -/
+/-- A fork time after the head counts exactly when the fork then active is Hegotá or earlier. -/
 theorem mem_configFutureTimes_of_active {s : ForkSchedule} {number timestamp time : Nat}
     {fork : Fork} (active : s.config.activeFork number (max s.genesisTime time) = some fork) :
     time ∈ configFutureTimes s number timestamp ↔

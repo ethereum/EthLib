@@ -67,7 +67,7 @@ It queues the exits of the builders of EIP-7732, for the consensus layer.
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x000064D678505ad48F8cCb093BC65613800E8282
 
-/-- The validator PQ registration contract of [EIP-8483][validators].
+/-- The address of the validator PQ registration contract of [EIP-8483][validators].
 
 The EIP-7997 factory deploys it with salt 20016546.
 
@@ -75,7 +75,7 @@ The EIP-7997 factory deploys it with salt 20016546.
 def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   Address.ofNat 0x8874C93c00294137fc7f76089058d1cdf40A8483
 
-/-- The builder PQ registration contract of [EIP-8483][builders].
+/-- The address of the builder PQ registration contract of [EIP-8483][builders].
 
 The EIP-7997 factory deploys it with salt 11116990.
 

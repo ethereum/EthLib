@@ -10624,18 +10624,18 @@ System contract names are distinct, so each name in the configuration gives its 
 The report uses `chainBlobSchedule` at the configuration's activation (`configObject_blobSchedule`).
 The named BPO forks keep Osaka's precompile names and system contracts (`configPrecompiles_bpo`, `configSystemContracts_bpo`).
 
-The precompile names through Osaka and the system-contract sets through Prague follow EIP-7910 at the pinned EIPs commit.
+The precompile names through Osaka and the system-contract sets through Prague follow EIP-7910, which is Final.
 For later forks, [EIP-7910](https://eips.ethereum.org/EIPS/eip-7910#systemcontracts) requires the meta-EIP to list the system contracts.
 The pinned meta-EIPs give no such list, so EthLib adds the contracts that block processing calls directly.
 Amsterdam adds the builder deposit and exit contracts of EIP-8282.
 [Hegotá](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8081.md#eips-scheduled-for-inclusion) adds the validator and builder contracts for [post-quantum registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#constants).
 The report omits the [leanXMSS verifier](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#verifier-deployment) because the execution layer makes no system call to it.
-The [proposed amendment to EIP-8081](https://github.com/ethereum/EIPs/pull/13012) lists the same nine contracts.
+A [proposed amendment to EIP-8081](https://github.com/ethereum/EIPs/blob/b49e3a00dec071658decc94bea55cbb2222bfc31/EIPS/eip-8081.md#system-contracts) lists the same nine contracts.
 
 When building the current configuration, `configObject` returns `-32004` for a fork before Cancun or after Hegotá.
 It rejects a chain ID of zero.
 A fork scheduled by block number after genesis has no known activation time.
-EIP-7910 excludes it from `next` and `last`.
+[EIP-7910](https://eips.ethereum.org/EIPS/eip-7910#activationtime) gives each future configuration a scheduled time, so EthLib leaves such a fork out of `next` and `last`.
 If such a fork is current and in the supported range, EthLib returns `-32603` because it must supply `current`.
 
 Each chain blob schedule must start at genesis or at a fork time, as EIP-7892 ties each blob schedule to a fork.

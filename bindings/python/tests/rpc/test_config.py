@@ -279,7 +279,7 @@ def glamsterdam_config() -> dict[str, JsonValue]:
 
 
 def hegota_config(chain: ReplayChain, time: int) -> dict[str, JsonValue]:
-    """The expected configuration at a Hegotá genesis or one fork after the fixture."""
+    """The expected Hegotá configuration: at genesis for time 0, else after Amsterdam."""
     previous = glamsterdam_config()
     # EIP-6122 counts a fork after genesis once, as an eight-byte timestamp.
     if time:
@@ -360,7 +360,7 @@ def test_hegota_genesis() -> None:
 
 
 def test_unsupported_current_fork() -> None:
-    """A head after Hegotá still gives the unsupported fork error."""
+    """A head after Hegotá gives the unsupported fork error."""
     assert error(genesis_at("provisional")) == with_detail(
         NOT_SUPPORTED, "eth_config: unsupported fork"
     )
