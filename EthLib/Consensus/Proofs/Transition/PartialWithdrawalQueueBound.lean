@@ -78,7 +78,7 @@ theorem partialsSame_processEpoch (altair : .altair ≤ fork)
     (show PartialsSame rooted (processParticipationFlagUpdates rooted altair) from
       fun _ => rfl).trans tail
 
-/-- From Altair, one slot keeps the queue, and at the end of an epoch runs the transition. -/
+/-- From Altair, one slot keeps the queue, also when it ends an epoch and runs its transition. -/
 theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
     (computed : advanceSlot config checks state = .ok after) : PartialsSame state after := by
   intro electra
@@ -305,11 +305,12 @@ private theorem ForkedPartialsBounded.step {x y : ForkedBeaconState preset}
 
 /-- A run keeps the queue of pending partial withdrawals within its limit.
 
-Before Gloas the type of the queue gives the condition on the first state. -/
+Before Gloas the type of the queue bounds it, so the condition is on a first state from Gloas. -/
 theorem Run.pendingPartialWithdrawals_size_le {x y : ForkedBeaconState preset}
-    -- From Electra, the queue of the first state is within `PENDING_PARTIAL_WITHDRAWALS_LIMIT`.
-    (fits : ∀ electra : .pectra ≤ x.fork, (x.state.pendingPartialWithdrawals electra).data.size ≤
-      preset.PENDING_PARTIAL_WITHDRAWALS_LIMIT.toNat)
+    -- From Gloas, the queue of the first state is within `PENDING_PARTIAL_WITHDRAWALS_LIMIT`.
+    (fits : ∀ gloas : .glamsterdam ≤ x.fork,
+      (x.state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.size ≤
+        preset.PENDING_PARTIAL_WITHDRAWALS_LIMIT.toNat)
     -- The run reaches `y` from `x`.
     (run : Run config checks x y)
     -- The last state is at Electra or later.
@@ -320,7 +321,7 @@ theorem Run.pendingPartialWithdrawals_size_le {x y : ForkedBeaconState preset}
   have bounded : ForkedPartialsBounded y := by
     clear electra
     induction run with
-    | nil => exact fun _ => fits _
+    | nil => exact fits
     | snoc _ step held => exact held.step step
   by_cases gloas : .glamsterdam ≤ y.fork
   · exact bounded gloas
