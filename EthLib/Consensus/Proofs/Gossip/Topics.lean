@@ -120,7 +120,7 @@ theorem gossipTopics_beaconAttestation {config : Config} {fork : Fork} {subnet :
     exact Base.Uint64.toUInt64_lt_of_lt lt
   all_goals simp [GossipTopic.gloasTopics] at other
 
-/-- A fork lists an attestation subnet topic exactly when the subnet is below their number. -/
+/-- A fork lists an attestation subnet topic exactly when the subnet is below the subnet count. -/
 theorem beaconAttestation_mem_gossipTopics_iff {config : Config} {fork : Fork}
     {subnet : SubnetID} :
     .beaconAttestation subnet ∈ config.gossipTopics fork ↔

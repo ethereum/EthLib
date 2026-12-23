@@ -16,8 +16,6 @@ On a chain whose digests identify their forks, a message on an epoch's digest ha
 
 A message that a node serializes at that fork, sent on that topic, decodes and reads back.
 
-From Electra, an attestation subnet in range takes any payload of at most 240 bytes.
-
 Gossip validation, with the committee membership check of [EIP-7549], comes after decoding.
 
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#mutation-over-gossip
@@ -150,7 +148,9 @@ theorem decodeGossipAtTopic_fork_of_digest {epoch : Epoch} {digest : ForkDigest}
   exact ⟨forkOfScheduledDigest_eq_ok_of_computed identify computed
     (forkOfScheduledDigest_of_found hf far), named.symm⟩
 
-/-- A topic string of a scheduled digest decodes exactly when the data fits its topic's bound. -/
+/-- A topic string of a scheduled digest decodes exactly when the topic has a bound at its fork.
+
+The payload decoder must also accept the data at that bound. -/
 theorem decodeGossipAtTopic_topicString_eq_ok_iff
     -- The digest, topic and compressed bytes of the message.
     {digest : ForkDigest} {t : GossipTopic} {data : ByteArray}
@@ -184,7 +184,7 @@ theorem decodeGossipAtTopic_beaconAttestation_eq_ok_iff
     (found : forkOfScheduledDigest config genesisValidatorsRoot digest = .ok selected)
     -- The selected fork is Electra or later.
     (electra : .pectra ≤ selected)
-    -- The cap fits in the length field of a Snappy block.
+    -- The cap is at most `2^32 - 1`, the largest length that a Snappy block declares.
     (hcap : config.MAX_PAYLOAD_SIZE.toNat ≤ Networking.Snappy.maxUncompressedLength) :
     -- The decoder returns this triple exactly when all of the following hold.
     decodeGossipAtTopic preset config genesisValidatorsRoot
@@ -200,7 +200,7 @@ theorem decodeGossipAtTopic_beaconAttestation_eq_ok_iff
       data.size ≤ 32 + config.MAX_PAYLOAD_SIZE.toNat + config.MAX_PAYLOAD_SIZE.toNat / 6 ∧
       -- The payload is what these bytes decompress to.
       Networking.Snappy.decompress data = .ok payload ∧
-      -- The payload may be shorter than a `SingleAttestation` and must fit the cap.
+      -- The payload has at most 240 bytes and fits the cap, even if too short to be read.
       payload.size ≤ min 240 config.MAX_PAYLOAD_SIZE.toNat := by
   rw [decodeGossipAtTopic_topicString_eq_ok_iff found,
     Bounds.topicPayloadBound_beaconAttestation_of_electra electra]
