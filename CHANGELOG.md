@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, under the state gas meter of EIP-8037, a run of code that the ledger follows keeps the ledger of state gas with any gas, with no specification under one counter ([#7199](https://github.com/ethereum/EthLib/pull/7199)).
+  The run starts at an opcode position, with the jump destinations of its code, and each static message that it sends must end in a child that keeps the ledger.
+  A step under any meter keeps a running frame at an opcode position or past the end of its code, and so does each frame that resumes from a call or a creation.
+  From Glamsterdam, a message of such code that ends with no error uses the state gas of a new slot per fresh slot, over the net change of the fresh slots of its state.
+  A caller that sends a value must have a nonce that is not 0, or code, since a move that empties the caller deletes its storage.
+  `ledgerKept_runFrame`, `freshSlots_moveEther` and `stateGasUsed_processMessage_of_ledgerCode` (new, `Execution/Proofs/Evm/Logic/StateGasLedger.lean`) prove it.
+  `Evm.Logic.AtOpcode` and `Evm.Logic.step_atOpcode` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) give the opcode positions; `Evm.Logic.next_boundary` and `Evm.Logic.landing` (`Execution/Proofs/Evm/Logic/MeterReach.lean`) are now public.
+
 - In Lean, recording a newer light client update preserves the equivalence between a forwarded history and its latest update of each topic, on which the gossip checks give the same outcome ([#7195](https://github.com/ethereum/EthLib/pull/7195)).
   `LightClientForwarded.SameFreshness` (new, `Consensus/Proofs/Gossip/LightClient.lean`) relates two histories that agree on both freshness checks and have the same latest finality update.
   The six `SameFreshness.validate*_eq` theorems show that equivalent histories give the same outcome at every role, and `SameFreshness.prepend` that prepending the same updates keeps them equivalent.
@@ -6714,6 +6722,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `Blocks.RequestQueue.sstore_writes` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) also states that the write keeps the words of storage from before the transaction ([#7199](https://github.com/ethereum/EthLib/pull/7199)).
+  Its conclusion gains `S'.getStorageOriginal = S.getStorageOriginal` after the write of the slot; a caller that destructures it takes one more component.
 
 - In Lean, the range check reads a leaf with an empty value as no key, as the check of a proof for one key does since [#7177](https://github.com/ethereum/EthLib/pull/7177) ([#7189](https://github.com/ethereum/EthLib/pull/7189)).
   A proof that holds such a leaf on the path of an end, with no entry below it, now passes where it failed with `mismatch`.

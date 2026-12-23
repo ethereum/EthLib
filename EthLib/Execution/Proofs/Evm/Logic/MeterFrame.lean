@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Evm.CodeKept
 public import EthLib.Execution.Proofs.Evm.Logic.LessGas
 public import EthLib.Execution.Proofs.Evm.Logic.MeterReach
 
@@ -9,6 +10,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterReach
 A gas-monotone counter specification on supported code carries to any lawful gas meter.
 
 Each successful step under the meter is matched by a counter step for every large enough budget.
+
+So a step under any meter keeps the counter at an opcode position, or past the end of the code.
 -/
 
 @[expose] public section
@@ -1245,5 +1248,249 @@ theorem runFrame_of_hoareG {Q : TransactionState → ByteArray → Substate → 
     exact ⟨stopped, hq⟩
   · obtain ⟨_, _, f⟩ := never 0
     exact f.elim
+
+/-! ## Opcode positions under any meter -/
+
+/-- A running frame has its counter past the end of its code, or at an opcode position. -/
+def AtOpcode (evm : Evm fork M) : Prop :=
+  evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code
+
+-- A push keeps the counter.
+omit [GasMeter M] [LawfulGasMeter M] in
+private theorem pc_pushWord {evm after : Evm fork M} {x : U256}
+    (h : pushWord evm x = .ok after) : after.pc = evm.pc := by
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  cases h
+  rfl
+
+-- A result whose frames go on at the byte after `evm`, and whose waiting frame stays at it.
+private def NextAt (evm : Evm fork M) : StepResult fork M → Prop
+  | .next after => after.running = true → after.pc = evm.pc + 1
+  | .child caller _ resume => caller.pc = evm.pc ∧
+      ∀ child after, resume child = .ok after → after.pc = evm.pc + 1
+
+-- A call goes on at the next byte, and so does the frame that resumes from its child.
+omit [LawfulGasMeter M] in
+private theorem callStep_pc {kind : CallKind} {evm : Evm fork M} {result : StepResult fork M}
+    (h : callStep kind evm = .ok result) :
+    NextAt evm result := by
+  rw [callStep_eq] at h
+  obtain ⟨⟨call, e1⟩, h1, h⟩ := bind_ok_iff.mp h
+  have p1 : e1.pc = evm.pc := by rw [popCallOperands_eq_ok h1]
+  dsimp only at h
+  split at h
+  · cases h
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
+  have p2 : e2.pc = e1.pc := by
+    unfold accessAddress at hacc
+    split at hacc <;> cases hacc <;> rfl
+  rw [hacc] at h
+  dsimp only at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, -, rfl⟩
+  · obtain ⟨⟨callee, e3⟩, h3, h⟩ := bind_ok_iff.mp h
+    have p3 : e3.pc = e2.pc := by
+      rcases accessDelegation_steps h3 with ⟨-, rfl⟩ | ⟨-, rfl⟩
+      · rfl
+      · simp only [recordAccountRead, accessAddress]
+        split <;> rfl
+    rcases keepReads_eq_ok_halt h with h | ⟨e, -, -, rfl⟩
+    · obtain ⟨⟨subCall, e4⟩, h4, h⟩ := bind_ok_iff.mp h
+      have p4 : e4.pc = e3.pc := by
+        rcases payCall_steps h4 with ⟨-, e5, e6, h5, h6, h7, -⟩ | ⟨-, h5, -⟩
+        · obtain ⟨_, -, h6⟩ := bind_ok_iff.mp h6
+          cases h6
+          rw [pc_chargeGas h7, pc_chargeGas h5]
+        · exact pc_chargeGas h5
+      rcases finishCall_eq_ok h with ⟨-, ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩⟩
+      · intro _
+        obtain ⟨stack, -, rfl⟩ := skipCall_eq_ok hs
+        simp only [advance, refillStateGas, pc_callerFrame, p4, p3, p2, p1]
+      · refine ⟨by simp only [pc_callerFrame, p4, p3, p2, p1], fun child after hres => ?_⟩
+        obtain ⟨_, hp, h⟩ := bind_ok_iff.mp hres
+        cases h
+        simp only [advance, pc_pushWord hp]
+        rw [incorporateChild_eq]
+        split <;> simp only [refillStateGas, pc_callerFrame, p4, p3, p2, p1]
+    · intro stopped
+      simp [exceptionalHalt] at stopped
+  · intro stopped
+    simp [exceptionalHalt] at stopped
+
+-- A pop keeps the counter.
+omit [GasMeter M] [LawfulGasMeter M] in
+private theorem pc_popWord {evm after : Evm fork M} {x : U256}
+    (h : popWord evm = .ok (x, after)) : after.pc = evm.pc := by
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  cases h
+  rfl
+
+-- A creation goes on at the next byte, and so does the frame that resumes from its child.
+omit [LawfulGasMeter M] in
+private theorem createStep_pc {kind : CreateKind} {evm : Evm fork M}
+    {result : StepResult fork M} (h : createStep kind evm = .ok result) :
+    NextAt evm result := by
+  obtain ⟨_, _, _, _, e1, e2, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
+  have p4 : e4.pc = e3.pc := by
+    unfold CreateKind.popScheme at h4
+    cases kind
+    · cases h4
+      rfl
+    · obtain ⟨⟨_, _⟩, h4', h4⟩ := bind_ok_iff.mp h4
+      cases h4
+      exact pc_popWord h4'
+  have p5 : paid.pc = evm.pc := by
+    obtain ⟨_, -, rfl⟩ := chargeGasAndMemory_eq_ok_iff.mp h5
+    simp only [p4, pc_popWord h3, pc_popWord h2, pc_popWord h1]
+  have h := (genericCreateUsing_eq_ok h).2.2
+  unfold launchCreateUsing at h
+  dsimp only at h
+  split at h
+  · obtain ⟨after, hs, rfl⟩ := EthLib.Base.map_ok_iff.mp h
+    intro _
+    obtain ⟨stack, -, rfl⟩ := skipCall_eq_ok hs
+    simp only [advance, recordAccountRead, p5]
+  obtain ⟨address, -, h⟩ := bind_ok_iff.mp h
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, -, rfl⟩
+  · obtain ⟨f1, hf1, h⟩ := bind_ok_iff.mp h
+    obtain ⟨f2, hf2, h⟩ := bind_ok_iff.mp h
+    obtain ⟨state, -, h⟩ := bind_ok_iff.mp h
+    have q1 : f1.pc = paid.pc := by
+      obtain ⟨_, -, hf1⟩ := bind_ok_iff.mp hf1
+      cases hf1
+      simp only [recordAccountRead, accessAddress]
+      split <;> rfl
+    have q2 : f2.pc = paid.pc := (pc_chargeGas hf2).trans q1
+    split at h
+    · cases h
+      refine ⟨by simp only [q2, p5], fun child after hres => ?_⟩
+      obtain ⟨_, hp, h⟩ := bind_ok_iff.mp hres
+      cases h
+      simp only [advance, pc_pushWord hp]
+      rw [incorporateChild_eq]
+      split <;> simp only [refillStateGas, q2, p5]
+    · obtain ⟨f3, hf3, h⟩ := bind_ok_iff.mp h
+      cases h
+      intro _
+      simp only [advance, pc_pushWord hf3, refillStateGas, q2, p5]
+  · intro stopped
+    simp [exceptionalHalt] at stopped
+
+-- A step that goes on at the next byte, which starts an opcode, keeps the frames at opcodes.
+omit [GasMeter M] [LawfulGasMeter M] in
+private theorem atOpcode_of_next {s : Evm fork M} {result : StepResult fork M}
+    (kept : result.KeepsCode s) (pos : s.pc ∈ opcodePositions s.code)
+    (next : s.code.size ≤ s.pc + 1 ∨ s.pc + 1 ∈ opcodePositions s.code)
+    (pc : NextAt s result) :
+    StepResult.Keeps (fun _ after => AtOpcode after) (fun _ _ _ => True) s result := by
+  cases result with
+  | next after =>
+    intro runs
+    rw [kept.1, pc runs]
+    exact next
+  | child caller message resume =>
+    refine ⟨fun _ => ?_, fun child after hres _ _ => ?_⟩
+    · rw [kept.1, pc.1]
+      exact .inr pos
+    · rw [(kept.2.2 child after hres).1, pc.2 child after hres]
+      exact next
+
+/-- A step under any meter keeps the counter at an opcode position, or past the end of the code.
+
+The frame must have the jump destinations of its code.
+
+The frame that waits for a child, and each frame that resumes from it, are such frames too. -/
+theorem step_atOpcode {s : Evm fork M} {result : StepResult fork M}
+    -- The frame has the jump destinations of its code, and its counter is at an opcode position.
+    (flags : s.validJumpDestinations = validJumpDestinations s.code) (at_ : AtOpcode s)
+    -- The frame runs, and the step gives the result `result`.
+    (running : s.running = true) (h : step fork s = .ok result) :
+    -- Each frame of the result is at an opcode position.
+    StepResult.Keeps (fun _ after => AtOpcode after) (fun _ _ _ => True) s result := by
+  have kept := step_keepsCode h
+  by_cases inside : s.pc < s.code.size
+  · have pos := (at_ running).resolve_left (Nat.not_le_of_lt inside)
+    cases dec : Op.ofByte fork s.code[s.pc] with
+    | none =>
+      rw [step_of_ofByte_eq_none inside dec] at h
+      cases h
+    | some op =>
+      have atPc : Op.ofByte fork (byteAtOrZero s.code s.pc) = some op := by
+        simpa only [byteAtOrZero, inside, ↓reduceDIte] using dec
+      have hdecode := (Option.filter_eq_some_iff.mp atPc).1
+      have since := since_le_of_ofByte_eq_some dec
+      -- A call or a creation takes one byte, so it goes on at the start of the next opcode.
+      have next : ∀ (plain : op ≠ .dupn ∧ op ≠ .swapn ∧ op ≠ .exchange) (one : opWidth op = 1),
+          s.code.size ≤ s.pc + 1 ∨ s.pc + 1 ∈ opcodePositions s.code := by
+        intro plain one
+        have hn := next_boundary pos
+        rwa [nextOpcode_eq hdecode plain, one] at hn
+      cases call : callKindOf op with
+      | some kind =>
+        rw [step_of_callKindOf inside dec call] at h
+        have plain : op ≠ .dupn ∧ op ≠ .swapn ∧ op ≠ .exchange ∧ opWidth op = 1 := by
+          cases op <;> simp_all [callKindOf, opWidth]
+        exact atOpcode_of_next kept pos (next ⟨plain.1, plain.2.1, plain.2.2.1⟩ plain.2.2.2)
+          (callStep_pc h)
+      | none =>
+        by_cases create : op = .create ∨ op = .create2
+        · obtain ⟨ckind, hstep⟩ : ∃ ckind, step fork s = createStep ckind s := by
+            rcases create with rfl | rfl
+            · exact ⟨.create, step_of_messageInstruction inside dec
+                (by simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep,
+                  returnOpStep, environmentStep, accountStep, storageStep, transientStorageStep,
+                  logOpStep, selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse])
+                (by simp [messageInstruction, callInstruction, callInstructionFor,
+                  createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse])⟩
+            · simp only [Op.since] at since
+              exact ⟨.create2, step_of_messageInstruction inside dec
+                (by simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep,
+                  returnOpStep, environmentStep, accountStep, storageStep, transientStorageStep,
+                  logOpStep, selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse])
+                (by simp [messageInstruction, callInstruction, callInstructionFor,
+                  createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, since])⟩
+          rw [hstep] at h
+          have plain : op ≠ .dupn ∧ op ≠ .swapn ∧ op ≠ .exchange ∧ opWidth op = 1 := by
+            rcases create with rfl | rfl <;> simp [opWidth]
+          exact atOpcode_of_next kept pos (next ⟨plain.1, plain.2.1, plain.2.2.1⟩ plain.2.2.2)
+            (createStep_pc h)
+        by_cases gas : op = .gas
+        · -- GAS pushes a word and goes on at the next byte.
+          subst gas
+          rw [step_of_instruction inside dec instruction_gas] at h
+          obtain ⟨after, ok, rfl⟩ := EthLib.Base.map_ok_iff.mp h
+          intro _
+          rw [kept.1]
+          obtain ⟨_, paid, ok⟩ := bind_ok_iff.mp ok
+          obtain ⟨_, pushed, ok⟩ := bind_ok_iff.mp ok
+          cases ok
+          simpa only [advance, pc_pushWord pushed, pc_chargeGas paid] using
+            next (by simp) rfl
+        · -- Any other opcode runs alike under a counter, which keeps it at an opcode position.
+          have supported : meterSupported op = true := by
+            cases op <;> simp_all [meterSupported]
+          obtain ⟨l, r, hl, hr, sim⟩ := dispatchUp (M := M) supported since call
+          rw [step_of_instruction inside dec hl] at h
+          obtain ⟨t, ht, rfl⟩ := EthLib.Base.map_ok_iff.mp h
+          intro runs
+          obtain ⟨c, hc⟩ := sim s t ht 0
+          obtain ⟨u, -, he⟩ := hc c (Nat.le_refl _) (.inl runs)
+          obtain ⟨_, _, bridge⟩ := instruction_bridge supported hr
+          obtain ⟨⟨code, -, pcs, -, -⟩, -⟩ :=
+            (bridge (asCounter s c) (StateGasMeter.start c 0) (Nat.le_refl _)).1.1 _ he
+          change t.code = s.code at code
+          rw [code]
+          rcases pcs runs with hp | hj
+          · change t.pc = s.pc + opWidth op at hp
+            rw [hp]
+            exact landing (low := asCounter s c) pos hdecode hr he
+          · change isValidJumpDest s.validJumpDestinations t.pc = true at hj
+            rw [flags] at hj
+            exact .inr (isValidJumpDest_iff.mp hj).1
+  · -- Past the end of its code, the frame stops.
+    rw [step_of_size_le (Nat.le_of_not_lt inside)] at h
+    cases h
+    intro stopped
+    simp [advance] at stopped
 
 end EthLib.Execution.Evm.Logic

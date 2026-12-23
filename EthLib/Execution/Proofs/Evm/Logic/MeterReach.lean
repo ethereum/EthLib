@@ -301,7 +301,7 @@ private theorem boundaryFrom_next {code : ByteArray} {start pc : Nat}
   | step h _ ih => exact .step h (ih inside)
 
 /-- The opcode after an opcode position starts in the code or past its end. -/
-private theorem next_boundary {code : ByteArray} {pc : Nat} (boundary : pc ∈ opcodePositions code) :
+theorem next_boundary {code : ByteArray} {pc : Nat} (boundary : pc ∈ opcodePositions code) :
     code.size ≤ nextOpcode code pc ∨ nextOpcode code pc ∈ opcodePositions code := by
   by_cases fits : nextOpcode code pc < code.size
   · exact .inr (mem_opcodePositions_iff.mpr
@@ -309,7 +309,7 @@ private theorem next_boundary {code : ByteArray} {pc : Nat} (boundary : pc ∈ o
   · exact .inl (Nat.le_of_not_gt fits)
 
 /-- A success at an opcode position moves on to an opcode position, or past the end. -/
-private theorem landing {low after : Evm fork Nat} {op : Op}
+theorem landing {low after : Evm fork Nat} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
     (boundary : low.pc ∈ opcodePositions low.code)
     (decoded : Op.decode (byteAtOrZero low.code low.pc) = some op)
