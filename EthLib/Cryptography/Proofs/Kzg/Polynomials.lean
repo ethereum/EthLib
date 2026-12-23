@@ -16,7 +16,7 @@ The decoding of a blob is described on its success and its failure paths.
 
 Evaluation at a domain point is a table lookup.
 
-The vanishing polynomial takes at each point the product of the point minus each root.
+The value of the vanishing polynomial at `x` is the product of `x - r` over its roots `r`.
 -/
 
 @[expose] public section
@@ -831,7 +831,7 @@ private theorem evalPolyAt_linear_factor (r x : Fr) :
   exact Montgomery.toZMod_injective (by
     rw [Montgomery.toZMod_add, Montgomery.toZMod_neg, Montgomery.toZMod_sub]; ring)
 
-/-- Folding linear factors multiplies the evaluation by the product of the differences. -/
+/-- Folding in the factors `x - r` multiplies the value at `x` by the product of `x - r`. -/
 private theorem foldlM_vanishing_eval (xs : List Fr)
     (init v : PolynomialCoeff) (x : Fr)
     (h : xs.foldlM (fun q r => multiplyPolynomialcoeff q #[-r, Fr.one]) init = .ok v) :
@@ -849,7 +849,7 @@ private theorem foldlM_vanishing_eval (xs : List Fr)
       rw [ih q h, evalPolyAt_mulPoly x hq, evalPolyAt_linear_factor, List.map_cons,
         List.prod_cons, Fr.mul_assoc]
 
-/-- A built vanishing polynomial takes at each point the product of the point minus each root. -/
+/-- A built vanishing polynomial takes at `x` the product of `x - r` over its roots `r`. -/
 theorem evalPolyAt_vanishingPolynomialcoeff {xs : Array Fr} {v : PolynomialCoeff}
     -- The vanishing polynomial construction succeeds.
     (h : vanishingPolynomialcoeff xs = .ok v)
@@ -859,8 +859,9 @@ theorem evalPolyAt_vanishingPolynomialcoeff {xs : Array Fr} {v : PolynomialCoeff
   rw [vanishingPolynomialcoeff, ← Array.foldlM_toList] at h
   rw [foldlM_vanishing_eval xs.toList #[Fr.one] v x h, evalPolyAt_singleton, Fr.one_mul]
 
-/-- A list of field elements containing zero has product zero. -/
--- Mathlib's version needs the field instance on `Fr`, which this file does not import.
+/-- A list of field elements containing zero has product zero.
+
+Mathlib's version needs the field instance on `Fr`, which this file does not import. -/
 private theorem prod_eq_zero_of_mem : ∀ {xs : List Fr}, Fr.zero ∈ xs → xs.prod = Fr.zero
   | [], h => nomatch h
   | x :: xs, h => by
@@ -869,7 +870,7 @@ private theorem prod_eq_zero_of_mem : ∀ {xs : List Fr}, Fr.zero ∈ xs → xs.
     · exact Fr.zero_mul _
     · rw [prod_eq_zero_of_mem hmem, Fr.mul_zero]
 
-/-- Every root `z ∈ zs.toList` evaluates to `Fr.zero` on `vanishingPolynomialcoeff zs`. -/
+/-- A built vanishing polynomial is zero at each of its roots. -/
 theorem vanishingPolynomialcoeff_eval_root {zs : Array Fr} {v : PolynomialCoeff}
     (hv : vanishingPolynomialcoeff zs = .ok v) {z : Fr} (hz : z ∈ zs.toList) :
     evalPolyAt v z = Fr.zero := by
