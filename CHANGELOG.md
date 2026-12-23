@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a state that the Beacon API names in a reachable store reports the zero root at each checkpoint at epoch 0, when a chain from the genesis state of deposits reaches the anchor state ([#7140](https://github.com/ethereum/EthLib/pull/7140)).
+  `GenesisCheckpointsZero.of_reachable` (new, `Consensus/Proofs/BeaconApi/StateQueries.lean`) carries that property from the anchor state to each kept state, and `finalityCheckpoints_of_resolveStateId` (new, same file) gives the answer for a named state.
+
 - In Lean, a KZG vanishing polynomial, when its construction succeeds, takes at each point `x` the product of `x - r` over its roots `r` ([#7137](https://github.com/ethereum/EthLib/pull/7137)).
   `evalPolyAt_vanishingPolynomialcoeff` (new, `Cryptography/Proofs/Kzg/Polynomials.lean`) proves `evalPolyAt v x = (xs.toList.map (x - ·)).prod` when `vanishingPolynomialcoeff xs = .ok v`.
 

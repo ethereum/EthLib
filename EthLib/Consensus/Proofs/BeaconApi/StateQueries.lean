@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.Genesis
 public import EthLib.Consensus.Proofs.Transition.StateTransition
+import EthLib.Consensus.Proofs.BeaconApi.Identifiers
 
 /-!
 # Proofs: the answers of the Beacon API that read one field of a state
@@ -20,6 +21,8 @@ The genesis state from deposits has its three finality checkpoints at epoch 0 wi
 From epoch 2, justification copies checkpoints or justifies an epoch after 0; other steps keep them.
 
 So along a chain from that state, each checkpoint at epoch 0 keeps the zero root.
+
+So does each state that a store keeps, when such a chain reaches its anchor state.
 
 Such a state before finalization then reports epoch 0 and the zero root.
 
@@ -288,6 +291,32 @@ theorem GenesisCheckpointsZero.of_initializeBeaconStateFromEth1 {eth1BlockHash :
   · rw [current]
   · rw [finalized]
 
+/-- In a state whose checkpoints at epoch 0 have the zero root, each one reports that root. -/
+private theorem GenesisCheckpointsZero.finalityCheckpoints {state : BeaconState preset fork}
+    -- In the state, every checkpoint at epoch 0 has the zero root.
+    (holds : GenesisCheckpointsZero state) :
+    -- A finalized checkpoint at epoch 0 is reported with the zero root.
+    (state.finalizedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).finalized =
+            { epoch := 0, root := Vector.replicate 32 0 }) ∧
+      -- A previous justified checkpoint at epoch 0 is reported with the zero root.
+      (state.previousJustifiedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).previousJustified =
+            { epoch := 0, root := Vector.replicate 32 0 }) ∧
+      -- A current justified checkpoint at epoch 0 is reported with the zero root.
+      (state.currentJustifiedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).currentJustified =
+            { epoch := 0, root := Vector.replicate 32 0 }) := by
+  -- A checkpoint at epoch 0 with the zero root is the zero checkpoint.
+  have zero : ∀ checkpoint ∈ [state.previousJustifiedCheckpoint,
+      state.currentJustifiedCheckpoint, state.finalizedCheckpoint],
+      checkpoint.epoch = 0 → checkpoint = { epoch := 0, root := Vector.replicate 32 0 } := by
+    rintro ⟨epoch, root⟩ member early
+    obtain rfl : epoch = 0 := early
+    obtain rfl : root = Vector.replicate 32 0 := holds _ member rfl
+    rfl
+  exact ⟨zero _ (by simp), zero _ (by simp), zero _ (by simp)⟩
+
 /-- Along a chain from genesis, a state before finalization reports epoch 0 and the zero root. -/
 theorem finalityCheckpoints_of_genesis_chainSteps {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
@@ -314,16 +343,70 @@ theorem finalityCheckpoints_of_genesis_chainSteps {eth1BlockHash : Hash32}
             { epoch := 0, root := Vector.replicate 32 0 }) := by
   have start : GenesisCheckpointsZero (⟨fork, genesis⟩ : ForkedBeaconState preset).state :=
     GenesisCheckpointsZero.of_initializeBeaconStateFromEth1 computed
-  have holds := start.of_chainSteps steps
-  -- A checkpoint at epoch 0 with the zero root is the zero checkpoint.
-  have zero : ∀ checkpoint ∈ [last.state.previousJustifiedCheckpoint,
-      last.state.currentJustifiedCheckpoint, last.state.finalizedCheckpoint],
-      checkpoint.epoch = 0 → checkpoint = ⟨0, Vector.replicate 32 0⟩ := by
-    rintro ⟨epoch, root⟩ member early
-    obtain rfl : epoch = 0 := early
-    obtain rfl : root = Vector.replicate 32 0 := holds _ member rfl
-    rfl
-  exact ⟨zero _ (by simp), zero _ (by simp), zero _ (by simp)⟩
+  exact (start.of_chainSteps steps).finalityCheckpoints
+
+/-- A state transition within one fork keeps the zero root at each checkpoint at epoch 0. -/
+private theorem GenesisCheckpointsZero.of_stateTransition {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool} (holds : GenesisCheckpointsZero state)
+    (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    GenesisCheckpointsZero after :=
+  relation_of_stateTransition (fun s t => GenesisCheckpointsZero s → GenesisCheckpointsZero t)
+    (fun _ => id) (fun one two => two ∘ one) (fun ok kept => kept.of_advanceSlot ok)
+    (fun ok kept =>
+      have frame := frame_processBlock ok
+      kept.of_eq frame.previousJustified frame.currentJustified frame.finalized)
+    computed holds
+
+/-- In a reachable store, each kept state has the zero root at epoch 0 if the anchor has it. -/
+theorem GenesisCheckpointsZero.of_reachable
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- In the anchor state, every checkpoint at epoch 0 has the zero root.
+    (holds : GenesisCheckpointsZero anchorState) {root : Root}
+    {state : BeaconState preset fork}
+    -- The store keeps the state `state` after the block of root `root`.
+    (stored : store.blockStates[root]? = some state) :
+    -- Every checkpoint of `state` at epoch 0 has the zero root.
+    GenesisCheckpointsZero state := by
+  refine reachable.blockState_induction reachable.blockStatesFromParents
+    (fun _ kept => GenesisCheckpointsZero kept) (fun _ _ => holds) ?_ stored
+  -- The transition from the state of the parent keeps the property.
+  intro _ _ _ _ _ _ _ _ _ _ _ _ _ transitioned parentHolds
+  exact parentHolds.of_stateTransition transitioned
+
+/-- In a store over a chain from genesis, a named state before finalization has the zero root. -/
+theorem finalityCheckpoints_of_resolveStateId {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesisFork : Fork}
+    {genesis : BeaconState preset genesisFork}
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork of the genesis state is Phase 0.
+    {phase0 : genesisFork = .phase0}
+    -- The genesis state is the Phase 0 state that the deposits build from an Eth1 block.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    -- A chain of slots, upgrades and blocks leads from the genesis state to the anchor state.
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
+      ⟨fork, anchorState⟩)
+    {stateId : StateId} {root : Root} {state : BeaconState preset fork}
+    -- The identifier names the state `state` in the store, after the block of root `root`.
+    (resolved : resolveStateId config store stateId = some (root, state)) :
+    -- A finalized checkpoint at epoch 0 is reported with the zero root.
+    (state.finalizedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).finalized =
+            { epoch := 0, root := Vector.replicate 32 0 }) ∧
+      -- A previous justified checkpoint at epoch 0 is reported with the zero root.
+      (state.previousJustifiedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).previousJustified =
+            { epoch := 0, root := Vector.replicate 32 0 }) ∧
+      -- A current justified checkpoint at epoch 0 is reported with the zero root.
+      (state.currentJustifiedCheckpoint.epoch = 0 →
+        (finalityCheckpoints state).currentJustified =
+            { epoch := 0, root := Vector.replicate 32 0 }) :=
+  (((GenesisCheckpointsZero.of_initializeBeaconStateFromEth1 initialized).of_chainSteps
+    steps).of_reachable reachable (blockStates_of_resolveStateId resolved)).finalityCheckpoints
 
 /-- A field that a fork adds is the error with code 400 exactly when the state is before it. -/
 theorem sinceFork_error_iff {α : Type} {query : String} {first : Fork}
