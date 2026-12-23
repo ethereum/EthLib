@@ -13935,8 +13935,12 @@ The next paragraph gives the first two from Fulu for the honest block of the liv
 An honest run need not keep the third either: a validator that signed in the previous epoch and exits at the epoch boundary is no longer active.
 `Run.signersAtEnds_of_noExitAtBoundary` (`Proofs/Transition/Totality/ChainRun.lean`) gives the third when `NoExitAtBoundary` holds at the state before each slot step of the `Run` that ends an epoch.
 `Run.signersAtEnds_of_noExitAtBoundary` also assumes well formed pending attestations at the first state, and before Altair a positive inclusion delay.
-No theorem shows `NoExitAtBoundary` along a `Run`, honest or not: the epoch transition can eject a validator, and the first state can hold exits.
-A block that is not honest can also carry voluntary exits, and from Electra the requests of a payload can exit a validator.
+For an honest `Run` starting from Fulu, `noExitAtBoundary_iff_of_honest_run` (`Consensus/Proofs/NoExitAlongRuns.lean`) reduces `NoExitAtBoundary` at the last state to the first registry.
+It assumes a finite last epoch, activation before exit in the first state, and effective balances above `EJECTION_BALANCE` at epoch ends before the lookahead window.
+`signersAtEnds_of_honest_run_unscheduled` and `signersWithinActive_of_honest_run_unscheduled` (same file) discharge `Run.SignersAtEnds` and `SignersWithinActive` after `processSlot` when no exit is scheduled during the run.
+`exists_ejected_not_noExitAtBoundary` (same file) shows that an epoch-end ejection breaks `NoExitAtBoundary` once an honest run reaches the assigned exit epoch.
+No theorem shows `NoExitAtBoundary` along a `Run` before Fulu or along a dishonest run.
+A dishonest block can carry voluntary exits, and from Electra payload requests can exit a validator.
 `ChainHolds.of_run` also takes the facts of the chain at the first state, the conditions of the chain (`ChainConditions`), a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the `Run` within the epochs of the chain.
 The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
 It holds when no block is counted, since the facts of a chain put the first state at or after the first slot of the chain.
