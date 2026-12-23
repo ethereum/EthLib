@@ -9,7 +9,7 @@ From PQ the beacon chain checks no signature of a deposit.
 
 Of two deposits to a new key, the first fixes non-BLS credentials or the builder address.
 
-The second only adds its amount to the balance.
+The second adds its amount to the balance.
 
 [EIP-8530][eip-8530] names this risk for the first deposit to a new key.
 
@@ -219,7 +219,7 @@ private theorem findBuilderByPubkey_of_unique {key : BLSPubkey}
 
 That builder has the execution address and the amount of the deposit.
 
-Its position is below `2^64`, and a later reset of its withdrawable epoch cannot overflow.
+Its position is below `2^64`, and a reset of its withdrawable epoch in this epoch cannot overflow.
 
 No signature is checked. -/
 private theorem newKey_of_builderDeposit (pq : .pq ≤ fork)
