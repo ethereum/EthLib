@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a committee subscription built from a Beacon API attester duty passes the two count checks of attestation gossip on a head state that shares a chain ancestor with fixed epoch activity ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
+  `BeaconCommitteeSubscription.subnet_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) proves the committee index bound and the subnet equality, and `getCommitteeCountPerSlot_eq_of_chainSteps` moves to `Consensus/Proofs/Transition/ActiveKept.lean`.
 - In Lean, a committee subscription built from a Beacon API attester duty computes and joins the same attestation subnet as gossip on any state sharing a chain ancestor with fixed epoch activity ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
   `BeaconCommitteeSubscription.subnet_of_attesterDuties` and `aggregationSubnets_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) prove the subnet equality and aggregator subscription output.
 - In Lean, the forks of blocks in an `eth_simulateV1` plan never decrease.

@@ -1502,6 +1502,18 @@ theorem getActiveValidatorIndices_eq_of_chainSteps {shared left right : ForkedBe
   rw [(activeKept_of_chainSteps toLeft).getActiveValidatorIndices_eq fixed,
     (activeKept_of_chainSteps toRight).getActiveValidatorIndices_eq fixed]
 
+/-- Two states that chain steps reach from one state have the same count of committees per slot.
+
+The epoch must be at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
+-/
+theorem getCommitteeCountPerSlot_eq_of_chainSteps {base duty last : ForkedBeaconState preset}
+    {epoch : Epoch} (fixed : epoch ≤ activityFixedEpoch base.state)
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) base duty)
+    (toLast : Relation.ReflTransGen (ChainStep config checks) base last) :
+    getCommitteeCountPerSlot last.state epoch = getCommitteeCountPerSlot duty.state epoch :=
+  ((activeKept_of_chainSteps toLast).getCommitteeCountPerSlot_eq fixed).trans
+    ((activeKept_of_chainSteps toDuty).getCommitteeCountPerSlot_eq fixed).symm
+
 /-- One step of a chain does not move the current epoch back. -/
 theorem ChainStep.currentEpoch_le {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after) :

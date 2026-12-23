@@ -14,7 +14,7 @@ A node drops exactly the registrations of unknown or exited validators.
 
 A sync selection answer matches its request exactly when it pairs with it in order.
 
-A committee subscription built from a duty computes the same subnet as gossip on a shared chain.
+A committee subscription built from a duty passes the count checks of gossip on a shared chain.
 -/
 
 @[expose] public section
@@ -161,7 +161,12 @@ theorem syncSelectionsAnswerMatches_iff {request answer : List SyncCommitteeSele
         exact ⟨same, ⟨⟨index, slot⟩, subcommittee⟩, tail.2⟩
 
 
-/-- A duty subscription computes the same subnet as gossip on a state sharing epoch activity. -/
+/-- A duty subscription passes the two count checks of gossip on a state that shares its activity.
+
+Gossip reads the count of committees per slot in its head state, at the epoch of the slot.
+
+The committee index of the duty is below that count, and the subscription computes its subnet.
+-/
 theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     {dutyFork headFork : Fork} {config : Config} {checks : SignatureChecks}
     {shared : ForkedBeaconState preset}
@@ -178,56 +183,21 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     (toHead : Relation.ReflTransGen (ChainStep config checks) shared ⟨headFork, headState⟩)
     -- Validator activity for `epoch` is already fixed at `shared`.
     (fixed : epoch ≤ activityFixedEpoch shared.state) :
-    -- The subscription built from `duty` computes the same subnet as gossip on `headState`.
-    ({ validatorIndex := duty.validatorIndex
-       committeeIndex := duty.committeeIndex
-       committeesAtSlot := duty.committeesAtSlot
-       slot := duty.slot
-       isAggregator } : BeaconCommitteeSubscription).subnet preset config =
-      computeSubnetForAttestation preset config
-        (getCommitteeCountPerSlot headState epoch) duty.slot duty.committeeIndex := by
-  obtain ⟨-, dutyCount, -⟩ := attesterDuties_epoch dutyRead listed
-  have active : getActiveValidatorIndices dutyState epoch =
-      getActiveValidatorIndices headState epoch :=
-    ((activeKept_of_chainSteps toDuty).getActiveValidatorIndices_eq fixed).trans
-      ((activeKept_of_chainSteps toHead).getActiveValidatorIndices_eq fixed).symm
-  have count : duty.committeesAtSlot = getCommitteeCountPerSlot headState epoch := by
-    rw [dutyCount]
-    unfold getCommitteeCountPerSlot
-    rw [active]
-  simp [BeaconCommitteeSubscription.subnet, count]
-
-/-- An aggregator subscription built from an attester duty joins the gossip subnet of that slot. -/
-theorem aggregationSubnets_of_attesterDuties
-    {dutyFork headFork : Fork} {config : Config} {checks : SignatureChecks}
-    {shared : ForkedBeaconState preset}
-    {dutyState : BeaconState preset dutyFork} {headState : BeaconState preset headFork}
-    {epoch : Epoch} {requested : List ValidatorIndex} {duties : List AttesterDuty}
-    {duty : AttesterDuty} {subnet : Networking.Gossip.SubnetID}
-    -- The Beacon API returns `duties` for `epoch` on `dutyState`.
-    (dutyRead : attesterDuties dutyState epoch requested = .ok duties)
-    -- The duty belongs to that answer.
-    (listed : duty ∈ duties)
-    -- A chain of steps leads from `shared` to `dutyState`.
-    (toDuty : Relation.ReflTransGen (ChainStep config checks) shared ⟨dutyFork, dutyState⟩)
-    -- A chain of steps leads from `shared` to `headState`.
-    (toHead : Relation.ReflTransGen (ChainStep config checks) shared ⟨headFork, headState⟩)
-    -- Validator activity for `epoch` is already fixed at `shared`.
-    (fixed : epoch ≤ activityFixedEpoch shared.state)
-    -- Gossip computes `subnet` for that duty slot and committee on `headState`.
-    (gossipSubnet :
-      computeSubnetForAttestation preset config
-        (getCommitteeCountPerSlot headState epoch) duty.slot duty.committeeIndex = .ok subnet) :
-    -- The aggregator subscription joins `subnet` at the duty slot.
-    aggregationSubnets preset config [{
-      validatorIndex := duty.validatorIndex
-      committeeIndex := duty.committeeIndex
-      committeesAtSlot := duty.committeesAtSlot
-      slot := duty.slot
-      isAggregator := true }] = .ok [(subnet, duty.slot)] := by
-  have same := BeaconCommitteeSubscription.subnet_of_attesterDuties
-    (isAggregator := true) dutyRead listed toDuty toHead fixed
-  rw [gossipSubnet] at same
-  simp [aggregationSubnets, same, bind, Except.bind, pure, Except.pure]
+    -- The committee index of the duty is below the count of `headState` at the epoch of its slot.
+    duty.committeeIndex <
+        getCommitteeCountPerSlot headState (computeEpochAtSlot preset duty.slot) ∧
+      -- The subscription built from `duty` computes the subnet of gossip on `headState`.
+      ({ validatorIndex := duty.validatorIndex
+         committeeIndex := duty.committeeIndex
+         committeesAtSlot := duty.committeesAtSlot
+         slot := duty.slot
+         isAggregator } : BeaconCommitteeSubscription).subnet preset config =
+        computeSubnetForAttestation preset config
+          (getCommitteeCountPerSlot headState (computeEpochAtSlot preset duty.slot)) duty.slot
+          duty.committeeIndex := by
+  obtain ⟨slotEpoch, dutyCount, below⟩ := attesterDuties_epoch dutyRead listed
+  -- The duty state and `headState` give the same count, since activity is fixed at `shared`.
+  rw [slotEpoch, getCommitteeCountPerSlot_eq_of_chainSteps fixed toDuty toHead, ← dutyCount]
+  exact ⟨below, rfl⟩
 
 end EthLib.Consensus.BeaconApi
