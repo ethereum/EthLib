@@ -11313,7 +11313,10 @@ A distributed validator middleware, not the beacon node, answers the two selecti
 Its sync request must hold only selections of the current slot, and the answer one selection for each, in order; `syncSelectionsAnswerMatches_iff` shows that the check of the answer holds exactly when each answer has the validator, slot and subcommittee of the request entry at its position.
 When an answer repeats a validator at a slot, EthLib reads the first selection, since the source gives no rule.
 A sync committee subscription with a seat outside the committee is refused with code 400, a choice of EthLib, since the source gives no rule for it.
-The subscription subnets, the custody requirement and the aggregation decisions have no theorem of their own.
+`BeaconCommitteeSubscription.subnet_of_attesterDuties` and `aggregationSubnets_of_attesterDuties` (`Consensus/Proofs/BeaconApi/Preparation.lean`) cover subscription subnets.
+Take a duty state and a gossip head sharing an ancestor with fixed epoch activity.
+A duty subscription then computes and joins the same subnet as gossip.
+The custody requirement and the aggregation decisions have no theorem of their own.
 No test checks these definitions against a client, since no vector exists for them.
 
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.
