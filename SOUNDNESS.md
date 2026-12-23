@@ -11315,7 +11315,8 @@ When an answer repeats a validator at a slot, EthLib reads the first selection, 
 A sync committee subscription with a seat outside the committee is refused with code 400, a choice of EthLib, since the source gives no rule for it.
 `BeaconCommitteeSubscription.subnet_of_attesterDuties` (`Consensus/Proofs/BeaconApi/Preparation.lean`) covers the subnet of a subscription built from an attester duty.
 Take a duty state and a gossip head state that chain steps reach from one state, where activity of the duty epoch is fixed.
-The committee index of the duty is then below the count of committees that gossip reads, and the subscription computes the subnet that gossip checks.
+The committee index of the duty is then below the count of committees that gossip reads.
+The subscription also gives the same subnet result as gossip on that head state.
 The list of subnets that aggregators join, the custody requirement and the aggregation decisions have no theorem of their own.
 No test checks these definitions against a client, since no vector exists for them.
 

@@ -14,7 +14,9 @@ A node drops exactly the registrations of unknown or exited validators.
 
 A sync selection answer matches its request exactly when it pairs with it in order.
 
-A committee subscription built from a duty passes the count checks of gossip on a shared chain.
+A committee subscription built from a duty meets the head-state count check of gossip.
+
+Its subnet is the one gossip computes.
 -/
 
 @[expose] public section
@@ -160,13 +162,9 @@ theorem syncSelectionsAnswerMatches_iff {request answer : List SyncCommitteeSele
           all (position + 1) (by simpa using inRequest) (by simpa using inAnswer)⟩
         exact ⟨same, ⟨⟨index, slot⟩, subcommittee⟩, tail.2⟩
 
+/-- A duty subscription agrees with gossip on a head state that shares an ancestor with its state.
 
-/-- A duty subscription passes the two count checks of gossip on a state that shares its activity.
-
-Gossip reads the count of committees per slot in its head state, at the epoch of the slot.
-
-The committee index of the duty is below that count, and the subscription computes its subnet.
--/
+Validator activity for the duty epoch must already be fixed at that ancestor. -/
 theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     {dutyFork headFork : Fork} {config : Config} {checks : SignatureChecks}
     {shared : ForkedBeaconState preset}
@@ -183,10 +181,12 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     (toHead : Relation.ReflTransGen (ChainStep config checks) shared ⟨headFork, headState⟩)
     -- Validator activity for `epoch` is already fixed at `shared`.
     (fixed : epoch ≤ activityFixedEpoch shared.state) :
+    -- Gossip reads the count at the target epoch, which it requires to be the epoch of the slot.
+    --
     -- The committee index of the duty is below the count of `headState` at the epoch of its slot.
     duty.committeeIndex <
         getCommitteeCountPerSlot headState (computeEpochAtSlot preset duty.slot) ∧
-      -- The subscription built from `duty` computes the subnet of gossip on `headState`.
+      -- The subscription built from `duty` has the subnet result of gossip on `headState`.
       ({ validatorIndex := duty.validatorIndex
          committeeIndex := duty.committeeIndex
          committeesAtSlot := duty.committeesAtSlot
