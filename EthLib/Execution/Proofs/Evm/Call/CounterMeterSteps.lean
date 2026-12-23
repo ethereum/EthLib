@@ -179,7 +179,8 @@ private theorem step_view (h : fork < .glamsterdam) (e : Evm fork Nat) :
   · cases hop : Op.ofByte fork e.code[e.pc] with
     | none => rfl
     | some op =>
-      have hI := instruction_commutesWithStateGasMeter h op
+      have hI := instruction_commutesWithStateGasMeter (op := op) (.inl h)
+        (StateGasMeter.start 0 0)
       have hM : OptionView (messageInstruction fork op) (messageInstruction fork op) :=
         (callInstruction_view h op).orElse (createInstruction_view h op)
       cases hN : instruction (Meter := Nat) fork op <;>
@@ -191,9 +192,10 @@ private theorem step_view (h : fork < .glamsterdam) (e : Evm fork Nat) :
         · rfl
         · exact hM e
       · rename_i runNat runState
-        rw [hI e]
+        rw [show runState e.toStateGasMeter = Evm.toStateGasMeter <$> runNat e from hI e]
         cases runNat e <;> rfl
-  · simp only [stopStep_toStateGasMeter]
+  · rw [show stopStep e.toStateGasMeter = Evm.toStateGasMeter <$> stopStep e from
+      stopStep_onMeter (StateGasMeter.start 0 0) e]
     cases stopStep e <;> rfl
 
 /-! ## A step of a converted frame -/

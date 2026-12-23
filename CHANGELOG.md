@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a run of opcodes that charge only execution gas runs exactly alike under one counter and under the state gas meter of EIP-8037 ([#7191](https://github.com/ethereum/EthLib/pull/7191)).
+  The opcodes are those of `gasMonoOp` but SSTORE; GAS, the calls, the creations and SELFDESTRUCT are among those left out.
+  Under a meter that holds the counter as its gas left, with no spill and its baseline at its reservoir, every run carries, a revert and an exceptional halt included.
+  Under such a meter with more gas left, a run that ends with no error carries, and the gas left stays the counter plus the offset it starts with.
+  The rest of the meter stays in both cases.
+  `meterExactOp`, `MeterExactAt`, `ExactStep`, `step_onMeter`, `step_onMeter_of_next`, `step_onMeter_of_error`, `Reaches.onMeter`, `Triple.runFrame_onMeter`, `withStateGas_eq_onMeter`, `step_withStateGas_of_next`, `Reaches.withStateGas` and `Triple.runFrame_withStateGas` (new, `Execution/Proofs/Evm/Logic/MeterExact.lean`) state and prove it.
+  `Hoare.toExact` turns a triple under one counter into one over such steps, given an invariant, and `Hoare.toExact_of_code` does so for a code of such opcodes, named by `MeterExactCode`.
+  `StateGasMeter.holding` and `Evm.onMeter` (new, `Execution/Proofs/Evm/Call/CounterMeterParts.lean`) put a frame under a meter that holds its counter and keeps its reservoir.
+  The parts and instructions of that file now commute under every such meter: each `*_toStateGasMeter` lemma of an instruction is renamed `*_onMeter` and takes the meter.
+  The lemmas of the parts keep their `*_toStateGasMeter` forms, as instances.
+  `CommutesWithStateGasMeter` and `OptionCommutesWithStateGasMeter` take the meter first.
+  `instruction_commutesWithStateGasMeter`, `storageStep_commutesWithStateGasMeter` and `selfdestructOpStep_commutesWithStateGasMeter` take a fork before Glamsterdam or an opcode other than SSTORE and SELFDESTRUCT, then the meter.
+
 - In Lean, the steps of GAS and of a call with no value of its own split into cases under any gas meter ([#7190](https://github.com/ethereum/EthLib/pull/7190)).
   The state gas meter of EIP-8037 is one such meter.
   GAS fails, or pays its price and pushes the gas left after the charge.

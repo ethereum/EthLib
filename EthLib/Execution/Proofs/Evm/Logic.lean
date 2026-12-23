@@ -80,6 +80,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 public import EthLib.Execution.Proofs.Evm.Logic.CallStepMeter
 -- Under the state gas meter, a clean run with less gas or reservoir ends beside a richer halt.
 public import EthLib.Execution.Proofs.Evm.Logic.LessStateGas
+-- On opcodes that charge only execution gas, a run under that meter is exact.
+public import EthLib.Execution.Proofs.Evm.Logic.MeterExact
 
 /-!
 # `EthLib.Execution.Proofs.Evm.Logic`
