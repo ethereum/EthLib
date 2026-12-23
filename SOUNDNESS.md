@@ -4695,9 +4695,16 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
   It takes only outbound peers that it may GRAFT, until it holds `D_out` outbound peers or runs out of them.
   So a mesh at `D_low` takes no peer to reach `D`, and one that holds at least `D_out` outbound peers is unchanged.
 - No mesh holds a peer with a negative score.
-- After two heartbeats with non-widening eligibility, every joined mesh fits within `D_high`, trimming only meshes above `D_high` to `D` (`twoHeartbeats_mesh_subset`, `twoHeartbeats_mesh_length_le`, `twoHeartbeats_mesh_eq_iff`, `twoHeartbeats_mesh_eq_keepPeers`, `Networking/Proofs/Gossip/HeartbeatRest.lean`).
-  Later lawful heartbeats emit no GRAFT event exactly when no graftable peer can fill a deficit (`heartbeat_noGraft_iff_of_twoHeartbeats`, `twoHeartbeats_meshDeficitsExhausted`).
-  When no deficit can be filled, they leave the mesh and backoffs unchanged (`heartbeat_unchanged_of_twoHeartbeats`).
+- After two heartbeats, the second has only pruned the meshes above `D_high`, so the meshes are bounded (`twoHeartbeats_mesh_eq`, `twoHeartbeats_meshesBounded`, `Networking/Proofs/Gossip/HeartbeatSettling.lean`).
+  A bounded mesh of a joined topic holds no peer twice, no negative peer and at most `D_high` peers.
+  This needs `D_low ≤ D ≤ D_high`, `D_out ≤ D`, and the same peer scores at both heartbeats, with no other step of the router between them.
+  It also needs that no backoff held before the first heartbeat, for a peer of a joined topic, ends between them.
+- After one heartbeat, at a time when no peer has become graftable since it, no graftable peer can fill a deficit of a mesh (`heartbeat_meshDeficitsExhausted`).
+  A deficit is fewer than `D_low` peers, or fewer than `D_out` outbound peers for an outbound peer.
+- A heartbeat keeps each joined mesh exactly when the meshes are bounded and no deficit can be filled at its time (`heartbeat_meshes_fixed_iff`).
+  On bounded meshes, it names no GRAFT event under the same condition (`heartbeat_noGraft_iff_of_meshesBounded`).
+  It then keeps the backoffs, sends no GRAFT or PRUNE and leaves the meshes bounded (`heartbeat_quiet_of_meshesBounded`).
+  This holds for the heartbeat of EthLib, which leaves out opportunistic grafting: that grafting can still change such a mesh.
 - A mesh of a joined topic pruned for oversubscription keeps `D_out` outbound peers, or all the outbound peers it held once its negative peers left.
   This needs `D ≤ D_high` and `D_out ≤ D`.
 - Every peer added to a mesh gets a GRAFT, and the heartbeat names its arrival for the score (`heartbeat_graft_event`).
