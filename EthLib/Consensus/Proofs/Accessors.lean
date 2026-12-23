@@ -2704,7 +2704,7 @@ theorem proposerSearch_eq_error_of_size_le
     {seed : Bytes32} {i : Nat}
     -- The order gives a position at or beyond the end of the candidates.
     (outside : indices.size ≤ order (i % indices.size)) :
-    -- The error reports the position and count if they fit in 64 bits.
+    -- Below `2^64`, the error reports the position and the count; at or above, it is an overflow.
     proposerSearch preset fork validators indices order seed i =
       .error (if order (i % indices.size) < 2 ^ 64 then
         .shuffle (.indexOutOfRange (order (i % indices.size)).toUInt64 indices.size.toUInt64)
@@ -2723,18 +2723,20 @@ theorem mem_of_proposerSearch
   induction left using Nat.strongRecOn generalizing i with
   | _ left ih =>
     unfold proposerSearch at found
-    simp only [bind, Except.bind, pure, Except.pure] at found
+    dsimp only at found
+    -- A position outside the candidates is an error, never a success.
+    cases read : indices[order (i % indices.size)]? with
+    | none => simp only [read] at found; cases found
+    | some candidate =>
+    simp only [read, bind, Except.bind, pure, Except.pure] at found
     split at found
-    · rename_i candidate read
+    · split at found
+      · cases found
       split at found
-      · split at found
-        · cases found
-        split at found
-        · cases found
-          exact Array.mem_of_getElem? read
-        split at found
-        · exact ih (2 ^ 64 - (i + 1)) (by omega) found rfl
-        · cases found
+      · cases found
+        exact Array.mem_of_getElem? read
+      split at found
+      · exact ih (2 ^ 64 - (i + 1)) (by omega) found rfl
       · cases found
     · cases found
 

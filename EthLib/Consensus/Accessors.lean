@@ -497,7 +497,7 @@ It also fails when the counter would reach `2^64`, since the counter is a 64-bit
 def proposerSearch (preset : Preset) (fork : Base.Fork) (validators : Array Validator)
     (indices : Array ValidatorIndex) (order : Nat → Nat) (seed : Bytes32) (i : Nat) :
     Except AccessorError ValidatorIndex := do
-  -- Candidate `i` is the index at the shuffled position of `i mod n`, among `n` indices.
+  -- Candidate `i` is the index at position `order (i mod n)`, among `n` indices.
   let position := order (i % indices.size)
   -- On a failed read, the count is at most the position, so it fits whenever the position fits.
   let some candidate := indices[position]? |
@@ -507,9 +507,9 @@ def proposerSearch (preset : Preset) (fork : Base.Fork) (validators : Array Vali
   let some validator := validators[candidate.toNat]? | throw (.indexOutOfRange candidate)
   -- It is the proposer if draw `i` accepts its effective balance.
   if ← proposerDrawAccepts preset fork seed i validator.effectiveBalance then return candidate
-  -- A rejected draw advances the counter unless it would reach 2^64.
+  -- A rejected draw advances the counter unless it would reach `2^64`.
   --
-  -- No smaller bound is proved, since each draw depends on a hash.
+  -- No smaller bound on the number of draws is proved, since each draw depends on a hash.
   if next : i + 1 < 2 ^ 64 then proposerSearch preset fork validators indices order seed (i + 1)
   else throw (.arith .overflow)
 termination_by 2 ^ 64 - i

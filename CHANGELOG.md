@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the proposer search fails at a position outside the candidates, with an error that names it ([#7219](https://github.com/ethereum/EthLib/pull/7219)).
+  `proposerSearch_eq_error_of_size_le` (new, `Consensus/Proofs/Accessors.lean`) gives that error, before any read of the registry.
 - In Lean, the base price of CREATE and CREATE2 is at least 12000 execution gas at every fork ([#7218](https://github.com/ethereum/EthLib/pull/7218)).
   `createBaseCost_ge` (new, `Execution/Evm/Call/Create.lean`) states it; the price is 32000 before Glamsterdam (Yellow Paper Appendix G) and 12000 from it (EIP-8038).
   The termination, gas meter and child gas proofs of a creation now use it.
@@ -6801,7 +6803,7 @@ Not yet released.
 
 - In Lean, `proposerSearch` now fails when it reaches a position outside the supplied candidates ([#7219](https://github.com/ethereum/EthLib/pull/7219)).
   It used to try validator zero at that position.
-  Supply positions below the candidate count or handle `AccessorError.shuffle` with `ShuffleError.indexOutOfRange`.
+  Pass an order that keeps every position below the candidate count, or handle `AccessorError.shuffle` with `ShuffleError.indexOutOfRange`.
   If the invalid position is at least `2^64`, the error is `AccessorError.arith` with `ArithError.overflow`.
   The shuffle in `computeProposerIndex` already keeps every position in range.
   `mem_of_proposerSearch` (`Proofs/Accessors.lean`) holds for any order: drop its `nonempty` and `positions` arguments.
