@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the trie node composition builds an extension or a branch that the shape of its keys determines ([#7213](https://github.com/ethereum/EthLib/pull/7213)).
+  `patricialize_extension` (new, `Execution/Proofs/Trie/Proof.lean`) gives the extension over a nonempty segment that every path goes on with from the level, when two keys part right after it.
+  `patricialize_branch` (new, same file) gives the branch, with the value of the last key that ends at the level, when two keys part there.
+  For keys whose paths part, they are the converse of the extension and branch cases of `built_of_patricialize`.
 - In Lean, the proof of proposer payment from Gloas can start from a timely honest proposal ([#7209](https://github.com/ethereum/EthLib/pull/7209), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Execution.headAtDeadline_of_synchronous_proposal` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) gives the proposal root for every head that a tracked voter reads while up to date at the attestation deadline.
   It assumes synchrony, processing strictly before the deadline, one block sent by the proposer for the slot, unforged proposals, no root collisions and a shared finalized checkpoint.
