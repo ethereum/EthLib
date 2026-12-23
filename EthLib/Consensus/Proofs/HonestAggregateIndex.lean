@@ -123,19 +123,6 @@ theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
   rw [List.mem_singleton.mp member]
   exact below
 
-/-- Two states that chain steps reach from one state have the same count of committees per slot.
-
-The epoch must be at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
--/
-theorem getCommitteeCountPerSlot_eq_of_chainSteps {config : Config} {checks : SignatureChecks}
-    {base duty last : ForkedBeaconState preset} {epoch : Epoch}
-    (fixed : epoch ≤ activityFixedEpoch base.state)
-    (toDuty : Relation.ReflTransGen (ChainStep config checks) base duty)
-    (toLast : Relation.ReflTransGen (ChainStep config checks) base last) :
-    getCommitteeCountPerSlot last.state epoch = getCommitteeCountPerSlot duty.state epoch :=
-  ((activeKept_of_chainSteps toLast).getCommitteeCountPerSlot_eq fixed).trans
-    ((activeKept_of_chainSteps toDuty).getCommitteeCountPerSlot_eq fixed).symm
-
 /-- Before Electra, an honest aggregate has its index below the count in a later state. -/
 theorem index_lt_of_constructAggregate_of_chainSteps {config : Config}
     -- The checks `checks`, and the states `dutyState`, `state` and `aggregateState`.

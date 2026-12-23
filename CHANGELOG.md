@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a committee subscription built from a Beacon API attester duty meets the committee count check of attestation gossip and gets the subnet that gossip computes ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
+  This holds on any state that chain steps reach from an ancestor of the duty state, when activity of the duty epoch is fixed at that ancestor.
+  `AttesterDuty.committeesAtSlot_eq_of_chainSteps` and `BeaconCommitteeSubscription.subnet_of_attesterDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) prove the equal count, then the index bound and the subnet.
+  `getCommitteeCountPerSlot_eq_of_chainSteps` moves to `Consensus/Proofs/Transition/ActiveKept.lean`.
+
 - In Lean, the forks of blocks in an `eth_simulateV1` plan never decrease.
   So when the first planned block with calls is from Glamsterdam, or no planned block has calls, tracing transfers leaves the answer unchanged ([#7143](https://github.com/ethereum/EthLib/pull/7143)).
   `pairwise_of_checkOrder` (new, `Execution/Proofs/Rpc/Simulate.lean`) orders the planned blocks, `planSimulate_forks_pairwise` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) orders their forks, and `planSimulate_glamsterdam_le_or_nil_iff_first` and `simulate_traceTransfers_of_first_calls` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) reduce the hypothesis to the first planned block with calls.
