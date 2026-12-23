@@ -70,8 +70,9 @@ variable {bound : Nat} {runChild : MessageRunner fork Nat bound}
 
 /-- A chain of steps from frames monotone in gas, from `low` with `k` more gas to `z`.
 
-When the loop runs `low` to a frame `s` with no error or with an output, `z` is a frame `m`
-with `k` more gas.
+Suppose the loop runs `low` to a frame `s` with no error or with an output.
+
+Then `z` is a frame `m` with `k` more gas.
 
 The loop runs `m` to `s` too. -/
 theorem reaches_low {hi z : Evm fork Nat} (hr : Reaches (StepG fork) hi z) :
@@ -105,8 +106,9 @@ theorem reaches_low {hi z : Evm fork Nat} (hr : Reaches (StepG fork) hi z) :
 
 /-- A chain of steps from frames monotone in gas, from `low` with `k` more gas to a stopped `z`.
 
-When the loop runs `low` to a frame `s` with no error or with an output,
-`z` is `s` with `k` more gas. -/
+Suppose the loop runs `low` to a frame `s` with no error or with an output.
+
+Then `z` is `s` with `k` more gas. -/
 theorem low_of_reaches {hi z : Evm fork Nat} (hr : Reaches (StepG fork) hi z)
     (hz : z.running = false) :
     ∀ (k : Nat) (low : Evm fork Nat), hi = addGas k low →
