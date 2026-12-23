@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an `eth_getProof` answer that passes its check against the root of a state gives the outcome of that state ([#7184](https://github.com/ethereum/EthLib/pull/7184)).
+  For an address with an account, it gives the account, the storage root and every slot word of the state; for an address with none, the fields of an absent account and the word 0 for each slot.
+  Otherwise a search over the answer and the state returns a collision of the hash.
+  `verify_sound_state`, `findGetProofCollision`, `findGetProofCollision_valid` and `findGetProofCollision_ofState` (new, `Execution/Proofs/State/AccountProofSound.lean`) prove it.
+
 - In Lean, one EIP-2537 BLS12-381 MSM call on two batches of pairs never costs more precompile gas than one call on each batch ([#7168](https://github.com/ethereum/EthLib/pull/7168)).
   For two nonempty batches on G1, the costs are equal exactly when both batches have at least 128 pairs.
   On G2, they are equal exactly when both have at least 127 pairs, or when each has 1 pair.
