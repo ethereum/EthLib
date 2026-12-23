@@ -24,7 +24,7 @@ The proposal then applies the payload and queues the builder's payment if the wi
 
 An honest attester of the next slot above that block votes for its full node or a child built on it.
 
-After a skipped slot, the proposer extends the payload when enough votes support the full node.
+After one skipped slot, the proposer extends the payload when enough votes support the full node.
 
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
 -/
@@ -67,9 +67,12 @@ private theorem ProposalAt.extendsPayload_of_full
     {gloas : .glamsterdam ≤ fork} {root : Root} {block : BeaconBlock preset fork}
     -- The proposer holds the block at this root.
     (found : ((e.world n).state v).blocks[root]? = some block)
-    -- Every held block before the proposal slot is at or before this block's slot.
+    -- The proposal is at most two slots after the block.
+    (close : next.toNat ≤ block.slot.toNat + 2)
+    -- No held child of the block sits strictly between its slot and the proposal slot.
     (last : ∀ (r : Root) (b : BeaconBlock preset fork),
-      ((e.world n).state v).blocks[r]? = some b → b.slot < next → b.slot ≤ block.slot)
+      ((e.world n).state v).blocks[r]? = some b → b.parentRoot = root → b.slot < next →
+        b.slot ≤ block.slot)
     -- The head goes through the full node of the block.
     (through : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isAncestor head { root, payloadStatus := .full } = .ok true) :
@@ -85,11 +88,24 @@ private theorem ProposalAt.extendsPayload_of_full
   subst h
   rw [headRoot, parentFound, Option.some.injEq] at held
   subst b
-  have parentLe := last _ _ parentFound earlier
   have full := through head headOk
   -- The head descends from the full node of the block, so its walk reaches that node.
   obtain ⟨reached, reachedFound, walked⟩ := (Store.isAncestor_full_iff gloas).mp full
-  obtain rfl : reached = block := Option.some.inj (reachedFound.symm.trans found)
+  obtain rfl : block = reached := Option.some.inj (found.symm.trans reachedFound)
+  have atHead : ((e.world n).state v).blocks[head.root]? = some parent := headRoot ▸ parentFound
+  have parentLe : parent.slot ≤ block.slot := by
+    obtain ⟨b, held, le | ⟨above, grand, grandFound, grandLower, rest⟩⟩ :=
+      Store.getAncestor_ok_cases walked
+    · exact Option.some.inj (held.symm.trans atHead) ▸ le
+    obtain rfl : b = parent := Option.some.inj (held.symm.trans atHead)
+    -- A head block above the block is in the next slot, so the walk stops at its parent.
+    have grandLe : grand.slot ≤ block.slot := by
+      rw [UInt64.lt_iff_toNat_lt] at grandLower earlier
+      rw [UInt64.le_iff_toNat_le] at above ⊢
+      omega
+    rw [Store.getAncestor_of_le grandFound grandLe, Except.ok.injEq] at rest
+    -- So the head block is a child of the block, and it cannot sit before the proposal slot.
+    exact last _ _ atHead (congrArg ForkChoiceNode.root rest) earlier
   -- The walk from the head to the slot of the block stops at the head, so the head is that node.
   rw [Store.getAncestor_of_le (headRoot ▸ parentFound) parentLe, Except.ok.injEq] at walked
   subst walked
@@ -146,15 +162,15 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
       (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (block.body.signedExecutionPayloadBid gloas).message.blockHash := by
   have reachable := e.reachable_of_start (start v honest ▸ Store.Reachable.anchor anchored) n
-  refine proposal.extendsPayload_of_full found ?_ fun head headOk =>
+  have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
+  simp only [UInt64.toNat_one] at sum
+  refine proposal.extendsPayload_of_full found (by omega) ?_ fun head headOk =>
     reachable.isAncestor_full_getHead_of_timely anchorSlot unknown found nextOk proposal.currentSlot
       timelyFound timely availableFound available tree fullIn headOk (through head headOk)
   -- There is no slot between this block and the proposal.
-  intro _ parent _ earlier
-  have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
+  intro _ parent _ _ earlier
   rw [UInt64.lt_iff_toNat_lt] at earlier
   rw [UInt64.le_iff_toNat_le]
-  simp only [UInt64.toNat_one] at sum
   omega
 
 section PreviousSlot
@@ -604,7 +620,7 @@ theorem VoteAt.head_full_of_timely {anchor : Store preset fork}
   · exact .inr ⟨entry, known, childCase⟩
 
 open Models.ForkChoice in
-/-- After one skipped slot, an honest proposer extends a timely payload given enough vote weight. -/
+/-- After one skipped slot, an honest proposer whose head is above a block extends its payload. -/
 theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
     -- The anchor state and block give the anchor store.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -627,9 +643,9 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
     (succ : Uint64.addChecked block.slot 1 = .ok skip)
     -- The proposal slot immediately follows the skipped slot.
     (nextOk : Uint64.addChecked skip 1 = .ok next)
-    -- The proposer holds no block of the skipped slot.
+    -- The proposer holds no child of the block in the skipped slot.
     (skipped : ∀ (r : Root) (b : BeaconBlock preset fork),
-      ((e.world n).state v).blocks[r]? = some b → b.slot ≠ skip)
+      ((e.world n).state v).blocks[r]? = some b → b.parentRoot = root → b.slot ≠ skip)
     {nodes : List ForkChoiceNode}
     -- The proposer computes the filtered tree.
     (tree : ((e.world n).state v).getFilteredNodeTree config = .ok nodes)
@@ -658,8 +674,9 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
       s.blocks[anchorBlock.parentRoot]? = none ∧
       -- The voter holds the same block as the proposer.
       s.blocks[root]? = some block ∧
-      -- The voter holds no block of the skipped slot.
-      (∀ (r : Root) (b : BeaconBlock preset fork), s.blocks[r]? = some b → b.slot ≠ skip) ∧
+      -- The voter holds no child of the block in the skipped slot.
+      (∀ (r : Root) (b : BeaconBlock preset fork),
+        s.blocks[r]? = some b → b.parentRoot = root → b.slot ≠ skip) ∧
       -- The voter's head goes through the pending node of the block.
       (∀ h, s.getHead config = .ok h → s.isAncestor h { root } = .ok true) ∧
       -- The voter computes the filtered tree.
@@ -695,9 +712,9 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
   have first := (Uint64.addChecked_ok_iff.mp succ).2
   have second := (Uint64.addChecked_ok_iff.mp nextOk).2
   simp only [UInt64.toNat_one] at first second
-  refine proposal.extendsPayload_of_full found ?_ ?_
-  · intro r b held before
-    have ne := skipped r b held
+  refine proposal.extendsPayload_of_full found (by omega) ?_ ?_
+  · intro r b held child before
+    have ne := skipped r b held child
     rw [UInt64.lt_iff_toNat_lt] at before
     rw [UInt64.le_iff_toNat_le]
     have ne' : b.slot.toNat ≠ skip.toNat := fun h => ne (UInt64.toNat_inj.mp h)
@@ -706,7 +723,7 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
   have reach := e.reachable_of_start (start v honest ▸ Store.Reachable.anchor anchored) n
   have lower := reach.parentsBelow anchorSlot unknown
   have current := proposal.currentSlot
-  have gap : skip < next := UInt64.lt_iff_toNat_lt.mpr (by omega)
+  have gap : skip ≠ next := fun eq => by rw [eq] at second; omega
   -- At the proposal the two nodes have their ordinary weights, and full wins a tie.
   refine Store.isAncestor_full_getHead_of_weight lower gloas found succ current gap stateOk
     tree fullIn ?_ headOk (through head headOk)
@@ -729,8 +746,8 @@ theorem ProposalAt.extendsPayload_of_skipped_slot {anchor : Store preset fork}
   obtain ⟨h, -, voted, -, cases⟩ := vote.head_full_of_timely anchored start anchorSlot hwJ
     deadline dueOk inside absent held succ times timely data available filtered viable above
   obtain ⟨rfl, index⟩ := cases.resolve_right (by
-    rintro ⟨child, childFound, atGap, -⟩
-    exact missed _ _ childFound atGap)
+    rintro ⟨child, childFound, atGap, parentEq, -⟩
+    exact missed _ _ childFound parentEq atGap)
   change a.data.beaconBlockRoot = root at voted
   have earlier : block.slot < skip := UInt64.lt_iff_toNat_lt.mpr (by omega)
   have known : ((e.world n).state v).blocks[a.data.beaconBlockRoot]? = some block := voted ▸ found

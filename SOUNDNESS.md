@@ -13937,7 +13937,7 @@ During the next slot, the fork choice gives the empty and the full node of the b
 
 `ProposalAt.extendsPayload_of_skipped_slot` (same file) covers one skipped slot.
 For example, take a block at slot 100, honest votes at the deadline of slot 101 and an honest proposal at slot 102.
-Assume that the voters and proposer hold the block and no block of slot 101.
+Assume that the voters and proposer hold the block and no child of it at slot 101.
 In each store the head goes through the pending node of the block and its full node is viable.
 Each voter sees payload committee majorities for timeliness and data availability, so its vote names the block with index 1.
 The same delivery and agreement conditions as above apply to these votes.
@@ -13949,6 +13949,7 @@ The theorem derives that each selected voter's latest vote in the proposer's sto
 The selected voters must be active and unslashed in the proposer's justified state.
 If the empty node is viable, their stake must cover its weight, including any proposer boost it receives.
 `Store.isAncestor_full_getHead_of_weight` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that the full node wins even on a tie at slot 102.
+It holds at every slot except the one after the block, where the payload committee decides instead.
 The proposal names the block at slot 100 as its parent and builds on the execution hash in that block's bid.
 This result still assumes the ancestry of the pending node and the votes of the payload committee in the voters' stores.
 

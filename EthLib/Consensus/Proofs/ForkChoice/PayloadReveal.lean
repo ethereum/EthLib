@@ -7,9 +7,9 @@ public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 
 These proofs cover the head choice for builder reveal safety in [EIP-7732][eip-7732].
 
-For the previous slot, both payload committee majorities favor the verified full node.
+For the previous slot, the full node wins when the payload should be extended.
 
-For older blocks, the heavier viable node wins and ties favor full.
+For other blocks, the heavier viable node wins and ties favor full.
 
 [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
 -/
@@ -356,7 +356,7 @@ theorem Reachable.isAncestor_full_getHead_of_timely
     current timelyFound timely availableFound available tree fullIn headOk through
 
 open Models.ForkChoice in
-/-- At least two slots later, the head takes the viable full node unless empty is heavier. -/
+/-- Except in the slot after the block, the head takes the full node unless empty is heavier. -/
 theorem isAncestor_full_getHead_of_weight
     -- Each known parent has a lower slot.
     (lower : store.ParentsBelow)
@@ -369,8 +369,8 @@ theorem isAncestor_full_getHead_of_weight
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     -- The store is at slot `slot`.
     (current : store.getCurrentSlot config = .ok slot)
-    -- At least two slots have elapsed since the block.
-    (gap : next < slot)
+    -- The store is not at the slot after the block.
+    (notNext : next ≠ slot)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     -- The justified state supplies the voters and their balances.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
@@ -410,7 +410,7 @@ theorem isAncestor_full_getHead_of_weight
       obtain ⟨fits, sum⟩ := Uint64.addChecked_ok_iff.mp nextOk
       rw [UInt64.toNat_one] at fits sum
       exact isPreviousSlotPayloadDecision_eq_false found current fits
-        (.inr (sum ▸ (UInt64.lt_iff_toNat_lt.mp gap).ne))
+        (.inr (sum ▸ fun eq => notNext (UInt64.toNat_inj.mp eq)))
     have tallied := justifiedTally_of_state stateOk
     have le : x.weight.toNat ≤ y.weight.toNat := by
       rw [getWeight_eq_weight_withBoost_of_gloas (lower := lower) gloas (older .empty) tallied
