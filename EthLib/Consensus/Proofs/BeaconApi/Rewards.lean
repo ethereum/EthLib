@@ -2262,6 +2262,102 @@ theorem syncCommitteeRewards_reward {altair : .altair ≤ fork} {aggregate : Syn
   split at member <;> simp only [List.mem_map] at member <;>
     obtain ⟨index, _, rfl⟩ := member <;> rfl
 
+/-- The net rewards of seat bits sum to the participant reward times set minus unset bits. -/
+private theorem sum_map_seatReward (reward : Gwei) (bits : List Bool) :
+    (bits.map (seatReward reward)).sum =
+      (reward.toNat : Int) * (2 * bits.count true - bits.length) := by
+  induction bits with
+  | nil => simp
+  | cons bit rest ih =>
+    cases bit <;> simp [seatReward, ih, Int.mul_add, Int.mul_sub] <;> omega
+
+/-- A validator's net reward is the participant reward times its signed minus unsigned seats. -/
+theorem seatsReward_eq
+    -- The participant reward of one seat.
+    (reward : Gwei)
+    -- The seats of the sync committee with their participation bits.
+    (seats : List (ValidatorIndex × Bool))
+    -- The validator whose net reward is computed.
+    (index : ValidatorIndex) :
+    -- Its net reward is the participant reward times twice its signed seats minus all its seats.
+    seatsReward reward seats index =
+      (reward.toNat : Int) * (2 * ((seats.filter (·.1 == index)).filter (·.2)).length -
+        (seats.filter (·.1 == index)).length) := by
+  have total := sum_map_seatReward reward ((seats.filter (·.1 == index)).map (·.2))
+  simp only [List.count_eq_countP, List.countP_eq_length_filter, List.filter_map,
+    List.length_map, Function.comp_def, beq_true] at total
+  rw [← total, List.map_map]
+  rfl
+
+/-- Over distinct holders of every seat, their net rewards sum to those of the seats. -/
+private theorem sum_map_seatsReward (reward : Gwei) {indices : List ValidatorIndex}
+    (distinct : indices.Nodup) {seats : List (ValidatorIndex × Bool)}
+    (covered : ∀ seat ∈ seats, seat.1 ∈ indices) :
+    (indices.map (seatsReward reward seats)).sum =
+      ((seats.map (·.2)).map (seatReward reward)).sum := by
+  induction seats with
+  | nil =>
+    have zero : seatsReward reward [] = fun _ => 0 := funext fun _ => rfl
+    simp [zero]
+  | cons seat rest ih =>
+    obtain ⟨holder, signed⟩ := seat
+    have present : holder ∈ indices := covered (holder, signed) (by simp)
+    have split : seatsReward reward ((holder, signed) :: rest) = fun index =>
+        (if holder = index then seatReward reward signed else 0) + seatsReward reward rest index :=
+      funext (seatsReward_cons reward holder · signed rest)
+    rw [split, List.sum_map_add, ih fun seat member => covered seat (List.mem_cons_of_mem _ member)]
+    -- The first seat counts once, for its holder alone.
+    simp [eq_comm (a := holder), List.sum_map_ite_eq, List.count_eq_one_of_mem distinct present]
+
+/-- The participation bits of the seats are the bits of the aggregate, in committee order. -/
+private theorem syncRewardSeats_map_snd {altair : .altair ≤ fork}
+    {aggregate : SyncAggregate preset} {seats : List (ValidatorIndex × Bool)}
+    (seated : syncRewardSeats state altair aggregate = .ok seats) :
+    seats.map (·.2) = aggregate.syncCommitteeBits.bits.toList := by
+  unfold syncRewardSeats at seated
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at seated
+  obtain ⟨members, membersOk, rfl⟩ := seated
+  -- The members are one per key of the committee, as many as the bits.
+  have mapped : (state.currentSyncCommittee altair).value.pubkeys.toArray.toList.mapM
+      (validatorIndexOfPubkey state) = .ok members.toList := by
+    rw [← Array.toList_mapM, membersOk]
+    rfl
+  have sizeEq : members.size = preset.SYNC_COMMITTEE_SIZE.toNat := by
+    simpa using mapM_ok_length mapped
+  rw [Array.toList_zip, List.map_snd_zip (by simp [sizeEq])]
+  rfl
+
+/-- The rewards of every member sum to the participant reward times signed minus unsigned seats. -/
+theorem syncCommitteeRewards_sum
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    {aggregate : SyncAggregate preset}
+    {entries : List SyncCommitteeReward} {reward : Gwei}
+    -- The answer to a request that names no validator, so one for every member, is `entries`.
+    (answered : syncCommitteeRewards state altair aggregate [] = .ok entries)
+    -- The participant reward of one seat is `reward`.
+    (rewarded : syncParticipantReward state = .ok reward) :
+    -- They sum to `reward` times twice the set bits of the aggregate minus the committee size.
+    (entries.map (·.reward)).sum =
+      (reward.toNat : Int) * (2 * aggregate.syncCommitteeBits.bits.toArray.countP id -
+        preset.SYNC_COMMITTEE_SIZE.toNat) := by
+  unfold syncCommitteeRewards at answered
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at answered
+  obtain ⟨seats, seated, reward', rewardOk, rfl⟩ := answered
+  rw [rewarded, Except.ok.injEq] at rewardOk
+  subst rewardOk
+  simp only [List.isEmpty_iff, ↓reduceIte, List.map_map]
+  -- The members are distinct and hold every seat.
+  have distinct : (sortedSet (seats.map (·.1))).Nodup :=
+    (sortedSet_sorted _).imp fun lt => UInt64.ne_of_lt lt
+  have covered : ∀ seat ∈ seats, seat.1 ∈ sortedSet (seats.map (·.1)) := fun seat member =>
+    mem_sortedSet.mpr (List.mem_map.mpr ⟨seat, member, rfl⟩)
+  change ((sortedSet (seats.map (·.1))).map (seatsReward reward seats)).sum = _
+  rw [sum_map_seatsReward reward distinct covered, syncRewardSeats_map_snd seated,
+    sum_map_seatReward]
+  simp [List.count_eq_countP]
+  rfl
+
 /-- A member of the answer has the reward of its seats, at the participant reward of the step. -/
 private theorem entry_reward_eq
     -- The fork is Altair or later.
