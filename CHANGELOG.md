@@ -7317,6 +7317,14 @@ Not yet released.
 
 ### Additions
 
+- On the PQ branch, `xmss_registration_message` (new, `ethlib.execution.blocks`) returns the 40 bytes that a leanXMSS key signs in an EIP-8483 proof of possession ([#7162](https://github.com/ethereum/EthLib/pull/7162)).
+  It takes a 256-bit chain ID, the 48-byte BLS key and the 40-byte leanXMSS key.
+  A validator passes only the first 40 bytes of its PQ data.
+  `xmssRegistrationMessage` (new, `Execution/Blocks/PqRegistrationMessage.lean`) computes it in Lean.
+  `PqRegistrations.popMessage_eq_xmssRegistrationMessage` (new, `Execution/Proofs/Blocks/SystemCall/PqEncoding.lean`) shows that the message in the verifier input of both registration contracts is this one when the call data start with both keys.
+  `padToMessage` moves from `Cryptography/Xmss/Checks.lean` to `Cryptography/Xmss/Types.lean`, in the same namespace.
+  Eight messages that Foundry computed are pinned in `tests/execution/pq_registration/registration_messages.json`.
+
 - The Python package installs the `ethlib-statetest` and `ethlib-t8n` commands ([#6878](https://github.com/ethereum/EthLib/pull/6878)).
   `ethlib-statetest` runs the state tests of fixture files and writes their results.
   It reads each transaction from `txbytes`, or else from `transaction` and `indexes`, signed with its `secretKey`.

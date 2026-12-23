@@ -3279,7 +3279,9 @@ It excludes the pure context of a proof frame and any remap of the precompiles, 
 The verifier code lookup must succeed without delegation.
 
 `xmssRegistrationMessage` gives the 40 bytes to sign for a 256-bit chain ID, a 48-byte BLS key and a 40-byte leanXMSS key.
-For a Hegotá call whose first 88 bytes hold those keys in order, the verifier input uses that message at the call's chain ID (`PqRegistrations.popMessage_eq_xmssRegistrationMessage`, `Execution/Proofs/Blocks/SystemCall/PqEncoding.lean`).
+Take a Hegotá call whose first 88 bytes hold those keys in order.
+The 40-byte message in the verifier input is that message at the call's chain ID (`PqRegistrations.popMessage_eq_xmssRegistrationMessage`, `Execution/Proofs/Blocks/SystemCall/PqEncoding.lean`).
+With `PqRegistrations.verifier_of_success`, a successful registration sends that message to the verifier.
 
 `PqRegistrations.verifier_of_success` shows that a registration can succeed only if the contract sends the prescribed 2,596 bytes to the leanXMSS verifier by STATICCALL.
 The call must succeed and return exactly 32 bytes encoding the integer one.

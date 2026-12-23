@@ -20,7 +20,7 @@ namespace EthLib.Execution.Blocks
 
 open Base Cryptography.Bls Cryptography.Hash.Keccak Cryptography.Xmss
 
-/-- The 40 bytes to sign with leanXMSS for validator self-registration or builder registration. -/
+/-- The 40 bytes that a validator or a builder signs with leanXMSS as its proof of possession. -/
 def xmssRegistrationMessage (chainId : U256) (bls : BLSPubkey) (xmss : XMSSPubkey) : Bytes40 :=
   -- Hash the domain label without a trailing zero.
   let domain := keccak256 "leanXMSS registration proof of possession v1".toUTF8

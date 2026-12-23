@@ -62,7 +62,7 @@ theorem popMessage_eq (message : Message .hegota) :
   rw [popMessage, wordBytes, keccak]
   erw [U256.toBeBytes_fromBeBytes]
 
-/-- If the call data start with both keys, the verifier input uses the caller's signing message. -/
+/-- If the call data start with both keys, the message for the verifier is the EIP-8483 one. -/
 theorem popMessage_eq_xmssRegistrationMessage (message : Message .hegota)
     (bls : BLSPubkey) (xmss : XMSSPubkey)
     (hb : message.calldata.extract 0 48 = bytesOfVector bls.bytes)

@@ -42,9 +42,9 @@ structure XMSSPubkey where
   bytes : Vector UInt8 XMSS_PUBKEY_SIZE
 deriving DecidableEq, Repr, Inhabited
 
-/-- The 40 bytes that leanXMSS signs for a 32-byte root: the root, then eight zero bytes.
+/-- The 40 bytes that leanXMSS signs for 32 bytes: those bytes, then eight zero bytes.
 
-From PQ a signing root is 32 bytes, so the root is padded. -/
+A signing root and a Keccak-256 digest are 32 bytes, so both are padded. -/
 def padToMessage (root : Bytes32) : Bytes40 :=
   root ++ (Vector.replicate 8 0 : Vector UInt8 8)
 

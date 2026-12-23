@@ -164,12 +164,7 @@ def pq_registration_predeploys() -> bytes:
 
 
 def xmss_registration_message(chain_id: int, bls_pubkey: bytes, xmss_pubkey: bytes) -> bytes:
-    """
-    Return the 40 bytes to sign for an EIP-8483 validator or builder proof of possession.
-
-    The chain ID is an unsigned 256-bit integer.
-    Supply the 48-byte BLS key and the 40-byte leanXMSS key, with the public parameter first.
-    """
+    """The 40 bytes a leanXMSS key signs to register with a BLS key on a chain, by EIP-8483."""
     return _native.xmss_registration_message(chain_id, bls_pubkey, xmss_pubkey)
 
 
