@@ -9403,7 +9403,8 @@ It also takes these assumptions, which the conditions do not give.
 - Each committee that the window reads at a selected slot of the previous epoch fits the largest committee size.
   These are the committees at an index below the committee count of that epoch.
 The conditions state the last three only for the current epoch, so a caller supplies them.
-`exists_epochContinuationPqLate` takes the payload clause from its conditions; the other two are premises at its first state, which `previousCommittees_of_chainSteps` gives from the end of the previous epoch, but no theorem chains the two yet.
+`exists_epochContinuationPqLate` takes the payload vote clause from its conditions and assumes the two committee bounds at its first state.
+For late slots of the previous epoch, `plausible_liveness_beacon_pq_late` uses `previousCommittees_of_chainSteps` to carry both bounds from that epoch's last state.
 The largest number of committees per slot at PQ must be positive.
 One aggregator proves the honest signatures of each committee, and its proof reaches the proposer in time.
 The model has no aggregation committee and no aggregation cutoff: it assumes that the honest votes of a committee all reach an honest aggregator.
