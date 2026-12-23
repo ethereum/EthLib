@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a triple whose runner may fail on a named set of messages carries to the state gas meter of EIP-8037 ([#7188](https://github.com/ethereum/EthLib/pull/7188)).
+  Under one counter, the runner may fail only on the messages of a set `S`, named with the frame that sends each.
+  Under the state gas meter, the runner may fail only on the messages that cover one of `S`.
+  The frame that sends such a message follows the frame that sends the message of `S`.
+  `Evm.Logic.CoversMessage` (new) names those messages.
+  `Evm.Logic.HoareOn.meterCovers` and `Evm.Logic.SpecOn.covered` (new, `Execution/Proofs/Evm/Logic/MeterRun.lean`) prove it, with the hypotheses of `HoareUnder.meterCovers`.
+  `HoareUnder.meterCovers` and `SpecUnder.covered` now follow from them, with the set of every message.
+  `Evm.Logic.tableRunner_meetsOk` (new) shows that each frame of the runner under one counter meets the assumption under one counter.
+  It asks nothing of the errors of the runner of the state gas meter.
+
 - In Lean, the `alt_bn128` (EIP-197) and BLS12-381 (EIP-2537) pairings are powers of the reduced Tate pairing `f_{r,Q}(P)^((p^12 - 1) / r)`, with the `G2` point `Q` first, by exponents prime to `r` ([#7181](https://github.com/ethereum/EthLib/pull/7181)).
   On `alt_bn128` the exponent is `24 u^3 + 18 u^2 + 6 u + 1`; on BLS12-381 it is `r - (4 |x|^3 - 2 |x|)`.
   `ratioAt_zpow_eq_lines_zpow`, `shiftCoeff12`, `productCoeff12`, `isCertificate12`, `ateDivisor_sum_eq_of_certificate12` and `pow_eq_pow_of_zpow_eq` (new, `Cryptography/Proofs/MillerTate.lean`) give the general step.
@@ -6637,6 +6647,13 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `Evm.Logic.tableRunner_lift` (`Execution/Proofs/Evm/Logic/MeterRun.lean`) takes a set `S` of messages on which the runner under one counter may fail ([#7188](https://github.com/ethereum/EthLib/pull/7188)).
+  Its last frame fails on a message of `S` (`FailsOn`), not on any message (`AbortsBy`).
+  The frame that it reaches then fails on a message that covers one of `S`.
+  For the old hypothesis, pass `endsIn.imp_right AbortsBy.failsOn` with `S := fun _ _ => True`, and read the old conclusion through `FailsOn.abortsBy`.
+  `Evm.Logic.tableRunner_meets` becomes `tableRunner_meetsOk`: it takes `MeetsOk` (pass `Meets.meetsOk`) and concludes `MeetsOk`.
+  The abort half of `Meets`, and `Evm.Logic.tableRunner_error` behind it, are no longer stated.
 
 - In Lean, the checks of a Merkle proof and of a range proof reject a node on the path that Appendix D of the Yellow Paper never builds ([#7186](https://github.com/ethereum/EthLib/pull/7186)).
   A node held inside its parent must encode in fewer than 32 bytes, and a node held by hash in 32 or more, except the root.
