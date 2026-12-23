@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, remote zero-delta Yamux SYN bursts are characterized in admission, backlog, high-water mark, and session equality ([#7196](https://github.com/ethereum/EthLib/pull/7196)).
-  `remoteSynEvent`, `run_remoteSyn_exists_ok_iff`, `run_remoteSyn_backlog`, `run_remoteSyn_remoteMax`, `run_remoteSyn_find?`, and `run_remoteSyn_eq_iff` (`Networking/Proofs/Libp2p/YamuxSession.lean`) prove that a burst succeeds iff IDs strictly rise past `remoteMax` and are peer-owned, admits only the prefix within `maxAckBacklog`, and leaves identical sessions iff admitted prefixes and final marks agree.
+- In Lean, a burst of yamux Window Updates from the peer, each with SYN alone and no delta, is characterized ([#7196](https://github.com/ethereum/EthLib/pull/7196)).
+  On a session whose table holds only open streams, each at most the highest ID of its opener, the burst is accepted iff its IDs rise strictly past the peer's highest ID and have the peer's parity.
+  The backlog then grows by the burst length, up to the room left below 256, and only that prefix of the IDs opens a stream.
+  The peer's highest ID ends at the last ID of the burst, refused or not.
 
 - In Lean, under the state gas meter of EIP-8037, a static message uses no state gas, and a covered run keeps the ledger of state gas ([#7194](https://github.com/ethereum/EthLib/pull/7194)).
   The ledger is the state gas used less that of the fresh slots, as `slotLedger` (new in #7192) states it.
