@@ -13,7 +13,7 @@ Each output of the three has 256 bytes.
 
 Each one rejects a wrong input length before it charges gas.
 
-A G2MSM call costs at most `k` separate products, and at most one call on each of two batches.
+A G2MSM call on `k` pairs costs at most `k` products, and on two batches at most two calls.
 -/
 
 @[expose] public section
@@ -158,7 +158,8 @@ theorem discountG2_of_lt {k : Nat} (hk : 128 < k) : discountG2 k = 524 :=
   msmDiscount_of_lt G2_K_DISCOUNT G2_MAX_DISCOUNT hk
 
 /-- No entry of the discount table exceeds the entry before it. -/
-theorem G2_K_DISCOUNT_succ_le : ∀ i : Fin 127, G2_K_DISCOUNT[i.val + 1] ≤ G2_K_DISCOUNT[i.val] := by
+private theorem G2_K_DISCOUNT_succ_le :
+    ∀ i : Fin 127, G2_K_DISCOUNT[i.val + 1] ≤ G2_K_DISCOUNT[i.val] := by
   decide
 
 /-- From 1 pair on, more pairs never raise the discount. -/
@@ -171,8 +172,8 @@ private theorem discountG2_add_two_lt : ∀ k : Fin 126,
     1 ≤ k.val → discountG2 (k.val + 2) < discountG2 k.val := by
   decide
 
-/-- From 127 pairs on, the discount stays at 524 thousandths. -/
-private theorem discountG2_of_le {k : Nat} (hk : 127 ≤ k) : discountG2 k = 524 := by
+/-- From 127 pairs on, the discount is the cap of 524 thousandths. -/
+theorem discountG2_of_le {k : Nat} (hk : 127 ≤ k) : discountG2 k = 524 := by
   by_cases h : k = 127 ∨ k = 128
   · rcases h with rfl | rfl <;> rfl
   · exact discountG2_of_lt (by omega)
@@ -242,18 +243,12 @@ private theorem bls12G2MsmGas_add_lt {a b : Nat} (ha : 1 ≤ a) (hb : 1 ≤ b)
   · have hs : b * discountG2 (a + b) < b * discountG2 b := (Nat.mul_lt_mul_left (by omega)).mpr hd
     omega
 
-/-- One G2MSM call on two batches costs the same as one call on each exactly in three cases.
-
-One count is zero, a count that the precompile rejects.
-
-Or each count is 1 pair.
-
-Or both counts have at least 127 pairs. -/
+/-- Two G2MSM batches cost the same in one call iff one is empty, each is 1, or both reach 127. -/
 theorem bls12G2MsmGas_add_eq_iff (a b : Nat) :
     -- The price of `a + b` pairs equals the sum of the prices of `a` and of `b` pairs.
     bls12G2MsmGas (a + b) = bls12G2MsmGas a + bls12G2MsmGas b ↔
-      -- One count is zero, each count is 1 pair, or both reach the flat tail of the discount.
-      a = 0 ∨ b = 0 ∨ (a = 1 ∧ b = 1) ∨ 127 ≤ a ∧ 127 ≤ b := by
+      -- A count is zero, which the precompile rejects, each is 1 pair, or both reach the flat tail.
+      a = 0 ∨ b = 0 ∨ (a = 1 ∧ b = 1) ∨ (127 ≤ a ∧ 127 ≤ b) := by
   by_cases ha : a = 0
   · subst ha
     simp [bls12G2MsmGas_eq]
@@ -279,7 +274,7 @@ theorem bls12G2MsmGas_add_eq_iff (a b : Nat) :
 theorem bls12G2MsmGas_add_le (a b : Nat) :
     -- The price of `a + b` pairs is at most the sum of the prices of `a` and of `b` pairs.
     bls12G2MsmGas (a + b) ≤ bls12G2MsmGas a + bls12G2MsmGas b := by
-  by_cases h : a = 0 ∨ b = 0 ∨ (a = 1 ∧ b = 1) ∨ 127 ≤ a ∧ 127 ≤ b
+  by_cases h : a = 0 ∨ b = 0 ∨ (a = 1 ∧ b = 1) ∨ (127 ≤ a ∧ 127 ≤ b)
   · exact Nat.le_of_eq ((bls12G2MsmGas_add_eq_iff a b).mpr h)
   · exact Nat.le_of_lt (bls12G2MsmGas_add_lt (by omega) (by omega) (by omega) (by omega))
 
