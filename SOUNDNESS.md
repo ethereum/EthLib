@@ -14529,6 +14529,9 @@ An honest run need not keep the third either: a validator that signed in the pre
 `Run.signersAtEnds_of_noExitAtBoundary` (`Proofs/Transition/Totality/ChainRun.lean`) gives the third when `NoExitAtBoundary` holds at the state before each slot step of the `Run` that ends an epoch.
 `Run.signersAtEnds_of_noExitAtBoundary` also assumes well formed pending attestations at the first state, and before Altair a positive inclusion delay.
 No theorem shows `NoExitAtBoundary` along a `Run`, honest or not: the epoch transition can eject a validator, and the first state can hold exits.
+`noExitAtBoundary_iff_of_upgradeToPq` (`Proofs/Transition/Totality/SignersUpgradePq.lean`) covers a `Run` that stays in the epoch of the upgrade to PQ, past genesis.
+There `NoExitAtBoundary` holds exactly when each unslashed validator active in the epoch before is active in the epoch of the upgrade, by the state before it, and holds a PQ registration.
+`not_signersWithinActive_of_upgradeToPq` (same file) gives a sufficient condition for `SignersWithinActive` to fail there once the roots of the slot are cached: the signers without a registration outweigh the active validators that did not sign.
 A block that is not honest can also carry voluntary exits, and from Electra the requests of a payload can exit a validator.
 `ChainHolds.of_run` also takes the facts of the chain at the first state, the conditions of the chain (`ChainConditions`), a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the `Run` within the epochs of the chain.
 The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
