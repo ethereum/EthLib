@@ -43,6 +43,9 @@ public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.FrameTransientStorage
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
 public import EthLib.Execution.Proofs.Transactions.FrameWitness
+public import EthLib.Execution.Proofs.Transactions.FrameViewMap
+public import EthLib.Execution.Proofs.Transactions.FirstFrameView
+public import EthLib.Execution.Proofs.Transactions.FrameExecution
 public import EthLib.Execution.Proofs.Transactions.FirstFrameRebase
 public import EthLib.Execution.Proofs.Transactions.Funded
 public import EthLib.Execution.Proofs.Transactions.HasClaim
