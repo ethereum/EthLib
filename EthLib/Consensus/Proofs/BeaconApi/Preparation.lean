@@ -14,7 +14,7 @@ A node drops exactly the registrations of unknown or exited validators.
 
 A sync selection answer matches its request exactly when it pairs with it in order.
 
-A committee subscription built from a duty meets the head-state count check of gossip.
+A duty subscription meets the gossip count check on a state reached from a shared ancestor.
 
 Its subnet is the one gossip computes.
 -/
@@ -162,7 +162,7 @@ theorem syncSelectionsAnswerMatches_iff {request answer : List SyncCommitteeSele
           all (position + 1) (by simpa using inRequest) (by simpa using inAnswer)⟩
         exact ⟨same, ⟨⟨index, slot⟩, subcommittee⟩, tail.2⟩
 
-/-- An attester duty has the count of committees per slot of a state that shares an ancestor.
+/-- An attester duty has the committee count per slot of a related state at the duty slot epoch.
 
 That state is any state that chain steps reach from an ancestor of the duty state.
 
@@ -193,7 +193,7 @@ theorem AttesterDuty.committeesAtSlot_eq_of_chainSteps
   -- The duty state and `headState` give the same count, since activity is fixed at `shared`.
   rw [slotEpoch, getCommitteeCountPerSlot_eq_of_chainSteps fixed toDuty toHead, dutyCount]
 
-/-- A duty subscription meets the count check of gossip and has its subnet, on a related state.
+/-- On a related state, a duty subscription meets the gossip count check and its subnet result.
 
 That state is any state that chain steps reach from an ancestor of the duty state.
 
@@ -218,9 +218,7 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     (toHead : Relation.ReflTransGen (ChainStep config checks) shared ⟨headFork, headState⟩)
     -- Validator activity for `epoch` is already fixed at `shared`.
     (fixed : epoch ≤ activityFixedEpoch shared.state) :
-    -- Gossip reads the count at the target epoch, which it requires to be the epoch of the slot.
-    --
-    -- The committee index of the duty is below the count of `headState` at the epoch of its slot.
+    -- The index is below the head-state count at the slot epoch, which gossip requires as target.
     duty.committeeIndex <
         getCommitteeCountPerSlot headState (computeEpochAtSlot preset duty.slot) ∧
       -- The subscription built from `duty` has the subnet result of gossip on `headState`.

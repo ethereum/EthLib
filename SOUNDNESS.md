@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1486 | 99 |
-| altair | 1505 | 101 |
-| bellatrix | 1514 | 101 |
-| shapella | 1525 | 101 |
-| dencun | 1537 | 101 |
-| pectra | 1563 | 101 |
-| fusaka | 1570 | 101 |
-| glamsterdam | 1681 | 107 |
+| phase0 | 1487 | 99 |
+| altair | 1506 | 101 |
+| bellatrix | 1515 | 101 |
+| shapella | 1526 | 101 |
+| dencun | 1538 | 101 |
+| pectra | 1564 | 101 |
+| fusaka | 1571 | 101 |
+| glamsterdam | 1682 | 107 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -11314,7 +11314,7 @@ Its sync request must hold only selections of the current slot, and the answer o
 When an answer repeats a validator at a slot, EthLib reads the first selection, since the source gives no rule.
 A sync committee subscription with a seat outside the committee is refused with code 400, a choice of EthLib, since the source gives no rule for it.
 `BeaconCommitteeSubscription.subnet_of_attesterDuties` (`Consensus/Proofs/BeaconApi/Preparation.lean`) covers the subnet of a subscription built from an attester duty.
-Take a duty state and another state that chain steps reach from one state, where activity of the duty epoch is fixed.
+Take a duty state and another state, both reached by chain steps from one state at which activity of the duty epoch is fixed.
 `AttesterDuty.committeesAtSlot_eq_of_chainSteps` (same file) shows that the duty has the count of committees per slot of the other state.
 The committee index of the duty is then below that count, and the subscription gives the subnet result that gossip computes from it.
 This applies to gossip when its head state is reached in that way, which no theorem shows for a store.
