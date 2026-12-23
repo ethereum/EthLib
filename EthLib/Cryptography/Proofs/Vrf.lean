@@ -16,9 +16,12 @@ Distinct child pairs give distinct 80-byte inputs, so equal parent nodes expose 
 
 Two reveals valid under one root and slot are equal, or expose a leaf or node collision.
 
+The check of a reveal is the loop of the [PQ beacon chain][pq-check], byte for byte.
+
 Source: [EIP-8530][eip-8530].
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#randao-reveals
+[pq-check]: https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-is_valid_vrf_proof
 -/
 
 @[expose] public section
@@ -154,5 +157,55 @@ theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes40} {slot : UInt64} {p q
     rcases hashVrfChildren_eq_or_collision hhash with ⟨h1, h2⟩ | hcol
     · exact absurd (Prod.ext h1 h2) hne
     · exact .inr (.inr ⟨c, hc, hcol⟩)
+
+/-! ## The check as the loop of the specification -/
+
+/-- A climb from index `n / 2^k` puts its `j`-th sibling on the left exactly when bit `k + j`
+of `n` is 1. -/
+private theorem climb_hashVrfChildren_eq_foldl (n : Nat) :
+    ∀ (siblings : List Bytes40) (level k : Nat) (current : Bytes40),
+    (Merkle.climb (m := Id) (fun _ left right => hashVrfChildren left right)
+      { level := level, index := n / 2 ^ k } current siblings).run =
+    (siblings.zipIdx k).foldl (fun value entry =>
+      if n / 2 ^ entry.2 % 2 = 1 then Keccak.shake256To40 ⟨entry.1.toArray ++ value.toArray⟩
+      else Keccak.shake256To40 ⟨value.toArray ++ entry.1.toArray⟩) current
+  | [], _, _, _ => rfl
+  | sibling :: rest, level, k, current => by
+    -- The parent of the node at index `n / 2^k` is at index `n / 2^(k + 1)`.
+    have up : n / 2 ^ k / 2 = n / 2 ^ (k + 1) := by
+      rw [Nat.div_div_eq_div_mul, Nat.pow_succ]
+    have step := climb_hashVrfChildren_eq_foldl n rest (level + 1) (k + 1)
+    rw [← up] at step
+    simp only [List.zipIdx_cons]
+    refine Eq.trans ?_ (step _)
+    -- The node is the right child exactly when bit `k` of `n` is 1.
+    rcases Nat.mod_two_eq_zero_or_one (n / 2 ^ k) with bit | bit <;>
+      simp [Merkle.climb, Merkle.ordered, Merkle.Position.isLeft, Merkle.Position.parent, bit,
+        hashVrfChildren] <;> rfl
+
+/-- The check of a reveal is the loop of the specification, byte for byte.
+
+It starts from the leaf `H("VRF_LEAF" || proof_0 || LE_8(slot))`, `H` being SHAKE256 to 40 bytes.
+
+At height `h`, with `v` the running value, it hashes `proof_(h+1) || v` when bit `h` of the slot
+is 1.
+
+Otherwise it hashes `v || proof_(h+1)`.
+
+The reveal passes when the loop ends at the VRF root.
+
+The specification reads that root from the validator; here it is an argument. -/
+theorem isValidVrfProof_eq_foldl (vrfRoot : Bytes40) (slot : UInt64) (proof : VRFProof) :
+    isValidVrfProof vrfRoot slot proof =
+      (((proof.toList.drop 1).zipIdx.foldl (fun value entry =>
+          if slot.toNat / 2 ^ entry.2 % 2 = 1 then
+            Keccak.shake256To40 ⟨entry.1.toArray ++ value.toArray⟩
+          else Keccak.shake256To40 ⟨value.toArray ++ entry.1.toArray⟩)
+        (Keccak.shake256To40 ("VRF_LEAF".toUTF8 ++ ⟨proof[0].toArray⟩ ++
+          ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩))) == vrfRoot) := by
+  have climbed := climb_hashVrfChildren_eq_foldl slot.toNat (proof.toList.drop 1) 0 0
+  simp only [Nat.pow_zero, Nat.div_one] at climbed
+  unfold isValidVrfProof computeVrfLeaf VRF_LEAF_DOMAIN
+  exact congrArg (· == vrfRoot) (climbed _)
 
 end EthLib.Cryptography.Vrf

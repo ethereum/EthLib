@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, `isValidVrfProof_eq` (`Cryptography/Proofs/VrfSpec.lean`) states the check of a VRF reveal as the loop of `is_valid_vrf_proof`.
+- In Lean on the PQ branch, `isValidVrfProof_eq_foldl` (new, `Cryptography/Proofs/Vrf.lean`) states the check of a VRF reveal as the loop of `is_valid_vrf_proof` of the [PQ beacon chain](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-is_valid_vrf_proof) ([#7171](https://github.com/ethereum/EthLib/pull/7171)).
   The loop hashes the leaf `H("VRF_LEAF" || proof_0 || LE_8(slot))`, with `H` the first 40 bytes of SHAKE256.
   At height `h` it hashes the entry `proof_(h+1)` on the left when bit `h` of the slot is 1, else on the right.
+  A change of the child order, the leaf domain, the byte order of the index or the bits that choose the path breaks this theorem.
   The completeness of an honest reveal uses the same hashes as the check, so it holds under a change of any of these bytes.
   A change of the child order, the leaf domain or the byte order of the index breaks this theorem.
   So does a change of the bits that choose the path.

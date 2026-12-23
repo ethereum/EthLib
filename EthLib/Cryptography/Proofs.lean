@@ -92,7 +92,6 @@ public import EthLib.Cryptography.Proofs.MillerUnique
 public import EthLib.Cryptography.Proofs.MillerAte
 public import EthLib.Cryptography.Proofs.ScaledCurve
 public import EthLib.Cryptography.Proofs.Vrf
-public import EthLib.Cryptography.Proofs.VrfSpec
 -- Names for leanVM's signature schemes and proofs about their use in EthLib.
 public import EthLib.Cryptography.Proofs.HashSignatures
 public import EthLib.Cryptography.Proofs.Xmss
