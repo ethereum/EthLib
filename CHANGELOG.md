@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a genesis state built from deposits that passes `isValidGenesisState` has at least `MIN_GENESIS_ACTIVE_VALIDATOR_COUNT` active validators at its current epoch ([#7152](https://github.com/ethereum/EthLib/pull/7152)).
+  `initializeBeaconStateFromEth1_active_of_isValidGenesisState` (new, `Consensus/Proofs/Transition/Genesis.lean`) and `Genesis.active_of_isValidGenesisState` (new, `Consensus/Proofs/Transition/Trace.lean`) prove it.
+  When that count is nonzero, such a state has an active validator, so `dutiesResponse_proposer_no_active` does not apply to it.
+
 - In Lean, from Istanbul, a full stack at SELFBALANCE with gas for its price halts the frame on a stack overflow ([#7156](https://github.com/ethereum/EthLib/pull/7156)).
   `stack_overflowG_of_selfbalance` and `stack_overflow_of_selfbalance` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts and keeps its starting state and substate.
   Besides the opcode, the premises are that the fork is Istanbul or later, the stack holds 1024 words and the gas is at least 5.
