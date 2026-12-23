@@ -636,11 +636,12 @@ The units of the coordinate ring are the nonzero constants, and every line has t
 The sign `ε` is -1 to the product of the multiplicities of `O` in the divisors assigned to the lines.
 Each function is taken as 1 at `O`.
 `pow_ratioAt_add_left` and `pow_ratioAt_add_right` (`Proofs/MillerAte.lean`) prove the linearity of an ate-type pairing, on any curve and field.
-`ratioAt_zpow_eq_lines_zpow` (`Proofs/MillerTate.lean`) proves that a power of an ate-type quotient at `P` is a power of Miller's function of `r` at `P`, when a polynomial multiplier of the ate divisor gives a multiple of Miller's divisor.
 The pairing evaluates a quotient of products of lines at `P`, then raises the value to a power `N`.
 Let `pi` be the map `(x, y) -> (x^q, y^q)`, and let the quotient for `Q` have the divisor `sum_j c_j ((pi^j Q) - (O))`.
 Let `z^(N n)` be 1 for every nonzero `z`, with `n = sum_j c_j q^j`.
 Then the pairing is linear in a point `P` fixed by `pi`, when `N` is even, and linear in `Q`.
+`ratioAt_zpow_eq_lines_zpow` (`Proofs/MillerTate.lean`) proves that a power of that quotient at `P` is a power of Miller's function of `m` at `P`.
+It needs a polynomial multiplier that turns the ate divisor into a multiple of Miller's divisor of `m`.
 `Q` lies in a group that `pi` maps into itself, and where `pi` fixes only `O`.
 `frobenius_of_mem` (`Proofs/Bls/AteFrobenius.lean`) applies these results to BLS12-381, where `pi` acts as the BLS parameter `x = -|x|` on the untwist of `G2`.
 `eq_zero_of_frobenius_eq` proves that `pi` fixes only `O` there, because `r` does not divide `|x| + 1`.
@@ -650,7 +651,8 @@ Then the pairing is linear in a point `P` fixed by `pi`, when `N` is even, and l
 `ateValue_add_left` (`Proofs/Bls/PairingAte.lean`) proves that Miller's function of `|x|` and `Q`, at `P` and raised to `N`, is linear in a point `P` that `pi` fixes.
 `ateValue_add_right` proves that it is linear in `Q` on the untwist of `G2`.
 `pairing_eq_ateValue` proves that the pairing of a valid finite point `P` of `G1` and a valid point `Q` of the subgroup of `G2` is that value raised to `p^6`.
-`tate_eq_pairing_pow` and `pairing_eq_tate_pow` (`Proofs/Bls/PairingTate.lean`) prove that the pairing and the reduced Tate pairing `f_{r,Q}(P)^N` are powers of each other on `G1 × G2`, with the exponent `r - (4 |x|^3 - 2 |x|)` and its inverse modulo `r`.
+`tate_eq_pairing_pow` and `pairing_eq_tate_pow` (`Proofs/Bls/PairingTate.lean`) prove that the pairing and the reduced Tate pairing `f_{r,Q}(P)^N` are powers of each other.
+The exponent is `r - (4 |x|^3 - 2 |x|)`, and its inverse modulo `r` goes back.
 The alt_bn128 section lists the same application to alt_bn128.
 
 The pairing of the two generators equals the value that [draft-irtf-cfrg-pairing-friendly-curves-11](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-pairing-friendly-curves-11) publishes in Appendix B.
@@ -1032,7 +1034,6 @@ The pairing law is stated as a structure, `AltBn128.PairingLaws` (`Proofs/AltBn1
 It states the check of EIP-197: the pairs `(a_i P1, b_i P2)` pass exactly when `sum_i a_i b_i = 0`.
 `PairingLaws.of_bilinear` (`Proofs/AltBn128/PairingBilinear.lean`) derives it from one smaller hypothesis, `PairingBilinear`: `e(a P1, b P2) = e(P1, P2)^(a b)` for all `a` and `b` in `Fr`.
 `AltBn128.pairingLaws` (`Proofs/AltBn128/PairingAte.lean`) proves `AltBn128.PairingLaws` from it.
-`tate_eq_pairing_pow` and `pairing_eq_tate_pow` (`Proofs/AltBn128/PairingTate.lean`) prove that the pairing and the reduced Tate pairing `f_{r,Q}(P)^N` are powers of each other, with the exponent `24 u^3 + 18 u^2 + 6 u + 1` and its inverse modulo `r`.
 `Point2.frobenius_generator` (`Proofs/AltBn128/G2Order.lean`) proves, by a kernel computation on the twist, that the Frobenius map of the specification sends `P2` to `p P2`.
 `Ate.frobenius_of_mem` proves that `pi` acts as `p` on the untwist of `G_2`.
 `Ate.eq_zero_of_frobenius_eq` proves that `pi` fixes only `O` there, because `q` does not divide `p - 1`.
@@ -1041,6 +1042,8 @@ It states the check of EIP-197: the pairs `(a_i P1, b_i P2)` pass exactly when `
 `Ate.ateValue_add_left` proves that these lines at `P`, raised to `N`, are linear in a point `P` that `pi` fixes.
 `Ate.ateValue_add_right` proves that they are linear in `Q'` on the untwist of `G_2`.
 `Ate.pairing_eq_ateValue` proves that the pairing of a finite `P` on the curve and a `Q` on the twist whose untwist lies in `G_2` is that value.
+`tate_eq_pairing_pow` and `pairing_eq_tate_pow` (`Proofs/AltBn128/PairingTate.lean`) prove that the pairing and the reduced Tate pairing `f_{q,Q'}(P)^N` are powers of each other.
+The exponent is `24 u^3 + 18 u^2 + 6 u + 1`, and its inverse modulo `q` goes back.
 `Point2.nsmul_order_eq_zero_iff` (`Proofs/AltBn128/G2Torsion.lean`) proves that every point `Q` with `q Q = O` on the twist is a multiple of `P2`, as EIP-197 says.
 `Point2.mulNat_order_eq_infinity_iff_exists` restates it for the subgroup check of ECPAIRING, and `Point.exists_eq_mulNat_generator` (`Proofs/AltBn128/Order.lean`) does the same for `P1`.
 `exists_mulNat_generator_of_decodePair` (`Execution/Proofs/Evm/Precompiles/AltBn128/Pairing.lean`) combines them: every pair that ECPAIRING decodes is a pair of multiples of the generators, where the law above holds.

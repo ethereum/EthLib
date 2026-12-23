@@ -7,11 +7,17 @@ public import EthLib.Cryptography.Proofs.MillerTate
 /-!
 # Proofs: the alt_bn128 pairing and the reduced Tate pairing are powers of each other
 
-Source: EIP-197 and Vercauteren, "Optimal pairings" (ePrint 2008/096).
+Source: EIP-197 for the curve.
+
+See [Hess, Smart and Vercauteren][hsv] for the ate pairing against `t(Q, P)`.
 
 The reduced Tate pairing here is `t(Q, P) = f_{r,Q}(P)^((p^12 - 1) / r)`, with the `G2` point first.
 
+It is the order of Hess, Smart and Vercauteren, not the more common `f_{r,P}(Q)^((p^12 - 1) / r)`.
+
 On `G1 × G2`, it is the pairing to a power prime to `r`, so each one gives the other.
+
+[hsv]: https://eprint.iacr.org/2006/110
 -/
 
 @[expose] public section
@@ -20,12 +26,12 @@ namespace EthLib.Cryptography.AltBn128
 
 open EthLib.Cryptography.Miller
 
--- The multiplier and the factor below give this exponent: `a / d` modulo `r`.
+-- The multiplier and the factor below give this exponent: `A(p) / d` modulo `r`.
 /-- The exponent `24 u^3 + 18 u^2 + 6 u + 1` that takes the pairing to the reduced Tate pairing. -/
-def ateToTateExponent : ℕ := 24 * BN_U ^ 3 + 18 * BN_U ^ 2 + 6 * BN_U + 1
+def pairingToTateExponent : ℕ := 24 * BN_U ^ 3 + 18 * BN_U ^ 2 + 6 * BN_U + 1
 
 /-- The inverse of that exponent modulo `r`; it takes the Tate pairing back to the pairing. -/
-def tateToAteExponent : ℕ :=
+def tateToPairingExponent : ℕ :=
   21888242871839275209022642834368543561368262755397566088919001846935119466945
 
 -- The multiplier `A(t) = sum_i a_i t^i`: `A L = d r` modulo `t^12 - 1`, for the ate polynomial `L`.
@@ -68,7 +74,7 @@ private theorem bnPowerLaws {P : Point} {Q : Point2} (hp : P.isOnCurve = true)
     (hq : Q.isOnCurve = true) (hg : untwist Q.toPoint ∈ Ate.g2Subgroup) :
     let tate := ratioAt (lines ambientCurve Fr.modulus (untwist Q.toPoint))
       (Ate.g1Hom P.toPoint) ^ FINAL_EXPONENT
-    tate = pairing P Q ^ ateToTateExponent ∧ pairing P Q = tate ^ tateToAteExponent := by
+    tate = pairing P Q ^ pairingToTateExponent ∧ pairing P Q = tate ^ tateToPairingExponent := by
   have bridge : pairing P Q = Ate.ateValue (Ate.g1Hom P.toPoint) (untwist Q.toPoint) := by
     cases P with
     | infinity =>
@@ -88,36 +94,36 @@ private theorem bnPowerLaws {P : Point} {Q : Point2} (hp : P.isOnCurve = true)
     (ateDivisor_sum_eq_of_certificate12 horb ht bnCertificate)
   dsimp only
   rw [bridge]
-  exact reduced_pow_eq_of_zpow_eq (c := ateToTateExponent) (ci := tateToAteExponent)
+  exact reduced_pow_eq_of_zpow_eq (c := pairingToTateExponent) (ci := tateToPairingExponent)
     (hm.ratioAt_ne_zero hpg) ((LinesIn.lines hg Fr.modulus).ratioAt_ne_zero hpg)
     bnKill rel bnUnit (by decide) (by decide) (by decide)
 
 /-- The exponent from the pairing to the Tate pairing is prime to the group order `r`. -/
-theorem coprime_ateToTateExponent_modulus : Nat.Coprime ateToTateExponent Fr.modulus := by
+theorem coprime_pairingToTateExponent_modulus : Nat.Coprime pairingToTateExponent Fr.modulus := by
   decide
 
 /-- The reduced Tate pairing is the pairing to the power `24 u^3 + 18 u^2 + 6 u + 1`. -/
 theorem tate_eq_pairing_pow
     -- A point `P` of `G1` on the curve.
     {P : Point} (hp : P.isOnCurve = true)
-    -- A point `Q` of `G2` on the twist, whose untwist lies in the untwist of `G2`.
+    -- A point `Q` of `G2` on the twist, whose untwist is a multiple of the untwist of `P2`.
     {Q : Point2} (hq : Q.isOnCurve = true) (hg : untwist Q.toPoint ∈ Ate.g2Subgroup) :
     -- The Tate value of the untwist of `Q` at `P` is the pairing to that power.
     ratioAt (lines ambientCurve Fr.modulus (untwist Q.toPoint))
         (Ate.g1Hom P.toPoint) ^ FINAL_EXPONENT =
-      pairing P Q ^ ateToTateExponent :=
+      pairing P Q ^ pairingToTateExponent :=
   (bnPowerLaws hp hq hg).1
 
 /-- The pairing is the reduced Tate pairing to the inverse power modulo `r`. -/
 theorem pairing_eq_tate_pow
     -- A point `P` of `G1` on the curve.
     {P : Point} (hp : P.isOnCurve = true)
-    -- A point `Q` of `G2` on the twist, whose untwist lies in the untwist of `G2`.
+    -- A point `Q` of `G2` on the twist, whose untwist is a multiple of the untwist of `P2`.
     {Q : Point2} (hq : Q.isOnCurve = true) (hg : untwist Q.toPoint ∈ Ate.g2Subgroup) :
     -- The pairing is the Tate value of the untwist of `Q` at `P` to the inverse power.
     pairing P Q =
       (ratioAt (lines ambientCurve Fr.modulus (untwist Q.toPoint))
-        (Ate.g1Hom P.toPoint) ^ FINAL_EXPONENT) ^ tateToAteExponent :=
+        (Ate.g1Hom P.toPoint) ^ FINAL_EXPONENT) ^ tateToPairingExponent :=
   (bnPowerLaws hp hq hg).2
 
 end EthLib.Cryptography.AltBn128

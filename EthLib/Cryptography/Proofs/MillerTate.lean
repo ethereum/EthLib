@@ -5,15 +5,15 @@ public import EthLib.Cryptography.Proofs.MillerAte
 /-!
 # Proofs: an ate-type value is a power of the Tate value
 
-Source: Vercauteren, "Optimal pairings", IEEE Trans. Inf. Theory 56(1), 2010 (ePrint 2008/096).
-
 Take a quotient of lines with the ate divisor `sum_j c_j ((pi^j Q) - (O))`.
 
-A polynomial multiplier turns that divisor into a multiple of the divisor of Miller's function of `r`.
+See [Vercauteren](https://eprint.iacr.org/2008/096), "Optimal pairings", for such divisors.
+
+A polynomial multiplier may turn that divisor into a multiple of Miller's divisor of `r`.
 
 Then a power of its value at `P` is a power of the Tate value `f_{r,Q}(P)`.
 
-A check of polynomial coefficients modulo `t^12 - 1` gives such a multiplier.
+A check of polynomial coefficients modulo `t^12 - 1` certifies such a multiplier.
 -/
 
 @[expose] public section
@@ -109,7 +109,7 @@ private theorem orbitProduct
     (hD : ∀ R, Finsupp.mapDomain (mapPoint σ hW) (D R) = D (mapPoint σ hW R))
     -- Base line ratio `M` with divisor `D Q` and orbit polynomial `A`.
     {M : LineRatio W} (hm : LinesIn G M) (hd : ratioDivisor M = D Q) (A : List (ℕ × ℤ)) :
-    -- Some ratio `N` in `G` realizes the `A`-weighted divisor sum and `ateExponent q A` power.
+    -- Some ratio `N` with lines in `G` has the `A`-weighted divisor sum and the power `A(q)`.
     ∃ N : LineRatio W, LinesIn G N ∧
       ratioDivisor N = (A.map fun a => a.2 • D ((mapPoint σ hW)^[a.1] Q)).sum ∧
       ratioAt N P = ratioAt M P ^ ateExponent q A := by
@@ -126,9 +126,10 @@ private theorem orbitProduct
         ← zpow_add₀ (hm.ratioAt_ne_zero hpG)]
       simp only [ateExponent, List.map_cons, List.sum_cons, Nat.cast_pow, mul_comm]
 
-/-- An ate-type value to the power `sum_i a_i q^i` is the Tate value to the power `d`.
+/-- An ate-type value to the power `A(q)` is Miller's function of `m` to the power `d`.
 
-It holds when the multiplier `sum_i a_i t^i` turns the ate divisor into `d` times Miller's. -/
+It holds when the multiplier `A(t) = sum_i a_i t^i` turns the ate divisor into `d` times Miller's.
+-/
 theorem ratioAt_zpow_eq_lines_zpow
     -- The field endomorphism acts as the `q`-th power map.
     (hs : ∀ z, σ z = z ^ q)
@@ -144,12 +145,12 @@ theorem ratioAt_zpow_eq_lines_zpow
     {L : List (ℕ × ℤ)} {M : LineRatio W} (hm : LinesIn G M)
     -- The divisor of `M` equals the ate divisor for `Q` and `L`.
     (hd : ratioDivisor M = ateDivisor (mapPoint σ hW) Q L)
-    -- Frobenius multiplier polynomial `A` and target exponent `d`.
+    -- The multiplier `A`, as pairs `(i, a_i)`, and the factor `d`.
     (A : List (ℕ × ℤ)) (d : ℤ)
-    -- Multiplying the ate divisor by `A` gives `d` times the `m`-torsion Miller divisor.
+    -- Multiplying the ate divisor by `A` gives `d` times the divisor of Miller's function of `m`.
     (he : (A.map fun a => a.2 • ateDivisor (mapPoint σ hW) ((mapPoint σ hW)^[a.1] Q) L).sum =
       d • millerDivisor W m Q) :
-    -- Raising `M(P)` to `ateExponent q A` equals raising the `m`-torsion chain to `d`.
+    -- Raising `M(P)` to `A(q)` equals raising Miller's function of `m` at `P` to `d`.
     ratioAt M P ^ ateExponent q A = ratioAt (lines W m Q) P ^ d := by
   let D (R : W.Point) := ateDivisor (mapPoint σ hW) R L
   have hD (R : W.Point) : Finsupp.mapDomain (mapPoint σ hW) (D R) = D (mapPoint σ hW R) := by
@@ -180,7 +181,7 @@ def shiftCoeff12 (i : ℕ) (L : List (ℕ × ℤ)) (k : ℕ) : ℤ :=
 def productCoeff12 (A L : List (ℕ × ℤ)) (k : ℕ) : ℤ :=
   (A.map fun a => a.2 * shiftCoeff12 a.1 L k).sum
 
-/-- Decidable certificate that `A * L ≡ d * r (mod t^12 - 1)`. -/
+/-- The check that `A L = d r` modulo `t^12 - 1`, coefficient by coefficient. -/
 def isCertificate12 (A L : List (ℕ × ℤ)) (d : ℤ) (r : ℕ) : Prop :=
   (List.range 12).map (productCoeff12 A L) =
     (List.range 12).map fun k => if 0 = k then d * (r : ℤ) else 0
@@ -206,7 +207,9 @@ private theorem shiftDiv (h : π^[12] Q = Q) (i : ℕ) (L : List (ℕ × ℤ)) :
     simp only [shiftCoeff12, List.map_cons, List.sum_cons, add_smul, Finset.sum_add_distrib,
       ite_smul, zero_smul, Finset.sum_ite_eq, Finset.mem_range, ite_eq_left hlt, basisDiv, horb]
 
-/-- A 12-periodic integer polynomial certificate yields the ate-to-Tate divisor identity. -/
+/-- Let `pi^12` fix `Q`, and let `A L = d r` modulo `t^12 - 1`.
+
+Then `A` turns the ate divisor of `L` into `d` times Miller's divisor of `r`. -/
 theorem ateDivisor_sum_eq_of_certificate12
     -- `Q` has period dividing 12 under `π`.
     (h : π^[12] Q = Q)
@@ -252,7 +255,7 @@ private theorem zpow_eq_of_modEq {x : K} {r : ℕ} (hr : x ^ r = 1)
   obtain ⟨k, hk⟩ := h.dvd
   rw [← sub_add_cancel b a, hk, zpow_add₀ hx, zpow_mul, zpow_natCast, hr, one_zpow, one_mul]
 
-/-- Invert a divisor-level power relation `x^a = y^d` after final exponentiation `^ N`. -/
+/-- From `x^a = y^d`, the values raised to `N` are powers of each other. -/
 theorem reduced_pow_eq_of_zpow_eq
     -- Values `x` and `y` before the final exponentiation, and the exponents.
     {x y : K} {r N c ci : ℕ} {a d : ℤ}
@@ -262,12 +265,12 @@ theorem reduced_pow_eq_of_zpow_eq
     (hkill : ∀ z : K, z ≠ 0 → (z ^ N) ^ r = 1)
     -- Unreduced power relation `x^a = y^d`.
     (hrel : x ^ a = y ^ d)
-    -- Integer inverse witness `u` for `d` modulo `r`.
-    (u : ℤ)
-    -- `u` inverts `d` modulo `r`.
-    (hu : d * u ≡ 1 [ZMOD (r : ℤ)])
-    -- `c` equals `a * u` modulo `r`.
-    (hc : a * u ≡ c [ZMOD (r : ℤ)])
+    -- An integer `dInv`.
+    (dInv : ℤ)
+    -- `dInv` inverts `d` modulo `r`.
+    (hu : d * dInv ≡ 1 [ZMOD (r : ℤ)])
+    -- `c` equals `a * dInv` modulo `r`.
+    (hc : a * dInv ≡ c [ZMOD (r : ℤ)])
     -- `ci` inverts `c` modulo `r`.
     (hi : (c : ℤ) * ci ≡ 1 [ZMOD (r : ℤ)]) :
     -- Both reduced power laws hold.
