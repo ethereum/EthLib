@@ -9,15 +9,25 @@ from typing import Any
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.execution import rpc
 from ethlib.serialization import rlp
+from json_values import as_object, as_str, parse
 from raising import raises
 from rlp_items import as_list
 
-from .chain import FIXTURES, ReplayChain, block_hash, replay_chain, synthetic_genesis, with_detail
+from .chain import (
+    FIXTURES,
+    ReplayChain,
+    block_hash,
+    read_fixture,
+    replay_chain,
+    synthetic_genesis,
+    with_detail,
+)
 
 # The fixture pin and licence are in fixtures/README.md.
-# Other expectations apply EIP-7910 at EIPs commit d44d2fd4d748a6b5620529e377349d865e9fc7f0.
+# Other expectations apply EIP-7910 at EIPs commit 255a0b123e449404e1fa8c732cd14a5afda3ca2b.
 # The independent CRC-32 below applies EIP-2124 and EIP-6122 with Python's zlib.
 REQUEST = '{"jsonrpc":"2.0","id":1,"method":"eth_config"}'
 ZERO = bytes(32)
@@ -31,7 +41,7 @@ def answer(chain: ReplayChain, request: str = REQUEST) -> dict[str, Any]:
     """The response to one configuration request."""
     (text,) = chain.serve([request])
     assert text is not None
-    return json.loads(text)
+    return as_object(parse(text))
 
 
 def error(chain: ReplayChain, request: str = REQUEST) -> dict[str, Any]:
@@ -164,18 +174,15 @@ def test_chain_blob_schedule_without_fork() -> None:
     assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: blob schedule without a fork")
 
 
-def genesis_chain() -> ReplayChain:
-    """A Cancun genesis at time 100, with two scheduled timestamp upgrades."""
+def genesis_at(fork: str) -> ReplayChain:
+    """An empty chain with one fork active at genesis, at time 100."""
     state = rlp.encode([])
     config = {
         "chainId": 1,
         "depositContractAddress": "0x" + "12" * 20,
-        "activations": [["dencun", "block", 0], ["pectra", "time", 200], ["fusaka", "time", 300]],
+        "activations": [[fork, "block", 0]],
     }
-    first = (
-        "dencun",
-        synthetic_genesis("dencun", state),
-    )
+    first = (fork, synthetic_genesis(fork, state))
     return ReplayChain(
         config=config,
         state=state,
@@ -183,6 +190,11 @@ def genesis_chain() -> ReplayChain:
         forkchoice=(block_hash(first), ZERO, ZERO),
         network_id=1,
     )
+
+
+def genesis_chain() -> ReplayChain:
+    """A Cancun genesis at time 100, with two scheduled timestamp upgrades."""
+    return with_activations(genesis_at("dencun"), ["pectra", "time", 200], ["fusaka", "time", 300])
 
 
 def test_genesis_activation() -> None:
@@ -260,22 +272,98 @@ def with_activations(chain: ReplayChain, *activations: list[object]) -> ReplayCh
     return replace(chain, config=config)
 
 
-def test_unsupported_future_fork() -> None:
-    """EIP-7910 leaves out a future fork that the node does not support."""
-    chain = genesis_chain()
-    later = answer(with_activations(chain, ["hegota", "time", 400]))["result"]
-    assert later == answer(chain)["result"]
-    assert later["last"]["activationTime"] == 300
+def glamsterdam_config() -> dict[str, JsonValue]:
+    """The complete Amsterdam configuration from the pinned RPC fixture."""
+    (exchange,) = read_fixture(FIXTURES / "eth_config/get-config.io").exchanges
+    return as_object(exchange.response, "result", "current")
 
 
-def test_only_unsupported_future_fork() -> None:
-    """With no supported fork after the head, the next and last configurations are null."""
-    chain = genesis_chain()
-    activations = [["dencun", "block", 0], ["hegota", "time", 400]]
-    chain = replace(chain, config={**chain.config, "activations": activations})
-    report = answer(chain)["result"]
-    assert (report["next"], report["last"]) == (None, None)
-    assert report["current"]["activationTime"] == 0
+def hegota_config(chain: ReplayChain, time: int) -> dict[str, JsonValue]:
+    """The expected configuration at a Hegotá genesis or one fork after the fixture."""
+    previous = glamsterdam_config()
+    # EIP-6122 counts a fork after genesis once, as an eight-byte timestamp.
+    if time:
+        checksum = zlib.crc32(time.to_bytes(8, "big"), int(as_str(previous, "forkId"), 16))
+    else:
+        checksum = zlib.crc32(block_hash(chain.blocks[0]))
+    # EIP-8483, Execution layer constants, at EIPs commit 255a0b123e449404e1fa8c732cd14a5afda3ca2b.
+    validator = "0x8874c93c00294137fc7f76089058d1cdf40a8483"
+    builder = "0xb02e5e352e1abbd14ebb6968110cac90270b8483"
+    contracts = {
+        **as_object(previous, "systemContracts"),
+        "DEPOSIT_CONTRACT_ADDRESS": chain.config["depositContractAddress"],
+        "VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS": validator,
+        "BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS": builder,
+    }
+    return {
+        **previous,
+        "activationTime": time,
+        "chainId": hex(chain.config["chainId"]),
+        "forkId": f"0x{checksum:08x}",
+        "systemContracts": contracts,
+    }
+
+
+@pytest.mark.parametrize(("head", "amsterdam"), [(54, "next"), (57, "current")])
+def test_hegota_future(head: int, amsterdam: str) -> None:
+    """Hegotá is last from BPO2, then both next and last from Amsterdam."""
+    chain = with_activations(at_block(head), ["hegota", "time", 600], ["provisional", "time", 630])
+    report = as_object(answer(chain), "result")
+    assert report[amsterdam] == glamsterdam_config()
+    expected = hegota_config(chain, 600)
+    assert report["last"] == expected
+    assert list(as_object(report, "last", "systemContracts")) == sorted(
+        as_object(expected, "systemContracts")
+    )
+    if head == 57:
+        assert report["next"] == report["last"]
+
+
+@pytest.mark.parametrize("timestamp", [600, 610])
+def test_hegota_current(timestamp: int) -> None:
+    """At and after activation the current configuration keeps the fork time and checksum."""
+    chain = with_activations(at_block(57), ["hegota", "time", 600], ["provisional", "time", 630])
+    # Retain one empty Hegotá block with the fixture's genesis context.
+    state = rlp.encode([])
+    block = as_list(rlp.decode(synthetic_genesis("hegota", state)))
+    header = as_list(block[0])
+    header[8] = (timestamp // 10).to_bytes(1, "big")
+    header[11] = timestamp.to_bytes(2, "big")
+    first = ("hegota", rlp.encode(block))
+    config = {
+        **chain.config,
+        "genesisHash": "0x" + block_hash(chain.blocks[0]).hex(),
+        "genesisTime": int(genesis_file()["timestamp"], 16),
+    }
+    view = replace(
+        chain,
+        config=config,
+        state=state,
+        blocks=(first,),
+        forkchoice=(block_hash(first), ZERO, ZERO),
+    )
+    assert answer(view)["result"] == {
+        "current": hegota_config(chain, 600),
+        "next": None,
+        "last": None,
+    }
+
+
+def test_hegota_genesis() -> None:
+    """At a Hegotá genesis the activation time is zero and later unsupported forks stay absent."""
+    chain = genesis_at("hegota")
+    report = {"current": hegota_config(chain, 0), "next": None, "last": None}
+    response = answer(chain)
+    assert response == {"jsonrpc": "2.0", "id": 1, "result": report}
+    later = with_activations(chain, ["provisional", "time", 200])
+    assert answer(later) == response
+
+
+def test_unsupported_current_fork() -> None:
+    """A head after Hegotá still gives the unsupported fork error."""
+    assert error(genesis_at("provisional")) == with_detail(
+        NOT_SUPPORTED, "eth_config: unsupported fork"
+    )
 
 
 def time_chain(*activations: list[object]) -> ReplayChain:

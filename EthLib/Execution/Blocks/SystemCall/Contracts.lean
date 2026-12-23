@@ -67,29 +67,19 @@ It queues the exits of the builders of EIP-7732, for the consensus layer.
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x000064D678505ad48F8cCb093BC65613800E8282
 
-/-- The PQ registration contract of validators of EIP-8483, at its EIP-7997 address in sys-asm.
+/-- The validator PQ registration contract of [EIP-8483][validators].
 
-EIP-8483 leaves it open.
+The EIP-7997 factory deploys it with salt 20016546.
 
-[sys-asm][salt] deploys the contract through the factory of EIP-7997, with salt 20016546.
-
-[EIPs#12962][pr], still open, would put this address in the EIP.
-
-[salt]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol
-[pr]: https://github.com/ethereum/EIPs/pull/12962 -/
+[validators]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#deployment -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   Address.ofNat 0x8874C93c00294137fc7f76089058d1cdf40A8483
 
-/-- The PQ registration contract of builders of EIP-8483, at its EIP-7997 address in sys-asm.
+/-- The builder PQ registration contract of [EIP-8483][builders].
 
-EIP-8483 leaves it open.
+The EIP-7997 factory deploys it with salt 11116990.
 
-[sys-asm][salt] deploys the contract through the factory of EIP-7997, with salt 11116990.
-
-[EIPs#12962][pr], still open, would put this address in the EIP.
-
-[salt]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol
-[pr]: https://github.com/ethereum/EIPs/pull/12962 -/
+[builders]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-contract-deployment -/
 def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   Address.ofNat 0xB02e5E352e1aBbD14eBB6968110CAc90270b8483
 

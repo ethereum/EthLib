@@ -3817,7 +3817,7 @@ Not yet released.
   `Execution/Proofs/Blocks/SystemCall/Contract.lean`: `SystemContract.SYSTEM_CONTRACTS_addresses_nodup` and `SystemContract.systemContracts_addresses_nodup` (new) give the distinct addresses, in the table and at each fork.
   `SystemContract.SYSTEM_CONTRACTS_names_nodup` (new) shows that their names, the keys of the chain config of EIP-7910, are distinct.
   `SystemContract.address_ne_SYSTEM_ADDRESS_of_mem_SYSTEM_CONTRACTS` (new) shows that no system contract sits at the system address, from which every system call comes.
-  For the PQ registration contracts, the addresses are those of hegota-devnet-0, which EIP-8483 leaves open.
+  The proof used the PQ registration addresses of hegota-devnet-0, which [EIP-8483 at d44d2fd4](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8483.md#constants) left open.
 
 - In Lean on the PQ branch, the refund of a frame transaction can save more than a fifth of its execution gas only through its state gas ([#6193](https://github.com/ethereum/EthLib/pull/6193)).
   The cap is a fifth of the gas used before the refund, state gas included.
@@ -8803,7 +8803,8 @@ Not yet released.
   `FrameTxEnv.hasClaim_wordClaim_zero` and `FrameTxEnv.hasClaim_wordClaim_of_ne` (new) reduce `HASCLAIM` on the claim of a 32-byte key to `provesWordClaim`, so `checkFrameInclusion_provesWordClaim_secp256k1` applies to it.
   `claimLength_wordClaim`, `validClaim_wordClaim`, `resolveClaim_wordClaim_zero` and `resolveClaim_wordClaim_of_ne` (new, `Execution/Proofs/FrameTransactions/Claims.lean`) state how that claim is checked and resolved.
 - In Lean and Python on the PQ branch, the contracts of EIP-8483 follow hegota-devnet-1 ([#6714](https://github.com/ethereum/EthLib/pull/6714), closes [#6692](https://github.com/ethereum/EthLib/issues/6692)).
-  The runtime code of both PQ registration contracts comes from [sys-asm at 38c6ece0](https://github.com/ethereum/sys-asm/tree/38c6ece09e771256d8b7d6bef545c100f5d2a792/bytecode), as EIP-8483 still gives an older code and [EIPs#12962](https://github.com/ethereum/EIPs/pull/12962) is open.
+  The runtime code of both PQ registration contracts comes from [sys-asm at 38c6ece0](https://github.com/ethereum/sys-asm/tree/38c6ece09e771256d8b7d6bef545c100f5d2a792/bytecode).
+  It matches the [validator](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#bytecode) and [builder](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-contract-bytecode) bytecode in EIP-8483.
   The contract of validators has 570 bytes instead of 1,297, and the contract of builders 504 instead of 1,275.
   Each calls a standalone leanXMSS verifier of 908 bytes with STATICCALL.
   `VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x8874C93c00294137fc7f76089058d1cdf40A8483`, `BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0xB02e5E352e1aBbD14eBB6968110CAc90270b8483` and `LEANXMSS_VERIFIER_ADDRESS` (new) is `0x0435CdB9d078c10dD7bf49838f916C1A260c8483`, the EIP-7997 addresses of sys-asm (`Execution/SystemContracts.lean`).
@@ -10769,7 +10770,7 @@ Not yet released.
 - In Lean, the execution layer calls the two PQ registration contracts of EIP-8483 at the end of each block from Hegotá ([#5689](https://github.com/ethereum/EthLib/issues/5689)).
   `SYSTEM_CONTRACTS` (`Execution/SystemContracts.lean`) gains `PQ_VALIDATOR_REGISTRATION_CONTRACT` and `PQ_BUILDER_REGISTRATION_CONTRACT`, after the builder exit contract.
   Their requests have the types `0x05` and `0x06`, as in Heze, and a block with no code at either address is invalid.
-  The addresses are those where the EIP-7997 factory deploys the current code; EIP-8483 leaves them to be decided.
+  EthLib used the EIP-7997 factory deployment addresses, which [EIP-8483 at edba685d](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#constants) left open.
   The sizes of the queues, which follow the leanXMSS signature, are named constants there.
   `requestContracts_of_pectra` gains the Hegotá branch, and `requestContracts_types_of_glamsterdam` now asks for `fork < .hegota`; `requestContracts_types_of_hegota` gives the types 1 to 6.
 - In Lean, a new fork `provisional` follows PQ on the timeline (`Base/Fork.lean`, [#5690](https://github.com/ethereum/EthLib/issues/5690), [#5691](https://github.com/ethereum/EthLib/issues/5691), [#5692](https://github.com/ethereum/EthLib/issues/5692)).
@@ -15957,9 +15958,14 @@ Not yet released.
   No C export or Python function changes.
 - The chain view serves `eth_getProof`, with the answer that `AccountProof.ofState` builds from the state after the block.
 
-- `eth_config` reports the current, next and last scheduled configurations from Dencun through Glamsterdam.
-  As EIP-7910 says, the report leaves out a future fork after Glamsterdam, and `next` and `last` are null when no supported fork remains.
-  A fork at a block after genesis is never a next or last configuration.
+- `eth_config` reports the current, next and last scheduled configurations from Dencun through Hegotá.
+  At Hegotá, `systemContracts` adds the validator and builder registration contracts of EIP-8483.
+  The method chooses `next` and `last` from scheduled fork times through Hegotá.
+  A fork scheduled by block number after genesis cannot appear in either field.
+  When only one supported fork time remains, `next` and `last` give the same configuration.
+  When none remains, both are null.
+  In Lean, `configObject_exists` now takes `fork ≤ .hegota` as its upper bound.
+  Given `h : fork ≤ .glamsterdam`, pass `Nat.le_trans h (by decide : Fork.glamsterdam ≤ .hegota)`.
   In Lean, `ChainView` adds `genesis` and `mergeForkBlock` for the fork checksum.
   Supply both fields in positional constructors, or use structure notation with their `none` defaults.
   `call_unknown` also requires that the method name differ from `eth_config`.

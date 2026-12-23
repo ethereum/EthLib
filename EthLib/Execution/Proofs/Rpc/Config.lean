@@ -43,10 +43,24 @@ theorem configPrecompiles_distinct (fork : Fork) :
   rw [List.pairwise_map]
   exact precompileName_pairwise.filter _
 
+/-- The system contracts and the chain's deposit contract have distinct names. -/
+theorem configSystemContracts_distinct (config : ChainConfig) (fork : Fork) :
+    (configSystemContracts config fork).Pairwise (fun a b => a.1 ≠ b.1) := by
+  have names : (Blocks.SYSTEM_CONTRACTS.map (·.name) ++ ["DEPOSIT_CONTRACT_ADDRESS"]).Nodup :=
+    by decide
+  have sub : List.Sublist ((configSystemContracts config fork).map Prod.fst)
+      (Blocks.SYSTEM_CONTRACTS.map (·.name) ++ ["DEPOSIT_CONTRACT_ADDRESS"]) := by
+    rw [configSystemContracts, List.map_append]
+    apply List.Sublist.append
+    · rw [List.map_map]
+      exact List.filter_sublist.map Blocks.SystemContract.name
+    · split <;> simp
+  simpa only [List.Nodup, List.pairwise_map] using sub.nodup names
+
 /-- A supported fork with a nonzero chain ID and activations below 2^64 always has a report. -/
 theorem configObject_exists {s : ForkSchedule} {number time : Nat} {fork : Fork}
     (active : s.config.activeFork number (max s.genesisTime time) = some fork)
-    (since : .dencun ≤ fork) (supported : fork ≤ .glamsterdam)
+    (since : .dencun ≤ fork) (supported : fork ≤ .hegota)
     (nonzero : s.config.chainId ≠ 0)
     (bounded : (s.passed number (max s.genesisTime time)).all
       (fun a => activationValue a < 2 ^ 64) = true) :
@@ -77,7 +91,7 @@ theorem configObject_eq_ok {s : ForkSchedule} {number time : Nat} {c : ConfigObj
     simp [configObject, active, throw, throwThe, MonadExceptOf.throw] at made
   | some fork =>
     by_cases since : .dencun ≤ fork
-    · by_cases supported : fork ≤ .glamsterdam
+    · by_cases supported : fork ≤ .hegota
       · by_cases nonzero : s.config.chainId ≠ 0
         · by_cases bounded : (s.passed number (max s.genesisTime time)).all
               (fun a => activationValue a < 2 ^ 64) = true
@@ -132,6 +146,15 @@ theorem getObjVal_configObject_blobSchedule (c : ConfigObject) :
   unfold ConfigObject.toJson
   exact EthLib.Base.Json.getObjVal?_mkObj (by simp) (by simp)
 
+private theorem getObjVal_configAddressesJson {entries : List (String × Address)}
+    {name : String} {address : Address}
+    (distinct : entries.Pairwise (fun a b => a.1 ≠ b.1)) (member : (name, address) ∈ entries) :
+    (configAddressesJson entries).getObjVal? name = .ok (dataJson address.toList) := by
+  unfold configAddressesJson
+  apply EthLib.Base.Json.getObjVal?_mkObj
+  · simpa only [List.pairwise_map] using distinct
+  · exact List.mem_map.mpr ⟨(name, address), member, rfl⟩
+
 /-- Every named active precompile is present with its address in the JSON report. -/
 theorem getObjVal_configObject_precompile {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
     (made : configObject s number time = .ok c) {name : String} {address : Address}
@@ -142,13 +165,25 @@ theorem getObjVal_configObject_precompile {s : ForkSchedule} {number time : Nat}
     unfold ConfigObject.toJson
     exact EthLib.Base.Json.getObjVal?_mkObj (by simp) (by simp)
   rw [field]
-  change (configAddressesJson c.precompiles).getObjVal? name = _
-  unfold configAddressesJson
-  apply EthLib.Base.Json.getObjVal?_mkObj
-  · have distinct := configPrecompiles_distinct c.fork
-    rw [← (configObject_eq_ok made).2.2.2.2.2.1] at distinct
-    simpa only [List.pairwise_map] using distinct
-  · exact List.mem_map.mpr ⟨(name, address), member, rfl⟩
+  have distinct := configPrecompiles_distinct c.fork
+  rw [← (configObject_eq_ok made).2.2.2.2.2.1] at distinct
+  exact getObjVal_configAddressesJson distinct member
+
+/-- Every named system contract is present with its address in the JSON report. -/
+theorem getObjVal_configObject_systemContract {s : ForkSchedule} {number time : Nat}
+    {c : ConfigObject} (made : configObject s number time = .ok c)
+    {name : String} {address : Address}
+    (member : (name, address) ∈ c.systemContracts) :
+    (c.toJson.getObjVal? "systemContracts").bind (·.getObjVal? name) =
+      .ok (dataJson address.toList) := by
+  have field : c.toJson.getObjVal? "systemContracts" =
+      .ok (configAddressesJson c.systemContracts) := by
+    unfold ConfigObject.toJson
+    exact EthLib.Base.Json.getObjVal?_mkObj (by simp) (by simp)
+  rw [field]
+  have distinct := configSystemContracts_distinct s.config c.fork
+  rw [← (configObject_eq_ok made).2.2.2.2.2.2] at distinct
+  exact getObjVal_configAddressesJson distinct member
 
 /-- Every named BPO fork keeps Osaka's precompile addresses and names. -/
 theorem configPrecompiles_bpo {fork : Fork} (lower : .bpo1 ≤ fork) (upper : fork ≤ .bpo5) :
@@ -276,6 +311,13 @@ theorem mem_configFutureTimes {s : ForkSchedule} {number timestamp time : Nat} :
     time ∈ configFutureTimes s number timestamp ↔
       time ∈ s.forkTimes ∧ timestamp < time ∧ configSupported s number time = true := by
   simp [configFutureTimes]
+
+/-- A scheduled time after the head counts if the fork then active is Hegotá or earlier. -/
+theorem mem_configFutureTimes_of_active {s : ForkSchedule} {number timestamp time : Nat}
+    {fork : Fork} (active : s.config.activeFork number (max s.genesisTime time) = some fork) :
+    time ∈ configFutureTimes s number timestamp ↔
+      time ∈ s.forkTimes ∧ timestamp < time ∧ fork ≤ .hegota := by
+  simp [mem_configFutureTimes, configSupported, active]
 
 /-- The next and last configurations are both present or both absent. -/
 theorem ChainView.configReport_next_eq_none_iff {v : ChainView} {r : ConfigReport}
