@@ -97,7 +97,7 @@ The report itself also prints the number of rules at each fork.
 | fusaka | 1739 | 171 |
 | glamsterdam | 1855 | 180 |
 | hegota | 1852 | 185 |
-| pq | 1848 | 196 |
+| pq | 1848 | 197 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
