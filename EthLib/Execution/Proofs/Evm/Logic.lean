@@ -76,6 +76,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterCost
 public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
 -- A gas-monotone counter specification of a frame carries to any lawful meter.
 public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
+-- Under any meter, GAS and a call with no value of its own step as their cases say.
+public import EthLib.Execution.Proofs.Evm.Logic.CallStepMeter
 -- Under the state gas meter, a clean run with less gas or reservoir ends beside a richer halt.
 public import EthLib.Execution.Proofs.Evm.Logic.LessStateGas
 

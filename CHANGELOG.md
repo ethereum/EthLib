@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the steps of GAS and of a call with no value of its own split into cases under any gas meter ([#7190](https://github.com/ethereum/EthLib/pull/7190)).
+  The state gas meter of EIP-8037 is one such meter.
+  GAS fails, or pays its price and pushes the gas left after the charge.
+  A call along a route fails, or at the greatest depth goes on with no message, or sends a message.
+  The frame after the call is stated field by field, all but its meter.
+  So is the sent message, all but its gas for CALL from Glamsterdam, and its reservoir is that of the meter after the payment.
+  `callStep_cases_of_routes`, `step_gas_cases`, `StepFails.keepReads`, `CallSkipped`, `CallSendsAny` and `CallResumed` (new, `Execution/Proofs/Evm/Logic/CallStepMeter.lean`) state and prove it.
+  `accessDelegation_of_routes_meter` (new, `Execution/Proofs/Evm/Logic/Route.lean`) reads a delegation under any meter, and `accessDelegation_of_routes` now follows from it.
+  `callStep_fails_of_missing` and `callStep_fails_of_missing_of_sendsValue` (`Execution/Proofs/Evm/Logic/CallSteps.lean`) now hold under any meter, and `callStep_fails_of_getCode_error` (new, same file) fails a call whose address has no readable code.
+
 - In Lean, a triple whose runner may fail on a named set of messages carries to the state gas meter of EIP-8037 ([#7188](https://github.com/ethereum/EthLib/pull/7188)).
   Under one counter, the runner may fail only on the messages of a set `S`, named with the frame that sends each.
   Under the state gas meter, the runner may fail only on the messages that cover one of `S`.
