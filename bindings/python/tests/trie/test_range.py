@@ -196,7 +196,8 @@ def test_rejects_a_changed_inline_value() -> None:
         trie.verify_range(CLOSE_TRIE.root, CLOSE[3], entries, proof)
 
 
-# Proofs built by hand from c and n of Appendix D of the Yellow Paper, each breaking one rule.
+# Proofs built by hand from c and n of Appendix D of the Yellow Paper.
+# The first four break one rule of the nodes each.
 # A 32-byte reference is the Keccak-256 hash of the RLP of the node that it names.
 ONES = b"\x11" * 32
 # The leaf of ONES below the nibble 1: HP of its last 63 nibbles, then its value, in 35 bytes.
@@ -221,6 +222,7 @@ def _check_root(nodes: list[bytes], entries: list[tuple[bytes, bytes]]) -> bool:
 
 def test_rejects_an_inline_node_of_32_bytes_or_more() -> None:
     # The root holds the leaf of 35 bytes inside it, where n holds it by its hash.
+    # A second child keeps the root from being a sparse branch.
     nodes = [rlp.encode(_branch({1: ONES_LEAF, 2: keccak.keccak256(b"")}))]
     with raises(TrieError, _proof_fault("inlineNode (size := 35)")) as error:
         _check_root(nodes, [(ONES, b"\x01")])
@@ -255,6 +257,7 @@ def test_rejects_an_extension_over_a_leaf() -> None:
         _check_root(nodes, [(ONES, b"\x01")])
 
 
+# Entries off an extension, and a leaf whose empty value sets no key.
 def test_rejects_entries_off_the_run_of_an_extension() -> None:
     # The root is an extension of the nibble 5, but the last entry starts with the nibble 6.
     keys = [b"\x5a" + ONES[1:], b"\x6a" + ONES[1:]]

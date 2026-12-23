@@ -6660,6 +6660,7 @@ Not yet released.
 
 - In Lean, the range check reads a leaf with an empty value as no key, as the check of a proof for one key does since [#7177](https://github.com/ethereum/EthLib/pull/7177) ([#7189](https://github.com/ethereum/EthLib/pull/7189)).
   A proof that holds such a leaf on the path of an end, with no entry below it, now passes where it failed with `mismatch`.
+  Such a leaf after the last end no longer counts as a key after the range.
   Below an extension between the two ends, entries that do not go on with its run fail with `mismatch`, where they failed with `extensionChild`.
   No public statement changes.
 - In Lean, `Evm.Logic.tableRunner_lift` (`Execution/Proofs/Evm/Logic/MeterRun.lean`) takes a set `S` of messages on which the runner under one counter may fail ([#7188](https://github.com/ethereum/EthLib/pull/7188)).
