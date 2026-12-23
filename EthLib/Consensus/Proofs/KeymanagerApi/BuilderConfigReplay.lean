@@ -50,6 +50,14 @@ def builderConfigView (table : List (BLSPubkey × BuilderConfigSetting)) (config
     (pubkey : BLSPubkey) : Response :=
   builderConfigGet config ((table.lookup pubkey).getD {})
 
+/-- A get of a key that the client manages answers the view of its table, and keeps the state. -/
+theorem builderConfigCalls_get_eq_view {config : ClientConfig} {state : KeyState}
+    {pubkey : BLSPubkey} {body : Json} (managed : state.isManaged pubkey = true) :
+    builderConfigCalls.handle config state "GET" pubkey body =
+      (builderConfigView state.builderConfigs config pubkey, state) := by
+  simp [SettingCalls.handle, managed, builderConfigCalls, builderConfigView, Setting.get,
+    builderConfigSetting]
+
 private abbrev BuilderTable := List (BLSPubkey × BuilderConfigSetting)
 
 private def withBuilderConfigs (state : KeyState) (table : BuilderTable) : KeyState :=
@@ -242,9 +250,11 @@ private theorem runRequests_agree {allowed : ClientConfig → Prop} {left right 
     rw [replyEq]
     exact ih nextAgree (fun c mem => valid c (List.mem_cons_of_mem _ mem)) _
 
-/-- Tables that give every key the same answer give every run the same answers.
+/-- Tables that answer every key alike under the allowed client configurations cannot be told apart.
 
-The states that the run leaves differ only in their tables, which still give the same answers. -/
+Every run under those configurations gets the same responses from both tables.
+
+The states that the run leaves differ only in their tables, which still answer alike. -/
 theorem runRequests_of_builderConfigView_eq {allowed : ClientConfig → Prop} {state : KeyState}
     {table : List (BLSPubkey × BuilderConfigSetting)}
     -- Under each allowed client configuration, the two tables answer every key alike.
@@ -278,8 +288,6 @@ The two calls answer HTTP 202 and 204; every later run gets the same responses f
 -/
 theorem runRequests_set_empty_eq_delete {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey}
-    -- The client manages the key.
-    (managed : state.isManaged pubkey = true)
     -- The body of the delete, and a run of requests after either call.
     (body : Json) (calls : List RequestCall) :
     -- The states that the set of `{}` and the delete leave.
@@ -292,38 +300,47 @@ theorem runRequests_set_empty_eq_delete {config : ClientConfig} {state : KeyStat
         builderConfigs := (runRequests delete calls).2.builderConfigs } =
       (runRequests delete calls).2 := by
   intro set delete
-  -- The delete removes the entry of the key, and the set puts back the empty configuration.
-  have deleted : delete = withBuilderConfigs state
-      (state.builderConfigs.filter (·.1 != pubkey)) := by
-    simp [delete, SettingCalls.handle, builderConfigCalls, managed, Setting.delete,
-      builderConfigSetting, withBuilderConfigs]
-  -- The empty object reads as the empty configuration, which the rules allow.
-  have read : readBuilderConfigSetting (Json.mkObj []) = .ok {} := by
-    simp [readBuilderConfigSetting, optionalField_mkObj, getObjVal?_mkObj_eq, List.lookup, bind,
-      Except.bind, pure, Except.pure]
-  have setted : set = withBuilderConfigs delete
-      ((pubkey, {}) :: state.builderConfigs.filter (·.1 != pubkey)) := by
-    rw [deleted]
-    simp [set, SettingCalls.handle, builderConfigCalls, managed, Setting.set,
-      builderConfigSetting, withBuilderConfigs, read]
-    rfl
-  -- The two tables answer every key alike, under any client configuration.
-  have agree : ∀ client, True → ∀ key,
-      builderConfigView delete.builderConfigs client key =
-        builderConfigView ((pubkey, {}) :: state.builderConfigs.filter (·.1 != pubkey)) client key
-    := by
-    intro client _ key
-    rw [deleted]
-    by_cases same : key = pubkey
-    · subst key
-      simp [withBuilderConfigs, builderConfigView, List.lookup_filter_bne_self]
-    · simp [withBuilderConfigs, builderConfigView, List.lookup_cons, beq_eq_false_iff_ne.mpr same]
-  obtain ⟨responses, states, -⟩ :=
-    runRequests_of_builderConfigView_eq agree calls fun _ _ => trivial
-  rw [setted]
-  refine ⟨responses.symm, ?_⟩
-  -- Putting back the table of the run after the delete gives the state it leaves.
-  exact (congrArg (fun after : KeyState =>
-    { after with builderConfigs := (runRequests delete calls).2.builderConfigs }) states).symm
+  -- On a key that the client does not manage, both calls answer HTTP 404 and keep the state.
+  cases managed : state.isManaged pubkey with
+  | false =>
+    have keptSet : set = state := by simp [set, SettingCalls.handle, managed]
+    have keptDelete : delete = state := by simp [delete, SettingCalls.handle, managed]
+    rw [keptSet, keptDelete]
+    exact ⟨rfl, rfl⟩
+  | true =>
+    -- The delete removes the entry of the key, and the set puts back the empty configuration.
+    have deleted : delete = withBuilderConfigs state
+        (state.builderConfigs.filter (·.1 != pubkey)) := by
+      simp [delete, SettingCalls.handle, builderConfigCalls, managed, Setting.delete,
+        builderConfigSetting, withBuilderConfigs]
+    -- The empty object reads as the empty configuration, which the rules allow.
+    have read : readBuilderConfigSetting (Json.mkObj []) = .ok {} := by
+      simp [readBuilderConfigSetting, optionalField_mkObj, getObjVal?_mkObj_eq, List.lookup, bind,
+        Except.bind, pure, Except.pure]
+    have setted : set = withBuilderConfigs delete
+        ((pubkey, {}) :: state.builderConfigs.filter (·.1 != pubkey)) := by
+      rw [deleted]
+      simp [set, SettingCalls.handle, builderConfigCalls, managed, Setting.set,
+        builderConfigSetting, withBuilderConfigs, read]
+      rfl
+    -- The two tables answer every key alike, under any client configuration.
+    have agree : ∀ client, True → ∀ key,
+        builderConfigView delete.builderConfigs client key =
+          builderConfigView ((pubkey, {}) :: state.builderConfigs.filter (·.1 != pubkey))
+            client key := by
+      intro client _ key
+      rw [deleted]
+      by_cases same : key = pubkey
+      · subst key
+        simp [withBuilderConfigs, builderConfigView, List.lookup_filter_bne_self]
+      · simp [withBuilderConfigs, builderConfigView, List.lookup_cons,
+          beq_eq_false_iff_ne.mpr same]
+    obtain ⟨responses, states, -⟩ :=
+      runRequests_of_builderConfigView_eq agree calls fun _ _ => trivial
+    rw [setted]
+    refine ⟨responses.symm, ?_⟩
+    -- Putting back the table of the run after the delete gives the state it leaves.
+    exact (congrArg (fun after : KeyState =>
+      { after with builderConfigs := (runRequests delete calls).2.builderConfigs }) states).symm
 
 end EthLib.Consensus.KeymanagerApi
