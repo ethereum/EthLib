@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, `isValidVrfProof_eq_foldl` (new, `Cryptography/Proofs/Vrf.lean`) states the check of a VRF reveal as the loop of `is_valid_vrf_proof` of the [PQ beacon chain](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-is_valid_vrf_proof) ([#7171](https://github.com/ethereum/EthLib/pull/7171)).
+  The loop hashes the leaf `H("VRF_LEAF" || proof_0 || LE_8(slot))`, with `H` the first 40 bytes of SHAKE256.
+  At height `h` it hashes the entry `proof_(h+1)` on the left when bit `h` of the slot is 1, else on the right.
+  A change of the child order, the leaf domain, the byte order of the index or the bits that choose the path breaks this theorem.
+
 - In Lean on the PQ branch, `getAttestationParticipationFlagIndices_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states the flags of an attestation on every input, at every fork ([#7174](https://github.com/ethereum/EthLib/pull/7174)).
   The root at the start of the target epoch and the root at the vote slot must read, and from Gloas the payload vote must be valid and read.
   The source must be the current justified checkpoint for a target in the current epoch, and the previous one otherwise.
