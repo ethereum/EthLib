@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the Keymanager API sees the stored builder configurations only through the answers of a get ([#7197](https://github.com/ethereum/EthLib/pull/7197)).
+  Two tables that answer every get alike give every run of requests the same responses.
+  So a set of the empty configuration and a delete leave states that no later request tells apart, as the source says.
+  Each call on keys answers alike whatever the table, and leaves the table as it found it.
 - In Lean, Keymanager builder override tables admit a smallest trace-equivalent replacement ([#7197](https://github.com/ethereum/EthLib/pull/7197)).
   `RequestCall`, `runRequests`, `builderConfigView`, `BuilderConfigsCompatible`, `builderConfigsCompatible_iff`, `exists_minimal_builderConfigs`, `ExplicitBuilderConfig`, and `mem_keys_of_explicit_builderConfig` (`Consensus/Proofs/KeymanagerApi/BuilderConfigReplay.lean`) characterize trace compatibility across all Keymanager requests and post-import reads, construct a minimum-length duplicate-free compatible table, and prove that explicit overrides must be retained when allowed defaults disagree.
 - In Lean, under the state gas meter of EIP-8037, a run of code that the ledger follows keeps the ledger of state gas with any gas, with no specification under one counter ([#7199](https://github.com/ethereum/EthLib/pull/7199)).
