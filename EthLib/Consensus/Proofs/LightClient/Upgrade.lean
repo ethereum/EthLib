@@ -14,6 +14,8 @@ An upgrade keeps the beacon header of a light client header, and the beacon head
 It keeps a valid header valid, under conditions on its slot and on the configuration.
 
 The upgrade of an Electra header to Gloas succeeds when the logs bloom of the preset is not empty.
+
+Upgrading a header through a middle fork gives the same result as upgrading it directly.
 -/
 
 @[expose] public section
@@ -623,5 +625,130 @@ theorem LightClientStore.upgrade_beacon {config : Config} {pre post : Fork}
   cases rest
   exact ⟨LightClientHeader.upgrade_beacon finalizedOk,
     LightClientHeader.upgrade_beacon optimisticOk⟩
+
+/-- A replicated vector cast to another length is the replicated vector of that length. -/
+private theorem cast_replicate {α : Type} {n m : Nat} (eq : n = m) (a : α) :
+    (Vector.replicate n a).cast eq = Vector.replicate m a := by
+  subst eq
+  rfl
+
+/-- Upgrading an execution payload header to a later fork, then again, upgrades it directly. -/
+private theorem ExecutionPayloadHeader.upgrade_upgrade {pre mid post : Fork}
+    (midLater : pre ≤ mid) (header : ExecutionPayloadHeader preset pre) :
+    (header.upgrade mid).upgrade post = header.upgrade post := by
+  unfold ExecutionPayloadHeader.upgrade
+  congr 1 <;> funext _ <;> split_ifs <;>
+    first
+      | rfl
+      | exact absurd (Nat.le_trans ‹_› midLater) ‹_›
+
+/-- Upgrading the empty execution payload header to a fork gives the empty header of that fork. -/
+private theorem ExecutionPayloadHeader.upgrade_empty {mid post : Fork} :
+    (ExecutionPayloadHeader.empty preset mid).upgrade post =
+      ExecutionPayloadHeader.empty preset post := by
+  unfold ExecutionPayloadHeader.upgrade ExecutionPayloadHeader.empty
+  congr 1 <;> funext _ <;> split_ifs <;> rfl
+
+/-- Upgrading the fields of a header to a later fork, then to another fork, upgrades them directly.
+
+All forks here are before Gloas. -/
+private theorem LightClientHeader.upgradeFields_upgradeFields {pre mid post : Fork}
+    (midLater : pre ≤ mid) (midBefore : mid < Fork.glamsterdam)
+    (postBefore : post < Fork.glamsterdam) (header : LightClientHeader preset pre) :
+    (header.upgradeFields mid (Nat.lt_of_le_of_lt midLater midBefore) midBefore).upgradeFields
+        post midBefore postBefore =
+      header.upgradeFields post (Nat.lt_of_le_of_lt midLater midBefore) postBefore := by
+  unfold LightClientHeader.upgradeFields
+  congr 1 <;> funext _ <;> dsimp only <;> split_ifs <;>
+    first
+      | rfl
+      | exact ExecutionPayloadHeader.upgrade_upgrade midLater _
+      | exact ExecutionPayloadHeader.upgrade_empty
+      | exact absurd (Nat.le_trans ‹_› midLater) ‹_›
+      | exact cast_replicate _ _
+
+/-- Binding over branch vectors of equal depths agrees when the continuations agree up to cast. -/
+private theorem branchVector_bind_congr {depth castDepth : Nat} (sameDepth : depth = castDepth)
+    (nodes : List Bytes32) {post : Fork}
+    {onBranch : Vector Bytes32 depth → Except LightClientError (LightClientHeader preset post)}
+    {onCastBranch :
+      Vector Bytes32 castDepth → Except LightClientError (LightClientHeader preset post)}
+    (same : ∀ branch, onBranch branch = onCastBranch (branch.cast sameDepth)) :
+    (branchVector depth nodes) >>= onBranch = (branchVector castDepth nodes) >>= onCastBranch := by
+  subst sameDepth
+  congr 1
+  funext branch
+  exact same branch
+
+/-- The Gloas header of an Electra header, upgraded to a later fork, is its direct Gloas header. -/
+private theorem LightClientHeader.toGloas_bind_upgrade {config : Config} {mid post : Fork}
+    (midGloas : Fork.glamsterdam ≤ mid) (postLater : mid ≤ post)
+    (header : LightClientHeader preset Fork.pectra) :
+    (header.toGloas config midGloas >>= fun midHeader =>
+        midHeader.upgrade config post postLater) =
+      header.toGloas config (Nat.le_trans midGloas postLater) := by
+  have postGloas : Fork.glamsterdam ≤ post := Nat.le_trans midGloas postLater
+  have sameDepth : (executionBranchGindex mid).log2 = (executionBranchGindex post).log2 := by
+    simp only [executionBranchGindex, midGloas, postGloas, ↓reduceIte]
+  unfold LightClientHeader.toGloas LightClientHeader.upgrade
+  by_cases empty : sameSszValue header (LightClientHeader.empty preset Fork.pectra) = true
+  · simp only [empty, ↓reduceIte, dite_true, midGloas, pure_bind]
+    unfold LightClientHeader.empty
+    congr 2 <;> funext during <;>
+      first | exact cast_replicate _ _ | exact absurd postGloas (Nat.not_le_of_lt during.2)
+  simp only [empty, Bool.false_eq_true, ↓reduceIte, midGloas, dite_true]
+  split_ifs
+  -- From Capella, both sides build the header from one proof, then from one branch vector.
+  any_goals
+    rw [bind_assoc]
+    congr 1
+    funext proof
+    rw [bind_assoc]
+    refine branchVector_bind_congr sameDepth _ (fun branch => ?_)
+    rw [pure_bind]
+  -- Before Capella, both sides give the header with a zero block hash and a zero branch.
+  rw [pure_bind]
+  congr 2
+  funext _
+  exact cast_replicate _ _
+
+/-- Upgrading a header through a middle fork gives the same result as upgrading it directly. -/
+theorem LightClientHeader.upgrade_bind_upgrade {config : Config} {pre mid post : Fork}
+    -- The middle fork is no earlier than the first.
+    (midLater : pre ≤ mid)
+    -- The last fork is no earlier than the middle one.
+    (postLater : mid ≤ post)
+    -- The header at the first fork.
+    (header : LightClientHeader preset pre) :
+    -- Upgrading in two steps gives the same result, header or error, as upgrading directly.
+    (header.upgrade config mid midLater >>= fun midHeader =>
+        midHeader.upgrade config post postLater) =
+      header.upgrade config post (Nat.le_trans midLater postLater) := by
+  by_cases preGloas : Fork.glamsterdam ≤ pre
+  · have midGloas : Fork.glamsterdam ≤ mid := Nat.le_trans preGloas midLater
+    unfold LightClientHeader.upgrade
+    simp only [preGloas, midGloas, dite_true, pure_bind, Vector.cast_cast]
+  have preBefore : pre < Fork.glamsterdam := Nat.lt_of_not_le preGloas
+  by_cases midGloas : Fork.glamsterdam ≤ mid
+  · -- The first step crosses Gloas, and the second one carries the Gloas header over.
+    have postGloas : Fork.glamsterdam ≤ post := Nat.le_trans midGloas postLater
+    conv => lhs; arg 1; unfold LightClientHeader.upgrade
+    conv => rhs; unfold LightClientHeader.upgrade
+    simp only [preGloas, midGloas, postGloas, dite_false, dite_true]
+    exact LightClientHeader.toGloas_bind_upgrade midGloas postLater _
+  -- The first step stays before Gloas, so it is a pure upgrade of the fields.
+  have midBefore : mid < Fork.glamsterdam := Nat.lt_of_not_le midGloas
+  have firstStep : header.upgrade config mid midLater =
+      pure (header.upgradeFields mid preBefore midBefore) := by
+    unfold LightClientHeader.upgrade
+    simp only [preGloas, midGloas, dite_false]
+  rw [firstStep, pure_bind]
+  unfold LightClientHeader.upgrade
+  by_cases postGloas : Fork.glamsterdam ≤ post
+  · simp only [preGloas, midGloas, postGloas, dite_false, dite_true]
+    rw [LightClientHeader.upgradeFields_upgradeFields midLater midBefore (by decide) header]
+  · simp only [preGloas, midGloas, postGloas, dite_false]
+    rw [LightClientHeader.upgradeFields_upgradeFields midLater midBefore
+      (Nat.lt_of_not_le postGloas) header]
 
 end EthLib.Consensus
