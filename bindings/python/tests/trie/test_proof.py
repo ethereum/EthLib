@@ -155,7 +155,8 @@ def test_leaf_proof() -> None:
     assert trie.verify_proof(_LEAF_ROOT, _KEY, [_LEAF], secured=False) == bytes([5])
 
 
-# Appendix D of the Yellow Paper stores no pair with an empty value, so an empty value sets no key.
+# A branch with the empty value () of Appendix D of the Yellow Paper sets no key, nor does a leaf.
+# The export gives no bytes for both, so these vectors pin the export, not the Lean value.
 _EMPTY_VALUE_NODES = [
     # A leaf at the path 0x12 with the empty value: the list of the path 0x2012 and of b"".
     pytest.param(bytes.fromhex("c482201280"), b"\x12", id="leaf"),
