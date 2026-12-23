@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, under the state gas meter of EIP-8037, the state gas used less that of the fresh slots is a ledger that steps and calls keep ([#7192](https://github.com/ethereum/EthLib/pull/7192)).
+  A fresh slot holds a nonzero word that was zero before the transaction.
+  SSTORE changes the state gas used by its state charge less its refill, and from Glamsterdam that keeps the ledger.
+  Each instruction that is no SSTORE, SELFDESTRUCT, call or creation keeps the state gas used and the fresh slots.
+  A call that makes no new account adds to its caller the state gas that its child used, whether the child succeeded or failed.
+  `slotLedger`, `LedgerKept`, `UsedKept`, `ResultLedger`, `stateGasUsed_sstoreStep`, `ledgerKept_sstoreStep`, `usedKept_instruction`, `ledgerKept_instruction` and `resultLedger_callStep` (new, `Execution/Proofs/Evm/Logic/StateGasLedger.lean`) prove it.
+
 - In Lean, a run of opcodes that charge only execution gas runs exactly alike under one counter and under the state gas meter of EIP-8037 ([#7191](https://github.com/ethereum/EthLib/pull/7191)).
   The opcodes are those of `gasMonoOp` but SSTORE; GAS, the calls, the creations and SELFDESTRUCT are among those left out.
   Under a meter that holds the counter as its gas left, with no spill and its baseline at its reservoir, every run carries, a revert and an exceptional halt included.
