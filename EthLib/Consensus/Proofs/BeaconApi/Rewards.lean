@@ -1577,7 +1577,7 @@ theorem idealAttestationRewards_ok_of_altair {config : Config} {budget scoreBoun
   simp only [idealAttestationRewards, balanced, bind, Except.bind]
   exact idealOk
 
-/-- Before Altair, the ideal reward of one kind of vote computes when its delta does. -/
+/-- Before Altair, the ideal reward of one kind of vote computes under bounds on its inputs. -/
 private theorem idealComponentReward_exists_ok {attestations : Array (PendingAttestation preset)}
     {index : ValidatorIndex} {total base matched : Gwei} {ceiling budget : Nat}
     -- The increment is not 0.
@@ -1626,7 +1626,7 @@ private theorem idealInactivityPenalty_exists_ok {index : ValidatorIndex} {total
     -- The ideal inactivity penalty computes.
     ∃ penalty, idealInactivityPenalty state index = .ok penalty := by
   simp only [idealInactivityPenalty, isInInactivityLeak_eq_ok finalized, bind, Except.bind]
-  -- The target vote matched, so the penalty uses neither the finality delay nor its quotient.
+  -- In a leak the target vote matched, so the penalty never multiplies by the finality delay.
   split
   · have value : (BASE_REWARDS_PER_EPOCH * base).toNat = 4 * base.toNat := by
       rw [UInt64.toNat_mul, Nat.mod_eq_of_lt fits]
@@ -1663,7 +1663,7 @@ theorem idealAttestationRewards_ok_of_lt_altair {budget epochBound : Nat}
     (quotient : preset.PROPOSER_REWARD_QUOTIENT ≠ 0)
     -- An epoch has two slots at least, and its buffer of block roots reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The bounds of the rewards step; no bound on the current epoch is needed here.
+    -- The bounds of the rewards step; their epoch bound is free, so 0 will do.
     (fit : RewardsFitBeforeAltair preset budget epochBound)
     -- The current epoch is past the first.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
@@ -1703,7 +1703,7 @@ theorem idealAttestationRewards_ok_of_lt_altair {budget epochBound : Nat}
     (.inl rfl) (getBlockRoot_exists_ok roots last room (.inl rfl))
   obtain ⟨head, headOk, headIn⟩ :=
     getMatchingHeadAttestations_exists_ok before roots last room later wellFormed
-  -- Each of the three has signers, so its balance computes, within the budget.
+  -- Each of the three has signers, so its balance computes, at most one increment or the budget.
   have weighed {attestations : Array (PendingAttestation preset)}
       (recent : ∀ attestation ∈ attestations,
         attestation ∈ (state.previousEpochAttestations before).data ∨

@@ -160,7 +160,7 @@ private theorem sum_map_baseRewardBoundBeforeAltair_le {α : Type} (balance : α
   rw [← sum_map_mul_right]
   exact sum_map_div_le (fun x => balance x * preset.BASE_REWARD_FACTOR.toNat) _ list
 
-/-- Before Altair, the base reward of a validator under the largest cap succeeds, within a bound. -/
+/-- Before Altair, a validator's base reward under the largest cap succeeds, at most its bound. -/
 theorem getBaseReward_exists_le_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair)
@@ -258,7 +258,7 @@ private theorem getBlockRootAtSlot_previous_exists (roots : preset.RootsReachPre
     Nat.le_mul_of_pos_right _ (by omega)
   exact getBlockRootAtSlot_exists (by omega) (by omega) (by omega) (by omega)
 
-/-- After genesis, the attestations that match the head of the previous epoch succeed. -/
+/-- Before Altair and past the first epoch, the attestations matching the previous head succeed. -/
 theorem getMatchingHeadAttestations_exists_ok
     -- The fork is before Altair.
     (before : fork < .altair)
@@ -304,7 +304,7 @@ theorem getMatchingHeadAttestations_exists_ok
   refine ⟨out.toArray, by rw [outOk]; rfl, fun attestation member => targetIn attestation
     (Array.mem_toList_iff.mp (mem_of_filterM_ok outOk (by simpa using member)))⟩
 
-/-- Before Altair, the reward and the penalty of one kind of vote succeed for one validator. -/
+/-- The reward and the penalty of one kind of vote succeed for one validator. -/
 theorem componentDelta_exists_ok {leak : Bool}
     -- The test for a leak succeeds.
     (leaking : isInInactivityLeak state = .ok leak) (matched : Bool)

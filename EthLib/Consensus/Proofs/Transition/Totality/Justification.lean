@@ -265,7 +265,7 @@ theorem getUnslashedAttestingIndices_exists_ok
   rw [listsOk]
   exact bind_ok_iff.mpr ⟨_, rfl, unslashedOk⟩
 
-/-- Before Altair, the balance of the signers of some pending attestations succeeds. -/
+/-- The balance of the signers of some pending attestations succeeds. -/
 theorem getAttestingBalance_exists_ok
     -- The sum of the effective balances is below 2^64.
     (summed : effectiveBalanceSum state < 2 ^ 64)
@@ -275,7 +275,7 @@ theorem getAttestingBalance_exists_ok
       ∃ signers, getPendingAttestingIndices state attestation = .ok signers) :
     -- The balance succeeds with `total`.
     ∃ total, getAttestingBalance state attestations = .ok total ∧
-      -- It is at most one increment or that sum, whichever is larger.
+      -- It is at most one increment or the sum of the effective balances, whichever is larger.
       total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) := by
   obtain ⟨attesters, attestersOk, inside⟩ := getUnslashedAttestingIndices_exists_ok resolved
   obtain ⟨total, totalOk, bounded⟩ := getTotalBalance_exists_ok inside summed
