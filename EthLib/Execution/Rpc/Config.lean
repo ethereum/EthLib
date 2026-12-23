@@ -185,7 +185,7 @@ def configObject (s : ForkSchedule) (number activationTime : Nat) :
     -- Before Cancun, EthLib gives no report: EthLib's code -32004.
     throw (methodNotSupported.toRpcError (some "eth_config: before Cancun"))
 
-/-- Whether the fork at a future activation time falls within the report's upper bound. -/
+/-- Whether a fork is active at a time, at a head's block number, and is Hegotá or earlier. -/
 def configSupported (s : ForkSchedule) (number time : Nat) : Bool :=
   -- EthLib's choice: the same upper bound, Hegotá, as the current configuration.
   match s.config.activeFork number (max s.genesisTime time) with
