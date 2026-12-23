@@ -99,7 +99,8 @@ def rangePlace (left : List Nibble) (right : Option (List Nibble)) (pre : List N
 - A list is a node held inside its parent.
 
 Unlike a proof of one key, a range proof is a set of nodes, so the nodes come in any order. -/
-def lookupNode (nodes : List (Hash32 × ByteArray)) (reference : Item) : Except ProofError Item :=
+def lookupNode (nodes : List (Hash32 × ByteArray)) (reference : Item) (isRoot : Bool := false) :
+    Except ProofError Item :=
   match reference with
   -- `n(I, i) = c(I, i)` when `||RLP(c(I, i))|| < 32`: the node inside its parent, Appendix D.
   | .list _ => .ok reference
@@ -110,7 +111,10 @@ def lookupNode (nodes : List (Hash32 × ByteArray)) (reference : Item) : Except 
     -- `n(I, i) = KEC(RLP(c(I, i)))`: the proof node with that hash.
     else if digest.size = 32 then
       match nodes.find? fun (hash, _) => hash.toList == digest.data.toList with
-      | some (_, encoded) => (decode encoded).mapError .rlp
+      | some (_, encoded) =>
+        -- `n` holds a node by hash only from 32 bytes on, and the root at any size.
+        if isRoot || 32 ≤ encoded.size then (decode encoded).mapError .rlp
+        else .error (.hashedNode encoded.size)
       | none => .error (.missingNode (some digest))
     else
       .error (.invalidReference digest.size)
@@ -158,7 +162,8 @@ def checkSubtree (hash : ByteArray → Hash32) (nodes : List (Hash32 × ByteArra
       if held = reference then .ok false else .error .mismatch
     -- A node on the path of an end: held inside its parent, or a proof node found by its hash.
     | .boundary => do
-      let item ← (lookupNode nodes reference).mapError .proof
+      -- Only the root, at the empty path, is held by hash at any size.
+      let item ← (lookupNode nodes reference (isRoot := pre.isEmpty)).mapError .proof
       if item = .bytes .empty then
         if entries.isEmpty then return false else throw .mismatch
       match ← (decodeNode item).mapError .proof with
@@ -173,6 +178,15 @@ def checkSubtree (hash : ByteArray → Hash32) (nodes : List (Hash32 × ByteArra
           throw .mismatch
       | .extension keySegment subnode =>
         let deeper := pre ++ keySegment
+        -- `c(I, j)`: the child of an extension is a branch, checked where the proof holds it.
+        if rangePlace left right deeper = .boundary then
+          let child ← (lookupNode nodes subnode).mapError .proof
+          unless isBranchItem child do throw (.proof .extensionChild)
+        -- Between the ends, the entries build the child, which must be a branch too.
+        if rangePlace left right deeper = .inside then
+          match ← (patricialize hash entries deeper.length).mapError .rlp with
+          | some (.branch _ _) => pure ()
+          | _ => throw (.proof .extensionChild)
         if entries.all fun (key, _) => deeper.isPrefixOf key then
           checkSubtree hash nodes left right fuel subnode deeper entries
         else

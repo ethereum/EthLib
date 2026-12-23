@@ -82,8 +82,8 @@ So when the search finds nothing, the two proofs are one proof, and give the key
 
 They use the same proof nodes to reach it. -/
 theorem resolve_binding (hash : ByteArray → Hash32) {reference : Item} {p q p' q' : List ByteArray}
-    {item item' : Item} (hp : resolve hash reference p = .ok (item, p'))
-    (hq : resolve hash reference q = .ok (item', q'))
+    {item item' : Item} {isRoot : Bool} (hp : resolve hash reference p isRoot = .ok (item, p'))
+    (hq : resolve hash reference q isRoot = .ok (item', q'))
     (hcollision : findProofCollision hash p q = none) :
     item = item' ∧ ∃ used, p = used ++ p' ∧ q = used ++ q' := by
   unfold resolve at hp hq
@@ -120,6 +120,13 @@ theorem resolve_binding (hash : ByteArray → Hash32) {reference : Item} {p q p'
               · rename_i hab
                 subst hab
                 simp only [ha, ↓reduceIte] at hp hq
+                -- The node passes the size check, or both proofs fail on it.
+                have hlong : (isRoot || decide (32 ≤ a.size)) = true := by
+                  cases hcheck : (isRoot || decide (32 ≤ a.size))
+                  · simp only [hcheck, Bool.false_eq_true, ↓reduceIte] at hp
+                    cases hp
+                  · rfl
+                simp only [hlong, ↓reduceIte] at hp hq
                 cases hdecode : decode a with
                 | error => simp [hdecode, Except.mapError, Bind.bind, Except.bind] at hp
                 | ok decoded =>
@@ -186,9 +193,27 @@ theorem walk_binding (hash : ByteArray → Hash32) :
       | extension keySegment subnode =>
         simp only [walk_decoded hash fuel hdecode] at hp hq
         split at hp
-        · rename_i hsegment
+        · -- Both proofs follow the child of the extension to one branch, and walk on from it.
+          rename_i hsegment
           rw [ite_eq_left hsegment] at hq
-          exact hfollow _ _ hp hq hcollision
+          simp only [followBranch] at hp hq
+          cases hp' : resolve hash subnode p with
+          | error => simp [hp', Except.bind] at hp
+          | ok next =>
+            cases hq' : resolve hash subnode q with
+            | error => simp [hq', Except.bind] at hq
+            | ok next' =>
+              obtain ⟨item, after⟩ := next
+              obtain ⟨item', after'⟩ := next'
+              simp only [hp', hq', Except.bind] at hp hq
+              obtain ⟨rfl, used, rfl, rfl⟩ := resolve_binding hash hp' hq' hcollision
+              split at hp
+              · rename_i hbranch
+                rw [ite_eq_left hbranch] at hq
+                rw [findProofCollision_append] at hcollision
+                obtain ⟨hvalue, used', rfl, rfl⟩ := walk_binding hash fuel _ _ hp hq hcollision
+                exact ⟨hvalue, used ++ used', by simp, by simp⟩
+              · cases hp
         · rename_i hsegment
           rw [ite_eq_right hsegment] at hq
           simp only [Except.ok.injEq, Prod.mk.injEq] at hp hq
@@ -231,10 +256,10 @@ theorem verifyProof_binding (hash : ByteArray → Hash32) {root : Hash32} {secur
   | none =>
     refine .inl ?_
     -- Both proofs resolve the root to one item, then walk the key's path from it.
-    cases hp' : resolve hash (.bytes ⟨root.toArray⟩) p with
+    cases hp' : resolve hash (.bytes ⟨root.toArray⟩) p true with
     | error => simp [hp'] at hp
     | ok next =>
-      cases hq' : resolve hash (.bytes ⟨root.toArray⟩) q with
+      cases hq' : resolve hash (.bytes ⟨root.toArray⟩) q true with
       | error => simp [hq'] at hq
       | ok next' =>
         obtain ⟨item, rest⟩ := next

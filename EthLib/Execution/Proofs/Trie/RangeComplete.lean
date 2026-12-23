@@ -356,16 +356,18 @@ private theorem checkSubtree_honest
         rw [← hpathLength]
         exact (List.isPrefixOf_iff_prefix.mp hprefix).length_le
       -- The check reads the node of the trie here.
-      have hlookup : lookupNode (proof.map fun encoded => (hash encoded, encoded)) reference =
-          .ok (unencoded node) := by
-        rcases hheld with hheld | ⟨-, encoded, hencode, hmem, rfl⟩
+      have hlookup : lookupNode (proof.map fun encoded => (hash encoded, encoded)) reference
+          pre.isEmpty = .ok (unencoded node) := by
+        rcases hheld with hheld | ⟨hroot, encoded, hencode, hmem, rfl⟩
         · obtain ⟨encoded, hencode, rfl⟩ := encode_of_encodeInternalNode hheld
           split
           · exact lookupNode_unencoded _ node
           · rename_i hlong
             have hmem := hself encoded hencode (by omega)
-            exact lookupNode_hash hash hencode (hhonest _ hmem) (hcoll _ hmem)
-        · exact lookupNode_hash hash hencode (hhonest _ hmem) (hcoll _ hmem)
+            exact lookupNode_hash hash hencode (hhonest _ hmem) (hcoll _ hmem) (.inr (by omega))
+        · -- The root is held by hash at any size.
+          exact lookupNode_hash hash hencode (hhonest _ hmem) (hcoll _ hmem)
+            (.inl (by simp [hroot]))
       simp only [hlookup, Except.mapError, Bind.bind, Except.bind]
       cases node with
       | none =>
@@ -408,7 +410,8 @@ private theorem checkSubtree_honest
             rw [ite_eq_right_of_eq_false _ _ (eq_false hin')]
             simp [List.filter_cons_of_neg hin, pure, Except.pure]
         | extension keySegment subnode child hsegment hcommon hchild hsubnode =>
-          simp only [decodeNode_extension hsegment]
+          obtain ⟨hcheck, hchildRef⟩ := patricialize_extension_checks hash hnode
+          simp only [decodeNode_extension hsegment hcheck hchildRef]
           -- Every key here continues with the segment.
           have hdeeper : ∀ entry ∈ sub, (pre ++ keySegment).isPrefixOf entry.1 = true := by
             intro entry hmem
@@ -457,9 +460,62 @@ private theorem checkSubtree_honest
               · rw [List.length_append, ← List.drop_drop]
                 exact hchildBelow)
           rw [hsub'] at ih
-          exact ih
+          -- On the path of an end, the check reads the child, which is a branch.
+          by_cases hplace' : rangePlace left right (pre ++ keySegment) = .boundary
+          · have hchildLookup : lookupNode (proof.map fun encoded => (hash encoded, encoded))
+                subnode = .ok (unencoded child) := by
+              obtain ⟨path', hend', hprefix'⟩ := exists_end_of_rangePlace_boundary hplace'
+              obtain ⟨encoded, hencode, rfl⟩ := encode_of_encodeInternalNode hsubnode
+              split
+              · exact lookupNode_unencoded _ child
+              · -- The child is held by hash, so the honest proof of that end lists it.
+                rename_i hlong
+                have hshort : pre.isPrefixOf path' = true := List.isPrefixOf_iff_prefix.mpr
+                  ((List.prefix_append pre keySegment).trans
+                    (List.isPrefixOf_iff_prefix.mp hprefix'))
+                obtain ⟨-, fuel'', below'', hfuel'', hbelow'', hmem''⟩ := hpaths path' hend' hshort
+                obtain ⟨u, hu⟩ := List.isPrefixOf_iff_prefix.mp hprefix'
+                have hfollow : keySegment = (path'.drop pre.length).take keySegment.length := by
+                  rw [← hu, List.append_assoc, List.drop_left, List.take_left]
+                obtain ⟨f, rfl⟩ : ∃ f, fuel'' = f + 1 := ⟨fuel'' - 1, by omega⟩
+                obtain ⟨_, _, rfl⟩ := proofBelow_extension hnode hchild hencode hfollow hbelow''
+                have hmem := hmem'' encoded (by simp [hlong])
+                exact lookupNode_hash hash hencode (hhonest _ hmem) (hcoll _ hmem)
+                  (.inr (by omega))
+            have hbranch : isBranchItem (unencoded child) = true := by
+              obtain ⟨_, _, rfl⟩ := patricialize_extension_child hash hnode hchild
+              simp [unencoded, isBranchItem]
+            simp only [hplace', ↓reduceIte, hchildLookup, hbranch, reduceCtorEq]
+            exact ih
+          · simp only [hplace', ↓reduceIte]
+            by_cases hinside' : rangePlace left right (pre ++ keySegment) = .inside
+            · -- Between the ends, every key here is in the range, and they build a branch.
+              have hall : sub.filter (inRange left right) = sub := by
+                refine List.filter_eq_self.mpr fun entry hmem => ?_
+                obtain ⟨c, hc⟩ := List.isPrefixOf_iff_prefix.mp (hdeeper entry hmem)
+                obtain ⟨key, value⟩ := entry
+                dsimp only at hc
+                subst hc
+                exact (inRange_of_rangePlace_inside hinside' c value).1
+              obtain ⟨_, _, rfl⟩ := patricialize_extension_child hash hnode hchild
+              rw [hall] at ih ⊢
+              simp only [hinside', ↓reduceIte, List.length_append, hchild]
+              exact ih
+            · simp only [hinside', ↓reduceIte]
+              exact ih
         | branch subnodes hchildren value hvalue =>
-          simp only [decodeNode_branch]
+          -- The branch passes its checks: no key ends here, so its children set two slots.
+          have hdistinct : Distinct sub pre.length := by
+            have h := (show Distinct sub 0 by simpa [Distinct] using hsubNodup).drop pre
+              fun entry hmem => by
+                rw [List.drop_zero]
+                exact (List.prefix_iff_eq_take.mp (hsubPrefix entry hmem)).symm
+            rwa [Nat.zero_add] at h
+          have hlong' := length_lt_of_patricialize_branch hnode hsubPrefix hsubLength hsubNodup
+          obtain ⟨hchecks, hset⟩ := patricialize_branch_checks hash hdistinct
+            (fun entry hmem => Nat.le_of_lt (hlong' entry hmem))
+            (fun entry hmem hend => absurd hend (Nat.ne_of_gt (hlong' entry hmem))) hnode
+          simp only [decodeNode_branch subnodes value hchecks hset]
           -- Every key goes on below the branch, so the branch holds no value.
           have hlong := length_lt_of_patricialize_branch hnode hsubPrefix hsubLength hsubNodup
           have hvalue0 : value.size = 0 := by

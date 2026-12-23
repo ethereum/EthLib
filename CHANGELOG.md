@@ -6633,6 +6633,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the checks of a Merkle proof and of a range proof reject a node that Appendix D of the Yellow Paper never builds ([#7186](https://github.com/ethereum/EthLib/pull/7186)).
+  A node held inside its parent must encode in fewer than 32 bytes, and a node held by hash in 32 or more, except the root.
+  A branch must set at least two of its 16 children and its value, and the child of an extension must be a branch.
+  Before, such a proof passed when its hashes matched; the errors `inlineNode` (109), `hashedNode` (110), `sparseBranch` (111) and `extensionChild` (112) are new.
+  `decodeNode_eq_ok_iff` (`Execution/Proofs/Trie/Proof.lean`) adds these conditions to what the decoding accepts.
+  `decodeNode_extension`, `decodeNode_branch`, `walk_extension`, `walk_branch_nil`, `walk_branch_cons`, `resolve_hash` (same file) and `lookupNode_hash` (`Range.lean`) take them as hypotheses, and `decodeNode_seventeen` states them.
+
 - In Lean, the check of a Merkle proof for one key reads a leaf with an empty value as no value, as it already read a branch whose value is empty ([#7177](https://github.com/ethereum/EthLib/pull/7177)).
   Appendix D of the Yellow Paper reads the empty value `()` of a branch as no key, a trie with a root holds no empty value, and the export already returned no bytes for both.
   `walk_leaf` and `walk_decoded` (`Execution/Proofs/Trie/Proof.lean`) state the leaf case with the condition that the value is not empty.
