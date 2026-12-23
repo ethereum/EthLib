@@ -137,7 +137,7 @@ theorem getUnslashedParticipatingIndices_eq_nil_of_eight_le {state : BeaconState
 
 /-- The flags of an attestation, on every input.
 
-Three reads must succeed, and the source must be the justified checkpoint to vote for.
+Two roots and, from Gloas, the payload vote must read, and the source must be the one to vote for.
 
 The flags are then the source, target and head flags that the delay and the matches allow. -/
 theorem getAttestationParticipationFlagIndices_eq_ok_iff {state : BeaconState preset fork}
@@ -148,7 +148,7 @@ theorem getAttestationParticipationFlagIndices_eq_ok_iff {state : BeaconState pr
       ∃ targetRoot payload headRoot,
         -- The root at the start of the target epoch reads.
         getBlockRoot state data.target.epoch = .ok targetRoot ∧
-        -- From Gloas the payload vote reads.
+        -- From Gloas the payload vote is valid and reads.
         (if gloas : .glamsterdam ≤ fork then payloadMatches state gloas data parentSlot
           else .ok true) = .ok payload ∧
         -- The root at the slot of the vote reads.

@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, `getAttestationParticipationFlagIndices_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states the flags of an attestation on every input, at every fork ([#7174](https://github.com/ethereum/EthLib/pull/7174)).
-  Three reads must succeed: the root at the start of the target epoch, the payload vote from Gloas, and the root at the vote slot.
+  The root at the start of the target epoch and the root at the vote slot must read, and from Gloas the payload vote must be valid and read.
   The source must be the current justified checkpoint for a target in the current epoch, and the previous one otherwise.
   The source flag needs a delay of at most the integer square root of `SLOTS_PER_EPOCH`.
   The target flag needs the target root, and before Deneb a delay of at most `SLOTS_PER_EPOCH`.
