@@ -110,6 +110,12 @@ theorem gasMono_of_none {evm : Evm fork Nat} (hlt : evm.pc < evm.code.size)
   rintro k low rfl
   exact .inl (.inl ⟨_, step_of_ofByte_eq_none (evm := low) hlt none⟩)
 
+/-- A frame past the end of its code is monotone in gas, since both steps stop as STOP does. -/
+theorem gasMono_of_size_le {evm : Evm fork Nat} (past : evm.code.size ≤ evm.pc) : GasMono evm := by
+  rintro k low rfl
+  rw [step_of_size_le (evm := low) past, step_of_size_le (evm := addGas k low) past]
+  exact .inr ⟨_, rfl, rfl⟩
+
 /-! ## Triples over the steps from frames that are monotone in gas -/
 
 /-- A triple over the steps from frames that are monotone in gas is a triple over the steps. -/

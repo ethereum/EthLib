@@ -232,6 +232,25 @@ theorem runMono_readFrame (cost : Nat) (f : Evm fork Nat → U256)
     RunMono (readFrame cost f) :=
   fun evm _ => follows_readFrame cost f (hf evm)
 
+/-- An instruction that pushes a number from the environment is monotone in gas.
+
+The number must not depend on the gas of the frame. -/
+theorem runMono_readNumber (cost : Nat) (f : Evm fork Nat → Nat)
+    (hf : ∀ (evm : Evm fork Nat) gas, f { evm with gas := gas } = f evm) :
+    RunMono (readNumber cost f) := by
+  intro evm k
+  have same : f (addGas k evm) = f evm := hf evm _
+  simp only [readNumber, same]
+  by_cases fits : f evm < 2 ^ 256
+  · simp only [fits, ↓reduceIte]
+    exact follows_readFrame cost _ fun _ => rfl
+  -- A number that fits no word fails after the charge, with any gas.
+  · simp only [fits, ↓reduceIte, bind, Except.bind]
+    refine .inl (.inl ?_)
+    cases chargeGas evm cost with
+    | error e => exact ⟨e, rfl⟩
+    | ok _ => exact ⟨_, rfl⟩
+
 /-- Each of PUSH0 to PUSH32 is monotone in gas. -/
 theorem runMono_pushN (n : Fin 33) : RunMono (fork := fork) (pushN n) := by
   intro evm k
@@ -450,6 +469,63 @@ theorem runMono_log (n : Nat) : RunMono (fork := fork) (logStep n) := by
     · have hst' : (addGas k a3).message.isStatic = false := by simpa using hst
       simp only [hst, hst', Bool.false_eq_true, ↓reduceIte]
       exact .inr ⟨_, rfl, rfl⟩
+
+/-- A charge of `cost` and of the growth of memory, then a success, follows with `k` more gas.
+
+The success must give its frame with `k` more gas from the frame with `k` more gas. -/
+theorem follows_chargeGasAndMemory {evm : Evm fork Nat} {k cost : Nat}
+    {ranges : List (U256 × U256)} {f : Evm fork Nat → Evm fork Nat}
+    (hf : ∀ b, f (addGas k b) = addGas k (f b)) :
+    Follows k ((chargeGasAndMemory evm cost ranges).map f)
+      ((chargeGasAndMemory (addGas k evm) cost ranges).map f) := by
+  simp only [chargeGasAndMemory, chargeGas, GasMeter.charge, bind, Except.bind, pure,
+    Except.pure, gas_addGas]
+  have hm : (addGas k evm).memory = evm.memory := rfl
+  rw [hm]
+  generalize cost + (extendMemory evm.memory.size ranges).cost = c
+  by_cases hg : evm.gas < c
+  · exact .inl (.inl ⟨.outOfGas, by simp [hg, Except.map]⟩)
+  · have hg' : ¬evm.gas + k < c := by omega
+    have he : evm.gas + k - c = evm.gas - c + k := by omega
+    simp only [hg, hg', ↓reduceIte, he, Except.map]
+    exact .inr ⟨_, rfl, by rw [← hf]; rfl⟩
+
+/-- MSTORE8 is monotone in gas. -/
+theorem runMono_mstore8 : RunMono (fork := fork) mstore8Step := by
+  intro evm k
+  simp only [mstore8Step, bind, Except.bind]
+  rw [popWord_addGas]
+  rcases popWord evm with e | ⟨start, a1⟩
+  · exact .inl (.inl ⟨e, rfl⟩)
+  simp only [Except.map]
+  rw [popWord_addGas]
+  rcases popWord a1 with e | ⟨value, a2⟩
+  · exact .inl (.inl ⟨e, rfl⟩)
+  simp only [Except.map]
+  exact follows_chargeGasAndMemory (f := fun v =>
+    advance { v with memory := memoryWrite v.memory start.toNat ⟨#[UInt8.ofNat value.toNat]⟩ })
+    fun _ => rfl
+
+/-- A copy of a buffer to memory, as CALLDATACOPY and CODECOPY do, is monotone in gas. -/
+theorem runMono_copyToMemory (base : Nat) (source : ByteArray) :
+    RunMono (fork := fork) (copyToMemory base source) := by
+  intro evm k
+  simp only [copyToMemory, bind, Except.bind]
+  rw [popWord_addGas]
+  rcases popWord evm with e | ⟨start, a1⟩
+  · exact .inl (.inl ⟨e, rfl⟩)
+  simp only [Except.map]
+  rw [popWord_addGas]
+  rcases popWord a1 with e | ⟨offset, a2⟩
+  · exact .inl (.inl ⟨e, rfl⟩)
+  simp only [Except.map]
+  rw [popWord_addGas]
+  rcases popWord a2 with e | ⟨size, a3⟩
+  · exact .inl (.inl ⟨e, rfl⟩)
+  simp only [Except.map]
+  exact follows_chargeGasAndMemory (f := fun v => advance { v with
+    memory := memoryWrite v.memory start.toNat (bufferBytes source offset.toNat size.toNat) })
+    fun _ => rfl
 
 /-- A failure after the reads gives an error, or halts the frame with an error. -/
 theorem fails_keepReads {evm : Evm fork Nat} {err : EvmError} :
