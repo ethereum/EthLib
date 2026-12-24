@@ -1344,6 +1344,162 @@ theorem price_short_of_codecopy {start offset size : U256} {rest : List U256}
       (Faulted .outOfGas state substate) :=
   (price_shortG_of_codecopy hlt hbyte hgas).toSpec
 
+/-- MCOPY with less gas than its price with the growth of memory fails out of gas.
+
+The price is `G_verylow` of 3 plus `G_copy` of 3 a word (Yellow Paper Appendix G, EIP-5656).
+
+It adds `C_mem` of the growth to cover the source and the destination (Appendix H.1).
+
+It fails on the charge, before memory grows. -/
+theorem mcopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {destination source length : U256}
+    {rest : List U256}
+    -- The stack holds the destination, the source and the length, on top of `rest`.
+    (hst : evm.stack.val = destination :: source :: length :: rest)
+    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    (hgas : evm.gas < 3 + 3 * wordCount length.toNat +
+      (extendMemory evm.memory.size [(source, length), (destination, length)]).cost) :
+    -- The step fails out of gas.
+    mcopyStep evm = .error .outOfGas := by
+  have hcost : GasCosts.OPCODE_MCOPY_BASE = 3 := rfl
+  have hword : GasCosts.OPCODE_COPY_PER_WORD = 3 := rfl
+  rw [mcopyStep_cons hst]
+  dsimp only
+  rw [hcost, hword]
+  simp only [GasMeter.charge, hgas, ↓reduceIte]
+  rfl
+
+/-- RETURNDATACOPY with less gas than its price with the growth of memory fails out of gas.
+
+The price is `G_verylow` of 3 plus `G_copy` of 3 a word (Yellow Paper Appendix G, EIP-211).
+
+It adds `C_mem` of the growth to cover the range (Appendix H.1).
+
+The step charges before it checks the range against the return data.
+
+So it fails out of gas also for a range past the return data.
+
+There the Yellow Paper halts by `Z` (§9.4.2), for the range. -/
+theorem returndatacopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start offset size : U256}
+    {rest : List U256}
+    -- The stack holds the start, the offset and the size of the copy, on top of `rest`.
+    (hst : evm.stack.val = start :: offset :: size :: rest)
+    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    (hgas : evm.gas < 3 + 3 * wordCount size.toNat +
+      (extendMemory evm.memory.size [(start, size)]).cost) :
+    -- The step fails out of gas.
+    returndatacopyStep evm = .error .outOfGas := by
+  have hstack : evm.stack = ⟨start :: offset :: size :: rest, hst ▸ evm.stack.property⟩ :=
+    Subtype.ext hst
+  have hcost : GasCosts.OPCODE_RETURNDATACOPY_BASE = 3 := rfl
+  have hword : GasCosts.OPCODE_RETURNDATACOPY_PER_WORD = 3 := rfl
+  -- The charge comes first, and it fails.
+  have hc : GasMeter.charge evm.gas (GasCosts.OPCODE_RETURNDATACOPY_BASE +
+      GasCosts.OPCODE_RETURNDATACOPY_PER_WORD * wordCount size.toNat +
+        (extendMemory evm.memory.size [(start, size)]).cost) = .error .outOfGas := by
+    rw [hcost, hword]
+    simp only [GasMeter.charge, hgas, ↓reduceIte]
+  simp only [returndatacopyStep, popWord, chargeGas, advance, hstack, Stack.pop]
+  simp [hc, bind, Except.bind, pure, Except.pure]
+
+/-- From Dencun, with the one-counter meter, MCOPY short of its price halts the frame.
+
+The price includes memory growth for both ranges.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_mcopy
+    -- The fork is Dencun or later, where EIP-5656 adds MCOPY.
+    (hfork : .dencun ≤ fork)
+    -- The destination, the source and the length, and the stack below them.
+    {destination source length : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds MCOPY at the program counter.
+    (hbyte : code[pc] = 0x5e)
+    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    (hgas : gas < 3 + 3 * wordCount length.toNat +
+      (extendMemory memory.size [(source, length), (destination, length)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (destination :: source :: length :: rest) memory gas state
+        substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl hfork)
+      instruction_mcopy, mcopyStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- From Dencun, with the one-counter meter, MCOPY short of its price halts the frame.
+
+The price includes memory growth for both ranges. -/
+theorem price_short_of_mcopy
+    -- The fork is Dencun or later, where EIP-5656 adds MCOPY.
+    (hfork : .dencun ≤ fork)
+    -- The destination, the source and the length, and the stack below them.
+    {destination source length : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds MCOPY at the program counter.
+    (hbyte : code[pc] = 0x5e)
+    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    (hgas : gas < 3 + 3 * wordCount length.toNat +
+      (extendMemory memory.size [(source, length), (destination, length)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (destination :: source :: length :: rest) memory gas state
+        substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_mcopy hfork hlt hbyte hgas).toSpec
+
+/-- From Byzantium, with the one-counter meter, RETURNDATACOPY short of its price halts the frame.
+
+The price includes memory growth; the range may end past the return data.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_returndatacopy
+    -- The fork is Byzantium or later, where EIP-211 adds RETURNDATACOPY.
+    (hfork : .byzantium ≤ fork)
+    -- The offset in memory, the offset in the return data, the size, and the stack below them.
+    {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds RETURNDATACOPY at the program counter.
+    (hbyte : code[pc] = 0x3e)
+    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl hfork)
+      instruction_returndatacopy,
+      returndatacopyStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- From Byzantium, with the one-counter meter, RETURNDATACOPY short of its price halts the frame.
+
+The price includes memory growth; the range may end past the return data. -/
+theorem price_short_of_returndatacopy
+    -- The fork is Byzantium or later, where EIP-211 adds RETURNDATACOPY.
+    (hfork : .byzantium ≤ fork)
+    -- The offset in memory, the offset in the return data, the size, and the stack below them.
+    {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds RETURNDATACOPY at the program counter.
+    (hbyte : code[pc] = 0x3e)
+    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_returndatacopy hfork hlt hbyte hgas).toSpec
+
 open Lean.Parser.Tactic
 
 /-- Proves that the opcode runs an instruction of a table whose errors halt only the frame.
