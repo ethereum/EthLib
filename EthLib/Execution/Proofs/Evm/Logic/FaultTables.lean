@@ -1195,7 +1195,7 @@ theorem price_short_of_mstore8 {start value : U256} {rest : List U256}
 
 The price is `G_keccak256` of 30 plus `G_keccak256word` of 6 a word (Yellow Paper Appendix G).
 
-It adds `C_mem` of the growth (Appendix H.1).
+It adds `C_mem` of the growth (Yellow Paper Appendix H.1).
 
 It fails on the charge, before memory grows. -/
 theorem keccak256Step_eq_error_of_gas_lt {evm : Evm fork Nat} {start size : U256}
@@ -1214,7 +1214,7 @@ theorem keccak256Step_eq_error_of_gas_lt {evm : Evm fork Nat} {start size : U256
 
 The price is `base` plus `G_copy` of 3 a word (Yellow Paper Appendix G).
 
-It adds `C_mem` of the growth (Appendix H.1).
+It adds `C_mem` of the growth (Yellow Paper Appendix H.1).
 
 It fails on the charge, before memory grows. -/
 theorem copyToMemory_eq_error_of_gas_lt {base : Nat} {data : ByteArray} {evm : Evm fork Nat}
