@@ -81,6 +81,7 @@ theorem checkInclusion_sender_of_some {fork : Fork} {chainId : UInt64}
     {tx : Transaction} {inc : Included} {sender : Address} {lifted : LiftedRules}
     -- The check, given the sender `sender`, passes with the result `inc`.
     (h : checkInclusion chainId env used state tx (some sender) lifted = .ok inc) :
+    -- The result keeps the given sender.
     inc.sender = sender := by
   unfold checkInclusion at h
   by_cases hg : fork ≥ .glamsterdam

@@ -1632,10 +1632,12 @@ private theorem fillCall_foldlM_replay {fork : Fork} {env : Evm.BlockEnvironment
     rw [List.zipIdx_cons, List.foldlM_cons] at ran
     obtain ⟨⟨after, out, remaining⟩, stepped, continued⟩ := bind_ok_iff.mp ran
     obtain ⟨tx, rfl, applied, charged⟩ := fillCall_step stepped
-    have extended : (front ++ [(tx, call.sender.getD (Vector.replicate 20 0))]).zipIdx.foldlM (fun before entry =>
-        applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
-          { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
-        initial = .ok after := by
+    have extended :
+        (front ++ [(tx, call.sender.getD (Vector.replicate 20 0))]).zipIdx.foldlM
+          (fun before entry => applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
+            { senders := fun _ => some entry.1.2, precompiles
+              lifted := simulateLifted validation })
+          initial = .ok after := by
       simp only [List.zipIdx_append, List.foldlM_append, replayed, Nat.zero_add, frontLength,
         List.zipIdx_cons, List.zipIdx_nil, List.foldlM_cons, List.foldlM_nil, bind, Except.bind,
         pure, Except.pure, applied]
@@ -1696,9 +1698,11 @@ end Replay
 
 /-! ## No sender at the greatest nonce passes a simulated call -/
 
-/-- A call whose sender has the nonce `2^64 - 1` after the earlier calls of its block fails.
+/-- A call whose sender has the nonce `2^64 - 1` in the state it runs on fails.
 
-The notes of the simulation end it there, with validation or without, by EIP-2681.
+That state follows the overrides, the system calls and the earlier calls of the block.
+
+By EIP-2681, the notes of the method ("Nonce limit") end the simulation on such a call.
 
 A call that names no sender runs from the zero address. -/
 theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment fork}
@@ -1709,7 +1713,7 @@ theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment
     -- Take the call, its index and a result.
     {call : GenericTransaction} {index : Nat}
     {result : BodyOutput fork × List (Transaction × Address) × Nat}
-    -- The sender of the call, or the zero address, has the nonce `2^64 - 1` after earlier calls.
+    -- The sender of the call, or the zero address, has the nonce `2^64 - 1` where the call runs.
     (hnonce : ((State.TransactionState.ofBlock before.block).getAccount
         (call.sender.getD (Vector.replicate 20 0))).nonce = State.MAX_NONCE) :
     -- The call gives no result.

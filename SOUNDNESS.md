@@ -3523,8 +3523,9 @@ A call that is ready to run has a sender nonce below the bound, by `prepareCallI
 So each method gives no answer for such a sender, by `ethCall_ne_ok_of_nonce_eq_max` and `traceCall_ne_ok_of_nonce_eq_max` (same file), and `estimateGas_ne_ok_of_nonce_eq_max` and `createAccessList_ne_ok_of_nonce_eq_max` (`Estimate.lean`).
 For `debug_traceCall` the nonce is read after the overrides of the accounts, which may change it.
 For `eth_simulateV1` the [notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) state the rule: with validation or without, a call from a sender at `2^64 - 1` ends the simulation with an error.
-Each call that the method runs gives no result for such a sender, by `fillCall_ne_ok_of_nonce_eq_max` (`Execution/Proofs/Rpc/SimulateBlocks.lean`), with the nonce read after the earlier calls of its block.
+Each call that the method runs gives no result for such a sender, by `fillCall_ne_ok_of_nonce_eq_max` (`Execution/Proofs/Rpc/SimulateBlocks.lean`), with the nonce read in the state that the call runs on.
 A call that names no sender runs from the zero address.
+That the whole simulation then ends with an error follows from the definition, and no theorem states it.
 From Glamsterdam, `stateTransition_rebuild` turns the nonces that the block access list rebuilds into the nonces after the block, with no loss.
 
 For a block at position `i` of a run to a final chain, `ChainRunTo.exists_split` (`Execution/Proofs/Blocks/Replay.lean`) gives a chain on which that block passes its transition.
