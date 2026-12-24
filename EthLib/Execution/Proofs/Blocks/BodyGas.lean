@@ -132,6 +132,28 @@ theorem applyTransactions_execution_of_lt {env : BlockEnvironment fork} {body : 
   dsimp only
   omega
 
+/-- Before Glamsterdam, the gas of the block is the cumulative gas of its transactions.
+
+See the Yellow Paper, §12.2 and §12.3, and EIP-1559, Specification. -/
+theorem applyTransactions_gasUsed_of_lt {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork} (hlt : fork < .glamsterdam)
+    (h : applyTransactions env body transactions = .ok output) :
+    output.gas.gasUsed = output.cumulativeGasUsed :=
+  (BlockGas.gasUsed_of_state_eq_zero (applyTransactions_state_of_lt hlt h)).trans
+    (applyTransactions_execution_of_lt hlt h)
+
+/-- The last receipt records the cumulative gas of the run, which is zero for an empty run. -/
+theorem applyTransactions_last_cumulativeGasUsed {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions overrides = .ok output) :
+    (output.receipts.map (·.2.cumulativeGasUsed)).getLast?.getD 0 = output.cumulativeGasUsed := by
+  refine foldlM_ok_invariant (fun b : BodyOutput fork =>
+    (b.receipts.map (·.2.cumulativeGasUsed)).getLast?.getD 0 = b.cumulativeGasUsed) ?_ rfl h
+  rintro before ⟨tx, index⟩ after _ hStep
+  -- Each step appends a receipt with the updated total, whatever the earlier receipts hold.
+  obtain ⟨run, rfl⟩ := applyTransaction_steps hStep
+  simp [makeReceipt]
+
 /-- From Glamsterdam, the execution gas of a body that runs is at most its block gas limit. -/
 theorem applyTransactions_execution_le_of_glamsterdam {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}

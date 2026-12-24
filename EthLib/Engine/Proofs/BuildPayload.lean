@@ -241,34 +241,33 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
     (baseFee : Nat) {l : List Transaction} {output : BodyOutput fork}
     -- The transactions run from the body state `body`, with the output `output`.
     (h : applyTransactions env body l = .ok output) :
-    -- The last receipt, if any, has the cumulative gas of the run.
-    (output.receipts.map (·.2.cumulativeGasUsed)).getLast?.getD 0 = output.cumulativeGasUsed ∧
-      -- There is one transaction output in `outs` for each transaction.
-      ∃ outs : List TransactionOutput, outs.length = l.length ∧
-        -- The priority fees of the run sum those of each transaction, at the gas its output used.
-        priorityFees baseFee l output.receipts =
-          (List.zipWith (fun tx out => priorityFeeOf baseFee out.gasUsed tx) l outs).sum ∧
-        -- Each transaction has its output `out` in `outs`.
-        ∀ i (hi : i < l.length), ∃ before included out, outs[i]? = some out ∧
-          -- The transactions before it run with the output `before`.
-          applyTransactions env body (l.take i) = .ok before ∧
-          -- It passes the inclusion check on the gas and the state after them, giving `included`.
-          checkInclusion env.chainId env before.gas (.ofBlock before.block) l[i] = .ok included ∧
-          -- It runs on the state after them, with the output `out`.
-          processTransaction env before.block included l[i] = .ok out := by
+    -- There is one transaction output in `outs` for each transaction.
+    ∃ outs : List TransactionOutput, outs.length = l.length ∧
+      -- The priority fees of the run sum those of each transaction, at the gas its output used.
+      priorityFees baseFee l output.receipts =
+        (List.zipWith (fun tx out => priorityFeeOf baseFee out.gasUsed tx) l outs).sum ∧
+      -- Each transaction has its output `out` in `outs`.
+      ∀ i (hi : i < l.length), ∃ before included out, outs[i]? = some out ∧
+        -- The transactions before it run with the output `before`.
+        applyTransactions env body (l.take i) = .ok before ∧
+        -- It passes the inclusion check on the gas and the state after them, giving `included`.
+        checkInclusion env.chainId env before.gas (.ofBlock before.block) l[i] = .ok included ∧
+        -- It runs on the state after them, with the output `out`.
+        processTransaction env before.block included l[i] = .ok out := by
   induction l using appendInduction generalizing output with
   | nil =>
     simp only [applyTransactions_unfold, List.zipIdx_nil, List.foldlM_nil, pure, Except.pure,
       Except.ok.injEq] at h
     subst h
-    exact ⟨rfl, [], rfl, rfl, fun i hi => absurd hi (Nat.not_lt_zero i)⟩
+    exact ⟨[], rfl, rfl, fun i hi => absurd hi (Nat.not_lt_zero i)⟩
   | append_singleton l tx ih =>
     rw [applyTransactions_append] at h
     obtain ⟨before, hBefore, hStep⟩ := bind_ok_iff.mp h
-    obtain ⟨hLast, outs, hOuts, hSum, hRuns⟩ := ih hBefore
+    obtain ⟨outs, hOuts, hSum, hRuns⟩ := ih hBefore
+    have hLast := applyTransactions_last_cumulativeGasUsed hBefore
     have hLen := applyTransactions_receipts_length hBefore
     obtain ⟨txRun, rfl⟩ := applyTransaction_steps hStep
-    refine ⟨by simp [makeReceipt], outs ++ [txRun.out], by simp [hOuts], ?_, ?_⟩
+    refine ⟨outs ++ [txRun.out], by simp [hOuts], ?_, ?_⟩
     · have hUsed : (List.zipWith (· - ·) (before.receipts.map (·.2.cumulativeGasUsed))
           (0 :: before.receipts.map (·.2.cumulativeGasUsed))).length = l.length := by
         simp [hLen]
@@ -334,7 +333,7 @@ theorem blockValue_of_buildPayload
   obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp hR
   obtain ⟨state, body, txs, hDao, hStart, hTxs, hReceipts⟩ := applyBody_receipts hApply
   rw [hBlock]
-  obtain ⟨-, outs, hOuts, hSum, hRuns⟩ :=
+  obtain ⟨outs, hOuts, hSum, hRuns⟩ :=
     applyTransactions_priorityFees (baseFeeOf (blockEnvironment chain.config hashes
       (buildHeader chain.config parent parentHash attributes choices))) hTxs
   refine ⟨hashes, state, body, outs, hHashes, hDao, hStart, hOuts, ?_, fun i hi => ?_⟩

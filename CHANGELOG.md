@@ -29,6 +29,11 @@ Not yet released.
   `checkInclusion_sender_of_some` (new, `Execution/Proofs/Transactions/Overrides.lean`) states that a check of inclusion given the sender keeps that sender.
   No public statement changes.
 
+- In Lean, the gas that RPC receipts report for a block adds up to the gas in its header before Glamsterdam.
+  `ChainView.Valid.sum_gasUsed_eq_header_of_lt_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves this for a canonical block after the lowest in a valid view, when the conversion to receipt objects succeeds.
+  The sum is zero for a block without transactions.
+  `applyTransactions_last_cumulativeGasUsed` and `applyTransactions_gasUsed_of_lt` (new, `Execution/Proofs/Blocks/BodyGas.lean`) relate the last receipt to the transaction run at every fork and the run to block gas before Glamsterdam.
+
 - In Lean, a sync committee subscription built from a Beacon API sync duty gets the subnets that gossip computes ([#7267](https://github.com/ethereum/EthLib/pull/7267)).
   The two are the same list, in the same order.
   This holds before the end epoch of the subscription, and on the state that answered the duties.
