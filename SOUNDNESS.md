@@ -14018,8 +14018,10 @@ The parent root of the anchor names no block in the voters' stores or the propos
 The proposer must hold the block and be up to date at some event in slot 102 no later than the proposal.
 That event gives a lower bound of 101 on the slot of each selected voter's latest vote at proposal time.
 The theorem assumes that these voters have no committee duty in a later epoch before the proposal.
-In the example, slots 101 and 102 are in the same epoch, and a validator has at most one duty per epoch, so this holds.
-Every active validator has a duty in each epoch, so the result reaches only up to the voters' next duty.
+In the example, no slot before 103 is in a later epoch than slot 101, so this assumption holds for every assignment.
+In the specification every active validator has a duty in each epoch.
+So the assumption fails once a whole epoch after the first skipped slot lies before the proposal.
+The theorem then reaches at most to the end of the epoch after the first skipped slot.
 So the theorem derives that each selected voter's latest vote still supports the full node.
 
 The selected voters must be active and unslashed in the proposer's justified state.
@@ -14034,6 +14036,7 @@ No theorem states these remaining cases of reveal safety:
 
 - A dishonest proposal in the next slot.
 - Several skipped slots after the block when a selected voter has a duty in a later epoch before the proposal.
+- Several skipped slots after the block when the proposer is not up to date with the block in the slot after the first skipped slot.
 - The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.
 
 `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
