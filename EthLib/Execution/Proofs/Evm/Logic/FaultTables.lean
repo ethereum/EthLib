@@ -27,7 +27,7 @@ So does a creation with less gas than its price before the message.
 
 From Glamsterdam, so does a call with less gas than the price it knows before it reads the callee.
 
-From Glamsterdam, so does SELFDESTRUCT with less gas than the price it knows before it reads the beneficiary.
+From Glamsterdam, so does SELFDESTRUCT short of the price it knows before it reads the beneficiary.
 
 So does a full stack with gas for the price, at an environment opcode that reads a word.
 
