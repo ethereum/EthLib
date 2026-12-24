@@ -757,15 +757,19 @@ theorem stipend_short_of_sstore (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (stipend_shortG_of_sstore hlt hbyte hfork hgas).toSpec
 
-/-- With the one-counter meter, from Berlin, SSTORE above 2300 gas but short of its price halts.
+/-- With the one-counter meter, from Berlin to before Glamsterdam, SSTORE short of its price halts.
+
+The frame holds more than 2300 gas, so it passes the stipend check of EIP-2200.
 
 Before Glamsterdam, the static check comes after the charge, so a static frame halts the same way.
 
-The step is monotone in gas, since it also fails with less gas. -/
+The SSTORE step is monotone in gas. -/
 theorem price_shortG_of_sstore
-    -- EIP-2929 prices storage access from Berlin.
+    -- From Berlin, the access adds the slot to the accessed keys (EIP-2929, SSTORE changes).
     (hfork : .berlin ≤ fork)
-    -- Before Glamsterdam, a write charges no state gas (EIP-8037) and checks a static frame last.
+    -- Before Glamsterdam, a write charges no state gas (EIP-8037).
+    --
+    -- The static check of EIP-214 also comes after the charge.
     (hglam : fork < .glamsterdam)
     -- Take the key, the new word, the rest of the stack and the access kind.
     {key new : U256} {rest : List U256} {access : AccessKind}
@@ -776,9 +780,9 @@ theorem price_shortG_of_sstore
     -- The slot is cold or warm according to the keys accessed so far (EIP-2929, SSTORE changes).
     (haccess : AccessKind.of (U256.toBeBytes key)
       (substate.accessedStorageKeys.getD message.currentTarget ∅) = access)
-    -- The frame passes the stipend check of EIP-2200 §Specification.
+    -- The frame passes the stipend check of EIP-2200, Specification.
     (hstipend : CALL_STIPEND < gas)
-    -- It cannot pay the price of the write, with the cold surcharge of EIP-2929, SSTORE changes.
+    -- It holds less than the price, which adds 2100 for a cold slot (EIP-2929, SSTORE changes).
     (hgas : gas < sstoreTotalCost fork
       (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
       (state.getStorage message.currentTarget (U256.toBeBytes key)) new access) :
@@ -805,17 +809,30 @@ theorem price_shortG_of_sstore
     keepReads, refillStateGas, GasMeter.refill, chargeGas, GasMeter.charge, hgas,
     EvmError.aborts, exceptionalHalt, GasMeter.exhaust, Faulted]
 
-/-- With the one-counter meter, from Berlin, SSTORE above 2300 gas but short of its price halts. -/
-theorem price_short_of_sstore (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
+/-- With the one-counter meter, from Berlin to before Glamsterdam, SSTORE short of its price halts.
+
+The frame holds more than 2300 gas, so it passes the stipend check of EIP-2200.
+
+Before Glamsterdam, the static check comes after the charge, so a static frame halts too. -/
+theorem price_short_of_sstore
+    -- The fork is from Berlin to before Glamsterdam.
+    (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
+    -- Take the key, the new word, the rest of the stack and the access kind.
     {key new : U256} {rest : List U256} {access : AccessKind}
+    -- The code holds SSTORE at the counter.
     (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
+    -- The slot is cold or warm according to the keys accessed so far.
     (haccess : AccessKind.of (U256.toBeBytes key)
       (substate.accessedStorageKeys.getD message.currentTarget ∅) = access)
+    -- The frame holds more than the stipend.
     (hstipend : CALL_STIPEND < gas)
+    -- It cannot pay the price of the write.
     (hgas : gas < sstoreTotalCost fork
       (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
       (state.getStorage message.currentTarget (U256.toBeBytes key)) new access) :
+    -- The frame halts out of gas, with no output or gas.
     Spec fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
+      -- It keeps the read and the access to the slot, and storage and the refund stay the same.
       (Faulted .outOfGas (state.recordStorageRead message.currentTarget (U256.toBeBytes key))
         { substate with
           accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget

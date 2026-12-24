@@ -2561,14 +2561,15 @@ That step records the read of the slot in the state, which the model does at eve
 That state differs from the starting one when the slot was not read before, so no rule of this kind covers it.
 `Logic.sstore_low_stuck` (`Proofs/Evm/Logic/LessGas.lean`) states that SSTORE is stuck in the same case, with two words on the stack.
 `Logic.stipend_short_of_sstore` takes any stack, and adds that the error does not abort and that the frame keeps its starting state and substate.
-From Berlin, a frame above the stipend but short of the price halts in the same way, and one rule states its changed state.
+From Berlin to before Glamsterdam, a frame above the stipend but short of the price also halts out of gas, with a changed state and substate.
 `Logic.price_short_of_sstore` (`Proofs/Evm/Logic/FaultTables.lean`) covers a frame with the key and new word on the stack, from Berlin to before Glamsterdam with the one-counter meter.
 The frame has more than 2300 gas but less than the price of the write, including the surcharge for a cold slot (EIP-2929, SSTORE changes).
 It halts out of gas with empty output and no gas left (Yellow Paper §9.4.2).
 Before Glamsterdam the static check comes after the charge, so the rule holds in a static frame too.
 EthLib adds the slot to the accessed keys and records the read before the charge.
-When the charge fails, `keepReads` returns the halted frame with that access and read, without a write or a change to the refund counter.
-No such rule covers Istanbul to Phase0, where the access adds no key, or Glamsterdam, where a write also pays state gas (EIP-8037).
+When the charge fails, `keepReads` (`Evm/Step.lean`) returns the halted frame with that access and read, without a write or a change to the refund counter.
+The rule is stated from Berlin, since before Berlin the access leaves the substate unchanged.
+No rule covers forks from Glamsterdam, where a write also pays state gas (EIP-8037).
 SSTORE pops two words and pushes none, so it cannot overflow the stack.
 `Logic.price_short_of_createStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for CREATE, and CREATE2 from Constantinople, with less gas than the price it pays before the message, with the one-counter meter.
 That price is the base price of a creation in the fork and the growth of memory.
