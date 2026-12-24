@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Aes.Gcm.size_encrypt` (new, `Cryptography/Proofs/Aes/Gcm.lean`) states that a successful GCM encryption returns a ciphertext as long as the plaintext and a tag of `t` bytes, as SP 800-38D §7.1 gives ([#7242](https://github.com/ethereum/EthLib/pull/7242)).
+- In Lean, `Aes.Gcm.size_encrypt` (new, `Cryptography/Proofs/Aes/Gcm.lean`) states that a successful GCM encryption returns a ciphertext as long as the plaintext and a tag of `t` bytes ([#7242](https://github.com/ethereum/EthLib/pull/7242)).
+  SP 800-38D §7.1 counts the tag length in bits, and this library counts it in bytes.
   `Aes.Gcm.size_gctr` (new, same file) states that GCTR keeps the length of its input.
   No existing statement changes.
 
