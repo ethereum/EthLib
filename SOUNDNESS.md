@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1490 | 99 |
-| altair | 1510 | 101 |
-| bellatrix | 1519 | 101 |
-| shapella | 1530 | 101 |
-| dencun | 1542 | 101 |
-| pectra | 1569 | 101 |
-| fusaka | 1576 | 101 |
-| glamsterdam | 1687 | 107 |
+| phase0 | 1491 | 101 |
+| altair | 1511 | 103 |
+| bellatrix | 1520 | 103 |
+| shapella | 1531 | 103 |
+| dencun | 1543 | 103 |
+| pectra | 1570 | 103 |
+| fusaka | 1577 | 103 |
+| glamsterdam | 1688 | 109 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -7829,7 +7829,9 @@ It rests on the canonical SSZ decoder and on the empty bytes being the only enco
 `signedHeader_eq_ok_iff` (`Consensus/Proofs/DataAvailability/Blob.lean`) shows that the signed header of a block carries the root of its body.
 `getValidatorsCustodyRequirement_bounds` shows that the custody requirement is at most the number of custody groups.
 It is also at least the validator custody minimum, whenever that minimum is at most the number of groups.
-`sumEffectiveBalances_eq_ok_iff` shows that the balance behind that requirement is the sum of the effective balances of the validators, with a repeated index counted again.
+`sumEffectiveBalances_eq` shows that checking each addition gives the same result as summing the effective balances on natural numbers and checking the final sum.
+The sum succeeds exactly when it is below `2^64` (`sumEffectiveBalances_eq_ok_iff`), and otherwise the error is overflow.
+A repeated index counts again.
 An index outside the registry adds nothing.
 That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.0` includes.
 Its test is a unit test of the specification, so the vectors of that release do not cover the rule.
@@ -11682,8 +11684,17 @@ The node and the builder run the same check, `checkRegistrationState`, and `proc
 The subnets of the subscriptions and the aggregation decisions from combined selection proofs reuse the subnet rules and the aggregator checks.
 Any subscription whose subnet cannot be computed gives code 400, since the node searches for peers on the subnet of every entry, a choice of EthLib, as for a sync committee seat; a committee index at or above the committee count is accepted, since the source gives no rule.
 The node also advertises its sync subnets in its node record, which is not modelled.
-From Fulu the validators that subscribed set the custody requirement, on the latest finalized state; a node with no subscription keeps the requirement of every node.
-The list is every subscription that the node has received, which the caller accumulates, and an unknown index adds no balance.
+
+For custody, the [Beacon API](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/beacon_committee_subscriptions.yaml#L12-L17) says a node SHOULD use the set of validators that submitted committee subscriptions.
+From Fulu, the caller supplies the latest finalized state and all the subscriptions the node has received.
+`subscriptionsCustodyRequirement_eq` (`Consensus/Proofs/BeaconApi/Preparation.lean`) allows any list that names each subscribing validator once and no others.
+An empty list gives the ordinary custody requirement.
+For a nonempty list the validator rule applies even when every index is outside the finalized registry and the sum is zero.
+If the sum overflows, the calculation stops before division.
+Otherwise a zero balance increment gives a division by zero error.
+With the configuration and state fixed, only the set of validator indices matters (`subscriptionsCustodyRequirement_congr`).
+Repeating an entry, changing duties or reordering subscriptions preserves the count or the exact arithmetic error.
+
 A distributed validator middleware, not the beacon node, answers the two selection endpoints, and a beacon node may answer 501; EthLib models the side of the validator client.
 Its sync request must hold only selections of the current slot, and the answer one selection for each, in order; `syncSelectionsAnswerMatches_iff` shows that the check of the answer holds exactly when each answer has the validator, slot and subcommittee of the request entry at its position.
 When an answer repeats a validator at a slot, EthLib reads the first selection, since the source gives no rule.
@@ -11697,7 +11708,7 @@ This applies to gossip when its head state is reached in that way, which no theo
 Take the state that answered the duties, and a slot whose next slot is below `2^64` and lies in the period of the duty epoch.
 The subscription then gives the subnets that gossip computes at that slot, as the same list in the same order.
 No theorem covers a sync subscription read against another state, or at a slot outside that period.
-The list of subnets that aggregators join, the custody requirement and the aggregation decisions have no theorem of their own.
+The list of subnets that aggregators join and the aggregation decisions have no theorem of their own.
 No test checks these definitions against a client, since no vector exists for them.
 
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.

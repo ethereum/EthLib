@@ -13,6 +13,7 @@ EthLib.Consensus.BeaconApi.bidEligible EthLib.Consensus.BeaconApi.bidEligible_eq
 EthLib.Consensus.BeaconApi.heaviestBid EthLib.Consensus.BeaconApi.heaviestBid_eq_some_iff
 EthLib.Consensus.BeaconApi.proposerSlashingReward EthLib.Consensus.BeaconApi.proposerSlashingReward_eq_ok_iff
 EthLib.Consensus.BeaconApi.selectPayload EthLib.Consensus.BeaconApi.selectPayload_eq_some_iff
+EthLib.Consensus.BeaconApi.subscriptionsCustodyRequirement EthLib.Consensus.BeaconApi.subscriptionsCustodyRequirement_eq
 EthLib.Consensus.BlockSources.withSampling EthLib.Consensus.BlockSources.withSampling_eq_ok_iff
 EthLib.Consensus.checkAttestationSigning EthLib.Consensus.checkAttestationSigning_eq_ok_iff
 EthLib.Consensus.checkBlockSignature EthLib.Consensus.checkBlockSignature_eq_ok_iff
@@ -74,6 +75,7 @@ EthLib.Consensus.DataAvailability.collectGroups EthLib.Consensus.DataAvailabilit
 EthLib.Consensus.Store.groupVotes EthLib.Consensus.Store.groupVotes_eq
 EthLib.Consensus.Store.tallyVotes EthLib.Consensus.Store.tallyVotes_eq
 EthLib.Consensus.isValidTerminalPowBlock EthLib.Consensus.isValidTerminalPowBlock_iff
+EthLib.Consensus.sumEffectiveBalances EthLib.Consensus.sumEffectiveBalances_eq
 EthLib.Consensus.sumGwei EthLib.Consensus.sumGwei_eq_ok_iff
 EthLib.Consensus.Store.getCurrentTargetScore EthLib.Consensus.Store.getCurrentTargetScore_eq_ok_iff
 EthLib.Consensus.computeMaxRequestBlobSidecars EthLib.Consensus.mulChecked_eq_ok_iff_computeMaxRequestBlobSidecars

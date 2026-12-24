@@ -44,6 +44,13 @@ Not yet released.
   They are `registryLifecycle_requestPartialWithdrawal` and `UnassignedKept.requestPartialWithdrawal` in `Consensus/Proofs/Transition/RegistryLifecycle.lean`, and in the same folder `blockKeeps_requestPartialWithdrawal` (`ActiveKept.lean`), `builderFrame_requestPartialWithdrawal` (`BuilderDebtBid.lean`), `partialWithdrawal_call` (`DepartureQueue/Sites.lean`), `partialWithdrawal_queueAppend` (`EffectiveFall.lean`) and `pendingPartialsKept_withdrawalRequest` (`PartialWithdrawalQueueBound.lean`).
   No existing statement changes.
 
+- In Lean, repeated committee subscriptions for one validator cannot raise the custody requirement.
+  With the configuration and state fixed, `subscriptionsCustodyRequirement_congr` gives the same count or error for lists with the same validator indices.
+  `subscriptionsCustodyRequirement_eq` gives the ordinary requirement for no subscriptions and otherwise applies the validator rule to each subscribing validator once.
+  Both theorems are new in `Consensus/Proofs/BeaconApi/Preparation.lean`.
+  The underlying sum still counts each occurrence of an index.
+  `sumEffectiveBalances_eq` (new, `Consensus/Proofs/HonestProposer.lean`) shows that checking the final sum alone gives the same result, including overflow.
+
 - In Lean, at every fork, each call that `eth_simulateV1` runs gives no result when its sender has the nonce `2^64 - 1`, with validation or without, as the [notes of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) require ([#7269](https://github.com/ethereum/EthLib/pull/7269)).
   `fillCall_ne_ok_of_nonce_eq_max` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states it for the step that runs one call, with the nonce read in the state that the call runs on; a call that names no sender runs from the zero address.
   `checkInclusion_sender_of_some` (new, `Execution/Proofs/Transactions/Overrides.lean`) states that a check of inclusion given the sender keeps that sender.
