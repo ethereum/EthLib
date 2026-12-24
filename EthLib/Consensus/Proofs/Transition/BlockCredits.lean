@@ -84,7 +84,7 @@ private theorem FlagKeeps.of_flags {fork : Fork} {state after : BeaconState pres
     cases current <;> simpa [recentParticipation, flags.1, flags.2] using set⟩
 
 /-- A step that grows the registry and keeps the flags below its old size keeps each flag. -/
-private theorem FlagKeeps.of_below {fork : Fork} {state after : BeaconState preset fork}
+theorem FlagKeeps.of_below {fork : Fork} {state after : BeaconState preset fork}
     (grows : state.validators.data.size ≤ after.validators.data.size)
     (below : ParticipationKeptBelow state after) : FlagKeeps state after :=
   ⟨grows, fun altair current position _ inside set => by
@@ -147,7 +147,7 @@ section Grow
 variable {fork : Fork} {s t : BeaconState preset fork}
 
 /-- The steps of an epoch that the epoch frame laws name keep each flag of an existing validator. -/
-private theorem growsLaws : EpochFrameLaws (@FlagKeeps preset fork) where
+theorem growsLaws : EpochFrameLaws (@FlagKeeps preset fork) where
   refl s := FlagKeeps.refl s
   trans one two := one.trans two
   setValidatorAt set _ _ _ _ _ := by

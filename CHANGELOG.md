@@ -30,6 +30,12 @@ Not yet released.
   The 8 proofs in 8 files that unfolded the step only to reach this fact now read it from the lemma.
   No existing statement changes.
 
+- In Lean, `Execution.slotPaymentReleased_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) proves that the end of the next epoch queues a funded Gloas proposer payment at quorum.
+  Callers can give the tracked voters' target votes in blocks of the same run in place of their final participation flags.
+  `Run.targetFlag_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) covers a vote first included in the following epoch.
+  In the same folder, `BlockCredits.FlagKeeps.of_below` and `BlockCredits.growsLaws` (`BlockCredits.lean`) and `Run.last_mem` (`ChainRoots.lean`) are now public.
+  No existing public statement changes.
+
 - In Lean, a full stack halts the frame on a stack overflow at NUMBER, GASLIMIT, GASPRICE, DIFFICULTY before Paris, BASEFEE from London and BLOBBASEFEE from Dencun, with gas for the price ([#7233](https://github.com/ethereum/EthLib/pull/7233)).
   The number that the opcode reads must fit a word.
   `stack_overflowG_of_readNumber` and `stack_overflow_of_readNumber` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts and keeps its starting state and substate.
