@@ -11214,7 +11214,12 @@ The source leaves these points of the call tracer open, and EthLib picks:
   The frame of such a creation, before Glamsterdam, has the gas that its message would have had.
 - From Glamsterdam, `gas` and `gasUsed` of a nested frame count execution gas only, as the opcode logger does, and a frame holds only the logs of LOG0 to LOG4.
   The place of the transfer logs of EIP-7708 is open upstream ([ethereum/execution-apis#1050](https://github.com/ethereum/execution-apis/issues/1050)); their indices still count in the `index` of the other logs.
-- A block override of `debug_traceCall` keeps the fork of the block, and BLOCKHASH still reads the hashes before the block.
+- A block override of `debug_traceCall` keeps the fork of the block.
+  With an override of the number, BLOCKHASH reads the hash of the block of each number, the named block included, and 0 for a number between the named block and the new one (`blockHash_renumberedHashes_of_lt`, `blockHash_renumberedHashes_self`, `blockHash_renumberedHashes_of_gt` and `hashKnown_renumberedHashes_of_gt`, `Proofs/Rpc/TraceCall.lean`).
+  The source does not say what BLOCKHASH reads there, so this is a choice of EthLib.
+  It reads the call as a block on top of the named block: the walk `P(h, n, a)` of the Yellow Paper then finds the named block and its ancestors, and no block between the two, since the call runs alone.
+  With a number below that of the block, BLOCKHASH reads the 256 blocks before that number, and gets `4444` only for a block that the view lacks (`blockHash_renumberedHashes_of_le` and `hashKnown_renumberedHashes_of_le`).
+  The hashes come from the view, not from the environment that the node chooses.
 
 The same entries also give the lines of [EIP-3155](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3155.md#specification) (`Execution/Rpc/Eip3155.lean`).
 The line of a step has the required fields in the order of the EIP, then the optional ones that the logger recorded (`eip3155Fields_keys`, `Proofs/Rpc/Eip3155.lean`).
