@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, MLOAD, MSTORE and MSTORE8 with less gas than their price with the growth of memory halt the frame ([#7251](https://github.com/ethereum/EthLib/pull/7251)).
+  `price_shortG_of_mload`, `price_shortG_of_mstore`, `price_shortG_of_mstore8` and their `Spec` forms `price_short_of_mload`, `price_short_of_mstore` and `price_short_of_mstore8` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
+  The premises are the opcode at a program counter inside the code, the offset on top of the stack with the value below it for MSTORE and MSTORE8, and gas below a price.
+  That price is `G_verylow` of 3 (Yellow Paper Appendix G) plus the price of the growth of memory (`C_mem`, Appendix H.1).
+  That growth covers the word at the offset, or for MSTORE8 the byte.
+  The rules hold at every fork.
+  `mloadStep_eq_error_of_gas_lt`, `mstoreStep_eq_error_of_gas_lt` and `mstore8Step_eq_error_of_gas_lt` (new, same file) state the failure of the step that each rule uses.
+  No existing statement changes.
+
 - In Lean, at every fork, a frame of a transaction whose message gets at most `G` execution gas has at most `32 * ⌊√(512 * G)⌋` bytes of memory before each step of a run that succeeds ([#7250](https://github.com/ethereum/EthLib/pull/7250)).
   `processTransactionWith_inv_of_gas_le_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) states it, with a charge of gas and memory for a range past that, not empty, halting the frame out of gas.
   Before Fusaka no rule caps the execution gas of a message, only the gas limit of its block, so the bound grows with that gas.
