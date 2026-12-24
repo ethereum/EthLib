@@ -2601,7 +2601,7 @@ The rule leaves out a step that passes that check and then fails on the charge f
 That charge adds 9000 for the write of the account (EIP-8038 §SELFDESTRUCT) and its state gas (EIP-8037), after the read of the beneficiary.
 SELFDESTRUCT pops one word and pushes none, so it cannot overflow the stack.
 `Logic.price_short_of_mload`, `Logic.price_short_of_mstore` and `Logic.price_short_of_mstore8` (`Proofs/Evm/Logic/FaultTables.lean`) are the rules for MLOAD, MSTORE and MSTORE8 with less gas than their price, with the one-counter meter.
-That price is `G_verylow` of 3 (Yellow Paper Appendix G) plus the price of the growth of memory to cover the word at the offset, or for MSTORE8 the byte (`C_mem`, Yellow Paper Appendix H.1).
+That price is `G_verylow` of 3 (Yellow Paper Appendix G) plus the price of the growth of memory to cover the word at the offset, or for MSTORE8 the byte (C_mem, Yellow Paper Appendix H.1).
 The rules hold at every fork: the three opcodes exist from Frontier, and neither part of the price changes.
 The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
 `Logic.mloadStep_eq_error_of_gas_lt`, `Logic.mstoreStep_eq_error_of_gas_lt` and `Logic.mstore8Step_eq_error_of_gas_lt` (same file) state that the step fails out of gas, on its charge after its pops.
@@ -2611,7 +2611,7 @@ Below 3 gas, `Logic.gas_short` covers these opcodes too, with an error it does n
 The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the offset and the size of memory.
 MLOAD pops one word and pushes one, and MSTORE and MSTORE8 pop two and push none, so they cannot overflow the stack.
 `Logic.price_short_of_keccak256`, `Logic.price_short_of_calldatacopy` and `Logic.price_short_of_codecopy` (`Proofs/Evm/Logic/FaultTables.lean`) are the rules for KECCAK256, CALLDATACOPY and CODECOPY with less gas than their price, with the one-counter meter.
-For KECCAK256 that price is `G_keccak256` of 30 plus `G_keccak256word` of 6 for each word of the size (Yellow Paper Appendix G), plus the price of the growth of memory to cover the range (`C_mem`, Yellow Paper Appendix H.1).
+For KECCAK256 that price is `G_keccak256` of 30 plus `G_keccak256word` of 6 for each word of the size (Yellow Paper Appendix G), plus the price of the growth of memory to cover the range (C_mem, Yellow Paper Appendix H.1).
 For CALLDATACOPY and CODECOPY it is `G_verylow` of 3 plus `G_copy` of 3 for each word of the size (Yellow Paper Appendix G), plus the same price of the growth of memory.
 The rules hold at every fork: the three opcodes exist from Frontier, and no part of the price changes.
 The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
