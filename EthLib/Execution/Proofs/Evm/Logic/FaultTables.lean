@@ -32,13 +32,15 @@ From Glamsterdam, so does SELFDESTRUCT short of the price it knows before it rea
 
 So does MLOAD, MSTORE or MSTORE8 short of its price with the growth of memory.
 
+So does KECCAK256, CALLDATACOPY or CODECOPY short of its price with the growth of memory.
+
 So does a full stack with gas for the price, at an environment opcode that reads a word.
 
 So does one that reads a number, when the number fits a word.
 
 From Istanbul, so does a full stack at SELFBALANCE with gas for the price.
 
-The halt tactic applies all these rules but the last eight.
+The halt tactic applies all these rules but the last nine.
 -/
 
 @[expose] public section
@@ -1188,6 +1190,159 @@ theorem price_short_of_mstore8 {start value : U256} {rest : List U256}
       -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
       (Faulted .outOfGas state substate) :=
   (price_shortG_of_mstore8 hlt hbyte hgas).toSpec
+
+/-- KECCAK256 with less gas than its price with the growth of memory fails out of gas.
+
+The price is `G_keccak256` of 30 plus `G_keccak256word` of 6 a word (Yellow Paper Appendix G).
+
+It adds `C_mem` of the growth (Yellow Paper Appendix H.1).
+
+It fails on the charge, before memory grows. -/
+theorem keccak256Step_eq_error_of_gas_lt {evm : Evm fork Nat} {start size : U256}
+    {rest : List U256}
+    -- The stack holds the start, then the size, on top of `rest`.
+    (hst : evm.stack.val = start :: size :: rest)
+    -- The frame holds less gas than the price of the hash plus the price of the growth of memory.
+    (hgas : evm.gas < keccak256Cost size + (extendMemory evm.memory.size [(start, size)]).cost) :
+    -- The step fails out of gas.
+    keccak256Step evm = .error .outOfGas := by
+  rw [keccak256Step_cons hst]
+  simp only [GasMeter.charge, hgas, ↓reduceIte]
+  rfl
+
+/-- A copy to memory with less gas than its price with the growth of memory fails out of gas.
+
+The price is `base` plus `G_copy` of 3 a word of the size (Yellow Paper Appendix G).
+
+It adds `C_mem` of the growth (Yellow Paper Appendix H.1).
+
+It fails on the charge, before memory grows. -/
+theorem copyToMemory_eq_error_of_gas_lt {base : Nat} {data : ByteArray} {evm : Evm fork Nat}
+    {start offset size : U256} {rest : List U256}
+    -- The stack holds the start in memory, the offset in the source and the size, on top of `rest`.
+    (hst : evm.stack.val = start :: offset :: size :: rest)
+    -- The frame holds less gas than `base` plus 3 a word of the size plus the growth of memory.
+    (hgas : evm.gas < base + 3 * wordCount size.toNat +
+      (extendMemory evm.memory.size [(start, size)]).cost) :
+    -- The step fails out of gas.
+    copyToMemory base data evm = .error .outOfGas := by
+  have hword : GasCosts.OPCODE_COPY_PER_WORD = 3 := rfl
+  rw [copyToMemory_cons hst]
+  dsimp only
+  rw [hword]
+  simp only [GasMeter.charge, hgas, ↓reduceIte]
+  rfl
+
+/-- With the one-counter meter, KECCAK256 short of its price with memory growth halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_keccak256 {start size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds KECCAK256 at the program counter.
+    (hbyte : code[pc] = 0x20)
+    -- The frame holds less gas than the price of the hash plus the price of the growth of memory.
+    (hgas : gas < keccak256Cost size + (extendMemory memory.size [(start, size)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: size :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      instruction_keccak256, keccak256Step_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- With the one-counter meter, KECCAK256 short of its price with memory growth halts the frame. -/
+theorem price_short_of_keccak256 {start size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds KECCAK256 at the program counter.
+    (hbyte : code[pc] = 0x20)
+    -- The frame holds less gas than the price of the hash plus the price of the growth of memory.
+    (hgas : gas < keccak256Cost size + (extendMemory memory.size [(start, size)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: size :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_keccak256 hlt hbyte hgas).toSpec
+
+/-- With the one-counter meter, CALLDATACOPY short of its price with memory growth halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_calldatacopy {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds CALLDATACOPY at the program counter.
+    (hbyte : code[pc] = 0x37)
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
+    (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      instruction_calldatacopy,
+      copyToMemory_eq_error_of_gas_lt (base := GasCosts.OPCODE_CALLDATACOPY_BASE) hst
+        (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- With the one-counter meter, CALLDATACOPY short of its price with memory growth halts the frame.
+-/
+theorem price_short_of_calldatacopy {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds CALLDATACOPY at the program counter.
+    (hbyte : code[pc] = 0x37)
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
+    (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_calldatacopy hlt hbyte hgas).toSpec
+
+/-- With the one-counter meter, CODECOPY short of its price with memory growth halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_codecopy {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds CODECOPY at the program counter.
+    (hbyte : code[pc] = 0x39)
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
+    (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      instruction_codecopy,
+      copyToMemory_eq_error_of_gas_lt (base := GasCosts.OPCODE_CODECOPY_BASE) hst
+        (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- With the one-counter meter, CODECOPY short of its price with memory growth halts the frame. -/
+theorem price_short_of_codecopy {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds CODECOPY at the program counter.
+    (hbyte : code[pc] = 0x39)
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
+    (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_codecopy hlt hbyte hgas).toSpec
 
 open Lean.Parser.Tactic
 
