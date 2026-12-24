@@ -11757,9 +11757,10 @@ So the last step never gives code 400.
 Before Gloas, `getHead_eq_error_iff_of_lt_gloas` and `getHead_ok_iff_of_lt_gloas` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) state exactly when `getHead` fails and succeeds, for every store.
 The viable tree or the first comparison at the justified block decides: a deeper comparison cannot fail once that one succeeds.
 `getWeight_ok_iff_of_lt_gloas` (same file) states exactly when a weight is computed before Gloas.
-`Store.getCurrentSlot_ok_iff` (`Consensus/Proofs/ForkChoice/Store.lean`) states exactly when `getCurrentSlot` reads a slot: the store time is not before genesis and the slot duration is positive.
-The slot is then the time since genesis divided by the slot duration.
-No theorem states exactly when `getHead` fails from Gloas, or when `processSlots` fails.
+`Store.getCurrentSlot_ok_iff` (`Consensus/Proofs/ForkChoice/Store.lean`) states exactly when the store has a current slot: the store time is not before genesis and the slot duration is positive.
+The slot is then the time since genesis divided by the slot duration, rounded down.
+No theorem states exactly when `getHead` fails from Gloas.
+`processSlots_ok_iff` (`Consensus/Proofs/Transition/StateTransition.lean`) reduces the success of `processSlots` to that of its slot steps, but no theorem states exactly which states make a slot step fail.
 So no theorem states exactly which stores make the two answers refuse with code 500.
 `produceAttestationData_ne_internal_of_forwardReachable` (`Consensus/Proofs/BeaconApi/ValidatorDataReachable.lean`) excludes code 500 from the attestation data answer on a store that the handlers build with a forward clock.
 It holds for every request.
