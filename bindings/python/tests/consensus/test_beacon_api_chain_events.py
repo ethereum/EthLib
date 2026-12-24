@@ -194,7 +194,7 @@ def _expected(fork: str, case: Case, before: Check, after: Check) -> list[dict[s
                     },
                 }
             )
-    # Some checks leave out the finalized checkpoint, so only two that give it are compared.
+    # Some checks leave out the finalized checkpoint, so it is compared only when both give it.
     checkpoint = after.get("finalized_checkpoint")
     if checkpoint is not None and before.get("finalized_checkpoint", checkpoint) != checkpoint:
         events.append(

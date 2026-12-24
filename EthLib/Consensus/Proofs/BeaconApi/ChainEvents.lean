@@ -53,7 +53,7 @@ theorem dependentRoot_succ_of_ok {state : BeaconState preset fork} {epoch : Epoc
       simp only [found, reduceCtorEq] at read ⊢
     exact read
 
-/-- A block is not a held ancestor when the store lacks it or holds it off the chain of the node. -/
+/-- The check is false exactly when the store lacks the block or holds it off the node's chain. -/
 theorem isHeldAncestor_eq_false_iff {store : Store preset fork} {node : ForkChoiceNode}
     {root : Root} :
     isHeldAncestor store node root = .ok false ↔
@@ -261,7 +261,7 @@ theorem chainEvents_head_iff {config : Config} {genesisRoot : Root}
 
 /-- A reorganization comes exactly when the head changes and leaves the old head block behind.
 
-The later store then lacks the old head block, or it is not an ancestor of the new head. -/
+The later store then lacks the old head block, or that block is not an ancestor of the new head. -/
 theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
     {before after : Store preset fork} {events : List ChainEvent} {old new : ForkChoiceNode}
     -- The events come with no error.
@@ -282,7 +282,7 @@ theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
 
 /-- Events that come once the old head block leaves the store hold a reorganization.
 
-Before Gloas, an invalid payload removes its block and every descendant from the store. -/
+An invalid payload removes blocks from the store, and the old head block can be one of them. -/
 theorem chainEvents_reorg_of_removed {config : Config} {genesisRoot : Root}
     {before after : Store preset fork} {events : List ChainEvent} {old : ForkChoiceNode}
     -- The events come with no error.

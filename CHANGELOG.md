@@ -7069,8 +7069,9 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean and in the Python bindings, the events of the fork choice no longer fail with an unknown block when an invalid payload removes the old head block ([#7285](https://github.com/ethereum/EthLib/pull/7285)).
-  When they come with no error, they hold a head event and a reorganization, whose depth is measured on the blocks of the earlier store.
+- In Lean and in the Python bindings, the events of the fork choice no longer fail on the old head block when an invalid payload removes it ([#7285](https://github.com/ethereum/EthLib/pull/7285)).
+  The depth of the reorganization is measured on the blocks of the earlier store.
+  On the pinned case `bellatrix/sync/optimistic/pyspec_tests/from_syncing_to_invalid` they give a head event and a reorganization of depth 3, which the Python suite checks.
   `BeaconApi.commonAncestorSlot` takes the store before the change and the store after it, where it took the store after it.
   `BeaconApi.isHeldAncestor` (new, `Consensus/BeaconApi/ChainEvents.lean`) is false on a block that the store lacks.
   `chainEvents_reorg_iff` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) now gives the case of a later store that lacks the old head block.
