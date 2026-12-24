@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, at every fork, the simulated logs of each result of a block are the logs of its receipt with logs from `0xee…ee` inserted, in the same order ([#7259](https://github.com/ethereum/EthLib/pull/7259)).
-  `SimulatedLogsExtend` (new, `Execution/Proofs/Evm/Call/SimulatedLogs.lean`) states that one list of logs is another with logs from `SIMULATED_TRANSFER_ADDRESS` inserted.
-  `simulatedLogsExtend_processMessage` and `simulatedLogsExtend_processCreateMessage` (new, same file), `simulatedLogsExtend_processMessageCall` and `simulatedLogsExtend_processTransaction` (new, `Execution/Proofs/Transactions/SimulatedLogs.lean`), and `applyTransaction_simulatedLogsExtend`, `applyTransactions_simulatedLogsExtend` and `runBody_simulatedLogsExtend` (new, `Execution/Proofs/Blocks/SimulatedLogs.lean`) carry it from a message to a block.
+- In Lean, at every fork, each call of `eth_simulateV1` reports with traced transfers the logs it reports without, with transfer logs from `0xee…ee` inserted before Glamsterdam only, in the same order ([#7259](https://github.com/ethereum/EthLib/pull/7259)).
+  `SimulatedLogsExtend` (new, `Execution/Proofs/Evm/Call/SimulatedLogs.lean`) states that one list of logs is another with such transfer logs inserted, with `refl`, `append`, `sublist`, `eq_filter`, `eq_of_glamsterdam` and `pushTransfer` (new, same file).
+  `simulatedLogsExtend_processMessage` and `simulatedLogsExtend_processCreateMessage` (new, same file), `simulatedLogsExtend_processMessageCall` and `simulatedLogsExtend_processTransaction` (new, `Execution/Proofs/Transactions/SimulatedLogs.lean`), `applyTransaction_simulatedLogsExtend`, `applyTransactions_simulatedLogsExtend` and `runBody_simulatedLogsExtend` (new, `Execution/Proofs/Blocks/SimulatedLogs.lean`) carry it from a message to a block, and `simulateBlock_callLogs` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) to the calls of a simulated block.
+  The equal lists of logs from Glamsterdam now follow from the extension, so the separate proof of them is gone.
   The numbers of the logs in an answer of `eth_simulateV1` stay unrelated.
   No existing statement changes.
 

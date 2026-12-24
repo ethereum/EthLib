@@ -15,6 +15,9 @@ Only the logs of the call results read that choice.
 Take a simulation whose blocks are each from Glamsterdam or without transactions.
 
 It gives the same answer with transfers traced or not.
+
+At every fork, each call reports the same logs with transfers traced or not, but for the transfer
+logs from `0xee…ee` that tracing inserts before Glamsterdam.
 -/
 
 @[expose] public section
@@ -111,6 +114,28 @@ theorem simulateBlock_json_trace {chain chain' : BlockChain} {base : RecentBlock
     have same := callsJson_trace (b := b) (by rw [← hb]; exact runBody_simulatedLogs hfork hres)
     unfold SimulatedBlock.json
     rw [same]
+  · simp [throw, throwThe, MonadExceptOf.throw] at h
+
+/-- At every fork, each call of a simulated block reports, with transfers traced, the logs it
+reports without, with transfer logs from `0xee…ee` inserted before Glamsterdam. -/
+theorem simulateBlock_callLogs {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
+    {number time : Nat} {request : BlockStateCall} {validation : Bool} {budget budget' : Nat}
+    {b : SimulatedBlock}
+    -- The block simulates to `b`.
+    (h : simulateBlock chain base fork number time request validation budget =
+      .ok (chain', budget', b)) :
+    -- Each result's logs with traced transfers extend those without, at the same position.
+    List.Forall₂ (fun (result : TransactionResult) (receipt : _ × Receipt b.record.fork) =>
+        Evm.SimulatedLogsExtend b.record.fork (callLogs true receipt.2 result)
+          (callLogs false receipt.2 result))
+      b.results b.record.receipts := by
+  simp only [simulateBlock] at h
+  split at h
+  · simp only [bind_ok_iff, mapError_ok_iff] at h
+    obtain ⟨-, -, _, -, -, -, -, -, -, -, _, -, res, hres, _, -, hEq⟩ := h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hEq
+    obtain ⟨-, -, rfl⟩ := hEq
+    simpa only [callLogs, ↓reduceIte, Bool.false_eq_true] using runBody_simulatedLogsExtend hres
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- A block without transactions has an empty list of call results, with transfers traced or not. -/
