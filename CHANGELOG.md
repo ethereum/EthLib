@@ -22,8 +22,7 @@ Not yet released.
   `AttestationCheck.validatorKeys_prefix` (new, same file as the first) shows that those keys are a prefix of the keys of the last state of the run.
   `BlockLedger.StartKept` (new, `Consensus/Proofs/Transition/BlockLedger.lean`) names a step that keeps the start index of the deposit requests.
   `startKeptLaws`, `startKept_addValidatorToRegistry`, `startKept_slashValidator`, `startKept_processAttestation` and `startKept_processBlockExecution` (new, same file) show that the steps of an epoch, a new validator, a slashing, an attestation and the payload of a block keep it.
-  `BlockLedger.StartKept` and `BlockLedger.startKeptLaws` (new, `Consensus/Proofs/Transition/BlockLedger.lean`) show that the steps of an epoch and the slashings, attestations and payload of a block keep the start index of the deposit requests.
-  `AttestationCheck.validatorKeys_eq`, `AttestationCheck.validatorKeys_prefix` (new, `Consensus/Proofs/DirectSafety/Attestations.lean`) and `SlashingTurn.validatorKeys_eq` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) show that the checks and the attester slashings of a block read the keys of the state before the block.
+
 - In Lean, `Store.getProposerHead` fails with the unknown block error on a head whose parent the store does not hold ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
   So it has no answer while a reachable store holds only its anchor block, as at genesis, if that block is not its own parent.
   `Store.getProposerHead_eq_error_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHead.lean`) states the error for any store.
