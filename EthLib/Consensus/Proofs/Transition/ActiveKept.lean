@@ -781,34 +781,24 @@ private theorem blockKeeps_updateRegistryEntryElectra {activationEpoch : Epoch} 
       (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < activationEpoch.toNat)
     (computed : updateRegistryEntryElectra config activationEpoch state index = .ok after) :
     BlockKeeps state after := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, found, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, set⟩ := computed
-    exact blockKeeps_setValidatorAt found set (fun _ _ => by simp only [isActiveValidator])
+  obtain ⟨validator, found, ⟨-, _, -, set⟩ | ⟨-, active, i, converted, exited⟩ |
+      ⟨-, -, eligible, set⟩ | ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps computed
+  · exact blockKeeps_setValidatorAt found set (fun _ _ => by simp only [isActiveValidator])
       (fun far assigned => absurd far assigned)
-  split at computed
-  · rename_i active
-    simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨i, converted, exited⟩ := computed
-    have indexEq : i.toNat = index := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
+  · have indexEq : i.toNat = index := (ofNatChecked_ok_iff.mp converted).2
     refine blockKeeps_initiateValidatorExit (fun v read _ => ?_) exited
     have same : getValidator state i = .ok validator := by
       simpa [getValidator_eq_getValidatorAt, indexEq] using found
     obtain rfl := Except.ok.inj (read.symm.trans same)
     simp only [Bool.and_eq_true] at active
     exact activationLe_of_active active.1
-  split at computed
-  · rename_i eligible
-    simp only [isEligibleForActivation, Bool.and_eq_true, beq_iff_eq] at eligible
+  · simp only [isEligibleForActivation, Bool.and_eq_true, beq_iff_eq] at eligible
     -- Neither the far-future epoch nor the new one is at or before the fixed epoch.
-    exact blockKeeps_setValidatorAt found (liftAccessor_ok.mp computed)
+    exact blockKeeps_setValidatorAt found set
       (fun _ le => isActiveValidator_eq_of_activation
         (.inl eligible.2) (activityFixedEpoch_lt_of_toNat_lt later) le)
       (fun far assigned => absurd far assigned)
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ BlockKeeps.refl _
+  · exact BlockKeeps.refl _
 
 /-- Before Electra, the registry updates of one validator keep activity up to the fixed epoch.
 

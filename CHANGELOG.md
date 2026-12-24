@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `updateRegistryEntryElectra_steps` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states the outcome of one registry update from Electra ([#7273](https://github.com/ethereum/EthLib/pull/7273)).
+  After it reads the validator, the update queues it for eligibility, ejects it, activates it or leaves the state unchanged, and each case carries the checks that failed before it.
+  The 18 proofs that unfolded the update for this, at 19 places, now read it from the lemma; `sameSizes_updateRegistryEntryElectra` is one of them.
+  No existing statement changes.
+
 - In Lean, seven more proofs about a request for a partial withdrawal read `requestPartialWithdrawal_steps` or `requestPartialWithdrawal_cases` in place of their own walk through `requestPartialWithdrawal` ([#7270](https://github.com/ethereum/EthLib/pull/7270)).
   They are `registryLifecycle_requestPartialWithdrawal` and `UnassignedKept.requestPartialWithdrawal` in `Consensus/Proofs/Transition/RegistryLifecycle.lean`, and in the same folder `blockKeeps_requestPartialWithdrawal` (`ActiveKept.lean`), `builderFrame_requestPartialWithdrawal` (`BuilderDebtBid.lean`), `partialWithdrawal_call` (`DepartureQueue/Sites.lean`), `partialWithdrawal_queueAppend` (`EffectiveFall.lean`) and `pendingPartialsKept_withdrawalRequest` (`PartialWithdrawalQueueBound.lean`).
   No existing statement changes.

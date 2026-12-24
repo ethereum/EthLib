@@ -2659,12 +2659,9 @@ private theorem CapStep.registryElectra
       -- Under those two conditions, the scheduled keys keep their activation reserve.
       (s.finalizedCheckpoint.epoch < FAR_FUTURE_EPOCH → UnassignedEligibleBalance s →
         ScheduledFree s → ScheduledFree t) := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, set⟩ := ok
-    refine ⟨CapStep.setValidatorAt found (by exact UInt64.le_refl _)
+  obtain ⟨v, found, ⟨queued, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, eligible, set⟩ |
+      ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps ok
+  · refine ⟨CapStep.setValidatorAt found (by exact UInt64.le_refl _)
       (by exact id) set, ?_, (fun _ held =>
         held.transfer (.setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩)
           (by obtain ⟨_, rfl⟩ := setValidatorAt_ok set; exact UInt64.le_refl _)
@@ -2675,7 +2672,6 @@ private theorem CapStep.registryElectra
       intro pending
       obtain ⟨_, _, unslashed⟩ := held i v (getValidatorAt_eq_ok_iff.mp found) pending
       refine ⟨pending, UInt64.le_refl _, fun _ => ?_, unslashed⟩
-      have queued : isEligibleForActivationQueue preset f v = true := by assumption
       simp only [isEligibleForActivationQueue, Bool.and_eq_true, beq_iff_eq] at queued
       split at queued
       · exact UInt64.le_trans activation (of_decide_eq_true queued.2)
@@ -2683,31 +2679,25 @@ private theorem CapStep.registryElectra
     · intro _ _ candidate
       exact preKeyCharge_setValidatorAt candidate found set rfl rfl id
         (fun pending assigned => (assigned pending).elim)
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, exited⟩ := ok
-    exact ⟨(CapStepR.exit exited).1, (fun _ => (CapStepR.exit exited).2.1),
+  · exact ⟨(CapStepR.exit exited).1, (fun _ => (CapStepR.exit exited).2.1),
       (CapStepR.exit (config := config) exited).2.2.1,
       fun _ _ => (CapStepR.exit (config := config) exited).2.2.2.1,
       fun _ _ => (CapStepR.exit (config := config) exited).2.2.2.2⟩
-  split at ok
-  · have set := liftAccessor_ok.mp ok
-    refine ⟨CapStep.setValidatorAt found (by exact UInt64.le_refl _) (by exact id) set
+  · refine ⟨CapStep.setValidatorAt found (by exact UInt64.le_refl _) (by exact id) set
       (assigned := fun assigned => (assigned (activationEpoch_of_isEligibleForActivation
-        (by assumption))).elim), ?_, (fun _ held =>
+        eligible)).elim), ?_, (fun _ held =>
           held.transfer (.setValidatorAt found set
             ⟨fun assigned => (assigned (activationEpoch_of_isEligibleForActivation
-              (by assumption))).elim, fun _ => rfl⟩)
+              eligible)).elim, fun _ => rfl⟩)
             (by obtain ⟨_, rfl⟩ := setValidatorAt_ok set; exact UInt64.le_refl _)
             (by obtain ⟨_, rfl⟩ := setValidatorAt_ok set; exact fun _ _ => id)), ?_, ?_⟩
     · intro _ held
       apply held.setValidatorAt found set
       intro _
-      have pending := activationEpoch_of_isEligibleForActivation (by assumption)
+      have pending := activationEpoch_of_isEligibleForActivation eligible
       obtain ⟨_, eligible, unslashed⟩ := held i v (getValidatorAt_eq_ok_iff.mp found) pending
       exact ⟨pending, UInt64.le_refl _, eligible, unslashed⟩
     · intro held finite candidate
-      have eligible : isEligibleForActivation s v = true := by assumption
       have pending := activationEpoch_of_isEligibleForActivation eligible
       apply preKeyCharge_setValidatorAt candidate found set rfl rfl
         (fun assigned => (assigned pending).elim)
@@ -2721,7 +2711,6 @@ private theorem CapStep.registryElectra
       rw [equal] at strict
       omega
     · intro finite funded held
-      have eligible : isEligibleForActivation s v = true := by assumption
       have pending := activationEpoch_of_isEligibleForActivation eligible
       apply held.setValidatorAt set
       intro _ _
@@ -2736,7 +2725,7 @@ private theorem CapStep.registryElectra
         rw [equal] at strict
         omega
       exact ⟨minimum notFar, fun _ => ⟨b, read, low⟩, unslashed⟩
-  · cases ok; exact ⟨CapStepR.refl _, fun _ => id, fun _ => id, fun _ _ _ _ => Nat.le_refl _,
+  · exact ⟨CapStepR.refl _, fun _ => id, fun _ => id, fun _ _ _ _ => Nat.le_refl _,
       fun _ _ => id⟩
 
 private theorem CapStepR.registry
