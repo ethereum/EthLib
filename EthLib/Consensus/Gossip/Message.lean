@@ -84,7 +84,8 @@ def validate (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
     (blockHashOf : BlockHashOf preset fork) (seen : Seen) (store : Store preset fork) (statuses :
         PayloadStatuses) (currentTimeMs : UInt64) :
     GossipMessage preset fork → Except ForkChoiceError ValidationResult
-  | .attesterSlashing slashing => validateAttesterSlashing config checks seen store slashing
+  | .attesterSlashing slashing =>
+    validateAttesterSlashing config checks seen store slashing currentTimeMs
   | .proposerSlashing slashing => validateProposerSlashing config checks seen store slashing
   | .voluntaryExit signed => validateVoluntaryExit config checks seen store signed currentTimeMs
   | .blsToExecutionChange _ signed =>

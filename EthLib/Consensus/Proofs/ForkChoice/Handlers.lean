@@ -1201,6 +1201,9 @@ theorem validateOnBlock_ok {checks : SignatureChecks} {sources : BlockSources pr
     obtain ⟨_, _, valid⟩ := valid
     split at valid
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
+    -- From Fulu, the check of the attester slashings comes before the data.
+    split at valid
+    case isFalse => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
     simp only [bind_ok_iff] at valid
     obtain ⟨_, available, after, transition, valid⟩ := valid
     -- The merge check returns the state of the transition, or fails.
@@ -1214,6 +1217,66 @@ theorem validateOnBlock_ok {checks : SignatureChecks} {sources : BlockSources pr
       · simpa [pure, Except.pure] using valid
     subst same
     exact ⟨available, mapError_ok_iff.mp transition⟩
+
+/-- From Fulu, a block that passes the checks meets the rule of attester slashings of EIP-8560.
+
+EIP-8560, §Blocks. -/
+theorem validateOnBlock_attesterSlashingsAllowed {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the state after it.
+    {blockRoot : Root} {state : BeaconState preset fork}
+    -- The checks of the block pass and give the state `state`.
+    (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state) :
+    -- The fork is before Fulu, or the block is before the epoch, or it has no attester slashing.
+    attesterSlashingsAllowed config signed.message = true := by
+  unfold validateOnBlock at valid
+  dsimp only at valid
+  cases found : store.blockStates[signed.message.parentRoot]? with
+  | none =>
+    simp [blockState, found, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
+  | some pre =>
+    simp only [blockState, found, bind_ok_iff] at valid
+    obtain ⟨a, ha, _, _, _, _, valid⟩ := valid
+    simp only [pure, Except.pure, Except.ok.injEq] at ha
+    subst ha
+    split at valid
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
+    simp only [bind_ok_iff] at valid
+    obtain ⟨_, _, valid⟩ := valid
+    split at valid
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
+    simp only [bind_ok_iff] at valid
+    obtain ⟨_, _, valid⟩ := valid
+    split at valid
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
+    -- The check of the attester slashings throws unless they are allowed.
+    split at valid
+    · assumption
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
+
+/-- From Fulu, a block that passes the checks from the disabled epoch has no attester slashing.
+
+EIP-8560, §Blocks. -/
+theorem validateOnBlock_attesterSlashings_empty {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the state after it.
+    {blockRoot : Root} {state : BeaconState preset fork}
+    -- The checks of the block pass and give the state `state`.
+    (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The block is of the disabled epoch or later.
+    (disabled : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤
+      computeEpochAtSlot preset signed.message.slot) :
+    -- The block carries no attester slashing.
+    signed.message.body.attesterSlashings.data.isEmpty = true := by
+  have allowed := validateOnBlock_attesterSlashingsAllowed valid
+  simp only [attesterSlashingsAllowed, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
+    decide_eq_true_eq] at allowed
+  rcases allowed with (before | early) | empty
+  · exact absurd fulu before
+  · exact absurd early (UInt64.not_lt.mpr disabled)
+  · exact empty
 
 /-- A block that passes the checks is not from the future, and is after the finalized slot. -/
 theorem validateOnBlock_checks {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -1824,6 +1887,9 @@ theorem validateOnBlock_merge {checks : SignatureChecks} {sources : BlockSources
   obtain ⟨_, _, valid⟩ := valid
   split at valid
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
+  -- From Fulu, the check of the attester slashings comes before the data.
+  split at valid
+  case isFalse => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
   simp only [bind_ok_iff] at valid
   -- The merge test holds, so the step after the transition is the merge check.
   obtain ⟨_, _, _, _, _, checked, _⟩ := valid
@@ -1863,6 +1929,7 @@ theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
   obtain ⟨p, pFound, _, available, transition⟩ := validateOnBlock_ok valid
   have same : p = pre := Option.some.inj (pFound.symm.trans parent)
   subst p
+  have allowed := validateOnBlock_attesterSlashingsAllowed valid
   have merge := fun (bellatrix : fork = .bellatrix)
       (range : .bellatrix ≤ fork ∧ fork < .glamsterdam)
       (h : isMergeTransitionBlock pre signed.message.body range = true) =>
@@ -1870,7 +1937,7 @@ theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
   unfold validateOnBlock
   simp only [blockState, otherParent, pure, Except.pure, bind, Except.bind, payload, clock,
     UInt64.not_lt.mpr notFuture, ↓reduceIte, start, Except.mapError,
-    UInt64.not_le.mpr above, ancestor, ne_eq, not_true_eq_false, available, transition]
+    UInt64.not_le.mpr above, ancestor, ne_eq, not_true_eq_false, allowed, available, transition]
   split
   · rename_i bellatrix
     split

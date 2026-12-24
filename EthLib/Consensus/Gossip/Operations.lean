@@ -102,10 +102,34 @@ def isSlashableIndex (state : BeaconState preset fork) (index : ValidatorIndex) 
   -- An index that names no validator is not slashable.
   | none => false
 
-/-- The checks of an attester slashing on its topic. -/
+/-- Whether the topic still takes attester slashings, at a time in milliseconds.
+
+From Fulu, it does while `ATTESTER_SLASHINGS_DISABLED_EPOCH` is still in the future by the clock.
+
+The networking specification adds `MAXIMUM_GOSSIP_CLOCK_DISPARITY` to the clock.
+
+So the pause starts that much early.
+
+Before Fulu it reads no clock.
+
+EIP-8560, §Attester Slashings Outside Blocks.
+
+The Fulu networking specification, §Modified `attester_slashing`. -/
+def attesterSlashingsOpen (config : Config) (store : Store preset fork) (currentTimeMs : UInt64) :
+    Except ForkChoiceError Bool :=
+  if .fusaka ≤ fork then
+    store.isFutureEpoch config config.ATTESTER_SLASHINGS_DISABLED_EPOCH currentTimeMs
+  else pure true
+
+/-- The checks of an attester slashing on its topic, at a time in milliseconds.
+
+From Fulu they first read the clock, against `ATTESTER_SLASHINGS_DISABLED_EPOCH`. -/
 def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (slashing : AttesterSlashing preset fork) :
-    Except ForkChoiceError ValidationResult :=
+    (store : Store preset fork) (slashing : AttesterSlashing preset fork)
+    (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult := do
+  -- From Fulu, IGNORE unless `ATTESTER_SLASHINGS_DISABLED_EPOCH` is still in the future.
+  let opened ← attesterSlashingsOpen config store currentTimeMs
+  (ignoreUnless opened "attester slashings are disabled").andThenM fun _ =>
   -- The validators that both attestations name.
   let slashable := slashableIndices slashing
   -- IGNORE unless one of them is not yet among the validators of valid attester slashings.

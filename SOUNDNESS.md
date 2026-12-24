@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1488 | 99 |
-| altair | 1508 | 101 |
-| bellatrix | 1517 | 101 |
-| shapella | 1528 | 101 |
-| dencun | 1540 | 101 |
-| pectra | 1567 | 101 |
-| fusaka | 1574 | 101 |
-| glamsterdam | 1685 | 107 |
+| phase0 | 1490 | 99 |
+| altair | 1510 | 101 |
+| bellatrix | 1519 | 101 |
+| shapella | 1530 | 101 |
+| dencun | 1542 | 101 |
+| pectra | 1569 | 101 |
+| fusaka | 1576 | 101 |
+| glamsterdam | 1687 | 107 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -9741,6 +9741,25 @@ So a block at the first slot of an epoch is covered from any state `x` in the ep
 
 The pairs of headers are left out: they arise only from a proposer slashing that a tail already processed, so that run already slashed the key.
 The relation of signatures is an argument; the theorems say who signed only when it is the relation of real signatures.
+
+From Fulu, EIP-8560 pauses attester slashings from `ATTESTER_SLASHINGS_DISABLED_EPOCH`, 501248 on mainnet and `FAR_FUTURE_EPOCH` on minimal (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End; the Fulu fork choice specification, §Configs).
+`Store.validateOnBlock` fails on a block of that epoch or later whose body holds an attester slashing (`validateOnBlock_attesterSlashings_empty`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
+The block topic rejects such a block, after it ignores a block of an already seen slot and proposer (`validateBeaconBlock_eq`, `validateGloasBeaconBlock_eq`, `Consensus/Proofs/Gossip/Block.lean`).
+So no new block that the store validates from that epoch applies an attester slashing.
+A block whose root the store already holds passes `onBlock` without being validated again, so the statement covers only new blocks.
+
+The attester slashing topic ignores every slashing from that epoch, by the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, before any other check (`validateAttesterSlashing_of_closed`, `Consensus/Proofs/Gossip/Operations.lean`).
+A slashing given to the store handler directly still marks its validators as equivocators.
+EIP-8560 requires the node not to call that handler in the window; the Fulu fork choice specification does not encode it, and neither does EthLib.
+
+The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
+In that window, accountable safety means that evidence identifying the keys that signed conflicting votes exists, not that a block slashes them.
+`processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) takes a block whose body holds that slashing; from Fulu, no block that the store newly validates in the window meets that premise.
+Proposer slashings are not paused: the block handler and the block topic of Fulu and Gloas check only attester slashings, and their state transition still processes proposer slashings.
+
+The pause ends at Izar, which EthLib does not define, and Izar accepts no slashing of messages signed before it (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, Security Considerations, the paragraph "The return of the penalty at Izar does not reach back").
+So no attester slashing punishes an offense committed while the pause applies, nor an earlier offense whose proof no block included before `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
+Such offenses stay attributable, since blocks still include attestations, and penalizing them takes an irregular state change.
 
 `source_safety` (`DirectSafety/SourceSafety.lean`) replaces the observed drift of `accountable_safety` by a source envelope for each tail (`sourceDrift`, `DirectSafety/IntervalBounds.lean`).
 `derivedDrift_le_sources` shows that the drift of a tail is at most its envelope.

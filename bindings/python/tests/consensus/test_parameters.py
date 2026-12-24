@@ -83,6 +83,17 @@ NOT_IN_CONFIG = {
     "MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST",
 }
 
+# Configuration values that EthLib holds and the pinned files lack, with their values.
+# The release v1.7.3 of consensus-specs adds the epoch of EIP-8560 to both files.
+AFTER_RELEASE = {
+    "ATTESTER_SLASHINGS_DISABLED_EPOCH": {"mainnet": "501248", "minimal": "18446744073709551615"},
+}
+
+
+def _after_release(name: str) -> dict[str, JsonValue]:
+    """The values of a configuration that the pinned file lacks, as the file would write them."""
+    return {key: values[name] for key, values in AFTER_RELEASE.items()}
+
 
 def _load(relative: str) -> dict[str, JsonValue]:
     # The base loader reads every scalar as text, so hex keeps its length and its leading zeros.
@@ -161,6 +172,8 @@ def test_config(name: str) -> None:
     source = _load(f"configs/{name}.yaml")
     assert NOT_IN_CONFIG <= set(source)
     expected = {key: value for key, value in source.items() if key not in NOT_IN_CONFIG}
+    assert not set(AFTER_RELEASE) & set(source)
+    expected.update(_after_release(name))
     assert consensus.config(name) == _canonical(expected)
 
 
@@ -177,6 +190,13 @@ NETWORKS = {
 NOT_IN_NETWORK = {
     "sepolia": {"MIN_TRANSACTION_GAS", "CONFIRMATION_BYZANTINE_THRESHOLD"},
     "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD"},
+}
+
+# The values that a network file lacks, which Lean takes from the table of EIP-8560.
+# EIP-8560 (section Activation and End, cited in Consensus/Config.lean) sets each epoch.
+FROM_EIP = {
+    "sepolia": {"ATTESTER_SLASHINGS_DISABLED_EPOCH": "373880"},
+    "hoodi": {"ATTESTER_SLASHINGS_DISABLED_EPOCH": "148672"},
 }
 
 # The values that a network file derives from others, which the configuration in Lean leaves out.
@@ -204,13 +224,14 @@ def test_network_config(name: str) -> None:
         "MESSAGE_DOMAIN_INVALID_SNAPPY",
         "MESSAGE_DOMAIN_VALID_SNAPPY",
     }
-    assert set(held) - set(source) == NOT_IN_NETWORK[name]
+    assert set(held) - set(source) == NOT_IN_NETWORK[name] | set(FROM_EIP[name])
     assert set(source) - set(held) - NOT_IN_CONFIG == DERIVED
     expected = {key: value for key, value in source.items() if key in held}
     assert {key: held[key] for key in expected} == _canonical(expected)
     assert {key: held[key] for key in NOT_IN_NETWORK[name]} == {
         key: mainnet[key] for key in NOT_IN_NETWORK[name]
     }
+    assert {key: held[key] for key in FROM_EIP[name]} == _canonical(FROM_EIP[name])
 
 
 @pytest.mark.parametrize("name", NETWORKS)

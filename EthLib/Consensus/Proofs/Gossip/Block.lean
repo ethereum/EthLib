@@ -121,7 +121,7 @@ variable {future : Bool} {finalizedSlot : Slot} {parent : BeaconBlock preset for
   {parentState state : BeaconState preset fork} {proposer : Validator} {valid : Bool}
   {payload : ValidationResult} {finalizedBlock : Root} {expected : ValidatorIndex}
 
-/-- A block whose parent the node has not seen is ignored, after the first three checks. -/
+/-- A block whose parent the node has not seen is ignored, after the first four checks. -/
 theorem validateBeaconBlock_of_unknown_parent
     -- The fork is before Gloas.
     (gloas : ¬ .glamsterdam ≤ fork)
@@ -137,6 +137,9 @@ theorem validateBeaconBlock_of_unknown_parent
       .ok ((ignoreUnless (!seen.proposerSlots.contains
           (signed.message.slot, signed.message.proposerIndex))
           "block is not the first valid block for this slot and proposer").andThen fun _ =>
+        -- From Fulu, REJECT a block with an attester slashing from the disabled epoch.
+        (rejectUnless (attesterSlashingsAllowed config signed.message)
+          "block contains attester slashings").andThen fun _ =>
         -- IGNORE when the slot of the block is in the future.
         (ignoreUnless (!future) "block is from a future slot").andThen fun _ =>
         -- IGNORE unless the slot of the block is after `finalizedSlot`.
@@ -146,8 +149,8 @@ theorem validateBeaconBlock_of_unknown_parent
         .ignore "block's parent has not been seen") := by
   unfold validateBeaconBlock
   simp only [gloas, dite_false, clock, start, unknown, bind, Except.bind, pure, Except.pure,
-    Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
-    apply_ite (Except.ok (ε := ForkChoiceError))]
+    Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM,
+    rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- The outcome of a block is its chain of checks, in order, once its inputs are computed. -/
 theorem validateBeaconBlock_eq
@@ -182,6 +185,9 @@ theorem validateBeaconBlock_eq
       .ok ((ignoreUnless (!seen.proposerSlots.contains
           (signed.message.slot, signed.message.proposerIndex))
           "block is not the first valid block for this slot and proposer").andThen fun _ =>
+        -- From Fulu, REJECT a block with an attester slashing from the disabled epoch.
+        (rejectUnless (attesterSlashingsAllowed config signed.message)
+          "block contains attester slashings").andThen fun _ =>
         -- IGNORE when the slot of the block is in the future.
         (ignoreUnless (!future) "block is from a future slot").andThen fun _ =>
         -- IGNORE unless the slot of the block is after `finalizedSlot`.
@@ -215,7 +221,9 @@ theorem validateBeaconBlock_eq
   cases payload <;> simp only [ValidationResult.andThenM, ValidationResult.andThen, pure,
     Except.pure, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- Once its inputs are computed, a block with a known parent state is ignored in five cases. -/
+/-- Once its inputs are computed, a block with a known parent state is ignored in five cases.
+
+After the first of them, the block must pass the check of its attester slashings. -/
 theorem validateBeaconBlock_ignored
     -- The fork is before Gloas.
     (gloas : ¬ .glamsterdam ≤ fork)
@@ -247,15 +255,17 @@ theorem validateBeaconBlock_ignored
         .ok (.ignore reason)) ↔
       -- A valid block had its slot and its proposer already.
       (signed.message.slot, signed.message.proposerIndex) ∈ seen.proposerSlots ∨
-        -- Or the slot of the block is in the future.
-        future = true ∨
-        -- Or the slot of the block is at most `finalizedSlot`.
-        signed.message.slot ≤ finalizedSlot ∨
-        -- Or, from Capella, the payload of the parent is invalid.
-        (.shapella ≤ fork ∧
-          statuses.get signed.message.parentRoot = PAYLOAD_STATUS_INVALIDATED) ∨
-        -- Or it is signed and the payload checks ignore it, which happens only at Bellatrix.
-        (valid = true ∧ ∃ reason, payload = .ignore reason) := by
+        -- Or its attester slashings are allowed, and one of the later cases holds.
+        attesterSlashingsAllowed config signed.message = true ∧
+          -- The slot of the block is in the future.
+          (future = true ∨
+          -- Or the slot of the block is at most `finalizedSlot`.
+          signed.message.slot ≤ finalizedSlot ∨
+          -- Or, from Capella, the payload of the parent is invalid.
+          (.shapella ≤ fork ∧
+            statuses.get signed.message.parentRoot = PAYLOAD_STATUS_INVALIDATED) ∨
+          -- Or it is signed and the payload checks ignore it, which happens only at Bellatrix.
+          (valid = true ∧ ∃ reason, payload = .ignore reason)) := by
   rw [validateBeaconBlock_eq gloas clock start known parentKnown head found signature
     payloadChecks checkpoint proposerOf]
   simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
@@ -293,6 +303,8 @@ theorem validateBeaconBlock_eq_accept
     validateBeaconBlock config checks seen store statuses signed currentTimeMs = .ok accept ↔
       -- No valid block had its slot and its proposer.
       (signed.message.slot, signed.message.proposerIndex) ∉ seen.proposerSlots ∧
+        -- From Fulu, no attester slashing in a block of the disabled epoch or later.
+        attesterSlashingsAllowed config signed.message = true ∧
         -- The slot of the block is not in the future.
         future = false ∧
         -- The slot of the block is after `finalizedSlot`.
@@ -377,6 +389,9 @@ theorem validateGloasBeaconBlock_eq
       .ok ((ignoreUnless (!seen.proposerSlots.contains
           (signed.message.slot, signed.message.proposerIndex))
           "block is not the first valid block for this slot and proposer").andThen fun _ =>
+        -- REJECT a block with an attester slashing from the disabled epoch.
+        (rejectUnless (attesterSlashingsAllowed config signed.message)
+          "block contains attester slashings").andThen fun _ =>
         -- IGNORE when the slot of the block is in the future.
         (ignoreUnless (!future) "block is from a future slot").andThen fun _ =>
         -- IGNORE unless the slot of the block is after `finalizedSlot`.
@@ -444,6 +459,8 @@ theorem validateGloasBeaconBlock_eq_accept
     validateGloasBeaconBlock config checks seen store gloas signed currentTimeMs = .ok accept ↔
       -- No valid block had its slot and its proposer.
       (signed.message.slot, signed.message.proposerIndex) ∉ seen.proposerSlots ∧
+        -- A block of `ATTESTER_SLASHINGS_DISABLED_EPOCH` or later has no attester slashing.
+        attesterSlashingsAllowed config signed.message = true ∧
         -- The slot of the block is not in the future.
         future = false ∧
         -- The slot of the block is after `finalizedSlot`.
@@ -485,8 +502,13 @@ theorem isPayloadVerified_of_validateGloasBeaconBlock
     store.isPayloadVerified gloas signed.message.parentRoot = true := by
   cases verified : store.isPayloadVerified gloas signed.message.parentRoot
   · unfold validateGloasBeaconBlock at accepted
-    simp only [known, full, verified, beq_self_eq_true, Bool.not_true, Bool.false_or,
-      ignoreUnless_andThenM, rejectUnless_andThenM, bind, Except.bind] at accepted
+    -- A block whose attester slashings are not allowed is not accepted either.
+    cases allowed : attesterSlashingsAllowed config signed.message
+    · simp only [allowed, ignoreUnless_andThenM, rejectUnless_andThenM, Bool.false_eq_true,
+        ↓reduceIte] at accepted
+      split at accepted <;> simp [pure, Except.pure] at accepted
+    simp only [known, full, verified, allowed, beq_self_eq_true, Bool.not_true, Bool.false_or,
+      ignoreUnless_andThenM, rejectUnless_andThenM, bind, Except.bind, ↓reduceIte] at accepted
     revert accepted
     repeat' (first | split | intro)
     all_goals simp_all [pure, Except.pure, Except.mapError]

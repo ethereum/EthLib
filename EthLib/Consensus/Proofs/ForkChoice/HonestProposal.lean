@@ -1295,10 +1295,14 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
     simp [computeShufflingDependentSlot, computeShufflingLookaheadStartSlot,
       computeStartSlotAtEpoch, Uint64.mulChecked, Uint64.saturatingSub, bind, Except.bind, pure,
       Except.pure]
+  -- Before Fulu, the handler allows every attester slashing.
+  have allowed : attesterSlashingsAllowed config signed.message = true := by
+    have notFulu : ¬ .fusaka ≤ fork := fun fulu => notBellatrix (Nat.le_trans (by decide) fulu)
+    simp [attesterSlashingsAllowed, notFulu]
   -- The block passes its checks, on the anchor state.
   have valid : ticked.validateOnBlock config .acceptAll sources signed root = .ok post := by
     simp [Store.validateOnBlock, Store.blockState, tickedStates, Store.validateParentPayload,
-      notGloas', tickedSlot, slotOne, tickedFinalized, epochZero, computeStartSlotAtEpoch,
+      notGloas', tickedSlot, slotOne, tickedFinalized, epochZero, computeStartSlotAtEpoch, allowed,
       Uint64.mulChecked, Store.getCheckpointBlock, anchorAncestor, validateDataAvailability,
       notDeneb, ← parentRootDef, transition, bind, Except.bind, pure, Except.pure,
       Except.mapError]

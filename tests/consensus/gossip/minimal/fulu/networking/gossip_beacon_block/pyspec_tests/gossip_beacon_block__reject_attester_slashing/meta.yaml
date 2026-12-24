@@ -1,0 +1,8 @@
+topic: beacon_block
+blocks:
+- {block: 
+    block_0x7f2b248e1a15c9c4da4508b784f4b8c38b5eeaa0095b6894f9b8144ef743cd21}
+messages:
+- {current_time_ms: 6500, message: 
+    block_0xb6ef6f594cea523b9304ac71b24fda37c9c6e54e38d1b84720b844d762c76423, 
+    expected: reject, reason: block contains attester slashings}
