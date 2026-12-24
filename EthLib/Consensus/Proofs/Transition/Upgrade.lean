@@ -426,9 +426,9 @@ theorem ElectraKept.trans {fork : Fork} {first second third : BeaconState preset
   ⟨one.1.trans two.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
     fun position => (two.2.2.2 position).trans (one.2.2.2 position)⟩
 
-/-- From Electra: a queueing of a validator before activation changes only its write-set.
+/-- From Electra: queueing a validator that is not yet active writes only three fields.
 
-The write-set is the registry, the balances and the pending deposits. -/
+They are the registry, the balances and the pending deposits. -/
 theorem queuePreActivation_writes {fork : Fork} {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) :

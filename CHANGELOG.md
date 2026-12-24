@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `queuePreActivation_writes` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that queueing a validator before activation, at the Electra upgrade, writes only the registry, the balances and the pending deposits ([#7234](https://github.com/ethereum/EthLib/pull/7234)).
-  The 8 proofs in 8 files that took that step apart only to reach this fact now read it from the lemma.
+- In Lean, `queuePreActivation_writes` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states that queueing a validator that is not yet active, at the Electra upgrade, writes only the registry, the balances and the pending deposits ([#7234](https://github.com/ethereum/EthLib/pull/7234)).
+  The 8 proofs in 8 files that unfolded the step only to reach this fact now read it from the lemma.
   No existing statement changes.
 
 - In Lean, a full stack halts the frame on a stack overflow at NUMBER, GASLIMIT, GASPRICE, DIFFICULTY before Paris, BASEFEE from London and BLOBBASEFEE from Dencun, with gas for the price ([#7233](https://github.com/ethereum/EthLib/pull/7233)).
