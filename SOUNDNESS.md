@@ -12290,8 +12290,8 @@ The topics and the messages of the event stream are in `Consensus/BeaconApi/Even
 The events of the fork choice are in `Consensus/BeaconApi/ChainEvents.lean` (#2091).
 `chainEvents` compares two stores: a head event comes when the head block changes, or when it stays and its payload moves from empty to full; a reorganization comes when the old head block is not an ancestor of the new head, or the later store lacks it; a finalized event comes when the finalized checkpoint changes.
 `chainEvents_head_iff` and `chainEvents_reorg_iff` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) show when a head event and a reorganization come.
-An invalid payload can remove the old head block from the store, and `chainEvents_reorg_of_removed` shows that the events then hold a reorganization.
-Its depth counts from the old head to the common ancestor along the blocks of the earlier store (`commonAncestorSlot_of_removed`).
+An invalid payload can remove the old head block from the store, and `chainEvents_reorg_of_removed` shows that the events, when they come with no error, then hold a reorganization.
+Its depth counts from the old head to the common ancestor along the blocks of the earlier store.
 `chainEvents_head` shows that a head event names the head of the later store and the fork of the epoch of its block, and `chainEvents_dependent_roots_duties` that its two dependent roots are those of the attester duties of its epoch and of the next one, read from the head state; the second needs the next epoch to fit in 64 bits.
 `computeEpochAtSlot_succ_lt` shows that it does for every slot when an epoch has at least two slots.
 The payload status and the version of a head event follow the fork of the head block, not that of the store, whose clock may be past it.

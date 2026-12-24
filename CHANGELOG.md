@@ -7069,6 +7069,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, the events of the fork choice no longer fail with an unknown block when an invalid payload removes the old head block ([#7285](https://github.com/ethereum/EthLib/pull/7285)).
+  When they come with no error, they hold a head event and a reorganization, whose depth is measured on the blocks of the earlier store.
+  `BeaconApi.commonAncestorSlot` takes the store before the change and the store after it, where it took the store after it.
+  `BeaconApi.isHeldAncestor` (new, `Consensus/BeaconApi/ChainEvents.lean`) is false on a block that the store lacks.
+  `chainEvents_reorg_iff` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) now gives the case of a later store that lacks the old head block.
+  `isHeldAncestor_eq_false_iff` and `chainEvents_reorg_of_removed` (new, same file) state the new behavior.
 - In Lean and in the Python bindings, `debug_traceCall` with a block override of the number gives BLOCKHASH the hash of the block of each number ([#7283](https://github.com/ethereum/EthLib/pull/7283)).
   Before, the hashes did not move with the number, so with the number of the next block, BLOCKHASH of the named block read the hash of its parent.
   `renumberedHashes` (new, `Execution/Rpc/TraceCall.lean`) moves them, and `ChainView.prepareTraceCall` uses it.
@@ -7131,12 +7137,6 @@ Not yet released.
   `bindings/contract/contract.json` adds the code 61 and renumbers no other code.
   The codes 54 to 60 stay free, since the pq branch uses or retired them.
   In Python a `ForkChoiceError` may carry it, so handle it where a caller matches on the codes.
-- In Lean and in the Python bindings, the events of the fork choice no longer fail with an unknown block when an invalid payload removes the old head block ([#7285](https://github.com/ethereum/EthLib/pull/7285)).
-  They now hold a head event and a reorganization, whose depth is measured on the blocks of the earlier store.
-  `BeaconApi.commonAncestorSlot` takes the store before the change and the store after it, where it took the store after it.
-  `BeaconApi.isHeldAncestor` (new, `Consensus/BeaconApi/ChainEvents.lean`) is false on a block that the store lacks.
-  `chainEvents_reorg_iff` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) now gives the case of a later store that lacks the old head block.
-  `isHeldAncestor_eq_false_iff`, `commonAncestorSlot_of_removed` and `chainEvents_reorg_of_removed` (new, same file) state the new behavior.
 
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.

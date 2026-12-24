@@ -173,7 +173,7 @@ inductive ChainEventError where
 
 /-- Whether a store holds a block and the block is an ancestor of a node.
 
-A block that a change removed from the store is an ancestor of no node of that store. -/
+It is false on a block that the store lacks. -/
 def isHeldAncestor (store : Store preset fork) (node : ForkChoiceNode) (root : Root) :
     Except ForkChoiceError Bool :=
   -- The ancestor check needs the slot of the block, so it fails on a block the store lacks.

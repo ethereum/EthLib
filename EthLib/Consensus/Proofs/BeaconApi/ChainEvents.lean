@@ -62,16 +62,6 @@ theorem isHeldAncestor_eq_false_iff {store : Store preset fork} {node : ForkChoi
   rw [Std.TreeMap.contains_eq_isSome_getElem?]
   rcases held : store.blocks[root]? with _ | block <;> simp [pure, Except.pure]
 
-/-- The walk to the common ancestor passes a block that the change removed. -/
-theorem commonAncestorSlot_of_removed {before after : Store preset fork}
-    {node : ForkChoiceNode} {steps : Nat} {root : Root} {block : BeaconBlock preset fork}
-    (found : before.blocks[root]? = some block) (removed : after.blocks[root]? = none) :
-    commonAncestorSlot before after node (steps + 1) root =
-      commonAncestorSlot before after node steps block.parentRoot := by
-  rw [commonAncestorSlot, Store.block_ok_iff.mpr found,
-    isHeldAncestor_eq_false_iff.mpr (.inl removed)]
-  rfl
-
 /-- Both heads of a move of the store, when each of three kinds of event comes, and some fields. -/
 private theorem chainEvents_spec {config : Config}
     {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
@@ -290,11 +280,17 @@ theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
   cases newHead.symm.trans got'
   rwa [isHeldAncestor_eq_false_iff] at reorgs
 
-/-- A change that removes the old head block, as an invalid payload does, gives a reorganization. -/
+/-- Events that come after a change removes the old head block, as an invalid payload does,
+hold a reorganization. -/
 theorem chainEvents_reorg_of_removed {config : Config} {genesisRoot : Root}
     {before after : Store preset fork} {events : List ChainEvent} {old : ForkChoiceNode}
+    -- The events come with no error.
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
-    (oldHead : before.getHead config = .ok old) (removed : after.blocks[old.root]? = none) :
+    -- The earlier store has the head `old`.
+    (oldHead : before.getHead config = .ok old)
+    -- The later store lacks the old head block.
+    (removed : after.blocks[old.root]? = none) :
+    -- The events hold a reorganization.
     ∃ event, .chainReorg event ∈ events := by
   obtain ⟨_, new, -, -, newHead, -⟩ := chainEvents_spec made
   refine (chainEvents_reorg_iff made oldHead newHead).mpr ⟨?_, .inl removed⟩
