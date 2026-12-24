@@ -2685,16 +2685,16 @@ private theorem CapStep.registryElectra
       fun _ _ => (CapStepR.exit (config := config) exited).2.2.2.2⟩
   · refine ⟨CapStep.setValidatorAt found (by exact UInt64.le_refl _) (by exact id) set
       (assigned := fun assigned => (assigned (activationEpoch_of_isEligibleForActivation
-        (by assumption))).elim), ?_, (fun _ held =>
+        eligible)).elim), ?_, (fun _ held =>
           held.transfer (.setValidatorAt found set
             ⟨fun assigned => (assigned (activationEpoch_of_isEligibleForActivation
-              (by assumption))).elim, fun _ => rfl⟩)
+              eligible)).elim, fun _ => rfl⟩)
             (by obtain ⟨_, rfl⟩ := setValidatorAt_ok set; exact UInt64.le_refl _)
             (by obtain ⟨_, rfl⟩ := setValidatorAt_ok set; exact fun _ _ => id)), ?_, ?_⟩
     · intro _ held
       apply held.setValidatorAt found set
       intro _
-      have pending := activationEpoch_of_isEligibleForActivation (by assumption)
+      have pending := activationEpoch_of_isEligibleForActivation eligible
       obtain ⟨_, eligible, unslashed⟩ := held i v (getValidatorAt_eq_ok_iff.mp found) pending
       exact ⟨pending, UInt64.le_refl _, eligible, unslashed⟩
     · intro held finite candidate

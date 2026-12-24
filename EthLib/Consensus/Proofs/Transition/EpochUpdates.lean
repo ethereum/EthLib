@@ -932,14 +932,14 @@ theorem updateRegistryEntryElectra_steps {config : Config} {activationEpoch : Ep
     {index : Nat}
     -- The update of the entry at `index` takes `state` to `after`.
     (computed : updateRegistryEntryElectra config activationEpoch state index = .ok after) :
-    -- The position reads `validator`.
+    -- The entry at `index` reads `validator`.
     ∃ validator, getValidatorAt state index = .ok validator ∧
-      -- It joins the activation queue at the next epoch.
+      -- Either it is eligible for the activation queue, and joins it at the next epoch.
       ((isEligibleForActivationQueue preset fork validator = true ∧
           ∃ epoch, addChecked (getCurrentEpoch state) 1 = .ok epoch ∧
             state.setValidatorAt index { validator with activationEligibilityEpoch := epoch } =
               .ok after) ∨
-        -- Or it is active at or below `EJECTION_BALANCE`, and starts to exit.
+        -- Or it is active with an effective balance at most `EJECTION_BALANCE`, and starts to exit.
         (¬ isEligibleForActivationQueue preset fork validator = true ∧
           (isActiveValidator validator (getCurrentEpoch state) &&
             validator.effectiveBalance ≤ config.EJECTION_BALANCE) = true ∧
@@ -968,8 +968,8 @@ theorem updateRegistryEntryElectra_steps {config : Config} {activationEpoch : Ep
   split at computed
   · rename_i eject
     simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨i, converted, exited⟩ := computed
-    exact .inr (.inl ⟨queue, eject, i, mapError_ok_iff.mp converted, exited⟩)
+    obtain ⟨validatorIndex, converted, exited⟩ := computed
+    exact .inr (.inl ⟨queue, eject, validatorIndex, mapError_ok_iff.mp converted, exited⟩)
   rename_i eject
   split at computed
   · exact .inr (.inr (.inl ⟨queue, eject, ‹_›, liftAccessor_ok.mp computed⟩))
