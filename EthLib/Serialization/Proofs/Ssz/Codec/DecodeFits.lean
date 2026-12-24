@@ -13,7 +13,7 @@ public import EthLib.Serialization.Ssz.Codec.Deserialize
 namespace EthLib.Serialization.Ssz
 
 /-- Reading a fixed number of bytes always yields an integer within that width. -/
-theorem readUint_lt (data : Bytes) (start width : Nat) (room : width ≤ data.size - start) :
+theorem readUint_lt (data : Bytes) (start width : Nat) (room : start + width ≤ data.size) :
     readUint data start width room < 2 ^ (8 * width) := by
   rw [Nat.pow_mul]
   exact Base.ByteOrder.ofLE_lt _
@@ -362,7 +362,7 @@ theorem listSlices_facts {element : Desc} {limit : Option Nat} {data : Bytes} {s
     -- Fixed-size slices fill the input, and a width of zero admits no element.
     (∀ width, element.fixedSize = some width → slices.length * width = data.size ∧
       (width = 0 → slices.length = 0)) ∧
-    -- For variable-size elements, a nonempty input holds a complete table of offsets.
+    -- For variable-size elements, the input is empty, or its first offset over four counts them.
     (element.fixedSize = none → (data.size = 0 ∧ slices.length = 0) ∨
       (∃ room : 4 ≤ data.size,
         slices.length = readUint data 0 bytesPerOffset room / 4 ∧
@@ -415,7 +415,7 @@ theorem listSlices_facts {element : Desc} {limit : Option Nat} {data : Bytes} {s
     split at read
     · cases read
     rename_i notPast
-    -- The first offset is the table width, so the table fits before any element is read.
+    -- The first offset is at most the data size, so the table it names fits in the data.
     let first := readUint data 0 bytesPerOffset (Nat.le_of_not_lt enough)
     have room : first / bytesPerOffset * bytesPerOffset ≤ data.size :=
       Nat.le_trans (Nat.div_mul_le_self _ _) (Nat.le_of_not_lt notPast)

@@ -682,15 +682,15 @@ theorem readInt64_bounds (data : ByteArray) (pos : Nat) (room : pos + 8 ≤ data
 /-- An offset read from 8 bytes, modulo `2^64`, is the same bytes read unsigned. -/
 theorem readInt64_emod (data : ByteArray) (pos : Nat) (room : pos + 8 ≤ data.size) :
     (readInt64 data pos room % 2 ^ 64).toNat =
-      Ssz.readUint data pos 8 (Nat.le_sub_of_add_le' room) := by
-  have fits := Ssz.readUint_lt data pos 8 (Nat.le_sub_of_add_le' room)
+      Ssz.readUint data pos 8 room := by
+  have fits := Ssz.readUint_lt data pos 8 room
   unfold readInt64
   rw [BitVec.toInt_emod_two_pow, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits, Int.toNat_natCast]
 
 /-- An unsigned read of 8 bytes is below `2^64`. -/
 theorem readUint_eight_lt (data : ByteArray) (pos : Nat) (room : pos + 8 ≤ data.size) :
-    Ssz.readUint data pos 8 (Nat.le_sub_of_add_le' room) < 2 ^ 64 := by
-  simpa using Ssz.readUint_lt data pos 8 (Nat.le_sub_of_add_le' room)
+    Ssz.readUint data pos 8 room < 2 ^ 64 := by
+  simpa using Ssz.readUint_lt data pos 8 room
 
 /-- The `count` words of 8 bytes from `pos`, each written back from its unsigned read. -/
 theorem extract_eq_flatMap (data : ByteArray) (pos : Nat) :
@@ -841,7 +841,7 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
 /-- An index below the count of words has all 8 bytes, whatever bytes follow. -/
 private theorem room_uint64Bytes {words : List Nat} {j : Nat} (back : ByteArray)
     (hj : j < words.length) :
-    8 ≤ ((⟨(words.flatMap uint64Bytes).toArray⟩ : ByteArray) ++ back).size - 8 * j := by
+    8 * j + 8 ≤ ((⟨(words.flatMap uint64Bytes).toArray⟩ : ByteArray) ++ back).size := by
   rw [ByteArray.size_append]
   simp only [ByteArray.size, List.size_toArray,
     Base.length_flatMap_eq_mul (f := uint64Bytes) (k := 8) (fun _ _ => by simp [uint64Bytes])]

@@ -11,23 +11,22 @@ public import EthLib.Serialization.Ssz.Codec.Deserialize
 
 namespace EthLib.Serialization.Ssz
 
-/-- A read past a prefix gives the same integer at the corresponding position in the suffix. -/
+/-- Reading past a run of bytes on the front is reading the rest from where it starts. -/
 theorem readUint_append (front back : Bytes) (start width : Nat)
-    (room : width ≤ back.size - start) :
-    readUint (front ++ back) (front.size + start) width
-      (by simpa [Nat.add_sub_add_left] using room) =
+    (room : start + width ≤ back.size) :
+    readUint (front ++ back) (front.size + start) width (by simp; omega) =
       readUint back start width room := by
   -- Each byte of the read is in the suffix.
   apply congrArg Base.ByteOrder.ofLE
   apply Vector.ext
   intro i hi
-  simp only [Vector.getElem_ofFn, Nat.add_assoc]
+  simp only [Base.getElem_readBytes, Nat.add_assoc]
   rw [ByteArray.getElem_append_right (Nat.le_add_right ..)]
   simp only [Nat.add_sub_cancel_left]
 
 /-- Reading past a byte put on the front is reading the rest from one place earlier. -/
 theorem readUint_shift (data : Bytes) (byte : UInt8) (start width : Nat)
-    (room : width ≤ data.size - start) :
+    (room : start + width ≤ data.size) :
     readUint (⟨#[byte]⟩ ++ data) (start + 1) width (by simp; omega) =
       readUint data start width room := by
   simpa [Nat.add_comm 1] using readUint_append ⟨#[byte]⟩ data start width room
@@ -46,7 +45,7 @@ theorem readUint_uintBytes_prefix (back : Bytes) (width value : Nat)
       apply congrArg Base.ByteOrder.ofLE
       apply Vector.ext
       intro i hi
-      simp only [Vector.getElem_ofFn, Nat.zero_add]
+      simp only [Base.getElem_readBytes, Nat.zero_add]
       rw [ByteArray.getElem_append_left (by simpa [uintBytes_size] using hi)]
       rfl
     _ = value := by

@@ -220,7 +220,7 @@ structure Index where
 The integer is in two's complement, so a top bit of 1 makes it negative. -/
 def readInt64 (data : ByteArray) (pos : Nat) (room : pos + 8 ≤ data.size) : Int :=
   -- SlotIndex: each entry is a fixed-length 8-byte two's complement signed integer, little-endian.
-  (BitVec.ofNat 64 (Ssz.readUint data pos 8 (Nat.le_sub_of_add_le' room))).toInt
+  (BitVec.ofNat 64 (Ssz.readUint data pos 8 room)).toInt
 
 /-- The index that the data of an index record holds.
 

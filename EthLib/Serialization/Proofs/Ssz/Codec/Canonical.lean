@@ -11,7 +11,7 @@ namespace EthLib.Serialization.Ssz
 
 /-- Reading every byte as an integer and writing it at the same width preserves the bytes. -/
 theorem uintBytes_readUint (data : Bytes) :
-    uintBytes data.size (readUint data 0 data.size (Nat.le_refl _)) = data := by
+    uintBytes data.size (readUint data 0 data.size (Nat.le_of_eq (Nat.zero_add _))) = data := by
   -- Writing the integer recovers the vector of all the input bytes.
   unfold uintBytes readUint
   rw [Base.ByteOrder.toLE_ofLE]

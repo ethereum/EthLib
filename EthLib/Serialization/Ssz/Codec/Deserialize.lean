@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Bytes
 public import EthLib.Serialization.Ssz.Codec.Serialize
 
 /-!
@@ -39,11 +40,9 @@ def FixedPartSlot.held : FixedPartSlot → Bytes
 
 /-- Little-endian bytes read back as an unsigned integer.
 
-The read takes `width` bytes from `start`, and the data must hold all of them.
-
-A width of zero needs no bytes, wherever the read starts. -/
-def readUint (data : Bytes) (start width : Nat) (room : width ≤ data.size - start) : Nat :=
-  Base.ByteOrder.ofLE (Vector.ofFn fun i : Fin width => data[start + i.val]'(by omega))
+The read takes `width` bytes from `start`, and the data must hold all of them. -/
+def readUint (data : Bytes) (start width : Nat) (room : start + width ≤ data.size) : Nat :=
+  Base.ByteOrder.ofLE (Base.readBytes data start width room)
 
 /-- The offset table at the front of an encoding, one entry per variable-size part. -/
 def readOffsets (data : Bytes) (count : Nat) (room : count * bytesPerOffset ≤ data.size) :

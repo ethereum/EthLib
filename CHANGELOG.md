@@ -7055,15 +7055,16 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, callers of `Ssz.readUint data start width` must now prove `width ≤ data.size - start` ([#7276](https://github.com/ethereum/EthLib/pull/7276)).
-  Pass the proof as the last argument.
-  A zero width still gives zero at any start.
-  For `Ssz.readOffsets data count`, prove `count * bytesPerOffset ≤ data.size`.
-  For `E2store.readInt64 data pos`, prove `pos + 8 ≤ data.size`.
-  The lemmas about these reads take the same bounds or derive them from the encoding.
-  In the nonempty variable-size case of `listSlices_facts`, use the proof of `4 ≤ data.size` to read the first offset.
-  `readUint_succ` now reads the first byte with a proof that it exists, and `readUint_headOf_offset` gives the entry of the offsets with a proof of its index, both without a default.
+- In Lean, `Ssz.readUint data start width` takes a proof of `start + width ≤ data.size` as its last argument, and reads the bytes with `Base.readBytes` instead of reading a missing byte as zero ([#7276](https://github.com/ethereum/EthLib/pull/7276)).
+  `Ssz.readOffsets data count` takes a proof of `count * bytesPerOffset ≤ data.size`, and `E2store.readInt64 data pos` a proof of `pos + 8 ≤ data.size`.
+  `Ssz.readUint_lt`, `Ssz.readUint_append`, `Ssz.readUint_shift`, `Ssz.readUint_zero` and `Ssz.readUint_succ` take the bound of the read as a new argument.
+  `E2store.readInt64_bounds`, `E2store.readInt64_emod` and `E2store.readUint_eight_lt` take `pos + 8 ≤ data.size`, and `Ssz.readUint_extract` takes `start + offset + width ≤ stop`.
+  `Ssz.readUint_succ` reads the first byte as `data[start]`, and `Ssz.readUint_headOf_offset` takes the index bound and gives the offset at that index, both without a default.
+  In the nonempty variable-size case, `Ssz.listSlices_facts` now gives an existential over the proof of `4 ≤ data.size`, which the count of slices uses to read the first offset.
   `E2store.extract_eq_flatMap` now indexes the words with `List.finRange`.
+  `Ssz.tableWidth_le_of_assemble_offset` (new, `Serialization/Proofs/Ssz/Codec/Table.lean`) bounds the offset table of a written sequence of variable-size elements by its encoding.
+  The SSZ, E2store and history decoders give the same results and errors.
+  `Ssz.readOffsets`, `E2store.readIndex` and `readDynamicIndex` now build their lists with `List.ofFn`, so a proof that unfolds them uses `List.mem_ofFn` and `List.length_ofFn`.
   The SSZ and history decoders keep their interfaces and errors.
 - In Lean, `BeaconRoots.queryResult` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) is removed ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
   Use `SystemContract.readResult` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`), which has the same body.

@@ -34,19 +34,16 @@ theorem concat_fixed_slices (data : Bytes) (width count : Nat)
 
 /-- Reading an integer inside a slice agrees with reading the same bytes in the source. -/
 theorem readUint_extract (data : Bytes) (start stop offset width : Nat)
-    (room : offset + width ≤ stop - start) (bounded : stop ≤ data.size) :
+    (room : start + offset + width ≤ stop) (bounded : stop ≤ data.size) :
     readUint (data.extract start stop) offset width (by simp; omega) =
       readUint data (start + offset) width (by omega) := by
   -- Each requested byte has the same index in the source after adding the slice start.
-  apply congrArg Base.ByteOrder.ofLE
-  apply Vector.ext
-  intro i hi
-  simp only [Vector.getElem_ofFn, ByteArray.getElem_extract, Nat.add_assoc]
+  exact congrArg Base.ByteOrder.ofLE (Base.readBytes_extract data start stop offset width _ _)
 
 /-- Writing an integer read from a bounded byte range reconstructs that exact range. -/
 theorem uintBytes_readUint_slice (data : Bytes) (start width : Nat)
     (bounded : start + width ≤ data.size) :
-    uintBytes width (readUint data start width (by omega)) =
+    uintBytes width (readUint data start width bounded) =
       data.extract start (start + width) := by
   -- The integer writes back to the same vector, whose bytes are exactly the slice.
   unfold uintBytes readUint
