@@ -14003,28 +14003,36 @@ Either the head is then the full node of the block, and the vote names it with i
 Or the head is a block of the next slot that builds on that full node, and the vote has index 0.
 During the next slot, the fork choice gives the empty and the full node of the block no weight, so these votes weigh on that choice only from the slot after.
 
-`ProposalAt.extendsPayload_of_skipped_slot` (same file) covers one skipped slot.
-For example, take a block at slot 100, honest votes at the deadline of slot 101 and an honest proposal at slot 102.
-Assume that the voters and proposer hold the block and no child of it at slot 101.
+`ProposalAt.extendsPayload_of_skipped_slots` (same file) covers one or more consecutive skipped slots.
+For example, take a block at slot 100, honest votes at the deadline of slot 101 and an honest proposal at slot 103.
+The voters hold the block and no child of it at slot 101.
+At proposal time the proposer holds no child of the block from slots 101 or 102.
+Blocks on other branches are allowed.
 In each store the head goes through the pending node of the block and its full node is viable.
 Each voter sees payload committee majorities for timeliness and data availability, so its vote names the block with index 1.
+
 The same delivery and agreement conditions as above apply to these votes.
 The delay bound must leave time for delivery before slot 102, the committee checks must pass and the proposer must read the same target checkpoints.
 The honest stores start at the common anchor and have no block collision through the proposal time.
 The parent root of the anchor names no block in the voters' stores or the proposer's store.
-The theorem derives that each selected voter's latest vote in the proposer's store supports the full node.
+The proposer must hold the block and be up to date at some event in slot 102 no later than the proposal.
+That event gives a lower bound of 101 on the slot of each selected voter's latest vote at proposal time.
+The theorem assumes that these voters have no further committee duty before the proposal.
+In the example that excludes a duty in slot 102.
+So the theorem derives that each selected voter's latest vote still supports the full node.
 
 The selected voters must be active and unslashed in the proposer's justified state.
 If the empty node is viable, their stake must cover its weight, including any proposer boost it receives.
-`Store.isAncestor_full_getHead_of_empty_weight_le` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that the full node wins even on a tie at slot 102.
+`Store.isAncestor_full_getHead_of_empty_weight_le` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that the full node wins even on a tie at slot 103.
 It holds at every slot except the one after the block, where the payload committee decides instead.
 The proposal names the block at slot 100 as its parent and builds on the block hash in that block's bid.
 This result still assumes the ancestry of the pending node and the votes of the payload committee in the voters' stores.
+For one skipped slot, the proposal itself supplies the up-to-date event (`ProposalAt.extendsPayload_of_skipped_slot`).
 
 No theorem states these remaining cases of reveal safety:
 
 - A dishonest proposal in the next slot.
-- Several skipped slots after the block.
+- Several skipped slots after the block when a selected voter has another committee duty before the proposal.
 - The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.
 
 `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
