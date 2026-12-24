@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a sync committee subscription built from a Beacon API sync duty gets the subnets that gossip computes ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, a sync committee subscription built from a Beacon API sync duty gets the subnets that gossip computes ([#7267](https://github.com/ethereum/EthLib/pull/7267)).
   The two are the same list, in the same order.
   This holds before the end epoch of the subscription, and on the state that answered the duties.
   The slot of gossip is any slot whose next slot lies in the period of the duty epoch.
