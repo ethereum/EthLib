@@ -30,7 +30,7 @@ Not yet released.
   It was private in `Execution/Proofs/Evm/Logic/Rules.lean`.
   No existing statement changes.
 
-- In Lean, `tracks_of_receiveRpc` (new, `Networking/Proofs/Gossip/Promises.lean`) follows one IWANT promise across scored router calls, including disconnections and decay ([request in #7030](https://github.com/ethereum/EthLib/pull/7030#issuecomment-7929611205)).
+- In Lean, `tracks_of_receiveRpc` (new, `Networking/Proofs/Gossip/Promises.lean`) follows one IWANT promise across scored router calls, including disconnections and decay ([#7238](https://github.com/ethereum/EthLib/pull/7238)).
   A first delivery fulfils the promise, and decay can erase it when the advertiser's retained score expires.
   Each promise still pending at the first heartbeat past its deadline adds one to the advertiser's behaviour penalty counter.
   No existing statement changes.
