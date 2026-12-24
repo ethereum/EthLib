@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1487 | 99 |
-| altair | 1506 | 101 |
-| bellatrix | 1515 | 101 |
-| shapella | 1526 | 101 |
-| dencun | 1538 | 101 |
-| pectra | 1565 | 101 |
-| fusaka | 1572 | 101 |
-| glamsterdam | 1683 | 107 |
+| phase0 | 1488 | 99 |
+| altair | 1507 | 101 |
+| bellatrix | 1516 | 101 |
+| shapella | 1527 | 101 |
+| dencun | 1539 | 101 |
+| pectra | 1566 | 101 |
+| fusaka | 1573 | 101 |
+| glamsterdam | 1684 | 107 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -8158,7 +8158,14 @@ Since `importFile_of_data_eq_nil` makes a prune the import of an empty file, the
 
 `readUInt64_uint64Json` and `readBytes_bytesJson` show that each integer and each byte string of a file reads back as written.
 `ofJson_toJson` shows that a whole file reads back as itself from the document that `toJson` writes, whatever its records.
-No theorem says what `ofJson` does on a document that another client wrote.
+
+Suppose `ofJson` reads the held record and the file from two parsed JSON documents and the checked import succeeds.
+Either document can come from another client.
+For every entry of the signing key in either document, the proofs read the slot or epochs at each position in the corresponding array.
+`lt_slot_of_importChecked_ofJson` shows that an accepted block has a later slot than each recorded block.
+`epochs_of_importChecked_ofJson` shows that an accepted vote has a source epoch at least as high as each recorded source epoch.
+Its target epoch must be strictly higher than each recorded target epoch.
+These results leave open which documents the reader accepts.
 
 The Python suite checks each condition and each malformed field against cases worked out from the EIP.
 With release archives enabled, it runs the 38 interchange tests of `eth-clients/slashing-protection-interchange-tests` against their flags for the minimal strategy.

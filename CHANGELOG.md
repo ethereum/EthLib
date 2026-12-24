@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can derive bounds on blocks and votes accepted after a checked import directly from either input JSON document.
+  `lt_slot_of_importChecked_ofJson` and `epochs_of_importChecked_ofJson` (new, `Consensus/Proofs/SlashingProtection.lean`) give the bounds for each entry of the signing key.
+  Both documents must read successfully.
+
 - In Lean, `eth_call`, `eth_estimateGas`, `eth_createAccessList` and `debug_traceCall` give no answer for a sender whose nonce is `2^64 - 1` ([#7243](https://github.com/ethereum/EthLib/pull/7243)).
   This rejection is EthLib's, by the nonce bound of a transaction in [EIP-2681](https://eips.ethereum.org/EIPS/eip-2681#specification): the execution API text of the methods fixes no rule for it.
   `prepareCallIn_nonce_lt` (new, `Execution/Proofs/Rpc/Call.lean`) states that a call that is ready to run has a sender nonce below `MAX_NONCE` in the state it reads.
