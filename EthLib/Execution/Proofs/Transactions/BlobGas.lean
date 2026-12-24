@@ -27,6 +27,11 @@ theorem calculateTotalBlobGas_eq_zero {tx : Transaction} (h : ∀ b, tx ≠ .blo
   | blob b => exact absurd rfl (h b)
   | _ => rfl
 
+/-- A transaction uses `GAS_PER_BLOB` blob gas per versioned hash. -/
+theorem calculateTotalBlobGas_eq_mul_length (tx : Transaction) :
+    calculateTotalBlobGas tx = GAS_PER_BLOB * tx.blobHashes.length := by
+  cases tx <;> rfl
+
 /-- The fee of the blobs grows with the excess blob gas. -/
 theorem calculateDataFee_mono (blobSchedule : BlobSchedule)
     {excessBlobGas excessBlobGas' : Nat} (h : excessBlobGas ≤ excessBlobGas') (tx : Transaction) :

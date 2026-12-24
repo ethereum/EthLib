@@ -13604,7 +13604,7 @@ Suppose the base fee that the chain gives the first block of the run is below `2
 Then every base fee from London along a run of blocks that pass the transition is below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
 The premise holds if the last block of the chain before the run precedes London, but a genesis can set any base fee.
 The BASEFEE rule (`basefee_ruleG`, `Proofs/Evm/Logic/Environment.lean`) and the words of a block environment (`BlockEnvironment.WordsFit`, `Proofs/Evm/Call/StateAborts.lean`) still take the bound per block.
-The bound is one way: no theorem shows that a base fee can come near `2^256`.
+The bound is not shown to be tight: no theorem shows that a base fee can come near `2^256`.
 The number of a block grows by one per block.
 GAS needs no such rule here: the gas limit of a transaction is a word, so the gas left of a frame stays below `2^256`.
 
@@ -13641,6 +13641,9 @@ With `F` at most `2^24`, as at every mainnet blob schedule, an excess of at most
 A block raises the excess by at most `GAS_PER_BLOB * (max - target)`, and along valid headers whose parents stay within the maximum the rises add up (`excessBlobGas_le_of_checkHeaderWithoutSeal`, `Proofs/Blocks/ExcessBlobGas.lean`).
 So from an excess of 0, a chain needs at least 1507 full blocks under the Dencun blob schedule, and 2260 under each later one, to reach these values.
 On the way the fee passes the supply of ether, so no blob transaction could pay it.
+From Dencun, one blob of a block that uses blob gas costs less than `2^256`, under any blob schedule (`stateTransition_gasPerBlob_mul_blobBaseFee_lt_two_pow_256`, `Proofs/Blocks/BlobBaseFeeChain.lean`).
+So along a run of blocks that pass the transition, each with the blob schedule of its fork, every blob base fee is below `2^256` when that of the first block is (`ChainRun.blobBaseFee_lt_two_pow_256`, same file).
+The bound is not shown to be tight: no theorem shows that a run can bring the fee near `2^256`.
 A chain configuration or a test can still start from any excess.
 
 Fast implementations keep gas, memory offsets and the call depth in machine integers, and their shortcuts hold only under bounds on the gas of a frame.

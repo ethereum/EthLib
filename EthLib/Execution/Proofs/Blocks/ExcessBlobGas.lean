@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.Validity
 public import EthLib.Execution.Proofs.Blocks.BodyGas
 public import EthLib.Execution.Proofs.Fees.BlobBaseFee
+import EthLib.Execution.Proofs.Transactions.BlobGas
 
 /-!
 # Proofs: the excess blob gas along a chain of headers
@@ -138,9 +139,8 @@ theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ for
   rw [← blobGasUsed_of_outputChecks hFork transitionRun.outputChecksOk, hOutput,
     show bodyRun.result.gas = bodyRun.txs.gas from rfl, applyTransactions_blob_eq_sum bodyRun.txsOk]
   have hCharge : Transactions.calculateTotalBlobGas =
-      (fun tx : Transactions.Transaction => GAS_PER_BLOB * tx.blobHashes.length) := by
-    funext tx
-    cases tx <;> rfl
+      (fun tx : Transactions.Transaction => GAS_PER_BLOB * tx.blobHashes.length) :=
+    funext Transactions.calculateTotalBlobGas_eq_mul_length
   rw [hCharge, sum_map_mul_left, Block.blobVersionedHashes, List.length_flatMap]
 
 /-- A block that passes its transition on the chain after its parent passes the header check.
