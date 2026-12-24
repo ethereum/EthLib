@@ -508,8 +508,7 @@ theorem retainedFundingPotential_effective_updates {fork : Fork}
     (queue : List PendingConsolidation) (cutoff : Epoch)
     (matched : BalancesMatch s) (ok : processEffectiveBalanceUpdates s = .ok t) :
     retainedFundingPotential x t queue cutoff ≤ retainedFundingPotential x s queue cutoff := by
-  have epoch : getCurrentEpoch t = getCurrentEpoch s := by
-    simp [getCurrentEpoch, (frame_processEffectiveBalanceUpdates ok).slot]
+  have epoch := (frame_processEffectiveBalanceUpdates ok).epochs.1
   have bound := retainedFundingPotential_change x queue queue cutoff cutoff (fun _ => 0)
     (sameSizes_processEffectiveBalanceUpdates ok).1 (fun i v w found read => ?_)
     (fun i => by simpa using processEffectiveBalanceUpdates_max_le ok i)

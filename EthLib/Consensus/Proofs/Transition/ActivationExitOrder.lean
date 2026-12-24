@@ -359,8 +359,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
   obtain ⟨run, rfl⟩ := slashValidator_ok ok
   -- The slashed validator keeps the activation epoch it had before its exit.
   have same := initiateValidatorExit_activation found run.exitedOk run.validatorOk
-  have epoch : getCurrentEpoch run.exited = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, (frame_initiateValidatorExit run.exitedOk).slot]
+  have epoch := (frame_initiateValidatorExit run.exitedOk).epochs.1
   have first := (initiateValidatorExit found assigned run.exitedOk).trans
     (setValidator (config := config) run.validatorOk run.markedOk (fun h => h) (fun h assigned => by
       -- Slashing only raises the withdrawable epoch.

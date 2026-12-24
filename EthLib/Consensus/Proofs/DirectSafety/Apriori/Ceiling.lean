@@ -1419,8 +1419,7 @@ private theorem epoch_delayed_slashing_nondebit {x m n : ForkedBeaconState prese
   have same : cached.validators = m.state.validators := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     rfl
-  have sameEpoch : getCurrentEpoch cached = getCurrentEpoch m.state := by
-    simp only [getCurrentEpoch, (frame_processSlot cachedOk).slot]
+  have sameEpoch := (frame_processSlot cachedOk).epochs.1
   obtain ⟨reset, deposited, ⟨⟨justified, scored, rewarded, registered, after, justifiedOk,
     scoredOk, rewardedOk, registeredOk, slashOk, _⟩, rewards, limit, rewardReplay, _⟩, _, _,
     shape⟩ := funding_epoch_site processed epochReplay

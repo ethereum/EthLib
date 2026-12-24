@@ -132,8 +132,7 @@ theorem Step.mixesKeptBut {x y : ForkedBeaconState preset} (step : Step config c
   | slot ok => exact (advanceSlotAcross_mixes ok).2.2.2
   | @block f before after engine signed _ ok =>
     obtain ⟨block, rfl⟩ := applySignedBlock_steps ok
-    have epoch : getCurrentEpoch block.result = getCurrentEpoch before := by
-      simp only [getCurrentEpoch, (frame_processBlock block.processedOk).slot]
+    have epoch := (frame_processBlock block.processedOk).epochs.1
     change MixesKeptBut (getCurrentEpoch block.result) before block.result
     rw [epoch]
     exact mixesKeptBut_processBlock block.processedOk
@@ -229,8 +228,7 @@ private theorem run_randao_facts {first last : ForkedBeaconState preset}
         exact blockRun.processedOk
       obtain ⟨old, oldOk, newOk⟩ := getRandaoMix_processBlock processed
       have others := mixesKeptBut_processBlock processed
-      have nowEq : getCurrentEpoch after = getCurrentEpoch before := by
-        simp only [getCurrentEpoch, processBlock_slot processed]
+      have nowEq := (frame_processBlock processed).epochs.1
       have list : (pre.snoc (.block engine signed due ok)).stepList Step.randaoReveals =
           pre.stepList Step.randaoReveals ++
             [(getCurrentEpoch before,

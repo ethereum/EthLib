@@ -309,11 +309,7 @@ theorem TargetFlagsVoted.of_processSlot {votes : Set (ValidatorIndex × Attestat
     (computed : processSlot state = .ok after) : TargetFlagsVoted votes after := by
   -- In the buffer of block roots, the slot step writes only the entry at the current slot.
   have frame := frame_processSlot computed
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   intro altair current position flagged
   have participation := processSlot_participation computed
   have same : recentParticipation after altair current =

@@ -127,7 +127,7 @@ theorem ChainStep.getPtc_ok {x y : ForkedBeaconState preset}
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     have processed := blockRun.processedOk
     exact getPtc_ok_of_window
-      (by simp only [getCurrentEpoch, (frame_processBlock processed).slot])
+      (frame_processBlock processed).epochs.1
       (congrFun (processBlock_ptcWindow processed) gloas) computed
 
 /-- Along chain steps from Gloas, a committee of the last window is one of the first window. -/

@@ -76,8 +76,7 @@ That mix is the one of its current epoch. -/
 theorem RunKept.of_frame (frame : Frame state after)
     (active : ActiveKept (activityFixedEpoch state) state after)
     (mixes : MixesKeptBut (getCurrentEpoch state) state after) : RunKept state after := by
-  have same : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
+  have same : getCurrentEpoch after = getCurrentEpoch state := frame.epochs.1
   exact ⟨same ▸ UInt64.le_refl _, frame.registryGrows,
     fun epoch apart => mixes epoch fun eq =>
       apart _ (UInt64.le_refl _) (same ▸ UInt64.le_refl _) eq.symm,

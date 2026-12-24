@@ -553,9 +553,7 @@ private theorem ChainCharge.of_processBlock
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat)
       -- The rise of the slashed balances grows by their rise in the block.
       (raised + (slashedBalanceSum after - slashedBalanceSum state)) := by
-  have epochEq : getCurrentEpoch after = getCurrentEpoch state := by
-    unfold getCurrentEpoch
-    rw [(frame_processBlock computed).slot]
+  have epochEq := (frame_processBlock computed).epochs.1
   -- The weight is read at a base reward per increment that the block keeps.
   have perIncrement := processBlock_blockPerIncrement computed
   have mono := processBlock_slashedBalanceSum_mono computed

@@ -298,8 +298,7 @@ private theorem blockKeeps_initiateValidatorExit {index : ValidatorIndex}
       rw [← getValidator_eq_getValidatorAt]
       exact (getValidator_of_validators_eq same index).trans read
     rw [setValidator_eq_setValidatorAt] at set
-    have epoch : getCurrentEpoch queued = getCurrentEpoch state := by
-      simp only [getCurrentEpoch, (frame_exitEpochAndUpdateChurnAtFork queue).slot]
+    have epoch := (frame_exitEpochAndUpdateChurnAtFork queue).epochs.1
     have starts := ExitsStart.setValidatorAt (state := queued) found
       (fun _ _ => epoch ▸ active old read far) set
     intro j v w before after far' assigned
@@ -1175,8 +1174,7 @@ private theorem BeforeVotes.refl (state : BeaconState preset fork) : BeforeVotes
 private theorem BeforeVotes.trans {first second third : BeaconState preset fork}
     (one : BeforeVotes first second) (two : BeforeVotes second third) :
     BeforeVotes first third := by
-  have epoch : getCurrentEpoch second = getCurrentEpoch first := by
-    simp only [getCurrentEpoch, one.frame.slot]
+  have epoch : getCurrentEpoch second = getCurrentEpoch first := one.frame.epochs.1
   exact ⟨one.frame.trans two.frame, one.step.trans two.step,
     fun other apart => (two.mixes other (epoch ▸ apart)).trans (one.mixes other apart)⟩
 
@@ -1366,7 +1364,7 @@ theorem kept_attestationsPrefix {engine : ExecutionEngine preset fork}
   let Votes := fun (s t : BeaconState preset fork) =>
     Frame s t ∧ StepKeeps s t ∧ MixesKeptBut (getCurrentEpoch s) s t
   have votesTrans : ∀ {s m t}, Votes s m → Votes m t → Votes s t := fun {s m _} one two => by
-    have epoch : getCurrentEpoch m = getCurrentEpoch s := by simp only [getCurrentEpoch, one.1.slot]
+    have epoch : getCurrentEpoch m = getCurrentEpoch s := one.1.epochs.1
     exact ⟨one.1.trans two.1, one.2.1.trans two.2.1,
       fun other apart => (two.2.2 other (epoch ▸ apart)).trans (one.2.2 other apart)⟩
   have head := beforeVotes_attestationsStart started proposers slashings
@@ -1453,8 +1451,7 @@ private theorem chainStep_kept {forked after : ForkedBeaconState preset}
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
     have blockOk := blockRun.processedOk
     have kept := stepKeeps_processBlock blockOk
-    have epoch : getCurrentEpoch blockRun.result = getCurrentEpoch blockState := by
-      simp only [getCurrentEpoch, (frame_processBlock blockOk).slot]
+    have epoch := (frame_processBlock blockOk).epochs.1
     exact ⟨kept.1, kept.2.2, UInt64.le_of_eq epoch.symm⟩
 
 /-- A run of steps of a chain never shrinks the registry.

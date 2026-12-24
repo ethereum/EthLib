@@ -1699,7 +1699,7 @@ private theorem increaseBalance_credit_eligible {fork : Fork} {s t : BeaconState
         (s.validators.data[i]?.map (fun v =>
           decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat))).getD false = false := by
   refine ⟨by rw [increaseBalance_validators ok],
-    by simp only [getCurrentEpoch, (frame_increaseBalance ok).slot], fun i grew => ?_⟩
+    (frame_increaseBalance ok).epochs.1, fun i grew => ?_⟩
   by_cases same : index.toNat = i
   · exact same ▸ notDue
   -- Every other balance is unchanged, so it cannot have grown.
@@ -2722,8 +2722,7 @@ private theorem processPendingDeposits_reserve_covers {fork : Fork}
   have appended := appended_credit_obligations (e := event) (x := x)
     (epoch := getCurrentEpoch s) fresh matched classified
   -- The pass keeps the slot, so the event's two states share the current epoch.
-  have epoch : getCurrentEpoch t = getCurrentEpoch s := by
-    simp only [getCurrentEpoch, (frame_processPendingDeposits ok).slot]
+  have epoch : getCurrentEpoch t = getCurrentEpoch s := (frame_processPendingDeposits ok).epochs.1
   -- Both read the same pass shape and the same owned credit of the event.
   --
   -- The cover needs no balance bound on new validators.
@@ -2819,8 +2818,7 @@ private theorem reservedEvent_processPendingDeposits_cover {fork : Fork}
       ReserveCut x high ⟨fork, t⟩ (getCurrentEpoch t) (queue.map (·.entry))
         (creditOwnership eventPosition event before)
     refine ⟨reserve, ?_⟩
-    have epoch : getCurrentEpoch t = getCurrentEpoch s := by
-      simp only [getCurrentEpoch, (frame_processPendingDeposits ok).slot]
+    have epoch : getCurrentEpoch t = getCurrentEpoch s := (frame_processPendingDeposits ok).epochs.1
     rw [epoch]
     exact transported.1
 
@@ -3847,7 +3845,7 @@ private theorem reservedReplay_rewards_owned {fork : Fork} {s t : BeaconState pr
       rfl
     exact extend held (by decide) (by decide)
       (congrArg (·.data) (increaseBalance_validators action))
-      (by simp only [getCurrentEpoch, (frame_increaseBalance action).slot])
+      (frame_increaseBalance action).epochs.1
       (balancesMatch_of_sameSizes (sameSizes_increaseBalance action) held.choose_spec.2.2.2.1)
       queueSame (credits_increase action).1.le
   · intro source pre post index penalty sourceOk held step
@@ -3861,7 +3859,7 @@ private theorem reservedReplay_rewards_owned {fork : Fork} {s t : BeaconState pr
     exact extend held (by rcases sourceOk with rfl | rfl <;> decide)
       (by rcases sourceOk with rfl | rfl <;> decide)
       (congrArg (·.data) (decreaseBalance_validators action))
-      (by simp only [getCurrentEpoch, (frame_decreaseBalance action).slot])
+      (frame_decreaseBalance action).epochs.1
       (balancesMatch_of_sameSizes (sameSizes_decreaseBalance action) held.choose_spec.2.2.2.1)
       queueSame (debits_decrease action).1.le
   · exact ⟨owned, .nil initial,
@@ -4094,8 +4092,7 @@ private theorem endpointCover_registry {x : ForkedBeaconState preset} {fork : Fo
     (ok : processRegistryUpdates config u = .ok v)
     (cover : EndpointCoverAll x ⟨fork, u⟩ o) :
     EndpointCoverAll x ⟨fork, v⟩ o := by
-  have epoch : getCurrentEpoch v = getCurrentEpoch u := by
-    simp only [getCurrentEpoch, (frame_processRegistryUpdates ok).slot]
+  have epoch : getCurrentEpoch v = getCurrentEpoch u := (frame_processRegistryUpdates ok).epochs.1
   exact endpointCover_of_kept (registryKept_of_lookup (processRegistryUpdates_lookup ok))
     (processRegistryUpdates_balances ok) epoch cover
 
@@ -4111,8 +4108,7 @@ private theorem futureCover_registry {x : ForkedBeaconState preset} {fork : Fork
     (ok : processRegistryUpdates config u = .ok v)
     (cover : FutureEffectiveCover x ⟨fork, u⟩ o) :
     FutureEffectiveCover x ⟨fork, v⟩ o := by
-  have epoch : getCurrentEpoch v = getCurrentEpoch u := by
-    simp only [getCurrentEpoch, (frame_processRegistryUpdates ok).slot]
+  have epoch : getCurrentEpoch v = getCurrentEpoch u := (frame_processRegistryUpdates ok).epochs.1
   exact futureCover_of_kept (registryKept_of_lookup (processRegistryUpdates_lookup ok)) epoch
     cover
 
@@ -4720,8 +4716,7 @@ theorem reservedReplay_registrySlashings_frame {fork : Fork}
             debitLimit := limit } eventOwned)) := by
   have registryFrame := reservedFrame_registry (checks := checks) electra registry retired startLife
     startFinite ordered finite frame.2.2.2.2.2.2.2.2 frame.2.2.2.2.1 frame.2.2.2.2.2.2.1
-  have epoch : getCurrentEpoch registered = getCurrentEpoch s := by
-    simp only [getCurrentEpoch, (frame_processRegistryUpdates registry).slot]
+  have epoch := (frame_processRegistryUpdates registry).epochs.1
   have registeredFrame : ReservedFrame (config := config) (checks := checks) x high rounding
       start ⟨fork, registered⟩ startEpoch (getCurrentEpoch registered) queue before eventOwned := by
     rw [epoch]

@@ -426,8 +426,7 @@ private theorem exists_blockPhase {fork : Fork}
     have frame := frame_processBlock processed
     obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot processed
     obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock processed
-    have sameAfter : getCurrentEpoch blockRun.result = getCurrentEpoch u := by
-      simp only [getCurrentEpoch, frame.slot]
+    have sameAfter : getCurrentEpoch blockRun.result = getCurrentEpoch u := frame.epochs.1
     obtain ⟨committees, count⟩ := committees_of_runKept apart runKept same
     refine ⟨blockRun.result, run.snoc (.block engine signed due ok), honestRun.snoc honestStep,
       blocksRun.snoc (step := .block engine signed due ok) proposed, frame.slot,

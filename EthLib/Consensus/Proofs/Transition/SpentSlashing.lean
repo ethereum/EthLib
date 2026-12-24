@@ -175,8 +175,7 @@ private theorem spentDone_after_block
   have frame := (frame_operationsInput started).toFrame.trans (first.trans before).frame.toFrame
   obtain ⟨w, read, life⟩ := ((registryLifecycle_operationsInput started).trans
     (first.trans before).life).validators _ v found
-  have epoch : getCurrentEpoch m = getCurrentEpoch s := by
-    rw [getCurrentEpoch, getCurrentEpoch, frame.slot]
+  have epoch : getCurrentEpoch m = getCurrentEpoch s := frame.epochs.1
   have activatedAtMid : w.activationEpoch ≤ getCurrentEpoch m := by
     rw [life.activationEpoch set, epoch]
     exact activated
