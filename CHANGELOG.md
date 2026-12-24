@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, seven more proofs about a request for a partial withdrawal read `requestPartialWithdrawal_steps` or `requestPartialWithdrawal_cases` in place of their own walk through `requestPartialWithdrawal` ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, seven more proofs about a request for a partial withdrawal read `requestPartialWithdrawal_steps` or `requestPartialWithdrawal_cases` in place of their own walk through `requestPartialWithdrawal` ([#7270](https://github.com/ethereum/EthLib/pull/7270)).
   They are `registryLifecycle_requestPartialWithdrawal` and a private `requestPartialWithdrawal` in `Consensus/Proofs/Transition/RegistryLifecycle.lean`, and in the same folder `blockKeeps_requestPartialWithdrawal` (`ActiveKept.lean`), `builderFrame_requestPartialWithdrawal` (`BuilderDebtBid.lean`), `partialWithdrawal_call` (`DepartureQueue/Sites.lean`), `partialWithdrawal_queueAppend` (`EffectiveFall.lean`) and `pendingPartialsKept_withdrawalRequest` (`PartialWithdrawalQueueBound.lean`).
   No existing statement changes.
 - In Lean, at every fork, each call that `eth_simulateV1` runs gives no result when its sender has the nonce `2^64 - 1`, with validation or without, as the [notes of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) require ([#7269](https://github.com/ethereum/EthLib/pull/7269)).
