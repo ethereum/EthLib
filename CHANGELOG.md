@@ -10,8 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, a direct call before Glamsterdam returns the stored word or reverts with no output as EIP-4788 and EIP-2935 specify ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
-  `BeaconRoots.processMessageCall_query_of_lt_glamsterdam` covers beacon roots from Dencun with at least 5,100 gas.
-  `HistoryStorage.processMessageCall_query_of_lt_glamsterdam` covers block hashes from Pectra with at least 5,000 gas and a current block number in `[1, 2^256)`.
+  `BeaconRoots.processMessageCall_query_of_lt_glamsterdam` covers beacon roots with at least 5,100 gas.
+  `HistoryStorage.processMessageCall_query_of_lt_glamsterdam` covers block hashes with at least 5,000 gas and a current block number in `[1, 2^256)`.
+  Both hold from Shapella, whose PUSH0 instruction the code uses.
+  So they also cover a call made after the contract is deployed and before its EIP activates.
   Both give the error and output of `Transactions.processMessageCall` with one gas counter.
   The contract address must hold the code of its EIP.
   The precompile table of the transaction must map that address to itself, as the default table does.

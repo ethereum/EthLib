@@ -419,12 +419,12 @@ theorem addedAt_HISTORY_STORAGE_ADDRESS :
 theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
   simp [delegatedAddress, isValidDelegation, CODE, NatCode.size_ofNat, DELEGATION_SIZE]
 
-/-- From Pectra until Glamsterdam, a direct call returns the read of EIP-2935. -/
+/-- Before Glamsterdam, a direct call to the contract returns the read of EIP-2935. -/
 theorem processMessageCall_query_of_lt_glamsterdam
     -- The chain identifier and any set of paid writes.
     {chainId : Nat} (paid : Std.ExtTreeSet Address)
-    -- Pectra introduced the history storage contract.
-    (hfork : .pectra ≤ fork)
+    -- From Shapella, the code runs as written: it uses the PUSH0 instruction of that fork.
+    (hfork : .shapella ≤ fork)
     -- Before Glamsterdam, a transaction runs with the one-counter meter of this statement.
     (_hglam : fork < .glamsterdam)
     -- The caller is not the system address, so the code takes its read path.
@@ -448,7 +448,7 @@ theorem processMessageCall_query_of_lt_glamsterdam
     (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input length fits in a word.
     (hsize : message.calldata.size < 2 ^ 256)
-    -- The call has at least 5,000 gas, enough for every read path.
+    -- The call has at least 5,000 gas, a bound that covers every read path.
     (hgas : 5000 ≤ message.gas) :
     -- With no authorizations, the call returns the stored word or reverts with no output.
     (Transactions.processMessageCall (Meter := Nat) chainId message state substate [] paid).map
@@ -460,7 +460,7 @@ theorem processMessageCall_query_of_lt_glamsterdam
   · simp [precompileAddress, haddress, hprecompiles, Precompiles.isPrecompile,
       addedAt_HISTORY_STORAGE_ADDRESS]
   · rw [← htarget]
-    exact spec_get (Nat.le_trans (by decide) hfork) hcaller hnumber hbound hsize hgas
+    exact spec_get hfork hcaller hnumber hbound hsize hgas
 
 /-- From Pectra, a system call to the contract sets a hash, with the gas meter of its fork. -/
 theorem systemCall_set

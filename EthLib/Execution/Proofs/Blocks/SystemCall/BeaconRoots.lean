@@ -825,12 +825,12 @@ theorem systemCall_writeTrace
 
 /-! ## A transaction call that reads a root -/
 
-/-- From Dencun until Glamsterdam, a direct call returns the read of EIP-4788. -/
+/-- Before Glamsterdam, a direct call to the contract returns the read of EIP-4788. -/
 theorem processMessageCall_query_of_lt_glamsterdam
     -- The chain identifier and any set of paid writes.
     {chainId : Nat} (paid : Std.ExtTreeSet Address)
-    -- Dencun introduced the beacon roots contract.
-    (hfork : .dencun ≤ fork)
+    -- From Shapella, the code runs as written: it uses the PUSH0 instruction of that fork.
+    (hfork : .shapella ≤ fork)
     -- Before Glamsterdam, a transaction runs with the one-counter meter of this statement.
     (_hglam : fork < .glamsterdam)
     -- The caller is not the system address, so the code takes its read path.
@@ -849,7 +849,7 @@ theorem processMessageCall_query_of_lt_glamsterdam
     (hvalue : message.value = 0)
     -- The input length fits in a word.
     (hsize : message.calldata.size < 2 ^ 256)
-    -- The call has at least 5,100 gas, enough for every read path.
+    -- The call has at least 5,100 gas, a bound that covers every read path.
     (hgas : 5100 ≤ message.gas) :
     -- With no authorizations, the call returns the stored word or reverts with no output.
     (Transactions.processMessageCall (Meter := Nat) chainId message state substate [] paid).map
@@ -860,7 +860,7 @@ theorem processMessageCall_query_of_lt_glamsterdam
   · simp [precompileAddress, haddress, hprecompiles, Precompiles.isPrecompile,
       addedAt_BEACON_ROOTS_ADDRESS]
   · rw [← htarget]
-    exact spec_get (Nat.le_trans (by decide) hfork) hcaller hsize hgas
+    exact spec_get hfork hcaller hsize hgas
 
 /-- From Glamsterdam, a message that runs the code returns what the read of EIP-4788 gives. -/
 private theorem processMessage_query
