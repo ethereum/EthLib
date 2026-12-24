@@ -13,15 +13,17 @@ import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
 /-!
 # Proofs: included target votes set flags and can justify a checkpoint
 
-From Altair, a vote for the epoch root sets the target flag until the following epoch ends.
+From Altair, an included vote for the epoch root sets a target flag kept until the next epoch ends.
 
 From Deneb, [EIP-7045] allows inclusion through that following epoch.
 
-Votes included in their own epoch with two thirds of the active stake justify the checkpoint.
+With two thirds of the active stake, votes included in their own epoch justify it when it ends.
 
 Two such epochs in a row finalize the first.
 
-Finalizing the previous epoch at epoch end needs it as the current justified checkpoint.
+Conversely, finalizing the previous epoch at epoch end needs it as the current justified checkpoint.
+
+So votes for it that blocks of the epoch include cannot by themselves finalize it at epoch end.
 
 [EIP-7045]: https://eips.ethereum.org/EIPS/eip-7045#specification
 -/
@@ -64,7 +66,7 @@ private theorem processBlock_targetFlag {fork : Fork}
   -- The operations after the attestations preserve each flag at an existing index.
   obtain ⟨blockRun, rfl⟩ := processBlock_ok computed
   have started := OperationsInput.of_run blockRun.input
-  have laws := BlockCredits.growsLaws (preset := preset) (fork := fork)
+  have laws := BlockCredits.flagKeepsLaws (preset := preset) (fork := fork)
   obtain ⟨_, _, _, proposers, slashings, attested, tail⟩ :=
     processOperations_folds_of BlockCredits.FlagKeeps laws.refl laws.trans
       (fun ok => BlockCredits.FlagKeeps.of_below (frame_processDeposit ok).registryGrows
@@ -148,14 +150,14 @@ private theorem TargetFlagAt.of_processEpoch {fork : Fork}
     (inside : position < state.validators.data.size)
     -- It has the target flag of the current epoch.
     (flagged : TargetFlagAt (state.currentEpochParticipation altair) position) :
-    -- Its flag is now in the list for the previous epoch.
+    -- After the transition, its flag is in the list for the previous epoch.
     TargetFlagAt (after.previousEpochParticipation altair) position := by
   rw [processEpoch_of_altair altair] at computed
   -- The steps on either side of the rotation keep the flags of existing validators.
   obtain ⟨justified, rooted, justifiedOk, head, tail⟩ :=
-    BlockCredits.growsLaws.processEpochAltair_rotationSplit (fun _ ok => by
+    BlockCredits.flagKeepsLaws.processEpochAltair_rotationSplit (fun _ ok => by
       rw [processBuilderPendingPayments_eq ok]
-      exact BlockCredits.growsLaws.refl _) computed
+      exact BlockCredits.flagKeepsLaws.refl _) computed
   obtain ⟨-, -, -, -, -, registry, -, -, -, current⟩ :=
     processJustificationAndFinalization_keeps justifiedOk
   rw [← registry] at inside
@@ -165,7 +167,7 @@ private theorem TargetFlagAt.of_processEpoch {fork : Fork}
   exact targetFlagAt_iff.mpr (tail.2 altair false position _
     (Nat.lt_of_lt_of_le inside head.1) kept)
 
-/-- A slot keeps the target flag until the end of the following epoch. -/
+/-- A slot step keeps a target flag while its epoch is current or previous. -/
 private theorem TargetFlagAt.of_advanceSlot {fork : Fork} {state after : BeaconState preset fork}
     -- The slot step succeeds from Altair on.
     (computed : advanceSlot config checks state = .ok after) (altair : .altair ≤ fork)
@@ -208,7 +210,7 @@ private theorem TargetFlagAt.of_advanceSlot {fork : Fork} {state after : BeaconS
     rw [same, cached]
     exact flagged
 
-/-- On one fork a run keeps a target flag while its epoch is current or previous. -/
+/-- On one fork, a run keeps a target flag while its epoch is current or previous. -/
 private theorem TargetFlagAt.of_run {x y : ForkedBeaconState preset}
     -- No upgrade separates the two states.
     (run : Run config checks x y) (same : y.fork ≤ x.fork)
@@ -335,7 +337,7 @@ theorem Run.targetFlag_of_included {first last : ForkedBeaconState preset}
     rw [UInt64.le_iff_toNat_le, getCurrentEpoch_toNat]
     exact (Nat.le_div_iff_mul_le preset.slotsPerEpoch_toNat_pos).mpr
       (getBlockRoot_start_lt read).le
-  -- Both reads of the first slot are on this run.
+  -- The block's state and the last state are on this run, so they record the same root.
   obtain ⟨start, firstSlot, recorded⟩ := getBlockRoot_ok_iff.mp read
   obtain ⟨other, endSlot, finalRead⟩ := getBlockRoot_ok_iff.mp rootOk
   rw [firstSlot, Except.ok.injEq] at endSlot

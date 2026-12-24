@@ -13932,11 +13932,11 @@ The authenticity and committee assumptions still apply to every vote of that epo
 `Run.targetFlag_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) gives the target flag on a run that stays on one fork from Altair on.
 The target epoch must still be current or previous at the last state.
 If the block includes the vote in the proposal epoch, the epoch step copies the flag to the previous epoch's list.
-A vote from the last slot can first appear in the following epoch, when it sets the flag in that list directly.
+If a block of the following epoch first includes the vote, the vote sets the flag in that list directly.
 The flag stays there until the step that ends that epoch.
 
 The initial weight plus the voters' stake must reach the quorum, even with full honest participation.
-The network model alone gives no guarantee of inclusion or quorum here ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
+No theorem yet derives inclusion or the quorum from the network model ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
 The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
 The payment must also stay open.
 When its payload is delivered, a block already queues the payment through the parent payload step instead.

@@ -17,7 +17,7 @@ Honest committee members whose stores head a block at its attestation deadline v
 
 Along a run, their votes in the epoch of its slot are same-slot votes at that slot.
 
-From Gloas, a funded payment at quorum joins the withdrawal queue at the end of the next epoch.
+From Gloas, a funded payment at quorum joins the builder withdrawal queue when the next epoch ends.
 
 A timely honest proposal gives that head under synchrony and assumptions on the fork choice.
 
@@ -409,7 +409,7 @@ variable
     (flagged : ∀ i ∈ voters, ∃ flags,
       ({ fork := endFork, state := middle } : ForkedBeaconState preset).slotEpochFlags slot i =
         some flags ∧ flags ≠ 0)
-    -- The run ends with this root at the start of the proposal epoch.
+    -- The last state reads this root at the first slot of the proposal epoch.
     {targetRoot : Root}
     (target : getBlockRoot middle (computeEpochAtSlot preset slot) = .ok targetRoot)
     -- Each voter attests to that checkpoint in a block of this run.
@@ -467,7 +467,7 @@ theorem Execution.slotPaymentReleased_of_included_votes :
   have same : endFork = x.fork := Fork.ctorIdx_injective (Nat.le_antisymm
     (Nat.le_trans (Fork.le_last endFork) gloasStart) (fork_le_of_chainSteps run.chainSteps))
   have altair : .altair ≤ endFork := Nat.le_trans (by decide) gloas
-  -- A vote first included in the following epoch writes directly to the previous list.
+  -- Wherever the vote is included, its target flag is in the previous epoch's list at the end.
   obtain ⟨active, flags, found, set⟩ := run.targetFlag_of_included apart same altair
     following.symm.le target (included i member)
   have inside := lt_size_of_mem_getActiveValidatorIndices active
@@ -477,7 +477,7 @@ theorem Execution.slotPaymentReleased_of_included_votes :
     apply UInt64.toNat_inj.mp
     rw [getPreviousEpoch_toNat]
     omega
-  -- The target bit rules out a zero participation byte.
+  -- A byte with the target bit set is not zero.
   refine ⟨flags, ?_, ?_⟩
   · dsimp only at found inside
     rw [beq_eq_false_iff_ne.mpr earlier] at found
