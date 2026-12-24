@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `eth_call`, `eth_estimateGas`, `eth_createAccessList` and `debug_traceCall` give no answer for a sender whose nonce is `2^64 - 1` ([#7243](https://github.com/ethereum/EthLib/pull/7243)).
-  This rejection is EthLib's, by the nonce bound of a transaction in EIP-2681: the execution API text of the methods fixes no rule for it.
+  This rejection is EthLib's, by the nonce bound of a transaction in [EIP-2681](https://eips.ethereum.org/EIPS/eip-2681#specification): the execution API text of the methods fixes no rule for it.
   `prepareCallIn_nonce_lt` (new, `Execution/Proofs/Rpc/Call.lean`) states that a call that is ready to run has a sender nonce below `MAX_NONCE` in the state it reads.
   `ChainView.prepareCall_nonce_lt` (new, same file) states the same bound in the state after the block of the call.
   `ChainView.ethCall_ne_ok_of_nonce_eq_max` and `ChainView.traceCall_ne_ok_of_nonce_eq_max` (new, same file), and `ChainView.estimateGas_ne_ok_of_nonce_eq_max` and `ChainView.createAccessList_ne_ok_of_nonce_eq_max` (new, `Estimate.lean`), state that each of the four methods gives no answer for such a sender; for `debug_traceCall` the nonce is read after the overrides of the accounts.
