@@ -13,8 +13,6 @@ Decryption accepts no tag other than the honest one.
 
 Decryption returns a plaintext exactly when it encrypts to the given ciphertext and tag.
 
-Encryption keeps the length of the plaintext and gives a tag of `t` bytes.
-
 Both functions reject the 64-bit and 32-bit tags.
 
 Under the length checks, the counters of the text differ from each other and from `J_0`.
