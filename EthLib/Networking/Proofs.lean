@@ -46,6 +46,7 @@ public import EthLib.Networking.Proofs.Gossip.HeartbeatSettling
 public import EthLib.Networking.Proofs.Gossip.Membership
 public import EthLib.Networking.Proofs.Gossip.MessageId
 public import EthLib.Networking.Proofs.Gossip.Payload
+public import EthLib.Networking.Proofs.Gossip.Promises
 public import EthLib.Networking.Proofs.Gossip.Router
 public import EthLib.Networking.Proofs.Gossip.Rpc
 public import EthLib.Networking.Proofs.Gossip.Score
