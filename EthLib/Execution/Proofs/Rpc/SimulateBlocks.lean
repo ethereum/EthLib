@@ -760,78 +760,6 @@ theorem applyTransactions_ne_senderNotEoa {fork : Fork} {env : Evm.BlockEnvironm
   rw [applyTransactions_unfold]
   exact foldlM_ne_senderNotEoa i address txs 0 _ fun j _ hj => hs j (by simpa using hj)
 
-/-! ## No sender at the greatest nonce passes a simulated call -/
-
-/-- A check of inclusion that is given the sender keeps that sender. -/
-private theorem checkInclusion_sender_of_some {fork : Fork} {chainId : UInt64}
-    {env : Evm.BlockEnvironment fork} {used : BlockGas} {state : State.TransactionState}
-    {tx : Transaction} {inc : Included} {sender : Address} {lifted : LiftedRules}
-    (h : checkInclusion chainId env used state tx (some sender) lifted = .ok inc) :
-    inc.sender = sender := by
-  unfold checkInclusion at h
-  by_cases hg : fork ≥ .glamsterdam
-  · simp only [hg, ↓reduceIte, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at h
-    obtain ⟨_, -, _, rfl, _, -, _, -, _, -, _, rfl, _, -, _, -, rfl⟩ := h
-    rfl
-  · simp only [hg, ↓reduceIte, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at h
-    obtain ⟨_, -, _, -, _, -, _, rfl, _, -, _, -, _, rfl, _, -, _, -, rfl⟩ := h
-    rfl
-
-/-- A call whose sender has the nonce `2^64 - 1` after the earlier calls of its block fails.
-
-A call that names no sender runs from the zero address. -/
-theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment fork}
-    -- Take the validation choice and the moves of precompiles.
-    {validation : Bool} {precompiles : Address → Option Address}
-    -- Take the output of the block so far, the filled pairs and the gas budget left.
-    {before : BodyOutput fork} {filled : List (Transaction × Address)} {budget : Nat}
-    -- Take the call, its index and a result.
-    {call : GenericTransaction} {index : Nat}
-    {result : BodyOutput fork × List (Transaction × Address) × Nat}
-    -- The sender of the call, or the zero address, has the nonce `2^64 - 1` after earlier calls.
-    (hnonce : ((State.TransactionState.ofBlock before.block).getAccount
-        (call.sender.getD (Vector.replicate 20 0))).nonce = State.MAX_NONCE) :
-    -- The call gives no result.
-    fillCall env validation precompiles (before, filled, budget) (call, index) ≠ .ok result := by
-  intro ok
-  unfold fillCall at ok
-  dsimp only at ok
-  -- Every path that gives a result runs the call from that sender, and the run succeeds.
-  have ran : ∀ tx? : Except Serialization.JsonRpc.RpcError Transaction,
-      (do
-        let tx ← tx?
-        let ran ← (applyTransactionWith hashGuardedBody env index before tx
-          { senders := fun _ => some (call.sender.getD (Vector.replicate 20 0)), precompiles
-            lifted := simulateLifted validation }).mapError simulateBlockError
-        ensure (ran.cumulativeGasUsed - before.cumulativeGasUsed ≤ budget)
-          (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
-        return (ran, filled ++ [(tx, call.sender.getD (Vector.replicate 20 0))],
-          budget - (ran.cumulativeGasUsed - before.cumulativeGasUsed))) = .ok result →
-      False := by
-    intro tx? h
-    obtain ⟨tx, _, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, applied, -⟩ := bind_ok_iff.mp h
-    have success := mapError_ok_iff.mp applied
-    unfold applyTransactionWith at success
-    obtain ⟨inc, checked, -⟩ := bind_ok_iff.mp success
-    have checked : checkInclusion env.chainId env before.gas (.ofBlock before.block) tx
-        (some (call.sender.getD (Vector.replicate 20 0))) (simulateLifted validation) =
-        .ok inc := by
-      revert checked
-      cases checkInclusion env.chainId env before.gas (.ofBlock before.block) tx
-        (some (call.sender.getD (Vector.replicate 20 0))) (simulateLifted validation) <;>
-        simp [liftExcept, Except.mapError, throw, throwThe, MonadExceptOf.throw, pure,
-          Except.pure]
-    have ne := checkInclusion_sender_nonce_ne checked
-    rw [checkInclusion_sender_of_some checked] at ne
-    exact ne hnonce
-  split at ok
-  · obtain ⟨_, _, h⟩ := bind_ok_iff.mp ok
-    exact ran _ h
-  · exact ran _ ok
-
 /-! ## Agreement with the state transition -/
 
 /-- A recovered sender passes the checks of a given sender, then the rule on its code. -/
@@ -1617,7 +1545,9 @@ end ZeroSlots
 
 section Replay
 
-/-- One accepted call of a block appends the transaction it ran, and charges the gas it used. -/
+/-- One accepted call of a block appends the transaction it ran, and charges the gas it used.
+
+The call runs from the sender that it names, or from the zero address. -/
 private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {validation : Bool}
     {precompiles : Address → Option Address} {before after : BodyOutput fork}
     {filled out : List (Transaction × Address)} {budget remaining : Nat}
@@ -1625,12 +1555,12 @@ private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {v
     -- The call fills, runs and is charged, with the output, the pairs and the budget after it.
     (ok : fillCall env validation precompiles (before, filled, budget) (call, index) =
       .ok (after, out, remaining)) :
-    -- One pair of a transaction and its sender is appended.
-    ∃ tx sender, out = filled ++ [(tx, sender)] ∧
+    -- One pair of a transaction and the sender of the call is appended.
+    ∃ tx, out = filled ++ [(tx, call.sender.getD (Vector.replicate 20 0))] ∧
       -- That transaction, from that sender, runs under the hash guard to the output after.
       applyTransactionWith hashGuardedBody env index before tx
-        { senders := fun _ => some sender, precompiles, lifted := simulateLifted validation } =
-        .ok after ∧
+        { senders := fun _ => some (call.sender.getD (Vector.replicate 20 0)), precompiles
+          lifted := simulateLifted validation } = .ok after ∧
       -- The budget falls by exactly the gas that the receipts gain.
       remaining + after.cumulativeGasUsed = budget + before.cumulativeGasUsed := by
   unfold fillCall at ok
@@ -1647,7 +1577,7 @@ private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {v
         return (ran, filled ++ [(tx, sender)],
           budget - (ran.cumulativeGasUsed - before.cumulativeGasUsed))) =
         .ok (after, out, remaining) →
-      ∃ tx sender, out = filled ++ [(tx, sender)] ∧
+      ∃ tx, out = filled ++ [(tx, sender)] ∧
         applyTransactionWith hashGuardedBody env index before tx
           { senders := fun _ => some sender, precompiles, lifted := simulateLifted validation } =
           .ok after ∧
@@ -1660,7 +1590,7 @@ private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {v
     have grows := applyTransactionWith_cumulativeGasUsed_le success
     have bound := ensure_ok_iff.mp fits
     cases h
-    exact ⟨tx, sender, rfl, success, by omega⟩
+    exact ⟨tx, rfl, success, by omega⟩
   split at ok
   · obtain ⟨_, _, h⟩ := bind_ok_iff.mp ok
     exact tail _ _ h
@@ -1701,8 +1631,8 @@ private theorem fillCall_foldlM_replay {fork : Fork} {env : Evm.BlockEnvironment
   | cons call calls ih =>
     rw [List.zipIdx_cons, List.foldlM_cons] at ran
     obtain ⟨⟨after, out, remaining⟩, stepped, continued⟩ := bind_ok_iff.mp ran
-    obtain ⟨tx, sender, rfl, applied, charged⟩ := fillCall_step stepped
-    have extended : (front ++ [(tx, sender)]).zipIdx.foldlM (fun before entry =>
+    obtain ⟨tx, rfl, applied, charged⟩ := fillCall_step stepped
+    have extended : (front ++ [(tx, call.sender.getD (Vector.replicate 20 0))]).zipIdx.foldlM (fun before entry =>
         applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
           { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
         initial = .ok after := by
@@ -1763,5 +1693,38 @@ theorem fillCalls_replay {fork : Fork} {env : Evm.BlockEnvironment fork} {valida
   exact applyTransactionWith_congr_overrides senderAt rfl rfl
 
 end Replay
+
+/-! ## No sender at the greatest nonce passes a simulated call -/
+
+/-- A call whose sender has the nonce `2^64 - 1` after the earlier calls of its block fails.
+
+The notes of the simulation end it there, with validation or without, by EIP-2681.
+
+A call that names no sender runs from the zero address. -/
+theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment fork}
+    -- Take the validation choice and the moves of precompiles.
+    {validation : Bool} {precompiles : Address → Option Address}
+    -- Take the output of the block so far, the filled pairs and the gas budget left.
+    {before : BodyOutput fork} {filled : List (Transaction × Address)} {budget : Nat}
+    -- Take the call, its index and a result.
+    {call : GenericTransaction} {index : Nat}
+    {result : BodyOutput fork × List (Transaction × Address) × Nat}
+    -- The sender of the call, or the zero address, has the nonce `2^64 - 1` after earlier calls.
+    (hnonce : ((State.TransactionState.ofBlock before.block).getAccount
+        (call.sender.getD (Vector.replicate 20 0))).nonce = State.MAX_NONCE) :
+    -- The call gives no result.
+    fillCall env validation precompiles (before, filled, budget) (call, index) ≠ .ok result := by
+  obtain ⟨after, out, remaining⟩ := result
+  intro ok
+  -- The call ran as a transaction from that sender, so it passed the check of inclusion.
+  obtain ⟨tx, -, applied, -⟩ := fillCall_step ok
+  unfold applyTransactionWith at applied
+  obtain ⟨inc, checked, -⟩ := bind_ok_iff.mp applied
+  rw [liftExcept_except] at checked
+  have checked := mapError_ok_iff.mp checked
+  -- That check keeps the given sender, and rejects a sender at the greatest nonce.
+  have ne := checkInclusion_sender_nonce_ne checked
+  rw [checkInclusion_sender_of_some checked] at ne
+  exact ne hnonce
 
 end EthLib.Execution.Rpc

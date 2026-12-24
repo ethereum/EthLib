@@ -3522,8 +3522,8 @@ The execution API text of these methods, in [`execute.yaml`](https://github.com/
 A call that is ready to run has a sender nonce below the bound, by `prepareCallIn_nonce_lt` (`Execution/Proofs/Rpc/Call.lean`).
 So each method gives no answer for such a sender, by `ethCall_ne_ok_of_nonce_eq_max` and `traceCall_ne_ok_of_nonce_eq_max` (same file), and `estimateGas_ne_ok_of_nonce_eq_max` and `createAccessList_ne_ok_of_nonce_eq_max` (`Estimate.lean`).
 For `debug_traceCall` the nonce is read after the overrides of the accounts, which may change it.
-`fillCall`, which runs each call of `eth_simulateV1`, rejects such a sender too, with validation or without, since it runs the call as a transaction through the check of inclusion.
-A call of a simulated block whose sender has the nonce `2^64 - 1` after the earlier calls of its block gives no result, by `fillCall_ne_ok_of_nonce_eq_max` (`Execution/Proofs/Rpc/SimulateBlocks.lean`).
+For `eth_simulateV1` the [notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) state the rule: with validation or without, a call from a sender at `2^64 - 1` ends the simulation with an error.
+Each call that the method runs gives no result for such a sender, by `fillCall_ne_ok_of_nonce_eq_max` (`Execution/Proofs/Rpc/SimulateBlocks.lean`), with the nonce read after the earlier calls of its block.
 A call that names no sender runs from the zero address.
 From Glamsterdam, `stateTransition_rebuild` turns the nonces that the block access list rebuilds into the nonces after the block, with no loss.
 

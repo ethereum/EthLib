@@ -75,6 +75,24 @@ theorem checkInclusion_of_knownSender {fork : Fork} {chainId : UInt64}
     simp [hg, bind, Except.bind, pure, Except.pure, hChain, hSender, Except.mapError,
       checkSender_unsigned hCode]
 
+/-- A check of inclusion that is given the sender keeps that sender in its result. -/
+theorem checkInclusion_sender_of_some {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : Transaction} {inc : Included} {sender : Address} {lifted : LiftedRules}
+    -- The check, given the sender `sender`, passes with the result `inc`.
+    (h : checkInclusion chainId env used state tx (some sender) lifted = .ok inc) :
+    inc.sender = sender := by
+  unfold checkInclusion at h
+  by_cases hg : fork ≥ .glamsterdam
+  · simp only [hg, ↓reduceIte, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at h
+    obtain ⟨_, -, _, rfl, _, -, _, -, _, -, _, rfl, _, -, _, -, rfl⟩ := h
+    rfl
+  · simp only [hg, ↓reduceIte, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at h
+    obtain ⟨_, -, _, -, _, -, _, rfl, _, -, _, -, _, rfl, _, -, _, -, rfl⟩ := h
+    rfl
+
 /-- Without a price that a simulation sets, the excess blob gas gives the base fee per blob gas. -/
 theorem blobBaseFee_of_none {fork : Fork} {env : BlockEnvironment fork} (hd : .dencun ≤ fork)
     (h : env.blobGasPrice = none) :
