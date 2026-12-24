@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, FFG accountable safety holds on a real fork, in the root order that the two branches record ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  `accountable_safety_slack_of_forked_runs_recorded` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) takes two branches from `x` that cache different headers at the slot of `x`.
+  Unless the objects the runs hash hold hash evidence, it gives the bound of `accountable_safety_slack_of_forked_runs_slashingCount`.
+  It derives the root links of every step in the recorded order, the conflict of the finalized blocks, the maps of active sets and the start of the window.
+  No existing statement changes.
+
 - In Lean, a top-level EIP-2935 read without authorizations, from the state before a transaction of an accepted block, agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
   `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra and before Glamsterdam.
   It needs an ordered history, the installed code, block numbers below `2^256`, `BlockApart` (assumed: no frame or authorization outputs other code with the hash of the history code) and `NoOtherSystemWrite`, which excludes other nonstatic history calls by the system address.
