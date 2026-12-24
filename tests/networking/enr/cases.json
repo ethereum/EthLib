@@ -39,7 +39,7 @@
  },
  {
   "name": "signature_high_s",
-  "description": "the signature of the EIP with s replaced by n - s, which EIP-778 accepts",
+  "description": "the signature of the EIP with s replaced by n - s; EIP-778 sets no low-s rule",
   "record": "0xf884b8407098ad865b00a582051940cb9cf36836572411a47278783077011599ed5cd16b890d9ca0b1dcb8c70cf7ec576146ec807c70e7c0410e8129e05f719bbbd975a501826964827634826970847f00000189736563703235366b31a103ca634cae0d49acb401d8a4c6b6fe8c55b70d115bf400769cc1400f3258cd31388375647082765f",
   "basis": "reading",
   "decodes": true,

@@ -210,7 +210,7 @@ class Endpoints(TypedDict):
 
 
 class Case(TypedDict):
-    """One record and what EIP-778 makes of it; null marks a check that is not reached."""
+    """One record and what EIP-778, or EthLib's reading of it, makes of it; null if not reached."""
 
     name: str
     description: str
@@ -304,7 +304,7 @@ def cases() -> list[Case]:
         ),
         decoded(
             "signature_high_s",
-            "the signature of the EIP with s replaced by n - s, which EIP-778 accepts",
+            "the signature of the EIP with s replaced by n - s; EIP-778 sets no low-s rule",
             record(to_signature(r, N - s), SEQ_ONE, eip_pairs),
             verifies=True,
             basis="reading",

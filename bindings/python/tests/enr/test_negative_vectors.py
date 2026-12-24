@@ -8,8 +8,10 @@ import pytest
 from ethlib import JsonValue
 from ethlib.errors import EnrError
 from ethlib.networking import enr
+from ethlib.serialization import rlp
 from json_values import as_bool, as_int, as_list, as_object, as_optional_str, as_str, load
 from raising import raises
+from rlp_items import as_bytes
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "networking" / "enr"
 CASES = [as_object(case) for case in as_list(load(FILES / "cases.json"))]
@@ -111,11 +113,15 @@ def test_seq(case: dict[str, JsonValue]) -> None:
 
 @pytest.mark.parametrize("case", DECODED, ids=_ids(DECODED))
 def test_verify_v4(case: dict[str, JsonValue]) -> None:
-    """The v4 scheme accepts the record exactly when EIP-778 does, and refuses it for its reason."""
+    """The v4 check gives the verdict of the case, and a refusal has a reason of the check."""
     verifies = as_bool(case, "verifies")
     assert enr.verify_v4(_record(case)) is verifies
     if not verifies:
-        assert as_str(case, "reason") in VERIFY_REASONS
+        reason = as_str(case, "reason")
+        assert reason in VERIFY_REASONS
+        # The signature is the first item of the record, and only a length fault is not 64 bytes.
+        signature = as_bytes(rlp.decode(_record(case)), 0)
+        assert (len(signature) != 64) is (reason == "signature_length")
 
 
 @pytest.mark.parametrize("case", DECODED, ids=_ids(DECODED))

@@ -39,9 +39,9 @@ Then it gives the result of each check, in order, with `null` for a check that i
 ## Reasons
 
 - `signature_length`: the "v4" signature is 64 bytes, `r || s`.
-- `signature`: the 64 bytes are no signature of the content by the key, as for `s = 0`, `r = n`, or a `seq` that was not signed.
+- `signature`: the 64 bytes are no signature of the content by the key, as for `s = 0`, `r = n` (out of `[1, n - 1]`, SEC 1, §4.1.4), or a `seq` that was not signed.
 - `unknown_scheme`: the `id` of the record names a scheme other than "v4".
-- `public_key`: `secp256k1` is a compressed point of the curve, 33 bytes.
+- `public_key`: the record has a `secp256k1` pair, and its value is a compressed point of the curve, 33 bytes.
 - `missing_id`: every record has the key `id`.
 - `trailing_bytes`: a record is one RLP list, with nothing after it.
 - `unsorted_keys`, `repeated_key` and `missing_value`: the pairs are sorted by key, each key is present once, and each key has a value.
@@ -62,6 +62,6 @@ Five verdicts are EthLib's reading of a rule that the EIP leaves open:
 - `value_not_canonical_rlp`: EthLib reads the whole record as canonical RLP, values included, and the EIP says nothing about values.
 - `port_3_bytes`: a port has 16 bits (RFC 768 for UDP, RFC 793 for TCP), and the EIP says only "big endian integer".
 
-`bindings/python/tests/enr/test_negative_vectors.py` checks EthLib against every field.
+`bindings/python/tests/enr/test_negative_vectors.py` checks EthLib against each verdict, and checks each reason against the record.
 
 `SHA256SUMS` pins each file.
