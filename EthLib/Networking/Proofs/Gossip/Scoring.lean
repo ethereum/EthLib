@@ -38,6 +38,19 @@ theorem entry_modify (st : ScoreState) (q q' : PeerId) (f : PeerCounters → Pee
       if q' = q then { st.entry q with counters := f (st.entry q).counters } else st.entry q' :=
   entry_setEntry _ _ _ _
 
+/-- Fulfilling the promises of an ID keeps the deliveries. -/
+@[simp] theorem deliveries_fulfil (st : ScoreState) (id : MessageId) :
+    (st.fulfil id).deliveries = st.deliveries := rfl
+
+/-- Fulfilling the promises of an ID keeps the entry of every peer. -/
+@[simp] theorem entry_fulfil (st : ScoreState) (id : MessageId) (q : PeerId) :
+    (st.fulfil id).entry q = st.entry q := rfl
+
+/-- Fulfilling the promises of an ID keeps which repeated deliveries are near-first. -/
+@[simp] theorem nearFirst_fulfil (st : ScoreState) (id : MessageId) (params : ScoreParams)
+    (now : Nat) (q : PeerId) (t : String) (d : DeliveryRecord) :
+    (st.fulfil id).nearFirst params now q t d = st.nearFirst params now q t d := rfl
+
 /-- Changing the counters of a peer changes the entry of no other peer. -/
 theorem entry_modify_ne (st : ScoreState) {q q' : PeerId} (h : q' ≠ q)
     (f : PeerCounters → PeerCounters) : (st.modify q f).entry q' = st.entry q' := by
@@ -124,12 +137,12 @@ theorem apply_firstDelivery_reject (id : MessageId) (reason : String) :
       (st.entry q).counters.updateTopic t fun tc =>
         { tc with invalidMessageDeliveries := tc.invalidMessageDeliveries + 1 } := by
   simp only [ScoreState.apply, entry_modify, ↓reduceIte]
-  simp [ScoreState.entry, TopicCounters.invalidDelivery]
+  simp [ScoreState.entry, ScoreState.fulfil, TopicCounters.invalidDelivery]
 
 /-- An ignored message changes no counter. -/
 theorem apply_firstDelivery_ignore (id : MessageId) (reason : String) (q' : PeerId) :
     (st.apply params now (q, .firstDelivery t id (.ignore reason))).entry q' = st.entry q' := by
-  simp [ScoreState.apply, ScoreState.entry]
+  simp [ScoreState.apply, ScoreState.entry, ScoreState.fulfil]
 
 /-- `P₃`: a near-first delivery by a mesh peer in a configured topic counts once. -/
 theorem apply_duplicate_near {tp : TopicScoreParams} (h : params.topics.lookup t = some tp)
@@ -137,14 +150,15 @@ theorem apply_duplicate_near {tp : TopicScoreParams} (h : params.topics.lookup t
     (hn : st.nearFirst params now q t d = true) :
     ((st.apply params now (q, .duplicate t id)).entry q).counters =
       (st.entry q).counters.updateTopic t tp.meshDelivery := by
-  simp only [ScoreState.apply, hd, hn, ↓reduceIte, entry_modify, onTopic_of_lookup h]
+  simp only [ScoreState.apply, deliveries_fulfil, nearFirst_fulfil, hd, hn, ↓reduceIte,
+    entry_modify, onTopic_of_lookup h]
   rfl
 
 /-- A repeated delivery that is not near-first, or of no recorded message, counts nothing. -/
 theorem apply_duplicate_other {id : MessageId}
     (hn : ∀ d, st.deliveries.lookup id = some d → st.nearFirst params now q t d = false)
     (q' : PeerId) : (st.apply params now (q, .duplicate t id)).entry q' = st.entry q' := by
-  simp only [ScoreState.apply]
+  simp only [ScoreState.apply, deliveries_fulfil]
   split
   · rename_i d hd
     simp [hn d hd]
@@ -477,8 +491,20 @@ theorem apply_firstDelivery_promises (params : ScoreParams) (now : Nat) (st : Sc
     (q : PeerId) (t : String) (id : MessageId) (r : ValidationResult) :
     ∀ e ∈ (st.apply params now (q, .firstDelivery t id r)).promises, e.2.1 ≠ id := by
   intro e he
-  cases r <;> simp [ScoreState.apply, ScoreState.modify, ScoreState.setEntry] at he <;>
-    exact fun h => by simp_all
+  cases r <;> simp [ScoreState.apply, ScoreState.fulfil, ScoreState.modify,
+    ScoreState.setEntry] at he <;> exact fun h => by simp_all
+
+/-- Spam Protection Measures: a repeated delivery of an ID fulfils every promise of that ID too.
+
+The promises of the other IDs stay. -/
+theorem apply_duplicate_promises (params : ScoreParams) (now : Nat) (st : ScoreState)
+    (q : PeerId) (t : String) (id : MessageId) :
+    (st.apply params now (q, .duplicate t id)).promises = (st.fulfil id).promises := by
+  -- The counters of a near-first delivery change, the fulfilled promises do not.
+  simp only [ScoreState.apply, deliveries_fulfil]
+  split
+  · split <;> rfl
+  · rfl
 
 /-- `P₆`: the peers on the IP address of a peer are the connected peers of the table there. -/
 theorem countersWithColocation_ipColocated (st : ScoreState) (q : PeerId) {ip : ByteArray}

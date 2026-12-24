@@ -7069,6 +7069,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a repeated delivery of a message now fulfils the IWANT promises of its ID in the scored gossipsub router ([#7286](https://github.com/ethereum/EthLib/pull/7286)).
+  Gossipsub v1.1 breaks a promise only if the message is not received from any peer in time.
+  Before, when this node sent an IWANT for an ID and then published that message itself, the advertiser's delivery in time was a repeated one and fulfilled nothing, so the advertiser was penalized through `P₇`.
+  `ScoreState.fulfil` (new, `Networking/Gossip/Scoring.lean`) removes the promises of an ID, and `ScoreState.apply` uses it for a first and a repeated delivery.
+  `apply_duplicate_promises` (new, `Networking/Proofs/Gossip/Scoring.lean`) states the promises left after a repeated delivery; `deliveries_fulfil`, `entry_fulfil` and `nearFirst_fulfil` (new, same file) are simp lemmas for `ScoreState.fulfil`.
+  `FirstDelivered` (`Networking/Proofs/Gossip/Promises.lean`) is now `Delivered`, which counts a repeated delivery too, so `TracksPromise` also ends at one.
+
 - In Lean, `Packet.encode` of discv5 fails with `whoareyouMessage` on a WHOAREYOU packet that carries a message ([#7284](https://github.com/ethereum/EthLib/pull/7284)).
   It wrote such a packet before, although the section WHOAREYOU Packet of `discv5-wire.md` requires an empty message and `Packet.decode` rejects the bytes.
   `Packet.message_size_eq_zero_of_encode` (new, `Networking/Proofs/Discv5/Packet.lean`) states that a WHOAREYOU packet that the encoder writes carries no message.
