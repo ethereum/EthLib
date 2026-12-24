@@ -616,7 +616,7 @@ def discv5_findnode_result(own_id: bytes, own_record: bytes, entries: list[tuple
     ...
 
 def discv5_split_nodes(request_id: bytes, records: list[bytes] | tuple[bytes, ...], per_message: int, /) -> list[bytes]:
-    """The NODES plaintexts that carry records to a requester, with a count of records in each."""
+    """The NODES plaintexts that answer a FINDNODE, with a count of records in each."""
     ...
 
 def discv5_node_step(node: LocalNode, randoms: Randoms, now: int, state: NodeState, ip: bytes, port: int, packet: bytes, /) -> tuple[NodeState, list[bytes]]:

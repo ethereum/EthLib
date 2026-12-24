@@ -104,9 +104,9 @@ def findnodeResult (ownRecord : Item) (table : Table) (distances : List Nat) : L
   -- Not in the source: the limit keeps the first 16 records, in the order above.
   (own ++ collected).take FINDNODE_RESULT_LIMIT
 
-/-- The records cut into groups of `perMessage`, in order, and one empty group for no record.
+/-- The records cut into consecutive groups of `perMessage`, the last group possibly shorter.
 
-Every group but the last is full. -/
+No record gives one empty group. -/
 def splitRecords (perMessage : Nat) (positive : 0 < perMessage) (records : List Item) :
     List (List Item) :=
   if records.length ≤ perMessage then [records]
@@ -114,18 +114,24 @@ def splitRecords (perMessage : Nat) (positive : 0 < perMessage) (records : List 
 termination_by records.length
 decreasing_by simp only [List.length_drop]; omega
 
-/-- The NODES messages that carry records to a requester, `perMessage` records in each.
+/-- The NODES messages that answer a FINDNODE with records, `perMessage` records in each.
 
 There are `ceil(n / perMessage)` messages for `n` records, and one message for none. -/
 def splitNodes (requestId : ByteArray) (records : List Item) (perMessage : Nat)
     (positive : 0 < perMessage) : List Message :=
-  -- Multiple NODES messages may be sent as responses to a single query.
+  -- UDP Communication: to stay below 1280 bytes, NODES responses are sent as multiple messages.
   --
   -- Not in the source: the number of records in a message, which the caller sets.
   --
-  -- The caller picks it so that each packet fits within the largest packet size.
+  -- Not in the source: the records keep their order, cut into consecutive groups.
+  --
+  -- The packet size is not checked here, so the caller allows for the largest record.
   let groups := splitRecords perMessage positive records
   -- `total` is the total number of responses to the request, the same in every message.
+  --
+  -- For REGTOPIC and TOPICQUERY, `total` also counts REGCONFIRMATION or TOPICNODES messages.
+  --
+  -- So these messages answer a FINDNODE only.
   --
   -- Not in the source: an empty result still gets one NODES message, as an answer.
   groups.map fun group => .nodes requestId groups.length.toUInt64 group

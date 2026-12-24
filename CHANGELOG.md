@@ -6911,11 +6911,11 @@ Not yet released.
 
 ### Additions
 
-- In Lean, `splitNodes` (new, `Networking/Discv5/Exchange.lean`) gives the NODES messages that carry the records of an answer, a given number of records in each ([#7258](https://github.com/ethereum/EthLib/pull/7258)).
+- In Lean, `splitNodes` (new, `Networking/Discv5/Exchange.lean`) gives the NODES messages that carry the records of a FINDNODE answer, a given number of records in each ([#7258](https://github.com/ethereum/EthLib/pull/7258)).
   It follows NODES Response of `discv5-wire.md`, which allows several NODES messages for one query and fixes no count of records per message.
   `splitRecords` (new, same file) cuts the records into groups of that count, which must be positive, and an empty answer still gets one message.
   Every message has the request ID and, as `total`, the number of messages.
-  `flatten_splitRecords`, `length_le_of_mem_splitRecords`, `length_splitNodes`, `mem_splitNodes_iff` and `acceptNodes_splitNodes` (new, `Networking/Proofs/Discv5/Exchange.lean`) state that the groups join back to the records, the size of each group, the number of messages, the form of each message, and that a requester whose limit covers that number keeps every message.
+  `flatten_splitRecords`, `length_le_of_mem_splitRecords`, `length_eq_of_mem_dropLast_splitRecords`, `length_splitNodes`, `mem_splitNodes_iff`, `valid_of_mem_splitNodes` and `acceptNodes_splitNodes` (new, `Networking/Proofs/Discv5/Exchange.lean`) state that the groups join back to the records, the size of each group, the number of messages, the form and validity of each message, and that a requester whose limit covers that number keeps every message.
   The Python function `discv5.split_nodes` (new) gives the encoded messages.
 
 - In Lean, `findnodeResult` (new, `Networking/Discv5/Exchange.lean`) gives the records that a discv5 node returns for a FINDNODE, from its own record and its node table ([#7256](https://github.com/ethereum/EthLib/pull/7256)).

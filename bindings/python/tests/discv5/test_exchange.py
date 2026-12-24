@@ -237,7 +237,11 @@ def test_split_nodes_answers_an_empty_result() -> None:
 
 def test_split_nodes_answers_the_findnode() -> None:
     findnode = _message(3, b"\x07", [_int(256)])
-    assert all(discv5.answers_request(findnode, m) for m in discv5.split_nodes(b"\x07", SPLIT, 2))
+    for message in discv5.split_nodes(b"\x07", SPLIT, 2):
+        # NODES has type 0x04 and mirrors the request ID of the FINDNODE.
+        assert message[0] == 4
+        assert rlp.decode(message[1:])[0] == b"\x07"
+        assert discv5.answers_request(findnode, message)
 
 
 def test_split_nodes_refuses_zero_records_per_message() -> None:

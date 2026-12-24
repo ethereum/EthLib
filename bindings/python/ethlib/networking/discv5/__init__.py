@@ -182,7 +182,7 @@ def findnode_result(
 
 
 def split_nodes(request_id: bytes, records: Sequence[bytes], per_message: int) -> list[bytes]:
-    """The NODES plaintexts that carry records to a requester, `per_message` records in each."""
+    """The NODES plaintexts that answer a FINDNODE with records, `per_message` in each."""
     return _native.discv5_split_nodes(request_id, list(records), per_message)
 
 
