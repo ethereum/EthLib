@@ -386,6 +386,7 @@ PyObject* py_enr_multiaddrs                               (PyObject* self, PyObj
 PyObject* py_enr_consensus_entries                        (PyObject* self, PyObject* args);
 
 PyObject* py_discv5_log_distance                          (PyObject* self, PyObject* args);
+PyObject* py_discv5_bucket_index                         (PyObject* self, PyObject* args);
 PyObject* py_discv5_ecdh                                  (PyObject* self, PyObject* args);
 PyObject* py_discv5_derive_keys                           (PyObject* self, PyObject* args);
 PyObject* py_discv5_id_sign                               (PyObject* self, PyObject* args);

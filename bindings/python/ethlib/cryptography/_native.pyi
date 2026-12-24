@@ -555,6 +555,10 @@ def discv5_log_distance(a: bytes, b: bytes, /) -> int:
     """The logarithmic distance: the number of bits of the distance, and 0 for equal IDs."""
     ...
 
+def discv5_bucket_index(self_id: bytes, node_id: bytes, /) -> int | None:
+    """The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID."""
+    ...
+
 def discv5_ecdh(secret_key: bytes, public_key: bytes, /) -> bytes:
     """The shared secret of a private key and a public key: `d Q`, compressed to 33 bytes."""
     ...

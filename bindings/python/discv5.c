@@ -12,6 +12,11 @@ eth_discv5_log_distance(
 );
 
 extern lean_object*
+eth_discv5_bucket_index(
+  lean_object* args
+);
+
+extern lean_object*
 eth_discv5_ecdh(
   lean_object* sk,
   lean_object* pk
@@ -174,6 +179,14 @@ py_discv5_log_distance(
   lean_object* a[2];
   if (!parse_bytes_args(args, 2, a)) return NULL;
   return except_into_pyint(eth_discv5_log_distance(a[0], a[1]), DISCV5_ERROR);
+}
+
+PyObject*
+py_discv5_bucket_index(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_discv5_bucket_index, args, 2, DISCV5_ERROR);
 }
 
 PyObject*

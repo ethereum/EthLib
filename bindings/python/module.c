@@ -602,6 +602,7 @@ static PyMethodDef methods[] = {
   {"enr_endpoints", py_enr_endpoints, METH_VARARGS, DOC_enr_endpoints},
   {"enr_multiaddrs", py_enr_multiaddrs, METH_VARARGS, DOC_enr_multiaddrs},
   {"discv5_log_distance", py_discv5_log_distance, METH_VARARGS, DOC_discv5_log_distance},
+  {"discv5_bucket_index", py_discv5_bucket_index, METH_VARARGS, DOC_discv5_bucket_index},
   {"discv5_ecdh", py_discv5_ecdh, METH_VARARGS, DOC_discv5_ecdh},
   {"discv5_derive_keys", py_discv5_derive_keys, METH_VARARGS, DOC_discv5_derive_keys},
   {"discv5_id_sign", py_discv5_id_sign, METH_VARARGS, DOC_discv5_id_sign},
