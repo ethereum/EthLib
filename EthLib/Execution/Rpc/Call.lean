@@ -64,7 +64,7 @@ def ChainView.ancestorWalk (v : ChainView) (older : List Hash32) :
 
 /-- The hashes of the blocks before a block of the view, oldest first.
 
-They are those of the 256 blocks before it, or of all of them when fewer.
+They are those of the `count` blocks before it, by default 256, or of all of them when fewer.
 
 BLOCKHASH reads no further: it gets "one of the 256 most recent complete blocks".
 

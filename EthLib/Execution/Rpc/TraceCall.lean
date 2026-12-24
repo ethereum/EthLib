@@ -64,7 +64,7 @@ def BlockOverrides.apply {fork : Fork} (o : BlockOverrides) (env : BlockEnvironm
 
 /-- The hashes before block `current`, from those before the block `number` and its own hash.
 
-They run oldest first, and the last one is that of block `current - 1`. -/
+They run oldest first and end with block `current - 1`, as far back as `before` reaches. -/
 def renumberedHashes (before : List Hash32) (hash : Hash32) (number current : Nat) :
     List Hash32 :=
   if current ≤ number then
@@ -105,7 +105,9 @@ def traceCallBlock (v : ChainView) (p : BlockParam) : Except RpcError BlockRecor
 
 /-- The call of a request on the state after the block that `p` names, after the overrides.
 
-The overrides of the accounts and the moves of precompiles follow `eth_simulateV1`. -/
+The overrides of the accounts and the moves of precompiles follow `eth_simulateV1`.
+
+An override of the number takes the hashes before it from the view. -/
 def prepareTraceCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
     (config : TraceCallConfig) (choices : CallChoices) : Except RpcError CallSetup := do
   -- A block override of withdrawals, even an empty one, is an invalid parameter: -32602.

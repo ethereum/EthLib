@@ -7074,7 +7074,7 @@ Not yet released.
   `renumberedHashes` (new, `Execution/Rpc/TraceCall.lean`) moves them, and `ChainView.prepareTraceCall` uses it.
   A number between the named block and the new one reads 0.
   `ChainView.ancestorHashes` (`Execution/Rpc/Call.lean`) takes an optional count of hashes, 256 or fewer by default, so a lower number reads the 256 blocks before it.
-  `blockHash_renumberedHashes_of_lt`, `blockHash_renumberedHashes_self`, `blockHash_renumberedHashes_of_gt`, `hashKnown_renumberedHashes_of_gt`, `prepareCallIn_blockHashes`, `ChainView.prepareTraceCall_blockHashes` and `ChainView.prepareTraceCall_blockHash_self` (new, `Execution/Proofs/Rpc/TraceCall.lean`) state it.
+  `blockHash_renumberedHashes_of_lt`, `blockHash_renumberedHashes_self`, `blockHash_renumberedHashes_of_gt`, `hashKnown_renumberedHashes_of_gt`, `blockHash_renumberedHashes_of_le`, `hashKnown_renumberedHashes_of_le`, `prepareCallIn_blockHashes`, `ChainView.prepareTraceCall_blockHashes` and `ChainView.prepareTraceCall_blockHash_self` (new, `Execution/Proofs/Rpc/TraceCall.lean`) state it.
   A call with no override of the number is unchanged.
 - In Lean, a repeated delivery of a message now fulfils the IWANT promises of its ID in the scored gossipsub router ([#7286](https://github.com/ethereum/EthLib/pull/7286)).
   Gossipsub v1.1 breaks a promise only if the message is not received from any peer in time.
