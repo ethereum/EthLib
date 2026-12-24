@@ -12,10 +12,10 @@ Not yet released.
 - In Lean, a sync committee subscription built from a Beacon API sync duty gets the subnets that gossip computes ([#7267](https://github.com/ethereum/EthLib/pull/7267)).
   The two are the same list, in the same order.
   This holds before the end epoch of the subscription, and on the state that answered the duties.
-  The slot of gossip is any slot whose next slot lies in the period of the duty epoch.
+  The slot of gossip is any slot whose next slot is below `2^64` and lies in the period of the duty epoch.
   `SyncCommitteeSubscription.subnetsAt_of_syncDuties` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) states it.
-  `syncDuties_eq_syncSeats` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) gives all the seats of the key of a sync duty, in the committee of the period.
-  `syncDuties_seats` now follows from it.
+  `syncDuties_seats_eq_syncSeats` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) states that the seats of a sync duty are exactly those of its key in the committee of the period, in order.
+  `syncDuties_seats` follows from it.
   No existing public statement changes.
 - In Lean, a frame of the state transition keeps the current and the previous epoch, and 59 proofs read it from the frame in place of rewriting each epoch through the slot ([#7268](https://github.com/ethereum/EthLib/pull/7268)).
   `Frame.epochs` (new, `Consensus/Proofs/Transition/Invariants.lean`) states it for every frame, and so for every block, pending, epoch, mutator and vote frame.

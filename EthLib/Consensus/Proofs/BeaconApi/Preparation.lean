@@ -16,7 +16,7 @@ A sync selection answer matches its request exactly when it pairs with it in ord
 
 A duty subscription meets the gossip count check on a state reached from a shared ancestor.
 
-Its subnet is the one gossip computes.
+Gossip computes its subnet, and on the duty state the subnets of a sync duty subscription.
 -/
 
 @[expose] public section
@@ -233,9 +233,7 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
   rw [← AttesterDuty.committeesAtSlot_eq_of_chainSteps dutyRead listed toDuty toHead fixed]
   exact ⟨(attesterDuties_epoch dutyRead listed).2.2, rfl⟩
 
-/-- The subnets of the seats of a key, each once, are the gossip subnets of the key, in order.
-
-The positions of the key increase, so their subnets do not decrease, and the sort keeps them. -/
+/-- The subnets of the seats of a key, each once, are the gossip subnets of the key, sorted. -/
 private theorem eraseDups_syncSeats (committee : SyncCommittee preset) (pubkey : BLSPubkey) :
     ((syncSeats committee pubkey).map fun seat => syncSubnetOfSeat preset seat.toNat).eraseDups =
       (syncSubnetsOfPubkey committee pubkey).mergeSort (· ≤ ·) := by
@@ -307,7 +305,7 @@ theorem SyncCommitteeSubscription.subnetsAt_of_syncDuties {state : BeaconState p
          syncCommitteeIndices := duty.validatorSyncCommitteeIndices
          untilEpoch } : SyncCommitteeSubscription).subnetsAt preset now = .ok subnets := by
   obtain ⟨committee, validator, committeeOk, validatorOk, -, seated, -⟩ :=
-    syncDuties_eq_syncSeats dutyRead listed
+    syncDuties_seats_eq_syncSeats dutyRead listed
   -- The committee of the duty epoch signs in the slot.
   have signs : syncCommitteeAtSlot state altair slot = some committee := by
     unfold syncCommitteeOf at committeeOk
@@ -330,7 +328,7 @@ theorem SyncCommitteeSubscription.subnetsAt_of_syncDuties {state : BeaconState p
     have := preset.SYNC_COMMITTEE_SIZE.toNat_lt
     simp only [UInt64.le_iff_toNat_le, Nat.toUInt64_eq, UInt64.toNat_ofNat', decide_eq_true_eq]
     omega
-  -- The end epoch is not reached, and the seats give the list of gossip.
+  -- The end epoch is not reached, and the seats give the sorted subnets of the key.
   simp only [SyncCommitteeSubscription.subnetsAt, seated, inside, Bool.false_eq_true, ↓reduceIte,
     UInt64.not_le.mpr active, eraseDups_syncSeats]
 

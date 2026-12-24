@@ -643,8 +643,8 @@ theorem proposerDuties_current_slot {state : BeaconState preset fork}
     getBeaconProposerIndex state = .ok duty.validatorIndex :=
   (proposerDuties_current computed mem).2 state now.symm rfl rfl rfl
 
-/-- A sync duty carries every seat of the key of its validator, in the committee of the period. -/
-theorem syncDuties_eq_syncSeats {state : BeaconState preset fork}
+/-- The seats of a sync duty are those of its key in the committee of the period, in order. -/
+theorem syncDuties_seats_eq_syncSeats {state : BeaconState preset fork}
     -- The fork is Altair or later.
     {altair : .altair ≤ fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {duties : List SyncDuty}
@@ -706,7 +706,7 @@ theorem syncDuties_seats {state : BeaconState preset fork}
       ∀ seat ∈ duty.validatorSyncCommitteeIndices,
         committee.pubkeys.toList[seat.toNat]? = some validator.pubkey := by
   obtain ⟨committee, validator, committeeOk, validatorOk, key, seats, nonempty⟩ :=
-    syncDuties_eq_syncSeats computed mem
+    syncDuties_seats_eq_syncSeats computed mem
   refine ⟨committee, validator, committeeOk, validatorOk, key, seats ▸ nonempty,
     fun seat inside => ?_⟩
   rw [seats] at inside
