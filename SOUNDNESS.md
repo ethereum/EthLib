@@ -4949,6 +4949,14 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
 - A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
 - Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_firstDelivery_promises`).
   The scored heartbeat breaks them after its events (`scored_heartbeat_eq`).
+- `tracksPromise_of_receiveRpc` (`Networking/Proofs/Gossip/Promises.lean`) follows one newly opened IWANT promise through any finite sequence of scored router calls.
+  It compares the same calls with and without that occurrence, even when two promises have the same peer, ID and deadline.
+  `OneExtraPromise.tracksPromise` states the same comparison from any two scores that differ by one promise occurrence.
+  The promise stays pending until one of three events occurs.
+  A first delivery of the ID from any peer or a decay that forgets the advertiser makes the two routers equal.
+  The first heartbeat strictly past the deadline removes the promise if it is still pending.
+  At that heartbeat the advertiser's behaviour penalty counter is one higher than in the run without that occurrence.
+  The routers, the deliveries, the remaining promises and the entries of the other peers agree.
 - `P₆` counts the connected peers of the table on the IP address of the peer (`countersWithColocation_ipColocated`).
 - A peer that reconnects within `RetainScore` of its disconnection gets its counters back (`connect_disconnect`, `connect_retained`), and one after it starts from the default counters (`connect_expired`).
 - A decay keeps the counters of each peer still remembered, each decayed (`decay_entry`).
