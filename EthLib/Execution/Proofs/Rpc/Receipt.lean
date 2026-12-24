@@ -453,7 +453,7 @@ theorem map_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     simp [gasUsedList, gasBefore, List.getLast?_take,
       List.getElem?_eq_getElem (show j < r.receipts.length by omega)]
 
-/-- The receipt objects of a block report `GAS_PER_BLOB` for each of its versioned hashes.
+/-- The receipt objects of a block report `GAS_PER_BLOB` of blob gas for each versioned hash.
 
 Repeated hashes count, as in [Gas accounting][gas] of EIP-4844.
 
@@ -473,9 +473,9 @@ theorem sum_blobGasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     cases tx <;> rfl
   rw [hgas, Blocks.sum_calculateTotalBlobGas]
 
-/-- All receipt objects of a block share one price per blob gas.
+/-- The blob fees of the receipt objects of a block add up to their blob gas times its blob price.
 
-So their blob fees add up to their blob gas times that price, even when transactions fail. -/
+Each object with blob fields carries the price of the block, even for a failed transaction. -/
 theorem sum_blobFee_receiptInfos {r : BlockRecord} {config : ChainConfig}
     {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
     (infos.map fun info => (info.blob.map fun (used, price) => used * price).getD 0).sum =
@@ -683,14 +683,15 @@ theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal
 
 /-- From Dencun, the receipt objects of a block reconcile with its blob gas and blob fees.
 
-Their blob gas adds up to the blob gas in the header, and their blob fees to that gas times the
-price per blob gas of the block. -/
+Their blob gas adds up to the blob gas in the header.
+
+Their blob fees add up to that gas times the price per blob gas of the block. -/
 theorem Valid.sum_blobGasUsed_and_blobFee_eq_header {v : ChainView} {checkSeal : Bool}
     -- The view follows the state transition, with or without the seal check.
     (hv : v.Valid checkSeal) {i : Nat}
     -- The block is canonical and comes after the lowest block in the view.
     (hi : i + 1 < v.canonical.length)
-    -- From Dencun the header records blob gas.
+    -- From Dencun, the header records blob gas.
     (hFork : .dencun ≤ v.canonical[i + 1].fork)
     -- The conversion of the block to receipt objects succeeds with `infos`.
     {infos : List ReceiptInfo} (h : v.canonical[i + 1].receiptInfos v.config = .ok infos) :

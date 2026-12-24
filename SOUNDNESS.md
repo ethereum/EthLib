@@ -10706,10 +10706,10 @@ The theorem states the purchase on that state; that the run of the transaction s
 From Glamsterdam, EIP-8037 makes the cumulative gas of a receipt the gas that the senders paid.
 As a choice of EthLib, the object copies it, so `gasUsed` is the gas that the sender paid, while the descriptions of `receipt.yaml` read "gas used".
 
-The receipt objects of any block report `GAS_PER_BLOB` of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`).
+The receipt objects of any block report `GAS_PER_BLOB` (`2^17`) of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`).
 Each of their blob fields carries the price per blob gas of the block, so their blob fees add up to their blob gas times that price (`sum_blobFee_receiptInfos`).
-That price follows the chain's blob schedule at the block and the excess blob gas in its header.
-A receipt object without blob fields contributes zero to both sums, and a failed transaction still counts.
+A receipt object without blob fields adds zero to both sums.
+A failed blob transaction still adds its blob gas and its blob fee.
 From Dencun, in a valid view, take a canonical block after the lowest.
 Its transition checked the blob gas in the header against its versioned hashes (`blobGasUsed_eq_of_stateTransition`, `Proofs/Blocks/ExcessBlobGas.lean`).
 So the blob gas of its receipt objects adds up to that header field, and their blob fees to that gas times the price (`Valid.sum_blobGasUsed_and_blobFee_eq_header`).
