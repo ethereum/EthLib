@@ -2077,7 +2077,7 @@ theorem committeeAttesters_eq_ok_iff {bits : Array Bool} {offset : Nat}
   unfold committeeAttesters
   split
   · exact ⟨nofun, fun ⟨reach, _⟩ => by omega⟩
-  · -- The index is in range, so the default in the statement has no effect.
+  · -- Each bit `o + j` is in range, so the default bit of the statement is never read.
     simp only [Except.ok.injEq, Array.getElem_eq_getD false, List.filterMap_subtype,
       List.unattach_attach]
     exact ⟨fun listed => ⟨by omega, listed.symm⟩, fun ⟨_, listed⟩ => listed.symm⟩
@@ -2137,7 +2137,7 @@ theorem committeeAttesters_block {bits block : Array Bool} {before after : List 
       ← Array.getElem?_toList, split, List.append_assoc,
       List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
       List.getElem?_append_left (by simpa using inside)]
-  -- Both slices reach every member, so compare their ordered lists of attesters.
+  -- The block and the longer bits both reach every member, so compare the two lists of attesters.
   rw [show committeeAttesters block 0 committee = .ok _ from
     committeeAttesters_eq_ok_iff.mpr ⟨by omega, rfl⟩, committeeAttesters_eq_ok_iff]
   refine ⟨by omega, ?_⟩

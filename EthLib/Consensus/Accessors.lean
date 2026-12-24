@@ -594,7 +594,7 @@ def getCommitteeIndices {n : Nat} (bits : Bitvector n) : List CommitteeIndex :=
 
 /-- The members of a committee whose bit is set, with the committee's bits from an offset.
 
-An empty committee needs no bits, whatever the offset. -/
+It fails exactly when the committee is nonempty and the bits stop before its last member. -/
 def committeeAttesters (bits : Array Bool) (offset : Nat) (committee : Array ValidatorIndex) :
     Except AccessorError (List ValidatorIndex) :=
   -- A nonempty committee of `m` members needs `m` bits from offset `o`.
