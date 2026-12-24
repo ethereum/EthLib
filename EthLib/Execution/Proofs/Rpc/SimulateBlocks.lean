@@ -760,6 +760,78 @@ theorem applyTransactions_ne_senderNotEoa {fork : Fork} {env : Evm.BlockEnvironm
   rw [applyTransactions_unfold]
   exact foldlM_ne_senderNotEoa i address txs 0 _ fun j _ hj => hs j (by simpa using hj)
 
+/-! ## No sender at the greatest nonce passes a simulated call -/
+
+/-- A check of inclusion that is given the sender keeps that sender. -/
+private theorem checkInclusion_sender_of_some {fork : Fork} {chainId : UInt64}
+    {env : Evm.BlockEnvironment fork} {used : BlockGas} {state : State.TransactionState}
+    {tx : Transaction} {inc : Included} {sender : Address} {lifted : LiftedRules}
+    (h : checkInclusion chainId env used state tx (some sender) lifted = .ok inc) :
+    inc.sender = sender := by
+  unfold checkInclusion at h
+  by_cases hg : fork ≥ .glamsterdam
+  · simp only [hg, ↓reduceIte, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at h
+    obtain ⟨_, -, _, rfl, _, -, _, -, _, -, _, rfl, _, -, _, -, rfl⟩ := h
+    rfl
+  · simp only [hg, ↓reduceIte, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at h
+    obtain ⟨_, -, _, -, _, -, _, rfl, _, -, _, -, _, rfl, _, -, _, -, rfl⟩ := h
+    rfl
+
+/-- A call whose sender has the nonce `2^64 - 1` after the earlier calls of its block fails.
+
+A call that names no sender runs from the zero address. -/
+theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment fork}
+    -- Take the validation choice and the moves of precompiles.
+    {validation : Bool} {precompiles : Address → Option Address}
+    -- Take the output of the block so far, the filled pairs and the gas budget left.
+    {before : BodyOutput fork} {filled : List (Transaction × Address)} {budget : Nat}
+    -- Take the call, its index and a result.
+    {call : GenericTransaction} {index : Nat}
+    {result : BodyOutput fork × List (Transaction × Address) × Nat}
+    -- The sender of the call, or the zero address, has the nonce `2^64 - 1` after earlier calls.
+    (hnonce : ((State.TransactionState.ofBlock before.block).getAccount
+        (call.sender.getD (Vector.replicate 20 0))).nonce = State.MAX_NONCE) :
+    -- The call gives no result.
+    fillCall env validation precompiles (before, filled, budget) (call, index) ≠ .ok result := by
+  intro ok
+  unfold fillCall at ok
+  dsimp only at ok
+  -- Every path that gives a result runs the call from that sender, and the run succeeds.
+  have ran : ∀ tx? : Except Serialization.JsonRpc.RpcError Transaction,
+      (do
+        let tx ← tx?
+        let ran ← (applyTransactionWith hashGuardedBody env index before tx
+          { senders := fun _ => some (call.sender.getD (Vector.replicate 20 0)), precompiles
+            lifted := simulateLifted validation }).mapError simulateBlockError
+        ensure (ran.cumulativeGasUsed - before.cumulativeGasUsed ≤ budget)
+          (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
+        return (ran, filled ++ [(tx, call.sender.getD (Vector.replicate 20 0))],
+          budget - (ran.cumulativeGasUsed - before.cumulativeGasUsed))) = .ok result →
+      False := by
+    intro tx? h
+    obtain ⟨tx, _, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, applied, -⟩ := bind_ok_iff.mp h
+    have success := mapError_ok_iff.mp applied
+    unfold applyTransactionWith at success
+    obtain ⟨inc, checked, -⟩ := bind_ok_iff.mp success
+    have checked : checkInclusion env.chainId env before.gas (.ofBlock before.block) tx
+        (some (call.sender.getD (Vector.replicate 20 0))) (simulateLifted validation) =
+        .ok inc := by
+      revert checked
+      cases checkInclusion env.chainId env before.gas (.ofBlock before.block) tx
+        (some (call.sender.getD (Vector.replicate 20 0))) (simulateLifted validation) <;>
+        simp [liftExcept, Except.mapError, throw, throwThe, MonadExceptOf.throw, pure,
+          Except.pure]
+    have ne := checkInclusion_sender_nonce_ne checked
+    rw [checkInclusion_sender_of_some checked] at ne
+    exact ne hnonce
+  split at ok
+  · obtain ⟨_, _, h⟩ := bind_ok_iff.mp ok
+    exact ran _ h
+  · exact ran _ ok
+
 /-! ## Agreement with the state transition -/
 
 /-- A recovered sender passes the checks of a given sender, then the rule on its code. -/
