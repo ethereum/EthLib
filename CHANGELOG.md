@@ -86,7 +86,7 @@ Not yet released.
   `syncDuties_seats` follows from it.
   No existing public statement changes.
 
-- In Lean, from Dencun, every block of a run that passes its transition has a blob base fee below `2^256` when the first block does ([#7281](https://github.com/ethereum/EthLib/pull/7281)).
+- In Lean, from Dencun, every block of a run that passes its transition has a blob base fee below `2^256` when the first block does and each block takes the blob schedule of its fork ([#7281](https://github.com/ethereum/EthLib/pull/7281)).
   `ChainRun.blobBaseFee_lt_two_pow_256` (new, `Execution/Proofs/Blocks/BlobBaseFeeChain.lean`) states it for blocks that take the blob schedules of their forks.
   `stateTransition_gasPerBlob_mul_blobBaseFee_lt_two_pow_256` (new, same file) states that one blob of a block that uses blob gas costs less than `2^256`, under any blob schedule.
   `calcExcessBlobGas_le_add` (new, `Execution/Proofs/Fees/BlobBaseFee.lean`) bounds the excess by the parent's excess plus its blob gas.

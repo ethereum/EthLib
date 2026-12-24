@@ -502,7 +502,11 @@ theorem calcExcessBlobGas_le (parentExcessBlobGas parentBaseFeePerGas : Nat)
     rw [calcExcessBlobGas_eq_sub hReserve, Nat.mul_sub]
     omega
 
-/-- Under every blob schedule, the excess is at most the parent's excess plus its blob gas. -/
+/-- Under every blob schedule, the excess is at most the parent's excess plus its blob gas.
+
+Both rules of [EIP-7918][eip-7918] add at most the parent's blob gas.
+
+[eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#functions -/
 theorem calcExcessBlobGas_le_add
     (parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat) :
     calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas

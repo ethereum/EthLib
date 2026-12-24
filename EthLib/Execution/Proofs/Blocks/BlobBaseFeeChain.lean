@@ -11,11 +11,15 @@ From Dencun, each block of a run that passes its transition has a blob base fee 
 
 It needs a first block with such a fee, and each block at the blob schedule of its fork.
 
-Only a block with a blob raises the excess, and the sender of the blob holds its price in a balance.
+Only a block with a blob raises the excess, and its sender must hold the blob price in a balance.
 
 Source: [EIP-4844][eip-4844], §Gas accounting, the blob base fee of a block from its excess.
 
+The excess follows [EIP-7918][eip-7918], and the blob schedules [EIP-7892][eip-7892].
+
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
+[eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#functions
+[eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#blob-schedule-configuration
 -/
 
 public section
@@ -201,11 +205,11 @@ private theorem stateTransition_expectedBlobBaseFee_lt {fork : Fork} {chain : Bl
 
 The first block must have one, and a genesis can set any excess, so that stays a premise.
 
-Each block must have the blob schedule of its fork: another one can move the excess faster.
+Each block must have the blob schedule of its fork, as on mainnet, Hoodi and Sepolia.
 
-A run whose first block is before Dencun meets the premise on the first block.
+Another one can raise the excess faster, or lower the excess at which the fee reaches `2^256`.
 
-That premise reads a fee only from Dencun. -/
+A first block before Dencun meets that premise, which reads a fee only from Dencun. -/
 theorem ChainRun.blobBaseFee_lt_two_pow_256 {chain : BlockChain}
     -- A run of blocks on the chain, each of which passes its transition.
     {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
