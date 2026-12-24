@@ -724,6 +724,11 @@ Not yet released.
   `Store.isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas` (new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`) states the step in the store.
   Votes at or below a block that outweigh all conflicting votes plus the boost put it on the head's chain.
 
+- In Lean, from Gloas, later honest heads descend from an honest child and the full node of its parent under explicit vote, timing and stake conditions (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) covers up-to-date receivers from the slot after the child through a time limit.
+  The child must stay viable and its voters must outweigh all conflicting stake plus the proposer boost, even when votes change.
+  No existing statement changes.
+
 - In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment that its builder owes ([#7032](https://github.com/ethereum/EthLib/pull/7032)).
   `ProposalAt.paymentRelease_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs a parent other than the anchor block and a head through it.
   It also needs a positive payment quorum, at least two slots in an epoch and the builder debt invariant at the anchor.
