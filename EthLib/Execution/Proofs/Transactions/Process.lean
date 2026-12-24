@@ -550,7 +550,7 @@ theorem prepareFirstFrame_of_value_eq_zero {target : Address} {c : ByteArray}
   prepareFirstFrame_of_applyAuthorizations (done := ⟨state, substate.accessedAddresses, 0,
     GasMeter.start message.gas message.reservoir, paid, ∅⟩) htarget hvalue rfl hcode hdelegate
 
-/-- A call whose first frame starts reports the error and output of its message. -/
+/-- When the preparation succeeds, a call reports the error and output of its first frame. -/
 theorem processMessageCall_error_output
     -- The first frame of the call.
     {first : FirstFrame fork Meter}
@@ -558,7 +558,7 @@ theorem processMessageCall_error_output
     (hto : message.target = some target)
     -- The preparation of the call gives that frame.
     (hfirst : prepareFirstFrame chainId message state substate auths paid = .ok first) :
-    -- Project the error and output of the transaction call.
+    -- The error and output of the transaction call are those of its first message.
     (processMessageCall (Meter := Meter) chainId message state substate auths paid).map
         (fun out => (out.error, out.output)) =
       -- Both come from the frame that ends the message, even on a revert.

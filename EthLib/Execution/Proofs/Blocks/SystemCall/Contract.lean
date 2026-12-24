@@ -209,7 +209,7 @@ def readResult (result : Option U256) : Option EvmError × ByteArray :=
 
 /-- A direct call with one gas counter returns the answer of the code at its target. -/
 theorem processMessageCall_answer
-    -- The chain, the target, the paid writes and the answer of the code.
+    -- The chain identifier, the target, the paid writes and the answer of the code.
     {chainId : Nat} {target : Address} {paid : Std.ExtTreeSet Address} {result : Option U256}
     -- From Paris, starting a message does not touch the recipient.
     (hfork : .paris ≤ fork)
@@ -223,7 +223,7 @@ theorem processMessageCall_answer
     (hpre : precompileAddress fork message = none)
     -- The call sends no value.
     (hvalue : message.value = 0)
-    -- The first frame runs that code after the preparation records the read of the target.
+    -- From the state that records the read of the target, the code reaches that answer.
     (hspec : Spec fork (At code { message with code } 0 [] .empty message.gas
         (state.recordAccountRead target) substate .empty)
       (Answer (state.recordAccountRead target) result)) :

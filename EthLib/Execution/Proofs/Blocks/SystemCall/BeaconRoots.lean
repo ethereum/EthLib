@@ -823,13 +823,7 @@ theorem systemCall_writeTrace
     rw [hstorage]
     simp only [writeTrace, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-/-! ## A call that reads a root -/
-
-/-- The error and output of a call: the root as a 32-byte word, or a revert with no output. -/
-def queryResult (word : Option U256) : Option EvmError × ByteArray :=
-  match word with
-  | some root => (none, wordBytes root)
-  | none => (some .revert, .empty)
+/-! ## A transaction call that reads a root -/
 
 /-- From Dencun until Glamsterdam, a direct call returns the read of EIP-4788. -/
 theorem processMessageCall_query_of_lt_glamsterdam
@@ -837,9 +831,9 @@ theorem processMessageCall_query_of_lt_glamsterdam
     {chainId : Nat} (paid : Std.ExtTreeSet Address)
     -- Dencun introduced the beacon roots contract.
     (hfork : .dencun ≤ fork)
-    -- Before Glamsterdam, a transaction uses one gas counter.
+    -- Before Glamsterdam, a transaction runs with the one-counter meter of this statement.
     (_hglam : fork < .glamsterdam)
-    -- Every caller other than the system address selects a read.
+    -- The caller is not the system address, so the code takes its read path.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The message reads storage at the beacon roots address.
     (htarget : message.currentTarget = BEACON_ROOTS_ADDRESS)
@@ -860,7 +854,7 @@ theorem processMessageCall_query_of_lt_glamsterdam
     -- With no authorizations, the call returns the stored word or reverts with no output.
     (Transactions.processMessageCall (Meter := Nat) chainId message state substate [] paid).map
         (fun out => (out.error, out.output)) =
-      .ok (queryResult (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
+      .ok (readResult (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
   refine processMessageCall_answer (Nat.le_trans (by decide) hfork) hto hcode
     (fun _ => delegatedAddress_CODE) ?_ hvalue ?_
   · simp [precompileAddress, haddress, hprecompiles, Precompiles.isPrecompile,
@@ -895,7 +889,7 @@ private theorem processMessage_query
       (StateGasMeter.start message.gas message.reservoir) (Nat.le_refl _)).map
         (fun ended => (ended.val.error, ended.val.output)) =
       -- They are the root that the storage holds for the input, or a revert with no output.
-      .ok (queryResult
+      .ok (readResult
         (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
   have hshap : .shapella ≤ fork := Nat.le_trans (by decide) hfork
   have hspec := spec_get (state := state) (substate := substate)
@@ -908,7 +902,7 @@ private theorem processMessage_query
   rw [hrun, ← htarget]
   revert hanswer
   cases getRoot (storageOf state message.currentTarget) message.calldata <;>
-    exact fun hanswer => by simp [Except.map, queryResult, hanswer.1, hanswer.2]
+    exact fun hanswer => by simp [Except.map, readResult, hanswer.1, hanswer.2]
 
 /-- From Glamsterdam, a call to the contract returns the read of EIP-4788. -/
 theorem processMessageCall_query
@@ -942,7 +936,7 @@ theorem processMessageCall_query
     (Transactions.processMessageCall (Meter := StateGasMeter) chainId message state substate
         [] paid).map (fun ended => (ended.error, ended.output)) =
       -- They are the root that the storage holds for the input, or a revert with no output.
-      .ok (queryResult
+      .ok (readResult
         (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
   have hp := Transactions.prepareFirstFrame_of_value_eq_zero (Meter := StateGasMeter)
     (chainId := chainId) (substate := substate) (paid := paid) hto hvalue hcode

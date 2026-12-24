@@ -425,9 +425,9 @@ theorem processMessageCall_query_of_lt_glamsterdam
     {chainId : Nat} (paid : Std.ExtTreeSet Address)
     -- Pectra introduced the history storage contract.
     (hfork : .pectra ≤ fork)
-    -- Before Glamsterdam, a transaction uses one gas counter.
+    -- Before Glamsterdam, a transaction runs with the one-counter meter of this statement.
     (_hglam : fork < .glamsterdam)
-    -- Every caller other than the system address selects a read.
+    -- The caller is not the system address, so the code takes its read path.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The message reads storage at the history storage address.
     (htarget : message.currentTarget = HISTORY_STORAGE_ADDRESS)
