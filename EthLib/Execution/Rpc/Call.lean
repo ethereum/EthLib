@@ -72,11 +72,11 @@ That is the bound `a = 256` of `P(h, n, a)` in Appendix H.2 of the [Yellow Paper
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 
-They are fewer when the view does not hold a block of that window, other than the oldest one.
-
-A caller may ask for `count` hashes in place of 256. -/
+They are fewer when the view does not hold a block of that window, other than the oldest one. -/
 def ChainView.ancestorHashes (v : ChainView) (r : BlockRecord)
     -- BLOCKHASH reads at most 256 ancestors, and block zero has none.
+    --
+    -- A caller that needs more, such as a call with a lower block number, gives its own count.
     (count : Nat := min 256 r.block.header.number) : List Hash32 :=
   -- The last block of the history is the parent of the lowest block.
   --
