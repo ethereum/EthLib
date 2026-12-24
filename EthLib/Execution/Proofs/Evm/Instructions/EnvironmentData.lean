@@ -49,6 +49,12 @@ theorem readFrame_of_length_eq {cost : Nat} {value : Evm fork Meter → U256}
   rcases hc : GasMeter.charge evm.gas cost with _ | _ <;>
     simp [bind, Except.bind, pure, Except.pure, full]
 
+/-- An instruction that reads a number below `2^256` reads it as a word. -/
+theorem readNumber_of_lt {cost : Nat} {value : Evm fork Meter → Nat} {evm : Evm fork Meter}
+    (h : value evm < 2 ^ 256) :
+    readNumber cost value evm = readFrame cost (fun _ => BitVec.ofNat 256 (value evm)) evm := by
+  simp only [readNumber, h, ↓reduceIte]
+
 /-- A hash is unknown exactly when its block is in the window and the list has no entry for it.
 
 That entry is the one that BLOCKHASH reads, which gives 0 when it is missing. -/
