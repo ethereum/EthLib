@@ -5618,13 +5618,14 @@ The blocks above it must form a chain in increasing order of slot that starts fr
 In that chain each block names the one before it as its parent.
 Then each list of blocks that `serveBlocksByRange` answers from those blocks passes the response check of `isValidBlocksByRangeResponse`, at any fork.
 No converse is proved: a valid answer does not show that the blocks of the node come from a backfill.
-`Store.Reachable.getAncestorRoots_chain` (`Consensus/Proofs/ReqResp/ServingReachable.lean`) derives such a chain from a reachable store, when the slot of the anchor block is at most that of the anchor state.
-It walks from any block that the store knows back to the anchor block.
-From the anchor block up, each block of the walk names the one before it as its parent, and the slots increase.
+No premise concerns the signature of the anchor block or of any block above it; only the backfilled blocks have their signatures checked.
+
+`Store.Reachable.getAncestorRoots_chain` (`Consensus/Proofs/ReqResp/ServingReachable.lean`) derives a chain above the anchor block, of the form that `isValidBlocksByRangeResponse_of_backfillFromAnchor` takes, from a reachable store.
+It needs the slot of the anchor block to be at most that of the anchor state.
+The chain runs from the anchor block to any block that the store knows, along the walk of `Store.getAncestorRoots`.
 No theorem joins it to `isValidBlocksByRangeResponse_of_backfillFromAnchor`, so the blocks of the node are still assumed to be exactly the backfill, the anchor block and that chain.
 No theorem derives from the store that the anchor block has the slot and the parent root of the latest block header of the anchor state.
 The walk can start from a block on any branch, so no theorem ties the chain to the head of the fork choice.
-No premise concerns the signature of the anchor block or of any block above it; only the backfilled blocks have their signatures checked.
 
 The networking specification caps an answer to a request for blocks by range at the request limit of the fork.
 That limit is `MAX_REQUEST_BLOCKS` before Deneb and `MAX_REQUEST_BLOCKS_DENEB` from Deneb, so a backfill fetched with such requests runs in batches.
@@ -11636,9 +11637,7 @@ These others are out of reach, or depend on what the node holds rather than on t
   So `2^40` new validators take at least `2^36` epochs, about `8 * 10^5` years, and `Run.registryWithinLimit` gives the bound that the head theorems take along a run whose start leaves room.
 - An overflow of the block rewards, which needs amounts that add up to `2^64` Gwei, about `1.8 * 10^10` ether.
 - A state at the slot of a block that lacks a balance for the proposer.
-  `Store.Reachable.blockState_balancesMatch` (`Consensus/Proofs/ForkChoice/BlockStates.lean`) carries one balance for each validator (`BalancesMatch`) from the anchor state to every block state of a reachable store.
-  `blockRewards_overflow_of_reachable` (`Consensus/Proofs/BeaconApi/Rewards.lean`) uses it to exclude the case for each imported block.
-  `reachable_balancesMatch` (`Consensus/Proofs/Transition/ChainRoots.lean`) gives that property to a state reached from genesis, so for an imported block the case remains only when the anchor state lacks it.
+  For an imported block it remains only when the anchor state lacks one balance for each validator, as described with the block rewards below.
 - Weights of the justified state above `2 * 10^17` Gwei, which is `2 * 10^8` ether, above the supply of ether; no theorem bounds the balances, though.
 - A fault in the construction of an aggregate, which depends on the attestations of the pool of the node.
 - An input that an answer takes from the node, such as the blobs of a block.
