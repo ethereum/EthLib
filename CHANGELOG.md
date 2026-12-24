@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, repeated committee subscriptions for one validator do not change the custody requirement or its error ([#7277](https://github.com/ethereum/EthLib/pull/7277)).
+  With the configuration and state fixed, `subscriptionsCustodyRequirement_congr` gives the same count or error for lists with the same validator indices.
+  `subscriptionsCustodyRequirement_eq` gives the ordinary requirement for no subscriptions and otherwise applies the validator rule to each subscribing validator once.
+  Both theorems are new in `Consensus/Proofs/BeaconApi/Preparation.lean`.
+  The underlying sum still counts each occurrence of an index.
+  `sumEffectiveBalances_eq` (new, `Consensus/Proofs/HonestProposer.lean`) shows that checking the final sum alone gives the same result, including overflow.
+  `getValidatorsCustodyRequirement_perm` (new, same file) shows that the order of the validators changes neither the requirement nor its error.
+
 - In Lean, a direct call before Glamsterdam returns the stored word or reverts with no output as EIP-4788 and EIP-2935 specify ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
   `BeaconRoots.processMessageCall_query_of_lt_glamsterdam` covers beacon roots with at least 5,100 gas.
   `HistoryStorage.processMessageCall_query_of_lt_glamsterdam` covers block hashes with at least 5,000 gas and a current block number in `[1, 2^256)`.

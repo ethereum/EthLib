@@ -4,9 +4,10 @@ public import EthLib.Consensus.BeaconApi.Preparation
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.BuilderApi.Registration
 public import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.HonestProposer
 
 /-!
-# Proofs: what a node keeps from the requests that prepare duties
+# Proofs: what a node keeps from duty requests and which validators count toward custody
 
 A fee recipient holds from the epoch of its request through two more epochs, unless replaced.
 
@@ -232,6 +233,49 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
           duty.committeeIndex := by
   rw [← AttesterDuty.committeesAtSlot_eq_of_chainSteps dutyRead listed toDuty toHead fixed]
   exact ⟨(attesterDuties_epoch dutyRead listed).2.2, rfl⟩
+
+/-- The custody requirement applies the validator rule to the subscribers, each once. -/
+theorem subscriptionsCustodyRequirement_eq (config : Config) (state : BeaconState preset fork)
+    -- The subscriptions and a list of validator indices.
+    {subscriptions : List BeaconCommitteeSubscription} {indices : List ValidatorIndex}
+    -- The list of indices has no repeats.
+    (distinct : indices.Nodup)
+    -- It names exactly the validators that subscribed.
+    (same : ∀ i, i ∈ subscriptions.map (·.validatorIndex) ↔ i ∈ indices) :
+    -- The requirement from the subscriptions is read from that list.
+    subscriptionsCustodyRequirement config state subscriptions =
+      match indices with
+      -- A node without subscriptions keeps the ordinary requirement.
+      | [] => .ok config.CUSTODY_REQUIREMENT
+      -- Otherwise the validator rule applies, even if every index is outside the registry.
+      | _ :: _ => getValidatorsCustodyRequirement config state indices := by
+  -- Both lists contain each subscribing validator once, possibly in different orders.
+  have perm : (subscribedValidators subscriptions).Perm indices := by
+    refine (List.perm_ext_iff_of_nodup (Base.nodup_eraseDups _) distinct).mpr ?_
+    simpa only [List.mem_eraseDups] using same
+  unfold subscriptionsCustodyRequirement
+  generalize subscribedValidators subscriptions = attached at perm ⊢
+  cases attached with
+  | nil => rw [← perm.nil_eq]
+  | cons i rest =>
+    cases indices with
+    | nil => cases perm.eq_nil
+    | cons j tail => exact getValidatorsCustodyRequirement_perm config state perm
+
+/-- The same set of subscribing validators gives the same custody count or the same error. -/
+theorem subscriptionsCustodyRequirement_congr (config : Config) (state : BeaconState preset fork)
+    -- Two lists of subscriptions.
+    {first second : List BeaconCommitteeSubscription}
+    -- A validator subscribed in the first list exactly when it subscribed in the second.
+    (same : ∀ i, i ∈ first.map (·.validatorIndex) ↔ i ∈ second.map (·.validatorIndex)) :
+    -- Both give the same count, or the same error.
+    subscriptionsCustodyRequirement config state first =
+      subscriptionsCustodyRequirement config state second := by
+  -- Use the validators of the second list, each once, for both calculations.
+  have distinct := Base.nodup_eraseDups (second.map (·.validatorIndex))
+  rw [subscriptionsCustodyRequirement_eq config state distinct (fun i =>
+    (same i).trans List.mem_eraseDups.symm),
+    subscriptionsCustodyRequirement_eq config state distinct (fun _ => List.mem_eraseDups.symm)]
 
 /-- The subnets of the seats of a key, each once, are the gossip subnets of the key, sorted. -/
 private theorem eraseDups_syncSeats (committee : SyncCommittee preset) (pubkey : BLSPubkey) :

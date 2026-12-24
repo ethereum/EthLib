@@ -1153,63 +1153,53 @@ theorem getExecutionRequests_eq_ok_iff {list : List ByteArray}
 
 /-! ## Custody -/
 
-/-- Adding effective balances to a start succeeds exactly when the start plus them is below 2^64. -/
+/-- Checking each addition gives the same result as checking the final sum. -/
 private theorem foldlM_addEffectiveBalance {state : BeaconState preset fork} :
-    -- This holds for every list of validator indices, start and total.
-    ∀ (validatorIndices : List ValidatorIndex) (start total : Gwei),
-      -- Adding the effective balance of the validator at each index to `start` gives `total`.
+    -- The list of indices and the initial balance.
+    ∀ (validatorIndices : List ValidatorIndex) (start : Gwei),
+      -- Add each effective balance to the running total, checking for overflow at every step.
       validatorIndices.foldlM (fun sum index =>
           match state.validators.data[index.toNat]? with
           | none => pure sum
           | some validator =>
             (addChecked sum validator.effectiveBalance).mapError ProposerError.arith) start =
-          .ok total ↔
-        -- Exactly when `start` plus the balances is below `2^64`, an index outside adding 0.
-        start.toNat + (validatorIndices.map fun index =>
-            ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0).sum <
-              2 ^ 64 ∧
-          -- The value `total` is that sum, with a repeated index counted again.
-          total.toNat = start.toNat + (validatorIndices.map fun index =>
-            ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0).sum
-  | [], start, total => by
-    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, List.map_nil, List.sum_nil,
-      Nat.add_zero]
-    constructor
-    · rintro rfl
-      exact ⟨UInt64.toNat_lt_size start, rfl⟩
-    · rintro ⟨-, same⟩
-      exact (UInt64.toNat_inj.mp same).symm
-  | index :: rest, start, total => by
-    rw [List.foldlM_cons, bind_ok_iff]
-    cases found : state.validators.data[index.toNat]? with
+        -- Sum the balances as natural numbers, then check the total once.
+        Except.mapError ProposerError.arith (ofNatChecked (start.toNat +
+          (validatorIndices.map fun index =>
+            ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0).sum))
+  | [], start => by
+    simp only [List.foldlM_nil, List.map_nil, List.sum_nil, Nat.add_zero, ofNatChecked_toNat]
+    rfl
+  | index :: rest, start => by
+    rw [List.foldlM_cons, List.map_cons, List.sum_cons]
+    cases state.validators.data[index.toNat]? with
     | none =>
-      -- The step keeps the start, so the rest of the fold runs from it.
-      simp only [found, List.map_cons, List.sum_cons, Option.map_none, Option.getD_none,
-        Nat.zero_add]
-      rw [← foldlM_addEffectiveBalance rest start total]
-      constructor
-      · rintro ⟨middle, same, folded⟩
-        simp only [pure, Except.pure, Except.ok.injEq] at same
-        exact same ▸ folded
-      · exact fun folded => ⟨start, rfl, folded⟩
+      -- An index outside the registry leaves the running total unchanged.
+      simp only [Option.map_none, Option.getD_none, Nat.zero_add]
+      exact foldlM_addEffectiveBalance rest start
     | some validator =>
-      -- The step adds the effective balance of the validator at the index.
-      have step : ∀ middle : Gwei,
-          (addChecked start validator.effectiveBalance).mapError ProposerError.arith =
-            Except.ok middle ↔
-          start.toNat + validator.effectiveBalance.toNat < 2 ^ 64 ∧
-            middle.toNat = start.toNat + validator.effectiveBalance.toNat := by
-        intro middle
-        simp only [mapError_ok_iff, addChecked_ok_iff]
-      simp only [found, step, foldlM_addEffectiveBalance rest, List.map_cons, List.sum_cons,
-        Option.map_some, Option.getD_some]
-      constructor
-      · rintro ⟨middle, ⟨-, middleSum⟩, below, totalSum⟩
-        exact ⟨by omega, by omega⟩
-      · rintro ⟨below, totalSum⟩
-        have added : (start + validator.effectiveBalance).toNat =
-            start.toNat + validator.effectiveBalance.toNat := toNat_add_of_lt (by omega)
-        exact ⟨start + validator.effectiveBalance, ⟨by omega, added⟩, by omega, by omega⟩
+      simp only [Option.map_some, Option.getD_some, ← Nat.add_assoc]
+      cases added : addChecked start validator.effectiveBalance with
+      | ok middle =>
+        -- The rest starts at the exact sum of the first two terms.
+        rw [mapError_ok_bind, foldlM_addEffectiveBalance, (addChecked_ok_iff.mp added).2]
+      | error fault =>
+        -- Once a partial sum overflows, the final sum is at least as large.
+        obtain ⟨rfl, large⟩ := addChecked_error_iff.mp added
+        rw [ofNatChecked_error_iff.mpr ⟨rfl, Nat.le_trans large (Nat.le_add_right _ _)⟩]
+        rfl
+
+/-- Checking each addition gives the same value or error as checking the sum once.
+
+Each occurrence of an index counts, and an index outside the registry contributes zero. -/
+theorem sumEffectiveBalances_eq (state : BeaconState preset fork)
+    (validatorIndices : List ValidatorIndex) :
+    sumEffectiveBalances state validatorIndices =
+      Except.mapError ProposerError.arith (ofNatChecked (validatorIndices.map fun index =>
+        ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0).sum) := by
+  -- The sum starts at zero, so the running total is the sum of the balances alone.
+  refine (foldlM_addEffectiveBalance (state := state) validatorIndices 0).trans ?_
+  rw [UInt64.toNat_zero, Nat.zero_add]
 
 /-- The sum of the effective balances of some validators exists exactly when it is below 2^64. -/
 theorem sumEffectiveBalances_eq_ok_iff {state : BeaconState preset fork}
@@ -1223,9 +1213,7 @@ theorem sumEffectiveBalances_eq_ok_iff {state : BeaconState preset fork}
         -- The value `total` is that sum, with a repeated index counted again.
         total.toNat = (validatorIndices.map fun index =>
           ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0).sum := by
-  have folded := foldlM_addEffectiveBalance (state := state) validatorIndices 0 total
-  simp only [UInt64.toNat_zero, Nat.zero_add] at folded
-  exact folded
+  rw [sumEffectiveBalances_eq, mapError_ok_iff, ofNatChecked_ok_iff]
 
 /-- The custody requirement is the count of balance increments, held between its two bounds.
 
@@ -1263,6 +1251,16 @@ theorem getValidatorsCustodyRequirement_bounds {config : Config}
   obtain ⟨total, -, -, rfl⟩ := getValidatorsCustodyRequirement_eq_ok_iff.mp made
   refine ⟨Std.min_le_right, fun within => ?_⟩
   exact Std.le_min_iff.mpr ⟨Std.right_le_max, within⟩
+
+/-- The order of the attached validators does not change the custody requirement or its error. -/
+theorem getValidatorsCustodyRequirement_perm (config : Config) (state : BeaconState preset fork)
+    -- Two lists with the same indices, each repeated as often.
+    {first second : List ValidatorIndex} (reordered : first.Perm second) :
+    -- Both give the same count, or the same error.
+    getValidatorsCustodyRequirement config state first =
+      getValidatorsCustodyRequirement config state second := by
+  -- The sum on natural numbers is the same, so both checks give the same result.
+  simp only [getValidatorsCustodyRequirement, sumEffectiveBalances_eq, (reordered.map _).sum_nat]
 
 section Advertise
 
