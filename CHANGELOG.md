@@ -91,7 +91,8 @@ Not yet released.
   `stateTransition_gasPerBlob_mul_blobBaseFee_lt_two_pow_256` (new, same file) states that one blob of a block that uses blob gas costs less than `2^256`, under any blob schedule.
   `calcExcessBlobGas_le_add` (new, `Execution/Proofs/Fees/BlobBaseFee.lean`) bounds the excess by the parent's excess plus its blob gas.
   `calculateTotalBlobGas_eq_mul_length` (new, `Execution/Proofs/Transactions/BlobGas.lean`) states that a transaction uses `GAS_PER_BLOB` blob gas per versioned hash.
-  `stateTransition_gasPerBlob_mul_blobBaseFee_lt` (new, same file) states that one blob of a block that uses blob gas costs less than `2^256`, under any blob schedule.
+  No existing statement changes.
+
 - In Lean, for `n` discv5 nonces numbered from one 32-bit counter, a fraction at most `n (n - 1) / 2^97` of the choices of their random bytes repeat a nonce ([#7280](https://github.com/ethereum/EthLib/pull/7280)).
   `card_same_counter_le` (new, `Networking/Proofs/Discv5/NonceWrap.lean`) states that at most `n (n - 1) / 2^33` pairs of messages share a counter, and `card_nonce_repeat_le` (new, same file) counts the choices that repeat a nonce.
   `counter_add_eq_iff` and `counterNonce_eq_iff` (new, `Networking/Proofs/Discv5/Node.lean`) state when two counters and two nonces are equal, and `counter_add_ne` now follows from the first.
