@@ -2622,6 +2622,21 @@ The halt keeps the frame from before the step, without the growth of memory, but
 Below 30 gas at KECCAK256 and 3 at CALLDATACOPY and CODECOPY, `Logic.gas_short` covers these opcodes too, with an error it does not name.
 The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the start and the size of the range and on the size of memory.
 KECCAK256 pops two words and pushes one, and CALLDATACOPY and CODECOPY pop three and push none, so they cannot overflow the stack.
+`Logic.price_short_of_mcopy` and `Logic.price_short_of_returndatacopy` (`Proofs/Evm/Logic/FaultTables.lean`) are the rules for MCOPY from Dencun and RETURNDATACOPY from Byzantium with less gas than their price, with the one-counter meter.
+Each premise on the fork is when the opcode begins, EIP-5656 for MCOPY and EIP-211 for RETURNDATACOPY: before it, the byte decodes to no such opcode.
+That price is `G_verylow` of 3 plus `G_copy` of 3 for each word of the length or the size (Yellow Paper Appendix G), plus the price of the growth of memory (C_mem, Yellow Paper Appendix H.1).
+For MCOPY that growth covers both the source and the destination range, by EIP-5656.
+No part of the price changes after the fork that adds the opcode.
+The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
+`Logic.mcopyStep_eq_error_of_gas_lt` and `Logic.returndatacopyStep_eq_error_of_gas_lt` (same file) state that the step fails out of gas, on its charge after its pops.
+The rule for RETURNDATACOPY has no premise that the range ends within the return data, unlike `Logic.returndatacopy`.
+The step charges before it checks that range, so it fails out of gas past the return data too.
+There the Yellow Paper halts by `Z` for the range, before any charge, and both halts are exceptional: only the reported error differs, and that error is the model's order.
+That error does not abort the run.
+The halt keeps the frame from before the step, without the growth of memory, but the rules state only its state and substate.
+Below 3 gas, `Logic.gas_short` covers these opcodes too, with an error it does not name.
+The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the ranges and the size of memory.
+MCOPY and RETURNDATACOPY pop three words and push none, so they cannot overflow the stack.
 At the other instructions, no rule covers too little gas above the constant price.
 Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
