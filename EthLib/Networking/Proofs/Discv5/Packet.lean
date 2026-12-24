@@ -222,7 +222,7 @@ theorem Authdata.le_length_encode (a : Authdata) : 24 ≤ a.encode.length := by
 
 /-- A packet that the encoder writes is the masking IV, the masked header and the message.
 
-It has at most 1280 bytes, and a WHOAREYOU packet among them carries no message. -/
+It has at most 1280 bytes, and its message is empty when it is a WHOAREYOU packet. -/
 theorem Packet.encode_eq_ok {destId : NodeId} {p : Packet} {bytes : ByteArray}
     (h : p.encode destId = .ok bytes) :
     ∃ header, p.header.encode = .ok header ∧
