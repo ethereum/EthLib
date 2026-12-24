@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every v4 node record that EthLib signs or builds has a low `s`, by the rule of EIP-2 ([#7257](https://github.com/ethereum/EthLib/pull/7257)).
+  `isLowS_signV4` and `isLowS_makeRecordV4` (new, `Networking/Proofs/Enr/V4.lean`) state it, with `s` read from the last 32 bytes of the signature.
+  `isLowS_negS_signV4` (new, `Networking/Proofs/Enr/Security.lean`) states that the copy with `n - s` of a signed record has a high `s`.
+  EIP-778 asks only that the key made the signature, so the verifier still accepts a high `s`, as its doc now says.
+  No existing statement changes.
+
 - In Lean, MLOAD, MSTORE and MSTORE8 with less gas than their price with the growth of memory halt the frame ([#7251](https://github.com/ethereum/EthLib/pull/7251)).
   `price_shortG_of_mload`, `price_shortG_of_mstore`, `price_shortG_of_mstore8` and their `Spec` forms `price_short_of_mload`, `price_short_of_mstore` and `price_short_of_mstore8` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
   The premises are the opcode at a program counter inside the code, the offset on top of the stack with the value below it for MSTORE and MSTORE8, and gas below a price.
