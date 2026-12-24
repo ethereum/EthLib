@@ -328,22 +328,27 @@ theorem estimateGas_type (type : Option UInt8) :
 
 /-- An estimate for a sender whose nonce after the block `r` is `2^64 - 1` gives no gas limit. -/
 theorem estimateGas_ne_ok_of_nonce_eq_max {r : BlockRecord} {g : Nat}
+    -- The parameter names the block `r`.
     (hr : v.resolve p = .ok (some r))
+    -- The sender has the nonce `2^64 - 1` after `r`.
     (hnonce : (r.account (tx.sender.getD c.sender)).nonce = State.MAX_NONCE) :
+    -- The method gives no gas limit.
     v.estimateGas tx p c ≠ .ok g := by
   intro h
   obtain ⟨_, _, -, hs, -, -⟩ := estimateGas_ok h
-  exact absurd (prepareCall_nonce_lt hr hs) (by rw [hnonce]; exact UInt64.lt_irrefl _)
+  exact UInt64.lt_irrefl _ (hnonce ▸ prepareCall_nonce_lt hr hs)
 
 /-- An access list for a sender whose nonce after the block `r` is `2^64 - 1` gives no answer. -/
 theorem createAccessList_ne_ok_of_nonce_eq_max {r : BlockRecord} {a : AccessListResult}
+    -- The parameter names the block `r`.
     (hr : v.resolve p = .ok (some r))
+    -- The sender has the nonce `2^64 - 1` after `r`.
     (hnonce : (r.account (tx.sender.getD c.sender)).nonce = State.MAX_NONCE) :
+    -- The method gives no access list.
     v.createAccessList tx p c ≠ .ok a := by
   intro h
   obtain ⟨_, _, hrun, -⟩ := createAccessList_eq_ok h
-  exact absurd (prepareCall_nonce_lt hr (runCall_eq_ok.mp hrun).1)
-    (by rw [hnonce]; exact UInt64.lt_irrefl _)
+  exact UInt64.lt_irrefl _ (hnonce ▸ prepareCall_nonce_lt hr (runCall_eq_ok.mp hrun).1)
 
 /-- `eth_createAccessList` ignores the type of the request: any type gives the answer of no type.
 -/

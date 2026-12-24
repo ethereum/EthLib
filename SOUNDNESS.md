@@ -3478,8 +3478,10 @@ The new account of a CREATE has nonce 0 by EIP-684 before the rise of its creato
 So its nonce is not the bound, by `step_eq_child_create_nonce_ne`, and a creation transaction starts its account at 0, by `prepareFirstFrame_create_nonce` (`Execution/Proofs/Transactions/FirstFrame.lean`).
 An EIP-7702 authority has a nonce below the bound, by `nonce_lt_of_authorizationInScope` (`Execution/Proofs/Transactions/Authorization.lean`).
 `eth_call`, `eth_estimateGas`, `eth_createAccessList` and `debug_traceCall` reject a sender at `2^64 - 1` before its rise.
+The execution API text of these methods, in [`execute.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml) and [`trace.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/trace.yaml), states no such rule: EthLib applies to them the bound of EIP-2681 on a transaction.
 A call that is ready to run has a sender nonce below the bound, by `prepareCallIn_nonce_lt` (`Execution/Proofs/Rpc/Call.lean`).
-So each method gives no answer for such a sender, by `ethCall_ne_ok_of_nonce_eq_max`, `estimateGas_ne_ok_of_nonce_eq_max`, `createAccessList_ne_ok_of_nonce_eq_max` (`Estimate.lean`) and `traceCall_ne_ok_of_nonce_eq_max`.
+So each method gives no answer for such a sender, by `ethCall_ne_ok_of_nonce_eq_max` and `traceCall_ne_ok_of_nonce_eq_max` (same file), and `estimateGas_ne_ok_of_nonce_eq_max` and `createAccessList_ne_ok_of_nonce_eq_max` (`Estimate.lean`).
+For `debug_traceCall` the nonce is read after the overrides of the accounts, which may change it.
 From Glamsterdam, `stateTransition_rebuild` turns the nonces that the block access list rebuilds into the nonces after the block, with no loss.
 
 For a block at position `i` of a run to a final chain, `ChainRunTo.exists_split` (`Execution/Proofs/Blocks/Replay.lean`) gives a chain on which that block passes its transition.

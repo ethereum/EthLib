@@ -545,16 +545,14 @@ theorem runTransaction_eq_transactionStart {fork : Fork} (Meter : Type) [GasMete
   unfold transactionStart
   simp only [bind_assoc, pure_bind]
 
-/-- A call that is ready to run has a sender whose nonce is below `2^64 - 1`.
-
-So the nonce of the sender can grow by one without wrapping, as EIP-2681 requires. -/
+/-- A call that is ready to run has a sender whose nonce is below `2^64 - 1`. -/
 theorem prepareCallIn_nonce_lt {tx : GenericTransaction} {ce : CallEnvironment}
     -- Take the state, the choices, the moves of precompiles and the prepared call.
     {state : State.State} {c : CallChoices} {precompiles : Address → Option Address}
     {s : CallSetup}
     -- The call prepares to `s` on `state`.
     (h : prepareCallIn tx ce state c precompiles = .ok s) :
-    -- The sender of the request, or the chosen one, has a nonce below `MAX_NONCE` in `state`.
+    -- The sender of the request, or the chosen one, has a nonce below `2^64 - 1` in `state`.
     ((state.getAccountOptional (tx.sender.getD c.sender)).getD State.EMPTY_ACCOUNT).nonce <
       State.MAX_NONCE := by
   unfold prepareCallIn at h
@@ -934,26 +932,26 @@ theorem prepareCall_nonce_lt {v : ChainView} {tx : GenericTransaction} {p : Bloc
     {c : CallChoices} {r : BlockRecord} {s : CallSetup}
     -- The parameter names the block `r`, and the call prepares to `s`.
     (hr : v.resolve p = .ok (some r)) (h : v.prepareCall tx p c = .ok s) :
+    -- The sender has a nonce below `MAX_NONCE` after `r`.
     (r.account (tx.sender.getD c.sender)).nonce < State.MAX_NONCE := by
   obtain ⟨r', hr', h⟩ := ofBlock_eq_ok.mp h
   obtain rfl : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hr))
   exact prepareCallIn_nonce_lt h
 
-/-- A call whose sender has the nonce `2^64 - 1` after the block `r` answers no data. -/
+/-- A call whose sender has the nonce `2^64 - 1` after the block `r` gives no answer. -/
 theorem ethCall_ne_ok_of_nonce_eq_max {v : ChainView} {tx : GenericTransaction}
     {p : BlockParam} {c : CallChoices} {r : BlockRecord} {out : ByteArray}
+    -- The parameter names the block `r`.
     (hr : v.resolve p = .ok (some r))
+    -- The sender has the nonce `2^64 - 1` after `r`.
     (hnonce : (r.account (tx.sender.getD c.sender)).nonce = State.MAX_NONCE) :
+    -- The method gives no answer.
     v.ethCall tx p c ≠ .ok out := by
   intro h
   obtain ⟨s, -, hs, -⟩ := ethCall_eq_ok_iff.mp h
-  exact absurd (prepareCall_nonce_lt hr hs) (by rw [hnonce]; exact UInt64.lt_irrefl _)
+  exact UInt64.lt_irrefl _ (hnonce ▸ prepareCall_nonce_lt hr hs)
 
-/-- A traced call whose sender has the nonce `2^64 - 1` in its overridden state gives no trace.
-
-The state is the one after the block `r` that `debug_traceCall` reads.
-
-The overrides of the accounts apply to it first. -/
+/-- A traced call whose sender has the nonce `2^64 - 1` in its overridden state gives no trace. -/
 theorem traceCall_ne_ok_of_nonce_eq_max {v : ChainView} {tx : GenericTransaction}
     {p : BlockParam} {config : TraceCallConfig} {c : CallChoices} {r : BlockRecord}
     {answer : Lean.Json}
@@ -976,7 +974,7 @@ theorem traceCall_ne_ok_of_nonce_eq_max {v : ChainView} {tx : GenericTransaction
   rcases hm : checkMoves (c.environment v r).fork config.stateOverrides with e | u
   · simp [hm] at hs
   simp only [hm] at hs
-  exact absurd (prepareCallIn_nonce_lt hs) (by rw [hnonce]; exact UInt64.lt_irrefl _)
+  exact UInt64.lt_irrefl _ (hnonce ▸ prepareCallIn_nonce_lt hs)
 
 end ChainView
 
