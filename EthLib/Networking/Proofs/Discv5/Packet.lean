@@ -596,15 +596,7 @@ theorem decryptMessage_encryptMessage {key : Aes.Key .aes128} {nonce : Vector UI
     simp only [he, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
     subst h
     -- The tag has 16 bytes, so the split before the last 16 bytes finds the ciphertext.
-    have hT : T.size = TAG_SIZE := by
-      unfold Aes.Gcm.encrypt at he
-      cases hc : Aes.Gcm.checkLengths TAG_SIZE ⟨nonce.toArray⟩ plaintext ad with
-      | error e => simp [hc, bind, Except.bind] at he
-      | ok u =>
-        simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
-          Prod.mk.injEq] at he
-        rw [← he.2]
-        exact Aes.Gcm.size_tag _ tagSize_mem _ _ _ _
+    have hT : T.size = TAG_SIZE := (Aes.Gcm.size_encrypt _ _ _ _ _ _ _ he).2
     have hn : (c ++ T).size - TAG_SIZE = c.size := by rw [ByteArray.size_append, hT]; omega
     unfold decryptMessage
     simp only [hn]

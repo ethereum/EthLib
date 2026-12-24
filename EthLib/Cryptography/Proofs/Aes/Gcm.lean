@@ -29,6 +29,11 @@ theorem checkLengths_congr (t : Nat) (iv aad : ByteArray) {p c : ByteArray} (h :
     checkLengths t iv c aad = checkLengths t iv p aad := by
   simp only [checkLengths, h]
 
+/-- GCTR keeps the length of its input, SP 800-38D §6.5. -/
+theorem size_gctr (ciph : Block → Block) (icb : Block) (X : ByteArray) :
+    (gctr ciph icb X).size = X.size :=
+  size_ctr ciph 32 icb X
+
 /-- A tag has `t` bytes for every tag length of §5.2.1.2. -/
 theorem size_tag (ciph : Block → Block) {t : Nat} (ht : t ∈ tagLengths) (H J0 : Block)
     (aad c : ByteArray) : (tag ciph t H J0 aad c).size = t := by
@@ -52,6 +57,32 @@ theorem mem_of_checkLengths {t : Nat} {iv text aad : ByteArray}
   · exact ht
   · simp [hs, ht] at h
     contradiction
+
+/-- A successful encryption returns a ciphertext as long as the plaintext and a tag of `t` bytes.
+
+SP 800-38D §7.1 gives a ciphertext as long as the plaintext and a tag of `t` bits.
+
+The tag length `t` of this library counts bytes. -/
+theorem size_encrypt
+    -- The forward cipher and the tag length `t` in bytes.
+    (ciph : Block → Block) (t : Nat)
+    -- The IV, the plaintext, the additional data, the ciphertext and the tag.
+    (iv p aad c T : ByteArray)
+    -- The encryption succeeds with the ciphertext `c` and the tag `T`.
+    (h : encrypt ciph t iv p aad = .ok (c, T)) :
+    -- The ciphertext has as many bytes as the plaintext.
+    c.size = p.size ∧
+    -- The tag has `t` bytes.
+    T.size = t := by
+  unfold encrypt at h
+  cases hc : checkLengths t iv p aad with
+  | error e =>
+    rw [hc] at h
+    cases h
+  | ok u =>
+    rw [hc] at h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
+    exact ⟨size_gctr _ _ _, size_tag ciph (mem_of_checkLengths hc) _ _ _ _⟩
 
 /-- The length checks reject a 64-bit or 32-bit tag before any other check. -/
 theorem checkLengths_shortTag {t : Nat} (ht : t ∈ shortTagLengths) (iv text aad : ByteArray) :
@@ -83,9 +114,9 @@ theorem decrypt_encrypt (ciph : Block → Block) (t : Nat) (iv p aad c T : ByteA
     rw [hc] at h
     -- The ciphertext and the tag are the ones encryption computed.
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
-    have hs := size_ctr ciph 32 (inc 32 (preCounter (ciph zeroBlock) iv)) p
+    have hs := size_gctr ciph (inc 32 (preCounter (ciph zeroBlock) iv)) p
     unfold decrypt
-    rw [gctr, checkLengths_congr t iv aad hs, hc]
+    rw [checkLengths_congr t iv aad hs, hc]
     simp only [size_tag ciph (mem_of_checkLengths hc), gctr, ctr_ctr]
     rfl
 
@@ -101,15 +132,14 @@ theorem decrypt_eq_ok (ciph : Block → Block) (t : Nat) (iv p aad c T T' q : By
   | ok u =>
     rw [hc] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
-    have hs := size_ctr ciph 32 (inc 32 (preCounter (ciph zeroBlock) iv)) p
+    have hs := size_gctr ciph (inc 32 (preCounter (ciph zeroBlock) iv)) p
     unfold decrypt at h'
-    rw [gctr, checkLengths_congr t iv aad hs, hc] at h'
+    rw [checkLengths_congr t iv aad hs, hc] at h'
     -- Decryption returns a plaintext only after its tag comparison succeeds.
     by_cases same : T' = tag ciph t (ciph zeroBlock) (preCounter (ciph zeroBlock) iv) aad
       (gctr ciph (inc 32 (preCounter (ciph zeroBlock) iv)) p)
     · exact same
-    · rw [gctr] at same
-      simp only [same, ite_false] at h'
+    · simp only [same, ite_false] at h'
       split at h' <;> cases h'
 
 /-- A plaintext that decryption returns encrypts back to the ciphertext and the tag it was given.
@@ -134,8 +164,7 @@ theorem encrypt_eq_ok_of_decrypt_eq_ok (ciph : Block → Block) (t : Nat)
           simp only [hT, ite_true] at h
           exact Except.ok.inj h
         subst hp
-        have hs : (gctr ciph (inc 32 (preCounter (ciph zeroBlock) iv)) c).size = c.size :=
-          size_ctr ciph 32 _ c
+        have hs := size_gctr ciph (inc 32 (preCounter (ciph zeroBlock) iv)) c
         unfold encrypt
         rw [checkLengths_congr t iv aad hs, hc]
         simp only [gctr, ctr_ctr]

@@ -197,14 +197,7 @@ theorem encryptPayload_sizes (suite : CipherSuite) (keys : PacketKeys suite)
     | ok out =>
       simp [he, Except.mapError] at h
       cases h
-      unfold Aes.Gcm.encrypt at he
-      cases hc : Aes.Gcm.checkLengths 16 (bytesOfVector (nonce keys.iv number))
-          plaintext header with
-      | error e => simp [hc, bind, Except.bind] at he
-      | ok u =>
-        simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at he
-        cases he
-        exact ⟨Aes.size_ctr _ _ _ _, Aes.Gcm.size_tag _ (by decide) _ _ _ _⟩
+      exact Aes.Gcm.size_encrypt _ _ _ _ _ _ _ he
   | chacha20Poly1305Sha256 =>
     unfold encryptPayload at h
     cases he : ChaCha20Poly1305.encrypt keys.key (nonce keys.iv number) header plaintext with
