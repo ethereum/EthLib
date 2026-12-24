@@ -16,12 +16,14 @@ SOURCES = "tests/sources.toml"
 TREES = ("tests", "bindings/python/tests")
 # A commit cited as "commit <sha>", as a "Commit: <sha>" line, or in a `/blob/` or `/tree/` link.
 COMMIT = re.compile(r"(?:\b[Cc]ommit:?[\s#`]*|/(?:blob|tree)/)(?=[0-9a-f]*[0-9])([0-9a-f]{7,40})\b")
-# A GitHub link identifies the repository whose pin the commit must match.
-GITHUB_COMMIT = re.compile(
+# A `/blob/` or `/tree/` link on GitHub: the repository whose pin it must match, and its ref.
+GITHUB_LINK = re.compile(
     r"(?i:(?<![\w./-])(?:https?://|//)?(?:www\.)?github\.com(?::[0-9]+)?/"
-    r"([\w.-]+/[\w.-]+)/(?:blob|tree)/)"
-    r"([0-9a-f]{7,40})\b(?![.-]\w)"
+    r"(?P<repository>[\w.-]+/[\w.-]+)/(?:blob|tree)/)"
+    r"(?P<ref>[\w.-]+)"
 )
+# A ref that can be a commit; any other ref, such as a branch or a tag, cites no commit.
+REF_COMMIT = re.compile(r"[0-9a-f]{7,40}")
 # A hexadecimal word of 7 to 40 digits, with a letter and a digit, that reads as a commit.
 # It is one in backticks, or after "at", as in "execution-specs at `2c0c8e7`".
 _HEX = r"(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])([0-9a-f]{7,40})"
@@ -66,12 +68,19 @@ def readme(directory: Path, root: Path) -> Path | None:
     return None
 
 
+def repository_of(name: str) -> str:
+    """The repository that a key of the table `repositories` pins, in lower case."""
+    # A key can add a label after a comma, as in "ethereum/EIPs, earlier fixtures".
+    return name.partition(",")[0].strip().lower()
+
+
 def cites_full_pin(text: str, name: str, commit: str) -> bool:
     """Whether the full pin occurs outside a link to a different repository."""
     if commit not in text:
         return False
-    return commit in GITHUB_COMMIT.sub(
-        lambda match: match[2] if match[1].lower() == name.lower() else " ", text
+    repository = repository_of(name)
+    return commit in GITHUB_LINK.sub(
+        lambda link: link["ref"] if link["repository"].lower() == repository else " ", text
     )
 
 
@@ -418,21 +427,25 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
         text = path.read_text(encoding="utf-8")
         # A test names a release archive by its key in the table `archives`, in double quotes.
         named.update(name for name in archives if f'"{name}"' in text)
-        # Keep the repository when COMMIT also matches the same position.
+        # A GitHub link claims the position of its ref, so COMMIT cannot drop its repository.
         starts: dict[int, tuple[str, str | None]] = {
-            m.start(2): (m[2], m[1]) for m in GITHUB_COMMIT.finditer(text)
+            link.start("ref"): (link["ref"], link["repository"])
+            for link in GITHUB_LINK.finditer(text)
         }
         for pattern in (COMMIT, HEX_QUOTED, HEX_AT):
             for match in pattern.finditer(text):
                 starts.setdefault(match.start(1), (match[1], None))
         for start, (short, repository) in sorted(starts.items()):
             line = text.count("\n", 0, start) + 1
+            if repository is not None and not REF_COMMIT.fullmatch(short):
+                continue
+            # A short commit must be a prefix of a pin, of the linked repository if there is one.
             owners = [name for name, commit in pins.items() if commit.startswith(short)]
             if repository is not None:
-                # A word without a digit reads as a commit only when it matches a pin.
+                owners = [name for name in owners if repository_of(name) == repository.lower()]
+                # A ref without a digit, such as `deadbeef`, is a commit only when it is a pin.
                 if not owners and short.isalpha():
                     continue
-                owners = [name for name in owners if name.lower() == repository.lower()]
             if owners:
                 cited.add(owners[0])
             else:

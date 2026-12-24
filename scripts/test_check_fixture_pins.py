@@ -113,12 +113,12 @@ class Pins(unittest.TestCase):
         self.assert_fails(tree, "tests/suite/a/README.md: does not name")
 
     def test_readme_pin_in_a_link(self):
-        link = f"https://github.com/org/vectors/blob/{PIN}/a"
+        link = f"https://github.com/Org/Vectors/blob/{PIN}/a"
         tree = Tree()
         tree.write("tests/suite/README.md", link)
         self.assertEqual(tree.problems(), [])
         tree = Tree()
-        tree.write("tests/suite/README.md", link.replace("org/vectors", "elsewhere/vectors"))
+        tree.write("tests/suite/README.md", link.replace("Org/Vectors", "elsewhere/vectors"))
         self.assertIn(f"tests/suite/README.md: does not name org/vectors at {PIN}", tree.problems())
 
     def test_cited_commit_that_is_not_a_pin(self):
@@ -207,18 +207,29 @@ class Citations(unittest.TestCase):
         text = (
             f"{self.FIRST}\n"
             "https://github.com/org/first/tree/deadbeef-docs/path\n"
+            "https://github.com/org/first/tree/deadbeef/path\n"
             "https://github.com/org/second/tree/deadbeef/path"
         )
         self.assertEqual(self.problems(text, second), [])
 
+    def test_branch_name_with_a_digit_cites_no_pin(self):
+        link = f"https://github.com/org/first/tree/{self.SECOND[:8]}-docs/path"
+        self.assertEqual(
+            self.problems(f"at {self.FIRST[:7]}\n{link}"),
+            ["tests/sources.toml: no test cites the pin of org/second"],
+        )
+
     def test_wrong_link_cites_neither_pin(self):
         for host, kind, commit in (
+            ("https://github.com", "blob", self.SECOND),
+            ("https://github.com", "tree", self.SECOND[:8]),
+            ("https://github.com:443", "blob", self.SECOND),
+            ("https://www.GitHub.com", "blob", self.SECOND),
             ("github.com", "blob", self.SECOND),
-            ("github.com", "tree", self.SECOND[:8]),
-            ("github.com:443", "blob", self.SECOND),
+            ("//github.com", "tree", self.SECOND),
         ):
             with self.subTest(host=host, kind=kind):
-                link = f"https://{host}/org/first/{kind}/{commit}/cases"
+                link = f"{host}/org/first/{kind}/{commit}/cases"
                 self.assertEqual(
                     self.problems(f"Cases\n{link}"),
                     [
@@ -238,6 +249,27 @@ class Citations(unittest.TestCase):
                 "which is not a pin of other/second in tests/sources.toml"
             ],
         )
+
+    def test_other_host_names_no_repository(self):
+        link = f"https://gist.github.com/org/first/blob/{self.SECOND}/cases"
+        self.assertEqual(
+            self.problems(link), ["tests/sources.toml: no test cites the pin of org/first"]
+        )
+
+    def test_labelled_key_pins_its_repository(self):
+        tree = Tree()
+        tree.write(
+            "tests/sources.toml",
+            SOURCES
+            + f'\n[repositories."org/first"]\ncommit = "{self.FIRST}"\n'
+            + f'\n[repositories."org/first, later"]\ncommit = "{self.SECOND}"\n',
+        )
+        tree.write(
+            "tests/links.md",
+            f"https://github.com/org/first/blob/{self.FIRST[:8]}/a\n"
+            f"https://github.com/org/first/blob/{self.SECOND}/b",
+        )
+        self.assertEqual(tree.problems(), [])
 
     def test_repository_resolves_a_shared_prefix(self):
         prefix = self.FIRST[:8]
