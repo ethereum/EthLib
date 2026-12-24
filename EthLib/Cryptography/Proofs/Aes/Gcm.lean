@@ -60,7 +60,7 @@ theorem mem_of_checkLengths {t : Nat} {iv text aad : ByteArray}
 
 /-- A successful encryption returns a ciphertext as long as the plaintext and a tag of `t` bytes.
 
-This is the output of SP 800-38D §7.1, where `C` has `len(P)` bits and `T` has `t` bits.
+SP 800-38D §7.1 gives a ciphertext as long as the plaintext and a tag of `t` bits.
 
 The tag length `t` of this library counts bytes. -/
 theorem size_encrypt
