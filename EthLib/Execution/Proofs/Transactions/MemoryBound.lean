@@ -17,7 +17,7 @@ Derived here: from Fusaka, before each step, a frame has at most 2,941,344 bytes
 
 A frame with `2^24` gas reaches that size, and a frame of a valid transaction holds a little less.
 
-At every fork, with at most `G` execution gas, a frame has at most `32 * ⌊√(512 * G)⌋` bytes.
+At every fork, with at most `G` execution gas, a frame steps with at most `32 * ⌊√(512 * G)⌋` bytes.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
@@ -82,7 +82,7 @@ theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork}
 
 Here `G` bounds the execution gas of the message, and the bound grows with `G`.
 
-It covers the forks before Fusaka and the runs that lift the cap of `2^24` gas. -/
+It serves where no cap applies: before Fusaka, and in runs that lift the cap of `2^24` gas. -/
 theorem processTransactionWith_inv_of_gas_le_memory {fork : Fork}
     -- The bound `G` on the execution gas, and an invariant of the state that the run records.
     {G : Nat} (inv : σ → Prop)
