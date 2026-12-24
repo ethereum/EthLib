@@ -716,6 +716,12 @@ Not yet released.
   `toRecordedRoot_le_of_contains`, `toRecordedRoot_conflicting_postForkRoots`, `toRecordedRoot_conflicting_finalized`, `checkpointWeights_epoch_lt_of_split` and `exists_forkedSets_of_split` (new) discharge parts of the premises of the forked accountable safety theorem.
   `header_binding` (`Consensus/Proofs/DirectSafety/Hashes.lean`) is now public.
 
+- In Lean, `ProposalAt.extendsPayload_of_skipped_slots` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) proves when an honest proposer extends a timely, available payload after one or more skipped slots ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  The proposer must be up to date with the block in the slot after the first skipped slot.
+  The selected voters of the first skipped slot must have no committee duty in a later epoch before the proposal.
+  The theorem shows that their latest votes support the full node and gives both the beacon parent root and the execution parent hash.
+  The result for one skipped slot, `ProposalAt.extendsPayload_of_skipped_slot`, keeps its statement and now follows from the new theorem.
+
 - In Lean, `ProposalAt.extendsPayload_of_skipped_slot` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) proves when an honest proposer extends a timely, available payload after one skipped slot ([#7217](https://github.com/ethereum/EthLib/pull/7217)).
   The proposer and the selected honest voters hold the block and no child of it in the skipped slot, and their heads go through its pending node.
   Each voter sees payload committee majorities for timeliness and data availability, and the votes reach the proposer in time.
