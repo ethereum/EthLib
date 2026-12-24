@@ -1731,7 +1731,9 @@ theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment
   rw [checkInclusion_sender_of_some checked] at ne
   exact ne hnonce
 
-/-- The state just before call `j` of requested block `i`, if the simulation reaches it. -/
+/-- The state just before call `j` of block `i` of the request, if the simulation reaches it.
+
+Position `i` counts the blocks of the request only, not the gap blocks. -/
 def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p : BlockParam)
     (choices : SimulateChoices) (i j : Nat) : Option State.TransactionState := do
   -- Start at the canonical base of the plan for the whole request.
@@ -1741,7 +1743,9 @@ def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p :
     { chain := v.chainAt k k.2, budget := choices.gasCap
       number := plan.base.block.header.number, time := plan.base.block.header.timestamp.toNat
       blocks := [] }
-  -- Count requested blocks only. Each earlier step runs its gap blocks too.
+  -- Count requested blocks only.
+  --
+  -- Each earlier step runs its gap blocks too.
   let (b, fork) ← plan.blocks[i]?
   let _ ← b.request.calls[j]?
   let s ← ((plan.blocks.take i).foldlM
@@ -1771,7 +1775,9 @@ def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p :
     { preState := overrideState fork chain.state overrides, accountWrites := ∅
       storageWrites := ∅, codeWrites := ∅, storageClears := ∅ }).toOption
   let body ← (startSystemCalls env parentHash (.init state)).toOption
-  -- Stop before the selected call. It need not succeed.
+  -- Stop before the selected call.
+  --
+  -- It need not succeed.
   let before ← ((b.request.calls.zipIdx.take j).foldlM
     (fillCall env payload.validation (simulatedPrecompiles overrides))
     ({ body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
@@ -1860,9 +1866,9 @@ theorem simulate_eq_error_of_nonce_eq_max {v : ChainView} {payload : SimulatePay
     -- Its call at position `j` is the one to check.
     (callAt : request.calls[j]? = some call)
     {state : State.TransactionState}
-    -- The earlier blocks, the start of this block and the earlier calls all succeed.
+    -- Planning, the earlier blocks and gaps, the start of this block and the earlier calls succeed.
     (reached : v.simulateCallState payload p choices i j = some state)
-    -- The sender, or the zero address by default, now has the greatest nonce.
+    -- The sender, or the zero address by default, has the greatest nonce in that state.
     (hnonce : (state.getAccount (call.sender.getD (Vector.replicate 20 0))).nonce =
       State.MAX_NONCE) :
     -- The method returns an error instead of a list of blocks.

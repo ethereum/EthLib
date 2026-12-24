@@ -3534,9 +3534,9 @@ For `debug_traceCall` the nonce is read after the overrides of the accounts, whi
 For `eth_simulateV1` the [notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) state the rule: with validation or without, a call from a sender at `2^64 - 1` ends the simulation with an error.
 Each call that the method runs gives no result for such a sender, by `fillCall_ne_ok_of_nonce_eq_max` (`Execution/Proofs/Rpc/SimulateBlocks.lean`), with the nonce read in the state that the call runs on.
 A call that names no sender runs from the zero address.
-For a successful simulation, `simulate_nonce_lt` gives the state before each requested call and proves that the sender's nonce there is below the limit.
-`ChainView.simulateCallState` runs the earlier blocks, including gaps, applies the block's overrides, runs the system calls and fills the earlier calls in order.
-If the sender has the greatest nonce in that state, `simulate_eq_error_of_nonce_eq_max` proves that the whole method returns an error.
+For a successful simulation, `simulate_nonce_lt` (same file) gives the state before each requested call and proves that the sender's nonce there is below the bound.
+`ChainView.simulateCallState` (same file) runs the earlier blocks and every gap block before the selected one, then applies the block's overrides, the DAO transfer and the system calls, and fills the earlier calls in order.
+If the sender's nonce is the bound in that state, `simulate_eq_error_of_nonce_eq_max` (same file) proves that the whole method returns an error.
 From Glamsterdam, `stateTransition_rebuild` turns the nonces that the block access list rebuilds into the nonces after the block, with no loss.
 
 For a block at position `i` of a run to a final chain, `ChainRunTo.exists_split` (`Execution/Proofs/Blocks/Replay.lean`) gives a chain on which that block passes its transition.

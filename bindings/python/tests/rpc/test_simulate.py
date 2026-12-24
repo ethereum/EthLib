@@ -722,6 +722,7 @@ def test_simulate_sender_reaches_nonce_limit(
 ) -> None:
     """Once the sender reaches 2^64 - 1, its next call ends the simulation with an error."""
     # Both calls omit the sender, so they use the zero address.
+    # The notes of the method state the nonce limit:
     # https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit
     limit = 2**64 - 1
     sender = "0x" + "00" * 20
@@ -761,7 +762,7 @@ def test_simulate_sender_reaches_nonce_limit(
     nonces = [as_str(tx, "nonce") for block in blocks for tx in as_list(block, "transactions")]
     assert nonces == [hex(limit - 2), second_nonce or hex(limit - 1)]
     assert "result" not in responses[overflow]
-    # EthLib includes the offending nonce in its message.
+    # EthLib includes the sender's nonce in its message.
     assert str(limit) in as_str(responses[overflow], "error", "message")
 
 
