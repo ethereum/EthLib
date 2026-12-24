@@ -200,3 +200,51 @@ def test_findnode_refuses_a_full_bucket() -> None:
     entries = [(_flip(top, bit), RECORD, True) for bit in range(17)]
     with raises(ValueError, "the bucket of a node is full"):
         discv5.findnode_result(NODE_ID, RECORD, entries, [256])
+
+
+# NODES follows "NODES Response" of discv5-wire.md: `[request-id, total, [ENR, ...]]`.
+# The number of records in a message is the caller's, so each expected message is built here.
+
+SPLIT = [_record(secret) for secret in range(2, 7)]
+
+
+def test_split_nodes_in_groups() -> None:
+    # Five records, two in each message, need three messages, each with total 3.
+    records = [rlp.decode(record) for record in SPLIT]
+    assert discv5.split_nodes(b"\x07", SPLIT, 2) == [
+        _message(4, b"\x07", _int(3), records[0:2]),
+        _message(4, b"\x07", _int(3), records[2:4]),
+        _message(4, b"\x07", _int(3), records[4:5]),
+    ]
+
+
+def test_split_nodes_in_full_groups() -> None:
+    records = [rlp.decode(record) for record in SPLIT[:4]]
+    assert discv5.split_nodes(b"\x07", SPLIT[:4], 2) == [
+        _message(4, b"\x07", _int(2), records[0:2]),
+        _message(4, b"\x07", _int(2), records[2:4]),
+    ]
+
+
+def test_split_nodes_in_one_message() -> None:
+    records = [rlp.decode(record) for record in SPLIT]
+    assert discv5.split_nodes(b"\x07", SPLIT, 16) == [_message(4, b"\x07", _int(1), records)]
+
+
+def test_split_nodes_answers_an_empty_result() -> None:
+    assert discv5.split_nodes(b"\x07", [], 3) == [_message(4, b"\x07", _int(1), [])]
+
+
+def test_split_nodes_answers_the_findnode() -> None:
+    findnode = _message(3, b"\x07", [_int(256)])
+    assert all(discv5.answers_request(findnode, m) for m in discv5.split_nodes(b"\x07", SPLIT, 2))
+
+
+def test_split_nodes_refuses_zero_records_per_message() -> None:
+    with raises(ValueError, "a NODES message must hold at least one record"):
+        discv5.split_nodes(b"\x07", SPLIT, 0)
+
+
+def test_split_nodes_refuses_a_long_request_id() -> None:
+    with raises(ValueError, "request ID has 9 bytes, more than 8"):
+        discv5.split_nodes(bytes(9), SPLIT, 2)

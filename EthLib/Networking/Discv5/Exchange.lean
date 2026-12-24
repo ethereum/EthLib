@@ -104,6 +104,32 @@ def findnodeResult (ownRecord : Item) (table : Table) (distances : List Nat) : L
   -- Not in the source: the limit keeps the first 16 records, in the order above.
   (own ++ collected).take FINDNODE_RESULT_LIMIT
 
+/-- The records cut into groups of `perMessage`, in order, and one empty group for no record.
+
+Every group but the last is full. -/
+def splitRecords (perMessage : Nat) (positive : 0 < perMessage) (records : List Item) :
+    List (List Item) :=
+  if records.length ≤ perMessage then [records]
+  else records.take perMessage :: splitRecords perMessage positive (records.drop perMessage)
+termination_by records.length
+decreasing_by simp only [List.length_drop]; omega
+
+/-- The NODES messages that carry records to a requester, `perMessage` records in each.
+
+There are `ceil(n / perMessage)` messages for `n` records, and one message for none. -/
+def splitNodes (requestId : ByteArray) (records : List Item) (perMessage : Nat)
+    (positive : 0 < perMessage) : List Message :=
+  -- Multiple NODES messages may be sent as responses to a single query.
+  --
+  -- Not in the source: the number of records in a message, which the caller sets.
+  --
+  -- The caller picks it so that each packet fits within the largest packet size.
+  let groups := splitRecords perMessage positive records
+  -- `total` is the total number of responses to the request, the same in every message.
+  --
+  -- Not in the source: an empty result still gets one NODES message, as an answer.
+  groups.map fun group => .nodes requestId groups.length.toUInt64 group
+
 /-- The NODES answers that a node keeps for its FINDNODE, among the messages that it receives.
 
 A total of 0 keeps nothing. -/

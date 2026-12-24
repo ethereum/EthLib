@@ -419,6 +419,9 @@
 #define DOC_discv5_findnode_result \
   "The records that a node returns for a FINDNODE, from its node ID, its record and its table."
 
+#define DOC_discv5_split_nodes \
+  "The NODES plaintexts that carry records to a requester, with a count of records in each."
+
 #define DOC_discv5_node_step \
   "A node's state after a packet from an endpoint, and the packets it sends back."
 

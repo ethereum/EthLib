@@ -181,6 +181,11 @@ def findnode_result(
     return _native.discv5_findnode_result(own_id, own_record, list(entries), list(distances))
 
 
+def split_nodes(request_id: bytes, records: Sequence[bytes], per_message: int) -> list[bytes]:
+    """The NODES plaintexts that carry records to a requester, `per_message` records in each."""
+    return _native.discv5_split_nodes(request_id, list(records), per_message)
+
+
 def reencode_message(plaintext: bytes) -> bytes:
     """The plaintext of the decoded message, written again by the encoder."""
     return _native.discv5_reencode_message(plaintext)
@@ -289,6 +294,7 @@ __all__ = [
     "answers_request",
     "nodes_match",
     "findnode_result",
+    "split_nodes",
     "talk_response",
     "LocalNode",
     "Randoms",

@@ -1154,6 +1154,9 @@ def bindings : List Binding := [
     "(own_id: bytes, own_record: bytes, entries: list[tuple[bytes, bytes, bool]], " ++
       "distances: list[int]) -> list[bytes]",
     [], some "Discv5Error"⟩,
+  ⟨"discv5_split_nodes", `EthLib.Networking.Discv5.Exports.splitNodesExport,
+    "(request_id: bytes, records: list[bytes], per_message: int) -> list[bytes]",
+    [], some "Discv5Error"⟩,
   ⟨"discv5_node_step", `EthLib.Networking.Discv5.Exports.nodeStepExport,
     "(node: LocalNode, randoms: Randoms, now: int, state: NodeState, ip: bytes, port: int, " ++
       "packet: bytes) -> tuple[NodeState, list[bytes]]",

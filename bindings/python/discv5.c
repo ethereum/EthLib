@@ -97,6 +97,11 @@ eth_discv5_findnode_result(
 );
 
 extern lean_object*
+eth_discv5_split_nodes(
+  lean_object* args
+);
+
+extern lean_object*
 eth_discv5_node_step(
   lean_object* args
 );
@@ -311,6 +316,14 @@ py_discv5_findnode_result(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_discv5_findnode_result, args, 4, DISCV5_ERROR);
+}
+
+PyObject*
+py_discv5_split_nodes(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_discv5_split_nodes, args, 3, DISCV5_ERROR);
 }
 
 PyObject*
