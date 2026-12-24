@@ -5668,8 +5668,6 @@ No theorem shows that the earliest available slot of a node follows that rule.
 For any request at the same serving fork, the answers differ exactly for the requests that start in the gap.
 The gap includes skipped slots, where a request for one slot changes from ResourceUnavailable to an empty list.
 An empty batch leaves every answer unchanged.
-`backfillFromAnchor_append_of_ok` shows that the backfill from the anchor of two batches gives the blocks of the older one, then those of the newer one.
-When the newer batch is empty, the older batch goes on below the anchor block.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
 The source adds that a node that serves all blocks of the retention period of sidecars, but not all sidecars, gives the earliest slot from which it serves all sidecars.

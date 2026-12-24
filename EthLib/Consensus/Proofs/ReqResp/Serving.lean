@@ -24,7 +24,7 @@ Each of its blocks but the genesis block carries the signature of its proposer.
 
 A backfill in batches fails at the first rejected batch, else it goes on below that batch.
 
-A resumed backfill changes an answer exactly when the request starts in the newly covered slots.
+Blocks added below the earliest available slot change exactly the answers that start in the gap.
 -/
 
 @[expose] public section
@@ -693,25 +693,6 @@ theorem serveBlocksByRange_eq_of_olderPrefix_iff {config : Config} {fork : Base.
     refine iff_of_true ?_ (Or.inr avail)
     simp only [serveBlocksByRange, below, present, ↓reduceIte, prepended, List.dropWhile_append,
       gone, List.isEmpty_nil]
-
-/-- After an accepted batch from the anchor, the next batch goes on below its oldest block.
-
-When the first batch is empty, the next batch goes on below the anchor block. -/
-theorem backfillFromAnchor_append_of_ok {config : Config} {checks : SignatureChecks}
-    {anchorState : BeaconState preset fork}
-    {newer older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
-    {accepted added : List ResponseBlock}
-    -- The backfill from the anchor accepts the newer batch and gives the blocks `accepted`.
-    (first : backfillFromAnchor config checks anchorState newer = .ok accepted)
-    -- Below the oldest accepted block, or below the anchor block, the next batch gives `added`.
-    (resumed : backfillBlocks config checks anchorState
-      ((accepted.head?.map (·.parentRoot)).getD anchorState.latestBlockHeader.parentRoot)
-      ((accepted.head?.map (·.slot)).getD anchorState.latestBlockHeader.slot) older = .ok added) :
-    -- The backfill of both batches gives the older blocks, then the newer ones.
-    backfillFromAnchor config checks anchorState (newer ++ older) = .ok (added ++ accepted) := by
-  unfold backfillFromAnchor at first ⊢
-  rw [backfillBlocks_append, first]
-  exact congrArg (Except.map (· ++ accepted)) resumed
 
 /-- **A batch backfilled below the oldest block changes exactly the answers in the gap it opens.**
 
