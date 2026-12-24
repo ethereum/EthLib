@@ -11665,7 +11665,12 @@ Take a duty state and another state, both reached by chain steps from one state 
 `AttesterDuty.committeesAtSlot_eq_of_chainSteps` (same file) shows that the duty has the count of committees per slot of the other state.
 The committee index of the duty is then below that count, and the subscription gives the subnet result that gossip computes from it.
 This applies to gossip when its head state is reached in that way, which no theorem shows for a store.
-The sync committee subscription subnets, the list of subnets that aggregators join, the custody requirement and the aggregation decisions have no theorem of their own.
+`SyncCommitteeSubscription.subnetsAt_of_syncDuties` (same file) covers the subnets of a subscription built from a sync duty, before its end epoch.
+Take the state that answered the duties, and a slot whose next slot lies in the period of the duty epoch.
+The subscription then gives the subnets that gossip computes at that slot, as the same list in the same increasing order.
+`syncDuties_eq_syncSeats` (`Consensus/Proofs/BeaconApi/Duties.lean`) shows that the seats of a sync duty are all the seats of its key in the committee of the period.
+No theorem covers a sync subscription read against another state, or at a slot outside that period.
+The list of subnets that aggregators join, the custody requirement and the aggregation decisions have no theorem of their own.
 No test checks these definitions against a client, since no vector exists for them.
 
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.

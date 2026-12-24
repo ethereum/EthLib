@@ -233,4 +233,105 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
   rw [← AttesterDuty.committeesAtSlot_eq_of_chainSteps dutyRead listed toDuty toHead fixed]
   exact ⟨(attesterDuties_epoch dutyRead listed).2.2, rfl⟩
 
+/-- The subnets of the seats of a key, each once, are the gossip subnets of the key, in order.
+
+The positions of the key increase, so their subnets do not decrease, and the sort keeps them. -/
+private theorem eraseDups_syncSeats (committee : SyncCommittee preset) (pubkey : BLSPubkey) :
+    ((syncSeats committee pubkey).map fun seat => syncSubnetOfSeat preset seat.toNat).eraseDups =
+      (syncSubnetsOfPubkey committee pubkey).mergeSort (· ≤ ·) := by
+  -- The entries of the committee that hold the key, each with its position.
+  generalize entriesDef : (committee.pubkeys.toList.zipIdx).filter (·.1 == pubkey) = entries
+  -- Each position is below the committee size, and so below `2^64`.
+  have small : ∀ entry ∈ entries, entry.2 < preset.SYNC_COMMITTEE_SIZE.toNat := by
+    rintro ⟨key, position⟩ inside
+    rw [← entriesDef] at inside
+    have := (List.mem_zipIdx' (List.mem_filter.mp inside).1).1
+    simpa using this
+  have bounded : preset.SYNC_COMMITTEE_SIZE.toNat < 2 ^ 64 := preset.SYNC_COMMITTEE_SIZE.toNat_lt
+  -- Read back as a number, the seat of a position is that position.
+  have seats : (syncSeats committee pubkey).map (fun seat => syncSubnetOfSeat preset seat.toNat) =
+      entries.map fun entry => syncSubnetOfSeat preset entry.2 := by
+    rw [syncSeats, entriesDef, List.map_map]
+    refine List.map_congr_left fun entry inside => ?_
+    have := small entry inside
+    simp only [Function.comp_apply, Nat.toUInt64_eq, UInt64.toNat_ofNat',
+      Nat.mod_eq_of_lt (Nat.lt_trans this bounded)]
+  -- Gossip takes the subnets of the same positions, in the same order.
+  have gossip : syncSubnetsOfPubkey committee pubkey =
+      (entries.map fun entry => syncSubnetOfSeat preset entry.2).eraseDups := by
+    rw [syncSubnetsOfPubkey, ← entriesDef, ← List.filterMap_eq_map, List.filterMap_filter]
+    congr 2
+    funext ⟨key, position⟩
+    by_cases same : key = pubkey <;> simp [same]
+  -- The positions increase, so their subnets do not decrease.
+  have sorted : (entries.map fun entry => syncSubnetOfSeat preset entry.2).Pairwise (· ≤ ·) := by
+    have increasing : (committee.pubkeys.toList.zipIdx).Pairwise (·.2 < ·.2) := by
+      have := List.pairwise_lt_range' (s := 0) (n := committee.pubkeys.toList.length)
+      rw [← List.zipIdx_map_snd] at this
+      exact List.pairwise_map.mp this
+    rw [← entriesDef] at small ⊢
+    refine List.pairwise_map.mpr ((increasing.sublist List.filter_sublist).imp_of_mem
+      fun {a b} inA inB lt => ?_)
+    have a_small := Nat.lt_trans (small a inA) bounded
+    have b_small := Nat.lt_trans (small b inB) bounded
+    rw [UInt64.le_iff_toNat_le]
+    simp only [syncSubnetOfSeat, Nat.toUInt64_eq, UInt64.toNat_ofNat',
+      Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) a_small),
+      Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) b_small)]
+    exact Nat.div_le_div_right (Nat.le_of_lt lt)
+  rw [seats, gossip, List.mergeSort_of_pairwise]
+  exact List.Pairwise.sublist (Base.eraseDupsBy_sublist _ _) (by simpa using sorted)
+
+/-- A subscription built from a sync duty gives the sync subnets that gossip computes. -/
+theorem SyncCommitteeSubscription.subnetsAt_of_syncDuties {state : BeaconState preset fork}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    -- The epoch `epoch`, the requested indices `requested`, the answer `duties` and `duty`.
+    {epoch : Epoch} {requested : List ValidatorIndex} {duties : List SyncDuty} {duty : SyncDuty}
+    -- The Beacon API returns `duties` for `epoch` on `state`.
+    (dutyRead : syncDuties state altair epoch requested = .ok duties)
+    -- The duty belongs to that answer.
+    (listed : duty ∈ duties)
+    -- The epoch `now` is before the end epoch `untilEpoch` of the subscription.
+    {untilEpoch now : Epoch} (active : now < untilEpoch)
+    -- The slot `slot` has a next slot below `2^64`.
+    {slot : Slot} (fits : slot.toNat + 1 < 2 ^ 64)
+    -- That next slot lies in the sync committee period of `epoch`.
+    (period : computeSyncCommitteePeriodAtSlot preset (slot + 1) =
+      computeSyncCommitteePeriod preset epoch) :
+    -- Gossip computes some subnets `subnets` for the validator of the duty at `slot`.
+    ∃ subnets, computeSubnetsForSyncCommittee state altair slot duty.validatorIndex =
+        .ok subnets ∧
+      -- The subscription built from `duty` gives the same list at `now`, in the same order.
+      ({ validatorIndex := duty.validatorIndex
+         syncCommitteeIndices := duty.validatorSyncCommitteeIndices
+         untilEpoch } : SyncCommitteeSubscription).subnetsAt preset now = .ok subnets := by
+  obtain ⟨committee, validator, committeeOk, validatorOk, -, seated, -⟩ :=
+    syncDuties_eq_syncSeats dutyRead listed
+  -- The committee of the duty epoch signs in the slot.
+  have signs : syncCommitteeAtSlot state altair slot = some committee := by
+    unfold syncCommitteeOf at committeeOk
+    split at committeeOk
+    · rename_i found
+      cases committeeOk
+      simp [syncCommitteeAtSlot, Uint64.addChecked_of_lt (b := 1) (by simpa using fits),
+        Except.toOption, period, found]
+    · simp at committeeOk
+  refine ⟨_, computeSubnetsForSyncCommittee_of_seat signs validatorOk, ?_⟩
+  -- No seat is outside the committee.
+  have inside : (syncSeats committee validator.pubkey).any
+      (preset.SYNC_COMMITTEE_SIZE ≤ ·) = false := by
+    rw [List.any_eq_false]
+    intro seat mem
+    simp only [syncSeats, List.mem_map, List.mem_filter] at mem
+    obtain ⟨⟨key, position⟩, ⟨within, -⟩, rfl⟩ := mem
+    have below := (List.mem_zipIdx' within).1
+    simp only [Vector.length_toList] at below
+    have := preset.SYNC_COMMITTEE_SIZE.toNat_lt
+    simp only [UInt64.le_iff_toNat_le, Nat.toUInt64_eq, UInt64.toNat_ofNat', decide_eq_true_eq]
+    omega
+  -- The end epoch is not reached, and the seats give the list of gossip.
+  simp only [SyncCommitteeSubscription.subnetsAt, seated, inside, Bool.false_eq_true, ↓reduceIte,
+    UInt64.not_le.mpr active, eraseDups_syncSeats]
+
 end EthLib.Consensus.BeaconApi
