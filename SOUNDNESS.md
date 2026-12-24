@@ -13970,18 +13970,22 @@ By that event the receiver must have been up to date at the start of slot 102.
 At that boundary its store must hold the proposed child and read the same target checkpoint on it.
 At each such event the store must have a viable node of the child.
 The parent root of the anchor must name no block there.
-The second set of voters must remain active and unslashed in the receiver's justified state.
-Their stake must exceed all stake against the child plus the applicable proposer boost in that store.
+The store must also name a set of supporters, active and unslashed in its justified state.
+Each supporter is one of the second set of voters, or an honest validator whose latest vote there is from slot 102 or later.
+The stake of the supporters must exceed all stake against the child plus the applicable proposer boost in that store.
+The bound counts the boost against the child even when the boost goes to a descendant of the child.
 For example, 64 ETH beats 32 ETH of conflicting votes plus a boost of 16 ETH.
 A boost of 32 ETH instead would give a tie and fail the bound.
+Honest votes of later slots count as supporters, so the bound can keep holding as the adversary's votes accumulate over an epoch.
 
 The theorem derives support for the child from the votes at slot 101, even when later votes replace them.
 For example, with 32 slots per epoch, a voter from slot 101 can vote again at slot 128, in the next epoch.
 If the receiver counts that vote at slot 129, the voter chose its head strictly earlier, within the interval.
 Induction on time shows that this head descends from the child, so the new vote still supports the child.
+The same induction gives the support of each supporter whose latest vote is from slot 102 or later.
 Every head the receiver computes at such an event descends from the child's pending node and the parent's full node.
 This gives no finality guarantee.
-For instance, the child can leave the filtered tree when justification advances past it.
+For instance, a justified checkpoint that conflicts with the child removes the child from the filtered tree.
 
 `VoteAt.head_full_of_timely` (same file) states the step of an honest attester of the next slot.
 This theorem assumes that the attester's head goes through the block.
@@ -14013,6 +14017,7 @@ No theorem states these remaining cases of reveal safety:
 
 - A dishonest proposal in the next slot.
 - Several skipped slots after the block.
+- The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.
 
 `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
 `processBlock_paymentRelease_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives its effect on the payment of the parent.

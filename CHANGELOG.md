@@ -724,9 +724,11 @@ Not yet released.
   `Store.isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas` (new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`) states the step in the store.
   Votes at or below a block that outweigh all conflicting votes plus the boost put it on the head's chain.
 
-- In Lean, from Gloas, later honest heads descend from an honest child and the full node of its parent under explicit vote, timing and stake conditions (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
-  `ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) covers up-to-date receivers from the slot after the child through a time limit.
-  The child must stay viable and its voters must outweigh all conflicting stake plus the proposer boost, even when votes change.
+- In Lean, from Gloas, later honest heads descend from an honest child and the full node of its parent under explicit vote, timing and stake conditions ([#7239](https://github.com/ethereum/EthLib/pull/7239), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) covers up-to-date receivers from the start of the slot after the child through a time limit.
+  Each receiver must hold the child and read its target at the start of that slot, and no such store may hold a block at the parent root of the anchor.
+  At each such event the child must stay viable, and supporters must outweigh all conflicting stake plus the proposer boost there.
+  The supporters are honest voters for the child at its slot or honest validators with a later latest vote; support survives vote replacement.
   No existing statement changes.
 
 - In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment that its builder owes ([#7032](https://github.com/ethereum/EthLib/pull/7032)).

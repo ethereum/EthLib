@@ -265,6 +265,89 @@ private theorem VoteAt.latestNode_at_proposal {anchor : Store preset fork}
   refine ⟨dataSlot, fun node supported => ?_⟩
   simp [Store.latestNode, counted, latest, supported, Except.toOption]
 
+/-- A counted honest vote from after a slot supports a root on all earlier honest heads. -/
+private theorem latestNode_of_later_slot {anchor : Store preset fork}
+    -- The anchor state and block give the initial store.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Every honest validator starts there.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- Both voter and receiver are honest.
+    {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J) {k limit : ℕ}
+    -- The receiver is up to date at event `k`.
+    (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w))
+    -- This event is within the limit.
+    (bounded : (e.world k).time ≤ limit)
+    -- Honest stores agree on blocks at each root through that limit.
+    (agree : ¬ HonestCollision (e := e) limit)
+    {root : Root} {block : BeaconBlock preset fork}
+    -- The receiver holds a block at `root`.
+    (known : ((e.world k).state w).blocks[root]? = some block)
+    {s next : Slot} {message : LatestMessage fork}
+    -- The receiver reads this latest message from the voter.
+    (latest : ((e.world k).state w).latestMessages[v]? = some message)
+    -- Its slot is after `s`.
+    (later : s < message.slot gloas)
+    -- The receiver does not count the voter as an equivocator.
+    (counted : v ∉ ((e.world k).state w).equivocatingIndices)
+    -- The attestation deadline is this far into the slot.
+    {due first : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
+    -- The deadline precedes the end of the slot.
+    (inSlot : due < config.SLOT_DURATION_MS)
+    -- The slot `s` has a successor.
+    (nextOk : Uint64.addChecked s 1 = .ok next)
+    -- The successor starts at `first`.
+    (firstOk : computeTimeAtSlotMs config genesisTimeMs next = .ok first)
+    -- Every earlier up-to-date honest head from then on descends from `root`.
+    (safe : ∀ earlier, first.toNat ≤ earlier → earlier < (e.world k).time →
+      ∀ u ∈ J, ∀ j head, (e.world j).time = earlier →
+      UpToDate config checks sources (e.world j).time ((e.world j).view u)
+        ((e.world j).state u) →
+      ((e.world j).state u).getHead config = .ok head →
+      ((e.world j).state u).isAncestor head { root } = .ok true)
+    -- The voter is active and unslashed.
+    {state : BeaconState preset fork} (active : v.toNat ∈ Store.voters state)
+    -- Parents in the receiver's store are older than their children.
+    (lower : ((e.world k).state w).ParentsBelow) :
+    -- The latest vote supports the pending node of `root` or one of its descendants.
+    ∃ node, ((e.world k).state w).latestNode v = some node ∧
+      (Store.nodeTree lower).Ancestor (some root, none) node := by
+  -- Every signed origin has a slot at least `next`, so its signing head is in the interval.
+  have reach := e.reachable_of_start (start w receiver ▸ Store.Reachable.anchor anchored) k
+  have member : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset := by
+    have counts := (Finset.mem_filter.mp active).2
+    unfold Store.counts at counts
+    split at counts
+    · rename_i validator found
+      simp only [Bool.and_eq_true] at counts
+      exact List.mem_toFinset.mpr
+        (mem_unslashedActiveBalances_of_found found counts.1 (by simpa using counts.2))
+    contradiction
+  have supports := e.mem_supportersOf_of_latest_signed anchored start honest receiver latest counted
+    ready bounded dueOk inSlot (first := first.toNat) (by
+      intro b m t eq _ _ atTime
+      rw [eq] at later
+      change s < b.data.slot at later
+      have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
+      simp only [UInt64.toNat_one] at sum
+      have le : next ≤ b.data.slot := UInt64.le_iff_toNat_le.mpr (by
+        rw [UInt64.lt_iff_toNat_lt] at later
+        omega)
+      obtain ⟨_, startOk, -, before⟩ := exists_timeAtSlotMs_of_le le atTime
+      rw [firstOk, Except.ok.injEq] at startOk
+      exact UInt64.le_iff_toNat_le.mp (startOk ▸ before)) safe known
+    (reach.anchorSlot_le anchorSlot known) member
+  obtain ⟨_, node, read, -, supported, descends⟩ :=
+    Store.exists_of_voteCountsFor _ (Store.voteCountsFor_of_mem_supportersOf
+      (supports.resolve_right agree))
+  refine ⟨node.toModel, ?_,
+    (Store.isAncestor_iff_of_gloas (lower := lower) gloas known descends).mp rfl⟩
+  simp [Store.latestNode, counted, read, supported, Except.toOption]
+
 /-- A duty vote or its replacement supports the block while earlier honest heads do. -/
 private theorem VoteAt.latestNode_of_rank {anchor : Store preset fork}
     -- The anchor state and block give the initial store.
@@ -347,36 +430,10 @@ private theorem VoteAt.latestNode_of_rank {anchor : Store preset fork}
     simp [Store.latestNode, counted, latest, pending, Except.toOption, ForkChoiceNode.toModel,
       PayloadStatus.toStatus, show (LatestMessage.ofAttestation a).root = a.data.beaconBlockRoot
         from rfl]
-  -- Every replacement has a slot at least `next`, so its signing head is in the interval.
-  have reach := e.reachable_of_start (start w receiver ▸ Store.Reachable.anchor anchored) k
-  have member : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset := by
-    have counts := (Finset.mem_filter.mp active).2
-    unfold Store.counts at counts
-    split at counts
-    · rename_i validator found
-      simp only [Bool.and_eq_true] at counts
-      exact List.mem_toFinset.mpr
-        (mem_unslashedActiveBalances_of_found found counts.1 (by simpa using counts.2))
-    contradiction
-  have supports := e.mem_supportersOf_of_latest_signed anchored start honest receiver latest counted
-    ready bounded dueOk inSlot (first := first.toNat) (by
-      intro b m t eq _ _ atTime
-      rw [eq, LatestMessage.ofAttestation_rank_of_gloas gloas] at later
-      have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
-      simp only [UInt64.toNat_one] at sum
-      have le : next ≤ b.data.slot := UInt64.le_iff_toNat_le.mpr (by
-        rw [UInt64.lt_iff_toNat_lt] at later
-        omega)
-      obtain ⟨_, startOk, -, before⟩ := exists_timeAtSlotMs_of_le le atTime
-      rw [firstOk, Except.ok.injEq] at startOk
-      exact UInt64.le_iff_toNat_le.mp (startOk ▸ before)) safe known
-    (reach.anchorSlot_le anchorSlot known) member
-  obtain ⟨_, node, read, -, supported, descends⟩ :=
-    Store.exists_of_voteCountsFor _ (Store.voteCountsFor_of_mem_supportersOf
-      (supports.resolve_right agree))
-  refine ⟨node.toModel, ?_,
-    (Store.isAncestor_iff_of_gloas (lower := lower) gloas known descends).mp rfl⟩
-  simp [Store.latestNode, counted, read, supported, Except.toOption]
+  -- A replacement has a later slot.
+  exact latestNode_of_later_slot anchored start anchorSlot gloas honest receiver ready bounded agree
+    known latest (by simpa [LatestMessage.rank, gloas] using later) counted dueOk inSlot nextOk
+    firstOk safe active lower
 
 variable {anchor : Store preset fork}
   -- The anchor block and state give the initial store.
@@ -487,7 +544,7 @@ theorem ProposalAt.extendsPayload_of_timely_of_votes
     times timely data available tree fullIn through
 
 omit agree in
-/-- Enough honest votes keep the proposed child and its full parent on later honest heads. -/
+/-- A lasting honest stake lead keeps the child and the parent's full node on later honest heads. -/
 theorem ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes
     {tv av : Vector (Option Bool) preset.PTC_SIZE.toNat}
     -- The proposer holds the timeliness votes for the parent payload.
@@ -535,13 +592,18 @@ theorem ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes
       -- The child can have any payload status.
       ∃ ns status justified, s.getFilteredNodeTree config = .ok ns ∧
         { root := child, payloadStatus := status } ∈ ns ∧
-        -- The voters are active and unslashed in the receiver's justified state.
+        -- The receiver reads its justified state.
         s.checkpointState s.justifiedCheckpoint = .ok justified ∧
-        voters.image UInt64.toNat ⊆ Store.voters justified ∧
-        -- Their stake exceeds all conflicting stake plus the applicable boost.
-        ∀ lower, s.stakeAgainstNode lower justified child +
-          s.boostScoreOfGloas config gloas <
-            stake (balanceAt justified) (voters.image UInt64.toNat)) :
+        ∃ supporters : Finset ValidatorIndex,
+          -- Each supporter is a voter, or honest with a latest vote after the proposal slot.
+          (∀ w ∈ supporters, w ∈ voters ∨
+            w ∈ J ∧ ∃ message, s.latestMessages[w]? = some message ∧ next < message.slot gloas) ∧
+          -- The supporters are active and unslashed in the justified state.
+          supporters.image UInt64.toNat ⊆ Store.voters justified ∧
+          -- Their stake exceeds all conflicting stake plus the applicable boost.
+          ∀ lower, s.stakeAgainstNode lower justified child +
+            s.boostScoreOfGloas config gloas <
+              stake (balanceAt justified) (supporters.image UInt64.toNat)) :
     -- Take any head of an up-to-date honest receiver from the following slot through the limit.
     ∀ u ∈ J, ∀ k head, first.toNat ≤ (e.world k).time → (e.world k).time ≤ limit →
       UpToDate config checks sources (e.world k).time ((e.world k).view u) ((e.world k).state u) →
@@ -586,8 +648,8 @@ theorem ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes
     rw [proposal.inSlot]
     exact UInt64.lt_of_lt_of_le nextLt (e.currentSlot_le_of_time_le start hu hu
       (e.monotone_time earlier) ready boundary currentOk)
-  obtain ⟨absent, ns, status, justified, filtered, viable, read, eligible, heavier⟩ :=
-    lead u hu k fromFirst bounded ready
+  obtain ⟨absent, ns, status, justified, filtered, viable, read, supporters, kinds, eligible,
+    heavier⟩ := lead u hu k fromFirst bounded ready
   have reach := forward.reachable
   have lower := reach.parentsBelow anchorSlot absent
   have through : ((e.world k).state u).isAncestor head { root := child } = .ok true := by
@@ -595,26 +657,39 @@ theorem ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes
       viable held currentOk after eligible ?_ (heavier lower) headOk
     intro index member
     obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp member
-    obtain ⟨hwJ, c, m, a, i, vote, voted, targetEq, committees⟩ := childVotes w hw
-    obtain ⟨dataSlot, dataEpoch, -⟩ :=
-      vote.data_head anchored anchorSlot start hwJ dueAt dueOk inside
-    have counted : ∀ l, w ∉ ((e.world l).state u).equivocatingIndices := fun l mem =>
-      e.equivocatingIndices_honest slots (fun x hx y hy => by
+    have counted : ∀ w ∈ J, ∀ l, w ∉ ((e.world l).state u).equivocatingIndices :=
+      fun w hwJ l mem => e.equivocatingIndices_honest slots (fun x hx y hy => by
         simp [start x hx, Store.getForkchoiceStore_equivocatingIndices anchored] at hy)
         l hu w mem hwJ
+    -- Earlier honest heads in the interval descend from the child, by induction.
+    have safe : ∀ earlier, first.toNat ≤ earlier → earlier < (e.world k).time →
+        ∀ x ∈ J, ∀ l h, (e.world l).time = earlier →
+        UpToDate config checks sources (e.world l).time ((e.world l).view x)
+          ((e.world l).state x) →
+        ((e.world l).state x).getHead config = .ok h →
+        ((e.world l).state x).isAncestor h { root := child } = .ok true :=
+      fun r firstLe lt x hx l h equal updated computed =>
+        (ih r (by omega) x hx l h (by omega) (by omega) updated computed equal).1
+    rw [show w.toNat.toUInt64 = w from UInt64.ofNat_toNat]
+    rcases kinds w hw with fromVoters | ⟨hwJ, message, latest, later⟩
+    swap
+    · -- A supporter with a later vote signed it from a head in the interval.
+      exact latestNode_of_later_slot anchored start anchorSlot gloas hwJ hu ready bounded
+        consistent held latest later (counted w hwJ k) dueOk inside succ firstOk safe
+        (eligible member) lower
+    obtain ⟨hwJ, c, m, a, i, vote, voted, targetEq, committees⟩ := childVotes w fromVoters
+    obtain ⟨dataSlot, dataEpoch, -⟩ :=
+      vote.data_head anchored anchorSlot start hwJ dueAt dueOk inside
     -- Delivery gives a lower bound on the rank of the latest message at this event.
     have received := vote.recorded_at_next_slot (last := limit) (endpoint := k) sync anchored
       start hwJ hu committees dataSlot succ boundary (by rw [atFirst]; exact late.le) processed
-      (counted j) earlier ((e.monotone_time earlier).trans bounded) (voted ▸ stored)
+      (counted w hwJ j) earlier ((e.monotone_time earlier).trans bounded) (voted ▸ stored)
       (UInt64.le_of_eq proposal.inSlot) (by rwa [voted, dataEpoch, targetEq])
     obtain ⟨message, latest, rank⟩ := received.resolve_right consistent
-    rw [show w.toNat.toUInt64 = w from UInt64.ofNat_toNat, ← voted]
-    refine vote.latestNode_of_rank anchored start anchorSlot gloas hwJ hu ready bounded consistent
-      dataSlot dataEpoch (voted ▸ held) proposal.inSlot latest rank (counted k) dueOk inside
-      succ firstOk ?_ (eligible member) lower
-    intro r firstLe lt x hx l h equal updated computed
-    rw [voted]
-    exact (ih r (by omega) x hx l h (by omega) (by omega) updated computed equal).1
+    rw [← voted]
+    exact vote.latestNode_of_rank anchored start anchorSlot gloas hwJ hu ready bounded consistent
+      dataSlot dataEpoch (voted ▸ held) proposal.inSlot latest rank (counted w hwJ k) dueOk inside
+      succ firstOk (voted ▸ safe) (eligible member) lower
   -- The receiver holds the same parent as the proposer, so the child's bid selects full there.
   have distinct : signed.message ≠ anchorBlock := by
     intro same
