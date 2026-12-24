@@ -7069,6 +7069,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, `debug_traceCall` with a block override of the number gives BLOCKHASH the hash of the block of each number ([#7283](https://github.com/ethereum/EthLib/pull/7283)).
+  Before, the hashes did not move with the number, so with the number of the next block, BLOCKHASH of the named block read the hash of its parent.
+  `renumberedHashes` (new, `Execution/Rpc/TraceCall.lean`) moves them, and `ChainView.prepareTraceCall` uses it.
+  A number between the named block and the new one reads 0.
+  `ChainView.ancestorHashes` (`Execution/Rpc/Call.lean`) takes an optional count of hashes, 256 or fewer by default, so a lower number reads the 256 blocks before it.
+  `blockHash_renumberedHashes_of_lt`, `blockHash_renumberedHashes_self`, `blockHash_renumberedHashes_of_gt`, `hashKnown_renumberedHashes_of_gt`, `prepareCallIn_blockHashes`, `ChainView.prepareTraceCall_blockHashes` and `ChainView.prepareTraceCall_blockHash_self` (new, `Execution/Proofs/Rpc/TraceCall.lean`) state it.
+  A call with no override of the number is unchanged.
 - In Lean, a repeated delivery of a message now fulfils the IWANT promises of its ID in the scored gossipsub router ([#7286](https://github.com/ethereum/EthLib/pull/7286)).
   Gossipsub v1.1 breaks a promise only if the message is not received from any peer in time.
   Before, when this node sent an IWANT for an ID and then published that message itself, the advertiser's delivery in time was a repeated one and fulfilled nothing, so the advertiser was penalized through `P₇`.
@@ -7123,12 +7130,6 @@ Not yet released.
   `bindings/contract/contract.json` adds the code 61 and renumbers no other code.
   The codes 54 to 60 stay free, since the pq branch uses or retired them.
   In Python a `ForkChoiceError` may carry it, so handle it where a caller matches on the codes.
-- In Lean and in the Python bindings, `debug_traceCall` with a block override of the number gives BLOCKHASH the hash of the block of each number ([#7283](https://github.com/ethereum/EthLib/pull/7283)).
-  Before, the hashes did not move with the number, so with the number of the next block, BLOCKHASH of the named block read the hash of its parent.
-  `renumberedHashes` (new, `Execution/Rpc/TraceCall.lean`) moves them, and `ChainView.prepareTraceCall` uses it.
-  A number between the named block and the new one reads 0.
-  `blockHash_renumberedHashes_of_lt`, `blockHash_renumberedHashes_self`, `blockHash_renumberedHashes_of_gt`, `prepareCallIn_blockHashes`, `ChainView.prepareTraceCall_blockHashes` and `ChainView.prepareTraceCall_blockHash_self` (new, `Execution/Proofs/Rpc/TraceCall.lean`) state it.
-  A call with no override of the number is unchanged.
 
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.

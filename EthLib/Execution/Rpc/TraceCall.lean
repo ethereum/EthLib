@@ -73,7 +73,11 @@ def renumberedHashes (before : List Hash32) (hash : Hash32) (number current : Na
   else
     -- The named block is now an ancestor, and the blocks between the two do not exist.
     --
-    -- BLOCKHASH reads 0 for those, and at most 256 of them are in its window.
+    -- The call runs alone, so no block fills the gap, as the configuration of the source says.
+    --
+    -- BLOCKHASH reads 0 for a block that is not an ancestor, by `P(h, n, a)` of the Yellow Paper.
+    --
+    -- Its window holds 256 blocks, so at most 256 of those are in it.
     before ++ hash :: List.replicate (min 256 (current - number - 1)) (Vector.replicate 32 0)
 
 /-- The error of a block override of withdrawals, which the method rejects with -32602.
@@ -115,8 +119,10 @@ def prepareTraceCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
   -- A new number moves the window of BLOCKHASH, so the hashes move with it.
   let blockEnv := match config.blockOverrides.number with
     | some current =>
-      { blockEnv with
-        blockHashes := renumberedHashes (v.ancestorHashes r) r.hash r.block.header.number current }
+      -- A lower number reads up to 256 blocks before it, so the walk goes back that far.
+      let number := r.block.header.number
+      let before := v.ancestorHashes r (min number (256 + (number - current)))
+      { blockEnv with blockHashes := renumberedHashes before r.hash number current }
     | none => blockEnv
   let ce : CallEnvironment := { fork := ce.fork, blockEnv }
   let state := overrideState ce.fork r.postState config.stateOverrides

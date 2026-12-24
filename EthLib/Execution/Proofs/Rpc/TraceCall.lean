@@ -56,7 +56,7 @@ theorem blockHash_renumberedHashes_self {before : List Hash32} {hash : Hash32}
     show current - number - 1 - min 256 (current - number - 1) = 0 by omega]
   rfl
 
-/-- Under a later number, a block after the named one does not exist and reads 0. -/
+/-- A block after the named one does not exist and reads 0. -/
 theorem blockHash_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
     {number current n : Nat} (gt : number < n) :
     blockHash (renumberedHashes before hash number current) current n = 0 := by
@@ -69,6 +69,22 @@ theorem blockHash_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
       List.getElem?_replicate_of_lt (by omega)]
     decide
   · rfl
+
+/-- A block after the named one needs no hash that the list lacks, so the read never fails. -/
+theorem hashKnown_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
+    {number current n : Nat} (gt : number < n) :
+    hashKnown (renumberedHashes before hash number current) current n = true := by
+  unfold hashKnown
+  by_cases inside : n < current ∧ current ≤ n + 256
+  · unfold renumberedHashes
+    rw [ite_eq_right (by omega), List.reverse_append, List.reverse_cons, List.reverse_replicate,
+      List.append_assoc, List.getElem?_append_left (by simp; omega),
+      List.getElem?_replicate_of_lt (by omega)]
+    simp
+  · rw [Bool.or_eq_true]
+    left
+    simp only [Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not]
+    omega
 
 private theorem transactionStart_blockEnv {fork : Fork} {env : BlockEnvironment fork}
     {sender target : Address} {price intrinsic : Nat} {tx : Transaction}
@@ -112,7 +128,10 @@ theorem prepareTraceCall_blockHashes {v : ChainView} {tx : GenericTransaction} {
     setup.message.blockEnv.number = current ∧
       -- The hashes that it reads are those before that number.
       setup.message.blockEnv.blockHashes =
-        renumberedHashes (v.ancestorHashes r) r.hash r.block.header.number current := by
+        renumberedHashes
+          (v.ancestorHashes r
+            (min r.block.header.number (256 + (r.block.header.number - current))))
+          r.hash r.block.header.number current := by
   unfold prepareTraceCall at prepared
   simp only [found, set, bind, Except.bind] at prepared
   repeat' (split at prepared)
