@@ -490,4 +490,17 @@ theorem newerThan_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × It
   rw [UInt64.lt_iff_toNat_lt, (updateV4_eq_ok h).1]
   omega
 
+/-- An update signed with the key of the old record keeps its node ID. -/
+theorem nodeId_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+    -- The update succeeds.
+    (h : updateV4 sk r pairs = .ok r')
+    -- The old record names the v4 scheme.
+    (hid : r.get KEY_ID = some (.bytes SCHEME_V4))
+    -- The public key of the old record is that of `sk`.
+    (hkey : r.get KEY_SECP256K1 = some (.bytes (Point.mul sk Point.generator).encodeCompressed)) :
+    -- The new record has the node ID of the old one.
+    nodeId r' = nodeId r := by
+  obtain ⟨-, -, hid', hkey', -⟩ := updateV4_eq_ok h
+  exact nodeId_congr (hid'.trans hid.symm) (hkey'.trans hkey.symm)
+
 end EthLib.Networking.Enr

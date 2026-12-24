@@ -143,11 +143,15 @@ def makeRecordV4 (sk : Fn) (seq : UInt64) (pairs : List (ByteArray × Item)) :
 
 /-- The record after `r`: the other pairs `pairs`, signed with the private key `sk`.
 
-Its sequence number is that of `r` plus one, and the builder above checks its pairs.
+Its sequence number is that of `r` plus one, and its pairs replace those of `r`.
 
-It fails when the sequence number is `2^64 - 1`, and on a record of more than 300 bytes. -/
+Only the sequence number of `r` is read, so the caller passes the key of `r`.
+
+It fails when the sequence number is `2^64 - 1`, and wherever the builder above fails. -/
 def updateV4 (sk : Fn) (r : Enr) (pairs : List (ByteArray × Item)) : Except EnrError Enr := do
-  -- `seq`: "Nodes should increase the number whenever the record changes and republish the record."
+  -- EIP-778, §Specification: nodes "should increase the number whenever the record changes".
+  --
+  -- The EIP asks only for a larger number, and EthLib takes the next one.
   --
   -- `seq` is a 64-bit unsigned integer, so EthLib refuses to pass `2^64 - 1` instead of wrapping.
   let seq ← (Base.Uint64.addChecked r.seq 1).mapError fun _ => .seqExhausted
