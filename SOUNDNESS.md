@@ -10706,6 +10706,13 @@ The theorem states the purchase on that state; that the run of the transaction s
 From Glamsterdam, EIP-8037 makes the cumulative gas of a receipt the gas that the senders paid.
 As a choice of EthLib, the object copies it, so `gasUsed` is the gas that the sender paid, while the descriptions of `receipt.yaml` read "gas used".
 
+From Dencun, take a parameter that resolves to a canonical block after the lowest in a valid view.
+`eth_getBlockReceipts` returns a list whose `blobGasUsed` values sum to the blob gas in the header (`Valid.exists_blockReceipts_blobGas`).
+Each occurrence of a versioned hash counts, even if the transaction fails.
+The products of `blobGasUsed` and `blobGasPrice` sum to the header's blob gas times the price per blob gas for that block.
+The chain's blob schedule at the block and the excess blob gas in its header determine that price.
+A receipt object without blob fields contributes zero to both sums.
+
 `eth_getLogs` reads the logs that a filter of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/filter.yaml) selects (`Execution/Rpc/Filter.lean`).
 A filter names one block by its hash, or a range of canonical blocks by its bounds, and then the addresses and the topics at each position that it takes.
 A range is valid exactly when its bounds resolve to numbers in order, the first at least the lowest block and the last at most the head (`filterBlocks_range_eq_ok_iff`).
