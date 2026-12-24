@@ -5660,7 +5660,14 @@ It shows that, with the earliest available slot lowered, a range answer changes 
 That gap runs from the new earliest available slot up to the old one, which it excludes.
 The caller supplies the relation between the two histories.
 The new blocks come first, each below the old earliest available slot, and that slot does not rise.
-No theorem derives that relation from a backfill.
+
+`serveBlocksByRange_eq_of_backfillBlocks_iff` derives that relation from a batch that the backfill accepts below the oldest block that the node holds.
+Its blocks come first, each strictly below that oldest block.
+The theorem builds both histories itself: each starts at the slot of its oldest block, and the blocks above stay the same.
+No theorem shows that the earliest available slot of a node follows that rule.
+For any request at the same serving fork, the answers differ exactly for the requests that start in the gap.
+The gap includes skipped slots, where a request for one slot changes from ResourceUnavailable to an empty list.
+An empty batch leaves every answer unchanged.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
 The source adds that a node that serves all blocks of the retention period of sidecars, but not all sidecars, gives the earliest slot from which it serves all sidecars.

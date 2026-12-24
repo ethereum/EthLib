@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a node that backfills a batch below its oldest block keeps a range answer exactly when the request starts outside the new gap ([#7294](https://github.com/ethereum/EthLib/pull/7294)).
+  `serveBlocksByRange_eq_of_backfillBlocks_iff` (new, `Consensus/Proofs/ReqResp/Serving.lean`) derives this from the accepted batch, for any request at the same fork.
+
 - In Lean, a caller can prove that SSTORE halts out of gas when it passes the stipend check but cannot pay the price of the write ([#7292](https://github.com/ethereum/EthLib/pull/7292)).
   `Logic.price_shortG_of_sstore` and `Logic.price_short_of_sstore` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) cover Berlin to before Glamsterdam with the one-counter meter.
   The frame has both operands and more than 2300 gas but less than the price of the write.
