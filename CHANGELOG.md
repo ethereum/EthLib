@@ -80,7 +80,7 @@ Not yet released.
   `syncDuties_seats` follows from it.
   No existing public statement changes.
 
-- In Lean, the nonces of a discv5 session past the wrap of its 32-bit counter repeat for at most `n (n - 1) / 2^97` of the choices of random bytes for `n` messages ([#0000](https://github.com/ethereum/EthLib/pull/0000)).
+- In Lean, the nonces of a discv5 session past the wrap of its 32-bit counter repeat for at most `n (n - 1) / 2^97` of the choices of random bytes for `n` messages ([#7280](https://github.com/ethereum/EthLib/pull/7280)).
   `card_same_counter_le` (new, `Networking/Proofs/Discv5/NonceWrap.lean`) states that at most `n (n - 1) / 2^33` pairs of messages share a counter, and `card_nonce_repeat_le` (new, same file) counts the choices that repeat a nonce.
   `counter_add_eq_iff` and `counterNonce_eq_iff` (new, same file) state when two counters and two nonces are equal.
   `decode_sealInSession_run` (new, same file) states that the messages that a node seals one after another carry these nonces.
