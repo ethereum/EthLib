@@ -1731,4 +1731,156 @@ theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment
   rw [checkInclusion_sender_of_some checked] at ne
   exact ne hnonce
 
+/-- The state just before call `j` of block `i` of the request.
+
+It exists when call `j` exists and every step before it succeeds.
+
+Position `i` counts the blocks of the request only, not the gap blocks. -/
+def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p : BlockParam)
+    (choices : SimulateChoices) (i j : Nat) : Option State.TransactionState := do
+  -- Start at the canonical base of the plan for the whole request.
+  let plan ← (v.planSimulate payload p choices).toOption
+  let k ← v.canonical.findFinIdx? (·.hash == plan.base.hash)
+  let start : SimulateStep :=
+    { chain := v.chainAt k k.2, budget := choices.gasCap
+      number := plan.base.block.header.number, time := plan.base.block.header.timestamp.toNat
+      blocks := [] }
+  -- Count requested blocks only.
+  --
+  -- Each earlier step runs its gap blocks too.
+  let (b, fork) ← plan.blocks[i]?
+  let _ ← b.request.calls[j]?
+  let s ← ((plan.blocks.take i).foldlM
+    (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
+      choices.blockTime) start).toOption
+  -- Run the gap before this block at the active fork of each missing height.
+  let gaps := (List.range b.gap).map fun n =>
+    (s.number + 1 + n, s.time + choices.blockTime * (n + 1))
+  let t ← (gaps.foldlM (init := s) fun (s : SimulateStep) (number, time) => do
+    let some fork := v.config.activeFork number time
+      | throw (callInternalError "no fork for the block")
+    let (chain, budget, block) ←
+      simulateBlock s.chain plan.base.recent fork number time {} payload.validation s.budget
+    return ({ chain, budget, number, time, blocks := s.blocks ++ [block] } : SimulateStep)).toOption
+  -- Prepare the block on the resulting chain, including overrides and system calls.
+  let chain := t.chain
+  let parent ← chain.recent.getLast?
+  guard (childExcessBlobGas chain.config fork parent.header b.number b.time < 2 ^ 64)
+  let parentHash ← parent.header.hash.toOption
+  let o := b.request.blockOverrides
+  let header := simulatedHeader chain.config fork plan.base.recent parent parentHash
+    b.number b.time o payload.validation
+  let overrides := b.request.stateOverrides
+  let hashes ← (recentHashes chain.recent).toOption
+  let env := blockEnvironment chain.config hashes header o.blobBaseFee
+  let state ← (daoTransfer chain.config fork b.number
+    { preState := overrideState fork chain.state overrides, accountWrites := ∅
+      storageWrites := ∅, codeWrites := ∅, storageClears := ∅ }).toOption
+  let body ← (startSystemCalls env parentHash (.init state)).toOption
+  -- Stop before the selected call.
+  --
+  -- It need not succeed.
+  let before ← ((b.request.calls.zipIdx.take j).foldlM
+    (fillCall env payload.validation (simulatedPrecompiles overrides))
+    ({ body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
+       transactionResults := [] }, [], t.budget)).toOption
+  return State.TransactionState.ofBlock before.1.block
+
+/-- A successful fold runs the step at `i` on the state left by the first `i` steps. -/
+private theorem foldlM_step_at {α β ε : Type} {g : β → α → Except ε β}
+    {xs : List α} {i : Nat} {x : α} {start done : β}
+    (entry : xs[i]? = some x) (ok : xs.foldlM g start = .ok done) :
+    ∃ before after, (xs.take i).foldlM g start = .ok before ∧ g before x = .ok after := by
+  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp entry
+  rw [← List.take_append_drop i xs, List.drop_eq_getElem_cons hi, List.foldlM_append] at ok
+  obtain ⟨before, earlier, rest⟩ := bind_ok_iff.mp ok
+  rw [List.foldlM_cons] at rest
+  obtain ⟨after, step, -⟩ := bind_ok_iff.mp rest
+  exact ⟨before, after, earlier, step⟩
+
+/-- A successful simulation reaches each call with its sender below the greatest nonce. -/
+theorem simulate_nonce_lt {v : ChainView} {payload : SimulatePayload} {p : BlockParam}
+    {choices : SimulateChoices} {result : Lean.Json}
+    -- Select a block and a call by their positions in the request.
+    {i j : Nat} {request : BlockStateCall} {call : GenericTransaction}
+    -- Position `i` counts only the blocks in the request.
+    (blockAt : payload.blockStateCalls[i]? = some request)
+    -- Its call at position `j` is the one to check.
+    (callAt : request.calls[j]? = some call)
+    -- The whole method succeeds, with or without validation.
+    (ok : v.simulate payload p choices = .ok result) :
+    -- The successful prefix gives the state just before the call.
+    ∃ state, v.simulateCallState payload p choices i j = some state ∧
+      -- An omitted sender means the zero address.
+      (state.getAccount (call.sender.getD (Vector.replicate 20 0))).nonce < State.MAX_NONCE := by
+  unfold ChainView.simulate at ok
+  obtain ⟨blocks, ran, -⟩ := bind_ok_iff.mp ok
+  unfold ChainView.simulateBlocks at ran
+  obtain ⟨plan, planned, ran⟩ := bind_ok_iff.mp ran
+  -- Planning preserves the position of each request, even across gaps.
+  rw [← planBlocks_request choices.blockTime plan.base.block.header.number
+    plan.base.block.header.timestamp.toNat payload.blockStateCalls,
+    ← (planSimulate_spec planned).1, List.getElem?_map, List.getElem?_map] at blockAt
+  obtain ⟨_, atBlock, rfl⟩ := Option.map_eq_some_iff.mp blockAt
+  obtain ⟨⟨b, fork⟩, atPlan, rfl⟩ := Option.map_eq_some_iff.mp atBlock
+  split at ran
+  · rename_i k baseAt
+    -- Split the fold of blocks at the requested block and run its gap.
+    obtain ⟨_, folded, -⟩ := bind_ok_iff.mp ran
+    obtain ⟨s, _, earlier, step⟩ := foldlM_step_at atPlan folded
+    simp only [SimulateStep.simulateNextBlock] at step
+    obtain ⟨t, gaps, step⟩ := bind_ok_iff.mp step
+    obtain ⟨_, block, -⟩ := bind_ok_iff.mp step
+    unfold simulateBlock at block
+    split at block
+    · rename_i parent last
+      simp only [bind_ok_iff, mapError_ok_iff] at block
+      obtain ⟨_, excess, ph, hash, hashes, recent, state, dao, body, system, _, calls, -⟩ := block
+      have bound := ensure_ok_iff.mp excess
+      -- The indexed call runs on the output of exactly the earlier calls.
+      unfold fillCalls at calls
+      obtain ⟨_, filled, -⟩ := bind_ok_iff.mp calls
+      have atIndex : b.request.calls.zipIdx[j]? = some (call, j) := by
+        simp only [List.getElem?_zipIdx, callAt, Option.map_some, Nat.zero_add]
+      obtain ⟨⟨before, pairs, budget⟩, _, prior, applied⟩ := foldlM_step_at atIndex filled
+      refine ⟨State.TransactionState.ofBlock before.block, ?_, ?_⟩
+      -- The prefix uses the same chain, block setup and call budget as the method.
+      · simp only [ChainView.simulateCallState, planned, baseAt, atPlan, callAt, earlier,
+          Except.toOption, Option.bind_eq_bind, Option.bind_some]
+        -- Unfold the matching on the active fork in the two gap folds.
+        erw [gaps]
+        simp only [last, bound, hash, recent, dao, system, prior,
+          guard, ite_true, Option.pure_def, Option.bind_some]
+      · apply UInt64.lt_of_le_of_ne
+        · rw [UInt64.le_iff_toNat_le, State.MAX_NONCE_toNat]
+          exact Nat.le_sub_one_of_lt (UInt64.toNat_lt _)
+        · exact fun h => fillCall_ne_ok_of_nonce_eq_max h applied
+    · simp [throw, throwThe, MonadExceptOf.throw] at block
+  · simp [throw, throwThe, MonadExceptOf.throw] at ran
+
+/-- A sender at the greatest nonce ends the whole simulation with an error in either mode. -/
+theorem simulate_eq_error_of_nonce_eq_max {v : ChainView} {payload : SimulatePayload}
+    {p : BlockParam} {choices : SimulateChoices}
+    -- Select a block and a call by their positions in the request.
+    {i j : Nat} {request : BlockStateCall} {call : GenericTransaction}
+    -- Position `i` counts only the blocks in the request.
+    (blockAt : payload.blockStateCalls[i]? = some request)
+    -- Its call at position `j` is the one to check.
+    (callAt : request.calls[j]? = some call)
+    {state : State.TransactionState}
+    -- Planning, the earlier blocks and gaps, the start of this block and the earlier calls succeed.
+    (reached : v.simulateCallState payload p choices i j = some state)
+    -- The sender, or the zero address by default, has the greatest nonce in that state.
+    (hnonce : (state.getAccount (call.sender.getD (Vector.replicate 20 0))).nonce =
+      State.MAX_NONCE) :
+    -- The method returns an error instead of a list of blocks.
+    ∃ e, v.simulate payload p choices = .error e := by
+  cases ok : v.simulate payload p choices with
+  | error e => exact ⟨e, rfl⟩
+  | ok result =>
+    obtain ⟨_, h, lt⟩ := simulate_nonce_lt blockAt callAt ok
+    rw [reached, Option.some.injEq] at h
+    subst h
+    exact absurd hnonce (UInt64.ne_of_lt lt)
+
 end EthLib.Execution.Rpc

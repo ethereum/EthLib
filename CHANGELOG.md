@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a call from a sender at the nonce `2^64 - 1` makes the whole `eth_simulateV1` request return an error ([#7295](https://github.com/ethereum/EthLib/pull/7295)).
+  This holds with validation or without, as the [notes of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) require.
+  `ChainView.simulateCallState` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) gives the state just before a call of the request, after the earlier blocks, the gap blocks and the earlier calls.
+  `simulate_nonce_lt` (new, same file) states that a successful request reaches each of its calls with the sender below that nonce.
+  `simulate_eq_error_of_nonce_eq_max` (new, same file) states the error of the whole request when the sender is at that nonce in the state of the call, once the simulation reaches that call.
+  No existing statement changes.
+
 - In Lean, a node that backfills a batch below its oldest block keeps a range answer exactly when the request starts outside the new gap ([#7294](https://github.com/ethereum/EthLib/pull/7294)).
   `serveBlocksByRange_eq_of_backfillBlocks_iff` (new, `Consensus/Proofs/ReqResp/Serving.lean`) derives this from the accepted batch, for any request at the same fork.
 
