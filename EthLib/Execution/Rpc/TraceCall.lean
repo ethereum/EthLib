@@ -62,6 +62,20 @@ def BlockOverrides.apply {fork : Fork} (o : BlockOverrides) (env : BlockEnvironm
     baseFeePerGas := fun h => (o.baseFeePerGas.map (·.toNat)).getD (env.baseFeePerGas h)
     blobGasPrice := o.blobBaseFee <|> env.blobGasPrice }
 
+/-- The hashes before block `current`, from those before the block `number` and its own hash.
+
+They run oldest first, and the last one is that of block `current - 1`. -/
+def renumberedHashes (before : List Hash32) (hash : Hash32) (number current : Nat) :
+    List Hash32 :=
+  if current ≤ number then
+    -- The blocks from `current` on are not before it.
+    before.take (before.length - (number - current))
+  else
+    -- The named block is now an ancestor, and the blocks between the two do not exist.
+    --
+    -- BLOCKHASH reads 0 for those, and at most 256 of them are in its window.
+    before ++ hash :: List.replicate (min 256 (current - number - 1)) (Vector.replicate 32 0)
+
 /-- The error of a block override of withdrawals, which the method rejects with -32602.
 
 A block applies its withdrawals after its transactions, so they cannot change the call. -/
@@ -97,8 +111,14 @@ def prepareTraceCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
   -- The moves of precompiles must name precompiles of the fork, as in a simulation.
   checkMoves ce.fork config.stateOverrides
   -- The overrides of the block, then those of the accounts, as a simulation applies them.
-  let ce : CallEnvironment :=
-    { fork := ce.fork, blockEnv := config.blockOverrides.apply ce.blockEnv }
+  let blockEnv := config.blockOverrides.apply ce.blockEnv
+  -- A new number moves the window of BLOCKHASH, so the hashes move with it.
+  let blockEnv := match config.blockOverrides.number with
+    | some current =>
+      { blockEnv with
+        blockHashes := renumberedHashes (v.ancestorHashes r) r.hash r.block.header.number current }
+    | none => blockEnv
+  let ce : CallEnvironment := { fork := ce.fork, blockEnv }
   let state := overrideState ce.fork r.postState config.stateOverrides
   prepareCallIn tx ce state choices (simulatedPrecompiles config.stateOverrides)
 

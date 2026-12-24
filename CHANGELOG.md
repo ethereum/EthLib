@@ -7123,6 +7123,12 @@ Not yet released.
   `bindings/contract/contract.json` adds the code 61 and renumbers no other code.
   The codes 54 to 60 stay free, since the pq branch uses or retired them.
   In Python a `ForkChoiceError` may carry it, so handle it where a caller matches on the codes.
+- In Lean and in the Python bindings, `debug_traceCall` with a block override of the number gives BLOCKHASH the hash of the block of each number ([#0000](https://github.com/ethereum/EthLib/pull/0000)).
+  Before, the hashes did not move with the number, so with the number of the next block, BLOCKHASH of the named block read the hash of its parent.
+  `renumberedHashes` (new, `Execution/Rpc/TraceCall.lean`) moves them, and `ChainView.prepareTraceCall` uses it.
+  A number between the named block and the new one reads 0.
+  `blockHash_renumberedHashes_of_lt`, `blockHash_renumberedHashes_self`, `blockHash_renumberedHashes_of_gt`, `prepareCallIn_blockHashes`, `ChainView.prepareTraceCall_blockHashes` and `ChainView.prepareTraceCall_blockHash_self` (new, `Execution/Proofs/Rpc/TraceCall.lean`) state it.
+  A call with no override of the number is unchanged.
 
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.
