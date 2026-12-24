@@ -316,12 +316,18 @@ variable {slashing : AttesterSlashing preset fork} {valid1 valid2 : Bool}
   {currentTimeMs : UInt64} {opened : Bool}
 
 /-- Before Fulu the topic takes attester slashings, and it reads no clock. -/
-theorem attesterSlashingsOpen_of_lt_fulu (before : ¬ .fusaka ≤ fork) :
+theorem attesterSlashingsOpen_of_lt_fulu
+    -- The fork is before Fulu.
+    (before : ¬ .fusaka ≤ fork) :
+    -- The topic takes attester slashings.
     attesterSlashingsOpen config store currentTimeMs = .ok true := by
   simp [attesterSlashingsOpen, before, pure, Except.pure]
 
 /-- From Fulu the topic takes attester slashings exactly when the epoch is still in the future. -/
-theorem attesterSlashingsOpen_of_fulu (fulu : .fusaka ≤ fork) :
+theorem attesterSlashingsOpen_of_fulu
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork) :
+    -- The topic takes attester slashings exactly when the epoch is in the future by the clock.
     attesterSlashingsOpen config store currentTimeMs =
       store.isFutureEpoch config config.ATTESTER_SLASHINGS_DISABLED_EPOCH currentTimeMs := by
   simp [attesterSlashingsOpen, fulu]

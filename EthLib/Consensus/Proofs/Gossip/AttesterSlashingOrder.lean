@@ -133,6 +133,7 @@ theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 opened : Bool} {cur
 
 It accepts, ignores and rejects the same attester slashings, at every fork. -/
 theorem validateAttesterSlashingCheapFirst_withoutReason {currentTimeMs : UInt64} :
+    -- Both orders give the same outcome without its reason, or the same error.
     (validateAttesterSlashingCheapFirst config checks seen store slashing currentTimeMs).map
         withoutReason =
       (validateAttesterSlashing config checks seen store slashing currentTimeMs).map
@@ -196,6 +197,7 @@ theorem validateAttesterSlashingCheapFirst_withoutReason {currentTimeMs : UInt64
 
 /-- The cheapest order accepts exactly the attester slashings that the topic accepts. -/
 theorem validateAttesterSlashingCheapFirst_eq_accept_iff {currentTimeMs : UInt64} :
+    -- The cheapest order accepts the slashing exactly when the topic accepts it.
     validateAttesterSlashingCheapFirst config checks seen store slashing currentTimeMs =
         .ok accept ↔
       validateAttesterSlashing config checks seen store slashing currentTimeMs = .ok accept := by
