@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a direct call before Glamsterdam returns the stored word or reverts with no output as EIP-4788 and EIP-2935 specify.
+  `BeaconRoots.processMessageCall_query_of_lt_glamsterdam` covers beacon roots from Dencun with at least 5,100 gas.
+  `HistoryStorage.processMessageCall_query_of_lt_glamsterdam` covers block hashes from Pectra with at least 5,000 gas and a current block number in `[1, 2^256)`.
+  Both give the error and output of `Transactions.processMessageCall` with one gas counter.
+  The contract address must hold the specified code and have its usual precompile mapping.
+  A caller other than the system address sends zero value, no authorizations and fewer than `2^256` bytes of input.
+  They read the storage at the time of the call.
 - In Lean, before Glamsterdam, the gas that the RPC receipt objects of a block report adds up to the gas in its header ([#7275](https://github.com/ethereum/EthLib/pull/7275)).
   `ChainView.Valid.sum_gasUsed_eq_header_of_lt_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves this for a canonical block after the lowest in a valid view, whose receipt objects are always built (`Valid.exists_receiptInfos`).
   `applyTransactions_last_cumulativeGasUsed` (new, `Execution/Proofs/Blocks/BodyGas.lean`) states that at every fork the last receipt records the cumulative gas of the run.

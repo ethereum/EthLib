@@ -201,6 +201,54 @@ theorem returnWord {word : U256} (hfork : .shapella ≤ fork) (hlt : pc + 5 < co
       (Answer state (some word)) :=
   (returnWordG hfork hlt h0 h1 h2 h3 h4 h5 hgas).toSpec
 
+/-- A read returns one word as 32 bytes or reverts with no output. -/
+def readResult (result : Option U256) : Option EvmError × ByteArray :=
+  match result with
+  | some word => (none, wordBytes word)
+  | none => (some .revert, .empty)
+
+/-- A direct call with one gas counter returns the answer of the code at its target. -/
+theorem processMessageCall_answer
+    -- The chain, the target, the paid writes and the answer of the code.
+    {chainId : Nat} {target : Address} {paid : Std.ExtTreeSet Address} {result : Option U256}
+    -- From Paris, starting a message does not touch the recipient.
+    (hfork : .paris ≤ fork)
+    -- The call goes to the target.
+    (hto : message.target = some target)
+    -- The target holds this code.
+    (hcode : state.getAccountCode target = .ok code)
+    -- From Pectra the code must not delegate the call.
+    (hdelegate : .pectra ≤ fork → delegatedAddress code = none)
+    -- The message runs no precompile.
+    (hpre : precompileAddress fork message = none)
+    -- The call sends no value.
+    (hvalue : message.value = 0)
+    -- The first frame runs that code after the preparation records the read of the target.
+    (hspec : Spec fork (At code { message with code } 0 [] .empty message.gas
+        (state.recordAccountRead target) substate .empty)
+      (Answer (state.recordAccountRead target) result)) :
+    -- With no authorizations, the call reports the error and output of that answer.
+    (processMessageCall (Meter := Nat) chainId message state substate [] paid).map
+      (fun out => (out.error, out.output)) = .ok (readResult result) := by
+  have hfirst := prepareFirstFrame_of_value_eq_zero (Meter := Nat)
+    (chainId := chainId) (state := state) (substate := substate) (paid := paid)
+    hto hvalue hcode hdelegate
+  rw [Transactions.processMessageCall_error_output hto hfirst]
+  let loaded := { message with code }
+  let read := state.recordAccountRead target
+  have hstart : startState fork loaded read = read :=
+    ite_eq_right (show ¬ fork < .paris from Nat.not_lt.mpr hfork)
+  obtain ⟨stopped, ⟨-, answer⟩, ran⟩ := processMessage_of_spec
+    (message := loaded) (state := read) (substate := substate) hspec
+    (by simp [loaded, hvalue]) hpre (by rw [hstart]; exact at_startFrame rfl _ _)
+  -- The one-counter meter starts with the gas of the message and keeps it on commit.
+  change (processMessage (Meter := Nat) fork loaded read substate).map
+    (fun ended => (ended.val.error, ended.val.output)) = _
+  obtain ⟨ended, hrun, he⟩ := EthLib.Base.map_ok_iff.mp ran
+  rw [hrun]
+  -- Rollback on a revert keeps the error and output of the stopped frame.
+  cases result <;> simp [Except.map, he, rollbackOnError, readResult, answer.1, answer.2]
+
 /-- From Glamsterdam, a message gets the answer of its code with the state gas meter. -/
 theorem processMessage_answer
     -- The answer: a word to return, or none to revert.
