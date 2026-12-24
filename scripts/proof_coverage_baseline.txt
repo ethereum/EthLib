@@ -1260,6 +1260,14 @@ touched dencun EthLib.Consensus.BeaconApi.isGloasBlock
 touched pectra EthLib.Consensus.BeaconApi.isGloasBlock
 touched fusaka EthLib.Consensus.BeaconApi.isGloasBlock
 touched glamsterdam EthLib.Consensus.BeaconApi.isGloasBlock
+touched phase0 EthLib.Consensus.BeaconApi.isHeldAncestor
+touched altair EthLib.Consensus.BeaconApi.isHeldAncestor
+touched bellatrix EthLib.Consensus.BeaconApi.isHeldAncestor
+touched shapella EthLib.Consensus.BeaconApi.isHeldAncestor
+touched dencun EthLib.Consensus.BeaconApi.isHeldAncestor
+touched pectra EthLib.Consensus.BeaconApi.isHeldAncestor
+touched fusaka EthLib.Consensus.BeaconApi.isHeldAncestor
+touched glamsterdam EthLib.Consensus.BeaconApi.isHeldAncestor
 touched phase0 EthLib.Consensus.BeaconApi.isNodeExecutionOptimistic
 touched altair EthLib.Consensus.BeaconApi.isNodeExecutionOptimistic
 touched bellatrix EthLib.Consensus.BeaconApi.isNodeExecutionOptimistic

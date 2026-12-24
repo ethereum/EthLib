@@ -7069,6 +7069,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, the events of the fork choice no longer fail on the old head block when an invalid payload removes it ([#7285](https://github.com/ethereum/EthLib/pull/7285)).
+  The depth of the reorganization is measured on the blocks of the earlier store.
+  On the pinned case `bellatrix/sync/optimistic/pyspec_tests/from_syncing_to_invalid` they give a head event and a reorganization of depth 3, which the Python suite checks.
+  `BeaconApi.commonAncestorSlot` takes the store before the change and the store after it, where it took the store after it.
+  `BeaconApi.isHeldAncestor` (new, `Consensus/BeaconApi/ChainEvents.lean`) is false on a block that the store lacks.
+  `chainEvents_reorg_iff` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) now gives the case of a later store that lacks the old head block.
+  `isHeldAncestor_eq_false_iff` and `chainEvents_reorg_of_removed` (new, same file) state the new behavior.
 - In Lean and in the Python bindings, `debug_traceCall` with a block override of the number gives BLOCKHASH the hash of the block of each number ([#7283](https://github.com/ethereum/EthLib/pull/7283)).
   Before, the hashes did not move with the number, so with the number of the next block, BLOCKHASH of the named block read the hash of its parent.
   `renumberedHashes` (new, `Execution/Rpc/TraceCall.lean`) moves them, and `ChainView.prepareTraceCall` uses it.
