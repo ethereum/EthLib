@@ -1079,7 +1079,7 @@ theorem mstore8Step_eq_error_of_gas_lt {evm : Evm fork Nat} {start value : U256}
   simp only [GasMeter.charge, hgas, ↓reduceIte]
   rfl
 
-/-- With the one-counter meter, MLOAD short of its price with the growth of memory halts the frame.
+/-- With the one-counter meter, MLOAD short of its price with memory growth halts the frame.
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem price_shortG_of_mload {start : U256} {rest : List U256}
@@ -1099,7 +1099,7 @@ theorem price_shortG_of_mload {start : U256} {rest : List U256}
       instruction_mload, mloadStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
     rfl
 
-/-- With the one-counter meter, MLOAD short of its price with the growth of memory halts the frame. -/
+/-- With the one-counter meter, MLOAD short of its price with memory growth halts the frame. -/
 theorem price_short_of_mload {start : U256} {rest : List U256}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1113,7 +1113,7 @@ theorem price_short_of_mload {start : U256} {rest : List U256}
       (Faulted .outOfGas state substate) :=
   (price_shortG_of_mload hlt hbyte hgas).toSpec
 
-/-- With the one-counter meter, MSTORE short of its price with the growth of memory halts the frame.
+/-- With the one-counter meter, MSTORE short of its price with memory growth halts the frame.
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem price_shortG_of_mstore {start value : U256} {rest : List U256}
@@ -1133,7 +1133,7 @@ theorem price_shortG_of_mstore {start value : U256} {rest : List U256}
       instruction_mstore, mstoreStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
     rfl
 
-/-- With the one-counter meter, MSTORE short of its price with the growth of memory halts the frame. -/
+/-- With the one-counter meter, MSTORE short of its price with memory growth halts the frame. -/
 theorem price_short_of_mstore {start value : U256} {rest : List U256}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1147,7 +1147,7 @@ theorem price_short_of_mstore {start value : U256} {rest : List U256}
       (Faulted .outOfGas state substate) :=
   (price_shortG_of_mstore hlt hbyte hgas).toSpec
 
-/-- With the one-counter meter, MSTORE8 short of its price with the growth of memory halts the frame.
+/-- With the one-counter meter, MSTORE8 short of its price with memory growth halts the frame.
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem price_shortG_of_mstore8 {start value : U256} {rest : List U256}
@@ -1167,7 +1167,7 @@ theorem price_shortG_of_mstore8 {start value : U256} {rest : List U256}
       instruction_mstore8, mstore8Step_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
     rfl
 
-/-- With the one-counter meter, MSTORE8 short of its price with the growth of memory halts the frame. -/
+/-- With the one-counter meter, MSTORE8 short of its price with memory growth halts the frame. -/
 theorem price_short_of_mstore8 {start value : U256} {rest : List U256}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
