@@ -7,7 +7,7 @@ import EthLib.Execution.Proofs.Evm.Logic.Region
 import EthLib.Execution.Proofs.Evm.Logic.Stack
 
 /-!
-# Proofs: a frame of a transaction steps with memory bounded in bytes by its gas
+# Proofs: a frame of a transaction steps with memory bounded in bytes by the gas of its message
 
 The rules are the cap of `2^24` gas of [EIP-7825][eip7825] and the price `C_mem` of memory.
 
@@ -17,7 +17,7 @@ Derived here: from Fusaka, before each step, a frame has at most 2,941,344 bytes
 
 A frame with `2^24` gas reaches that size, and a frame of a valid transaction holds a little less.
 
-At every fork, a message with at most `G` gas gives a bound of `32 * ⌊√(512 * G)⌋` bytes.
+At every fork, with at most `G` execution gas, a frame has at most `32 * ⌊√(512 * G)⌋` bytes.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
