@@ -1,8 +1,8 @@
-# The status of each EIP that a Lean file links at eips.ethereum.org, at this commit.
+# The status at this commit of each EIP that a Lean file links on the website or GitHub.
 # `scripts/check_eip_links.py --refresh` rebuilds it; do not edit it by hand.
 # ethereum/EIPs edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
 2	Final
-7	Final
+8	Final
 100	Final
 140	Final
 145	Final
@@ -25,6 +25,7 @@
 649	Final
 658	Final
 684	Final
+706	Final
 778	Final
 779	Final
 1013	Final
@@ -32,8 +33,11 @@
 1052	Final
 1108	Final
 1153	Final
+1186	Stagnant
 1234	Final
 1344	Final
+1459	Stagnant
+1474	Stagnant
 1559	Final
 1679	Final
 1716	Final
@@ -50,10 +54,13 @@
 2565	Final
 2681	Final
 2718	Final
+2780	Last Call
 2929	Final
 2930	Final
 2935	Final
 2982	Final
+3076	Last Call
+3155	Last Call
 3198	Final
 3529	Final
 3541	Final
@@ -67,6 +74,7 @@
 4399	Final
 4788	Final
 4844	Final
+4881	Final
 4895	Final
 5133	Final
 5656	Final
@@ -79,8 +87,10 @@
 7044	Final
 7045	Final
 7251	Final
+7495	Last Call
 7514	Final
 7516	Final
+7523	Last Call
 7549	Final
 7568	Final
 7569	Final
@@ -89,18 +99,46 @@
 7607	Final
 7623	Final
 7642	Final
+7643	Stagnant
 7685	Final
+7688	Last Call
 7691	Final
 7702	Final
+7708	Last Call
+7732	Last Call
+7773	Last Call
+7778	Last Call
 7823	Final
 7825	Final
 7840	Final
+7843	Last Call
 7883	Final
 7892	Final
+7910	Final
+7916	Last Call
 7917	Final
 7918	Final
+7928	Last Call
 7934	Final
 7939	Final
 7951	Final
+7954	Last Call
+7975	Last Call
+7976	Last Call
+7981	Last Call
+7997	Last Call
+8016	Draft
+8024	Last Call
+8037	Last Call
+8038	Last Call
+8045	Last Call
+8061	Last Call
+8070	Last Call
 8134	Final
 8135	Final
+8141	Draft
+8159	Last Call
+8189	Last Call
+8246	Last Call
+8261	Last Call
+8282	Last Call

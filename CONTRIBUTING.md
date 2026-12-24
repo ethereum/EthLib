@@ -728,19 +728,26 @@ So a new vector directory, or a new library in the tests, comes with its generat
 The check downloads no archive.
 With `ETHLIB_ARCHIVES` set, it also checks the groups of each archive against the member list in that cache.
 
-When you link an EIP in a Lean file, also check the links to `eips.ethereum.org`:
+Run this check when you link an EIP in a Lean file.
 
 ```bash
 uv run --no-project --python 3.12 python scripts/check_eip_links.py
 ```
 
-In each Lean file under `EthLib/` that git tracks or would add, it counts the links to `eips.ethereum.org/EIPS/eip-<number>` for each EIP, and reads the status of the EIP in `scripts/check_eip_links_statuses.tsv`.
-It fails when a file holds more links to an EIP that is not Final than `scripts/check_eip_links_baseline.txt` lists, and gives the link to use in place of the first one.
-It does not read links into `ethereum/EIPs`, so it does not check that such a link names the pinned commit.
-It also fails on a link to an EIP that the table does not list, even a Final one, until `--refresh` adds it.
-The table lists only the EIPs that a Lean file links at `eips.ethereum.org`.
-It records their statuses at the commit of `ethereum/EIPs` that `tests/sources.toml` pins, and the check fails when the two commits differ.
-So a bump of the pin also rebuilds the table, from a git repository of `ethereum/EIPs` that holds the new pin:
+The check scans each Lean file under `EthLib/` that git tracks or would add.
+For links to `eips.ethereum.org` and `ethereum/EIPs`, it reads each EIP's status from `scripts/check_eip_links_statuses.tsv`.
+The check fails on a missing status, even for a Final EIP, until `--refresh` adds it.
+
+For an EIP that is not Final, each GitHub link to `EIPS/eip-<number>.md` must name the full commit that `tests/sources.toml` pins.
+If the link names another revision, the check gives the file, line and replacement link with the same section.
+
+Only website links to EIPs that are not Final count towards `scripts/check_eip_links_baseline.txt`.
+The check counts links to `eips.ethereum.org/EIPS/eip-<number>` per file and EIP.
+If the count exceeds the baseline, the check fails and gives the replacement for the first link.
+
+The table records the status of each linked EIP at the pinned commit of `ethereum/EIPs`.
+The check fails when the commit in the table differs from the pin.
+When you change the pin, rebuild the table from a git repository of `ethereum/EIPs` that holds the new commit.
 
 ```bash
 uv run --no-project --python 3.12 python scripts/check_eip_links.py --refresh path/to/EIPs
