@@ -15,6 +15,7 @@ Not yet released.
   `Run.previousJustified_of_same_epoch` (new, `Consensus/Proofs/Transition/EpochReads.lean`) keeps the previous justified checkpoint along a run inside one epoch.
   `advanceSlotAcross_epoch_of_lastSlot` (new, `Consensus/Proofs/Transition/RootLinks.lean`) moves the epoch on by one at the last slot of an epoch.
   No existing public statement changes.
+
 - In Lean, `processTransactionWith_inv_of_gas_le` (new, `Execution/Proofs/Transactions/Depth.lean`) states that at every fork each frame of a transaction holds at most the execution gas of the transaction, with the price of its memory ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   Before Tangerine Whistle a call passes on all the gas it asks for.
   So the bound rests on `step_decreases` (`Execution/Evm/Interpreter.lean`): a step of a running frame gives the message it sends less gas than the frame holds.
