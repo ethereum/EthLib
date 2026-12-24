@@ -5,11 +5,11 @@ public import EthLib.Networking.Proofs.Gossip.Scoring
 /-!
 # Proofs: one IWANT promise along a run of the scored router
 
-A peer that advertises an ID must deliver it in time ([Spam Protection Measures][spam]).
+An ID that an IWANT asks for must arrive in time, from any peer ([Spam Protection Measures][spam]).
 
 This module compares runs of the scored router with and without one such promise.
 
-A delivery, a decay that forgets the advertiser or an overdue heartbeat ends the comparison.
+A delivery of the ID, a decay that forgets the advertiser or a late heartbeat ends the comparison.
 
 [spam]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures
 -/
@@ -114,7 +114,7 @@ private theorem OneExtraPromise.apply (h : OneExtraPromise q id d s t) (params :
       rintro rfl
       exact hn ⟨peer, topic, Or.inr (by simp)⟩
     refine ⟨l.filter (·.2.1 != other), r.filter (·.2.1 != other), ?_⟩
-    simp only [ScoreState.apply, fulfil_deliveries]
+    simp only [ScoreState.apply, deliveries_fulfil]
     split
     · rename_i record _
       have same : ({ t with promises := l ++ (q, id, d) :: r } : ScoreState).nearFirst

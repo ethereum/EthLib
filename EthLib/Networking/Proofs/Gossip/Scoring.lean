@@ -39,7 +39,7 @@ theorem entry_modify (st : ScoreState) (q q' : PeerId) (f : PeerCounters → Pee
   entry_setEntry _ _ _ _
 
 /-- Fulfilling the promises of an ID keeps the deliveries. -/
-@[simp] theorem fulfil_deliveries (st : ScoreState) (id : MessageId) :
+@[simp] theorem deliveries_fulfil (st : ScoreState) (id : MessageId) :
     (st.fulfil id).deliveries = st.deliveries := rfl
 
 /-- Fulfilling the promises of an ID keeps the entry of every peer. -/
@@ -150,7 +150,7 @@ theorem apply_duplicate_near {tp : TopicScoreParams} (h : params.topics.lookup t
     (hn : st.nearFirst params now q t d = true) :
     ((st.apply params now (q, .duplicate t id)).entry q).counters =
       (st.entry q).counters.updateTopic t tp.meshDelivery := by
-  simp only [ScoreState.apply, fulfil_deliveries, nearFirst_fulfil, hd, hn, ↓reduceIte,
+  simp only [ScoreState.apply, deliveries_fulfil, nearFirst_fulfil, hd, hn, ↓reduceIte,
     entry_modify, onTopic_of_lookup h]
   rfl
 
@@ -158,7 +158,7 @@ theorem apply_duplicate_near {tp : TopicScoreParams} (h : params.topics.lookup t
 theorem apply_duplicate_other {id : MessageId}
     (hn : ∀ d, st.deliveries.lookup id = some d → st.nearFirst params now q t d = false)
     (q' : PeerId) : (st.apply params now (q, .duplicate t id)).entry q' = st.entry q' := by
-  simp only [ScoreState.apply, fulfil_deliveries]
+  simp only [ScoreState.apply, deliveries_fulfil]
   split
   · rename_i d hd
     simp [hn d hd]
@@ -494,23 +494,17 @@ theorem apply_firstDelivery_promises (params : ScoreParams) (now : Nat) (st : Sc
   cases r <;> simp [ScoreState.apply, ScoreState.fulfil, ScoreState.modify,
     ScoreState.setEntry] at he <;> exact fun h => by simp_all
 
-/-- A repeated delivery of an ID fulfils every promise of that ID too.
+/-- Spam Protection Measures: a repeated delivery of an ID fulfils every promise of that ID too.
 
-This covers a delivery after this node published the message, since the seen cache holds its ID. -/
+The promises of the other IDs stay. -/
 theorem apply_duplicate_promises (params : ScoreParams) (now : Nat) (st : ScoreState)
     (q : PeerId) (t : String) (id : MessageId) :
-    ∀ e ∈ (st.apply params now (q, .duplicate t id)).promises, e.2.1 ≠ id := by
+    (st.apply params now (q, .duplicate t id)).promises = (st.fulfil id).promises := by
   -- The counters of a near-first delivery change, the fulfilled promises do not.
-  have kept : (st.apply params now (q, .duplicate t id)).promises =
-      st.promises.filter (·.2.1 != id) := by
-    simp only [ScoreState.apply, fulfil_deliveries]
-    split
-    · split <;> rfl
-    · rfl
-  intro e he
-  rw [kept] at he
-  simp only [List.mem_filter, bne_iff_ne] at he
-  exact he.2
+  simp only [ScoreState.apply, deliveries_fulfil]
+  split
+  · split <;> rfl
+  · rfl
 
 /-- `P₆`: the peers on the IP address of a peer are the connected peers of the table there. -/
 theorem countersWithColocation_ipColocated (st : ScoreState) (q : PeerId) {ip : ByteArray}
