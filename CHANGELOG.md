@@ -6904,6 +6904,15 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `updateV4` (new, `Networking/Enr/V4.lean`) builds the next v4 node record: new pairs, signed at the next sequence number ([#7252](https://github.com/ethereum/EthLib/pull/7252)).
+  EIP-778 says that nodes should increase the sequence number whenever the record changes.
+  The update fails with the new error `seqExhausted` (code 19) at `2^64 - 1`, and wherever the builder of a record fails, as on more than 300 bytes.
+  `Enr.newerThan` (new, `Networking/Enr/Record.lean`) says that a record has a larger sequence number than another.
+  `updateV4_eq_ok`, `get_of_updateV4`, `newerThan_of_updateV4`, `nodeId_of_updateV4`, `updateV4_of_seq_max` and `updateV4_eq_makeRecordV4` (new, `Networking/Proofs/Enr/V4.lean`) state that an updated record has the next sequence number, verifies, reads back from at most 300 bytes and holds each new pair.
+  They also state that it is newer than the old record, and that signed with the old key it is a record of the same node.
+  Below `2^64 - 1`, the update is the builder at the next sequence number.
+  `Enr.newerThan_irrefl`, `Enr.newerThan_trans` and `Enr.newerThan_or_newerThan` (new, `Networking/Proofs/Enr/Record.lean`) state that the comparison is a strict order, total on distinct sequence numbers.
+
 - In Lean, the node table of discv5 (new, `Networking/Discv5/Table.lean`), from the Node Table section of `discv5-theory.md` ([#7253](https://github.com/ethereum/EthLib/pull/7253)).
   `K_BUCKET_SIZE` is 16 and `BUCKET_COUNT` is 256; `bucketIndex` gives the bucket of a node ID, its logarithmic distance minus 1, or none for the own ID.
   A `Bucket` holds at most 16 entries, each with the flag of whether the node has ever answered a PING, from the least to the most recently seen.
