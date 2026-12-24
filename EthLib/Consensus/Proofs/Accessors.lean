@@ -2077,7 +2077,10 @@ theorem committeeAttesters_eq_ok_iff {bits : Array Bool} {offset : Nat}
   unfold committeeAttesters
   split
   · exact ⟨nofun, fun ⟨reach, _⟩ => by omega⟩
-  · exact ⟨fun computed => ⟨by omega, by cases computed; rfl⟩, fun ⟨_, listed⟩ => by rw [listed]⟩
+  · -- The index is in range, so the default in the statement has no effect.
+    simp only [Except.ok.injEq, Array.getElem_eq_getD false, List.filterMap_subtype,
+      List.unattach_attach]
+    exact ⟨fun listed => ⟨by omega, listed.symm⟩, fun ⟨_, listed⟩ => listed.symm⟩
 
 /-- The attesters of a committee fail exactly when it is nonempty and the bits miss a member.
 
@@ -2099,10 +2102,7 @@ theorem mem_committeeAttesters_iff {bits : Array Bool} {offset : Nat}
     {validatorIndex : ValidatorIndex} :
     validatorIndex ∈ attesters ↔ ∃ (seat : Nat) (inside : seat < committee.size),
       committee[seat] = validatorIndex ∧ bits.getD (offset + seat) false = true := by
-  unfold committeeAttesters at computed
-  split at computed
-  · cases computed
-  cases computed
+  obtain ⟨_, rfl⟩ := committeeAttesters_eq_ok_iff.mp computed
   simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
     List.mem_zipIdx_iff_getElem?, Prod.exists]
   constructor
@@ -2137,13 +2137,12 @@ theorem committeeAttesters_block {bits block : Array Bool} {before after : List 
       ← Array.getElem?_toList, split, List.append_assoc,
       List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
       List.getElem?_append_left (by simpa using inside)]
-  unfold committeeAttesters
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-  congr 1
+  -- Both slices reach every member, so compare their ordered lists of attesters.
+  rw [show committeeAttesters block 0 committee = .ok _ from
+    committeeAttesters_eq_ok_iff.mpr ⟨by omega, rfl⟩, committeeAttesters_eq_ok_iff]
+  refine ⟨by omega, ?_⟩
   refine Base.filterMap_congr fun ⟨member, seat⟩ inside => ?_
-  have below : seat < committee.size := by
-    have := (List.mem_zipIdx inside).2.1
-    simpa using this
+  have below : seat < committee.size := by simpa using (List.mem_zipIdx' inside).1
   simp only [Nat.zero_add, read seat (sized ▸ below)]
 
 /-- From Electra: given a shuffle with a value, each committee of a list is read from the state. -/
@@ -2388,7 +2387,7 @@ private theorem committeesAttesters_eq_nil {state : BeaconState preset fork} {sl
         rw [shuffleError] at read
         cases read
     subst empty
-    simp only [committeeAttesters, Array.size_empty, Nat.lt_irrefl, false_and, ↓reduceIte,
+    simp only [committeeAttesters, Array.size_empty, Nat.lt_irrefl, false_and, ↓reduceDIte,
       bind, Except.bind, pure, Except.pure] at computed
     split at computed
     · cases computed

@@ -594,18 +594,18 @@ def getCommitteeIndices {n : Nat} (bits : Bitvector n) : List CommitteeIndex :=
 
 /-- The members of a committee whose bit is set, with the committee's bits from an offset.
 
-Each member needs a bit, so the bits must reach past the offset by the size of the committee.
-
-The default bit is never read, since each position is then below the number of bits. -/
+An empty committee needs no bits, whatever the offset. -/
 def committeeAttesters (bits : Array Bool) (offset : Nat) (committee : Array ValidatorIndex) :
     Except AccessorError (List ValidatorIndex) :=
-  -- A nonempty committee needs bits up to `o + m`, for the offset `o` and `m` members.
-  if 0 < committee.size ∧ bits.size < offset + committee.size then
+  -- A nonempty committee of `m` members needs `m` bits from offset `o`.
+  if short : 0 < committee.size ∧ bits.size < offset + committee.size then
     .error (.bitOutOfRange (max offset bits.size))
   else
-    -- Member `j` attests when bit `o + j` is set.
-    .ok (committee.toList.zipIdx.filterMap fun (member, position) =>
-      if bits.getD (offset + position) false then some member else none)
+    .ok (committee.toList.zipIdx.attach.filterMap fun ⟨(member, seat), inside⟩ =>
+      -- Each seat `j < m` gives `o + j < o + m`, and the bits reach the end of the committee.
+      have below : seat < committee.size := by simpa using (List.mem_zipIdx' inside).1
+      -- Member `j` attests when bit `o + j` is set.
+      if bits[offset + seat]'(by omega) then some member else none)
 
 /-- From Electra: the attesters of each committee in a list, whose bits follow one another.
 

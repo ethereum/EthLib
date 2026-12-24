@@ -230,8 +230,7 @@ private theorem PendingResolved.of_processAttestation {parentSlot : Slot}
   have fresh : ∃ signers, getPendingAttestingIndices state pending = .ok signers := by
     unfold getPendingAttestingIndices
     rw [dataEq, committeeOk, bits]
-    simp only [bind, Except.bind, committeeAttesters, sized, Nat.zero_add, Nat.lt_irrefl,
-      and_false, ↓reduceIte, Except.ok.injEq, exists_eq']
+    exact ⟨_, committeeAttesters_eq_ok_iff.mpr ⟨by omega, rfl⟩⟩
   rcases member with inAfter | inAfter
   · rcases inPrevious other inAfter with old | ⟨rfl, -⟩
     · exact resolved before other (.inl old)

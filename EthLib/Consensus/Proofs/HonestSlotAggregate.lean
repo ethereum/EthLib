@@ -84,9 +84,7 @@ private theorem committeeAttesters_honest {honest : Finset ValidatorIndex}
     simp [inside]
   obtain ⟨attesters, computed⟩ :
       ∃ attesters, committeeAttesters bits before.length committee = .ok attesters := by
-    unfold committeeAttesters
-    rw [ite_eq_right (by omega)]
-    exact ⟨_, rfl⟩
+    exact ⟨_, committeeAttesters_eq_ok_iff.mpr ⟨by omega, rfl⟩⟩
   refine ⟨attesters, computed, fun index => ?_⟩
   rw [mem_committeeAttesters_iff computed, mem_honestSigners]
   constructor
