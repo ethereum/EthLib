@@ -285,13 +285,15 @@ Another message comes back with code 0. -/
 def talkResponseExport (args : PyValue) : Result PyValue :=
   pyExport talkResponseOf args
 
+/-- A record of a message, as the RLP item that its bytes encode. -/
+def recordItemOf (bytes : ByteArray) : Result Serialization.Rlp.Item :=
+  toResult none ((Serialization.Rlp.decode bytes).mapError fun _ =>
+    UnreadArgument.mk "record is not one RLP item")
+
 /-- Whether records match the distances of a FINDNODE, from the node ID of its recipient. -/
 def nodesMatchOf (args : ByteArray × List Nat × List ByteArray) : Result Bool := do
   let (recipient, distances, records) := args
-  let items ← records.mapM fun bytes =>
-    toResult none ((Serialization.Rlp.decode bytes).mapError fun _ =>
-      UnreadArgument.mk "record is not one RLP item")
-  return nodesMatch (← nodeIdOf recipient) distances items
+  return nodesMatch (← nodeIdOf recipient) distances (← records.mapM recordItemOf)
 
 /-- Whether records match the distances of a FINDNODE, from the node ID of its recipient.
 
@@ -303,6 +305,37 @@ Bytes that are not one RLP item come back with code 0. -/
 @[export eth_discv5_nodes_match]
 def nodesMatchExport (args : PyValue) : Result PyValue :=
   pyExport nodesMatchOf args
+
+/-- The table of a node, from its node ID and the nodes that it sees, in order.
+
+Each node is its node ID, its record and its liveness flag. -/
+def tableOf (ownId : NodeId) (entries : List (ByteArray × ByteArray × Bool)) : Result Table :=
+  entries.foldlM (init := Table.empty ownId) fun table (id, record, verified) => do
+    let entry : Entry := { id := ← nodeIdOf id, record := ← recordItemOf record, verified }
+    match table.insert entry with
+    | .updated next => pure next
+    -- Not in the source: the export does not revalidate, so a node past a full bucket is refused.
+    | .full _ => rejectArgument none "the bucket of a node is full"
+
+/-- The records that a node returns for a FINDNODE, as their RLP bytes. -/
+def findnodeResultOf (args : ByteArray × ByteArray × List (ByteArray × ByteArray × Bool) ×
+    List Nat) : Result (List ByteArray) := do
+  let (ownId, ownRecord, entries, distances) := args
+  let table ← tableOf (← nodeIdOf ownId) entries
+  let items := findnodeResult (← recordItemOf ownRecord) table distances
+  items.mapM fun item => toResult none ((Serialization.Rlp.encode item).mapError fun _ =>
+    UnreadArgument.mk "record has no RLP encoding")
+
+/-- The records that a node returns for a FINDNODE, from its node ID, its record and its table.
+
+The table holds the nodes that the node has seen, in order, each with its record and flag.
+
+A node with the own node ID is left out of the table.
+
+A full bucket, or bytes that are not one RLP item, come back with code 0. -/
+@[export eth_discv5_findnode_result]
+def findnodeResultExport (args : PyValue) : Result PyValue :=
+  pyExport findnodeResultOf args
 
 /-! ## Session packets -/
 

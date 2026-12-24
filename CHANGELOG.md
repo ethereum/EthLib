@@ -6904,6 +6904,14 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `findnodeResult` (new, `Networking/Discv5/Exchange.lean`) gives the records that a discv5 node returns for a FINDNODE, from its own record and its node table ([#7256](https://github.com/ethereum/EthLib/pull/7256)).
+  It follows FINDNODE Request of `discv5-wire.md` and the liveness rule of `discv5-theory.md`.
+  The own record comes first when distance 0 is requested.
+  Then come the verified entries of the bucket of each requested distance, each distance once and in the order of the request.
+  The result stops at `FINDNODE_RESULT_LIMIT` (new), 16 records.
+  `length_findnodeResult_le`, `head?_findnodeResult_of_zero_mem`, `mem_findnodeResult` and `nodesMatch_findnodeResult` (new, `Networking/Proofs/Discv5/Exchange.lean`) state the limit, the own record, where each record comes from, and that the requester's check accepts the result.
+  The Python function `discv5.findnode_result` (new) computes it from the nodes that a node has seen.
+
 - In Lean, `updateV4` (new, `Networking/Enr/V4.lean`) builds the next v4 node record: new pairs, signed at the next sequence number ([#7252](https://github.com/ethereum/EthLib/pull/7252)).
   EIP-778 says that nodes should increase the sequence number whenever the record changes.
   The update fails with the new error `seqExhausted` (code 19) at `2^64 - 1`, and wherever the builder of a record fails, as on more than 300 bytes.

@@ -171,6 +171,16 @@ def nodes_match(recipient: bytes, distances: Sequence[int], records: Sequence[by
     return _native.discv5_nodes_match(recipient, list(distances), list(records))
 
 
+def findnode_result(
+    own_id: bytes,
+    own_record: bytes,
+    entries: Sequence[tuple[bytes, bytes, bool]],
+    distances: Sequence[int],
+) -> list[bytes]:
+    """The records that a node returns for a FINDNODE, from the nodes that it has seen."""
+    return _native.discv5_findnode_result(own_id, own_record, list(entries), list(distances))
+
+
 def reencode_message(plaintext: bytes) -> bytes:
     """The plaintext of the decoded message, written again by the encoder."""
     return _native.discv5_reencode_message(plaintext)
@@ -278,6 +288,7 @@ __all__ = [
     "decode_message",
     "answers_request",
     "nodes_match",
+    "findnode_result",
     "talk_response",
     "LocalNode",
     "Randoms",

@@ -416,6 +416,9 @@
 #define DOC_discv5_nodes_match \
   "Whether records match the distances of a FINDNODE, from the node ID of its recipient."
 
+#define DOC_discv5_findnode_result \
+  "The records that a node returns for a FINDNODE, from its node ID, its record and its table."
+
 #define DOC_discv5_node_step \
   "A node's state after a packet from an endpoint, and the packets it sends back."
 
