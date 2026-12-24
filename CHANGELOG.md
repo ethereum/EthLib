@@ -21,6 +21,7 @@ Not yet released.
   The builder balances and the queue after the upgrade hold at most the pending deposits before it.
   The lemma does not pin the root or the window.
   21 proofs in 15 files that unfolded the upgrade now read the upgraded state from the lemma.
+  No existing statement changes.
 
 - In Lean, the encoded headers selected from a validated run answer an eth GetBlockHeaders request in either direction, with any skip ([#7288](https://github.com/ethereum/EthLib/pull/7288)).
   `checkHeaders_of_chainRun` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for every selection of the run's blocks that the request allows.
@@ -85,10 +86,6 @@ Not yet released.
   `syncDuties_seats` follows from it.
   No existing public statement changes.
 
-- In Lean, `Store.getProposerHead` has no answer on a head whose parent the store does not hold, such as the anchor block at genesis ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
-  `Store.getProposerHead_ne_ok_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`) states it for any store.
-  `Store.Reachable.getProposerHead_ne_ok_of_anchor` (new, same file) states it for the anchor block of a reachable store that lacks the parent of the anchor.
-  `Store.Reachable.getProposerHead_ne_ok_of_size_eq_one` (new, same file) states it for every head while a reachable store holds one block.
 - In Lean, for `n` discv5 nonces numbered from one 32-bit counter, a fraction at most `n (n - 1) / 2^97` of the choices of their random bytes repeat a nonce ([#7280](https://github.com/ethereum/EthLib/pull/7280)).
   `card_same_counter_le` (new, `Networking/Proofs/Discv5/NonceWrap.lean`) states that at most `n (n - 1) / 2^33` pairs of messages share a counter, and `card_nonce_repeat_le` (new, same file) counts the choices that repeat a nonce.
   `counter_add_eq_iff` and `counterNonce_eq_iff` (new, `Networking/Proofs/Discv5/Node.lean`) state when two counters and two nonces are equal, and `counter_add_ne` now follows from the first.
