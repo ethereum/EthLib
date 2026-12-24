@@ -7,13 +7,13 @@ import EthLib.Execution.Proofs.Evm.Logic.Region
 import EthLib.Execution.Proofs.Evm.Logic.Stack
 
 /-!
-# Proofs: from Fusaka, a frame of a transaction steps with at most 2,941,344 bytes of memory
+# Proofs: a frame of a transaction steps with memory bounded in bytes by its gas
 
 The rules are the cap of `2^24` gas of [EIP-7825][eip7825] and the price `C_mem` of memory.
 
 That price is in Appendix H.1 of the [Yellow Paper][yp].
 
-Derived here: before each step, a frame has at most 2,941,344 bytes of memory.
+Derived here: from Fusaka, before each step, a frame has at most 2,941,344 bytes of memory.
 
 A frame with `2^24` gas reaches that size, and a frame of a valid transaction holds a little less.
 
@@ -80,7 +80,9 @@ theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork}
 
 /-- At every fork, a run keeps an invariant that steps keep with at most `32 * ⌊√(512 * G)⌋` bytes.
 
-Here `G` bounds the execution gas of the message, and the bound grows with `G`. -/
+Here `G` bounds the execution gas of the message, and the bound grows with `G`.
+
+It covers the forks before Fusaka and the runs that lift the cap of `2^24` gas. -/
 theorem processTransactionWith_inv_of_gas_le_memory {fork : Fork}
     -- The bound `G` on the execution gas, and an invariant of the state that the run records.
     {G : Nat} (inv : σ → Prop)

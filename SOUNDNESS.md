@@ -13549,7 +13549,6 @@ Before Tangerine Whistle no theorem bounds the depth of a frame beyond the limit
 At every fork, in a run that succeeds, a frame of a transaction whose message gets at most `G` execution gas has at most `32 * ⌊√(512 * G)⌋` bytes of memory before each step (`processTransactionWith_inv_of_gas_le_memory`, `Proofs/Transactions/MemoryBound.lean`).
 There, a charge of gas and memory for a range past that, not empty, halts the frame out of gas.
 The bound leaves out the linear part of the price of memory, so it is not the least one.
-For `G` below `2^64` it is less than `2^42` bytes (`size_lt_two_pow_42_of_memoryGasCost_le`, `Proofs/Evm/Gas/MemoryBound.lean`).
 Before Fusaka no rule caps the gas of a transaction, so this bound grows with that gas, and no fixed number bounds the memory of a frame in bytes.
 
 A run of slots of the consensus state transition divides by constants of the preset and of the configuration, such as the slots of an epoch, the increment of an effective balance and the quotient of the churn limit.
