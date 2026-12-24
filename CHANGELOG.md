@@ -7123,7 +7123,7 @@ Not yet released.
   `bindings/contract/contract.json` adds the code 61 and renumbers no other code.
   The codes 54 to 60 stay free, since the pq branch uses or retired them.
   In Python a `ForkChoiceError` may carry it, so handle it where a caller matches on the codes.
-- In Lean and in the Python bindings, `debug_traceCall` with a block override of the number gives BLOCKHASH the hash of the block of each number ([#0000](https://github.com/ethereum/EthLib/pull/0000)).
+- In Lean and in the Python bindings, `debug_traceCall` with a block override of the number gives BLOCKHASH the hash of the block of each number ([#7283](https://github.com/ethereum/EthLib/pull/7283)).
   Before, the hashes did not move with the number, so with the number of the next block, BLOCKHASH of the named block read the hash of its parent.
   `renumberedHashes` (new, `Execution/Rpc/TraceCall.lean`) moves them, and `ChainView.prepareTraceCall` uses it.
   A number between the named block and the new one reads 0.
