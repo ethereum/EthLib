@@ -1043,10 +1043,7 @@ private theorem balanceDrift_upgrade_upper {s : ForkedBeaconState preset}
   have reset {f : Fork} {a b : BeaconState preset f} {electra : .pectra ≤ f}
       {index : ValidatorIndex} (ok : queuePreActivation a electra index = .ok b) :
       effectiveAt ⟨f, b⟩ i ≤ effectiveAt ⟨f, a⟩ i := by
-    simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok balance
+    obtain ⟨_, _, _, _, _, _, _, _, validator, rfl⟩ := queuePreActivation_steps ok
     obtain ⟨inside, rfl⟩ := setValidator_ok validator
     by_cases eq : i = index.toNat
     · subst i
@@ -1342,10 +1339,7 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
       {index : ValidatorIndex} (different : index.toNat ≠ i)
       (ok : queuePreActivation a electra index = .ok b) :
       effectiveAt ⟨f, b⟩ i = effectiveAt ⟨f, a⟩ i := by
-    simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok balance
+    obtain ⟨_, _, _, _, _, _, _, _, validator, rfl⟩ := queuePreActivation_steps ok
     obtain ⟨inside, rfl⟩ := setValidator_ok validator
     simp [effectiveAt, BeaconState.putValidator, BeaconState.putBalance,
       Serialization.Ssz.RootedForkList.data_set, different]

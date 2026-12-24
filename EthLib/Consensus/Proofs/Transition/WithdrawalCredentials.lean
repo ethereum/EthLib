@@ -366,10 +366,7 @@ private theorem of_advanceSlot (ok : advanceSlot config checks s = .ok t) :
 
 private theorem of_queuePreActivation {electra : .pectra ≤ fork} {i : ValidatorIndex}
     (ok : queuePreActivation s electra i = .ok t) : CredentialMoves P s t := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨validator, found, _, -, _, -, _, setBalanceOk, _, setValidatorOk, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok setBalanceOk
+  obtain ⟨validator, _, _, _, _, found, -, -, setValidatorOk, rfl⟩ := queuePreActivation_steps ok
   have reset := of_setValidator (P := P) (old := validator) (by exact found) setValidatorOk
     (.inl rfl)
   exact CredentialMoves.trans (by exact of_data rfl) (reset.trans (of_data rfl))

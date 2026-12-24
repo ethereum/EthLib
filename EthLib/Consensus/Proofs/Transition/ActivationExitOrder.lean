@@ -717,10 +717,7 @@ private theorem queuePreActivation {electra : .pectra ≤ fork} {index : Validat
     (waiting : ∀ v, getValidator state index = .ok v → v.activationEpoch = FAR_FUTURE_EPOCH)
     (ok : Consensus.queuePreActivation state electra index = .ok after) :
     Kept config state after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨v, found, _, _, _, _, _, set₁, _, set₂, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨v, _, _, _, _, found, _, _, set₂, rfl⟩ := Consensus.queuePreActivation_steps ok
   exact (of_data (state := state)).trans <|
     (setValidator (config := config) (old := v) (by exact found) set₂ id id id
       (fun _ assigned => absurd (waiting v found) assigned)).trans of_data
@@ -731,10 +728,7 @@ private theorem queuePreActivation_activation {electra : .pectra ≤ fork}
     (ok : Consensus.queuePreActivation state electra index = .ok after)
     (found : getValidator after other = .ok w) :
     ∃ v, getValidator state other = .ok v ∧ v.activationEpoch = w.activationEpoch := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨v, readV, _, _, _, _, _, set₁, _, set₂, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨v, _, _, _, _, readV, _, _, set₂, rfl⟩ := Consensus.queuePreActivation_steps ok
   by_cases same : other = index
   · subst same
     have written := (getValidator_setValidator_self set₂).symm.trans found

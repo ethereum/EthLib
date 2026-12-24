@@ -95,10 +95,7 @@ private theorem queuePreActivation_load {fork : Fork} {state after : BeaconState
       after.validators.data.size = state.validators.data.size ∧
       ∀ j, after.balances.data[j]? =
         if j = index.toNat then some 0 else state.balances.data[j]? := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, -, _, -, _, appended, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨inside₁, rfl⟩ := setBalance_ok set₁
+  obtain ⟨_, _, _, inside₁, _, -, -, appended, set₂, rfl⟩ := queuePreActivation_steps computed
   obtain ⟨inside₂, rfl⟩ := setValidator_ok set₂
   refine ⟨by simp [appendWithinLimit_data appended],
     (sameSizes_putValidator _ inside₂ _).1, fun j => ?_⟩

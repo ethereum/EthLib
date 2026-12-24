@@ -355,10 +355,7 @@ private theorem queues_preActivation {a b : BeaconState preset .pectra}
     (pending : ∀ v, a.validators.data[index.toNat]? = some v →
       v.activationEpoch = FAR_FUTURE_EPOCH)
     (ok : queuePreActivation a (by decide) index = .ok b) : ElectraQueuesKept a b := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨v, found, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok balance
+  obtain ⟨v, _, _, _, _, found, _, _, validator, rfl⟩ := queuePreActivation_steps ok
   obtain ⟨inside, rfl⟩ := setValidator_ok validator
   have read : a.validators.data[index.toNat]? = some v := by
     unfold getValidator at found

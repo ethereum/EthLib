@@ -180,11 +180,8 @@ private theorem queuePreActivation_step {state after : BeaconState preset .pectr
       -- Each validator was there before, or has a zero effective balance.
       ∀ validator ∈ after.validators.data,
         validator ∈ state.validators.data ∨ validator.effectiveBalance = 0 := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, balance, gotBalance, pending, appended, _, set₁, _, set₂, shape⟩ :=
-    computed
-  obtain ⟨inside₁, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, balance, pending, inside₁, _, found, gotBalance, appended, set₂, shape⟩ :=
+    queuePreActivation_steps computed
   obtain ⟨inside₂, rfl⟩ := setValidator_ok set₂
   have read := getValidator_eq_ok_iff.mp found
   have readBalance := getBalance_eq_ok_iff.mp gotBalance
@@ -193,22 +190,22 @@ private theorem queuePreActivation_step {state after : BeaconState preset .pectr
   have validators : after.validators.data = state.validators.data.set index.toNat
       { validator with effectiveBalance := 0, activationEligibilityEpoch := FAR_FUTURE_EPOCH }
       inside := by
-    rw [← shape]
+    rw [shape]
     simp [BeaconState.putValidator, BeaconState.putBalance]
   have balances : after.balances.data = state.balances.data.set index.toNat 0 inside₁ := by
-    rw [← shape]
+    rw [shape]
     simp [BeaconState.putValidator, BeaconState.putBalance]
   have slashings : after.slashings = state.slashings := by
-    rw [← shape]
+    rw [shape]
     rfl
   -- Its balance waits as a pending deposit.
   have pendingSum : pendingDepositSum after = pendingDepositSum state + balance.toNat := by
     have queued : after.pendingDeposits (by decide) = pending := by
-      rw [← shape]
+      rw [shape]
     rw [pendingDepositSum_of_electra (by decide), pendingDepositSum_of_electra (by decide), queued]
     simp only [appendWithinLimit_data appended, Array.toList_push, pendingAmount, List.map_append,
       List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-  clear shape set₁ set₂ inside₂
+  clear shape set₂ inside₂
   refine ⟨?_, fun j => ?_, fun member mem => ?_⟩
   · rw [supplyPotential_add_slashedExcess, supplyPotential_add_slashedExcess,
       slashedBalanceSum_eq_of_slashings slashings, pendingSum]

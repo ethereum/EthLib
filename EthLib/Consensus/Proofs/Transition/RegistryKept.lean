@@ -181,10 +181,7 @@ private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
         ∀ (i : ℕ) (v : Validator), state.validators.data[i]? = some v →
           ∃ w, s.validators.data[i]? = some w ∧ w.withdrawableEpoch = v.withdrawableEpoch)
       (fun a _ b prior step => by
-        simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-          Except.ok.injEq] at step
-        obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := step
-        obtain ⟨_, rfl⟩ := setBalance_ok set₁
+        obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps step
         rw [getValidator_eq_getValidatorAt] at found
         rw [setValidator_eq_setValidatorAt] at set₂
         intro i v read
