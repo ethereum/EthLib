@@ -267,31 +267,6 @@ theorem toText_of_fromText {text : String} {r : Enr} (h : fromText text = .ok r)
       simp [Base64.encode, TEXT_PREFIX, hl, htext]
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-! ## Recency -/
-
-/-- No record is newer than itself. -/
-theorem Enr.newerThan_irrefl (a : Enr) : ¬a.newerThan a :=
-  UInt64.lt_irrefl a.seq
-
-/-- A record newer than a second record, itself newer than a third, is newer than the third. -/
-theorem Enr.newerThan_trans {a b c : Enr}
-    -- The first record is newer than the second.
-    (hab : a.newerThan b)
-    -- The second record is newer than the third.
-    (hbc : b.newerThan c) :
-    a.newerThan c :=
-  UInt64.lt_trans hbc hab
-
-/-- Of two records with distinct sequence numbers, one is newer than the other. -/
-theorem Enr.newerThan_or_newerThan {a b : Enr}
-    -- The sequence numbers differ.
-    (h : a.seq ≠ b.seq) :
-    a.newerThan b ∨ b.newerThan a := by
-  unfold Enr.newerThan
-  rw [UInt64.lt_iff_toNat_lt, UInt64.lt_iff_toNat_lt]
-  have := mt UInt64.toNat_inj.mp h
-  omega
-
 /-! ## Error codes -/
 
 /-- Two errors with one code come from one constructor. -/
