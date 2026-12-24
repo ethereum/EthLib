@@ -7131,7 +7131,7 @@ Not yet released.
   `bindings/contract/contract.json` adds the code 61 and renumbers no other code.
   The codes 54 to 60 stay free, since the pq branch uses or retired them.
   In Python a `ForkChoiceError` may carry it, so handle it where a caller matches on the codes.
-- In Lean and in the Python bindings, the events of the fork choice no longer fail with an unknown block when an invalid payload removes the old head block ([#0000](https://github.com/ethereum/EthLib/pull/0000)).
+- In Lean and in the Python bindings, the events of the fork choice no longer fail with an unknown block when an invalid payload removes the old head block ([#7285](https://github.com/ethereum/EthLib/pull/7285)).
   They now hold a head event and a reorganization, whose depth is measured on the blocks of the earlier store.
   `BeaconApi.commonAncestorSlot` takes the store before the change and the store after it, where it took the store after it.
   `BeaconApi.isHeldAncestor` (new, `Consensus/BeaconApi/ChainEvents.lean`) is false on a block that the store lacks.
