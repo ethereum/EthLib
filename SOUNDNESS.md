@@ -2587,7 +2587,7 @@ The rule leaves out a call that pays that price and then fails, on the access to
 Each asks for less gas than the price of the call before the gas it passes on.
 A call pops six or seven words and pushes one, so it cannot overflow the stack.
 `Logic.price_short_of_selfdestruct` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for SELFDESTRUCT from Glamsterdam with less gas than the price it knows before it reads the beneficiary, with the one-counter meter.
-That price is the base of 5000 (EIP-150), plus 3000 when the beneficiary is cold, the cold price of EIP-8038 (§Parameters).
+That price is the base `G_selfdestruct` of 5000 (EIP-150 §Specification), plus 3000 when the beneficiary is cold, the cold price of EIP-8038 (§Parameters).
 The beneficiary is cold or warm by EIP-2929 §Specification, and a warm one adds nothing.
 The frame checks that price before it reads the beneficiary (EIP-7928, Gas Validation Before State Access).
 The frame halts out of gas, or in a static frame on the error of a write in a static context, and keeps its starting state and substate.
