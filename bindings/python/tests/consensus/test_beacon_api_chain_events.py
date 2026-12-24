@@ -38,6 +38,8 @@ CHAIN_CASES = [
     ("capella", "fork_choice/ex_ante/pyspec_tests/ex_ante_vanilla"),
     ("electra", "fork_choice/reorg/pyspec_tests/delayed_justification_previous_epoch"),
     ("fulu", f"fast_confirmation/variables/pyspec_tests/{REORG}"),
+    # An invalid payload removes the old head block, so the head moves to another branch.
+    ("bellatrix", "sync/optimistic/pyspec_tests/from_syncing_to_invalid"),
     ("gloas", "fork_choice/ex_ante/pyspec_tests/ex_ante_vanilla"),
     (
         "gloas",
@@ -192,8 +194,9 @@ def _expected(fork: str, case: Case, before: Check, after: Check) -> list[dict[s
                     },
                 }
             )
-    checkpoint = after["finalized_checkpoint"]
-    if before["finalized_checkpoint"] != checkpoint:
+    # Some checks leave out the finalized checkpoint, so only two that give it are compared.
+    checkpoint = after.get("finalized_checkpoint")
+    if checkpoint is not None and before.get("finalized_checkpoint", checkpoint) != checkpoint:
         events.append(
             {
                 "event": "finalized_checkpoint",
