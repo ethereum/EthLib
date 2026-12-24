@@ -16,10 +16,7 @@ Not yet released.
   The lemma does not pin the root or the window.
   21 proofs in 15 files that unfolded the upgrade now read the upgraded state from the lemma.
   No existing statement changes.
-  The upgrade carries the fields with a root of empty requests and a window of payload committees, and then onboards the builders.
-  The builder balances and the queue after it hold at most the pending deposits before it.
-  The 19 proofs in 13 files that unfolded the upgrade only to reach this fact now read it from the lemma.
-  The 18 proofs in 12 files that unfolded the upgrade only to reach this fact now read it from the lemma.
+
 - In Lean, the encoded headers selected from a validated run answer an eth GetBlockHeaders request in either direction, with any skip ([#7288](https://github.com/ethereum/EthLib/pull/7288)).
   `checkHeaders_of_chainRun` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for every selection of the run's blocks that the request allows.
   `HeaderRequest.Selects` (new, same file) describes the selected positions, the start by number or hash and the limit.
