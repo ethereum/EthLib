@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `passPendingConsolidations_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) states one step of a successful pass over the pending consolidations ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, `passPendingConsolidations_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) states one step of a successful pass over the pending consolidations ([#7249](https://github.com/ethereum/EthLib/pull/7249)).
   The pass reads the source of the first entry, then drops the entry of a slashed source, stops at a source that cannot yet withdraw in the next epoch, or moves the smaller of the balance and the effective balance from the source to the target.
   The 18 proofs in 15 files that unfolded the pass only to reach this fact now read it from the lemma.
   No existing statement changes.
