@@ -247,8 +247,8 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     # That bound is in phase0/fast-confirmation.md line 599.
     53: ("supportDiscountAboveMaximum", None),
     # From Fulu the source asserts that a block of the disabled epoch has no attester slashing.
-    # The assert is in fulu/fork-choice.md line 152 at consensus-specs 8a27297a9.
-    54: ("attesterSlashingsDisabled", AssertionError),
+    # The assert is in fulu/fork-choice.md line 152 at the release v1.7.3.
+    61: ("attesterSlashingsDisabled", AssertionError),
 }
 
 # The table of each error type whose constructors a message names.

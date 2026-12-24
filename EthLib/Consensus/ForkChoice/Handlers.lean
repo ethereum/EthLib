@@ -269,7 +269,7 @@ def lookaheadState (config : Config) (checks : SignatureChecks) (state : BeaconS
 
 From Fulu, a block of `ATTESTER_SLASHINGS_DISABLED_EPOCH` or later must carry none.
 
-EIP-8560, §Blocks. -/
+EIP-8560, §Blocks, and the Fulu fork choice specification, §Modified `on_block`. -/
 def attesterSlashingsAllowed (config : Config) (block : BeaconBlock preset fork) : Bool :=
   -- Before Fulu, or before the epoch, or with no attester slashing.
   !(decide (.fusaka ≤ fork)) ||

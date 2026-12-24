@@ -29,9 +29,13 @@ theorem ForkChoiceError.code_injective (e₁ e₂ : ForkChoiceError) (h : e₁.c
     e₁.ctorIdx = e₂.ctorIdx := by
   -- Up to 42, each code is one more than the index of its constructor.
   --
-  -- The codes 43 to 52 are retired, so each later code is eleven more than that index.
+  -- The codes 43 to 52 are retired, so the code 53 is eleven more than that index.
+  --
+  -- The codes 54 to 60 are reserved, so each later code is eighteen more than that index.
   have back : ∀ e : ForkChoiceError,
-      (if e.code.toNat ≤ 42 then e.code.toNat - 1 else e.code.toNat - 11) = e.ctorIdx := by
+      (if e.code.toNat ≤ 42 then e.code.toNat - 1
+        else if e.code.toNat ≤ 53 then e.code.toNat - 11 else e.code.toNat - 18) =
+        e.ctorIdx := by
     intro e
     cases e <;> rfl
   rw [← back e₁, ← back e₂, h]

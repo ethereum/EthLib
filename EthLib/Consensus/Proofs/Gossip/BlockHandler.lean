@@ -355,7 +355,7 @@ theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas
   have blobs := blobCountWithinLimit_of_onBlock before root new added
   -- The handler checks the attester slashings as the topic does.
   obtain ⟨run⟩ := Store.onBlock_run root new added
-  have allowed := Store.validateOnBlock_noAttesterSlashings run.validOk
+  have allowed := Store.validateOnBlock_attesterSlashingsAllowed run.validOk
   unfold validateBeaconBlock at rejected
   simp only [gloas, dite_false, start, parentKnown, checkpoint, proposerOf, blobs, allowed, bind,
     Except.bind, Except.mapError, pure, Except.pure, ignoreUnless_andThenM,
@@ -364,9 +364,8 @@ theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas
   rcases parentFound : store.blocks[signed.message.parentRoot]? with _ | parent
   · simp only [parentFound] at rejected
     repeat' split at rejected
-    -- The check of the attester slashings passes, so the branch that rejects is absurd.
-    all_goals try exact absurd trivial ‹_›
-    all_goals simp at rejected
+    -- The check of the attester slashings passes, so its branch that rejects has `¬True`.
+    all_goals first | exact absurd trivial ‹¬True› | simp at rejected
   have parentSlot := parentSlot_of_onBlock linked root new added parentFound
   simp only [parentFound, parentSlot, decide_true, beq_self_eq_true, ite_true, rejectUnless]
     at rejected
@@ -443,7 +442,7 @@ theorem validateGloasBeaconBlock_reject_of_onBlock
   have bidParent := bidParentRoot_of_onBlock gloas root new added
   -- The handler checks the attester slashings as the topic does.
   obtain ⟨run⟩ := Store.onBlock_run root new added
-  have allowed := Store.validateOnBlock_noAttesterSlashings run.validOk
+  have allowed := Store.validateOnBlock_attesterSlashingsAllowed run.validOk
   unfold validateGloasBeaconBlock at rejected
   rcases parentFound : store.blocks[signed.message.parentRoot]? with _ | parent
   · simp only [parentFound, bind, Except.bind, pure, Except.pure,

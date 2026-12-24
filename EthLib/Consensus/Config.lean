@@ -311,11 +311,15 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   From this epoch, the topic of attester slashings ignores every message.
 
-  EIP-8560 at ac34b0a5, section Activation and End, sets `501248` on mainnet.
+  The Fulu fork choice specification sets `501248` on mainnet, §Configs.
+
+  EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, sets the same.
 
   It sets `373880` on Sepolia and `148672` on Hoodi.
 
-  The minimal configuration sets `FAR_FUTURE_EPOCH`. -/
+  The pause ends at Izar, a fork after those that EthLib defines.
+
+  The minimal configuration sets `FAR_FUTURE_EPOCH`, so the pause never starts there. -/
   ATTESTER_SLASHINGS_DISABLED_EPOCH : Epoch
   /-- The chain ID of the deposit chain.
 
@@ -596,7 +600,8 @@ The file sets no lower gas bound of a transaction and no confirmation threshold.
 
 Those keep their mainnet values.
 
-The epoch of EIP-8560 comes from EIP-8560 at ac34b0a5, section Activation and End.
+The epoch of EIP-8560 comes from EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954,
+§Activation and End.
 
 [sepolia]: https://github.com/eth-clients/sepolia/blob/7b1b9d9549787b6bbf538f943304c4cf84f7e39e/metadata/config.yaml
 -/
@@ -651,7 +656,8 @@ Every value that differs from mainnet is set below.
 
 The file sets no confirmation threshold, which keeps its mainnet value.
 
-The epoch of EIP-8560 comes from EIP-8560 at ac34b0a5, section Activation and End.
+The epoch of EIP-8560 comes from EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954,
+§Activation and End.
 
 [hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/config.yaml
 -/

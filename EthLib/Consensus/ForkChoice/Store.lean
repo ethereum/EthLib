@@ -251,7 +251,9 @@ The code ignores the arguments of the constructor, which the message carries.
 
 A new constructor takes a new code, so that each code keeps its meaning.
 
-The codes 43 to 52 are retired, and no constructor takes them again. -/
+The codes 43 to 52 are retired, and no constructor takes them again.
+
+The codes 54 to 60 are reserved, and no constructor here takes them. -/
 def ForkChoiceError.code : ForkChoiceError → UInt32
   | .anchorStateMismatch .. => 1
   | .unknownBlock _ => 2
@@ -296,7 +298,7 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .ptcVoteNotCurrent .. => 41
   | .invalidPayloadAttestation .. => 42
   | .supportDiscountAboveMaximum _ => 53
-  | .attesterSlashingsDisabled _ => 54
+  | .attesterSlashingsDisabled _ => 61
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=

@@ -323,14 +323,17 @@ theorem attesterSlashingsOpen_of_lt_fulu
     attesterSlashingsOpen config store currentTimeMs = .ok true := by
   simp [attesterSlashingsOpen, before, pure, Except.pure]
 
-/-- From Fulu the topic takes attester slashings exactly when the epoch is still in the future. -/
-theorem attesterSlashingsOpen_of_fulu
-    -- The fork is Fulu or later.
-    (fulu : .fusaka ≤ fork) :
-    -- The check returns the same Boolean or error as isFutureEpoch for the configured epoch.
-    attesterSlashingsOpen config store currentTimeMs =
-      store.isFutureEpoch config config.ATTESTER_SLASHINGS_DISABLED_EPOCH currentTimeMs := by
-  simp [attesterSlashingsOpen, fulu]
+/-- Once the topic takes no attester slashing, it ignores every one, before any other check.
+
+EIP-8560, §Attester Slashings Outside Blocks. -/
+theorem validateAttesterSlashing_of_closed
+    -- The topic takes no attester slashing at the time.
+    (closed : attesterSlashingsOpen config store currentTimeMs = .ok false) :
+    -- The slashing is ignored, whatever the seen validators, the head and the signatures.
+    validateAttesterSlashing config checks seen store slashing currentTimeMs =
+      .ok (.ignore "attester slashings are disabled") := by
+  simp [validateAttesterSlashing, closed, bind, Except.bind, ignoreUnless, andThenM, pure,
+    Except.pure]
 
 /-- An attester slashing whose every slashable validator is already recorded is ignored.
 
