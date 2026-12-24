@@ -13,9 +13,7 @@ Not yet released.
   `fillCall_ne_ok_of_nonce_eq_max` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states it for the step that runs one call, with the nonce read in the state that the call runs on; a call that names no sender runs from the zero address.
   `checkInclusion_sender_of_some` (new, `Execution/Proofs/Transactions/Overrides.lean`) states that a check of inclusion given the sender keeps that sender.
   No public statement changes.
-- In Lean, at every fork, a call of `eth_simulateV1` whose sender has the nonce `2^64 - 1` gives no result, with validation or without ([#7269](https://github.com/ethereum/EthLib/pull/7269)).
-  The check of inclusion that each call runs through rejects such a sender, by `checkInclusion_sender_nonce_ne`.
-  No existing statement changes.
+
 - In Lean, a sync committee subscription built from a Beacon API sync duty gets the subnets that gossip computes ([#7267](https://github.com/ethereum/EthLib/pull/7267)).
   The two are the same list, in the same order.
   This holds before the end epoch of the subscription, and on the state that answered the duties.
