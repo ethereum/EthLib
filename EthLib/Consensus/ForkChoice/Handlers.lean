@@ -265,6 +265,17 @@ def lookaheadState (config : Config) (checks : SignatureChecks) (state : BeaconS
   if state.slot < firstSlot then (processSlots config checks state firstSlot).mapError .transition
   else pure state
 
+/-- Whether EIP-8560 allows the attester slashings of a block.
+
+From Fulu, a block of `ATTESTER_SLASHINGS_DISABLED_EPOCH` or later must carry none.
+
+EIP-8560, §Blocks. -/
+def attesterSlashingsAllowed (config : Config) (block : BeaconBlock preset fork) : Bool :=
+  -- Before Fulu, or before the epoch, or with no attester slashing.
+  !(decide (.fusaka ≤ fork)) ||
+    computeEpochAtSlot preset block.slot < config.ATTESTER_SLASHINGS_DISABLED_EPOCH ||
+    block.body.attesterSlashings.data.isEmpty
+
 namespace Store
 
 variable (config : Config) (store : Store preset fork)
@@ -668,6 +679,8 @@ def validateOnBlock (checks : SignatureChecks) (sources : BlockSources preset fo
     store.getCheckpointBlock block.parentRoot store.finalizedCheckpoint.epoch
   if store.finalizedCheckpoint.root ≠ finalizedCheckpointBlock then
     throw (.notDescendantOfFinalized blockRoot)
+  -- From Fulu, a block of `ATTESTER_SLASHINGS_DISABLED_EPOCH` or later has no attester slashing.
+  unless attesterSlashingsAllowed config block do throw (.attesterSlashingsDisabled blockRoot)
   -- At Deneb, Electra and Fulu its data is available.
   validateDataAvailability config sources block blockRoot
   -- The state transition accepts the block, with its signatures and its state root.

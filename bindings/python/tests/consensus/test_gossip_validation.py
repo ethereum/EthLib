@@ -22,6 +22,17 @@ from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "gossip"
 
+# The v1.7.2 cases of EIP-8560 that run with `ATTESTER_SLASHINGS_DISABLED_EPOCH` at 0.
+# The release sets that epoch to 0 in their tests but leaves it out of their `config.yaml`.
+# So the harness sets it, and their test ids carry the suffix `[harness E=0]`.
+HARNESS_E0 = frozenset(
+    {
+        "gossip_beacon_block__reject_attester_slashing",
+        "gossip_attester_slashing__ignore_valid",
+        "gossip_attester_slashing__ignore_not_slashable_data",
+    }
+)
+
 # The topics that EthLib validates, with the first fork of their cases.
 TOPICS = {
     "attester_slashing": "phase0",
@@ -295,16 +306,23 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
         )
         finalized = (checkpoint["epoch"], root)
     config_file = case / "config.yaml"
+    config = (
+        replacements(as_object(yaml_values.load(config_file)), preset)
+        if config_file.exists()
+        else None
+    )
+    if case.name in HARNESS_E0:
+        # A harness override, not a network configuration.
+        config = {
+            **(config or {}),
+            **replacements({"ATTESTER_SLASHINGS_DISABLED_EPOCH": 0}, preset),
+        }
     return {
         "anchor_state": read(case, "state"),
         "anchor_block": read(case, anchor["block"]),
         # Setting 2 marks placeholder signatures, which the case must not check.
         "verify": meta.get("bls_setting", 0) != 2,
-        "config": (
-            replacements(as_object(yaml_values.load(config_file)), preset)
-            if config_file.exists()
-            else None
-        ),
+        "config": config,
         "blocks": blocks,
         "finalized": finalized,
     }
@@ -372,7 +390,8 @@ def _cases() -> list[pytest.ParameterSet]:
         case = meta.parent
         preset, fork = case.relative_to(FILES).parts[:2]
         path = case.relative_to(FILES).as_posix()
-        cases.append(pytest.param(preset, fork, case, id=path, marks=disagreement(path)))
+        name = f"{path}[harness E=0]" if case.name in HARNESS_E0 else path
+        cases.append(pytest.param(preset, fork, case, id=name, marks=disagreement(path)))
     return cases
 
 
@@ -753,3 +772,65 @@ def test_meta_with_a_field_of_another_type_is_rejected(tmp_path: Path) -> None:
     )
     with raises(TypeError, "expected a JSON boolean, got 'false'"):
         gossip_meta(tmp_path)
+
+
+# The Fulu cases of a valid block and of a valid attester slashing, on one state at genesis time 0.
+_FULU = FILES / "minimal" / "fulu" / "networking"
+_FULU_BLOCK = _FULU / "gossip_beacon_block" / "pyspec_tests" / "gossip_beacon_block__valid_block"
+_FULU_SLASHING = (
+    _FULU / "gossip_attester_slashing" / "pyspec_tests" / "gossip_attester_slashing__valid"
+)
+
+
+def _disabled_from(case: Path, epoch: int, verify: bool = True) -> CaseStore:
+    """The store of a Fulu case, with `ATTESTER_SLASHINGS_DISABLED_EPOCH` at `epoch`."""
+    store = case_store("minimal", "fulu", case, gossip_meta(case))
+    epochs = replacements({"ATTESTER_SLASHINGS_DISABLED_EPOCH": epoch}, "minimal")
+    return {**store, "config": {**(store["config"] or {}), **epochs}, "verify": verify}
+
+
+@pytest.mark.parametrize(
+    "epoch, outcome",
+    [(2, ("valid", None)), (1, ("ignore", "attester slashings are disabled"))],
+)
+def test_attester_slashing_topic_at_fulu_boundary(epoch: int, outcome: tuple[str, str | None]):
+    # The clock reads slot 8, the first slot of epoch 1, so epoch 2 is still in the future.
+    meta = gossip_meta(_FULU_SLASHING)
+    message = (8 * 6000, 0, read(_FULU_SLASHING, meta["messages"][0]["message"]))
+    assert consensus.gossip_validation(
+        name="minimal",
+        fork=FORKS["fulu"],
+        topic=meta["topic"],
+        messages=[message],
+        **_disabled_from(_FULU_SLASHING, epoch),
+    ) == [outcome]
+
+
+@pytest.mark.parametrize(
+    "epoch, outcome",
+    [(1, ("valid", None)), (0, ("reject", "block contains attester slashings"))],
+)
+def test_block_topic_at_fulu_boundary(epoch: int, outcome: tuple[str, str | None]):
+    # The block of slot 1, in epoch 0, carries the valid attester slashing of the other case.
+    meta = gossip_meta(_FULU_BLOCK)
+    first = meta["messages"][0]
+    signed = consensus.api_json(
+        "minimal", FORKS["fulu"], "SignedBeaconBlock", read(_FULU_BLOCK, first["message"])
+    )
+    assert signed["message"]["slot"] == "1"
+    slashing = consensus.api_json(
+        "minimal",
+        FORKS["fulu"],
+        "AttesterSlashing",
+        read(_FULU_SLASHING, gossip_meta(_FULU_SLASHING)["messages"][0]["message"]),
+    )
+    signed["message"]["body"]["attester_slashings"] = [slashing]
+    block = consensus.api_ssz("minimal", FORKS["fulu"], "SignedBeaconBlock", signed)
+    # The new body breaks the signature of the proposer, so the store checks no signature.
+    assert consensus.gossip_validation(
+        name="minimal",
+        fork=FORKS["fulu"],
+        topic=meta["topic"],
+        messages=[(first["current_time_ms"], 0, block)],
+        **_disabled_from(_FULU_BLOCK, epoch, verify=False),
+    ) == [outcome]

@@ -9742,6 +9742,20 @@ So a block at the first slot of an epoch is covered from any state `x` in the ep
 The pairs of headers are left out: they arise only from a proposer slashing that a tail already processed, so that run already slashed the key.
 The relation of signatures is an argument; the theorems say who signed only when it is the relation of real signatures.
 
+From Fulu, EIP-8560 pauses attester slashings from `ATTESTER_SLASHINGS_DISABLED_EPOCH`, 501248 on mainnet and `FAR_FUTURE_EPOCH` on minimal.
+`Store.validateOnBlock` fails on a block of that epoch or later whose body holds an attester slashing (`validateOnBlock_noAttesterSlashings`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
+For such a block, the block topic first ignores an already-seen (slot, proposer); otherwise it rejects such a block.
+So no new block that the store validates from that epoch applies an attester slashing.
+A block whose root the store already holds passes `onBlock` without being validated again, so the statement covers only new blocks.
+The attester slashing topic ignores every slashing from that epoch, by the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`.
+The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
+In that window, accountable safety means that evidence identifying the keys that signed conflicting votes exists, not that a block slashes them.
+`Includable` assumes the candidate block body contains `singleAttesterSlashing`; no newly validated block in the window can satisfy that premise.
+Proposer slashings are not paused: the block handler and the block topic of Fulu and Gloas check only attester slashings, and their state transition still processes proposer slashings.
+The pause ends at Izar, which EthLib does not define, and Izar accepts no slashing of messages signed before it (EIP-8560 at `ac34b0a5`, Security Considerations, the paragraph "The return of the penalty at Izar does not reach back"; EIP-8530 at `94433ac7`, Security Considerations, Pre-Fork Offenses).
+So no attester slashing punishes an offense committed while the pause applies, nor an earlier offense whose proof no block included before `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
+Such offenses stay attributable, since blocks still include attestations, and penalizing them takes an irregular state change.
+
 `source_safety` (`DirectSafety/SourceSafety.lean`) replaces the observed drift of `accountable_safety` by a source envelope for each tail (`sourceDrift`, `DirectSafety/IntervalBounds.lean`).
 `derivedDrift_le_sources` shows that the drift of a tail is at most its envelope.
 The envelope reads the reference state `x`, the balance replay of the tail up to the finalized epoch of `b`, and the largest exit cohort along the tail.

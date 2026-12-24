@@ -307,6 +307,14 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   The Phase 0 fork choice specification sets `2` on mainnet, §Fork choice, Configs. -/
   REORG_MAX_EPOCHS_SINCE_FINALIZATION : Epoch
+  /-- From Fulu, blocks of this epoch and later carry no attester slashing.
+
+  From this epoch, the topic of attester slashings ignores every message.
+
+  EIP-8560 sets `501248` on mainnet.
+
+  The Fulu fork choice specification sets `FAR_FUTURE_EPOCH` on minimal. -/
+  ATTESTER_SLASHINGS_DISABLED_EPOCH : Epoch
   /-- The chain ID of the deposit chain.
 
   The Phase 0 deposit contract specification sets `1` on mainnet, §Configs. -/
@@ -497,6 +505,7 @@ def mainnet : Config where
   REORG_HEAD_WEIGHT_THRESHOLD := 20
   REORG_PARENT_WEIGHT_THRESHOLD := 160
   REORG_MAX_EPOCHS_SINCE_FINALIZATION := 2
+  ATTESTER_SLASHINGS_DISABLED_EPOCH := 501248
   DEPOSIT_CHAIN_ID := 1
   DEPOSIT_NETWORK_ID := 1
   DEPOSIT_CONTRACT_ADDRESS := #v[0x00, 0x00, 0x00, 0x00, 0x21, 0x9a, 0xb5, 0x40, 0x35, 0x6c,
@@ -558,6 +567,7 @@ def minimal : Config :=
     GLOAS_FORK_VERSION := #v[0x07, 0x00, 0x00, 0x01]
     GLOAS_FORK_EPOCH := FAR_FUTURE_EPOCH
     SLOT_DURATION_MS := 6000
+    ATTESTER_SLASHINGS_DISABLED_EPOCH := FAR_FUTURE_EPOCH
     MIN_BUILDER_WITHDRAWABILITY_DELAY := 2
     SHARD_COMMITTEE_PERIOD := 64
     ETH1_FOLLOW_DISTANCE := 16

@@ -83,6 +83,17 @@ NOT_IN_CONFIG = {
     "MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST",
 }
 
+# Configuration values that EthLib holds and the pinned files lack, with their values.
+# consensus-specs PR #6072 adds the epoch of EIP-8560 to both files after the release.
+AFTER_RELEASE = {
+    "ATTESTER_SLASHINGS_DISABLED_EPOCH": {"mainnet": "501248", "minimal": "18446744073709551615"},
+}
+
+
+def _after_release(name: str) -> dict[str, JsonValue]:
+    """The values of a configuration that the pinned file lacks, as the file would write them."""
+    return {key: values[name] for key, values in AFTER_RELEASE.items()}
+
 
 def _load(relative: str) -> dict[str, JsonValue]:
     # The base loader reads every scalar as text, so hex keeps its length and its leading zeros.
@@ -161,6 +172,8 @@ def test_config(name: str) -> None:
     source = _load(f"configs/{name}.yaml")
     assert NOT_IN_CONFIG <= set(source)
     expected = {key: value for key, value in source.items() if key not in NOT_IN_CONFIG}
+    assert not set(AFTER_RELEASE) & set(source)
+    expected.update(_after_release(name))
     assert consensus.config(name) == _canonical(expected)
 
 
@@ -175,8 +188,12 @@ NETWORKS = {
 
 # The values that a network file lacks, which keep their mainnet values in Lean.
 NOT_IN_NETWORK = {
-    "sepolia": {"MIN_TRANSACTION_GAS", "CONFIRMATION_BYZANTINE_THRESHOLD"},
-    "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD"},
+    "sepolia": {
+        "MIN_TRANSACTION_GAS",
+        "CONFIRMATION_BYZANTINE_THRESHOLD",
+        "ATTESTER_SLASHINGS_DISABLED_EPOCH",
+    },
+    "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD", "ATTESTER_SLASHINGS_DISABLED_EPOCH"},
 }
 
 # The values that a network file derives from others, which the configuration in Lean leaves out.

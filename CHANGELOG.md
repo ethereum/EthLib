@@ -7035,6 +7035,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Fulu, EIP-8560 disables attester slashings from the new configuration value `ATTESTER_SLASHINGS_DISABLED_EPOCH` ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  `Config` (`Consensus/Config.lean`) gains the field: `501248` on mainnet, sepolia and hoodi, and `FAR_FUTURE_EPOCH` on minimal.
+  A `Config` written field by field must set it, and the Beacon API spec map lists it.
+  `Store.validateOnBlock` fails with `ForkChoiceError.attesterSlashingsDisabled` (new, code 54) on a block of that epoch or later whose body holds an attester slashing.
+  The check comes after the check of the finalized ancestor and before the check of the data; `attesterSlashingsAllowed` (new, `Consensus/ForkChoice/Handlers.lean`) is its condition.
+  The block topic rejects such a block with "block contains attester slashings", right after it ignores a block of an already seen slot and proposer.
+  `validateAttesterSlashing` (`Consensus/Gossip/Operations.lean`) takes the clock `currentTimeMs` as its last argument: pass the time of the message.
+  From Fulu it first ignores every slashing with "attester slashings are disabled" unless the epoch is still in the future by the clock; `attesterSlashingsOpen` (new, same file) reads it.
+  `validateAttesterSlashing_eq`, `_eq_accept` and `_ignored` (`Consensus/Proofs/Gossip/Operations.lean`) take the clock and a premise `clock : attesterSlashingsOpen config store currentTimeMs = .ok opened`, and their conclusions start with the check of `opened`.
+  `validateAttesterSlashing_of_seen` and `_recordAttesterSlashing` (same file) take the clock and a premise that the read gives `true`.
+  `attesterSlashingsOpen_of_lt_fulu` and `attesterSlashingsOpen_of_fulu` (new, same file) give that read: `true` before Fulu, and `isFutureEpoch` of the epoch from Fulu.
+  `validateAttesterSlashingCheapFirst_eq`, `_withoutReason` and `_eq_accept_iff` (`Proofs/Gossip/AttesterSlashingOrder.lean`) take the clock on both sides.
+  `validateBeaconBlock_eq`, `_eq_accept`, `_of_unknown_parent` and `_ignored`, and `validateGloasBeaconBlock_eq` and `_eq_accept` (`Proofs/Gossip/Block.lean`) include the new check.
+  `validateOnBlock_noAttesterSlashings` (new, `Proofs/ForkChoice/Handlers.lean`) states that a block that passes `validateOnBlock` meets `attesterSlashingsAllowed`; `validateOnBlock_ok` and `validateOnBlock_checks` keep their statements.
+  In Python, `ForkChoiceError` has the code 54.
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.
   `processTransactionWith_inv_of_gas_le` uses it, because only a step of a running frame is known to give its message less gas than the frame holds.

@@ -1,0 +1,8 @@
+topic: attester_slashing
+blocks:
+- {block: 
+    block_0x918b7ca270ce21670d51e686aeee56e658e58f920b5fdaa4ba38a892059d173b}
+messages:
+- {current_time_ms: 0, message: 
+    attester_slashing_0xf26031c1447e9a141221ed7b8e893f75bfd3d8ae9ee1b46aaf9e050c583320f0,
+  expected: ignore, reason: attester slashings are disabled}

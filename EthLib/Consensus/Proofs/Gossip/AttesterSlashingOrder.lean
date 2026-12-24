@@ -31,13 +31,16 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- A reordering of the checks of an attester slashing on its topic, cheapest first.
 
-It is a proof-side order, not the rule of the topic, and it keeps the first two checks in place.
+It is a proof-side order, not the rule of the topic, and it keeps the first three checks in place.
 
 Then the ranges, the index shape and the slashable validator run before the validity checks.
 -/
 def validateAttesterSlashingCheapFirst (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (slashing : AttesterSlashing preset fork) :
-    Except ForkChoiceError ValidationResult :=
+    (store : Store preset fork) (slashing : AttesterSlashing preset fork)
+    (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult := do
+  -- From Fulu, IGNORE unless `ATTESTER_SLASHINGS_DISABLED_EPOCH` is still in the future.
+  let opened ← attesterSlashingsOpen config store currentTimeMs
+  (ignoreUnless opened "attester slashings are disabled").andThenM fun _ =>
   -- The validators that both attestations name.
   let slashable := slashableIndices slashing
   -- IGNORE unless one of them is not yet among the validators of valid attester slashings.
@@ -77,7 +80,9 @@ theorem indicesInRange_eq_true {attestation : IndexedAttestation preset fork} :
   simp only [indicesInRange, List.all_eq_true, decide_eq_true_eq]
 
 /-- The outcome in the cheapest order is its chain of checks, in order. -/
-theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 : Bool}
+theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 opened : Bool} {currentTimeMs : UInt64}
+    -- The topic takes attester slashings at the time exactly when `opened` holds.
+    (clock : attesterSlashingsOpen config store currentTimeMs = .ok opened)
     -- The state after the head of the fork choice is `state`.
     (head : store.headState config = .ok state)
     -- The validity of the first attestation in `state` is computed, and it is `valid1`.
@@ -87,9 +92,11 @@ theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 : Bool}
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
     -- The cheapest order raises no error, and its outcome is the chain below.
-    validateAttesterSlashingCheapFirst config checks seen store slashing =
-      -- IGNORE unless a validator that both name is not yet among those of seen slashings.
-      .ok ((ignoreUnless ((slashableIndices slashing).any
+    validateAttesterSlashingCheapFirst config checks seen store slashing currentTimeMs =
+      -- IGNORE unless the topic still takes attester slashings.
+      .ok ((ignoreUnless opened "attester slashings are disabled").andThen fun _ =>
+        -- IGNORE unless a validator that both name is not yet among those of seen slashings.
+        (ignoreUnless ((slashableIndices slashing).any
           (!seen.attesterSlashingIndices.contains ·))
           "all attester slashing indices already seen").andThen fun _ =>
         -- REJECT unless the two data are slashable together: a double vote or a surround vote.
@@ -115,23 +122,36 @@ theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 : Bool}
         -- REJECT unless the second attestation is valid.
         rejectUnless valid2 "invalid indexed attestation 2") := by
   unfold validateAttesterSlashingCheapFirst
-  simp only [head, attestation1, attestation2, bind, Except.bind, pure, Except.pure,
-    Except.mapError,
-    ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
-    apply_ite (Except.ok (ε := ForkChoiceError))]
+  cases opened
+  · simp [clock, bind, Except.bind, pure, Except.pure]
+  · simp only [clock, head, attestation1, attestation2, bind, Except.bind, pure, Except.pure,
+      Except.mapError,
+      ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
+      apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- The cheapest order gives the outcome of the topic, up to the reason, with the same errors.
 
 It accepts, ignores and rejects the same attester slashings, at every fork. -/
-theorem validateAttesterSlashingCheapFirst_withoutReason :
-    (validateAttesterSlashingCheapFirst config checks seen store slashing).map withoutReason =
-      (validateAttesterSlashing config checks seen store slashing).map withoutReason := by
+theorem validateAttesterSlashingCheapFirst_withoutReason {currentTimeMs : UInt64} :
+    (validateAttesterSlashingCheapFirst config checks seen store slashing currentTimeMs).map
+        withoutReason =
+      (validateAttesterSlashing config checks seen store slashing currentTimeMs).map
+        withoutReason := by
+  -- Both orders read the clock first, so an error or a closed topic gives one outcome.
+  cases clock : attesterSlashingsOpen config store currentTimeMs with
+  | error e =>
+    unfold validateAttesterSlashingCheapFirst validateAttesterSlashing
+    simp [clock, bind, Except.bind]
+  | ok opened =>
+  cases opened
+  · unfold validateAttesterSlashingCheapFirst validateAttesterSlashing
+    simp [clock, bind, Except.bind, pure, Except.pure]
   cases head : store.headState config with
   | error e =>
-    -- Both orders read the head state after the same two checks, so they fail alike.
+    -- Both orders read the head state after the same three checks, so they fail alike.
     unfold validateAttesterSlashingCheapFirst validateAttesterSlashing
-    simp only [head, bind, Except.bind, pure, Except.pure, ignoreUnless_andThenM,
-      rejectUnless_andThenM]
+    simp only [clock, head, bind, Except.bind, pure, Except.pure, ignoreUnless, ↓reduceIte,
+      andThenM]
   | ok state =>
     by_cases range1 : indicesInRange state slashing.attestation1 = true
     · -- An attestation whose indices name validators is checked without error.
@@ -147,8 +167,9 @@ theorem validateAttesterSlashingCheapFirst_withoutReason :
         have shape2 : indicesWellShaped slashing.attestation2 = false → valid2 = false :=
           fun bad => Except.ok.inj (attestation2.symm.trans
             (isValidIndexedAttestation_of_indicesWellShaped_eq_false bad))
-        rw [validateAttesterSlashingCheapFirst_eq head attestation1 attestation2,
-          validateAttesterSlashing_eq head attestation1 attestation2, range1, range2]
+        rw [validateAttesterSlashingCheapFirst_eq clock head attestation1 attestation2,
+          validateAttesterSlashing_eq clock head attestation1 attestation2, range1, range2]
+        simp only [ignoreUnless_andThen]
         -- What is left is a chain of boolean checks, the same checks in both orders.
         generalize (slashableIndices slashing).any (!seen.attesterSlashingIndices.contains ·) =
           fresh
@@ -163,32 +184,35 @@ theorem validateAttesterSlashingCheapFirst_withoutReason :
           exact absurd (shape2 rfl) (by decide)
       · -- The second range rejects, after a first validity check that cannot fail.
         unfold validateAttesterSlashingCheapFirst validateAttesterSlashing
-        simp only [head, attestation1, range1, range2, bind, Except.bind, pure, Except.pure,
-          Except.mapError, rejectUnless, Bool.false_eq_true, ↓reduceIte, andThenM]
+        simp only [clock, head, attestation1, range1, range2, bind, Except.bind, pure,
+          Except.pure, Except.mapError, rejectUnless, ignoreUnless, Bool.false_eq_true,
+          ↓reduceIte, andThenM]
         repeat' split
         all_goals simp_all [withoutReason, Except.map]
     · -- The first range rejects in both orders.
       unfold validateAttesterSlashingCheapFirst validateAttesterSlashing
-      simp only [head, range1, bind, Except.bind, pure, Except.pure, rejectUnless,
-        Bool.false_eq_true, ↓reduceIte, andThenM]
+      simp only [clock, head, range1, bind, Except.bind, pure, Except.pure, rejectUnless,
+        ignoreUnless, Bool.false_eq_true, ↓reduceIte, andThenM]
 
 /-- The cheapest order accepts exactly the attester slashings that the topic accepts. -/
-theorem validateAttesterSlashingCheapFirst_eq_accept_iff :
-    validateAttesterSlashingCheapFirst config checks seen store slashing = .ok accept ↔
-      validateAttesterSlashing config checks seen store slashing = .ok accept := by
+theorem validateAttesterSlashingCheapFirst_eq_accept_iff {currentTimeMs : UInt64} :
+    validateAttesterSlashingCheapFirst config checks seen store slashing currentTimeMs =
+        .ok accept ↔
+      validateAttesterSlashing config checks seen store slashing currentTimeMs = .ok accept := by
   have same := validateAttesterSlashingCheapFirst_withoutReason (config := config)
     (checks := checks) (seen := seen) (store := store) (slashing := slashing)
+    (currentTimeMs := currentTimeMs)
   constructor
   · intro accepted
     rw [accepted] at same
     revert same
-    cases validateAttesterSlashing config checks seen store slashing with
+    cases validateAttesterSlashing config checks seen store slashing currentTimeMs with
     | error => intro same; cases same
     | ok result => cases result <;> intro same <;> first | rfl | cases same
   · intro accepted
     rw [accepted] at same
     revert same
-    cases validateAttesterSlashingCheapFirst config checks seen store slashing with
+    cases validateAttesterSlashingCheapFirst config checks seen store slashing currentTimeMs with
     | error => intro same; cases same
     | ok result => cases result <;> intro same <;> first | rfl | cases same
 

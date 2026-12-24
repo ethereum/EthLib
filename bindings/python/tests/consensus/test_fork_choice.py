@@ -22,6 +22,11 @@ from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choice"
 
+# The v1.7.2 cases of EIP-8560 that run with `ATTESTER_SLASHINGS_DISABLED_EPOCH` at 0.
+# The release sets that epoch to 0 in their tests but leaves it out of their `config.yaml`.
+# So the harness sets it, and their test ids carry the suffix `[harness E=0]`.
+HARNESS_E0 = frozenset({"on_block_rejects_attester_slashing"})
+
 # The handlers that EthLib runs, and the forks at which it runs them.
 HANDLERS = (
     "deposit_with_reorg",
@@ -286,6 +291,12 @@ def run_case(preset: str, fork: str, case: Path, compliance: bool = False) -> No
     gloas = SPECIFIED.index(fork) >= SPECIFIED.index("gloas")
     if compliance and gloas:
         config = {"GLOAS_FORK_EPOCH": 0}
+    if case.name in HARNESS_E0:
+        # A harness override, not a network configuration.
+        config = {
+            **(config or {}),
+            **replacements({"ATTESTER_SLASHINGS_DISABLED_EPOCH": 0}, preset),
+        }
     meta = _load(case / "meta.yaml") if (case / "meta.yaml").exists() else {}
     setting = (meta or {}).get("bls_setting", 0)
     # Setting 2 marks placeholder signatures, which the case must not check.
@@ -356,7 +367,10 @@ def _cases() -> list[pytest.ParameterSet]:
     for steps in sorted(FILES.rglob("steps.yaml")):
         case = steps.parent
         preset, fork = case.relative_to(FILES).parts[:2]
-        cases.append(pytest.param(preset, fork, case, id=case.relative_to(FILES).as_posix()))
+        path = case.relative_to(FILES).as_posix()
+        if case.name in HARNESS_E0:
+            path += "[harness E=0]"
+        cases.append(pytest.param(preset, fork, case, id=path))
     return cases
 
 
@@ -875,3 +889,62 @@ def test_fast_confirmation_discount_bound():
     boosted = confirm(6, 100)[-1]
     assert isinstance(boosted, consensus.ForkChoiceError)
     assert boosted.code == 53
+
+
+# The Fulu gossip cases of a valid block and of a valid attester slashing, on one state.
+_FULU_GOSSIP = FILES.parent / "gossip" / "minimal" / "fulu" / "networking"
+
+
+@pytest.mark.parametrize("epoch, admitted", [(1, True), (0, False)])
+def test_on_block_at_fulu_boundary(epoch: int, admitted: bool):
+    # The block of slot 1, in epoch 0, carries the valid attester slashing of the other case.
+    case = (
+        _FULU_GOSSIP / "gossip_beacon_block" / "pyspec_tests" / "gossip_beacon_block__valid_block"
+    )
+    other = (
+        _FULU_GOSSIP
+        / "gossip_attester_slashing"
+        / "pyspec_tests"
+        / "gossip_attester_slashing__valid"
+    )
+    meta = _load(case / "meta.yaml")
+    state = _read(case, "state")
+    signed = consensus.api_json(
+        "minimal", FORKS["fulu"], "SignedBeaconBlock", _read(case, meta["messages"][0]["message"])
+    )
+    assert signed["message"]["slot"] == "1"
+    signed["message"]["body"]["attester_slashings"] = [
+        consensus.api_json(
+            "minimal",
+            FORKS["fulu"],
+            "AttesterSlashing",
+            _read(other, _load(other / "meta.yaml")["messages"][0]["message"]),
+        )
+    ]
+    # The new body changes the state after the block, so the block takes that state's root.
+    encoded = consensus.api_ssz("minimal", FORKS["fulu"], "BeaconBlock", signed["message"])
+    root = consensus.compute_new_state_root("minimal", FORKS["fulu"], state, encoded, verify=False)
+    signed["message"]["state_root"] = "0x" + root.hex()
+    config = replacements(
+        {**_load(case / "config.yaml"), "ATTESTER_SLASHINGS_DISABLED_EPOCH": epoch}, "minimal"
+    )
+    outcomes = consensus.fork_choice(
+        "minimal",
+        FORKS["fulu"],
+        state,
+        # The anchor of a gossip case is signed; its message starts after the offset and signature.
+        _read(case, meta["blocks"][0]["block"])[100:],
+        [
+            ("tick", 6),
+            ("block", consensus.api_ssz("minimal", FORKS["fulu"], "SignedBeaconBlock", signed)),
+        ],
+        verify=False,
+        config=config,
+    )
+    if admitted:
+        # The store adds the block, then runs the slashing that it carries.
+        assert outcomes[1] == [None, None]
+    else:
+        (error,) = outcomes[1]
+        assert isinstance(error, consensus.ForkChoiceError)
+        assert error.code == 54  # attesterSlashingsDisabled
