@@ -26,31 +26,31 @@ open Base Uint64
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
   {state after : BeaconState preset fork}
 
-/-- One step of a successful pass over the pending consolidations, from the first entry.
-
-The pass reads the source of the entry, then takes one of three branches. -/
+/-- How a successful pass over the pending consolidations treats its first entry. -/
 theorem passPendingConsolidations_steps {nextEpoch : Epoch} {consolidation : PendingConsolidation}
     {rest : List PendingConsolidation} {result : BeaconState preset fork × Nat}
     -- The pass over `consolidation :: rest` succeeds with `result`.
     (computed : passPendingConsolidations nextEpoch state (consolidation :: rest) = .ok result) :
     -- The pass reads the source `source` of the entry.
     ∃ source, getValidator state consolidation.sourceIndex = .ok source ∧
-      -- Either the source is slashed, and the pass drops the entry and goes on with `rest`.
+      -- Either the source is slashed, and the pass drops the entry.
       ((source.slashed ∧ ∃ passed read,
+          -- The pass goes on with `rest` and counts the entry as read.
           passPendingConsolidations nextEpoch state rest = .ok (passed, read) ∧
           result = (passed, read + 1)) ∨
         -- Or the source cannot yet withdraw in the next epoch, and the pass stops there.
         (¬source.slashed ∧ nextEpoch < source.withdrawableEpoch ∧ result = (state, 0)) ∨
-        -- Or the pass reads the balance `balance` of the source.
+        -- Or the source is not slashed and can withdraw in the next epoch.
         ¬source.slashed ∧ ¬nextEpoch < source.withdrawableEpoch ∧
+          -- The pass reads the balance `balance` of the source.
           ∃ balance lowered raised passed read,
             getBalance state consolidation.sourceIndex = .ok balance ∧
-            -- It moves `min balance source.effectiveBalance` from the source to the target.
+            -- The smaller of `balance` and the effective balance moves from source to target.
             decreaseBalance state consolidation.sourceIndex
               (min balance source.effectiveBalance) = .ok lowered ∧
             increaseBalance lowered consolidation.targetIndex
               (min balance source.effectiveBalance) = .ok raised ∧
-            -- It goes on with `rest` from `raised`.
+            -- It goes on with `rest` from `raised` and counts the entry as read.
             passPendingConsolidations nextEpoch raised rest = .ok (passed, read) ∧
             result = (passed, read + 1)) := by
   simp only [passPendingConsolidations, bind_ok_iff, liftAccessor_ok] at computed
@@ -62,10 +62,10 @@ theorem passPendingConsolidations_steps {nextEpoch : Epoch} {consolidation : Pen
   split at computed
   · exact .inr (.inl ⟨by assumption, by assumption, (Except.ok.inj computed).symm⟩)
   simp only [bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨balance, read, lowered, lowerOk, raised, raiseOk, ⟨passed, count⟩, recur, computed⟩ :=
-    computed
-  exact .inr (.inr ⟨by assumption, by assumption, balance, lowered, raised, passed, count, read,
-    lowerOk, raiseOk, recur, (Except.ok.inj computed).symm⟩)
+  obtain ⟨balance, balanceOk, lowered, lowerOk, raised, raiseOk, ⟨passed, read⟩, recur,
+    computed⟩ := computed
+  exact .inr (.inr ⟨by assumption, by assumption, balance, lowered, raised, passed, read,
+    balanceOk, lowerOk, raiseOk, recur, (Except.ok.inj computed).symm⟩)
 
 /-- A pending-consolidation pass composes its actual balance transfers. -/
 theorem passPendingConsolidations_of {nextEpoch : Epoch}

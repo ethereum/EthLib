@@ -284,10 +284,8 @@ private theorem pass_total {fork : Fork} (epoch : Epoch) (n : Nat) :
     have size2 := (sameSizes_increaseBalance raise).2
     have later := ih raised t m rest (by omega)
     refine ⟨later.1, later.2.trans ?_⟩
-    have located : s.balances.data[c.sourceIndex.toNat]? = some balance := by
-      unfold getBalance at readBalance
-      split at readBalance <;> cases readBalance
-      assumption
+    have located : s.balances.data[c.sourceIndex.toNat]? = some balance :=
+      getBalance_eq_ok_iff.mp readBalance
     have sourceIn : c.sourceIndex.toNat < n := by
       rw [← size]
       exact (Array.getElem?_eq_some_iff.mp located).1

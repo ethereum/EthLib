@@ -331,13 +331,13 @@ theorem shareSum_passPendingConsolidations
     exact Nat.le_refl _
   | consolidation :: rest, s, result, sources, computed => by
     obtain ⟨source, read, ⟨-, _, _, recur, rfl⟩ | ⟨-, -, rfl⟩ |
-      ⟨slashed, ready, _, _, raised, _, _, held, loweredEq, raisedEq, recur, rfl⟩⟩ :=
+      ⟨notSlashed, ready, _, _, raised, _, _, held, loweredEq, raisedEq, recur, rfl⟩⟩ :=
       passPendingConsolidations_steps computed
     · exact (shareSum_passPendingConsolidations late
         (fun c member => sources c (List.mem_cons_of_mem _ member)) recur :)
     · exact Nat.le_refl _
     -- The source is unslashed, has an exit and can withdraw by the next epoch.
-    have unslashed : source.slashed = false := by simpa using slashed
+    have unslashed : source.slashed = false := by simpa using notSlashed
     have withdrawable : source.withdrawableEpoch.toNat ≤ epoch := by
       have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp ready)
       omega
