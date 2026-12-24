@@ -57,6 +57,7 @@ def message : EnrError → String
   | .invalidPort key _ =>
     s!"the {hexString key.data.toList} entry is not a big-endian integer below 2^16 " ++
       "without leading zeros"
+  | .seqExhausted => "sequence number is 2^64 - 1 and cannot increase"
 
 /-- A rejected record reaches Python with its code, and its message names the fault. -/
 instance : ExportError EnrError where

@@ -2811,7 +2811,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The record of a text form.\n\nIt fails unless the text is `enr:`, then the base64 of bytes that the decoder accepts."},
@@ -3117,7 +3118,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring": "The sequence number of a record."},
   {"summary":
@@ -3146,7 +3148,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "Whether a record is a valid v4 record: its signature verifies under its public key.\n\nThe signature is on the Keccak-256 hash of the RLP encoding of the content.\n\nThe RLP decoder accepts only canonical bytes, so for a decoded record this is what was signed.\n\nECDSA accepts a high `s` here, since the EIP adds no low-s rule."},
@@ -3176,7 +3179,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The node ID of a v4 record: the Keccak-256 hash of `x` then `y` of its public key.\n\nIt does not check the signature."},
@@ -3206,7 +3210,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The bytes of a record, signed again with a private key by the \"v4\" scheme.\n\nThe decoder reads the record first, and its signature is replaced."},
@@ -3236,7 +3241,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The bytes of a new \"v4\" record of a private key, a sequence number and other pairs.\n\nThe other pairs come as the RLP list `[k1, v1, k2, v2, ...]`, in key order."},
@@ -3267,7 +3273,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]},
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]},
     {"type": "EthLib.Networking.Enr.EntryError",
      "codes":
      [{"constructor": "missing", "code": 101},
@@ -3303,7 +3310,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The fork identifier of the \"eth\" entry of a record, as its hash and its next fork.\n\nIt is `None` without the entry, and an entry that does not start with one has code 0."},
@@ -3334,7 +3342,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The IPv4 and IPv6 endpoints of a record, each `None` when its address is absent.\n\nAn endpoint is its address, then its TCP, UDP and QUIC ports, each `None` when absent.\n\nThe IPv6 endpoint takes the `tcp` and `udp` ports when `tcp6` and `udp6` are absent.\n\nIt does not check the signature."},
@@ -3364,7 +3373,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The libp2p and discovery multiaddrs of a record in binary; the signature is not checked."},

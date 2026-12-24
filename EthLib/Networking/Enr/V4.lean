@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Uint64
 public import EthLib.Networking.Enr.Record
 public import EthLib.Cryptography.Secp256k1.Address
 public import EthLib.Cryptography.Secp256k1.Ecdsa
@@ -9,7 +10,7 @@ public import EthLib.Cryptography.Ecdsa.Encoding
 /-!
 # `Networking.Enr.V4`
 
-The v4 identity scheme of node records: the signature and the node ID.
+The v4 identity scheme of node records: the signature, the node ID and the update.
 
 The source is the section v4 Identity Scheme of [EIP-778][eip-778].
 
@@ -139,5 +140,18 @@ def makeRecordV4 (sk : Fn) (seq : UInt64) (pairs : List (ByteArray × Item)) :
   -- RLP Encoding: at most 300 bytes, so EthLib refuses a larger record here, as the decoder would.
   if MAX_RECORD_SIZE < bytes.size then throw (.tooLarge bytes.size)
   return r
+
+/-- The record after `r`: the other pairs `pairs`, signed with the private key `sk`.
+
+Its sequence number is that of `r` plus one, and the builder above checks its pairs.
+
+It fails when the sequence number is `2^64 - 1`, and on a record of more than 300 bytes. -/
+def updateV4 (sk : Fn) (r : Enr) (pairs : List (ByteArray × Item)) : Except EnrError Enr := do
+  -- `seq`: "Nodes should increase the number whenever the record changes and republish the record."
+  --
+  -- `seq` is a 64-bit unsigned integer, so EthLib refuses to pass `2^64 - 1` instead of wrapping.
+  let seq ← (Base.Uint64.addChecked r.seq 1).mapError fun _ => .seqExhausted
+  -- The builder signs the new content, and it checks the order of the keys and the size.
+  makeRecordV4 sk seq pairs
 
 end EthLib.Networking.Enr
