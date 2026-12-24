@@ -353,7 +353,7 @@ theorem vectorSlices_offsets {element : Desc} {length : Nat} {data : Bytes} {sli
   · cases read
   · omega
 
-/-- Each decoded slice fits the input and the count respects the list limit. -/
+/-- What cutting a list establishes about the count of its slices. -/
 theorem listSlices_facts {element : Desc} {limit : Option Nat} {data : Bytes} {slices : List Bytes}
     -- The decoder split the input into these slices.
     (read : listSlices element limit data = .ok slices) :

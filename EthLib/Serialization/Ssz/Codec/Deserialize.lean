@@ -37,7 +37,9 @@ def FixedPartSlot.held : FixedPartSlot → Bytes
   | .offset _ => .empty
 
 
-/-- Read a little-endian integer from a range that holds all its bytes.
+/-- Little-endian bytes read back as an unsigned integer.
+
+The read takes `width` bytes from `start`, and the data must hold all of them.
 
 A width of zero needs no bytes, wherever the read starts. -/
 def readUint (data : Bytes) (start width : Nat) (room : width ≤ data.size - start) : Nat :=
@@ -47,6 +49,8 @@ def readUint (data : Bytes) (start width : Nat) (room : width ≤ data.size - st
 def readOffsets (data : Bytes) (count : Nat) (room : count * bytesPerOffset ≤ data.size) :
     List Nat :=
   -- Offset `i` is the little-endian uint32 at bytes `4i` to `4i + 4`.
+  --
+  -- The spans between offsets are checked later, as a whole.
   List.ofFn fun i : Fin count =>
     readUint data (i.val * bytesPerOffset) bytesPerOffset (by unfold bytesPerOffset at *; omega)
 
