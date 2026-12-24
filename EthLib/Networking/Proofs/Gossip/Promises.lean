@@ -62,11 +62,7 @@ def FirstDelivered (id : MessageId) (events : List (PeerId × ScoreEvent)) : Pro
 open scoped Classical in
 /-- Follow one promise until a first delivery, a decay that forgets its peer, or a late heartbeat.
 
-At each earlier step the routers differ only by that occurrence.
-
-A first delivery of the ID, or a decay that forgets the advertiser, makes them equal.
-
-An overdue heartbeat leaves them equal, except for one more behaviour penalty of the advertiser. -/
+At each earlier step the routers differ only by that occurrence. -/
 def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRouter) :
     List ScoredCall → Prop
   | [] => r.router = without.router ∧ OneExtraPromise q id d r.scoreState without.scoreState
@@ -76,8 +72,10 @@ def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRou
     let later := TracksPromise q id d next other rest
     r.router = without.router ∧ OneExtraPromise q id d r.scoreState without.scoreState ∧
       match a with
+      -- A first delivery of the ID makes the routers equal.
       | .receiveRpc .. =>
         if FirstDelivered id (a.run r).2.events then next = other else later
+      -- A decay that forgets the advertiser makes them equal too.
       | .decay _ now =>
         if (r.scoreState.entry q).expires.all (now < ·) then later else next = other
       | .heartbeat _ _ _ _ _ now =>
@@ -87,7 +85,7 @@ def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRou
           next.scoreState.deliveries = other.scoreState.deliveries ∧
           next.scoreState.promises = other.scoreState.promises ∧
           (q, id, d) ∉ next.scoreState.promises ∧
-          -- The peer of the promise gets one more behaviour penalty, and no other peer changes.
+          -- The peer of the promise gets one more behaviour penalty, and no other entry changes.
           (∀ peer, peer ≠ q → next.scoreState.entry peer = other.scoreState.entry peer) ∧
           next.scoreState.entry q =
             { other.scoreState.entry q with
@@ -225,7 +223,7 @@ private theorem OneExtraPromise.overdue (h : OneExtraPromise q id d s t) (now : 
     -- The deliveries and the promises left agree.
     (s.breakPromises now).deliveries = (t.breakPromises now).deliveries ∧
     (s.breakPromises now).promises = (t.breakPromises now).promises ∧
-    -- No other peer changes.
+    -- No other entry changes.
     (∀ peer, peer ≠ q →
       (s.breakPromises now).entry peer = (t.breakPromises now).entry peer) ∧
     -- The peer of the promise gets one more behaviour penalty.

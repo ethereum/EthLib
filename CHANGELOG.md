@@ -10,9 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `tracksPromise_of_receiveRpc` (new, `Networking/Proofs/Gossip/Promises.lean`) follows one IWANT promise across scored router calls, including disconnections and decay ([#7238](https://github.com/ethereum/EthLib/pull/7238)).
-  `OneExtraPromise.tracksPromise` (new, same file) states the same for any two scores that differ by one promise occurrence.
+  `OneExtraPromise.tracksPromise` (new, same file) states the same for two scored routers with the same router state, whose scores differ by one promise occurrence.
   A first delivery fulfils the promise, and decay can erase it when the advertiser's retained score expires.
-  Each promise still pending at the first heartbeat past its deadline adds one to the advertiser's behaviour penalty counter, and changes nothing else.
+  A promise still pending at the first heartbeat past its deadline is removed there.
+  The advertiser's behaviour penalty counter is then one higher than in the same run without that promise, and no other entry differs.
   No existing statement changes.
 
 - In Lean, from Glamsterdam, SELFDESTRUCT with less gas than the price that it checks before it reads the beneficiary halts the frame ([#7236](https://github.com/ethereum/EthLib/pull/7236)).
