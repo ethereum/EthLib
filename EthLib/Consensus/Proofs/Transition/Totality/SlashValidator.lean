@@ -304,4 +304,26 @@ theorem slashingTurn_kept {config : Config} {checks : SignatureChecks}
   exact ⟨input, started, turnKeeps.1, turnKeeps.2.2.1,
     getBeaconProposerIndex_of_kept turnKeeps.2.2.1 turnKeeps.2.1 turnKeeps.2.2.2⟩
 
+/-- The state that a block reaches among its attester slashings has the keys before the block. -/
+theorem SlashingTurn.validatorKeys_eq {config : Config}
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
+    -- The block reaches `turn` after its proposer slashings and first `j` attester slashings.
+    (turned : SlashingTurn config checks engine state block j turn) :
+    -- `turn` has the keys of `state`.
+    validatorKeys turn = validatorKeys state := by
+  obtain ⟨input, proposed, started, proposersOk, slashingsOk⟩ := turned
+  rw [← Array.foldlM_toList] at proposersOk
+  have frame := (BlockFrame.foldlM (fun _ _ _ ok => frame_processProposerSlashing ok)
+    proposersOk).trans
+      (BlockFrame.foldlM (fun _ _ _ ok => frame_processAttesterSlashing ok) slashingsOk)
+  have sizes := SameSizes.trans
+    (foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk)
+    (foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) slashingsOk)
+  exact (validatorKeys_eq_of_prefix_size frame.pubkeysPrefix sizes.1).trans
+    (validatorKeys_eq_of_prefix_size (frame_operationsInput started).pubkeysPrefix
+      started.validators_size_eq)
+
 end EthLib.Consensus

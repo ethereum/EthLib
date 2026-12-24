@@ -2009,6 +2009,130 @@ theorem indexKept_processBlockExecution {engine : ExecutionEngine preset fork}
 
 end Index
 
+section StartIndex
+
+variable {fork : Fork} {state after : BeaconState preset fork}
+
+/-- A step that keeps the index of the first deposit request. -/
+def StartKept (state after : BeaconState preset fork) : Prop :=
+  after.depositRequestsStartIndex = state.depositRequestsStartIndex
+
+theorem StartKept.refl (state : BeaconState preset fork) : StartKept state state := rfl
+
+theorem StartKept.trans {first second third : BeaconState preset fork}
+    (one : StartKept first second) (two : StartKept second third) : StartKept first third :=
+  Eq.trans two one
+
+private theorem startKept_setBalance {index : ValidatorIndex} {balance : Gwei}
+    (set : state.setBalance index balance = .ok after) : StartKept state after := by
+  obtain ⟨_, rfl⟩ := setBalance_ok set
+  rfl
+
+private theorem startKept_increaseBalance {index : ValidatorIndex} {delta : Gwei}
+    (computed : increaseBalance state index delta = .ok after) : StartKept state after := by
+  obtain ⟨_, set⟩ := increaseBalance_ok computed
+  exact startKept_setBalance set
+
+private theorem startKept_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
+    (computed : decreaseBalance state index delta = .ok after) : StartKept state after := by
+  obtain ⟨_, set⟩ := decreaseBalance_ok computed
+  exact startKept_setBalance set
+
+private theorem startKept_setValidatorAt {position : Nat} {validator : Validator}
+    (set : state.setValidatorAt position validator = .ok after) : StartKept state after := by
+  obtain ⟨_, rfl⟩ := setValidatorAt_ok set
+  rfl
+
+private theorem startKept_setValidator {index : ValidatorIndex} {validator : Validator}
+    (set : state.setValidator index validator = .ok after) : StartKept state after :=
+  startKept_setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])
+
+private theorem startKept_initiateValidatorExit {index : ValidatorIndex}
+    (computed : initiateValidatorExit config state index = .ok after) : StartKept state after := by
+  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
+  · exact .refl _
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
+    obtain ⟨_, rfl⟩ := setValidator_ok set
+    rfl
+
+theorem startKept_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
+    {withdrawalCredentials : Bytes32} {amount : Gwei}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    StartKept state after := by
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  rfl
+
+/-- Every step of an epoch that the frame laws name keeps the start of the deposit requests. -/
+theorem startKeptLaws : EpochFrameLaws (@StartKept preset fork) where
+  refl := .refl
+  trans := .trans
+  setValidatorAt set _ _ _ _ _ := startKept_setValidatorAt set
+  increaseBalance := startKept_increaseBalance
+  decreaseBalance := startKept_decreaseBalance
+  initiateValidatorExit := startKept_initiateValidatorExit
+  addValidatorToRegistry added _ := startKept_addValidatorToRegistry added
+  eth1DataVotes _ _ := rfl
+  inactivityScores _ _ := rfl
+  slashings _ _ := rfl
+  randaoMixes _ _ := rfl
+  historicalRoots _ _ := rfl
+  historicalSummaries _ _ := rfl
+  participationRecords _ := rfl
+  pendingDeposits _ _ _ := rfl
+  pendingConsolidations _ _ := rfl
+  syncCommittees _ _ _ := rfl
+  proposerLookahead _ _ := rfl
+  ptcWindow _ _ := rfl
+
+theorem startKept_slashValidator {slashedIndex : ValidatorIndex}
+    {whistleblowerIndex : Option ValidatorIndex}
+    (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
+    StartKept state after := by
+  obtain ⟨run, rfl⟩ := slashValidator_ok computed
+  have marked : StartKept run.marked { run.marked with slashings := run.slashings } := rfl
+  rw [run.result_writes]
+  exact (startKept_initiateValidatorExit run.exitedOk).trans <|
+    (startKept_setValidator run.markedOk).trans <| marked.trans <|
+    (startKept_decreaseBalance run.loweredOk).trans <|
+    (startKept_increaseBalance run.raisedOk).trans <|
+    (startKept_increaseBalance run.whistleblowerPaidOk).trans rfl
+
+theorem startKept_processAttestation {attestation : Attestation preset fork}
+    {parentSlot : Slot}
+    (computed : processAttestation config checks state parentSlot attestation = .ok after) :
+    StartKept state after := by
+  by_cases altair : Fork.altair ≤ fork
+  · rw [processAttestation_of_altair altair] at computed
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    have last : StartKept run.raised run.result := by
+      rw [run.result_writes]
+      rfl
+    refine StartKept.trans ?_ ((startKept_increaseBalance run.raisedOk).trans last)
+    rw [setEpochParticipation_eq]
+    rfl
+  obtain ⟨_, _, _, _, _, recorded, _⟩ :=
+    processAttestation_records (Nat.lt_of_not_le altair) computed
+  have kept := recordPendingAttestation_ok recorded
+  split at kept <;>
+  · obtain ⟨_, rest⟩ := kept
+    rw [← rest]
+    rfl
+
+theorem startKept_processBlockExecution {engine : ExecutionEngine preset fork}
+    {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
+    (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
+    StartKept state after := by
+  refine processBlockExecution_of_writes StartKept (.refl _) .trans (fun withdrawn => ?_)
+    (fun _ _ => rfl) computed
+  refine processWithdrawals_of StartKept (.refl _) (fun _ applied => ?_) withdrawn
+  refine applyExpectedWithdrawals_of_setters StartKept .refl .trans (fun ok => ?_)
+    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun _ _ => rfl) applied
+  rw [applyWithdrawal_eq ok]
+  rfl
+
+end StartIndex
+
 end BlockLedger
 
 end EthLib.Consensus

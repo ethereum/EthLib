@@ -9675,6 +9675,19 @@ The slashing then fails at its last check exactly when no validator in both is s
 The condition on the keys is the caller's.
 It fails when the slashing state holds another key at a signer's position, as a branch that registered another validator there does, or when the position is past its registry.
 On one chain the registry keeps its keys as a prefix, so the condition holds for each signer inside the registry of the later state (`isValidIndexedAttestation_of_keys`).
+From Electra until Gloas, it also holds between two branches of a chain, for each signer inside the registry of the slashing state (`validatorKeys_prefix_or_prefix_of_branches`, `Consensus/Proofs/Transition/BranchKeys.lean`).
+The branches split from a common state at Electra or later, and may cross the upgrade to Fulu.
+That state has the invariant that every chain from genesis keeps (`Run.invariant`).
+At least one branch has finalized no epoch that starts at or after the slot of that state.
+That branch then applies no deposit request made after the split, since an epoch applies only deposits up to the first slot of its finalized epoch ([`process_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/electra/beacon-chain.md#new-process_pending_deposits)).
+The premise is weakest when the common state is the last state that both branches share; an earlier one can fail it even when both branches finalize the same checkpoint.
+No further deposit from the old Eth1 mechanism can enter through a block after the common state.
+In Electra this means that the deposit index has reached the start index of the deposit requests, not only the deposit count of the last vote ([`process_operations`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/electra/beacon-chain.md#modified-process_operations)).
+The two branches may process pending deposits at different paces.
+`processAttesterSlashing_eq_noneSlashed_iff_of_branches` (`DirectSafety/Includable.lean`) uses this in place of the condition on the keys, and `processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks` (same file) states it for checks that blocks accepted, and for a slashing tested at a state inside a block.
+It does not say that the block contains that slashing.
+The branch-prefix theorem covers no state at Gloas or later.
+At the upgrade to Gloas a pending deposit can become a builder on one branch and a validator on the other ([EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#fork-transition-onboarding)).
 `isValidIndexedAttestation_atFork_of_signerKeys` (`Consensus/Proofs/Transition/ValidatorKeys.lean`) lets the other state be at another fork.
 It carries an indexed attestation valid in a state of one fork to the other fork, with `IndexedAttestation.atFork` (`Consensus/Proofs/Containers/Attestation.lean`), which keeps its indices, data and signature.
 The upgrade of an indexed attestation to Gloas is that carry (`IndexedAttestation.upgradeToGloas_eq_atFork`, same file).

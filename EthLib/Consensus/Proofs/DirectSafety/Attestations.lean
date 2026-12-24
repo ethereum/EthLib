@@ -86,6 +86,31 @@ structure AttestationCheck {g a : ForkedBeaconState preset} (run : Run config ch
     checked.validators.data[i.toNat]? = some v ∧ v.pubkey = key
   valid : isValidIndexedAttestation config checks checked indexed = .ok true
 
+/-- A check of an indexed attestation reads the keys of the state before its block.
+
+No step of the block before the check adds a validator.
+
+Those steps come before the operations, or are slashings and earlier attestations. -/
+theorem AttestationCheck.validatorKeys_eq {g a : ForkedBeaconState preset}
+    -- A block of the run accepted a check of an indexed attestation with an index holding `key`.
+    {run : Run config checks g a} {key : BLSPubkey} (c : AttestationCheck run key) :
+    -- The check reads the keys of the state before that block.
+    validatorKeys c.checked = validatorKeys c.before :=
+  (validatorKeys_eq_of_prefix_size c.site.frame.pubkeysPrefix c.site.sameSizes.1).trans
+    (validatorKeys_eq_of_prefix_size (frame_operationsInput c.started).pubkeysPrefix
+      c.started.validators_size_eq)
+
+/-- The keys that a check of a run reads are a prefix of the keys of the last state of the run. -/
+theorem AttestationCheck.validatorKeys_prefix {g a : ForkedBeaconState preset}
+    -- A block of the run accepted a check of an indexed attestation with an index holding `key`.
+    {run : Run config checks g a} {key : BLSPubkey} (c : AttestationCheck run key) :
+    -- The keys that the check reads are a prefix of the keys of the last state.
+    validatorKeys c.checked <+: validatorKeys a.state := by
+  obtain ⟨-, post, -⟩ := run.contains_split (.block c.engine c.signed c.due c.applied) c.member
+  rw [c.validatorKeys_eq]
+  exact (validatorKeys_prefix_and_distinct_of_chainSteps
+    (.head (Step.block c.engine c.signed c.due c.applied).chainStep post.chainSteps)).1
+
 /-- A vote that the run accepted for `data` and `key` comes with a check that a block executed.
 
 The check is of an indexed attestation with the data `data`, and it accepted.
