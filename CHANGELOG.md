@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, at every fork, each frame of a transaction holds at most the execution gas of the transaction, with the price of its memory ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
-  `processTransactionWith_inv_of_gas_le` (new, `Execution/Proofs/Transactions/Depth.lean`) states it, and also holds before Tangerine Whistle, where a call passes on all the gas it asks for.
-  It rests on `step_decreases` (`Execution/Evm/Interpreter.lean`): a step of a running frame gives the message it sends less gas than the frame holds.
-  A call pays its extra price before it passes on gas, and that price exceeds the stipend when the call sends value.
+- In Lean, `processTransactionWith_inv_of_gas_le` (new, `Execution/Proofs/Transactions/Depth.lean`) states that at every fork each frame of a transaction holds at most the execution gas of the transaction, with the price of its memory ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
+  Before Tangerine Whistle a call passes on all the gas it asks for.
+  So the bound rests on `step_decreases` (`Execution/Evm/Interpreter.lean`): a step of a running frame gives the message it sends less gas than the frame holds.
+  A call pays its extra price before it passes on gas, and that price is positive and exceeds the stipend when the call sends value.
   A creation pays its base price before it passes on at most the gas it has left.
 
 - In Lean, `Aes.Gcm.size_encrypt` (new, `Cryptography/Proofs/Aes/Gcm.lean`) states that a successful GCM encryption returns a ciphertext as long as the plaintext and a tag of `t` bytes ([#7242](https://github.com/ethereum/EthLib/pull/7242)).
@@ -6880,7 +6880,7 @@ Not yet released.
 
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.
-  `processTransactionWith_inv_of_gas_le` uses it, because a step decreases the gas only at a running frame.
+  `processTransactionWith_inv_of_gas_le` uses it, because only a step of a running frame is known to give its message less gas than the frame holds.
 
 - In Lean, a halt with an error and a non-empty output, as REVERT gives, is no longer a failure in `Fails` and `StepFails` ([#7225](https://github.com/ethereum/EthLib/pull/7225)).
   The halted branch of each now also requires an empty output, so a frame whose step reverts with data is no longer `Stuck`.

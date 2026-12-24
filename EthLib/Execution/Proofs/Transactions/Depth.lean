@@ -7,7 +7,7 @@ public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.Validity
 
 /-!
-# Proofs: every frame of a transaction has a depth of at most 1024
+# Proofs: the depth and the gas of every frame of a transaction
 
 A transaction starts its message at depth 0.
 
@@ -20,8 +20,6 @@ From Tangerine Whistle, each level pays at least 100.
 It then passes on at most all but one 64th, by [EIP-150][eip150].
 
 So from Fusaka no frame that runs code is deeper than 501.
-
-At every fork, each frame holds at most the execution gas of the transaction, memory included.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
@@ -168,19 +166,19 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork}
 
 /-! ## The gas of the frames at every fork -/
 
-/-- At every fork, each frame holds at most a bound `G` on the execution gas, memory included.
+/-- At every fork, a run of a transaction keeps an invariant of frames that hold at most `G` gas.
 
 A running frame gives the message it sends less gas than it holds.
 
-So no frame holds more than the first message.
+So no frame holds more than the message of the transaction, memory included.
 
-This holds before Tangerine Whistle too, where a call passes on all the gas it asks for. -/
+Before Tangerine Whistle a call passes on all the gas it asks for, and the bound still holds. -/
 theorem processTransactionWith_inv_of_gas_le {fork : Fork}
     -- The bound `G` on the execution gas, and the invariant of the record.
     {G : Nat} (inv : σ → Prop)
     -- The update of the record at each event, at every meter.
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
-    -- A step keeps the invariant at a frame whose gas and memory price are at most `G`.
+    -- A step keeps the invariant at a frame whose gas plus the price of its memory is at most `G`.
     (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
       result s, framePotential evm ≤ G → inv s → inv (f (.step evm result) s))
     -- At every meter, the end of every message keeps the invariant.
@@ -193,7 +191,7 @@ theorem processTransactionWith_inv_of_gas_le {fork : Fork}
     (authorize : Nat → σ → σ)
     -- That update keeps the invariant at any refund.
     (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    -- The transaction gives its message at most `G` execution gas.
+    -- The transaction gives its message at most `G` gas, without any reservoir of state gas.
     (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ G)
     -- The record starts as `s`, which keeps the invariant, and `r` names the result.
     {s : σ} (start : inv s) {r : TransactionOutput × σ}

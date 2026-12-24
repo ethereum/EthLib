@@ -13515,7 +13515,8 @@ At every fork, a step of a running frame still gives the message it sends less g
 A call first pays its extra price, which is positive and exceeds the stipend when the call sends value.
 A creation first pays its base price.
 So at every fork each frame of a transaction holds at most the execution gas of the transaction with the price of its memory (`processTransactionWith_inv_of_gas_le`, `Proofs/Transactions/Depth.lean`).
-Before Tangerine Whistle no theorem bounds the depth of a frame beyond the limit of 1024, or the memory of a frame in bytes.
+Before Tangerine Whistle no theorem bounds the depth of a frame beyond the limit of 1024.
+Before Fusaka no fixed number bounds the memory of a frame in bytes, because no rule caps the gas of a transaction.
 
 A run of slots of the consensus state transition divides by constants of the preset and of the configuration, such as the slots of an epoch, the increment of an effective balance and the quotient of the churn limit.
 Python's integer division and remainder raise an error on a zero divisor, so the specification fails there.
