@@ -14,33 +14,50 @@ uv run --no-project --python 3.12 --with py-ecc==8.0.0 \
 ```
 
 The script writes RLP and Keccak-256 itself, and signs with the deterministic ECDSA of `py-ecc` 8.0.0.
-Before it writes, it checks that its helpers rebuild the record and the node ID of the EIP's test vector byte for byte.
+Before it writes, it runs two checks.
+Its Keccak-256 must give each byte-aligned digest of `ShortMsgKAT_256.txt` of the Keccak team, vendored in `bindings/python/tests/keccak/kat`.
+Its helpers must rebuild the record and the node ID of the EIP's test vector byte for byte.
 Each signature covers `keccak256([seq, k, v, ...])` with the items exactly as the record writes them.
 So a record whose only fault is its encoding still carries a signature of its key.
 
+## Fields
+
 `cases.json` lists the cases.
-Each case gives its `name`, a one-line `description`, the `record` in hex, and three verdicts:
+Each case gives its `name`, a one-line `description` and the `record` in hex.
+Then it gives the result of each check, in order, with `null` for a check that is not reached:
 
-- `decodes`: whether the bytes are a node record at all, by §RLP Encoding.
-- `verifies`: for a record that decodes, whether it is a valid record of the "v4" scheme, by §"v4" Identity Scheme.
-- `reason`: what the case refuses, or `null`.
+- `decodes`: whether the bytes are a node record, by §RLP Encoding.
+- `seq`: the sequence number of a record that decodes.
+- `verifies`: whether the record is a valid record of the "v4" scheme, by §"v4" Identity Scheme.
+- `node_id`: the node ID, `keccak256(x || y)` of the `secp256k1` key, or `null` when the record has no compressed point of the curve.
+- `endpoints`: the IPv4 and IPv6 address of the record, each with its TCP and UDP port, or `null` when an entry is malformed.
+  "If no `tcp6` / `udp6` port is provided, the `tcp` / `udp` port applies to both IP addresses."
+- `reason`: the first check that fails, or `null`.
+- `basis`: `eip` when the EIP's text decides the verdict, and `reading` when EthLib reads it from a rule that the EIP leaves open.
 
-The reasons are these:
+## Reasons
 
 - `signature_length`: the "v4" signature is 64 bytes, `r || s`.
+- `signature`: the 64 bytes are no signature of the content by the key, as for `s = 0`, `r = n`, or a `seq` that was not signed.
 - `public_key`: `secp256k1` is a compressed point of the curve, 33 bytes.
-- `unsorted_keys` and `repeated_key`: the pairs are sorted by key, and each key is present once.
-- `too_large`: a record has at most 300 bytes.
-- `invalid_seq`: `seq` is a 64-bit unsigned integer, in canonical RLP.
-- `not_canonical_rlp`: a value is not canonical RLP, so the record is not the canonical encoding of the EIP.
-  This is EthLib's reading: the EIP does not say what happens inside a value.
-- `port`: the record verifies, but a port above 16 bits is no port of an address.
+- `unsorted_keys`, `repeated_key` and `missing_value`: the pairs are sorted by key, each key is present once, and each key has a value.
+- `invalid_seq`: `seq` is a 64-bit unsigned integer.
+- `too_large`: the maximum encoded size is 300 bytes.
+- `not_canonical_rlp`: a value is not canonical RLP.
+- `port`: the record verifies, but a port above 16 bits is no port.
 
-Two cases have no reason and are kept for their boundary.
-`signature_high_s` replaces `s` by `n - s`: the EIP asks only that the key made the signature, so the record is valid.
-`size_300_bytes` has the largest size.
-`ip6_udp_without_udp6` has `endpoints`: the IPv6 address and the UDP port that applies to it, since "If no `tcp6` / `udp6` port is provided, the `tcp` / `udp` port applies to both IP addresses."
+## Readings
 
-`bindings/python/tests/enr/test_negative_vectors.py` checks EthLib against every verdict.
+Four verdicts are EthLib's reading of a rule that the EIP leaves open:
+
+- `size_301_bytes`: the EIP says that implementations should reject a larger record, and EthLib does.
+- `seq_leading_zero`: RLP writes an integer without leading zeros (Yellow Paper, Appendix B), so EthLib refuses such a `seq`.
+- `value_not_canonical_rlp`: EthLib reads the whole record as canonical RLP, values included, and the EIP says nothing about values.
+- `port_3_bytes`: a port has 16 bits (RFC 768 for UDP, RFC 793 for TCP), and the EIP says only "big endian integer".
+
+`signature_high_s` follows the EIP: it asks only that the key made the signature, so `s` replaced by `n - s` is valid.
+A verifier with the low-s rule of EIP-2 refuses that record.
+
+`bindings/python/tests/enr/test_negative_vectors.py` checks EthLib against every field.
 
 `SHA256SUMS` pins each file.

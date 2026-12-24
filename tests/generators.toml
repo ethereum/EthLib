@@ -422,13 +422,13 @@ generator = "pyspec v1.7.0-alpha.13"
 cases = ["cases.json"]
 generator = "EthLib script on eth-ssz-specs 0.2.0"
 
-[[directories."tests/networking/enr"]]
-cases = ["cases.json"]
-generator = "EthLib script on py-ecc 8.0.0"
-
 [[directories."tests/serialization/ssz_proofs"]]
 cases = ["cases.json"]
 generator = "EthLib script on eth-ssz-specs 0.2.0"
+
+[[directories."tests/networking/enr"]]
+cases = ["cases.json"]
+generator = "EthLib script on py-ecc 8.0.0"
 
 # The cryptographic suites.
 

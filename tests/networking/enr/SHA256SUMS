@@ -1,3 +1,3 @@
 # Source: Derived from the test vector of EIP-778 at ethereum/EIPs edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
-ea32cc77a3129bcf5c5e042adb434187e9f3a6efe312459c9ae9ec68fd6266a0  cases.json
-5af6213f42d7047d482904e594d9948b0a676a1cd4fe5b4b2ad68cdc81f2c7c9  generate.py
+fd53843ae6af2d37aa3111a2b897196e2b78c93e4eb3ab5b175db0bb8b65afd0  cases.json
+683ff117f50bd6a197ad4f49c0b57b4cb2dee0820f0dc3bdb810a20e55013868  generate.py
