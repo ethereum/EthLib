@@ -206,24 +206,14 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
     unfold framePotential
     rw [size, gas_callerFrame, LawfulGasMeter.gasHeld_drain]
     omega
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
-  split at h
-  · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    exact potentialKept_skipCall aligned paid hs
-  · unfold genericCall at h
-    split at h
-    · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-      exact potentialKept_skipCall aligned (by simpa only [gas_callMessage] using paid) hs
-    · cases h
-      refine keeps_child aligned (by simpa only [gas_callMessage] using paid)
-        fun child after hres => ⟨?_, (resumeCall_gasHeld hres).1⟩
-      -- The output range fits in the grown memory, so the copy of the output keeps its size.
-      refine size_resumeCall (fun hnz => ?_) hres
-      rw [size]
-      exact le_add_expandBy_of_mod hmod ranges _ output hnz
+  rcases (finishCall_eq_ok h).2 with ⟨after, rfl, -, hs⟩ | ⟨-, -, rfl⟩
+  · exact potentialKept_skipCall aligned paid hs
+  refine keeps_child aligned (by simpa only [gas_callMessage] using paid)
+    fun child after hres => ⟨?_, (resumeCall_gasHeld hres).1⟩
+  -- The output range fits in the grown memory, so the copy of the output keeps its size.
+  refine size_resumeCall (fun hnz => ?_) hres
+  rw [size]
+  exact le_add_expandBy_of_mod hmod ranges _ output hnz
 
 /-- A step of a call instruction keeps the potential of a frame with aligned memory.
 

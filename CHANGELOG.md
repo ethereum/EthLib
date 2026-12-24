@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, five more proofs about the end of a paid call read `finishCall_eq_ok` in place of their own walk through `finishCall` ([#7232](https://github.com/ethereum/EthLib/pull/7232)).
+  They are `sends_finishCall` and `callStep_target_ne` in `Execution/Proofs/Evm/Call/StepRules.lean`, and in the same folder `keeps_finishCall` (`MemoryPaid.lean`), `shortCaller_finishCall` (`NoninterferenceRun.lean`) and `sameMoves_callStep` (`LoggedMoves.lean`).
+  No existing statement changes.
+
 - In Lean, before Altair, the Beacon API ideal attestation rewards compute at the end of each epoch of a bounded run after the genesis epoch ([#7223](https://github.com/ethereum/EthLib/pull/7223)).
   `idealAttestationRewards_ok_of_run` (new, `Consensus/Proofs/BeaconApi/RewardsRun.lean`) runs justification and finalization, as the answer does, and derives the hypotheses of `idealAttestationRewards_ok_of_lt_altair` on the state they give.
   `idealAttestationRewards_ok_mainnet` (new, same file) states it on mainnet, for a chain with blocks (`ChainHolds`) of 6500 epochs from a start epoch of at most `2^40`, with a budget of `2^57` Gwei.
