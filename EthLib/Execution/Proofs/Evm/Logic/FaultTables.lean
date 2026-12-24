@@ -48,7 +48,7 @@ The halt tactic applies all these rules but the last nine.
 namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (ErrorsMeet Fork U256 toAddressMasked)
-open GasCosts (CALL_STIPEND OPCODE_COPY_PER_WORD OPCODE_MLOAD_BASE OPCODE_MSTORE_BASE OPCODE_MSTORE8_BASE)
+open GasCosts (CALL_STIPEND OPCODE_MLOAD_BASE OPCODE_MSTORE_BASE OPCODE_MSTORE8_BASE)
 
 variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
@@ -1221,12 +1221,12 @@ theorem copyToMemory_eq_error_of_gas_lt {base : Nat} {data : ByteArray} {evm : E
     {start offset size : U256} {rest : List U256}
     -- The stack holds the start in memory, the offset in the source and the size, on top of `rest`.
     (hst : evm.stack.val = start :: offset :: size :: rest)
-    -- The frame holds less gas than `base` plus 3 gas a word plus the price of the growth of memory.
+    -- The frame holds less gas than `base` plus 3 gas a word plus the price of memory growth.
     (hgas : evm.gas < base + 3 * wordCount size.toNat +
       (extendMemory evm.memory.size [(start, size)]).cost) :
     -- The step fails out of gas.
     copyToMemory base data evm = .error .outOfGas := by
-  have hword : OPCODE_COPY_PER_WORD = 3 := rfl
+  have hword : GasCosts.OPCODE_COPY_PER_WORD = 3 := rfl
   rw [copyToMemory_cons hst]
   dsimp only
   rw [hword]
@@ -1285,11 +1285,13 @@ theorem price_shortG_of_calldatacopy {start offset size : U256} {rest : List U25
   At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
     subst hcode hpc hmem
     rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
-      instruction_calldatacopy, copyToMemory_eq_error_of_gas_lt (base := GasCosts.OPCODE_CALLDATACOPY_BASE) hst
+      instruction_calldatacopy,
+      copyToMemory_eq_error_of_gas_lt (base := GasCosts.OPCODE_CALLDATACOPY_BASE) hst
         (Nat.lt_of_le_of_lt hle hgas)]
     rfl
 
-/-- With the one-counter meter, CALLDATACOPY short of its price with memory growth halts the frame. -/
+/-- With the one-counter meter, CALLDATACOPY short of its price with memory growth halts the frame.
+-/
 theorem price_short_of_calldatacopy {start offset size : U256} {rest : List U256}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1322,7 +1324,8 @@ theorem price_shortG_of_codecopy {start offset size : U256} {rest : List U256}
   At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
     subst hcode hpc hmem
     rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
-      instruction_codecopy, copyToMemory_eq_error_of_gas_lt (base := GasCosts.OPCODE_CODECOPY_BASE) hst
+      instruction_codecopy,
+      copyToMemory_eq_error_of_gas_lt (base := GasCosts.OPCODE_CODECOPY_BASE) hst
         (Nat.lt_of_le_of_lt hle hgas)]
     rfl
 
