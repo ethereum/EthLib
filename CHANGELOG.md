@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, at every fork, each frame of a transaction holds at most the execution gas of the transaction, with the price of its memory ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, at every fork, each frame of a transaction holds at most the execution gas of the transaction, with the price of its memory ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   `processTransactionWith_inv_of_gas_le` (new, `Execution/Proofs/Transactions/Depth.lean`) states it, and holds before Tangerine Whistle, where a call passes on all the gas it asks for.
   It rests on `gas_lt_of_step_eq_child` (new, `Execution/Proofs/Evm/Call/ChildGas.lean`): a step that sends a message gives it less gas than its frame holds.
   A call pays its extra price, which exceeds the stipend, before it passes on gas, and a creation pays its base price before it passes on at most the gas it has left.
