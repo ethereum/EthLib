@@ -234,7 +234,7 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
   rw [← AttesterDuty.committeesAtSlot_eq_of_chainSteps dutyRead listed toDuty toHead fixed]
   exact ⟨(attesterDuties_epoch dutyRead listed).2.2, rfl⟩
 
-/-- Any list of exactly the subscribing validators, each once, gives the custody requirement. -/
+/-- The custody requirement applies the validator rule to the subscribers, each once. -/
 theorem subscriptionsCustodyRequirement_eq (config : Config) (state : BeaconState preset fork)
     -- The subscriptions and a list of validator indices.
     {subscriptions : List BeaconCommitteeSubscription} {indices : List ValidatorIndex}
@@ -242,6 +242,7 @@ theorem subscriptionsCustodyRequirement_eq (config : Config) (state : BeaconStat
     (distinct : indices.Nodup)
     -- It names exactly the validators that subscribed.
     (same : ∀ i, i ∈ subscriptions.map (·.validatorIndex) ↔ i ∈ indices) :
+    -- The requirement from the subscriptions is read from that list.
     subscriptionsCustodyRequirement config state subscriptions =
       match indices with
       -- A node without subscriptions keeps the ordinary requirement.

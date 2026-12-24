@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, repeated committee subscriptions for one validator cannot raise the custody requirement ([#7277](https://github.com/ethereum/EthLib/pull/7277)).
+- In Lean, repeated committee subscriptions for one validator do not change the custody requirement or its error ([#7277](https://github.com/ethereum/EthLib/pull/7277)).
   With the configuration and state fixed, `subscriptionsCustodyRequirement_congr` gives the same count or error for lists with the same validator indices.
   `subscriptionsCustodyRequirement_eq` gives the ordinary requirement for no subscriptions and otherwise applies the validator rule to each subscribing validator once.
   Both theorems are new in `Consensus/Proofs/BeaconApi/Preparation.lean`.

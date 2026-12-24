@@ -7832,10 +7832,10 @@ It is also at least the validator custody minimum, whenever that minimum is at m
 `sumEffectiveBalances_eq` shows that checking each addition gives the same result as summing the effective balances on natural numbers and checking the final sum.
 So the sum succeeds exactly when it is below `2^64` (`sumEffectiveBalances_eq_ok_iff`), and otherwise the error is overflow.
 A repeated index counts again.
-`getValidatorsCustodyRequirement_perm` shows that the order of the validators changes neither the requirement nor its error.
 An index outside the registry adds nothing.
 That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.0` includes.
 Its test is a unit test of the specification, so the vectors of that release do not cover the rule.
+`getValidatorsCustodyRequirement_perm` shows that the order of the validators changes neither the requirement nor its error.
 `advertiseCustody` gives the metadata and the status of a node after it computes its custody requirement at a slot.
 A requirement above the advertised count is advertised at once: the metadata takes it with the next sequence number, and the status gives the slot as its earliest available slot (`advertiseCustody_of_lt`).
 A requirement at most the advertised count changes nothing (`advertiseCustody_of_le`), so the advertised count is the larger of the two (`advertiseCustody_custodyGroupCount`).
@@ -11688,11 +11688,11 @@ The node also advertises its sync subnets in its node record, which is not model
 
 For custody, the [Beacon API](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/beacon_committee_subscriptions.yaml#L12-L17) says a node SHOULD use the set of validators that submitted committee subscriptions.
 From Fulu, the caller supplies the latest finalized state and all the subscriptions the node has received.
-`subscriptionsCustodyRequirement_eq` (`Consensus/Proofs/BeaconApi/Preparation.lean`) allows any list that names each subscribing validator once and no others.
+`subscriptionsCustodyRequirement_eq` (`Consensus/Proofs/BeaconApi/Preparation.lean`) computes the requirement from any list that names each subscribing validator once and no others.
 An empty list gives the ordinary custody requirement.
 For a nonempty list the validator rule applies even when every index is outside the finalized registry and the sum is zero.
 If the sum overflows, the calculation stops before division.
-Otherwise a zero balance increment gives a division by zero error.
+Otherwise a zero `BALANCE_PER_ADDITIONAL_CUSTODY_GROUP` gives a division by zero error.
 With the configuration and state fixed, only the set of validator indices matters (`subscriptionsCustodyRequirement_congr`).
 Repeating an entry, changing duties or reordering subscriptions preserves the count or the exact arithmetic error.
 
