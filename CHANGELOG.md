@@ -13,7 +13,8 @@ Not yet released.
   It reads the validator and its balance, appends one pending deposit of that balance and sets the balance and the effective balance to 0.
   The eligibility epoch of the validator becomes `FAR_FUTURE_EPOCH`.
   26 proofs that unfolded `queuePreActivation` for a successful run, `queuePreActivation_writes` and `electraKept_queuePreActivation` among them, now read it from the lemma.
-  The 26 proofs that unfolded `queuePreActivation` for a successful run, `queuePreActivation_writes` and `electraKept_queuePreActivation` among them, now read it from the lemma.
+  No existing statement changes.
+
 - In Lean, `updateRegistryEntryElectra_steps` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states the outcome of one registry update from Electra ([#7273](https://github.com/ethereum/EthLib/pull/7273)).
   After it reads the validator, the update queues it for eligibility, ejects it, activates it or leaves the state unchanged, and each case carries the checks that failed before it.
   The 18 proofs that unfolded the update for this, at 19 places, now read it from the lemma; `sameSizes_updateRegistryEntryElectra` is one of them.
