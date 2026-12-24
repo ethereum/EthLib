@@ -7059,12 +7059,14 @@ Not yet released.
   It reads the bytes with `Base.readBytes`, so it no longer reads a missing byte as zero.
   `Ssz.readOffsets data count` takes a proof of `count * bytesPerOffset ≤ data.size`, and `E2store.readInt64 data pos` a proof of `pos + 8 ≤ data.size`.
   `Ssz.readUint_lt`, `Ssz.readUint_append`, `Ssz.readUint_shift`, `Ssz.readUint_zero` and `Ssz.readUint_succ` take the bound of the read as a new argument.
-  `E2store.readInt64_bounds`, `E2store.readInt64_emod` and `E2store.readUint_eight_lt` take `pos + 8 ≤ data.size`, and `Ssz.readUint_extract` takes `start + offset + width ≤ stop`.
-  `Ssz.readUint_succ` reads the first byte as `data[start]`, and `Ssz.readUint_headOf_offset` takes the index bound and gives the offset at that index, both without a default.
+  `E2store.readInt64_bounds`, `E2store.readInt64_emod` and `E2store.readUint_eight_lt` take `pos + 8 ≤ data.size`, and `Ssz.readUint_extract` takes `offset`, `width` and `start + offset + width ≤ stop` as arguments before the colon.
+  `Ssz.readUint_succ` reads the first byte as `data[start]`, and `Ssz.readUint_headOf_offset` names its index bound and gives `(runningOffsets start parts)[index]`, both without a default.
   In the nonempty variable-size case, `Ssz.listSlices_facts` now gives an existential over the proof of `4 ≤ data.size`, which the count of slices uses to read the first offset.
   `E2store.extract_eq_flatMap` now indexes the words with `List.finRange`.
   `Ssz.tableWidth_le_of_assemble_offset` (new, `Serialization/Proofs/Ssz/Codec/Table.lean`) bounds the offset table of a written sequence of variable-size elements by its encoding.
+  The other lemmas that state a read now carry its bound in their statement, with the same arguments.
   The SSZ, E2store and history decoders give the same results and errors.
+  `Ssz.readOffsets`, `E2store.readIndex` and `History.readDynamicIndex` now build their lists with `List.ofFn`, so a proof that unfolds them uses `List.mem_ofFn` and `List.length_ofFn`.
   `Ssz.readOffsets`, `E2store.readIndex` and `readDynamicIndex` now build their lists with `List.ofFn`, so a proof that unfolds them uses `List.mem_ofFn` and `List.length_ofFn`.
   The SSZ and history decoders keep their interfaces and errors.
 - In Lean, `BeaconRoots.queryResult` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) is removed ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
