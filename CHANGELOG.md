@@ -7055,7 +7055,8 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `Ssz.readUint data start width` takes a proof of `start + width ≤ data.size` as its last argument, and reads the bytes with `Base.readBytes` instead of reading a missing byte as zero ([#7276](https://github.com/ethereum/EthLib/pull/7276)).
+- In Lean, `Ssz.readUint data start width` takes a proof of `start + width ≤ data.size` as its last argument ([#7276](https://github.com/ethereum/EthLib/pull/7276)).
+  It reads the bytes with `Base.readBytes`, so it no longer reads a missing byte as zero.
   `Ssz.readOffsets data count` takes a proof of `count * bytesPerOffset ≤ data.size`, and `E2store.readInt64 data pos` a proof of `pos + 8 ≤ data.size`.
   `Ssz.readUint_lt`, `Ssz.readUint_append`, `Ssz.readUint_shift`, `Ssz.readUint_zero` and `Ssz.readUint_succ` take the bound of the read as a new argument.
   `E2store.readInt64_bounds`, `E2store.readInt64_emod` and `E2store.readUint_eight_lt` take `pos + 8 ≤ data.size`, and `Ssz.readUint_extract` takes `start + offset + width ≤ stop`.
