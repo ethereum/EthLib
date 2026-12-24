@@ -340,34 +340,14 @@ private theorem passPendingConsolidations_fields
     subst computed
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | consolidation :: rest, state, result, computed => by
-    unfold passPendingConsolidations at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-    split at computed
-    · split at computed
-      · cases computed
-      rename_i recur
-      cases computed
-      exact (passPendingConsolidations_fields (consolidations := rest) recur :)
-    split at computed
-    · cases computed
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    split at computed
-    · cases computed
-    split at computed
-    · cases computed
-    rename_i lowered loweredOk
-    split at computed
-    · cases computed
-    rename_i raised raisedOk
-    split at computed
-    · cases computed
-    rename_i recur
-    cases computed
-    obtain ⟨_, lowerSet⟩ := decreaseBalance_ok (liftAccessor_ok.mp loweredOk)
+    obtain ⟨_, -, ⟨-, _, _, recur, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, _, _, -, loweredOk, raisedOk, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · exact (passPendingConsolidations_fields (consolidations := rest) recur :)
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, lowerSet⟩ := decreaseBalance_ok loweredOk
     obtain ⟨_, rfl⟩ := setBalance_ok lowerSet
-    obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp (liftAccessor_ok.mp raisedOk)
+    obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raisedOk
     exact (passPendingConsolidations_fields (consolidations := rest) recur :)
 
 /-- The pending consolidations change only the balances and their own queue. -/

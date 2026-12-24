@@ -275,53 +275,43 @@ private theorem pass_total {fork : Fork} (epoch : Epoch) (n : Nat) :
     exact ⟨size, rfl⟩
   | cons c cs ih =>
     intro s t read ok size
-    simp only [passPendingConsolidations, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨v, found, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ok
-      obtain ⟨⟨u, m⟩, rest, rfl, rfl⟩ := ok
-      exact ih s u m rest size
-    · split at ok
-      · cases ok
-        exact ⟨size, rfl⟩
-      · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-          Except.ok.injEq, Prod.mk.injEq] at ok
-        obtain ⟨balance, readBalance, lowered, lower, raised, raise,
-          ⟨u, m⟩, rest, rfl, rfl⟩ := ok
-        have size1 := (sameSizes_decreaseBalance lower).2
-        have size2 := (sameSizes_increaseBalance raise).2
-        have later := ih raised u m rest (by omega)
-        refine ⟨later.1, later.2.trans ?_⟩
-        have located : s.balances.data[c.sourceIndex.toNat]? = some balance := by
-          unfold getBalance at readBalance
-          split at readBalance <;> cases readBalance
-          assumption
-        have sourceIn : c.sourceIndex.toNat < n := by
-          rw [← size]
-          exact (Array.getElem?_eq_some_iff.mp located).1
-        have targetIn : c.targetIndex.toNat < n := by
-          obtain ⟨inside, _⟩ := increaseBalance_eq_ok_iff.mp raise
-          omega
-        -- The source holds at least the amount that moves.
-        have cap : (balance ⊓ v.effectiveBalance).toNat ≤
-            actualBalanceAt ⟨fork, s⟩ c.sourceIndex.toNat := by
-          simp [actualBalanceAt, located, UInt64.toNat_min]
-        let moved := (balance ⊓ v.effectiveBalance).toNat
-        have raisedAt (j : Nat) : actualBalanceAt ⟨fork, raised⟩ j =
-            actualBalanceAt ⟨fork, lowered⟩ j + if c.targetIndex.toNat = j then moved else 0 :=
-          actualBalanceAt_increaseBalance raise j
-        have loweredAt (j : Nat) : actualBalanceAt ⟨fork, lowered⟩ j +
-            (if c.sourceIndex.toNat = j then moved else 0) = actualBalanceAt ⟨fork, s⟩ j := by
-          rw [actualBalanceAt_decreaseBalance lower]
-          split_ifs with one
-          · subst one
-            omega
-          · omega
-        have up := Finset.sum_congr rfl fun j (_ : j ∈ Finset.range n) => raisedAt j
-        have down := Finset.sum_congr rfl fun j (_ : j ∈ Finset.range n) => loweredAt j
-        rw [Finset.sum_add_distrib, Finset.sum_ite_eq] at up down
-        simp only [Finset.mem_range, sourceIn, targetIn, ↓reduceIte] at up down
-        exact up.trans down
+    obtain ⟨v, found, ⟨-, _, m, rest, ⟨⟩⟩ | ⟨-, -, ⟨⟩⟩ |
+      ⟨-, -, balance, lowered, raised, _, m, readBalance, lower, raise, rest, ⟨⟩⟩⟩ :=
+      passPendingConsolidations_steps ok
+    · exact ih s t m rest size
+    · exact ⟨size, rfl⟩
+    have size1 := (sameSizes_decreaseBalance lower).2
+    have size2 := (sameSizes_increaseBalance raise).2
+    have later := ih raised t m rest (by omega)
+    refine ⟨later.1, later.2.trans ?_⟩
+    have located : s.balances.data[c.sourceIndex.toNat]? = some balance :=
+      getBalance_eq_ok_iff.mp readBalance
+    have sourceIn : c.sourceIndex.toNat < n := by
+      rw [← size]
+      exact (Array.getElem?_eq_some_iff.mp located).1
+    have targetIn : c.targetIndex.toNat < n := by
+      obtain ⟨inside, _⟩ := increaseBalance_eq_ok_iff.mp raise
+      omega
+    -- The source holds at least the amount that moves.
+    have cap : (balance ⊓ v.effectiveBalance).toNat ≤
+        actualBalanceAt ⟨fork, s⟩ c.sourceIndex.toNat := by
+      simp [actualBalanceAt, located, UInt64.toNat_min]
+    let moved := (balance ⊓ v.effectiveBalance).toNat
+    have raisedAt (j : Nat) : actualBalanceAt ⟨fork, raised⟩ j =
+        actualBalanceAt ⟨fork, lowered⟩ j + if c.targetIndex.toNat = j then moved else 0 :=
+      actualBalanceAt_increaseBalance raise j
+    have loweredAt (j : Nat) : actualBalanceAt ⟨fork, lowered⟩ j +
+        (if c.sourceIndex.toNat = j then moved else 0) = actualBalanceAt ⟨fork, s⟩ j := by
+      rw [actualBalanceAt_decreaseBalance lower]
+      split_ifs with one
+      · subst one
+        omega
+      · omega
+    have up := Finset.sum_congr rfl fun j (_ : j ∈ Finset.range n) => raisedAt j
+    have down := Finset.sum_congr rfl fun j (_ : j ∈ Finset.range n) => loweredAt j
+    rw [Finset.sum_add_distrib, Finset.sum_ite_eq] at up down
+    simp only [Finset.mem_range, sourceIn, targetIn, ↓reduceIte] at up down
+    exact up.trans down
 
 /-- A pass of pending consolidations credits exactly what it debits. -/
 private theorem consolidations_exact {fork : Fork} {s t : BeaconState preset fork}

@@ -364,39 +364,15 @@ private theorem passConsolidations_gain {f : Fork} {next : Epoch} :
     subst computed
     exact ⟨rfl, fun _ => Nat.le_add_right _ _⟩
   | consolidation :: rest, s, result, computed => by
-    unfold passPendingConsolidations at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-    rename_i source sourceOk
-    have sourceRead := getValidator_eq_ok_iff.mp (liftAccessor_ok.mp sourceOk)
-    split at computed
-    · split at computed
-      · cases computed
-      rename_i recur
-      cases computed
-      obtain ⟨same, bound⟩ := passConsolidations_gain recur
+    obtain ⟨source, sourceOk, ⟨-, _, _, recur, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨notSlashed, waiting, balance, _, raisedState, _, _, -, lowered, raised, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · obtain ⟨same, bound⟩ := passConsolidations_gain recur
       refine ⟨same, fun i => (bound i).trans ?_⟩
       simp only [List.map_cons, List.sum_cons]
       omega
-    split at computed
-    · cases computed
-      exact ⟨rfl, fun _ => Nat.le_add_right _ _⟩
-    rename_i notSlashed waiting
-    split at computed
-    · cases computed
-    split at computed
-    · cases computed
-    rename_i loweredState loweredOk
-    split at computed
-    · cases computed
-    rename_i raisedState raisedOk
-    split at computed
-    · cases computed
-    rename_i recur
-    cases computed
-    have lowered := liftAccessor_ok.mp loweredOk
-    have raised := liftAccessor_ok.mp raisedOk
+    · exact ⟨rfl, fun _ => Nat.le_add_right _ _⟩
+    have sourceRead := getValidator_eq_ok_iff.mp sourceOk
     have validators : raisedState.validators = s.validators :=
       (increaseBalance_validators raised).trans (decreaseBalance_validators lowered)
     obtain ⟨same, bound⟩ := passConsolidations_gain recur
@@ -413,7 +389,7 @@ private theorem passConsolidations_gain {f : Fork} {next : Epoch} :
       have clear : source.slashed = false := by simpa using notSlashed
       have due : source.withdrawableEpoch ≤ next := UInt64.not_lt.mp waiting
       simp [consolidationGain, sourceRead, clear, due]
-    have moved := UInt64.toNat_min ‹Gwei› source.effectiveBalance
+    have moved := UInt64.toNat_min balance source.effectiveBalance
     have later := bound i
     simp only [List.map_cons, List.sum_cons, head]
     split at up <;> split <;> omega

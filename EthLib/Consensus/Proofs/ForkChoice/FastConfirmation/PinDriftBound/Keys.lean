@@ -2014,61 +2014,50 @@ private theorem pass_credits_le_targets {f : Fork} (next : Epoch) (T : Finset �
     refine ⟨rfl, rfl, ?_⟩
     simp [creditedAt, actualBalanceAt]
   | c :: rest, s, t, read, computed => by
-    simp only [passPendingConsolidations, liftAccessor, bind_ok_iff, mapError_ok_iff] at computed
-    obtain ⟨source, sourceRead, computed⟩ := computed
+    obtain ⟨source, sourceRead, branch⟩ := passPendingConsolidations_steps computed
     have found := getValidator_eq_ok_iff.mp sourceRead
     have bound : sourceBound s next c = if source.slashed = false ∧ source.withdrawableEpoch ≤ next
         then source.effectiveBalance.toNat else 0 := by
       simp [sourceBound, found]
-    by_cases slashed : source.slashed = true
-    · simp only [slashed, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
-        Prod.mk.injEq] at computed
-      obtain ⟨⟨state', read'⟩, passed, rfl, rfl⟩ := computed
-      obtain ⟨validators, sizes, credits⟩ := pass_credits_le_targets next T rest passed
+    rcases branch with ⟨slashed, _, read', passed, ⟨⟩⟩ | ⟨-, -, ⟨⟩⟩ |
+      ⟨slashed, early, balance, lowered, raised, _, read', -, loweredOk, raisedOk, passed, ⟨⟩⟩
+    · obtain ⟨validators, sizes, credits⟩ := pass_credits_le_targets next T rest passed
       refine ⟨validators, sizes, ?_⟩
       by_cases inT : c.targetIndex.toNat ∈ T <;>
         simpa [bound, slashed, List.take_succ_cons, List.filter_cons, inT] using credits
-    · replace slashed : source.slashed = false := by simpa using slashed
-      by_cases early : next < source.withdrawableEpoch
-      · simp only [slashed, early, Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-          Except.ok.injEq, Prod.mk.injEq] at computed
-        obtain ⟨rfl, rfl⟩ := computed
-        refine ⟨rfl, rfl, ?_⟩
-        simp [creditedAt, actualBalanceAt]
-      · simp only [slashed, early, Bool.false_eq_true, ↓reduceIte, bind_ok_iff,
-          mapError_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
-        obtain ⟨balance, -, lowered, loweredOk, raised, raisedOk,
-          ⟨state', read'⟩, passed, rfl, rfl⟩ := computed
-        obtain ⟨validators, sizes, credits⟩ := pass_credits_le_targets next T rest passed
-        have sameValidators := (increaseBalance_validators raisedOk).trans
-          (decreaseBalance_validators loweredOk)
-        have step := creditedAt_transfer T loweredOk raisedOk
-        have sizeStep := (sameSizes_increaseBalance raisedOk).2.trans
-          (sameSizes_decreaseBalance loweredOk).2
-        have moved : (min balance source.effectiveBalance).toNat ≤
-            source.effectiveBalance.toNat := by
-          rw [UInt64.toNat_min]; exact Nat.min_le_right _ _
-        have restBound : (((rest.take read').filter fun c => c.targetIndex.toNat ∈ T).map
-            (sourceBound raised next)) =
-            (((rest.take read').filter fun c => c.targetIndex.toNat ∈ T).map
-              (sourceBound s next)) := by
-          congr 1
-          funext d
-          simp only [sourceBound, sameValidators]
-        refine ⟨validators.trans sameValidators, sizes.trans sizeStep, ?_⟩
-        have total := creditedAt_trans T (a := s) (b := raised) (c := state')
-        rw [restBound] at credits
-        have isDue : sourceBound s next c = source.effectiveBalance.toNat := by
-          rw [bound]; simp [slashed, UInt64.not_lt.mp early]
-        by_cases inT : c.targetIndex.toNat ∈ T
-        · simp only [inT, ↓reduceIte] at step
-          simp only [List.take_succ_cons, List.filter_cons, inT, decide_true, ↓reduceIte,
-            List.map_cons, List.sum_cons, isDue]
-          omega
-        · simp only [inT, ↓reduceIte] at step
-          simp only [List.take_succ_cons, List.filter_cons, inT, decide_false,
-            Bool.false_eq_true, ↓reduceIte]
-          omega
+    · refine ⟨rfl, rfl, ?_⟩
+      simp [creditedAt, actualBalanceAt]
+    replace slashed : source.slashed = false := by simpa using slashed
+    obtain ⟨validators, sizes, credits⟩ := pass_credits_le_targets next T rest passed
+    have sameValidators := (increaseBalance_validators raisedOk).trans
+      (decreaseBalance_validators loweredOk)
+    have step := creditedAt_transfer T loweredOk raisedOk
+    have sizeStep := (sameSizes_increaseBalance raisedOk).2.trans
+      (sameSizes_decreaseBalance loweredOk).2
+    have moved : (min balance source.effectiveBalance).toNat ≤
+        source.effectiveBalance.toNat := by
+      rw [UInt64.toNat_min]; exact Nat.min_le_right _ _
+    have restBound : (((rest.take read').filter fun c => c.targetIndex.toNat ∈ T).map
+        (sourceBound raised next)) =
+        (((rest.take read').filter fun c => c.targetIndex.toNat ∈ T).map
+          (sourceBound s next)) := by
+      congr 1
+      funext d
+      simp only [sourceBound, sameValidators]
+    refine ⟨validators.trans sameValidators, sizes.trans sizeStep, ?_⟩
+    have total := creditedAt_trans T (a := s) (b := raised) (c := t)
+    rw [restBound] at credits
+    have isDue : sourceBound s next c = source.effectiveBalance.toNat := by
+      rw [bound]; simp [slashed, UInt64.not_lt.mp early]
+    by_cases inT : c.targetIndex.toNat ∈ T
+    · simp only [inT, ↓reduceIte] at step
+      simp only [List.take_succ_cons, List.filter_cons, inT, decide_true, ↓reduceIte,
+        List.map_cons, List.sum_cons, isDue]
+      omega
+    · simp only [inT, ↓reduceIte] at step
+      simp only [List.take_succ_cons, List.filter_cons, inT, decide_false,
+        Bool.false_eq_true, ↓reduceIte]
+      omega
 
 /-! ## The queue of a run from X, and the stake a pass can move -/
 
