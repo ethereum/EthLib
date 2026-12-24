@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Store.getProposerHead` has no answer on a head whose parent the store does not hold, so none while a reachable store holds only its anchor block, as at genesis ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
-  `Store.getProposerHead_ne_ok_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHead.lean`) states it for any store.
-  `Store.Reachable.getProposerHead_ne_ok_of_size_eq_one` (new, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`) states it for every head of a reachable store of one block, whose anchor block is not its own parent.
+- In Lean, `Store.getProposerHead` fails with the unknown block error on a head whose parent the store does not hold, so it has no answer while a reachable store holds only its anchor block, as at genesis, if that block is not its own parent ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
+  `Store.getProposerHead_eq_error_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHead.lean`) states the error for any store.
+  `Store.Reachable.getProposerHead_ne_ok_of_size_eq_one` (new, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`) states that no head of such a store has an answer.
   No existing statement changes.
 
 - In Lean, `upgradeToGloas_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the result of a successful upgrade to Gloas ([#7278](https://github.com/ethereum/EthLib/pull/7278)).

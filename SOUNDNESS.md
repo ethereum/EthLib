@@ -7961,12 +7961,12 @@ The Python suite checks the new state root against the state root of each valid 
 It checks the Eth1 vote, the pending deposit count, the custody requirement, the on-chain aggregate, the sync aggregate and the execution requests.
 The test works out the expected values from the guides, with py_ecc for the aggregate signatures.
 
-The honest validator guide of the consensus specification builds a block on the node that `get_proposer_head` chooses.
-That function reads the parent of the head block before any test, and so does `Store.getProposerHead`.
-So the choice has no answer on a head whose parent the store does not hold (`Store.getProposerHead_ne_ok_of_parent_unknown`, `Consensus/Proofs/ForkChoice/ProposerHead.lean`).
+The [honest validator guide](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/validator.md#block-proposal) says that a proposer should build on the node that [`get_proposer_head`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#get_proposer_head) chooses, and allows the head itself when re-orgs are disabled.
+That function reads the parent of the head block before any test, at every fork, and so does `Store.getProposerHead`.
+So on a head whose parent the store does not hold, the choice fails with the unknown block error on that parent (`Store.getProposerHead_eq_error_of_parent_unknown`, `Consensus/Proofs/ForkChoice/ProposerHead.lean`).
 While a reachable store holds only its anchor block, no head has an answer (`Store.Reachable.getProposerHead_ne_ok_of_size_eq_one`, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`), for example at genesis.
 It assumes that the root of the anchor block is not its own parent root, and no theorem proves this.
-A read of the store that asks for the proposer head then fails as a whole (`storeRead`, `Consensus/Exports/ForkChoice.lean`).
+By its definition, a read of the store that asks for the proposer head then fails as a whole (`storeRead`, `Consensus/Exports/ForkChoice.lean`).
 
 ### Payload preparation
 

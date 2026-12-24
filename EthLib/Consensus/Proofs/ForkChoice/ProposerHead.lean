@@ -569,18 +569,13 @@ theorem getProposerHead_boosted {headNode chosen : ForkChoiceNode} {slot : Slot}
     store.getProposerHead config headNode slot ≠ .ok chosen :=
   fun found => (getProposerHead_ok_iff.mp found).1 boosted
 
-/-- The proposer gets no answer when the store does not hold the parent of the head. -/
-theorem getProposerHead_ne_ok_of_parent_unknown {headNode chosen : ForkChoiceNode} {slot : Slot}
+/-- The proposer gets the unknown block error on the parent when the store does not hold it. -/
+theorem getProposerHead_eq_error_of_parent_unknown {headNode : ForkChoiceNode} {slot : Slot}
     {head : BeaconBlock preset fork} (known : store.blocks[headNode.root]? = some head)
     (unknown : store.blocks[head.parentRoot]? = none) :
-    store.getProposerHead config headNode slot ≠ .ok chosen := by
-  intro found
-  obtain ⟨-, block, parent, _, _, _, _, _, _, _, _, blockKnown, parentKnown, -⟩ :=
-    getProposerHead_ok_iff.mp found
-  rw [known, Option.some.injEq] at blockKnown
-  subst blockKnown
-  rw [unknown] at parentKnown
-  cases parentKnown
+    store.getProposerHead config headNode slot = .error (.unknownBlock head.parentRoot) := by
+  simp [getProposerHead, Store.block, known, unknown, bind, Except.bind, pure, Except.pure,
+    throw, throwThe, MonadExceptOf.throw]
 
 /-- The unrealized justification read of a block is its stored entry. -/
 theorem unrealizedJustification_found {root : Root}
