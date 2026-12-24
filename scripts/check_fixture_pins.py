@@ -20,7 +20,7 @@ COMMIT = re.compile(r"(?:\b[Cc]ommit:?[\s#`]*|/(?:blob|tree)/)(?=[0-9a-f]*[0-9])
 GITHUB_LINK = re.compile(
     r"(?i:(?<![\w./-])(?:https?://|//)?(?:www\.)?github\.com(?::[0-9]+)?/"
     r"(?P<repository>[\w.-]+/[\w.-]+)/(?:blob|tree)/)"
-    r"(?P<ref>[\w.-]+)"
+    r"(?P<ref>[\w-]+(?:\.[\w-]+)*)"
 )
 # A ref that can be a commit; any other ref, such as a branch or a tag, cites no commit.
 REF_COMMIT = re.compile(r"[0-9a-f]{7,40}")
@@ -75,7 +75,7 @@ def repository_of(name: str) -> str:
 
 
 def cites_full_pin(text: str, name: str, commit: str) -> bool:
-    """Whether the full pin occurs outside a link to a different repository."""
+    """Whether the full pin occurs other than as the ref of a link to another repository."""
     if commit not in text:
         return False
     repository = repository_of(name)
@@ -427,7 +427,7 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
         text = path.read_text(encoding="utf-8")
         # A test names a release archive by its key in the table `archives`, in double quotes.
         named.update(name for name in archives if f'"{name}"' in text)
-        # A GitHub link claims the position of its ref, so COMMIT cannot drop its repository.
+        # A GitHub link claims its ref, so COMMIT never reads that ref without its repository.
         starts: dict[int, tuple[str, str | None]] = {
             link.start("ref"): (link["ref"], link["repository"])
             for link in GITHUB_LINK.finditer(text)
@@ -443,7 +443,7 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
             owners = [name for name, commit in pins.items() if commit.startswith(short)]
             if repository is not None:
                 owners = [name for name in owners if repository_of(name) == repository.lower()]
-                # A ref without a digit, such as `deadbeef`, is a commit only when it is a pin.
+                # A ref without a digit, such as `deadbeef`, is a commit only as a linked pin.
                 if not owners and short.isalpha():
                     continue
             if owners:

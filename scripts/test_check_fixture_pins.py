@@ -250,6 +250,17 @@ class Citations(unittest.TestCase):
             ],
         )
 
+    def test_link_at_the_end_of_a_sentence(self):
+        text = f"at {self.FIRST[:7]}\nhttps://github.com/org/second/tree/{self.SECOND[:8]}."
+        self.assertEqual(self.problems(text), [])
+        self.assertEqual(
+            self.problems(f"{text}\nhttps://github.com/org/first/tree/{self.SECOND[:8]}."),
+            [
+                f"tests/links.md:3: cites commit {self.SECOND[:8]}, "
+                "which is not a pin of org/first in tests/sources.toml"
+            ],
+        )
+
     def test_other_host_names_no_repository(self):
         link = f"https://gist.github.com/org/first/blob/{self.SECOND}/cases"
         self.assertEqual(
