@@ -80,6 +80,12 @@ Not yet released.
   `syncDuties_seats` follows from it.
   No existing public statement changes.
 
+- In Lean, for `n` discv5 nonces numbered from one 32-bit counter, a fraction at most `n (n - 1) / 2^97` of the choices of their random bytes repeat a nonce ([#7280](https://github.com/ethereum/EthLib/pull/7280)).
+  `card_same_counter_le` (new, `Networking/Proofs/Discv5/NonceWrap.lean`) states that at most `n (n - 1) / 2^33` pairs of messages share a counter, and `card_nonce_repeat_le` (new, same file) counts the choices that repeat a nonce.
+  `counter_add_eq_iff` and `counterNonce_eq_iff` (new, `Networking/Proofs/Discv5/Node.lean`) state when two counters and two nonces are equal, and `counter_add_ne` now follows from the first.
+  `counter_sealInSession_run` and `decode_sealInSession_run` (new, same file) state the counter and the nonce of each message that a node seals one after another.
+  No existing statement changes.
+
 - In Lean, a frame of the state transition keeps the current and the previous epoch, and 59 proofs read it from the frame in place of rewriting each epoch through the slot ([#7268](https://github.com/ethereum/EthLib/pull/7268)).
   `Frame.epochs` (new, `Consensus/Proofs/Transition/Invariants.lean`) states it for every frame, and so for every block, pending, epoch, mutator and vote frame.
   No existing statement changes.
