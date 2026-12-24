@@ -58,12 +58,15 @@ def _withdrawing_validator() -> bytes:
     )
 
 
-def state_at(fork: str, slot: int = SLOT, balances: int = 2, *, withdrawing: int = 0) -> bytes:
+def state_at(
+    fork: str, slot: int = SLOT, balances: int = 2, *, withdrawing_index: int = 0
+) -> bytes:
     """An Altair state at a slot, upgraded fork by fork to a fork from Bellatrix."""
+    # One validator can withdraw one ether from Capella; the other has BLS credentials.
     validators = [_validator()] * 2
     amounts = [32 * GWEI] * 2
-    validators[withdrawing] = _withdrawing_validator()
-    amounts[withdrawing] += EXCESS
+    validators[withdrawing_index] = _withdrawing_validator()
+    amounts[withdrawing_index] += EXCESS
     mixes = bytearray(65536 * 32)
     epoch = slot // 32 % 65536
     mixes[epoch * 32 : epoch * 32 + 32] = MIX
@@ -226,8 +229,10 @@ def test_after_the_merge_the_head_is_the_latest_payload():
 @pytest.mark.parametrize("fork", AFTER_CAPELLA)
 @pytest.mark.parametrize("validator_index", [0, 1])
 def test_withdrawals_and_parent_root(fork: str, validator_index: int) -> None:
-    # When the sweep skips validator 0, validator 1 gets withdrawal 0 (EIP-4895).
-    # consensus-specs v1.7.0, specs/capella/beacon-chain.md, get_validators_sweep_withdrawals.
+    # After the upgrade to Capella, the sweep starts at validator 0 and the next withdrawal is 0.
+    # consensus-specs v1.7.0, specs/capella/fork.md, upgrade_to_capella.
+    # The sweep skips the validator with BLS credentials: the only withdrawal is the other's.
+    # consensus-specs v1.7.0, get_validators_sweep_withdrawals, in Capella and Electra.
     withdrawal = {
         "index": "0x0",
         "validatorIndex": hex(validator_index),
@@ -238,7 +243,7 @@ def test_withdrawals_and_parent_root(fork: str, validator_index: int) -> None:
     parent_root = None
     if fork != "shapella":
         parent_root, _ = consensus.ssz_static("mainnet", fork, "BeaconBlockHeader", HEADER)
-    state = state_at(fork, withdrawing=validator_index)
+    state = state_at(fork, withdrawing_index=validator_index)
     got = prepare(fork, state, [pow_block(_hash(1), bytes(32), TTD)])
     assert got == expected(bytes(32), [withdrawal], parent_root)
 
