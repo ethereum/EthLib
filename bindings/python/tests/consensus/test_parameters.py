@@ -193,7 +193,7 @@ NOT_IN_NETWORK = {
 }
 
 # The values that a network file lacks, which Lean takes from the table of EIP-8560.
-# EIP-8560 at ac34b0a5, section Activation and End, sets the epoch of each network.
+# EIP-8560, section Activation and End, sets the epoch of each network, as Consensus/Config.lean cites it.
 FROM_EIP = {
     "sepolia": {"ATTESTER_SLASHINGS_DISABLED_EPOCH": "373880"},
     "hoodi": {"ATTESTER_SLASHINGS_DISABLED_EPOCH": "148672"},

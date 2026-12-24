@@ -186,7 +186,7 @@ It also keeps two fork choice compliance cases of `block_cover_test`, from `comp
 A generator derives these cases from models of block trees.
 In the Altair case the store must reject three of the blocks.
 In the Gloas case the members of the payload committee vote.
-At Gloas it also keeps the case `on_block_rejects_attester_slashing` of EIP-8560 from `minimal.tar.gz` of the release `v1.7.2`, at commit `b0ed6f5e2ab2394043b97d2c45f70fc1d4f79dc5`.
+At Gloas it also keeps the case `on_block_rejects_attester_slashing` of EIP-8560 from `minimal.tar.gz` of the release `v1.7.2`, which `tests/sources.toml` lists beside the pin.
 Its block carries an attester slashing, which a store must reject from `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
 EthLib sets E=0 for these four minimal Gloas cases, this one and three under `gossip/`, to reproduce the v1.7.2 outcomes.
 The release predates the epoch as a configuration value, so the case's `config.yaml` does not set it.
@@ -227,7 +227,7 @@ Those checks read the bid of a block, its parent payload, and the payload that a
 The anchor block of a case may come with the envelope of its payload too.
 At Gloas it keeps one valid case of each of the six topics that Gloas leaves unchanged.
 It keeps every minimal Gloas case of the column sidecar topic too.
-At Gloas it also keeps three cases of EIP-8560 from `minimal.tar.gz` of the release `v1.7.2`, at commit `b0ed6f5e2ab2394043b97d2c45f70fc1d4f79dc5`.
+At Gloas it also keeps three cases of EIP-8560 from `minimal.tar.gz` of the release `v1.7.2`, which `tests/sources.toml` lists beside the pin.
 The block topic rejects a block with an attester slashing, and the topic of attester slashings ignores two messages.
 As in the fork choice case, EthLib sets E=0 for them, and the test id carries the suffix `[harness E=0]`.
 `bindings/python/tests/consensus/test_gossip_validation.py` validates each message in Lean and compares the outcome and the reason with the case.
