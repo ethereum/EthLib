@@ -168,19 +168,9 @@ private theorem sameMoves_callStep {kind : CallKind} {evm : Evm fork Meter}
     rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
       have paid := (resolved.trans (staticStep_payCall h5)).logs
-      unfold finishCall finishCallUsing at h
-      split at h
-      · cases h
-      dsimp only at h
-      split at h
-      · obtain ⟨after, skipped, rfl⟩ := Base.map_ok_iff.mp h
-        exact SameMoves.of_logs ((staticStep_skipCall skipped).logs.trans paid)
-      unfold genericCall at h
-      split at h
-      · obtain ⟨after, skipped, rfl⟩ := Base.map_ok_iff.mp h
-        exact SameMoves.of_logs ((staticStep_skipCall skipped).logs.trans paid)
-      · cases h
-        exact ⟨.of_logs paid, fun _ _ _ no => no.elim⟩
+      rcases (finishCall_eq_ok h).2 with ⟨after, rfl, -, skipped⟩ | ⟨-, -, rfl⟩
+      · exact SameMoves.of_logs ((staticStep_skipCall skipped).logs.trans paid)
+      · exact ⟨.of_logs paid, fun _ _ _ no => no.elim⟩
     · exact SameMoves.of_logs resolved.logs
   · exact SameMoves.of_logs accessed.logs
 
