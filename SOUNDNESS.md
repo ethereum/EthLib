@@ -2649,6 +2649,28 @@ The halt keeps the frame from before the step, without the growth of memory, but
 Below 3 gas, `Logic.gas_short` covers these opcodes too, with an error it does not name.
 The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the ranges and the size of memory.
 MCOPY and RETURNDATACOPY pop three words and push none, so they cannot overflow the stack.
+`Logic.price_short_of_log`, `Logic.price_short_of_return` and `Logic.price_short_of_revert` (`Proofs/Evm/Logic/FaultTables.lean`) are the rules for LOG0 to LOG4, RETURN, and REVERT from Byzantium with less gas than their price, with the one-counter meter.
+The price of LOGn is `G_log` of 375 plus `G_logtopic` of 375 for each topic and `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
+The price of RETURN and REVERT is `G_zero` of 0, and EIP-140 §Specification gives REVERT the price of RETURN.
+Each adds the price of the growth of memory (C_mem, Yellow Paper Appendix H.1).
+No part of these prices changes with the fork.
+The premise on the fork of REVERT names Byzantium, where EIP-140 adds it.
+Before Byzantium, the byte 0xfd decodes to no such opcode.
+The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
+So REVERT short of its price does not revert, and the frame does not keep its gas left.
+`logStep_of_gas_lt` (`Proofs/Evm/Instructions/LogData.lean`) states that the step of LOGn fails out of gas, on its charge after its pops.
+`Logic.returnStep_eq_error_of_gas_lt` (`Proofs/Evm/Logic/FaultTables.lean`) states the same for RETURN.
+The rule for REVERT uses it through `revertStep_eq`, which gives the step of REVERT as that of RETURN with the revert error.
+The rule for LOG has no premise that the frame is not static, unlike `Logic.log`.
+The step charges before it checks for a static frame, so it fails out of gas in a static frame too.
+There the Yellow Paper halts by `Z` (§9.4.2) whatever the gas.
+Both halts are exceptional and consume all the gas, so only the reported error can differ.
+That error does not abort the run.
+The halt keeps the frame from before the step, without the growth of memory, but the rules state only its state and substate.
+Below 375 gas plus 375 for each topic at LOGn, `Logic.gas_short` covers LOG too, with an error it does not name.
+It never covers RETURN and REVERT, whose constant price is 0.
+The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the range and on the size of memory.
+LOGn pops two words and its topics, and RETURN and REVERT pop two words, and none of them pushes, so they cannot overflow the stack.
 At the other instructions, no rule covers too little gas above the constant price.
 Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
