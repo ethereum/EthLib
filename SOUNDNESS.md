@@ -2604,7 +2604,8 @@ SELFDESTRUCT pops one word and pushes none, so it cannot overflow the stack.
 That price is `G_verylow` of 3 plus the price of the growth of memory to cover the word at the offset, or for MSTORE8 the byte (Yellow Paper Appendix H.1, `C_mem`).
 The rules hold at every fork: the three opcodes exist from Frontier, and neither part of the price changes.
 The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
-`Logic.mloadStep_eq_error_of_gas_lt`, `Logic.mstoreStep_eq_error_of_gas_lt` and `Logic.mstore8Step_eq_error_of_gas_lt` (same file) state that the step fails out of gas, on its charge after its pops; that error does not abort the run.
+`Logic.mloadStep_eq_error_of_gas_lt`, `Logic.mstoreStep_eq_error_of_gas_lt` and `Logic.mstore8Step_eq_error_of_gas_lt` (same file) state that the step fails out of gas, on its charge after its pops.
+That error does not abort the run.
 The halt keeps the frame from before the step, so it keeps the memory before the growth.
 Below 3 gas, `Logic.gas_short` covers these opcodes too, with an error it does not name.
 The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the offset and the size of memory.

@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean, MLOAD, MSTORE and MSTORE8 with less gas than their price with the growth of memory halt the frame.
   `price_shortG_of_mload`, `price_shortG_of_mstore`, `price_shortG_of_mstore8` and their `Spec` forms `price_short_of_mload`, `price_short_of_mstore` and `price_short_of_mstore8` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
-  Besides the opcode, the premise is that the gas is below 3 plus the price of the growth of memory to cover the word at the offset, or for MSTORE8 the byte; the rules hold at every fork.
+  Besides the opcode, the premise is that the gas is below 3 plus the price of the growth of memory to cover the word at the offset, or for MSTORE8 the byte.
+  The rules hold at every fork.
   `mloadStep_eq_error_of_gas_lt`, `mstoreStep_eq_error_of_gas_lt` and `mstore8Step_eq_error_of_gas_lt` (new, same file) state the failure of the step that each rule uses.
   No existing statement changes.
 
