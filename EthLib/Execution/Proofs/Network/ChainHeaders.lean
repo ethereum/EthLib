@@ -7,7 +7,9 @@ import EthLib.Execution.Proofs.Blocks.History
 /-!
 # Proofs: validated chain headers pass the eth protocol check
 
-A request selects headers from a validated chain in either direction, with any skip.
+The encoded headers that a request selects from a validated chain pass the eth protocol check.
+
+The request may rise or fall, with any skip.
 
 The check is that of [GetBlockHeaders (0x03)][eth] in the eth protocol.
 
@@ -46,9 +48,7 @@ private theorem encodedBlockHeader_fields {entry : (fork : Fork) × Block fork T
     simp only [Header.hash, computation, ok_bind, headerHash]
     rfl
 
-/-- The request selects these blocks by their positions in the run.
-
-Consecutive positions differ by `skip + 1`, down for a falling answer and up for a rising one. -/
+/-- The request selects these blocks by their positions in the list. -/
 def HeaderRequest.Selects (request : HeaderRequest)
     (blocks selected : List ((fork : Fork) × Block fork Transaction)) : Prop :=
   -- The peer may return fewer blocks than requested.
@@ -57,7 +57,8 @@ def HeaderRequest.Selects (request : HeaderRequest)
   (∀ first ∈ selected.head?,
     (∃ n, request.start = .number n ∧ n.toNat = first.2.header.number) ∨
     ∃ h, request.start = .hash h ∧ first.2.header.hash = .ok h) ∧
-  -- Count the skipped blocks in the run, without subtracting past its first position.
+  -- Consecutive positions differ by `skip + 1`, down if falling, up if rising.
+  -- A sum avoids `Nat` subtraction.
   ∃ positions : List (Fin blocks.length), selected = positions.map blocks.get ∧
     positions.IsChain fun i j =>
       if request.reverse then i.val = j.val + (request.skip + 1)
@@ -67,29 +68,15 @@ def HeaderRequest.Selects (request : HeaderRequest)
 private def recentBlock (entry : (fork : Fork) × Block fork Transaction) : RecentBlock :=
   { fork := entry.1, header := entry.2.header, ommers := entry.2.ommers }
 
-/-- Each transition links its block to the last block of the preceding chain. -/
-private theorem linked_of_chainRun {chain : BlockChain}
-    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
-    {parent : RecentBlock} (last : chain.recent.getLast? = some parent) :
-    LinkedList (parent :: blocks.map recentBlock) := by
-  induction run generalizing parent with
-  | nil => trivial
-  | cons _ transition _ ih =>
-    obtain ⟨steps, _⟩ := stateTransition_steps transition
-    obtain ⟨prev, prevAt, number, hash⟩ := checkBlock_link steps.checksOk
-    rw [last, Option.some.injEq] at prevAt
-    subst prev
-    exact ⟨⟨number, _, hash, rfl⟩, ih BlockChain.addBlock_getLast?⟩
-
 /-- Two positions in a linked run give the requested number step and any required parent link. -/
 private theorem followsIn_of_positions
     {blocks : List ((fork : Fork) × Block fork Transaction)}
     -- Each block after the first links to its predecessor.
     (linked : LinkedList (blocks.map recentBlock)) {request : HeaderRequest}
     {i j : Fin blocks.length} {a b : Encoded}
-    -- The first header comes from position i.
+    -- The first header comes from position `i`.
     (first : encodedBlockHeader (blocks.get i) = .ok a)
-    -- The second header comes from position j.
+    -- The second header comes from position `j`.
     (second : encodedBlockHeader (blocks.get j) = .ok b)
     -- The two positions are one request step apart in the requested direction.
     (step : if request.reverse then i.val = j.val + (request.skip + 1)
@@ -102,7 +89,7 @@ private theorem followsIn_of_positions
   · -- Both block numbers are measured from the same last block, even across a skip.
     have atIndex (k : Fin blocks.length) : k.val < (blocks.map recentBlock).length := by
       simp
-    have nonempty := List.length_pos_iff.mp (Nat.lt_of_le_of_lt (Nat.zero_le _) (atIndex i))
+    have nonempty := List.ne_nil_of_length_pos (Nat.zero_lt_of_lt (atIndex i))
     have left := linked.number_getElem (atIndex i) nonempty
     have right := linked.number_getElem (atIndex j) nonempty
     rw [List.getElem_map] at left right
@@ -156,7 +143,9 @@ private theorem checkHeaders_of_linked
     rw [List.getElem_map] at a b
     exact followsIn_of_positions linked a b (stride.getElem k (by simpa [length] using bound))
 
-/-- A selection may include the initial chain's last block, for example genesis. -/
+/-- The selected headers of a validated run and of the block before it answer the request.
+
+When that block is the genesis block, a falling answer can end there. -/
 theorem checkHeaders_of_chainRun_with_parent
     {chain : BlockChain} {parent : (fork : Fork) × Block fork Transaction}
     {blocks selected : List ((fork : Fork) × Block fork Transaction)}
@@ -164,7 +153,7 @@ theorem checkHeaders_of_chainRun_with_parent
     -- The initial chain ends at the given block.
     (last : chain.recent.getLast? = some
       { fork := parent.1, header := parent.2.header, ommers := parent.2.ommers })
-    -- Each subsequent block passes its transition.
+    -- Each block of the run passes its transition from the chain that the blocks before it leave.
     (run : ChainRun chain blocks)
     -- Positions count from the parent, which has index zero.
     (selection : request.Selects (parent :: blocks) selected)
@@ -172,14 +161,14 @@ theorem checkHeaders_of_chainRun_with_parent
     (encoded : selected.mapM encodedBlockHeader = .ok wires) :
     -- The encoded answer passes the check.
     checkHeaders request wires = .ok () :=
-  checkHeaders_of_linked (blocks := parent :: blocks) (linked_of_chainRun run last)
+  checkHeaders_of_linked (blocks := parent :: blocks) (run.linkedList last)
     selection encoded
 
 /-- The selected headers of a validated run answer the request in either direction. -/
 theorem checkHeaders_of_chainRun {chain : BlockChain}
     {blocks selected : List ((fork : Fork) × Block fork Transaction)}
     {request : HeaderRequest} {wires : List Encoded}
-    -- Each block passes its transition on the chain left by the preceding blocks.
+    -- Each block passes its transition from the chain that the blocks before it leave.
     (run : ChainRun chain blocks)
     -- The request selects the blocks by start, direction, skip and limit.
     (selection : request.Selects blocks selected)
@@ -190,7 +179,7 @@ theorem checkHeaders_of_chainRun {chain : BlockChain}
   refine checkHeaders_of_linked ?_ selection encoded
   cases run with
   | nil => trivial
-  | cons _ _ tail => exact linked_of_chainRun tail BlockChain.addBlock_getLast?
+  | cons _ _ tail => exact tail.linkedList BlockChain.addBlock_getLast?
 
 /-- Completeness: the encoded headers of a validated chain segment answer a request for them.
 

@@ -5193,12 +5193,13 @@ A header after it fails with `pastGenesis`, which carries the two numbers and no
 No theorem checks a header against the chain or its validity rules.
 
 In the other direction, `checkHeaders_of_chainRun` (`Execution/Proofs/Network/ChainHeaders.lean`) proves that the encoded headers selected from a validated run pass `checkHeaders`.
-`HeaderRequest.Selects` allows up to the requested limit, starting by number or hash if the answer is nonempty.
-Successive positions in the run differ by `skip + 1` in the requested direction.
+`HeaderRequest.Selects` allows at most `limit` blocks, and a nonempty selection starts at the block with the requested number or hash.
+Consecutive positions in the run differ by `skip + 1` in the requested direction.
 The run gives the number steps and, when the request skips no block, the parent hashes.
 Only the selected headers need to encode.
-Each block of the run has a parent, so `checkHeaders_of_chainRun_with_parent` also lets the selection include the last block of the initial chain to reach genesis.
-`checkHeaders_complete` covers the whole nonempty run in rising order with no skip.
+The parent of the first block is the last block of the initial chain.
+`checkHeaders_of_chainRun_with_parent` also lets the selection include that block, so a falling answer can end at genesis when the initial chain holds only genesis.
+`checkHeaders_complete` is the special case that selects the whole nonempty run, rising with no skip.
 
 ### The block bodies of the eth protocol
 
