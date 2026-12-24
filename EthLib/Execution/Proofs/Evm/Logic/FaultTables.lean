@@ -1352,8 +1352,6 @@ theorem price_short_of_codecopy {start offset size : U256} {rest : List U256}
 
 The price is `G_verylow` of 3 plus `G_copy` of 3 a word of the length (Yellow Paper Appendix G).
 
-EIP-5656 §Specification sets that price.
-
 It adds `C_mem` of the growth to cover the source and the destination (Yellow Paper Appendix H.1).
 
 It fails on the charge, before memory grows. -/
@@ -1362,6 +1360,8 @@ theorem mcopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {destination source le
     -- The stack holds the destination, the source and the length, on top of `rest`.
     (hst : evm.stack.val = destination :: source :: length :: rest)
     -- The frame holds less gas than 3 plus 3 a word of the length plus the growth of memory.
+    --
+    -- EIP-5656 §Gas costs sets that price.
     (hgas : evm.gas < 3 + 3 * wordCount length.toNat +
       (extendMemory evm.memory.size [(source, length), (destination, length)]).cost) :
     -- The step fails out of gas.
@@ -1378,20 +1378,16 @@ theorem mcopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {destination source le
 
 The price is `G_verylow` of 3 plus `G_copy` of 3 a word of the size (Yellow Paper Appendix G).
 
-EIP-211 §Specification sets that price.
-
 It adds `C_mem` of the growth to cover the range (Yellow Paper Appendix H.1).
 
-The step charges before it checks the range against the return data.
-
-So it fails out of gas also for a range past the return data.
-
-There the Yellow Paper halts by `Z` (§9.4.2), for the range. -/
+It fails out of gas also for a range past the return data. -/
 theorem returndatacopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start offset size : U256}
     {rest : List U256}
     -- The stack holds the start, the offset and the size of the copy, on top of `rest`.
     (hst : evm.stack.val = start :: offset :: size :: rest)
     -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
+    --
+    -- EIP-211 §Specification sets that price.
     (hgas : evm.gas < 3 + 3 * wordCount size.toNat +
       (extendMemory evm.memory.size [(start, size)]).cost) :
     -- The step fails out of gas.
@@ -1400,7 +1396,9 @@ theorem returndatacopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start offset
     Subtype.ext hst
   have hcost : GasCosts.OPCODE_RETURNDATACOPY_BASE = 3 := rfl
   have hword : GasCosts.OPCODE_RETURNDATACOPY_PER_WORD = 3 := rfl
-  -- The charge comes first, and it fails.
+  -- The charge comes before the check of the range against the return data, and it fails.
+  --
+  -- Past the return data, the Yellow Paper halts by `Z` (§9.4.2) whatever the gas.
   have hc : GasMeter.charge evm.gas (GasCosts.OPCODE_RETURNDATACOPY_BASE +
       GasCosts.OPCODE_RETURNDATACOPY_PER_WORD * wordCount size.toNat +
         (extendMemory evm.memory.size [(start, size)]).cost) = .error .outOfGas := by
