@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a full stack at NUMBER, GASLIMIT, GASPRICE, DIFFICULTY, BASEFEE or BLOBBASEFEE with gas for its price halts the frame on a stack overflow, when the number that the opcode reads fits a word.
+- In Lean, a full stack halts the frame on a stack overflow at NUMBER, GASLIMIT, GASPRICE, DIFFICULTY before Paris, BASEFEE and BLOBBASEFEE, with gas for the price ([#7233](https://github.com/ethereum/EthLib/pull/7233)).
+  The number that the opcode reads must fit a word.
   `stack_overflowG_of_readNumber` and `stack_overflow_of_readNumber` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts and keeps its starting state and substate.
   `readNumber_of_lt`, which reads such a number as a word, is now public in `Execution/Proofs/Evm/Instructions/EnvironmentData.lean`.
   It was private in `Execution/Proofs/Evm/Logic/Rules.lean`.

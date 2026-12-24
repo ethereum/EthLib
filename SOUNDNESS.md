@@ -2523,8 +2523,10 @@ Each of these opcodes pays its price, then pushes a word that it reads from the 
 With at least the price in gas, the frame halts on a stack overflow, and keeps its starting state and substate.
 Below the price, `Logic.gas_short_of_environmentStep` applies instead.
 `Logic.stack_overflow_of_readNumber` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a full stack at NUMBER, GASLIMIT, GASPRICE, DIFFICULTY before Paris, BASEFEE from London and BLOBBASEFEE from Dencun, with the one-counter meter.
-Each of these opcodes reads a number that the message holds with no bound.
-With gas for the price, a number that is `2^256` or more aborts the run, so the rule asks that the number fits a word on the frame.
+Each of these opcodes reads a natural number from the message, whose type has no bound.
+The fee fields bound the gas price below `2^256`, but no source bounds the other five, which the block holds.
+With gas for the price, a number that is `2^256` or more aborts the run.
+So the rule asks that the number fit a word on each frame with that code, message, counter and memory.
 Below `2^256`, the opcode reads the frame as those above do, and pushes the number as a word (`readNumber_of_lt`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
 With at least the price in gas, the frame halts on a stack overflow, and keeps its starting state and substate.
 BLOCKHASH and BLOBHASH pop one word and push one, so they cannot overflow the stack.
