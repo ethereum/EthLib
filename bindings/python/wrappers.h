@@ -402,6 +402,7 @@ PyObject* py_discv5_node_step                             (PyObject* self, PyObj
 PyObject* py_discv5_node_send                             (PyObject* self, PyObject* args);
 PyObject* py_discv5_talk_response                         (PyObject* self, PyObject* args);
 PyObject* py_discv5_nodes_match                           (PyObject* self, PyObject* args);
+PyObject* py_discv5_findnode_result                       (PyObject* self, PyObject* args);
 PyObject* py_discv5_make_whoareyou                        (PyObject* self, PyObject* args);
 PyObject* py_discv5_read_whoareyou                        (PyObject* self, PyObject* args);
 PyObject* py_discv5_seal_message                          (PyObject* self, PyObject* args);

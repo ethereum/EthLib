@@ -2,6 +2,7 @@ module
 
 public import EthLib.Networking.Discv5.Distance
 public import EthLib.Networking.Discv5.Message
+public import EthLib.Networking.Discv5.Table
 public import EthLib.Networking.Enr.V4
 
 /-!
@@ -67,6 +68,34 @@ def nodesMatch (recipient : NodeId) (distances : List Nat) (records : List Item)
     | some id => distances.contains (logDistance recipient id)
     -- Not in the source: a record that cannot be read, or does not verify, matches no distance.
     | none => false
+
+/-- The recommended result limit for FINDNODE queries, 16 nodes, of [§FINDNODE Request][findnode].
+
+[findnode]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#findnode-request-0x03 -/
+def FINDNODE_RESULT_LIMIT : Nat := 16
+
+/-- The records that a node returns for a FINDNODE, from its own record and its node table.
+
+Only nodes whose liveness the node has verified are relayed, and at most 16 records in all. -/
+def findnodeResult (ownRecord : Item) (table : Table) (distances : List Nat) : List Item :=
+  -- When distance 0 is requested, the result set should contain the recipient's current record.
+  --
+  -- Not in the source: EthLib puts that record first, so that the limit never cuts it.
+  let own := if distances.contains 0 then [ownRecord] else []
+  -- The recipient collects nodes from its local node table according to the requested distances.
+  --
+  -- Not in the source: each distance counts once, in the order of the request.
+  let collected := distances.eraseDups.flatMap fun d =>
+    -- Bucket `d - 1` holds the nodes at logarithmic distance `d`, for `1 ≤ d ≤ 256`.
+    if h : 0 < d ∧ d ≤ BUCKET_COUNT then
+      -- Implementations must avoid relaying any nodes whose liveness has not been verified.
+      --
+      -- Not in the source: a bucket gives its nodes from the least to the most recently seen.
+      ((table.buckets[d - 1]'(by omega)).entries.filter (·.verified)).map (·.record)
+    -- A larger distance has no node.
+    else []
+  -- Implementations should limit the number of nodes in the result set.
+  (own ++ collected).take FINDNODE_RESULT_LIMIT
 
 /-- The NODES answers that a node keeps for its FINDNODE, among the messages that it receives.
 

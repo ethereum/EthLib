@@ -2,6 +2,7 @@ module
 
 public import EthLib.Networking.Discv5.Exchange
 public import EthLib.Networking.Proofs.Discv5.Identity
+public import EthLib.Networking.Proofs.Discv5.Table
 
 /-!
 # `Networking.Proofs.Discv5.Exchange`
@@ -195,5 +196,78 @@ theorem answersRequest_talkResponse {handlers : ByteArray → Option (ByteArray 
   cases request <;> simp only [talkResponse, reduceCtorEq] at h
   cases h
   simp [answersRequest, Message.answerType, Message.type, Message.requestId]
+
+
+/-! ## The FINDNODE result -/
+
+/-- A FINDNODE result holds at most 16 records. -/
+theorem length_findnodeResult_le (ownRecord : Item) (table : Table) (distances : List Nat) :
+    (findnodeResult ownRecord table distances).length ≤ FINDNODE_RESULT_LIMIT := by
+  -- The result is a take of at most the limit.
+  unfold findnodeResult
+  simp [List.length_take]
+
+/-- When distance 0 is requested, the own record comes first in the FINDNODE result. -/
+theorem head?_findnodeResult_of_zero_mem {ownRecord : Item} {table : Table}
+    {distances : List Nat} (zero : 0 ∈ distances) :
+    (findnodeResult ownRecord table distances).head? = some ownRecord := by
+  -- With distance 0 requested, the own record leads the list that is cut.
+  unfold findnodeResult
+  simp [zero, FINDNODE_RESULT_LIMIT]
+
+/-- Each record of a FINDNODE result is the own record or that of a verified node of the table.
+
+The own record needs distance 0, and a node needs the distance of its bucket. -/
+theorem mem_findnodeResult {ownRecord : Item} {table : Table} {distances : List Nat} {item : Item}
+    -- The record is in the FINDNODE result.
+    (member : item ∈ findnodeResult ownRecord table distances) :
+    -- Distance 0 is requested, and the record is the own record.
+    (0 ∈ distances ∧ item = ownRecord) ∨
+    -- Or the distance `i + 1` of a bucket `i` is requested.
+    ∃ i : Fin BUCKET_COUNT, i.val + 1 ∈ distances ∧
+      -- And the record is that of a verified entry of that bucket.
+      ∃ x ∈ table.buckets[i].entries, x.verified = true ∧ x.record = item := by
+  unfold findnodeResult at member
+  have member := List.mem_of_mem_take member
+  rw [List.mem_append] at member
+  rcases member with h | h
+  · -- The own record is there only when distance 0 is requested.
+    by_cases c : 0 ∈ distances
+    · simp [c] at h
+      exact Or.inl ⟨c, h⟩
+    · simp [c] at h
+  · rw [List.mem_flatMap] at h
+    obtain ⟨d, hd, h⟩ := h
+    have hd := List.mem_eraseDups.mp hd
+    by_cases hb : 0 < d ∧ d ≤ BUCKET_COUNT
+    · simp only [hb, and_self, dite_true, List.mem_map, List.mem_filter] at h
+      obtain ⟨x, ⟨hx, hv⟩, rfl⟩ := h
+      refine Or.inr ⟨⟨d - 1, by omega⟩, ?_, x, hx, hv, rfl⟩
+      simpa [Nat.sub_add_cancel hb.1] using hd
+    · simp [hb] at h
+
+/-- The records of a FINDNODE result pass the check of the requester against its distances.
+
+This needs the own record and the records of the verified nodes to verify with their node IDs. -/
+theorem nodesMatch_findnodeResult {ownRecord : Item} {table : Table} {distances : List Nat}
+    -- The own record is a "v4" record that verifies, with the node ID of the table.
+    (own : recordNodeId ownRecord = some table.self)
+    -- Every entry of bucket `i` has bucket index `i`.
+    (placed : ∀ i, ∀ x ∈ table.buckets[i].entries, bucketIndex table.self x.id = some i)
+    -- The record of each verified entry is a "v4" record that verifies, with the ID of the entry.
+    (records : ∀ i : Fin BUCKET_COUNT, ∀ x ∈ table.buckets[i].entries, x.verified = true →
+      recordNodeId x.record = some x.id) :
+    -- The requester, which sent the FINDNODE to the node of the table, accepts the records.
+    nodesMatch table.self distances (findnodeResult ownRecord table distances) = true := by
+  -- Every record of the result is the own record or that of a verified entry of a bucket.
+  unfold nodesMatch
+  rw [List.all_eq_true]
+  intro item hitem
+  rcases mem_findnodeResult hitem with ⟨h0, rfl⟩ | ⟨i, hi, x, hx, hv, rfl⟩
+  · -- The own record is at distance 0 from the node itself.
+    simp [own, h0, (logDistance_eq_zero_iff).mpr rfl]
+  · -- The entry lies in bucket `i`, at distance `i + 1`.
+    have hd := (bucketIndex_eq_some_iff.mp (placed i x hx))
+    simp [records i x hx hv, hd, hi]
 
 end EthLib.Networking.Discv5

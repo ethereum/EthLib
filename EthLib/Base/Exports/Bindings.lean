@@ -1150,6 +1150,10 @@ def bindings : List Binding := [
   ⟨"discv5_nodes_match", `EthLib.Networking.Discv5.Exports.nodesMatchExport,
     "(recipient: bytes, distances: list[int], records: list[bytes]) -> bool",
     [], some "Discv5Error"⟩,
+  ⟨"discv5_findnode_result", `EthLib.Networking.Discv5.Exports.findnodeResultExport,
+    "(own_id: bytes, own_record: bytes, entries: list[tuple[bytes, bytes, bool]], " ++
+      "distances: list[int]) -> list[bytes]",
+    [], some "Discv5Error"⟩,
   ⟨"discv5_node_step", `EthLib.Networking.Discv5.Exports.nodeStepExport,
     "(node: LocalNode, randoms: Randoms, now: int, state: NodeState, ip: bytes, port: int, " ++
       "packet: bytes) -> tuple[NodeState, list[bytes]]",

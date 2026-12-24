@@ -618,6 +618,7 @@ static PyMethodDef methods[] = {
   {"discv5_node_send", py_discv5_node_send, METH_VARARGS, DOC_discv5_node_send},
   {"discv5_talk_response", py_discv5_talk_response, METH_VARARGS, DOC_discv5_talk_response},
   {"discv5_nodes_match", py_discv5_nodes_match, METH_VARARGS, DOC_discv5_nodes_match},
+  {"discv5_findnode_result", py_discv5_findnode_result, METH_VARARGS, DOC_discv5_findnode_result},
   {"discv5_make_whoareyou", py_discv5_make_whoareyou, METH_VARARGS, DOC_discv5_make_whoareyou},
   {"discv5_read_whoareyou", py_discv5_read_whoareyou, METH_VARARGS, DOC_discv5_read_whoareyou},
   {"discv5_seal_message", py_discv5_seal_message, METH_VARARGS, DOC_discv5_seal_message},

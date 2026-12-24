@@ -611,6 +611,10 @@ def discv5_nodes_match(recipient: bytes, distances: list[int] | tuple[int, ...],
     """Whether records match the distances of a FINDNODE, from the node ID of its recipient."""
     ...
 
+def discv5_findnode_result(own_id: bytes, own_record: bytes, entries: list[tuple[bytes, bytes, bool]] | tuple[tuple[bytes, bytes, bool], ...], distances: list[int] | tuple[int, ...], /) -> list[bytes]:
+    """The records that a node returns for a FINDNODE, from its node ID, its record and its table."""
+    ...
+
 def discv5_node_step(node: LocalNode, randoms: Randoms, now: int, state: NodeState, ip: bytes, port: int, packet: bytes, /) -> tuple[NodeState, list[bytes]]:
     """A node's state after a packet from an endpoint, and the packets it sends back."""
     ...
