@@ -222,12 +222,13 @@ theorem Authdata.le_length_encode (a : Authdata) : 24 ≤ a.encode.length := by
 
 /-- A packet that the encoder writes is the masking IV, the masked header and the message.
 
-It has at most 1280 bytes. -/
+It has at most 1280 bytes, and a WHOAREYOU packet among them carries no message. -/
 theorem Packet.encode_eq_ok {destId : NodeId} {p : Packet} {bytes : ByteArray}
     (h : p.encode destId = .ok bytes) :
     ∃ header, p.header.encode = .ok header ∧
       bytes = ⟨(p.maskingIv.toList ++ mask destId p.maskingIv header ++
-        p.message.data.toList).toArray⟩ ∧ bytes.size ≤ MAX_PACKET_SIZE := by
+        p.message.data.toList).toArray⟩ ∧ bytes.size ≤ MAX_PACKET_SIZE ∧
+      (p.header.authdata.flag = 1 → p.message.size = 0) := by
   unfold Packet.encode at h
   cases hh : p.header.encode with
   | error e => simp [hh, bind, Except.bind] at h
@@ -235,36 +236,29 @@ theorem Packet.encode_eq_ok {destId : NodeId} {p : Packet} {bytes : ByteArray}
     simp only [hh, bind, Except.bind, pure, Except.pure] at h
     split at h
     · cases h
+    rename_i silent
     split at h
     · cases h
     · rename_i hle
       cases h
-      exact ⟨header, rfl, rfl, Nat.le_of_not_lt hle⟩
+      exact ⟨header, rfl, rfl, Nat.le_of_not_lt hle, fun whoareyou =>
+        Classical.byContradiction fun nonempty => silent ⟨whoareyou, nonempty⟩⟩
 
 /-- A WHOAREYOU packet that the encoder writes carries no message. -/
 theorem Packet.message_size_eq_zero_of_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
     (h : p.encode destId = .ok bytes) (whoareyou : p.header.authdata.flag = 1) :
-    p.message.size = 0 := by
-  unfold Packet.encode at h
-  cases hh : p.header.encode with
-  | error e => simp [hh, bind, Except.bind] at h
-  | ok header =>
-    simp only [hh, bind, Except.bind, pure, Except.pure] at h
-    split at h
-    · cases h
-    · rename_i none
-      exact Classical.byContradiction fun nonempty => none ⟨whoareyou, nonempty⟩
+    p.message.size = 0 :=
+  (Packet.encode_eq_ok h).choose_spec.2.2.2 whoareyou
 
 /-- A packet that the encoder writes has at most 1280 bytes. -/
 theorem Packet.size_le_of_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
     (h : p.encode destId = .ok bytes) : bytes.size ≤ MAX_PACKET_SIZE :=
-  (Packet.encode_eq_ok h).choose_spec.2.2
+  (Packet.encode_eq_ok h).choose_spec.2.2.1
 
 /-- A packet that the encoder writes decodes back. -/
 theorem Packet.decode_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
     (h : p.encode destId = .ok bytes) : Packet.decode destId bytes = .ok p := by
-  have hw := Packet.message_size_eq_zero_of_encode h
-  obtain ⟨hb, hh, rfl, hmax⟩ := Packet.encode_eq_ok h
+  obtain ⟨hb, hh, rfl, hmax, hw⟩ := Packet.encode_eq_ok h
   obtain ⟨iv, ⟨nonce, a⟩, msg⟩ := p
   dsimp only at hw hh hmax
   -- The header bytes, with the length of the authdata below 2^16.
@@ -381,13 +375,10 @@ theorem Packet.size_messageAd_add {destId : NodeId} {p : Packet} {bytes ad : Byt
   simp only [ByteArray.size, List.size_toArray, List.length_append, length_mask,
     Array.length_toList]
 
-/-- Bytes that decode to a packet are its encoding, and they pass the checks of the decoder.
-
-The checks are the size limits, and a WHOAREYOU packet with no message. -/
+/-- Bytes that decode to a packet are its encoding, and they pass the size limits of the decoder. -/
 private theorem Packet.encode_and_checks_of_decode {destId : NodeId} {bytes : ByteArray}
     {p : Packet} (h : Packet.decode destId bytes = .ok p) :
-    p.encode destId = .ok bytes ∧ MIN_PACKET_SIZE ≤ bytes.size ∧ bytes.size ≤ MAX_PACKET_SIZE ∧
-      (p.header.authdata.flag = 1 → p.message.size = 0) := by
+    p.encode destId = .ok bytes ∧ MIN_PACKET_SIZE ≤ bytes.size ∧ bytes.size ≤ MAX_PACKET_SIZE := by
   unfold Packet.decode at h
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
   split at h
@@ -450,20 +441,20 @@ private theorem Packet.encode_and_checks_of_decode {destId : NodeId} {bytes : By
     rw [mask_take, ← hP, mask_mask]
   have hle : bytes.size ≤ MAX_PACKET_SIZE := by omega
   -- A WHOAREYOU packet passed the check that its message is empty.
-  have hnone : flag = 1 → (⟨(R.drop (23 + L)).toArray⟩ : ByteArray).size = 0 := by
+  have hempty : flag = 1 → (⟨(R.drop (23 + L)).toArray⟩ : ByteArray).size = 0 := by
     intro hone
-    have hempty : R.drop (23 + L) = [] :=
+    have hdrop : R.drop (23 + L) = [] :=
       Classical.byContradiction fun hne => hwho ⟨hone, hne⟩
-    simp [ByteArray.size, hempty]
-  rw [← hflagEq] at hnone
-  refine ⟨?_, by omega, hle, hnone⟩
+    simp [ByteArray.size, hdrop]
+  rw [← hflagEq] at hempty
+  refine ⟨?_, by omega, hle⟩
   · -- The bytes are the masking IV, the masked header and the message, within the size limit.
     have hbytes : (⟨(iv.toList ++ R.take (23 + L) ++ R.drop (23 + L)).toArray⟩ : ByteArray) =
         bytes := by
       rw [toList_of_vectorOf hiv, List.append_assoc, List.take_append_drop, ← hR,
         List.take_append_drop]
     have hsilent : ¬(a.flag = 1 ∧ (⟨(R.drop (23 + L)).toArray⟩ : ByteArray).size ≠ 0) :=
-      fun ⟨one, nonempty⟩ => nonempty (hnone one)
+      fun ⟨one, nonempty⟩ => nonempty (hempty one)
     simp only [Packet.encode, hencode, hmasked, bind, Except.bind, pure, Except.pure,
       hbytes, Nat.not_lt.mpr hle, ite_eq_right hsilent, ↓reduceIte]
 

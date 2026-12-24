@@ -331,6 +331,8 @@ The two functions give the error of the caller, for the packet and for the encry
 
 It fails when a field is too long for its size field, or the packet would exceed 1280 bytes.
 
+It fails on a WHOAREYOU header, since the encrypted message has at least its 16-byte tag.
+
 It fails with the cipher error when the encryption rejects the plaintext. -/
 def sealPacket {ε : Type} (packetError : PacketError → ε) (encryptionError : Aes.Gcm.Error → ε)
     (key : Aes.Key .aes128) (destId : NodeId) (maskingIv : Vector UInt8 16) (header : Header)
