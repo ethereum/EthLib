@@ -11831,9 +11831,12 @@ On one run, two updates derived from block steps with the same signature and att
 Given the same finalized block, or none, they are the same update (`createLightClientUpdate_eq_of_run`).
 The attested slot is a premise because the signature block names its attested block only by root.
 Two bootstraps derived from block steps of one run at the same header slot are the same bootstrap (`createLightClientBootstrap_eq_of_run`).
-No theorem combines these facts into one best update per period for the candidates of one run.
-Such a theorem needs the finalized block that a node passes to depend only on the attested state.
-It also needs the attested block to be a block step of the run, not its start.
+`bestUpdatesByPeriod_eq_of_mem_iff_of_run` (same file) combines these facts: two candidate lists of one run with the same members keep the same update for each period.
+It assumes that each candidate is derived from block steps of the run (`AnyLightClientUpdate.OfRun`), so the attested block is a block step, not the start of the run.
+It also assumes that the finalized block that a node passes depends only on the attested state.
+The derivation accepts a missing finalized block, and checks only the root of a block that it is given.
+So the assumption asks the node to decide consistently whether to pass the block, and stands in for collision resistance of that root.
+An update whose attested block is the start of the run, such as a checkpoint-sync anchor, is outside the theorem.
 `bestUpdatesByPeriod_first` holds without assuming that two updates of equal rank are equal.
 
 The source asks for the best update at least for the periods of the epochs that a node keeps blocks for; the caller gives candidates that cover them.

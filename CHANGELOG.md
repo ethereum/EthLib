@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two lists of light client update candidates from one consensus run with the same members keep the same best update for each sync committee period ([#7235](https://github.com/ethereum/EthLib/pull/7235)).
+  `bestUpdatesByPeriod_eq_of_mem_iff_of_run` (new, `Consensus/Proofs/BeaconApi/LightClientRun.lean`) proves it, for candidates derived from block steps of the run (`AnyLightClientUpdate.OfRun`, new, same file).
+  The finalized block that the node passes must depend only on the attested post-state.
+
 - In Lean, `queuePreActivation_writes` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states that queueing a validator that is not yet active, at the Electra upgrade, writes only the registry, the balances and the pending deposits ([#7234](https://github.com/ethereum/EthLib/pull/7234)).
   The 8 proofs in 8 files that unfolded the step only to reach this fact now read it from the lemma.
   No existing statement changes.
