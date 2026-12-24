@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Tangerine Whistle, a transaction whose message gets at most 63,200,327,684 execution gas has no frame deeper than 1023, so the depth check at 1024 never fires ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  `processTransactionWith_inv_of_tangerineWhistle_depth` (new, `Execution/Proofs/Transactions/DepthLimit.lean`) states it for a run that succeeds, and `gasAtDepth_twLimit_lt` (new, same file) checks the bound at depth 1023.
+  No existing statement changes.
+
 - In Lean, every v4 node record that EthLib signs, builds or updates has a low `s`, by the rule of EIP-2 ([#7257](https://github.com/ethereum/EthLib/pull/7257)).
   `isLowS_of_signV4`, `isLowS_of_makeRecordV4` and `isLowS_of_updateV4` (new, `Networking/Proofs/Enr/V4.lean`) state it, with `s` read by `sigS` as the verifier reads it.
   `sigR` and `sigS`, the scalars of a signature, move from `Networking/Proofs/Enr/Security.lean` to `Networking/Proofs/Enr/V4.lean`, which that file imports.
