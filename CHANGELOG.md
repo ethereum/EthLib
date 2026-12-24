@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `upgradeToGloas_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the result of a successful upgrade to Gloas ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  The upgrade carries the fields with a root of empty requests and a window of payload committees, and then onboards the builders.
+  The builder balances and the queue after it hold at most the pending deposits before it.
+  The 18 proofs in 12 files that unfolded the upgrade only to reach this fact now read it from the lemma.
 - In Lean, the encoded headers selected from a validated run answer an eth GetBlockHeaders request in either direction, with any skip ([#7288](https://github.com/ethereum/EthLib/pull/7288)).
   `checkHeaders_of_chainRun` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for every selection of the run's blocks that the request allows.
   `HeaderRequest.Selects` (new, same file) describes the selected positions, the start by number or hash and the limit.

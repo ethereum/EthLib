@@ -944,6 +944,33 @@ theorem onboardBuildersFromPendingDeposits_spec
   simp only [builderBalanceSum, pendingAmount] at bound ⊢
   simpa using bound
 
+/-- The upgrade to Gloas carries the fields, sets the window, and then onboards the builders.
+
+The builder balances and the queue after it hold at most the pending deposits before it. -/
+theorem upgradeToGloas_steps
+    -- The Fulu state before and the Gloas state after.
+    {pre : BeaconState preset .fusaka} {after : BeaconState preset .glamsterdam}
+    -- The upgrade to Gloas takes `pre` to `after`.
+    (computed : upgradeToGloas config checks pre = .ok after) :
+    -- There are a root of empty requests, a window, builders and a queue of pending deposits.
+    ∃ root window builders pending,
+      -- The upgrade carries the fields with that root and window, and those builders and queue.
+      after = { upgradeGloasFields config pre root with
+        ptcWindow := fun _ => window, builders := builders, pendingDeposits := pending } ∧
+      -- The builder balances and the queue hold at most the pending deposits of `pre`.
+      builderBalanceSum after (by decide) +
+          pendingAmount ((after.pendingDeposits (by decide)).data.toList) ≤
+        pendingAmount ((pre.pendingDeposits (by decide)).data.toList) := by
+  unfold upgradeToGloas at computed
+  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
+  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+  obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  -- The upgrade starts with no builder.
+  have empty : builderBalanceSum { upgradeGloasFields config pre root with
+      ptcWindow := fun _ => window } (by decide) = 0 := rfl
+  rw [empty, Nat.zero_add] at funded
+  exact ⟨root, window, builders, pending, rfl, funded⟩
+
 private theorem upgradeToGloas_frame_spec
     -- The Fulu state before and the Gloas state after.
     {pre : BeaconState preset .fusaka}
@@ -967,10 +994,7 @@ private theorem upgradeToGloas_frame_spec
         { previousVersion := pre.forkVersions.currentVersion
           currentVersion := config.GLOAS_FORK_VERSION
           epoch := getCurrentEpoch pre } := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
   exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ current => by cases current <;> rfl) (fun _ => rfl) (fun _ => .inl rfl) fun _ => rfl
@@ -1009,10 +1033,7 @@ theorem upgradeToGloas_kept {pre : BeaconState preset .fusaka}
       (after.pendingConsolidations (by decide)).data =
         (pre.pendingConsolidations (by decide)).data ∧
       after.depositBalanceToConsume (by decide) = pre.depositBalanceToConsume (by decide) := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   exact ⟨rfl, rfl, rfl⟩
 
 /-- The upgrade of a Fulu state keeps its lookahead of proposers. -/
@@ -1020,10 +1041,7 @@ theorem upgradeToGloas_proposerLookahead {pre : BeaconState preset .fusaka}
     {after : BeaconState preset .glamsterdam}
     (computed : upgradeToGloas config checks pre = .ok after) :
     after.proposerLookahead (by decide) = pre.proposerLookahead (by decide) := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   rfl
 
 /-- The upgrade of a Fulu state keeps its queue of partial withdrawals. -/
@@ -1032,10 +1050,7 @@ theorem upgradeToGloas_pendingPartialWithdrawals {pre : BeaconState preset .fusa
     (computed : upgradeToGloas config checks pre = .ok after) :
     (after.pendingPartialWithdrawals (by decide)).data =
       (pre.pendingPartialWithdrawals (by decide)).data := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   rfl
 
 /-- The upgrade of a Fulu state keeps a sublist of its pending deposits, in their order.
@@ -1079,10 +1094,7 @@ theorem upgradeToGloas_builderFields {pre : BeaconState preset .fusaka}
     (after.builderPendingPayments (by decide)).elements = Vector.replicate _ .empty ∧
       (after.builderPendingWithdrawals (by decide)).data = #[] ∧
       (after.latestExecutionPayloadBid (by decide)).value = 0 := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   exact ⟨rfl, rfl, rfl⟩
 
 /-- After the upgrade to Gloas, the payload of a recent slot counts as available.
@@ -1094,10 +1106,7 @@ theorem upgradeToGloas_executionPayloadAvailability {pre : BeaconState preset .f
     (i : Fin preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
     (after.executionPayloadAvailability (by decide)).bits[i] = true ↔
       i.val ≠ (pre.slot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   simp [upgradeGloasFields]
 
 /-! ## Each upgrade is an upgrade frame -/

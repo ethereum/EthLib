@@ -617,11 +617,8 @@ private theorem upgrades_departureQueues {s t : ForkedBeaconState preset}
       obtain ⟨_, upgraded, rfl⟩ := nextOk
       refine ⟨?_, (upgradeToGloas_spec upgraded).1, (upgradeToGloas_spec upgraded).2.1,
         (upgradeToGloas_kept upgraded).2.1⟩
-      unfold upgradeToGloas at upgraded
-      obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
-      obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
       -- Onboarding the builders changes only the builders and the pending deposits.
-      obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+      obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps upgraded
       rfl
   | case2 s notDue => cases ok; exact ⟨rfl, rfl, rfl, rfl⟩
 
