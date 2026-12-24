@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `queuePreActivation_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the steps of queueing a validator that is not yet active, at the Electra upgrade ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  It reads the validator and its balance, appends one pending deposit of that balance, sets the balance to 0, and resets the effective balance and the eligibility epoch of the validator.
+  The 26 proofs that unfolded `queuePreActivation` for a successful run, `queuePreActivation_writes` and `electraKept_queuePreActivation` among them, now read it from the lemma.
 - In Lean, `updateRegistryEntryElectra_steps` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states the outcome of one registry update from Electra ([#7273](https://github.com/ethereum/EthLib/pull/7273)).
   After it reads the validator, the update queues it for eligibility, ejects it, activates it or leaves the state unchanged, and each case carries the checks that failed before it.
   The 18 proofs that unfolded the update for this, at 19 places, now read it from the lemma; `sameSizes_updateRegistryEntryElectra` is one of them.
