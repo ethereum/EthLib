@@ -1731,7 +1731,9 @@ theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment
   rw [checkInclusion_sender_of_some checked] at ne
   exact ne hnonce
 
-/-- The state just before call `j` of block `i` of the request, if the simulation reaches it.
+/-- The state just before call `j` of block `i` of the request.
+
+It exists when call `j` exists and every step before it succeeds.
 
 Position `i` counts the blocks of the request only, not the gap blocks. -/
 def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p : BlockParam)
