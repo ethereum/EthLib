@@ -24,6 +24,8 @@ From Istanbul, at most 2300 gas at SSTORE halts the frame too.
 
 From Berlin, less than 2100 gas at SLOAD of a cold slot halts the frame too.
 
+From Berlin through Fusaka, SSTORE above the stipend but short of its price halts the frame.
+
 So does a creation with less gas than its price before the message.
 
 From Glamsterdam, so does a call with less gas than the price it knows before it reads the callee.
@@ -44,7 +46,7 @@ So does one that reads a number, when the number fits a word.
 
 From Istanbul, so does a full stack at SELFBALANCE with gas for the price.
 
-The halt tactic applies all these rules but the last eleven.
+The halt tactic applies the rules listed above through the stipend check at SSTORE.
 -/
 
 @[expose] public section
@@ -754,6 +756,52 @@ theorem stipend_short_of_sstore (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
     Spec fork (At code message pc stack memory gas state substate returnData)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (stipend_shortG_of_sstore hlt hbyte hfork hgas).toSpec
+
+/-- With one gas counter, SSTORE halts out of gas above the stipend but below its price. -/
+theorem price_short_of_sstore
+    -- EIP-2929 prices storage access from Berlin.
+    (hfork : .berlin ≤ fork)
+    -- The rule covers forks through Fusaka.
+    (hmax : fork ≤ .fusaka)
+    -- Take the key, the new word, the rest of the stack and the access kind.
+    {key new : U256} {rest : List U256} {access : AccessKind}
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at the counter is SSTORE.
+    (hbyte : code[pc] = 0x55)
+    -- The frame permits writes.
+    (hstatic : message.isStatic = false)
+    -- The slot is cold or warm according to the keys accessed so far (EIP-2929, SSTORE changes).
+    (haccess : AccessKind.of (U256.toBeBytes key)
+      (substate.accessedStorageKeys.getD message.currentTarget ∅) = access)
+    -- The frame passes the stipend check of EIP-2200 §Specification.
+    (hstipend : CALL_STIPEND < gas)
+    -- It cannot pay the price of the write (Yellow Paper §9.4.2).
+    (hgas : gas < sstoreTotalCost fork
+      (state.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+      (state.getStorage message.currentTarget (U256.toBeBytes key)) new access) :
+    -- With the key and new word on top, the frame halts out of gas with no output or gas left.
+    Spec fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
+      -- EthLib records the read before the charge and leaves storage unchanged.
+      (Faulted .outOfGas (state.recordStorageRead message.currentTarget (U256.toBeBytes key))
+        -- Only the accessed keys change in the substate, so the refund stays the same.
+        { substate with
+          accessedStorageKeys := substate.accessedStorageKeys.insert message.currentTarget
+            ((substate.accessedStorageKeys.getD message.currentTarget ∅).insert
+              (U256.toBeBytes key)) }) := by
+  have hist : Fork.istanbul ≤ fork := Nat.le_trans (by decide) hfork
+  have hpre : fork < .glamsterdam := Nat.lt_of_le_of_lt hmax (by decide)
+  rw [sstoreTotalCost_of_lt hpre] at hgas
+  apply At.rule hlt hbyte (ofByte_of_decode (op := .sstore) rfl (Fork.frontier_le _))
+    instruction_sstore
+  rintro evm ⟨-, -, hm, -, hst, -, hg, -, -, -, hs, hss, -⟩
+  subst hm hg hs hss haccess
+  have hstack : evm.stack = ⟨key :: new :: rest, hst ▸ evm.stack.property⟩ := Subtype.ext hst
+  -- When the charge fails, the step returns a halted frame that keeps the read and the access.
+  simp [sstoreStep, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure, hstatic, hist,
+    GasMeter.gasLeft, Nat.not_le.mpr hstipend, accessStorageKey, hfork, recordStorageRead,
+    keepReads, refillStateGas, GasMeter.refill, chargeGas, GasMeter.charge, hgas,
+    EvmError.aborts, exceptionalHalt, GasMeter.exhaust, Faulted]
 
 /-- With the one-counter meter, a creation short of its price before the message halts the frame.
 
