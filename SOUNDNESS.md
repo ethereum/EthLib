@@ -5621,7 +5621,7 @@ No converse is proved: a valid answer does not show that the blocks of the node 
 `Store.Reachable.getAncestorRoots_chain` (`Consensus/Proofs/ReqResp/ServingReachable.lean`) derives such a chain from a reachable store, when the slot of the anchor block is at most that of the anchor state.
 It walks from any block that the store knows back to the anchor block.
 From the anchor block up, each block of the walk names the one before it as its parent, and the slots increase.
-No theorem joins the two, so the blocks of the node are still assumed to be exactly the backfill followed by that chain.
+No theorem joins it to `isValidBlocksByRangeResponse_of_backfillFromAnchor`, so the blocks of the node are still assumed to be exactly the backfill, the anchor block and that chain.
 No theorem derives from the store that the anchor block has the slot and the parent root of the latest block header of the anchor state.
 The walk can start from a block on any branch, so no theorem ties the chain to the head of the fork choice.
 No premise concerns the signature of the anchor block or of any block above it; only the backfilled blocks have their signatures checked.
@@ -11638,7 +11638,7 @@ These others are out of reach, or depend on what the node holds rather than on t
 - A state at the slot of a block that lacks a balance for the proposer.
   `Store.Reachable.blockState_balancesMatch` (`Consensus/Proofs/ForkChoice/BlockStates.lean`) carries one balance for each validator (`BalancesMatch`) from the anchor state to every block state of a reachable store.
   `blockRewards_overflow_of_reachable` (`Consensus/Proofs/BeaconApi/Rewards.lean`) uses it to exclude the case for each imported block.
-  `reachable_balancesMatch` (`Consensus/Proofs/Transition/ChainRoots.lean`) gives that property to a state reached from genesis, so the case remains only for an anchor state without it.
+  `reachable_balancesMatch` (`Consensus/Proofs/Transition/ChainRoots.lean`) gives that property to a state reached from genesis, so for an imported block the case remains only when the anchor state lacks it.
 - Weights of the justified state above `2 * 10^17` Gwei, which is `2 * 10^8` ether, above the supply of ether; no theorem bounds the balances, though.
 - A fault in the construction of an aggregate, which depends on the attestations of the pool of the node.
 - An input that an answer takes from the node, such as the blobs of a block.
