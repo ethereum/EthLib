@@ -10706,10 +10706,11 @@ The theorem states the purchase on that state; that the run of the transaction s
 From Glamsterdam, EIP-8037 makes the cumulative gas of a receipt the gas that the senders paid.
 As a choice of EthLib, the object copies it, so `gasUsed` is the gas that the sender paid, while the descriptions of `receipt.yaml` read "gas used".
 
-The receipt objects of any block report `GAS_PER_BLOB` (`2^17`) of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`), as [Gas accounting](https://eips.ethereum.org/EIPS/eip-4844#gas-accounting) in EIP-4844 counts them.
+The receipt objects of any block report `GAS_PER_BLOB` of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`).
+That is `2^17`, from [Parameters](https://eips.ethereum.org/EIPS/eip-4844#parameters) in EIP-4844, which counts the hashes in [Gas accounting](https://eips.ethereum.org/EIPS/eip-4844#gas-accounting).
 Each of their blob fields carries the price per blob gas of the block, so their blob fees add up to their blob gas times that price (`sum_blobFee_receiptInfos`).
-A receipt object without blob fields adds zero to the blob gas and to the blob fees, the products of `blobGasUsed` and `blobGasPrice`.
-A failed blob transaction still adds its blob gas and its blob fee, since EIP-4844 does not refund the blob fee on failure.
+The blob fee of an object is its `blobGasUsed` times its `blobGasPrice`, and the sums count an object without blob fields as zero.
+Blob fields do not depend on the status, so a failed blob transaction still counts; EIP-4844 does not refund its blob fee either (`Valid.buyGas_receiptInfos` states the purchase).
 From Dencun, in a valid view, take a canonical block after the lowest.
 Its transition checked the blob gas in the header against its versioned hashes (`blobGasUsed_eq_of_stateTransition`, `Proofs/Blocks/ExcessBlobGas.lean`).
 So the blob gas of its receipt objects adds up to that header field (`Valid.sum_blobGasUsed_eq_header`).

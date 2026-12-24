@@ -473,7 +473,7 @@ theorem sum_blobGasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     cases tx <;> rfl
   rw [hgas, Blocks.sum_calculateTotalBlobGas]
 
-/-- The blob fees of the receipt objects of a block add up to their blob gas times its price.
+/-- The blob fees of the receipt objects of a block are their blob gas times the block's price.
 
 Each object with blob fields carries the price per blob gas of the block. -/
 theorem sum_blobFee_receiptInfos {r : BlockRecord} {config : ChainConfig}
@@ -702,13 +702,11 @@ theorem Valid.sum_blobGasUsed_eq_header {v : ChainView} {checkSeal : Bool}
   (BlockRecord.sum_blobGasUsed_receiptInfos h).trans
     (blobGasUsed_eq_of_stateTransition hFork (hv.follows i hi).1).symm
 
-/-- From Dencun, the blob fees of the receipt objects of a block add up to the block's blob fee.
+/-- From Dencun, the blob fees of the receipt objects of a block match its header.
 
-That fee is the blob gas in the header times the price per blob gas of the block.
+They add up to the blob gas in the header times the price per blob gas of the block.
 
-A failed transaction still pays, as in [Gas accounting][gas] of EIP-4844.
-
-[gas]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting -/
+The sums count every blob transaction, whatever its status. -/
 theorem Valid.sum_blobFee_eq_header {v : ChainView} {checkSeal : Bool}
     -- The view follows the state transition, with or without the seal check.
     (hv : v.Valid checkSeal) {i : Nat}
