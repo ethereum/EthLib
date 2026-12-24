@@ -15,6 +15,7 @@ Not yet released.
   `ChainView.prepareCall_nonce_lt` (new, same file) states the same bound in the state after the block of the call.
   `ChainView.ethCall_ne_ok_of_nonce_eq_max` and `ChainView.traceCall_ne_ok_of_nonce_eq_max` (new, same file), and `ChainView.estimateGas_ne_ok_of_nonce_eq_max` and `ChainView.createAccessList_ne_ok_of_nonce_eq_max` (new, `Estimate.lean`), state that each of the four methods gives no answer for such a sender; for `debug_traceCall` the nonce is read after the overrides of the accounts.
   No existing statement changes.
+
 - In Lean, `Run.finalized_of_delayed_included` (new, `Consensus/Proofs/Transition/DelayedFinality.lean`) gives the finalized checkpoint at the end of the third epoch when the second quorum can arrive one epoch late ([#7246](https://github.com/ethereum/EthLib/pull/7246)).
   The second checkpoint replaces the first exactly when both later epochs pass `CurrentTargetQuorum` (new, same file) at their own ends.
   `advanceSlotAcross_justification_steps` (new, `Consensus/Proofs/Transition/FfgSlotSteps.lean`) exposes both justified checkpoints after the slot step.
