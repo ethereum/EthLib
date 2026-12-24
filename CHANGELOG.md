@@ -15,8 +15,8 @@ Not yet released.
   For MCOPY those words are the destination, the source and the length.
   For RETURNDATACOPY they are the start, the offset and the size.
   The range of RETURNDATACOPY may end past the return data.
-  The price is `G_verylow` of 3 plus `G_copy` of 3 for each word of the length or the size (Yellow Paper Appendix G).
-  It adds the price of the growth of memory (C_mem, Yellow Paper Appendix H.1), for MCOPY to cover both the source and the destination.
+  The price is `G_verylow` of 3 plus `G_copy` of 3 for each word of the length or the size (Yellow Paper Appendix G; EIP-5656 §Gas costs and EIP-211 §Specification).
+  It adds the price of the growth of memory (C_mem, Yellow Paper Appendix H.1), for MCOPY to cover both the source and the destination (EIP-5656 §Semantics).
   `mcopyStep_eq_error_of_gas_lt` and `returndatacopyStep_eq_error_of_gas_lt` (new, same file) state the failure of the step that each rule uses.
   RETURNDATACOPY charges before it checks its range, so it fails out of gas past the return data too, where the Yellow Paper halts by `Z` whatever the gas.
   No existing statement changes.

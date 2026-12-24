@@ -2627,7 +2627,7 @@ The premise on the fork names the fork that adds the opcode: Dencun by EIP-5656 
 Before that fork, the byte decodes to no such opcode.
 That price is `G_verylow` of 3 plus `G_copy` of 3 for each word of the length or the size (Yellow Paper Appendix G), plus the price of the growth of memory (C_mem, Yellow Paper Appendix H.1).
 EIP-5656 §Gas costs and EIP-211 §Specification set these prices for MCOPY and RETURNDATACOPY.
-For MCOPY that growth covers both the source and the destination range, by EIP-5656 §Gas costs.
+For MCOPY that growth covers both the source and the destination range, by EIP-5656 §Semantics.
 No part of the price changes after the fork that adds the opcode.
 The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
 `Logic.mcopyStep_eq_error_of_gas_lt` and `Logic.returndatacopyStep_eq_error_of_gas_lt` (same file) state that the step fails out of gas, on its charge after its pops.

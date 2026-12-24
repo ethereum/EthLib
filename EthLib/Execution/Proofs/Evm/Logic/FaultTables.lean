@@ -1352,7 +1352,7 @@ theorem price_short_of_codecopy {start offset size : U256} {rest : List U256}
 
 The price is `G_verylow` of 3 plus `G_copy` of 3 a word of the length (Yellow Paper Appendix G).
 
-It adds `C_mem` of the growth to cover the source and the destination (Yellow Paper Appendix H.1).
+It adds `C_mem` of the growth (Yellow Paper Appendix H.1) for both ranges (EIP-5656 §Semantics).
 
 It fails on the charge, before memory grows. -/
 theorem mcopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {destination source length : U256}
@@ -1387,7 +1387,7 @@ theorem returndatacopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start offset
     (hst : evm.stack.val = start :: offset :: size :: rest)
     -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
     --
-    -- EIP-211 §Specification sets that price.
+    -- EIP-211 §Specification sets the copy price, as for CALLDATACOPY.
     (hgas : evm.gas < 3 + 3 * wordCount size.toNat +
       (extendMemory evm.memory.size [(start, size)]).cost) :
     -- The step fails out of gas.
