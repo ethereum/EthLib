@@ -7961,6 +7961,13 @@ The Python suite checks the new state root against the state root of each valid 
 It checks the Eth1 vote, the pending deposit count, the custody requirement, the on-chain aggregate, the sync aggregate and the execution requests.
 The test works out the expected values from the guides, with py_ecc for the aggregate signatures.
 
+The honest validator guide of the consensus specification builds a block on the node that `get_proposer_head` chooses.
+That function reads the parent of the head block before any test, and so does `Store.getProposerHead`.
+So the choice has no answer on a head whose parent the store does not hold (`Store.getProposerHead_ne_ok_of_parent_unknown`, `Consensus/Proofs/ForkChoice/ProposerHead.lean`).
+While a reachable store holds only its anchor block, no head has an answer (`Store.Reachable.getProposerHead_ne_ok_of_size_eq_one`, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`), for example at genesis.
+It assumes that the root of the anchor block is not its own parent root, and no theorem proves this.
+A read of the store that asks for the proposer head then fails as a whole (`storeRead`, `Consensus/Exports/ForkChoice.lean`).
+
 ### Payload preparation
 
 `Engine/PreparePayload.lean` holds the forkchoice update that an honest proposer sends to the execution layer, from Bellatrix to Fulu.
@@ -11838,12 +11845,6 @@ Their slots last 12000 and 6000 ms, and their epochs of 32 and 8 slots are at mo
 `Store.getHead_known` shows that the root of the head of any store names a block that the store holds.
 `Store.Reachable.blockState_of_getHead` shows that a reachable store holds the state after that block.
 `producePayloadAttestationData_ne_internal_of_getHead` excludes code 500 from the payload attestation data answer on a store with a head.
-
-`Store.getProposerHead` reads the block of the parent of the head before any test, as `get_proposer_head` of the consensus specification does.
-So it has no answer on a head whose parent the store does not hold (`Store.getProposerHead_ne_ok_of_parent_unknown`, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`).
-In a reachable store the anchor block is such a head until the store holds its parent (`Store.Reachable.getProposerHead_ne_ok_of_anchor`).
-While the store holds only the anchor block, no head has an answer (`Store.Reachable.getProposerHead_ne_ok_of_size_eq_one`), for example at genesis before the first block.
-A caller that proposes the first block after the anchor must build on the head of `getHead` instead.
 No theorem carries the success of the empty slots to the states of a store.
 The theorems of `Proofs/Transition/Totality/` take hypotheses on each state, and no theorem shows them for those states.
 So the head and those empty slots remain hypotheses.

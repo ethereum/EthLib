@@ -9,13 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Store.getProposerHead` has no answer on a head whose parent the store does not hold, so none while a reachable store holds only its anchor block, as at genesis ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
+  `Store.getProposerHead_ne_ok_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHead.lean`) states it for any store.
+  `Store.Reachable.getProposerHead_ne_ok_of_size_eq_one` (new, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`) states it for every head of a reachable store of one block, whose anchor block is not its own parent.
+  No existing statement changes.
+
 - In Lean, `upgradeToGloas_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the result of a successful upgrade to Gloas ([#7278](https://github.com/ethereum/EthLib/pull/7278)).
   It gives the upgraded state as the carried fields with a root and a window.
   It adds the builders and the queue of pending deposits that the onboarding returns.
   The builder balances and the queue after the upgrade hold at most the pending deposits before it.
   The lemma does not pin the root or the window.
   21 proofs in 15 files that unfolded the upgrade now read the upgraded state from the lemma.
-  No existing statement changes.
 
 - In Lean, the encoded headers selected from a validated run answer an eth GetBlockHeaders request in either direction, with any skip ([#7288](https://github.com/ethereum/EthLib/pull/7288)).
   `checkHeaders_of_chainRun` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for every selection of the run's blocks that the request allows.
