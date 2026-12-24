@@ -265,6 +265,20 @@ theorem seq_pairs_signV4 {sk : Fn} {r r' : Enr} (h : signV4 sk r = .ok r') :
   obtain ⟨_, _, _, _, _, _, rfl⟩ := signV4_eq_ok h
   exact ⟨rfl, rfl⟩
 
+/-- A record signed by the v4 scheme has a low `s`, by the rule of EIP-2.
+
+EIP-778 does not ask for it, so this is a property of EthLib's signer. -/
+theorem isLowS_signV4 {sk : Fn} {r r' : Enr}
+    -- Signing succeeds.
+    (h : signV4 sk r = .ok r') :
+    -- The bytes of the signature after `r` read as an `s` of at most half the group order.
+    Ecdsa.isLowS (Base.ByteOrder.ofBE (r'.signature.data.toList.drop 32)) = true := by
+  obtain ⟨_, rr, ss, _, -, hs, rfl⟩ := signV4_eq_ok h
+  have hl := Base.ByteOrder.length_toList_toBE 32 rr.val
+  simp only [List.drop_left' hl]
+  rw [Base.ByteOrder.ofBE_toBE_of_lt (lt_of_lt_of_le ss.isLt (by decide))]
+  exact Ecdsa.isLowS_sign hs
+
 /-- A record signed with `sk` verifies, when its `id` is `v4` and its key pair holds `sk G`. -/
 theorem verifyV4_signV4 {sk : Fn} {r r' : Enr} (h : signV4 sk r = .ok r')
     (hid : r.get KEY_ID = some (.bytes SCHEME_V4))
@@ -411,6 +425,15 @@ theorem makeRecordV4_eq_ok {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × 
   · unfold Enr.get at gkey ⊢
     rw [hpairs]
     exact gkey
+
+/-- A record that the builder makes has a low `s`, by the rule of EIP-2. -/
+theorem isLowS_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × Item)} {r : Enr}
+    -- The builder succeeds.
+    (h : makeRecordV4 sk seq pairs = .ok r) :
+    -- The bytes of the signature after `r` read as an `s` of at most half the group order.
+    Ecdsa.isLowS (Base.ByteOrder.ofBE (r.signature.data.toList.drop 32)) = true := by
+  obtain ⟨_, _, _, -, -, hs, -, -⟩ := steps_of_makeRecordV4 h
+  exact isLowS_signV4 hs
 
 /-- A record that the builder makes holds the given value of every key other than its own two. -/
 theorem get_of_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × Item)} {r : Enr}
