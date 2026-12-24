@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, take a payment that is funded at the start of a run, after the slot of its block, and whose votes reach the quorum ([#7297](https://github.com/ethereum/EthLib/pull/7297), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  Its slot is released exactly once, and the withdrawal read at the start is queued, unless a block first slashes the proposer that the payment names.
+  `Run.slotPaymentPaid_of_quorum` (new, `Consensus/Proofs/ProposerPayment.lean`) covers the steps from after the slot to the end of the next epoch.
+  A block that settles the payload of the slot can release the payment, and the end of that epoch releases it otherwise; the statement does not say which step does.
+  A slashing of that proposer before the release cancels the payment, and then no step releases it.
+  `Execution.slotPaymentPaid_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) states it for a timely honest proposal and its included votes.
+  Unlike the theorems that release the payment by the quorum, neither assumes that the payment is still open at the end of that epoch.
+  `paymentAt_processAttestation` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) states that an attestation keeps the withdrawal and the proposer of each payment.
+  `paymentAt_processExecutionPayloadBid_of_ne` (new, `Consensus/Proofs/PaymentWeight.lean`) states that a bid keeps the payment of each other slot.
+  `PaymentChain.fork_le` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) is now public.
+  No existing statement changes.
+
 - In Lean, the receipt objects of a block reconcile with its blob gas and blob fees ([#7293](https://github.com/ethereum/EthLib/pull/7293)).
   For a canonical block after the lowest in a valid view, `Valid.sum_blobGasUsed_eq_header` (new, `Execution/Proofs/Rpc/Receipt.lean`) sums their blob gas to the header field.
   `Valid.sum_blobFee_eq_header` (new, same file) sums their blob fees to that gas times the block's price per blob gas.
@@ -49,17 +61,6 @@ Not yet released.
   So it has no answer while a reachable store holds only its anchor block, as at genesis, if that block is not its own parent.
   `Store.getProposerHead_eq_error_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHead.lean`) states the error for any store.
   `Store.Reachable.getProposerHead_ne_ok_of_size_eq_one` (new, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`) states that no head of such a store has an answer.
-  No existing statement changes.
-
-- In Lean, from Gloas, the withdrawal that pays the proposer of a block at the payment quorum is queued exactly once, whether or not the payload is delivered (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
-  `Run.slotPaymentPaid_of_quorum` (new, `Consensus/Proofs/ProposerPayment.lean`) covers the steps from after the slot to the end of the next epoch.
-  A block that settles the payload queues the withdrawal of the bid, or the end of that epoch queues it.
-  The only other outcome is that a block of the run slashes the proposer first, which cancels the payment.
-  `Execution.slotPaymentPaid_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) states it for a timely honest proposal and its included votes.
-  Unlike the theorems that release the payment by the quorum, neither assumes that the payment is still open at the end of that epoch.
-  `paymentAt_processAttestation` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) states that an attestation keeps the withdrawal and the proposer of each payment.
-  `paymentAt_processExecutionPayloadBid_of_ne` (new, `Consensus/Proofs/PaymentWeight.lean`) states that a bid keeps the payment of each other slot.
-  `PaymentChain.fork_le` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) is now public.
   No existing statement changes.
 
 - In Lean, `upgradeToGloas_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the result of a successful upgrade to Gloas ([#7278](https://github.com/ethereum/EthLib/pull/7278)).
