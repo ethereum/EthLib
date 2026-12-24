@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Interchange.ofJson_data_getElem?` (new, `Consensus/Proofs/SlashingProtection.lean`) states that each row of the data array of an EIP-3076 document that reads successfully gives the entry at the same position of the record, whatever client wrote it ([#7248](https://github.com/ethereum/EthLib/pull/7248)).
-  `Interchange.readArray_getElem?` (new, same file) states the same for each item of an array.
+- In Lean, `Interchange.ofJson_data_getElem?` (new, `Consensus/Proofs/SlashingProtection.lean`) states that each row of the data array of an EIP-3076 document that EthLib reads successfully gives the entry at the same position of the record, whatever client wrote it ([#7248](https://github.com/ethereum/EthLib/pull/7248)).
+  `Interchange.ofJson_data_length` (new, same file) states that the record has one entry per row.
+  `Interchange.readArray_getElem?` and `Interchange.readArray_length` (new, same file) state the same two facts for each array that reads successfully.
   `Interchange.field_eq_ok_of_eq_ok`, `Interchange.readBytes_eq_ok_of_eq_ok` and `Interchange.readUInt64_eq_ok_of_eq_ok` (new, same file) state that a successful read does not depend on its error path.
   `lt_slot_of_importFile_ofJson` (new, same file) states that after one import an accepted block has a later slot than each block of its key in either input document.
   `epochs_of_importFile_ofJson` (new, same file) states that an accepted vote has a source at least the source and a target after the target of each such vote.

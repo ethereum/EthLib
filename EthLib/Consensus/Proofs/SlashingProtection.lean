@@ -558,6 +558,29 @@ theorem readArray_getElem? {α : Type} {path : String}
   refine ⟨_, List.getElem?_eq_getElem (by rw [mapM_ok_length readAll]; exact inZip), ?_⟩
   simpa using mapM_ok_getElem readAll i inZip
 
+/-- An array that reads successfully gives one output per item. -/
+theorem readArray_length {α : Type} {path : String}
+    {read : String → Json → Except SlashingProtectionError α} {elements : Array Json}
+    {xs : List α} (readAll : readArray path read (.arr elements) = .ok xs) :
+    xs.length = elements.size := by
+  unfold readArray at readAll
+  simpa using mapM_ok_length readAll
+
+/-- A document that reads successfully gives one entry per row of its data. -/
+theorem ofJson_data_length {document : Json} {record : Interchange}
+    (read : ofJson document = .ok record) {rows : Array Json}
+    (data : field "" "data" document = .ok (.arr rows)) : record.data.length = rows.size := by
+  -- A successful read has passed the version check and read the entire data array.
+  simp only [ofJson, bind_ok_iff] at read
+  obtain ⟨_, _, _, _, _, _, read⟩ := read
+  split at read
+  · simp only [bind_ok_iff, data] at read
+    obtain ⟨_, _, _, _, _, found, _, all, result⟩ := read
+    cases result
+    cases found
+    exact readArray_length all
+  · cases read
+
 /-- Row `i` of the data of a document that reads successfully gives entry `i` of its record. -/
 theorem ofJson_data_getElem? {document : Json} {record : Interchange}
     (read : ofJson document = .ok record) {rows : Array Json}
@@ -1558,9 +1581,7 @@ theorem lt_slot_of_importFile_ofJson {held file decoded : Interchange}
   exact ⟨_, bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok found, readUInt64_eq_ok_of_eq_ok value⟩,
     lt_slot_of_importFile passed _ seen⟩
 
-/-- After one import, an accepted vote is checked against each vote of its key in either document.
-
-Its source is at least the source of that vote, and its target is after the target of that vote. -/
+/-- After one import, each vote of a key in either input document bounds an accepted vote of it. -/
 theorem epochs_of_importFile_ofJson {held file decoded : Interchange}
     {document row vote : Json} {rows votes : Array Json} {i j : Nat} {key : BLSPubkey}
     {source target : Epoch} {root : Root}
