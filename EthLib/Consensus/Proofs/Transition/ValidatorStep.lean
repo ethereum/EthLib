@@ -4886,10 +4886,7 @@ private theorem CapStep.preActivation {f : Fork} {s t : BeaconState preset f}
     (ok : queuePreActivation s electra i = .ok t) :
     CapStepR config s t ∧ (UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
       t.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨v, found, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok balance
+  obtain ⟨v, _, _, _, _, found, _, _, validator, rfl⟩ := queuePreActivation_steps ok
   refine ⟨?_, ?_, ?_⟩
   · have changed := CapStep.setValidator (config := config) (v := v)
       (by simpa only [getValidator, BeaconState.putBalance] using found)
@@ -4946,10 +4943,7 @@ private theorem queuePreActivation_assigned
           -- If that epoch is assigned, the validator and its balance stay.
           (v.activationEpoch ≠ FAR_FUTURE_EPOCH →
             w = v ∧ b.balances.data[j]? = a.balances.data[j]?) := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨v, found, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok balance
+  obtain ⟨v, _, _, _, _, found, _, _, validator, rfl⟩ := queuePreActivation_steps ok
   obtain ⟨inside, rfl⟩ := setValidator_ok validator
   have read : a.validators.data[index.toNat]? = some v := by
     unfold getValidator at found
@@ -5151,10 +5145,7 @@ private theorem CapStepR.upgrade
           (fun _ => (CapStep.preActivation (config := config) computed).2.1),
           (CapStep.preActivation (config := config) computed).2.2⟩
         intro bound
-        simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-          Except.ok.injEq] at computed
-        obtain ⟨v, _, _, _, _, _, middle, balance, last, validator, rfl⟩ := computed
-        obtain ⟨_, rfl⟩ := setBalance_ok balance
+        obtain ⟨v, _, _, _, last, _, _, _, validator, rfl⟩ := queuePreActivation_steps computed
         obtain ⟨inside, rfl⟩ := setValidator_ok validator
         intro w member
         rcases Array.mem_or_eq_of_mem_set (w := inside) member with old | rfl

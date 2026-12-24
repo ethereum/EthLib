@@ -532,10 +532,8 @@ private theorem Kept.queuePreActivation {electra : .pectra ≤ fork} {index : Va
     {state after : BeaconState preset fork}
     (computed : Consensus.queuePreActivation state electra index = .ok after) :
     Kept config checks inputs state after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, appended, _, balanced, _, set, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok balanced
+  obtain ⟨validator, _, _, _, _, found, -, appended, set, rfl⟩ :=
+    Consensus.queuePreActivation_steps computed
   have keys := validatorKeys_setValidator (old := validator) set found rfl
   exact .push keys electra (appendWithinLimit_data appended)
     (.inr (List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (mem_of_getValidator found),

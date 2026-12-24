@@ -1105,10 +1105,7 @@ theorem advanceSlot_registryGrows (computed : advanceSlot config checks state = 
 /-- Queueing a validator that is not yet active keeps its activation and exit epochs. -/
 private theorem stepKeeps_queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) : StepKeeps state after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
   exact ((StepKeeps.of_validators : StepKeeps state _).trans
     (stepKeeps_setValidator (by exact found) (fun _ _ => by simp only [isActiveValidator])
       set₂)).trans StepKeeps.of_validators
@@ -1590,10 +1587,8 @@ private theorem ExitsSame.queuePreActivation {f : Fork} {first : BeaconState pre
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (kept : ExitsSame first state) (computed : queuePreActivation state electra index = .ok after) :
     ExitsSame first after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ :=
+    Consensus.queuePreActivation_steps computed
   rw [getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set₂
   -- The validator write keeps its exit epoch; the last write changes only the pending deposits.

@@ -378,10 +378,7 @@ private theorem QueueKept.foldlM {α ε : Type} {step : BeaconState preset fork 
 private theorem QueueKept.queuePreActivation {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation s electra index = .ok t) : QueueKept s t := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨_, _, _, _, _, _, _, _, set₂, rfl⟩ := Consensus.queuePreActivation_steps computed
   obtain ⟨_, rfl⟩ := setValidator_ok set₂
   exact ⟨(sameSizes_putValidator _ _ _).1, rfl, rfl, rfl, rfl⟩
 

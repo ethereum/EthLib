@@ -1070,10 +1070,7 @@ private theorem registryLifecycle_queuePreActivation {state after : BeaconState 
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) :
     RegistryLifecycle state after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
   have reset := RegistryLifecycle.setValidator (old := validator) (by exact found) set₂
     ⟨fun _ => rfl, fun _ => rfl⟩
   exact RegistryLifecycle.trans (by exact .of_data rfl) (reset.trans (.of_data rfl))
@@ -1404,10 +1401,8 @@ private theorem edge {k : EpochStage} (edge : EpochStage.Edge config checks k st
 private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : Consensus.queuePreActivation state electra index = .ok after) :
     UnassignedKept state after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ :=
+    Consensus.queuePreActivation_steps computed
   exact trans (of_data rfl) ((setValidator (old := validator) (by exact found) set₂ id).trans
     of_data)
 

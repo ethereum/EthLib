@@ -426,6 +426,38 @@ theorem ElectraKept.trans {fork : Fork} {first second third : BeaconState preset
   ⟨one.1.trans two.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
     fun position => (two.2.2.2 position).trans (one.2.2.2 position)⟩
 
+/-- From Electra: the steps of queueing a validator that is not yet active.
+
+It reads the validator and its balance, and queues its balance as a deposit.
+
+It then sets the balance to 0 and writes the validator back, and stores the queue. -/
+theorem queuePreActivation_steps {fork : Fork} {state after : BeaconState preset fork}
+    -- From Electra, the index of a validator.
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    -- Queueing the validator at `index` takes `state` to `after`.
+    (computed : queuePreActivation state electra index = .ok after) :
+    -- The index reads `validator` and the balance `balance`.
+    ∃ validator balance pending inside mid,
+      getValidator state index = .ok validator ∧ getBalance state index = .ok balance ∧
+      -- The deposit of that balance joins the queue, which gives `pending`.
+      appendWithinLimit (state.pendingDeposits electra)
+          { pubkey := validator.pubkey
+            withdrawalCredentials := validator.withdrawalCredentials
+            amount := balance
+            signature := Cryptography.Bls.Signatures.G2_POINT_AT_INFINITY
+            slot := GENESIS_SLOT } = .ok pending ∧
+      -- With the balance at 0, the validator gets no effective balance and no eligibility.
+      (state.putBalance index.toNat inside 0).setValidator index
+          { validator with effectiveBalance := 0, activationEligibilityEpoch := FAR_FUTURE_EPOCH } =
+        .ok mid ∧
+      -- The result is that state with the queue `pending`.
+      after = { mid with pendingDeposits := fun _ => pending } := by
+  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
+    Except.ok.injEq] at computed
+  obtain ⟨_, found, _, read, _, appended, _, set₁, _, set₂, rfl⟩ := computed
+  obtain ⟨inside, rfl⟩ := setBalance_ok set₁
+  exact ⟨_, _, _, inside, _, found, read, appended, set₂, rfl⟩
+
 /-- From Electra: queueing a validator that is not yet active writes only three fields.
 
 They are the registry, the balances and the pending deposits. -/
@@ -435,22 +467,17 @@ theorem queuePreActivation_writes {fork : Fork} {state after : BeaconState prese
     ∃ (validators : Validators preset fork) (balances : Balances preset fork)
       (pendingDeposits : Since .pectra fork (PendingDeposits preset fork)),
       after = { state with validators, balances, pendingDeposits } := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, -, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨_, _, _, _, _, -, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
   obtain ⟨_, rfl⟩ := setValidator_ok set₂
   exact ⟨_, _, _, rfl⟩
 
 theorem electraKept_queuePreActivation {fork : Fork} {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) : ElectraKept state after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  have sizes₁ := sameSizes_setBalance set₁
+  obtain ⟨validator, _, _, inside, _, found, -, -, set₂, rfl⟩ :=
+    queuePreActivation_steps computed
+  have sizes₁ := sameSizes_putBalance state inside 0
   have sizes₂ := sameSizes_setValidator set₂
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
   rw [getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set₂
   -- The balance write keeps the registry, so the read of the validator holds after it.
@@ -503,11 +530,8 @@ theorem EpochFrameLaws.queuePreActivation {fork : Fork}
       after.validators = state.validators → R state after)
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : Consensus.queuePreActivation state electra index = .ok after) : R state after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  have sizes := sameSizes_setBalance set₁
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, inside, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
+  have sizes := sameSizes_putBalance state inside 0
   exact laws.trans (keep (BlockFrame.of_validators sizes) rfl) <|
     laws.trans (laws.setValidator (old := validator) set₂ found rfl rfl
       (fun ordered => ordered validator (mem_of_getValidator found)) fun _ _ => UInt64.zero_mod)
@@ -1215,10 +1239,7 @@ private theorem queuePreActivation_bands {state after : BeaconState preset .pect
     (computed : queuePreActivation state electra index = .ok after)
     (holds : ElectraBelow state ∧ ElectraBands state) :
     ElectraBelow after ∧ ElectraBands after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, -, _, -, _, -, _, set1, _, set2, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set1
+  obtain ⟨validator, _, _, _, _, -, -, -, set2, rfl⟩ := queuePreActivation_steps computed
   obtain ⟨_, rfl⟩ := setValidator_ok set2
   refine ⟨fun written member => ?_, fun position written current seen read => ?_⟩
   · simp only [BeaconState.putValidator, RootedForkList.data_set] at member
