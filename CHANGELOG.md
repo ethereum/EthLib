@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a direct call before Glamsterdam returns the stored word or reverts with no output as EIP-4788 and EIP-2935 specify ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
+  `BeaconRoots.processMessageCall_query_of_lt_glamsterdam` covers beacon roots with at least 5,100 gas.
+  `HistoryStorage.processMessageCall_query_of_lt_glamsterdam` covers block hashes with at least 5,000 gas and a current block number in `[1, 2^256)`.
+  Both hold from Shapella, whose PUSH0 instruction the code uses.
+  So they also cover a call made after the contract is deployed and before its EIP activates.
+  Both give the error and output of `Transactions.processMessageCall` with one gas counter.
+  The contract address must hold the code of its EIP.
+  The precompile table of the transaction must map that address to itself, as the default table does.
+  A caller other than the system address sends zero value, no authorizations and fewer than `2^256` bytes of input.
+  The answer reads the storage of the state that the call starts from.
+  `Transactions.processMessageCall_error_output` (new) reduces the error and output of a call to those of its first frame, for any gas meter.
+  `SystemContract.readResult` (new) encodes a read as a 32-byte word or a revert with no output.
+  It replaces `BeaconRoots.queryResult` (removed, see Changes that break callers); `BeaconRoots.processMessageCall_query` now states its result with it, with no other change.
+
 - In Lean, before Glamsterdam, the gas that the RPC receipt objects of a block report adds up to the gas in its header ([#7275](https://github.com/ethereum/EthLib/pull/7275)).
   `ChainView.Valid.sum_gasUsed_eq_header_of_lt_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves this for a canonical block after the lowest in a valid view, whose receipt objects are always built (`Valid.exists_receiptInfos`).
   `applyTransactions_last_cumulativeGasUsed` (new, `Execution/Proofs/Blocks/BodyGas.lean`) states that at every fork the last receipt records the cumulative gas of the run.
@@ -7040,6 +7054,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `BeaconRoots.queryResult` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) is removed ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
+  Use `SystemContract.readResult` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`), which has the same body.
 
 - In Lean, from Fulu, EIP-8560 disables attester slashings from the new configuration value `ATTESTER_SLASHINGS_DISABLED_EPOCH` ([#7271](https://github.com/ethereum/EthLib/pull/7271)).
   `Config` (`Consensus/Config.lean`) gains the field: `501248` on mainnet, `373880` on sepolia, `148672` on hoodi, and `FAR_FUTURE_EPOCH` on minimal.

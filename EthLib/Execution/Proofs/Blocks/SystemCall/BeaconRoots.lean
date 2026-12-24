@@ -823,13 +823,44 @@ theorem systemCall_writeTrace
     rw [hstorage]
     simp only [writeTrace, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-/-! ## A call that reads a root under the state gas meter -/
+/-! ## A transaction call that reads a root -/
 
-/-- The error and output of a call: the root as a 32-byte word, or a revert with no output. -/
-def queryResult (word : Option U256) : Option EvmError × ByteArray :=
-  match word with
-  | some root => (none, wordBytes root)
-  | none => (some .revert, .empty)
+/-- Before Glamsterdam, a direct call to the contract returns the read of EIP-4788. -/
+theorem processMessageCall_query_of_lt_glamsterdam
+    -- The chain identifier and any set of paid writes.
+    {chainId : Nat} (paid : Std.ExtTreeSet Address)
+    -- From Shapella, the code runs as written: it uses the PUSH0 instruction of that fork.
+    (hfork : .shapella ≤ fork)
+    -- Before Glamsterdam, a transaction runs with the one-counter meter of this statement.
+    (_hglam : fork < .glamsterdam)
+    -- The caller is not the system address, so the code takes its read path.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The message reads storage at the beacon roots address.
+    (htarget : message.currentTarget = BEACON_ROOTS_ADDRESS)
+    -- The call goes to the contract.
+    (hto : message.target = some BEACON_ROOTS_ADDRESS)
+    -- Its code address is the contract address.
+    (haddress : message.codeAddress = some BEACON_ROOTS_ADDRESS)
+    -- The transaction maps this address to itself in its table of precompiles.
+    (hprecompiles : message.txEnv.precompiles BEACON_ROOTS_ADDRESS = some BEACON_ROOTS_ADDRESS)
+    -- The account holds the code of EIP-4788.
+    (hcode : state.getAccountCode BEACON_ROOTS_ADDRESS = .ok CODE)
+    -- The call sends no value.
+    (hvalue : message.value = 0)
+    -- The input length fits in a word.
+    (hsize : message.calldata.size < 2 ^ 256)
+    -- The call has at least 5,100 gas, a bound that covers every read path.
+    (hgas : 5100 ≤ message.gas) :
+    -- With no authorizations, the call returns the stored word or reverts with no output.
+    (Transactions.processMessageCall (Meter := Nat) chainId message state substate [] paid).map
+        (fun out => (out.error, out.output)) =
+      .ok (readResult (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
+  refine processMessageCall_answer (Nat.le_trans (by decide) hfork) hto hcode
+    (fun _ => delegatedAddress_CODE) ?_ hvalue ?_
+  · simp [precompileAddress, haddress, hprecompiles, Precompiles.isPrecompile,
+      addedAt_BEACON_ROOTS_ADDRESS]
+  · rw [← htarget]
+    exact spec_get hfork hcaller hsize hgas
 
 /-- From Glamsterdam, a message that runs the code returns what the read of EIP-4788 gives. -/
 private theorem processMessage_query
@@ -858,7 +889,7 @@ private theorem processMessage_query
       (StateGasMeter.start message.gas message.reservoir) (Nat.le_refl _)).map
         (fun ended => (ended.val.error, ended.val.output)) =
       -- They are the root that the storage holds for the input, or a revert with no output.
-      .ok (queryResult
+      .ok (readResult
         (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
   have hshap : .shapella ≤ fork := Nat.le_trans (by decide) hfork
   have hspec := spec_get (state := state) (substate := substate)
@@ -871,10 +902,8 @@ private theorem processMessage_query
   rw [hrun, ← htarget]
   revert hanswer
   cases getRoot (storageOf state message.currentTarget) message.calldata <;>
-    exact fun hanswer => by simp [Except.map, queryResult, hanswer.1, hanswer.2]
+    exact fun hanswer => by simp [Except.map, readResult, hanswer.1, hanswer.2]
 
--- The first frame is a large structure: checking its fields by unfolding needs a deeper recursion.
-set_option maxRecDepth 10000 in
 /-- From Glamsterdam, a call to the contract returns the read of EIP-4788. -/
 theorem processMessageCall_query
     -- The chain identifier.
@@ -907,40 +936,14 @@ theorem processMessageCall_query
     (Transactions.processMessageCall (Meter := StateGasMeter) chainId message state substate
         [] paid).map (fun ended => (ended.error, ended.output)) =
       -- They are the root that the storage holds for the input, or a revert with no output.
-      .ok (queryResult
+      .ok (readResult
         (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
-  let first := Transactions.FirstFrame.ofMeter (Meter := StateGasMeter)
-    { message with code := CODE } (state.recordAccountRead BEACON_ROOTS_ADDRESS)
-    substate 0 (StateGasMeter.commit (StateGasMeter.start message.gas message.reservoir))
   have hp := Transactions.prepareFirstFrame_of_value_eq_zero (Meter := StateGasMeter)
     (chainId := chainId) (substate := substate) (paid := paid) hto hvalue hcode
     (fun _ => delegatedAddress_CODE)
-  have hg : first.message.gas = message.gas := rfl
-  have hq := processMessage_query (message := first.message) (state := first.state)
-    (substate := first.substate) hfork hcaller htarget haddress hprecompiles rfl hvalue
-    hsize (hg.symm ▸ hgas) (hg.symm ▸ hfits)
-  have hq' : (processMessage fork first.message first.state first.substate
-      first.meter first.held).map (fun ended => (ended.val.error, ended.val.output)) =
-      .ok (queryResult
-        (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
-    exact hq
-  change _ = Except.ok first at hp
-  rw [Transactions.processMessageCall_unfold, hp, hto]
-  dsimp only
-  cases hr : processMessage fork first.message first.state first.substate
-      first.meter first.held with
-  | error _ =>
-    simp only [hr, Except.map] at hq'
-    cases hq'
-  | ok ended =>
-    simp only [hr, Except.map] at hq'
-    simp only [bind, Except.bind, pure, Except.pure, Except.map]
-    have he : ∀ touched, ((Transactions.CallOutput.ofFrame ended.val first.refund touched).error,
-        (Transactions.CallOutput.ofFrame ended.val first.refund touched).output) =
-        (ended.val.error, ended.val.output) := by
-      intro touched
-      cases he : ended.val.error <;> simp [Transactions.CallOutput.ofFrame, he]
-    rw [he]
-    exact hq'
+  rw [Transactions.processMessageCall_error_output hto hp]
+  exact processMessage_query (message := { message with code := CODE })
+    (state := state.recordAccountRead BEACON_ROOTS_ADDRESS) (substate := substate)
+    hfork hcaller htarget haddress hprecompiles rfl hvalue hsize hgas hfits
 
 end EthLib.Execution.Blocks.BeaconRoots
