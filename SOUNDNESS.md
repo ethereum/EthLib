@@ -2616,12 +2616,12 @@ For CALLDATACOPY and CODECOPY it is `G_verylow` of 3 plus `G_copy` of 3 for each
 The rules hold at every fork: the three opcodes exist from Frontier, and no part of the price changes.
 The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
 `Logic.keccak256Step_eq_error_of_gas_lt` and `Logic.copyToMemory_eq_error_of_gas_lt` (same file) state that the step fails out of gas, on its charge after its pops.
-`Logic.copyToMemory_eq_error_of_gas_lt` is the step fact of both copies, for any base price and any source.
+`Logic.copyToMemory_eq_error_of_gas_lt` is the step fact of CALLDATACOPY and CODECOPY, for any base price and any source.
 That error does not abort the run.
 The halt keeps the frame from before the step, without the growth of memory, but the rules state only its state and substate.
-Below 30 gas at KECCAK256 and 3 at the copies, `Logic.gas_short` covers these opcodes too, with an error it does not name.
-The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the size, the start and the size of memory.
-KECCAK256 pops two words and pushes one, and the copies pop three and push none, so they cannot overflow the stack.
+Below 30 gas at KECCAK256 and 3 at CALLDATACOPY and CODECOPY, `Logic.gas_short` covers these opcodes too, with an error it does not name.
+The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the start and the size of the range and on the size of memory.
+KECCAK256 pops two words and pushes one, and CALLDATACOPY and CODECOPY pop three and push none, so they cannot overflow the stack.
 At the other instructions, no rule covers too little gas above the constant price.
 Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.

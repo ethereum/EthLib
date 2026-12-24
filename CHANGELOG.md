@@ -12,9 +12,10 @@ Not yet released.
 - In Lean, KECCAK256, CALLDATACOPY and CODECOPY with less gas than their price with the growth of memory halt the frame.
   `price_shortG_of_keccak256`, `price_shortG_of_calldatacopy`, `price_shortG_of_codecopy` and their `Spec` forms `price_short_of_keccak256`, `price_short_of_calldatacopy` and `price_short_of_codecopy` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
   The premises are the opcode at a program counter inside the code, the words on top of the stack, and gas below a price.
-  Those words are the start and the size for KECCAK256, and the start, the offset and the size for the copies.
+  For KECCAK256 those words are the start and the size.
+  For CALLDATACOPY and CODECOPY they are the start, the offset and the size.
   For KECCAK256 that price is `G_keccak256` of 30 plus `G_keccak256word` of 6 a word of the size (Yellow Paper Appendix G).
-  For the copies it is `G_verylow` of 3 plus `G_copy` of 3 a word of the size (Yellow Paper Appendix G).
+  For CALLDATACOPY and CODECOPY it is `G_verylow` of 3 plus `G_copy` of 3 a word of the size (Yellow Paper Appendix G).
   Each adds the price of the growth of memory to cover the range (`C_mem`, Appendix H.1).
   The rules hold at every fork.
   `keccak256Step_eq_error_of_gas_lt` and `copyToMemory_eq_error_of_gas_lt` (new, same file) state the failure of the step that each rule uses, the second for any base price and any source.
