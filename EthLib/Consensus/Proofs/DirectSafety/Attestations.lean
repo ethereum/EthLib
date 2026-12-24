@@ -90,7 +90,9 @@ structure AttestationCheck {g a : ForkedBeaconState preset} (run : Run config ch
 
 The steps before it in the block are slashings and attestations, which add no validator. -/
 theorem AttestationCheck.validatorKeys_eq {g a : ForkedBeaconState preset}
+    -- A block of the run accepted a check of an indexed attestation with an index holding `key`.
     {run : Run config checks g a} {key : BLSPubkey} (c : AttestationCheck run key) :
+    -- The check reads the keys of the state before that block.
     validatorKeys c.checked = validatorKeys c.before :=
   (validatorKeys_eq_of_prefix_size c.site.frame.pubkeysPrefix c.site.sameSizes.1).trans
     (validatorKeys_eq_of_prefix_size (frame_operationsInput c.started).pubkeysPrefix
@@ -98,7 +100,9 @@ theorem AttestationCheck.validatorKeys_eq {g a : ForkedBeaconState preset}
 
 /-- The keys that a check of a run reads are a prefix of the keys of the last state of the run. -/
 theorem AttestationCheck.validatorKeys_prefix {g a : ForkedBeaconState preset}
+    -- A block of the run accepted a check of an indexed attestation with an index holding `key`.
     {run : Run config checks g a} {key : BLSPubkey} (c : AttestationCheck run key) :
+    -- The keys that the check reads are a prefix of the keys of the last state.
     validatorKeys c.checked <+: validatorKeys a.state := by
   obtain ⟨-, post, -⟩ := run.contains_split (.block c.engine c.signed c.due c.applied) c.member
   rw [c.validatorKeys_eq]
