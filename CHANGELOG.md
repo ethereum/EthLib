@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `tracksPromise_of_receiveRpc` (new, `Networking/Proofs/Gossip/Promises.lean`) follows one IWANT promise across scored router calls, including disconnections and decay ([#7238](https://github.com/ethereum/EthLib/pull/7238)).
+  `OneExtraPromise.tracksPromise` (new, same file) states the same for any two scores that differ by one promise occurrence.
+  A first delivery fulfils the promise, and decay can erase it when the advertiser's retained score expires.
+  Each promise still pending at the first heartbeat past its deadline adds one to the advertiser's behaviour penalty counter, and changes nothing else.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, SELFDESTRUCT with less gas than the price that it checks before it reads the beneficiary halts the frame ([#7236](https://github.com/ethereum/EthLib/pull/7236)).
   `price_shortG_of_selfdestruct` and `price_short_of_selfdestruct` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas, or in a static frame on the write, and keeps its starting state and substate.
   Besides the opcode, the premises are that the fork is Glamsterdam or later and that the gas is below the price for a beneficiary that gets no new account: 5000, plus 3000 when the beneficiary is cold.
@@ -28,11 +34,6 @@ Not yet released.
   `stack_overflowG_of_readNumber` and `stack_overflow_of_readNumber` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts and keeps its starting state and substate.
   `readNumber_of_lt`, which reads such a number as a word, is now public in `Execution/Proofs/Evm/Instructions/EnvironmentData.lean`.
   It was private in `Execution/Proofs/Evm/Logic/Rules.lean`.
-  No existing statement changes.
-
-- In Lean, `tracks_of_receiveRpc` (new, `Networking/Proofs/Gossip/Promises.lean`) follows one IWANT promise across scored router calls, including disconnections and decay ([#7238](https://github.com/ethereum/EthLib/pull/7238)).
-  A first delivery fulfils the promise, and decay can erase it when the advertiser's retained score expires.
-  Each promise still pending at the first heartbeat past its deadline adds one to the advertiser's behaviour penalty counter.
   No existing statement changes.
 
 - In Lean, five more proofs about the end of a paid call read `finishCall_eq_ok` in place of their own walk through `finishCall` ([#7232](https://github.com/ethereum/EthLib/pull/7232)).
