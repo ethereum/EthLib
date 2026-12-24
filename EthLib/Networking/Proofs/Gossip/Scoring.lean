@@ -723,6 +723,16 @@ theorem scored_join_publish_eq (p : GossipsubParameters) (cc : ClientChoices)
         (publish p cc sel (c.standing now r.scoreState) msgId now m r.router).2 :=
   ⟨rfl, rfl⟩
 
+/-- After this node publishes a message, the score holds no promise of its ID.
+
+So no later heartbeat penalizes a peer for that promise. -/
+theorem scored_publish_promises (p : GossipsubParameters) (cc : ClientChoices)
+    (c : ScoringChoices) (sel : Select) (msgId : Message → MessageId) (now : Nat) (m : Message)
+    (r : ScoredRouter) :
+    (r.publish p cc c sel msgId now m).1.scoreState.promises =
+      r.scoreState.promises.filter (·.2.1 != msgId m) :=
+  rfl
+
 /-- The scored router reads, for each peer, the standing of its score. -/
 theorem scored_receiveRpc_eq
     -- The parameters and choices of the router.

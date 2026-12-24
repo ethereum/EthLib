@@ -5000,8 +5000,8 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
 - `tracksPromise_of_receiveRpc` (`Networking/Proofs/Gossip/Promises.lean`) follows one newly opened IWANT promise through any finite sequence of scored router calls.
   It compares the same calls with and without that occurrence, even when two promises have the same peer, ID and deadline.
   `OneExtraPromise.tracksPromise` states the same comparison from any two scores that differ by one promise occurrence.
-  The promise stays pending until one of three events occurs.
-  A first delivery of the ID from any peer or a decay that forgets the advertiser makes the two routers equal.
+  The promise stays pending until one of four events occurs.
+  A first delivery of the ID from any peer, a publish of a message with the ID by this node, or a decay that forgets the advertiser makes the two routers equal.
   The first heartbeat strictly past the deadline removes the promise if it is still pending.
   At that heartbeat the advertiser's behaviour penalty counter is one higher than in the run without that occurrence.
   The routers, the deliveries, the remaining promises and the entries of the other peers agree.
@@ -5022,7 +5022,8 @@ The sources leave these points open, and EthLib takes one reading of each.
   A repeated delivery of a message that failed validation counts nothing, since the source counts a failure when a message "fails validation".
 - The first delivery of an ID fulfils its promises, whatever its validation, since the source asks only that the message be "received".
   A message that the router drops before the seen cache fulfils none: one on a topic that this node left, or one in an RPC of a graylisted peer.
-  Nor does a message whose ID a publish of this node put in the seen cache, since the router reads it as a repeated delivery.
+  A publish by this node of a message with that ID fulfils them too (`scored_publish_promises`), since the router reads a later delivery as a repeated one.
+  The source does not name this case.
   The router tracks one ID for each IWANT, chosen by a function that the caller passes, as the source chooses one at random.
   It chooses among the IDs that the IWANT asks for, which leave out the advertised IDs already seen, since only those can break the promise.
   A promise is broken once its deadline is past at a heartbeat; the source names no time to check.

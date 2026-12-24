@@ -199,6 +199,10 @@ def ScoreState.promise (c : ScoringChoices) (pick : PromisePick) (now : Nat) (ou
       ctl.iwant.filterMap fun w =>
         (pick (w.messageIds.filterMap MessageId.ofBytes?)).map (q, ·, now + c.iwantFollowupMs) }
 
+/-- The score after this node holds a message: its ID fulfils every promise of that ID. -/
+def ScoreState.fulfil (id : MessageId) (st : ScoreState) : ScoreState :=
+  { st with promises := st.promises.filter (·.2.1 != id) }
+
 /-- The score after the broken promises: each one past its deadline penalizes its peer.
 
 A message delivered at the deadline keeps its promise. -/
@@ -293,12 +297,19 @@ def leave (cc : ClientChoices) (c : ScoringChoices) (pick : PromisePick) (now : 
   let (router, out) := Gossip.leave cc now topic r.router
   ({ router, scoreState := r.scoreState.afterStep c pick now out }, out)
 
-/-- The router after this node publishes a message. -/
+/-- The router after this node publishes a message.
+
+The promises of its ID are fulfilled, since a later delivery of it is only a repeat. -/
 def publish (p : GossipsubParameters) (cc : ClientChoices) (c : ScoringChoices) (sel : Select)
     (msgId : Message → MessageId) (now : Nat) (m : Message) (r : ScoredRouter) :
     ScoredRouter × RouterOutput :=
   let (router, out) := Gossip.publish p cc sel (c.standing now r.scoreState) msgId now m r.router
-  ({ r with router }, out)
+  -- Spam Protection Measures: a peer breaks its promise when it does not send the message in time.
+  --
+  -- The router reads a delivery after this publish as a repeat, which fulfils no promise.
+  --
+  -- So EthLib fulfils them here, or a peer that delivers in time would be penalized.
+  ({ router, scoreState := r.scoreState.fulfil (msgId m) }, out)
 
 /-- The router after one heartbeat, with the order and standing of the peers from their score.
 

@@ -9,7 +9,9 @@ A peer that advertises an ID must deliver it in time ([Spam Protection Measures]
 
 This module compares runs of the scored router with and without one such promise.
 
-A first delivery, a decay that forgets the advertiser or an overdue heartbeat ends the comparison.
+A first delivery or a publish of the message by this node ends the comparison.
+
+So does a decay that forgets the advertiser or an overdue heartbeat.
 
 [spam]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures
 -/
@@ -60,7 +62,9 @@ def FirstDelivered (id : MessageId) (events : List (PeerId × ScoreEvent)) : Pro
   ∃ peer topic result, (peer, .firstDelivery topic id result) ∈ events
 
 open scoped Classical in
-/-- Follow one promise until a first delivery, a decay that forgets its peer, or a late heartbeat.
+/-- Follow one promise until a call that ends it.
+
+That is a first delivery, a publish of its ID, a decay that forgets its peer or a late heartbeat.
 
 At each earlier step the routers differ only by that occurrence. -/
 def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRouter) :
@@ -75,7 +79,9 @@ def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRou
       -- A first delivery of the ID makes the routers equal.
       | .receiveRpc .. =>
         if FirstDelivered id (a.run r).2.events then next = other else later
-      -- A decay that forgets the advertiser makes them equal too.
+      -- A publish of the ID by this node makes them equal too.
+      | .publish _ _ _ _ msgId _ m => if msgId m = id then next = other else later
+      -- So does a decay that forgets the advertiser.
       | .decay _ now =>
         if (r.scoreState.entry q).expires.all (now < ·) then later else next = other
       | .heartbeat _ _ _ _ _ now =>
@@ -284,7 +290,17 @@ theorem OneExtraPromise.tracksPromise (h : OneExtraPromise q id d s t) (router :
     | connect now peer ip =>
       apply ih
       exact ⟨l, r, ht, rfl⟩
-    | publish => exact ih hextra _
+    | publish p cc c sel msgId now m =>
+      dsimp only
+      split
+      · rename_i published
+        simp only [ScoredCall.run, ScoredRouter.publish, ScoreState.fulfil, ht, List.filter_append,
+          List.filter_cons, published, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+        rfl
+      · rename_i other
+        refine ih ?_ _
+        refine ⟨l.filter (·.2.1 != msgId m), r.filter (·.2.1 != msgId m), ?_, ?_⟩ <;>
+          simp [ScoreState.fulfil, ht, List.filter_append, Ne.symm other]
     | disconnect c pick now peer =>
       have he := hextra.afterStep c pick now (disconnect peer router).2 (by
         simp [FirstDelivered, disconnect])
@@ -328,7 +344,7 @@ theorem OneExtraPromise.tracksPromise (h : OneExtraPromise q id d s t) (router :
 
 /-- A promise opened by a scored RPC belongs to the sender, and is followed along later calls.
 
-The two runs differ only by this promise until a delivery or a decay makes them equal.
+The two runs differ only by it until a delivery, a publish or a decay makes them equal.
 
 An overdue heartbeat turns it into one more behaviour penalty of the sender. -/
 theorem tracksPromise_of_receiveRpc

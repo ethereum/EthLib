@@ -7116,6 +7116,10 @@ Not yet released.
   `bindings/contract/contract.json` adds the code 61 and renumbers no other code.
   The codes 54 to 60 stay free, since the pq branch uses or retired them.
   In Python a `ForkChoiceError` may carry it, so handle it where a caller matches on the codes.
+- In Lean, the scored gossipsub router fulfils the IWANT promises of an ID when this node publishes a message with that ID ([#0000](https://github.com/ethereum/EthLib/pull/0000)).
+  Before, a peer that then delivered the message in time was still penalized through `P₇` at the first heartbeat past the deadline, since the router reads its delivery as a repeated one.
+  `ScoreState.fulfil` (new, `Networking/Gossip/Scoring.lean`) removes the promises, `ScoredRouter.publish` applies it, and `scored_publish_promises` (new, `Networking/Proofs/Gossip/Scoring.lean`) states the result.
+  `TracksPromise` (`Networking/Proofs/Gossip/Promises.lean`) now ends at such a publish too.
 
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.
