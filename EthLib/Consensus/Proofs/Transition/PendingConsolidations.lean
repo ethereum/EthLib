@@ -411,12 +411,8 @@ theorem upgradeNext_pending
     simp only [upgradeToElectra, bind_ok_iff] at upgraded
     obtain ⟨_, _, _, _, _, _, _, _, _, queued, compounded⟩ := upgraded
     have kept := QueueKept.fold (fun _ _ _ ok => by
-      simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-        Except.ok.injEq] at ok
-      obtain ⟨_, _, _, _, _, _, b, balance, _, set, rfl⟩ := ok
-      obtain ⟨_, rfl⟩ := setBalance_ok balance
-      have same := QueueKept.setValidator set
-      exact same) queued
+      obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
+      rfl) queued
     have kept' := QueueKept.fold (fun _ _ _ ok => by
       rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
       · rfl

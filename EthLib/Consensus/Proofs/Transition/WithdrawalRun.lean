@@ -270,11 +270,8 @@ private theorem ledgerCarried_upgrade {pre : ForkedBeaconState preset}
         · exact .of_writes (writesRegistry_queueExcessActiveBalance queueOk)) compounded
     have one := foldlM_ok_rel LedgerKept LedgerKept.refl (fun one two => one.trans two)
       (fun _ _ _ ok => by
-        simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-          Except.ok.injEq] at ok
-        obtain ⟨_, _, _, -, _, -, _, set₁, _, set₂, rfl⟩ := ok
-        exact (LedgerKept.of_writes (writesRegistry_setBalance set₁)).trans
-          ((LedgerKept.of_writes (writesRegistry_setValidator set₂)).trans ⟨rfl, rfl, rfl⟩))
+        obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
+        exact LedgerKept.of_writes .of_eq)
       queuedOk
     have same := (one.trans two).1
     refine ⟨?_, rfl⟩
