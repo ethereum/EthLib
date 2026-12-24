@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, at every fork, each call of a block simulated by `eth_simulateV1` reports, with traced transfers, the logs it reports without, with transfer logs from `0xee…ee` inserted before Glamsterdam only, in the same order ([#7259](https://github.com/ethereum/EthLib/pull/7259)).
+  `SimulatedLogsExtend` (new, `Execution/Proofs/Evm/Call/SimulatedLogs.lean`) states that one list of logs is another with such transfer logs inserted, with `refl`, `append`, `sublist`, `eq_filter`, `eq_of_glamsterdam` and `pushTransfer` (new, same file).
+  `simulatedLogsExtend_processMessage` and `simulatedLogsExtend_processCreateMessage` (new, same file), `simulatedLogsExtend_processMessageCall` and `simulatedLogsExtend_processTransaction` (new, `Execution/Proofs/Transactions/SimulatedLogs.lean`), `applyTransaction_simulatedLogsExtend`, `applyTransactions_simulatedLogsExtend` and `runBody_simulatedLogsExtend` (new, `Execution/Proofs/Blocks/SimulatedLogs.lean`) carry it from a message to a block, and `simulateBlock_callLogs` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) to the calls of a simulated block.
+  The equalities of the two lists from Glamsterdam are corollaries of the extension.
+  The numbers of the logs in an answer of `eth_simulateV1` stay unrelated.
+  No existing statement changes.
+
 - In Lean, from Tangerine Whistle, a transaction whose message gets at most 63,200,327,684 execution gas has no frame deeper than 1023, so the depth check at 1024 never fires ([#7254](https://github.com/ethereum/EthLib/pull/7254)).
   `processTransactionWith_inv_of_tangerineWhistle_depth` (new, `Execution/Proofs/Transactions/Depth.lean`) states it for a run that succeeds.
   No existing statement changes.

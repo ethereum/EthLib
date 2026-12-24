@@ -10991,7 +10991,11 @@ When that fork is Glamsterdam or later, the answer is the same either way (`simu
 The forks of the blocks of a plan never decrease, whatever the fork of the base block (`planSimulate_forks_pairwise`, `Proofs/Rpc/SimulateBlocks.lean`).
 So every block of a plan is from Glamsterdam or has no calls exactly when the first planned block with calls, if any, is from Glamsterdam (`planSimulate_glamsterdam_le_or_nil_iff_first`, `Proofs/Rpc/SimulateCalls.lean`).
 When that first call block is from Glamsterdam, or no planned block has calls, the simulation gives the same answer either way (`simulate_traceTransfers_of_first_calls`, same file).
-When the first planned block with calls is before Glamsterdam, no theorem relates the two answers.
+When the first planned block with calls is before Glamsterdam, the two answers can differ in the logs of the calls and in their numbers.
+A call reports the simulated logs of its result with traced transfers, and the logs of its receipt without (`callLogs`, `Execution/Rpc/Simulate/Blocks.lean`).
+At every fork, the logs that a call of a simulated block reports with traced transfers are those it reports without, in the same order, with transfer logs from `0xee…ee` inserted (`simulateBlock_callLogs`, `Proofs/Rpc/SimulateCalls.lean`).
+Only blocks before Glamsterdam get those inserted logs (`SimulatedLogsExtend.eq_of_glamsterdam`, `Proofs/Evm/Call/SimulatedLogs.lean`).
+The numbers of the logs can differ, since `callLogInfos` numbers the logs of a call after all the logs that the earlier calls of the block report, and no theorem relates the two numberings.
 
 `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee` of [`fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml) report base fees, gas ratios and tips, and the base fee per blob gas of the block after the latest one (`Execution/Rpc/Fees.lean`).
 The text of `eth_feeHistory` computes the threshold of a reward percentile as `G * p / 100` in binary64 arithmetic, truncated to an integer.
