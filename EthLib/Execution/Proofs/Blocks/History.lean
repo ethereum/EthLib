@@ -333,6 +333,26 @@ theorem ChainRun.windows {chain : BlockChain}
     exact ⟨checkSeal, _, transition, stateTransition_window hok transition,
       ih (stateTransition_historyOk hok transition)⟩
 
+/-- The blocks of a run follow the last recent block of its chain as a linked list.
+
+Each block is numbered one above the block before it and names its hash as the parent hash. -/
+theorem ChainRun.linkedList {chain : BlockChain}
+    -- Each block passes its transition on the chain after the blocks before it.
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    -- The last recent block of the chain before the run.
+    {parent : RecentBlock} (last : chain.recent.getLast? = some parent) :
+    -- That block, then the recent form of each block of the run, is linked.
+    LinkedList (parent :: blocks.map fun entry =>
+      { fork := entry.1, header := entry.2.header, ommers := entry.2.ommers }) := by
+  induction run generalizing parent with
+  | nil => trivial
+  | cons _ transition _ ih =>
+    obtain ⟨steps, _⟩ := stateTransition_steps transition
+    obtain ⟨prev, prevAt, number, hash⟩ := checkBlock_link steps.checksOk
+    rw [last, Option.some.injEq] at prevAt
+    subst prev
+    exact ⟨⟨number, _, hash, rfl⟩, ih BlockChain.addBlock_getLast?⟩
+
 /-! ## Too few recent blocks -/
 
 /-- A chain with fewer recent blocks than a history in order needs gives 0 inside the window. -/

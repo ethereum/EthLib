@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the encoded headers selected from a validated run answer an eth GetBlockHeaders request in either direction, with any skip ([#7288](https://github.com/ethereum/EthLib/pull/7288)).
+  `checkHeaders_of_chainRun` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for every selection of the run's blocks that the request allows.
+  `HeaderRequest.Selects` (new, same file) describes the selected positions, the start by number or hash and the limit.
+  `checkHeaders_of_chainRun_with_parent` (new, same file) also allows the last block of the initial chain, so a falling answer can end at genesis when the initial chain holds only genesis.
+  `ChainRun.linkedList` (new, `Execution/Proofs/Blocks/History.lean`) states that the blocks of a validated run follow the last block of its chain as a linked list.
+
 - In Lean, repeated committee subscriptions for one validator do not change the custody requirement or its error ([#7277](https://github.com/ethereum/EthLib/pull/7277)).
   With the configuration and state fixed, `subscriptionsCustodyRequirement_congr` gives the same count or error for lists with the same validator indices.
   `subscriptionsCustodyRequirement_eq` gives the ordinary requirement for no subscriptions and otherwise applies the validator rule to each subscribing validator once.
