@@ -457,6 +457,32 @@ private theorem processAttestation_eq_recordPaymentWeight
     rw [epochs, ← run.slotEpochOk]
     simpa using current
 
+/-- From Gloas, an attestation keeps the withdrawal and the proposer of each payment. -/
+theorem paymentAt_processAttestation {gloas : .glamsterdam ≤ fork}
+    {parentSlot : Slot} {attestation : Attestation preset fork}
+    (computed : processAttestation config checks state parentSlot attestation = .ok after)
+    (position : Nat) :
+    (paymentAt after gloas position).withdrawal = (paymentAt state gloas position).withdrawal ∧
+      (paymentAt after gloas position).proposerIndex =
+        (paymentAt state gloas position).proposerIndex := by
+  obtain ⟨raised, _, _, _, _, _, frame, -, -, weighed⟩ :=
+    processAttestation_eq_recordPaymentWeight (gloas := gloas) computed
+  rw [← frame.paymentAt gloas position]
+  refine ⟨paymentAt_recordPaymentWeight_withdrawal weighed position, ?_⟩
+  unfold recordPaymentWeight at weighed
+  dsimp only at weighed
+  split at weighed
+  rotate_left
+  · cases weighed
+  rename_i inside
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at weighed
+  obtain ⟨_, _, _, _, rfl⟩ := weighed
+  rw [paymentAt_set (state := raised) rfl]
+  split
+  · rename_i same
+    rw [same, paymentAt_of_lt inside]
+  · rfl
+
 /-- From Gloas, an attestation keeps the builder debt invariant once a block has run its header.
 
 The latest block must be at the slot of the state, and that slot must not be the first.

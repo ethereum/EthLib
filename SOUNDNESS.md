@@ -14132,6 +14132,28 @@ Then the slot step that ends that epoch releases the payment: it appends the pay
 A later payload then pays that withdrawal; no theorem here states that the queue drains.
 The theorem assumes the facts on the payments at the last state.
 `PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
+
+`Run.slotPaymentPaid_of_quorum` (same file) drops the assumption that the payment is still open at the last state.
+It takes a positive amount at the start of the run, which is after the slot, and the facts on the payments there.
+The run stays in one fork from Gloas on, and each registry of its last state holds at most `2^40` entries.
+Exactly one of two outcomes then holds at the end of the epoch after the slot.
+
+- The payment is released once.
+  Either a block settles the delivered payload of the block of the slot, or the end of that epoch releases the payment by the quorum.
+  The withdrawal read at the start of the run joins the builder pending withdrawals.
+- No step releases the payment, and its proposer is slashed at the last state before that end.
+  A proposer slashing or an attester slashing in a block of the run names the proposer.
+  Slashing a validator cancels each pending payment that names it, as EIP-7732 specifies.
+  A slashing after the release changes nothing, since the withdrawal is already in the queue.
+
+In both cases the payment is closed at the end, so no later step releases it (`PaymentStep.keepsClosed`).
+The theorem states that the withdrawal is queued, and does not state that a payload pays it.
+It does not derive that an honest proposer is not slashed.
+
+One case lies outside the theorem, since the payment then has no amount at the start of the run.
+A block can slash its own proposer, which cancels the payment of that block.
+A first child that builds on its payload two or more epochs later still queues the value of the bid, because that path reads only the latest bid.
+
 `Execution.sameSlot_of_headAtDeadline` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) derives the same-slot vote premise in the network model.
 Take honest validators assigned to a committee of the slot, whose up-to-date stores head the block at the attestation deadline of the slot.
 Each of their votes for a slot of that epoch that a block of the run carries is a same-slot vote for the block at the slot.
@@ -14155,6 +14177,10 @@ If the block includes the vote in the proposal epoch, the epoch step copies the 
 If a block of the following epoch first includes the vote, the vote sets the flag in that list directly.
 The flag stays there until the step that ends that epoch.
 
+`Execution.slotPaymentPaid_of_included_votes` (same file) has the premises of that theorem, with the amount at the start of the run in place of the end.
+It puts the votes into `Run.slotPaymentPaid_of_quorum`, so the withdrawal of a proposer that no block slashes is queued once, whether or not its payload is delivered.
+It assumes that the payment names the proposer of the proposal.
+
 `AnchoredEpoch.included_of_packed_votes` (`Consensus/Proofs/VoteInclusion.lean`) supplies the inclusion premise for all the tracked voters.
 The proposal epoch must be anchored at the target root that the last state reads.
 A run on the same fork connects that boundary state to the start of the payment run, which can already be in the following epoch.
@@ -14173,9 +14199,8 @@ So the block reads the same signers, even across the epoch step.
 The initial weight plus the voters' stake must reach the quorum, even with full honest participation.
 The network model alone derives neither the packing conditions nor the quorum ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
 The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
-The payment must also stay open.
-When its payload is delivered, a block already queues the payment through the parent payload step instead.
-When its proposer is slashed, the payment is cancelled, as the specification defines.
+The theorems that release the payment at the end of the next epoch also need it to stay open until then.
+`Execution.slotPaymentPaid_of_included_votes` covers the two ways in which it closes earlier: a delivered payload and a slashed proposer.
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.

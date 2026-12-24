@@ -51,6 +51,17 @@ Not yet released.
   `Store.Reachable.getProposerHead_ne_ok_of_size_eq_one` (new, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`) states that no head of such a store has an answer.
   No existing statement changes.
 
+- In Lean, from Gloas, the withdrawal that pays the proposer of a block at the payment quorum is queued exactly once, whether or not the payload is delivered (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `Run.slotPaymentPaid_of_quorum` (new, `Consensus/Proofs/ProposerPayment.lean`) covers the steps from after the slot to the end of the next epoch.
+  A block that settles the payload queues the withdrawal of the bid, or the end of that epoch queues it.
+  The only other outcome is that a block of the run slashes the proposer first, which cancels the payment.
+  `Execution.slotPaymentPaid_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) states it for a timely honest proposal and its included votes.
+  Unlike the theorems that release the payment by the quorum, neither assumes that the payment is still open at the end of that epoch.
+  `paymentAt_processAttestation` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) states that an attestation keeps the withdrawal and the proposer of each payment.
+  `paymentAt_processExecutionPayloadBid_of_ne` (new, `Consensus/Proofs/PaymentWeight.lean`) states that a bid keeps the payment of each other slot.
+  `PaymentChain.fork_le` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) is now public.
+  No existing statement changes.
+
 - In Lean, `upgradeToGloas_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the result of a successful upgrade to Gloas ([#7278](https://github.com/ethereum/EthLib/pull/7278)).
   It gives the upgraded state as the carried fields with a root and a window.
   It adds the builders and the queue of pending deposits that the onboarding returns.
