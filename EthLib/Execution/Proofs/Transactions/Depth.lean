@@ -21,6 +21,8 @@ It then passes on at most all but one 64th, by [EIP-150][eip150].
 
 So from Fusaka no frame that runs code is deeper than 501.
 
+At every fork, each frame holds at most the execution gas of the transaction, memory included.
+
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
 -/
@@ -164,9 +166,13 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork}
       (fun evm result s depth _ => keeps evm result s depth) ends
       (fun _ _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
 
-/-- At every fork, each frame of a transaction holds at most its execution gas `G`, memory included.
+/-! ## The gas of the frames at every fork -/
 
-A running frame gives the message it sends less gas than it holds, so no frame exceeds the first.
+/-- At every fork, each frame holds at most a bound `G` on the execution gas, memory included.
+
+A running frame gives the message it sends less gas than it holds.
+
+So no frame holds more than the first message.
 
 This holds before Tangerine Whistle too, where a call passes on all the gas it asks for. -/
 theorem processTransactionWith_inv_of_gas_le {fork : Fork}
