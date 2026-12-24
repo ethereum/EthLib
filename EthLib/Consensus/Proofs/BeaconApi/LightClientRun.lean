@@ -236,12 +236,11 @@ theorem createLightClientBootstrap_eq_of_run {first last : ForkedBeaconState pre
   cases blockEq
   exact congrArg (Sigma.mk fork₁) (Except.ok.inj (created₁.symm.trans created₂))
 
-
 /-! ## One best update per period for the candidates of one run -/
 
-/-- A candidate update that a node derives from two block steps of one run.
+/-- Whether a node derives a candidate update from a signature and an attested block step of a run.
 
-The node passes the finalized block that `finalizedOf` gives for the attested post-state. -/
+The node passes the finalized block given for the attested post-state. -/
 def AnyLightClientUpdate.OfRun {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (finalizedOf :
@@ -256,6 +255,7 @@ def AnyLightClientUpdate.OfRun {first last : ForkedBeaconState preset}
     (attestedBefore attestedState : BeaconState preset candidate.1)
     (attestedEngine : ExecutionEngine preset candidate.1)
     (attestedBlock : SignedBeaconBlock preset candidate.1)
+    -- No fork upgrade is due at `attestedBefore`.
     (attestedDue : upgradeDue config ⟨candidate.1, attestedBefore⟩ = false)
     (attestedOk : applySignedBlock config checks attestedEngine attestedBefore attestedBlock true =
       .ok attestedState)
@@ -263,7 +263,7 @@ def AnyLightClientUpdate.OfRun {first last : ForkedBeaconState preset}
     (earlier : (finalizedOf ⟨candidate.1, attestedState⟩).1 ≤ candidate.1),
     -- The signature block is a block step of the run.
     run.Contains (.block engine block due ok) ∧
-      -- The attested block is a block step of the run, not its start.
+      -- The attested block is a block step of the run, so its slot fixes its post-state.
       run.Contains (.block attestedEngine attestedBlock attestedDue attestedOk) ∧
       -- The candidate is the update derived from those blocks and post-states.
       createLightClientUpdate config state block attestedState attestedBlock
@@ -271,7 +271,7 @@ def AnyLightClientUpdate.OfRun {first last : ForkedBeaconState preset}
 
 /-- Two candidate lists from one run with the same members keep the same update for each period.
 
-The finalized block that the node passes depends only on the attested post-state. -/
+The node must pass a finalized block that depends only on the attested post-state. -/
 theorem bestUpdatesByPeriod_eq_of_mem_iff_of_run {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
     -- The finalized block, or none, that the node passes for each attested post-state.
@@ -280,9 +280,7 @@ theorem bestUpdatesByPeriod_eq_of_mem_iff_of_run {first last : ForkedBeaconState
     {one two : List (AnyLightClientUpdate preset)}
     {best₁ best₂ : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
     -- Each candidate of the first list is derived from block steps of the run.
-    (fromRun₁ : ∀ candidate ∈ one, candidate.OfRun run finalizedOf)
-    -- Each candidate of the second list is derived from block steps of the run.
-    (fromRun₂ : ∀ candidate ∈ two, candidate.OfRun run finalizedOf)
+    (fromRun : ∀ candidate ∈ one, candidate.OfRun run finalizedOf)
     -- Both lists contain the same candidate updates.
     (same : ∀ candidate, candidate ∈ one ↔ candidate ∈ two)
     -- Selection succeeds on the first list.
@@ -304,19 +302,19 @@ theorem bestUpdatesByPeriod_eq_of_mem_iff_of_run {first last : ForkedBeaconState
     rw [found₁] at present
     obtain ⟨kept₂, found₂⟩ := Option.isSome_iff_exists.mp present.symm
     rw [found₂]
-    -- Both kept updates have one rank, so one attested slot and one signature slot.
+    -- Both kept updates have the same rank, so the same attested and signature slots.
     obtain ⟨attestedSlot, signatureSlot⟩ := LightClientUpdate.slots_eq_of_updateRank_eq
       (bestUpdatesByPeriod_rank_eq_of_mem_iff same ok₁ ok₂ found₁ found₂)
     obtain ⟨fork₁, update₁⟩ := kept₁
     obtain ⟨fork₂, update₂⟩ := kept₂
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, signed₁, attested₁, created₁⟩ :=
-      fromRun₁ _ (bestUpdatesByPeriod_mem ok₁ found₁)
+      fromRun _ (bestUpdatesByPeriod_mem ok₁ found₁)
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, signed₂, attested₂, created₂⟩ :=
-      fromRun₂ _ (bestUpdatesByPeriod_mem ok₂ found₂)
+      fromRun _ ((same _).mpr (bestUpdatesByPeriod_mem ok₂ found₂))
     -- One attested slot on one run gives one attested post-state, so one finalized block.
-    have states := (Run.block_eq_of_slot_eq attested₁ attested₂
+    obtain ⟨-, states, -⟩ := Run.block_eq_of_slot_eq attested₁ attested₂
       ((createLightClientUpdate_attestedSlot created₁).symm.trans
-        (attestedSlot.trans (createLightClientUpdate_attestedSlot created₂)))).2.1
+        (attestedSlot.trans (createLightClientUpdate_attestedSlot created₂)))
     exact congrArg some (createLightClientUpdate_eq_of_run signed₁ attested₁ created₁ signed₂
       attested₂ created₂ signatureSlot attestedSlot (congrArg finalizedOf states))
 

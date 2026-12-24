@@ -11834,6 +11834,8 @@ Two bootstraps derived from block steps of one run at the same header slot are t
 `bestUpdatesByPeriod_eq_of_mem_iff_of_run` (same file) combines these facts: two candidate lists of one run with the same members keep the same update for each period.
 It assumes that each candidate is derived from block steps of the run (`AnyLightClientUpdate.OfRun`), so the attested block is a block step, not the start of the run.
 It also assumes that the finalized block that a node passes depends only on the attested state.
+The derivation checks the root of a finalized block, which fixes the block only up to a hash collision, so this assumption stands in for collision resistance.
+An update whose attested block is the start of the run, such as a checkpoint-sync anchor, is outside the theorem.
 `bestUpdatesByPeriod_first` holds without assuming that two updates of equal rank are equal.
 
 The source asks for the best update at least for the periods of the epochs that a node keeps blocks for; the caller gives candidates that cover them.
