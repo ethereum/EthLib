@@ -2552,6 +2552,7 @@ The step fails on its charge (`sloadStep_of_cold_of_charge_eq_error`, `Proofs/Ev
 The halt keeps the frame from before the step, so it keeps the starting state and substate, without the access to the slot.
 The halt tactic does not apply this rule, since the coldness of the slot is a premise on the substate.
 No error of SLOAD aborts the run (`errorsMeet_sloadStep`, `Proofs/Evm/Instructions/Errors.lean`).
+SLOAD pops one word and pushes one, so it cannot overflow the stack.
 `Logic.stipend_short_of_sstore` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for SSTORE from Istanbul in a frame with at most 2300 gas, with the one-counter meter.
 EIP-2200 makes SSTORE fail out of gas when it is left with at most the stipend of 2300, before it reads the slot.
 From Istanbul the constant price of SSTORE is at most 2300, so the rule also covers less gas than that price.
@@ -2560,6 +2561,7 @@ That step records the read of the slot in the state, which the model does at eve
 That state differs from the starting one when the slot was not read before, so no rule of this kind covers it.
 `Logic.sstore_low_stuck` (`Proofs/Evm/Logic/LessGas.lean`) states that SSTORE is stuck in the same case, with two words on the stack.
 `Logic.stipend_short_of_sstore` takes any stack, and adds that the error does not abort and that the frame keeps its starting state and substate.
+SSTORE pops two words and pushes none, so it cannot overflow the stack.
 `Logic.price_short_of_createStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for CREATE, and CREATE2 from Constantinople, with less gas than the price it pays before the message, with the one-counter meter.
 That price is the base price of a creation in the fork and the growth of memory.
 CREATE2 also pays 6 gas a word to hash the init code (EIP-1014; `G_keccak256word`, Yellow Paper Appendix G), and from Shanghai a creation pays 2 gas a word of init code (EIP-3860, Parameters).
@@ -2584,7 +2586,17 @@ The rule leaves out a call that pays that price and then fails, on the access to
 `Logic.callStep_fails_of_routes` (`Proofs/Evm/Logic/CallSteps.lean`), `Logic.callStep_value_fails_of_routes` and `Logic.callStep_callcode_value_fails_of_routes` (`Proofs/Evm/Logic/Call.lean`) state that such a step fails, or halts the frame with an error.
 Each asks for less gas than the price of the call before the gas it passes on.
 A call pops six or seven words and pushes one, so it cannot overflow the stack.
-No rule covers a stack overflow or too little gas at the other instructions, or too little gas at a call before Glamsterdam.
+`Logic.price_short_of_selfdestruct` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for SELFDESTRUCT from Glamsterdam with less gas than the price it knows before it reads the beneficiary, with the one-counter meter.
+That price is the base of 5000 (EIP-150), plus 3000 when the beneficiary is cold, the cold price of EIP-8038 (§Parameters).
+The beneficiary is cold or warm by EIP-2929 §Specification, and a warm one adds nothing.
+The frame checks that price before it reads the beneficiary (EIP-7928, Gas Validation Before State Access).
+The frame halts out of gas, or in a static frame on the error of a write in a static context, and keeps its starting state and substate.
+`selfdestructStep_eq_error_of_isStatic` and `selfdestructStep_eq_error_of_gasLeft_lt` (`Proofs/Evm/Instructions/SelfDestruct.lean`) state that the step fails with that error, and neither error aborts the run.
+The halt keeps the frame from before the step, so it keeps the substate without the access to the beneficiary.
+Before Glamsterdam the check passes, and a later halt keeps the access and the read of the beneficiary, so no rule that keeps the starting state and substate holds there.
+The rule leaves out a beneficiary that gets an account, whose price the frame pays after it reads the beneficiary.
+SELFDESTRUCT pops one word and pushes none, so it cannot overflow the stack.
+No rule covers too little gas at SELFDESTRUCT or at a call before Glamsterdam.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.
