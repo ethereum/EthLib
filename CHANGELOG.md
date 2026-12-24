@@ -44,6 +44,13 @@ Not yet released.
   `syncDuties_seats` follows from it.
   No existing public statement changes.
 
+- In Lean, from the 69th block of a run of blocks that pass the transition, every base fee from London is below `2^243` ([#0000](https://github.com/ethereum/EthLib/pull/0000)).
+  `ChainRun.baseFee_lt_two_pow_243_of_le` (new, `Execution/Proofs/Blocks/BaseFeeDecay.lean`) states it when the chain gives the first block of the run a base fee below `2^256`.
+  `stateTransition_mul_baseFee_lt_of_ne_nil` (new, same file) states that a block with a transaction has a base fee below `2^256 / 12000`, since its sender holds 12000 gas at the base fee.
+  `ChainRun.baseFee_le_afterEmpty_or_lt` (new, same file) bounds the base fee at each index by that many empty blocks from the first, or by `2^243`, with `baseFeeAfterEmpty` (new, same file).
+  `ChainRun.baseFee_lt_two_pow_243` (new, same file) states that a base fee below `2^243` stays below it along the run.
+  No existing statement changes.
+
 - In Lean, a frame of the state transition keeps the current and the previous epoch, and 59 proofs read it from the frame in place of rewriting each epoch through the slot ([#7268](https://github.com/ethereum/EthLib/pull/7268)).
   `Frame.epochs` (new, `Consensus/Proofs/Transition/Invariants.lean`) states it for every frame, and so for every block, pending, epoch, mutator and vote frame.
   No existing statement changes.

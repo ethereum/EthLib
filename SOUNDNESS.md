@@ -13566,7 +13566,11 @@ Suppose the base fee that the chain gives the first block of the run is below `2
 Then every base fee from London along a run of blocks that pass the transition is below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
 The premise holds if the last block of the chain before the run precedes London, but a genesis can set any base fee.
 The BASEFEE rule (`basefee_ruleG`, `Proofs/Evm/Logic/Environment.lean`) and the words of a block environment (`BlockEnvironment.WordsFit`, `Proofs/Evm/Call/StateAborts.lean`) still take the bound per block.
-The bound is one way: no theorem shows that a base fee can come near `2^256`.
+Under the same premise, every base fee from London at index 68 of the run or later is below `2^243` (`ChainRun.baseFee_lt_two_pow_243_of_le`, `Proofs/Blocks/BaseFeeDecay.lean`).
+A block with a transaction has a base fee below `2^256 / 12000` (`stateTransition_mul_baseFee_lt_of_ne_nil`).
+So a block with a base fee of `2^243` or more is empty and lowers it by an eighth.
+A base fee below `2^243` stays below it (`ChainRun.baseFee_lt_two_pow_243`).
+No theorem shows that a base fee can come near `2^256` before index 68.
 The number of a block grows by one per block.
 GAS needs no such rule here: the gas limit of a transaction is a word, so the gas left of a frame stays below `2^256`.
 
