@@ -6907,9 +6907,10 @@ Not yet released.
 - In Lean, the node table of discv5 (new, `Networking/Discv5/Table.lean`), from the Node Table section of `discv5-theory.md` ([#7253](https://github.com/ethereum/EthLib/pull/7253)).
   `K_BUCKET_SIZE` is 16 and `BUCKET_COUNT` is 256; `bucketIndex` gives the bucket of a node ID, its logarithmic distance minus 1, or none for the own ID.
   A `Bucket` holds at most 16 entries, each with the flag of whether the node has ever answered a PING, from the least to the most recently seen.
-  `Bucket.insert` adds a node at the tail when there is room, moves a node already there to the tail, and otherwise returns the least recently seen entry to revalidate.
+  `Bucket.insert` adds a node at the tail when there is room, and moves a node already there to the tail.
+  In a full bucket, it returns the least recently seen entry to revalidate.
   `Bucket.evict` drops a dead node and adds the new one; `Table.insert` and `Table.evict` work on the bucket of the node.
-  `bucketIndex_eq_none_iff`, `bucketIndex_eq_some_iff`, `Bucket.insert_eq_full_iff`, `Bucket.entries_insert_of_forall_ne`, `Bucket.entries_insert_of_mem`, `Bucket.nodup_of_insert_eq_added`, `Bucket.entries_evict_of_mem`, `Bucket.nodup_evict`, `Table.bucketIndex_of_mem_insert` and `Table.bucketIndex_of_mem_evict` (new, `Networking/Proofs/Discv5/Table.lean`) state its properties.
+  `bucketIndex_eq_none_iff`, `bucketIndex_eq_some_iff`, `Bucket.insert_eq_full_iff`, `Bucket.entries_insert_of_forall_ne`, `Bucket.entries_insert_of_mem`, `Bucket.nodup_of_insert_eq_updated`, `Bucket.entries_evict_of_mem`, `Bucket.entries_evict_of_insert_eq_full`, `Bucket.nodup_evict`, `Table.bucketIndex_of_mem_insert` and `Table.bucketIndex_of_mem_evict` (new, `Networking/Proofs/Discv5/Table.lean`) state its properties.
   The Python function `discv5.bucket_index` (new) gives the bucket of a node ID.
 
 - In Lean, `servesAccountRange` (new, `Execution/Network/Snap.lean`) says whether an AccountRange answer follows GetAccountRange (0x00) of snap.md, for the accounts that a node holds under each state root ([#7182](https://github.com/ethereum/EthLib/pull/7182)).

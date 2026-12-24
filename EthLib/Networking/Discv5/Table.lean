@@ -6,11 +6,11 @@ public import EthLib.Serialization.Rlp.Codec
 /-!
 # `Networking.Discv5.Table`
 
-The node table of discv5: 256 k-buckets of nodes, one for each logarithmic distance.
+The node table of discv5: 256 k-buckets, one for each logarithmic distance from 1 to 256.
 
-The source is the section Node Table of [the theory spec], with its liveness flag.
+The sources are the sections Node Table and Table Maintenance In Practice of [the theory spec].
 
-The spec strongly recommends a replacement cache beside each bucket; it is not modelled here.
+All 256 buckets are kept, and the strongly recommended replacement cache is not modelled.
 
 [the theory spec]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#node-table
 -/
@@ -34,9 +34,13 @@ def BUCKET_COUNT : Nat := 256
 /-- The bucket of a node ID in the table of the node `self`, or none for `self` itself. -/
 def bucketIndex (self id : NodeId) : Option (Fin BUCKET_COUNT) :=
   let d := logDistance self id
-  -- Bucket `i` holds the nodes whose logarithmic distance from the node is `i`, for `0 ≤ i < 256`.
+  -- The source keeps a bucket `i` for the nodes at logarithmic distance `i`, for `0 ≤ i < 256`.
   --
-  -- That index is `floor(log2 distance)`, while EthLib's logarithmic distance is one more.
+  -- Not in the source: EthLib's logarithmic distance is a bit length, from 1 to 256.
+  --
+  -- Read with it, bucket 0 would hold only the own ID and distance 256 would have no bucket.
+  --
+  -- So bucket `i` holds the nodes at logarithmic distance `i + 1`.
   --
   -- The own ID is at distance 0 and has no bucket.
   --
@@ -49,7 +53,11 @@ structure Entry where
   id : NodeId
   /-- The node record, as the RLP item that a NODES message carries. -/
   record : Item
-  /-- Whether the node has ever successfully responded to a PING request. -/
+  /-- Whether the node has ever successfully responded to a PING request.
+
+  It is the flag of [§Table Maintenance In Practice][maintenance], which FINDNODE answers read.
+
+  [maintenance]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#table-maintenance-in-practice -/
   verified : Bool
   deriving DecidableEq
 
@@ -66,14 +74,14 @@ structure Bucket where
 
 /-- What an insertion gives: the new bucket or table, or the entry to revalidate. -/
 inductive InsertResult (α : Type) where
-  /-- The node was added, or moved to the tail when it was already there. -/
-  | added (result : α)
+  /-- The bucket or table once the node is seen; for the own ID, the table is unchanged. -/
+  | updated (result : α)
   /-- The bucket is full, so the least recently seen entry must answer a PING first. -/
   | full (oldest : Entry)
 
 /-- The same result, with the bucket or table transformed. -/
 def InsertResult.map {α β : Type} (f : α → β) : InsertResult α → InsertResult β
-  | .added result => .added (f result)
+  | .updated result => .updated (f result)
   | .full oldest => .full oldest
 
 namespace Bucket
@@ -90,14 +98,16 @@ def remove (b : Bucket) (id : NodeId) : Bucket :=
 
 A full bucket stays, and gives back its least recently seen entry, which must be revalidated. -/
 def insert (b : Bucket) (e : Entry) : InsertResult Bucket :=
-  -- Not in the source: a node seen again leaves its place, since it is now the most recently seen.
+  -- A node seen again is now the most recently seen, so it leaves its place.
   let previous := b.entries.find? (·.id == e.id)
   let rest := b.remove e.id
-  -- If the bucket contains less than `k` entries, the node is added at the tail.
+  -- With less than `k` entries, the node is added at the tail, the source's "first entry".
   if h : rest.entries.length < K_BUCKET_SIZE then
+    -- Not in the source: the record seen last replaces the stored one, with no check of `seq`.
+    --
     -- A node that has ever responded to a PING keeps its flag.
     let entry := { e with verified := previous.any (·.verified) || e.verified }
-    .added { entries := rest.entries ++ [entry], length_le := by simp; omega }
+    .updated { entries := rest.entries ++ [entry], length_le := by simp; omega }
   -- With `k` entries, the least recently seen node, at the head, needs to be revalidated.
   else .full (rest.entries.head fun hnil => by simp [hnil, K_BUCKET_SIZE] at h)
 
@@ -106,11 +116,15 @@ def insert (b : Bucket) (e : Entry) : InsertResult Bucket :=
 The spec does not fix how a node is found dead, so the dead node is an argument. -/
 def evict (b : Bucket) (dead : NodeId) (e : Entry) : Bucket :=
   -- If no reply is received from the least recently seen node, it is removed.
+  --
+  -- Not in the source: any node of the bucket found dead may be dropped, not only that one.
+  --
+  -- A dead node that is also the new node comes back without its flag.
   let rest := b.remove dead
-  -- The new node is then added at the tail.
+  -- The new node is then added at the tail, the source's "front of the bucket".
   match rest.insert e with
-  | .added result => result
-  -- Not in the source: if the dead node was not in a full bucket, nothing changes.
+  | .updated result => result
+  -- Not in the source: a bucket still full without the dead node and the new node stays.
   | .full _ => rest
 
 end Bucket
@@ -133,7 +147,7 @@ def empty (self : NodeId) : Table :=
 def insert (t : Table) (e : Entry) : InsertResult Table :=
   match bucketIndex t.self e.id with
   -- Not in the source: the own ID has no bucket, so the table stays.
-  | none => .added t
+  | none => .updated t
   -- The node goes to the bucket of its distance.
   | some i => (t.buckets[i].insert e).map fun b => { t with buckets := t.buckets.set i b }
 
@@ -143,7 +157,7 @@ def evict (t : Table) (dead : NodeId) (e : Entry) : Table :=
   match bucketIndex t.self e.id with
   -- Not in the source: the own ID has no bucket, so the table stays.
   | none => t
-  -- The dead node is the least recently seen node of the bucket of the new node.
+  -- The dead node is looked for in the bucket of the new node.
   | some i => { t with buckets := t.buckets.set i (t.buckets[i].evict dead e) }
 
 end Table

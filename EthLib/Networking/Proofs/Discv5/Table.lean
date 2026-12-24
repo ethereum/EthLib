@@ -18,7 +18,7 @@ open EthLib.Networking.Proofs.Discv5.Identity
 /-- A bucket with room after the removal of a node ID adds the node at the tail. -/
 private theorem Bucket.insert_of_lt {b : Bucket} {e : Entry}
     (h : (b.entries.filter (·.id != e.id)).length < K_BUCKET_SIZE) :
-    ∃ b', b.insert e = .added b' ∧ b'.entries = b.entries.filter (·.id != e.id) ++
+    ∃ b', b.insert e = .updated b' ∧ b'.entries = b.entries.filter (·.id != e.id) ++
       [{ e with verified :=
         (b.entries.find? (·.id == e.id)).any (·.verified) || e.verified }] := by
   unfold Bucket.insert
@@ -41,7 +41,7 @@ private theorem Bucket.insert_of_not_lt {b : Bucket} {e : Entry}
   · exact ⟨_, rfl, List.head?_eq_some_head _⟩
 
 /-- An entry of a bucket after an insertion has the new ID, or was in the bucket. -/
-private theorem Bucket.mem_of_insert {b b' : Bucket} {e x : Entry} (h : b.insert e = .added b')
+private theorem Bucket.mem_of_insert {b b' : Bucket} {e x : Entry} (h : b.insert e = .updated b')
     (hx : x ∈ b'.entries) : x.id = e.id ∨ x ∈ b.entries := by
   by_cases hlt : (b.entries.filter (·.id != e.id)).length < K_BUCKET_SIZE
   · obtain ⟨c, hc, hce⟩ := Bucket.insert_of_lt (b := b) (e := e) hlt
@@ -174,7 +174,7 @@ theorem Bucket.insert_eq_full_iff {b : Bucket} {e oldest : Entry} :
 /-- A new node enters a bucket with room at the tail. -/
 theorem Bucket.entries_insert_of_forall_ne {b : Bucket} {e : Entry}
     (absent : ∀ x ∈ b.entries, x.id ≠ e.id) (room : b.entries.length < K_BUCKET_SIZE) :
-    ∃ b', b.insert e = .added b' ∧ b'.entries = b.entries ++ [e] := by
+    ∃ b', b.insert e = .updated b' ∧ b'.entries = b.entries ++ [e] := by
   have hf : b.entries.filter (·.id != e.id) = b.entries :=
     List.filter_eq_self.mpr (by simpa using absent)
   have hp : b.entries.find? (·.id == e.id) = none :=
@@ -182,14 +182,14 @@ theorem Bucket.entries_insert_of_forall_ne {b : Bucket} {e : Entry}
   obtain ⟨b', hb, hent⟩ := Bucket.insert_of_lt (b := b) (e := e) (by rwa [hf])
   exact ⟨b', hb, by simp [hent, hf, hp]⟩
 
-/-- A node seen again moves to the tail, with its new record and the flag it ever had. -/
+/-- A node seen again moves to the tail, with the record seen last and the flag it ever had. -/
 theorem Bucket.entries_insert_of_mem {b : Bucket} {e old : Entry}
     -- No two entries of the bucket have the same ID.
     (nodup : (b.entries.map (·.id)).Nodup)
     -- The entry `old` of the bucket has the ID of the node.
     (member : old ∈ b.entries) (same : old.id = e.id) :
     -- The insertion adds the node.
-    ∃ b', b.insert e = .added b' ∧
+    ∃ b', b.insert e = .updated b' ∧
       -- The entry `old` leaves its place, and the node goes to the tail, verified if `old` was.
       b'.entries = b.entries.erase old ++ [{ e with verified := old.verified || e.verified }] := by
   have hf := filter_eq_erase_of_mem nodup member same
@@ -204,8 +204,8 @@ theorem Bucket.entries_insert_of_mem {b : Bucket} {e old : Entry}
   rfl
 
 /-- After an insertion, no two entries of a bucket have the same ID, if none had before. -/
-theorem Bucket.nodup_of_insert_eq_added {b b' : Bucket} {e : Entry}
-    (nodup : (b.entries.map (·.id)).Nodup) (h : b.insert e = .added b') :
+theorem Bucket.nodup_of_insert_eq_updated {b b' : Bucket} {e : Entry}
+    (nodup : (b.entries.map (·.id)).Nodup) (h : b.insert e = .updated b') :
     (b'.entries.map (·.id)).Nodup := by
   by_cases hlt : (b.entries.filter (·.id != e.id)).length < K_BUCKET_SIZE
   · obtain ⟨c, hc, hce⟩ := Bucket.insert_of_lt (b := b) (e := e) hlt
@@ -251,6 +251,24 @@ theorem Bucket.entries_evict_of_mem {b : Bucket} {dead e : Entry}
   simp only
   rw [hent, hf]
 
+/-- The eviction of the entry that a full bucket asks to revalidate drops the head.
+
+The new node then goes to the tail, as when the least recently seen node does not answer. -/
+theorem Bucket.entries_evict_of_insert_eq_full {b : Bucket} {e oldest : Entry}
+    (nodup : (b.entries.map (·.id)).Nodup) (h : b.insert e = .full oldest) :
+    (b.evict oldest.id e).entries = b.entries.tail ++ [e] := by
+  obtain ⟨absent, -, head⟩ := Bucket.insert_eq_full_iff.mp h
+  -- The entry to revalidate is the head of the bucket.
+  obtain ⟨rest, hrest⟩ : ∃ rest, b.entries = oldest :: rest := by
+    cases hb : b.entries with
+    | nil => simp [hb] at head
+    | cons x rest =>
+      simp only [hb, List.head?_cons, Option.some.injEq] at head
+      exact ⟨rest, by rw [head]⟩
+  have member : oldest ∈ b.entries := by simp [hrest]
+  rw [Bucket.entries_evict_of_mem nodup member absent, hrest]
+  simp
+
 /-- After an eviction, no two entries of a bucket have the same ID, if none had before. -/
 theorem Bucket.nodup_evict {b : Bucket} (dead : NodeId) (e : Entry)
     (nodup : (b.entries.map (·.id)).Nodup) : ((b.evict dead e).entries.map (·.id)).Nodup := by
@@ -258,15 +276,15 @@ theorem Bucket.nodup_evict {b : Bucket} (dead : NodeId) (e : Entry)
   unfold Bucket.evict
   dsimp only
   rcases hres : (b.remove dead).insert e with b' | o
-  · exact Bucket.nodup_of_insert_eq_added hrest hres
+  · exact Bucket.nodup_of_insert_eq_updated hrest hres
   · exact hrest
 
 /-- An insertion keeps every node in the bucket of its distance. -/
 theorem Table.bucketIndex_of_mem_insert {t t' : Table} {e : Entry}
     -- Every entry of bucket `i` of the table has bucket index `i`.
     (placed : ∀ i, ∀ x ∈ t.buckets[i].entries, bucketIndex t.self x.id = some i)
-    -- The node is added, which gives the table `t'`.
-    (h : t.insert e = .added t') :
+    -- The node is seen, which gives the table `t'`.
+    (h : t.insert e = .updated t') :
     -- Every entry of bucket `i` of `t'` has bucket index `i`.
     ∀ i, ∀ x ∈ t'.buckets[i].entries, bucketIndex t'.self x.id = some i := by
   intro j x hx
@@ -277,7 +295,7 @@ theorem Table.bucketIndex_of_mem_insert {t t' : Table} {e : Entry}
   · rename_i i hi
     rcases hres : t.buckets[i].insert e with b' | o
     · rw [hres] at h
-      simp only [InsertResult.map, InsertResult.added.injEq] at h
+      simp only [InsertResult.map, InsertResult.updated.injEq] at h
       subst h
       simp only [Fin.getElem_fin, Vector.getElem_set] at hx
       split at hx
