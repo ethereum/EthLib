@@ -176,9 +176,12 @@ theorem prepareTraceCall_blockHash_self {v : ChainView} {tx : GenericTransaction
     {setup : CallSetup} {current : Nat}
     -- The trace reads the block `r`.
     (found : v.traceCallBlock p = .ok r)
-    -- The overrides set the number `current`, after that of `r` and at most 256 blocks later.
+    -- The overrides set the number `current`.
     (set : config.blockOverrides.number = some current)
-    (lt : r.block.header.number < current) (window : current ≤ r.block.header.number + 256)
+    -- That number comes after the number of `r`.
+    (lt : r.block.header.number < current)
+    -- It is at most 256 blocks later, so `r` stays in the window of BLOCKHASH.
+    (window : current ≤ r.block.header.number + 256)
     -- The call prepares.
     (prepared : v.prepareTraceCall tx p config choices = .ok setup) :
     -- BLOCKHASH of the number of `r` reads the hash of `r`.
