@@ -41,7 +41,7 @@
   "name": "signature_high_s",
   "description": "the signature of the EIP with s replaced by n - s, which EIP-778 accepts",
   "record": "0xf884b8407098ad865b00a582051940cb9cf36836572411a47278783077011599ed5cd16b890d9ca0b1dcb8c70cf7ec576146ec807c70e7c0410e8129e05f719bbbd975a501826964827634826970847f00000189736563703235366b31a103ca634cae0d49acb401d8a4c6b6fe8c55b70d115bf400769cc1400f3258cd31388375647082765f",
-  "basis": "eip",
+  "basis": "reading",
   "decodes": true,
   "seq": 1,
   "verifies": true,
@@ -169,6 +169,49 @@
    "ip6": null
   },
   "reason": "public_key"
+ },
+ {
+  "name": "id_v5",
+  "description": "the scheme v5 in place of v4, signed as written",
+  "record": "0xf884b840549c4fc71f3fb080d9e8ace2388f079e3b31460496acde895311bd5ac8a5abbf59a0179c59c7c43969277a757b3e6f9982054a1af551af58819ae26d3ab20b2401826964827635826970847f00000189736563703235366b31a103ca634cae0d49acb401d8a4c6b6fe8c55b70d115bf400769cc1400f3258cd31388375647082765f",
+  "basis": "eip",
+  "decodes": true,
+  "seq": 1,
+  "verifies": false,
+  "node_id": null,
+  "endpoints": {
+   "ip4": {
+    "ip": "0x7f000001",
+    "tcp": null,
+    "udp": 30303
+   },
+   "ip6": null
+  },
+  "reason": "unknown_scheme"
+ },
+ {
+  "name": "id_missing",
+  "description": "the pairs of the EIP without id",
+  "record": "0xf87eb8405f05552f6fa981bb00eff376c65a10d942db9755d0af13df18a95b0f82b88e274919ddf966c7579327cf8e40cc7cc90d0df7db4c79d6eda4a7e60b16cf78736d01826970847f00000189736563703235366b31a103ca634cae0d49acb401d8a4c6b6fe8c55b70d115bf400769cc1400f3258cd31388375647082765f",
+  "basis": "eip",
+  "decodes": false,
+  "seq": null,
+  "verifies": null,
+  "node_id": null,
+  "endpoints": null,
+  "reason": "missing_id"
+ },
+ {
+  "name": "trailing_byte",
+  "description": "the record of the EIP with the byte 00 after it",
+  "record": "0xf884b8407098ad865b00a582051940cb9cf36836572411a47278783077011599ed5cd16b76f2635f4e234738f30813a89eb9137e3e3df5266e3a1f11df72ecf1145ccb9c01826964827634826970847f00000189736563703235366b31a103ca634cae0d49acb401d8a4c6b6fe8c55b70d115bf400769cc1400f3258cd31388375647082765f00",
+  "basis": "eip",
+  "decodes": false,
+  "seq": null,
+  "verifies": null,
+  "node_id": null,
+  "endpoints": null,
+  "reason": "trailing_bytes"
  },
  {
   "name": "keys_unsorted",
@@ -351,7 +394,7 @@
  },
  {
   "name": "ip6_udp_without_udp6",
-  "description": "ip6 ::1 and udp 30303 without udp6, so udp applies to ip6",
+  "description": "ip6 ::1 in place of ip, and udp 30303 without udp6, so udp applies to ip6",
   "record": "0xf891b840d022292c2237042f185a66d338ee384aee774027a270dbc8c18bd0e4d26a99736dde21c5918eee63c3464eebc7cd1caf2df5016a6e57e85f382bc4822e18f5ed0182696482763483697036900000000000000000000000000000000189736563703235366b31a103ca634cae0d49acb401d8a4c6b6fe8c55b70d115bf400769cc1400f3258cd31388375647082765f",
   "basis": "eip",
   "decodes": true,

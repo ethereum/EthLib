@@ -16,17 +16,24 @@ CASES = [as_object(case) for case in as_list(load(FILES / "cases.json"))]
 REFUSED = [case for case in CASES if not as_bool(case, "decodes")]
 DECODED = [case for case in CASES if as_bool(case, "decodes")]
 
-# EthLib's message for each record that the decoder refuses, from the Lean exports.
+# EthLib's message for each reason that the decoder refuses a record, from the Lean exports.
 DECODE_ERRORS = {
-    "keys_unsorted": "the keys are not sorted: 0x6964 follows 0x6970",
-    "key_repeated": "the key 0x6970 is repeated",
-    "value_missing": "the last key has no value",
-    "size_301_bytes": "record has 301 bytes, more than 300",
-    "seq_2_pow_64": "sequence number is not an RLP scalar below 2^64",
-    "seq_leading_zero": "sequence number is not an RLP scalar below 2^64",
-    "value_not_canonical_rlp": "record is not one RLP item",
+    "unsorted_keys": "the keys are not sorted: 0x6964 follows 0x6970",
+    "repeated_key": "the key 0x6970 is repeated",
+    "missing_value": "the last key has no value",
+    "too_large": "record has 301 bytes, more than 300",
+    "invalid_seq": "sequence number is not an RLP scalar below 2^64",
+    "not_canonical_rlp": "record is not one RLP item",
+    "trailing_bytes": "record is not one RLP item",
+    "missing_id": "record has no id",
 }
-KEY_ERROR = "secp256k1 value is not a valid compressed public key"
+# The reasons that a record which decodes fails the v4 check.
+VERIFY_REASONS = {"signature_length", "signature", "public_key", "unknown_scheme"}
+# EthLib's message for each reason that a record which decodes has no node ID.
+NODE_ID_ERRORS = {
+    "public_key": "secp256k1 value is not a valid compressed public key",
+    "unknown_scheme": "identity scheme 0x7635 is not v4",
+}
 PORT_ERROR = "the 0x746370 entry is not a big-endian integer below 2^16 without leading zeros"
 
 
@@ -48,10 +55,10 @@ def _endpoint(value: JsonValue) -> enr.Endpoint | None:
         return None
     tcp, udp = as_object(value)["tcp"], as_object(value)["udp"]
     return enr.Endpoint(
-        _hex(as_str(value, "ip")),
-        None if tcp is None else as_int(tcp),
-        None if udp is None else as_int(udp),
-        None,
+        ip=_hex(as_str(value, "ip")),
+        tcp=None if tcp is None else as_int(tcp),
+        udp=None if udp is None else as_int(udp),
+        quic=None,
     )
 
 
@@ -66,22 +73,33 @@ def test_digests() -> None:
 
 
 def test_counts() -> None:
-    """The file holds 23 records: 7 that do not decode and 16 that do."""
-    assert (len(REFUSED), len(DECODED)) == (7, 16)
-    assert set(_ids(REFUSED)) == DECODE_ERRORS.keys()
+    """The file holds 26 records: 9 that do not decode and 17 that do."""
+    assert (len(REFUSED), len(DECODED)) == (9, 17)
+    assert {as_str(case, "reason") for case in REFUSED} == DECODE_ERRORS.keys()
+
+
+@pytest.mark.parametrize("case", CASES, ids=_ids(CASES))
+def test_schema(case: dict[str, JsonValue]) -> None:
+    """A check after a refusal is null, and a case without a reason passes every check."""
+    later = [case[field] for field in ("seq", "verifies", "node_id", "endpoints")]
+    if not as_bool(case, "decodes"):
+        assert later == [None, None, None, None]
+    passes = as_bool(case, "decodes") and case["verifies"] is True and None not in later
+    assert (case["reason"] is None) is passes
+    assert as_str(case, "basis") in {"eip", "reading"}
 
 
 @pytest.mark.parametrize("case", REFUSED, ids=_ids(REFUSED))
 def test_decoder_refuses(case: dict[str, JsonValue]) -> None:
     """The decoder refuses the record, with EthLib's message for it."""
-    with raises(EnrError, DECODE_ERRORS[as_str(case, "name")]):
+    with raises(EnrError, DECODE_ERRORS[as_str(case, "reason")]):
         enr.seq(_record(case))
 
 
 @pytest.mark.parametrize("case", REFUSED, ids=_ids(REFUSED))
 def test_verify_refuses_what_does_not_decode(case: dict[str, JsonValue]) -> None:
     """The v4 check decodes first, so it raises on bytes that are no record."""
-    with raises(EnrError, DECODE_ERRORS[as_str(case, "name")]):
+    with raises(EnrError, DECODE_ERRORS[as_str(case, "reason")]):
         enr.verify_v4(_record(case))
 
 
@@ -93,16 +111,19 @@ def test_seq(case: dict[str, JsonValue]) -> None:
 
 @pytest.mark.parametrize("case", DECODED, ids=_ids(DECODED))
 def test_verify_v4(case: dict[str, JsonValue]) -> None:
-    """The v4 scheme accepts the record exactly when EIP-778 does."""
-    assert enr.verify_v4(_record(case)) is as_bool(case, "verifies")
+    """The v4 scheme accepts the record exactly when EIP-778 does, and refuses it for its reason."""
+    verifies = as_bool(case, "verifies")
+    assert enr.verify_v4(_record(case)) is verifies
+    if not verifies:
+        assert as_str(case, "reason") in VERIFY_REASONS
 
 
 @pytest.mark.parametrize("case", DECODED, ids=_ids(DECODED))
 def test_node_id(case: dict[str, JsonValue]) -> None:
-    """The node ID is the case's, and a record without a compressed curve point has none."""
+    """The node ID is the case's, and a record of another scheme or without a key has none."""
     expected = as_optional_str(case, "node_id")
     if expected is None:
-        with raises(EnrError, KEY_ERROR):
+        with raises(EnrError, NODE_ID_ERRORS[as_str(case, "reason")]):
             enr.node_id(_record(case))
     else:
         assert enr.node_id(_record(case)) == _hex(expected)
@@ -113,6 +134,7 @@ def test_endpoints(case: dict[str, JsonValue]) -> None:
     """The endpoints are the case's, and a port above 16 bits refuses them."""
     expected = case["endpoints"]
     if expected is None:
+        assert as_str(case, "reason") == "port"
         with raises(EnrError, PORT_ERROR):
             enr.endpoints(_record(case))
     else:

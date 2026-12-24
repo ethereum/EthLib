@@ -3,12 +3,12 @@
 import json
 import sys
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from py_ecc.secp256k1 import N, P, ecdsa_raw_sign, privtopub
 
 # Keccak-256 as the Keccak team specifies it, with the padding byte 0x01 of Ethereum.
-# The script checks it below on the record of "Test Vectors" in EIP-778.
+# Checked below on ShortMsgKAT_256 of the Keccak team and on the record of EIP-778.
 _ROUND_CONSTANTS = [
     0x0000000000000001, 0x0000000000008082, 0x800000000000808A, 0x8000000080008000,
     0x000000000000808B, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
@@ -91,6 +91,10 @@ _X, _Y = privtopub(SECRET_KEY)
 COMPRESSED = bytes([2 + _Y % 2]) + _X.to_bytes(32, "big")
 UNCOMPRESSED = b"\x04" + _X.to_bytes(32, "big") + _Y.to_bytes(32, "big")
 
+# The node ID of the EIP's key, keccak256(x || y), and the one that EIP-778 gives.
+NODE_ID = keccak256(UNCOMPRESSED[1:])
+EIP_NODE_ID = "a448f24c6d18e575453db13171562b71999873db5b286df957af199ec94617f7"
+
 # The pairs of the record of "Test Vectors": id, ip 127.0.0.1, secp256k1 and udp 30303.
 ID = (b"id", rlp_bytes(b"v4"))
 IP = (b"ip", rlp_bytes(bytes([127, 0, 0, 1])))
@@ -120,7 +124,7 @@ def record(signature: bytes, seq: bytes, pairs: list[tuple[bytes, bytes]]) -> by
     return rlp_list([rlp_bytes(signature), seq, *flat(pairs)])
 
 
-def signed(pairs: list[tuple[bytes, bytes]], seq: bytes = SEQ_ONE) -> bytes:
+def signed(pairs: list[tuple[bytes, bytes]], *, seq: bytes = SEQ_ONE) -> bytes:
     """The record of the pairs, signed by the key of the EIP over its own items."""
     return record(to_signature(*scalars(seq, pairs)), seq, pairs)
 
@@ -128,6 +132,7 @@ def signed(pairs: list[tuple[bytes, bytes]], seq: bytes = SEQ_ONE) -> bytes:
 def check_keccak(kat: Path) -> None:
     """Fail unless Keccak-256 matches each byte-aligned digest of ShortMsgKAT_256."""
     lines = kat.read_text().splitlines()
+    checked = 0
     for length, message, digest in zip(lines, lines[1:], lines[2:], strict=False):
         if not (length.startswith("Len = ") and message.startswith("Msg = ")):
             continue
@@ -136,6 +141,9 @@ def check_keccak(kat: Path) -> None:
             data = bytes.fromhex(message.removeprefix("Msg = "))[: bits // 8]
             if keccak256(data).hex().upper() != digest.removeprefix("MD = "):
                 raise SystemExit(f"Keccak-256 differs from ShortMsgKAT_256 at Len = {bits}")
+            checked += 1
+    if checked == 0:
+        raise SystemExit("no digest of ShortMsgKAT_256 was read")
 
 
 def check_eip_vector() -> None:
@@ -168,9 +176,22 @@ def padded(size: int) -> bytes:
     raise SystemExit(f"no record of {size} bytes")
 
 
-# The node ID of the EIP's key, keccak256(x || y), and the one that EIP-778 gives.
-NODE_ID = keccak256(UNCOMPRESSED[1:])
-EIP_NODE_ID = "a448f24c6d18e575453db13171562b71999873db5b286df957af199ec94617f7"
+Basis = Literal["eip", "reading"]
+Reason = Literal[
+    "signature_length",
+    "signature",
+    "unknown_scheme",
+    "missing_id",
+    "trailing_bytes",
+    "public_key",
+    "unsorted_keys",
+    "repeated_key",
+    "missing_value",
+    "invalid_seq",
+    "too_large",
+    "not_canonical_rlp",
+    "port",
+]
 
 
 class Endpoint(TypedDict):
@@ -194,20 +215,22 @@ class Case(TypedDict):
     name: str
     description: str
     record: str
-    basis: str
+    basis: Basis
     decodes: bool
     seq: int | None
     verifies: bool | None
     node_id: str | None
     endpoints: Endpoints | None
-    reason: str | None
+    reason: Reason | None
 
 
 # The endpoints of the EIP's record: 127.0.0.1 with the UDP port 30303.
 EIP_ENDPOINTS: Endpoints = {"ip4": {"ip": "0x7f000001", "tcp": None, "udp": 30303}, "ip6": None}
 
 
-def refused(name: str, description: str, data: bytes, *, reason: str, basis: str) -> Case:
+def refused(
+    name: str, description: str, data: bytes, *, reason: Reason, basis: Basis = "eip"
+) -> Case:
     """A case whose bytes are no node record."""
     return {
         "name": name,
@@ -232,8 +255,8 @@ def decoded(
     verifies: bool,
     node_id: bytes | None = NODE_ID,
     endpoints: Endpoints | None = EIP_ENDPOINTS,
-    reason: str | None = None,
-    basis: str = "eip",
+    reason: Reason | None = None,
+    basis: Basis = "eip",
 ) -> Case:
     """A case whose bytes are a node record, with the result of each later check."""
     return {
@@ -251,7 +274,7 @@ def decoded(
 
 
 def cases() -> list[Case]:
-    """Every case, in the order of the README."""
+    """Every case, one change away from the record of EIP-778."""
     eip_pairs = [ID, IP, KEY, UDP]
     r, s = scalars(SEQ_ONE, eip_pairs)
     eip_signature = to_signature(r, s)
@@ -260,7 +283,7 @@ def cases() -> list[Case]:
     tcp_70000 = (b"tcp", rlp_bytes((70000).to_bytes(3, "big")))
     seq_max = 2**64 - 1
     # The signature of [seq, k, v, ..., zz], the content with a last key and no value.
-    _, *dangling = ecdsa_raw_sign(
+    _, dangling_r, dangling_s = ecdsa_raw_sign(
         keccak256(rlp_list([SEQ_ONE, *flat(eip_pairs), rlp_bytes(b"zz")])), SECRET_KEY
     )
     non_utf8_pairs = [(b"\xfe", rlp_bytes(b"\x01")), (b"\xff", rlp_bytes(b"\x02"))]
@@ -284,6 +307,7 @@ def cases() -> list[Case]:
             "the signature of the EIP with s replaced by n - s, which EIP-778 accepts",
             record(to_signature(r, N - s), SEQ_ONE, eip_pairs),
             verifies=True,
+            basis="reading",
         ),
         decoded(
             "signature_s_zero",
@@ -331,28 +355,50 @@ def cases() -> list[Case]:
             node_id=None,
             reason="public_key",
         ),
+        decoded(
+            "id_v5",
+            "the scheme v5 in place of v4, signed as written",
+            signed([(b"id", rlp_bytes(b"v5")), IP, KEY, UDP]),
+            verifies=False,
+            node_id=None,
+            reason="unknown_scheme",
+        ),
+        refused(
+            "id_missing",
+            "the pairs of the EIP without id",
+            signed([IP, KEY, UDP]),
+            reason="missing_id",
+        ),
+        refused(
+            "trailing_byte",
+            "the record of the EIP with the byte 00 after it",
+            signed(eip_pairs) + b"\x00",
+            reason="trailing_bytes",
+        ),
         refused(
             "keys_unsorted",
             "the pairs ip before id, signed in that order",
             signed([IP, ID, KEY, UDP]),
             reason="unsorted_keys",
-            basis="eip",
         ),
         refused(
             "key_repeated",
             "the pair ip twice, signed as written",
             signed([ID, IP, IP, KEY, UDP]),
             reason="repeated_key",
-            basis="eip",
         ),
         refused(
             "value_missing",
             "a last key zz with no value, signed as written",
             rlp_list(
-                [rlp_bytes(to_signature(*dangling)), SEQ_ONE, *flat(eip_pairs), rlp_bytes(b"zz")]
+                [
+                    rlp_bytes(to_signature(dangling_r, dangling_s)),
+                    SEQ_ONE,
+                    *flat(eip_pairs),
+                    rlp_bytes(b"zz"),
+                ]
             ),
             reason="missing_value",
-            basis="eip",
         ),
         decoded(
             "value_list",
@@ -376,28 +422,27 @@ def cases() -> list[Case]:
         decoded(
             "seq_zero",
             "seq 0, the empty string in RLP",
-            signed(eip_pairs, rlp_bytes(b"")),
+            signed(eip_pairs, seq=rlp_bytes(b"")),
             seq=0,
             verifies=True,
         ),
         decoded(
             "seq_2_pow_64_minus_1",
             "seq 2^64 - 1, the largest 64-bit unsigned integer",
-            signed(eip_pairs, rlp_bytes(seq_max.to_bytes(8, "big"))),
+            signed(eip_pairs, seq=rlp_bytes(seq_max.to_bytes(8, "big"))),
             seq=seq_max,
             verifies=True,
         ),
         refused(
             "seq_2_pow_64",
             "seq 2^64, which does not fit in 64 bits",
-            signed(eip_pairs, rlp_bytes((seq_max + 1).to_bytes(9, "big"))),
+            signed(eip_pairs, seq=rlp_bytes((seq_max + 1).to_bytes(9, "big"))),
             reason="invalid_seq",
-            basis="eip",
         ),
         refused(
             "seq_leading_zero",
             "seq 1 written as the two bytes 00 01, signed as written",
-            signed(eip_pairs, rlp_bytes(b"\x00\x01")),
+            signed(eip_pairs, seq=rlp_bytes(b"\x00\x01")),
             reason="invalid_seq",
             basis="reading",
         ),
@@ -416,7 +461,7 @@ def cases() -> list[Case]:
         ),
         decoded(
             "ip6_udp_without_udp6",
-            "ip6 ::1 and udp 30303 without udp6, so udp applies to ip6",
+            "ip6 ::1 in place of ip, and udp 30303 without udp6, so udp applies to ip6",
             signed([ID, ip6, KEY, UDP]),
             verifies=True,
             endpoints={"ip4": None, "ip6": {"ip": "0x" + ipv6.hex(), "tcp": None, "udp": 30303}},
