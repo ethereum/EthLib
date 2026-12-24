@@ -17,6 +17,8 @@ Take a simulation whose blocks are each from Glamsterdam or without transactions
 It gives the same answer with transfers traced or not.
 
 Before Glamsterdam, tracing can insert transfer logs from `0xee…ee` among the logs of each call.
+
+Without them, a block answers as with them, less those logs and with the rest numbered again.
 -/
 
 @[expose] public section
@@ -285,5 +287,64 @@ theorem simulate_traceTransfers_of_first_calls {v : ChainView} {payload : Simula
       v.simulate payload p choices :=
   simulate_traceTransfers_of_plan (fun plan h =>
     (planSimulate_glamsterdam_le_or_nil_iff_first h).mpr (firstCalls plan h)) trace
+
+/-! ## Traced and untraced answers of a block before Glamsterdam -/
+
+/-- The block with the logs from `0xee…ee` dropped from the simulated logs of each result. -/
+def SimulatedBlock.dropTransferLogs (b : SimulatedBlock) : SimulatedBlock :=
+  { b with results := b.results.map fun result =>
+      { result with simulatedLogs := result.simulatedLogs.filter fun log =>
+          log.address != Evm.SIMULATED_TRANSFER_ADDRESS } }
+
+/-- Without traced transfers, the call results do not read the simulated logs. -/
+theorem callsJson_dropTransferLogs (b : SimulatedBlock) :
+    b.dropTransferLogs.callsJson false = b.callsJson false := by
+  have first : ∀ index, b.dropTransferLogs.firstLog false index = b.firstLog false index := by
+    intro index
+    simp [SimulatedBlock.firstLog, SimulatedBlock.dropTransferLogs, callLogs, List.zip_map_right,
+      Function.comp_def]
+  unfold SimulatedBlock.callsJson
+  simp only [SimulatedBlock.callLogInfos, first]
+  simp [SimulatedBlock.dropTransferLogs, List.zip_map_right, List.zipIdx_map, Function.comp_def,
+    callLogs, callResultJson]
+
+/-- Related lists map to the same list when each related pair maps to the same value. -/
+private theorem map_eq_of_forall₂ {α β γ : Type} {R : α → β → Prop} {f : α → γ} {g : β → γ} :
+    ∀ {as : List α} {bs : List β}, List.Forall₂ R as bs →
+      (∀ a b, b ∈ bs → R a b → f a = g b) → as.map f = bs.map g
+  | _, _, .nil, _ => rfl
+  | _, _, .cons related rest, same => by
+    simp only [List.map_cons, same _ _ List.mem_cons_self related,
+      map_eq_of_forall₂ rest fun a b member => same a b (List.mem_cons_of_mem _ member)]
+
+/-- Without traced transfers, a simulated block answers as with them, less the transfer logs.
+
+The logs from `0xee…ee` leave each call, and the logs left are numbered again.
+
+No log of a receipt of the block may come from `0xee…ee`, which a state override can allow. -/
+theorem simulateBlock_json_dropTransferLogs {chain chain' : BlockChain} {base : RecentBlock}
+    {fork : Fork} {number time : Nat} {request : BlockStateCall} {validation : Bool}
+    {budget budget' : Nat} {b : SimulatedBlock}
+    -- The block simulates to `b`.
+    (h : simulateBlock chain base fork number time request validation budget =
+      .ok (chain', budget', b))
+    -- No log of a receipt of `b` comes from `0xee…ee`.
+    (noSimulatedAddress : ∀ receipt ∈ b.record.receipts, ∀ log ∈ receipt.2.logs,
+      log.address ≠ Evm.SIMULATED_TRANSFER_ADDRESS)
+    -- Whether the transactions are given in full, and whether the simulation validates.
+    (full validated : Bool) :
+    -- The untraced answer is the traced answer of `b` without the transfer logs.
+    b.json full validated false = b.dropTransferLogs.json full validated true := by
+  -- Each receipt holds the simulated logs of its result, less those from `0xee…ee`.
+  have logs := map_eq_of_forall₂
+    (f := fun result : TransactionResult => result.simulatedLogs.filter fun log =>
+      log.address != Evm.SIMULATED_TRANSFER_ADDRESS)
+    (g := fun receipt : _ × Receipt b.record.fork => receipt.2.logs) (simulateBlock_callLogs h)
+    fun _ receipt member extended => (extended.eq_filter (noSimulatedAddress receipt member)).symm
+  have traced := callsJson_trace (b := b.dropTransferLogs)
+    (by simpa [SimulatedBlock.dropTransferLogs, Function.comp_def] using logs)
+  unfold SimulatedBlock.json
+  rw [traced, callsJson_dropTransferLogs]
+  rfl
 
 end EthLib.Execution.Rpc
