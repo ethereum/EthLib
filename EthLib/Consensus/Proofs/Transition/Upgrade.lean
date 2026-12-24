@@ -430,13 +430,15 @@ theorem ElectraKept.trans {fork : Fork} {first second third : BeaconState preset
 
 It reads the validator and its balance, and queues its balance as a deposit.
 
-It then sets the balance to 0 and writes the validator back, and stores the queue. -/
+It then sets the balance and the effective balance to 0.
+
+Its eligibility epoch becomes `FAR_FUTURE_EPOCH`, and the queue is stored. -/
 theorem queuePreActivation_steps {fork : Fork} {state after : BeaconState preset fork}
     -- From Electra, the index of a validator.
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     -- Queueing the validator at `index` takes `state` to `after`.
     (computed : queuePreActivation state electra index = .ok after) :
-    -- The index reads `validator` and the balance `balance`.
+    -- The validator at `index` is `validator`, and its balance is `balance`.
     ∃ validator balance pending inside mid,
       getValidator state index = .ok validator ∧ getBalance state index = .ok balance ∧
       -- The deposit of that balance joins the queue, which gives `pending`.
@@ -446,7 +448,7 @@ theorem queuePreActivation_steps {fork : Fork} {state after : BeaconState preset
             amount := balance
             signature := Cryptography.Bls.Signatures.G2_POINT_AT_INFINITY
             slot := GENESIS_SLOT } = .ok pending ∧
-      -- With the balance at 0, the validator gets no effective balance and no eligibility.
+      -- With the balance at 0, the effective balance is 0 and eligibility `FAR_FUTURE_EPOCH`.
       (state.putBalance index.toNat inside 0).setValidator index
           { validator with effectiveBalance := 0, activationEligibilityEpoch := FAR_FUTURE_EPOCH } =
         .ok mid ∧
