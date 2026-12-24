@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Rpc.Account
 public import EthLib.Execution.Rpc.Estimate
 import EthLib.Execution.Proofs.Rpc.Call
 
@@ -324,6 +325,25 @@ theorem estimateGas_type (type : Option UInt8) :
   unfold estimateGas
   cases v.estimateRequestGas tx.gas p <;>
     simp only [bind, Except.bind, hprepare, hrun, hsearch]
+
+/-- An estimate for a sender whose nonce after the block `r` is `2^64 - 1` gives no gas limit. -/
+theorem estimateGas_ne_ok_of_nonce_eq_max {r : BlockRecord} {g : Nat}
+    (hr : v.resolve p = .ok (some r))
+    (hnonce : (r.account (tx.sender.getD c.sender)).nonce = State.MAX_NONCE) :
+    v.estimateGas tx p c ≠ .ok g := by
+  intro h
+  obtain ⟨_, _, -, hs, -, -⟩ := estimateGas_ok h
+  exact absurd (prepareCall_nonce_lt hr hs) (by rw [hnonce]; exact UInt64.lt_irrefl _)
+
+/-- An access list for a sender whose nonce after the block `r` is `2^64 - 1` gives no answer. -/
+theorem createAccessList_ne_ok_of_nonce_eq_max {r : BlockRecord} {a : AccessListResult}
+    (hr : v.resolve p = .ok (some r))
+    (hnonce : (r.account (tx.sender.getD c.sender)).nonce = State.MAX_NONCE) :
+    v.createAccessList tx p c ≠ .ok a := by
+  intro h
+  obtain ⟨_, _, hrun, -⟩ := createAccessList_eq_ok h
+  exact absurd (prepareCall_nonce_lt hr (runCall_eq_ok.mp hrun).1)
+    (by rw [hnonce]; exact UInt64.lt_irrefl _)
 
 /-- `eth_createAccessList` ignores the type of the request: any type gives the answer of no type.
 -/
