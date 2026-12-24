@@ -7069,6 +7069,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a repeated delivery of a message now fulfils the IWANT promises of its ID in the scored gossipsub router ([#7286](https://github.com/ethereum/EthLib/pull/7286)).
+  Gossipsub v1.1 breaks a promise only if the message is not received from any peer in time.
+  Before, a peer that delivered in time a message that this node had published was penalized through `P₇`, since the router reads that delivery as a repeated one.
+  `ScoreState.fulfil` (new, `Networking/Gossip/Scoring.lean`) removes the promises of an ID, and `ScoreState.apply` uses it for a first and a repeated delivery.
+  `apply_duplicate_promises` (new, `Networking/Proofs/Gossip/Scoring.lean`) states the result; `fulfil_deliveries`, `entry_fulfil` and `nearFirst_fulfil` (new, same file) are simp lemmas for it.
+  `FirstDelivered` (`Networking/Proofs/Gossip/Promises.lean`) is now `Delivered`, which counts a repeated delivery too, so `TracksPromise` also ends at one.
 - In Lean, `Packet.encode` of discv5 fails with `whoareyouMessage` on a WHOAREYOU packet that carries a message ([#7284](https://github.com/ethereum/EthLib/pull/7284)).
   It wrote such a packet before, although the section WHOAREYOU Packet of `discv5-wire.md` requires an empty message and `Packet.decode` rejects the bytes.
   `Packet.message_size_eq_zero_of_encode` (new, `Networking/Proofs/Discv5/Packet.lean`) states that a WHOAREYOU packet that the encoder writes carries no message.
@@ -7116,10 +7122,6 @@ Not yet released.
   `bindings/contract/contract.json` adds the code 61 and renumbers no other code.
   The codes 54 to 60 stay free, since the pq branch uses or retired them.
   In Python a `ForkChoiceError` may carry it, so handle it where a caller matches on the codes.
-- In Lean, the scored gossipsub router fulfils the IWANT promises of an ID when this node publishes a message with that ID ([#7286](https://github.com/ethereum/EthLib/pull/7286)).
-  Before, a peer that then delivered the message in time was still penalized through `P₇` at the first heartbeat past the deadline, since the router reads its delivery as a repeated one.
-  `ScoreState.fulfil` (new, `Networking/Gossip/Scoring.lean`) removes the promises, `ScoredRouter.publish` applies it, and `scored_publish_promises` (new, `Networking/Proofs/Gossip/Scoring.lean`) states the result.
-  `TracksPromise` (`Networking/Proofs/Gossip/Promises.lean`) now ends at such a publish too.
 
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.

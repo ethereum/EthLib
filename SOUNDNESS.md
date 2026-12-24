@@ -4995,13 +4995,13 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
 - No event lowers a behaviour penalty (`apply_behaviourPenalty_le`), so a GRAFT within the backoff raises the penalty of its sender by at least one.
   This holds for the events of an RPC (`afterStep_receiveRpc_graft_penalty`), and for the scored router with a sender at or above the graylist threshold (`scored_receiveRpc_graft_penalty`).
 - A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
-- Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_firstDelivery_promises`).
+- Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a delivery of the ID, first or repeated, fulfils it (`apply_firstDelivery_promises`, `apply_duplicate_promises`).
   The scored heartbeat breaks them after its events (`scored_heartbeat_eq`).
 - `tracksPromise_of_receiveRpc` (`Networking/Proofs/Gossip/Promises.lean`) follows one newly opened IWANT promise through any finite sequence of scored router calls.
   It compares the same calls with and without that occurrence, even when two promises have the same peer, ID and deadline.
   `OneExtraPromise.tracksPromise` states the same comparison from any two scores that differ by one promise occurrence.
-  The promise stays pending until one of four events occurs.
-  A first delivery of the ID from any peer, a publish of a message with the ID by this node, or a decay that forgets the advertiser makes the two routers equal.
+  The promise stays pending until one of three events occurs.
+  A delivery of the ID from any peer, first or repeated, or a decay that forgets the advertiser makes the two routers equal.
   The first heartbeat strictly past the deadline removes the promise if it is still pending.
   At that heartbeat the advertiser's behaviour penalty counter is one higher than in the run without that occurrence.
   The routers, the deliveries, the remaining promises and the entries of the other peers agree.
@@ -5020,10 +5020,10 @@ The sources leave these points open, and EthLib takes one reading of each.
   Validation here is part of the delivery, so "while a message has been first received and is being validated" adds nothing.
   Each peer counts once per message, so a peer cannot repeat a message for credit.
   A repeated delivery of a message that failed validation counts nothing, since the source counts a failure when a message "fails validation".
-- The first delivery of an ID fulfils its promises, whatever its validation, since the source asks only that the message be "received".
+- A delivery of an ID from a peer fulfils its promises, whatever its validation, since the source asks only that the message be "received (from any peer)".
+  A repeated delivery fulfils them too; it finds some when a publish of this node put the ID in the seen cache.
+  That publish alone fulfils none, since this node did not receive the message from a peer.
   A message that the router drops before the seen cache fulfils none: one on a topic that this node left, or one in an RPC of a graylisted peer.
-  A publish by this node of a message with that ID fulfils them too (`scored_publish_promises`), since the router reads a later delivery as a repeated one.
-  The source does not name this case.
   The router tracks one ID for each IWANT, chosen by a function that the caller passes, as the source chooses one at random.
   It chooses among the IDs that the IWANT asks for, which leave out the advertised IDs already seen, since only those can break the promise.
   A promise is broken once its deadline is past at a heartbeat; the source names no time to check.

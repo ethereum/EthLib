@@ -9,9 +9,7 @@ A peer that advertises an ID must deliver it in time ([Spam Protection Measures]
 
 This module compares runs of the scored router with and without one such promise.
 
-A first delivery or a publish of the message by this node ends the comparison.
-
-So does a decay that forgets the advertiser or an overdue heartbeat.
+A delivery, a decay that forgets the advertiser or an overdue heartbeat ends the comparison.
 
 [spam]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures
 -/
@@ -57,14 +55,13 @@ def OneExtraPromise (q : PeerId) (id : MessageId) (d : Nat) (s t : ScoreState) :
   ∃ left right, t.promises = left ++ right ∧
     s = { t with promises := left ++ (q, id, d) :: right }
 
-/-- A first delivery of the ID from any peer, whatever the topic or validation result. -/
-def FirstDelivered (id : MessageId) (events : List (PeerId × ScoreEvent)) : Prop :=
-  ∃ peer topic result, (peer, .firstDelivery topic id result) ∈ events
+/-- A delivery of the ID from any peer, first or repeated, whatever the topic or validation. -/
+def Delivered (id : MessageId) (events : List (PeerId × ScoreEvent)) : Prop :=
+  ∃ peer topic, (∃ result, (peer, .firstDelivery topic id result) ∈ events) ∨
+    (peer, .duplicate topic id) ∈ events
 
 open scoped Classical in
-/-- Follow one promise until a call that ends it.
-
-That is a first delivery, a publish of its ID, a decay that forgets its peer or a late heartbeat.
+/-- Follow one promise until a delivery, a decay that forgets its peer, or a late heartbeat.
 
 At each earlier step the routers differ only by that occurrence. -/
 def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRouter) :
@@ -76,12 +73,10 @@ def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRou
     let later := TracksPromise q id d next other rest
     r.router = without.router ∧ OneExtraPromise q id d r.scoreState without.scoreState ∧
       match a with
-      -- A first delivery of the ID makes the routers equal.
+      -- A delivery of the ID, first or repeated, makes the routers equal.
       | .receiveRpc .. =>
-        if FirstDelivered id (a.run r).2.events then next = other else later
-      -- A publish of the ID by this node makes them equal too.
-      | .publish _ _ _ _ msgId _ m => if msgId m = id then next = other else later
-      -- So does a decay that forgets the advertiser.
+        if Delivered id (a.run r).2.events then next = other else later
+      -- A decay that forgets the advertiser makes them equal too.
       | .decay _ now =>
         if (r.scoreState.entry q).expires.all (now < ·) then later else next = other
       | .heartbeat _ _ _ _ _ now =>
@@ -102,7 +97,7 @@ def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRou
 variable {q : PeerId} {id : MessageId} {d : Nat} {s t : ScoreState}
 
 private theorem OneExtraPromise.apply (h : OneExtraPromise q id d s t) (params : ScoreParams)
-    (now : Nat) (event : PeerId × ScoreEvent) (hn : ¬FirstDelivered id [event]) :
+    (now : Nat) (event : PeerId × ScoreEvent) (hn : ¬Delivered id [event]) :
     OneExtraPromise q id d (s.apply params now event) (t.apply params now event) := by
   obtain ⟨l, r, ht, rfl⟩ := h
   obtain ⟨peer, e⟩ := event
@@ -110,20 +105,25 @@ private theorem OneExtraPromise.apply (h : OneExtraPromise q id d s t) (params :
   | firstDelivery topic other result =>
     have hne : id ≠ other := by
       rintro rfl
-      exact hn ⟨peer, topic, result, by simp⟩
+      exact hn ⟨peer, topic, Or.inl ⟨result, by simp⟩⟩
     refine ⟨l.filter (·.2.1 != other), r.filter (·.2.1 != other), ?_⟩
-    cases result <;> simp [ScoreState.apply, ScoreState.modify, ScoreState.setEntry,
-      ScoreState.entry, ht, List.filter_append, hne]
+    cases result <;> simp [ScoreState.apply, ScoreState.fulfil, ScoreState.modify,
+      ScoreState.setEntry, ScoreState.entry, ht, List.filter_append, hne]
   | duplicate topic other =>
-    refine ⟨l, r, ?_⟩
-    simp only [ScoreState.apply]
+    have hne : id ≠ other := by
+      rintro rfl
+      exact hn ⟨peer, topic, Or.inr (by simp)⟩
+    refine ⟨l.filter (·.2.1 != other), r.filter (·.2.1 != other), ?_⟩
+    simp only [ScoreState.apply, fulfil_deliveries]
     split
     · rename_i record _
       have same : ({ t with promises := l ++ (q, id, d) :: r } : ScoreState).nearFirst
           params now peer topic record = t.nearFirst params now peer topic record := rfl
       cases hn : t.nearFirst params now peer topic record <;>
-        simp [same, hn, ScoreState.modify, ScoreState.setEntry, ScoreState.entry, ht]
-    · exact ⟨ht, rfl⟩
+        simp only [nearFirst_fulfil, same, hn, Bool.false_eq_true, ↓reduceIte] <;>
+        simp [ScoreState.fulfil, ScoreState.modify, ScoreState.setEntry, ScoreState.entry, ht,
+          List.filter_append, hne]
+    · simp [ScoreState.fulfil, ht, List.filter_append, hne]
   | partialDelivery topic result =>
     cases result <;> exact ⟨l, r, ht, rfl⟩
   | _ => exact ⟨l, r, ht, rfl⟩
@@ -131,28 +131,38 @@ private theorem OneExtraPromise.apply (h : OneExtraPromise q id d s t) (params :
 private theorem OneExtraPromise.events (h : OneExtraPromise q id d s t) (params : ScoreParams)
     (now : Nat) (es : List (PeerId × ScoreEvent)) :
     let run := fun st => es.foldl (·.apply params now) st
-    (FirstDelivered id es → run s = run t) ∧
-      (¬FirstDelivered id es → OneExtraPromise q id d (run s) (run t)) := by
+    (Delivered id es → run s = run t) ∧
+      (¬Delivered id es → OneExtraPromise q id d (run s) (run t)) := by
   induction es generalizing s t with
-  | nil => simp [FirstDelivered, h]
+  | nil => simp [Delivered, h]
   | cons e es ih =>
-    have hd : FirstDelivered id (e :: es) ↔ FirstDelivered id [e] ∨ FirstDelivered id es := by
-      simp [FirstDelivered, exists_or]
+    have hd : Delivered id (e :: es) ↔ Delivered id [e] ∨ Delivered id es := by
+      simp only [Delivered, List.mem_cons, List.not_mem_nil, or_false, exists_or]
+      exact or_or_or_comm
     simp only [List.foldl_cons, hd]
-    by_cases he : FirstDelivered id [e]
-    · obtain ⟨peer, topic, result, he⟩ := he
-      obtain rfl := List.mem_singleton.mp he
+    by_cases he : Delivered id [e]
+    · -- Both runs fulfil the promises of the ID, this one included, and then agree.
       obtain ⟨l, r, ht, rfl⟩ := h
-      have eq : ∀ v, ({ t with promises := l ++ (q, id, d) :: r } : ScoreState).apply
-          params now (peer, .firstDelivery topic id v) =
-          t.apply params now (peer, .firstDelivery topic id v) := by
-        intro v
-        cases v <;> simp [ScoreState.apply, ht, List.filter_append]
-      simp [eq, FirstDelivered]
+      have hf : ({ t with promises := l ++ (q, id, d) :: r } : ScoreState).fulfil id =
+          t.fulfil id := by
+        simp [ScoreState.fulfil, ht, List.filter_append]
+      obtain ⟨peer, topic, ⟨result, he⟩ | he⟩ := he
+      · obtain rfl := List.mem_singleton.mp he
+        have eq : ({ t with promises := l ++ (q, id, d) :: r } : ScoreState).apply
+            params now (peer, .firstDelivery topic id result) =
+            t.apply params now (peer, .firstDelivery topic id result) := by
+          simp only [ScoreState.apply, hf]
+        simp [eq, Delivered]
+      · obtain rfl := List.mem_singleton.mp he
+        have eq : ({ t with promises := l ++ (q, id, d) :: r } : ScoreState).apply
+            params now (peer, .duplicate topic id) =
+            t.apply params now (peer, .duplicate topic id) := by
+          simp only [ScoreState.apply, hf]
+        simp [eq, Delivered]
     · simpa only [he, false_or] using ih (h.apply params now e he)
 
 private theorem OneExtraPromise.afterStep (h : OneExtraPromise q id d s t) (c : ScoringChoices)
-    (pick : PromisePick) (now : Nat) (out : RouterOutput) (hn : ¬FirstDelivered id out.events) :
+    (pick : PromisePick) (now : Nat) (out : RouterOutput) (hn : ¬Delivered id out.events) :
     OneExtraPromise q id d (s.afterStep c pick now out) (t.afterStep c pick now out) := by
   obtain ⟨l, r, ht, hs⟩ := (h.events c.scoreParams now out.events).2 hn
   -- Both calls append the same new promises after all the old ones.
@@ -252,19 +262,19 @@ private theorem OneExtraPromise.overdue (h : OneExtraPromise q id d s t) (now : 
 
 private theorem no_delivery_heartbeat (p : GossipsubParameters) (cc : ClientChoices) (sel : Select)
     (rank : Rank) (standing : PeerId → Standing) (now : Nat) (r : RouterState) :
-    ¬FirstDelivered id (heartbeat p cc sel rank standing now r).2.events := by
-  simp [FirstDelivered, heartbeat]
+    ¬Delivered id (heartbeat p cc sel rank standing now r).2.events := by
+  simp [Delivered, heartbeat]
 
 private theorem no_delivery_join (p : GossipsubParameters) (sel : Select)
     (standing : PeerId → Standing) (now : Nat) (topic : String) (r : RouterState) :
-    ¬FirstDelivered id (join p sel standing now topic r).2.events := by
+    ¬Delivered id (join p sel standing now topic r).2.events := by
   unfold join
-  split <;> simp [FirstDelivered]
+  split <;> simp [Delivered]
 
 private theorem no_delivery_leave (cc : ClientChoices) (now : Nat) (topic : String)
-    (r : RouterState) : ¬FirstDelivered id (leave cc now topic r).2.events := by
+    (r : RouterState) : ¬Delivered id (leave cc now topic r).2.events := by
   unfold leave
-  split <;> simp [FirstDelivered]
+  split <;> simp [Delivered]
 
 private theorem OneExtraPromise.disconnected (h : OneExtraPromise q id d s t) (c : ScoringChoices)
     (now : Nat) (peer : PeerId) :
@@ -290,20 +300,10 @@ theorem OneExtraPromise.tracksPromise (h : OneExtraPromise q id d s t) (router :
     | connect now peer ip =>
       apply ih
       exact ⟨l, r, ht, rfl⟩
-    | publish p cc c sel msgId now m =>
-      dsimp only
-      split
-      · rename_i published
-        simp only [ScoredCall.run, ScoredRouter.publish, ScoreState.fulfil, ht, List.filter_append,
-          List.filter_cons, published, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-        rfl
-      · rename_i other
-        refine ih ?_ _
-        refine ⟨l.filter (·.2.1 != msgId m), r.filter (·.2.1 != msgId m), ?_, ?_⟩ <;>
-          simp [ScoreState.fulfil, ht, List.filter_append, Ne.symm other]
+    | publish => exact ih hextra _
     | disconnect c pick now peer =>
       have he := hextra.afterStep c pick now (disconnect peer router).2 (by
-        simp [FirstDelivered, disconnect])
+        simp [Delivered, disconnect])
       exact ih (he.disconnected c now peer) _
     | join p c pick sel now topic =>
       exact ih (hextra.afterStep c pick now _ (no_delivery_join p sel _ now topic router)) _
@@ -344,7 +344,7 @@ theorem OneExtraPromise.tracksPromise (h : OneExtraPromise q id d s t) (router :
 
 /-- A promise opened by a scored RPC belongs to the sender, and is followed along later calls.
 
-The two runs differ only by it until a delivery, a publish or a decay makes them equal.
+The two runs differ only by this promise until a delivery or a decay makes them equal.
 
 An overdue heartbeat turns it into one more behaviour penalty of the sender. -/
 theorem tracksPromise_of_receiveRpc

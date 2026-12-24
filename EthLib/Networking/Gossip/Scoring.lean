@@ -127,6 +127,10 @@ def ScoreState.nearFirst (st : ScoreState) (params : ScoreParams) (now : Nat) (q
   d.topic == t && (params.meshDeliveriesWindow t).any (now ≤ d.time + ·) && !d.peers.contains q &&
     ((st.entry q).counters.topics t).graftedAt.isSome
 
+/-- The score after a peer delivers a message: its ID fulfils every promise of that ID. -/
+def ScoreState.fulfil (id : MessageId) (st : ScoreState) : ScoreState :=
+  { st with promises := st.promises.filter (·.2.1 != id) }
+
 /-- The score after one event of a step of the router, at a time in milliseconds. -/
 def ScoreState.apply (params : ScoreParams) (now : Nat) (st : ScoreState) :
     PeerId × ScoreEvent → ScoreState
@@ -141,7 +145,7 @@ def ScoreState.apply (params : ScoreParams) (now : Nat) (st : ScoreState) :
       | none => { tc with graftedAt := none })
   | (q, .firstDelivery t id r) =>
     -- Spam Protection Measures: a message received from any peer fulfils the promises of its ID.
-    let st := { st with promises := st.promises.filter (·.2.1 != id) }
+    let st := st.fulfil id
     match r with
     -- P₂, and P₃ for a mesh peer: the first delivery of a valid message.
     --
@@ -155,6 +159,10 @@ def ScoreState.apply (params : ScoreParams) (now : Nat) (st : ScoreState) :
     -- Extended Validators: an ignored message counts for nothing.
     | .ignore _ => st
   | (q, .duplicate t id) =>
+    -- Spam Protection Measures: a repeated delivery is received too, so it fulfils them as well.
+    --
+    -- A publish by this node puts its ID in the seen cache, so a peer delivers it as a repeat.
+    let st := st.fulfil id
     match st.deliveries.lookup id with
     -- P₃: a near-first delivery by a mesh peer.
     | some d =>
@@ -198,10 +206,6 @@ def ScoreState.promise (c : ScoringChoices) (pick : PromisePick) (now : Nat) (ou
   { st with promises := st.promises ++ out.control.flatMap fun (q, ctl) =>
       ctl.iwant.filterMap fun w =>
         (pick (w.messageIds.filterMap MessageId.ofBytes?)).map (q, ·, now + c.iwantFollowupMs) }
-
-/-- The score after this node holds a message: its ID fulfils every promise of that ID. -/
-def ScoreState.fulfil (id : MessageId) (st : ScoreState) : ScoreState :=
-  { st with promises := st.promises.filter (·.2.1 != id) }
 
 /-- The score after the broken promises: each one past its deadline penalizes its peer.
 
@@ -297,19 +301,12 @@ def leave (cc : ClientChoices) (c : ScoringChoices) (pick : PromisePick) (now : 
   let (router, out) := Gossip.leave cc now topic r.router
   ({ router, scoreState := r.scoreState.afterStep c pick now out }, out)
 
-/-- The router after this node publishes a message.
-
-The promises of its ID are fulfilled, since a later delivery of it is only a repeat. -/
+/-- The router after this node publishes a message. -/
 def publish (p : GossipsubParameters) (cc : ClientChoices) (c : ScoringChoices) (sel : Select)
     (msgId : Message → MessageId) (now : Nat) (m : Message) (r : ScoredRouter) :
     ScoredRouter × RouterOutput :=
   let (router, out) := Gossip.publish p cc sel (c.standing now r.scoreState) msgId now m r.router
-  -- Spam Protection Measures: a peer breaks its promise when it does not send the message in time.
-  --
-  -- The router reads a delivery after this publish as a repeat, which fulfils no promise.
-  --
-  -- So EthLib fulfils them here, or a peer that delivers in time would be penalized.
-  ({ router, scoreState := r.scoreState.fulfil (msgId m) }, out)
+  ({ r with router }, out)
 
 /-- The router after one heartbeat, with the order and standing of the peers from their score.
 
