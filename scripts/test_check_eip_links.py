@@ -214,13 +214,16 @@ class CheckTest(unittest.TestCase):
             f"/- {github('master')}-/\n"
             f"-- [text]({github('master')}/#specification)\n"
             f"/- {github('master')}#L49-/\n"
+            f"-- See {github('master')}#specification.\n"
+            f"-- _{github('master')}_\n"
         )
+        suffixes = ("", "#specification", "#L49", "#specification", "")
         self.assertEqual(
             links.check(root),
             [
                 f"EthLib/Spec.lean:{line}: EIP-7928 is Last Call at {PIN}, so replace "
                 f"the link at master with {github(PIN)}{suffix}"
-                for line, suffix in enumerate(("", "#specification", "#L49"), start=1)
+                for line, suffix in enumerate(suffixes, start=1)
             ],
         )
 

@@ -5,7 +5,7 @@
 #
 # Only links to eips.ethereum.org count towards the baseline.
 # Each file must have exactly the listed count for each EIP that is not Final.
-# Each GitHub link to such an EIP must name the full commit.
+# Each GitHub link to such an EIP must name the commit that `tests/sources.toml` pins.
 #
 # The statuses come from `scripts/check_eip_links_statuses.tsv`, at the pinned commit.
 # The check reads no network.
@@ -34,7 +34,7 @@ WEBSITE: Final = re.compile(r"https?://eips\.ethereum\.org/EIPS/eip-(\d+)")
 GITHUB: Final = re.compile(
     rf"(?i:https?://(?:(?:www\.)?github\.com/{REPOSITORY}/(?:blob|tree|raw|blame)"
     rf"|raw\.githubusercontent\.com/{REPOSITORY}))/"
-    r"(?P<ref>[^\s:?#<>]+?)/EIPS/eip-(?P<eip>\d+)\.md/?(?![\w/]|[.-]\w)"
+    r"(?P<ref>[^\s:?#<>]+?)/EIPS/eip-(?P<eip>\d+)\.md/?(?![A-Za-z0-9/]|[.-]\w)"
     # Keep the query as well as the fragment for Markdown line links such as ?plain=1#L49.
     r"(?P<suffix>[?#][\w%&=+./#-]*)?"
 )
@@ -121,7 +121,7 @@ def pinned_url(commit: str, eip: int) -> str:
 
 
 def moved_message(eip: int) -> str:
-    """A moved ERC keeps only a stub in `ethereum/EIPs`, even at the pin."""
+    """The message for a link to a moved ERC, whose file in `ethereum/EIPs` is only a stub."""
     return f"EIP-{eip} moved out of {REPOSITORY}; link it in its new repository"
 
 

@@ -735,11 +735,11 @@ uv run --no-project --python 3.12 python scripts/check_eip_links.py
 ```
 
 The check scans each Lean file under `EthLib/` that git tracks or would add.
-For links to `eips.ethereum.org` and `ethereum/EIPs`, it reads each EIP's status from `scripts/check_eip_links_statuses.tsv`.
+For links to `eips.ethereum.org/EIPS/eip-<number>` and to `EIPS/eip-<number>.md` in `ethereum/EIPs`, it reads each EIP's status from `scripts/check_eip_links_statuses.tsv`.
 The check fails on a missing status, even for a Final EIP, until `--refresh` adds it.
 
 For an EIP that is not Final, each GitHub link to `EIPS/eip-<number>.md` must name the full commit that `tests/sources.toml` pins.
-If the link names another revision, the check gives the file, line and replacement link with the same section.
+If the link names another revision, the check gives the file, line and replacement link, with the same query and fragment.
 
 Only website links to EIPs that are not Final count towards `scripts/check_eip_links_baseline.txt`.
 The check counts links to `eips.ethereum.org/EIPS/eip-<number>` per file and EIP.
