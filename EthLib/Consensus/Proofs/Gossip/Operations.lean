@@ -327,7 +327,7 @@ theorem attesterSlashingsOpen_of_lt_fulu
 theorem attesterSlashingsOpen_of_fulu
     -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork) :
-    -- The topic takes attester slashings exactly when the epoch is in the future by the clock.
+    -- The check returns the same Boolean or error as isFutureEpoch for the configured epoch.
     attesterSlashingsOpen config store currentTimeMs =
       store.isFutureEpoch config config.ATTESTER_SLASHINGS_DISABLED_EPOCH currentTimeMs := by
   simp [attesterSlashingsOpen, fulu]
