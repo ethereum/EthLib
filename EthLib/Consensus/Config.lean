@@ -313,7 +313,7 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   EIP-8560 sets `501248` on mainnet.
 
-  The Fulu fork choice specification sets `FAR_FUTURE_EPOCH` on minimal. -/
+  The minimal configuration sets `FAR_FUTURE_EPOCH`. -/
   ATTESTER_SLASHINGS_DISABLED_EPOCH : Epoch
   /-- The chain ID of the deposit chain.
 

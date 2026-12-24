@@ -7046,9 +7046,11 @@ Not yet released.
   `validateAttesterSlashing_eq`, `_eq_accept` and `_ignored` (`Consensus/Proofs/Gossip/Operations.lean`) take the clock and a premise `clock : attesterSlashingsOpen config store currentTimeMs = .ok opened`, and their conclusions start with the check of `opened`.
   `validateAttesterSlashing_of_seen` and `_recordAttesterSlashing` (same file) take the clock and a premise that the read gives `true`.
   `attesterSlashingsOpen_of_lt_fulu` and `attesterSlashingsOpen_of_fulu` (new, same file) give that read: `true` before Fulu, and `isFutureEpoch` of the epoch from Fulu.
-  `validateAttesterSlashingCheapFirst_eq`, `_withoutReason` and `_eq_accept_iff` (`Proofs/Gossip/AttesterSlashingOrder.lean`) take the clock on both sides.
+  `validateAttesterSlashingCheapFirst` (`Consensus/Proofs/Gossip/AttesterSlashingOrder.lean`) takes `currentTimeMs` as its last argument too: pass the same time.
+  `validateAttesterSlashingCheapFirst_eq`, `_withoutReason` and `_eq_accept_iff` (same file) take the clock on both sides.
   `validateBeaconBlock_eq`, `_eq_accept`, `_of_unknown_parent` and `_ignored`, and `validateGloasBeaconBlock_eq` and `_eq_accept` (`Proofs/Gossip/Block.lean`) include the new check.
   `validateOnBlock_noAttesterSlashings` (new, `Proofs/ForkChoice/Handlers.lean`) states that a block that passes `validateOnBlock` meets `attesterSlashingsAllowed`; `validateOnBlock_ok` and `validateOnBlock_checks` keep their statements.
+  `bindings/contract/contract.json` lists the code 54, and in Python a `ForkChoiceError` may carry it: handle it where a caller matches on the codes of `ForkChoiceError`.
   In Python, `ForkChoiceError` has the code 54.
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.
