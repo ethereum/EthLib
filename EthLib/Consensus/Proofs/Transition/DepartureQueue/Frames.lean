@@ -295,11 +295,7 @@ private theorem preActivation_departureQueues {fork : Fork} {s t : BeaconState p
     (electra : .pectra ≤ fork) {index : ValidatorIndex}
     (ok : queuePreActivation s electra index = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, setBalance, _, setValidator, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setValidator_ok setValidator
-  obtain ⟨_, rfl⟩ := setBalance_ok setBalance
+  obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
   rfl
 
 private theorem compoundingExcess_departureQueues {fork : Fork} {s t : BeaconState preset fork}

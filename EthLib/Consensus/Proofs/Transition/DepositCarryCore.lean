@@ -117,10 +117,8 @@ private theorem depositCarry_upgradeToElectra {s : BeaconState preset .dencun}
   simp only [upgradeToElectra, bind_ok_iff] at ok
   obtain ⟨_, _, _, _, _, _, _, _, middle, queued, compounded⟩ := ok
   have one := kept_fold (fun _ _ _ ok => by
-    simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
-    exact (kept_setValidator validator).trans (kept_setBalance balance)) queued
+    obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
+    rfl) queued
   have two := kept_fold (fun _ _ _ ok => by
     rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
     · rfl
