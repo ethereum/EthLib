@@ -569,7 +569,7 @@ theorem getProposerHead_boosted {headNode chosen : ForkChoiceNode} {slot : Slot}
     store.getProposerHead config headNode slot ≠ .ok chosen :=
   fun found => (getProposerHead_ok_iff.mp found).1 boosted
 
-/-- The proposer gets the unknown block error on the parent when the store does not hold it. -/
+/-- On a held head whose parent the store lacks, the proposer gets the unknown block error. -/
 theorem getProposerHead_eq_error_of_parent_unknown {headNode : ForkChoiceNode} {slot : Slot}
     {head : BeaconBlock preset fork} (known : store.blocks[headNode.root]? = some head)
     (unknown : store.blocks[head.parentRoot]? = none) :

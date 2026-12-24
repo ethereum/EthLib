@@ -23,16 +23,14 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
-/-- While a reachable store holds only its anchor, the choice of a proposer has no answer.
-
-The anchor must not be its own parent. -/
+/-- While a reachable store holds only its anchor, the choice of a proposer has no answer. -/
 theorem Store.Reachable.getProposerHead_ne_ok_of_size_eq_one
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is not its own parent.
-    (apart : SszType.hashTreeRoot anchorBlock ≠ .ok anchorBlock.parentRoot)
+    (notOwnParent : SszType.hashTreeRoot anchorBlock ≠ .ok anchorBlock.parentRoot)
     -- The store holds no other block.
-    (one : store.blocks.size = 1)
+    (onlyAnchor : store.blocks.size = 1)
     {headNode chosen : ForkChoiceNode} {slot : Slot} :
     -- The choice has no answer, whatever the head and the slot.
     store.getProposerHead config headNode slot ≠ .ok chosen := by
@@ -41,7 +39,9 @@ theorem Store.Reachable.getProposerHead_ne_ok_of_size_eq_one
     Store.getProposerHead_ok_iff.mp answered
   obtain ⟨root, hashed, known⟩ := reachable.anchor_known
   -- Every entry of the store is the only one.
-  have length : store.blocks.toList.length = 1 := by rw [Std.TreeMap.length_toList]; exact one
+  have length : store.blocks.toList.length = 1 := by
+    rw [Std.TreeMap.length_toList]
+    exact onlyAnchor
   obtain ⟨entry, only⟩ := List.length_eq_one_iff.mp length
   have same : ∀ {key : Root} {value : BeaconBlock preset fork},
       store.blocks[key]? = some value → (key, value) = entry := by
@@ -51,6 +51,6 @@ theorem Store.Reachable.getProposerHead_ne_ok_of_size_eq_one
   have headEq := (same found).trans (same known).symm
   have parentEq := (same foundParent).trans (same known).symm
   rw [Prod.mk.injEq] at headEq parentEq
-  exact apart (by rw [hashed, ← parentEq.1, headEq.2])
+  exact notOwnParent (by rw [hashed, ← parentEq.1, headEq.2])
 
 end EthLib.Consensus
