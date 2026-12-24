@@ -16,6 +16,7 @@ Not yet released.
   The underlying sum still counts each occurrence of an index.
   `sumEffectiveBalances_eq` (new, `Consensus/Proofs/HonestProposer.lean`) shows that checking the final sum alone gives the same result, including overflow.
   `getValidatorsCustodyRequirement_perm` (new, same file) shows that the order of the validators changes neither the requirement nor its error.
+
 - In Lean, a direct call before Glamsterdam returns the stored word or reverts with no output as EIP-4788 and EIP-2935 specify ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
   `BeaconRoots.processMessageCall_query_of_lt_glamsterdam` covers beacon roots with at least 5,100 gas.
   `HistoryStorage.processMessageCall_query_of_lt_glamsterdam` covers block hashes with at least 5,000 gas and a current block number in `[1, 2^256)`.
