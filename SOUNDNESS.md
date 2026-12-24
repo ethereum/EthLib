@@ -10642,6 +10642,9 @@ From Byzantium, the outcome of a receipt object is a status, `true` exactly when
 In a valid view, take a canonical block after the lowest.
 Each receipt has the Bloom filter of its logs, and so does each receipt object (`Valid.bloom_receipts`, `Valid.logsBloom_receiptInfos`).
 The cumulative gas of its receipts never decreases (`Valid.cumulativeGasUsed_receipts`), so the gas of the receipt objects adds up to the last cumulative gas (`Valid.sum_gasUsed`).
+The last receipt records the cumulative gas of the run, with zero as the total for an empty run (`applyTransactions_last_cumulativeGasUsed`, `Proofs/Blocks/BodyGas.lean`).
+Before Glamsterdam, the block counts this same gas after refunds (`applyTransactions_gasUsed_of_lt`).
+So at those forks the gas of the receipt objects adds up to the gas in the header (`Valid.sum_gasUsed_eq_header_of_lt_glamsterdam`).
 The base fee of the block is at most the maximum fee of each transaction (`Valid.baseFee_le_maxFeePerGas`).
 So the effective gas price of each receipt object follows the formula of the description, read in integers (`Valid.effectiveGasPrice_receiptInfos`, `effectiveGasPrice_description`).
 The run of the block reaches each transaction, and on the state that the transaction starts from its sender can buy the gas (`Valid.buyGas_receiptInfos`).

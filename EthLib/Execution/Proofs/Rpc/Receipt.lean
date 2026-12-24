@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Rpc.Raw
 public import EthLib.Execution.Proofs.Blocks.Receipt
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.Process
+import EthLib.Execution.Proofs.Blocks.BodyGas
 import EthLib.Execution.Proofs.Evm.Call.ContractAddress
 
 /-!
@@ -421,6 +422,17 @@ theorem sum_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     exact ⟨fun _ _ => Nat.zero_le _, hmono⟩)
   simpa using this
 
+/-- The conversion to receipt objects keeps the cumulative gas of each receipt, in order. -/
+private theorem map_cumulativeGasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
+    infos.map (·.cumulativeGasUsed) = r.receipts.map (·.2.cumulativeGasUsed) := by
+  obtain ⟨hlen, -, hall⟩ := receiptInfos_eq_ok h
+  refine List.ext_getElem (by simp [hlen]) fun k hk _ => ?_
+  obtain ⟨_, _, -, hrec, hinfo⟩ := hall k (by simpa using hk)
+  obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp hrec
+  obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp hp
+  rw [List.getElem_map, List.getElem_map, (receiptInfo_eq_ok hinfo).2.2.1]
+
 /-- The gas of the receipt objects of a block is the growth of the cumulative gas of its receipts.
 
 That is the weight of each tip in the fee history. -/
@@ -606,6 +618,30 @@ theorem Valid.sum_gasUsed {v : ChainView} {checkSeal : Bool} (hv : v.Valid check
     (h : v.canonical[i + 1].receiptInfos v.config = .ok infos) :
     (infos.map (·.gasUsed)).sum = ((infos.map (·.cumulativeGasUsed)).getLast?).getD 0 :=
   BlockRecord.sum_gasUsed_receiptInfos h (hv.cumulativeGasUsed_receipts hi)
+
+/-- Before Glamsterdam, the gas of the receipt objects adds up to the gas in the block header. -/
+theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal : Bool}
+    -- The view follows the state transition, with or without the seal check.
+    (hv : v.Valid checkSeal) {i : Nat}
+    -- The block is canonical and comes after the lowest block in the view.
+    (hi : i + 1 < v.canonical.length)
+    -- The block comes before Glamsterdam: no state gas, and refunds lower the block gas.
+    (hFork : v.canonical[i + 1].fork < .glamsterdam)
+    -- The conversion of the block to receipt objects succeeds with `infos`.
+    {infos : List ReceiptInfo} (h : v.canonical[i + 1].receiptInfos v.config = .ok infos) :
+    -- The sum equals the gas in the header.
+    (infos.map (·.gasUsed)).sum = v.canonical[i + 1].block.header.gasUsed := by
+  obtain ⟨hst, result, hbody, hreceipts, -⟩ := hv.follows i hi
+  obtain ⟨run, -⟩ := stateTransition_steps hst
+  -- The transition checked the same body that gave the view its receipts.
+  obtain rfl : run.body = result := Except.ok.inj (run.bodyOk.symm.trans hbody)
+  obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp hbody
+  obtain ⟨body, hOutput⟩ := applyBody_steps hApply
+  -- Read both the last cumulative gas and the header gas from that run.
+  rw [hv.sum_gasUsed hi h, BlockRecord.map_cumulativeGasUsed_receiptInfos h, ← hreceipts,
+    ← (of_outputChecks run.outputChecksOk).1, hOutput]
+  exact (applyTransactions_last_cumulativeGasUsed body.txsOk).trans
+    (applyTransactions_gasUsed_of_lt hFork body.txsOk).symm
 
 /-- In a valid view, a receipt object has the effective gas price that the description gives. -/
 theorem Valid.effectiveGasPrice_receiptInfos {v : ChainView} {checkSeal : Bool}
