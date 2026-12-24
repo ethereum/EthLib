@@ -9,11 +9,13 @@ import EthLib.Consensus.Proofs.Transition.HistoryRun
 /-!
 # Proofs: finality when votes for the second epoch arrive in the third
 
-From Deneb, [EIP-7045] allows inclusion through the end of the following epoch.
+A vote from the last slot of an epoch can only be included in the following epoch.
+
+From Deneb, [EIP-7045] allows any vote to be included through the end of the following epoch.
 
 The four cases in [Gasper, §8.5] can select different checkpoints in the same step.
 
-[EIP-7045]: https://eips.ethereum.org/EIPS/eip-7045#consensus-layer
+[EIP-7045]: https://eips.ethereum.org/EIPS/eip-7045#extended-max-inclusion-slot
 [Gasper, §8.5]: https://arxiv.org/pdf/2003.03052v3#page=28
 -/
 
@@ -25,7 +27,7 @@ open Base Uint64 Models
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks} {fork : Fork}
 
-/-- The current target balance reaches two thirds of the active balance, with both floors. -/
+/-- The current target balance reaches two thirds of the active one, each at least one increment. -/
 def CurrentTargetQuorum (state : BeaconState preset fork) : Prop :=
   ∃ (indices : List ValidatorIndex) (total balance : Gwei),
     targetIndices state (getCurrentEpoch state) = .ok indices ∧
@@ -41,7 +43,7 @@ private theorem weighing_step {x y : ForkedBeaconState preset}
     (lastSlot : (x.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The epoch is past the genesis exceptions.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch x.state)
-    -- From Altair, caching roots keeps the participation flags.
+    -- The fork is Altair or later, so caching roots keeps the participation flags.
     (altair : .altair ≤ x.fork) :
     -- The step caches roots, then weighs three balances.
     ∃ (writes : SlotWrites preset x.fork) (justified : BeaconState preset x.fork)
@@ -131,7 +133,7 @@ private theorem middle_weighing {total previous current : Gwei}
   · simp [justifyCheckpoint, passed, pure, Except.pure] at secondOk
     simp [passed, ← secondOk, same]
 
-/-- When case 2 applies, the last two rules can still finalize a newer checkpoint. -/
+/-- When case 2 applies, only case 4 can finalize a newer checkpoint. -/
 private theorem last_weighing {total previous current : Gwei}
     -- The third epoch ends with a successful weighing.
     (weighed : weighJustificationAndFinalization state total previous current = .ok after)
@@ -144,7 +146,7 @@ private theorem last_weighing {total previous current : Gwei}
       state.currentJustifiedCheckpoint.epoch.toNat + 1 = (getCurrentEpoch state).toNat)
     -- The votes for the second epoch now reach quorum.
     (quorum : 2 * total.toNat ≤ 3 * previous.toNat) :
-    -- With a current quorum, case 3 or 4 selects the old current checkpoint.
+    -- Case 3 or 4 selects the old current checkpoint with a current quorum, case 2 otherwise.
     after.finalizedCheckpoint = if 2 * total.toNat ≤ 3 * current.toNat then
       state.currentJustifiedCheckpoint else state.previousJustifiedCheckpoint := by
   simp only [weighJustificationAndFinalization, bind_ok_iff, liftAccessor_ok, liftArith,
@@ -205,25 +207,7 @@ private theorem Run.keeps_recent_root {x y : ForkedBeaconState preset}
   exact getBlockRoot_ok_iff.mpr ⟨start, startOk, getBlockRootAtSlot_ok_iff.mpr
     ⟨before.trans_le (slot_le_of_chainSteps run.chainSteps), fits, within, kept.trans entry⟩⟩
 
-/-- A run inside an epoch keeps the previous justified checkpoint. -/
-private theorem Run.previous_of_same_epoch {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (same : getCurrentEpoch y.state = getCurrentEpoch x.state) :
-    y.state.previousJustifiedCheckpoint = x.state.previousJustifiedCheckpoint :=
-  Run.induction_of_same_epoch
-    (motive := fun w _ => w.state.previousJustifiedCheckpoint =
-      x.state.previousJustifiedCheckpoint)
-    rfl
-    (fun _ _ _ ok _ ih => by
-      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-      exact (frame_processBlock blockRun.processedOk).previousJustified.trans ih)
-    (fun _ _ lastEq cachedOk _ ih => by
-      subst lastEq
-      obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-      subst cachedEq
-      exact ih)
-    run same
-
-/-- Previous target voters remain eligible even if they have since left the active set. -/
+/-- Voters whose target votes the run includes are among the previous target voters. -/
 private theorem Run.counted_previous {first last : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -268,15 +252,6 @@ private theorem Run.counted_previous {first last : ForkedBeaconState preset}
   obtain ⟨validator, ok, clean⟩ := Option.map_eq_some_iff.mp (unslashed voter member)
   exact List.mem_toFinset.mpr (mem_getUnslashedParticipatingIndices_of_recent_flag false
     readFlags differ active (getValidator_eq_ok_iff.mpr ok) clean found set)
-
-/-- A successful step at the last slot advances the epoch by one. -/
-private theorem next_epoch {x y z : ForkedBeaconState preset}
-    (step : advanceSlotAcross config checks x = .ok y)
-    (lastSlot : (x.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
-    (same : getCurrentEpoch y.state = getCurrentEpoch z.state) :
-    (getCurrentEpoch z.state).toNat = (getCurrentEpoch x.state).toNat + 1 := by
-  rw [← same, getCurrentEpoch_toNat, getCurrentEpoch_toNat, (advanceSlotAcross_cases step).1]
-  exact Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero lastSlot)
 
 open scoped Classical in
 /-- The second step keeps the first checkpoint and records whether the second replaces it. -/
@@ -378,7 +353,7 @@ theorem Run.finalized_of_delayed_included
     -- The voters are unslashed at the end of the third epoch.
     (clean : ∀ v ∈ nextVoters,
       (third.state.validators.data[v.toNat]?).map (·.slashed) = some false)
-    -- Their effective balances then cover two thirds of the third epoch's active balance.
+    -- Their effective balances then cover at least two thirds of the third epoch's active balance.
     (enough : 2 * stake (fun index => balanceAt third.state index.toNat)
         (getActiveValidatorIndices third.state (getCurrentEpoch third.state)).toFinset ≤
       3 * stake (fun index => balanceAt third.state index.toNat) nextVoters)
@@ -389,8 +364,13 @@ theorem Run.finalized_of_delayed_included
       if CurrentTargetQuorum mid.state ∧ CurrentTargetQuorum third.state then
         { epoch := getCurrentEpoch mid.state, root := nextRoot }
       else { epoch := getCurrentEpoch last.state, root } := by
-  have second := next_epoch advanced lastSlot midSame
-  have finalEpoch := next_epoch midStep midSlot thirdSame
+  have second : (getCurrentEpoch mid.state).toNat = (getCurrentEpoch last.state).toNat + 1 := by
+    rw [← midSame]
+    exact advanceSlotAcross_epoch_of_lastSlot advanced lastSlot
+  have finalEpoch :
+      (getCurrentEpoch third.state).toNat = (getCurrentEpoch mid.state).toNat + 1 := by
+    rw [← thirdSame]
+    exact advanceSlotAcross_epoch_of_lastSlot midStep midSlot
   have toMid := (Run.nil.snoc (Step.slot advanced)).append middle
   have toThird := (Run.nil.snoc (Step.slot midStep)).append tail
   have midAltair := Nat.le_trans altair (fork_le_of_chainSteps toMid.chainSteps)
@@ -429,7 +409,7 @@ theorem Run.finalized_of_delayed_included
     omega
   -- The third run keeps both checkpoints, so the last matching rule determines the result.
   obtain ⟨currentKept, bitsKept⟩ := tail.justification_of_same_epoch thirdSame.symm
-  have previousKept := (tail.previous_of_same_epoch thirdSame.symm).trans old
+  have previousKept := (tail.previousJustified_of_same_epoch thirdSame.symm).trans old
   have currentEq := currentKept.trans newest
   have gap : third.state.previousJustifiedCheckpoint.epoch.toNat + 2 =
       (getCurrentEpoch third.state).toNat := by rw [previousKept, finalEpoch, second]

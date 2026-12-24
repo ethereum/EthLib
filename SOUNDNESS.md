@@ -9090,17 +9090,17 @@ Take a run inside `e + 1` and the slot step at its last slot, and assume that th
 That checkpoint is then the current justified checkpoint of the first state of the run.
 So the votes for `e` that blocks of `e + 1` include cannot replace the first quorum: they justify `e` only at the end of `e + 1`, and then `e` is not finalized at the end of `e + 1`.
 
-`Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) allows votes for `(e + 1, C')` to arrive in either `e + 1` or `e + 2`.
+`Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) gives the finalized checkpoint at the end of `e + 2` when the votes for `(e + 1, C')` arrive in `e + 1` or `e + 2`.
 Keep the first quorum above, with `e` past the first two epochs and the fork at Altair or later.
-Connect the three runs by successful slot steps at the ends of the epochs.
+Add a run inside `e + 2`, and connect the three runs by successful slot steps at the ends of the epochs.
 The last two runs stay on one fork.
 The committee seed needs `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
 The history holds at least two epochs of roots, and the last state of `e + 1` reads `C'` as its epoch root.
-A voter for `(e + 1, C')` must be active in `e + 1`, which follows from its included vote.
-The voters must still be unslashed at the end of `e + 2`.
+Each voter for `(e + 1, C')` is active in `e + 1`, since its vote was included.
+The voters must be unslashed at the end of `e + 2`.
 Their effective balances then must cover at least two thirds of the active balance of `e + 2`.
 
-At the end of `e + 2`, case 2 selects `(e, C)`.
+At the end of `e + 2`, case 2 of the four-case rule of [Gasper, §8.5](https://arxiv.org/pdf/2003.03052v3#page=28) selects `(e, C)`.
 If `e + 1` missed quorum at its own end, case 3 can only select that same checkpoint.
 Case 4 replaces it with `(e + 1, C')` exactly when both `e + 1` and `e + 2` reached quorum at their own ends.
 `CurrentTargetQuorum` (same file) tests all current target voters at each of those states.

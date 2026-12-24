@@ -27,7 +27,7 @@ open Base Models
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- The last slot runs justification after caching roots and keeps its three checkpoints. -/
+/-- The last slot caches roots, runs justification, and keeps its checkpoints and bits. -/
 theorem advanceSlotAcross_justification_steps {forked after : ForkedBeaconState preset}
     -- The slot step succeeds.
     (advanced : advanceSlotAcross config checks forked = .ok after)

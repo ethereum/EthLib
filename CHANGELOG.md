@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.finalized_of_delayed_included` (new, `Consensus/Proofs/Transition/DelayedFinality.lean`) gives the finalized checkpoint at the end of the third epoch when the second quorum can arrive one epoch late ([#7246](https://github.com/ethereum/EthLib/pull/7246)).
+  The second checkpoint replaces the first exactly when both later epochs pass `CurrentTargetQuorum` (new, same file) at their own ends.
+  `advanceSlotAcross_justification_steps` (new, `Consensus/Proofs/Transition/FfgSlotSteps.lean`) exposes both justified checkpoints after the slot step.
+  `Run.previousJustified_of_same_epoch` (new, `Consensus/Proofs/Transition/EpochReads.lean`) keeps the previous justified checkpoint along a run inside one epoch.
+  `advanceSlotAcross_epoch_of_lastSlot` (new, `Consensus/Proofs/Transition/RootLinks.lean`) moves the epoch on by one at the last slot of an epoch.
+  No existing public statement changes.
 - In Lean, `processTransactionWith_inv_of_gas_le` (new, `Execution/Proofs/Transactions/Depth.lean`) states that at every fork each frame of a transaction holds at most the execution gas of the transaction, with the price of its memory ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   Before Tangerine Whistle a call passes on all the gas it asks for.
   So the bound rests on `step_decreases` (`Execution/Evm/Interpreter.lean`): a step of a running frame gives the message it sends less gas than the frame holds.
@@ -19,11 +25,6 @@ Not yet released.
   SP 800-38D §7.1 counts the tag length in bits, and this library counts it in bytes.
   `Aes.Gcm.size_gctr` (new, same file) states that GCTR keeps the length of its input.
   No existing statement changes.
-
-- In Lean, `Run.finalized_of_delayed_included` (new, `Consensus/Proofs/Transition/DelayedFinality.lean`) gives the final checkpoint after three epochs when the second quorum can arrive one epoch late.
-  The second checkpoint replaces the first exactly when both later epochs pass `CurrentTargetQuorum` (new, same file) at their own ends.
-  `advanceSlotAcross_justification_steps` (new, `Consensus/Proofs/Transition/FfgSlotSteps.lean`) exposes both justified checkpoints after the slot step.
-  No existing public statement changes.
 
 - In Lean, `Execution.slotPaymentReleased_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) proves that the end of the next epoch queues a funded Gloas proposer payment at quorum ([#7241](https://github.com/ethereum/EthLib/pull/7241)).
   Callers can give the tracked voters' target votes in blocks of the same run in place of their final participation flags.

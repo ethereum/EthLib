@@ -206,6 +206,17 @@ theorem advanceSlotAcross_cases {forked after : ForkedBeaconState preset}
   · obtain ⟨root, hashed, filled⟩ := advanceSlot_latestBlockHeader advancedOk
     exact ⟨root, hashed, by rw [header]; exact filled⟩
 
+/-- The slot step at the last slot of an epoch reaches the next epoch. -/
+theorem advanceSlotAcross_epoch_of_lastSlot {forked after : ForkedBeaconState preset}
+    -- The slot, with its upgrades, takes `forked` to `after`.
+    (computed : advanceSlotAcross config checks forked = .ok after)
+    -- The slot of `forked` is the last of its epoch.
+    (lastSlot : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
+    -- The epoch moves on by one.
+    (getCurrentEpoch after.state).toNat = (getCurrentEpoch forked.state).toNat + 1 := by
+  rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, (advanceSlotAcross_cases computed).1]
+  exact Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero lastSlot)
+
 /-- A step of a chain keeps the slot, or moves to the next slot and records a root.
 
 A step that keeps the slot leaves the latest block header at that slot.
