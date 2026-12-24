@@ -311,7 +311,9 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   From this epoch, the topic of attester slashings ignores every message.
 
-  EIP-8560 sets `501248` on mainnet.
+  EIP-8560 at ac34b0a5, section Activation and End, sets `501248` on mainnet.
+
+  It sets `373880` on Sepolia and `148672` on Hoodi.
 
   The minimal configuration sets `FAR_FUTURE_EPOCH`. -/
   ATTESTER_SLASHINGS_DISABLED_EPOCH : Epoch
@@ -594,6 +596,8 @@ The file sets no lower gas bound of a transaction and no confirmation threshold.
 
 Those keep their mainnet values.
 
+The epoch of EIP-8560 comes from EIP-8560 at ac34b0a5, section Activation and End.
+
 [sepolia]: https://github.com/eth-clients/sepolia/blob/7b1b9d9549787b6bbf538f943304c4cf84f7e39e/metadata/config.yaml
 -/
 def sepolia : Config :=
@@ -637,13 +641,17 @@ def sepolia : Config :=
       [{ EPOCH := 274176, MAX_BLOBS_PER_BLOCK := 15 },
         { EPOCH := 275712, MAX_BLOBS_PER_BLOCK := 21 }]
     -- From Gloas, a gas limit of 200 million.
-    GAS_LIMIT_SCHEDULE := [{ EPOCH := 353024, GAS_LIMIT := 200000000 }] }
+    GAS_LIMIT_SCHEDULE := [{ EPOCH := 353024, GAS_LIMIT := 200000000 }]
+    -- From this epoch, EIP-8560 disables attester slashings.
+    ATTESTER_SLASHINGS_DISABLED_EPOCH := 373880 }
 
 /-- The configuration of the Hoodi test network, from its [configuration file][hoodi].
 
 Every value that differs from mainnet is set below.
 
 The file sets no confirmation threshold, which keeps its mainnet value.
+
+The epoch of EIP-8560 comes from EIP-8560 at ac34b0a5, section Activation and End.
 
 [hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/config.yaml
 -/
@@ -682,7 +690,9 @@ def hoodi : Config :=
     BLOB_SCHEDULE :=
       [{ EPOCH := 52480, MAX_BLOBS_PER_BLOCK := 15 }, { EPOCH := 54016, MAX_BLOBS_PER_BLOCK := 21 }]
     -- From Gloas, a gas limit of 200 million.
-    GAS_LIMIT_SCHEDULE := [{ EPOCH := 143616, GAS_LIMIT := 200000000 }] }
+    GAS_LIMIT_SCHEDULE := [{ EPOCH := 143616, GAS_LIMIT := 200000000 }]
+    -- From this epoch, EIP-8560 disables attester slashings.
+    ATTESTER_SLASHINGS_DISABLED_EPOCH := 148672 }
 
 end Config
 

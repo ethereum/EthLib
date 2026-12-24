@@ -188,8 +188,9 @@ In the Altair case the store must reject three of the blocks.
 In the Gloas case the members of the payload committee vote.
 At Gloas it also keeps the case `on_block_rejects_attester_slashing` of EIP-8560 from `minimal.tar.gz` of the release `v1.7.2`, at commit `b0ed6f5e2ab2394043b97d2c45f70fc1d4f79dc5`.
 Its block carries an attester slashing, which a store must reject from `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
-The release sets that epoch to 0 in the test, but leaves it out of the case's `config.yaml`.
-So the harness sets it to 0, and the test id carries the suffix `[harness E=0]`.
+EthLib sets E=0 for these four minimal Gloas cases, this one and three under `gossip/`, to reproduce the v1.7.2 outcomes.
+The release predates the epoch as a configuration value, so the case's `config.yaml` does not set it.
+The test id carries the suffix `[harness E=0]`.
 The case of a later release replaces this one once the release writes the epoch to the file.
 `bindings/python/tests/consensus/test_fork_choice.py` runs each case on one store in Lean and compares each step with the case.
 
@@ -228,7 +229,7 @@ At Gloas it keeps one valid case of each of the six topics that Gloas leaves unc
 It keeps every minimal Gloas case of the column sidecar topic too.
 At Gloas it also keeps three cases of EIP-8560 from `minimal.tar.gz` of the release `v1.7.2`, at commit `b0ed6f5e2ab2394043b97d2c45f70fc1d4f79dc5`.
 The block topic rejects a block with an attester slashing, and the topic of attester slashings ignores two messages.
-As in the fork choice case, the harness sets `ATTESTER_SLASHINGS_DISABLED_EPOCH` to 0, and the test id carries the suffix `[harness E=0]`.
+As in the fork choice case, EthLib sets E=0 for them, and the test id carries the suffix `[harness E=0]`.
 `bindings/python/tests/consensus/test_gossip_validation.py` validates each message in Lean and compares the outcome and the reason with the case.
 
 The directory `genesis/` holds every genesis case of `minimal.tar.gz` in the same way.

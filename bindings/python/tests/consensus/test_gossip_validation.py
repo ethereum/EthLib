@@ -23,8 +23,8 @@ from .test_data_column import replacements
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "gossip"
 
 # The v1.7.2 cases of EIP-8560 that run with `ATTESTER_SLASHINGS_DISABLED_EPOCH` at 0.
-# The release sets that epoch to 0 in their tests but leaves it out of their `config.yaml`.
-# So the harness sets it, and their test ids carry the suffix `[harness E=0]`.
+# EthLib sets E=0 for these four minimal Gloas cases to reproduce the v1.7.2 outcomes.
+# Their test ids carry the suffix `[harness E=0]`.
 HARNESS_E0 = frozenset(
     {
         "gossip_beacon_block__reject_attester_slashing",

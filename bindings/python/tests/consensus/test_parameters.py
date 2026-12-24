@@ -188,12 +188,15 @@ NETWORKS = {
 
 # The values that a network file lacks, which keep their mainnet values in Lean.
 NOT_IN_NETWORK = {
-    "sepolia": {
-        "MIN_TRANSACTION_GAS",
-        "CONFIRMATION_BYZANTINE_THRESHOLD",
-        "ATTESTER_SLASHINGS_DISABLED_EPOCH",
-    },
-    "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD", "ATTESTER_SLASHINGS_DISABLED_EPOCH"},
+    "sepolia": {"MIN_TRANSACTION_GAS", "CONFIRMATION_BYZANTINE_THRESHOLD"},
+    "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD"},
+}
+
+# The values that a network file lacks, which Lean takes from the table of EIP-8560.
+# EIP-8560 at ac34b0a5, section Activation and End, sets the epoch of each network.
+FROM_EIP = {
+    "sepolia": {"ATTESTER_SLASHINGS_DISABLED_EPOCH": "373880"},
+    "hoodi": {"ATTESTER_SLASHINGS_DISABLED_EPOCH": "148672"},
 }
 
 # The values that a network file derives from others, which the configuration in Lean leaves out.
@@ -221,13 +224,14 @@ def test_network_config(name: str) -> None:
         "MESSAGE_DOMAIN_INVALID_SNAPPY",
         "MESSAGE_DOMAIN_VALID_SNAPPY",
     }
-    assert set(held) - set(source) == NOT_IN_NETWORK[name]
+    assert set(held) - set(source) == NOT_IN_NETWORK[name] | set(FROM_EIP[name])
     assert set(source) - set(held) - NOT_IN_CONFIG == DERIVED
     expected = {key: value for key, value in source.items() if key in held}
     assert {key: held[key] for key in expected} == _canonical(expected)
     assert {key: held[key] for key in NOT_IN_NETWORK[name]} == {
         key: mainnet[key] for key in NOT_IN_NETWORK[name]
     }
+    assert {key: held[key] for key in FROM_EIP[name]} == _canonical(FROM_EIP[name])
 
 
 @pytest.mark.parametrize("name", NETWORKS)
