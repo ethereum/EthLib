@@ -37,6 +37,19 @@ theorem size_le_of_memoryGasCost_le {size gas : Nat} (h : memoryGasCost size ≤
     Nat.le_sqrt.mpr (wordCount_mul_self_le h)
   exact Nat.le_trans (le_wordCount size) (Nat.mul_le_mul_left 32 hw)
 
+/-- A budget below `2^64` gas pays for less than `2^42` bytes of memory. -/
+theorem size_lt_two_pow_42_of_memoryGasCost_le {size gas : Nat}
+    -- The budget `gas` pays for `size` bytes.
+    (h : memoryGasCost size ≤ gas)
+    -- The budget is below `2^64`.
+    (small : gas < 2 ^ 64) :
+    -- The size is below `2^42` bytes.
+    size < 2 ^ 42 := by
+  -- `512 * gas < 2^73 < 2^37 * 2^37`, so `⌊√(512 * gas)⌋ < 2^37` and `32 * 2^37 = 2^42`.
+  have root : Nat.sqrt (512 * gas) < 2 ^ 37 := Nat.sqrt_lt'.mpr (by omega)
+  have := size_le_of_memoryGasCost_le h
+  omega
+
 /-- A budget pays for at most `bound` bytes of memory when one more byte costs more than it. -/
 theorem size_le_of_memoryGasCost_le_of_lt {size gas bound : Nat}
     -- One byte past `bound` costs more than the budget.
