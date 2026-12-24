@@ -146,7 +146,7 @@ def PendingWellFormed (state : BeaconState preset fork) : Prop :=
         attestation.proposerIndex.toNat < state.validators.data.size
 
 /-- The bound on a base reward before Altair grows with the balance. -/
-private theorem baseRewardBoundBeforeAltair_mono {a b : Nat} (le : a ≤ b) :
+theorem baseRewardBoundBeforeAltair_mono {a b : Nat} (le : a ≤ b) :
     preset.baseRewardBoundBeforeAltair a ≤ preset.baseRewardBoundBeforeAltair b :=
   Nat.div_le_div_right (Nat.div_le_div_right (Nat.mul_le_mul_right _ le))
 
@@ -160,8 +160,8 @@ private theorem sum_map_baseRewardBoundBeforeAltair_le {α : Type} (balance : α
   rw [← sum_map_mul_right]
   exact sum_map_div_le (fun x => balance x * preset.BASE_REWARD_FACTOR.toNat) _ list
 
-/-- Before Altair, the base reward of a validator under the largest cap succeeds. -/
-private theorem getBaseReward_le_of_lt_altair
+/-- Before Altair, a validator's base reward under the largest cap succeeds, at most its bound. -/
+theorem getBaseReward_exists_le_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair)
     -- The increment of the effective balance is positive.
@@ -258,26 +258,30 @@ private theorem getBlockRootAtSlot_previous_exists (roots : preset.RootsReachPre
     Nat.le_mul_of_pos_right _ (by omega)
   exact getBlockRootAtSlot_exists (by omega) (by omega) (by omega) (by omega)
 
-/-- After genesis, the attestations that match the head of the previous epoch succeed.
-
-The step must run at the last slot of an epoch, and the buffer of block roots must reach back.
-
-Each recent pending attestation must be as inclusion in a block stored it.
-
-They come from the list of the previous epoch. -/
-private theorem getMatchingHeadAttestations_previous (before : fork < .altair)
+/-- Before Altair and past the first epoch, the attestations matching the previous head succeed. -/
+theorem getMatchingHeadAttestations_exists_ok
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- An epoch has two slots at least, and its buffer of block roots reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
+    -- The state is at the last slot of its epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The slot plus the length of that buffer is below 2^64.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    (genesis : getCurrentEpoch state ≠ GENESIS_EPOCH) (wellFormed : PendingWellFormed state) :
+    -- The current epoch is past the first.
+    (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- Each recent pending attestation is as inclusion in a block stored it.
+    (wellFormed : PendingWellFormed state) :
+    -- The matching attestations are `head`.
     ∃ head, getMatchingHeadAttestations state before (getPreviousEpoch state) = .ok head ∧
+      -- They come from the list of the previous epoch.
       ∀ attestation ∈ head, attestation ∈ (state.previousEpochAttestations before).data := by
   -- Only the list of the previous epoch is read.
   --
   -- The other half keeps the property through an epoch.
   obtain ⟨target, targetOk, targetIn⟩ := getMatchingTargetAttestations_exists_ok before
     (.inl rfl) (getBlockRoot_exists_ok roots last room (.inl rfl))
-  simp only [previousSource_eq before genesis] at targetIn
+  simp only [previousSource_eq before later] at targetIn
   unfold getMatchingHeadAttestations
   rw [targetOk]
   show ∃ head, Array.filterM (m := Except TransitionError) _ target = Except.ok head ∧ _
@@ -294,23 +298,24 @@ private theorem getMatchingHeadAttestations_previous (before : fork < .altair)
       -- The buffer of block roots then reaches it.
       have inEpoch := ((wellFormed before).1 attestation
         (targetIn attestation (Array.mem_toList_iff.mp member))).1
-      obtain ⟨root, read⟩ := getBlockRootAtSlot_previous_exists roots last room genesis inEpoch
+      obtain ⟨root, read⟩ := getBlockRootAtSlot_previous_exists roots last room later inEpoch
       exact ⟨attestation.data.beaconBlockRoot == root, by
         simp [read, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure]⟩
   refine ⟨out.toArray, by rw [outOk]; rfl, fun attestation member => targetIn attestation
     (Array.mem_toList_iff.mp (mem_of_filterM_ok outOk (by simpa using member)))⟩
 
-/-- Before Altair, the reward and the penalty of one kind of vote succeed for one validator.
-
-The test for a leak must succeed, and the total must hold a whole increment.
-
-The base reward times the attesting increments must fit. -/
-private theorem componentDelta_exists_ok {leak : Bool}
+/-- The reward and the penalty of one kind of vote succeed for one validator. -/
+theorem componentDelta_exists_ok {leak : Bool}
+    -- The test for a leak succeeds.
     (leaking : isInInactivityLeak state = .ok leak) (matched : Bool)
     {base attestingBalance total : Gwei}
+    -- The increment is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The total holds a whole increment.
     (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total)
+    -- The base reward times the attesting increments fits in 64 bits.
     (fits : base.toNat * (attestingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat < 2 ^ 64) :
+    -- The reward and the penalty succeed.
     ∃ result, componentDelta state matched base attestingBalance total = .ok result := by
   unfold componentDelta
   cases matched
@@ -952,7 +957,7 @@ theorem processRewardsAndPenalties_total_of_lt_altair
       state.validators.data[index.toNat]? = some validator →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardBoundBeforeAltair validator.effectiveBalance.toNat :=
-    fun index validator found => getBaseReward_le_of_lt_altair before positive.increment
+    fun index validator found => getBaseReward_exists_le_of_lt_altair before positive.increment
       fit.product low found (capped _ (Array.mem_of_getElem? found))
   have baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧
@@ -977,7 +982,7 @@ theorem processRewardsAndPenalties_total_of_lt_altair
   simp only [previousSource_eq before genesis] at targetIn
   -- It matches the head when its head is also the block root at its own slot.
   obtain ⟨head, headOk, headIn⟩ :=
-    getMatchingHeadAttestations_previous before roots last room genesis wellFormed
+    getMatchingHeadAttestations_exists_ok before roots last room genesis wellFormed
   obtain ⟨sourceRewards, sourcePenalties, sourceDeltas, sourceLe⟩ :=
     getAttestationComponentDeltas_exists_le within summed budgetLt finalized totalOk
       positive.increment baseOk productFits previousResolved

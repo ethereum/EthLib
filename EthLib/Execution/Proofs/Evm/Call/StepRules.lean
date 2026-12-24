@@ -963,54 +963,41 @@ private theorem sends_finishCall
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     -- The result says what it sends from the frame.
     Sends evm result := by
-  unfold Evm.finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
+  -- A call sends a message only when the current account holds the value, within the depth limit.
+  rcases (finishCall_eq_ok h).2 with ⟨_, rfl, -⟩ | ⟨hfunds, depth, rfl⟩
+  · trivial
   have pre : StaticStep evm (callerFrame evm expandBy) :=
     ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
-  split at h
-  · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
-    trivial
-  -- A call sends a message only when the current account holds the value of the call.
-  · rename_i hfunds
-    refine Sends.lift pre ?_
-    unfold Evm.genericCall at h
-    split at h
-    · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
-      trivial
-    · rename_i within
-      cases h
-      -- The child is one level below the caller frame, which the check bounds.
-      have depth := Nat.le_of_not_gt within
-      -- A call message copies the block and the transaction of its caller.
-      refine ⟨.inl ⟨_, _, _, rfl⟩, by simp, ?_, ?_, ?_, rfl, rfl, by simp, ?_⟩
-      · intro _
-        by_cases hk : kind = .call ∨ kind = .staticcall
-        · refine .inr fun nonempty => ?_
-          simp only [code_callMessage, currentTarget_callMessage, hk, ↓reduceIte] at nonempty ⊢
-          rw [getAccount_of_staticStep pre]
-          exact hcallee nonempty
-        · exact .inl (by simp [hk])
-      · by_cases hk : kind = .call ∨ kind = .staticcall
-        · simp only [currentTarget_callMessage, hk, ↓reduceIte]
-          exact pre.tracker.accountReads _ hread
-        · simp only [currentTarget_callMessage, hk, ↓reduceIte]
-          exact Std.ExtTreeSet.mem_insert_self
-      · -- CALL and STATICCALL run the code of the address they call.
-        intro _ hne code hc hnone
-        by_cases hk : kind = .call ∨ kind = .staticcall
-        · simp only [code_callMessage, currentTarget_callMessage, hk, ↓reduceIte] at hc hne ⊢
-          rw [getAccount_of_staticStep pre, pre.tracker.rest] at hc
-          exact hcode code hc hnone
-        · exact absurd (by simp [hk]) hne
-      -- DELEGATECALL moves no value.
-      by_cases hk : kind = .delegatecall
-      · exact ⟨by simp [hk], depth, by simp [Funded, hk], by simp⟩
-      -- CALL and CALLCODE move value from the current account, which holds it; STATICCALL moves 0.
-      · refine ⟨by simp [hk], depth, fun _ => ?_, by simp⟩
-        simp only [value_callMessage, caller_callMessage, hk, ↓reduceIte]
-        exact BitVec.not_lt.mp hfunds
+  refine Sends.lift pre ?_
+  -- A call message copies the block and the transaction of its caller.
+  refine ⟨.inl ⟨_, _, _, rfl⟩, by simp, ?_, ?_, ?_, rfl, rfl, by simp, ?_⟩
+  · intro _
+    by_cases hk : kind = .call ∨ kind = .staticcall
+    · refine .inr fun nonempty => ?_
+      simp only [code_callMessage, currentTarget_callMessage, hk, ↓reduceIte] at nonempty ⊢
+      rw [getAccount_of_staticStep pre]
+      exact hcallee nonempty
+    · exact .inl (by simp [hk])
+  · by_cases hk : kind = .call ∨ kind = .staticcall
+    · simp only [currentTarget_callMessage, hk, ↓reduceIte]
+      exact pre.tracker.accountReads _ hread
+    · simp only [currentTarget_callMessage, hk, ↓reduceIte]
+      exact Std.ExtTreeSet.mem_insert_self
+  · -- CALL and STATICCALL run the code of the address they call.
+    intro _ hne code hc hnone
+    by_cases hk : kind = .call ∨ kind = .staticcall
+    · simp only [code_callMessage, currentTarget_callMessage, hk, ↓reduceIte] at hc hne ⊢
+      rw [getAccount_of_staticStep pre, pre.tracker.rest] at hc
+      exact hcode code hc hnone
+    · exact absurd (by simp [hk]) hne
+  -- DELEGATECALL moves no value.
+  by_cases hk : kind = .delegatecall
+  · exact ⟨by simp [hk], depth, by simp [Funded, hk], by simp⟩
+  -- CALL and CALLCODE move value from the current account, which holds it; STATICCALL moves 0.
+  · refine ⟨by simp [hk], depth, fun _ => ?_, by simp⟩
+    simp only [value_callMessage, caller_callMessage, hk, ↓reduceIte]
+    rw [getAccount_of_staticStep pre]
+    exact hfunds
 
 /-- A successful step of a call instruction says what it sends. -/
 private theorem sends_callStep {kind : CallKind} {evm : Evm fork Meter}
@@ -1289,16 +1276,10 @@ theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}
     dsimp only at h
     rcases keepReads_eq_ok h with h | ⟨_, hc⟩
     · obtain ⟨⟨subCall, e5⟩, -, h⟩ := Base.bind_ok_iff.mp h
-      unfold Evm.finishCall finishCallUsing at h
-      split at h
-      · cases h
-      dsimp only at h
-      split at h
-      · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-      · unfold Evm.genericCall at h
-        split at h
-        · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-        · cases h; simp
+      rcases (finishCall_eq_ok h).2 with ⟨_, hc, -⟩ | ⟨-, -, hc⟩
+      · cases hc
+      · cases hc
+        simp
     · cases hc
   · cases hc
 

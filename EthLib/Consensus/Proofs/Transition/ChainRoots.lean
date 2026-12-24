@@ -425,7 +425,7 @@ def Run.Records {first last : ForkedBeaconState preset} (run : Run config checks
   ∃ forked ∈ run.states, getBlockRootAtSlot forked.state slot = .ok root
 
 /-- The last state of a run is one of its states. -/
-private theorem Run.last_mem {first last : ForkedBeaconState preset}
+theorem Run.last_mem {first last : ForkedBeaconState preset}
     (run : Run config checks first last) : last ∈ run.states := by
   cases run with
   | nil => exact List.mem_singleton_self _

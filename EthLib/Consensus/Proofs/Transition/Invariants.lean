@@ -1458,13 +1458,10 @@ theorem requestPartialWithdrawal {electra : .pectra ≤ fork} {index : Validator
     (computed : Consensus.requestPartialWithdrawal config state electra index validator amount
       owed = .ok after) :
     R state after := by
-  simp only [Consensus.requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure]
-    at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨churnedState, _⟩, churned, _, _, pending, appended, rfl⟩ := computed
-    have validators := (computeExitEpochAndUpdateChurn_earliest churned).2.1
+  rcases requestPartialWithdrawal_steps computed with
+      rfl | ⟨_, churnedState, _, _, pending, churned, -, appended, rfl⟩
+  · exact laws.refl _
+  · have validators := (computeExitEpochAndUpdateChurn_earliest churned).2.1
     refine keep ((frame_computeExitEpochAndUpdateChurn churned).trans
       (frame_setPendingPartialWithdrawals _ _ fun holds _ entry member => ?_)) validators
     -- The queue gains one entry, which names the validator of the request.
@@ -1475,8 +1472,6 @@ theorem requestPartialWithdrawal {electra : .pectra ≤ fork} {index : Validator
     · show index.toNat < churnedState.validators.data.size
       rw [validators]
       exact inside
-  · cases computed
-    exact laws.refl _
 
 theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
     (computed : Consensus.processWithdrawalRequest config state electra request = .ok after) :

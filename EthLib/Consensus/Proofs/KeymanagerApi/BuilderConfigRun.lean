@@ -277,111 +277,207 @@ theorem BuilderConfigSetting.resolve_of_settable {client : ClientBuilderConfig}
   · simp [BuilderConfigSetting.resolve, resolved, bind, Except.bind, pure, Except.pure]
   · exact (refusal_congr (same.trans paired.symm)).trans allowed
 
-/-! ## Every call stores only what a set may store -/
+/-! ## The calls on keys ignore the stored builder configurations -/
 
-/-- An import of one keystore keeps the stored builder configurations. -/
-private theorem builderConfigs_importKeystore (text : JsonText)
-    (limits : Cryptography.Keystore.KdfLimits)
-    (file : Option Interchange) (state : KeyState) (a b : String) :
-    (importKeystore text limits file state a b).2.builderConfigs = state.builderConfigs := by
-  unfold importKeystore
-  split
-  · rfl
-  · split
-    · rfl
-    · split <;> rfl
+/-- A state whose stored builder configurations are the given table. -/
+private def withBuilderConfigs (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting)) : KeyState :=
+  { state with builderConfigs := table }
 
-/-- An import of keystores one by one keeps the stored builder configurations. -/
-private theorem builderConfigs_importKeystorePairs (text : JsonText)
-    (limits : Cryptography.Keystore.KdfLimits) (file : Option Interchange) :
-    ∀ (pairs : List (String × String)) (state : KeyState),
-    (importKeystorePairs text limits file state pairs).2.builderConfigs = state.builderConfigs
-  | [], _ => rfl
-  | (a, b) :: rest, state =>
-    (builderConfigs_importKeystorePairs text limits file rest _).trans
-      (builderConfigs_importKeystore text limits file state a b)
+/-- A result whose state stores the given table instead of its own. -/
+private def carryBuilderConfigs {α : Type} (table : List (BLSPubkey × BuilderConfigSetting))
+    (result : α × KeyState) : α × KeyState :=
+  (result.1, withBuilderConfigs result.2 table)
 
-/-- The call that imports keystores keeps the stored builder configurations. -/
-private theorem builderConfigs_postKeystores (text : JsonText)
+/-- One step of a call on keys, then the rest of the call from the state it leaves. -/
+private def consStep {α : Type} (head : α × KeyState) (next : KeyState → List α × KeyState) :
+    List α × KeyState :=
+  (head.1 :: (next head.2).1, (next head.2).2)
+
+/-- A step and a rest that both carry a table over carry it over together. -/
+private theorem consStep_withBuilderConfigs {α : Type} {left right : α × KeyState}
+    (next : KeyState → List α × KeyState) (table : List (BLSPubkey × BuilderConfigSetting))
+    (eq : left = (right.1, withBuilderConfigs right.2 table))
+    (ih : ∀ state, next (withBuilderConfigs state table) =
+      ((next state).1, withBuilderConfigs (next state).2 table)) :
+    consStep left next =
+      ((consStep right next).1, withBuilderConfigs (consStep right next).2 table) := by
+  rw [eq]
+  change (right.1 :: (next (withBuilderConfigs right.2 table)).1,
+    (next (withBuilderConfigs right.2 table)).2) = _
+  rw [ih]
+  rfl
+
+/-- A deletion of local keys answers as before on another table, and keeps that table. -/
+theorem deleteLocalKeys_withBuilderConfigs (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting)) (pubkeys : List BLSPubkey) :
+    deleteLocalKeys { state with builderConfigs := table } pubkeys =
+      ((deleteLocalKeys state pubkeys).1,
+        { (deleteLocalKeys state pubkeys).2 with builderConfigs := table }) := by
+  induction pubkeys generalizing state with
+  | nil => rfl
+  | cons pubkey rest ih =>
+    have step : deleteLocalKey (withBuilderConfigs state table) pubkey =
+        ((deleteLocalKey state pubkey).1,
+          withBuilderConfigs (deleteLocalKey state pubkey).2 table) := by
+      unfold deleteLocalKey
+      simp only [show (withBuilderConfigs state table).isReadonly pubkey =
+          state.isReadonly pubkey from rfl,
+        show (withBuilderConfigs state table).isRemote pubkey = state.isRemote pubkey from rfl,
+        show (withBuilderConfigs state table).isActive pubkey = state.isActive pubkey from rfl]
+      repeat' split
+      all_goals rfl
+    exact consStep_withBuilderConfigs (fun s => deleteLocalKeys s rest) table step ih
+
+/-- A deletion of remote keys answers as before on another table, and keeps that table. -/
+theorem deleteRemoteKeys_withBuilderConfigs (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting)) (pubkeys : List BLSPubkey) :
+    deleteRemoteKeys { state with builderConfigs := table } pubkeys =
+      ((deleteRemoteKeys state pubkeys).1,
+        { (deleteRemoteKeys state pubkeys).2 with builderConfigs := table }) := by
+  induction pubkeys generalizing state with
+  | nil => rfl
+  | cons pubkey rest ih =>
+    have step : deleteRemoteKey (withBuilderConfigs state table) pubkey =
+        ((deleteRemoteKey state pubkey).1,
+          withBuilderConfigs (deleteRemoteKey state pubkey).2 table) := by
+      unfold deleteRemoteKey
+      simp only [show (withBuilderConfigs state table).isRemote pubkey =
+          state.isRemote pubkey from rfl,
+        show (withBuilderConfigs state table).remoteKeys = state.remoteKeys from rfl]
+      split
+      · rfl
+      · split <;> rfl
+    exact consStep_withBuilderConfigs (fun s => deleteRemoteKeys s rest) table step ih
+
+/-- An import of remote keys answers as before on another table, and keeps that table. -/
+theorem importRemoteKeys_withBuilderConfigs (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting))
+    (definitions : List ImportRemoteSignerDefinition) :
+    importRemoteKeys { state with builderConfigs := table } definitions =
+      ((importRemoteKeys state definitions).1,
+        { (importRemoteKeys state definitions).2 with builderConfigs := table }) := by
+  induction definitions generalizing state with
+  | nil => rfl
+  | cons definition rest ih =>
+    have step : importRemoteKey (withBuilderConfigs state table) definition =
+        ((importRemoteKey state definition).1,
+          withBuilderConfigs (importRemoteKey state definition).2 table) := by
+      unfold importRemoteKey
+      simp only [show (withBuilderConfigs state table).isKnown definition.pubkey =
+          state.isKnown definition.pubkey from rfl]
+      split <;> rfl
+    exact consStep_withBuilderConfigs (fun s => importRemoteKeys s rest) table step ih
+
+/-- An import of keystores one by one answers as before on another table, and keeps it. -/
+theorem importKeystorePairs_withBuilderConfigs (text : JsonText)
+    (limits : Cryptography.Keystore.KdfLimits) (file : Option Interchange) (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting)) (pairs : List (String × String)) :
+    importKeystorePairs text limits file { state with builderConfigs := table } pairs =
+      ((importKeystorePairs text limits file state pairs).1,
+        { (importKeystorePairs text limits file state pairs).2 with builderConfigs := table }) := by
+  induction pairs generalizing state with
+  | nil => rfl
+  | cons pair rest ih =>
+    obtain ⟨keystore, password⟩ := pair
+    have step : importKeystore text limits file (withBuilderConfigs state table) keystore password =
+        carryBuilderConfigs table (importKeystore text limits file state keystore password) := by
+      unfold importKeystore
+      cases decodeKeystore text limits keystore password with
+      | error => rfl
+      | ok key =>
+        dsimp only
+        simp only [show (withBuilderConfigs state table).isKnown key.pubkey =
+            state.isKnown key.pubkey from rfl,
+          show (withBuilderConfigs state table).slashingProtection =
+            state.slashingProtection from rfl]
+        split
+        · rfl
+        · split <;> rfl
+    exact consStep_withBuilderConfigs (fun s => importKeystorePairs text limits file s rest) table
+      step ih
+
+/-- An import of keystores answers as before on another table, and keeps that table. -/
+theorem importKeystores_withBuilderConfigs (text : JsonText)
     (limits : Cryptography.Keystore.KdfLimits) (state : KeyState)
-    (body : Json) : (postKeystores text limits state body).2.builderConfigs =
-      state.builderConfigs := by
+    (table : List (BLSPubkey × BuilderConfigSetting)) (request : ImportKeystoresRequest) :
+    importKeystores text limits { state with builderConfigs := table } request =
+      (importKeystores text limits state request).map
+        fun result => (result.1, { result.2 with builderConfigs := table }) := by
+  unfold importKeystores
+  by_cases len : request.keystores.length = request.passwords.length
+  · by_cases empty : request.keystores.isEmpty = true
+    · simp only [len, empty, ↓reduceIte, pure, Except.pure, Except.map]
+    · cases file : request.slashingProtection with
+      | none =>
+        simp only [len, empty, ↓reduceIte, bind, Except.bind, pure, Except.pure, Except.map,
+          importKeystorePairs_withBuilderConfigs]
+        rfl
+      | some parsed =>
+        cases parsed <;>
+          simp only [len, empty, ↓reduceIte, bind, Except.bind, pure, Except.pure, Except.map,
+            importKeystorePairs_withBuilderConfigs] <;> rfl
+  · simp only [len, ↓reduceIte, throw, throwThe, MonadExceptOf.throw, bind, Except.bind,
+      Except.map]
+
+/-- The call that imports keystores answers as before on another table, and keeps that table. -/
+theorem postKeystores_withBuilderConfigs (text : JsonText)
+    (limits : Cryptography.Keystore.KdfLimits) (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting)) (body : Json) :
+    postKeystores text limits { state with builderConfigs := table } body =
+      ((postKeystores text limits state body).1,
+        { (postKeystores text limits state body).2 with builderConfigs := table }) := by
   unfold postKeystores
-  split
-  · rfl
-  · split
-    · rfl
-    · rfl
-    · rename_i statuses after done
-      unfold importKeystores at done
-      dsimp only
-      simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at done
-      repeat' split at done
-      all_goals first
-        | (cases done; done)
-        | (injection done with done
-           first
-           | (rw [← (Prod.mk.inj done).2]; done)
-           | (exact (congrArg (fun p => p.2.builderConfigs) done).symm.trans
-               (builderConfigs_importKeystorePairs _ _ _ _ _)))
+  cases readImportKeystoresRequest text body with
+  | error => rfl
+  | ok request =>
+    dsimp only
+    rw [importKeystores_withBuilderConfigs]
+    cases importKeystores text limits state request with
+    | ok => rfl
+    | error err => cases err <;> rfl
 
-/-- A deletion of local keys one by one keeps the stored builder configurations. -/
-private theorem builderConfigs_deleteLocalKeys : ∀ (keys : List BLSPubkey) (state : KeyState),
-    (deleteLocalKeys state keys).2.builderConfigs = state.builderConfigs
-  | [], _ => rfl
-  | key :: rest, state => by
-    refine (builderConfigs_deleteLocalKeys rest _).trans ?_
-    change (deleteLocalKey state key).2.builderConfigs = _
-    unfold deleteLocalKey
-    repeat' split
-    all_goals rfl
-
-/-- The call that deletes keystores keeps the stored builder configurations. -/
-private theorem builderConfigs_deleteKeystores (text : JsonText) (state : KeyState) (body : Json) :
-    (deleteKeystores text state body).2.builderConfigs = state.builderConfigs := by
+/-- The call that deletes keystores answers as before on another table, and keeps that table. -/
+theorem deleteKeystores_withBuilderConfigs (text : JsonText) (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting)) (body : Json) :
+    deleteKeystores text { state with builderConfigs := table } body =
+      ((deleteKeystores text state body).1,
+        { (deleteKeystores text state body).2 with builderConfigs := table }) := by
   unfold deleteKeystores
-  split
-  · rfl
-  · exact builderConfigs_deleteLocalKeys _ _
+  cases readDeleteKeysRequest body with
+  | error => rfl
+  | ok _ =>
+    dsimp only
+    unfold deleteKeys
+    rw [deleteLocalKeys_withBuilderConfigs]
 
-/-- An import of remote keys one by one keeps the stored builder configurations. -/
-private theorem builderConfigs_importRemoteKeys :
-    ∀ (keys : List ImportRemoteSignerDefinition) (state : KeyState),
-    (importRemoteKeys state keys).2.builderConfigs = state.builderConfigs
-  | [], _ => rfl
-  | key :: rest, state => by
-    refine (builderConfigs_importRemoteKeys rest _).trans ?_
-    change (importRemoteKey state key).2.builderConfigs = _
-    unfold importRemoteKey
-    repeat' split
-    all_goals rfl
-
-/-- The call that imports remote keys keeps the stored builder configurations. -/
-private theorem builderConfigs_postRemoteKeys (state : KeyState) (body : Json) :
-    (postRemoteKeys state body).2.builderConfigs = state.builderConfigs := by
+/-- The call that imports remote keys answers as before on another table, and keeps it. -/
+theorem postRemoteKeys_withBuilderConfigs (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting)) (body : Json) :
+    postRemoteKeys { state with builderConfigs := table } body =
+      ((postRemoteKeys state body).1,
+        { (postRemoteKeys state body).2 with builderConfigs := table }) := by
   unfold postRemoteKeys
-  split
-  · rfl
-  · exact builderConfigs_importRemoteKeys _ _
+  cases readImportRemoteKeysRequest body with
+  | error => rfl
+  | ok _ =>
+    dsimp only
+    rw [importRemoteKeys_withBuilderConfigs]
 
-/-- A deletion of remote keys one by one keeps the stored builder configurations. -/
-private theorem builderConfigs_deleteRemoteKeys : ∀ (keys : List BLSPubkey) (state : KeyState),
-    (deleteRemoteKeys state keys).2.builderConfigs = state.builderConfigs
-  | [], _ => rfl
-  | key :: rest, state => by
-    refine (builderConfigs_deleteRemoteKeys rest _).trans ?_
-    change (deleteRemoteKey state key).2.builderConfigs = _
-    unfold deleteRemoteKey
-    repeat' split
-    all_goals rfl
-
-/-- The call that deletes remote keys keeps the stored builder configurations. -/
-private theorem builderConfigs_deleteRemoteKeysCall (state : KeyState) (body : Json) :
-    (deleteRemoteKeysCall state body).2.builderConfigs = state.builderConfigs := by
+/-- The call that deletes remote keys answers as before on another table, and keeps it. -/
+theorem deleteRemoteKeysCall_withBuilderConfigs (state : KeyState)
+    (table : List (BLSPubkey × BuilderConfigSetting)) (body : Json) :
+    deleteRemoteKeysCall { state with builderConfigs := table } body =
+      ((deleteRemoteKeysCall state body).1,
+        { (deleteRemoteKeysCall state body).2 with builderConfigs := table }) := by
   unfold deleteRemoteKeysCall
-  split
-  · rfl
-  · exact builderConfigs_deleteRemoteKeys _ _
+  cases readDeleteKeysRequest body with
+  | error => rfl
+  | ok _ =>
+    dsimp only
+    rw [deleteRemoteKeys_withBuilderConfigs]
+
+/-! ## Every call stores only what a set may store -/
 
 /-- A call on the builder configuration of a key stores only what a set may store. -/
 private theorem builderConfigsSettable_builderConfigCalls {state : KeyState}
@@ -433,11 +529,15 @@ theorem builderConfigsSettable_handleRequest {state : KeyState}
   dsimp only
   split
   · exact settable
-  · exact kept _ (builderConfigs_postKeystores _ _ _ _)
-  · exact kept _ (builderConfigs_deleteKeystores _ _ _)
+  · exact kept _ (congrArg (·.2.builderConfigs)
+      (postKeystores_withBuilderConfigs _ _ state state.builderConfigs _))
+  · exact kept _ (congrArg (·.2.builderConfigs)
+      (deleteKeystores_withBuilderConfigs _ state state.builderConfigs _))
   · exact settable
-  · exact kept _ (builderConfigs_postRemoteKeys _ _)
-  · exact kept _ (builderConfigs_deleteRemoteKeysCall _ _)
+  · exact kept _ (congrArg (·.2.builderConfigs)
+      (postRemoteKeys_withBuilderConfigs state state.builderConfigs _))
+  · exact kept _ (congrArg (·.2.builderConfigs)
+      (deleteRemoteKeysCall_withBuilderConfigs state state.builderConfigs _))
   · exact KeyState.of_withPubkey settable fun _ => other feeRecipientCalls (fun _ _ => rfl) _ _ _
   · exact KeyState.of_withPubkey settable fun _ => other gasLimitCalls (fun _ _ => rfl) _ _ _
   · exact KeyState.of_withPubkey settable fun _ => other graffitiCalls (fun _ _ => rfl) _ _ _

@@ -88,15 +88,10 @@ private theorem same_partialWithdrawal {s t : BeaconState preset fork}
     {validator : Validator} {amount owed : Gwei}
     (ok : requestPartialWithdrawal config s electra index validator amount owed = .ok t) :
     t.slashings = s.slashings := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    have kept := same_exitChurn churned
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · rfl
+  · have kept := same_exitChurn churned
     exact kept
-  · cases ok
-    rfl
 
 private theorem same_withdrawalRequest {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : WithdrawalRequest}

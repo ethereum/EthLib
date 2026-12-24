@@ -640,7 +640,13 @@ Miller's algorithm (`Proofs/MillerFunction.lean`) multiplies the values at `P` o
 `linesDivisor_lines` proves that the divisors assigned to these factors add up to `s (Q) - (s Q) - (s - 1) (O)`, the divisor of Miller's function `f_{s,Q}` (Lemma 2, equation (7)).
 The affine part of each divisor is proved through fractional ideals.
 `orderAtO` (`Proofs/MillerOrder.lean`) is EthLib's definition of the order at `O` of a nonzero element of the coordinate ring: minus the degree of its norm over `F[X]`.
-On a nonsingular curve it is the order at `O` by a standard fact (Silverman, *The Arithmetic of Elliptic Curves*, Chapter III, where `x` and `y` have the orders `-2` and `-3` at `O`), and no theorem here proves that identification.
+`valuationAtO_algebraMap` (`Proofs/MillerValuation.lean`) proves that, on any fraction field of the coordinate ring, `orderAtO` extends to a valuation `valuationAtO`.
+`valuationAtO_uniformizer` proves that `valuationAtO` has the value `exp (-1)` at `-x / y` (`uniformizerAtO`).
+`eq_valuationAtO_iff` proves that `valuationAtO` is the only valuation into `ℤᵐ⁰` trivial on `F` with a pole at `x` and that value at `-x / y`.
+The order at `O` has these properties (Silverman, *The Arithmetic of Elliptic Curves*, Chapter IV, Section 1, where `-x / y` is a uniformizer at `O`), so it is `valuationAtO`.
+These theorems hold on every Weierstrass curve, singular or not, and `O` is a smooth point of each (Silverman, Chapter III, Section 1).
+`isDiscreteValuationRing_valuationAtO`, `maximalIdeal_valuationAtO` and `bijective_residue_valuationAtO` prove that its valuation ring is a discrete valuation ring with uniformizer `-x / y` and residue field `F`.
+`exists_leadCoeffO_factor` proves that `leadCoeffO` is the leading coefficient for this uniformizer.
 `orderAtO_lineElem` proves that, for this definition, each line of the loop has at `O` the coefficient that its divisor gives: `-2` for a vertical, `-3` for a line, `0` for `(O, O)`.
 `orderAtO_lines` proves that the lines of `f_{s,Q}` have together `millerDivisor W s Q 0`, the coefficient of `O` in `s (Q) - (s Q) - (s - 1) (O)`.
 It is `-(s - 1)` when neither `Q` nor `s Q` is `O`, and `-s` when `s Q` is `O` but `Q` is not, as for `s` the order of `Q`.
@@ -2535,8 +2541,14 @@ So below the price its error halts only the frame (`errorsMeet_environmentStep_o
 Each of these opcodes pays its price, then pushes a word that it reads from the frame (`readFrame_of_length_eq`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
 With at least the price in gas, the frame halts on a stack overflow, and keeps its starting state and substate.
 Below the price, `Logic.gas_short_of_environmentStep` applies instead.
-No rule covers a stack overflow at NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY before Paris.
-With gas for the price, a value of `2^256` or more aborts the run there, so such a rule would need the value to fit a word.
+`Logic.stack_overflow_of_readNumber` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a full stack at NUMBER, GASLIMIT, GASPRICE, DIFFICULTY before Paris, BASEFEE from London and BLOBBASEFEE from Dencun, with the one-counter meter.
+Each of these opcodes reads a natural number from the message, whose type has no bound.
+For an included transaction, the fee fields bound the gas price and the base fee below `2^256` ([EIP-1559](https://eips.ethereum.org/EIPS/eip-1559#specification)).
+No source bounds the number, the gas limit, the difficulty or the blob base fee of the block.
+With gas for the price, a number that is `2^256` or more aborts the run.
+So the rule asks that the number fit a word on each frame with that code, message, counter and memory.
+Below `2^256`, the opcode reads the frame as those above do, and pushes the number as a word (`readNumber_of_lt`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
+With at least the price in gas, the frame halts on a stack overflow, and keeps its starting state and substate.
 BLOCKHASH and BLOBHASH pop one word and push one, so they cannot overflow the stack.
 `Logic.gas_short_of_accountStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for too little gas at BALANCE, EXTCODESIZE, EXTCODECOPY, EXTCODEHASH and SELFBALANCE.
 It holds at every fork that has the opcode, with the one-counter meter: EXTCODEHASH from Constantinople, SELFBALANCE from Istanbul.
@@ -2559,6 +2571,7 @@ The step fails on its charge (`sloadStep_of_cold_of_charge_eq_error`, `Proofs/Ev
 The halt keeps the frame from before the step, so it keeps the starting state and substate, without the access to the slot.
 The halt tactic does not apply this rule, since the coldness of the slot is a premise on the substate.
 No error of SLOAD aborts the run (`errorsMeet_sloadStep`, `Proofs/Evm/Instructions/Errors.lean`).
+SLOAD pops one word and pushes one, so it cannot overflow the stack.
 `Logic.stipend_short_of_sstore` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for SSTORE from Istanbul in a frame with at most 2300 gas, with the one-counter meter.
 EIP-2200 makes SSTORE fail out of gas when it is left with at most the stipend of 2300, before it reads the slot.
 From Istanbul the constant price of SSTORE is at most 2300, so the rule also covers less gas than that price.
@@ -2567,6 +2580,7 @@ That step records the read of the slot in the state, which the model does at eve
 That state differs from the starting one when the slot was not read before, so no rule of this kind covers it.
 `Logic.sstore_low_stuck` (`Proofs/Evm/Logic/LessGas.lean`) states that SSTORE is stuck in the same case, with two words on the stack.
 `Logic.stipend_short_of_sstore` takes any stack, and adds that the error does not abort and that the frame keeps its starting state and substate.
+SSTORE pops two words and pushes none, so it cannot overflow the stack.
 `Logic.price_short_of_createStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for CREATE, and CREATE2 from Constantinople, with less gas than the price it pays before the message, with the one-counter meter.
 That price is the base price of a creation in the fork and the growth of memory.
 CREATE2 also pays 6 gas a word to hash the init code (EIP-1014; `G_keccak256word`, Yellow Paper Appendix G), and from Shanghai a creation pays 2 gas a word of init code (EIP-3860, Parameters).
@@ -2591,7 +2605,22 @@ The rule leaves out a call that pays that price and then fails, on the access to
 `Logic.callStep_fails_of_routes` (`Proofs/Evm/Logic/CallSteps.lean`), `Logic.callStep_value_fails_of_routes` and `Logic.callStep_callcode_value_fails_of_routes` (`Proofs/Evm/Logic/Call.lean`) state that such a step fails, or halts the frame with an error.
 Each asks for less gas than the price of the call before the gas it passes on.
 A call pops six or seven words and pushes one, so it cannot overflow the stack.
-No rule covers a stack overflow or too little gas at the other instructions, or too little gas at a call before Glamsterdam.
+`Logic.price_short_of_selfdestruct` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for SELFDESTRUCT from Glamsterdam with less gas than the price it knows before it reads the beneficiary, with the one-counter meter.
+That price is the base `G_selfdestruct` of 5000 (EIP-150 §Specification), plus 3000 when the beneficiary is cold, the cold price of EIP-8038 (§Parameters).
+The beneficiary is cold or warm by EIP-2929 §SELFDESTRUCT changes, and a warm one adds nothing.
+The frame checks that price before it reads the beneficiary (EIP-7928, Gas Validation Before State Access).
+The frame halts out of gas, or in a static frame on the error of a write in a static context, and keeps its starting state and substate.
+`Logic.selfdestructStep_eq_error_of_gas_lt` (same file) states that the step fails with that error, from `selfdestructStep_eq_error_of_isStatic` and `selfdestructStep_eq_error_of_gasLeft_lt` (`Proofs/Evm/Instructions/SelfDestruct.lean`).
+Neither error aborts the run.
+The halt keeps the frame from before the step, so it keeps the substate without the access to the beneficiary.
+Before Glamsterdam no check comes before the access to the beneficiary and its read, and a later halt keeps both.
+Its substate differs from the starting one when the beneficiary was cold, and its state when the beneficiary was not read before, so no rule of this kind covers it.
+The halt tactic does not apply this rule, since its premise on the gas reads the substate.
+The rule leaves out a step that passes that check and then fails on the charge for a beneficiary that gets an account.
+That charge adds 9000 for the write of the account (EIP-8038 §SELFDESTRUCT) and its state gas (EIP-8037), after the read of the beneficiary.
+SELFDESTRUCT pops one word and pushes none, so it cannot overflow the stack.
+At the other instructions, no rule covers too little gas above the constant price.
+Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.
@@ -5194,6 +5223,14 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
 - A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
 - Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_firstDelivery_promises`).
   The scored heartbeat breaks them after its events (`scored_heartbeat_eq`).
+- `tracksPromise_of_receiveRpc` (`Networking/Proofs/Gossip/Promises.lean`) follows one newly opened IWANT promise through any finite sequence of scored router calls.
+  It compares the same calls with and without that occurrence, even when two promises have the same peer, ID and deadline.
+  `OneExtraPromise.tracksPromise` states the same comparison from any two scores that differ by one promise occurrence.
+  The promise stays pending until one of three events occurs.
+  A first delivery of the ID from any peer or a decay that forgets the advertiser makes the two routers equal.
+  The first heartbeat strictly past the deadline removes the promise if it is still pending.
+  At that heartbeat the advertiser's behaviour penalty counter is one higher than in the run without that occurrence.
+  The routers, the deliveries, the remaining promises and the entries of the other peers agree.
 - `P₆` counts the connected peers of the table on the IP address of the peer (`countersWithColocation_ipColocated`).
 - A peer that reconnects within `RetainScore` of its disconnection gets its counters back (`connect_disconnect`, `connect_retained`), and one after it starts from the default counters (`connect_expired`).
 - A decay keeps the counters of each peer still remembered, each decayed (`decay_entry`).
@@ -5325,6 +5362,9 @@ The opening frame is still read as usual, then the stream is closed at once, so 
 The source also allows buffering such streams instead, in a bounded buffer; EthLib does not.
 The session counts the backlog as it goes, and `backlog_eq` proves that the count is that of the waiting streams in the table.
 `run_backlog` proves that a run of accepted frames keeps the backlog at most 256, and `run_backlog_empty` gives the bound for every run from an empty session.
+`run_remoteSyn_exists_ok_iff` takes a burst of Window Updates from the peer, each with SYN alone and no delta, on a table of open streams: it is accepted iff its IDs rise strictly past the peer's highest ID and have the peer's parity.
+`run_remoteSyn_backlog` and `run_remoteSyn_find?` prove that an accepted burst opens a stream for the first IDs of the burst, as many as the backlog has room for, and leaves every other ID as it was.
+`run_remoteSyn_remoteMax` proves that the peer's highest ID ends at the last ID of the burst, refused or not; a later SYN at or below it is `reusedId`.
 The export decodes every frame first, so the table does not check the size of the data again.
 
 ### The transaction pool of the eth protocol
@@ -6228,10 +6268,11 @@ It depends on the state through `N` and `delta`, so it gives no number for the p
 `isWithinWeakSubjectivityPeriod_eq_ok_iff` states when the check of a checkpoint succeeds and what it answers.
 The state must be at the epoch of the checkpoint and hold the root of the checkpoint at that epoch.
 The answer is then whether the current epoch is at most the epoch of the checkpoint plus the period.
-The source reads that root from the buffer of block roots, which holds roots of earlier slots only.
+The source reads that root with `get_block_root` ([Phase 0](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/weak-subjectivity.md#is_within_weak_subjectivity_period) and [Electra](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/electra/weak-subjectivity.md#modified-is_within_weak_subjectivity_period) at `v1.7.0`), from the buffer of block roots, which holds roots of earlier slots only.
 So the source rejects every state at the first slot of the epoch, the state at the checkpoint included.
-EthLib follows the fix proposed in [consensus-specs#5920](https://github.com/ethereum/consensus-specs/pull/5920), still open: at the first slot, `checkpointBlockRoot` reads the root from the latest block header.
+EthLib departs from the source there: at the first slot, `checkpointBlockRoot` reads the root from the latest block header.
 That header takes the root of the state as its state root when the block is at that slot.
+This is the fix that [consensus-specs#5920](https://github.com/ethereum/consensus-specs/pull/5920) proposed, and that pull request was closed unmerged.
 `isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt` shows that after the first slot the check succeeds exactly when the check of the source does.
 `isWithinWeakSubjectivityPeriod_of_stateTransition` (`Consensus/Proofs/Transition/WeakSubjectivityCheckpoint.lean`) accepts the post state of a block at the first slot, with the root of that block.
 `isWithinWeakSubjectivityPeriod_of_processSlots` accepts a state at an empty first slot, with the root of the last block before it.
@@ -6463,21 +6504,24 @@ From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of t
 Either some epoch of the leak run does not leak or raises the finalized epoch, or the slot step at the end of `e + 1` finalizes `(e, C)`.
 Here `e` and `e + 1` are two epochs in a row, the first at or after the epoch of the end of the run, and `C` is the block root of `e`.
 The blocks of each epoch must include a vote for it from every voter outside a missed set, which may differ between the two epochs.
-The attesters of the last slot of an epoch must be in its missed set: their votes reach only blocks of the next epoch.
-On mainnet these are about one voter in 32.
+A block includes a vote at least one slot after the vote, so the voters of the last slot belong in the missed set.
+On mainnet this costs about one voter in 32.
 Each missed set must hold at most `removed` of the voters' stake at the end of the run.
 So the theorem charges the missed sets themselves, not the `bound` largest voters as plausible liveness does, and the 2048 ETH limit below does not apply to it.
 The leak premises are otherwise those of `twoThirdsMargin_of_leakRun`, for a leak run within one fork.
 The margin is `forkStakeMargin` at the end of the run, for a window that reaches `e + 1`; it grows with the gap from the end of the run to `e + 1`.
 `quorum_of_forkStakeMargin` then keeps two thirds for the included voters at the end of each epoch.
 This holds at every fork from Altair, Gloas included, but the guard of the drift fails for a window from before Electra that crosses it.
-The theorem needs a run from a genesis state to the end of the leak run, the guard of the drift there, and the voters outside both missed sets active there.
-No voter outside both missed sets may be slashed at the end of `e + 1`.
+At the end of the leak run the voters need stake of at least `2 * absents.length * threshold + margin + 3 * removed`.
+The theorem needs a run from a genesis state to the end of the leak run and the guard of the drift there.
+Take any voter outside at least one of the missed sets.
+It must be active at the end of the leak run and unslashed at the end of `e + 1`.
 Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.
 That premise comes from how the drift charges slashed validators, not from the protocol, and the adversary controls it: one new slashing of a validator active at the end of `e` or of `e + 1` voids the premise.
 The theorem asks nothing at the end of `e` on the voters' activity and slashing.
 Each included voter is active in its epoch, since it attests in a committee of the epoch (`Run.active_of_included`), and a slashed flag never clears.
-The inclusion itself stays an assumption: no theorem yet derives it from the network model.
+`VoteCoverage.included` supplies the two inclusion premises separately under the network and chain conditions below.
+It leaves the bounds on missed stake and the slashing conditions to the caller.
 `PlausibleLivenessLeak.lean` covers the second case, from Altair (`finality_after_leakRun`).
 Either some epoch of the run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
 No voter becomes slashable in that honest run.
@@ -6528,7 +6572,50 @@ The source holds since no epoch step runs from `C` to the vote: `Store.Reachable
 The cover is the one assumption on the adversary; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987), [arXiv 2203.01315](https://arxiv.org/abs/2203.01315)).
 The theorem also assumes that the anchor block is at the slot of the anchor state, that the blocks held up to the vote have nonzero state roots, and that the voter's block at `C` is at the first slot of `e`.
 `C` must sit at the first slot of `e`, where Gasper lets the boundary block of an epoch sit at an earlier slot; an epoch whose first proposer misses its slot is never anchored.
-No theorem yet shows that these votes reach the blocks of the epoch; from included votes, `Run.currentJustified_of_included` and `Run.finalized_of_included` give justification and finality.
+
+`VoteCoverage.included` (`Consensus/Proofs/VoteInclusion.lean`) gives `Run.IncludesTargetVote` for every voter outside the missed set.
+The run stays in one epoch at one fork and visits the state that an honest store holds for `C`.
+The cover must last from the first attestation deadline until the start of the next epoch.
+The honest stores start from one anchor, hold nonzero state roots and encounter no collision through the epoch and the observation of that state.
+The buffer of RANDAO mixes must have more than `MIN_SEED_LOOKAHEAD + 2` entries.
+
+Each covered voter sends its vote at its deadline.
+Under synchrony, the vote reaches an honest aggregator within one network delay.
+The committee aggregate it sends reaches an honest proposer within a further delay.
+The aggregator must select the vote and successfully construct the aggregate using the committees at the start of the run.
+The voter's cached target state is the boundary state because the boundary block is at the first slot of the epoch.
+The committees stay fixed through the run, so its first state reads the same voter in the message.
+From Electra the aggregator reads the voter and committee from each received message it uses as a single attestation.
+The result concerns attestation messages in the network model and assumes the aggregator's participation.
+The aggregator is any honest validator that sends the aggregate after that delay, from any pool of messages that holds the vote.
+Aggregator selection and the due time of aggregates are not modelled.
+
+The proposer's block body must hold its result for a group that contains the covered aggregate.
+Before Electra the group is that aggregate alone, and the result is the aggregate itself.
+From Electra the result joins the received aggregates of the group, which must have the same data and distinct committees, each with one bit per seat.
+An error or an aggregate signature at infinity gives no result.
+This inclusion is an assumption on the proposer: the theorem does not show that the block has room for the result.
+
+The latest header at the start of the run must predate the proposal slot.
+A state in the run must record that slot in its latest header.
+A block processed there must name the same proposer and have been sent in the execution.
+The proposer must send at most one distinct block for that slot.
+`UnforgedProposals` requires the honest proposer to send its block first.
+These conditions identify the signed block at an actual step of the run.
+Its body holds an attestation with the vote's data.
+In the state just before the block, `getAttestingIndices` includes the voter among that attestation's signers.
+The proposal comes strictly after the vote's slot and still in the same epoch.
+A last-slot vote can only be included in the next epoch, where it counts toward justification only at the end of that epoch, too late for this result.
+
+From Altair, `VoteCoverage.next_source` links consecutive anchored epochs.
+The first run must end at its last slot past the first two epochs and read `C` as its epoch root.
+If the covered voters are unslashed and hold two thirds of the active stake there, the slot step justifies `(e, C)`.
+The next run starts at the result of that step, which may upgrade the state.
+Each epoch needs an anchored execution at its fork, with a store anchor that predates the epoch.
+The two executions may have different honest validators; only the chain links them.
+The theorem does not construct a network execution across a fork upgrade, and an upgrade epoch has no such anchor on a real chain.
+Honest votes at their deadlines in the next epoch then have source `(e, C)` and target the next boundary block.
+Synchrony alone supplies neither a whole epoch of common heads nor a proposer with room.
 
 ### Fast confirmation rule
 
@@ -6939,7 +7026,8 @@ The condition is sufficient but not necessary, and the lower-level head theorems
 No theorem derives the condition from the network model.
 Nothing bounds the votes against the branch of the parent at the earlier events of the slot, so withheld votes, with a released block, can move the head of the receiver to a branch with another dependent root; the block then gets no boost.
 That is the same kind of fact as the open safety of a confirmed block ([#2056](https://github.com/ethereum/EthLib/issues/2056)).
-No theorem yet gives the head of every up-to-date honest store at the attestation deadline.
+No theorem gives the head of every up-to-date honest store at the attestation deadline.
+From Gloas, `Execution.headAtDeadline_of_synchronous_proposal` gives it for tracked voters under further assumptions, described below.
 With the dependent-root hypothesis and the others listed above, the head theorems give the head of a store that is up to date between `Δ` after the slot start and the deadline, at every later event of the slot, unless the finalized case or a collision holds.
 From Gloas the boost and the head work on payload-status nodes.
 The steps above hold at every fork, and the boost lemma and the two head theorems have Gloas forms, which cover Heze too.
@@ -6956,7 +7044,45 @@ The weight hypothesis also counts votes for the other node of a parent of the pr
 That node weighs nothing in the slot, so there the hypothesis is stronger than the head needs.
 No witness covers the Gloas forms: the witness of the receiver hypotheses is before Bellatrix.
 
-`Execution.finalized_prefix_or_accountable` proves the narrower historical family used by those duty proofs: one honest store's later justified checkpoint reads back its earlier finalized checkpoint, or accountable-safety evidence exists, or two different keys of the run to the anchor derive one legacy key at the upgrade to PQ.
+From Gloas, `Execution.headAtDeadline_of_synchronous_proposal` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) gives the head root for a set of tracked honest voters.
+At every event at the attestation deadline, each up-to-date voter that reads a head gets the root of the timely honest proposal.
+This fixes the root and leaves the payload status open.
+
+If the slot starts at time `t`, synchrony puts the proposal in every honest view at each event from `t + Δ` on.
+Each voter must be up to date at least once at or after `t + Δ` and strictly before the deadline.
+On mainnet the Gloas deadline is 3000 ms into the slot: 2500 basis points of a 12000 ms slot ([EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes)).
+For example, with an illustrative delay bound of 2000 ms, processing at 2999 ms meets the time bounds.
+A store that first records the block with its clock at 3000 ms marks it too late for the boost.
+At the earlier event, the voter must share the proposer's finalized checkpoint.
+Through that time, every up-to-date honest receiver must admit delayed blocks that pass validation.
+At the earlier event, the voter must also admit the fresh proposal if it passes validation.
+The anchor invariant, a nonzero anchor state root and two epochs of block root history give the voter its finalized block.
+
+Assume that no two honest stores collide through the deadline.
+The proposer need not hold its block when it sends it.
+So the theorem separately assumes that no block the voter holds at the earlier event collides with the proposal.
+As an assumption on the adversary, every block of the slot that the voter holds then must name the honest proposer.
+A Byzantine proposer of the slot on another branch can break it, though its block would not take the boost, since its dependent root differs.
+The anchor is older, so each such block came from a send.
+By `UnforgedProposals` the proposer sent each such block first.
+The theorem assumes that this proposer sent only one distinct block for this slot, which the duty to propose (`Proposes`) implies.
+Thus no other block of the slot could have taken the boost.
+
+All honest stores share the proposer's genesis time.
+Since the deadline falls inside the slot, the clock of each up-to-date voter still shows the proposal slot.
+Under the ancestry condition before the voter takes the proposal, an anchor at or before the dependent slot and an absent anchor parent, the voter still boosts the proposal at that event.
+The proposal root must be nonzero and its pending node must be viable.
+The boost must apply and the votes against the pending node must weigh less than the boost score.
+The voter's decision on the parent payload must agree with the proposer's head.
+This asks something only when the proposal builds on the empty node of a parent of the previous slot.
+On the full node, the voter holds that payload, since it accepted the proposal, and the boosted proposal makes it extend the payload.
+The weight hypothesis compares the boost, 40% of the committee weight of one slot (`PROPOSER_SCORE_BOOST` in the phase0 fork choice of the consensus specs), with every latest vote off the chain and off the subtree of the pending node.
+It counts such votes even on a branch orphaned long ago.
+A small adversarial stake can falsify it while the head is still the proposal.
+So can honest votes left on a payload node that the chain did not extend.
+No witness covers this theorem or its payment corollary.
+
+`Execution.finalized_prefix_or_accountable` proves the narrower historical family used by those duty proofs: one honest store's later justified checkpoint reads back its earlier finalized checkpoint, or accountable-safety evidence exists.
 `Execution.mem_supportersOf_of_duty_epoch_or_accountable` and `Execution.isAncestor_getHead_of_duty_epoch_or_accountable` compose this family with the duty proofs, leaving the original statements unchanged.
 The companions retain the other network, duty, stake, ancestry and held-block nonzero conditions.
 They require a deposited genesis and a run to the anchor, `DirectSafety.Parameters`, held states before the next fork boundary, epoch-call and terminal stake floors, and an absent anchor parent.
@@ -8408,6 +8534,28 @@ On the kept votes, only the greatest span of the list rule may still report such
 These are facts about the stored spans: of two conflicting votes, the checks still report the one that arrives second.
 The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.
 
+The model writes every entry that a vote updates.
+An update that walks the entries one at a time may stop once a stored target is already as good as the new one.
+Take a vote with source `s` in the window and target `c` at least `s`.
+Recording it sets the least target at each epoch of the window before `s` to at most `c`.
+A walk visits those epochs backward from `s - 1`.
+Recording it also sets the greatest target at each epoch strictly between `s` and `c` to at least `c`.
+A walk visits those epochs forward from `s + 1`.
+The stop test compares target epochs, not distances: one stored target bounds the entries at other epochs, where its distance differs.
+An empty entry gives no stored target to compare, so the update writes it and goes on.
+
+Suppose the backward walk reads a least target `t` at epoch `j`, with `t <= c`.
+`exists_minTarget_le_of_le` shows that each epoch of the window up to `j` stores a least target at most `t`, so at most `c`.
+The remaining writes change nothing, so the walk can stop.
+
+Suppose the forward walk reads a greatest target `t` at epoch `i`, with `c <= t`.
+`exists_le_maxTarget_of_le_of_lt` shows that each epoch of the window from `i` and before `t` stores a greatest target at least `t`, so at least `c`.
+The walk visits only epochs before `c`, so the remaining writes change nothing and it can stop.
+The bound before `t` is needed: take a window from epoch 0 of eight epochs and a single vote with source 2 and target 5.
+It gives a greatest target of 5 at epoch 4, but none at epoch 5.
+
+Both facts hold for the spans of one fixed window; the walk that stops is argued here, not modelled.
+
 ### Optimistic sync
 
 `Consensus/ForkChoice/OptimisticSync.lean` holds the optimistic sync from Bellatrix: the blocks that a node imports before the execution layer judges their payload.
@@ -9245,7 +9393,7 @@ Then the slot step at the last slot makes `(e, C)` the current justified checkpo
 The run may hold any other blocks, which keep the flags; it needs no honest proposer.
 A block accepts an attestation only when its source is the justified checkpoint that the state holds for its target epoch.
 The attesters of the last slot of `e` are not included in `e`, so the voters must hold two thirds without them, as above.
-No theorem yet derives from the network model that the honest attestations of an epoch reach the blocks of the run.
+For an anchored epoch, `VoteCoverage.included` gives the inclusion hypothesis under the delivery, aggregation, proposal and chain conditions of [Inactivity leak](#inactivity-leak).
 
 `Run.finalized_of_included` (same file) chains two such epochs `e` and `e + 1`, the first half of Part 3 of [#6516](https://github.com/ethereum/EthLib/issues/6516).
 The run of `e + 1` starts at the state after the slot step that ends `e`.
@@ -10011,37 +10159,43 @@ It takes the hypotheses of `ChainHolds.of_stateTransitionAcross` except the incl
 The success of the slots and of the steps before the slashing replaces the success of the whole block.
 It also takes a nonzero length of the slashings vector, which no fact of a chain gives.
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) puts the two together at a state `x` of a run from a genesis of deposits.
-The facts of a chain hold at `x`, and the penalty quotient is not zero at its fork.
+The facts of a chain hold at `x`.
 It takes a key whose validator is activated and not yet withdrawable at the epoch of `x`.
-Take a pair of votes (`VotePairAt`), each read at a state of a run from the genesis at the fork of `x`, with a signature on each signing root that verifies for the key alone.
+Take a pair of votes (`VotePairAt`), each read at a state of a run from the genesis, with a signature on each signing root that verifies for the key alone.
 The theorem takes these signatures and reading states as arguments; `SignedConflict` does not supply them, since it carries a relation of signatures, not the signatures themselves.
 The theorem names a validator of `x` with that key, chosen before the block.
 Unlike an active validator, it may have exited; as with an active one, it may already be slashed.
-Take any block within the limits, applied at `x` at a later slot in the epoch of `x` or in the next epoch, at the fork of `x`, whose body holds the slashing of that validator by those votes at a position.
+Take any block within the limits, applied at `x` at a later slot, whose body holds the slashing of that validator by those votes at a position.
+The slots up to the block may cross epochs and fork upgrades, and the penalty quotient is not zero at the fork of the block.
+The fork of the block is before PQ, where attester slashings carry BLS signatures, so the slots do not cross into PQ.
+Each vote is read at the fork of the block, or at the fork just before it.
+In the second case, its target epoch is before the upgrade to the fork of the block, and not before the start of the fork that reads it (`versionAt_eq_of_nextConsensusFork`, `Transition/ForkVersions.lean`).
+The block then reads the same fork version at that target.
 If the steps before that slashing succeed, then at the state they reach the validator still has the key.
 The slashing succeeds there.
 Otherwise the validator is already slashed there.
 After a slashing that succeeds, the validator at that index still has the key and is slashed, in the state right after that operation.
-The theorem does not carry the flag to the state after the block.
-When the validator is already slashed at the turn, the theorem shows that the slashing fails there, and so does the block.
-When the conflict and validity checks of both attestations pass there, the failure is at the last check of `processAttesterSlashing`, by `processAttesterSlashing_eq_noneSlashed_iff` with the one index of the slashing; no theorem states this for the single slashing.
+If the block succeeds, the validator at that index still has the key and is slashed after the block.
+When the validator is already slashed at the turn, the slashing fails at its last check with one candidate (`noneSlashed 1`, `processAttesterSlashing_eq_noneSlashed_of_single`, `Transition/AttesterSlashingAccepted.lean`), and so does the block.
 It is conditional on that inclusion; it does not show that a proposer includes the slashing, or that the block passes its other checks.
 
-When the block is in the next epoch, the theorem takes three assumptions.
+When the block is in a later epoch than `x`, the theorem takes three assumptions.
 The first is that the block's epoch is at most the first epoch of the chain plus its number of epochs.
-The second bounds the signers at the last slot of the epoch of `x`, read once its roots are cached successfully.
-The signer epoch of that condition is the epoch before that of `x`, or epoch 0 itself when `x` is in epoch 0.
-The signers of that epoch hold at most the current total active balance of the cached state, which is the total active balance of the epoch of `x`.
+The second bounds the signers at the last slot of each epoch whose end the slots cross, read once its roots are cached successfully.
+The signer epoch of that condition is the epoch before that of the slot, or epoch 0 itself in epoch 0.
+The signers of that epoch hold at most the current total active balance of the cached state, which is the total active balance of the epoch of the slot.
 Before Altair, these are the unslashed attesters of the pending attestations of the signer epoch that match the source.
 From Altair, for each participation flag, the unslashed validators active in the signer epoch that set it hold at most that balance; the bound is per flag, not on their union.
 The comparison is required only when the reads of those balances and indices succeed.
-No fact of a chain gives that comparison, and it can fail when signers of the signer epoch are not active in the epoch of `x`.
+No fact of a chain gives that comparison, and it can fail when signers of the signer epoch are not active in the epoch of the slot.
 The third is that, if the chosen validator is unslashed at `x`, the block's epoch is below its withdrawable epoch recorded at `x`.
+If no exit is set for it at `x`, the block's epoch is also at most the epoch of `x` plus `MAX_SEED_LOOKAHEAD` plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+An exit set at the epoch of `x` or later is at least `MAX_SEED_LOOKAHEAD + 1` epochs after the epoch of `x` ([`compute_activation_exit_epoch`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/phase0/beacon-chain.md#compute_activation_exit_epoch)); from Electra, [`compute_exit_epoch_and_update_churn`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/electra/beacon-chain.md#new-compute_exit_epoch_and_update_churn) and [`compute_consolidation_epoch_and_update_churn`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/electra/beacon-chain.md#new-compute_consolidation_epoch_and_update_churn) keep it as a floor.
+The validator then becomes withdrawable the withdrawal delay after its exit ([`initiate_validator_exit`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/phase0/beacon-chain.md#initiate_validator_exit), and [`initiate_validator_consolidation`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/electra/beacon-chain.md#new-initiate_validator_consolidation) from Electra).
+So up to that bound, a later exit does not make the validator withdrawable before the block.
+The specification does not bound the block in this way: a validator that still has no exit at the block stays slashable, but the theorem does not cover a block after that bound.
 So a block at the first slot of an epoch is covered from any state `x` in the epoch before it, under these three assumptions.
 
-This theorem does not cover a block two or more epochs after `x`, or slots that cross a fork upgrade; the specification does not forbid either.
-Reading each vote at the fork of `x` suffices but is not necessary.
-A slashing at the next fork can still read a vote whose target is before that fork's epoch, under the previous version; no theorem states acceptance at the turn in that case.
 The pairs of headers are left out: they arise only from a proposer slashing that a tail already processed, so that run already slashed the key.
 The relation of signatures is an argument; the theorems say who signed only when it is the relation of real signatures.
 
@@ -12209,9 +12363,9 @@ It also asks three things of the preset and the configuration:
 - every slot that a clock reaches, plus the number of recorded block roots, fits in 64 bits.
 
 The mainnet and minimal configurations meet all three with their matching presets.
-They meet the first two by their constants, which no theorem states.
 Their slots last 12000 and 6000 ms, and their epochs of 32 and 8 slots are at most their 8192 and 64 recorded roots.
 `latest_slot_add_roots_lt_mainnet` and `latest_slot_add_roots_lt_minimal` (`Consensus/Proofs/Time.lean`) prove the last bound for the latest slot of the clock.
+`produceAttestationData_ne_internal_of_forwardReachable_mainnet` and `produceAttestationData_ne_internal_of_forwardReachable_minimal` (same file as the general theorem) state the theorem for these two configurations, without these conditions.
 `slot_add_window_lt_of_le_slotAtTime` moves such a bound from the latest slot to any slot at or before the current slot.
 `Store.getHead_known` shows that the root of the head of any store names a block that the store holds.
 `Store.ReachableAt.blockState_of_getHead` shows that a reachable store holds the state after that block.
@@ -12378,9 +12532,12 @@ On one run, two updates derived from block steps with the same signature and att
 Given the same finalized block, or none, they are the same update (`createLightClientUpdate_eq_of_run`).
 The attested slot is a premise because the signature block names its attested block only by root.
 Two bootstraps derived from block steps of one run at the same header slot are the same bootstrap (`createLightClientBootstrap_eq_of_run`).
-No theorem combines these facts into one best update per period for the candidates of one run.
-Such a theorem needs the finalized block that a node passes to depend only on the attested state.
-It also needs the attested block to be a block step of the run, not its start.
+`bestUpdatesByPeriod_eq_of_mem_iff_of_run` (same file) combines these facts: two candidate lists of one run with the same members keep the same update for each period.
+It assumes that each candidate is derived from block steps of the run (`AnyLightClientUpdate.OfRun`), so the attested block is a block step, not the start of the run.
+It also assumes that the finalized block that a node passes depends only on the attested state.
+The derivation accepts a missing finalized block, and checks only the root of a block that it is given.
+So the assumption asks the node to decide consistently whether to pass the block, and stands in for collision resistance of that root.
+An update whose attested block is the start of the run, such as a checkpoint-sync anchor, is outside the theorem.
 `bestUpdatesByPeriod_first` holds without assuming that two updates of equal rank are equal.
 
 The source asks for the best update at least for the periods of the epochs that a node keeps blocks for; the caller gives candidates that cover them.
@@ -12438,7 +12595,15 @@ From Altair, `idealAttestationRewards_ok_of_altair` shows that the ideal rewards
 It also takes these hypotheses of `processRewardsAndPenalties_total`: a positive increment, a registry within its limit, each effective balance within the largest cap, and their sum within the budget.
 The finalized epoch must be no later than the previous epoch, and each list of flags must have one entry for each validator.
 It holds for any state, so also for the state that the rewards step reads, which `attestationRewardsResponse_ok` names.
-No theorem states that the ideal rewards exist before Altair.
+Before Altair, `idealAttestationRewards_ok_of_lt_altair` shows that the ideal rewards exist under the bounds of `RewardsFitBeforeAltair`, at the last slot of an epoch past the first.
+Its other hypotheses are those of `processRewardsAndPenalties_total_of_lt_altair`, or follow from them.
+The epoch bound of those bounds is free, and it takes no inactivity penalty quotient.
+A validator with ideal votes pays no part that grows with the finality delay.
+`idealAttestationRewards_ok_of_run` (`Consensus/Proofs/BeaconApi/RewardsRun.lean`) runs justification and finalization on a state of a bounded run, as the answer does.
+On the state they give, the conditions and bounds of the run, the invariant, the shape and the pending attestations give those hypotheses.
+So the ideal rewards that the answer reads compute at the end of each epoch of the run after the genesis epoch.
+`idealAttestationRewards_ok_mainnet` states it on mainnet, for a state that keeps the facts of a chain with blocks (`ChainHolds`).
+The chain lasts 6500 epochs from a start epoch of at most `2^40`, with a budget of `2^57` Gwei, as `chainConditions_mainnet` allows.
 `netDelta_ok_iff` shows that each net amount requires both a reward and a penalty at the validator's index.
 `rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.
 Before Altair the transition adds four arrays of amounts at each position of the registry, as the source does.
@@ -14522,10 +14687,24 @@ Both assume `HonestEpochVotesSent`: every vote of one of these validators for a 
 It bundles the same four facts as `HonestVotesSent`, for every vote of that epoch rather than the votes for one block.
 They also assume that, when the slot is not 0, the state before each block of the run reads the block at the slot and another block at the slot before, so the slot is not empty.
 The deadline is the one of the fork of the network model, which these theorems do not tie to the fork of the run.
-The honest same-slot votes need the block to head every honest store at the attestation deadline, which no theorem derives yet.
-Their inclusion must come in time to set a flag.
-The stake of the voters reaching the quorum is a premise even with full honest participation.
-No theorem yet derives these other premises from the network model, which #6515 tracks.
+
+`Execution.slotPaymentReleased_of_synchronous_proposal` (same file) uses `Execution.headAtDeadline_of_synchronous_proposal` to supply the head premise for the tracked voters.
+It needs the voter conditions of `Execution.headAtDeadline_of_synchronous_proposal`, listed with the synchronous head theorems, including processing strictly before the deadline.
+It takes a nonzero participation byte for each voter at the end of the run.
+
+`Execution.slotPaymentReleased_of_included_votes` (same file) derives those bytes from the blocks of the same run.
+The run must stay on one fork, so that no upgrade separates a vote from its end.
+Each voter must start with no flags for the proposal epoch.
+A block of the run must include that voter's attestation to the root that the last state reads for the proposal epoch.
+The authenticity and committee assumptions still apply to every vote of that epoch by a tracked voter in the run.
+`Run.targetFlag_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) gives the target flag on a run that stays on one fork from Altair on.
+The target epoch must still be current or previous at the last state.
+If the block includes the vote in the proposal epoch, the epoch step copies the flag to the previous epoch's list.
+If a block of the following epoch first includes the vote, the vote sets the flag in that list directly.
+The flag stays there until the step that ends that epoch.
+
+The initial weight plus the voters' stake must reach the quorum, even with full honest participation.
+No theorem yet derives inclusion or the quorum from the network model ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
 The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
 The payment must also stay open.
 When its payload is delivered, a block already queues the payment through the parent payload step instead.
@@ -14533,24 +14712,111 @@ When its proposer is slashed, the payment is cancelled, as the specification def
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
-Assume that more than half of its payload committee voted that the payload was timely and that its blob data is available, and that the full node of the block is viable.
+Assume that the full node of the block is viable.
+The proposer needs two counts in its store for this theorem.
+More than half the payload committee voted that the payload arrived on time.
+More than half voted that the blob data was available.
 The filtered tree holds a full node only as a child of its pending node, and the store lists that child only once it has verified the payload, so the theorem derives the verification.
 Assume also that the head of the store goes through the block.
 The duty puts the block of the head before the slot of the proposal, so that assumption says that the head is a node of the block, and it alone makes the block the parent of the proposal.
 The theorem derives that the head is the full node, so the bid of the proposal builds on the block hash of the bid of that block, and its parent is full.
 The theorem takes the proposer's store as it is, so it does not show how the votes of the payload committee reach that store under synchrony.
-The assumption on the head is a statement on the weights of the votes in that store, and no theorem yet derives it from the network model.
 The guide also lets a proposer build on the parent of a late head; that case is outside `ProposalAt`, as above.
-`VoteAt.head_full_of_timely` (same file) states the step of an honest attester of the next slot, under the same assumptions on its store.
+
+`ProposalAt.isAncestor_getHead_of_votes` (same file) derives the head assumption at the event where the proposer sends the block.
+Take a set of honest validators who vote for the previous slot's block at its attestation deadline.
+Their votes must pass the committee check, and the proposer must read the target checkpoint of each vote on that block.
+That read is a premise, so the theorem needs no assumption on the anchor's epoch boundary or on nonzero state roots.
+The honest stores start at a common anchor and agree on blocks at each root through the proposal time.
+The proposer's store holds the previous block, and the parent root of the anchor names no block in that store.
+Assume synchrony with a delay bound strictly shorter than the time from the deadline to the next slot.
+The votes then reach the proposer before the slot starts.
+The proposer's up-to-date store counts them as the latest votes for the pending node, even when the slot starts an epoch.
+
+The block must have a viable node.
+The voters must be active and unslashed in the justified state of the proposer.
+Their effective balances must sum to more than the conflicting stake, plus the applicable proposer boost.
+That stake counts the validators that are active, unslashed and not known to equivocate, whose latest votes in the proposer's store conflict with the block.
+This bound includes conflicting votes of honest validators as well as those of the adversary.
+It is an assumption on the proposer's store, and no theorem yet bounds that conflicting weight from the network model.
+The voters are those of one slot, so an adversary whose latest votes on a rival branch outweigh them breaks the bound.
+Then at each fork on the path to the pending node, the child on that path outweighs every viable sibling (`Store.isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas`, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`).
+That theorem holds at any later slot, and it also counts votes for nodes below the pending node.
+Once the walk reaches the block, the two majorities suffice to select its viable full node over its empty node.
+The majorities do not replace the stake bound: with no boost, a sibling of weight 41 ETH beats a branch of 40 ETH, so the walk never reaches the block.
+`ProposalAt.extendsPayload_of_timely_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) combines the two steps.
+
+`ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes` (same file) follows the honest proposal through a time limit.
+For example, take a Gloas block at slot 100 and the honest proposal at slot 101 under the conditions above.
+Take a second set of honest voters who vote for the proposed child at the deadline of slot 101.
+Their votes must pass the committee check and share a target root.
+The delay bound applies to both slots, and the honest stores must agree on blocks at each root through the limit.
+
+Consider each event from the start of slot 102 through the limit where an honest receiver is up to date.
+By that event the receiver must have been up to date at the start of slot 102.
+At that boundary its store must hold the proposed child and read the same target checkpoint on it.
+At each such event the store must have a viable node of the child.
+The parent root of the anchor must name no block there.
+The store must also name a set of supporters, active and unslashed in its justified state.
+Each supporter is one of the second set of voters, or an honest validator whose latest vote there is from slot 102 or later.
+The stake of the supporters must exceed all stake against the child plus the applicable proposer boost in that store.
+The bound counts the boost against the child even when the boost goes to a descendant of the child.
+For example, 64 ETH beats 32 ETH of conflicting votes plus a boost of 16 ETH.
+A boost of 32 ETH instead would give a tie and fail the bound.
+Honest votes of later slots count as supporters, so the bound can keep holding as the adversary's votes accumulate over an epoch.
+
+The theorem derives support for the child from the votes at slot 101, even when later votes replace them.
+For example, with 32 slots per epoch, a voter from slot 101 can vote again at slot 128, in the next epoch.
+If the receiver counts that vote at slot 129, the voter chose its head strictly earlier, within the interval.
+Induction on time shows that this head descends from the child, so the new vote still supports the child.
+The same induction gives the support of each supporter whose latest vote is from slot 102 or later.
+Every head the receiver computes at such an event descends from the child's pending node and the parent's full node.
+This gives no finality guarantee.
+For instance, a justified checkpoint that conflicts with the child removes the child from the filtered tree.
+
+`VoteAt.head_full_of_timely` (same file) states the step of an honest attester of the next slot.
+This theorem assumes that the attester's head goes through the block.
+It also requires a viable full node and both majorities in the attester's store.
 It derives the verification of the payload in the same way.
 Either the head is then the full node of the block, and the vote names it with index 1.
 Or the head is a block of the next slot that builds on that full node, and the vote has index 0.
 During the next slot, the fork choice gives the empty and the full node of the block no weight, so these votes weigh on that choice only from the slot after.
-Reveal safety covers more cases than these, and no theorem states them yet:
 
-- a proposer of the next slot that is not honest, or that does not propose;
-- skipped slots after the block;
-- the child staying in the chain at later slots.
+`ProposalAt.extendsPayload_of_skipped_slots` (same file) covers one or more consecutive skipped slots.
+For example, take a block at slot 100, honest votes at the deadline of slot 101 and an honest proposal at slot 103.
+The voters hold the block and no child of it at slot 101.
+At proposal time the proposer holds no child of the block from slots 101 or 102.
+Blocks on other branches are allowed.
+In each store the head goes through the pending node of the block and its full node is viable.
+Each voter sees payload committee majorities for timeliness and data availability, so its vote names the block with index 1.
+
+The same delivery and agreement conditions as above apply to these votes.
+The delay bound must leave time for delivery before slot 102, the committee checks must pass and the proposer must read the same target checkpoints.
+The honest stores start at the common anchor and have no block collision through the proposal time.
+The parent root of the anchor names no block in the voters' stores or the proposer's store.
+The proposer must hold the block and be up to date at some event in slot 102 no later than the proposal.
+That event gives a lower bound of 101 on the slot of each selected voter's latest vote at proposal time.
+The theorem assumes that these voters have no committee duty in a later epoch before the proposal.
+In the example, no slot before 103 is in a later epoch than slot 101, so this assumption holds for every assignment.
+In the specification every active validator has a duty in each epoch.
+So the assumption fails once a whole epoch after the first skipped slot lies before the proposal.
+The theorem then reaches at most to the end of the epoch after the first skipped slot.
+So the theorem derives that each selected voter's latest vote still supports the full node.
+
+The selected voters must be active and unslashed in the proposer's justified state.
+If the empty node is viable, their stake must cover its weight, including any proposer boost it receives.
+`Store.isAncestor_full_getHead_of_empty_weight_le` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`) shows that the full node wins even on a tie at slot 103.
+It holds at every slot except the one after the block, where the payload committee decides instead.
+The proposal names the block at slot 100 as its parent and builds on the block hash in that block's bid.
+This result still assumes the ancestry of the pending node and the votes of the payload committee in the voters' stores.
+For one skipped slot, the proposal itself supplies the up-to-date event (`ProposalAt.extendsPayload_of_skipped_slot`).
+
+No theorem states these remaining cases of reveal safety:
+
+- A dishonest proposal in the next slot.
+- Several skipped slots after the block when a selected voter has a duty in a later epoch before the proposal.
+- Several skipped slots after the block when the proposer is not up to date with the block in the slot after the first skipped slot.
+- The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.
 
 `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
 `processBlock_paymentRelease_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives its effect on the payment of the parent.
@@ -14559,7 +14825,8 @@ Open means that the window holds it with a positive amount, or that the window h
 The rest of the block then releases nothing, and the payment is closed after the block.
 It takes the hypotheses of `processBlock_paymentRelease`, which bounds the release of any block from above.
 `ProposalAt.paymentRelease_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) joins `ProposalAt.extendsPayload_of_timely` and `processBlock_paymentRelease_of_full` for the honest proposal above.
-It also needs the builder debt invariant at the anchor state.
+`ProposalAt.isAncestor_getHead_of_votes` supplies the ancestry premise here too.
+The payment theorem also needs the builder debt invariant at the anchor state.
 The block must not be the anchor block.
 The state on which the proposal is processed has the bid of the block as its latest bid, and the slot of the block as the slot of its latest header.
 So the proposal applies the payload of the block, and its parent payload step queues the withdrawal of the bid of the block.
@@ -14601,11 +14868,17 @@ So from Electra the runs that meet `DrawsAtCap` are far shorter than the horizon
 In the random oracle model, `prEvent_querySearch_fails_le` bounds the chance that one balance-weighted search fails, for a fixed seed and `n` members, by `n * (1 - 2^-b)^k` with `k` the floor of `(2^64 - 1) / n`.
 That is a bound on a probability, not a fact about SHA-256, so `DrawsEnd` stays a hypothesis.
 No theorem sums the bound over the draws of a run: a draw input may equal the seed input of a slot, and the oracle search caches every draw input of its seed.
-`prEvent_queryProposerSearch_fails_le` (`Proofs/Accessors/ProposerRandomOracle.lean`) bounds the chance that the proposer search fails by `(1 - 2^-b)^(2^64 - 1)`, the bound with `n = 1`, for any order of the candidates.
-On the same draws, the proposer search ends whenever a search of one member ends.
-Before Gloas, the proposer draw of a slot runs that search on the shuffled order.
-`computeProposerIndex_eq_evalWithAnswerFn` shows that the oracle form of the search, on the shuffled order and answered by SHA-256, is the proposer draw, when there are between 1 and `2^40` candidates and each names a validator.
-The bound needs at least one candidate: a draw with none fails for any hash, so `DrawsEnd` also needs an active validator, unslashed from Gloas for the proposers, in each draw.
+In the random oracle model, `prEvent_queryProposerSearch_fails_le` (`Proofs/Accessors/ProposerRandomOracle.lean`) bounds the chance of a failed proposer search by `(1 - 2^-b)^(2^64 - 1)`, the bound with `n = 1`, for any order of the candidates.
+It assumes `DrawFits`, at least one candidate, a positive draw cap and no balance read above that cap.
+The cache must hold no draw input of the seed.
+On the same draws, the model finds a proposer whenever a search of one member succeeds.
+At a position outside the candidates, the model returns validator index zero, while `proposerSearch` returns an error.
+Before Gloas, the proposer draw of a slot uses a shuffle that keeps every position in range.
+`computeProposerIndex_eq_evalWithAnswerFn` shows that the model on this order, answered by SHA-256, gives the proposer draw.
+It assumes 1 to `2^40` candidates, at most 256 shuffle rounds, and that each candidate names a validator whose effective balance is the supplied balance.
+With no candidates, `computeProposerIndex` and `computeBalanceWeightedSelection` return `AccessorError.noCandidates` before the first draw.
+So `DrawsEnd` needs at least one active validator for each draw.
+From Gloas, each proposer draw needs at least one active validator who is unslashed.
 `processSlotsAcross_exists_ok_emptyGenesisState` shows that the hypotheses can hold together with an empty registry before Altair.
 `runHypotheses_of_quiet_altair` (`Proofs/Transition/Totality/RunFromAltair.lean`) gives `SignersEarly`, `DrawsAtCap` and `EpochLimitBeforeAltair` for a run from Altair that ends before the Electra fork epoch; `DrawsAtCap.drawsEnd` turns the second into `DrawsEnd`.
 It needs a state where no one has voted, every key is valid, every inactivity score is bounded, and one validator at the cap has a balance that covers the leak.
@@ -14701,11 +14974,18 @@ The next paragraph gives the first two from Fulu for the honest block of the liv
 An honest run need not keep the third either: a validator that signed in the previous epoch and exits at the epoch boundary is no longer active.
 `Run.signersAtEnds_of_noExitAtBoundary` (`Proofs/Transition/Totality/ChainRun.lean`) gives the third when `NoExitAtBoundary` holds at the state before each slot step of the `Run` that ends an epoch.
 `Run.signersAtEnds_of_noExitAtBoundary` also assumes well formed pending attestations at the first state, and before Altair a positive inclusion delay.
-No theorem shows `NoExitAtBoundary` along a `Run`, honest or not: the epoch transition can eject a validator, and the first state can hold exits.
+For an honest `Run` starting from Fulu and ending before PQ, `Run.Honest.noExitAtBoundary_iff` (`Proofs/NoExitAlongRuns.lean`) reduces `NoExitAtBoundary` at the last state to the registry of the first state, read at the epochs of the last state.
+The honest block of the liveness model carries no voluntary exit, no slashing and no request of the execution layer, so an exit comes only from the first registry or from an ejection.
+The theorem assumes activation no later than exit in the first state, and a last epoch below `FAR_FUTURE_EPOCH`.
+It also assumes no ejection whose exit the run could reach: at each slot step that ends an epoch whose epoch plus `MAX_SEED_LOOKAHEAD` is below the last epoch, each active, unslashed validator with no exit set has an effective balance above `EJECTION_BALANCE`.
+Under the same assumptions but the activation order, `Run.Honest.signersAtEnds_of_unscheduled` (same file) gives `Run.SignersAtEnds` when no unslashed validator of the first state has an exit scheduled within the epochs of the run.
+That assumption fails whenever the exit queue holds the exit of an unslashed validator that the run reaches.
+`Run.Honest.signersWithinActive_of_unexited` (same file) gives `SignersWithinActive` after `processSlot` at the last state, under the same assumptions but the activation order, when no unslashed validator of the first state has its exit at the last epoch.
+`exists_ejected_not_noExitAtBoundary` (same file) shows what the ejection assumption excludes: once an honest run from Fulu, ending before PQ, reaches the exit epoch of an epoch-end ejection, `NoExitAtBoundary` fails.
 `noExitAtBoundary_iff_of_upgradeToPq` (`Proofs/Transition/Totality/SignersUpgradePq.lean`) covers a `Run` that stays in the epoch of the upgrade to PQ, past genesis.
 There `NoExitAtBoundary` holds exactly when each unslashed validator active in the epoch before is active in the epoch of the upgrade, by the state before it, and holds a PQ registration.
 `not_signersWithinActive_of_upgradeToPq` (same file) gives a sufficient condition for `SignersWithinActive` to fail there once the roots of the slot are cached: the signers without a registration outweigh the active validators that did not sign.
-A block that is not honest can also carry voluntary exits, and from Electra the requests of a payload can exit a validator.
+No theorem shows `NoExitAtBoundary` along a `Run` before Fulu, along an honest `Run` that reaches PQ past the epoch of its upgrade, or along a `Run` whose blocks are not honest blocks of the liveness model, such as blocks with exits, slashings or requests of the execution layer.
 `ChainHolds.of_run` also takes the facts of the chain at the first state, the conditions of the chain (`ChainConditions`), a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the `Run` within the epochs of the chain.
 The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
 It holds when no block is counted, since the facts of a chain put the first state at or after the first slot of the chain.

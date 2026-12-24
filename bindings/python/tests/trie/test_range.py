@@ -3,11 +3,14 @@
 # Each key is the Keccak-256 hash of one byte, so the paths spread over the whole trie.
 # The reference trie in `trie_reference.py` builds the root and the proofs apart from EthLib.
 
+from collections.abc import Mapping
+
 import pytest
 
 from ethlib.cryptography import keccak
 from ethlib.errors import TrieError
 from ethlib.execution import trie
+from ethlib.serialization import rlp
 from raising import raises
 from trie_reference import Trie
 
@@ -191,3 +194,79 @@ def test_rejects_a_changed_inline_value() -> None:
     entries[4] = (entries[4][0], b"\x02")
     with raises(TrieError, _fault("mismatch")):
         trie.verify_range(CLOSE_TRIE.root, CLOSE[3], entries, proof)
+
+
+# Proofs built by hand from c and n of Appendix D of the Yellow Paper.
+# The first four break one rule of the nodes each.
+# A 32-byte reference is the Keccak-256 hash of the RLP of the node that it names.
+ONES = b"\x11" * 32
+# The leaf of ONES below the nibble 1: HP of its last 63 nibbles, then its value, in 35 bytes.
+ONES_LEAF: list[rlp.Item] = [b"\x31" + b"\x11" * 31, b"\x01"]
+ONES_LEAF_RLP = rlp.encode(ONES_LEAF)
+
+
+def _branch(children: Mapping[int, rlp.Item]) -> list[rlp.Item]:
+    """A branch with the given children and the empty value."""
+    return [children.get(nibble, b"") for nibble in range(16)] + [b""]
+
+
+def _proof_fault(fault: str) -> str:
+    """The message of a range whose proof fails with the error `fault`."""
+    return _fault(f"proof (EthLib.Execution.Trie.ProofError.{fault})")
+
+
+def _check_root(nodes: list[bytes], entries: list[tuple[bytes, bytes]]) -> bool:
+    """Check a range from zero, with the first node as the root."""
+    return trie.verify_range(keccak.keccak256(nodes[0]), ZERO, entries, nodes)
+
+
+def test_rejects_an_inline_node_of_32_bytes_or_more() -> None:
+    # The root holds the leaf of 35 bytes inside it, where n holds it by its hash.
+    # A second child keeps the root from being a sparse branch.
+    nodes = [rlp.encode(_branch({1: ONES_LEAF, 2: keccak.keccak256(b"")}))]
+    with raises(TrieError, _proof_fault("inlineNode (size := 35)")) as error:
+        _check_root(nodes, [(ONES, b"\x01")])
+    assert error.value.code == 204
+
+
+def test_rejects_a_hashed_node_under_32_bytes() -> None:
+    # Two keys share 63 nibbles; the branch below their run encodes in 22 bytes.
+    keys = [bytes(31) + b"\x01", bytes(31) + b"\x02"]
+    entries = [(key, b"\x01") for key in keys]
+    branch = rlp.encode(_branch({1: [b"\x20", b"\x01"], 2: [b"\x20", b"\x01"]}))
+    # The honest extension holds the branch inside it.
+    honest = [rlp.encode([b"\x10" + bytes(31), rlp.decode(branch)])]
+    assert _check_root(honest, entries) is False
+    # n holds a node by its hash only from 32 bytes on.
+    nodes = [rlp.encode([b"\x10" + bytes(31), keccak.keccak256(branch)]), branch]
+    with raises(TrieError, _proof_fault("hashedNode (size := 22)")):
+        _check_root(nodes, entries)
+
+
+def test_rejects_a_sparse_branch() -> None:
+    # The root sets one child and no value, where c builds a leaf.
+    nodes = [rlp.encode(_branch({1: keccak.keccak256(ONES_LEAF_RLP)})), ONES_LEAF_RLP]
+    with raises(TrieError, _proof_fault("sparseBranch")):
+        _check_root(nodes, [(ONES, b"\x01")])
+
+
+def test_rejects_an_extension_over_a_leaf() -> None:
+    # The root is an extension of the nibble 1 whose child is the leaf, where c builds a branch.
+    nodes = [rlp.encode([b"\x11", keccak.keccak256(ONES_LEAF_RLP)]), ONES_LEAF_RLP]
+    with raises(TrieError, _proof_fault("extensionChild")):
+        _check_root(nodes, [(ONES, b"\x01")])
+
+
+# Entries off an extension, and a leaf whose empty value sets no key.
+def test_rejects_entries_off_the_run_of_an_extension() -> None:
+    # The root is an extension of the nibble 5, but the last entry starts with the nibble 6.
+    keys = [b"\x5a" + ONES[1:], b"\x6a" + ONES[1:]]
+    nodes = [rlp.encode([b"\x15", keccak.keccak256(b"")])]
+    with raises(TrieError, _fault("mismatch")):
+        _check_root(nodes, [(key, b"\x01") for key in keys])
+
+
+def test_leaf_with_empty_value_sets_no_key() -> None:
+    # The root is a leaf of ONES with the empty value, which sets no key, as in a proof of one key.
+    nodes = [rlp.encode([b"\x20" + ONES, b""])]
+    assert _check_root(nodes, []) is False

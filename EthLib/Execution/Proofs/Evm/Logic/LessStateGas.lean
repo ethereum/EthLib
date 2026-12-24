@@ -81,9 +81,10 @@ variable {R : M → M → Prop}
 private def DomRel (R : M → M → Prop) (low hi : Evm fork M) : Prop :=
   hi = setMeter low hi.gas ∧ R low.gas hi.gas
 
--- The higher run matches each result of the lower one but an error or a stopped frame with one.
+-- The higher run matches each lower result but an error, or a halt with an error and no output.
 private def DomSim (R : M → M → Prop) (a b : Except EvmError (Evm fork M)) : Prop :=
-  ∀ x, a = .ok x → (x.running = false → x.error = none) → ∃ y, b = .ok y ∧ DomRel R x y
+  ∀ x, a = .ok x → (x.running = false → x.error = none ∨ x.output ≠ .empty) →
+    ∃ y, b = .ok y ∧ DomRel R x y
 
 section
 omit [GasMeter M]
@@ -130,7 +131,9 @@ private theorem keepReadsSim {a b : Evm fork M} {x y : Except EvmError (Evm fork
     split at hc
     · cases hc
     · cases hc
-      cases clean rfl
+      rcases clean rfl with h | h
+      · cases h
+      · exact absurd rfl h
   | ok x =>
     obtain ⟨z, hz, rel⟩ := h c hc clean
     exact ⟨z, by rw [hz]; rfl, rel⟩
@@ -523,17 +526,18 @@ private theorem instrSafe (laws : MeterDomLaws R) (ho : instruction fork op = so
 omit [GasMeter M] in
 private theorem nextSim {x y : Except EvmError (Evm fork M)} (h : DomSim R x y) :
     ((∃ e, StepResult.next <$> x = .error e) ∨
-      ∃ b, StepResult.next <$> x = .ok (.next b) ∧ b.running = false ∧ b.error ≠ none) ∨
+      ∃ b, StepResult.next <$> x = .ok (.next b) ∧ b.running = false ∧ b.error ≠ none ∧
+        b.output = .empty) ∨
     ∃ c d, (StepResult.next <$> x) = .ok (.next c) ∧
       (StepResult.next <$> y) = .ok (.next d) ∧ DomRel R c d := by
   cases x with
   | error => exact .inl (.inl ⟨_, rfl⟩)
   | ok a =>
-    by_cases ok : a.running = false → a.error = none
+    by_cases ok : a.running = false → a.error = none ∨ a.output ≠ .empty
     · obtain ⟨d, rfl, rel⟩ := h a rfl ok
       exact .inr ⟨a, d, rfl, rfl, rel⟩
     · exact .inl (.inr ⟨a, rfl, Classical.byContradiction fun ne => ok fun hf => (ne hf).elim,
-        fun he => ok fun _ => he⟩)
+        fun he => ok fun _ => .inl he, Classical.byContradiction fun ho => ok fun _ => .inr ho⟩)
 
 end Laws
 
@@ -616,7 +620,7 @@ theorem StateGasRelated.stepFails_or_step {fork : Fork} {extraGas extraReservoir
       | none => rw [ho] at has; cases has
   · exact .inr ⟨_, _, rfl, rfl, rfl, hr⟩
 
-/-- A path of allowed steps from the higher frame is matched by the clean run of the lower one.
+/-- A path of allowed steps from the higher frame is matched by a lower run that does not fail.
 
 The run reaches a frame related to the end of the path, and the loop runs it to the same frame. -/
 theorem StateGasRelated.reaches_low {fork : Fork} {bound extraGas extraReservoir : Nat}
@@ -630,8 +634,8 @@ theorem StateGasRelated.reaches_low {fork : Fork} {bound extraGas extraReservoir
     (w : GasMeter.gasHeld low.gas ≤ bound)
     -- The loop runs `low` to the frame `s`.
     (run : runFrame (step fork) (step_decreases fork) bound runChild low w = .ok s)
-    -- The frame `s` has no error.
-    (clean : s.error = none) :
+    -- The frame `s` has no error, or it has an output.
+    (clean : s.error = none ∨ s.output ≠ .empty) :
     -- A frame `m` related to `z` runs to `s` too.
     ∃ (m : Evm fork StateGasMeter) (wm : GasMeter.gasHeld m.gas ≤ bound),
       StateGasRelated extraGas extraReservoir m z ∧
@@ -646,7 +650,8 @@ theorem StateGasRelated.reaches_low {fork : Fork} {bound extraGas extraReservoir
       exact h
     obtain ⟨c, d, nx, ny, cd⟩ :=
       (rel.stepFails_or_step allowed).resolve_left fun fails =>
-        error_ne_none_of_stepFails go fails run clean
+        let failed := failed_of_stepFails go fails run
+        clean.elim failed.1 fun o => o failed.2
     have eq : d = y := Step.deterministic (.next first.1.running ny) first.1
     subst d
     have edge : Step fork low c := .next go nx
@@ -669,8 +674,8 @@ theorem StateGasRelated.low_of_halts_or_stuck {fork : Fork} {bound extraGas extr
     (w : GasMeter.gasHeld low.gas ≤ bound)
     -- The loop runs `low` to the frame `s`.
     (run : runFrame (step fork) (step_decreases fork) bound runChild low w = .ok s)
-    -- The frame `s` has no error.
-    (clean : s.error = none) :
+    -- The frame `s` has no error, or it has an output.
+    (clean : s.error = none ∨ s.output ≠ .empty) :
     -- The frame `s` is related to a stopped frame `z` of `Q`.
     ∃ z, StateGasRelated extraGas extraReservoir s z ∧ z.running = false ∧ Q z := by
   obtain ⟨z, path, hz⟩ := triple hi pre
@@ -681,6 +686,7 @@ theorem StateGasRelated.low_of_halts_or_stuck {fork : Fork} {bound extraGas extr
       Except.ok.inj ((runFrame_of_running_eq_false (same.trans stop)).symm.trans ms)
     subst m
     exact ⟨z, mr, stop, q⟩
-  · exact absurd clean (error_ne_none_of_stepFails (same.trans go) (stuck m mr) ms)
+  · have failed := failed_of_stepFails (same.trans go) (stuck m mr) ms
+    exact absurd failed.2 (clean.elim (fun e => absurd e failed.1) id)
 
 end EthLib.Execution.Evm.Logic

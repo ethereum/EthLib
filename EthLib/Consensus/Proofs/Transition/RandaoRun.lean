@@ -77,12 +77,7 @@ private theorem randaoMixes_upgradeNext {pre : ForkedBeaconState preset}
           rfl) compounded
     have one := foldlM_ok_rel MixesEq (fun _ => rfl) trans
       (fun _ _ _ ok => by
-        simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-          Except.ok.injEq] at ok
-        obtain ⟨_, _, _, -, _, -, _, balanced, _, validated, rfl⟩ := ok
-        obtain ⟨_, rfl⟩ := setBalance_ok balanced
-        rw [setValidator_eq_setValidatorAt] at validated
-        obtain ⟨_, rfl⟩ := setValidatorAt_ok validated
+        obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
         rfl) queuedOk
     exact trans one two
   case pectra =>

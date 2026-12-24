@@ -637,7 +637,7 @@ private theorem boundaryFrom_next {code : ByteArray} {start pc : Nat}
   | step h _ ih => exact .step h (ih inside)
 
 /-- The opcode after an opcode position starts in the code or past its end. -/
-private theorem next_boundary {code : ByteArray} {pc : Nat} (boundary : pc ∈ opcodePositions code) :
+theorem next_boundary {code : ByteArray} {pc : Nat} (boundary : pc ∈ opcodePositions code) :
     code.size ≤ nextOpcode code pc ∨ nextOpcode code pc ∈ opcodePositions code := by
   by_cases fits : nextOpcode code pc < code.size
   · exact .inr (mem_opcodePositions_iff.mpr
@@ -645,7 +645,7 @@ private theorem next_boundary {code : ByteArray} {pc : Nat} (boundary : pc ∈ o
   · exact .inl (Nat.le_of_not_gt fits)
 
 /-- A success at an opcode position moves on to an opcode position, or past the end. -/
-private theorem landing {low after : Evm fork Nat} {op : Op}
+theorem landing {low after : Evm fork Nat} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
     (boundary : low.pc ∈ opcodePositions low.code)
     (decoded : Op.decode (byteAtOrZero low.code low.pc) = some op)
@@ -700,13 +700,21 @@ private theorem poolUnread_next {low after : Evm fork Nat} {op : Op}
     rw [(isValidJumpDest_iff.mp hj).2] at next
     exact absurd next (by decide)
 
-/-- Checked code with the flags of its scan, at an opcode position when the frame runs.
+/-- A running frame has its counter past the end of its code, or at an opcode position. -/
+def AtOpcode {M : Type} (evm : Evm fork M) : Prop :=
+  evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code
+
+/-- Each opcode of the code is one that the meter supports.
+
+The frame has the jump destinations of its code.
+
+When the frame runs, its counter is at an opcode position or past the end of the code.
 
 The frame reads no state gas pool. -/
 def MeterReady (evm : Evm fork Nat) : Prop :=
   SupportedCode evm.code = true ∧
     evm.validJumpDestinations = validJumpDestinations evm.code ∧
-    (evm.running = true → evm.code.size ≤ evm.pc ∨ evm.pc ∈ opcodePositions evm.code) ∧
+    AtOpcode evm ∧
     PoolUnread evm
 
 /-- The frame under the state gas meter covers the frame under one counter.

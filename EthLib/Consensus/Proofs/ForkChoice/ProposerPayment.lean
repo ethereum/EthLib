@@ -1,8 +1,13 @@
 module
 
+public import EthLib.Consensus.Proofs.ForkChoice.HonestProposalHead
 public import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
 public import EthLib.Consensus.Proofs.ProposerPayment
+public import EthLib.Consensus.Proofs.Transition.IncludedJustification
 
+import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
+import EthLib.Consensus.Proofs.ForkChoice.ProposalRun
+import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 import EthLib.Consensus.Proofs.HonestAggregation
 
 /-!
@@ -12,11 +17,13 @@ Honest committee members whose stores head a block at its attestation deadline v
 
 Along a run, their votes in the epoch of its slot are same-slot votes at that slot.
 
-From Gloas, once their stake reaches the quorum, the end of the next epoch releases its payment.
+From Gloas, a funded payment at quorum joins the builder withdrawal queue when the next epoch ends.
 
-[EIP-7732] states this as proposer unconditional payment; here the network model gives its votes.
+A timely honest proposal gives that head under synchrony and assumptions on the fork choice.
 
-The duties of honest validators follow §2 of the fast confirmation paper, [arXiv 2405.00549v4][fcr].
+[EIP-7732] calls this property proposer unconditional payment.
+
+See [arXiv 2405.00549v4][fcr] §2 for the network and §3.1 for the LMD-GHOST fork choice.
 
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
 [fcr]: https://arxiv.org/abs/2405.00549v4
@@ -172,5 +179,320 @@ theorem Execution.slotPaymentReleased_of_headAtDeadline
         signedVotes i member u w step contains data vote epochEq
       ⟨voted.1, voted.2.2⟩)
     balanceLe holds computed ends following reaches
+
+/-! ## From proposal to payment -/
+
+section SynchronousProposal
+
+open Serialization.Ssz
+
+variable {v : ValidatorIndex} {slot : Slot} {time n Δ : ℕ} {due : UInt64}
+  {signed : SignedBeaconBlock preset fork} {root : Root}
+  {anchor : Store preset}
+  -- The network runs the fork choice from Gloas.
+  (network : .glamsterdam ≤ fork)
+  -- The anchor state and block give the initial store.
+  (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+  -- All honest stores start from that anchor.
+  (start : ∀ w ∈ J, e.start w = anchor)
+  -- The anchor state satisfies the invariant.
+  (sound : Invariant anchorState)
+  -- The state is at least as recent as the anchor block.
+  (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+  -- The anchor block commits to a nonzero state root.
+  (nonzeroState : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
+  -- The state keeps two epochs of block roots.
+  (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+  -- The anchor is early enough to read the dependent root of the epoch.
+  (anchorEarly : ∀ dependentSlot,
+    computeShufflingDependentSlot preset (computeEpochAtSlot preset slot) = .ok dependentSlot →
+      anchorBlock.slot ≤ dependentSlot)
+  -- The proposer is honest.
+  (proposer : v ∈ J)
+  -- It sends the block at the start of the slot.
+  (proposal : ProposalAt e v slot time n signed)
+  -- The proposed block hashes to `root`.
+  (rooted : SszType.hashTreeRoot signed.message = .ok root)
+  -- Its root differs from the value for no boost.
+  (nonzero : root ≠ Vector.replicate 32 0)
+  -- An assumption on the proposer, which its duty implies: it sends one block for this slot.
+  (uniqueSend : ∀ i (other : SignedBeaconBlock preset fork),
+    e.events i = .send v (.block other) → other.message.slot = slot → other = signed)
+  -- Only the named honest proposer can send its block first.
+  (unforged : UnforgedProposals e)
+  -- The network delivers honest messages within the delay bound.
+  (sync : e.Synchronous Δ)
+  -- The deadline falls `due` milliseconds after the start of the slot.
+  (dueOk : getAttestationDueMs config fork = .ok due)
+  -- This deadline falls within the slot.
+  (inSlot : due < config.SLOT_DURATION_MS)
+  -- An assumption on roots: honest stores agree on blocks they both hold through the deadline.
+  (clear : ¬ HonestCollision (e := e) (time + due.toNat))
+  -- Track a set of voters.
+  (voters : Finset ValidatorIndex)
+  -- Each tracked voter is honest.
+  (honest : ∀ u ∈ voters, u ∈ J)
+  -- Each voter is up to date at or after the delivery bound and strictly before the deadline.
+  (processed : ∀ u ∈ voters, ∃ j, time + Δ ≤ (e.world j).time ∧
+    (e.world j).time < time + due.toNat ∧
+    UpToDate config checks sources (e.world j).time ((e.world j).view u) ((e.world j).state u) ∧
+    -- An assumption: up-to-date honest receivers admit delayed blocks that pass validation.
+    BlocksAdmitted e 0 Δ (e.world j).time ∧
+    -- The same assumption for the proposal, which is fresh when sent.
+    (∀ state, ((e.world j).state u).validateOnBlock config checks sources signed root = .ok state →
+      ∃ after, ((e.world j).state u).onBlock config checks sources signed = .ok after) ∧
+    -- An assumption: the voter has the finalized checkpoint the proposer had when sending.
+    ((e.world j).state u).finalizedCheckpoint = ((e.world n).state v).finalizedCheckpoint ∧
+    -- An assumption on the adversary: the voter's blocks of the slot name that proposer.
+    (∀ (r : Root) (b : BeaconBlock preset fork), ((e.world j).state u).blocks[r]? = some ⟨fork, b⟩ →
+      b.slot = slot → b.proposerIndex = v) ∧
+    -- An assumption on roots: no held block collides with the proposal.
+    ∀ b, ((e.world j).state u).blocks[root]? = some ⟨fork, b⟩ →
+      SszType.hashTreeRoot b = .ok root → b = signed.message)
+  -- An assumption on the head, at each earlier event where the voter lacks the proposal:
+  (ancestry : ∀ u ∈ voters, ∀ m, (e.world m).time < time + due.toNat →
+    let store := (e.world m).state u
+    store.blocks[root]? = none →
+    (∃ parent, store.blocks[signed.message.parentRoot]? = some parent) →
+    store.getCurrentSlot config = .ok slot →
+    -- Either the head is the parent or both descend from a block at or above the dependent slot.
+    ∃ head,
+      store.getHead config (config.consensusForkAtEpoch (computeEpochAtSlot preset slot)) =
+        .ok head ∧
+      (head.root = signed.message.parentRoot ∨ ∃ dependentSlot common block,
+        computeShufflingDependentSlot preset (computeEpochAtSlot preset slot) = .ok dependentSlot ∧
+        store.blocks[common]? = some block ∧ dependentSlot ≤ block.slot ∧
+        store.isAncestor fork { root := head.root } { root := common } = .ok true ∧
+        store.isAncestor fork { root := signed.message.parentRoot } { root := common } = .ok true))
+  -- An assumption on roots: an up-to-date voter at the deadline lacks the anchor's parent.
+  (atDeadline : ∀ u ∈ voters, ∀ k,
+    IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
+    UpToDate config checks sources (e.world k).time ((e.world k).view u) ((e.world k).state u) →
+    let store := (e.world k).state u
+    ∀ nodes, store.getFilteredNodeTree config fork = .ok nodes →
+    store.blocks[anchorBlock.parentRoot]? = none ∧
+      -- An assumption: once it holds and boosts the proposal, that is viable and boosted.
+      (store.blocks[root]? = some ⟨fork, signed.message⟩ → store.proposerBoostRoot = root →
+        { root } ∈ nodes ∧ store.shouldApplyProposerBoost config fork = .ok true ∧
+        -- Its decision on the parent payload agrees with the head the proposer built on.
+        (∀ parentHead extend, ((e.world n).state v).getHead config fork = .ok parentHead →
+          store.shouldExtendPayload config fork signed.message.parentRoot = .ok extend →
+          extend = (parentHead.payloadStatus == .full)) ∧
+        -- An assumption: votes against the pending node weigh less than the boost.
+        ∃ score, store.getProposerScore config = .ok score ∧
+          ∀ stateFork state,
+            store.checkpointState store.justifiedCheckpoint = .ok ⟨stateFork, state⟩ →
+          ∀ lower, store.stakeAgainstNode fork lower state root < score.toNat))
+
+include network anchored start sound anchorSlot nonzeroState window anchorEarly proposer proposal
+  rooted nonzero uniqueSend unforged sync dueOk inSlot clear voters honest processed ancestry
+  atDeadline
+
+/-- At the deadline, every head that an up-to-date tracked voter reads has the proposal's root. -/
+theorem Execution.headAtDeadline_of_synchronous_proposal :
+    -- Take any tracked voter and any event at the deadline of the slot.
+    ∀ u ∈ voters, ∀ k, IsAttestationDeadline fork config genesisTimeMs slot (e.world k).time →
+      -- Its store is up to date.
+      UpToDate config checks sources (e.world k).time ((e.world k).view u) ((e.world k).state u) →
+      -- Every successful head read there gives the root of the proposal.
+      ∀ head, Store.getHead config ((e.world k).state u) fork = .ok head → head.root = root := by
+  intro u member k deadline ready head found
+  have receiver := honest u member
+  obtain ⟨j, arrived, early, caught, admitted, fresh, finalized, names, distinct⟩ :=
+    processed u member
+  -- The strict time bound puts the processing event before every event at the deadline.
+  have atTime : (e.world k).time = time + due.toNat := by
+    obtain ⟨begin, beginOk, rfl⟩ := proposal.atStart
+    obtain ⟨begin', due', startOk, dueOk', eq⟩ := deadline
+    rw [beginOk, Except.ok.injEq] at startOk
+    rw [dueOk, Except.ok.injEq] at dueOk'
+    rwa [← startOk, ← dueOk'] at eq
+  have earlier : j < k := Nat.lt_of_not_ge fun le =>
+    (Nat.not_le_of_lt early) (atTime.ge.trans (e.monotone_time le))
+  -- A processing event in this interval also puts the delay below the deadline offset.
+  have fits : Δ < due.toNat := Nat.lt_of_add_lt_add_left (lt_of_le_of_lt arrived early)
+  have positive : 0 < due := UInt64.lt_iff_toNat_lt.mpr (sync.1.trans fits)
+  -- The proposer's genesis time and the voter's clock put the deadline in the proposal slot.
+  have genesis := e.genesisTimeMs_eq_of_honest start proposer proposal.genesis receiver k
+  have current := getCurrentSlot_of_attestationDeadline genesis ready.1 deadline dueOk inSlot
+  have forward := e.forwardReachable
+    (fun w hw => (start w hw) ▸ Store.ForwardReachable.anchor anchored)
+  -- Reachability and the two epochs of history give the voter its finalized block.
+  have known := (forward j u receiver).reachable.finalized_known sound anchorSlot
+    preset.slotsPerEpoch_toNat_pos window nonzeroState
+  -- Synchrony delivers the parent and proposal, and the common checkpoint excludes a conflict.
+  have accepted := (proposal.onBlock_ok_of_synchronous anchored start sync proposer receiver
+      rooted arrived caught known admitted fresh).resolve_right fun
+    | .inl conflict => conflict (finalized ▸ proposal.finalizedOnChain)
+    | .inr ⟨a, ha, b, hb, i, l, hi, hl, clash⟩ =>
+      clear ⟨a, ha, b, hb, i, l, hi.trans early.le, hl.trans early.le, clash⟩
+  -- A collision with the proposal itself need not be a collision between two stores.
+  have held := (proposal.held_of_synchronous anchored start sync proposer receiver rooted arrived
+      caught accepted).resolve_right fun ⟨b, stored, different, hash⟩ =>
+    different (distinct b stored hash)
+  -- The anchor predates the slot, since the proposer built on an older head.
+  obtain ⟨_, _, _, _, -, parentHeld, older, -⟩ := proposal.names
+  have before := UInt64.lt_of_le_of_lt
+    ((forward n v proposer).reachable.anchorSlot_le anchorSlot parentHeld) older
+  -- Any block of the slot held by the voter therefore came from a send.
+  have unique : ∀ r block, ((e.world j).state u).blocks[r]? = some block →
+      block.slot = slot → r = root := by
+    intro r block stored atSlot
+    rcases e.exists_signed_of_blocks stored with ⟨initial, -⟩ |
+        ⟨other, _, _, viewed, rfl, hash, -⟩
+    · obtain ⟨_, -, blocks, -⟩ := getForkchoiceStore_maps anchored
+      rw [start u receiver, blocks, Std.TreeMap.getElem?_insert] at initial
+      split at initial
+      · rw [← Option.some.inj initial] at atSlot
+        exact (UInt64.ne_of_lt before atSlot).elim
+      · simp at initial
+    -- The named proposer sent the block, even if another validator relayed it to the voter.
+    · have named := names r _ stored atSlot
+      obtain ⟨i, sent⟩ := unforged.exists_send_of_mem_sent (e.view_subset_sent j u viewed)
+        (named ▸ proposer)
+      rw [named] at sent
+      have same := uniqueSend i other sent atSlot
+      rw [same, rooted, Except.ok.injEq] at hash
+      exact hash.symm
+  -- The successful head read supplies the filtered tree.
+  obtain ⟨nodes, -, tree, -⟩ := Store.getHead_leaf found
+  obtain ⟨unknown, conditions⟩ := atDeadline u member k deadline ready nodes tree
+  -- No other block took the boost in this slot, and the dependent roots agree at admission.
+  obtain ⟨lower, boosted, leaf⟩ := boosted_leaf_of_proposal anchored anchorSlot start proposer
+    receiver proposal rooted nonzero dueOk positive inSlot early held
+    (fun m le absent parent now =>
+      ⟨e.dependentRoots_of_common anchored anchorSlot start receiver (le.trans earlier.le) unknown
+        (Store.exists_computeShufflingDependentSlot slot) anchorEarly
+        (ancestry u member m (lt_of_le_of_lt (e.monotone_time le) early) absent parent now),
+        e.proposerBoostRoot_eq_zero_of_unique le (forward m u receiver) unique absent now⟩)
+    earlier.le current unknown
+  -- The voter still holds the proposal, and the boost score uses the justified state.
+  have blockSlot : ForkedBeaconBlock.slot ⟨fork, signed.message⟩ = slot := proposal.inSlot
+  have kept := e.blocks_of_le earlier.le held
+  obtain ⟨viable, applies, payload, score, scoreOk, light⟩ := conditions kept boosted
+  obtain ⟨⟨stateFork, state⟩, justified, -⟩ := bind_ok_iff.mp scoreOk
+  refine Store.getHead_root_eq_of_boost_of_gloas lower network justified tree viable boosted
+    applies scoreOk kept (blockSlot ▸ current) ?_ (light stateFork state justified lower) leaf found
+  -- The proposer built on its head's payload node, and both stores agree on the parent block.
+  intro parent extend heldParent decision
+  obtain ⟨parentHead, block, chosen, -, built, status⟩ := proposal.onHead
+  have agree := (e.blocksAgree_or_collision (time + due.toNat)).resolve_right clear
+  have sentBy : (e.world n).time ≤ time + due.toNat :=
+    proposal.atTime.le.trans (Nat.le_add_right _ _)
+  have same := agree v proposer u receiver n k sentBy atTime.le _ block parent built heldParent
+  rw [← same, status]
+  exact payload parentHead extend chosen decision
+
+variable
+    -- The payment quorum is at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    {x : ForkedBeaconState preset} {endFork : Fork} {middle next : BeaconState preset endFork}
+    -- The run goes from `x` to `middle`.
+    (run : Run config checks x { fork := endFork, state := middle })
+    -- The run starts at Gloas or later.
+    (gloasStart : .glamsterdam ≤ x.fork)
+    -- It ends at Gloas or later.
+    {gloas : .glamsterdam ≤ endFork}
+    -- The run starts after the proposal slot.
+    (started : slot < x.state.slot)
+    -- No payload paid the bid and no slashing cancelled it.
+    (funded : 0 <
+      ({ fork := endFork, state := middle } : ForkedBeaconState preset).slotPaymentAmount slot)
+    -- Before each step, the state reads the proposal root at the slot if it is not slot zero.
+    (atSlot : ∀ u w, ∀ step : Step config checks u w, run.Contains step →
+      slot ≠ 0 → getBlockRootAtSlot u.state slot = .ok root ∧
+        -- A different root at the preceding slot shows that the slot is not empty.
+        ∃ prevRoot, getBlockRootAtSlot u.state (slot - 1) = .ok prevRoot ∧ prevRoot ≠ root)
+    -- Every tracked voter belongs to a committee of the slot.
+    (assigned : ∀ u ∈ voters, ∃ index, assignment.committee u slot = some index)
+    -- The voters start with no flags for the epoch of the slot.
+    (unflagged : ∀ i ∈ voters, x.slotEpochFlags slot i = some 0)
+    -- At the end of the run, each voter has a nonzero flag in that epoch.
+    (flagged : ∀ i ∈ voters, ∃ flags,
+      ({ fork := endFork, state := middle } : ForkedBeaconState preset).slotEpochFlags slot i =
+        some flags ∧ flags ≠ 0)
+    -- The last state reads this root at the first slot of the proposal epoch.
+    {targetRoot : Root}
+    (target : getBlockRoot middle (computeEpochAtSlot preset slot) = .ok targetRoot)
+    -- Each voter attests to that checkpoint in a block of this run.
+    (included : ∀ i ∈ voters,
+      run.IncludesTargetVote { epoch := computeEpochAtSlot preset slot, root := targetRoot } i)
+    -- Give each voter a lower bound on its effective balance.
+    (balance : ValidatorIndex → Nat)
+    -- The bound holds before each step of the run.
+    (balanceLe : ∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
+      ∀ validator, u.state.validators.data[i.toNat]? = some validator →
+        balance i ≤ validator.effectiveBalance.toNat)
+    -- Each tracked vote of the epoch in the run was sent in the execution.
+    (signedVotes : HonestEpochVotesSent e run voters slot)
+    -- The payment facts hold just before the epoch ends.
+    (holds : PaymentFacts middle gloas)
+    -- The slot step advances from `middle` to `next`.
+    (computed : advanceSlot config checks middle = .ok next)
+    -- The step ends an epoch.
+    (ends : next.slot % preset.SLOTS_PER_EPOCH = 0)
+    -- That epoch follows the epoch of the proposal.
+    (following : (computeEpochAtSlot preset slot).toNat + 1 = (getCurrentEpoch middle).toNat)
+    -- The initial weight and the voters' stake reach the quorum read on `middle`.
+    (reaches : ∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum →
+      quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters)
+
+include positive apart run gloasStart started funded atSlot assigned unflagged balance balanceLe
+  signedVotes holds computed ends following reaches
+
+include flagged in
+/-- The end of the next epoch queues the funded payment once its weight reaches the quorum. -/
+theorem Execution.slotPaymentReleased_of_synchronous_proposal :
+    -- The step queues the withdrawals of the released slots.
+    ∃ released, PaymentRelease middle next gloas released ∧
+      -- Those slots include the proposal slot.
+      slot ∈ released :=
+  e.slotPaymentReleased_of_headAtDeadline positive apart run gloasStart started funded atSlot
+    voters balance honest assigned
+    (e.headAtDeadline_of_synchronous_proposal network anchored start sound anchorSlot
+      nonzeroState window anchorEarly proposer proposal rooted nonzero uniqueSend unforged sync
+      dueOk inSlot clear voters honest processed ancestry atDeadline)
+    unflagged flagged balanceLe signedVotes holds computed ends following reaches
+
+include target included in
+/-- Votes included by the end of the next epoch suffice to queue the funded payment at quorum.
+
+The run stays on one fork; a run across an upgrade is not covered. -/
+theorem Execution.slotPaymentReleased_of_included_votes
+    -- The run stays on one fork, so no upgrade separates a vote from its end.
+    (oneFork : endFork = x.fork) :
+    -- The step queues the withdrawals of the released slots, including the proposal slot.
+    ∃ released, PaymentRelease middle next gloas released ∧ slot ∈ released := by
+  refine e.slotPaymentReleased_of_synchronous_proposal network anchored start sound anchorSlot
+    nonzeroState window anchorEarly proposer proposal rooted nonzero uniqueSend unforged sync
+    dueOk inSlot clear voters honest processed ancestry atDeadline positive apart run gloasStart
+    started funded atSlot assigned unflagged ?_ balance balanceLe signedVotes holds computed ends
+    following reaches
+  intro i member
+  have altair : .altair ≤ endFork := Nat.le_trans (by decide) gloas
+  -- Wherever the vote is included, its target flag is in the previous epoch's list at the end.
+  obtain ⟨active, flags, found, set⟩ := run.targetFlag_of_included apart oneFork altair
+    following.symm.le target (included i member)
+  have inside := lt_size_of_mem_getActiveValidatorIndices active
+  have earlier : computeEpochAtSlot preset slot ≠ getCurrentEpoch middle :=
+    UInt64.ne_of_lt (UInt64.lt_iff_toNat_lt.mpr following.le)
+  have previous : computeEpochAtSlot preset slot = getPreviousEpoch middle := by
+    apply UInt64.toNat_inj.mp
+    rw [getPreviousEpoch_toNat]
+    omega
+  -- A byte with the target bit set is not zero.
+  refine ⟨flags, ?_, ?_⟩
+  · dsimp only at found inside
+    rw [beq_eq_false_iff_ne.mpr earlier] at found
+    simp only [ForkedBeaconState.slotEpochFlags, altair, inside, earlier, ↓reduceIte,
+      ite_eq_left previous]
+    exact found
+  · intro zero
+    subst flags
+    exact absurd set (by decide)
+
+end SynchronousProposal
 
 end EthLib.Consensus.Models.Network

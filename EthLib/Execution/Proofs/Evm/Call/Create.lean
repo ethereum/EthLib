@@ -58,6 +58,27 @@ theorem createNewAccountStateGas_of_glamsterdam (h : fork ≥ .glamsterdam)
   by_cases alive : state.isAccountAlive address <;>
     simp [createNewAccountStateGas, h, alive]
 
+/-- An address that a creation collides with is alive, so it takes no state gas of a new account.
+
+The refill of a collision, by EIP-8037, is then a refill of 0. -/
+theorem createNewAccountStateGas_of_accountDeployable_eq_false {state : TransactionState}
+    {address : Address} (h : state.accountDeployable address = false) :
+    createNewAccountStateGas fork state address = 0 := by
+  have alive : state.isAccountAlive address = true := by
+    unfold State.TransactionState.accountDeployable State.TransactionState.getAccount at h
+    unfold State.TransactionState.isAccountAlive
+    cases hacc : state.getAccountOptional address with
+    | none =>
+      rw [hacc] at h
+      simp [State.EMPTY_ACCOUNT] at h
+    | some account =>
+      rw [hacc] at h
+      simp only [Option.getD_some] at h
+      simp only [bne_iff_ne, ne_eq]
+      rintro rfl
+      simp [State.EMPTY_ACCOUNT] at h
+  simp only [createNewAccountStateGas, alive, not_true_eq_false, and_false, ite_false]
+
 /-! ## The first checks -/
 
 /-- A creation that fails its first checks runs no message and pushes 0. -/

@@ -506,11 +506,8 @@ private theorem processJustificationAndFinalization
 private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.queuePreActivation state electra index = .ok after) :
     SameSyncCommittees state after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, set₁, _, set₂, rfl⟩ := ok
-  have kept := of_writes ((writesRegistry_setBalance set₁).trans (writesRegistry_setValidator set₂))
-  exact kept
+  obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
+  exact of_writes .of_eq
 
 private theorem queueCompoundingExcess {electra : .pectra ≤ fork} {index : Nat}
     (ok : Consensus.queueCompoundingExcess state electra index = .ok after) :

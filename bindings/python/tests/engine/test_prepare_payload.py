@@ -33,7 +33,7 @@ SAFE = bytes([0x0A]) * 32
 FINALIZED = bytes([0x0B]) * 32
 FEE_RECIPIENT = bytes([0xFE]) * 20
 
-# The address of the withdrawal credentials of validator 0, and its balance above 32 ether.
+# The withdrawing validator's address and its balance above 32 ether.
 ADDRESS = bytes([0xAD]) * 20
 EXCESS = GWEI
 
@@ -58,9 +58,15 @@ def _withdrawing_validator() -> bytes:
     )
 
 
-def state_at(fork: str, slot: int = SLOT, balances: int = 2) -> bytes:
+def state_at(
+    fork: str, slot: int = SLOT, balances: int = 2, *, withdrawing_index: int = 0
+) -> bytes:
     """An Altair state at a slot, upgraded fork by fork to a fork from Bellatrix."""
-    # Validator 0 can withdraw one ether from Capella, and validator 1 nothing.
+    # One validator can withdraw one ether from Capella; the other has BLS credentials.
+    validators = [_validator()] * 2
+    amounts = [32 * GWEI] * 2
+    validators[withdrawing_index] = _withdrawing_validator()
+    amounts[withdrawing_index] += EXCESS
     mixes = bytearray(65536 * 32)
     epoch = slot // 32 % 65536
     mixes[epoch * 32 : epoch * 32 + 32] = MIX
@@ -71,8 +77,8 @@ def state_at(fork: str, slot: int = SLOT, balances: int = 2) -> bytes:
             "slot": struct.pack("<Q", slot),
             "latest_block_header": HEADER,
             "randao_mixes": bytes(mixes),
-            "validators": _withdrawing_validator() + _validator(),
-            "balances": struct.pack("<QQ", 32 * GWEI + EXCESS, 32 * GWEI)[: 8 * balances],
+            "validators": b"".join(validators),
+            "balances": struct.pack("<QQ", *amounts)[: 8 * balances],
             "previous_epoch_participation": bytes(2),
             "current_epoch_participation": bytes(2),
             "inactivity_scores": bytes(16),
@@ -221,15 +227,24 @@ def test_after_the_merge_the_head_is_the_latest_payload():
 
 
 @pytest.mark.parametrize("fork", AFTER_CAPELLA)
-def test_withdrawals_and_parent_root(fork: str):
-    # Validator 0 withdraws the ether above its 32, as the first withdrawal, at index 0.
-    withdrawal = {"index": "0x0", "validatorIndex": "0x0", "address": _hex(ADDRESS)}
-    withdrawal["amount"] = hex(EXCESS)
+@pytest.mark.parametrize("validator_index", [0, 1])
+def test_withdrawals_and_parent_root(fork: str, validator_index: int) -> None:
+    # After the upgrade to Capella, the sweep starts at validator 0 and the next withdrawal is 0.
+    # consensus-specs v1.7.0, specs/capella/fork.md, upgrade_to_capella.
+    # The sweep skips the validator with BLS credentials: the only withdrawal is the other's.
+    # consensus-specs v1.7.0, get_validators_sweep_withdrawals, in Capella and Electra.
+    withdrawal = {
+        "index": "0x0",
+        "validatorIndex": hex(validator_index),
+        "address": _hex(ADDRESS),
+        "amount": hex(EXCESS),
+    }
     # From Capella the head is the block hash of the latest payload, zero after the upgrades.
     parent_root = None
     if fork != "shapella":
         parent_root, _ = consensus.ssz_static("mainnet", fork, "BeaconBlockHeader", HEADER)
-    got = prepare(fork, state_at(fork), [pow_block(_hash(1), bytes(32), TTD)])
+    state = state_at(fork, withdrawing_index=validator_index)
+    got = prepare(fork, state, [pow_block(_hash(1), bytes(32), TTD)])
     assert got == expected(bytes(32), [withdrawal], parent_root)
 
 

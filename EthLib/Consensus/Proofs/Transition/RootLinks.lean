@@ -34,11 +34,8 @@ private theorem payloadInputs_queuePreActivation {fork : Fork}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) :
     PayloadInputs state after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, set₁, _, set₂, rfl⟩ := computed
-  exact ((payloadInputs_setBalance set₁).trans (payloadInputs_setValidator set₂)).trans
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes computed
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The queue of the excess balance of a validator keeps the inputs of a payload. -/
 private theorem payloadInputs_queueCompoundingExcess {fork : Fork}

@@ -233,7 +233,7 @@ private theorem RunBounded.funded (holds : RunBounded config start budget elapse
   omega
 
 /-- Each effective balance of a shaped state is at most the largest cap. -/
-private theorem Shaped.le_largest (shaped : Shaped state) :
+theorem Shaped.le_largest (shaped : Shaped state) :
     ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance := fun validator member =>
   (UInt64.le_iff_toNat_le.mp (shaped.capped validator member)).trans
@@ -314,6 +314,19 @@ private theorem slot_lt_of_epoch (positive : preset.DivisorsPositive) :
     omega
   rw [getCurrentEpoch_toNat, Nat.succ_mul]
   exact Nat.lt_div_mul_add spe
+
+/-- Up to the last epoch, the slot plus the length of the buffer of block roots fits in 64 bits. -/
+theorem RunConditions.slot_add_historicalRoot_lt
+    (conditions : RunConditions preset config start budget epochs lastEpoch)
+    (ended : (getCurrentEpoch state).toNat ≤ lastEpoch) :
+    state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 := by
+  have slotLt := slot_lt_of_epoch (state := state) conditions.positive
+  have slotRoom := conditions.slotRoom
+  -- The slots before the next epoch are within the slots up to the last epoch.
+  have slotMul : ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤
+      (lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
+    Nat.mul_le_mul_right _ (by omega)
+  omega
 
 /-- From Electra, each effective balance of a shaped state is at most the cap of the draw.
 
@@ -402,7 +415,7 @@ theorem processEpoch_exists_ok_of_run
   have slotMul : ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤
       (lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
     Nat.mul_le_mul_right _ (by omega)
-  have room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 := by omega
+  have room := conditions.slot_add_historicalRoot_lt (state := state) ended.le
   have halfway : (getCurrentEpoch state).toNat + (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat <
       2 ^ 64 := by
     have : (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ≤

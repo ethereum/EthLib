@@ -153,6 +153,43 @@ theorem topicPayloadBound_eq_pectra (named : preset = .mainnet ∨ preset = .min
           decide +kernel
   · simp [topicPayloadBound, topicMessageDesc, member, mt listed.mp member]
 
+/-- From Electra, an attestation subnet in range has the capped size of a `SingleAttestation`.
+
+A subnet out of range has no bound.
+
+The fork is before PQ, whose attestations carry another signature. -/
+theorem topicPayloadBound_beaconAttestation_of_electra {subnet : Networking.Gossip.SubnetID}
+    (electra : .pectra ≤ fork) (beforePq : fork < .pq) :
+    topicPayloadBound preset config fork (.beaconAttestation subnet) =
+      if subnet < config.ATTESTATION_SUBNET_COUNT then some (min 240 config.MAX_PAYLOAD_SIZE)
+      else none := by
+  -- Before PQ the subnets are the earlier ones, and the signature is BLS, as at Electra.
+  have notPq : ¬ (.pq ≤ fork) := Nat.not_le_of_lt beforePq
+  have count : config.attestationSubnetCount fork = config.ATTESTATION_SUBNET_COUNT := by
+    simp [Config.attestationSubnetCount, notPq]
+  have sameDesc : SszType.desc (SingleAttestation fork) =
+      SszType.desc (SingleAttestation .pectra) := by
+    have pectraBefore : Base.Fork.pectra < .pq := by decide
+    have pectraNotPq : ¬Base.Fork.pq ≤ .pectra := by decide
+    simp [SszType.desc, SszFields.descs, beforePq, notPq, pectraBefore, pectraNotPq]
+  by_cases below : subnet < config.ATTESTATION_SUBNET_COUNT
+  · have single : topicMessageDesc preset config fork (.beaconAttestation subnet) =
+        some (SszType.desc (SingleAttestation fork)) := by
+      simp [topicMessageDesc, Topics.beaconAttestation_mem_gossipTopics_iff.mpr (count ▸ below),
+        GossipTopic.messageDesc, electra]
+    -- The topic has no further size limit, even from Gloas.
+    rw [ite_eq_left below, topicPayloadBound_eq single rfl, Option.some.injEq]
+    apply UInt64.toNat_inj.mp
+    -- Two 8-byte indices, 128 bytes of attestation data and a 96-byte signature.
+    have size : (SszType.desc (SingleAttestation fork)).maxSize = some 240 := by
+      rw [sameDesc]
+      rfl
+    rw [toNat_payloadBounds_snd, size, Option.getD_some, UInt64.toNat_min]
+    rfl
+  · have absent : .beaconAttestation subnet ∉ config.gossipTopics fork :=
+      mt Topics.beaconAttestation_mem_gossipTopics_iff.mp (count ▸ below)
+    simp [topicPayloadBound, topicMessageDesc, absent, below]
+
 /-- A payload that the gossip decoder accepts at its topic's bound is within the largest size. -/
 theorem size_le_of_decodePayload {shape : Desc} {bound : UInt64} {data payload : ByteArray}
     (hcap : config.MAX_PAYLOAD_SIZE.toNat ≤ Networking.Snappy.maxUncompressedLength)

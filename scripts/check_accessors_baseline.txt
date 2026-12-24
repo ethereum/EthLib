@@ -31,7 +31,6 @@ Array.getD EthLib.Consensus.getAttestationComponentDeltas 1
 Option.getD EthLib.Consensus.getEth1Vote 1
 Array.setIfInBounds EthLib.Consensus.markIndices 1
 Array.getD EthLib.Consensus.processSyncCommitteeContributions 1
-Array.getD EthLib.Consensus.proposerSearch 1
 Array.getD EthLib.Consensus.syncParticipantPubkeys 1
 Array.getD EthLib.Consensus.updateInactivityScore 1
 Array.getD EthLib.Cryptography.Aes.Gcm.preCounter 1
@@ -70,8 +69,6 @@ List.headD EthLib.Serialization.Ssz.Desc.optionsCompatible 1
 List.getD EthLib.Serialization.Ssz.Spelling.part 1
 Option.getD EthLib.Serialization.Ssz.deserialize 3
 List.headD EthLib.Serialization.Ssz.offsetBodies 2
-Option.getD EthLib.Serialization.Ssz.packByte 1
-Option.getD EthLib.Serialization.Ssz.padded 1
 Option.getD EthLib.Serialization.Ssz.parentAt 1
 Option.getD EthLib.Serialization.Ssz.parentAt_eq 2
 Option.getD EthLib.Serialization.Ssz.raiseLevels 1

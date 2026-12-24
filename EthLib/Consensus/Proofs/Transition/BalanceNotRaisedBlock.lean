@@ -158,14 +158,9 @@ private theorem down_requestPartialWithdrawal {electra : .pectra ≤ fork}
     (computed : requestPartialWithdrawal config state electra position validator amount owed =
       .ok after) (index : Nat) :
     BalanceDown index state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    exact BalanceDown.of_balances (computeExitEpochAndUpdateChurn_earliest churned).2.2
-  · cases computed
-    exact BalanceDown.refl _ _
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact BalanceDown.refl _ _
+  · exact BalanceDown.of_balances (computeExitEpochAndUpdateChurn_earliest churned).2.2
 
 /-- A withdrawal request keeps every balance from rising. -/
 private theorem down_processWithdrawalRequest {electra : .pectra ≤ fork}
@@ -442,16 +437,11 @@ private theorem fixed_requestPartialWithdrawal {electra : .pectra ≤ fork}
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     FixedZ state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    -- The result is a pair, so the equation is taken apart by its components.
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact FixedZ.refl _
+  · -- The result is a pair, so the equation is taken apart by its components.
     obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     exact FixedZ.of_eq
-  · cases computed
-    exact FixedZ.refl _
 
 /-- A withdrawal request keeps the fields. -/
 private theorem fixed_processWithdrawalRequest {electra : .pectra ≤ fork}

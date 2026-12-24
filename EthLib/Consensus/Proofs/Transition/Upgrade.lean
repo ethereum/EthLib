@@ -447,6 +447,22 @@ theorem ElectraKept.trans {fork : Fork} {first second third : BeaconState preset
   ⟨one.1.trans two.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
     fun position => (two.2.2.2 position).trans (one.2.2.2 position)⟩
 
+/-- From Electra: queueing a validator that is not yet active writes only three fields.
+
+They are the registry, the balances and the pending deposits. -/
+theorem queuePreActivation_writes {fork : Fork} {state after : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (computed : queuePreActivation state electra index = .ok after) :
+    ∃ (validators : Validators preset fork) (balances : Balances preset fork)
+      (pendingDeposits : Since .pectra fork (PendingDeposits preset fork)),
+      after = { state with validators, balances, pendingDeposits } := by
+  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
+    Except.ok.injEq] at computed
+  obtain ⟨_, -, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
+  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨_, rfl⟩ := setValidator_ok set₂
+  exact ⟨_, _, _, rfl⟩
+
 theorem electraKept_queuePreActivation {fork : Fork} {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) : ElectraKept state after := by

@@ -173,7 +173,7 @@ theorem Costs.of_specG {B : Nat} {Q : Evm fork Nat → Prop}
     (runChild := fun _ _ _ => .error .outOfGas) (bound := B) (Nat.le_refl B)
   -- The run from the frame halts at `s` with `g - B` more gas.
   obtain ⟨z, hr, hzrun, hqz⟩ := h g hB evm hat
-  have hzs := low_of_reaches hr hzrun (g - B) low heq (Nat.le_refl B) hs (hok s hq)
+  have hzs := low_of_reaches hr hzrun (g - B) low heq (Nat.le_refl B) hs (.inl (hok s hq))
   refine ⟨z, hr, ⟨hzrun, hqz⟩, ?_⟩
   rw [hzs, gas_addGas]
   omega

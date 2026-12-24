@@ -391,11 +391,12 @@ theorem sloadStep_of_cold_of_charge_eq_error
 
 /-- SSTORE never completes in a static frame, or when the current address has no account.
 
-It fails, or it halts with an error. -/
-theorem sstoreStep_halts {evm after : Evm fork Meter}
+It fails, or it halts with an error and an empty output. -/
+theorem sstoreStep_halts_empty {evm after : Evm fork Meter}
     (bad : evm.message.isStatic = true ∨
       evm.state.getAccountOptional evm.message.currentTarget = none)
-    (h : sstoreStep evm = .ok after) : after.running = false ∧ after.error.isSome := by
+    (h : sstoreStep evm = .ok after) :
+    after.running = false ∧ after.error.isSome ∧ after.output = .empty := by
   obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   have c2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
   rcases h with ⟨e4, e5, st, h4, h5, dynamic, hst, -⟩ | ⟨e, -, rfl⟩
@@ -424,7 +425,17 @@ theorem sstoreStep_halts {evm after : Evm fork Meter}
         simpa [State.TransactionState.recordStorageRead,
           State.TransactionState.getAccountOptional] using none
       simp [State.TransactionState.setStorage, absent, Except.mapError] at hst
-  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl⟩
+
+/-- SSTORE never completes in a static frame, or when the current address has no account.
+
+It fails, or it halts with an error. -/
+theorem sstoreStep_halts {evm after : Evm fork Meter}
+    (bad : evm.message.isStatic = true ∨
+      evm.state.getAccountOptional evm.message.currentTarget = none)
+    (h : sstoreStep evm = .ok after) : after.running = false ∧ after.error.isSome :=
+  let ⟨stopped, failed, _⟩ := sstoreStep_halts_empty bad h
+  ⟨stopped, failed⟩
 
 /-- SSTORE never completes in a static frame: it fails, or it halts with an error. -/
 theorem sstoreStep_halts_of_isStatic {evm after : Evm fork Meter}

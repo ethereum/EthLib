@@ -2,7 +2,7 @@ module
 
 public import EthLib.Execution.Blocks.BlockAccessList
 public import EthLib.Base.Proofs.ByteOrder
-public import EthLib.Serialization.Proofs.Rlp.Codec
+public import EthLib.Serialization.Proofs.Rlp.FieldTuple
 import EthLib.Base.Proofs.CodeInjective
 import EthLib.Base.Proofs.ListChain
 
@@ -29,59 +29,17 @@ open EthLib.Serialization.Rlp
 
 /-! ## The codecs -/
 
-instance : LawfulCodec StorageChange where
-  ofItem_toItem c := by
-    show StorageChange.ofItem (StorageChange.toItem c) = _
-    simp_record_roundtrip StorageChange.ofItem StorageChange.toItem
-  toItem_of_ofItem {item c} hDecode := by
-    change StorageChange.ofItem item = .ok c at hDecode
-    unfold StorageChange.ofItem at hDecode
-    decode_fields_toItem hDecode 2
+instance : LawfulCodec StorageChange := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulCodec BalanceChange where
-  ofItem_toItem c := by
-    show BalanceChange.ofItem (BalanceChange.toItem c) = _
-    simp_record_roundtrip BalanceChange.ofItem BalanceChange.toItem
-  toItem_of_ofItem {item c} hDecode := by
-    change BalanceChange.ofItem item = .ok c at hDecode
-    unfold BalanceChange.ofItem at hDecode
-    decode_fields_toItem hDecode 2
+instance : LawfulCodec BalanceChange := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulCodec NonceChange where
-  ofItem_toItem c := by
-    show NonceChange.ofItem (NonceChange.toItem c) = _
-    simp_record_roundtrip NonceChange.ofItem NonceChange.toItem
-  toItem_of_ofItem {item c} hDecode := by
-    change NonceChange.ofItem item = .ok c at hDecode
-    unfold NonceChange.ofItem at hDecode
-    decode_fields_toItem hDecode 2
+instance : LawfulCodec NonceChange := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulCodec CodeChange where
-  ofItem_toItem c := by
-    show CodeChange.ofItem (CodeChange.toItem c) = _
-    simp_record_roundtrip CodeChange.ofItem CodeChange.toItem
-  toItem_of_ofItem {item c} hDecode := by
-    change CodeChange.ofItem item = .ok c at hDecode
-    unfold CodeChange.ofItem at hDecode
-    decode_fields_toItem hDecode 2
+instance : LawfulCodec CodeChange := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulCodec SlotChanges where
-  ofItem_toItem c := by
-    show SlotChanges.ofItem (SlotChanges.toItem c) = _
-    simp_record_roundtrip SlotChanges.ofItem SlotChanges.toItem
-  toItem_of_ofItem {item c} hDecode := by
-    change SlotChanges.ofItem item = .ok c at hDecode
-    unfold SlotChanges.ofItem at hDecode
-    decode_fields_toItem hDecode 2
+instance : LawfulCodec SlotChanges := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
-instance : LawfulCodec AccountChanges where
-  ofItem_toItem c := by
-    show AccountChanges.ofItem (AccountChanges.toItem c) = _
-    simp_record_roundtrip AccountChanges.ofItem AccountChanges.toItem
-  toItem_of_ofItem {item c} hDecode := by
-    change AccountChanges.ofItem item = .ok c at hDecode
-    unfold AccountChanges.ofItem at hDecode
-    decode_fields_toItem hDecode 6
+instance : LawfulCodec AccountChanges := LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
 namespace BlockAccessList
 

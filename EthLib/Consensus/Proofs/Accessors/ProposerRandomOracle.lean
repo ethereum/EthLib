@@ -64,9 +64,8 @@ theorem proposerSearch_eq_proposerOfVerdicts
   rw [proposerSearch, proposerOfVerdicts]
   have inside := positions _ (Nat.mod_lt i nonempty)
   obtain ⟨validator, registered, weight⟩ := weights _ inside
-  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem inside, Option.getD_some,
-    registered, weight]
-  simp only [bind, Except.bind]
+  rw [weight, Array.getD_eq_getD_getElem?]
+  simp only [Array.getElem?_eq_getElem inside, registered, Option.getD_some, bind, Except.bind]
   cases proposerDrawAccepts preset fork seed i validator.effectiveBalance with
   | error e => rfl
   | ok accepted =>

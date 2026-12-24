@@ -27,11 +27,15 @@ So does a creation with less gas than its price before the message.
 
 From Glamsterdam, so does a call with less gas than the price it knows before it reads the callee.
 
+From Glamsterdam, so does SELFDESTRUCT short of the price it knows before it reads the beneficiary.
+
 So does a full stack with gas for the price, at an environment opcode that reads a word.
+
+So does one that reads a number, when the number fits a word.
 
 From Istanbul, so does a full stack at SELFBALANCE with gas for the price.
 
-The halt tactic applies all these rules but the last five.
+The halt tactic applies all these rules but the last seven.
 -/
 
 @[expose] public section
@@ -396,26 +400,35 @@ theorem gas_short_of_environmentStep {byte : UInt8} {op : Op}
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG_of_environmentStep hlt hbyte hop htable hgas).toSpec
 
+/-- With the one-counter meter, a charge then a stack overflow fails out of gas below the price. -/
+private theorem charge_bind_stackOverflow {gas cost : Nat} :
+    ((GasMeter.charge gas cost).bind fun _ => .error .stackOverflow :
+      Except EvmError (Evm fork Nat)) =
+      .error (if cost ≤ gas then .stackOverflow else .outOfGas) := by
+  by_cases hg : cost ≤ gas
+  · simp [GasMeter.charge, hg, Nat.not_lt.mpr hg, Except.bind]
+  · simp [GasMeter.charge, hg, Nat.lt_of_not_le hg, Except.bind]
+
 /-- A frame that holds the price halts on a stack overflow, when only the gas decides its error.
 
 Each frame at `pc` with that stack runs out of gas below `cost`, and overflows from `cost`. -/
 private theorem stack_overflowG_of_step {cost : Nat}
     (hstep : ∀ evm : Evm fork Nat, evm.code = code → evm.message = message → evm.pc = pc →
-      evm.stack.val = stack →
+      evm.stack.val = stack → evm.memory = memory →
       step fork evm = .error (if cost ≤ evm.gas then .stackOverflow else .outOfGas))
     (hgas : cost ≤ gas) :
     SpecG fork (At code message pc stack memory gas state substate returnData)
       (Faulted .stackOverflow state substate) := by
   apply Triple.of_step
   intro evm hat
-  obtain ⟨hcode, -, hm, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
+  obtain ⟨hcode, -, hm, hpc, hst, hmem, hg, hrun, -, -, hs, hss, -⟩ := hat
   -- With gas for the price, the step fails on a stack overflow.
   have h : step fork evm = .error .stackOverflow := by
-    rw [hstep evm hcode hm hpc hst, hg, ite_eq_left hgas]
+    rw [hstep evm hcode hm hpc hst hmem, hg, ite_eq_left hgas]
   refine ⟨_, ⟨Step.halt hrun h rfl, ?_⟩, rfl, rfl, rfl, rfl, rfl, hs, hss⟩
   -- With less gas, the step fails too: on the charge, or on the push.
   rintro k low rfl
-  exact .inl (.inl ⟨_, hstep _ hcode hm hpc hst⟩)
+  exact .inl (.inl ⟨_, hstep _ hcode hm hpc hst hmem⟩)
 
 /-- On a full stack, an environment opcode that reads a word fails, out of gas below its price. -/
 private theorem step_of_environmentStep_full {byte : UInt8} {op : Op} {cost : Nat}
@@ -429,10 +442,8 @@ private theorem step_of_environmentStep_full {byte : UInt8} {op : Op} {cost : Na
   subst hcode hpc
   rw [step_of_instruction hlt (by rw [hbyte]; exact hop) (instruction_of_environmentStep htable)
       admitted,
-    readFrame_of_length_eq (by rw [hst]; exact hfull)]
-  by_cases hg : cost ≤ evm.gas
-  · simp [GasMeter.charge, hg, Nat.not_lt.mpr hg, Except.bind, Functor.map, Except.map]
-  · simp [GasMeter.charge, hg, Nat.lt_of_not_le hg, Except.bind, Functor.map, Except.map]
+    readFrame_of_length_eq (by rw [hst]; exact hfull), charge_bind_stackOverflow]
+  rfl
 
 /-- With the one-counter meter and gas for the price, a full stack overflows and halts the frame.
 
@@ -461,7 +472,7 @@ theorem stack_overflowG_of_environmentStep {byte : UInt8} {op : Op}
       -- It halted on a stack overflow, with no output, no gas, and its starting state and substate.
       (Faulted .stackOverflow state substate) :=
   stack_overflowG_of_step
-    (fun _ hcode hm hpc hst =>
+    (fun _ hcode hm hpc hst _ =>
       step_of_environmentStep_full hlt hbyte hop htable (hm ▸ admitted) hfull hcode hpc hst)
     hgas
 
@@ -475,6 +486,85 @@ theorem stack_overflow_of_environmentStep {byte : UInt8} {op : Op}
     Spec fork (At code message pc stack memory gas state substate returnData)
       (Faulted .stackOverflow state substate) :=
   (stack_overflowG_of_environmentStep hlt hbyte hop htable admitted hfull hgas).toSpec
+
+/-- On a full stack, a read of a number that fits a word fails, out of gas below its price. -/
+private theorem step_of_readNumber_full {byte : UInt8} {op : Op} {cost : Nat}
+    {value : Evm fork Nat → Nat} {evm : Evm fork Nat} (hlt : pc < code.size)
+    (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
+    (htable : environmentStep fork op = some (readNumber cost value)) (hfit : value evm < 2 ^ 256)
+    (admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true)
+    (hfull : stack.length = STACK_LIMIT) (hcode : evm.code = code) (hpc : evm.pc = pc)
+    (hst : evm.stack.val = stack) :
+    step fork evm = .error (if cost ≤ evm.gas then .stackOverflow else .outOfGas) := by
+  subst hcode hpc
+  rw [step_of_instruction hlt (by rw [hbyte]; exact hop) (instruction_of_environmentStep htable)
+      admitted,
+    readNumber_of_lt hfit, readFrame_of_length_eq (by rw [hst]; exact hfull),
+    charge_bind_stackOverflow]
+  rfl
+
+/-- With the one-counter meter and gas for its price, a full stack at a read of a number overflows.
+
+The number must fit a word, and a pure context must admit the opcode.
+
+The frame halts on the overflow, and keeps its starting state and substate.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem stack_overflowG_of_readNumber {byte : UInt8} {op : Op}
+    -- The price of the opcode, and the number that it reads.
+    {cost : Nat} {value : Evm fork Nat → Nat}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The instruction of `op` pays `cost` and pushes the number that `value` reads, if it fits.
+    (htable : environmentStep fork op = some (readNumber cost value))
+    -- The number is less than `2^256` on each frame with the code, message, counter and memory.
+    (hfit : ∀ evm : Evm fork Nat, evm.code = code → evm.message = message → evm.pc = pc →
+      evm.memory = memory → value evm < 2 ^ 256)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
+    -- The stack is full.
+    (hfull : stack.length = STACK_LIMIT)
+    -- The frame holds at least the price.
+    (hgas : cost ≤ gas) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      -- It halted on a stack overflow, with no output, no gas, and its starting state and substate.
+      (Faulted .stackOverflow state substate) :=
+  stack_overflowG_of_step (fun _ hcode hm hpc hst hmem => step_of_readNumber_full hlt hbyte hop
+    htable (hfit _ hcode hm hpc hmem) (hm ▸ admitted) hfull hcode hpc hst) hgas
+
+/-- With the one-counter meter and gas for its price, a full stack at a read of a number overflows.
+
+The number must fit a word, and a pure context must admit the opcode. -/
+theorem stack_overflow_of_readNumber {byte : UInt8} {op : Op}
+    -- The price of the opcode, and the number that it reads.
+    {cost : Nat} {value : Evm fork Nat → Nat}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The instruction of `op` pays `cost` and pushes the number that `value` reads, if it fits.
+    (htable : environmentStep fork op = some (readNumber cost value))
+    -- The number is less than `2^256` on each frame with the code, message, counter and memory.
+    (hfit : ∀ evm : Evm fork Nat, evm.code = code → evm.message = message → evm.pc = pc →
+      evm.memory = memory → value evm < 2 ^ 256)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
+    -- The stack is full.
+    (hfull : stack.length = STACK_LIMIT)
+    -- The frame holds at least the price.
+    (hgas : cost ≤ gas) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc stack memory gas state substate returnData)
+      -- It halted on a stack overflow, with no output, no gas, and its starting state and substate.
+      (Faulted .stackOverflow state substate) :=
+  (stack_overflowG_of_readNumber hlt hbyte hop htable hfit admitted hfull hgas).toSpec
 
 /-- An opcode that reads an account runs its entry. -/
 private theorem instruction_of_accountStep {op : Op}
@@ -529,12 +619,10 @@ private theorem step_of_selfbalance_full {evm : Evm fork Nat} (hfork : .istanbul
   rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode (op := .selfbalance) rfl hfork)
       (instruction_of_accountStep (by simp only [accountStep, hfork, ↓reduceIte]; rfl))
       (fun pure => by rw [impure] at pure; cases pure),
-    readFrame_of_length_eq (by simp only [recordAccountRead, hst]; exact hfull)]
+    readFrame_of_length_eq (by simp only [recordAccountRead, hst]; exact hfull),
+    charge_bind_stackOverflow]
   -- The read of the account keeps the gas, and the price is 5.
-  simp only [GasMeter.charge, recordAccountRead, GasCosts.OPCODE_SELFBALANCE, GasCosts.FAST_STEP]
-  by_cases hg : 5 ≤ evm.gas
-  · simp [hg, Nat.not_lt.mpr hg, Except.bind, Functor.map, Except.map]
-  · simp [hg, Nat.lt_of_not_le hg, Except.bind, Functor.map, Except.map]
+  rfl
 
 /-- With the one-counter meter and gas for its price, a full stack at SELFBALANCE overflows.
 
@@ -559,7 +647,7 @@ theorem stack_overflowG_of_selfbalance
       -- It halted on a stack overflow, with no output, no gas, and its starting state and substate.
       (Faulted .stackOverflow state substate) :=
   stack_overflowG_of_step
-    (fun _ hcode hm hpc hst =>
+    (fun _ hcode hm hpc hst _ =>
       step_of_selfbalance_full hfork hlt hbyte hfull (hm ▸ impure) hcode hpc hst) hgas
 
 /-- With the one-counter meter and gas for its price, a full stack at SELFBALANCE overflows. -/
@@ -895,6 +983,91 @@ theorem price_short_of_callStep {kind : CallKind} {byte : UInt8} {op : Op}
         (if kind = .call ∧ message.isStatic ∧ v ≠ 0 then .writeInStaticContext else .outOfGas)
         state substate) :=
   (price_shortG_of_callStep hlt hbyte hop hnone hrun admitted hfork hpure hgas).toSpec
+
+/-- From Glamsterdam, SELFDESTRUCT with less gas than its known price fails.
+
+It fails before it reads the beneficiary. -/
+theorem selfdestructStep_eq_error_of_gas_lt {evm : Evm fork Nat} {b : U256} {rest : List U256}
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The stack holds the beneficiary `b` on top of `rest`.
+    (hst : evm.stack.val = b :: rest)
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
+    (hgas : evm.gas < selfdestructCost fork
+      (AccessKind.of (toAddressMasked b) evm.substate.accessedAddresses) false) :
+    -- A static frame fails on the write, and any other out of gas.
+    selfdestructStep fork evm =
+      .error (if evm.message.isStatic then .writeInStaticContext else .outOfGas) := by
+  cases hs : evm.message.isStatic
+  -- Any other frame fails on the check of the price, before the read of the beneficiary.
+  · -- The stack below the beneficiary is a stack too.
+    have hrest : rest.length ≤ STACK_LIMIT := by
+      have := hst ▸ evm.stack.property
+      simp only [List.length_cons] at this
+      omega
+    refine selfdestructStep_eq_error_of_gasLeft_lt evm b ⟨rest, hrest⟩ hst hfork hs ?_
+    -- The access keeps the gas, and its kind is that of the starting substate.
+    obtain ⟨_, hacc⟩ := accessAddress_snd { evm with stack := ⟨rest, hrest⟩ } (toAddressMasked b)
+    dsimp only
+    rw [accessAddress_fst (Nat.le_trans (by decide) hfork), hacc]
+    exact hgas
+  -- A static frame fails before the pop.
+  · exact selfdestructStep_eq_error_of_isStatic evm hfork hs
+
+/-- With the one-counter meter, from Glamsterdam SELFDESTRUCT short of its price halts the frame.
+
+The price is the one that it checks before it reads the beneficiary.
+
+A static frame halts on the write first.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_selfdestruct {b : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds SELFDESTRUCT at the program counter.
+    (hbyte : code[pc] = 0xff)
+    -- The fork is Glamsterdam or later, which checks the price first (EIP-7928, Gas Validation).
+    (hfork : .glamsterdam ≤ fork)
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
+    (hgas : gas < selfdestructCost fork
+      (AccessKind.of (toAddressMasked b) substate.accessedAddresses) false) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (b :: rest) memory gas state substate returnData)
+      -- A static frame halts on the write, and any other out of gas.
+      --
+      -- The frame halted with no output, no gas, and its starting state and substate.
+      (Faulted (if message.isStatic then .writeInStaticContext else .outOfGas) state substate) :=
+  (At.faultG_of_fails_le_allowed
+      (allowed := (· = if message.isStatic then .writeInStaticContext else .outOfGas))
+    fun evm hcode hm hpc hst _ hss hle => by
+    subst hcode hm hpc hss
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      rfl fun _ => rfl]
+    -- The check fails with the gas of the frame, or with less.
+    have h := selfdestructStep_eq_error_of_gas_lt hfork hst (Nat.lt_of_le_of_lt hle hgas)
+    -- Neither error aborts the run.
+    refine ⟨_, rfl, by split <;> rfl, by rw [h]; rfl⟩).consequence (fun _ h => h)
+    -- The only admitted error is the one of the conclusion.
+    fun _ ⟨_, he, h⟩ => he ▸ h
+
+/-- With the one-counter meter, from Glamsterdam SELFDESTRUCT short of its price halts the frame. -/
+theorem price_short_of_selfdestruct {b : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds SELFDESTRUCT at the program counter.
+    (hbyte : code[pc] = 0xff)
+    -- The fork is Glamsterdam or later, which checks the price first (EIP-7928, Gas Validation).
+    (hfork : .glamsterdam ≤ fork)
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
+    (hgas : gas < selfdestructCost fork
+      (AccessKind.of (toAddressMasked b) substate.accessedAddresses) false) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (b :: rest) memory gas state substate returnData)
+      -- A static frame halts on the write, and any other out of gas.
+      --
+      -- The frame halted with no output, no gas, and its starting state and substate.
+      (Faulted (if message.isStatic then .writeInStaticContext else .outOfGas) state substate) :=
+  (price_shortG_of_selfdestruct hlt hbyte hfork hgas).toSpec
 
 open Lean.Parser.Tactic
 

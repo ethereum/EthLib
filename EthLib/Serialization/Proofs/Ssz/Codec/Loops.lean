@@ -258,6 +258,16 @@ theorem serializeFields_cons (field : Desc) (fields : List Desc) (value : Value)
     rw [serializeFieldsFrom_eq, ← serializeFields_eq]
     cases serializeFields fields values <;> rfl
 
+/-- With one value per declaration, the field loop serializes each pair in order. -/
+theorem serializeFields_eq_mapM : ∀ {fields : List Desc} {values : List Value},
+    fields.length = values.length →
+    serializeFields fields values =
+      (fields.zip values).mapM fun field => serialize field.1 field.2
+  | [], [], _ => serializeFields_nil
+  | _ :: fields, _ :: values, paired => by
+    have rest : fields.length = values.length := by simpa using paired
+    rw [serializeFields_cons, serializeFields_eq_mapM rest, List.zip_cons_cons, List.mapM_cons]
+
 /-! ## Hex and byte runs -/
 
 /-- No digits hold no bytes. -/

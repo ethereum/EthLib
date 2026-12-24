@@ -82,7 +82,13 @@ def nodeId (r : Enr) : Except EnrError (Vector UInt8 32) := do
   --
   -- The EIP does not say which uncompressed form.
   --
-  -- EthLib takes the 64 bytes `x || y`, without the SEC 1 prefix `04`.
+  -- The ENR page of devp2p, §"v4" Identity Scheme, says `keccak256(x || y)`.
+  --
+  -- It also asks that `x` and `y` each be zero-padded to 32 bytes.
+  --
+  -- <https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/enr.md#v4-identity-scheme>
+  --
+  -- EthLib takes those 64 bytes, without the SEC 1 prefix `04`.
   --
   -- That form gives the node ID of the test vector of the EIP, and the form with `04` does not.
   | .affine x y => return Hash.Keccak.keccak256 (publicKeyBytes x y)

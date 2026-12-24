@@ -238,7 +238,9 @@ private theorem checkSubtree_honest
     -- The first end is at most the last end, if any.
     (hleft : ∀ last, right = some last → left ≤ last)
     -- No two entries of the trie have one path.
-    (hnodup : (trie.map Prod.fst).Nodup) :
+    (hnodup : (trie.map Prod.fst).Nodup)
+    -- No value of the trie is the empty byte string.
+    (hvalues : ∀ entry ∈ trie, entry.2.size ≠ 0) :
     -- The budget, the reference and path of a call, and the node of the trie there.
     (fuel : Nat) → {reference : Item} → {pre : List Nibble} → {node : Option InternalNode} →
       -- One more than the length of the first end is less than the budget plus the length of `pre`.
@@ -391,6 +393,10 @@ private theorem checkSubtree_honest
             subst ht
             simp
           simp only [decodeNode_leaf, hkey]
+          -- The value of a key of the trie is not empty.
+          have hvalue : value.size ≠ 0 :=
+            hvalues _ (List.mem_filter.mp (hsub ▸ List.mem_cons_self)).1
+          rw [ite_eq_right hvalue]
           by_cases hin : inRange left right (key, value) = true
           · -- The key is in the range: it is the one entry, and no key after it is here.
             have hin' := hin
@@ -431,7 +437,8 @@ private theorem checkSubtree_honest
             simp only [List.length_take, List.length_drop] at h₁
             omega
           have hpositive : 0 < keySegment.length := List.length_pos_iff.mpr hsegment
-          have ih := checkSubtree_honest hash hhonest hcoll hlength hrightLength hleft hnodup fuel
+          have ih := checkSubtree_honest hash hhonest hcoll hlength hrightLength hleft hnodup
+            hvalues fuel
             (reference := subnode) (pre := pre ++ keySegment) (node := child)
             (by simp only [List.length_append]; omega) (by simp only [List.length_append]; omega)
             (by rw [hsub', List.length_append]; exact hchild) (.inl hsubnode) (by
@@ -555,7 +562,8 @@ private theorem checkSubtree_honest
               apply List.filter_congr
               intro entry _
               exact Bool.and_comm _ _
-            have ih := checkSubtree_honest hash hhonest hcoll hlength hrightLength hleft hnodup fuel
+            have ih := checkSubtree_honest hash hhonest hcoll hlength hrightLength hleft hnodup
+              hvalues fuel
               (reference := subnodes[nibble]) (pre := pre ++ [nibble]) (node := child)
               (by simp only [List.length_append, List.length_singleton]; omega)
               (by simp only [List.length_append, List.length_singleton]; omega)
@@ -680,6 +688,14 @@ private theorem checkSubtree_root
   subst hroot'
   have hfilter : (trie.filter fun entry => ([] : List Nibble).isPrefixOf entry.1) = trie :=
     List.filter_eq_self.mpr fun _ _ => rfl
+  -- The root of a trie with an empty value is not computed, so no value is empty.
+  have hvalues : ∀ entry ∈ trie, entry.2.size ≠ 0 := by
+    intro entry hmem hsize
+    rw [← htrie'] at hmem
+    obtain ⟨original, horiginal, rfl⟩ := List.mem_map.mp hmem
+    rw [root_emptyValue hash _ ⟨(⟨original.1.toArray⟩, original.2),
+      List.mem_map_of_mem horiginal, hsize⟩] at hroot
+    cases hroot
   have ih := checkSubtree_honest hash hhonest hcoll (trie := trie) (left := left) (right := right)
     (by
       intro entry hmem
@@ -694,7 +710,7 @@ private theorem checkSubtree_root
     (by
       rw [← htrie', List.map_map]
       exact nodup_of_isChain_decide hsorted (fun _ _ _ => List.lt_trans) List.lt_irrefl)
-    (left.length + 2) (reference := .bytes ⟨(hash encoded).toArray⟩) (pre := [])
+    hvalues (left.length + 2) (reference := .bytes ⟨(hash encoded).toArray⟩) (pre := [])
     (node := rootNode) (by simp) (by simp) (by rw [hfilter]; exact hnode)
     (.inr ⟨rfl, encoded, hencode, hsingleMem _ List.mem_cons_self, rfl⟩) (by
       intro path hend _

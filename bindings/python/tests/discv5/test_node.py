@@ -117,6 +117,60 @@ def test_handshake_with_the_record_in_the_packet() -> None:
     assert state_b[0][0][3:5] == state_a[0][0][3:5]
 
 
+def test_handshake_sends_a_record_of_sequence_number_zero() -> None:
+    # Handshake Message Packet in discv5-wire.md: "If enr-seq is zero, the record must be sent."
+    # A's record has sequence number 0, and B has no record of A, so its WHOAREYOU holds 0.
+    record_a = enr.make_record_v4(KEY_A, 0, rlp.encode([]))
+    node_a = (KEY_A, ID_A, record_a, 0, [(ID_B, PUB_B, 1)], None)
+    node_b = (KEY_B, ID_B, RECORD_B, 1, [], NODES)
+    state_a, (findnode,) = discv5.node_send(
+        node_a, _randoms(1), 0, EMPTY, ID_B, IP_B, PORT, bytes([0xAA]) * 16, FINDNODE
+    )
+    state_b, (whoareyou,) = discv5.node_step(node_b, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
+    challenge = discv5.decode_packet(ID_A, whoareyou)
+    assert challenge["flag"] == 1
+    assert challenge["enr_seq"] == 0
+    state_a, (handshake,) = discv5.node_step(node_a, _randoms(3), 0, state_a, IP_B, PORT, whoareyou)
+    packet = discv5.decode_packet(ID_B, handshake)
+    assert packet["flag"] == 2
+    assert packet["record"] == record_a
+    # B learns A's key from the record in the handshake, and both hold the same session keys.
+    state_b, (_answer,) = discv5.node_step(node_b, _randoms(4), 0, state_b, IP_A, PORT, handshake)
+    assert state_b[0][0][3:5] == state_a[0][0][3:5]
+
+
+def _handshake_with_record(record: bytes) -> tuple[discv5.NodeState, bytes]:
+    # B holds an older record of A (sequence number 0 below 1), so A's handshake carries `record`.
+    node_a = (KEY_A, ID_A, record, 1, [(ID_B, PUB_B, 1)], None)
+    state_a, findnode = _send(EMPTY, FINDNODE, 1)
+    state_b, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
+    _, (handshake,) = discv5.node_step(node_a, _randoms(3), 0, state_a, IP_B, PORT, whoareyou)
+    packet = discv5.decode_packet(ID_B, handshake)
+    assert packet["flag"] == 2
+    assert packet["record"] == record
+    return state_b, handshake
+
+
+def test_handshake_with_a_record_of_bad_signature_is_ignored() -> None:
+    # Step 4 of "Sessions": if the packet contains a node record, B must first validate it.
+    # A's record with a zero signature no longer verifies, though B holds a key of A.
+    fields = rlp.decode(RECORD_A)
+    state_b, handshake = _handshake_with_record(rlp.encode([bytes(64), *fields[1:]]))
+    # B ignores the packet: no answer, no session, and the challenge stays for A.
+    after, replies = discv5.node_step(NODE_B, _randoms(4), 0, state_b, IP_A, PORT, handshake)
+    assert replies == []
+    assert after == state_b
+
+
+def test_handshake_with_the_record_of_another_node_is_ignored() -> None:
+    # Not in step 4: the node ID of the record must be the source ID of the packet.
+    # B's own record verifies, but its node ID is not A's.
+    state_b, handshake = _handshake_with_record(RECORD_B)
+    after, replies = discv5.node_step(NODE_B, _randoms(4), 0, state_b, IP_A, PORT, handshake)
+    assert replies == []
+    assert after == state_b
+
+
 # A challenge lasts the handshake timeout of 1000 ms, and the stores of a node are bounded.
 TIMEOUT = 1000
 MAX_CHALLENGES = 1024

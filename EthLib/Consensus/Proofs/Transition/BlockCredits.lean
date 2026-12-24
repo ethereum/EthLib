@@ -84,7 +84,7 @@ private theorem FlagKeeps.of_flags {fork : Fork} {state after : BeaconState pres
     cases current <;> simpa [recentParticipation, flags.1, flags.2] using set⟩
 
 /-- A step that grows the registry and keeps the flags below its old size keeps each flag. -/
-private theorem FlagKeeps.of_below {fork : Fork} {state after : BeaconState preset fork}
+theorem FlagKeeps.of_below {fork : Fork} {state after : BeaconState preset fork}
     (grows : state.validators.data.size ≤ after.validators.data.size)
     (below : ParticipationKeptBelow state after) : FlagKeeps state after :=
   ⟨grows, fun altair current position _ inside set => by
@@ -147,7 +147,7 @@ section Grow
 variable {fork : Fork} {s t : BeaconState preset fork}
 
 /-- The steps of an epoch that the epoch frame laws name keep each flag of an existing validator. -/
-private theorem growsLaws : EpochFrameLaws (@FlagKeeps preset fork) where
+theorem flagKeepsLaws : EpochFrameLaws (@FlagKeeps preset fork) where
   refl s := FlagKeeps.refl s
   trans one two := one.trans two
   setValidatorAt set _ _ _ _ _ := by
@@ -815,7 +815,7 @@ private theorem credited_processVoluntaryExit {signed : SignedVoluntaryExit}
     (computed : processVoluntaryExit config checks s signed = .ok t) :
     ∃ p c sl o sh, Credited s t p c sl ∅ o sh ∅ 0 :=
   ⟨_, _, _, _, _, Credited.of_ledger (ledger_processVoluntaryExit computed)
-    (kept_processVoluntaryExit computed) (growsLaws.processVoluntaryExit computed)
+    (kept_processVoluntaryExit computed) (flagKeepsLaws.processVoluntaryExit computed)
     (indexKeptLaws.processVoluntaryExit computed)⟩
 
 private theorem credited_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
@@ -825,7 +825,7 @@ private theorem credited_processBlsToExecutionChanges {body : BeaconBlockBody pr
     processBlsToExecutionChanges_step_of (fun a b => FlagKeeps a b ∧ IndexKept a b)
       (fun a => ⟨FlagKeeps.refl a, IndexKept.refl a⟩)
       (fun one two => ⟨one.1.trans two.1, one.2.trans two.2⟩)
-      (fun ok => ⟨growsLaws.processBlsToExecutionChange ok,
+      (fun ok => ⟨flagKeepsLaws.processBlsToExecutionChange ok,
         indexKeptLaws.processBlsToExecutionChange ok⟩) computed
   exact ⟨_, _, _, _, _, Credited.of_ledger (ledger_processBlsToExecutionChanges computed)
     (kept_processBlsToExecutionChanges computed) both.1 both.2⟩
@@ -1323,7 +1323,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       obtain ⟨rewardValue, syncRead⟩ := syncRewardRead_of_ok rewardOk
       rw [syncRewardAt, totalSame, ← syncRewardAt] at rewardValue
       refine ⟨proposer', share, sync, read', syncLedger, kept_processSyncAggregate synced,
-        growsLaws.processSyncAggregate synced, indexKeptLaws.processSyncAggregate synced,
+        flagKeepsLaws.processSyncAggregate synced, indexKeptLaws.processSyncAggregate synced,
         fun _ => ?_, fun outside => absurd during outside⟩
       rw [← rewardValue]
       refine ⟨fun v => by simpa using seats v, shareBound, fun _ => ?_⟩

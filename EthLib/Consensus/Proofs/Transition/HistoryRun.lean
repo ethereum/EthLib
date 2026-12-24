@@ -189,19 +189,6 @@ private theorem refl (s : BeaconState preset fork) : HistoryKept s s := ⟨.refl
 private theorem trans (one : HistoryKept s t) (two : HistoryKept t u) : HistoryKept s u :=
   ⟨one.1.trans two.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩
 
-/-- Setting a validator keeps roots, slot and both historical lists. -/
-private theorem setValidator {i : ValidatorIndex} {v : Validator}
-    (ok : s.setValidator i v = .ok t) : HistoryKept s t := by
-  rw [setValidator_eq_setValidatorAt] at ok
-  obtain ⟨_, rfl⟩ := setValidatorAt_ok ok
-  exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-
-/-- Setting a balance keeps roots, slot and both historical lists. -/
-private theorem setBalance {i : ValidatorIndex} {b : Gwei}
-    (ok : s.setBalance i b = .ok t) : HistoryKept s t := by
-  obtain ⟨_, rfl⟩ := setBalance_ok ok
-  exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-
 /-- Queueing excess active balance keeps roots, slot and both historical lists. -/
 private theorem excess {electra : .pectra ≤ fork} {i : ValidatorIndex}
     (ok : queueExcessActiveBalance s electra i = .ok t) : HistoryKept s t := by
@@ -281,11 +268,8 @@ private theorem upgradeNext_historyCarried {pre : ForkedBeaconState preset}
         · exact HistoryKept.excess queueOk) compounded
     have one := foldlM_ok_rel HistoryKept HistoryKept.refl (fun one two => one.trans two)
       (fun _ _ _ ok => by
-        simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-          Except.ok.injEq] at ok
-        obtain ⟨_, _, _, -, _, -, _, set₁, _, set₂, rfl⟩ := ok
-        exact (HistoryKept.setBalance set₁).trans ((HistoryKept.setValidator set₂).trans
-          ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩))
+        obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
+        exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩)
       queuedOk
     have kept := (one.trans two).carry.2
     exact ⟨kept.1.trans rfl, kept.2.1.trans rfl, kept.2.2.1.trans rfl, kept.2.2.2.1.trans rfl,

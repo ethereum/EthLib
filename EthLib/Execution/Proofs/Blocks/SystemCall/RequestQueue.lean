@@ -684,6 +684,8 @@ theorem sstore_writes
     -- Some state `S'` changes one slot; other storage, the accounts and the codes stay.
     ∃ S', WritesStorage message.currentTarget
         (setSlot (storageOf S message.currentTarget) key new) S S' ∧
+      -- It keeps the words of storage from before the transaction.
+      S'.getStorageOriginal = S.getStorageOriginal ∧
       -- The write keeps the pending code hashes.
       S'.pendingCode = S.pendingCode ∧
       -- From `pc`, with `key` and `new` above `rest`, the SSTORE step leads to a frame as below.
@@ -700,11 +702,11 @@ theorem sstore_writes
     (S.getStorage message.currentTarget (U256.toBeBytes key)) new
     (AccessKind.of (U256.toBeBytes key) (substate.accessedStorageKeys.getD message.currentTarget ∅))
   -- In a frame transaction, the write also records its frame, which keeps the logs.
-  obtain ⟨S', hs, ho, -, ha, hc, -, hp, h⟩ := sstore_of_accountG_frame (code := code) (pc := pc)
+  obtain ⟨S', hs, ho, horig, ha, hc, -, hp, h⟩ := sstore_of_accountG_frame (code := code) (pc := pc)
     (gas := gas) (rest := rest) (key := key) (new := new) (memory := memory)
     (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic rfl
     (by simp only [GasCosts.CALL_STIPEND]; omega) (by omega) hacc
-  refine ⟨S', ⟨fun slot => ?_, fun o k hne => ho o k (.inl hne), ha, hc⟩, hp,
+  refine ⟨S', ⟨fun slot => ?_, fun o k hne => ho o k (.inl hne), ha, hc⟩, horig, hp,
     Triple.consequence h.toHoare (fun _ h => h) fun evm ⟨_, _, _, h⟩ => by
       refine ⟨_, _, ?_, ?_, h⟩
       · omega
@@ -735,8 +737,8 @@ theorem sstore_then_pending (hfork : .berlin ≤ fork) {pc : Nat}
       gas ≤ g + 22100 * storageGasScale fork → ss.logs = substate.logs →
       Spec fork (At code message (pc + 1) rest memory g S' ss returnData) Q) :
     Spec fork (At code message pc (key :: new :: rest) memory gas S substate returnData) Q := by
-  obtain ⟨S', hw, hp, h⟩ := sstore_writes (rest := rest) (memory := memory) (substate := substate)
-    (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
+  obtain ⟨S', hw, -, hp, h⟩ := sstore_writes (rest := rest) (memory := memory)
+    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
   exact Triple.seq h (Triple.of_gas_logs fun g ss hg hl =>
     next S' hw hp (by rw [hw.2.2.1]; exact hacc) g ss hg hl)
 

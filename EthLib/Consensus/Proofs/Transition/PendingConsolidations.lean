@@ -227,15 +227,10 @@ private theorem partialWithdrawal {electra : .pectra ≤ fork} {index : Validato
     {v : Validator} {amount owed : Gwei}
     (ok : requestPartialWithdrawal config state electra index v amount owed = .ok after) :
     QueueKept state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    -- The result is a pair, so the equation is taken apart by its components.
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · rfl
+  · -- The result is a pair, so the equation is taken apart by its components.
     obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
-    rfl
-  · cases ok
     rfl
 
 private theorem withdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
@@ -447,12 +442,8 @@ theorem upgradeNext_pending
     simp only [upgradeToElectra, bind_ok_iff] at upgraded
     obtain ⟨_, _, _, _, _, _, _, _, _, queued, compounded⟩ := upgraded
     have kept := QueueKept.fold (fun _ _ _ ok => by
-      simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-        Except.ok.injEq] at ok
-      obtain ⟨_, _, _, _, _, _, b, balance, _, set, rfl⟩ := ok
-      obtain ⟨_, rfl⟩ := setBalance_ok balance
-      have same := QueueKept.setValidator set
-      exact same) queued
+      obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
+      rfl) queued
     have kept' := QueueKept.fold (fun _ _ _ ok => by
       rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
       · rfl

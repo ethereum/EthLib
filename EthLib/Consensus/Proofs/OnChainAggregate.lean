@@ -50,11 +50,43 @@ variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 
 /-! ## The attesters of a block of bits -/
 
+/-- From Electra, reading the committees one by one gives the same attesters. -/
+theorem getAttestingIndices_of_electra (electra : .pectra ≤ fork)
+    {attestation : Attestation preset fork} :
+    getAttestingIndices config state attestation = (do
+      return sortedSet (← committeesAttesters config state fork attestation.data.slot
+        attestation.aggregationBits.bits (getCommitteeIndices (attestation.committeeBits electra))
+        0)) := by
+  cases shuffleOk : attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) with
+  | error _ =>
+    unfold getAttestingIndices
+    split
+    · rename_i unnamed
+      obtain ⟨_, empty⟩ := unnamed
+      simp [empty, committeesAttesters, sortedSet, bind, Except.bind, pure, Except.pure]
+    simp only [shuffleOk]
+  | ok pair =>
+    obtain ⟨active, shuffled⟩ := pair
+    -- The shared shuffle gives the same committee at each index.
+    have walk : ∀ (committees : List CommitteeIndex) (offset : Nat),
+        committeesAttestersOf preset attestation.data.slot attestation.aggregationBits.bits
+          (getCommitteeCountPerSlot config state
+            (computeEpochAtSlot preset attestation.data.slot) fork)
+          active shuffled committees offset =
+        committeesAttesters config state fork attestation.data.slot
+          attestation.aggregationBits.bits committees offset := by
+      intro committees
+      induction committees with
+      | nil => intro offset; rfl
+      | cons index rest ih =>
+        intro offset
+        simp only [committeesAttestersOf_cons_of_attesterShuffle shuffleOk, committeesAttesters,
+          ih]
+    rw [getAttestingIndices_of_attesterShuffle shuffleOk]
+    simp only [attestingIndicesOf, dite_eq_left electra, walk]
+
 /-- From Electra, the attesters of committees whose bits sit as blocks one after the other. -/
-private theorem committeesAttestersOf_blocks {slot : Slot} {active : Array ValidatorIndex}
-    {shuffled : Array UInt64}
-    -- The shuffle of the epoch of the slot has a value.
-    (shuffleOk : attesterShuffle state (computeEpochAtSlot preset slot) = .ok (active, shuffled))
+private theorem committeesAttesters_blocks {slot : Slot}
     -- Some bits, and blocks of bits, each with the index of its committee.
     {bits : Array Bool} (blocks : List (CommitteeIndex × Array Bool))
     -- Each committee is read at its index, and its block has one bit per member.
@@ -65,9 +97,9 @@ private theorem committeesAttestersOf_blocks {slot : Slot} {active : Array Valid
     -- The bits are some bits `before`, then the blocks one after the other.
     {before : List Bool} (split : bits.toList = before ++ blocks.flatMap (·.2.toList)) :
     -- The attesters of the committees, read from the end of `before`, have a value.
-    ∃ attesters, committeesAttestersOf preset slot bits
-        (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)) active shuffled
-        (blocks.map (·.1)) before.length = .ok attesters ∧
+    ∃ attesters,
+      committeesAttesters config state fork slot bits (blocks.map (·.1)) before.length =
+        .ok attesters ∧
       -- A validator is an attester exactly when some block holds it among its own attesters.
       ∀ index, index ∈ attesters ↔ ∃ block ∈ blocks, ∃ committee here,
         getBeaconCommittee config state slot block.1 = .ok committee ∧
@@ -86,7 +118,7 @@ private theorem committeesAttestersOf_blocks {slot : Slot} {active : Array Valid
     have blockLength : block.2.toList.length = committee.size := by simp [sized]
     rw [List.length_append, blockLength] at thereOk
     refine ⟨here ++ there, ?_, fun index => ?_⟩
-    · rw [List.map_cons, committeesAttestersOf_cons_of_attesterShuffle shuffleOk, committeeOk]
+    · rw [List.map_cons, committeesAttesters, committeeOk]
       simp only [bind, Except.bind, inBits, hereOk, thereOk, pure, Except.pure]
     · rw [List.mem_append, others]
       constructor
@@ -106,48 +138,35 @@ private theorem committeesAttestersOf_blocks {slot : Slot} {active : Array Valid
 private theorem mem_getAttestingIndices_of_single
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    {attestation : Attestation preset fork} {index : CommitteeIndex} {active : Array ValidatorIndex}
-    {shuffled : Array UInt64}
-    -- The shuffle of the epoch of the slot of the attestation has a value.
-    (shuffleOk : attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) =
-      .ok (active, shuffled))
-    -- The committee bits of the attestation name the one committee at `index`.
+    {attestation : Attestation preset fork} {index : CommitteeIndex}
+    -- The committee bits name the one committee at `index`.
     (named : getCommitteeIndices (attestation.committeeBits electra) = [index])
-    -- The attesters of the attestation are `indices`.
-    {indices : List ValidatorIndex}
-    (computed : getAttestingIndices config state attestation = .ok indices)
     (validator : ValidatorIndex) :
-    -- A validator is among them exactly when the aggregation bits select it in that committee.
-    validator ∈ indices ↔ ∃ committee here,
-      -- The committee at `index` of the slot is `committee`.
-      getBeaconCommittee config state attestation.data.slot index = .ok committee ∧
-      -- The aggregation bits, against that committee, give the attesters `here`.
-      committeeAttesters attestation.aggregationBits.bits 0 committee = .ok here ∧
-      -- The validator is among `here`.
-      validator ∈ here := by
-  rw [getAttestingIndices_of_attesterShuffle shuffleOk] at computed
-  unfold attestingIndicesOf at computed
-  rw [dite_eq_left electra, named] at computed
-  dsimp only at computed
-  rw [committeesAttestersOf_cons_of_attesterShuffle shuffleOk] at computed
-  obtain ⟨attesters, attestersOk, computed⟩ := bind_ok_iff.mp computed
-  simp only [pure, Except.pure, Except.ok.injEq] at computed
-  subst computed
-  obtain ⟨committee, committeeOk, attestersOk⟩ := bind_ok_iff.mp attestersOk
-  obtain ⟨here, hereOk, attestersOk⟩ := bind_ok_iff.mp attestersOk
-  simp only [committeesAttestersOf, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
-    List.append_nil] at attestersOk
-  subst attestersOk
-  rw [mem_sortedSet]
+    -- The validator attests exactly when its bit is set in that committee.
+    (∃ indices, getAttestingIndices config state attestation = .ok indices ∧ validator ∈ indices) ↔
+      ∃ committee here,
+        -- The committee at `index` of the slot is `committee`.
+        getBeaconCommittee config state attestation.data.slot index = .ok committee ∧
+        -- The aggregation bits, against that committee, give the attesters `here`.
+        committeeAttesters attestation.aggregationBits.bits 0 committee = .ok here ∧
+        -- The validator is among `here`.
+        validator ∈ here := by
+  simp only [getAttestingIndices_of_electra electra, named]
   constructor
-  · intro member
-    exact ⟨committee, here, committeeOk, hereOk, member⟩
-  · rintro ⟨committee', here', committeeOk', hereOk', member⟩
-    rw [committeeOk, Except.ok.injEq] at committeeOk'
-    subst committeeOk'
-    rw [hereOk, Except.ok.injEq] at hereOk'
-    subst hereOk'
-    exact member
+  · rintro ⟨indices, computed, member⟩
+    obtain ⟨attesters, attestersOk, computed⟩ := bind_ok_iff.mp computed
+    simp only [pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    rw [committeesAttesters] at attestersOk
+    obtain ⟨committee, committeeOk, attestersOk⟩ := bind_ok_iff.mp attestersOk
+    obtain ⟨here, hereOk, attestersOk⟩ := bind_ok_iff.mp attestersOk
+    simp only [committeesAttesters, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
+      List.append_nil] at attestersOk
+    subst attestersOk
+    exact ⟨committee, here, committeeOk, hereOk, mem_sortedSet.mp member⟩
+  · rintro ⟨committee, here, committeeOk, hereOk, member⟩
+    refine ⟨sortedSet here, ?_, mem_sortedSet.mpr member⟩
+    simp [committeesAttesters, committeeOk, hereOk, bind, Except.bind, pure, Except.pure]
 
 /-! ## The committees of the on-chain aggregate -/
 
@@ -221,6 +240,76 @@ private theorem committees_of_ordered
     simp
 
 /-! ## The on-chain aggregate -/
+
+/-- From Electra, joining network aggregates preserves exactly their attesters. -/
+theorem mem_getAttestingIndices_computeOnChainAggregate
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork} {networkAggregates : List (Attestation preset fork)}
+    {data : AttestationData}
+    {attestation : Attestation preset fork}
+    -- The network aggregates share one data.
+    (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
+    -- Each network aggregate names one committee, with one bit per member, at this state.
+    (single : ∀ aggregate ∈ networkAggregates, ∃ index committee,
+      getCommitteeIndices (aggregate.committeeBits electra) = [index] ∧
+      getBeaconCommittee config state data.slot index = .ok committee ∧
+      aggregate.aggregationBits.bits.size = committee.size)
+    -- Their committees differ.
+    (distinct :
+      (networkAggregates.flatMap fun aggregate =>
+        getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    -- The network aggregates join into the on-chain aggregate `attestation`.
+    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation)) :
+    -- The attesters of the on-chain aggregate are `indices`.
+    ∃ indices, getAttestingIndices config state attestation = .ok indices ∧
+      -- A validator is among them exactly when it attests in some network aggregate.
+      ∀ validator, validator ∈ indices ↔ ∃ aggregate ∈ networkAggregates, ∃ signers,
+        getAttestingIndices config state aggregate = .ok signers ∧ validator ∈ signers := by
+  -- The proposer sorts the aggregates by their committee.
+  obtain ⟨ordered, permuted, sorted, heads, bitsEq, -⟩ :=
+    computeOnChainAggregate_spec joined
+  have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
+    fun keyed member => permuted.mem_iff.mp (List.mem_map_of_mem member)
+  -- Each sorted aggregate names its key alone, and the aggregate names the keys in order.
+  obtain ⟨named, -, committeesEq⟩ := committees_of_ordered
+    (fun aggregate member => by
+      obtain ⟨index, -, one, -, -⟩ := single aggregate member
+      exact ⟨index, one⟩)
+    distinct joined permuted sorted heads
+  have attestationData := computeOnChainAggregate_data sameData joined
+  -- The bits of the aggregate are the blocks of the network aggregates, in their order.
+  have split : attestation.aggregationBits.bits.toList =
+      [] ++ (ordered.map fun keyed => (keyed.1, keyed.2.aggregationBits.bits)).flatMap
+        (·.2.toList) := by
+    rw [bitsEq, foldl_append_toList]
+    simp [List.flatMap_map]
+  obtain ⟨found, foundOk, foundMembers⟩ :=
+    committeesAttesters_blocks (state := state) (slot := data.slot) _
+      (fun block member => by
+        obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp member
+        obtain ⟨index, committee, one, committeeOk, sized⟩ :=
+          single keyed.2 (inNetwork keyed keyedMember)
+        rw [named keyed keyedMember, List.cons.injEq] at one
+        exact ⟨committee, one.1 ▸ committeeOk, sized⟩) split
+  rw [List.map_map] at foundOk
+  have computed : getAttestingIndices config state attestation = .ok (sortedSet found) := by
+    rw [getAttestingIndices_of_electra electra, committeesEq, attestationData]
+    simp only [List.length_nil, Function.comp_def] at foundOk
+    simp only [foundOk, bind, Except.bind, pure, Except.pure]
+  refine ⟨_, computed, fun validator => ?_⟩
+  rw [mem_sortedSet, foundMembers]
+  constructor
+  · rintro ⟨block, blockMember, rest⟩
+    obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp blockMember
+    refine ⟨keyed.2, inNetwork keyed keyedMember,
+      (mem_getAttestingIndices_of_single electra (named keyed keyedMember) validator).mpr ?_⟩
+    rwa [sameData keyed.2 (inNetwork keyed keyedMember)]
+  · rintro ⟨aggregate, member, inside⟩
+    obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp (permuted.mem_iff.mpr member)
+    have here := (mem_getAttestingIndices_of_single electra (named keyed keyedMember)
+      validator).mp inside
+    rw [sameData keyed.2 (inNetwork keyed keyedMember)] at here
+    exact ⟨(keyed.1, keyed.2.aggregationBits.bits), List.mem_map_of_mem keyedMember, here⟩
 
 /-- From Electra, the on-chain aggregate of network aggregates passes the indexed check.
 
@@ -309,70 +398,17 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
     refine ⟨computed, nonempty, fun index inside => ?_, keysEq ▸ verifies⟩
     obtain ⟨pubkey, -, validator, found, -⟩ := exists_mem_of_forall₂ keyed inside
     exact ⟨validator, found, by simp only [pubkeyOf, found]⟩
+  obtain ⟨found, computed, members⟩ :=
+    mem_getAttestingIndices_computeOnChainAggregate sameData single distinct joined
   -- The proposer sorts the aggregates by their committee.
-  obtain ⟨ordered, permuted, sorted, heads, bitsEq, signed, first, firstHead, firstData⟩ :=
+  obtain ⟨ordered, permuted, -, -, -, signed, first, firstHead, firstData⟩ :=
     computeOnChainAggregate_spec joined
   obtain ⟨signedEq, apart⟩ := signed before
   have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
     fun keyed member => permuted.mem_iff.mp (List.mem_map_of_mem member)
-  -- Each sorted aggregate names its key alone, and the aggregate names the keys in order.
-  obtain ⟨named, -, committeesEq⟩ := committees_of_ordered
-    (fun aggregate member => by
-      obtain ⟨index, -, one, -, -⟩ := single aggregate member
-      exact ⟨index, one⟩)
-    distinct joined permuted sorted heads
   have firstMember : first ∈ ordered := List.mem_of_head? firstHead
   have attestationData : attestation.data = data :=
     firstData.trans (sameData first.2 (inNetwork first firstMember))
-  -- The shuffle of the epoch of the slot has a value, since the first aggregate has attesters.
-  obtain ⟨firstOk, firstNonempty, -⟩ := network first.2 (inNetwork first firstMember)
-  obtain ⟨active, shuffled, shuffleOk⟩ : ∃ active shuffled,
-      attesterShuffle state (computeEpochAtSlot preset data.slot) = .ok (active, shuffled) := by
-    rcases getAttestingIndices_ok firstOk with empty | ⟨active, shuffled, shuffleOk, -⟩
-    · exact absurd empty firstNonempty
-    · rw [sameData first.2 (inNetwork first firstMember)] at shuffleOk
-      exact ⟨active, shuffled, shuffleOk⟩
-  -- The bits of the aggregate are the blocks of the network aggregates, in their order.
-  have split : attestation.aggregationBits.bits.toList =
-      [] ++ (ordered.map fun keyed => (keyed.1, keyed.2.aggregationBits.bits)).flatMap
-        (·.2.toList) := by
-    rw [bitsEq, foldl_append_toList]
-    simp [List.flatMap_map]
-  obtain ⟨found, foundOk, foundMembers⟩ := committeesAttestersOf_blocks shuffleOk _
-    (fun block member => by
-      obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp member
-      obtain ⟨index, committee, one, committeeOk, sized⟩ :=
-        single keyed.2 (inNetwork keyed keyedMember)
-      rw [named keyed keyedMember, List.cons.injEq] at one
-      exact ⟨committee, one.1 ▸ committeeOk, sized⟩) split
-  rw [List.map_map] at foundOk
-  have computed : getAttestingIndices config state attestation = .ok (sortedSet found) := by
-    rw [getAttestingIndices_of_attesterShuffle (attestationData ▸ shuffleOk)]
-    unfold attestingIndicesOf
-    rw [dite_eq_left electra, committeesEq, attestationData]
-    simp only [List.length_nil] at foundOk
-    simp only [Function.comp_def] at foundOk
-    simp only [foundOk, bind, Except.bind, pure, Except.pure]
-  -- Its attesters are those of the network aggregates.
-  have members : ∀ validator, validator ∈ sortedSet found ↔
-      validator ∈ ordered.flatMap fun keyed => indicesOf keyed.2 := by
-    intro validator
-    rw [mem_sortedSet, foundMembers, List.mem_flatMap]
-    constructor
-    · rintro ⟨block, blockMember, rest⟩
-      obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp blockMember
-      have one := named keyed keyedMember
-      refine ⟨keyed, keyedMember, (mem_getAttestingIndices_of_single electra
-        ((sameData keyed.2 (inNetwork keyed keyedMember)).symm ▸ shuffleOk) one
-        (network keyed.2 (inNetwork keyed keyedMember)).1 validator).mpr ?_⟩
-      rwa [sameData keyed.2 (inNetwork keyed keyedMember)]
-    · rintro ⟨keyed, keyedMember, inside⟩
-      have one := named keyed keyedMember
-      have := (mem_getAttestingIndices_of_single electra
-        ((sameData keyed.2 (inNetwork keyed keyedMember)).symm ▸ shuffleOk) one
-        (network keyed.2 (inNetwork keyed keyedMember)).1 validator).mp inside
-      rw [sameData keyed.2 (inNetwork keyed keyedMember)] at this
-      exact ⟨(keyed.1, keyed.2.aggregationBits.bits), List.mem_map_of_mem keyedMember, this⟩
   -- Both lists hold each validator once, so the one permutes the other.
   have flatSigners : (ordered.flatMap fun keyed => indicesOf keyed.2).Perm signers.flatten := by
     have reordered : (ordered.map (·.2)).flatMap indicesOf =
@@ -380,9 +416,17 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
       simp [List.flatMap_map]
     rw [signersEq, ← reordered, ← List.flatMap_def]
     exact permuted.flatMap_right _
-  have reordered : (sortedSet found).Perm (ordered.flatMap fun keyed => indicesOf keyed.2) :=
-    (List.perm_ext_iff_of_nodup ((sortedSet_sorted found).imp UInt64.ne_of_lt)
-      (flatSigners.nodup_iff.mpr disjoint)).mpr members
+  have reordered : found.Perm (ordered.flatMap fun keyed => indicesOf keyed.2) := by
+    refine (List.perm_ext_iff_of_nodup ((getAttestingIndices_sorted computed).imp UInt64.ne_of_lt)
+      (flatSigners.nodup_iff.mpr disjoint)).mpr fun validator => ?_
+    rw [members, List.mem_flatMap]
+    constructor
+    · rintro ⟨aggregate, member, signers, read, inside⟩
+      obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp (permuted.mem_iff.mpr member)
+      exact ⟨keyed, keyedMember, (indicesOfEq read).symm ▸ inside⟩
+    · rintro ⟨keyed, keyedMember, inside⟩
+      have member := inNetwork keyed keyedMember
+      exact ⟨_, member, _, (network _ member).1, inside⟩
   -- The signature verifies under the keys of all the attesters, in the order of the aggregates.
   have verified : List.Forall₂ (fun keys signature =>
         Signatures.fastAggregateVerify keys.toArray (Base.bytesOfVector root) signature = true)
@@ -559,7 +603,7 @@ private theorem checkAttestationCommittees_of_single
   have someAttester : attesters ≠ [] := by
     obtain ⟨validator, member⟩ := List.exists_mem_of_ne_nil _ nonempty
     obtain ⟨committee', here, committeeOk', hereOk, inHere⟩ :=
-      (mem_getAttestingIndices_of_single electra shuffleOk one participantsOk validator).mp member
+      (mem_getAttestingIndices_of_single electra one validator).mp ⟨_, participantsOk, member⟩
     rw [committeeOk, Except.ok.injEq] at committeeOk'
     subst committeeOk'
     rw [attestersOk, Except.ok.injEq] at hereOk

@@ -232,9 +232,6 @@ private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {kind 
   have paid := (((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
     (popScheme_pays h4)).trans (chargeGasAndMemory_pays h5)).mono (m := createBaseCost fork)
     (by omega)
-  have base : 100 ≤ createBaseCost fork := by
-    unfold createBaseCost
-    split <;> decide
   replace h := (genericCreateUsing_eq_ok h).2.2
   unfold launchCreateUsing at h
   dsimp only at h
@@ -256,7 +253,8 @@ private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {kind 
     split at h
     · cases h
       have bound := maxMessageCallGas_add_le (x := GasMeter.gasLeft e6.gas)
-        (held := GasMeter.gasHeld evm.gas) (stipend := 0) (by omega) base (.inl rfl)
+        (held := GasMeter.gasHeld evm.gas) (stipend := 0) (by omega)
+        (Nat.le_trans (by decide) (createBaseCost_ge fork)) (.inl rfl)
       refine ⟨bound.1, ?_⟩
       show createMessageGas fork (GasMeter.gasLeft e6.gas) ≤ _
       simp only [createMessageGas, ge_iff_le, hfork, ite_true]

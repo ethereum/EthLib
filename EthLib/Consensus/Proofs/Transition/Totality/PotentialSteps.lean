@@ -694,14 +694,9 @@ theorem requestPartialWithdrawal_potential {s t : BeaconState preset fork}
     (ok : requestPartialWithdrawal config s electra index validator amount owed = .ok t)
     (epoch : Nat) :
     t.slashings = s.slashings ∧ supplyPotential t epoch = supplyPotential s epoch := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
-    exact ⟨rfl, rfl⟩
-  · cases ok
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact ⟨rfl, rfl⟩
+  · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     exact ⟨rfl, rfl⟩
 
 /-- A withdrawal request starts an exit, queues a partial withdrawal, or does nothing. -/

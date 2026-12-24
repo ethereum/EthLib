@@ -295,11 +295,7 @@ private theorem preActivation_departureQueues {fork : Fork} {s t : BeaconState p
     (electra : .pectra ≤ fork) {index : ValidatorIndex}
     (ok : queuePreActivation s electra index = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, setBalance, _, setValidator, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setValidator_ok setValidator
-  obtain ⟨_, rfl⟩ := setBalance_ok setBalance
+  obtain ⟨_, _, _, rfl⟩ := queuePreActivation_writes ok
   rfl
 
 private theorem compoundingExcess_departureQueues {fork : Fork} {s t : BeaconState preset fork}
@@ -774,15 +770,12 @@ private theorem withdrawalRequest_consolidationFrame {fork : Fork}
   · rfl
   · have frame := initiateExit_consolidationFrame electra initiated
     rw [frame]
-  · simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok] at paid
-    obtain ⟨_, _, _, _, paid⟩ := paid
-    split at paid
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at paid
-      obtain ⟨⟨queued, epoch⟩, called, _, _, _, _, rfl⟩ := paid
-      have frame := exitUpdate_consolidationFrame electra called
+  · rcases requestPartialWithdrawal_steps paid with
+        rfl | ⟨_, queued, epoch, _, _, called, -, -, rfl⟩
+    · rfl
+    · have frame := exitUpdate_consolidationFrame electra called
       change ((departureQueues electra queued).2.2.1, (departureQueues electra queued).2.2.2.1) = _
       rw [frame]
-    · cases paid; rfl
 
 private theorem epoch_consolidationFrame {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork)

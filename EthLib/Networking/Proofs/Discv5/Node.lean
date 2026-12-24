@@ -567,8 +567,8 @@ theorem getElem?_challenges_receiveHandshake {node : LocalNode} {rand : Randoms}
     {challenge : SentChallenge} {srcKey : Point} {received : HandshakeReceived}
     -- The challenge `challenge` is pending for the peer at this endpoint at `now`.
     (stored : state.challenge? now key = some challenge)
-    -- The node has the peer's public key `srcKey`, or else the record of the packet gives it.
-    (known : (node.publicKeyOf key.nodeId <|> recordKey key.nodeId record) = some srcKey)
+    -- The record of the packet, if any, verifies and gives `srcKey`; else the node holds `srcKey`.
+    (known : handshakeKey node key.nodeId record = some srcKey)
     -- The packet opens under the challenge data and `srcKey`, and gives `received`.
     (opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
       .ok received) :
@@ -586,8 +586,8 @@ theorem receiveHandshake_replay {node : LocalNode} {rand rand' : Randoms} {now l
     {challenge : SentChallenge} {srcKey : Point} {received : HandshakeReceived}
     -- The challenge `challenge` is pending for the peer at this endpoint at `now`.
     (stored : state.challenge? now key = some challenge)
-    -- The node has the peer's public key `srcKey`, or else the record of the packet gives it.
-    (known : (node.publicKeyOf key.nodeId <|> recordKey key.nodeId record) = some srcKey)
+    -- The record of the packet, if any, verifies and gives `srcKey`; else the node holds `srcKey`.
+    (known : handshakeKey node key.nodeId record = some srcKey)
     -- The packet opens under the challenge data and `srcKey`, and gives `received`.
     (opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
       .ok received) :
@@ -609,8 +609,8 @@ theorem receiveHandshake_eq_self_iff {node : LocalNode} {rand : Randoms} {now : 
     {challenge : SentChallenge} {srcKey : Point}
     -- The challenge `challenge` is pending for the peer at this endpoint at `now`.
     (stored : state.challenge? now key = some challenge)
-    -- The node has the peer's public key `srcKey`, or else the record of the packet gives it.
-    (known : (node.publicKeyOf key.nodeId <|> recordKey key.nodeId record) = some srcKey) :
+    -- The record of the packet, if any, verifies and gives `srcKey`; else the node holds `srcKey`.
+    (known : handshakeKey node key.nodeId record = some srcKey) :
     -- The step keeps the state and sends nothing exactly when the packet fails to open.
     receiveHandshake node rand now state key record bytes = (state, []) ↔
       ∃ error, openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
@@ -739,6 +739,24 @@ theorem size_sendRequest_le {node : LocalNode} {rand : Randoms} {now : Nat} {sta
 
 /-! ## The handshake -/
 
+/-- A packet with the record of node A or none is checked under the key that node B holds of A. -/
+theorem handshakeKey_eq {node : LocalNode} {srcId : NodeId} {record recordOfSrc : ByteArray}
+    {srcKey : Point}
+    -- Node B holds the key of the source.
+    (held : node.publicKeyOf srcId = some srcKey)
+    -- The record of the source verifies, and gives the same key.
+    (verifies : recordKey srcId recordOfSrc = some srcKey)
+    -- The record of the packet is the record of the source, or is empty.
+    (sent : record = recordOfSrc ∨ record.isEmpty = true) :
+    -- The packet is checked under that key.
+    handshakeKey node srcId record = some srcKey := by
+  unfold handshakeKey
+  split
+  · exact held
+  · rcases sent with rfl | h
+    · exact verifies
+    · simp_all
+
 /-- After a handshake run by both nodes, node B opens what node A seals, and the other way. -/
 theorem handshake_agree {nodeA nodeB : LocalNode} {randA randB : Randoms} {nowA nowB sentAt : Nat}
     -- The states of both nodes before and after their steps, and the endpoints of the nodes.
@@ -753,6 +771,9 @@ theorem handshake_agree {nodeA nodeB : LocalNode} {randA randB : Randoms} {nowA 
     (keyOfB : nodeA.publicKeyOf nodeB.nodeId = some (Point.mul nodeB.staticKey Point.generator))
     -- Node B has the public key of node A.
     (keyOfA : nodeB.publicKeyOf nodeA.nodeId = some (Point.mul nodeA.staticKey Point.generator))
+    -- The record of node A verifies, and gives its node ID and public key.
+    (recordOfA :
+      recordKey nodeA.nodeId nodeA.record = some (Point.mul nodeA.staticKey Point.generator))
     -- Node A has the request `request` pending at the endpoint `endpointB`.
     (pending : stateA.requests[endpointB]? = some request)
     -- The request goes to node B.
@@ -786,8 +807,13 @@ theorem handshake_agree {nodeA nodeB : LocalNode} {randA randB : Randoms} {nowA 
     subst sessionA
     obtain ⟨signature, ephemeral, message, decodedB⟩ := decode_sealHandshake sealed
     have opened := Proofs.Discv5.Handshake.openHandshake_sealHandshake sealed
-    simp only [receivePacket, decodedB, receiveHandshake, kept, keyOfA, Option.orElse_eq_orElse,
-      Option.orElse_eq_or, Option.some_or, opened] at stepB
+    -- The record in the handshake of node A is its record or none, and either gives its key.
+    have known : handshakeKey nodeB nodeA.nodeId
+        (if seq = 0 ∨ seq < nodeA.enrSeq then nodeA.record else .empty) =
+          some (Point.mul nodeA.staticKey Point.generator) :=
+      handshakeKey_eq keyOfA recordOfA
+        (by by_cases c : seq = 0 ∨ seq < nodeA.enrSeq <;> simp [c, ByteArray.isEmpty])
+    simp only [receivePacket, decodedB, receiveHandshake, kept, known, opened] at stepB
     let keyA : SessionCacheKey := ⟨nodeA.nodeId, endpointA⟩
     have answered := answerIn_keys nodeB randB nowB
       { stateB with

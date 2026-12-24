@@ -106,19 +106,9 @@ private theorem shortCaller_finishCall {kind : CallKind} {call : CallOperands}
     (hlt : evm.stack.val.length < before.stack.val.length)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     ShortCaller before result := by
-  unfold Evm.finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
-  split at h
-  · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
-    trivial
-  · unfold Evm.genericCall at h
-    split at h
-    · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
-      trivial
-    · cases h
-      exact hlt
+  rcases (finishCall_eq_ok h).2 with ⟨_, rfl, -⟩ | ⟨-, -, rfl⟩
+  · trivial
+  · exact hlt
 
 omit [GasMeter Meter] in
 /-- The pops of a call take at least one word. -/

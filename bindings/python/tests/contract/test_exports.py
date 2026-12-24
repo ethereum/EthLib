@@ -116,4 +116,7 @@ def test_every_constant_is_final(name: str) -> None:
             case ast.AnnAssign(target=ast.Name(id=constant), annotation=annotation):
                 if constant.isupper() and not _is_final(annotation):
                     unannotated.append(constant)
+            case _:
+                # The test checks plain and annotated assignments only.
+                pass
     assert [constant for constant in unannotated if not constant.startswith("_")] == []

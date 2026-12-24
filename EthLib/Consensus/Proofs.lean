@@ -71,6 +71,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.Registries
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
 public import EthLib.Consensus.Proofs.BeaconApi.Rewards
 public import EthLib.Consensus.Proofs.BeaconApi.RewardsReachable
+public import EthLib.Consensus.Proofs.BeaconApi.RewardsRun
 public import EthLib.Consensus.Proofs.BeaconApi.StateForkReachable
 public import EthLib.Consensus.Proofs.BeaconApi.StateQueries
 public import EthLib.Consensus.Proofs.BeaconApi.Submit
@@ -150,6 +151,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.SyncAggregateCalls
 public import EthLib.Consensus.Proofs.DirectSafety.WeakSubjectivity
 public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfig
 public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfigRun
+public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfigReplay
 public import EthLib.Consensus.Proofs.KeymanagerApi.DeleteKeys
 public import EthLib.Consensus.Proofs.KeymanagerApi.Disjoint
 public import EthLib.Consensus.Proofs.KeymanagerApi.Keyed
@@ -319,12 +321,14 @@ public import EthLib.Consensus.Proofs.HonestContributionSignatures
 public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.OnChainAggregate
 public import EthLib.Consensus.Proofs.OnChainAggregateStore
+public import EthLib.Consensus.Proofs.VoteInclusion
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.HonestProposer
 public import EthLib.Consensus.Proofs.HonestPqContracts
 public import EthLib.Consensus.Proofs.HonestVrf
 public import EthLib.Consensus.Proofs.HonestBlockLimits
 public import EthLib.Consensus.Proofs.HonestRunSlotSteps
+public import EthLib.Consensus.Proofs.NoExitAlongRuns
 public import EthLib.Consensus.Proofs.HonestPtcSeat
 public import EthLib.Consensus.Proofs.LightClient.Accountable
 public import EthLib.Consensus.Proofs.LightClient.Authenticate

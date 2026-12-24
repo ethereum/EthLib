@@ -193,7 +193,7 @@ structure LocalNode where
   staticKey : Fn
   /-- The node ID of the node. -/
   nodeId : NodeId
-  /-- The record of the node, which a handshake packet carries when the peer's copy is older. -/
+  /-- The record of the node, sent in a handshake when the peer's copy is missing or older. -/
   record : ByteArray
   /-- The sequence number of the record of the node. -/
   enrSeq : UInt64
@@ -328,12 +328,21 @@ def receiveWhoareyou (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
       | some destKey =>
         -- A new session, whose count of outgoing messages starts at 0.
         let nonce := counterNonce 0 rand.nonceTail
-        -- Step 3: node A includes its record when the `enr-seq` of the challenge is lower.
+        -- Step 3: node A includes its record when the challenge's `enr-seq` is below its own.
         --
-        -- Handshake Message Packet also requires the record when `enr-seq` is zero.
+        -- Handshake Message Packet: when `enr-seq` is zero, the record must be sent.
         --
-        -- The two rules differ only for a record of sequence number 0; EthLib follows step 3.
-        let record := if challenge.enrSeq < node.enrSeq then node.record else .empty
+        -- So the record goes with every challenge of `enr-seq` zero.
+        --
+        -- That holds even when the node's own record has sequence number 0.
+        --
+        -- The wire text allows no record only when `enr-seq` matches the node's own number.
+        --
+        -- So for an `enr-seq` higher than its own, the wire text requires the record.
+        --
+        -- Step 3 does not, and EthLib follows step 3 there.
+        let record :=
+          if challenge.enrSeq = 0 ∨ challenge.enrSeq < node.enrSeq then node.record else .empty
         -- Step 3: the request is re-sent as a handshake message packet, under `initiator-key`.
         match sealHandshake rand.ephemeralKey node.staticKey challenge.challengeData node.nodeId
             request.id destKey rand.maskingIv nonce record request.plaintext with
@@ -371,6 +380,19 @@ def recordKey (srcId : NodeId) (record : ByteArray) : Option Point :=
     | .error _ => none
   | .error _ => none
 
+/-- The public key that a handshake packet from a peer is checked under.
+
+A record in the packet must verify; with no record, the key is the one the node already holds. -/
+def handshakeKey (node : LocalNode) (srcId : NodeId) (record : ByteArray) : Option Point :=
+  -- Step 4: if the packet contains a node record, B must first validate it.
+  --
+  -- A record that fails validation fails the handshake, even when B already holds a key of A.
+  --
+  -- A record that verifies has node ID `src-id`, the Keccak-256 hash of its key.
+  --
+  -- EthLib does not check that this key equals the key that B holds.
+  if record.isEmpty then node.publicKeyOf srcId else recordKey srcId record
+
 /-- The step for a handshake packet from an endpoint, which answers a pending challenge. -/
 def receiveHandshake (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (key : SessionCacheKey) (record bytes : ByteArray) : NodeState × List ByteArray :=
@@ -380,10 +402,8 @@ def receiveHandshake (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
   --
   -- Without a record of A, the packet must contain one, and it must verify.
   --
-  -- With one, EthLib takes the public key from it, and does not check the record in the packet.
-  --
-  -- That departs from step 4: the key that B already holds decides the handshake.
-  match state.challenge? now key, node.publicKeyOf key.nodeId <|> recordKey key.nodeId record with
+  -- A record in the packet must verify too, and then B uses its key.
+  match state.challenge? now key, handshakeKey node key.nodeId record with
   | some challenge, some srcKey =>
     -- Step 4: verify `id-signature`, derive the session keys, then decrypt the message.
     match openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes with

@@ -120,6 +120,19 @@ theorem gossipTopics_beaconAttestation {config : Config} {fork : Fork} {subnet :
     exact Base.Uint64.toUInt64_lt_of_lt lt
   all_goals simp [GossipTopic.gloasTopics] at other
 
+/-- A fork lists an attestation subnet topic exactly when the subnet is below the subnet count. -/
+theorem beaconAttestation_mem_gossipTopics_iff {config : Config} {fork : Fork}
+    {subnet : SubnetID} :
+    .beaconAttestation subnet ∈ config.gossipTopics fork ↔
+      subnet < config.attestationSubnetCount fork := by
+  refine ⟨gossipTopics_beaconAttestation, fun below => ?_⟩
+  -- Every fork lists the attestation subnets in order, starting at zero.
+  have member : .beaconAttestation subnet ∈
+      subnetTopics (config.attestationSubnetCount fork) .beaconAttestation :=
+    List.mem_map.mpr ⟨subnet.toNat, List.mem_range.mpr (UInt64.lt_iff_toNat_lt.mp below),
+      by simp⟩
+  simp [Config.gossipTopics, member]
+
 /-- From Gloas, the topics are those of Fulu, then the four topics that Gloas adds.
 
 The fork is before PQ, whose topics differ. -/

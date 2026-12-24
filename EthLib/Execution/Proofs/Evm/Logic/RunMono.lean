@@ -164,15 +164,16 @@ theorem runMono_return : RunMono (fork := fork) returnStep := by
     rw [returnStep_cons h, returnStep_cons (evm := addGas k evm) h]
     exact follows_map_charge fun _ => rfl
 
-/-- REVERT is monotone in gas, since it always fails.
+/-- REVERT is monotone in gas, since RETURN is.
 
-It gives an error, or halts the frame with the error of a revert. -/
+It gives an error, or the frame of RETURN with the error of a revert. -/
 theorem runMono_revert : RunMono (fork := fork) revertStep := by
   intro evm k
-  rw [revertStep_eq]
-  rcases hr : returnStep evm with e | c
-  · exact .inl (.inl ⟨e, rfl⟩)
-  · exact .inl (.inr ⟨_, rfl, (haltWithOutput_stops hr).2, by simp⟩)
+  rw [revertStep_eq, revertStep_eq]
+  rcases runMono_return evm k with (⟨e, he⟩ | ⟨b, hb, stopped, -, empty⟩) | ⟨b, hb, hk⟩
+  · exact .inl (.inl ⟨e, by rw [he]; rfl⟩)
+  · exact .inl (.inr ⟨{ b with error := some .revert }, by rw [hb]; rfl, stopped, by simp, empty⟩)
+  · exact .inr ⟨{ b with error := some .revert }, by rw [hb]; rfl, by rw [hk]; rfl⟩
 
 /-- STOP is monotone in gas. -/
 theorem runMono_stop : RunMono (fork := fork) stopStep := by

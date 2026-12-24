@@ -418,6 +418,44 @@ theorem processAttesterSlashing_eq_noneSlashed_iff {config : Config} {checks : S
     rw [unfolded, foldlM_slashIfSlashable_quiet named]
     rfl
 
+/-- An attester slashing of one slashed validator by its two signatures fails at its last check. -/
+theorem processAttesterSlashing_eq_noneSlashed_of_single {config : Config}
+    {checks : SignatureChecks}
+    {state : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
+    {index : ValidatorIndex} {validator : Validator}
+    -- The fork is before PQ, while attestations carry a BLS signature.
+    (before : fork < .pq)
+    -- The first attestation names the validator alone.
+    (first : slashing.attestation1.attestingIndices.data.toList = [index])
+    -- The second names the validator alone too.
+    (second : slashing.attestation2.attestingIndices.data.toList = [index])
+    -- The two data are a double or surround vote.
+    (conflict :
+      isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true)
+    -- The validator at `index` is `validator`.
+    (found : getValidator state index = .ok validator)
+    -- The validator is already slashed.
+    (slashed : validator.slashed = true)
+    -- The first signature verifies in the attester domain that the state reads at its target epoch.
+    (signedFirst : SignsAttestationAt config checks state validator.pubkey
+      slashing.attestation1.data (slashing.attestation1.signature before))
+    -- The second signature verifies in the same way, at the target epoch of its own data.
+    (signedSecond : SignsAttestationAt config checks state validator.pubkey
+      slashing.attestation2.data (slashing.attestation2.signature before)) :
+    -- The step fails with the error that it slashed none of its one candidate.
+    processAttesterSlashing config checks state slashing = .error (.noneSlashed 1) := by
+  have indices : slashingIndices slashing = [index] := by
+    simp [slashingIndices, first, second, sortedSet_singleton]
+  have quiet := (processAttesterSlashing_eq_noneSlashed_iff conflict
+    (isValidIndexedAttestation_single before first found signedFirst)
+    (isValidIndexedAttestation_single before second found signedSecond)).mpr
+  rw [indices] at quiet
+  -- The one validator in both is slashed, so it is not slashable.
+  refine quiet fun named member current read => ?_
+  obtain rfl := List.mem_singleton.mp member
+  obtain rfl := Except.ok.inj (read.symm.trans found)
+  simp [isSlashableValidator, slashed]
+
 /-- A validator unslashed after an accepted attester slashing has the record it had before it. -/
 private theorem getValidator_of_unslashed {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
