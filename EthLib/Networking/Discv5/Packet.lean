@@ -234,9 +234,14 @@ def mask (destId : NodeId) (maskingIv : Vector UInt8 16) (data : List UInt8) : L
 
 It fails when a field is too long for its size field.
 
-It fails with the size when the packet has more than 1280 bytes, which the decoder rejects. -/
+It fails when a WHOAREYOU packet carries a message or the packet has more than 1280 bytes.
+
+The decoder rejects both. -/
 def Packet.encode (destId : NodeId) (p : Packet) : Except PacketError ByteArray := do
   let header ← p.header.encode
+  -- WHOAREYOU Packet: the `message` part is always empty.
+  if p.header.authdata.flag = 1 ∧ p.message.size ≠ 0 then
+    throw (.whoareyouMessage p.message.size)
   -- `packet = masking-iv || masked-header || message`.
   --
   -- And `masked-header` is `header` under AES/CTR, with `masking-key` and `masking-iv`.

@@ -7102,6 +7102,11 @@ Not yet released.
   `bindings/contract/contract.json` adds the code 61 and renumbers no other code.
   The codes 54 to 60 stay free, since the pq branch uses or retired them.
   In Python a `ForkChoiceError` may carry it, so handle it where a caller matches on the codes.
+- In Lean, `Packet.encode` of discv5 fails with `whoareyouMessage` on a WHOAREYOU packet that carries a message ([#0000](https://github.com/ethereum/EthLib/pull/0000)).
+  It wrote such a packet before, although `discv5-wire.md` requires an empty message and `Packet.decode` rejects the bytes.
+  `Packet.message_size_eq_zero_of_encode` (new, `Networking/Proofs/Discv5/Packet.lean`) states that a WHOAREYOU packet that the encoder writes carries no message.
+  `Packet.decode_encode` and `openPacket_sealPacket` (same file) no longer take the premise on WHOAREYOU packets, and `Packet.decode_eq_ok_iff` no longer states it.
+  The node, the session and the handshake never write such a packet, so their packets are unchanged.
 
 - In Lean, the hypothesis `closed` of `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) now also gives that the frame runs ([#7244](https://github.com/ethereum/EthLib/pull/7244)).
   A proof of `closed` takes one more argument, `evm.running = true`, before the step.

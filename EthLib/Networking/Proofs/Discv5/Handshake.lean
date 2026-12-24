@@ -245,7 +245,7 @@ theorem openHandshake_sealHandshake {e a b : Fn} {challengeData : ByteArray}
       --
       -- The packet decodes back, since its flag is 2 and not that of WHOAREYOU.
       obtain ⟨message, hdec, hopen⟩ := openPacket_sealPacket
-        (decryptionError := HandshakeError.decryption) hs (by simp [Authdata.flag])
+        (decryptionError := HandshakeError.decryption) hs
       simp only [openHandshake, hdec, acceptHandshake_initiateHandshake hi, hopen,
         Except.mapError, bind, Except.bind, pure, Except.pure]
 
