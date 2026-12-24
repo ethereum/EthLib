@@ -48,7 +48,11 @@ private theorem encodedBlockHeader_fields {entry : (fork : Fork) × Block fork T
     simp only [Header.hash, computation, ok_bind, headerHash]
     rfl
 
-/-- The request selects these blocks by their positions in the list. -/
+/-- The selected blocks answer the request from the list.
+
+There are at most `limit` of them, possibly none, and the first is the start block.
+
+Their positions step by `skip + 1` in the requested direction. -/
 def HeaderRequest.Selects (request : HeaderRequest)
     (blocks selected : List ((fork : Fork) × Block fork Transaction)) : Prop :=
   -- The peer may return fewer blocks than requested.
@@ -57,8 +61,7 @@ def HeaderRequest.Selects (request : HeaderRequest)
   (∀ first ∈ selected.head?,
     (∃ n, request.start = .number n ∧ n.toNat = first.2.header.number) ∨
     ∃ h, request.start = .hash h ∧ first.2.header.hash = .ok h) ∧
-  -- Consecutive positions differ by `skip + 1`, down if falling, up if rising.
-  -- A sum avoids `Nat` subtraction.
+  -- Consecutive positions differ by `skip + 1`, down if falling, up if rising, as a sum.
   ∃ positions : List (Fin blocks.length), selected = positions.map blocks.get ∧
     positions.IsChain fun i j =>
       if request.reverse then i.val = j.val + (request.skip + 1)
@@ -155,7 +158,7 @@ theorem checkHeaders_of_chainRun_with_parent
       { fork := parent.1, header := parent.2.header, ommers := parent.2.ommers })
     -- Each block of the run passes its transition from the chain that the blocks before it leave.
     (run : ChainRun chain blocks)
-    -- Positions count from the parent, which has index zero.
+    -- Positions count from the parent, which has index zero; its body plays no part.
     (selection : request.Selects (parent :: blocks) selected)
     -- Only the selected headers need to encode.
     (encoded : selected.mapM encodedBlockHeader = .ok wires) :
