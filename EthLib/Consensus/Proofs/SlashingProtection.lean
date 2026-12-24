@@ -524,7 +524,7 @@ theorem ofJson_toJson (interchange : Interchange) :
 
 -- A path only names the place of an error, so a successful read does not depend on it.
 
-/-- A field that is present reads at any error path. -/
+/-- A field that is present reads the same at any error path. -/
 theorem field_eq_ok_of_eq_ok {p q name : String} {document value : Json}
     (read : field p name document = .ok value) : field q name document = .ok value := by
   unfold field at *
@@ -1492,12 +1492,14 @@ section InputDocuments
 
 open Interchange
 
-/-- Row `i` of a document that names a key gives an entry of that key, with the blocks and votes
-that the row holds. -/
+/-- Row `i` that names a key gives an entry of that key, with the blocks and votes of the row. -/
 private theorem entry_of_ofJson {document row : Json} {decoded : Interchange}
     {rows : Array Json} {i : Nat} {key : BLSPubkey}
-    (read : ofJson document = .ok decoded) (data : field "" "data" document = .ok (.arr rows))
-    (atRow : rows[i]? = some row)
+    -- The document reads as a record.
+    (read : ofJson document = .ok decoded)
+    -- Row `i` of its data is the given row.
+    (data : field "" "data" document = .ok (.arr rows)) (atRow : rows[i]? = some row)
+    -- The key of that row reads as the key.
     (matchesKey : (field "" "pubkey" row >>= readBytes "" 48) = .ok key.bytes) :
     -- The record holds an entry of that key.
     ∃ entry ∈ decoded.data, entry.pubkey = key ∧
@@ -1520,18 +1522,19 @@ private theorem entry_of_ofJson {document row : Json} {decoded : Interchange}
     bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok blocks, bs⟩,
     bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok votes, vs⟩⟩
 
-/-- After one import, an accepted block is after every block of its key in either input
-document. -/
+/-- After one import, an accepted block is after each block of its key in either input document. -/
 theorem lt_slot_of_importFile_ofJson {held file decoded : Interchange}
     {document row block : Json} {rows blocks : Array Json} {i j : Nat} {key : BLSPubkey}
     {slot : Slot} {root : Root}
     -- The document reads as the held record or as the file.
     (read : ofJson document = .ok decoded) (input : decoded = held ∨ decoded = file)
-    -- Row `i` of its data names the key.
+    -- Row `i` of its data is the given row.
     (data : field "" "data" document = .ok (.arr rows)) (atRow : rows[i]? = some row)
+    -- The key of that row reads as the key.
     (matchesKey : (field "" "pubkey" row >>= readBytes "" 48) = .ok key.bytes)
-    -- Position `j` of the blocks of that row holds the block.
+    -- The blocks of that row are an array.
     (signed : field "" "signed_blocks" row = .ok (.arr blocks))
+    -- Item `j` of that array is the block.
     (atBlock : blocks[j]? = some block)
     -- The record after the import accepts the new block.
     (passed : (held.importFile file).checkBlock key slot root = .ok ()) :
@@ -1555,18 +1558,21 @@ theorem lt_slot_of_importFile_ofJson {held file decoded : Interchange}
   exact ⟨_, bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok found, readUInt64_eq_ok_of_eq_ok value⟩,
     lt_slot_of_importFile passed _ seen⟩
 
-/-- After one import, an accepted vote meets both epoch bounds of every vote of its key in either
-input document. -/
+/-- After one import, an accepted vote is checked against each vote of its key in either document.
+
+Its source is at least the source of that vote, and its target is after the target of that vote. -/
 theorem epochs_of_importFile_ofJson {held file decoded : Interchange}
     {document row vote : Json} {rows votes : Array Json} {i j : Nat} {key : BLSPubkey}
     {source target : Epoch} {root : Root}
     -- The document reads as the held record or as the file.
     (read : ofJson document = .ok decoded) (input : decoded = held ∨ decoded = file)
-    -- Row `i` of its data names the key.
+    -- Row `i` of its data is the given row.
     (data : field "" "data" document = .ok (.arr rows)) (atRow : rows[i]? = some row)
+    -- The key of that row reads as the key.
     (matchesKey : (field "" "pubkey" row >>= readBytes "" 48) = .ok key.bytes)
-    -- Position `j` of the votes of that row holds the vote.
+    -- The votes of that row are an array.
     (signed : field "" "signed_attestations" row = .ok (.arr votes))
+    -- Item `j` of that array is the vote.
     (atVote : votes[j]? = some vote)
     -- The record after the import accepts the new vote.
     (passed : (held.importFile file).checkAttestation key source target root = .ok ()) :
@@ -1576,9 +1582,9 @@ theorem epochs_of_importFile_ofJson {held file decoded : Interchange}
       (field "" "source_epoch" vote >>= readUInt64 "") = .ok s ∧
       -- The recorded target epoch.
       (field "" "target_epoch" vote >>= readUInt64 "") = .ok t ∧
-      -- The source can stay equal.
+      -- The new source is at least the recorded source.
       s ≤ source ∧
-      -- The target strictly increases.
+      -- The new target is after the recorded target.
       t < target := by
   obtain ⟨entry, member, same, _, readVotes⟩ := entry_of_ofJson read data atRow matchesKey
   rw [signed] at readVotes

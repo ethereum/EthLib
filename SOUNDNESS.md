@@ -8162,7 +8162,7 @@ Since `importFile_of_data_eq_nil` makes a prune the import of an empty file, the
 `ofJson_data_getElem?` shows that each row of the data array of a document that `ofJson` reads gives the entry at the same position of the record, whatever client wrote the document.
 A key can occur in several rows, and each row gives its own entry.
 `lt_slot_of_importFile_ofJson` shows that after one import an accepted block has a later slot than each block of the key in either input document.
-`epochs_of_importFile_ofJson` shows that such a vote has a source epoch at least each recorded source epoch, and a target epoch above each recorded target epoch.
+`epochs_of_importFile_ofJson` shows that an accepted vote has a source epoch at least the source epoch of each vote of the key in either input document, and a target epoch above its target epoch.
 These bounds come from the minimal import, which keeps the maxima of each key, while conditions 2, 4 and 5 compare only with the least slot or epoch.
 These results leave open which documents the reader accepts.
 
