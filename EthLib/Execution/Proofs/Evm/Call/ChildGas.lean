@@ -295,6 +295,156 @@ theorem gas_le_of_step_eq_child
   · exact callStep_child_gas hfork charge h
   · exact createStep_child_gas hfork h
 
+/-! ## The gas of a message at every fork -/
+
+/-- The gas a call passes on, plus its extra price, is its price plus any stipend. -/
+private theorem subCall_add_extraGas {value : Base.U256} {gas gasLeft memoryCost extraGas : Nat} :
+    (messageCallGas fork value gas gasLeft memoryCost extraGas).subCall + extraGas =
+      (messageCallGas fork value gas gasLeft memoryCost extraGas).cost +
+        if value = 0 then 0 else CALL_STIPEND := by
+  unfold messageCallGas messageCallGasUsing
+  dsimp only
+  split <;> omega
+
+/-- At every fork, the extra price of a call is positive, and with value it exceeds the stipend.
+
+The base price is at least 40, and the price of the value is more than the stipend. -/
+private theorem callExtraGas_pos {kind : CallKind} {state : State.TransactionState}
+    {call : CallOperands} {access : AccessKind} {callee : Callee} :
+    0 < callExtraGas fork kind state call access callee ∧
+      (call.value ≠ 0 → CALL_STIPEND < callExtraGas fork kind state call access callee) := by
+  have base : 0 < callBaseCost fork access := by
+    unfold callBaseCost accountAccessCost
+    split
+    · split
+      · split <;> decide
+      · decide
+    · split <;> decide
+  unfold callExtraGas
+  exact ⟨by omega, fun hv => by have := stipend_lt_callValueCost (fork := fork) hv; omega⟩
+
+/-- At every fork, a call passes on less gas than the frame that pays it holds.
+
+That holds when the extra price is positive, and above the stipend for a call with value. -/
+private theorem payCall_subCall_lt {kind : CallKind} {call : CallOperands}
+    {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
+    -- The extra price is positive, and above the stipend when the call moves value.
+    (pos : 0 < extraGas) (above : call.value ≠ 0 → CALL_STIPEND < extraGas)
+    -- Paying the call passes on `subCall` and leaves the frame `after`.
+    (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
+    -- The gas passed on is less than the gas the frame held before the payment.
+    subCall < GasMeter.gasHeld evm.gas := by
+  have stip : (if call.value = 0 then 0 else CALL_STIPEND) < extraGas := by
+    by_cases hv : call.value = 0
+    · simp [hv, pos]
+    · simp only [hv, ite_false]
+      exact above hv
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  -- From Glamsterdam, CALL pays the extra price first, then the gas it passes on.
+  · have paid := ((chargeGas_pays h1).trans (chargeStateGas_pays h2)).trans (chargeGas_pays h3)
+    have := paid.gasHeld
+    have split := subCall_add_extraGas (fork := fork) (value := call.value)
+      (gas := call.gas.toNat) (gasLeft := GasMeter.gasLeft e2.gas) (memoryCost := 0)
+      (extraGas := 0)
+    omega
+  -- Otherwise one charge pays the extra price, the gas it passes on and the memory.
+  · have := (chargeGas_pays h1).gasHeld
+    have split := subCall_add_extraGas (fork := fork) (value := call.value)
+      (gas := call.gas.toNat) (gasLeft := GasMeter.gasLeft evm.gas) (memoryCost := memoryCost)
+      (extraGas := extraGas)
+    omega
+
+/-- At every fork, a call that sends a message gives it less gas than its frame holds. -/
+private theorem callStep_child_gas_lt {kind : CallKind} {evm caller : Evm fork Meter}
+    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : callStep kind evm = .ok (.child caller message resume)) :
+    message.gas < GasMeter.gasHeld evm.gas := by
+  rw [callStep_eq] at h
+  obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  split at h
+  · cases h
+  rcases hacc : accessAddress e1 call.address with ⟨access, e2⟩
+  have p2 : Pays 0 e1 e2 := by
+    have := accessAddress_pays e1 call.address
+    rwa [hacc] at this
+  rw [hacc] at h
+  dsimp only at h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  rcases keepReads_eq_ok h with h | ⟨_, hc⟩
+  · obtain ⟨⟨callee, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+    rcases keepReads_eq_ok h with h | ⟨_, hc⟩
+    · obtain ⟨⟨subCall, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+      dsimp only at h4
+      have paid := (((popCallOperands_pays h1).trans p2).trans
+        (recordAccountRead_pays _ call.address)).trans (accessDelegation_pays h3)
+      have := paid.gasHeld
+      rw [finishCall_child_gas h]
+      obtain ⟨pos, above⟩ := callExtraGas_pos (fork := fork) (kind := kind) (state := e3.state)
+        (call := call) (access := access) (callee := callee)
+      have := payCall_subCall_lt pos above h4
+      omega
+    · cases hc
+  · cases hc
+
+/-- At every fork, a creation that sends a message gives it less gas than its frame holds.
+
+Before Tangerine Whistle the message gets all the gas left, but the frame paid 32000 first. -/
+private theorem createStep_child_gas_lt {kind : CreateKind} {evm caller : Evm fork Meter}
+    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : createStep kind evm = .ok (.child caller message resume)) :
+    message.gas < GasMeter.gasHeld evm.gas := by
+  obtain ⟨_, _, _, _, _, _, _, _, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
+  have paid := (((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
+    (popScheme_pays h4)).trans (chargeGasAndMemory_pays h5)).mono (m := createBaseCost fork)
+    (by omega)
+  replace h := (genericCreateUsing_eq_ok h).2.2
+  unfold launchCreateUsing at h
+  dsimp only at h
+  have start : Pays (createBaseCost fork) evm
+      (recordAccountRead { e5 with returnData := .empty } e5.message.currentTarget) :=
+    paid.congr rfl rfl
+  split at h
+  · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
+  obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
+  rcases keepReads_eq_ok h with h | ⟨_, hc⟩
+  · obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨e7, -, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨state, -, h⟩ := Base.bind_ok_iff.mp h
+    have access := (accessAddress_pays
+      (recordAccountRead { e5 with returnData := .empty } e5.message.currentTarget)
+      address).trans (recordAccountRead_pays _ address)
+    have p6 := ((start.trans access).trans (chargeStateGas_pays h6)).gasHeld
+    have := LawfulGasMeter.gasLeft_le_gasHeld e6.gas
+    have := createBaseCost_ge fork
+    split at h
+    · cases h
+      show createMessageGas fork (GasMeter.gasLeft e6.gas) < _
+      have : createMessageGas fork (GasMeter.gasLeft e6.gas) ≤ GasMeter.gasLeft e6.gas := by
+        unfold createMessageGas maxMessageCallGas
+        split <;> omega
+      omega
+    · obtain ⟨_, -, hc⟩ := Base.bind_ok_iff.mp h; cases hc
+  · cases hc
+
+/-- At every fork, a step that sends a message gives it less gas than its frame holds.
+
+A call pays its extra price before it passes on gas, and that price exceeds any stipend.
+
+A creation pays its base price before it passes on at most the gas it has left. -/
+theorem gas_lt_of_step_eq_child
+    -- The frame, the caller after the step and the message it sends.
+    {evm caller : Evm fork Meter} {message : Message fork}
+    -- The step that resumes the caller once the message ends.
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The step of the frame sends the message `message`.
+    (h : step fork evm = .ok (.child caller message resume)) :
+    -- The message gets less gas than the frame holds.
+    message.gas < GasMeter.gasHeld evm.gas := by
+  rcases step_eq_child_cases h with ⟨_, h⟩ | ⟨_, h⟩
+  · exact callStep_child_gas_lt h
+  · exact createStep_child_gas_lt h
+
 omit [LawfulGasMeter Meter] in
 /-- A step that sends a message sends it one level below its frame. -/
 theorem depth_of_step_eq_child {evm caller : Evm fork Meter}

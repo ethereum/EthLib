@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, at every fork, each frame of a transaction holds at most the execution gas of the transaction, with the price of its memory ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  `processTransactionWith_inv_of_gas_le` (new, `Execution/Proofs/Transactions/Depth.lean`) states it, and holds before Tangerine Whistle, where a call passes on all the gas it asks for.
+  It rests on `gas_lt_of_step_eq_child` (new, `Execution/Proofs/Evm/Call/ChildGas.lean`): a step that sends a message gives it less gas than its frame holds.
+  A call pays its extra price, which exceeds the stipend, before it passes on gas, and a creation pays its base price before it passes on at most the gas it has left.
+  No existing statement changes.
+
 - In Lean, `Aes.Gcm.size_encrypt` (new, `Cryptography/Proofs/Aes/Gcm.lean`) states that a successful GCM encryption returns a ciphertext as long as the plaintext and a tag of `t` bytes ([#7242](https://github.com/ethereum/EthLib/pull/7242)).
   SP 800-38D §7.1 counts the tag length in bits, and this library counts it in bytes.
   `Aes.Gcm.size_gctr` (new, same file) states that GCTR keeps the length of its input.

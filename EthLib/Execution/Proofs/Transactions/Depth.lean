@@ -163,6 +163,63 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork}
       (fun evm result s depth _ => keeps evm result s depth) ends
       (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
 
+/-- At every fork, each frame of a transaction holds at most its message gas `G`, memory included.
+
+Each message that a frame sends gets less gas than that frame holds, so no frame exceeds the first.
+
+This holds before Tangerine Whistle too, where a call passes on all the gas it asks for. -/
+theorem processTransactionWith_inv_of_gas_le {fork : Fork}
+    -- The bound `G` on the execution gas, and the invariant of the record.
+    {G : Nat} (inv : σ → Prop)
+    -- The update of the record at each event, at every meter.
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    -- A step keeps the invariant at a frame whose gas and memory price are at most `G`.
+    (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
+      result s, framePotential evm ≤ G → inv s → inv (f (.step evm result) s))
+    -- At every meter, the end of every message keeps the invariant.
+    (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
+      inv (f (.ended child) s))
+    -- Fix the environment, the block state, the transaction, the precompiles and the lifted rules.
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules)
+    -- The update of the record at the refund of the authorizations.
+    (authorize : Nat → σ → σ)
+    -- That update keeps the invariant at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The transaction gives its message at most `G` execution gas.
+    (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ G)
+    -- The record starts as `s`, which keeps the invariant, and `r` names the result.
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The observed run of the transaction succeeds with `r`.
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The final record keeps the invariant.
+    inv r.2 := by
+  -- A message has at most `G` gas, at every depth.
+  let P : Nat → Nat → Prop := fun _ gas => gas ≤ G
+  have mono : ∀ {depth gas gas' : Nat}, gas' ≤ gas → P depth gas → P depth gas' :=
+    fun hle h => Nat.le_trans hle h
+  -- Each message that a frame with the property sends has it, at either meter.
+  have closed : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+      (evm caller : Evm fork Meter) message resume,
+        P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
+        step fork evm = .ok (.child caller message resume) → P message.depth message.gas := by
+    intro Meter _ _ evm caller message resume hp held h
+    have hframe := Nat.le_trans (gasHeld_le_framePotential evm) (Nat.le_trans held hp)
+    exact Nat.le_of_lt (Nat.lt_of_lt_of_le (gas_lt_of_step_eq_child h) hframe)
+  -- Each fork runs the transaction with one meter, and the observer keeps the invariant at it.
+  refine processTransactionWith_inv_of_runTransactionWith inv f env block included tx precompiles
+    lifted authorize (fun start run => ?_) (fun start run => ?_) start run
+  · exact runTransactionWith_inv P (fun {_ _ _} hle h => mono (depth := 0) hle h)
+      gasHeld_commit_nat inv f
+      (fun evm result s hp held => keeps evm result s (Nat.le_trans held hp)) ends closed
+      env block included tx precompiles lifted authorize authorizes gas start run
+  · exact runTransactionWith_inv P (fun {_ _ _} hle h => mono (depth := 0) hle h)
+      gasHeld_commit_stateGas inv f
+      (fun evm result s hp held => keeps evm result s (Nat.le_trans held hp)) ends closed
+      env block included tx precompiles lifted authorize authorizes gas start run
+
 /-! ## The gas and the depth of the frames from Tangerine Whistle -/
 
 /-- The most gas that a frame at depth `d` can hold, when the first frame holds at most `G`.
