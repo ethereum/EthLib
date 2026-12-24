@@ -2290,34 +2290,14 @@ private theorem admissionFunded_passConsolidations {f : Fork} {n : Nat} {nextEpo
   induction entries generalizing s result with
   | nil => cases ok; exact holds
   | cons entry rest ih =>
-    unfold passPendingConsolidations at ok
-    simp only [bind, Except.bind, pure, Except.pure] at ok
-    split at ok
-    · cases ok
-    split at ok
-    · split at ok
-      · cases ok
-      rename_i output passed
-      cases ok
-      exact ih (result := output) holds
+    obtain ⟨_, -, ⟨-, output, read, passed, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, output, read, -, loweredOk, raisedOk, passed, rfl⟩⟩ :=
+      passPendingConsolidations_steps ok
+    · exact ih (result := (output, read)) holds
         (fun entry mem => old entry (List.mem_cons_of_mem _ mem)) passed
-    split at ok
-    · cases ok; exact holds
-    split at ok
-    · cases ok
-    split at ok
-    · cases ok
-    rename_i lowered loweredOk
-    split at ok
-    · cases ok
-    rename_i raised raisedOk
-    split at ok
-    · cases ok
-    rename_i output passed
-    cases ok
-    exact ih (result := output) (admissionFunded_increase
-      (admissionFunded_decrease holds (old entry (List.mem_cons_self))
-        (liftAccessor_ok.mp loweredOk)) (liftAccessor_ok.mp raisedOk))
+    · exact holds
+    exact ih (result := (output, read)) (admissionFunded_increase
+      (admissionFunded_decrease holds (old entry (List.mem_cons_self)) loweredOk) raisedOk)
       (fun entry mem => old entry (List.mem_cons_of_mem _ mem)) passed
 
 private theorem admissionFunded_consolidations {f : Fork} {s t : BeaconState preset f}

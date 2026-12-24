@@ -541,23 +541,14 @@ private theorem kept_passPendingConsolidations {nextEpoch : Epoch} {index : Nat}
     subst computed
     exact ⟨rfl, fun _ => BalanceNotRaised.refl index _, rfl⟩
   | consolidation :: rest, state, result, computed => by
-    simp only [passPendingConsolidations, bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨source, _, computed⟩ := computed
-    split at computed
-    · simp only [bind_ok_iff] at computed
-      obtain ⟨⟨passed, read⟩, passedOk, computed⟩ := computed
-      cases computed
-      obtain ⟨same, lower, scores⟩ :=
+    obtain ⟨_, -, ⟨-, passed, read, passedOk, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, passed, read, -, loweredOk, raisedOk, passedOk, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · obtain ⟨same, lower, scores⟩ :=
         kept_passPendingConsolidations (result := (passed, read)) passedOk
       exact ⟨same, fun untargeted => lower fun c member =>
         untargeted c (List.mem_cons_of_mem _ member), scores⟩
-    split at computed
-    · cases computed
-      exact ⟨rfl, fun _ => BalanceNotRaised.refl index _, rfl⟩
-    simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, lowered, loweredOk, raised, raisedOk, ⟨passed, read⟩, passedOk, computed⟩ :=
-      computed
-    cases computed
+    · exact ⟨rfl, fun _ => BalanceNotRaised.refl index _, rfl⟩
     obtain ⟨same, lower, scores⟩ :=
       kept_passPendingConsolidations (result := (passed, read)) passedOk
     refine ⟨same.trans ((increaseBalance_validators raisedOk).trans

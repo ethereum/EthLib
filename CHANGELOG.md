@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `passPendingConsolidations_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) states one step of a successful pass over the pending consolidations ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  The pass reads the source of the first entry, then drops the entry of a slashed source, stops at a source that cannot yet withdraw in the next epoch, or moves the smaller of the balance and the effective balance from the source to the target.
+  The 18 proofs in 15 files that unfolded the pass only to reach this fact now read it from the lemma.
+  No existing statement changes.
+
 - In Lean, `Interchange.ofJson_data_getElem?` (new, `Consensus/Proofs/SlashingProtection.lean`) states that each row of the data array of an EIP-3076 document that EthLib reads successfully gives the entry at the same position of the record, whatever client wrote it ([#7248](https://github.com/ethereum/EthLib/pull/7248)).
   `Interchange.ofJson_data_length` (new, same file) states that the record has one entry per row.
   `Interchange.readArray_getElem?` and `Interchange.readArray_length` (new, same file) state the same two facts for each array that reads successfully.

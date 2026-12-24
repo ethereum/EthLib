@@ -407,17 +407,11 @@ private theorem passPendingConsolidations {nextEpoch : Epoch} :
   | [], _, _, ok => by
     cases ok; exact .refl _
   | consolidation :: rest, state, result, ok => by
-    simp only [Consensus.passPendingConsolidations, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨source, _, ok⟩ := ok
-    split at ok
-    · obtain ⟨⟨passed, read⟩, passedOk, ok⟩ := bind_ok_iff.mp ok
-      cases ok
-      exact passPendingConsolidations (result := (passed, read)) passedOk
-    split at ok
-    · cases ok; exact .refl _
-    simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, lowered, loweredOk, raised, raisedOk, ⟨passed, read⟩, passedOk, ok⟩ := ok
-    cases ok
+    obtain ⟨_, -, ⟨-, passed, read, passedOk, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, passed, read, -, loweredOk, raisedOk, passedOk, rfl⟩⟩ :=
+      passPendingConsolidations_steps ok
+    · exact passPendingConsolidations (result := (passed, read)) passedOk
+    · exact .refl _
     exact (of_writes ((writesRegistry_decreaseBalance loweredOk).trans
       (writesRegistry_increaseBalance raisedOk))).trans
       (passPendingConsolidations (result := (passed, read)) passedOk)

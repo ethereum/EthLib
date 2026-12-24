@@ -548,50 +548,36 @@ theorem consolidation_transfer_bound {fork : Fork} (s t : BeaconState preset for
       cases ok
       simp [balanceCredits, balanceDebits]
     | cons c cs ih =>
-      simp only [passPendingConsolidations, bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨v, found, ok⟩ := ok
-      have found' : s.validators.data[c.sourceIndex.toNat]? = some v := by
-        unfold getValidator at found
-        split at found <;> cases found
-        assumption
-      split at ok
-      · rename_i slashed
-        simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ok
-        obtain ⟨⟨u, n⟩, rest, rfl, rfl⟩ := ok
-        have later := ih s n rest
+      obtain ⟨v, found, branch⟩ := passPendingConsolidations_steps ok
+      have found' := getValidator_eq_ok_iff.mp found
+      rcases branch with ⟨slashed, _, n, rest, ⟨⟩⟩ | ⟨-, -, ⟨⟩⟩ |
+        ⟨notSlashed, -, balance, lowered, raised, _, n, readBalance, lower, raise, rest, ⟨⟩⟩
+      · have later := ih s n rest
         have head : cost s c = 0 := by simp [cost, found', slashed]
         simp only [List.take_succ_cons, List.map_cons, List.sum_cons, head, Nat.zero_add]
         exact ⟨Nat.succ_le_succ later.1, later.2⟩
-      · rename_i notSlashed
-        split at ok
-        · cases ok
-          simp [balanceCredits, balanceDebits]
-        · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-            Except.ok.injEq, Prod.mk.injEq] at ok
-          obtain ⟨balance, readBalance, lowered, lower, raised, raise,
-            ⟨u, n⟩, rest, rfl, rfl⟩ := ok
-          have later := ih raised n rest
-          dsimp only at later
-          have kept := (increaseBalance_validators raise).trans (decreaseBalance_validators lower)
-          -- Transfers keep the registry, so every later cost uses the original effective balance.
-          have costs : cost raised = cost s := by simp only [cost, kept]
-          rw [costs] at later
-          have lo := debits_decrease lower
-          have up := credits_increase raise
-          have size1 := (sameSizes_decreaseBalance lower).2
-          have size2 := (sameSizes_increaseBalance raise).2
-          have firstCredits := credits_triangle s lowered raised size2
-          have firstDebits := debits_triangle s lowered raised size1.symm
-          have nextCredits := credits_triangle s raised u later.2.1
-          have nextDebits := debits_triangle s raised u (size2.trans size1).symm
-          have cap : (min balance v.effectiveBalance).toNat ≤ v.effectiveBalance.toNat := by
-            rw [UInt64.toNat_min]
-            exact Nat.min_le_right _ _
-          have head : cost s c = v.effectiveBalance.toNat := by
-            simp [cost, found', notSlashed]
-          simp only [List.take_succ_cons, List.map_cons, List.sum_cons, head]
-          exact ⟨by simpa using Nat.succ_le_succ later.1,
-            later.2.1.trans (size2.trans size1), by omega, by omega⟩
+      · simp [balanceCredits, balanceDebits]
+      have later := ih raised n rest
+      have kept := (increaseBalance_validators raise).trans (decreaseBalance_validators lower)
+      -- Transfers keep the registry, so every later cost uses the original effective balance.
+      have costs : cost raised = cost s := by simp only [cost, kept]
+      rw [costs] at later
+      have lo := debits_decrease lower
+      have up := credits_increase raise
+      have size1 := (sameSizes_decreaseBalance lower).2
+      have size2 := (sameSizes_increaseBalance raise).2
+      have firstCredits := credits_triangle s lowered raised size2
+      have firstDebits := debits_triangle s lowered raised size1.symm
+      have nextCredits := credits_triangle s raised t later.2.1
+      have nextDebits := debits_triangle s raised t (size2.trans size1).symm
+      have cap : (min balance v.effectiveBalance).toNat ≤ v.effectiveBalance.toNat := by
+        rw [UInt64.toNat_min]
+        exact Nat.min_le_right _ _
+      have head : cost s c = v.effectiveBalance.toNat := by
+        simp [cost, found', notSlashed]
+      simp only [List.take_succ_cons, List.map_cons, List.sum_cons, head]
+      exact ⟨by simpa using Nat.succ_le_succ later.1,
+        later.2.1.trans (size2.trans size1), by omega, by omega⟩
   obtain ⟨-, passed, read, left, pass', queue, rfl⟩ := processPendingConsolidations_eq ok
   have facts := pass _ _ s passed read pass'
   have count : (s.pendingConsolidations electra).data.size - left.data.size = read := by
