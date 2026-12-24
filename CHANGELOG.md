@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, at every fork, the simulated logs of each result of a block are the logs of its receipt with logs from `0xee…ee` inserted, in the same order ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, at every fork, the simulated logs of each result of a block are the logs of its receipt with logs from `0xee…ee` inserted, in the same order ([#7259](https://github.com/ethereum/EthLib/pull/7259)).
   `SimulatedLogsExtend` (new, `Execution/Proofs/Evm/Call/SimulatedLogs.lean`) states that one list of logs is another with logs from `SIMULATED_TRANSFER_ADDRESS` inserted.
   `simulatedLogsExtend_processMessage` and `simulatedLogsExtend_processCreateMessage` (new, same file), `simulatedLogsExtend_processMessageCall` and `simulatedLogsExtend_processTransaction` (new, `Execution/Proofs/Transactions/SimulatedLogs.lean`), and `applyTransaction_simulatedLogsExtend`, `applyTransactions_simulatedLogsExtend` and `runBody_simulatedLogsExtend` (new, `Execution/Proofs/Blocks/SimulatedLogs.lean`) carry it from a message to a block.
   The numbers of the logs in an answer of `eth_simulateV1` stay unrelated.
