@@ -432,6 +432,16 @@ theorem updateV4_of_seq_max {sk : Fn} {r : Enr} {pairs : List (ByteArray × Item
     Base.Uint64.addChecked_error_iff.mpr ⟨rfl, by simp only [UInt64.toNat_one]; omega⟩
   simp [updateV4, hadd, Except.mapError, bind, Except.bind]
 
+/-- Below `2^64 - 1`, an update is the builder at the next sequence number. -/
+theorem updateV4_eq_makeRecordV4 {sk : Fn} {r : Enr} {pairs : List (ByteArray × Item)}
+    -- The sequence number is below the largest 64-bit integer.
+    (h : r.seq.toNat < 2 ^ 64 - 1) :
+    -- The update builds the record of the next sequence number.
+    updateV4 sk r pairs = makeRecordV4 sk (r.seq + 1) pairs := by
+  have hadd : Base.Uint64.addChecked r.seq 1 = .ok (r.seq + 1) :=
+    Base.Uint64.addChecked_of_lt (by simp only [UInt64.toNat_one]; omega)
+  simp [updateV4, hadd, Except.mapError, bind, Except.bind]
+
 /-- A successful update builds the record of the next sequence number, below `2^64`. -/
 private theorem steps_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
     (h : updateV4 sk r pairs = .ok r') :
@@ -482,7 +492,7 @@ theorem get_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)
   exact Or.inr (Or.inr hmem)
 
 /-- An updated record is newer than the record it updates. -/
-theorem newerThan_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+theorem newerThan_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
     -- The update succeeds.
     (h : updateV4 sk r pairs = .ok r') :
     r'.newerThan r := by
@@ -491,7 +501,7 @@ theorem newerThan_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × It
   omega
 
 /-- An update signed with the key of the old record keeps its node ID. -/
-theorem nodeId_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+theorem nodeId_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
     -- The update succeeds.
     (h : updateV4 sk r pairs = .ok r')
     -- The old record names the v4 scheme.

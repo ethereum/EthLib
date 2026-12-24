@@ -12,9 +12,9 @@ public import EthLib.Cryptography.Ecdsa.Encoding
 
 The v4 identity scheme of node records: the signature, the node ID and the update.
 
-The source is the section v4 Identity Scheme of [EIP-778][eip-778].
+The sources are §v4 Identity Scheme and, for the update, §Specification of [EIP-778][eip-778].
 
-[eip-778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#v4-identity-scheme
+[eip-778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md
 -/
 
 @[expose] public section
@@ -145,7 +145,7 @@ def makeRecordV4 (sk : Fn) (seq : UInt64) (pairs : List (ByteArray × Item)) :
 
 Its sequence number is that of `r` plus one, and its pairs replace those of `r`.
 
-Only the sequence number of `r` is read, so the caller passes the key of `r`.
+It reads only the sequence number of `r`, and it does not check that `sk` is the key of `r`.
 
 It fails when the sequence number is `2^64 - 1`, and wherever the builder above fails. -/
 def updateV4 (sk : Fn) (r : Enr) (pairs : List (ByteArray × Item)) : Except EnrError Enr := do
