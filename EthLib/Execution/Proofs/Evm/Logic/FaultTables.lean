@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Logic.Fault
 public import EthLib.Execution.Proofs.Evm.OpTables
 import EthLib.Execution.Proofs.Evm.Instructions.Errors
+import EthLib.Execution.Proofs.Evm.Logic.Copy
 import EthLib.Execution.Proofs.Evm.Logic.Create
 import EthLib.Execution.Proofs.Evm.Logic.Rules
 
@@ -43,7 +44,7 @@ The halt tactic applies all these rules but the last seven.
 namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (ErrorsMeet Fork U256 toAddressMasked)
-open GasCosts (CALL_STIPEND)
+open GasCosts (CALL_STIPEND OPCODE_MLOAD_BASE OPCODE_MSTORE_BASE OPCODE_MSTORE8_BASE)
 
 variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
@@ -1009,6 +1010,176 @@ theorem price_short_of_selfdestruct {b : U256} {rest : List U256}
       -- The frame halted with no output, no gas, and its starting state and substate.
       (Faulted (if message.isStatic then .writeInStaticContext else .outOfGas) state substate) :=
   (price_shortG_of_selfdestruct hlt hbyte hfork hgas).toSpec
+
+/-- MLOAD with less gas than its price with the growth of memory fails out of gas.
+
+It fails on the charge, before memory grows. -/
+theorem mloadStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start : U256} {rest : List U256}
+    -- The stack holds the offset on top of `rest`.
+    (hst : evm.stack.val = start :: rest)
+    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    (hgas : evm.gas < 3 + (extendMemory evm.memory.size [(start, 32)]).cost) :
+    -- The step fails out of gas.
+    mloadStep evm = .error .outOfGas := by
+  have hcost : OPCODE_MLOAD_BASE = 3 := rfl
+  rw [mloadStep_cons hst]
+  dsimp only
+  rw [hcost]
+  simp only [GasMeter.charge, hgas, ↓reduceIte]
+  rfl
+
+/-- MSTORE with less gas than its price with the growth of memory fails out of gas.
+
+It fails on the charge, before memory grows. -/
+theorem mstoreStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start value : U256}
+    {rest : List U256}
+    -- The stack holds the offset, then the value, on top of `rest`.
+    (hst : evm.stack.val = start :: value :: rest)
+    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    (hgas : evm.gas < 3 + (extendMemory evm.memory.size [(start, 32)]).cost) :
+    -- The step fails out of gas.
+    mstoreStep evm = .error .outOfGas := by
+  have hcost : OPCODE_MSTORE_BASE = 3 := rfl
+  rw [mstoreStep_cons hst]
+  dsimp only
+  rw [hcost]
+  simp only [GasMeter.charge, hgas, ↓reduceIte]
+  rfl
+
+/-- MSTORE8 with less gas than its price with the growth of memory fails out of gas.
+
+It fails on the charge, before memory grows. -/
+theorem mstore8Step_eq_error_of_gas_lt {evm : Evm fork Nat} {start value : U256}
+    {rest : List U256}
+    -- The stack holds the offset, then the value, on top of `rest`.
+    (hst : evm.stack.val = start :: value :: rest)
+    -- The frame holds less gas than 3 and the price of the growth of memory to hold the byte.
+    (hgas : evm.gas < 3 + (extendMemory evm.memory.size [(start, 1)]).cost) :
+    -- The step fails out of gas.
+    mstore8Step evm = .error .outOfGas := by
+  have hcost : OPCODE_MSTORE8_BASE = 3 := rfl
+  rw [mstore8Step_cons hst]
+  dsimp only
+  rw [hcost]
+  simp only [GasMeter.charge, hgas, ↓reduceIte]
+  rfl
+
+/-- With the one-counter meter, a step that fails out of gas from each frame like it halts it.
+
+A frame like it has its code, message, pc, stack, memory and substate, and at most its gas. -/
+private theorem At.faultG_outOfGas_of_fails_le
+    (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.message = message → evm.pc = pc →
+      evm.stack.val = stack → evm.memory = memory → evm.substate = substate → evm.gas ≤ gas →
+      step fork evm = .error .outOfGas) :
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      (Faulted .outOfGas state substate) :=
+  (At.faultG_of_fails_le_allowed (allowed := (· = .outOfGas))
+    fun evm hcode hm hpc hst hmem hss hle =>
+      ⟨_, rfl, rfl, fails evm hcode hm hpc hst hmem hss hle⟩).consequence (fun _ h => h)
+    -- The only admitted error is out of gas.
+    fun _ ⟨_, he, h⟩ => he ▸ h
+
+/-- With the one-counter meter, MLOAD short of its price with the growth of memory halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_mload {start : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds MLOAD at the program counter.
+    (hbyte : code[pc] = 0x51)
+    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    (hgas : gas < 3 + (extendMemory memory.size [(start, 32)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      instruction_mload, mloadStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- With the one-counter meter, MLOAD short of its price with the growth of memory halts the frame. -/
+theorem price_short_of_mload {start : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds MLOAD at the program counter.
+    (hbyte : code[pc] = 0x51)
+    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    (hgas : gas < 3 + (extendMemory memory.size [(start, 32)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_mload hlt hbyte hgas).toSpec
+
+/-- With the one-counter meter, MSTORE short of its price with the growth of memory halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_mstore {start value : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds MSTORE at the program counter.
+    (hbyte : code[pc] = 0x52)
+    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    (hgas : gas < 3 + (extendMemory memory.size [(start, 32)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: value :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      instruction_mstore, mstoreStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- With the one-counter meter, MSTORE short of its price with the growth of memory halts the frame. -/
+theorem price_short_of_mstore {start value : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds MSTORE at the program counter.
+    (hbyte : code[pc] = 0x52)
+    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    (hgas : gas < 3 + (extendMemory memory.size [(start, 32)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: value :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_mstore hlt hbyte hgas).toSpec
+
+/-- With the one-counter meter, MSTORE8 short of its price with the growth of memory halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_mstore8 {start value : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds MSTORE8 at the program counter.
+    (hbyte : code[pc] = 0x53)
+    -- The frame holds less gas than 3 and the price of the growth of memory to hold the byte.
+    (hgas : gas < 3 + (extendMemory memory.size [(start, 1)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: value :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      instruction_mstore8, mstore8Step_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- With the one-counter meter, MSTORE8 short of its price with the growth of memory halts the frame. -/
+theorem price_short_of_mstore8 {start value : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds MSTORE8 at the program counter.
+    (hbyte : code[pc] = 0x53)
+    -- The frame holds less gas than 3 and the price of the growth of memory to hold the byte.
+    (hgas : gas < 3 + (extendMemory memory.size [(start, 1)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: value :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_mstore8 hlt hbyte hgas).toSpec
 
 open Lean.Parser.Tactic
 
