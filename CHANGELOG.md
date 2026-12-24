@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `updateRegistryEntryElectra_steps` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states the outcome of one registry update from Electra ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, `updateRegistryEntryElectra_steps` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states the outcome of one registry update from Electra ([#7273](https://github.com/ethereum/EthLib/pull/7273)).
   After it reads the validator, the update queues it for eligibility, ejects it, activates it or leaves the state unchanged, and each case carries the checks that failed before it.
   The 19 proofs that unfolded the update for this, `sameSizes_updateRegistryEntryElectra` among them, now read it from the lemma.
   No existing statement changes.
