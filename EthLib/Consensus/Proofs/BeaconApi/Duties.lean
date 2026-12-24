@@ -643,6 +643,48 @@ theorem proposerDuties_current_slot {state : BeaconState preset fork}
     getBeaconProposerIndex state = .ok duty.validatorIndex :=
   (proposerDuties_current computed mem).2 state now.symm rfl rfl rfl
 
+/-- The seats of a sync duty are those of its key in the committee of the period, in order. -/
+theorem syncDuties_seats_eq_syncSeats {state : BeaconState preset fork}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    {epoch : Epoch} {indices : List ValidatorIndex} {duties : List SyncDuty}
+    -- The sync duties of the requested validators in the epoch.
+    (computed : syncDuties state altair epoch indices = .ok duties) {duty : SyncDuty}
+    -- The duty is one of them.
+    (mem : duty ∈ duties) :
+    -- The sync committee of the period of the epoch.
+    ∃ committee validator, syncCommitteeOf state altair epoch = .ok committee ∧
+      -- The validator of the duty is in the registry.
+      getValidator state duty.validatorIndex = .ok validator ∧
+      -- The duty carries its key.
+      duty.pubkey = validator.pubkey ∧
+      -- The seats of the duty are those of the key in the committee, in order.
+      duty.validatorSyncCommitteeIndices = syncSeats committee validator.pubkey ∧
+      -- The key holds at least one seat.
+      syncSeats committee validator.pubkey ≠ [] := by
+  unfold syncDuties at computed
+  by_cases empty : indices.isEmpty
+  · simp [empty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at computed
+  simp only [empty, Bool.false_eq_true, ↓reduceIte] at computed
+  obtain ⟨committee, committeeOk, computed⟩ := bind_ok_iff.mp computed
+  obtain ⟨found, mapped, computed⟩ := bind_ok_iff.mp computed
+  simp only [pure, Except.pure, Except.ok.injEq] at computed
+  subst computed
+  obtain ⟨_, member, rfl⟩ := List.mem_filterMap.mp mem
+  obtain ⟨index, -, made⟩ := mapM_ok_mem mapped _ member
+  unfold syncDuty at made
+  obtain ⟨validator, validatorOk, made⟩ := bind_ok_iff.mp made
+  unfold requestedValidator at validatorOk
+  rw [mapError_ok_iff] at validatorOk
+  refine ⟨committee, validator, committeeOk, ?_⟩
+  -- The seats are those of the key in the committee, and there is at least one.
+  split at made
+  · simp [pure, Except.pure] at made
+  · rename_i seats nonempty
+    simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at made
+    subst made
+    exact ⟨validatorOk, rfl, rfl, nonempty⟩
+
 /-- Each seat of a sync duty holds the key of the validator, in the committee of the period. -/
 theorem syncDuties_seats {state : BeaconState preset fork}
     -- The fork is Altair or later.
@@ -663,33 +705,10 @@ theorem syncDuties_seats {state : BeaconState preset fork}
       -- Each seat of the duty holds that key in the committee.
       ∀ seat ∈ duty.validatorSyncCommitteeIndices,
         committee.pubkeys.toList[seat.toNat]? = some validator.pubkey := by
-  unfold syncDuties at computed
-  by_cases empty : indices.isEmpty
-  · simp [empty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at computed
-  simp only [empty, Bool.false_eq_true, ↓reduceIte] at computed
-  obtain ⟨committee, committeeOk, computed⟩ := bind_ok_iff.mp computed
-  obtain ⟨found, mapped, computed⟩ := bind_ok_iff.mp computed
-  simp only [pure, Except.pure, Except.ok.injEq] at computed
-  subst computed
-  obtain ⟨_, member, rfl⟩ := List.mem_filterMap.mp mem
-  obtain ⟨index, -, made⟩ := mapM_ok_mem mapped _ member
-  unfold syncDuty at made
-  obtain ⟨validator, validatorOk, made⟩ := bind_ok_iff.mp made
-  unfold requestedValidator at validatorOk
-  rw [mapError_ok_iff] at validatorOk
-  refine ⟨committee, validator, committeeOk, ?_⟩
-  -- The seats are those of the key in the committee, and there is at least one.
-  have seated : duty.pubkey = validator.pubkey ∧ duty.validatorIndex = index ∧
-      duty.validatorSyncCommitteeIndices = syncSeats committee validator.pubkey ∧
-      syncSeats committee validator.pubkey ≠ [] := by
-    split at made
-    · simp [pure, Except.pure] at made
-    · rename_i seats nonempty
-      simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at made
-      subst made
-      exact ⟨rfl, rfl, rfl, nonempty⟩
-  obtain ⟨key, named, seats, nonempty⟩ := seated
-  refine ⟨named ▸ validatorOk, key, seats ▸ nonempty, fun seat inside => ?_⟩
+  obtain ⟨committee, validator, committeeOk, validatorOk, key, seats, nonempty⟩ :=
+    syncDuties_seats_eq_syncSeats computed mem
+  refine ⟨committee, validator, committeeOk, validatorOk, key, seats ▸ nonempty,
+    fun seat inside => ?_⟩
   rw [seats] at inside
   simp only [syncSeats, List.mem_map, List.mem_filter, beq_iff_eq] at inside
   obtain ⟨⟨pubkey, position⟩, ⟨within, same⟩, rfl⟩ := inside
