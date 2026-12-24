@@ -1388,29 +1388,24 @@ private theorem partialWithdrawal_queueAppend {fork : Fork} {s t : BeaconState p
     {electra : .pectra ≤ fork} {index : ValidatorIndex} {v : Validator} {amount owed : Gwei}
     (ok : requestPartialWithdrawal config s electra index v amount owed = .ok t) :
     QueueAppend s t := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨balance, _, kept, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨⟨queued, epoch⟩, called, withdrawable, delayed, pending, appended, rfl⟩ := ok
-    have queue : queued.pendingPartialWithdrawals electra =
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨toWithdraw, queued, epoch, withdrawable,
+      pending, called, delayed, appended, rfl⟩
+  · exact .of_same (PartialsSame.refl _)
+  · have queue : queued.pendingPartialWithdrawals electra =
         s.pendingPartialWithdrawals electra := by
       obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps called
       rfl
     have late : getCurrentEpoch s < withdrawable := by
       have placed := (computeExitEpochAndUpdateChurn_first called).1
-      have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp delayed)).2
-      dsimp only at sum
+      have sum := (Uint64.addChecked_ok_iff.mp delayed).2
       simp only [UInt64.lt_iff_toNat_lt]
       omega
     intro electra'
-    refine ⟨[⟨index, min (balance - kept) amount, withdrawable⟩], ?_, ?_⟩
+    refine ⟨[⟨index, toWithdraw, withdrawable⟩], ?_, ?_⟩
     · simp only [appendWithinLimit_data appended, Array.toList_push, queue]
     · intro w member
       obtain rfl := List.mem_singleton.mp member
       exact late
-  · cases ok
-    exact .of_same (PartialsSame.refl s)
 
 private theorem withdrawalRequest_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : WithdrawalRequest}

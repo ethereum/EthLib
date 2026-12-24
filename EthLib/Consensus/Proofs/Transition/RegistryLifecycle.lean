@@ -590,14 +590,9 @@ private theorem registryLifecycle_requestPartialWithdrawal {electra : .pectra �
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     RegistryLifecycle state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    exact (registryLifecycle_computeExitEpochAndUpdateChurn churned).trans (.of_data rfl)
-  · cases computed
-    exact .refl _
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact .refl _
+  · exact (registryLifecycle_computeExitEpochAndUpdateChurn churned).trans (.of_data rfl)
 
 theorem registryLifecycle_processWithdrawalRequest {electra : .pectra ≤ fork}
     {request : WithdrawalRequest}
@@ -1336,15 +1331,10 @@ private theorem requestPartialWithdrawal {electra : .pectra ≤ fork}
     {index : ValidatorIndex} {validator : Validator} {amount owed : Gwei}
     (ok : Consensus.requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) : UnassignedKept state after := by
-  simp only [Consensus.requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure,
-    Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    have same := (computeExitEpochAndUpdateChurn_earliest churned).2.1
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact refl _
+  · have same := (computeExitEpochAndUpdateChurn_earliest churned).2.1
     exact (of_data (by rw [same])).trans of_data
-  · cases ok; exact refl _
 
 private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
     (ok : Consensus.processWithdrawalRequest config state electra request = .ok after) :

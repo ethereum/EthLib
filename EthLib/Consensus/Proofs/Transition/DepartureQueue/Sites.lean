@@ -253,26 +253,22 @@ private theorem partialWithdrawal_call {fork : Fork} {s t : BeaconState preset f
           -- The entry is withdrawable from the epoch of the call plus the withdrawability delay.
           withdrawable.toNat =
             call.epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨balance, _, kept, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨⟨queued, epoch⟩, called, withdrawable, delayed, pending, appended, rfl⟩ := ok
-    obtain ⟨call, earliest, available, amountEq, placed, left, rate, firstOk⟩ :=
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, queued, epoch, withdrawable, pending,
+      called, delayed, appended, rfl⟩
+  · exact ⟨rfl, .inl rfl⟩
+  · obtain ⟨call, earliest, available, amountEq, placed, left, rate, firstOk⟩ :=
       exitQueueCall_of_computed electra called
     obtain ⟨queuedEpoch, registry, _⟩ := computeExitEpochAndUpdateChurn_earliest called
     -- The churn call changes only the exit queue, so the request appends to the old queue.
     have queue : queued.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
       obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps called
       rfl
-    have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp delayed)).2
+    have sum := (Uint64.addChecked_ok_iff.mp delayed).2
     refine ⟨registry, .inr ⟨call, earliest, available, placed.trans queuedEpoch.symm,
       left, rate, firstOk, withdrawable, ?_, by rw [sum, ← placed]⟩⟩
     rw [amountEq]
     change pending.data = _
     rw [appendWithinLimit_data appended, queue]
-  · cases ok
-    exact ⟨rfl, .inl rfl⟩
 
 /-- Scheduling a consolidation spends the source balance before changing its exit epoch. -/
 theorem queueConsolidation_call {fork : Fork} {s t : BeaconState preset fork}
