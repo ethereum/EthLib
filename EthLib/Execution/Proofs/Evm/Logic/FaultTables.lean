@@ -1212,7 +1212,7 @@ theorem keccak256Step_eq_error_of_gas_lt {evm : Evm fork Nat} {start size : U256
 
 /-- A copy to memory with less gas than its price with the growth of memory fails out of gas.
 
-The price is `base` plus `G_copy` of 3 a word (Yellow Paper Appendix G).
+The price is `base` plus `G_copy` of 3 a word of the size (Yellow Paper Appendix G).
 
 It adds `C_mem` of the growth (Yellow Paper Appendix H.1).
 
@@ -1221,7 +1221,7 @@ theorem copyToMemory_eq_error_of_gas_lt {base : Nat} {data : ByteArray} {evm : E
     {start offset size : U256} {rest : List U256}
     -- The stack holds the start in memory, the offset in the source and the size, on top of `rest`.
     (hst : evm.stack.val = start :: offset :: size :: rest)
-    -- The frame holds less gas than `base` plus 3 gas a word plus the price of memory growth.
+    -- The frame holds less gas than `base` plus 3 a word of the size plus the growth of memory.
     (hgas : evm.gas < base + 3 * wordCount size.toNat +
       (extendMemory evm.memory.size [(start, size)]).cost) :
     -- The step fails out of gas.
@@ -1275,7 +1275,7 @@ theorem price_shortG_of_calldatacopy {start offset size : U256} {rest : List U25
     (hlt : pc < code.size)
     -- The code holds CALLDATACOPY at the program counter.
     (hbyte : code[pc] = 0x37)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of the growth of memory.
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
     (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
@@ -1297,7 +1297,7 @@ theorem price_short_of_calldatacopy {start offset size : U256} {rest : List U256
     (hlt : pc < code.size)
     -- The code holds CALLDATACOPY at the program counter.
     (hbyte : code[pc] = 0x37)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of the growth of memory.
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
     (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
     -- The frame at `pc` stops.
     Spec fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
@@ -1314,7 +1314,7 @@ theorem price_shortG_of_codecopy {start offset size : U256} {rest : List U256}
     (hlt : pc < code.size)
     -- The code holds CODECOPY at the program counter.
     (hbyte : code[pc] = 0x39)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of the growth of memory.
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
     (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
@@ -1335,7 +1335,7 @@ theorem price_short_of_codecopy {start offset size : U256} {rest : List U256}
     (hlt : pc < code.size)
     -- The code holds CODECOPY at the program counter.
     (hbyte : code[pc] = 0x39)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of the growth of memory.
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
     (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
     -- The frame at `pc` stops.
     Spec fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
