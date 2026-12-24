@@ -16,6 +16,12 @@ SOURCES = "tests/sources.toml"
 TREES = ("tests", "bindings/python/tests")
 # A commit cited as "commit <sha>", as a "Commit: <sha>" line, or in a `/blob/` or `/tree/` link.
 COMMIT = re.compile(r"(?:\b[Cc]ommit:?[\s#`]*|/(?:blob|tree)/)(?=[0-9a-f]*[0-9])([0-9a-f]{7,40})\b")
+# A GitHub link identifies the repository whose pin the commit must match.
+GITHUB_COMMIT = re.compile(
+    r"(?i:(?<![\w./-])(?:https?://|//)?(?:www\.)?github\.com(?::[0-9]+)?/"
+    r"([\w.-]+/[\w.-]+)/(?:blob|tree)/)"
+    r"([0-9a-f]{7,40})\b(?![.-]\w)"
+)
 # A hexadecimal word of 7 to 40 digits, with a letter and a digit, that reads as a commit.
 # It is one in backticks, or after "at", as in "execution-specs at `2c0c8e7`".
 _HEX = r"(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])([0-9a-f]{7,40})"
@@ -58,6 +64,15 @@ def readme(directory: Path, root: Path) -> Path | None:
         if (candidate / "README.md").is_file():
             return candidate / "README.md"
     return None
+
+
+def cites_full_pin(text: str, name: str, commit: str) -> bool:
+    """Whether the full pin occurs outside a link to a different repository."""
+    if commit not in text:
+        return False
+    return commit in GITHUB_COMMIT.sub(
+        lambda match: match[2] if match[1].lower() == name.lower() else " ", text
+    )
 
 
 def pinned_files(directory: Path) -> list[str]:
@@ -354,7 +369,7 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
             for name, commit in sorted(commits.items()):
                 where = document.relative_to(root) if document else f"{directory}: no README"
                 problem = f"{where}: does not name {name} at {commit}"
-                if commit not in text and problem not in problems:
+                if not cites_full_pin(text, name, commit) and problem not in problems:
                     problems.append(problem)
 
     archives = config.get("archives", {})
@@ -403,23 +418,31 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
         text = path.read_text(encoding="utf-8")
         # A test names a release archive by its key in the table `archives`, in double quotes.
         named.update(name for name in archives if f'"{name}"' in text)
-        starts = {}
+        # Keep the repository when COMMIT also matches the same position.
+        starts: dict[int, tuple[str, str | None]] = {
+            m.start(2): (m[2], m[1]) for m in GITHUB_COMMIT.finditer(text)
+        }
         for pattern in (COMMIT, HEX_QUOTED, HEX_AT):
             for match in pattern.finditer(text):
-                starts.setdefault(match.start(1), match.group(1))
-        for start, short in sorted(starts.items()):
+                starts.setdefault(match.start(1), (match[1], None))
+        for start, (short, repository) in sorted(starts.items()):
             line = text.count("\n", 0, start) + 1
-            # A short commit must be a prefix of a pin.
             owners = [name for name, commit in pins.items() if commit.startswith(short)]
+            if repository is not None:
+                # A word without a digit reads as a commit only when it matches a pin.
+                if not owners and short.isalpha():
+                    continue
+                owners = [name for name in owners if name.lower() == repository.lower()]
             if owners:
                 cited.add(owners[0])
             else:
+                source = f"{repository} in {SOURCES}" if repository else SOURCES
                 problems.append(
                     f"{path.relative_to(root)}:{line}: cites commit {short}, "
-                    f"which is not a pin of {SOURCES}"
+                    f"which is not a pin of {source}"
                 )
         for name, commit in pins.items():
-            if commit in text:
+            if cites_full_pin(text, name, commit):
                 cited.add(name)
     for name in sorted(set(pins) - cited):
         problems.append(f"{SOURCES}: no test cites the pin of {name}")
