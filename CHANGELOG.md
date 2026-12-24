@@ -7035,7 +7035,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, from Fulu, EIP-8560 disables attester slashings from the new configuration value `ATTESTER_SLASHINGS_DISABLED_EPOCH` ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, from Fulu, EIP-8560 disables attester slashings from the new configuration value `ATTESTER_SLASHINGS_DISABLED_EPOCH` ([#7271](https://github.com/ethereum/EthLib/pull/7271)).
   `Config` (`Consensus/Config.lean`) gains the field: `501248` on mainnet, `373880` on sepolia, `148672` on hoodi, and `FAR_FUTURE_EPOCH` on minimal.
   The values of the three networks are those of EIP-8560 at ac34b0a5, section Activation and End.
   A `Config` written field by field must initialise it, and the Beacon API spec map lists it.
