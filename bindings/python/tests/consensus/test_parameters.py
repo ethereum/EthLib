@@ -84,7 +84,7 @@ NOT_IN_CONFIG = {
 }
 
 # Configuration values that EthLib holds and the pinned files lack, with their values.
-# consensus-specs PR #6072 adds the epoch of EIP-8560 to both files after the release.
+# The release v1.7.3 of consensus-specs adds the epoch of EIP-8560 to both files.
 AFTER_RELEASE = {
     "ATTESTER_SLASHINGS_DISABLED_EPOCH": {"mainnet": "501248", "minimal": "18446744073709551615"},
 }

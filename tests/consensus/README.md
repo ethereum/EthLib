@@ -17,7 +17,7 @@ Each file keeps its upstream bytes and its upstream path below `parameters/`, an
   It also leaves out the values of the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
   It holds one value that the files lack: `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
   From that epoch, EIP-8560 disables attester slashings.
-  consensus-specs PR #6072 adds it after the release, as `501248` on mainnet and `FAR_FUTURE_EPOCH` on minimal, and the suite checks those values.
+  The release v1.7.3 adds it, as `501248` on mainnet and `FAR_FUTURE_EPOCH` on minimal, and the suite checks those values.
 - At each fork from Phase 0 on, the parameters in Lean hold each value that a fork replaces.
   Each one is the value of the latest fork that names it.
 
@@ -186,12 +186,9 @@ It also keeps two fork choice compliance cases of `block_cover_test`, from `comp
 A generator derives these cases from models of block trees.
 In the Altair case the store must reject three of the blocks.
 In the Gloas case the members of the payload committee vote.
-At Gloas it also keeps the case `on_block_rejects_attester_slashing` of EIP-8560 from `minimal.tar.gz` of the release `v1.7.2`, which `tests/sources.toml` lists beside the pin.
-Its block carries an attester slashing, which a store must reject from `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
-EthLib sets E=0 for these four minimal Gloas cases, this one and three under `gossip/`, to reproduce the v1.7.2 outcomes.
-The release predates the epoch as a configuration value, so the case's `config.yaml` does not set it.
-The test id carries the suffix `[harness E=0]`.
-The case of a later release replaces this one once the release writes the epoch to the file.
+At Fulu and Gloas it also keeps three cases of EIP-8560 from `minimal.tar.gz` of the release `v1.7.3` (`f6c5571616b2e22b1975a7da6757a026f909c49b`), which `tests/sources.toml` lists beside the pin.
+In each, a block carries an attester slashing, which a store must reject from `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
+The `config.yaml` of each case sets that epoch: 1 for the two cases of the activation epoch, 0 for the Gloas case.
 `bindings/python/tests/consensus/test_fork_choice.py` runs each case on one store in Lean and compares each step with the case.
 
 The directory `gossip/` holds gossip validation cases from `minimal.tar.gz` in the same way.
@@ -227,9 +224,9 @@ Those checks read the bid of a block, its parent payload, and the payload that a
 The anchor block of a case may come with the envelope of its payload too.
 At Gloas it keeps one valid case of each of the six topics that Gloas leaves unchanged.
 It keeps every minimal Gloas case of the column sidecar topic too.
-At Gloas it also keeps three cases of EIP-8560 from `minimal.tar.gz` of the release `v1.7.2`, which `tests/sources.toml` lists beside the pin.
+At Fulu and Gloas it also keeps three cases of EIP-8560 each, from `minimal.tar.gz` of the release `v1.7.3`, which `tests/sources.toml` lists beside the pin.
 The block topic rejects a block with an attester slashing, and the topic of attester slashings ignores two messages.
-As in the fork choice case, EthLib sets E=0 for them, and the test id carries the suffix `[harness E=0]`.
+The `config.yaml` of each case sets the epoch to 0.
 `bindings/python/tests/consensus/test_gossip_validation.py` validates each message in Lean and compares the outcome and the reason with the case.
 
 The directory `genesis/` holds every genesis case of `minimal.tar.gz` in the same way.

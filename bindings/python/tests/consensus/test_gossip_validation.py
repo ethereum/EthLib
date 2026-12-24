@@ -22,17 +22,6 @@ from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "gossip"
 
-# The v1.7.2 cases of EIP-8560 that run with `ATTESTER_SLASHINGS_DISABLED_EPOCH` at 0.
-# EthLib sets E=0 for these four minimal Gloas cases to reproduce the v1.7.2 outcomes.
-# Their test ids carry the suffix `[harness E=0]`.
-HARNESS_E0 = frozenset(
-    {
-        "gossip_beacon_block__reject_attester_slashing",
-        "gossip_attester_slashing__ignore_valid",
-        "gossip_attester_slashing__ignore_not_slashable_data",
-    }
-)
-
 # The topics that EthLib validates, with the first fork of their cases.
 TOPICS = {
     "attester_slashing": "phase0",
@@ -306,23 +295,16 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
         )
         finalized = (checkpoint["epoch"], root)
     config_file = case / "config.yaml"
-    config = (
-        replacements(as_object(yaml_values.load(config_file)), preset)
-        if config_file.exists()
-        else None
-    )
-    if case.name in HARNESS_E0:
-        # A harness override, not a network configuration.
-        config = {
-            **(config or {}),
-            **replacements({"ATTESTER_SLASHINGS_DISABLED_EPOCH": 0}, preset),
-        }
     return {
         "anchor_state": read(case, "state"),
         "anchor_block": read(case, anchor["block"]),
         # Setting 2 marks placeholder signatures, which the case must not check.
         "verify": meta.get("bls_setting", 0) != 2,
-        "config": config,
+        "config": (
+            replacements(as_object(yaml_values.load(config_file)), preset)
+            if config_file.exists()
+            else None
+        ),
         "blocks": blocks,
         "finalized": finalized,
     }
@@ -390,8 +372,7 @@ def _cases() -> list[pytest.ParameterSet]:
         case = meta.parent
         preset, fork = case.relative_to(FILES).parts[:2]
         path = case.relative_to(FILES).as_posix()
-        name = f"{path}[harness E=0]" if case.name in HARNESS_E0 else path
-        cases.append(pytest.param(preset, fork, case, id=name, marks=disagreement(path)))
+        cases.append(pytest.param(preset, fork, case, id=path, marks=disagreement(path)))
     return cases
 
 
