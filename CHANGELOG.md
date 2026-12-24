@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Glamsterdam, the gas that the RPC receipt objects of a block report adds up to the gas in its header ([#7275](https://github.com/ethereum/EthLib/pull/7275)).
+  `ChainView.Valid.sum_gasUsed_eq_header_of_lt_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves this for a canonical block after the lowest in a valid view, whose receipt objects are always built (`Valid.exists_receiptInfos`).
+  For a block without transactions, the header then records zero gas.
+  `applyTransactions_last_cumulativeGasUsed` (new, `Execution/Proofs/Blocks/BodyGas.lean`) states that at every fork the last receipt records the cumulative gas of the run.
+  `applyTransactions_gasUsed_of_lt` (new, same file) states that before Glamsterdam the gas used of the block is that cumulative gas.
+  No public statement changes.
 - In Lean, `queuePreActivation_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the steps of queueing a validator that is not yet active, at the Electra upgrade ([#7272](https://github.com/ethereum/EthLib/pull/7272)).
   It reads the validator and its balance, appends one pending deposit of that balance and sets the balance and the effective balance to 0.
   The eligibility epoch of the validator becomes `FAR_FUTURE_EPOCH`.
@@ -28,11 +34,6 @@ Not yet released.
   `fillCall_ne_ok_of_nonce_eq_max` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states it for the step that runs one call, with the nonce read in the state that the call runs on; a call that names no sender runs from the zero address.
   `checkInclusion_sender_of_some` (new, `Execution/Proofs/Transactions/Overrides.lean`) states that a check of inclusion given the sender keeps that sender.
   No public statement changes.
-
-- In Lean, the gas that RPC receipts report for a block adds up to the gas in its header before Glamsterdam.
-  `ChainView.Valid.sum_gasUsed_eq_header_of_lt_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves this for a canonical block after the lowest in a valid view, when the conversion to receipt objects succeeds.
-  The sum is zero for a block without transactions.
-  `applyTransactions_last_cumulativeGasUsed` and `applyTransactions_gasUsed_of_lt` (new, `Execution/Proofs/Blocks/BodyGas.lean`) relate the last receipt to the transaction run at every fork and the run to block gas before Glamsterdam.
 
 - In Lean, a sync committee subscription built from a Beacon API sync duty gets the subnets that gossip computes ([#7267](https://github.com/ethereum/EthLib/pull/7267)).
   The two are the same list, in the same order.

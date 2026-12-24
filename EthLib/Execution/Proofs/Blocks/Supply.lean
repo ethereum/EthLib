@@ -174,8 +174,8 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
       output.toBodyOutput = headerBurnedWei (blockEnvironment chain.config hashes block.header)
         block.header by
     rwa [← burned]
-  -- The gas of the body is the gas used that its receipts add up, with no state gas.
   obtain ⟨bodyRun, rfl⟩ := applyBody_steps hOutput
+  -- The header records the gas used that the receipts add up, with no state gas.
   have hUsed : bodyRun.result.cumulativeGasUsed = block.header.gasUsed :=
     (applyTransactions_gasUsed_of_lt hFork bodyRun.txsOk).symm.trans (of_outputChecks hChecks).1
   -- The burned fees are the base fee per gas times the gas used after the refunds.

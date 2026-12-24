@@ -422,7 +422,7 @@ theorem sum_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     exact ⟨fun _ _ => Nat.zero_le _, hmono⟩)
   simpa using this
 
-/-- Conversion preserves the cumulative gas of each receipt in order. -/
+/-- The conversion to receipt objects keeps the cumulative gas of each receipt, in order. -/
 private theorem map_cumulativeGasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
     infos.map (·.cumulativeGasUsed) = r.receipts.map (·.2.cumulativeGasUsed) := by
@@ -625,9 +625,9 @@ theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal
     (hv : v.Valid checkSeal) {i : Nat}
     -- The block is canonical and comes after the lowest block in the view.
     (hi : i + 1 < v.canonical.length)
-    -- The block counts gas after refunds.
+    -- The block comes before Glamsterdam: no state gas, and refunds lower the block gas.
     (hFork : v.canonical[i + 1].fork < .glamsterdam)
-    -- The block gives these receipt objects.
+    -- The conversion of the block to receipt objects succeeds with `infos`.
     {infos : List ReceiptInfo} (h : v.canonical[i + 1].receiptInfos v.config = .ok infos) :
     -- The sum equals the gas in the header, including zero for an empty block.
     (infos.map (·.gasUsed)).sum = v.canonical[i + 1].block.header.gasUsed := by
