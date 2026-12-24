@@ -2610,6 +2610,18 @@ The halt keeps the frame from before the step, without the growth of memory, but
 Below 3 gas, `Logic.gas_short` covers these opcodes too, with an error it does not name.
 The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the offset and the size of memory.
 MLOAD pops one word and pushes one, and MSTORE and MSTORE8 pop two and push none, so they cannot overflow the stack.
+`Logic.price_short_of_keccak256`, `Logic.price_short_of_calldatacopy` and `Logic.price_short_of_codecopy` (`Proofs/Evm/Logic/FaultTables.lean`) are the rules for KECCAK256, CALLDATACOPY and CODECOPY with less gas than their price, with the one-counter meter.
+For KECCAK256 that price is `G_keccak256` of 30 plus `G_keccak256word` of 6 for each word of the size (Yellow Paper Appendix G), plus the price of the growth of memory to cover the range (`C_mem`, Yellow Paper Appendix H.1).
+For CALLDATACOPY and CODECOPY it is `G_verylow` of 3 plus `G_copy` of 3 for each word of the size (Yellow Paper Appendix G), plus the same price of the growth of memory.
+The rules hold at every fork: the three opcodes exist from Frontier, and no part of the price changes.
+The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
+`Logic.keccak256Step_eq_error_of_gas_lt` and `Logic.copyToMemory_eq_error_of_gas_lt` (same file) state that the step fails out of gas, on its charge after its pops.
+`Logic.copyToMemory_eq_error_of_gas_lt` is the step fact of both copies, for any base price and any source.
+That error does not abort the run.
+The halt keeps the frame from before the step, without the growth of memory, but the rules state only its state and substate.
+Below 30 gas at KECCAK256 and 3 at the copies, `Logic.gas_short` covers these opcodes too, with an error it does not name.
+The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the size, the start and the size of memory.
+KECCAK256 pops two words and pushes one, and the copies pop three and push none, so they cannot overflow the stack.
 At the other instructions, no rule covers too little gas above the constant price.
 Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
