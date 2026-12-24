@@ -391,12 +391,6 @@ theorem push_of_readFrame {byte : UInt8} {op : Op} {cost : Nat} {f : Evm fork Na
       (At code message (pc + 1) (word :: stack) memory (gas - cost) state substate returnData) :=
   (push_of_readFrameG hlt hbyte decoded hrun hword hgas hstack).toHoare
 
-/-- An instruction that reads a number below `2^256` reads it as a word. -/
-private theorem readNumber_of_lt {Meter : Type} [GasMeter Meter] {cost : Nat}
-    {value : Evm fork Meter → Nat} {evm : Evm fork Meter} (h : value evm < 2 ^ 256) :
-    readNumber cost value evm = readFrame cost (fun _ => BitVec.ofNat 256 (value evm)) evm := by
-  simp only [readNumber, h, ↓reduceIte]
-
 /-- An opcode whose instruction reads a number pushes it as a word, and pays its price. -/
 theorem push_of_readNumberG {byte : UInt8} {op : Op} {cost : Nat} {value : Evm fork Nat → Nat}
     -- Let `n` be the number that the read gives.
