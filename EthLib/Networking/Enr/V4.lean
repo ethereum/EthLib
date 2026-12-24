@@ -62,7 +62,7 @@ The signature is on the Keccak-256 hash of the RLP encoding of the content.
 
 The RLP decoder accepts only canonical bytes, so for a decoded record this is what was signed.
 
-ECDSA accepts a high `s` here, since the EIP adds no low-s rule. -/
+A high `s` passes, as the EIP asks only that the key signed; the signer below emits a low `s`. -/
 def verifyV4 (r : Enr) : Bool :=
   -- The public key in the `secp256k1` pair, and `content = [seq, k, v, ...]`.
   match r.publicKeyV4, Serialization.Rlp.encode r.content with
