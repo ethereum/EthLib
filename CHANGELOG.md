@@ -7167,6 +7167,10 @@ Not yet released.
   The exports `eth_state_test` and `eth_t8n` (new, `Execution/Exports/StateTest.lean` and `Execution/Exports/T8n.lean`) read them in Lean.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
+- In a checkout of the repository, three script tests now pass with Lake's artifact cache on.
+  `scripts/test_module_system.sh` and `scripts/build_pipeline_regressions.py` build their small projects with `LAKE_ARTIFACT_CACHE=false`.
+  `scripts/test_export_proofs.sh` sets `LAKE_RESTORE_ARTIFACTS=true`.
+
 ### Changes that break callers
 
 - In Lean and in the Python bindings, the events of the fork choice no longer fail on the old head block when an invalid payload removes it ([#7285](https://github.com/ethereum/EthLib/pull/7285)).
