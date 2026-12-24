@@ -222,7 +222,7 @@ def validateBeaconBlock (config : Config) (checks : SignatureChecks) (seen : See
   -- IGNORE unless it is the first valid block of its proposer at its slot.
   (ignoreUnless (!seen.proposerSlots.contains (block.slot, block.proposerIndex))
     "block is not the first valid block for this slot and proposer").andThenM fun _ => do
-  -- From Fulu, REJECT a block from `ATTESTER_SLASHINGS_DISABLED_EPOCH` with an attester slashing.
+  -- From Fulu, REJECT a block of the disabled epoch or later with an attester slashing.
   (rejectUnless (attesterSlashingsAllowed config block)
     "block contains attester slashings").andThenM fun _ => do
   -- IGNORE unless its slot starts at most `MAXIMUM_GOSSIP_CLOCK_DISPARITY` after the clock.

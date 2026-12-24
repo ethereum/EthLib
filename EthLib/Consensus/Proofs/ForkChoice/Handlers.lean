@@ -1218,7 +1218,7 @@ theorem validateOnBlock_ok {checks : SignatureChecks} {sources : BlockSources pr
     subst same
     exact ⟨available, mapError_ok_iff.mp transition⟩
 
-/-- From Fulu, a block that passes the checks has no attester slashing from the disabled epoch.
+/-- From Fulu, a block that passes the checks meets the rule of attester slashings of EIP-8560.
 
 EIP-8560, §Blocks. -/
 theorem validateOnBlock_attesterSlashingsAllowed {checks : SignatureChecks}

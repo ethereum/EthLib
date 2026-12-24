@@ -106,12 +106,15 @@ def isSlashableIndex (state : BeaconState preset fork) (index : ValidatorIndex) 
 
 From Fulu, it does while `ATTESTER_SLASHINGS_DISABLED_EPOCH` is still in the future by the clock.
 
-The clock runs ahead by `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, so the pause starts that much early.
+The networking specification adds `MAXIMUM_GOSSIP_CLOCK_DISPARITY` to the clock.
+
+So the pause starts that much early.
 
 Before Fulu it reads no clock.
 
-EIP-8560, §Attester Slashings Outside Blocks, and the Fulu networking specification,
-§Modified `attester_slashing`. -/
+EIP-8560, §Attester Slashings Outside Blocks.
+
+The Fulu networking specification, §Modified `attester_slashing`. -/
 def attesterSlashingsOpen (config : Config) (store : Store preset fork) (currentTimeMs : UInt64) :
     Except ForkChoiceError Bool :=
   if .fusaka ≤ fork then

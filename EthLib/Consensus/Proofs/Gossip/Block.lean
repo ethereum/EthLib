@@ -303,7 +303,7 @@ theorem validateBeaconBlock_eq_accept
     validateBeaconBlock config checks seen store statuses signed currentTimeMs = .ok accept ↔
       -- No valid block had its slot and its proposer.
       (signed.message.slot, signed.message.proposerIndex) ∉ seen.proposerSlots ∧
-        -- From Fulu, a block of `ATTESTER_SLASHINGS_DISABLED_EPOCH` or later has none.
+        -- From Fulu, no attester slashing in a block of the disabled epoch or later.
         attesterSlashingsAllowed config signed.message = true ∧
         -- The slot of the block is not in the future.
         future = false ∧

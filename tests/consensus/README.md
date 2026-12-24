@@ -186,7 +186,7 @@ It also keeps two fork choice compliance cases of `block_cover_test`, from `comp
 A generator derives these cases from models of block trees.
 In the Altair case the store must reject three of the blocks.
 In the Gloas case the members of the payload committee vote.
-At Fulu and Gloas it also keeps three cases of EIP-8560 from `minimal.tar.gz` of the release `v1.7.3` (`f6c5571616b2e22b1975a7da6757a026f909c49b`), which `tests/sources.toml` lists beside the pin.
+At Fulu and Gloas it also keeps three cases of EIP-8560 from `minimal.tar.gz` of the release `v1.7.3`, which `tests/sources.toml` lists beside the pin.
 In each, a block carries an attester slashing, which a store must reject from `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
 The `config.yaml` of each case sets that epoch: 1 for the two cases of the activation epoch, 0 for the Gloas case.
 `bindings/python/tests/consensus/test_fork_choice.py` runs each case on one store in Lean and compares each step with the case.
