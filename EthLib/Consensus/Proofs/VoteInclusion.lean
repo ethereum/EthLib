@@ -7,9 +7,10 @@ public import EthLib.Consensus.Proofs.Transition.IncludedJustification
 import EthLib.Consensus.Proofs.HonestAggregation
 import EthLib.Consensus.Proofs.Transition.EpochAttesters
 import EthLib.Consensus.Proofs.Transition.EpochReads
+import EthLib.Consensus.Proofs.Transition.FfgSlackChain
 
 /-!
-# Honest votes that reach the blocks of an anchored epoch
+# Inclusion of honest votes from an anchored epoch
 
 A vote reaches a committee aggregator, and a later proposer includes its aggregate.
 
@@ -17,7 +18,7 @@ A vote reaches a committee aggregator, and a later proposer includes its aggrega
 
 [EIP-7045][delay] extends inclusion through the next epoch.
 
-That is too late for the justification at the end of this epoch.
+That is too late for justification at the end of the voting epoch, but in time for payment.
 
 [gasper]: https://arxiv.org/pdf/2003.03052v3
 [delay]: https://eips.ethereum.org/EIPS/eip-7045#extended-max-inclusion-slot
@@ -96,6 +97,28 @@ theorem AggregatesVote.includes {v : ValidatorIndex} {committee : CommitteeIndex
     exact ⟨same, indices, read, (members v).mpr
       ⟨att, arrived, rfl, [v], single, List.mem_singleton_self _⟩⟩
 
+/-- An aggregator sends its result and a proposer gives the joined group space in its block.
+
+Both use the committees of `state` for the vote, and the run records the proposal slot. -/
+def PacksVote
+    (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
+      genesisTimeMs) J)
+    (state : BeaconState preset fork)
+    (run : Run config checks { fork, state := first } { fork, state := last })
+    (Δ deadline : ℕ) (committee : CommitteeIndex) (att : Attestation preset fork) : Prop :=
+  -- An honest aggregator selects the vote and sends the result after the delivery delay.
+  ∃ aggregator ∈ J, ∃ k network, deadline + Δ ≤ (e.world k).time ∧
+    AggregatesVote state ((e.world k).view aggregator) committee att network ∧
+    e.events k = .send aggregator (.attestation network) ∧
+    -- The proposer has time to receive the aggregate before proposing.
+    ∃ proposer ∈ J, ∃ later time j signed, (e.world k).time + Δ ≤ (e.world j).time ∧
+      ProposalAt e proposer later time j signed ∧ ProposedSlot e run later proposer ∧
+      -- The proposer's result for a group holding the aggregate is in the block body.
+      ∃ group a, network ∈ group ∧
+        JoinsVotes state ((e.world j).view proposer) group network.data ∧
+        proposalAttestation ((e.world j).view proposer) group = some a ∧
+        a ∈ signed.message.body.attestations.data
+
 /-- An honest vote with time for both deliveries and a proposal that holds its aggregate's group.
 
 The chain records the slot of the proposal, which may follow other blocks in the same epoch. -/
@@ -109,18 +132,7 @@ def CoveredVote
     VoteAt e v slot committee deadline n att indexed ∧
     IsAttestationDeadline fork config genesisTimeMs slot deadline ∧
     computeEpochAtSlot preset slot = getCurrentEpoch last ∧
-    -- An honest aggregator selects the vote and sends the result after the delivery delay.
-    ∃ aggregator ∈ J, ∃ k network, deadline + Δ ≤ (e.world k).time ∧
-      AggregatesVote first ((e.world k).view aggregator) committee att network ∧
-      e.events k = .send aggregator (.attestation network) ∧
-      -- The proposer has time to receive the aggregate before proposing.
-      ∃ proposer ∈ J, ∃ later time j signed, (e.world k).time + Δ ≤ (e.world j).time ∧
-        ProposalAt e proposer later time j signed ∧ ProposedSlot e run later proposer ∧
-        -- The proposer's result for a group holding the aggregate is in the block body.
-        ∃ group a, network ∈ group ∧
-          JoinsVotes first ((e.world j).view proposer) group network.data ∧
-          proposalAttestation ((e.world j).view proposer) group = some a ∧
-          a ∈ signed.message.body.attestations.data
+    PacksVote e first run Δ deadline committee att
 
 /-- A run in one anchored epoch visits the state of the boundary block. -/
 structure AnchoredRun
@@ -170,6 +182,84 @@ theorem AnchoredRun.link_of_vote
   rw [← toBoundary.getAttestingIndices_eq_of_same_epoch apart boundaryEpoch
     (a := att) (by rw [slotEq, inside, anchored.same]), single]
 
+-- Follow the same vote from the committee state to a block of the run after that state.
+private theorem PacksVote.included {state : BeaconState preset fork}
+    {v : ValidatorIndex} {slot : Slot} {committee : CommitteeIndex} {deadline n : ℕ}
+    {att : Attestation preset fork} {indexed : IndexedAttestation preset fork}
+    -- The committee state is on the chain that leads to the run.
+    (toFirst : Run config checks { fork, state } { fork, state := first })
+    -- The buffer of mixes leaves room for the seed lookahead.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Both messages travel within the delay.
+    (sync : e.Synchronous Δ)
+    -- Only the honest proposer can send its block first.
+    (unforged : UnforgedProposals e)
+    -- The voter is honest.
+    (honest : v ∈ J)
+    -- The voter sends this vote.
+    (vote : VoteAt e v slot committee deadline n att indexed)
+    -- The send time is the deadline.
+    (due : IsAttestationDeadline fork config genesisTimeMs slot deadline)
+    -- The committees come from a state in the voting epoch.
+    (inside : computeEpochAtSlot preset att.data.slot = getCurrentEpoch state)
+    -- That state reads the voter alone in the original message.
+    (single : getAttestingIndices state att = .ok [v])
+    -- The proposed block holds the result for the vote's group.
+    (packed : PacksVote e state run Δ deadline committee att) :
+    -- The run includes the vote for its target.
+    run.IncludesTargetVote att.data.target v ∧
+      -- A later proposal slot lies between the epochs of the endpoints.
+      ∃ later, slot < later ∧ getCurrentEpoch first ≤ computeEpochAtSlot preset later ∧
+        computeEpochAtSlot preset later ≤ getCurrentEpoch last := by
+  obtain ⟨aggregator, honestAggregator, k, network, arrival, built, sent, proposer, honestProposer,
+    later, time, j, signed, delivered, proposal, chain, group, a, selected, joins, result,
+    listed⟩ := packed
+  -- The voter reaches the aggregator, and the aggregate reaches the proposer.
+  have received := vote.mem_view sync honest honestAggregator arrival
+  obtain ⟨same, signers, computed, member⟩ := built.includes received single
+  have seen := e.mem_view_of_send sync sent honestAggregator honestProposer
+    (by rw [Nat.max_zero]; exact delivered)
+  obtain ⟨data, indices, read, includes⟩ :=
+    joins.includes selected seen result computed member
+  have dataEq := data.trans same
+  -- Recover the signed block from the slot recorded by the run.
+  obtain ⟨before, after, engine, dueUpgrade, ok, applied⟩ :=
+    proposal.applied_of_header_slot honestProposer unforged chain
+  obtain ⟨pre, post, -⟩ := run.contains_split _ applied
+  have tail := (Run.nil.snoc (Step.block engine signed dueUpgrade ok)).append post
+  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+  -- Validation bounds the age of the vote at this block, even if the run continues.
+  obtain ⟨_, _, _, -, -, -, -, recent, epoch, -⟩ :=
+    processBlock_attestation_checked apart blockRun.processedOk listed
+  have inEpoch : computeEpochAtSlot preset a.data.slot = getCurrentEpoch state := by
+    rw [dataEq, inside]
+  rw [epoch, inEpoch] at recent
+  have bound : (getCurrentEpoch before).toNat ≤ (getCurrentEpoch state).toNat + 1 := by
+    rcases recent with previous | current
+    · rw [previous, getPreviousEpoch_toNat]
+      omega
+    · rw [current]
+      exact Nat.le_succ _
+  -- Read the joined aggregate just before this step, along the chain from the committee state.
+  have sameIndices := (toFirst.append pre).getAttestingIndices_eq_of_recent apart inEpoch bound
+  refine ⟨⟨fork, before, _, engine, signed, dueUpgrade, ok, applied, a, listed,
+    by rw [dataEq], indices, sameIndices.trans read, includes⟩, later, ?_, ?_⟩
+  · -- The two deliveries put the proposal strictly after the voting deadline.
+    by_contra late
+    have earlier := UInt64.not_lt.mp late
+    obtain ⟨start, offset, startOk, _, deadlineEq⟩ := due
+    obtain ⟨laterStart, laterOk, timeEq⟩ := proposal.atStart
+    obtain ⟨other, otherOk, _, le⟩ := exists_timeAtSlotMs_of_le earlier startOk
+    rw [laterOk, Except.ok.injEq] at otherOk
+    subst other
+    have := UInt64.le_iff_toNat_le.mp le
+    have := proposal.atTime
+    have := sync.1
+    omega
+  · rw [← proposal.inSlot, (processBlock_parentRoot blockRun.processedOk).1]
+    exact ⟨currentEpoch_le_of_chainSteps pre.chainSteps,
+      currentEpoch_le_of_chainSteps tail.chainSteps⟩
+
 /-- A covered vote reaches a later block of its own epoch, with the link of the run. -/
 theorem AnchoredRun.included {v : ValidatorIndex} {att : Attestation preset fork}
     -- The run and the network agree on the boundary block.
@@ -188,49 +278,47 @@ theorem AnchoredRun.included {v : ValidatorIndex} {att : Attestation preset fork
       att.data.source = first.currentJustifiedCheckpoint ∧
       -- Its slot precedes a slot of this epoch, so it cannot be the last one.
       ∃ later, att.data.slot < later ∧ computeEpochAtSlot preset later = getCurrentEpoch last := by
-  obtain ⟨honest, slot, committee, deadline, n, indexed, vote, due, inside,
-    aggregator, honestAggregator, k, network, arrival, built, sent, proposer, honestProposer,
-    later, time, j, signed, delivered, proposal, chain, group, a, selected, joins, result,
-    listed⟩ := covered
+  obtain ⟨honest, slot, committee, deadline, n, indexed, vote, due, inside, packed⟩ := covered
   obtain ⟨slotEq, target, source, single⟩ := anchored.link_of_vote apart honest vote inside due
-  -- The voter reaches the aggregator, and the aggregate reaches the proposer.
-  have received := vote.mem_view sync honest honestAggregator arrival
-  obtain ⟨same, signers, computed, member⟩ := built.includes received single
-  have seen := e.mem_view_of_send sync sent honestAggregator honestProposer
-    (by rw [Nat.max_zero]; exact delivered)
-  obtain ⟨data, indices, read, includes⟩ :=
-    joins.includes selected seen result computed member
-  have dataEq := data.trans same
-  -- Recover the signed block from the slot recorded by the run.
-  obtain ⟨before, after, engine, dueUpgrade, ok, applied⟩ :=
-    proposal.applied_of_header_slot honestProposer unforged chain
-  obtain ⟨pre, post, -⟩ := run.contains_split _ applied
-  have tail := (Run.nil.snoc (Step.block engine signed dueUpgrade ok)).append post
-  have beforeEpoch : getCurrentEpoch before = getCurrentEpoch first :=
-    UInt64.le_antisymm (UInt64.le_trans (currentEpoch_le_of_chainSteps tail.chainSteps)
-      (UInt64.le_of_eq anchored.same.symm)) (currentEpoch_le_of_chainSteps pre.chainSteps)
-  -- The pre-block state reads the same attesters as the first state of the epoch.
-  have inEpoch : computeEpochAtSlot preset a.data.slot = getCurrentEpoch first := by
-    rw [dataEq, slotEq, inside, anchored.same]
-  have sameIndices := pre.getAttestingIndices_eq_of_same_epoch apart beforeEpoch inEpoch
-  refine ⟨⟨fork, before, after, engine, signed, dueUpgrade, ok, applied, a, listed,
-    by rw [dataEq, target], indices, sameIndices.trans read, includes⟩, source, later, ?_, ?_⟩
-  · -- The two deliveries put the proposal strictly after the voting deadline.
+  have epoch : computeEpochAtSlot preset att.data.slot = getCurrentEpoch first := by
+    rw [slotEq, inside, anchored.same]
+  obtain ⟨included, later, lt, low, high⟩ :=
+    packed.included Run.nil apart sync unforged honest vote due epoch single
+  rw [anchored.same] at low
+  exact ⟨target ▸ included, source, later, slotEq ▸ lt, UInt64.le_antisymm high low⟩
+
+/-- A run after an anchored boundary includes each tracked voter's packed vote for the slot. -/
+theorem AnchoredEpoch.included_of_packed_votes {slot : Slot} {state : BeaconState preset fork}
+    -- The network agrees on the boundary of the voting epoch.
+    (anchored : AnchoredEpoch e (computeEpochAtSlot preset slot) root state)
+    -- The boundary state leads to the first state of this run on the same fork.
+    (toFirst : Run config checks { fork, state } { fork, state := first })
+    -- The run records the slots of the proposals that carry the votes.
+    (run : Run config checks { fork, state := first } { fork, state := last })
+    -- The buffer of mixes leaves room for the seed lookahead.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Both messages travel within the delay.
+    (sync : e.Synchronous Δ)
+    -- Only the honest proposer can send its block first.
+    (unforged : UnforgedProposals e)
+    -- The tracked voters are honest.
+    {voters : Finset ValidatorIndex} (honest : ∀ v ∈ voters, v ∈ J)
+    -- Each sends its vote at the deadline and a proposer packs its group.
+    (covered : ∀ v ∈ voters, ∃ committee deadline n att indexed,
+      VoteAt e v slot committee deadline n att indexed ∧
+      IsAttestationDeadline fork config genesisTimeMs slot deadline ∧
+      PacksVote e state run Δ deadline committee att) :
+    -- The run itself includes each target vote, even if the block is in the next epoch.
+    ∀ v ∈ voters, run.IncludesTargetVote { epoch := computeEpochAtSlot preset slot, root } v := by
+  intro v member
+  obtain ⟨committee, deadline, n, att, indexed, vote, due, packed⟩ := covered v member
+  obtain ⟨slotEq, target, -, single⟩ := anchored.link_of_vote (honest v member) vote rfl due
+  have epoch : computeEpochAtSlot preset att.data.slot = getCurrentEpoch state := by
     rw [slotEq]
-    by_contra late
-    have earlier := UInt64.not_lt.mp late
-    obtain ⟨start, offset, startOk, _, deadlineEq⟩ := due
-    obtain ⟨laterStart, laterOk, timeEq⟩ := proposal.atStart
-    obtain ⟨other, otherOk, _, le⟩ := exists_timeAtSlotMs_of_le earlier startOk
-    rw [laterOk, Except.ok.injEq] at otherOk
-    subst other
-    have := UInt64.le_iff_toNat_le.mp le
-    have := proposal.atTime
-    have := sync.1
-    omega
-  · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    rw [← proposal.inSlot, (processBlock_parentRoot blockRun.processedOk).1]
-    exact beforeEpoch.trans anchored.same
+    exact (computeEpochAtSlot_computeStartSlotAtEpoch
+      (UInt64.lt_iff_toNat_lt.mpr preset.slotsPerEpoch_toNat_pos) anchored.boundary).symm
+  exact target ▸ (packed.included toFirst apart sync unforged (honest v member) vote due
+    epoch single).1
 
 /-- One delay covers the vote of each voter outside this epoch's missed set. -/
 structure VoteCoverage

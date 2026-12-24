@@ -27,6 +27,12 @@ Not yet released.
   `Aes.Gcm.size_gctr` (new, same file) states that GCTR keeps the length of its input.
   No existing statement changes.
 
+- In Lean, `AnchoredEpoch.included_of_packed_votes` (new, `Consensus/Proofs/VoteInclusion.lean`) supplies the included votes for the proposer payment proof ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  Each honest voter sends a vote at the deadline in an anchored epoch.
+  `PacksVote` (new, same file) states the conditions on aggregation, timing, block space and the proposal slot.
+  A block of the payment run can carry the vote in the following epoch.
+  `Run.getAttestingIndices_eq_of_recent` (new, `Consensus/Proofs/Transition/EpochAttesters.lean`) shows why the vote still has the same signers.
+
 - In Lean, `Execution.slotPaymentReleased_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) proves that the end of the next epoch queues a funded Gloas proposer payment at quorum ([#7241](https://github.com/ethereum/EthLib/pull/7241)).
   Callers can give the tracked voters' target votes in blocks of the same run in place of their final participation flags.
   `Run.targetFlag_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) covers a vote included in its own epoch or in the following one.
