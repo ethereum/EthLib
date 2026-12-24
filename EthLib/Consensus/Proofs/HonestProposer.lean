@@ -1189,7 +1189,7 @@ private theorem foldlM_addEffectiveBalance {state : BeaconState preset fork} :
         rw [ofNatChecked_error_iff.mpr ⟨rfl, Nat.le_trans large (Nat.le_add_right _ _)⟩]
         rfl
 
-/-- The sum of effective balances overflows exactly when it reaches or exceeds 2^64.
+/-- Checking each addition gives the same value or error as checking the sum once.
 
 Each occurrence of an index counts, and an index outside the registry contributes zero. -/
 theorem sumEffectiveBalances_eq (state : BeaconState preset fork)
@@ -1197,8 +1197,9 @@ theorem sumEffectiveBalances_eq (state : BeaconState preset fork)
     sumEffectiveBalances state validatorIndices =
       Except.mapError ProposerError.arith (ofNatChecked (validatorIndices.map fun index =>
         ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0).sum) := by
-  simpa only [UInt64.toNat_zero, Nat.zero_add] using!
-    foldlM_addEffectiveBalance (state := state) validatorIndices 0
+  -- The sum starts at zero, so the running total is the sum of the balances alone.
+  refine (foldlM_addEffectiveBalance (state := state) validatorIndices 0).trans ?_
+  rw [UInt64.toNat_zero, Nat.zero_add]
 
 /-- The sum of the effective balances of some validators exists exactly when it is below 2^64. -/
 theorem sumEffectiveBalances_eq_ok_iff {state : BeaconState preset fork}
@@ -1250,6 +1251,16 @@ theorem getValidatorsCustodyRequirement_bounds {config : Config}
   obtain ⟨total, -, -, rfl⟩ := getValidatorsCustodyRequirement_eq_ok_iff.mp made
   refine ⟨Std.min_le_right, fun within => ?_⟩
   exact Std.le_min_iff.mpr ⟨Std.right_le_max, within⟩
+
+/-- The order of the attached validators does not change the custody requirement or its error. -/
+theorem getValidatorsCustodyRequirement_perm (config : Config) (state : BeaconState preset fork)
+    -- Two lists with the same indices, each repeated as often.
+    {first second : List ValidatorIndex} (reordered : first.Perm second) :
+    -- Both give the same count, or the same error.
+    getValidatorsCustodyRequirement config state first =
+      getValidatorsCustodyRequirement config state second := by
+  -- The sum on natural numbers is the same, so both checks give the same result.
+  simp only [getValidatorsCustodyRequirement, sumEffectiveBalances_eq, (reordered.map _).sum_nat]
 
 section Advertise
 

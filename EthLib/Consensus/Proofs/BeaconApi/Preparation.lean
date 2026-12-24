@@ -242,9 +242,9 @@ theorem subscriptionsCustodyRequirement_eq (config : Config) (state : BeaconStat
     (distinct : indices.Nodup)
     -- It names exactly the validators that subscribed.
     (same : ∀ i, i ∈ subscriptions.map (·.validatorIndex) ↔ i ∈ indices) :
-    -- A node without subscriptions keeps the ordinary requirement.
     subscriptionsCustodyRequirement config state subscriptions =
       match indices with
+      -- A node without subscriptions keeps the ordinary requirement.
       | [] => .ok config.CUSTODY_REQUIREMENT
       -- Otherwise the validator rule applies, even if every index is outside the registry.
       | _ :: _ => getValidatorsCustodyRequirement config state indices := by
@@ -259,14 +259,15 @@ theorem subscriptionsCustodyRequirement_eq (config : Config) (state : BeaconStat
   | cons i rest =>
     cases indices with
     | nil => cases perm.eq_nil
-    | cons j tail =>
-      -- The sum on natural numbers is the same, so both checks give the same result.
-      simp only [getValidatorsCustodyRequirement, sumEffectiveBalances_eq, (perm.map _).sum_nat]
+    | cons j tail => exact getValidatorsCustodyRequirement_perm config state perm
 
 /-- The same set of subscribing validators gives the same custody count or the same error. -/
 theorem subscriptionsCustodyRequirement_congr (config : Config) (state : BeaconState preset fork)
+    -- Two lists of subscriptions.
     {first second : List BeaconCommitteeSubscription}
+    -- A validator subscribed in the first list exactly when it subscribed in the second.
     (same : ∀ i, i ∈ first.map (·.validatorIndex) ↔ i ∈ second.map (·.validatorIndex)) :
+    -- Both give the same count, or the same error.
     subscriptionsCustodyRequirement config state first =
       subscriptionsCustodyRequirement config state second := by
   -- Use the validators of the second list, each once, for both calculations.

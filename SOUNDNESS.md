@@ -7830,8 +7830,9 @@ It rests on the canonical SSZ decoder and on the empty bytes being the only enco
 `getValidatorsCustodyRequirement_bounds` shows that the custody requirement is at most the number of custody groups.
 It is also at least the validator custody minimum, whenever that minimum is at most the number of groups.
 `sumEffectiveBalances_eq` shows that checking each addition gives the same result as summing the effective balances on natural numbers and checking the final sum.
-The sum succeeds exactly when it is below `2^64` (`sumEffectiveBalances_eq_ok_iff`), and otherwise the error is overflow.
+So the sum succeeds exactly when it is below `2^64` (`sumEffectiveBalances_eq_ok_iff`), and otherwise the error is overflow.
 A repeated index counts again.
+`getValidatorsCustodyRequirement_perm` shows that the order of the validators changes neither the requirement nor its error.
 An index outside the registry adds nothing.
 That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.0` includes.
 Its test is a unit test of the specification, so the vectors of that release do not cover the rule.
