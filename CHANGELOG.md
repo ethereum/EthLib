@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, callers can derive bounds on blocks and votes accepted after a checked import directly from either input JSON document.
-  `lt_slot_of_importChecked_ofJson` and `epochs_of_importChecked_ofJson` (new, `Consensus/Proofs/SlashingProtection.lean`) give the bounds for each entry of the signing key.
-  Both documents must read successfully.
+- In Lean, `Interchange.ofJson_data_getElem?` (new, `Consensus/Proofs/SlashingProtection.lean`) states that each row of the data array of an EIP-3076 document that reads successfully gives the entry at the same position of the record, whatever client wrote it ([#7248](https://github.com/ethereum/EthLib/pull/7248)).
+  `Interchange.readArray_getElem?` (new, same file) states the same for each item of an array, and three new lemmas state that a successful read does not depend on its error path.
+  `lt_slot_of_importFile_ofJson` and `epochs_of_importFile_ofJson` (new, same file) derive the signing bounds after one import from each block and vote of the key in either input document.
 
 - In Lean, `eth_call`, `eth_estimateGas`, `eth_createAccessList` and `debug_traceCall` give no answer for a sender whose nonce is `2^64 - 1` ([#7243](https://github.com/ethereum/EthLib/pull/7243)).
   This rejection is EthLib's, by the nonce bound of a transaction in [EIP-2681](https://eips.ethereum.org/EIPS/eip-2681#specification): the execution API text of the methods fixes no rule for it.

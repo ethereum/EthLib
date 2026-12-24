@@ -520,6 +520,62 @@ theorem ofJson_toJson (interchange : Interchange) :
   -- The version is the one of the format, and the rebuilt file is the file.
   simp
 
+/-! ## Reading a file that another client wrote -/
+
+-- A path only names the place of an error, so a successful read does not depend on it.
+
+/-- A field that is present reads at any error path. -/
+theorem field_eq_ok_of_eq_ok {p q name : String} {document value : Json}
+    (read : field p name document = .ok value) : field q name document = .ok value := by
+  unfold field at *
+  split at read <;> simp_all
+
+/-- Bytes that read successfully read the same at any error path. -/
+theorem readBytes_eq_ok_of_eq_ok {p q : String} {size : Nat} {document : Json}
+    {bytes : Vector UInt8 size} (read : readBytes p size document = .ok bytes) :
+    readBytes q size document = .ok bytes := by
+  cases document <;> simp [readBytes, readString, bind, Except.bind] at *
+  split at read <;> simp_all [exactBytes_eq_ok_iff]
+
+/-- A slot or an epoch that reads successfully reads the same at any error path. -/
+theorem readUInt64_eq_ok_of_eq_ok {p q : String} {document : Json} {n : UInt64}
+    (read : readUInt64 p document = .ok n) : readUInt64 q document = .ok n := by
+  cases document <;> simp [readUInt64, readString, bind, Except.bind] at *
+  split at read
+  · split at read <;> simp_all
+  · cases read
+
+/-- Item `i` of an array that reads successfully gives output `i`. -/
+theorem readArray_getElem? {α : Type} {path : String}
+    {read : String → Json → Except SlashingProtectionError α} {elements : Array Json}
+    {xs : List α} (readAll : readArray path read (.arr elements) = .ok xs) {i : Nat}
+    {element : Json} (atIndex : elements[i]? = some element) :
+    -- Output `i` exists, and item `i` reads as it.
+    ∃ x, xs[i]? = some x ∧ read s!"{path}[{i}]" element = .ok x := by
+  unfold readArray at readAll
+  obtain ⟨bound, rfl⟩ := Array.getElem?_eq_some_iff.mp atIndex
+  have inZip : i < (elements.toList.zipIdx).length := by simpa using bound
+  refine ⟨_, List.getElem?_eq_getElem (by rw [mapM_ok_length readAll]; exact inZip), ?_⟩
+  simpa using mapM_ok_getElem readAll i inZip
+
+/-- Row `i` of the data of a document that reads successfully gives entry `i` of its record. -/
+theorem ofJson_data_getElem? {document : Json} {record : Interchange}
+    (read : ofJson document = .ok record) {rows : Array Json}
+    (data : field "" "data" document = .ok (.arr rows)) {i : Nat} {row : Json}
+    (atRow : rows[i]? = some row) :
+    -- Entry `i` exists, and row `i` reads as it.
+    ∃ entry, record.data[i]? = some entry ∧ readEntry s!".data[{i}]" row = .ok entry := by
+  -- A successful read has passed the version check and read the entire data array.
+  simp only [ofJson, bind_ok_iff] at read
+  obtain ⟨_, _, _, _, _, _, read⟩ := read
+  split at read
+  · simp only [bind_ok_iff, data] at read
+    obtain ⟨_, _, _, _, _, found, _, all, result⟩ := read
+    cases result
+    cases found
+    exact readArray_getElem? all atRow
+  · cases read
+
 end Interchange
 
 /-! ## Reading back the text of the file
@@ -1436,126 +1492,84 @@ section InputDocuments
 
 open Interchange
 
--- Paths describe errors, so the statements below use an empty path for successful field reads.
-
-/-- A field that is present reads at any error path. -/
-private theorem field_ok_of_path {p q name : String} {doc value : Json}
-    (read : field p name doc = .ok value) : field q name doc = .ok value := by
-  unfold field at *
-  split at read <;> simp_all
-
-/-- A successful key read gives the same bytes at any error path. -/
-private theorem readBytes_ok_of_path {p q : String} {doc : Json} {key : Vector UInt8 48}
-    (read : Interchange.readBytes p 48 doc = .ok key) :
-    Interchange.readBytes q 48 doc = .ok key := by
-  cases doc <;> simp [Interchange.readBytes, readString, bind, Except.bind] at *
-  split at read <;> simp_all [exactBytes_eq_ok_iff]
-
-/-- A successful slot or epoch read gives the same number at any error path. -/
-private theorem readUInt64_ok_of_path {p q : String} {doc : Json} {n : UInt64}
-    (read : readUInt64 p doc = .ok n) : readUInt64 q doc = .ok n := by
-  cases doc <;> simp [readUInt64, readString, bind, Except.bind] at *
-  split at read
-  · split at read <;> simp_all
-  · cases read
-
-variable {heldDoc fileDoc doc row : Json} {held file : Interchange} {key : BLSPubkey}
-  {rows : Array Json} {i : Nat}
-  -- Both documents read successfully.
-  (heldRead : ofJson heldDoc = .ok held) (fileRead : ofJson fileDoc = .ok file)
-  -- Select either input document.
-  (input : doc = heldDoc ∨ doc = fileDoc)
-  -- Its data array holds the row at position i.
-  (data : field "" "data" doc = .ok (.arr rows)) (atRow : rows[i]? = some row)
-  -- The public key of this row reads as the requested key.
-  (matchesKey : (field "" "pubkey" row >>= Interchange.readBytes "" 48) = .ok key.bytes)
-
-include heldRead fileRead input data atRow matchesKey
-
-/-- The selected row contributes its blocks and votes to an entry of the requested key. -/
-private theorem entry_of_import_inputs :
-    -- The two records together contain an entry of that key.
-    ∃ entry ∈ held.data ++ file.data, entry.pubkey = key ∧
+/-- Row `i` of a document that names a key gives an entry of that key, with the blocks and votes
+that the row holds. -/
+private theorem entry_of_ofJson {document row : Json} {decoded : Interchange}
+    {rows : Array Json} {i : Nat} {key : BLSPubkey}
+    (read : ofJson document = .ok decoded) (data : field "" "data" document = .ok (.arr rows))
+    (atRow : rows[i]? = some row)
+    (matchesKey : (field "" "pubkey" row >>= readBytes "" 48) = .ok key.bytes) :
+    -- The record holds an entry of that key.
+    ∃ entry ∈ decoded.data, entry.pubkey = key ∧
       -- Its blocks are the blocks read from this row.
-      (field "" "signed_blocks" row >>=
-        readArray (s!".data[{i}]" ++ ".signed_blocks") readBlock) = .ok entry.signedBlocks ∧
+      (field "" "signed_blocks" row >>= readArray (s!".data[{i}]" ++ ".signed_blocks") readBlock) =
+        .ok entry.signedBlocks ∧
       -- Its votes are the votes read from the same row.
       (field "" "signed_attestations" row >>=
         readArray (s!".data[{i}]" ++ ".signed_attestations") readAttestation) =
           .ok entry.signedAttestations := by
-  -- Keep the document and its decoded entries together when selecting the input.
-  have selected : ∃ record, ofJson doc = .ok record ∧
-      ∀ entry ∈ record.data, entry ∈ held.data ++ file.data := by
-    rcases input with rfl | rfl
-    · exact ⟨held, heldRead, fun _ => List.mem_append_left _⟩
-    · exact ⟨file, fileRead, fun _ => List.mem_append_right _⟩
-  obtain ⟨record, read, subset⟩ := selected
-  -- A successful read has passed the version check and read the entire data array.
-  simp only [ofJson, bind_ok_iff] at read
-  obtain ⟨_, _, _, _, _, _, read⟩ := read
-  split at read
-  · simp only [bind_ok_iff, data] at read
-    obtain ⟨_, _, _, _, _, found, entries, all, result⟩ := read
-    cases result
-    cases found
-    -- The indexed row contributes its own entry, even when the key occurs again.
-    obtain ⟨entry, member, one⟩ := exists_mem_of_mapM_ok all
-      (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using atRow))
-    simp only [readEntry, bind_ok_iff] at one
-    obtain ⟨_, pub, _, bytes, _, blocks, _, bs, _, votes, _, vs, result⟩ := one
-    cases result
-    -- The key comparison and the entry reader use the same bytes.
-    cases Except.ok.inj (matchesKey.symm.trans
-      (bind_ok_iff.mpr ⟨_, field_ok_of_path pub, readBytes_ok_of_path bytes⟩))
-    exact ⟨_, subset _ member, rfl, bind_ok_iff.mpr ⟨_, field_ok_of_path blocks, bs⟩,
-      bind_ok_iff.mpr ⟨_, field_ok_of_path votes, vs⟩⟩
-  · cases read
+  -- The indexed row gives its own entry, even when the key occurs again.
+  obtain ⟨entry, atEntry, one⟩ := ofJson_data_getElem? read data atRow
+  simp only [readEntry, bind_ok_iff] at one
+  obtain ⟨_, pub, _, bytes, _, blocks, _, bs, _, votes, _, vs, result⟩ := one
+  cases result
+  -- The key comparison and the entry reader use the same bytes.
+  cases Except.ok.inj (matchesKey.symm.trans (bind_ok_iff.mpr
+    ⟨_, field_eq_ok_of_eq_ok pub, readBytes_eq_ok_of_eq_ok bytes⟩))
+  exact ⟨_, List.mem_of_getElem? atEntry, rfl,
+    bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok blocks, bs⟩,
+    bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok votes, vs⟩⟩
 
-variable {record : Interchange} {root : Root} {j : Nat}
-  -- The checked import of the file into the held record succeeds.
-  (imported : held.importChecked file = .ok record)
-
-include imported
-
-/-- An accepted block is after every block of its key in either input document. -/
-theorem lt_slot_of_importChecked_ofJson
-    {block : Json} {blocks : Array Json} {slot : Slot}
-    -- The resulting record accepts the block.
-    (passed : record.checkBlock key slot root = .ok ())
-    -- This row contains the block array.
+/-- After one import, an accepted block is after every block of its key in either input
+document. -/
+theorem lt_slot_of_importFile_ofJson {held file decoded : Interchange}
+    {document row block : Json} {rows blocks : Array Json} {i j : Nat} {key : BLSPubkey}
+    {slot : Slot} {root : Root}
+    -- The document reads as the held record or as the file.
+    (read : ofJson document = .ok decoded) (input : decoded = held ∨ decoded = file)
+    -- Row `i` of its data names the key.
+    (data : field "" "data" document = .ok (.arr rows)) (atRow : rows[i]? = some row)
+    (matchesKey : (field "" "pubkey" row >>= readBytes "" 48) = .ok key.bytes)
+    -- Position `j` of the blocks of that row holds the block.
     (signed : field "" "signed_blocks" row = .ok (.arr blocks))
-    -- Position j holds this block.
-    (atBlock : blocks[j]? = some block) :
+    (atBlock : blocks[j]? = some block)
+    -- The record after the import accepts the new block.
+    (passed : (held.importFile file).checkBlock key slot root = .ok ()) :
     -- The slot at that position reads successfully.
     ∃ old, (field "" "slot" block >>= readUInt64 "") = .ok old ∧
       -- The new block is strictly later.
       old < slot := by
-  obtain ⟨entry, member, same, read, _⟩ :=
-    entry_of_import_inputs heldRead fileRead input data atRow matchesKey
-  rw [signed] at read
+  obtain ⟨entry, member, same, readBlocks, _⟩ := entry_of_ofJson read data atRow matchesKey
+  rw [signed] at readBlocks
   -- Read the block at its position in this entry.
-  obtain ⟨old, belongs, one⟩ := exists_mem_of_mapM_ok read
-    (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using atBlock))
-  obtain ⟨_, rfl⟩ := importChecked_eq_ok_iff.mp imported
-  -- Apply the slot bound to this block in the combined list of entries.
-  have after := lt_slot_of_importFile passed
-  rw [← blocksOf_append] at after
-  have bound := after old (mem_blocksOf.mpr ⟨entry, member, same, belongs⟩)
-  -- Recover the slot from the JSON field, regardless of the signing root.
+  obtain ⟨old, atOld, one⟩ := readArray_getElem? readBlocks atBlock
+  have seen : old ∈ held.blocksOf key ++ file.blocksOf key := by
+    have own := mem_blocksOf.mpr ⟨entry, member, same, List.mem_of_getElem? atOld⟩
+    rcases input with rfl | rfl
+    · exact List.mem_append_left _ own
+    · exact List.mem_append_right _ own
+  -- Recover the slot from the JSON field, whatever the signing root.
   simp only [readBlock, bind_ok_iff] at one
   obtain ⟨_, found, _, value, _, _, result⟩ := one
   cases result
-  exact ⟨_, bind_ok_iff.mpr ⟨_, field_ok_of_path found, readUInt64_ok_of_path value⟩, bound⟩
+  exact ⟨_, bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok found, readUInt64_eq_ok_of_eq_ok value⟩,
+    lt_slot_of_importFile passed _ seen⟩
 
-/-- An accepted vote meets both epoch bounds of every vote of its key in either input document. -/
-theorem epochs_of_importChecked_ofJson
-    {vote : Json} {votes : Array Json} {source target : Epoch}
-    -- The resulting record accepts the vote.
-    (passed : record.checkAttestation key source target root = .ok ())
-    -- This row contains the vote array.
+/-- After one import, an accepted vote meets both epoch bounds of every vote of its key in either
+input document. -/
+theorem epochs_of_importFile_ofJson {held file decoded : Interchange}
+    {document row vote : Json} {rows votes : Array Json} {i j : Nat} {key : BLSPubkey}
+    {source target : Epoch} {root : Root}
+    -- The document reads as the held record or as the file.
+    (read : ofJson document = .ok decoded) (input : decoded = held ∨ decoded = file)
+    -- Row `i` of its data names the key.
+    (data : field "" "data" document = .ok (.arr rows)) (atRow : rows[i]? = some row)
+    (matchesKey : (field "" "pubkey" row >>= readBytes "" 48) = .ok key.bytes)
+    -- Position `j` of the votes of that row holds the vote.
     (signed : field "" "signed_attestations" row = .ok (.arr votes))
-    -- Position j holds this vote.
-    (atVote : votes[j]? = some vote) :
+    (atVote : votes[j]? = some vote)
+    -- The record after the import accepts the new vote.
+    (passed : (held.importFile file).checkAttestation key source target root = .ok ()) :
     -- Both epochs at that position read successfully.
     ∃ s t,
       -- The recorded source epoch.
@@ -1566,22 +1580,22 @@ theorem epochs_of_importChecked_ofJson
       s ≤ source ∧
       -- The target strictly increases.
       t < target := by
-  obtain ⟨entry, member, same, _, read⟩ :=
-    entry_of_import_inputs heldRead fileRead input data atRow matchesKey
-  rw [signed] at read
+  obtain ⟨entry, member, same, _, readVotes⟩ := entry_of_ofJson read data atRow matchesKey
+  rw [signed] at readVotes
   -- Both bounds concern the vote at this position, even if different votes set the limits.
-  obtain ⟨old, belongs, one⟩ := exists_mem_of_mapM_ok read
-    (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using atVote))
-  obtain ⟨_, rfl⟩ := importChecked_eq_ok_iff.mp imported
+  obtain ⟨old, atOld, one⟩ := readArray_getElem? readVotes atVote
   have seen : old ∈ held.attestationsOf key ++ file.attestationsOf key := by
-    rw [← attestationsOf_append]
-    exact mem_attestationsOf.mpr ⟨entry, member, same, belongs⟩
+    have own := mem_attestationsOf.mpr ⟨entry, member, same, List.mem_of_getElem? atOld⟩
+    rcases input with rfl | rfl
+    · exact List.mem_append_left _ own
+    · exact List.mem_append_right _ own
   -- Recover both epochs from the fields of the same vote.
   simp only [readAttestation, bind_ok_iff] at one
   obtain ⟨_, src, _, s, _, tgt, _, t, _, _, result⟩ := one
   cases result
-  exact ⟨_, _, bind_ok_iff.mpr ⟨_, field_ok_of_path src, readUInt64_ok_of_path s⟩,
-    bind_ok_iff.mpr ⟨_, field_ok_of_path tgt, readUInt64_ok_of_path t⟩,
+  exact ⟨_, _,
+    bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok src, readUInt64_eq_ok_of_eq_ok s⟩,
+    bind_ok_iff.mpr ⟨_, field_eq_ok_of_eq_ok tgt, readUInt64_eq_ok_of_eq_ok t⟩,
     le_sourceEpoch_of_importFile passed _ seen, lt_targetEpoch_of_importFile passed _ seen⟩
 
 end InputDocuments

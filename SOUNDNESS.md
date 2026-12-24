@@ -8159,12 +8159,11 @@ Since `importFile_of_data_eq_nil` makes a prune the import of an empty file, the
 `readUInt64_uint64Json` and `readBytes_bytesJson` show that each integer and each byte string of a file reads back as written.
 `ofJson_toJson` shows that a whole file reads back as itself from the document that `toJson` writes, whatever its records.
 
-Suppose `ofJson` reads the held record and the file from two parsed JSON documents and the checked import succeeds.
-Either document can come from another client.
-For every entry of the signing key in either document, the proofs read the slot or epochs at each position in the corresponding array.
-`lt_slot_of_importChecked_ofJson` shows that an accepted block has a later slot than each recorded block.
-`epochs_of_importChecked_ofJson` shows that an accepted vote has a source epoch at least as high as each recorded source epoch.
-Its target epoch must be strictly higher than each recorded target epoch.
+`ofJson_data_getElem?` shows that each row of the data array of a document that `ofJson` reads gives the entry at the same position of the record, whatever client wrote the document.
+A key can occur in several rows, and each row gives its own entry.
+`lt_slot_of_importFile_ofJson` shows that after one import an accepted block has a later slot than each block of the key in either input document.
+`epochs_of_importFile_ofJson` shows that such a vote has a source epoch at least each recorded source epoch, and a target epoch above each recorded target epoch.
+These bounds come from the minimal import, which keeps the maxima of each key, while conditions 2, 4 and 5 compare only with the least slot or epoch.
 These results leave open which documents the reader accepts.
 
 The Python suite checks each condition and each malformed field against cases worked out from the EIP.
