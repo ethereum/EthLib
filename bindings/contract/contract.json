@@ -3379,6 +3379,16 @@
    "docstring":
    "The logarithmic distance: the number of bits of the distance, and 0 for equal IDs."},
   {"summary":
+   "The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID.",
+   "signature": "(self_id: bytes, node_id: bytes) -> int | None",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Discv5.Exports.bucketIndexExport",
+   "method": "discv5_bucket_index",
+   "errors": [],
+   "error_class": "Discv5Error",
+   "docstring":
+   "The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID.\n\nBucket `i` holds the node IDs at logarithmic distance `i + 1`."},
+  {"summary":
    "The shared secret of a private key and a public key: `d Q`, compressed to 33 bytes.",
    "signature": "(secret_key: bytes, public_key: bytes) -> bytes",
    "sequence_reader": null,

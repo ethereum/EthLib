@@ -9,6 +9,7 @@ public import EthLib.Networking.Discv5.Node
 public import EthLib.Networking.Discv5.Packet
 public import EthLib.Networking.Discv5.Handshake
 public import EthLib.Networking.Discv5.Session
+public import EthLib.Networking.Discv5.Table
 
 /-!
 # `Exports.Discv5`
@@ -59,6 +60,18 @@ def publicKeyOf (bytes : ByteArray) : Result Point :=
 @[export eth_discv5_log_distance]
 def logDistanceExport (a b : ByteArray) : Result UInt64 := do
   return (logDistance (← nodeIdOf a) (← nodeIdOf b)).toUInt64
+
+/-- The k-bucket of a node ID in the table of a node, or none for its own ID. -/
+def bucketIndexOf (args : ByteArray × ByteArray) : Result (Option Nat) := do
+  let (selfId, nodeId) := args
+  return (bucketIndex (← nodeIdOf selfId) (← nodeIdOf nodeId)).map (·.val)
+
+/-- The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID.
+
+Bucket `i` holds the node IDs at logarithmic distance `i + 1`. -/
+@[export eth_discv5_bucket_index]
+def bucketIndexExport (args : PyValue) : Result PyValue :=
+  pyExport bucketIndexOf args
 
 /-- The 33-byte shared secret of a private key and a public key. -/
 @[export eth_discv5_ecdh]

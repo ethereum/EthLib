@@ -374,6 +374,9 @@
 #define DOC_discv5_log_distance \
   "The logarithmic distance: the number of bits of the distance, and 0 for equal IDs."
 
+#define DOC_discv5_bucket_index \
+  "The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID."
+
 #define DOC_discv5_ecdh \
   "The shared secret of a private key and a public key: `d Q`, compressed to 33 bytes."
 

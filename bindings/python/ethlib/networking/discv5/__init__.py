@@ -56,6 +56,11 @@ def log_distance(a: bytes, b: bytes) -> int:
     return _native.discv5_log_distance(a, b)
 
 
+def bucket_index(self_id: bytes, node_id: bytes) -> int | None:
+    """The k-bucket of a node ID in the table of a node, or None for its own ID."""
+    return _native.discv5_bucket_index(self_id, node_id)
+
+
 def ecdh(secret_key: bytes, public_key: bytes) -> bytes:
     """The 33-byte shared secret: the compressed point of the secret key times the public key."""
     return _native.discv5_ecdh(secret_key, public_key)
@@ -261,6 +266,7 @@ __all__ = [
     "TopicnodesMessage",
     "Challenge",
     "log_distance",
+    "bucket_index",
     "ecdh",
     "derive_keys",
     "id_sign",
