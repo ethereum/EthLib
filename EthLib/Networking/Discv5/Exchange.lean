@@ -104,6 +104,38 @@ def findnodeResult (ownRecord : Item) (table : Table) (distances : List Nat) : L
   -- Not in the source: the limit keeps the first 16 records, in the order above.
   (own ++ collected).take FINDNODE_RESULT_LIMIT
 
+/-- The records cut into consecutive groups of `perMessage`, the last group possibly shorter.
+
+No record gives one empty group. -/
+def splitRecords (perMessage : Nat) (positive : 0 < perMessage) (records : List Item) :
+    List (List Item) :=
+  if records.length ≤ perMessage then [records]
+  else records.take perMessage :: splitRecords perMessage positive (records.drop perMessage)
+termination_by records.length
+decreasing_by simp only [List.length_drop]; omega
+
+/-- The NODES messages that answer a FINDNODE with records, `perMessage` records in each.
+
+There are `ceil(n / perMessage)` messages for `n` records, and one message for none. -/
+def splitNodes (requestId : ByteArray) (records : List Item) (perMessage : Nat)
+    (positive : 0 < perMessage) : List Message :=
+  -- UDP Communication: to stay below 1280 bytes, NODES responses are sent as multiple messages.
+  --
+  -- Not in the source: the number of records in a message, which the caller sets.
+  --
+  -- Not in the source: the records keep their order, cut into consecutive groups.
+  --
+  -- The packet size is not checked here, so the caller allows for the largest record.
+  let groups := splitRecords perMessage positive records
+  -- `total` is the total number of responses to the request, the same in every message.
+  --
+  -- For REGTOPIC and TOPICQUERY, `total` also counts REGCONFIRMATION or TOPICNODES messages.
+  --
+  -- So these messages answer a FINDNODE only.
+  --
+  -- Not in the source: an empty result still gets one NODES message, as an answer.
+  groups.map fun group => .nodes requestId groups.length.toUInt64 group
+
 /-- The NODES answers that a node keeps for its FINDNODE, among the messages that it receives.
 
 A total of 0 keeps nothing. -/

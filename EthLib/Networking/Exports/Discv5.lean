@@ -337,6 +337,26 @@ A full bucket, or bytes that are not one RLP item, come back with code 0. -/
 def findnodeResultExport (args : PyValue) : Result PyValue :=
   pyExport findnodeResultOf args
 
+/-- The NODES plaintexts that answer a FINDNODE, with a count of records in each. -/
+def splitNodesOf (args : ByteArray × List ByteArray × Nat) : Result (List ByteArray) := do
+  let (requestId, records, perMessage) := args
+  if MAX_REQUEST_ID_SIZE < requestId.size then
+    rejectArgument none s!"request ID has {requestId.size} bytes, more than {MAX_REQUEST_ID_SIZE}"
+  let items ← records.mapM recordItemOf
+  if positive : 0 < perMessage then
+    (splitNodes requestId items perMessage positive).mapM fun m =>
+      toResult none (m.encode.mapError fun _ => UnreadArgument.mk "message has no RLP encoding")
+  else rejectArgument none "a NODES message must hold at least one record"
+
+/-- The NODES plaintexts that answer a FINDNODE, with a count of records in each.
+
+There are `ceil(n / per_message)` messages for `n` records, one for none, and no size check.
+
+A request ID over 8 bytes, a count of 0, or bytes that are not one RLP item give code 0. -/
+@[export eth_discv5_split_nodes]
+def splitNodesExport (args : PyValue) : Result PyValue :=
+  pyExport splitNodesOf args
+
 /-! ## Session packets -/
 
 /-- A vector of `n` bytes, or an error that names the field. -/

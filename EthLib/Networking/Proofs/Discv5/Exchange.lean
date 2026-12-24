@@ -270,4 +270,146 @@ theorem nodesMatch_findnodeResult {ownRecord : Item} {table : Table} {distances 
     have hd := (bucketIndex_eq_some_iff.mp (placed i x hx))
     simp [records i x hx hv, hd, hi]
 
+/-! ## NODES messages for a result -/
+
+/-- The groups of records, joined, are the records. -/
+theorem flatten_splitRecords (perMessage : Nat) (positive : 0 < perMessage)
+    (records : List Item) : (splitRecords perMessage positive records).flatten = records := by
+  induction records using splitRecords.induct perMessage positive with
+  | case1 records h => rw [splitRecords]; simp only [h, ↓reduceIte]; simp
+  | case2 records h ih =>
+    rw [splitRecords]; simp only [h, ↓reduceIte]
+    simp [ih]
+
+/-- Each group holds at most `perMessage` records. -/
+theorem length_le_of_mem_splitRecords {perMessage : Nat} {positive : 0 < perMessage}
+    {records group : List Item} (member : group ∈ splitRecords perMessage positive records) :
+    group.length ≤ perMessage := by
+  induction records using splitRecords.induct perMessage positive with
+  | case1 records h =>
+    rw [splitRecords] at member; simp only [h, ↓reduceIte] at member
+    simp at member
+    subst member; exact h
+  | case2 records h ih =>
+    rw [splitRecords] at member; simp only [h, ↓reduceIte] at member
+    rcases List.mem_cons.mp member with rfl | member
+    · simp
+    · exact ih member
+
+/-- Every group but the last holds exactly `perMessage` records. -/
+theorem length_eq_of_mem_dropLast_splitRecords {perMessage : Nat} {positive : 0 < perMessage}
+    {records group : List Item}
+    (member : group ∈ (splitRecords perMessage positive records).dropLast) :
+    group.length = perMessage := by
+  induction records using splitRecords.induct perMessage positive with
+  | case1 records h =>
+    rw [splitRecords] at member; simp only [h, ↓reduceIte] at member
+    simp at member
+  | case2 records h ih =>
+    rw [splitRecords] at member; simp only [h, ↓reduceIte] at member
+    -- The tail is never empty, so the last group is not the first one.
+    have tail : splitRecords perMessage positive (records.drop perMessage) ≠ [] := by
+      rw [splitRecords]; split <;> simp
+    rw [List.dropLast_cons_of_ne_nil tail] at member
+    rcases List.mem_cons.mp member with rfl | member
+    · simp; omega
+    · exact ih member
+
+/-- There are `ceil(n / perMessage)` NODES messages for `n` records, and one for no record. -/
+theorem length_splitNodes (requestId : ByteArray) (records : List Item) (perMessage : Nat)
+    (positive : 0 < perMessage) :
+    (splitNodes requestId records perMessage positive).length =
+      max 1 ((records.length + perMessage - 1) / perMessage) := by
+  simp only [splitNodes, List.length_map]
+  induction records using splitRecords.induct perMessage positive with
+  | case1 records h =>
+    rw [splitRecords]; simp only [h, ↓reduceIte]
+    have : (records.length + perMessage - 1) / perMessage ≤ 1 := by
+      rw [Nat.div_le_iff_le_mul_add_pred positive]; omega
+    simp; omega
+  | case2 records h ih =>
+    rw [splitRecords]; simp only [h, ↓reduceIte, List.length_cons, ih]
+    have a : records.length - perMessage + perMessage - 1 = (records.length - 1 - perMessage) +
+        perMessage := by omega
+    have b : records.length + perMessage - 1 = (records.length - 1 - perMessage) +
+        perMessage + perMessage := by omega
+    -- Both quotients are those of `records.length - 1 - perMessage`, plus one or two.
+    simp only [List.length_drop, a, b, Nat.add_div_right _ positive]
+    generalize (records.length - 1 - perMessage) / perMessage = x
+    omega
+
+/-- Each message is a NODES message with the request ID, the message count and one group. -/
+theorem mem_splitNodes_iff {requestId : ByteArray} {records : List Item}
+    -- A positive number of records per message, and a message.
+    {perMessage : Nat} {positive : 0 < perMessage} {m : Message} :
+    -- The message is one of those for the records.
+    m ∈ splitNodes requestId records perMessage positive ↔
+      -- It carries a group of the records.
+      ∃ group ∈ splitRecords perMessage positive records,
+        -- With the request ID, and the number of groups as the total.
+        m = .nodes requestId (splitRecords perMessage positive records).length.toUInt64 group := by
+  simp only [splitNodes, List.mem_map]
+  exact ⟨fun ⟨g, h, e⟩ => ⟨g, h, e.symm⟩, fun ⟨g, h, e⟩ => ⟨g, h, e.symm⟩⟩
+
+/-- With a request ID of at most 8 bytes, every NODES message for a result is well formed. -/
+theorem valid_of_mem_splitNodes {requestId : ByteArray} {records : List Item} {perMessage : Nat}
+    {positive : 0 < perMessage} {m : Message}
+    -- The request ID has at most 8 bytes, as the request that it mirrors.
+    (short : requestId.size ≤ MAX_REQUEST_ID_SIZE)
+    -- The message is one of those for the records.
+    (member : m ∈ splitNodes requestId records perMessage positive) :
+    m.valid = true := by
+  obtain ⟨g, -, rfl⟩ := mem_splitNodes_iff.mp member
+  simp [Message.valid, Message.requestId, short]
+
+/-- A requester whose limit covers the number of messages keeps every NODES message of a result.
+
+With the groups joining back to the records, it receives every record. -/
+theorem acceptNodes_splitNodes {limit : Nat} {requestId : ByteArray} {distances : List Nat}
+    -- The records, sent with a positive number of records per message.
+    {records : List Item} {perMessage : Nat} {positive : 0 < perMessage}
+    -- The requester accepts at least as many messages as there are.
+    (enough : (splitNodes requestId records perMessage positive).length ≤ limit)
+    -- There are fewer than `2^64` records, so the number of messages fits in the 64-bit total.
+    (small : records.length < 2 ^ 64) :
+    -- The requester of the FINDNODE keeps all of them, in order.
+    acceptNodes limit (.findnode requestId distances)
+        (splitNodes requestId records perMessage positive) =
+      splitNodes requestId records perMessage positive := by
+  -- Every message is a NODES message with the request ID, so the filter keeps all of them.
+  have keep : (splitNodes requestId records perMessage positive).filter
+      (answersRequest (.findnode requestId distances)) =
+      splitNodes requestId records perMessage positive := by
+    rw [List.filter_eq_self]
+    intro m hm
+    obtain ⟨g, -, rfl⟩ := mem_splitNodes_iff.mp hm
+    simp [answersRequest, Message.answerType, Message.type, Message.requestId]
+  -- The list is nonempty: its length is at least one.
+  have nonempty : splitNodes requestId records perMessage positive ≠ [] := by
+    intro h
+    have := length_splitNodes requestId records perMessage positive
+    rw [h] at this
+    simp at this
+    omega
+  obtain ⟨m, rest, h⟩ := List.exists_cons_of_ne_nil nonempty
+  obtain ⟨g, -, hm⟩ := mem_splitNodes_iff.mp (show m ∈ splitNodes requestId records perMessage
+    positive by rw [h]; simp)
+  -- The number of messages is the number of groups, and it fits in 64 bits.
+  have hlen : (splitNodes requestId records perMessage positive).length =
+      (splitRecords perMessage positive records).length := by simp [splitNodes]
+  have fits : (splitRecords perMessage positive records).length < 2 ^ 64 := by
+    rw [← hlen, length_splitNodes]
+    have : (records.length + perMessage - 1) / perMessage ≤ records.length := by
+      rw [Nat.div_le_iff_le_mul_add_pred positive]
+      have := Nat.le_mul_of_pos_left records.length positive
+      omega
+    omega
+  unfold acceptNodes
+  rw [keep]
+  generalize splitRecords perMessage positive records = G at *
+  generalize splitNodes requestId records perMessage positive = S at *
+  subst h hm
+  have toNat : G.length.toUInt64.toNat = G.length := by simp; omega
+  simp only [toNat, List.take_eq_self_iff, List.length_cons] at hlen enough ⊢
+  omega
 end EthLib.Networking.Discv5
