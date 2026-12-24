@@ -762,16 +762,16 @@ theorem readDynamicIndex_encodeDynamicIndex {index : DynamicIndex}
     · exact hOb x hx
     · omega
     · exact hn
-  -- Word `j` of the data reads back, 8 bytes from `8 j`.
-  have rd : ∀ j (hj : j < ([s] ++ O ++ [c, offs.length]).length),
-      Ssz.readUint (encodeDynamicIndex ⟨s, c, offs⟩) (8 * j) 8 =
-        ([s] ++ O ++ [c, offs.length])[j] := by
-    intro j hj
-    rw [hdata]
-    exact E2store.readUint_flatMap_uint64Bytes hj hLb
   have hsize : (encodeDynamicIndex ⟨s, c, offs⟩).size = 24 + 8 * (c * offs.length) := by
     rw [size_encodeDynamicIndex]
     exact congrArg (fun n => 24 + 8 * n) (by simpa only [← hO, List.length_map] using hOlen)
+  -- Word `j` of the data reads back, 8 bytes from `8 j`.
+  have rd : ∀ j (hj : j < ([s] ++ O ++ [c, offs.length]).length),
+      Ssz.readUint (encodeDynamicIndex ⟨s, c, offs⟩) (8 * j) 8 (by omega) =
+        ([s] ++ O ++ [c, offs.length])[j] := by
+    intro j hj
+    simp only [hdata]
+    exact E2store.readUint_flatMap_uint64Bytes hj hLb
   have rdn := rd (2 + c * offs.length) (by omega)
   have rdc := rd (1 + c * offs.length) (by omega)
   have rd0 := rd 0 (by omega)
@@ -788,26 +788,26 @@ theorem readDynamicIndex_encodeDynamicIndex {index : DynamicIndex}
     simp
   rw [e_n] at rdn
   rw [e_c] at rdc
-  rw [e_s, Nat.mul_zero] at rd0
+  simp only [e_s, Nat.mul_zero] at rd0
   have hs8 : (encodeDynamicIndex ⟨s, c, offs⟩).size - 8 = 8 * (2 + c * offs.length) := by omega
   have hs16 : (encodeDynamicIndex ⟨s, c, offs⟩).size - 16 = 8 * (1 + c * offs.length) := by
     omega
   unfold readDynamicIndex
-  rw [hs8, hs16, rdn, rdc]
-  simp only [↓reduceIte, show ¬(c < 2 ∨ 5 < c) by omega, hsize, ne_eq, not_true_eq_false]
-  rw [ite_eq_right (by omega), rd0]
+  rw [dite_eq_right (by omega)]
+  simp only [hs8, hs16, rdn, rdc]
+  rw [ite_eq_right (by omega), dite_eq_left hsize, rd0]
   refine congrArg (fun o => (Except.ok ⟨s, c, o⟩ : Except EreError DynamicIndex)) ?_
-  refine List.ext_getElem (by simp) fun i hi hi' => ?_
-  simp only [List.length_map, List.length_range] at hi
-  simp only [List.getElem_map, List.getElem_range]
-  refine List.ext_getElem (by simp [hrows _ (List.getElem_mem hi')]) fun k hk hk' => ?_
-  simp only [List.length_map, List.length_range] at hk
-  simp only [List.getElem_map, List.getElem_range]
-  have hkc : k < c := by simpa using hk
+  -- The last two words give the number of rows and the width of each row.
+  refine List.ext_getElem (by simp only [List.length_ofFn, hs8, rdn]) fun i _ hi => ?_
+  simp only [List.getElem_ofFn]
+  refine List.ext_getElem ?_ fun k _ hk => ?_
+  · simp only [List.length_ofFn, hrows _ (List.getElem_mem hi), hs16, rdc]
+  simp only [List.getElem_ofFn]
+  have hkc : k < c := by simpa only [hrows _ (List.getElem_mem hi)] using hk
   have hflat := getElem?_flatten_mul_add offs hrows i k hkc
-  rw [List.getElem?_eq_getElem hi'] at hflat
+  rw [List.getElem?_eq_getElem hi] at hflat
   simp only [Option.bind_some] at hflat
-  rw [List.getElem?_eq_getElem hk'] at hflat
+  rw [List.getElem?_eq_getElem hk] at hflat
   have hidx : c * i + k < O.length := by
     rw [hOlen]
     calc c * i + k < c * i + c := by omega
@@ -824,24 +824,29 @@ theorem readDynamicIndex_encodeDynamicIndex {index : DynamicIndex}
     rw [List.getElem_append_left (by simp; omega)]
     simp only [List.singleton_append, Nat.add_comm 1 (c * i + k), List.getElem_cons_succ]
   unfold E2store.readInt64
-  rw [show 8 + 8 * (c * i + k) = 8 * (1 + (c * i + k)) by omega, hrdj, hL, hOget]
-  have hb := hrange _ (List.getElem_mem hi') _ (List.getElem_mem hk')
+  simp only [show 8 + 8 * (c * i + k) = 8 * (1 + (c * i + k)) by omega, hrdj, hL, hOget]
+  have hb := hrange _ (List.getElem_mem hi) _ (List.getElem_mem hk)
   exact toInt_ofNat_toNat_emod hb.1 hb.2
 
 /-- Each number of an index that reads is the 8-byte word of its data at a fixed position. -/
 private theorem readDynamicIndex_words {data : ByteArray} {index : DynamicIndex}
     -- The data reads as the index.
     (h : readDynamicIndex data = .ok index) :
+    -- The record size gives room for both counts, the first number and all the offsets.
+    have size := (readDynamicIndex_size h).2.2.2
     -- The first number is the word at byte 0.
-    index.startingNumber = Ssz.readUint data 0 8 ∧
+    index.startingNumber = Ssz.readUint data 0 8 (by omega) ∧
       -- The count of parts is the word before the last.
-      index.componentCount = Ssz.readUint data (data.size - 16) 8 ∧
+      index.componentCount = Ssz.readUint data (data.size - 16) 8 (by omega) ∧
       -- The count of blocks is the last word.
-      index.offsets.length = Ssz.readUint data (data.size - 8) 8 ∧
+      index.offsets.length = Ssz.readUint data (data.size - 8) 8 (by omega) ∧
       -- Offset `k` of block `i` is the signed word at byte `8 + 8 (c i + k)`, for `c` parts.
-      ∀ i < index.offsets.length, ∀ k < index.componentCount,
+      ∀ i (hi : i < index.offsets.length) k (hk : k < index.componentCount),
         (index.offsets[i]?).bind (fun row => row[k]?) =
-          some (E2store.readInt64 data (8 + 8 * (index.componentCount * i + k))) := by
+          some (E2store.readInt64 data (8 + 8 * (index.componentCount * i + k)) (by
+            have row := Nat.mul_le_mul_left index.componentCount hi
+            rw [Nat.mul_succ] at row
+            omega)) := by
   unfold readDynamicIndex at h
   split at h
   · cases h
@@ -849,31 +854,29 @@ private theorem readDynamicIndex_words {data : ByteArray} {index : DynamicIndex}
   split at h
   · cases h
   split at h
+  · obtain rfl := Except.ok.inj h
+    simp only [List.length_ofFn]
+    refine ⟨True.intro, True.intro, True.intro, fun i hi k hk => ?_⟩
+    simp only [List.getElem?_ofFn, hi, hk, ↓reduceDIte, Option.bind_some]
   · cases h
-  -- The two counts stay names, so that no step reads the bytes.
-  generalize Ssz.readUint data (data.size - 16) 8 = c at h ⊢
-  generalize Ssz.readUint data (data.size - 8) 8 = n at h ⊢
-  obtain rfl := Except.ok.inj h
-  simp only [List.length_map, List.length_range]
-  refine ⟨True.intro, True.intro, True.intro, fun i hi k hk => ?_⟩
-  simp only [List.getElem?_map, List.getElem?_range, hi, hk, Option.map_some, Option.bind_some]
 
 /-- Two byte arrays of `8 count` bytes that agree on each 8-byte word are equal. -/
 private theorem eq_of_readUint_eight {a b : ByteArray} {count : Nat}
     (sa : a.size = 8 * count) (sb : b.size = 8 * count)
-    (words : ∀ i < count, Ssz.readUint a (8 * i) 8 = Ssz.readUint b (8 * i) 8) :
+    (words : ∀ i (hi : i < count),
+      Ssz.readUint a (8 * i) 8 (by omega) = Ssz.readUint b (8 * i) 8 (by omega)) :
     a = b := by
   -- Each array is its words written back, and the words agree.
   have whole (x : ByteArray) (size : x.size = 8 * count) := E2store.extract_eq_flatMap x 0 count
     (by omega)
   have ea := whole a sa
   have eb := whole b sb
-  rw [Nat.zero_add, ← sa, ByteArray.extract_zero_size] at ea
-  rw [Nat.zero_add, ← sb, ByteArray.extract_zero_size] at eb
+  simp only [Nat.zero_add, ← sa, ByteArray.extract_zero_size] at ea
+  simp only [Nat.zero_add, ← sb, ByteArray.extract_zero_size] at eb
   refine ByteArray.ext (Array.ext' (ea.trans (eb.trans ?_).symm))
   rw [List.flatMap_def, List.flatMap_def]
-  refine congrArg List.flatten (List.map_congr_left fun i mem => ?_)
-  simp only [Nat.zero_add, words i (List.mem_range.mp mem)]
+  refine congrArg List.flatten (List.map_congr_left fun i _ => ?_)
+  rw [words i.val i.isLt]
 
 /-- Two byte arrays that read as the same dynamic index are equal. -/
 private theorem readDynamicIndex_inj {data other : ByteArray} {index : DynamicIndex}
@@ -892,11 +895,10 @@ private theorem readDynamicIndex_inj {data other : ByteArray} {index : DynamicIn
   · subst w
     simpa using start.symm.trans start'
   by_cases tail : w = body + 2
-  · rw [show 8 * w = data.size - 8 by omega]
-    exact count.symm.trans (by simpa [sizeEq] using count')
+  · simpa only [show 8 * w = data.size - 8 by omega, sizeEq] using count.symm.trans count'
   by_cases prev : w = body + 1
-  · rw [show 8 * w = data.size - 16 by omega]
-    exact components.symm.trans (by simpa [sizeEq] using components')
+  · simpa only [show 8 * w = data.size - 16 by omega, sizeEq] using
+      components.symm.trans components'
   -- Word `w` is offset `q % c` of block `q / c`, for `q = w - 1` and `c` parts per block.
   let q := w - 1
   have rowLt : q / index.componentCount < index.offsets.length :=
@@ -907,8 +909,9 @@ private theorem readDynamicIndex_inj {data other : ByteArray} {index : DynamicIn
     rw [Nat.div_add_mod]
     omega
   have sameCell := Option.some.inj ((cell _ rowLt _ colLt).symm.trans (cell' _ rowLt _ colLt))
-  rw [off] at sameCell
-  rw [← E2store.readInt64_emod data, ← E2store.readInt64_emod other, sameCell]
+  simp only [off] at sameCell
+  rw [← E2store.readInt64_emod data _ (by omega), ← E2store.readInt64_emod other _ (by omega),
+    sameCell]
 
 /-- Data reads as a dynamic index exactly when the index is valid and the writer gives the data.
 

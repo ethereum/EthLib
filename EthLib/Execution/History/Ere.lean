@@ -238,25 +238,31 @@ def readDynamicIndex (data : ByteArray) : Except EreError DynamicIndex :=
   -- `block-index := starting-number | indexes | indexes | indexes ... | component-count | count`.
   --
   -- Each value is 8 bytes: the numbers are `uint64` and the indexes `int64`, all little-endian.
-  if data.size < 24 then
+  if short : data.size < 24 then
     .error (.indexSize data.size)
   else
-    let count := Ssz.readUint data (data.size - 8) 8
-    let components := Ssz.readUint data (data.size - 16) 8
+    let count := Ssz.readUint data (data.size - 8) 8 (by omega)
+    let components := Ssz.readUint data (data.size - 16) 8 (by omega)
     -- `component-count` should be in the range of 2-5.
     --
     -- EthLib rejects any other count, which no file can match, before it reads the indexes.
     if components < 2 ∨ 5 < components then
       .error (.componentRange components)
     -- The data is the first number, `count` groups of `component-count` indexes, and two numbers.
-    else if data.size ≠ 24 + 8 * (components * count) then
-      .error (.indexSize data.size)
-    else
+    else if size : data.size = 24 + 8 * (components * count) then
       -- Index `k` of block `i`, both counted from 0, is at `8 + 8 (components i + k)` of the data.
-      .ok ⟨Ssz.readUint data 0 8, components,
-        (List.range count).map fun i =>
-          (List.range components).map fun k =>
-            E2store.readInt64 data (8 + 8 * (components * i + k))⟩
+      .ok {
+        startingNumber := Ssz.readUint data 0 8 (by omega)
+        componentCount := components
+        offsets := List.ofFn fun i : Fin count =>
+          List.ofFn fun k : Fin components =>
+            E2store.readInt64 data (8 + 8 * (components * i.val + k.val)) (by
+              -- The end of row `i` is at most the end of the table.
+              have row := Nat.mul_le_mul_left components i.isLt
+              rw [Nat.mul_succ] at row
+              omega) }
+    else
+      .error (.indexSize data.size)
 
 /-! ### The blocks -/
 

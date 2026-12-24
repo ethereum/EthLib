@@ -671,54 +671,57 @@ theorem readIndex_size {data : ByteArray} {index : Index}
   · nomatch h
   rename_i hs
   obtain rfl := Except.ok.inj h
-  simp only [List.length_map, List.length_range]
+  simp only [List.length_ofFn]
   exact Decidable.of_not_not hs
 
 /-- An offset read from 8 bytes lies in `[-2^63, 2^63)`. -/
-theorem readInt64_bounds (data : ByteArray) (pos : Nat) :
-    -2 ^ 63 ≤ readInt64 data pos ∧ readInt64 data pos < 2 ^ 63 :=
-  ⟨by simpa [readInt64] using BitVec.le_toInt (BitVec.ofNat 64 (Ssz.readUint data pos 8)),
-    by simpa [readInt64] using
-      BitVec.toInt_lt (x := BitVec.ofNat 64 (Ssz.readUint data pos 8))⟩
+theorem readInt64_bounds (data : ByteArray) (pos : Nat) (room : pos + 8 ≤ data.size) :
+    -2 ^ 63 ≤ readInt64 data pos room ∧ readInt64 data pos room < 2 ^ 63 :=
+  ⟨BitVec.le_toInt _, BitVec.toInt_lt⟩
 
 /-- An offset read from 8 bytes, modulo `2^64`, is the same bytes read unsigned. -/
-theorem readInt64_emod (data : ByteArray) (pos : Nat) :
-    (readInt64 data pos % 2 ^ 64).toNat = Ssz.readUint data pos 8 := by
-  have fits := Ssz.readUint_lt data pos 8
+theorem readInt64_emod (data : ByteArray) (pos : Nat) (room : pos + 8 ≤ data.size) :
+    (readInt64 data pos room % 2 ^ 64).toNat =
+      Ssz.readUint data pos 8 room := by
+  have fits := Ssz.readUint_lt data pos 8 room
   unfold readInt64
   rw [BitVec.toInt_emod_two_pow, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits, Int.toNat_natCast]
 
 /-- An unsigned read of 8 bytes is below `2^64`. -/
-theorem readUint_eight_lt (data : ByteArray) (pos : Nat) :
-    Ssz.readUint data pos 8 < 2 ^ 64 := by
-  simpa using Ssz.readUint_lt data pos 8
+theorem readUint_eight_lt (data : ByteArray) (pos : Nat) (room : pos + 8 ≤ data.size) :
+    Ssz.readUint data pos 8 room < 2 ^ 64 := by
+  simpa using Ssz.readUint_lt data pos 8 room
 
 /-- The `count` words of 8 bytes from `pos`, each written back from its unsigned read. -/
 theorem extract_eq_flatMap (data : ByteArray) (pos : Nat) :
-    ∀ count, pos + 8 * count ≤ data.size →
+    ∀ count, (room : pos + 8 * count ≤ data.size) →
       (data.extract pos (pos + 8 * count)).data.toList =
-        (List.range count).flatMap fun i =>
-          (ByteOrder.toLE 8 (Ssz.readUint data (pos + 8 * i) 8)).toList
+        (List.finRange count).flatMap fun i =>
+          (ByteOrder.toLE 8 (Ssz.readUint data (pos + 8 * i.val) 8 (by omega))).toList
   | 0, _ => by simp
   | count + 1, h => by
     have ih := extract_eq_flatMap data pos count (by omega)
     have slice := Ssz.uintBytes_readUint_slice data (pos + 8 * count) 8 (by omega)
-    rw [List.range_succ, List.flatMap_append, ← ih, List.flatMap_singleton,
-      show pos + 8 * (count + 1) = pos + 8 * count + 8 by omega,
+    simp only [List.finRange_succ_last, List.flatMap_append, List.flatMap_map, Fin.val_castSucc,
+      List.flatMap_singleton, Fin.val_last, ← ih]
+    rw [show pos + 8 * (count + 1) = pos + 8 * count + 8 by omega,
       ← Ssz.extract_join data (middle := pos + 8 * count) (by omega) (by omega),
       ByteArray.data_append, Array.toList_append, ← slice]
     rfl
 
 /-- Data of `16 + 8 count` bytes is its first number, its offsets and its count, written back. -/
 private theorem toList_of_size {data : ByteArray} {count : Nat} (h : data.size = 16 + 8 * count) :
-    data.data.toList = (ByteOrder.toLE 8 (Ssz.readUint data 0 8)).toList ++
-      ((List.range count).map fun i => readInt64 data (8 + 8 * i)).flatMap
+    data.data.toList = (ByteOrder.toLE 8 (Ssz.readUint data 0 8 (by omega))).toList ++
+      (List.ofFn fun i : Fin count => readInt64 data (8 + 8 * i.val) (by omega)).flatMap
         (fun offset => (ByteOrder.toLE 8 (offset % 2 ^ 64).toNat).toList) ++
-      (ByteOrder.toLE 8 (Ssz.readUint data (8 + 8 * count) 8)).toList := by
+      (ByteOrder.toLE 8 (Ssz.readUint data (data.size - 8) 8 (by omega))).toList := by
   have first := Ssz.uintBytes_readUint_slice data 0 8 (by omega)
   have last := Ssz.uintBytes_readUint_slice data (8 + 8 * count) 8 (by omega)
   have middle := extract_eq_flatMap data 8 count (by omega)
-  simp only [List.flatMap_map, readInt64_emod]
+  simp only [show data.size - 8 = 8 + 8 * count by omega]
+  have asMap (f : Fin count → Int) : List.ofFn f = (List.finRange count).map f := by
+    simp [List.finRange, Function.comp_def]
+  simp only [asMap, List.flatMap_map, readInt64_emod]
   rw [← middle]
   have whole : data = data.extract 0 8 ++ data.extract 8 (8 + 8 * count) ++
       data.extract (8 + 8 * count) (8 + 8 * count + 8) := by
@@ -726,7 +729,7 @@ private theorem toList_of_size {data : ByteArray} {count : Nat} (h : data.size =
       Ssz.extract_join data (by omega) (by omega),
       show 8 + 8 * count + 8 = data.size by omega, ByteArray.extract_zero_size]
   conv => lhs; rw [whole]
-  rw [Nat.zero_add] at first
+  simp only [Nat.zero_add] at first
   rw [ByteArray.data_append, ByteArray.data_append, Array.toList_append, Array.toList_append,
     ← first, ← last]
   rfl
@@ -798,19 +801,17 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
     · nomatch h
     rename_i hs
     obtain rfl := Except.ok.inj h
-    have hc : data.size = 16 + 8 * Ssz.readUint data (data.size - 8) 8 :=
-      Decidable.of_not_not hs
-    have hl := readUint_eight_lt data (data.size - 8)
+    have hc := Decidable.of_not_not hs
+    have hl := readUint_eight_lt data (data.size - 8) (by omega)
     dsimp only
-    refine ⟨readUint_eight_lt data 0, ?_, ?_, ?_⟩
-    · simp only [List.length_map, List.length_range]
+    refine ⟨readUint_eight_lt data 0 (by omega), ?_, ?_, ?_⟩
+    · simp only [List.length_ofFn]
       exact hl
     · intro offset ho
-      obtain ⟨i, -, rfl⟩ := List.mem_map.mp ho
-      exact readInt64_bounds data _
-    · rw [toList_of_size hc]
-      simp only [List.length_map, List.length_range]
-      rw [show 8 + 8 * Ssz.readUint data (data.size - 8) 8 = data.size - 8 by omega]
+      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ho
+      exact readInt64_bounds data _ (by omega)
+    · simp only [List.length_ofFn]
+      exact toList_of_size hc
   · rintro ⟨hstart, hlen, hrange, hbytes⟩
     have hsize : data.size = 16 + 8 * index.offsets.length := by
       rw [bytes.mpr hbytes, size_encodeIndex]
@@ -819,20 +820,32 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
     obtain ⟨front, hlast⟩ := List.append_inj' hread (by simp)
     obtain ⟨hfirst, hmiddle⟩ := List.append_inj front (by simp)
     have hs := ByteOrder.toLE_inj (k := 8) (by simpa using hstart)
-      (by simpa using readUint_eight_lt data 0) (Vector.toList_inj.mp hfirst)
+      (by simpa using readUint_eight_lt data 0 (by omega)) (Vector.toList_inj.mp hfirst)
     have hc := ByteOrder.toLE_inj (k := 8) (by simpa using hlen)
-      (by simpa using readUint_eight_lt data _) (Vector.toList_inj.mp hlast)
+      (by simpa using readUint_eight_lt data (data.size - 8) (by omega))
+      (Vector.toList_inj.mp hlast)
     have ho := offsets_inj hrange
       (fun offset ho => by
-        obtain ⟨i, -, rfl⟩ := List.mem_map.mp ho
-        exact readInt64_bounds data _) hmiddle
-    have hcount : Ssz.readUint data (data.size - 8) 8 = index.offsets.length := by
-      rw [show data.size - 8 = 8 + 8 * index.offsets.length by omega]
-      exact hc.symm
+        obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ho
+        exact readInt64_bounds data _ (by omega)) hmiddle
     have h16 : ¬data.size < 16 := by omega
     have hfit : ¬data.size ≠ 16 + 8 * index.offsets.length := by omega
     unfold readIndex
-    simp only [h16, hcount, hfit, ↓reduceIte, ← hs, ← ho]
+    simp only [h16, ← hc, hfit, ↓reduceDIte, ← hs]
+    -- The two lists use the same positions, one bounded by the count and one by the length.
+    refine congrArg (fun offsets => (Except.ok {index with offsets} : Except E2storeError Index)) ?_
+    refine Eq.trans ?_ ho.symm
+    refine List.ext_getElem (by simp [hc]) fun i hi hi' => ?_
+    simp only [List.getElem_ofFn]
+
+/-- An index below the count of words has all 8 bytes, whatever bytes follow. -/
+private theorem room_uint64Bytes {words : List Nat} {j : Nat} (back : ByteArray)
+    (hj : j < words.length) :
+    8 * j + 8 ≤ ((⟨(words.flatMap uint64Bytes).toArray⟩ : ByteArray) ++ back).size := by
+  rw [ByteArray.size_append]
+  simp only [ByteArray.size, List.size_toArray,
+    Base.length_flatMap_eq_mul (f := uint64Bytes) (k := 8) (fun _ _ => by simp [uint64Bytes])]
+  omega
 
 /-- The bytes of words, then any bytes: each word reads back from its 8 bytes. -/
 private theorem readUint_flatMap_uint64Bytes_append :
@@ -840,7 +853,8 @@ private theorem readUint_flatMap_uint64Bytes_append :
       -- Each word is below `2^64`.
       (∀ word ∈ words, word < 2 ^ 64) →
         -- Word `j` reads back from the 8 bytes at `8 j`, whatever bytes follow.
-        Ssz.readUint (⟨(words.flatMap uint64Bytes).toArray⟩ ++ back) (8 * j) 8 = words[j]
+        Ssz.readUint (⟨(words.flatMap uint64Bytes).toArray⟩ ++ back) (8 * j) 8
+          (room_uint64Bytes back hj) = words[j]
   | [], _, j, hj, _ => absurd hj (by simp)
   | word :: words, back, j, hj, fit => by
     -- The first word is the 8 bytes that SSZ writes for it.
@@ -849,21 +863,23 @@ private theorem readUint_flatMap_uint64Bytes_append :
       apply ByteArray.ext
       simp [uint64Bytes, Ssz.uintBytes]
       rfl
-    rw [front, ByteArray.append_assoc]
+    simp only [front, ByteArray.append_assoc]
     cases j with
     | zero => exact Ssz.readUint_uintBytes_prefix _ 8 word (by simpa using fit word (by simp))
     | succ j =>
       have size : (Ssz.uintBytes 8 word).size = 8 := by simp [Ssz.uintBytes, ByteArray.size]
-      rw [show 8 * (j + 1) = (Ssz.uintBytes 8 word).size + 8 * j by omega, Ssz.readUint_append]
+      have room := room_uint64Bytes (words := words) (j := j) back (by simpa using hj)
+      simp only [show 8 * (j + 1) = (Ssz.uintBytes 8 word).size + 8 * j by omega,
+        Ssz.readUint_append _ _ _ _ room]
       exact readUint_flatMap_uint64Bytes_append words back j (by simpa using hj)
         fun x hx => fit x (by simp [hx])
 
 /-- In the bytes of words below `2^64`, 8 bytes each, word `j` reads back from `8 j`. -/
 theorem readUint_flatMap_uint64Bytes {words : List Nat} {j : Nat} (hj : j < words.length)
     (fit : ∀ word ∈ words, word < 2 ^ 64) :
-    Ssz.readUint ⟨(words.flatMap uint64Bytes).toArray⟩ (8 * j) 8 = words[j] := by
-  have := readUint_flatMap_uint64Bytes_append words .empty j hj fit
-  rwa [ByteArray.append_empty] at this
+    Ssz.readUint ⟨(words.flatMap uint64Bytes).toArray⟩ (8 * j) 8
+      (by simpa using room_uint64Bytes .empty hj) = words[j] := by
+  simpa using readUint_flatMap_uint64Bytes_append words .empty j hj fit
 
 /-- The data that the writer gives reads back as the index, when its numbers fit in 8 bytes. -/
 theorem readIndex_encodeIndex {index : Index} (start : index.startingNumber < 2 ^ 64)

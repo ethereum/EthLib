@@ -65,7 +65,8 @@ theorem listSlices_offset_parts {element : Desc} (varying : element.fixedSize = 
       simp only [parts, bytesPerOffset, List.length_cons]
       omega
     have firstIs : readUint (headOf (parts.length * bytesPerOffset) (offsetSlots parts)
-        ++ concatParts parts) 0 bytesPerOffset = parts.length * bytesPerOffset := by
+        ++ concatParts parts) 0 bytesPerOffset (by rw [sizeIs]; omega) =
+        parts.length * bytesPerOffset := by
       have read := readUint_headOf_offset parts (parts.length * bytesPerOffset) .empty
         (concatParts parts) 0 (by simp [parts]) nameable
       simpa [parts, runningOffsets] using read
@@ -90,8 +91,9 @@ theorem listSlices_offset_parts {element : Desc} (varying : element.fixedSize = 
     cases limit <;>
       simp only [listSlices, zipWith_extract_eq, varying, sizeIs, firstIs, counted,
         ite_eq_right (Nat.not_le.mpr nameable),
-        beq_iff_eq, bne_iff_ne, ite_eq_right notEmpty, ite_eq_right scopeEnough, ite_eq_right firstEnough,
-        Nat.mul_mod_left, ne_self_iff_false, ite_false, ite_eq_right inScope]
+        beq_iff_eq, bne_iff_ne, ite_eq_right notEmpty, dite_eq_right scopeEnough,
+        ite_eq_right firstEnough,
+        Nat.mul_mod_left, ne_self_iff_false, ite_false, dite_eq_right inScope]
     all_goals try rw [ite_eq_right (Nat.not_lt.mpr (within _ rfl))]
     all_goals simpa only [readOffsets_headOf parts _ _ nameable, offsetSpans_runningOffsets,
       Bind.bind, Except.bind, Pure.pure, Except.pure] using congrArg Except.ok extracted

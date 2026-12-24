@@ -31,7 +31,7 @@ theorem SszType.decodeUint_eq {α : Type} (width : Nat) (make : Nat → α) (dat
       (do ofUint width make (← Ssz.deserialize (.uint width) data)) := by
   unfold decodeUint
   by_cases size : data.size = width
-  · have below := readUint_lt data 0 width
+  · have below := readUint_lt data 0 width (by omega)
     simp [Ssz.deserialize, size, ofUint, below]
   · simp [Ssz.deserialize, size]
     rfl

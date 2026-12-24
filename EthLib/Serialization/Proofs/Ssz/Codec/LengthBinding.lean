@@ -13,9 +13,10 @@ namespace EthLib.Serialization.Ssz
 theorem uintBytes_injective {width left right : Nat}
     (leftFits : left < 2 ^ (8 * width)) (rightFits : right < 2 ^ (8 * width))
     (same : uintBytes width left = uintBytes width right) : left = right := by
-  -- Reading the common byte string recovers each bounded integer exactly.
-  have read := congrArg (fun bytes => readUint bytes 0 width) same
-  simpa only [readUint_uintBytes width left leftFits, readUint_uintBytes width right rightFits] using read
+  -- The writer uses the same little-endian vector for both encodings.
+  rw [Nat.pow_mul] at leftFits rightFits
+  exact Base.ByteOrder.toLE_inj leftFits rightFits
+    (Vector.toArray_inj.mp (congrArg ByteArray.data same))
 
 /-- One length word comes from one count: a word exists only for a count below 2^256. -/
 theorem lengthWord_injective {left right : Nat} {word : Bytes}

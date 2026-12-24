@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Bytes
 public import EthLib.Serialization.Ssz.Codec.Serialize
 
 /-!
@@ -37,22 +38,20 @@ def FixedPartSlot.held : FixedPartSlot → Bytes
   | .offset _ => .empty
 
 
-/--
-Little-endian bytes read back as an unsigned integer.
+/-- Little-endian bytes read back as an unsigned integer.
 
-The read takes `width` bytes from `start`.
-
-A byte past the end of the data reads as zero.
--/
-def readUint (data : Bytes) (start width : Nat) : Nat :=
-  Base.ByteOrder.ofLE (Vector.ofFn fun i : Fin width => data[start + i.val]?.getD 0)
+The read takes `width` bytes from `start`, and the data must hold all of them. -/
+def readUint (data : Bytes) (start width : Nat) (room : start + width ≤ data.size) : Nat :=
+  Base.ByteOrder.ofLE (Base.readBytes data start width room)
 
 /-- The offset table at the front of an encoding, one entry per variable-size part. -/
-def readOffsets (data : Bytes) (count : Nat) : List Nat :=
+def readOffsets (data : Bytes) (count : Nat) (room : count * bytesPerOffset ≤ data.size) :
+    List Nat :=
   -- Offset `i` is the little-endian uint32 at bytes `4i` to `4i + 4`.
   --
   -- The spans between offsets are checked later, as a whole.
-  (List.range count).map fun i => readUint data (i * bytesPerOffset) bytesPerOffset
+  List.ofFn fun i : Fin count =>
+    readUint data (i.val * bytesPerOffset) bytesPerOffset (by unfold bytesPerOffset at *; omega)
 
 /-- Bits recovered from packed bytes, the first bit lowest in the first byte. -/
 def unpackBits (data : Bytes) (count : Nat) : Array Bool :=
@@ -114,10 +113,11 @@ def readSlots : List Desc → Bytes → Nat → Except Err (List FixedPartSlot �
       return (.inline (data.extract position (position + width)) :: rest, ending)
     -- A variable-size field leaves its four-byte offset in place.
     | none => do
-      if position + bytesPerOffset > data.size then
+      if short : position + bytesPerOffset > data.size then
         throw (.truncated (position + bytesPerOffset) data.size)
-      let (rest, ending) ← readSlots fields data (position + bytesPerOffset)
-      return (.offset (readUint data position bytesPerOffset) :: rest, ending)
+      else
+        let (rest, ending) ← readSlots fields data (position + bytesPerOffset)
+        return (.offset (readUint data position bytesPerOffset (by omega)) :: rest, ending)
 
 /-- Where each body begins, in the order the table names them. -/
 def bodyStarts : List FixedPartSlot → List Nat
@@ -213,15 +213,16 @@ def vectorSlices (element : Desc) (length : Nat) (data : Bytes) :
     --
     -- The table of `N` offsets takes `4N` bytes, which the scope must hold.
     let expectedFirst := length * bytesPerOffset
-    if data.size < expectedFirst then throw (.scopeTooSmall expectedFirst data.size)
-    if length == 0 then return []
-    let offsets := readOffsets data length
-    -- The first body starts right after the table, so the first offset is `4N`.
-    if offsets.headD 0 != expectedFirst then
-      throw (.firstOffset expectedFirst (offsets.headD 0))
-    let spans ← offsetSpans offsets data.size
-    -- Each offset is paired with its span, in a loop of constant stack.
-    return List.zipWith (fun start span => data.extract start (start + span)) offsets spans
+    if short : data.size < expectedFirst then throw (.scopeTooSmall expectedFirst data.size)
+    else
+      if length == 0 then return []
+      let offsets := readOffsets data length (Nat.le_of_not_lt short)
+      -- The first body starts right after the table, so the first offset is `4N`.
+      if offsets.headD 0 != expectedFirst then
+        throw (.firstOffset expectedFirst (offsets.headD 0))
+      let spans ← offsetSpans offsets data.size
+      -- Each offset is paired with its span, in a loop of constant stack.
+      return List.zipWith (fun start span => data.extract start (start + span)) offsets spans
 
 /-- Where each element's bytes sit, for a sequence whose count the encoding carries. -/
 def listSlices (element : Desc) (limit : Option Nat) (data : Bytes) :
@@ -246,19 +247,22 @@ def listSlices (element : Desc) (limit : Option Nat) (data : Bytes) :
     -- The first offset is the table's own width, so it gives the count as well as the start.
     --
     -- So it is at least 4, a multiple of 4 and at most the scope, and the count is `first / 4`.
-    if scope < bytesPerOffset then throw (.scopeTooSmall bytesPerOffset scope)
-    let first := readUint data 0 bytesPerOffset
-    if first < bytesPerOffset then throw (.offsetBelowTable first)
-    if first % bytesPerOffset != 0 then throw (.offsetUnaligned first)
-    if first > scope then throw (.offsetPastScope first scope)
-    let count := first / bytesPerOffset
-    -- The count is at most the limit, where the type has one.
-    if let some cap := limit then
-      if count > cap then throw (.overLimit cap count)
-    let offsets := readOffsets data count
-    let spans ← offsetSpans offsets scope
-    -- Each offset is paired with its span, in a loop of constant stack.
-    return List.zipWith (fun start span => data.extract start (start + span)) offsets spans
+    if short : scope < bytesPerOffset then throw (.scopeTooSmall bytesPerOffset scope)
+    else
+      let first := readUint data 0 bytesPerOffset (by omega)
+      if first < bytesPerOffset then throw (.offsetBelowTable first)
+      if first % bytesPerOffset != 0 then throw (.offsetUnaligned first)
+      if past : first > scope then throw (.offsetPastScope first scope)
+      else
+        let count := first / bytesPerOffset
+        -- The count is at most the limit, where the type has one.
+        if let some cap := limit then
+          if count > cap then throw (.overLimit cap count)
+        let offsets := readOffsets data count (Nat.le_trans (Nat.div_mul_le_self _ _)
+          (Nat.le_of_not_lt past))
+        let spans ← offsetSpans offsets scope
+        -- Each offset is paired with its span, in a loop of constant stack.
+        return List.zipWith (fun start span => data.extract start (start + span)) offsets spans
 
 /--
 Bits recovered from a delimited encoding.
@@ -296,8 +300,8 @@ def deserialize : Desc → Bytes → Except Err Value
     | byte => throw (.notABit byte.toNat)
   -- uintN: exactly `N / 8` bytes, read little-endian; the type holds the byte width `N / 8`.
   | .uint width, data => do
-    if data.size != width then throw (.scope width data.size)
-    return .uint (readUint data 0 width)
+    if wrong : data.size ≠ width then throw (.scope width data.size)
+    else return .uint (readUint data 0 width (by omega))
   -- A byte array is read as a sequence of bytes would be, the size bound first.
   --
   -- ByteVector[N]: exactly `N` bytes.

@@ -71,7 +71,6 @@ List.headD EthLib.Serialization.Ssz.offsetBodies 2
 Option.getD EthLib.Serialization.Ssz.parentAt 1
 Option.getD EthLib.Serialization.Ssz.parentAt_eq 2
 Option.getD EthLib.Serialization.Ssz.raiseLevels 1
-Option.getD EthLib.Serialization.Ssz.readUint 1
 Option.getD EthLib.Serialization.Ssz.topOfLevels 1
 Option.getD EthLib.Serialization.Ssz.unpackBits 1
 Option.getD EthLib.Serialization.Ssz.unpackDelimited 1
