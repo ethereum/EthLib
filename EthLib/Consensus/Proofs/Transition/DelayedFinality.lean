@@ -13,7 +13,7 @@ A vote from the last slot of an epoch can only be included in the following epoc
 
 From Deneb, [EIP-7045] allows any vote to be included through the end of the following epoch.
 
-The four cases in [Gasper, §8.5] can select different checkpoints in the same step.
+By [Gasper, §8.5], the third epoch finalizes the first unless both later epochs reach quorum.
 
 [EIP-7045]: https://eips.ethereum.org/EIPS/eip-7045#extended-max-inclusion-slot
 [Gasper, §8.5]: https://arxiv.org/pdf/2003.03052v3#page=28

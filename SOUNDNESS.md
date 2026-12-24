@@ -9093,7 +9093,7 @@ So the votes for `e` that blocks of `e + 1` include cannot replace the first quo
 `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) gives the finalized checkpoint at the end of `e + 2` when the votes for `(e + 1, C')` arrive in `e + 1` or `e + 2`.
 Keep the first quorum above, with `e` past the first two epochs and the fork at Altair or later.
 Add a run inside `e + 2`, and connect the three runs by successful slot steps at the ends of the epochs.
-The last two runs stay on one fork.
+The last two runs stay on one fork, a limit of the proof: the spec's upgrades from Altair keep the participation flags.
 The committee seed needs `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
 The history holds at least two epochs of roots, and the last state of `e + 1` reads `C'` as its epoch root.
 Each voter for `(e + 1, C')` is active in `e + 1`, since its vote was included.
