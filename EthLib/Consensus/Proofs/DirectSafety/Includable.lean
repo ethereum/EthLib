@@ -362,7 +362,8 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_branches {config : Config}
 theorem _root_.EthLib.Consensus.SlashingTurn.validatorKeys_eq {config : Config}
     {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
     {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
-    -- From `state`, the block reaches `turn` after its first `j` attester slashings, or all if fewer.
+    -- From `state`, the block reaches `turn` after its first `j` attester slashings,
+    -- or after all of them if it has fewer.
     (turned : SlashingTurn config checks engine state block j turn) :
     -- `turn` has the keys of `state`.
     validatorKeys turn = validatorKeys state := by
