@@ -30,13 +30,15 @@ From Glamsterdam, so does a call with less gas than the price it knows before it
 
 From Glamsterdam, so does SELFDESTRUCT short of the price it knows before it reads the beneficiary.
 
+So does MLOAD, MSTORE or MSTORE8 short of its price with the growth of memory.
+
 So does a full stack with gas for the price, at an environment opcode that reads a word.
 
 So does one that reads a number, when the number fits a word.
 
 From Istanbul, so does a full stack at SELFBALANCE with gas for the price.
 
-The halt tactic applies all these rules but the last seven.
+The halt tactic applies all these rules but the last eight.
 -/
 
 @[expose] public section
