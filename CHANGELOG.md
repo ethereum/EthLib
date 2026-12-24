@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, at every fork, a frame of a transaction whose message gets at most `G` execution gas has at most `32 * ⌊√(512 * G)⌋` bytes of memory before each step of a run that succeeds ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, at every fork, a frame of a transaction whose message gets at most `G` execution gas has at most `32 * ⌊√(512 * G)⌋` bytes of memory before each step of a run that succeeds ([#7250](https://github.com/ethereum/EthLib/pull/7250)).
   `processTransactionWith_inv_of_gas_le_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) states it, with a charge of gas and memory for a range past that, not empty, halting the frame out of gas.
   `size_lt_two_pow_42_of_memoryGasCost_le` (new, `Execution/Proofs/Evm/Gas/MemoryBound.lean`) states that a budget below `2^64` gas pays for less than `2^42` bytes.
   Before Fusaka the bound grows with the gas of the transaction, which no rule caps.
