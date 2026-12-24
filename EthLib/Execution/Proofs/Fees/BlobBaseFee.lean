@@ -502,6 +502,24 @@ theorem calcExcessBlobGas_le (parentExcessBlobGas parentBaseFeePerGas : Nat)
     rw [calcExcessBlobGas_eq_sub hReserve, Nat.mul_sub]
     omega
 
+/-- Under every blob schedule, the excess is at most the parent's excess plus its blob gas. -/
+theorem calcExcessBlobGas_le_add
+    (parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat) :
+    calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
+      ≤ parentExcessBlobGas + parentBlobGasUsed := by
+  by_cases hReserve :
+      fork ≥ .fusaka ∧ BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas
+  · rcases Nat.lt_or_ge (parentExcessBlobGas + parentBlobGasUsed)
+        (GAS_PER_BLOB * blobSchedule.target.toNat) with hlt | hge
+    · rw [calcExcessBlobGas_of_lt _ hlt]
+      exact Nat.zero_le _
+    · rw [calcExcessBlobGas_of_below hReserve.1 hge hReserve.2]
+      -- The reserve branch adds `used * (max - target) / max`, at most `used`.
+      exact Nat.add_le_add_left (Nat.div_le_of_le_mul (Nat.mul_comm blobSchedule.max.toNat _ ▸
+        Nat.mul_le_mul_left _ (Nat.sub_le _ _))) _
+  · rw [calcExcessBlobGas_eq_sub hReserve]
+    omega
+
 /-- Under every blob schedule, more blob gas in the parent never lowers the excess.
 
 The reserve condition reads the parent's excess and base fee, not its blob gas. -/
