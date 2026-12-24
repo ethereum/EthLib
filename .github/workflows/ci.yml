@@ -1116,10 +1116,9 @@ jobs:
 
       - run: uv run --no-project --python 3.12 python scripts/check_fixture_pins.py
 
-      # Each Lean file under EthLib/ holds as many links to eips.ethereum.org for an EIP that is
-      # not Final as scripts/check_eip_links_baseline.txt lists, and each EIP it links there has
-      # a status in scripts/check_eip_links_statuses.tsv, at the commit of ethereum/EIPs that
-      # tests/sources.toml pins. Links into ethereum/EIPs are not read.
+      # For EIPs that are not Final, GitHub links in Lean files under EthLib/ must use the
+      # commit that tests/sources.toml pins. Only website links count towards the baseline.
+      # scripts/check_eip_links_statuses.tsv gives the status of each linked EIP at the pin.
       - run: uv run --no-project --python 3.12 python scripts/check_eip_links.py
 
       # Each Lean line that a pull request changes has at most 100 characters.
