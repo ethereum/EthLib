@@ -21,6 +21,8 @@ It then passes on at most all but one 64th, by [EIP-150][eip150].
 
 So from Fusaka no frame that runs code is deeper than 501.
 
+From Tangerine Whistle, with at most 63,200,327,684 execution gas, no frame is deeper than 1023.
+
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
 -/
@@ -488,7 +490,11 @@ theorem processTransactionWith_inv_of_fusaka {fork : Fork}
 
 This holds when the message gets at most 63,200,327,684 execution gas.
 
-So the depth check of a call or a creation, at 1024, never fires there. -/
+With the rule of [EIP-150][eip150], that is the most gas with a bound below 100 at depth 1023.
+
+So the depth check of a call or a creation, at 1024, never fires in that run.
+
+[eip150]: https://eips.ethereum.org/EIPS/eip-150#specification -/
 theorem processTransactionWith_inv_of_tangerineWhistle_depth {fork : Fork}
     -- The fork is Tangerine Whistle or later.
     (hfork : .tangerineWhistle ≤ fork)
@@ -523,7 +529,7 @@ theorem processTransactionWith_inv_of_tangerineWhistle_depth {fork : Fork}
   refine processTransactionWith_inv_of_gasAtDepth hfork inv f
     (fun evm result s held above => keeps evm result s ?_ ?_) ends env block included tx
     precompiles lifted authorize authorizes gas start run
-  · -- A frame deeper than 1023 has a level above it that held less than 100.
+  · -- A frame deeper than 1023 has a level above it whose bound is below 100, too little to call.
     refine Nat.le_of_not_lt fun deep => ?_
     rcases above with h | h
     · omega
