@@ -17,6 +17,7 @@ Not yet released.
   `syncDuties_seats_eq_syncSeats` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) states that the seats of a sync duty are exactly those of its key in the committee of the period, in order.
   `syncDuties_seats` follows from it.
   No existing public statement changes.
+
 - In Lean, a frame of the state transition keeps the current and the previous epoch, and 59 proofs read it from the frame in place of rewriting each epoch through the slot ([#7268](https://github.com/ethereum/EthLib/pull/7268)).
   `Frame.epochs` (new, `Consensus/Proofs/Transition/Invariants.lean`) states it for every frame, and so for every block, pending, epoch, mutator and vote frame.
   No existing statement changes.
