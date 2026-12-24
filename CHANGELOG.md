@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a node that resumes a checkpoint backfill can reuse a range answer exactly when the request starts outside the newly covered slots ([#7294](https://github.com/ethereum/EthLib/pull/7294)).
+  `serveBlocksByRange_eq_of_backfillBlocks_iff` (new, `Consensus/Proofs/ReqResp/Serving.lean`) derives this from a batch accepted below the oldest block held, for any request at the same fork.
+  `backfillFromAnchor_append_of_ok` (new, same file) joins two accepted batches into one backfill from the anchor, including when the first batch is empty.
 - In Lean, a caller can prove that SSTORE halts out of gas when it passes the stipend check but cannot pay the price of the write ([#7292](https://github.com/ethereum/EthLib/pull/7292)).
   `Logic.price_shortG_of_sstore` and `Logic.price_short_of_sstore` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) cover Berlin to before Glamsterdam with the one-counter meter.
   The frame has both operands and more than 2300 gas but less than the price of the write.
@@ -48,10 +51,6 @@ Not yet released.
   `HeaderRequest.Selects` (new, same file) describes the selected positions, the start by number or hash and the limit.
   `checkHeaders_of_chainRun_with_parent` (new, same file) also allows the last block of the initial chain, so a falling answer can end at genesis when the initial chain holds only genesis.
   `ChainRun.linkedList` (new, `Execution/Proofs/Blocks/History.lean`) states that the blocks of a validated run follow the last block of its chain as a linked list.
-
-- In Lean, a node that resumes a checkpoint backfill can reuse a range answer exactly when the request starts outside the newly covered slots.
-  `backfillFromAnchor_append_and_serveBlocksByRange` (new, `Consensus/Proofs/ReqResp/Serving.lean`) derives this for step 1 from two accepted batches at the same anchor.
-  Both histories keep the same blocks above the anchor and serve at the same fork.
 
 - In Lean, repeated committee subscriptions for one validator do not change the custody requirement or its error ([#7277](https://github.com/ethereum/EthLib/pull/7277)).
   With the configuration and state fixed, `subscriptionsCustodyRequirement_congr` gives the same count or error for lists with the same validator indices.

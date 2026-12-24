@@ -5659,15 +5659,17 @@ That limit is `MAX_REQUEST_BLOCKS` before Deneb and `MAX_REQUEST_BLOCKS_DENEB` f
 It shows that, with the earliest available slot lowered, a range answer changes exactly when its start lies in the gap that the lowered slot opens.
 That gap runs from the new earliest available slot up to the old one, which it excludes.
 The caller supplies the relation between the two histories.
+The new blocks come first, each below the old earliest available slot, and that slot does not rise.
 
-`backfillFromAnchor_append_and_serveBlocksByRange` derives that relation from two accepted batches.
-The node checks the newer batch first, then the older batch below the oldest block it holds.
-Checking both batches together returns the older blocks first, all strictly below the previous earliest slot.
-Both histories put the same anchor and blocks above it after the backfill.
-Each history starts at the slot of its first block, which is the anchor if the backfill is empty.
-For step 1 at the same serving fork, the answers therefore differ exactly for requests that start in the gap.
-This includes skipped slots, where a request for one slot changes from ResourceUnavailable to an empty list.
-An empty second batch leaves every answer unchanged.
+`serveBlocksByRange_eq_of_backfillBlocks_iff` derives that relation from a batch that the backfill accepts below the oldest block that the node holds.
+Its blocks come first, each strictly below that oldest block.
+The theorem builds both histories itself: each starts at the slot of its oldest block, and the blocks above stay the same.
+No theorem shows that the earliest available slot of a node follows that rule.
+For any request at the same serving fork, the answers differ exactly for the requests that start in the gap.
+The gap includes skipped slots, where a request for one slot changes from ResourceUnavailable to an empty list.
+An empty batch leaves every answer unchanged.
+`backfillFromAnchor_append_of_ok` shows that the backfill from the anchor of two batches gives the blocks of the older one, then those of the newer one.
+When the newer batch is empty, the older batch goes on below the anchor block.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
 The source adds that a node that serves all blocks of the retention period of sidecars, but not all sidecars, gives the earliest slot from which it serves all sidecars.

@@ -694,52 +694,58 @@ theorem serveBlocksByRange_eq_of_olderPrefix_iff {config : Config} {fork : Base.
     simp only [serveBlocksByRange, below, present, ↓reduceIte, prepended, List.dropWhile_append,
       gone, List.isEmpty_nil]
 
-/-- Two accepted batches give one backfill and determine which step-one answers change. -/
-theorem backfillFromAnchor_append_and_serveBlocksByRange {config : Config}
-    {checks : SignatureChecks} {anchorState : BeaconState preset fork}
+/-- After an accepted batch from the anchor, the next batch goes on below its oldest block.
+
+When the first batch is empty, the next batch goes on below the anchor block. -/
+theorem backfillFromAnchor_append_of_ok {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork}
     {newer older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
     {accepted added : List ResponseBlock}
-    -- The first batch starts below the latest block in the anchor state.
+    -- The backfill from the anchor accepts the newer batch and gives the blocks `accepted`.
     (first : backfillFromAnchor config checks anchorState newer = .ok accepted)
-    -- The caller supplies the root of the anchor block.
-    (anchorRoot : Root) :
-    -- The anchor has the slot and parent root of the latest header.
-    let header := anchorState.latestBlockHeader
-    let anchor : ResponseBlock :=
-      { slot := header.slot, parentRoot := header.parentRoot, root := anchorRoot }
-    -- With no backfilled blocks, the oldest block is the anchor itself.
-    let oldest (blocks : List ResponseBlock) := (blocks ++ [anchor]).head (by simp)
-    -- The next batch succeeds below the oldest block held so far.
-    backfillBlocks config checks anchorState (oldest accepted).parentRoot
-      (oldest accepted).slot older = .ok added →
-    -- Checking both batches newest first returns the older blocks first.
-    backfillFromAnchor config checks anchorState (newer ++ older) = .ok (added ++ accepted) ∧
-      -- Both histories keep the same blocks from the anchor up and serve at the same fork.
-      ∀ (above : List ResponseBlock) (servedFork : Base.Fork) (start : Slot) (count : UInt64),
-        let history (blocks : List ResponseBlock) : BlockHistory :=
-          { earliestAvailableSlot := (oldest blocks).slot, blocks := blocks ++ anchor :: above }
-        -- At step 1, the answer changes exactly when the request starts in the added range.
-        let request : BeaconBlocksByRangeRequest := { startSlot := start, count, step := 1 }
-        serveBlocksByRange config servedFork (history accepted) request =
-            serveBlocksByRange config servedFork (history (added ++ accepted)) request ↔
-          start < (oldest (added ++ accepted)).slot ∨ (oldest accepted).slot ≤ start := by
-  intro header anchor oldest resumed
-  constructor
-  · -- The continuation starts below the anchor when the first batch is empty.
-    unfold backfillFromAnchor at first ⊢
-    rw [backfillBlocks_append, first]
-    have joined := congrArg (Except.map (· ++ accepted)) resumed
-    cases accepted <;> exact joined
-  · -- The chain includes the block above the second batch, even across skipped slots.
-    have ascending := (chain_backfillBlocks (above := oldest accepted) resumed rfl rfl).2
-    have ordered := Validity.pairwise_of_slotsAscending ascending
-    have below : ∀ block ∈ added, block.slot < (oldest accepted).slot :=
-      fun block mem => (List.pairwise_append.mp ordered).2.2 block mem _ List.mem_cons_self
-    intro above servedFork start count history request
-    apply serveBlocksByRange_eq_of_olderPrefix_iff (older := added) _ _ below
-    · cases added with
-      | nil => exact UInt64.le_refl _
-      | cons block rest => exact UInt64.le_of_lt (below block List.mem_cons_self)
-    · exact List.append_assoc _ _ _
+    -- Below the oldest accepted block, or below the anchor block, the next batch gives `added`.
+    (resumed : backfillBlocks config checks anchorState
+      ((accepted.head?.map (·.parentRoot)).getD anchorState.latestBlockHeader.parentRoot)
+      ((accepted.head?.map (·.slot)).getD anchorState.latestBlockHeader.slot) older = .ok added) :
+    -- The backfill of both batches gives the older blocks, then the newer ones.
+    backfillFromAnchor config checks anchorState (newer ++ older) = .ok (added ++ accepted) := by
+  unfold backfillFromAnchor at first ⊢
+  rw [backfillBlocks_append, first]
+  exact congrArg (Except.map (· ++ accepted)) resumed
+
+/-- **A batch backfilled below the oldest block changes exactly the answers in the gap it opens.**
+
+The earliest available slot of each history is the slot of its oldest block.
+
+The gap runs from the oldest added block, included, to the oldest block before, excluded. -/
+theorem serveBlocksByRange_eq_of_backfillBlocks_iff {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork}
+    {older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
+    {added above : List ResponseBlock} {oldest : ResponseBlock} {servedFork : Base.Fork}
+    -- Below the oldest block that the node holds, the backfill of a batch gives `added`.
+    (resumed : backfillBlocks config checks anchorState oldest.parentRoot oldest.slot older =
+      .ok added)
+    -- The range request being served.
+    (request : BeaconBlocksByRangeRequest) :
+    -- Before: the node holds `oldest` and the blocks `above` it.
+    let before : BlockHistory := { earliestAvailableSlot := oldest.slot, blocks := oldest :: above }
+    -- After: the node also holds the added blocks, from the oldest of them.
+    let after : BlockHistory :=
+      { earliestAvailableSlot := (added.head?.getD oldest).slot
+        blocks := added ++ oldest :: above }
+    -- Both histories give the same answer exactly when the start lies outside the gap.
+    serveBlocksByRange config servedFork before request =
+        serveBlocksByRange config servedFork after request ↔
+      request.startSlot < after.earliestAvailableSlot ∨ oldest.slot ≤ request.startSlot := by
+  intro before after
+  -- The added blocks lie strictly below the oldest block held before.
+  have ordered :=
+    Validity.pairwise_of_slotsAscending (chain_backfillBlocks (above := oldest) resumed rfl rfl).2
+  have below : ∀ block ∈ added, block.slot < oldest.slot :=
+    fun block mem => (List.pairwise_append.mp ordered).2.2 block mem _ List.mem_cons_self
+  apply serveBlocksByRange_eq_of_olderPrefix_iff (older := added) _ rfl below
+  cases added with
+  | nil => exact UInt64.le_refl _
+  | cons block rest => exact UInt64.le_of_lt (below block List.mem_cons_self)
 
 end EthLib.Consensus.Proofs.ReqResp.Serving
