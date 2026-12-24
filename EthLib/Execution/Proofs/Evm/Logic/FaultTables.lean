@@ -653,9 +653,11 @@ theorem gas_short_of_sload (hlt : pc < code.size) (hbyte : code[pc] = 0x54)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG_of_sload hlt hbyte hgas).toSpec
 
-/-- With the one-counter meter, a step that fails out of gas from each frame like it halts it.
+/-- With the one-counter meter, a frame halts out of gas when its step fails out of gas.
 
-A frame like it has its code, message, pc, stack, memory and substate, and at most its gas. -/
+The step must fail from every frame with its code, message, pc, stack, memory and substate.
+
+Such a frame can hold any gas up to its own. -/
 private theorem At.faultG_outOfGas_of_fails_le
     (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.message = message → evm.pc = pc →
       evm.stack.val = stack → evm.memory = memory → evm.substate = substate → evm.gas ≤ gas →
@@ -1032,7 +1034,7 @@ It fails on the charge, before memory grows. -/
 theorem mloadStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start : U256} {rest : List U256}
     -- The stack holds the offset on top of `rest`.
     (hst : evm.stack.val = start :: rest)
-    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to cover the word.
     (hgas : evm.gas < 3 + (extendMemory evm.memory.size [(start, 32)]).cost) :
     -- The step fails out of gas.
     mloadStep evm = .error .outOfGas := by
@@ -1050,7 +1052,7 @@ theorem mstoreStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start value : U256}
     {rest : List U256}
     -- The stack holds the offset, then the value, on top of `rest`.
     (hst : evm.stack.val = start :: value :: rest)
-    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to cover the word.
     (hgas : evm.gas < 3 + (extendMemory evm.memory.size [(start, 32)]).cost) :
     -- The step fails out of gas.
     mstoreStep evm = .error .outOfGas := by
@@ -1068,7 +1070,7 @@ theorem mstore8Step_eq_error_of_gas_lt {evm : Evm fork Nat} {start value : U256}
     {rest : List U256}
     -- The stack holds the offset, then the value, on top of `rest`.
     (hst : evm.stack.val = start :: value :: rest)
-    -- The frame holds less gas than 3 and the price of the growth of memory to hold the byte.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to hold the byte.
     (hgas : evm.gas < 3 + (extendMemory evm.memory.size [(start, 1)]).cost) :
     -- The step fails out of gas.
     mstore8Step evm = .error .outOfGas := by
@@ -1087,7 +1089,7 @@ theorem price_shortG_of_mload {start : U256} {rest : List U256}
     (hlt : pc < code.size)
     -- The code holds MLOAD at the program counter.
     (hbyte : code[pc] = 0x51)
-    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to cover the word.
     (hgas : gas < 3 + (extendMemory memory.size [(start, 32)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (start :: rest) memory gas state substate returnData)
@@ -1105,7 +1107,7 @@ theorem price_short_of_mload {start : U256} {rest : List U256}
     (hlt : pc < code.size)
     -- The code holds MLOAD at the program counter.
     (hbyte : code[pc] = 0x51)
-    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to cover the word.
     (hgas : gas < 3 + (extendMemory memory.size [(start, 32)]).cost) :
     -- The frame at `pc` stops.
     Spec fork (At code message pc (start :: rest) memory gas state substate returnData)
@@ -1121,7 +1123,7 @@ theorem price_shortG_of_mstore {start value : U256} {rest : List U256}
     (hlt : pc < code.size)
     -- The code holds MSTORE at the program counter.
     (hbyte : code[pc] = 0x52)
-    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to cover the word.
     (hgas : gas < 3 + (extendMemory memory.size [(start, 32)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (start :: value :: rest) memory gas state substate returnData)
@@ -1139,7 +1141,7 @@ theorem price_short_of_mstore {start value : U256} {rest : List U256}
     (hlt : pc < code.size)
     -- The code holds MSTORE at the program counter.
     (hbyte : code[pc] = 0x52)
-    -- The frame holds less gas than 3 and the price of the growth of memory to cover the word.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to cover the word.
     (hgas : gas < 3 + (extendMemory memory.size [(start, 32)]).cost) :
     -- The frame at `pc` stops.
     Spec fork (At code message pc (start :: value :: rest) memory gas state substate returnData)
@@ -1155,7 +1157,7 @@ theorem price_shortG_of_mstore8 {start value : U256} {rest : List U256}
     (hlt : pc < code.size)
     -- The code holds MSTORE8 at the program counter.
     (hbyte : code[pc] = 0x53)
-    -- The frame holds less gas than 3 and the price of the growth of memory to hold the byte.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to hold the byte.
     (hgas : gas < 3 + (extendMemory memory.size [(start, 1)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (start :: value :: rest) memory gas state substate returnData)
@@ -1173,7 +1175,7 @@ theorem price_short_of_mstore8 {start value : U256} {rest : List U256}
     (hlt : pc < code.size)
     -- The code holds MSTORE8 at the program counter.
     (hbyte : code[pc] = 0x53)
-    -- The frame holds less gas than 3 and the price of the growth of memory to hold the byte.
+    -- The frame holds less gas than 3 plus the price of the growth of memory to hold the byte.
     (hgas : gas < 3 + (extendMemory memory.size [(start, 1)]).cost) :
     -- The frame at `pc` stops.
     Spec fork (At code message pc (start :: value :: rest) memory gas state substate returnData)
