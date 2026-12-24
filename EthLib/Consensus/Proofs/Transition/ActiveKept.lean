@@ -405,16 +405,11 @@ private theorem blockKeeps_requestPartialWithdrawal {electra : .pectra ≤ fork}
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     BlockKeeps state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    obtain ⟨-, validators, -⟩ := computeExitEpochAndUpdateChurn_earliest churned
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact BlockKeeps.refl _
+  · obtain ⟨-, validators, -⟩ := computeExitEpochAndUpdateChurn_earliest churned
     exact BlockKeeps.of_validators (by rw [validators])
       (frame_computeExitEpochAndUpdateChurn churned).slot
-  · cases computed
-    exact BlockKeeps.refl _
 
 private theorem blockKeeps_processWithdrawalRequest {electra : .pectra ≤ fork}
     {request : WithdrawalRequest}
