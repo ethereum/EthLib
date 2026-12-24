@@ -8,15 +8,9 @@ public import EthLib.Execution.Proofs.Evm.Call.TransferLog
 
 A frame keeps two lists of logs: its own, and those that a simulation reports.
 
-At every fork, the simulated list is the list of logs with transfer logs from `0xee…ee` inserted.
+A message whose simulated list is its logs with transfer logs from `0xee…ee` inserted ends so.
 
-Only a move of ether before Glamsterdam inserts such a log.
-
-From Glamsterdam, a move adds the same transfer log to both lists, or none.
-
-A LOG writes the same log to both lists, and a child passes on both or neither.
-
-So from Glamsterdam, a message that starts with equal lists ends with equal lists.
+Only a move of ether before Glamsterdam inserts one, so from Glamsterdam equal lists stay equal.
 -/
 
 @[expose] public section
@@ -30,10 +24,11 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## At every fork, the simulated logs extend the logs -/
 
-/-- At fork `fork`, `simulated` is `logs` with transfer logs from `SIMULATED_TRANSFER_ADDRESS`
-inserted, before Glamsterdam only.
+/-- The first list is the second with transfer logs from `0xee…ee` inserted.
 
-The logs of `logs` keep their order in `simulated`. -/
+Only a fork before Glamsterdam inserts such logs.
+
+The logs of the second list keep their order in the first. -/
 inductive SimulatedLogsExtend (fork : Fork) : List Blocks.Log → List Blocks.Log → Prop
   /-- Both lists are empty. -/
   | nil : SimulatedLogsExtend fork [] []
@@ -80,9 +75,9 @@ theorem eq_of_glamsterdam (hfork : fork ≥ .glamsterdam) {simulated logs : List
   | keep log _ ih => rw [ih]
   | insert before _ _ _ _ _ => exact absurd hfork (Nat.not_le_of_lt before)
 
-/-- When no log comes from `SIMULATED_TRANSFER_ADDRESS`, the simulated list drops such logs. -/
+/-- When no log comes from `0xee…ee`, the logs are the simulated logs from other addresses. -/
 theorem eq_filter {simulated logs : List Blocks.Log} (h : SimulatedLogsExtend fork simulated logs)
-    -- No log of `logs` comes from `SIMULATED_TRANSFER_ADDRESS`.
+    -- No log of `logs` comes from `0xee…ee`.
     (noSimulatedAddress : ∀ log ∈ logs, log.address ≠ SIMULATED_TRANSFER_ADDRESS) :
     -- The logs are the simulated logs that do not come from that address.
     logs = simulated.filter fun log => log.address != SIMULATED_TRANSFER_ADDRESS := by

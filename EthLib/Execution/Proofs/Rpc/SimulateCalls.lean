@@ -16,8 +16,7 @@ Take a simulation whose blocks are each from Glamsterdam or without transactions
 
 It gives the same answer with transfers traced or not.
 
-At every fork, each call reports the same logs with transfers traced or not, but for the transfer
-logs from `0xee…ee` that tracing inserts before Glamsterdam.
+Before Glamsterdam, tracing inserts transfer logs from `0xee…ee` among the logs of each call.
 -/
 
 @[expose] public section
@@ -116,8 +115,9 @@ theorem simulateBlock_json_trace {chain chain' : BlockChain} {base : RecentBlock
     rw [same]
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- At every fork, each call of a simulated block reports, with transfers traced, the logs it
-reports without, with transfer logs from `0xee…ee` inserted before Glamsterdam. -/
+/-- A call of a simulated block reports its untraced logs, in order, among its traced ones.
+
+Tracing inserts only transfer logs from `0xee…ee`, and only before Glamsterdam. -/
 theorem simulateBlock_callLogs {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
     {number time : Nat} {request : BlockStateCall} {validation : Bool} {budget budget' : Nat}
     {b : SimulatedBlock}

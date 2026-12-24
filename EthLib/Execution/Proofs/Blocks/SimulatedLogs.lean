@@ -10,10 +10,9 @@ public import Mathlib.Data.List.Forall2
 
 Each transaction of a body adds a receipt and a result.
 
-At every fork, the result reports the logs of the receipt with transfer logs from `0xee…ee`
-inserted, before Glamsterdam only.
+The result reports the logs of the receipt, with transfer logs from `0xee…ee` inserted.
 
-So from Glamsterdam, the result reports the logs of the receipt, and nothing more.
+Only blocks before Glamsterdam get such logs.
 -/
 
 @[expose] public section
@@ -49,7 +48,9 @@ theorem applyTransaction_simulatedLogsExtend {env : BlockEnvironment fork} {inde
 /-- At every fork, the simulated logs of each result of a body extend the logs of its receipt. -/
 theorem applyTransactions_simulatedLogsExtend {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    -- The transactions of the body run from `body` and give `output`.
     (h : applyTransactions env body transactions overrides = .ok output) :
+    -- Each result's simulated logs extend the logs of the receipt at the same position.
     List.Forall₂ (fun (result : TransactionResult) (receipt : _ × Receipt fork) =>
         Evm.SimulatedLogsExtend fork result.simulatedLogs receipt.2.logs)
       output.transactionResults output.receipts := by
@@ -66,7 +67,7 @@ theorem applyTransactions_simulatedLogsExtend {env : BlockEnvironment fork} {bod
 
 /-- At every fork, the simulated logs of each result of a block extend the logs of its receipt.
 
-The inserted logs are transfer logs from `SIMULATED_TRANSFER_ADDRESS`, before Glamsterdam only.
+The inserted logs are transfer logs from `0xee…ee`, before Glamsterdam only.
 
 The logs of the receipt keep their order. -/
 theorem runBody_simulatedLogsExtend {chain : BlockChain} {block : Block fork Transaction}

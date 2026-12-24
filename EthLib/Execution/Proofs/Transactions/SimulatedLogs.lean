@@ -8,14 +8,9 @@ public import EthLib.Execution.Proofs.Transactions.Deletion
 /-!
 # Proofs: a simulation reports the logs of each transaction, with transfer logs inserted
 
-A transaction starts with no log in either list.
+A transaction starts with no log in either list, and a message that fails or never runs adds none.
 
-A message that fails, or never runs, has no log in either list.
-
-At every fork, the simulated logs of a transaction are its logs with transfer logs from `0xee…ee`
-inserted, before Glamsterdam only.
-
-So from Glamsterdam, a simulation reports the logs of each transaction, and nothing more.
+Its simulated logs are its logs with transfer logs from `0xee…ee` inserted before Glamsterdam.
 
 At every fork, the simulated logs that a message starts with change nothing else that it computes.
 -/
@@ -168,7 +163,9 @@ private theorem simulatedLogsExtend_runTransaction [LawfulGasMeter Meter]
 
 /-- At every fork, a simulation reports the logs of a transaction, with transfer logs inserted.
 
-The inserted logs come from `SIMULATED_TRANSFER_ADDRESS`, and the logs keep their order. -/
+The inserted logs are transfer logs from `0xee…ee`, before Glamsterdam only.
+
+The logs keep their order. -/
 theorem simulatedLogsExtend_processTransaction
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules} {out : TransactionOutput}
