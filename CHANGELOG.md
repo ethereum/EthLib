@@ -14,6 +14,7 @@ Not yet released.
   The frame has both operands and more than 2300 gas but less than the price of the write.
   It halts with empty output and no gas left.
   The halted frame keeps the slot access and the read that EthLib records, with storage and the refund counter unchanged.
+
 - In Lean, two branches of a chain register validators in one order, from Electra until Gloas ([#7290](https://github.com/ethereum/EthLib/pull/7290)).
   The keys of one registry are a prefix of the keys of the other, so an index in both names one key, even when its validator joined after the split.
   The branches may process pending deposits at different paces.
