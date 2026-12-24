@@ -921,14 +921,6 @@ touched dencun EthLib.Consensus.BeaconApi.committeesResponse
 touched pectra EthLib.Consensus.BeaconApi.committeesResponse
 touched fusaka EthLib.Consensus.BeaconApi.committeesResponse
 touched glamsterdam EthLib.Consensus.BeaconApi.committeesResponse
-touched phase0 EthLib.Consensus.BeaconApi.commonAncestorSlot
-touched altair EthLib.Consensus.BeaconApi.commonAncestorSlot
-touched bellatrix EthLib.Consensus.BeaconApi.commonAncestorSlot
-touched shapella EthLib.Consensus.BeaconApi.commonAncestorSlot
-touched dencun EthLib.Consensus.BeaconApi.commonAncestorSlot
-touched pectra EthLib.Consensus.BeaconApi.commonAncestorSlot
-touched fusaka EthLib.Consensus.BeaconApi.commonAncestorSlot
-touched glamsterdam EthLib.Consensus.BeaconApi.commonAncestorSlot
 touched phase0 EthLib.Consensus.BeaconApi.consensusBlockValue
 touched altair EthLib.Consensus.BeaconApi.consensusBlockValue
 touched bellatrix EthLib.Consensus.BeaconApi.consensusBlockValue

@@ -280,8 +280,9 @@ theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
   cases newHead.symm.trans got'
   rwa [isHeldAncestor_eq_false_iff] at reorgs
 
-/-- Events that come after a change removes the old head block, as an invalid payload does,
-hold a reorganization. -/
+/-- Events that come once the old head block leaves the store hold a reorganization.
+
+Before Gloas, an invalid payload removes its block and every descendant from the store. -/
 theorem chainEvents_reorg_of_removed {config : Config} {genesisRoot : Root}
     {before after : Store preset fork} {events : List ChainEvent} {old : ForkChoiceNode}
     -- The events come with no error.
