@@ -2435,7 +2435,7 @@ theorem callValueSkip
     -- The current account holds less than `v`, or one more frame would pass the depth limit.
     (hskip : (state.getAccount message.currentTarget).balance < v ∨
       STACK_DEPTH_LIMIT < message.depth + 1)
-    -- The callee runs the code of `to`, which the state holds.
+    -- The account at `to` holds the code `calleeCode`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
@@ -2565,7 +2565,7 @@ theorem callcodeValueSkip
     -- The balance is below `v`, or one more frame would pass the depth limit, static or not.
     (hskip : (state.getAccount message.currentTarget).balance < v ∨
       STACK_DEPTH_LIMIT < message.depth + 1)
-    -- The callee runs the code of `to`, which the state holds.
+    -- The account at `to` holds the code `calleeCode`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
