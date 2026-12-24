@@ -531,19 +531,12 @@ theorem effectiveKept_processDeposit {f : Fork} {s t : BeaconState preset f}
 theorem effectiveKept_registryElectra {f : Fork} {s t : BeaconState preset f}
     {epoch : Epoch} {index : Nat}
     (ok : updateRegistryEntryElectra config epoch s index = .ok t) : EffectiveKept s t := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, set⟩ := ok
-    exact effectiveKept_setValidatorAt found set rfl
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, exited⟩ := ok
-    exact effectiveKept_exit exited
-  split at ok
-  · exact effectiveKept_setValidatorAt found (liftAccessor_ok.mp ok) rfl
-  · cases ok; exact EffectiveKept.refl _
+  obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+    updateRegistryEntryElectra_steps ok
+  · exact effectiveKept_setValidatorAt found set rfl
+  · exact effectiveKept_exit exited
+  · exact effectiveKept_setValidatorAt found set rfl
+  · exact EffectiveKept.refl _
 
 /-- Registry updates keep the effective balance of every validator. -/
 theorem effectiveKept_registry {f : Fork} {s t : BeaconState preset f}

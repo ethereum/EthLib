@@ -258,20 +258,12 @@ private theorem kept_processRegistryUpdates {config : Config}
   by_cases electra : .pectra ≤ fork
   · refine processRegistryUpdates_invariant_of_electra electra (Kept state)
       (fun _ _ _ _ _ before ok => before.trans ?_) (Kept.refl state) computed
-    simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, found, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, set⟩ := ok
-      exact kept_setValidatorAt set found ⟨rfl, rfl, rfl, rfl⟩
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, exited⟩ := ok
-      exact kept_initiateValidatorExit exited
-    split at ok
-    · exact kept_setValidatorAt (liftAccessor_ok.mp ok) found ⟨rfl, rfl, rfl, rfl⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at ok
-      exact ok ▸ Kept.refl _
+    obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+      updateRegistryEntryElectra_steps ok
+    · exact kept_setValidatorAt set found ⟨rfl, rfl, rfl, rfl⟩
+    · exact kept_initiateValidatorExit exited
+    · exact kept_setValidatorAt set found ⟨rfl, rfl, rfl, rfl⟩
+    · exact Kept.refl _
   obtain ⟨_, _, updatedOk, _, activated⟩ :=
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) computed
   refine (Kept.foldlM (fun _ _ _ ok => ?_) updatedOk).trans

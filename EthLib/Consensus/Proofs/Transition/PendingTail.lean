@@ -166,30 +166,22 @@ private theorem pendingTail_updateRegistryEntryElectra {config : Config}
     (boundary : epoch ≤ getCurrentEpoch state)
     (finalized : state.finalizedCheckpoint.epoch ≤ epoch) (tail : PendingTail count epoch state) :
     PendingTail count epoch after := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at run
-  obtain ⟨old, found, rest⟩ := run
-  split at rest
-  · simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at rest
-    obtain ⟨next, nextOk, set⟩ := rest
-    apply pendingTail_setValidatorAt_of found set (fun _ pending => ?_) tail
+  obtain ⟨old, found, ⟨-, next, nextOk, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, eligible, set⟩ |
+      ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps run
+  · apply pendingTail_setValidatorAt_of found set (fun _ pending => ?_) tail
     have sum := (addChecked_ok_iff.mp nextOk).2
     have bound := UInt64.le_iff_toNat_le.mp boundary
     change epoch < next ∧ old.activationEpoch = FAR_FUTURE_EPOCH
     simp only [UInt64.toNat_one] at sum
     exact ⟨UInt64.lt_iff_toNat_lt.mpr (by omega), pending⟩
-  split at rest
-  · simp only [bind_ok_iff, liftAccessor_ok] at rest
-    obtain ⟨_, _, exited⟩ := rest
-    exact pendingTail_initiateValidatorExit exited tail
-  split at rest
-  · rename_i eligible
-    apply pendingTail_setValidatorAt_of found (liftAccessor_ok.mp rest) (fun beyond _ => ?_) tail
+  · exact pendingTail_initiateValidatorExit exited tail
+  · apply pendingTail_setValidatorAt_of found set (fun beyond _ => ?_) tail
     have lower : old.activationEligibilityEpoch ≤ state.finalizedCheckpoint.epoch := by
       simp only [isEligibleForActivation, Bool.and_eq_true, decide_eq_true_eq,
         beq_iff_eq] at eligible
       exact eligible.1
     exact False.elim (UInt64.not_lt.mpr (UInt64.le_trans lower finalized) beyond)
-  · cases rest; exact tail
+  · exact tail
 
 /-- The actual Electra registry fold preserves a tail beyond the finalized boundary. -/
 private theorem pendingTail_processRegistryUpdatesElectra {config : Config}

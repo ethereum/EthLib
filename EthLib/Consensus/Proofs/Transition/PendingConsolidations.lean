@@ -729,41 +729,25 @@ private theorem registry_unassigned (electra : .pectra ≤ fork)
         config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) state s ∧ s.slot = state.slot)
     (fun _ _ a _ b prior ok => by
       have life : RegistryLifecycle a b := by
-        simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-        obtain ⟨v, found, ok⟩ := ok
-        split at ok
-        · simp only [bind_ok_iff, liftAccessor_ok] at ok
-          obtain ⟨_, _, written⟩ := ok
-          exact .setValidatorAt found written ⟨fun _ => rfl, fun _ => rfl⟩
-        split at ok
-        · simp only [bind_ok_iff, liftAccessor_ok] at ok
-          obtain ⟨_, _, exited⟩ := ok
-          exact registryLifecycle_initiateValidatorExit exited
-        split at ok
-        · rename_i eligible
-          exact .setValidatorAt found (liftAccessor_ok.mp ok)
+        obtain ⟨_, found, ⟨-, _, -, written⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, eligible, written⟩ |
+            ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps ok
+        · exact .setValidatorAt found written ⟨fun _ => rfl, fun _ => rfl⟩
+        · exact registryLifecycle_initiateValidatorExit exited
+        · exact .setValidatorAt found written
             ⟨fun h => False.elim (h (activationEpoch_of_isEligibleForActivation eligible)),
               fun _ => rfl⟩
-        · cases ok; exact .refl _
+        · exact .refl _
       have step : WithdrawalKept a b ∧ WithdrawalExact a b ∧
           WithdrawalUnassigned ((getCurrentEpoch a).toNat + preset.MAX_SEED_LOOKAHEAD.toNat +
             config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) a b := by
-        simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-        obtain ⟨v, found, ok⟩ := ok
-        split at ok
-        · simp only [bind_ok_iff, liftAccessor_ok] at ok
-          obtain ⟨_, _, written⟩ := ok
-          exact ⟨setAt found written (kept_of_same rfl rfl), exact_setAt found written fun _ => rfl,
+        obtain ⟨_, found, ⟨-, _, -, written⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, written⟩ |
+            ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps ok
+        · exact ⟨setAt found written (kept_of_same rfl rfl), exact_setAt found written fun _ => rfl,
             unassigned_setAt found written fun _ => .inl rfl⟩
-        split at ok
-        · simp only [bind_ok_iff, liftAccessor_ok] at ok
-          obtain ⟨_, _, exited⟩ := ok
-          exact ⟨(exit_exact exited).1, (exit_exact exited).2, unassigned_exit exited⟩
-        split at ok
-        · exact ⟨setAt found (liftAccessor_ok.mp ok) (kept_of_same rfl rfl),
-            exact_setAt found (liftAccessor_ok.mp ok) fun _ => rfl,
-            unassigned_setAt found (liftAccessor_ok.mp ok) fun _ => .inl rfl⟩
-        · cases ok; exact ⟨of_data, exact_of_data, unassigned_of_data⟩
+        · exact ⟨(exit_exact exited).1, (exit_exact exited).2, unassigned_exit exited⟩
+        · exact ⟨setAt found written (kept_of_same rfl rfl), exact_setAt found written fun _ => rfl,
+            unassigned_setAt found written fun _ => .inl rfl⟩
+        · exact ⟨of_data, exact_of_data, unassigned_of_data⟩
       have slot : b.slot = a.slot := (frame_updateRegistryEntryElectra ok).slot
       have epoch : getCurrentEpoch a = getCurrentEpoch state := by
         simp only [getCurrentEpoch, prior.2.2.2.2]

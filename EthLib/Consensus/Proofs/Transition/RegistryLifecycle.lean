@@ -983,23 +983,13 @@ theorem registryLifecycle_processRegistryUpdates
   by_cases electra : .pectra ≤ fork
   · refine processRegistryUpdates_invariant_of_electra electra (RegistryLifecycle state)
       (fun _ _ state _ _ before ok => before.trans ?_) (.refl state) computed
-    simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨validator, found, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, set⟩ := ok
-      exact .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, exited⟩ := ok
-      exact registryLifecycle_initiateValidatorExit exited
-    split at ok
-    · rename_i eligible
-      rw [liftAccessor_ok] at ok
-      have far := activationEpoch_of_isEligibleForActivation eligible
-      exact .setValidatorAt found ok ⟨fun set => absurd far set, fun _ => rfl⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at ok
-      exact ok ▸ .refl _
+    obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, eligible, set⟩ |
+        ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps ok
+    · exact .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩
+    · exact registryLifecycle_initiateValidatorExit exited
+    · have far := activationEpoch_of_isEligibleForActivation eligible
+      exact .setValidatorAt found set ⟨fun set => absurd far set, fun _ => rfl⟩
+    · exact .refl _
   obtain ⟨updated, _, updatedOk, _, activated⟩ :=
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) computed
   -- Before Electra the registry is within its limit, far below `2^64`.
