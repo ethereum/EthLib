@@ -1,8 +1,9 @@
 module
 
 public import EthLib.Networking.Proofs.Discv5.Node
-public import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fin.Tuple.Basic
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
@@ -10,36 +11,23 @@ import Mathlib.Algebra.BigOperators.Intervals
 
 How often the nonces of one discv5 session repeat once its 32-bit counter wraps.
 
-Source: the section [Packet Encoding][wire] of `discv5-wire.md`.
+Source: the section [Session Cache][theory] of `discv5-theory.md` for the layout of the nonce.
 
-[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#packet-encoding
+The section [Protocol Header][wire] of `discv5-wire.md` requires a unique nonce per message.
+
+[theory]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#session-cache
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#protocol-header
 -/
 
 public section
 
 namespace EthLib.Networking.Discv5
 
-/-- Two messages of a session share a counter exactly when `2^32` divides their distance. -/
-theorem counter_add_eq_iff (c : UInt32) (i j : Nat) :
-    c + UInt32.ofNat i = c + UInt32.ofNat j ↔ i % 2 ^ 32 = j % 2 ^ 32 := by
-  rw [UInt32.add_right_inj, ← UInt32.toNat_inj]
-  simp [UInt32.toNat_ofNat']
-
-/-- Two nonces are equal exactly when their counters and their last 8 bytes are. -/
-theorem counterNonce_eq_iff {c1 c2 : UInt32} {t1 t2 : Vector UInt8 8} :
-    counterNonce c1 t1 = counterNonce c2 t2 ↔ c1 = c2 ∧ t1 = t2 := by
-  constructor
-  · intro h
-    by_cases hc : c1 = c2
-    · exact ⟨hc, (Vector.append_inj h).2⟩
-    · exact absurd h (counterNonce_ne hc t1 t2)
-  · rintro ⟨rfl, rfl⟩
-    rfl
-
 /-- Of `n` messages, at most `(n - 1 - i) / 2^32` later ones share the counter of message `i`. -/
 private theorem card_later_same_counter_le (c : UInt32) {n : Nat} (i : Fin n) :
     ((Finset.univ : Finset (Fin n)).filter
-      (fun j => i < j ∧ c + UInt32.ofNat i = c + UInt32.ofNat j)).card ≤ (n - 1 - i) / 2 ^ 32 := by
+      (fun j => i < j ∧ c + UInt32.ofNat i = c + UInt32.ofNat j)).card ≤
+      (n - 1 - i) / 2 ^ 32 := by
   -- A later message at distance `2^32 (k + 1)` maps to `k`.
   have key := Finset.card_le_card_of_injOn (fun j : Fin n => ((j : Nat) - i) / 2 ^ 32 - 1)
     (s := (Finset.univ : Finset (Fin n)).filter
@@ -58,10 +46,12 @@ private theorem card_later_same_counter_le (c : UInt32) {n : Nat} (i : Fin n) :
     apply Fin.ext
     omega
 
-/-- Of `n` messages sealed under one key, at most `n (n - 1) / 2^33` pairs share a counter. -/
+/-- Of `n` messages numbered from one counter, at most `n (n - 1) / 2^33` pairs share a counter. -/
 theorem card_same_counter_le (c : UInt32) (n : Nat) :
+    -- Count the pairs of messages `i < j` whose counters `c + i` and `c + j` are equal.
     ((Finset.univ : Finset (Fin n × Fin n)).filter
       (fun p => p.1 < p.2 ∧ c + UInt32.ofNat p.1 = c + UInt32.ofNat p.2)).card * 2 ^ 33 ≤
+      -- There are `n (n - 1) / 2` pairs in all, and one in `2^32` at most share a counter.
       n * (n - 1) := by
   -- Count the pairs by their earlier message.
   have split : ((Finset.univ : Finset (Fin n × Fin n)).filter
@@ -81,7 +71,7 @@ theorem card_same_counter_le (c : UInt32) (n : Nat) :
         rw [← Finset.sum_mul, Fin.sum_univ_eq_sum_range (fun i => n - 1 - i) n, reflect,
           Finset.sum_range_id_mul_two]
 
-/-- At most `2^(64 (n - 1))` choices of the random bytes give two fixed messages equal ones. -/
+/-- At most `2^(64 (n - 1))` choices of random bytes give two fixed messages the same 8 bytes. -/
 private theorem card_same_tail_le {n : Nat} {i j : Fin n} (hij : i ≠ j) :
     ((Finset.univ : Finset (Fin n → Fin 8 → Fin 256)).filter (fun t => t i = t j)).card ≤
       2 ^ (64 * (n - 1)) := by
@@ -104,7 +94,7 @@ private theorem card_same_tail_le {n : Nat} {i j : Fin n} (hij : i ≠ j) :
     rw [← Fin.insertNth_self_removeNth j t, ← Fin.insertNth_self_removeNth j t', hj]
     exact congrArg _ h
 
-/-- At most `n^2 / 2^97` of the choices of the random bytes of `n` messages repeat a nonce. -/
+/-- A fraction at most `n (n - 1) / 2^97` of the random bytes for `n` messages repeat a nonce. -/
 theorem card_nonce_repeat_le (c : UInt32) (n : Nat) :
     -- Count the choices `t` of 8 bytes per message under which two messages share a nonce.
     ((Finset.univ : Finset (Fin n → Fin 8 → Fin 256)).filter (fun t => ∃ i j : Fin n, i < j ∧
@@ -153,34 +143,5 @@ theorem card_nonce_repeat_le (c : UInt32) (n : Nat) :
     calc _ ≤ S.card * 2 ^ (64 * m) * 2 ^ 97 := Nat.mul_le_mul_right _ total
       _ = S.card * 2 ^ 33 * 2 ^ (64 * (m + 1)) := by ring
       _ ≤ _ := Nat.mul_le_mul_right _ pairs
-
-/-- Along `n` messages that a node seals one after another, the counter rises by one each time. -/
-theorem decode_sealInSession_run {node : LocalNode} {peer : NodeId} {n : Nat}
-    {rand : Nat → Randoms} {plaintext : Nat → ByteArray} {session : Nat → Session}
-    {bytes : Nat → ByteArray}
-    -- Message `i` is sealed in session `i`, which gives session `i + 1`.
-    (run : ∀ i < n, sealInSession node (rand i) peer (session i) (plaintext i) =
-      .ok (bytes i, session (i + 1)))
-    -- Take one of the messages.
-    {i : Nat} (hi : i < n) :
-    -- Its nonce holds the first counter plus `i`, and its own random bytes.
-    ∃ message, Packet.decode peer (bytes i) =
-      .ok { maskingIv := (rand i).maskingIv
-            header :=
-              { nonce := counterNonce ((session 0).counter + UInt32.ofNat i) (rand i).nonceTail
-                authdata := .message node.nodeId }
-            message } := by
-  have counter : ∀ i ≤ n, (session i).counter = (session 0).counter + UInt32.ofNat i := by
-    intro i
-    induction i with
-    | zero => intro _; simp
-    | succ i ih =>
-      intro hi
-      rw [counter_sealInSession (run i (by omega)), ih (by omega), UInt32.add_assoc]
-      congr 1
-      apply UInt32.toNat_inj.mp
-      simp [UInt32.toNat_ofNat', UInt32.toNat_add]
-  rw [← counter i (by omega)]
-  exact decode_sealInSession (run i hi)
 
 end EthLib.Networking.Discv5

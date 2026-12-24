@@ -19,6 +19,7 @@ Properties of the session states of a discv5 node.
 - A handshake that opens removes its challenge, so the same packet sent again at once is ignored.
 - After a handshake run by both nodes, each opens what the other seals.
 - Two packets sealed at two counters of a session carry two different nonces.
+- Along messages sealed one after another, message `i` takes the first counter plus `i`.
 -/
 
 @[expose] public section
@@ -851,6 +852,17 @@ theorem counterNonce_ne {c1 c2 : UInt32} (differ : c1 ≠ c2) (t1 t2 : Vector UI
   apply UInt32.toNat_inj.mp
   omega
 
+/-- Two nonces are equal exactly when their counters and their last 8 bytes are. -/
+theorem counterNonce_eq_iff {c1 c2 : UInt32} {t1 t2 : Vector UInt8 8} :
+    counterNonce c1 t1 = counterNonce c2 t2 ↔ c1 = c2 ∧ t1 = t2 := by
+  constructor
+  · intro h
+    by_cases hc : c1 = c2
+    · exact ⟨hc, (Vector.append_inj h).2⟩
+    · exact absurd h (counterNonce_ne hc t1 t2)
+  · rintro ⟨rfl, rfl⟩
+    rfl
+
 /-- Sealing a message raises the counter of the session by one. -/
 theorem counter_sealInSession {node : LocalNode} {rand : Randoms} {peer : NodeId}
     {session next : Session} {plaintext bytes : ByteArray}
@@ -858,15 +870,55 @@ theorem counter_sealInSession {node : LocalNode} {rand : Randoms} {peer : NodeId
     next.counter = session.counter + 1 := by
   rw [sealInSession_next h]
 
+/-- The counters `c + i` and `c + j` are equal exactly when `i` and `j` agree modulo `2^32`. -/
+theorem counter_add_eq_iff (c : UInt32) (i j : Nat) :
+    c + UInt32.ofNat i = c + UInt32.ofNat j ↔ i % 2 ^ 32 = j % 2 ^ 32 := by
+  rw [UInt32.add_right_inj, ← UInt32.toNat_inj]
+  simp [UInt32.toNat_ofNat']
+
 /-- The counters of messages sealed one after another differ while fewer than `2^32` are sealed. -/
 theorem counter_add_ne {c : UInt32} {i j : Nat} (hi : i < 2 ^ 32) (hj : j < 2 ^ 32)
     (differ : i ≠ j) : c + UInt32.ofNat i ≠ c + UInt32.ofNat j := by
-  intro h
-  apply differ
-  have h' := congrArg UInt32.toNat ((UInt32.add_right_inj c).mp h)
-  rw [UInt32.toNat_ofNat_of_lt' (by simpa using hi),
-    UInt32.toNat_ofNat_of_lt' (by simpa using hj)] at h'
-  omega
+  rw [ne_eq, counter_add_eq_iff, Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj]
+  exact differ
+
+/-- Along messages sealed one after another, the counter of session `i` is the first plus `i`. -/
+theorem counter_sealInSession_run {node : LocalNode} {peer : NodeId} {n : Nat}
+    {rand : Nat → Randoms} {plaintext : Nat → ByteArray} {session : Nat → Session}
+    {bytes : Nat → ByteArray}
+    -- Message `i` is sealed in session `i`, which gives session `i + 1`.
+    (run : ∀ i < n, sealInSession node (rand i) peer (session i) (plaintext i) =
+      .ok (bytes i, session (i + 1)))
+    -- Take one of the sessions of the run, the last one included.
+    {i : Nat} (hi : i ≤ n) :
+    -- Its counter is the first counter plus `i`.
+    (session i).counter = (session 0).counter + UInt32.ofNat i := by
+  induction i with
+  | zero => simp
+  | succ k ih =>
+    rw [counter_sealInSession (run k (by omega)), ih (by omega), UInt32.add_assoc]
+    congr 1
+    apply UInt32.toNat_inj.mp
+    simp [UInt32.toNat_ofNat', UInt32.toNat_add]
+
+/-- Of `n` messages sealed one after another, packet `i` has the first counter plus `i`. -/
+theorem decode_sealInSession_run {node : LocalNode} {peer : NodeId} {n : Nat}
+    {rand : Nat → Randoms} {plaintext : Nat → ByteArray} {session : Nat → Session}
+    {bytes : Nat → ByteArray}
+    -- Message `i` is sealed in session `i`, which gives session `i + 1`.
+    (run : ∀ i < n, sealInSession node (rand i) peer (session i) (plaintext i) =
+      .ok (bytes i, session (i + 1)))
+    -- Take one of the messages.
+    {i : Nat} (hi : i < n) :
+    -- Its nonce holds the first counter plus `i`, and its own random bytes.
+    ∃ message, Packet.decode peer (bytes i) =
+      .ok { maskingIv := (rand i).maskingIv
+            header :=
+              { nonce := counterNonce ((session 0).counter + UInt32.ofNat i) (rand i).nonceTail
+                authdata := .message node.nodeId }
+            message } := by
+  rw [← counter_sealInSession_run run (Nat.le_of_lt hi)]
+  exact decode_sealInSession (run i hi)
 
 /-- Two packets sealed from two session states with different counters carry different nonces.
 

@@ -4218,7 +4218,10 @@ Where a networking source gives a number no width, EthLib picks one, and this se
   After a wrap, two nonces of one session repeat only if they share the counter and the 8 random bytes.
   Of `n` messages sealed under one key, at most `n (n - 1) / 2^33` pairs share a counter (`card_same_counter_le`, `Networking/Proofs/Discv5/NonceWrap.lean`).
   So with uniform random bytes the chance of any repeat is at most `n (n - 1) / 2^97`, which is below `2^-17` after `2^40` messages.
-  `card_nonce_repeat_le` (same file) states this as a count of the choices of the random bytes, and `decode_sealInSession_run` that the packets of a node carry these nonces.
+  `card_nonce_repeat_le` (same file) states this as a count of the choices of the random bytes, and `decode_sealInSession_run` (`Networking/Proofs/Discv5/Node.lean`) that the packets of a node carry these nonces.
+  No single theorem joins the two.
+  The handshake message packet of the initiator takes counter 0 under the same key, and its session starts at 1.
+  So the bound covers it as message 0, though no theorem joins the handshake to the later messages.
   EthLib does not start a new handshake before the wrap, since the source fixes no limit.
   The random bytes are an input, so uniqueness rests on the caller drawing them at random.
 - The Altair message ID writes the topic length in 8 bytes, and keeps the low 64 bits of a length of `2^64` or more (`Networking/Gossip/MessageId.lean`).
