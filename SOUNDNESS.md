@@ -2595,7 +2595,7 @@ The frame halts out of gas, or in a static frame on the error of a write in a st
 Neither error aborts the run.
 The halt keeps the frame from before the step, so it keeps the substate without the access to the beneficiary.
 Before Glamsterdam no check comes before the access to the beneficiary and its read, and a later halt keeps both.
-That state differs from the starting one when the beneficiary was cold or not read before, so no rule of this kind covers it.
+Its substate differs from the starting one when the beneficiary was cold, and its state when the beneficiary was not read before, so no rule of this kind covers it.
 The halt tactic does not apply this rule, since its premise on the gas reads the substate.
 The rule leaves out a step that passes that check and then fails on the charge for a beneficiary that gets an account.
 That charge adds 9000 for the write of the account (EIP-8038 §SELFDESTRUCT) and its state gas (EIP-8037), after the read of the beneficiary.
