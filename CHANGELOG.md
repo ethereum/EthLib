@@ -6911,7 +6911,7 @@ Not yet released.
 
 ### Additions
 
-- In Lean, `splitNodes` (new, `Networking/Discv5/Exchange.lean`) gives the NODES messages that carry the records of an answer, a given number of records in each ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+- In Lean, `splitNodes` (new, `Networking/Discv5/Exchange.lean`) gives the NODES messages that carry the records of an answer, a given number of records in each ([#7258](https://github.com/ethereum/EthLib/pull/7258)).
   It follows NODES Response of `discv5-wire.md`, which allows several NODES messages for one query and fixes no count of records per message.
   `splitRecords` (new, same file) cuts the records into groups of that count, which must be positive, and an empty answer still gets one message.
   Every message has the request ID and, as `total`, the number of messages.
