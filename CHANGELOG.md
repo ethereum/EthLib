@@ -12,12 +12,15 @@ Not yet released.
 - In Lean, LOG0 to LOG4, RETURN, and REVERT from Byzantium with less gas than their price with the growth of memory halt the frame.
   `price_shortG_of_log`, `price_shortG_of_return`, `price_shortG_of_revert` and their `Spec` forms `price_short_of_log`, `price_short_of_return` and `price_short_of_revert` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
   The premises are the opcode at a program counter inside the code, the words on top of the stack, gas below a price, and for REVERT the fork, Byzantium or later (EIP-140).
-  For LOGn those words are the start, the size and the `n` topics; for RETURN and REVERT they are the start and the size.
+  For LOGn those words are the start, the size and the `n` topics.
+  For RETURN and REVERT they are the start and the size.
   The frame of LOGn may be static.
   The price of LOGn is `G_log` of 375 plus `G_logtopic` of 375 for each topic and `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
-  The price of RETURN and REVERT is `G_zero` of 0 (EIP-140 §Specification for REVERT).
+  The price of RETURN and REVERT is `G_zero` of 0 (Yellow Paper Appendix G; EIP-140 §Specification for REVERT).
   Each adds the price of the growth of memory (C_mem, Yellow Paper Appendix H.1).
-  `returnStep_eq_error_of_gas_lt` (new, same file) states the failure of the step of RETURN, which the rule for REVERT reaches through `revertStep_eq`; the rule for LOG uses `logStep_of_gas_lt`.
+  `returnStep_eq_error_of_gas_lt` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) states the failure of the step of RETURN.
+  The rule for REVERT reaches it through `revertStep_eq`, and the rule for LOG uses `logStep_of_gas_lt`.
+  REVERT short of its price halts out of gas and does not revert (EIP-140 §Specification).
   LOGn charges before it checks for a static frame, so it fails out of gas in a static frame too, where the Yellow Paper halts by `Z` whatever the gas.
 
 - In Lean, from Gloas, the chain from the anchor block to any node of a fork choice store has the shape that the serving rule for envelopes by range takes ([#7314](https://github.com/ethereum/EthLib/pull/7314)).
