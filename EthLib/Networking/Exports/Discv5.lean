@@ -314,6 +314,7 @@ def tableOf (ownId : NodeId) (entries : List (ByteArray × ByteArray × Bool)) :
     let entry : Entry := { id := ← nodeIdOf id, record := ← recordItemOf record, verified }
     match table.insert entry with
     | .updated next => pure next
+    -- Not in the source: the export does not revalidate, so a node past a full bucket is refused.
     | .full _ => rejectArgument none "the bucket of a node is full"
 
 /-- The records that a node returns for a FINDNODE, as their RLP bytes. -/
@@ -328,6 +329,8 @@ def findnodeResultOf (args : ByteArray × ByteArray × List (ByteArray × ByteAr
 /-- The records that a node returns for a FINDNODE, from its node ID, its record and its table.
 
 The table holds the nodes that the node has seen, in order, each with its record and flag.
+
+A node with the own node ID is left out of the table.
 
 A full bucket, or bytes that are not one RLP item, come back with code 0. -/
 @[export eth_discv5_findnode_result]

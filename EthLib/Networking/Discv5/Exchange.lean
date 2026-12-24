@@ -76,13 +76,18 @@ def FINDNODE_RESULT_LIMIT : Nat := 16
 
 /-- The records that a node returns for a FINDNODE, from its own record and its node table.
 
-Only nodes whose liveness the node has verified are relayed, and at most 16 records in all. -/
+It follows [§FINDNODE Request][findnode], with at most 16 records.
+
+It relays only verified nodes, as [§Table Maintenance In Practice][maintenance] asks.
+
+[findnode]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#findnode-request-0x03
+[maintenance]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#table-maintenance-in-practice -/
 def findnodeResult (ownRecord : Item) (table : Table) (distances : List Nat) : List Item :=
   -- When distance 0 is requested, the result set should contain the recipient's current record.
   --
   -- Not in the source: EthLib puts that record first, so that the limit never cuts it.
   let own := if distances.contains 0 then [ownRecord] else []
-  -- The recipient collects nodes from its local node table according to the requested distances.
+  -- The recipient should create the result set from its node table, by the requested distances.
   --
   -- Not in the source: each distance counts once, in the order of the request.
   let collected := distances.eraseDups.flatMap fun d =>
@@ -92,9 +97,11 @@ def findnodeResult (ownRecord : Item) (table : Table) (distances : List Nat) : L
       --
       -- Not in the source: a bucket gives its nodes from the least to the most recently seen.
       ((table.buckets[d - 1]'(by omega)).entries.filter (·.verified)).map (·.record)
-    -- A larger distance has no node.
+    -- Distance 0 is the own record, added above, and a distance above 256 has no node.
     else []
-  -- Implementations should limit the number of nodes in the result set.
+  -- Implementations should limit the number of nodes in the result set, recommended 16.
+  --
+  -- Not in the source: the limit keeps the first 16 records, in the order above.
   (own ++ collected).take FINDNODE_RESULT_LIMIT
 
 /-- The NODES answers that a node keeps for its FINDNODE, among the messages that it receives.

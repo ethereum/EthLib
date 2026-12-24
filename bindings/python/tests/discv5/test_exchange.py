@@ -119,6 +119,11 @@ def test_rejects_bytes_that_are_no_rlp_item() -> None:
 # Each expected list is built here from those rules and from the order in which nodes are seen.
 
 
+def _distance(a: bytes, b: bytes) -> int:
+    # The logarithmic distance: the bit length of the XOR of the two IDs.
+    return (int.from_bytes(a, "big") ^ int.from_bytes(b, "big")).bit_length()
+
+
 def _entries_by_distance(count: int) -> dict[int, list[tuple[bytes, bytes, bool]]]:
     # Verified entries from test keys, grouped by distance from NODE_ID, 16 per bucket at most.
     groups: dict[int, list[tuple[bytes, bytes, bool]]] = {}
@@ -126,7 +131,7 @@ def _entries_by_distance(count: int) -> dict[int, list[tuple[bytes, bytes, bool]
     while sum(len(g) for g in groups.values()) < count:
         record = _record(secret)
         node_id = enr.node_id(record)
-        group = groups.setdefault(discv5.log_distance(NODE_ID, node_id), [])
+        group = groups.setdefault(_distance(NODE_ID, node_id), [])
         if len(group) < 16:
             group.append((node_id, record, True))
         secret += 1
@@ -150,8 +155,21 @@ def test_findnode_gives_the_verified_nodes_at_a_distance() -> None:
 
 def test_findnode_skips_unverified_nodes() -> None:
     node_id, record, _ = ENTRIES[0]
-    distance = discv5.log_distance(NODE_ID, node_id)
+    distance = _distance(NODE_ID, node_id)
     assert discv5.findnode_result(NODE_ID, RECORD, [(node_id, record, False)], [distance]) == []
+
+
+def test_findnode_keeps_the_verified_nodes_among_unverified_ones() -> None:
+    distance, group = next((d, g) for d, g in GROUPS.items() if len(g) >= 3)
+    first, second, third = group[:3]
+    entries = [first, (second[0], second[1], False), third]
+    result = discv5.findnode_result(NODE_ID, RECORD, entries, [distance])
+    assert result == [first[1], third[1]]
+
+
+def test_findnode_leaves_out_the_own_id() -> None:
+    assert discv5.findnode_result(NODE_ID, RECORD, [(NODE_ID, RECORD, True)], [0]) == [RECORD]
+    assert discv5.findnode_result(NODE_ID, RECORD, [(NODE_ID, RECORD, True)], [1]) == []
 
 
 def test_findnode_counts_a_repeated_distance_once() -> None:

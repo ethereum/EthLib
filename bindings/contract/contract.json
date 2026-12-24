@@ -3588,7 +3588,7 @@
    "errors": [],
    "error_class": "Discv5Error",
    "docstring":
-   "The records that a node returns for a FINDNODE, from its node ID, its record and its table.\n\nThe table holds the nodes that the node has seen, in order, each with its record and flag.\n\nA full bucket, or bytes that are not one RLP item, come back with code 0."},
+   "The records that a node returns for a FINDNODE, from its node ID, its record and its table.\n\nThe table holds the nodes that the node has seen, in order, each with its record and flag.\n\nA node with the own node ID is left out of the table.\n\nA full bucket, or bytes that are not one RLP item, come back with code 0."},
   {"summary":
    "A node's state after a packet from an endpoint, and the packets it sends back.",
    "signature":
