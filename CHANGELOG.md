@@ -20,6 +20,11 @@ Not yet released.
   `Aes.Gcm.size_gctr` (new, same file) states that GCTR keeps the length of its input.
   No existing statement changes.
 
+- In Lean, `Run.finalized_of_delayed_included` (new, `Consensus/Proofs/Transition/DelayedFinality.lean`) gives the final checkpoint after three epochs when the second quorum can arrive one epoch late.
+  The second checkpoint replaces the first exactly when both later epochs pass `CurrentTargetQuorum` (new, same file) at their own ends.
+  `advanceSlotAcross_justification_steps` (new, `Consensus/Proofs/Transition/FfgSlotSteps.lean`) exposes both justified checkpoints after the slot step.
+  No existing public statement changes.
+
 - In Lean, `Execution.slotPaymentReleased_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) proves that the end of the next epoch queues a funded Gloas proposer payment at quorum ([#7241](https://github.com/ethereum/EthLib/pull/7241)).
   Callers can give the tracked voters' target votes in blocks of the same run in place of their final participation flags.
   `Run.targetFlag_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) covers a vote included in its own epoch or in the following one.
