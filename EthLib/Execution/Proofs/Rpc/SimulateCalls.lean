@@ -16,7 +16,7 @@ Take a simulation whose blocks are each from Glamsterdam or without transactions
 
 It gives the same answer with transfers traced or not.
 
-Before Glamsterdam, tracing inserts transfer logs from `0xee…ee` among the logs of each call.
+Before Glamsterdam, tracing can insert transfer logs from `0xee…ee` among the logs of each call.
 -/
 
 @[expose] public section

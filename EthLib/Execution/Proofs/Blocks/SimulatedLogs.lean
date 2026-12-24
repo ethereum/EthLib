@@ -65,11 +65,7 @@ theorem applyTransactions_simulatedLogsExtend {env : BlockEnvironment fork} {bod
   rw [hResults, hReceipts]
   exact List.rel_append hBefore (.cons hLogs .nil)
 
-/-- At every fork, the simulated logs of each result of a block extend the logs of its receipt.
-
-The inserted logs are transfer logs from `0xee…ee`, before Glamsterdam only.
-
-The logs of the receipt keep their order. -/
+/-- At every fork, the simulated logs of each result of a block extend the logs of its receipt. -/
 theorem runBody_simulatedLogsExtend {chain : BlockChain} {block : Block fork Transaction}
     {overrides : BodyOverrides} {blobGasPrice : Option Nat} {bodyResult : BodyResult fork}
     -- The body runs with `bodyResult`.

@@ -8,9 +8,11 @@ public import EthLib.Execution.Proofs.Evm.Call.TransferLog
 
 A frame keeps two lists of logs: its own, and those that a simulation reports.
 
-A message whose simulated list is its logs with transfer logs from `0xee…ee` inserted ends so.
+A message that starts with its simulated logs extending its logs ends with them extending its logs.
 
-Only a move of ether before Glamsterdam inserts one, so from Glamsterdam equal lists stay equal.
+Extending means inserting transfer logs from `0xee…ee`, which only a move before Glamsterdam does.
+
+So from Glamsterdam, a message that starts with equal lists ends with equal lists.
 -/
 
 @[expose] public section
@@ -36,9 +38,9 @@ inductive SimulatedLogsExtend (fork : Fork) : List Blocks.Log → List Blocks.Lo
   | keep {simulated logs : List Blocks.Log} (log : Blocks.Log) :
       SimulatedLogsExtend fork simulated logs →
       SimulatedLogsExtend fork (log :: simulated) (log :: logs)
-  /-- Before Glamsterdam, a transfer log from `0xee…ee` heads the simulated list only. -/
+  /-- Before Glamsterdam, a transfer log of a positive amount heads the simulated list only. -/
   | insert {simulated logs : List Blocks.Log} (before : fork < .glamsterdam)
-      (sender recipient : Address) (amount : U256) :
+      (sender recipient : Address) (amount : U256) (positive : amount ≠ 0) :
       SimulatedLogsExtend fork simulated logs →
       SimulatedLogsExtend fork
         (transferLog sender recipient amount SIMULATED_TRANSFER_ADDRESS :: simulated) logs
@@ -57,7 +59,8 @@ protected theorem append {simulated logs simulated' logs' : List Blocks.Log}
   induction h with
   | nil => exact h'
   | keep log _ ih => exact .keep log ih
-  | insert before sender recipient amount _ ih => exact .insert before sender recipient amount ih
+  | insert before sender recipient amount positive _ ih =>
+    exact .insert before sender recipient amount positive ih
 
 /-- The logs keep their order in the simulated list. -/
 protected theorem sublist {simulated logs : List Blocks.Log}
@@ -65,7 +68,7 @@ protected theorem sublist {simulated logs : List Blocks.Log}
   induction h with
   | nil => exact .slnil
   | keep log _ ih => exact ih.cons_cons log
-  | insert _ _ _ _ _ ih => exact ih.cons _
+  | insert _ _ _ _ _ _ ih => exact ih.cons _
 
 /-- From Glamsterdam, an extension inserts nothing. -/
 theorem eq_of_glamsterdam (hfork : fork ≥ .glamsterdam) {simulated logs : List Blocks.Log}
@@ -73,7 +76,7 @@ theorem eq_of_glamsterdam (hfork : fork ≥ .glamsterdam) {simulated logs : List
   induction h with
   | nil => rfl
   | keep log _ ih => rw [ih]
-  | insert before _ _ _ _ _ => exact absurd hfork (Nat.not_le_of_lt before)
+  | insert before _ _ _ _ _ _ => exact absurd hfork (Nat.not_le_of_lt before)
 
 /-- When no log comes from `0xee…ee`, the logs are the simulated logs from other addresses. -/
 theorem eq_filter {simulated logs : List Blocks.Log} (h : SimulatedLogsExtend fork simulated logs)
@@ -86,7 +89,7 @@ theorem eq_filter {simulated logs : List Blocks.Log} (h : SimulatedLogsExtend fo
   | keep log _ ih =>
     rw [List.filter_cons_of_pos (by simpa using noSimulatedAddress log List.mem_cons_self),
       ih fun other member => noSimulatedAddress other (List.mem_cons_of_mem _ member)]
-  | insert _ _ _ _ _ ih =>
+  | insert _ _ _ _ _ _ ih =>
     rw [List.filter_cons_of_neg (by simp [transferLog]), ih noSimulatedAddress]
 
 /-- A move of ether keeps an extension, at every fork. -/
@@ -109,8 +112,9 @@ theorem pushTransfer {simulated logs : Array Blocks.Log}
     unfold pushSimulatedTransferLog
     simp only [hfork, ↓reduceIte]
     split
-    · simpa only [Array.toList_push, List.append_nil] using
-        h.append (.insert before sender recipient amount .nil)
+    · rename_i moved
+      simpa only [Array.toList_push, List.append_nil] using
+        h.append (.insert before sender recipient amount moved.1 .nil)
     · exact h
 
 end SimulatedLogsExtend
