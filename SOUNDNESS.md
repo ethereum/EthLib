@@ -4216,8 +4216,9 @@ Where a networking source gives a number no width, EthLib picks one, and this se
   [`discv5-theory.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#session-cache) recommends the counter in the first 32 bits and random data in the other 64.
   It limits the messages per key without a number.
   After a wrap, two nonces of one session repeat only if they share the counter and the 8 random bytes.
-  Of `n` messages sealed under one key, at most `n^2 / 2^33` pairs share a counter.
-  So with uniform random bytes the chance of any repeat is at most `n^2 / 2^97`, which is `2^-17` after `2^40` messages.
+  Of `n` messages sealed under one key, at most `n (n - 1) / 2^33` pairs share a counter (`card_same_counter_le`, `Networking/Proofs/Discv5/NonceWrap.lean`).
+  So with uniform random bytes the chance of any repeat is at most `n (n - 1) / 2^97`, which is below `2^-17` after `2^40` messages.
+  `card_nonce_repeat_le` (same file) states this as a count of the choices of the random bytes, and `decode_sealInSession_run` that the packets of a node carry these nonces.
   EthLib does not start a new handshake before the wrap, since the source fixes no limit.
   The random bytes are an input, so uniqueness rests on the caller drawing them at random.
 - The Altair message ID writes the topic length in 8 bytes, and keeps the low 64 bits of a length of `2^64` or more (`Networking/Gossip/MessageId.lean`).
