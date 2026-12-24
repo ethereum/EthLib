@@ -629,7 +629,7 @@ theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal
     (hFork : v.canonical[i + 1].fork < .glamsterdam)
     -- The conversion of the block to receipt objects succeeds with `infos`.
     {infos : List ReceiptInfo} (h : v.canonical[i + 1].receiptInfos v.config = .ok infos) :
-    -- The sum equals the gas in the header, including zero for an empty block.
+    -- The sum equals the gas in the header.
     (infos.map (·.gasUsed)).sum = v.canonical[i + 1].block.header.gasUsed := by
   obtain ⟨hst, result, hbody, hreceipts, -⟩ := hv.follows i hi
   obtain ⟨run, -⟩ := stateTransition_steps hst

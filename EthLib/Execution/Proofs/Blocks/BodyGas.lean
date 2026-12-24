@@ -132,11 +132,13 @@ theorem applyTransactions_execution_of_lt {env : BlockEnvironment fork} {body : 
   dsimp only
   omega
 
-/-- Before Glamsterdam, the gas used of a body that runs is the cumulative gas of its transactions.
+/-- Before Glamsterdam, the gas a body that runs counts for its header is the cumulative gas.
 
-Sections 12.2 and 12.3 of the [Yellow Paper][yp], Shanghai version, ask for it.
+With the output checks, it gives the header equation of the [Yellow Paper][yp], Shanghai version.
 
-The Specification of [EIP-1559][e1559] checks it at the end of a block.
+Sections 12.2 and 12.3 there state that equation.
+
+The Specification of [EIP-1559][e1559] checks the same equation at the end of a block.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [e1559]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1559.md#specification -/
