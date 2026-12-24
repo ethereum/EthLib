@@ -13510,8 +13510,13 @@ A simulation that lifts the cap of `2^24` loses the bound in bytes, but each fra
 From Tangerine Whistle, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`).
 So the depth bound grows with that gas.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
-Before Tangerine Whistle no theorem bounds the gas or the depth of a frame beyond the limit of 1024.
-Before that fork a call passes on all the gas it asks for, with the stipend if it sends value, and a creation all the gas it has left.
+Before Tangerine Whistle a call passes on all the gas it asks for, with the stipend if it sends value, and a creation all the gas it has left.
+At every fork, a step of a running frame still gives the message it sends less gas than the frame holds (`step_decreases`, `Evm/Interpreter.lean`).
+A call first pays its extra price, which is positive and exceeds the stipend when the call sends value.
+A creation first pays its base price.
+So at every fork each frame of a transaction holds at most the execution gas of the transaction with the price of its memory (`processTransactionWith_inv_of_gas_le`, `Proofs/Transactions/Depth.lean`).
+Before Tangerine Whistle no theorem bounds the depth of a frame beyond the limit of 1024.
+Before Fusaka no fixed number bounds the memory of a frame in bytes, because no rule caps the gas of a transaction.
 
 A run of slots of the consensus state transition divides by constants of the preset and of the configuration, such as the slots of an epoch, the increment of an effective balance and the quotient of the churn limit.
 Python's integer division and remainder raise an error on a zero divisor, so the specification fails there.
