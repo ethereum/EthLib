@@ -9680,12 +9680,12 @@ The branches split from a common state at Electra or later, and may cross the up
 That state has the invariant that every chain from genesis keeps (`Run.invariant`).
 At least one branch has finalized no epoch that starts at or after the slot of that state.
 This is stricter than finality without conflict, since both branches can finalize a later epoch whose checkpoint is their common block.
-No deposit of the old Eth1 mechanism may remain at that state.
+No further deposit from the old Eth1 mechanism can enter through a block after the common state.
 In Electra this means that the deposit index has reached the start index of the deposit requests, not only the deposit count of the last vote.
 The two branches may process pending deposits at different paces.
 `processAttesterSlashing_eq_noneSlashed_iff_of_branches` (`DirectSafety/Includable.lean`) uses this in place of the condition on the keys, and `processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks` (same file) states it for checks that blocks accepted, and for a slashing tested at a state inside a block.
 It does not say that the block contains that slashing.
-No theorem covers two branches across the upgrade to Gloas.
+The branch-prefix theorem does not cover branches that cross the upgrade to Gloas.
 There a pending deposit can become a builder on one branch and a validator on the other.
 `isValidIndexedAttestation_atFork_of_signerKeys` (`Consensus/Proofs/Transition/ValidatorKeys.lean`) lets the other state be at another fork.
 It carries an indexed attestation valid in a state of one fork to the other fork, with `IndexedAttestation.atFork` (`Consensus/Proofs/Containers/Attestation.lean`), which keeps its indices, data and signature.
