@@ -142,8 +142,7 @@ private theorem Marked.of_blockFrame {fork : Fork} {state after : BeaconState pr
     (frame : BlockFrame state after) {slot : Slot} {v : ValidatorIndex}
     (marked : Marked state slot v) : Marked after slot v := by
   intro altair current side
-  have epoch : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
+  have epoch : getCurrentEpoch after = getCurrentEpoch state := frame.epochs.1
   rw [paymentSide_congr epoch] at side
   obtain ⟨flagged, inside⟩ := marked altair current side
   refine ⟨fun zero => ?_, Nat.lt_of_lt_of_le inside frame.registryGrows⟩
@@ -1078,8 +1077,7 @@ private theorem Voted.of_blockFrame {fork : Fork} {state after : BeaconState pre
     (frame : BlockFrame state after) {slot : Slot} {v : ValidatorIndex}
     (voted : Voted after slot v) : Voted state slot v := by
   obtain ⟨altair, current, flags, side, found, nonzero⟩ := voted
-  have epoch : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
+  have epoch : getCurrentEpoch after = getCurrentEpoch state := frame.epochs.1
   rw [paymentSide_congr epoch] at side
   refine ⟨altair, current, flags, side, ?_, nonzero⟩
   have kept := frame.flags altair v.toNat flags

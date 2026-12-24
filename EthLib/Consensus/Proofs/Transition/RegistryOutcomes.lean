@@ -182,8 +182,7 @@ private theorem step_cases {A : Epoch} {i : Nat}
 private theorem outcome_transport {m : BeaconState preset fork} (frame : MutatorFrame s m)
     {A : Epoch} {v w : Validator} (h : Outcome config m A v w) :
     Outcome config s A v w := by
-  have epoch : getCurrentEpoch m = getCurrentEpoch s := by
-    simp only [getCurrentEpoch, frame.slot]
+  have epoch : getCurrentEpoch m = getCurrentEpoch s := frame.epochs.1
   have elig : isEligibleForActivation m v = isEligibleForActivation s v := by
     simp only [isEligibleForActivation, frame.finalized]
   rcases h with ⟨hq, e1, summed, rfl⟩ | ⟨hq, ha, hl, hx, rfl⟩ |
@@ -221,8 +220,7 @@ private theorem fold_cases {A : Epoch}
       Except.ok.injEq] at step
     obtain ⟨a, stepOk, rfl⟩ := step
     obtain ⟨frameM, processed, unprocessed⟩ := fold_cases first k fm
-    have epoch : getCurrentEpoch m = getCurrentEpoch s := by
-      simp only [getCurrentEpoch, frameM.slot]
+    have epoch : getCurrentEpoch m = getCurrentEpoch s := frameM.epochs.1
     obtain ⟨others, atK⟩ := step_cases (epoch ▸ first) stepOk
     refine ⟨frameM.trans (frame_updateRegistryEntryElectra stepOk), ?_, ?_⟩
     · intro j hj v hv

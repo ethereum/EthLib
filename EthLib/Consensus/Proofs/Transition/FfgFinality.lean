@@ -345,11 +345,7 @@ theorem advanceSlot_slackBits
   rw [run.cachedOk, Except.ok.injEq] at cachedOk'
   subst cachedOk'
   have validators : run.cached.validators = state.validators := by rw [cachedEq]
-  have currentEq : getCurrentEpoch run.cached = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, cachedFrame.slot]
-  have previousEq : getPreviousEpoch run.cached = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := cachedFrame.epochs
   have startLe : (getCurrentEpoch state).toNat * preset.SLOTS_PER_EPOCH.toNat ≤
       state.slot.toNat := by
     rw [getCurrentEpoch_toNat]

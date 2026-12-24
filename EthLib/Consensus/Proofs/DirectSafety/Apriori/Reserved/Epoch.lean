@@ -1354,8 +1354,7 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
   have activationT : ∀ v ∈ t.validators.data, v.activationEpoch ≤ v.exitEpoch := by
     rw [kept]
     exact activationOrder
-  have epochT : getCurrentEpoch t = getCurrentEpoch s := by
-    simp only [getCurrentEpoch, (frame_processPendingConsolidations ok).slot]
+  have epochT := (frame_processPendingConsolidations ok).epochs.1
   have step : next.toNat = (getCurrentEpoch t).toNat + 1 := by
     rw [epochT]
     simpa only [UInt64.reduceToNat] using (Uint64.addChecked_ok_iff.mp nextOk).2

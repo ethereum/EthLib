@@ -597,10 +597,7 @@ private theorem pendingAtOwnEpoch_frame {anchorEpoch : Epoch} {state after : Bea
     fork}
     (holds : PendingAtOwnEpoch anchorEpoch state) (frame : PendingFrame state after) :
     PendingAtOwnEpoch anchorEpoch after := by
-  have current : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previous : getPreviousEpoch after = getPreviousEpoch state := by
-    simp only [getPreviousEpoch, current]
+  obtain ⟨current, previous⟩ := frame.epochs
   intro before recent later pending member
   rw [recentPending_pendingFrame frame] at member
   rw [current, previous] at later ⊢
@@ -613,10 +610,7 @@ private theorem pendingAtOwnEpoch_attestation {anchorEpoch : Epoch} {config : Co
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
     PendingAtOwnEpoch anchorEpoch after := by
   have frame := voteFrame_processAttestation computed
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    simp only [getPreviousEpoch, currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   obtain ⟨recent, slotEpoch, -⟩ := processAttestation_checks before computed
   obtain ⟨pending, -, dataEq, -, -, recorded, -⟩ := processAttestation_records before computed
   obtain ⟨added, same⟩ := recordPendingAttestation_lists recorded

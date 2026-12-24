@@ -247,7 +247,7 @@ private theorem kept_block {fork : Fork} {a t : BeaconState preset fork}
   have frame := frame_processBlock processed
   refine ⟨registryLifecycle_processBlock processed, .of_frame frame, ?_⟩
   exact Run.withdrawableKept_of_same_epoch (Run.nil.snoc (Step.block engine signed due ok))
-    (by simp only [getCurrentEpoch, frame.slot]) matched
+    frame.epochs.1 matched
 
 /-- A run keeps an assigned exit at its epoch and keeps a slashed key slashed.
 

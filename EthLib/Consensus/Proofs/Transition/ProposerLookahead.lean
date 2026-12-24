@@ -296,8 +296,7 @@ private theorem ChainStep.proposerLookaheadShifted {x y : ForkedBeaconState pres
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     have frame := frame_processBlock blockRun.processedOk
     have look := processBlock_proposerLookahead blockRun.processedOk
-    have epoch : getCurrentEpoch blockRun.result = getCurrentEpoch state := by
-      simp only [getCurrentEpoch, frame.slot]
+    have epoch : getCurrentEpoch blockRun.result = getCurrentEpoch state := frame.epochs.1
     unfold ProposerLookaheadShifted currentEpochStart
     refine ⟨Nat.le_of_eq (by dsimp only; rw [epoch]), fun early _ _ _ _ => ?_⟩
     dsimp only

@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a frame of the state transition keeps the current and the previous epoch, and 59 proofs read it from the frame in place of rewriting each epoch through the slot ([#7268](https://github.com/ethereum/EthLib/pull/7268)).
+  `Frame.epochs` (new, `Consensus/Proofs/Transition/Invariants.lean`) states it for every frame, and so for every block, pending, epoch, mutator and vote frame.
+  No existing statement changes.
+
 - In Lean, MCOPY from Dencun and RETURNDATACOPY from Byzantium with less gas than their price with the growth of memory halt the frame ([#7264](https://github.com/ethereum/EthLib/pull/7264)).
   `price_shortG_of_mcopy`, `price_shortG_of_returndatacopy` and their `Spec` forms `price_short_of_mcopy` and `price_short_of_returndatacopy` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
   The premises are the fork, Dencun or later for MCOPY (EIP-5656) and Byzantium or later for RETURNDATACOPY (EIP-211), the opcode at a program counter inside the code, three words on top of the stack, and gas below a price.

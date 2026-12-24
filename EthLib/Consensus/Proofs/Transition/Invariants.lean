@@ -175,6 +175,17 @@ theorem Frame.refl (state : BeaconState preset fork) : Frame state state :=
     fun _ _ _ old found => by cases old.symm.trans found; exact id, id, id,
     fun _ => id, id, id, id, id⟩
 
+/-- A frame keeps the current and the previous epoch, since it keeps the slot. -/
+theorem Frame.epochs {state after : BeaconState preset fork}
+    -- A frame relates `state` to `after`.
+    (frame : Frame state after) :
+    -- The current and the previous epoch of `after` are those of `state`.
+    getCurrentEpoch after = getCurrentEpoch state ∧
+      getPreviousEpoch after = getPreviousEpoch state := by
+  have current : getCurrentEpoch after = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, frame.slot]
+  exact ⟨current, by unfold getPreviousEpoch; rw [current]⟩
+
 theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame first second)
     (two : Frame second third) : Frame first third := by
   refine ⟨two.slot.trans one.slot, two.finalized.trans one.finalized,

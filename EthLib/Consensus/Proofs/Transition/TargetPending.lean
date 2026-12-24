@@ -118,11 +118,7 @@ theorem PendingVoted.of_pendingFrame {votes : Set (ValidatorIndex × Attestation
   intro before current pending member
   rw [recentPending_pendingFrame frame] at member
   obtain ⟨epoch, slot, source, voted⟩ := holds before current pending member
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   obtain ⟨low, high⟩ := recentEpoch_bounds state current
   have committees := CommitteesKept.of_activeKept apart (frame.active.mono low) frame.mixes low high
   rw [← epoch] at committees
@@ -144,11 +140,7 @@ theorem PendingVoted.of_processAttestation {votes : Set (ValidatorIndex × Attes
   have beforeElectra : fork < .pectra := Nat.lt_trans before (by decide)
   have committees : ∀ epoch, CommitteesKept epoch state after := CommitteesKept.of_eq
     (congrArg (·.data) registry.1) (congrArg (·.elements) registry.2)
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   -- A pending vote that was there keeps its epoch, source and votes.
   have kept : ∀ (current : Bool), ∀ pending ∈ recentPending state before current,
       pending.data.target.epoch =
@@ -235,11 +227,7 @@ theorem PendingVoted.of_processSlot {votes : Set (ValidatorIndex × AttestationD
     PendingVoted votes after := by
   have frame := frame_processSlot computed
   obtain ⟨_, afterEq⟩ := processSlot_ok computed
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   intro before current pending member
   have lists : recentPending after before current = recentPending state before current := by
     cases current <;> simp only [recentPending, afterEq]

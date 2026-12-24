@@ -73,7 +73,7 @@ private theorem LookaheadActive.processBlock
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
     LookaheadActive after :=
   -- Every step other than the upgrade to Fulu and the epoch step keeps the lookahead.
-  h.keep covers (by simp only [getCurrentEpoch, (frame_processBlock ok).slot])
+  h.keep covers (frame_processBlock ok).epochs.1
     (processBlock_proposerLookahead ok) (activeKept_processBlock ok)
 
 /-- The upgrade to Fulu draws the lookahead from its own registry, so it starts the invariant. -/
