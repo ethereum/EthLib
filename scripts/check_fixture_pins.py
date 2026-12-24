@@ -16,6 +16,14 @@ SOURCES = "tests/sources.toml"
 TREES = ("tests", "bindings/python/tests")
 # A commit cited as "commit <sha>", as a "Commit: <sha>" line, or in a `/blob/` or `/tree/` link.
 COMMIT = re.compile(r"(?:\b[Cc]ommit:?[\s#`]*|/(?:blob|tree)/)(?=[0-9a-f]*[0-9])([0-9a-f]{7,40})\b")
+# A `/blob/` or `/tree/` link on GitHub: the repository whose pin it must match, and its ref.
+GITHUB_LINK = re.compile(
+    r"(?i:(?<![\w./-])(?:https?://|//)?(?:www\.)?github\.com(?::[0-9]+)?/"
+    r"(?P<repository>[\w.-]+/[\w.-]+)/(?:blob|tree)/)"
+    r"(?P<ref>[\w-]+(?:\.[\w-]+)*)"
+)
+# A ref that can be a commit; any other ref, such as a branch or a tag, cites no commit.
+REF_COMMIT = re.compile(r"[0-9a-f]{7,40}")
 # A hexadecimal word of 7 to 40 digits, with a letter and a digit, that reads as a commit.
 # It is one in backticks, or after "at", as in "execution-specs at `2c0c8e7`".
 _HEX = r"(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])([0-9a-f]{7,40})"
@@ -58,6 +66,22 @@ def readme(directory: Path, root: Path) -> Path | None:
         if (candidate / "README.md").is_file():
             return candidate / "README.md"
     return None
+
+
+def repository_of(name: str) -> str:
+    """The repository that a key of the table `repositories` pins, in lower case."""
+    # A key can add a label after a comma, as in "ethereum/EIPs, earlier fixtures".
+    return name.partition(",")[0].strip().lower()
+
+
+def cites_full_pin(text: str, name: str, commit: str) -> bool:
+    """Whether the full pin occurs other than as the ref of a link to another repository."""
+    if commit not in text:
+        return False
+    repository = repository_of(name)
+    return commit in GITHUB_LINK.sub(
+        lambda link: link["ref"] if link["repository"].lower() == repository else " ", text
+    )
 
 
 def pinned_files(directory: Path) -> list[str]:
@@ -354,7 +378,7 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
             for name, commit in sorted(commits.items()):
                 where = document.relative_to(root) if document else f"{directory}: no README"
                 problem = f"{where}: does not name {name} at {commit}"
-                if commit not in text and problem not in problems:
+                if not cites_full_pin(text, name, commit) and problem not in problems:
                     problems.append(problem)
 
     archives = config.get("archives", {})
@@ -403,23 +427,35 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
         text = path.read_text(encoding="utf-8")
         # A test names a release archive by its key in the table `archives`, in double quotes.
         named.update(name for name in archives if f'"{name}"' in text)
-        starts = {}
+        # A GitHub link claims its ref, so COMMIT never reads that ref without its repository.
+        starts: dict[int, tuple[str, str | None]] = {
+            link.start("ref"): (link["ref"], link["repository"])
+            for link in GITHUB_LINK.finditer(text)
+        }
         for pattern in (COMMIT, HEX_QUOTED, HEX_AT):
             for match in pattern.finditer(text):
-                starts.setdefault(match.start(1), match.group(1))
-        for start, short in sorted(starts.items()):
+                starts.setdefault(match.start(1), (match[1], None))
+        for start, (short, repository) in sorted(starts.items()):
             line = text.count("\n", 0, start) + 1
-            # A short commit must be a prefix of a pin.
+            if repository is not None and not REF_COMMIT.fullmatch(short):
+                continue
+            # A short commit must be a prefix of a pin, of the linked repository if there is one.
             owners = [name for name, commit in pins.items() if commit.startswith(short)]
+            if repository is not None:
+                owners = [name for name in owners if repository_of(name) == repository.lower()]
+                # A ref without a digit, such as `deadbeef`, is a commit only as a linked pin.
+                if not owners and short.isalpha():
+                    continue
             if owners:
                 cited.add(owners[0])
             else:
+                source = f"{repository} in {SOURCES}" if repository else SOURCES
                 problems.append(
                     f"{path.relative_to(root)}:{line}: cites commit {short}, "
-                    f"which is not a pin of {SOURCES}"
+                    f"which is not a pin of {source}"
                 )
         for name, commit in pins.items():
-            if commit in text:
+            if cites_full_pin(text, name, commit):
                 cited.add(name)
     for name in sorted(set(pins) - cited):
         problems.append(f"{SOURCES}: no test cites the pin of {name}")
