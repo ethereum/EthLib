@@ -21,6 +21,8 @@ It then passes on at most all but one 64th, by [EIP-150][eip150].
 
 So from Fusaka no frame that runs code is deeper than 501.
 
+From Tangerine Whistle, with at most 63,200,327,684 execution gas, no frame is deeper than 1023.
+
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
 -/
@@ -481,6 +483,60 @@ theorem processTransactionWith_inv_of_fusaka {fork : Fork}
     · omega
     · have := gasAtDepth_anti TX_MAX_GAS_LIMIT (show 501 ≤ evm.message.depth - 1 by omega)
       have := gasAtDepth_txMax_lt
+      omega
+  · exact Nat.le_trans held (gasAtDepth_anti _ (Nat.zero_le _))
+
+/-- From Tangerine Whistle, a run keeps an invariant needed only at depth at most 1023.
+
+This holds when the message gets at most 63,200,327,684 execution gas.
+
+With the rule of [EIP-150][eip150], that is the most gas with a bound below 100 at depth 1023.
+
+So the depth check of a call or a creation, at 1024, never fires in that run.
+
+[eip150]: https://eips.ethereum.org/EIPS/eip-150#specification -/
+theorem processTransactionWith_inv_of_tangerineWhistle_depth {fork : Fork}
+    -- The fork is Tangerine Whistle or later.
+    (hfork : .tangerineWhistle ≤ fork)
+    -- The bound `G` on the execution gas, at most 63,200,327,684, and the invariant of the record.
+    {G : Nat} (small : G ≤ 63200327684) (inv : σ → Prop)
+    -- The update of the record at each event, at every meter.
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    -- A step keeps the invariant at depth at most 1023 with at most `G` gas, memory included.
+    (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
+      result s, evm.message.depth ≤ 1023 → framePotential evm ≤ G →
+      inv s → inv (f (.step evm result) s))
+    -- At every meter, the end of every message keeps the invariant.
+    (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
+      inv (f (.ended child) s))
+    -- Fix the environment, the block state, the transaction, the precompiles and the lifted rules.
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules)
+    -- The update of the record at the refund of the authorizations.
+    (authorize : Nat → σ → σ)
+    -- That update keeps the invariant at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The transaction gives its message at most `G` execution gas.
+    (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ G)
+    -- The record starts as `s`, which keeps the invariant, and `r` names the result.
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The observed run of the transaction succeeds with `r`.
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The final record keeps the invariant.
+    inv r.2 := by
+  refine processTransactionWith_inv_of_gasAtDepth hfork inv f
+    (fun evm result s held above => keeps evm result s ?_ ?_) ends env block included tx
+    precompiles lifted authorize authorizes gas start run
+  · -- A frame deeper than 1023 has a level above it whose bound is below 100, too little to call.
+    refine Nat.le_of_not_lt fun deep => ?_
+    rcases above with h | h
+    · omega
+    · have := gasAtDepth_anti G (show 1023 ≤ evm.message.depth - 1 by omega)
+      have := gasAtDepth_mono small 1023
+      -- With 63,200,327,684 gas, a frame at depth 1023 holds less than 100 gas.
+      have : gasAtDepth 63200327684 1023 < 100 := by decide +kernel
       omega
   · exact Nat.le_trans held (gasAtDepth_anti _ (Nat.zero_le _))
 
