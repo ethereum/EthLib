@@ -119,6 +119,19 @@ theorem blobGasUsed_le_of_stateTransition {fork : Fork} (h : .dencun ≤ fork)
   have := applyTransactions_blob_le bodyRun.txsOk
   simpa [Transactions.maxBlobGasPerBlock, h, blockEnvironment] using this
 
+/-- The blob gas of the transactions of a block is `GAS_PER_BLOB` for each versioned hash.
+
+Repeated hashes count, as in [Gas accounting][e4844-gas] of EIP-4844.
+
+[e4844-gas]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting -/
+theorem sum_calculateTotalBlobGas {fork : Fork} (block : Block fork Transactions.Transaction) :
+    (block.transactions.map Transactions.calculateTotalBlobGas).sum =
+      GAS_PER_BLOB * block.blobVersionedHashes.length := by
+  have hCharge : Transactions.calculateTotalBlobGas =
+      (fun tx : Transactions.Transaction => GAS_PER_BLOB * tx.blobHashes.length) :=
+    funext Transactions.calculateTotalBlobGas_eq_mul_length
+  rw [hCharge, sum_map_mul_left, Block.blobVersionedHashes, List.length_flatMap]
+
 /-- From Dencun, a block that passes its transition records the blob gas of its versioned hashes.
 
 It is `GAS_PER_BLOB` for each versioned hash of its transactions, repeats included.
@@ -137,11 +150,8 @@ theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ for
   obtain ⟨bodyRun, hOutput⟩ := applyBody_steps hApply
   -- The output checks equate the header field with the gas accumulated during the transactions.
   rw [← blobGasUsed_of_outputChecks hFork transitionRun.outputChecksOk, hOutput,
-    show bodyRun.result.gas = bodyRun.txs.gas from rfl, applyTransactions_blob_eq_sum bodyRun.txsOk]
-  have hCharge : Transactions.calculateTotalBlobGas =
-      (fun tx : Transactions.Transaction => GAS_PER_BLOB * tx.blobHashes.length) :=
-    funext Transactions.calculateTotalBlobGas_eq_mul_length
-  rw [hCharge, sum_map_mul_left, Block.blobVersionedHashes, List.length_flatMap]
+    show bodyRun.result.gas = bodyRun.txs.gas from rfl, applyTransactions_blob_eq_sum bodyRun.txsOk,
+    sum_calculateTotalBlobGas]
 
 /-- A block that passes its transition on the chain after its parent passes the header check.
 

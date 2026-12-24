@@ -10706,12 +10706,13 @@ The theorem states the purchase on that state; that the run of the transaction s
 From Glamsterdam, EIP-8037 makes the cumulative gas of a receipt the gas that the senders paid.
 As a choice of EthLib, the object copies it, so `gasUsed` is the gas that the sender paid, while the descriptions of `receipt.yaml` read "gas used".
 
-From Dencun, take a parameter that resolves to a canonical block after the lowest in a valid view.
-`eth_getBlockReceipts` returns a list whose `blobGasUsed` values sum to the blob gas in the header (`Valid.exists_blockReceipts_blobGas`).
-Each occurrence of a versioned hash counts, even if the transaction fails.
-The products of `blobGasUsed` and `blobGasPrice` sum to the header's blob gas times the price per blob gas for that block.
-The chain's blob schedule at the block and the excess blob gas in its header determine that price.
-A receipt object without blob fields contributes zero to both sums.
+The receipt objects of any block report `GAS_PER_BLOB` of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`).
+Each of their blob fields carries the price per blob gas of the block, so their blob fees add up to their blob gas times that price (`sum_blobFee_receiptInfos`).
+That price follows the chain's blob schedule at the block and the excess blob gas in its header.
+A receipt object without blob fields contributes zero to both sums, and a failed transaction still counts.
+From Dencun, in a valid view, take a canonical block after the lowest.
+Its transition checked the blob gas in the header against its versioned hashes (`blobGasUsed_eq_of_stateTransition`, `Proofs/Blocks/ExcessBlobGas.lean`).
+So the blob gas of its receipt objects adds up to that header field, and their blob fees to that gas times the price (`Valid.sum_blobGasUsed_and_blobFee_eq_header`).
 
 `eth_getLogs` reads the logs that a filter of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/filter.yaml) selects (`Execution/Rpc/Filter.lean`).
 A filter names one block by its hash, or a range of canonical blocks by its bounds, and then the addresses and the topics at each position that it takes.

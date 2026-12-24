@@ -453,25 +453,43 @@ theorem map_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     simp [gasUsedList, gasBefore, List.getLast?_take,
       List.getElem?_eq_getElem (show j < r.receipts.length by omega)]
 
-/-- The receipt objects count one blob for each versioned hash, including repeats.
+/-- The receipt objects of a block report `GAS_PER_BLOB` for each of its versioned hashes.
 
-Each costs `2^17` blob gas under [EIP-4844][gas].
+Repeated hashes count, as in [Gas accounting][gas] of EIP-4844.
 
 [gas]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting -/
-private theorem sum_blobGasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
+theorem sum_blobGasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
     (infos.map fun info => (info.blob.map Prod.fst).getD 0).sum =
       GAS_PER_BLOB * r.block.blobVersionedHashes.length := by
   obtain ⟨hlen, htx, hall⟩ := receiptInfos_eq_ok h
-  -- Each object reports the gas of its transaction, with zero for absent blob fields.
+  -- Each object reports the blob gas of its transaction, with zero for absent blob fields.
   have hgas : infos.map (fun info => (info.blob.map Prod.fst).getD 0) =
-      r.block.transactions.map fun tx => GAS_PER_BLOB * tx.blobHashes.length := by
+      r.block.transactions.map Transactions.calculateTotalBlobGas := by
     refine List.ext_getElem (by simp [hlen, htx]) fun k hk _ => ?_
     obtain ⟨tx, receipt, hget, -, hinfo⟩ := hall k (by simpa using hk)
     obtain ⟨_, hget⟩ := List.getElem?_eq_some_iff.mp hget
     rw [List.getElem_map, List.getElem_map, hget, receiptInfo_blob hinfo]
     cases tx <;> rfl
-  rw [hgas, sum_map_mul_left, Block.blobVersionedHashes, List.length_flatMap]
+  rw [hgas, Blocks.sum_calculateTotalBlobGas]
+
+/-- All receipt objects of a block share one price per blob gas.
+
+So their blob fees add up to their blob gas times that price, even when transactions fail. -/
+theorem sum_blobFee_receiptInfos {r : BlockRecord} {config : ChainConfig}
+    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
+    (infos.map fun info => (info.blob.map fun (used, price) => used * price).getD 0).sum =
+      (infos.map fun info => (info.blob.map Prod.fst).getD 0).sum * r.blobGasPrice config := by
+  rw [← sum_map_mul_right]
+  refine congrArg List.sum (List.map_congr_left fun info hmem => ?_)
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hmem
+  obtain ⟨tx, _, -, -, hinfo⟩ := (receiptInfos_eq_ok h).2.2 k hk
+  rw [receiptInfo_blob hinfo]
+  -- A blob transaction pays the price of the block; any other type adds nothing.
+  rcases tx with t | t | t | t | t
+  all_goals first
+    | rfl
+    | simp only [Option.map_none, Option.getD_none, Nat.zero_mul]
 
 /-- The tips of a block, as the fee history weighs them, come from its receipt objects.
 
@@ -662,6 +680,32 @@ theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal
     ← (of_outputChecks run.outputChecksOk).1, hOutput]
   exact (applyTransactions_last_cumulativeGasUsed body.txsOk).trans
     (applyTransactions_gasUsed_of_lt hFork body.txsOk).symm
+
+/-- From Dencun, the receipt objects of a block reconcile with its blob gas and blob fees.
+
+Their blob gas adds up to the blob gas in the header, and their blob fees to that gas times the
+price per blob gas of the block. -/
+theorem Valid.sum_blobGasUsed_and_blobFee_eq_header {v : ChainView} {checkSeal : Bool}
+    -- The view follows the state transition, with or without the seal check.
+    (hv : v.Valid checkSeal) {i : Nat}
+    -- The block is canonical and comes after the lowest block in the view.
+    (hi : i + 1 < v.canonical.length)
+    -- From Dencun the header records blob gas.
+    (hFork : .dencun ≤ v.canonical[i + 1].fork)
+    -- The conversion of the block to receipt objects succeeds with `infos`.
+    {infos : List ReceiptInfo} (h : v.canonical[i + 1].receiptInfos v.config = .ok infos) :
+    -- Their blob gas adds up to the header field.
+    (infos.map fun info => (info.blob.map Prod.fst).getD 0).sum =
+        (v.canonical[i + 1].block.header.blobGasUsed hFork).toNat ∧
+      -- Their blob fees add up to that gas times the price per blob gas of the block.
+      (infos.map fun info => (info.blob.map fun (used, price) => used * price).getD 0).sum =
+        (v.canonical[i + 1].block.header.blobGasUsed hFork).toNat *
+          v.canonical[i + 1].blobGasPrice v.config := by
+  -- The transition checked the header against the same list of versioned hashes.
+  have hgas := (BlockRecord.sum_blobGasUsed_receiptInfos h).trans
+    (blobGasUsed_eq_of_stateTransition hFork (hv.follows i hi).1).symm
+  refine ⟨hgas, ?_⟩
+  rw [BlockRecord.sum_blobFee_receiptInfos h, hgas]
 
 /-- In a valid view, a receipt object has the effective gas price that the description gives. -/
 theorem Valid.effectiveGasPrice_receiptInfos {v : ChainView} {checkSeal : Bool}
@@ -857,41 +901,6 @@ theorem Valid.exists_blockReceipts {v : ChainView} {checkSeal : Bool} (hv : v.Va
   obtain ⟨infos, h⟩ := hv.exists_receiptInfos hi
   refine ⟨infos, h, ?_⟩
   rw [blockReceipts_of_resolve hp, h]
-  rfl
-
-/-- From Dencun, the returned receipts account for the block's blob gas and blob fees. -/
-theorem Valid.exists_blockReceipts_blobGas {v : ChainView} {checkSeal : Bool}
-    -- The view follows the state transition, with or without the seal check.
-    (hv : v.Valid checkSeal) {i : Nat}
-    -- The block is canonical and comes after the lowest block in the view.
-    (hi : i + 1 < v.canonical.length)
-    -- The parameter resolves to that block.
-    {p : BlockParam} (hp : v.resolve p = .ok (some v.canonical[i + 1]))
-    -- From Dencun the header records blob gas.
-    (hFork : .dencun ≤ v.canonical[i + 1].fork) :
-    -- The method returns the receipt objects of the block.
-    ∃ infos, v.blockReceipts p = .ok (some infos) ∧
-      -- Their blob gas adds up to the header field.
-      (infos.map fun info => (info.blob.map Prod.fst).getD 0).sum =
-        (v.canonical[i + 1].block.header.blobGasUsed hFork).toNat ∧
-      -- Their blob fees add up to that gas times the block's price under the chain's schedule.
-      (infos.map fun info => (info.blob.map fun (used, price) => used * price).getD 0).sum =
-        (v.canonical[i + 1].block.header.blobGasUsed hFork).toNat *
-          v.canonical[i + 1].blobGasPrice v.config := by
-  obtain ⟨infos, h, hresult⟩ := hv.exists_blockReceipts hi hp
-  -- The transition checked the header against the same list of versioned hashes.
-  have hgas := (BlockRecord.sum_blobGasUsed_receiptInfos h).trans
-    (blobGasUsed_eq_of_stateTransition hFork (hv.follows i hi).1).symm
-  refine ⟨infos, hresult, hgas, ?_⟩
-  -- Every blob transaction pays the same price per blob gas, even if execution fails.
-  rw [← hgas, ← sum_map_mul_right]
-  apply congrArg List.sum
-  apply List.map_congr_left
-  intro info hmem
-  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hmem
-  obtain ⟨tx, _, -, -, hinfo⟩ := (BlockRecord.receiptInfos_eq_ok h).2.2 k hk
-  rw [BlockRecord.receiptInfo_blob hinfo]
-  cases tx <;> simp only [Option.map_none, Option.getD_none, Nat.zero_mul]
   rfl
 
 /-- In a valid view, take a transaction that the lookup by hash finds in a canonical block.
