@@ -53,6 +53,25 @@ theorem dependentRoot_succ_of_ok {state : BeaconState preset fork} {epoch : Epoc
       simp only [found, reduceCtorEq] at read ⊢
     exact read
 
+/-- A block is not a held ancestor when the store lacks it or holds it off the chain of the node. -/
+theorem isHeldAncestor_eq_false_iff {store : Store preset fork} {node : ForkChoiceNode}
+    {root : Root} :
+    isHeldAncestor store node root = .ok false ↔
+      store.blocks[root]? = none ∨ store.isAncestor node { root } = .ok false := by
+  unfold isHeldAncestor
+  rw [Std.TreeMap.contains_eq_isSome_getElem?]
+  rcases held : store.blocks[root]? with _ | block <;> simp [pure, Except.pure]
+
+/-- The walk to the common ancestor passes a block that the change removed. -/
+theorem commonAncestorSlot_of_removed {before after : Store preset fork}
+    {node : ForkChoiceNode} {steps : Nat} {root : Root} {block : BeaconBlock preset fork}
+    (found : before.blocks[root]? = some block) (removed : after.blocks[root]? = none) :
+    commonAncestorSlot before after node (steps + 1) root =
+      commonAncestorSlot before after node steps block.parentRoot := by
+  rw [commonAncestorSlot, Store.block_ok_iff.mpr found,
+    isHeldAncestor_eq_false_iff.mpr (.inl removed)]
+  rfl
+
 /-- Both heads of a move of the store, when each of three kinds of event comes, and some fields. -/
 private theorem chainEvents_spec {config : Config}
     {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
@@ -68,7 +87,7 @@ private theorem chainEvents_spec {config : Config}
         headEvent config after optimistic genesisRoot oldBlock.slot new = .ok event) ∧
       -- A reorganization comes exactly when the head changes off the old head block.
       ((∃ event, .chainReorg event ∈ events) ↔
-        headChanged old new = true ∧ after.isAncestor new { root := old.root } = .ok false) ∧
+        headChanged old new = true ∧ isHeldAncestor after new old.root = .ok false) ∧
       -- It names the new head block and its optimistic flag.
       (∀ event, .chainReorg event ∈ events → event.newHeadBlock = new.root ∧
         event.executionOptimistic = isNodeExecutionOptimistic config optimistic new) ∧
@@ -92,7 +111,7 @@ private theorem chainEvents_spec {config : Config}
     simp only [oldBlock, reduceCtorEq] at made
   refine ⟨block, rfl, rfl, rfl, ?_⟩
   -- The reorganization reads the ancestor check, so its result is named next.
-  rcases ancestor : after.isAncestor new { root := old.root } with _ | flag <;>
+  rcases ancestor : isHeldAncestor after new old.root with _ | flag <;>
     simp only [ancestor] at made
   all_goals repeat' split at made
   all_goals try (cases made; done)
@@ -252,17 +271,40 @@ theorem chainEvents_head_iff {config : Config} {genesisRoot : Root}
 
 /-- A reorganization comes exactly when the head changes and leaves the old head block behind.
 
-The old head block is then not an ancestor of the new head. -/
+The later store then lacks the old head block, or it is not an ancestor of the new head. -/
 theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
     {before after : Store preset fork} {events : List ChainEvent} {old new : ForkChoiceNode}
+    -- The events come with no error.
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- The earlier store has the head `old`, and the later store the head `new`.
     (oldHead : before.getHead config = .ok old) (newHead : after.getHead config = .ok new) :
+    -- The events hold a reorganization.
     (∃ event, .chainReorg event ∈ events) ↔
-      headChanged old new = true ∧ after.isAncestor new { root := old.root } = .ok false := by
+      -- The head changed.
+      headChanged old new = true ∧
+        -- The later store lacks the old head block, or holds it off the chain of the new head.
+        (after.blocks[old.root]? = none ∨
+          after.isAncestor new { root := old.root } = .ok false) := by
   obtain ⟨_, _, -, got, got', -, -, -, reorgs, -⟩ := chainEvents_spec made
   cases oldHead.symm.trans got
   cases newHead.symm.trans got'
-  exact reorgs
+  rwa [isHeldAncestor_eq_false_iff] at reorgs
+
+/-- A change that removes the old head block, as an invalid payload does, gives a reorganization. -/
+theorem chainEvents_reorg_of_removed {config : Config} {genesisRoot : Root}
+    {before after : Store preset fork} {events : List ChainEvent} {old : ForkChoiceNode}
+    (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    (oldHead : before.getHead config = .ok old) (removed : after.blocks[old.root]? = none) :
+    ∃ event, .chainReorg event ∈ events := by
+  obtain ⟨_, new, -, -, newHead, -⟩ := chainEvents_spec made
+  refine (chainEvents_reorg_iff made oldHead newHead).mpr ⟨?_, .inl removed⟩
+  -- The later store holds the new head block, so it is not the old one.
+  obtain ⟨block, held⟩ := Store.getHead_known newHead
+  have moved : old.root ≠ new.root := by
+    intro same
+    rw [same, held] at removed
+    cases removed
+  simp [headChanged, moved]
 
 /-- A reorganization names the new head block, and is optimistic exactly when the new head is. -/
 theorem chainEvents_reorg_optimistic {config : Config} {genesisRoot : Root}

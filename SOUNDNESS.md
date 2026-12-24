@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1491 | 101 |
-| altair | 1511 | 103 |
-| bellatrix | 1520 | 103 |
-| shapella | 1531 | 103 |
-| dencun | 1543 | 103 |
-| pectra | 1570 | 103 |
-| fusaka | 1577 | 103 |
-| glamsterdam | 1688 | 109 |
+| phase0 | 1493 | 101 |
+| altair | 1513 | 103 |
+| bellatrix | 1522 | 103 |
+| shapella | 1533 | 103 |
+| dencun | 1545 | 103 |
+| pectra | 1572 | 103 |
+| fusaka | 1579 | 103 |
+| glamsterdam | 1690 | 109 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -12288,8 +12288,10 @@ The topics and the messages of the event stream are in `Consensus/BeaconApi/Even
 `readEventTopics_names` and `readEventTopics_map_name` show that a request is read exactly as the topics that it names, and `eventStream_cons` that the stream is the message of the first event, if its topic was chosen, followed by the stream of the rest.
 
 The events of the fork choice are in `Consensus/BeaconApi/ChainEvents.lean` (#2091).
-`chainEvents` compares two stores: a head event comes when the head block changes, or when it stays and its payload moves from empty to full; a reorganization comes when the old head block is not an ancestor of the new head; a finalized event comes when the finalized checkpoint changes.
+`chainEvents` compares two stores: a head event comes when the head block changes, or when it stays and its payload moves from empty to full; a reorganization comes when the old head block is not an ancestor of the new head, or the later store lacks it; a finalized event comes when the finalized checkpoint changes.
 `chainEvents_head_iff` and `chainEvents_reorg_iff` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) show when a head event and a reorganization come.
+An invalid payload can remove the old head block from the store, and `chainEvents_reorg_of_removed` shows that the events then hold a reorganization.
+Its depth counts from the old head to the common ancestor along the blocks of the earlier store (`commonAncestorSlot_of_removed`).
 `chainEvents_head` shows that a head event names the head of the later store and the fork of the epoch of its block, and `chainEvents_dependent_roots_duties` that its two dependent roots are those of the attester duties of its epoch and of the next one, read from the head state; the second needs the next epoch to fit in 64 bits.
 `computeEpochAtSlot_succ_lt` shows that it does for every slot when an epoch has at least two slots.
 The payload status and the version of a head event follow the fork of the head block, not that of the store, whose clock may be past it.
