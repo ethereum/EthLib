@@ -713,6 +713,58 @@ def test_large_call_nonce(kind: int, nonce: int, error: dict[str, Any]) -> None:
     assert json.loads(text)["error"] == error
 
 
+@pytest.mark.parametrize(
+    ("validation", "second_nonce"), [(True, None), (False, None), (False, "0x0")]
+)
+@pytest.mark.parametrize("gap", [False, True], ids=["same-block", "after-gap"])
+def test_simulate_sender_reaches_nonce_limit(
+    validation: bool, second_nonce: str | None, gap: bool
+) -> None:
+    """Once the sender reaches 2^64 - 1, its next call ends the simulation with an error."""
+    # Both calls omit the sender, so they use the zero address.
+    # https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit
+    limit = 2**64 - 1
+    sender = "0x" + "00" * 20
+    call = {"to": MOVED, "gas": "0x186a0"}
+
+    # With validation off, an explicit zero isolates the sender limit from the transaction limit.
+    next_call = call if second_nonce is None else {**call, "nonce": second_nonce}
+
+    def request(nonce: int, *, second: bool = True) -> str:
+        """Build one or two calls from the same sender with a given initial nonce."""
+        calls = [call]
+        blocks = [
+            {
+                "blockOverrides": {"baseFeePerGas": "0x0"},
+                "stateOverrides": {sender: {"nonce": hex(nonce), "balance": hex(10**18)}},
+                "calls": calls,
+            }
+        ]
+        if second and gap:
+            overrides = {"number": hex(HEAD_NUMBER + 3), "baseFeePerGas": "0x0"}
+            blocks.append({"blockOverrides": overrides, "calls": [next_call]})
+        elif second:
+            calls.append(next_call)
+        return _request(
+            {"blockStateCalls": blocks, "validation": validation, "returnFullTransactions": True},
+            "latest",
+        )
+
+    first = request(limit - 1, second=False)
+    both = request(limit - 2)
+    overflow = request(limit - 1)
+    responses = answers_of([first, both, overflow])
+    assert as_str(responses[first], "result", 0, "calls", 0, "status") == "0x1"
+    assert as_str(responses[first], "result", 0, "transactions", 0, "nonce") == hex(limit - 1)
+    blocks = as_list(responses[both], "result")
+    assert [len(as_list(block, "calls")) for block in blocks] == ([1, 0, 1] if gap else [2])
+    nonces = [as_str(tx, "nonce") for block in blocks for tx in as_list(block, "transactions")]
+    assert nonces == [hex(limit - 2), second_nonce or hex(limit - 1)]
+    assert "result" not in responses[overflow]
+    # EthLib includes the offending nonce in its message.
+    assert str(limit) in as_str(responses[overflow], "error", "message")
+
+
 def test_gap_block_times() -> None:
     """A gap block comes a block time after the block before, and the next block comes after it."""
     base = hex(HEAD_NUMBER - 1)
