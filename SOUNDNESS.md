@@ -13960,17 +13960,19 @@ The flag stays there until the step that ends that epoch.
 The proposal epoch must be anchored at the target root that the last state reads.
 A run on the same fork connects that boundary state to the start of the payment run, which can already be in the following epoch.
 Each voter sends its vote for the proposal slot at the deadline in the same execution.
-`PacksVote` requires time for both deliveries, successful committee aggregation and space for the proposer's result in a block whose slot the payment run records.
+`PacksVote` requires an honest aggregator that selects the vote and sends its aggregate, and an honest proposer.
+It also requires time for both deliveries and the proposer's result in the body of a block whose slot the payment run records.
 The aggregator and proposer use the committees of the boundary state.
-The same conditions on the group, proposer and origin of the block apply as for inclusion within one epoch.
+Messages travel within the delay, only the honest proposer can send its block first, and the buffer of RANDAO mixes holds more than `MIN_SEED_LOOKAHEAD + 2` epochs.
 
 The block can first include the vote in the following epoch.
 Validation puts the vote in the current or previous epoch of the block.
-Along the chain from the boundary to the state just before that block, the active indices and the shuffle seed of the voting epoch stay fixed.
+The chain goes from the boundary to the state just before that block.
+Along it, the active indices and the shuffle seed of the voting epoch stay fixed.
 So the block reads the same signers, even across the epoch step.
 
 The initial weight plus the voters' stake must reach the quorum, even with full honest participation.
-The network model alone guarantees neither space for the aggregate nor the quorum ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
+The network model alone derives neither the packing conditions nor the quorum ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
 The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
 The payment must also stay open.
 When its payload is delivered, a block already queues the payment through the parent payload step instead.

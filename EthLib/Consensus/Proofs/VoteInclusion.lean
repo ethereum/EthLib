@@ -18,7 +18,9 @@ A vote reaches a committee aggregator, and a later proposer includes its aggrega
 
 [EIP-7045][delay] extends inclusion through the next epoch.
 
-That is too late for justification at the end of the voting epoch, but in time for payment.
+That is too late for justification at the end of the voting epoch.
+
+It is in time for the proposer payment.
 
 [gasper]: https://arxiv.org/pdf/2003.03052v3
 [delay]: https://eips.ethereum.org/EIPS/eip-7045#extended-max-inclusion-slot
@@ -97,7 +99,7 @@ theorem AggregatesVote.includes {v : ValidatorIndex} {committee : CommitteeIndex
     exact ⟨same, indices, read, (members v).mpr
       ⟨att, arrived, rfl, [v], single, List.mem_singleton_self _⟩⟩
 
-/-- An aggregator sends its result and a proposer gives the joined group space in its block.
+/-- An honest aggregator sends the vote's aggregate, and an honest proposer packs it in a block.
 
 Both use the committees of `state` for the vote, and the run records the proposal slot. -/
 def PacksVote
@@ -182,7 +184,7 @@ theorem AnchoredRun.link_of_vote
   rw [← toBoundary.getAttestingIndices_eq_of_same_epoch apart boundaryEpoch
     (a := att) (by rw [slotEq, inside, anchored.same]), single]
 
--- Follow the same vote from the committee state to a block of the run after that state.
+/-- Follow the same vote from the committee state to a block of the run after that state. -/
 private theorem PacksVote.included {state : BeaconState preset fork}
     {v : ValidatorIndex} {slot : Slot} {committee : CommitteeIndex} {deadline n : ℕ}
     {att : Attestation preset fork} {indexed : IndexedAttestation preset fork}
@@ -293,7 +295,7 @@ theorem AnchoredEpoch.included_of_packed_votes {slot : Slot} {state : BeaconStat
     (anchored : AnchoredEpoch e (computeEpochAtSlot preset slot) root state)
     -- The boundary state leads to the first state of this run on the same fork.
     (toFirst : Run config checks { fork, state } { fork, state := first })
-    -- The run records the slots of the proposals that carry the votes.
+    -- The payment run, on the same fork.
     (run : Run config checks { fork, state := first } { fork, state := last })
     -- The buffer of mixes leaves room for the seed lookahead.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -308,7 +310,7 @@ theorem AnchoredEpoch.included_of_packed_votes {slot : Slot} {state : BeaconStat
       VoteAt e v slot committee deadline n att indexed ∧
       IsAttestationDeadline fork config genesisTimeMs slot deadline ∧
       PacksVote e state run Δ deadline committee att) :
-    -- The run itself includes each target vote, even if the block is in the next epoch.
+    -- A block of the run includes each target vote, possibly in the next epoch.
     ∀ v ∈ voters, run.IncludesTargetVote { epoch := computeEpochAtSlot preset slot, root } v := by
   intro v member
   obtain ⟨committee, deadline, n, att, indexed, vote, due, packed⟩ := covered v member
