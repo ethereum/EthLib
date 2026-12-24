@@ -1350,18 +1350,18 @@ theorem price_short_of_codecopy {start offset size : U256} {rest : List U256}
 
 /-- MCOPY with less gas than its price with the growth of memory fails out of gas.
 
-The price is `G_verylow` of 3 plus `G_copy` of 3 a word (Yellow Paper Appendix G).
+The price is `G_verylow` of 3 plus `G_copy` of 3 a word of the length (Yellow Paper Appendix G).
 
 EIP-5656 §Specification sets that price.
 
-It adds `C_mem` of the growth to cover the source and the destination (Appendix H.1).
+It adds `C_mem` of the growth to cover the source and the destination (Yellow Paper Appendix H.1).
 
 It fails on the charge, before memory grows. -/
 theorem mcopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {destination source length : U256}
     {rest : List U256}
     -- The stack holds the destination, the source and the length, on top of `rest`.
     (hst : evm.stack.val = destination :: source :: length :: rest)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    -- The frame holds less gas than 3 plus 3 a word of the length plus the growth of memory.
     (hgas : evm.gas < 3 + 3 * wordCount length.toNat +
       (extendMemory evm.memory.size [(source, length), (destination, length)]).cost) :
     -- The step fails out of gas.
@@ -1376,11 +1376,11 @@ theorem mcopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {destination source le
 
 /-- RETURNDATACOPY with less gas than its price with the growth of memory fails out of gas.
 
-The price is `G_verylow` of 3 plus `G_copy` of 3 a word (Yellow Paper Appendix G).
+The price is `G_verylow` of 3 plus `G_copy` of 3 a word of the size (Yellow Paper Appendix G).
 
 EIP-211 §Specification sets that price.
 
-It adds `C_mem` of the growth to cover the range (Appendix H.1).
+It adds `C_mem` of the growth to cover the range (Yellow Paper Appendix H.1).
 
 The step charges before it checks the range against the return data.
 
@@ -1391,7 +1391,7 @@ theorem returndatacopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start offset
     {rest : List U256}
     -- The stack holds the start, the offset and the size of the copy, on top of `rest`.
     (hst : evm.stack.val = start :: offset :: size :: rest)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
     (hgas : evm.gas < 3 + 3 * wordCount size.toNat +
       (extendMemory evm.memory.size [(start, size)]).cost) :
     -- The step fails out of gas.
@@ -1423,7 +1423,7 @@ theorem price_shortG_of_mcopy
     (hlt : pc < code.size)
     -- The code holds MCOPY at the program counter.
     (hbyte : code[pc] = 0x5e)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    -- The frame holds less gas than 3 plus 3 a word of the length plus the growth of memory.
     (hgas : gas < 3 + 3 * wordCount length.toNat +
       (extendMemory memory.size [(source, length), (destination, length)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
@@ -1449,7 +1449,7 @@ theorem price_short_of_mcopy
     (hlt : pc < code.size)
     -- The code holds MCOPY at the program counter.
     (hbyte : code[pc] = 0x5e)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    -- The frame holds less gas than 3 plus 3 a word of the length plus the growth of memory.
     (hgas : gas < 3 + 3 * wordCount length.toNat +
       (extendMemory memory.size [(source, length), (destination, length)]).cost) :
     -- The frame at `pc` stops.
@@ -1475,7 +1475,7 @@ theorem price_shortG_of_returndatacopy
     (hlt : pc < code.size)
     -- The code holds RETURNDATACOPY at the program counter.
     (hbyte : code[pc] = 0x3e)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
     (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
@@ -1503,7 +1503,7 @@ theorem price_short_of_returndatacopy
     (hlt : pc < code.size)
     -- The code holds RETURNDATACOPY at the program counter.
     (hbyte : code[pc] = 0x3e)
-    -- The frame holds less gas than 3 plus 3 gas a word plus the price of memory growth.
+    -- The frame holds less gas than 3 plus 3 a word of the size plus the growth of memory.
     (hgas : gas < 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost) :
     -- The frame at `pc` stops.
     Spec fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
