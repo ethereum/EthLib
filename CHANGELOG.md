@@ -22,7 +22,7 @@ Not yet released.
   `Transactions.processMessageCall_error_output` (new) reduces the error and output of a call to those of its first frame, for any gas meter.
   `SystemContract.readResult` (new) encodes a read as a 32-byte word or a revert with no output.
   It replaces `BeaconRoots.queryResult` (removed, see Changes that break callers); `BeaconRoots.processMessageCall_query` now states its result with it, with no other change.
-  They read the storage at the time of the call.
+
 - In Lean, before Glamsterdam, the gas that the RPC receipt objects of a block report adds up to the gas in its header ([#7275](https://github.com/ethereum/EthLib/pull/7275)).
   `ChainView.Valid.sum_gasUsed_eq_header_of_lt_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves this for a canonical block after the lowest in a valid view, whose receipt objects are always built (`Valid.exists_receiptInfos`).
   `applyTransactions_last_cumulativeGasUsed` (new, `Execution/Proofs/Blocks/BodyGas.lean`) states that at every fork the last receipt records the cumulative gas of the run.
@@ -7057,6 +7057,7 @@ Not yet released.
 
 - In Lean, `BeaconRoots.queryResult` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) is removed ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
   Use `SystemContract.readResult` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`), which has the same body.
+
 - In Lean, from Fulu, EIP-8560 disables attester slashings from the new configuration value `ATTESTER_SLASHINGS_DISABLED_EPOCH` ([#7271](https://github.com/ethereum/EthLib/pull/7271)).
   `Config` (`Consensus/Config.lean`) gains the field: `501248` on mainnet, `373880` on sepolia, `148672` on hoodi, and `FAR_FUTURE_EPOCH` on minimal.
   The values of the three networks are those of EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, section Activation and End.
