@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `queuePreActivation_writes` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that queueing a validator before activation, at the Electra upgrade, writes only the registry, the balances and the pending deposits ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, `queuePreActivation_writes` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that queueing a validator before activation, at the Electra upgrade, writes only the registry, the balances and the pending deposits ([#7234](https://github.com/ethereum/EthLib/pull/7234)).
   The 8 proofs in 8 files that took that step apart only to reach this fact now read it from the lemma.
   No existing statement changes.
 
