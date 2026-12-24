@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Store.getProposerHead` fails with the unknown block error on a head whose parent the store does not hold, so it has no answer while a reachable store holds only its anchor block, as at genesis, if that block is not its own parent ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
+- In Lean, `Store.getProposerHead` fails with the unknown block error on a head whose parent the store does not hold ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
+  So it has no answer while a reachable store holds only its anchor block, as at genesis, if that block is not its own parent.
   `Store.getProposerHead_eq_error_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHead.lean`) states the error for any store.
   `Store.Reachable.getProposerHead_ne_ok_of_size_eq_one` (new, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`) states that no head of such a store has an answer.
   No existing statement changes.

@@ -8,8 +8,9 @@ public import EthLib.Consensus.Proofs.ForkChoice.ProposerHead
 
 The choice reads the parent of the head, and such a store holds no block but the anchor.
 
-So, if the anchor is not its own parent, the choice fails at genesis and after a start from a
-checkpoint, while the store holds no other block.
+So the choice fails at genesis and at a start from a checkpoint, before any other block.
+
+The anchor must not be its own parent.
 -/
 
 @[expose] public section
