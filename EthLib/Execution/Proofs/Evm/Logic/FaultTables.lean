@@ -1030,6 +1030,8 @@ theorem price_short_of_selfdestruct {b : U256} {rest : List U256}
 
 /-- MLOAD with less gas than its price with the growth of memory fails out of gas.
 
+The price is `G_verylow` of 3 (Yellow Paper Appendix G) plus `C_mem` of the growth (H.1).
+
 It fails on the charge, before memory grows. -/
 theorem mloadStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start : U256} {rest : List U256}
     -- The stack holds the offset on top of `rest`.
@@ -1046,6 +1048,8 @@ theorem mloadStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start : U256} {rest :
   rfl
 
 /-- MSTORE with less gas than its price with the growth of memory fails out of gas.
+
+The price is `G_verylow` of 3 (Yellow Paper Appendix G) plus `C_mem` of the growth (H.1).
 
 It fails on the charge, before memory grows. -/
 theorem mstoreStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start value : U256}
@@ -1064,6 +1068,8 @@ theorem mstoreStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start value : U256}
   rfl
 
 /-- MSTORE8 with less gas than its price with the growth of memory fails out of gas.
+
+The price is `G_verylow` of 3 (Yellow Paper Appendix G) plus `C_mem` of the growth (H.1).
 
 It fails on the charge, before memory grows. -/
 theorem mstore8Step_eq_error_of_gas_lt {evm : Evm fork Nat} {start value : U256}
