@@ -27,13 +27,15 @@ So does a creation with less gas than its price before the message.
 
 From Glamsterdam, so does a call with less gas than the price it knows before it reads the callee.
 
+From Glamsterdam, so does SELFDESTRUCT short of the price it knows before it reads the beneficiary.
+
 So does a full stack with gas for the price, at an environment opcode that reads a word.
 
 So does one that reads a number, when the number fits a word.
 
 From Istanbul, so does a full stack at SELFBALANCE with gas for the price.
 
-The halt tactic applies all these rules but the last six.
+The halt tactic applies all these rules but the last seven.
 -/
 
 @[expose] public section
@@ -922,6 +924,91 @@ theorem price_short_of_callStep {kind : CallKind} {byte : UInt8} {op : Op}
         (if kind = .call ∧ message.isStatic ∧ v ≠ 0 then .writeInStaticContext else .outOfGas)
         state substate) :=
   (price_shortG_of_callStep hlt hbyte hop hnone hrun hfork hgas).toSpec
+
+/-- From Glamsterdam, SELFDESTRUCT with less gas than its known price fails.
+
+It fails before it reads the beneficiary. -/
+theorem selfdestructStep_eq_error_of_gas_lt {evm : Evm fork Nat} {b : U256} {rest : List U256}
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The stack holds the beneficiary `b` on top of `rest`.
+    (hst : evm.stack.val = b :: rest)
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
+    (hgas : evm.gas < selfdestructCost fork
+      (AccessKind.of (toAddressMasked b) evm.substate.accessedAddresses) false) :
+    -- A static frame fails on the write, and any other out of gas.
+    selfdestructStep fork evm =
+      .error (if evm.message.isStatic then .writeInStaticContext else .outOfGas) := by
+  cases hs : evm.message.isStatic
+  -- Any other frame fails on the check of the price, before the read of the beneficiary.
+  · -- The stack below the beneficiary is a stack too.
+    have hrest : rest.length ≤ STACK_LIMIT := by
+      have := hst ▸ evm.stack.property
+      simp only [List.length_cons] at this
+      omega
+    refine selfdestructStep_eq_error_of_gasLeft_lt evm b ⟨rest, hrest⟩ hst hfork hs ?_
+    -- The access keeps the gas, and its kind is that of the starting substate.
+    obtain ⟨_, hacc⟩ := accessAddress_snd { evm with stack := ⟨rest, hrest⟩ } (toAddressMasked b)
+    dsimp only
+    rw [accessAddress_fst (Nat.le_trans (by decide) hfork), hacc]
+    exact hgas
+  -- A static frame fails before the pop.
+  · exact selfdestructStep_eq_error_of_isStatic evm hfork hs
+
+/-- With the one-counter meter, from Glamsterdam SELFDESTRUCT short of its price halts the frame.
+
+The price is the one that it checks before it reads the beneficiary.
+
+A static frame halts on the write first.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_selfdestruct {b : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds SELFDESTRUCT at the program counter.
+    (hbyte : code[pc] = 0xff)
+    -- The fork is Glamsterdam or later, which checks the price first (EIP-7928, Gas Validation).
+    (hfork : .glamsterdam ≤ fork)
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
+    (hgas : gas < selfdestructCost fork
+      (AccessKind.of (toAddressMasked b) substate.accessedAddresses) false) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (b :: rest) memory gas state substate returnData)
+      -- A static frame halts on the write, and any other out of gas.
+      --
+      -- The frame halted with no output, no gas, and its starting state and substate.
+      (Faulted (if message.isStatic then .writeInStaticContext else .outOfGas) state substate) :=
+  (At.faultG_of_fails_le_allowed
+      (allowed := (· = if message.isStatic then .writeInStaticContext else .outOfGas))
+    fun evm hcode hm hpc hst _ hss hle => by
+    subst hcode hm hpc hss
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      rfl]
+    -- The check fails with the gas of the frame, or with less.
+    have h := selfdestructStep_eq_error_of_gas_lt hfork hst (Nat.lt_of_le_of_lt hle hgas)
+    -- Neither error aborts the run.
+    refine ⟨_, rfl, by split <;> rfl, by rw [h]; rfl⟩).consequence (fun _ h => h)
+    -- The only admitted error is the one of the conclusion.
+    fun _ ⟨_, he, h⟩ => he ▸ h
+
+/-- With the one-counter meter, from Glamsterdam SELFDESTRUCT short of its price halts the frame. -/
+theorem price_short_of_selfdestruct {b : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds SELFDESTRUCT at the program counter.
+    (hbyte : code[pc] = 0xff)
+    -- The fork is Glamsterdam or later, which checks the price first (EIP-7928, Gas Validation).
+    (hfork : .glamsterdam ≤ fork)
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
+    (hgas : gas < selfdestructCost fork
+      (AccessKind.of (toAddressMasked b) substate.accessedAddresses) false) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (b :: rest) memory gas state substate returnData)
+      -- A static frame halts on the write, and any other out of gas.
+      --
+      -- The frame halted with no output, no gas, and its starting state and substate.
+      (Faulted (if message.isStatic then .writeInStaticContext else .outOfGas) state substate) :=
+  (price_shortG_of_selfdestruct hlt hbyte hfork hgas).toSpec
 
 open Lean.Parser.Tactic
 
