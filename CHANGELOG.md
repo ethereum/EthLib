@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `upgradeToGloas_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the result of a successful upgrade to Gloas ([#7278](https://github.com/ethereum/EthLib/pull/7278)).
+  It gives the upgraded state as the carried fields with a root and a window.
+  It adds the builders and the queue of pending deposits that the onboarding returns.
+  The builder balances and the queue after the upgrade hold at most the pending deposits before it.
+  The lemma does not pin the root or the window.
+  21 proofs in 15 files that unfolded the upgrade now read the upgraded state from the lemma.
+  No existing statement changes.
+
 - In Lean, the encoded headers selected from a validated run answer an eth GetBlockHeaders request in either direction, with any skip ([#7288](https://github.com/ethereum/EthLib/pull/7288)).
   `checkHeaders_of_chainRun` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for every selection of the run's blocks that the request allows.
   `HeaderRequest.Selects` (new, same file) describes the selected positions, the start by number or hash and the limit.

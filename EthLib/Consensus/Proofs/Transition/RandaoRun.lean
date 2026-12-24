@@ -87,10 +87,7 @@ private theorem randaoMixes_upgradeNext {pre : ForkedBeaconState preset}
     rfl
   case fusaka =>
     obtain ⟨_, upgraded, rfl⟩ := ok
-    unfold upgradeToGloas at upgraded
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     rfl
 
 /-- One slot, with its upgrades, moves the epoch by at most one and carries the current mix into it.

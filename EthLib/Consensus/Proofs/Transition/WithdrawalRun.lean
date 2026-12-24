@@ -284,10 +284,7 @@ private theorem ledgerCarried_upgrade {pre : ForkedBeaconState preset}
     exact ⟨rfl, rfl⟩
   case fusaka =>
     obtain ⟨_, upgraded, rfl⟩ := ok
-    unfold upgradeToGloas at upgraded
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     exact ⟨rfl, rfl⟩
 
 /-- Advancing a slot across upgrades keeps the next withdrawal index and recorded withdrawals. -/

@@ -272,10 +272,7 @@ private theorem upgradeNext_quiet {pre : ForkedBeaconState preset}
   | fusaka =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨after, afterOk, rfl⟩ := computed
-    unfold upgradeToGloas at afterOk
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp afterOk
-    obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps afterOk
     exact quiet_of_flags (fork := .fusaka) (fork' := .glamsterdam) (by decide) (by decide)
       (kept_of_eq rfl) (kept_of_eq rfl)
   | _ => cases computed

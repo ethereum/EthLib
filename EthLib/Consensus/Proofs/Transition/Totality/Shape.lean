@@ -454,10 +454,7 @@ theorem upgradeNext_shaped {pre : ForkedBeaconState preset}
     · simpa [carryFields, carryList, electra] using member
   · obtain ⟨_, upgraded, rfl⟩ := computed
     dsimp only at shaped capped matched ⊢
-    unfold upgradeToGloas at upgraded
-    obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps upgraded
     obtain ⟨validators, -, -, -, consolidations, -⟩ :=
       upgradeGloasFields_lists (config := config) state root
     exact shaped.of_carried capped matched (by decide) (by decide)

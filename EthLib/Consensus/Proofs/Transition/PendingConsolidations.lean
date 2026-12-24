@@ -430,10 +430,7 @@ theorem upgradeNext_pending
     exact carried (s := state) (show Fork.pectra ≤ .pectra by decide)
       (show Fork.pectra ≤ .fusaka by decide) rfl rfl rfl rfl holds
   · obtain ⟨_, upgraded, rfl⟩ := ok
-    unfold upgradeToGloas at upgraded
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     exact carried (s := state) (show Fork.pectra ≤ .fusaka by decide)
       (show Fork.pectra ≤ .glamsterdam by decide) rfl rfl rfl rfl holds
 

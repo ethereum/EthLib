@@ -75,10 +75,7 @@ private theorem latestBlockHeader_upgradeNext {pre : ForkedBeaconState preset}
     rfl
   case fusaka =>
     obtain ⟨after, upgraded, rfl⟩ := computed
-    unfold upgradeToGloas at upgraded
-    obtain ⟨_, _, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨_, _, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     rfl
 
 /-- The upgrades due at a slot keep the latest block header. -/

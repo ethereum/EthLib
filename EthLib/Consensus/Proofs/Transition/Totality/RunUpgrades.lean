@@ -556,18 +556,11 @@ private theorem RunBounded.of_upgradeToGloas {pre : BeaconState preset .fusaka}
     (load : registryLoadFactor .glamsterdam * registryLoad after ≤ start.load)
     (computed : upgradeToGloas config checks pre = .ok after) :
     RunBounded config start budget elapsed after := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-  have empty : builderBalanceSum { upgradeGloasFields config pre root with
-      ptcWindow := fun _ => window } (by decide) = 0 := rfl
+  obtain ⟨root, window, builders, pending, rfl, funded⟩ := upgradeToGloas_steps computed
   have supply : balanceSum pre + pendingAmount (pending (by decide)).data.toList ≤
       balanceSum pre + pendingDepositSum pre := by
     rw [pendingDepositSum_of_electra (by decide)]
-    have := Nat.le_trans (Nat.le_add_left _ _) funded
-    rw [empty, Nat.zero_add] at this
-    exact Nat.add_le_add_left this _
+    exact Nat.add_le_add_left (Nat.le_trans (Nat.le_add_left _ _) funded) _
   exact holds.of_carried (by decide)
     (by rw [pendingDepositSum_of_electra (by decide)]; exact supply) effective load rfl
     (fun _ _ => rfl) rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
@@ -719,18 +712,11 @@ theorem upgradeNext_supply_le {pre : ForkedBeaconState preset}
   case fusaka =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
-    unfold upgradeToGloas at upgraded
-    obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-    have empty : builderBalanceSum { upgradeGloasFields config state root with
-        ptcWindow := fun _ => window } (by decide) = 0 := rfl
+    obtain ⟨root, window, builders, pending, rfl, funded⟩ := upgradeToGloas_steps upgraded
     refine ⟨?_, rfl⟩
     rw [pendingDepositSum_of_electra (show Fork.pectra ≤ .glamsterdam by decide),
       pendingDepositSum_of_electra (show Fork.pectra ≤ .fusaka by decide)]
-    have := Nat.le_trans (Nat.le_add_left _ _) funded
-    rw [empty, Nat.zero_add] at this
-    exact Nat.add_le_add_left this _
+    exact Nat.add_le_add_left (Nat.le_trans (Nat.le_add_left _ _) funded) _
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot do not raise the balances plus the pending deposits.
