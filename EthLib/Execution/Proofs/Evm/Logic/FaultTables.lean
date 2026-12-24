@@ -34,7 +34,9 @@ So does MLOAD, MSTORE or MSTORE8 short of its price with the growth of memory.
 
 So does KECCAK256, CALLDATACOPY or CODECOPY short of its price with the growth of memory.
 
-From Dencun so does MCOPY, and from Byzantium RETURNDATACOPY, short of that price.
+From Dencun, so does MCOPY short of that price.
+
+From Byzantium, so does RETURNDATACOPY short of that price.
 
 So does a full stack with gas for the price, at an environment opcode that reads a word.
 
@@ -42,7 +44,7 @@ So does one that reads a number, when the number fits a word.
 
 From Istanbul, so does a full stack at SELFBALANCE with gas for the price.
 
-The halt tactic applies all these rules but the last ten.
+The halt tactic applies all these rules but the last eleven.
 -/
 
 @[expose] public section
@@ -1348,7 +1350,9 @@ theorem price_short_of_codecopy {start offset size : U256} {rest : List U256}
 
 /-- MCOPY with less gas than its price with the growth of memory fails out of gas.
 
-The price is `G_verylow` of 3 plus `G_copy` of 3 a word (Yellow Paper Appendix G, EIP-5656).
+The price is `G_verylow` of 3 plus `G_copy` of 3 a word (Yellow Paper Appendix G).
+
+EIP-5656 §Specification sets that price.
 
 It adds `C_mem` of the growth to cover the source and the destination (Appendix H.1).
 
@@ -1372,7 +1376,9 @@ theorem mcopyStep_eq_error_of_gas_lt {evm : Evm fork Nat} {destination source le
 
 /-- RETURNDATACOPY with less gas than its price with the growth of memory fails out of gas.
 
-The price is `G_verylow` of 3 plus `G_copy` of 3 a word (Yellow Paper Appendix G, EIP-211).
+The price is `G_verylow` of 3 plus `G_copy` of 3 a word (Yellow Paper Appendix G).
+
+EIP-211 §Specification sets that price.
 
 It adds `C_mem` of the growth to cover the range (Appendix H.1).
 
@@ -1455,7 +1461,9 @@ theorem price_short_of_mcopy
 
 /-- From Byzantium, with the one-counter meter, RETURNDATACOPY short of its price halts the frame.
 
-The price includes memory growth; the range may end past the return data.
+The price includes memory growth.
+
+The range may end past the return data.
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem price_shortG_of_returndatacopy
@@ -1483,7 +1491,9 @@ theorem price_shortG_of_returndatacopy
 
 /-- From Byzantium, with the one-counter meter, RETURNDATACOPY short of its price halts the frame.
 
-The price includes memory growth; the range may end past the return data. -/
+The price includes memory growth.
+
+The range may end past the return data. -/
 theorem price_short_of_returndatacopy
     -- The fork is Byzantium or later, where EIP-211 adds RETURNDATACOPY.
     (hfork : .byzantium ≤ fork)

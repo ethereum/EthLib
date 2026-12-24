@@ -13,7 +13,8 @@ Not yet released.
   `price_shortG_of_mcopy`, `price_shortG_of_returndatacopy` and their `Spec` forms `price_short_of_mcopy` and `price_short_of_returndatacopy` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
   The premises are the fork, Dencun or later for MCOPY (EIP-5656) and Byzantium or later for RETURNDATACOPY (EIP-211), the opcode at a program counter inside the code, three words on top of the stack, and gas below a price.
   For MCOPY those words are the destination, the source and the length.
-  For RETURNDATACOPY they are the start, the offset and the size, and the range may end past the return data.
+  For RETURNDATACOPY they are the start, the offset and the size.
+  The range of RETURNDATACOPY may end past the return data.
   The price is `G_verylow` of 3 plus `G_copy` of 3 a word of the length or the size (Yellow Paper Appendix G).
   It adds the price of the growth of memory (`C_mem`, Appendix H.1), for MCOPY to cover both the source and the destination.
   `mcopyStep_eq_error_of_gas_lt` and `returndatacopyStep_eq_error_of_gas_lt` (new, same file) state the failure of the step that each rule uses.
