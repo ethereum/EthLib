@@ -30,13 +30,7 @@ open EthLib.Cryptography
 open EthLib.Cryptography.Secp256k1
 open EthLib.Serialization.Rlp
 
-/-! ## The scalars of a signature -/
-
-/-- The scalar `r` of a record's signature: its first 32 bytes, big-endian. -/
-def sigR (rec : Enr) : Nat := Base.ByteOrder.ofBE (rec.signature.data.toList.take 32)
-
-/-- The scalar `s` of a record's signature: the bytes after the first 32, big-endian. -/
-def sigS (rec : Enr) : Nat := Base.ByteOrder.ofBE (rec.signature.data.toList.drop 32)
+/-! ## The copy with `n - s` -/
 
 /-- For a 64-byte signature, the record with `s` replaced by `n - s`, in 32 big-endian bytes.
 
@@ -120,13 +114,13 @@ theorem content_negS (rec : Enr) : (negS rec).content = rec.content := rfl
 
 /-- The copy with `n - s` of a record that the v4 scheme signs has a high `s`.
 
-So a verifier with the low-s rule of EIP-2 refuses the copy, and accepts the signed record. -/
-theorem isLowS_negS_signV4 {sk : Fn} {r r' : Enr}
+So the low-s rule of EIP-2 refuses the copy, and keeps the signed record. -/
+theorem isLowS_negS_of_signV4 {sk : Fn} {r r' : Enr}
     -- Signing succeeds.
     (h : signV4 sk r = .ok r') :
     -- The `s` of the copy is above half the group order.
     Ecdsa.isLowS (sigS (negS r')) = false := by
-  have hlow := isLowS_signV4 h
+  have hlow : Ecdsa.isLowS (sigS r') = true := isLowS_of_signV4 h
   obtain ⟨-, rr, ss, -, -, -, rfl⟩ := signV4_eq_ok h
   -- The signature is `r` then `s`, 32 bytes each.
   have hsize : ({ r with signature := ⟨((Base.ByteOrder.toBE 32 rr.val).toList

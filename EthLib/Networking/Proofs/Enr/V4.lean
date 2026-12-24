@@ -41,6 +41,12 @@ theorem publicKeyV4_of_get {r : Enr} {q : Point} (hq : q.isOnCurve = true) (hinf
     have hdec := Point.decode_encodeCompressed hq hinf
     simp only [Enr.publicKeyV4, hid, hkey, ↓reduceIte, hsize, hdec, Except.mapError]
 
+/-- The scalar `r` of a record's signature: its first 32 bytes, big-endian. -/
+def sigR (rec : Enr) : Nat := Base.ByteOrder.ofBE (rec.signature.data.toList.take 32)
+
+/-- The scalar `s` of a record's signature: the bytes after the first 32, big-endian. -/
+def sigS (rec : Enr) : Nat := Base.ByteOrder.ofBE (rec.signature.data.toList.drop 32)
+
 /-- A record verifies exactly when ECDSA accepts its signature under its public key.
 
 The signature has 64 bytes: `r` then `s`, big-endian.
@@ -268,14 +274,14 @@ theorem seq_pairs_signV4 {sk : Fn} {r r' : Enr} (h : signV4 sk r = .ok r') :
 /-- A record signed by the v4 scheme has a low `s`, by the rule of EIP-2.
 
 EIP-778 does not ask for it, so this is a property of EthLib's signer. -/
-theorem isLowS_signV4 {sk : Fn} {r r' : Enr}
+theorem isLowS_of_signV4 {sk : Fn} {r r' : Enr}
     -- Signing succeeds.
     (h : signV4 sk r = .ok r') :
-    -- The bytes of the signature after `r` read as an `s` of at most half the group order.
-    Ecdsa.isLowS (Base.ByteOrder.ofBE (r'.signature.data.toList.drop 32)) = true := by
+    -- The `s` of the signature is at most half the group order.
+    Ecdsa.isLowS (sigS r') = true := by
   obtain ⟨_, rr, ss, _, -, hs, rfl⟩ := signV4_eq_ok h
   have hl := Base.ByteOrder.length_toList_toBE 32 rr.val
-  simp only [List.drop_left' hl]
+  simp only [sigS, List.drop_left' hl]
   rw [Base.ByteOrder.ofBE_toBE_of_lt (lt_of_lt_of_le ss.isLt (by decide))]
   exact Ecdsa.isLowS_sign hs
 
@@ -427,13 +433,13 @@ theorem makeRecordV4_eq_ok {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × 
     exact gkey
 
 /-- A record that the builder makes has a low `s`, by the rule of EIP-2. -/
-theorem isLowS_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × Item)} {r : Enr}
+theorem isLowS_of_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × Item)} {r : Enr}
     -- The builder succeeds.
     (h : makeRecordV4 sk seq pairs = .ok r) :
-    -- The bytes of the signature after `r` read as an `s` of at most half the group order.
-    Ecdsa.isLowS (Base.ByteOrder.ofBE (r.signature.data.toList.drop 32)) = true := by
+    -- The `s` of the signature is at most half the group order.
+    Ecdsa.isLowS (sigS r) = true := by
   obtain ⟨_, _, _, -, -, hs, -, -⟩ := steps_of_makeRecordV4 h
-  exact isLowS_signV4 hs
+  exact isLowS_of_signV4 hs
 
 /-- A record that the builder makes holds the given value of every key other than its own two. -/
 theorem get_of_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × Item)} {r : Enr}
@@ -535,5 +541,14 @@ theorem nodeId_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × It
     nodeId r' = nodeId r := by
   obtain ⟨-, -, hid', hkey', -⟩ := updateV4_eq_ok h
   exact nodeId_congr (hid'.trans hid.symm) (hkey'.trans hkey.symm)
+
+/-- An updated record has a low `s`, by the rule of EIP-2. -/
+theorem isLowS_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+    -- The update succeeds.
+    (h : updateV4 sk r pairs = .ok r') :
+    -- The `s` of the signature is at most half the group order.
+    Ecdsa.isLowS (sigS r') = true := by
+  obtain ⟨_, -, hmake⟩ := steps_of_updateV4 h
+  exact isLowS_of_makeRecordV4 hmake
 
 end EthLib.Networking.Enr
