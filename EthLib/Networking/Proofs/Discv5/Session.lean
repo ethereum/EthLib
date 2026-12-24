@@ -62,7 +62,7 @@ theorem readWhoareyou_makeWhoareyou {nodeIdA : NodeId} {maskingIv : Vector UInt8
             hlen]
           rfl
         refine ⟨h63, ?_⟩
-        have hdec := Packet.decode_encode hb (fun _ => rfl)
+        have hdec := Packet.decode_encode hb
         simp only [readWhoareyou, hdec, ha, Except.mapError, bind, Except.bind, pure,
           Except.pure]
 
@@ -83,7 +83,8 @@ theorem readWhoareyou_eq_ok_iff {nodeIdA : NodeId} {bytes : ByteArray} {challeng
   cases hd : Packet.decode nodeIdA bytes with
   | error err => simp [readWhoareyou, hd, Except.mapError, bind, Except.bind] at h
   | ok packet =>
-    obtain ⟨henc, hw⟩ := (Packet.decode_eq_ok_iff _ _ _).mp hd
+    have henc := Packet.encode_of_decode hd
+    have hw := Packet.message_size_eq_zero_of_encode henc
     obtain ⟨maskingIv, ⟨nonce, authdata⟩, message⟩ := packet
     cases authdata with
     | message srcId => simp [readWhoareyou, hd, Except.mapError, bind, Except.bind, throw] at h
@@ -114,7 +115,7 @@ theorem openMessage_sealMessage {key : Aes.Key .aes128} {nodeIdA nodeIdB : NodeI
     openMessage keyOf nodeIdB bytes = .ok (nodeIdA, plaintext) := by
   unfold sealMessage at h
   obtain ⟨message, hdec, hopen⟩ :=
-    openPacket_sealPacket (decryptionError := SessionError.decryption) h (by simp [Authdata.flag])
+    openPacket_sealPacket (decryptionError := SessionError.decryption) h
   simp only [openMessage, hdec, hkey, hopen, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- An ordinary message packet that opens under a key is the sealing of its plaintext.

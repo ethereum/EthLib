@@ -384,7 +384,7 @@ theorem decode_makeWhoareyou {nodeId : NodeId} {maskingIv : Vector UInt8 16}
       simp only [ha, hb, Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
         Prod.mk.injEq] at h
       rw [← h.1]
-      exact Proofs.Discv5.Packet.Packet.decode_encode hb fun _ => rfl
+      exact Proofs.Discv5.Packet.Packet.decode_encode hb
 
 /-- A handshake packet decodes back to a header with the source ID, the nonce and the record. -/
 theorem decode_sealHandshake {e a : Fn} {challengeData : ByteArray} {nodeIdA nodeIdB : NodeId}
@@ -411,7 +411,7 @@ theorem decode_sealHandshake {e a : Fn} {challengeData : ByteArray} {nodeIdA nod
       simp only [hs, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
       rw [← h.1]
       obtain ⟨message, hdec, -⟩ := Proofs.Discv5.Packet.openPacket_sealPacket
-        (decryptionError := HandshakeError.encryption) hs (by simp [Authdata.flag])
+        (decryptionError := HandshakeError.encryption) hs
       exact ⟨_, _, message, hdec⟩
 
 /-- A message sealed in a session decodes back to a header with the nonce of its counter. -/
@@ -435,7 +435,7 @@ theorem decode_sealInSession {node : LocalNode} {rand : Randoms} {peer : NodeId}
     rw [← h.1]
     unfold sealMessage at hs
     obtain ⟨message, hdec, -⟩ := Proofs.Discv5.Packet.openPacket_sealPacket
-      (decryptionError := SessionError.decryption) hs (by simp [Authdata.flag])
+      (decryptionError := SessionError.decryption) hs
     exact ⟨message, hdec⟩
 
 /-! ## Challenges -/

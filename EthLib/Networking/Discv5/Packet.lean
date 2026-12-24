@@ -234,9 +234,14 @@ def mask (destId : NodeId) (maskingIv : Vector UInt8 16) (data : List UInt8) : L
 
 It fails when a field is too long for its size field.
 
-It fails with the size when the packet has more than 1280 bytes, which the decoder rejects. -/
+It fails when a WHOAREYOU packet carries a message or the packet has more than 1280 bytes.
+
+The decoder rejects both. -/
 def Packet.encode (destId : NodeId) (p : Packet) : Except PacketError ByteArray := do
   let header ← p.header.encode
+  -- WHOAREYOU Packet: the `message` part is always empty.
+  if p.header.authdata.flag = 1 ∧ p.message.size ≠ 0 then
+    throw (.whoareyouMessage p.message.size)
   -- `packet = masking-iv || masked-header || message`.
   --
   -- And `masked-header` is `header` under AES/CTR, with `masking-key` and `masking-iv`.
@@ -324,7 +329,7 @@ def decryptMessage (key : Aes.Key .aes128) (nonce : Vector UInt8 12) (message ad
 
 The two functions give the error of the caller, for the packet and for the encryption.
 
-It fails when a field is too long for its size field, or the packet would exceed 1280 bytes.
+It fails when a field is too long, on a WHOAREYOU header, or above 1280 bytes.
 
 It fails with the cipher error when the encryption rejects the plaintext. -/
 def sealPacket {ε : Type} (packetError : PacketError → ε) (encryptionError : Aes.Gcm.Error → ε)
@@ -335,6 +340,8 @@ def sealPacket {ε : Type} (packetError : PacketError → ε) (encryptionError :
   -- `message` is AES-GCM of `message-pt` and `message-ad`, under `key` and the header's nonce.
   let message ← (encryptMessage key header.nonce plaintext ad).mapError encryptionError
   -- `packet = masking-iv || masked-header || message`.
+  --
+  -- The message has at least its 16-byte tag, so a WHOAREYOU header fails here.
   (Packet.encode destId { maskingIv, header, message }).mapError packetError
 
 /-- The plaintext of a decoded message packet, decrypted under `key`.

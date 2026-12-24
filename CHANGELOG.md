@@ -7063,6 +7063,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Packet.encode` of discv5 fails with `whoareyouMessage` on a WHOAREYOU packet that carries a message ([#7284](https://github.com/ethereum/EthLib/pull/7284)).
+  It wrote such a packet before, although the section WHOAREYOU Packet of `discv5-wire.md` requires an empty message and `Packet.decode` rejects the bytes.
+  `Packet.message_size_eq_zero_of_encode` (new, `Networking/Proofs/Discv5/Packet.lean`) states that a WHOAREYOU packet that the encoder writes carries no message.
+  `Packet.decode_encode` and `openPacket_sealPacket` (same file) no longer take the premise on WHOAREYOU packets, and `Packet.decode_eq_ok_iff` no longer states it.
+  `Packet.encode_eq_ok` (same file) gains a last conjunct, that a WHOAREYOU packet carries no message, so a projection to the size bound becomes `.2.2.1`.
+  `sealPacket` (`Networking/Discv5/Packet.lean`) now always fails on a WHOAREYOU header, since its encrypted message carries at least the 16-byte tag.
+  The node, the session and the handshake never write such a packet, so their packets are unchanged.
+
 - In Lean, `Ssz.readUint data start width` takes a proof of `start + width ≤ data.size` as its last argument ([#7276](https://github.com/ethereum/EthLib/pull/7276)).
   It reads the bytes with `Base.readBytes`, so it no longer reads a missing byte as zero.
   `Ssz.readOffsets data count` takes a proof of `count * bytesPerOffset ≤ data.size`, and `E2store.readInt64 data pos` a proof of `pos + 8 ≤ data.size`.

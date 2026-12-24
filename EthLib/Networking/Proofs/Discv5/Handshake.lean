@@ -241,11 +241,9 @@ theorem openHandshake_sealHandshake {e a b : Fn} {challengeData : ByteArray}
     | ok packetBytes =>
       simp only [hs, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      -- The sealing succeeded, so the packet has at most 1280 bytes, as the decoder requires.
-      --
-      -- The packet decodes back, since its flag is 2 and not that of WHOAREYOU.
+      -- The sealing succeeded, so the packet decodes back.
       obtain ⟨message, hdec, hopen⟩ := openPacket_sealPacket
-        (decryptionError := HandshakeError.decryption) hs (by simp [Authdata.flag])
+        (decryptionError := HandshakeError.decryption) hs
       simp only [openHandshake, hdec, acceptHandshake_initiateHandshake hi, hopen,
         Except.mapError, bind, Except.bind, pure, Except.pure]
 
