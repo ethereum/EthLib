@@ -16,6 +16,8 @@ A record verifies exactly when ECDSA accepts its 64-byte signature, read as `r` 
 
 These are correctness statements.
 
+They also state that the signer emits a low `s`, by the rule of EIP-2, which EIP-778 does not ask.
+
 A separate module states forgery and malleability.
 -/
 
