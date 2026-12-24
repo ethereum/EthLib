@@ -65,9 +65,9 @@ private theorem readSlots_length {fields : List Desc} {data : Bytes} {position :
     rcases hf : field.fixedSize with _ | width
     · rw [hf] at read
       by_cases h : position + bytesPerOffset > data.size
-      · simp only [h, ite_true] at read
+      · simp only [h] at read
         cases read
-      · simp only [h, ite_false] at read
+      · simp only [h] at read
         cases hr : readSlots fields data (position + bytesPerOffset) with
         | error e => simp [hr, Functor.map, Except.map] at read
         | ok r =>

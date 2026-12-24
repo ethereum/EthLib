@@ -13,18 +13,10 @@ public import EthLib.Serialization.Ssz.Codec.Deserialize
 namespace EthLib.Serialization.Ssz
 
 /-- Reading a fixed number of bytes always yields an integer within that width. -/
-theorem readUint_lt (data : Bytes) (start width : Nat) :
-    readUint data start width < 2 ^ (8 * width) := by
-  induction width generalizing start with
-  | zero => simp [readUint_zero]
-  | succ width ih =>
-    -- A byte contributes at most 255, and each remaining digit has weight 256.
-    have low := UInt8.toNat_lt (data[start]?.getD 0)
-    have tail := ih (start + 1)
-    have power : 2 ^ (8 * (width + 1)) = 2 ^ (8 * width) * 256 := by
-      rw [Nat.mul_succ, Nat.pow_add]
-    simp only [readUint_succ, power]
-    omega
+theorem readUint_lt (data : Bytes) (start width : Nat) (room : width ≤ data.size - start) :
+    readUint data start width room < 2 ^ (8 * width) := by
+  rw [Nat.pow_mul]
+  exact Base.ByteOrder.ofLE_lt _
 
 /-- Unpacking produces exactly the requested number of bits. -/
 @[simp] theorem unpackBits_size (data : Bytes) (count : Nat) :
@@ -52,7 +44,7 @@ theorem vectorSlices_length {element : Desc} {count : Nat} {data : Bytes}
     | none =>
       simp only [fixed] at read
       split at read
-      · simp [Bind.bind, Except.bind] at read
+      · cases read
       · split at read
         · simp only [beq_iff_eq] at *
           simp only [pure, Except.pure, Except.ok.injEq, List.nil_eq] at read
@@ -205,11 +197,11 @@ theorem fits_of_deserialize (shape : Desc) :
   -- Reading exactly the declared byte width automatically bounds the recovered integer.
   | uint width =>
     intro data value read
-    simp only [deserialize, throw_error, Bind.bind, Except.bind] at read
+    simp only [deserialize, throw_error] at read
     split at read
     · cases read
     · cases read
-      exact .uint (readUint_lt data 0 width)
+      exact .uint (readUint_lt data 0 width (by omega))
   -- The accepted byte count supplies the fixed-size requirement.
   | byteVector length =>
     intro data value read
@@ -361,20 +353,20 @@ theorem vectorSlices_offsets {element : Desc} {length : Nat} {data : Bytes} {sli
   · cases read
   · omega
 
-/--
-What cutting a list establishes about its slices.
-
-The limit bounds their count.
-Fixed-size elements tile the data exactly, and a zero width admits no element.
-Variable-size elements are counted by the first offset, unless the data is empty.
--/
+/-- Each decoded slice fits the input and the count respects the list limit. -/
 theorem listSlices_facts {element : Desc} {limit : Option Nat} {data : Bytes} {slices : List Bytes}
+    -- The decoder split the input into these slices.
     (read : listSlices element limit data = .ok slices) :
+    -- A declared limit bounds their count.
     (∀ bound, limit = some bound → slices.length ≤ bound) ∧
+    -- Fixed-size slices fill the input, and a width of zero admits no element.
     (∀ width, element.fixedSize = some width → slices.length * width = data.size ∧
       (width = 0 → slices.length = 0)) ∧
+    -- For variable-size elements, a nonempty input holds a complete table of offsets.
     (element.fixedSize = none → (data.size = 0 ∧ slices.length = 0) ∨
-      (4 ≤ data.size ∧ slices.length = readUint data 0 bytesPerOffset / 4 ∧ 4 * slices.length ≤ data.size)) := by
+      (∃ room : 4 ≤ data.size,
+        slices.length = readUint data 0 bytesPerOffset room / 4 ∧
+        4 * slices.length ≤ data.size)) := by
   simp only [listSlices, zipWith_extract_eq,
     throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind, pure,
     Except.pure] at read
@@ -423,34 +415,36 @@ theorem listSlices_facts {element : Desc} {limit : Option Nat} {data : Bytes} {s
     split at read
     · cases read
     rename_i notPast
-    have count : ∀ spans, offsetSpans (readOffsets data (readUint data 0 bytesPerOffset / bytesPerOffset))
-        data.size = .ok spans → (List.map (fun (x : Nat × Nat) => data.extract x.1 (x.1 + x.2))
-          ((readOffsets data (readUint data 0 bytesPerOffset / bytesPerOffset)).zip spans)).length =
-          readUint data 0 bytesPerOffset / 4 := by
+    -- The first offset is the table width, so the table fits before any element is read.
+    let first := readUint data 0 bytesPerOffset (Nat.le_of_not_lt enough)
+    have room : first / bytesPerOffset * bytesPerOffset ≤ data.size :=
+      Nat.le_trans (Nat.div_mul_le_self _ _) (Nat.le_of_not_lt notPast)
+    let offsets := readOffsets data (first / bytesPerOffset) room
+    have count : ∀ spans, offsetSpans offsets data.size = .ok spans →
+        (List.map (fun (x : Nat × Nat) => data.extract x.1 (x.1 + x.2))
+          (offsets.zip spans)).length = first / 4 := by
       intro spans h
-      have := offsetSpans_length h
-      simp [List.length_zip, this, readOffsets, bytesPerOffset]
+      simp [List.length_zip, offsetSpans_length h, offsets, readOffsets, bytesPerOffset]
     split at read
     · split at read
       · cases read
-      · cases spans : offsetSpans (readOffsets data (readUint data 0 bytesPerOffset / bytesPerOffset)) data.size with
-        | error e => simp [spans] at read
+      · cases spans : offsetSpans offsets data.size with
+        | error e => rw [spans] at read; cases read
         | ok spans' =>
-          simp only [spans] at read
+          rw [spans] at read
           cases read
           rw [count spans' spans]
           rename_i cap _ within
-          simp only [bytesPerOffset] at *
-          refine ⟨fun l h => (by cases h; omega), fun w h => (by rw [fixed] at h; cases h),
-            fun _ => .inr ⟨by omega, trivial, by omega⟩⟩
-    · cases spans : offsetSpans (readOffsets data (readUint data 0 bytesPerOffset / bytesPerOffset)) data.size with
-      | error e => simp [spans] at read
+          refine ⟨fun l h => (by cases h; exact Nat.le_of_not_lt within),
+            fun w h => (by rw [fixed] at h; cases h),
+            fun _ => .inr ⟨Nat.le_of_not_lt enough, rfl, by rw [Nat.mul_comm]; exact room⟩⟩
+    · cases spans : offsetSpans offsets data.size with
+      | error e => rw [spans] at read; cases read
       | ok spans' =>
-        simp only [spans] at read
+        rw [spans] at read
         cases read
         rw [count spans' spans]
-        simp only [bytesPerOffset] at *
         refine ⟨fun l h => (by simp_all), fun w h => (by rw [fixed] at h; cases h),
-          fun _ => .inr ⟨by omega, trivial, by omega⟩⟩
+          fun _ => .inr ⟨Nat.le_of_not_lt enough, rfl, by rw [Nat.mul_comm]; exact room⟩⟩
 
 end EthLib.Serialization.Ssz

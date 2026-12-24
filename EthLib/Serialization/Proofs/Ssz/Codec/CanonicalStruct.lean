@@ -55,7 +55,7 @@ private theorem readSlots_preserves (data : Bytes) :
     | none =>
       simp only [readSlots, fixed] at read
       split at read
-      · simp [throw_error, Bind.bind, Except.bind] at read
+      · simp [throw_error] at read
       · cases tail : readSlots fields data (position + bytesPerOffset) <;>
           simp [tail, Bind.bind, Except.bind, pure, Except.pure] at read
         obtain ⟨rfl, rfl⟩ := read

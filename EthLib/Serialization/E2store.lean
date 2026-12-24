@@ -218,9 +218,9 @@ structure Index where
 /-- The 8 little-endian bytes at the position `pos` of `data`, as a signed integer.
 
 The integer is in two's complement, so a top bit of 1 makes it negative. -/
-def readInt64 (data : ByteArray) (pos : Nat) : Int :=
+def readInt64 (data : ByteArray) (pos : Nat) (room : pos + 8 ≤ data.size) : Int :=
   -- SlotIndex: each entry is a fixed-length 8-byte two's complement signed integer, little-endian.
-  (BitVec.ofNat 64 (Ssz.readUint data pos 8)).toInt
+  (BitVec.ofNat 64 (Ssz.readUint data pos 8 (Nat.le_sub_of_add_le' room))).toInt
 
 /-- The index that the data of an index record holds.
 
@@ -230,13 +230,13 @@ The [SlotIndex][slotindex] document gives its layout.
 -/
 def readIndex (data : ByteArray) : Except E2storeError Index :=
   -- SlotIndex: `data: starting-slot | index | index | index ... | count`, 8 bytes each.
-  if data.size < 16 then
+  if short : data.size < 16 then
     .error (.indexSize data.size)
   else
     -- The count is the last 8 bytes, which EthLib reads unsigned and little-endian.
-    let count := Ssz.readUint data (data.size - 8) 8
+    let count := Ssz.readUint data (data.size - 8) 8 (by omega)
     -- SlotIndex: the record is `count * 8 + 24` bytes, so its data is `16 + 8 count` bytes.
-    if data.size ≠ 16 + 8 * count then
+    if wrong : data.size ≠ 16 + 8 * count then
       .error (.indexSize data.size)
     else
       -- The first number is the first 8 bytes, which EthLib reads unsigned and little-endian.
@@ -246,8 +246,9 @@ def readIndex (data : ByteArray) : Except E2storeError Index :=
       -- The record starts with its 8-byte header.
       --
       -- So entry `i`, counted from 0, is at `8 + 8 i` of the data.
-      .ok { startingNumber := Ssz.readUint data 0 8
-            offsets := (List.range count).map fun i => readInt64 data (8 + 8 * i) }
+      .ok { startingNumber := Ssz.readUint data 0 8 (by omega)
+            offsets := List.ofFn fun i : Fin count =>
+              readInt64 data (8 + 8 * i.val) (by omega) }
 
 /-- The position of the first record of each group, for groups written one after the other.
 

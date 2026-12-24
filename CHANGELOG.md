@@ -7055,6 +7055,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, callers of `Ssz.readUint data start width` must now prove `width ≤ data.size - start`.
+  Pass the proof as the last argument. A zero width still gives zero at any start.
+  For `Ssz.readOffsets data count`, prove `count * bytesPerOffset ≤ data.size`.
+  For `E2store.readInt64 data pos`, prove `pos + 8 ≤ data.size`.
+  The lemmas about these reads take the same bounds or derive them from the encoding.
+  In the nonempty variable-size case of `listSlices_facts`, use the proof of `4 ≤ data.size` to read the first offset.
+  `E2store.extract_eq_flatMap` now indexes the words with `List.finRange`.
+  The SSZ and history decoders keep their interfaces and errors.
 - In Lean, `BeaconRoots.queryResult` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) is removed ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
   Use `SystemContract.readResult` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`), which has the same body.
 

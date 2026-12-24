@@ -33,35 +33,25 @@ theorem concat_fixed_slices (data : Bytes) (width count : Nat)
     exact extract_join data (by omega) (Nat.mul_le_mul_right width (by omega))
 
 /-- Reading an integer inside a slice agrees with reading the same bytes in the source. -/
-theorem readUint_extract (data : Bytes) (start stop : Nat) :
-    ∀ offset width, offset + width ≤ stop - start → stop ≤ data.size →
-      readUint (data.extract start stop) offset width = readUint data (start + offset) width := by
-  intro offset width
-  induction width generalizing offset with
-  | zero => intros; rfl
-  | succ width ih =>
-    intro room bounded
-    -- Both reads take the same first byte and advance by one position.
-    have inside : offset < (data.extract start stop).size := by simp; omega
-    have source : start + offset < data.size := by omega
-    simp only [readUint_succ, getElem?_pos (data.extract start stop) offset inside,
-      getElem?_pos data (start + offset) source, Option.getD_some,
-      ByteArray.getElem_extract]
-    rw [ih (offset + 1) (by omega) bounded]
-    congr 2
+theorem readUint_extract (data : Bytes) (start stop offset width : Nat)
+    (room : offset + width ≤ stop - start) (bounded : stop ≤ data.size) :
+    readUint (data.extract start stop) offset width (by simp; omega) =
+      readUint data (start + offset) width (by omega) := by
+  -- Each requested byte has the same index in the source after adding the slice start.
+  apply congrArg Base.ByteOrder.ofLE
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_ofFn, ByteArray.getElem_extract, Nat.add_assoc]
 
 /-- Writing an integer read from a bounded byte range reconstructs that exact range. -/
 theorem uintBytes_readUint_slice (data : Bytes) (start width : Nat)
     (bounded : start + width ≤ data.size) :
-    uintBytes width (readUint data start width) = data.extract start (start + width) := by
-  -- The bounded interval contains exactly the requested number of bytes.
-  have sized : (data.extract start (start + width)).size = width := by simp; omega
-  -- Reading relative to the slice and reading at its absolute source position agree.
-  have read := readUint_extract data start (start + width) 0 width (by omega) bounded
-  simp only [Nat.add_zero] at read
-  -- Apply whole-byte reconstruction to that isolated interval.
-  have written := uintBytes_readUint (data.extract start (start + width))
-  simpa only [sized, read] using written
+    uintBytes width (readUint data start width (by omega)) =
+      data.extract start (start + width) := by
+  -- The integer writes back to the same vector, whose bytes are exactly the slice.
+  unfold uintBytes readUint
+  rw [Base.ByteOrder.toLE_ofLE]
+  exact Base.bytesOfVector_readBytes data start width bounded
 
 /-- Offset spans partition the body and recover the offsets from the resulting slice widths. -/
 theorem offsetSpans_partition (data : Bytes) :
@@ -118,26 +108,20 @@ theorem headOf_offsets (parts : List Bytes) (start : Nat) :
 /-- Reading and rewriting a bounded offset table preserves every header byte. -/
 theorem readOffsets_bytes (data : Bytes) (count : Nat)
     (bounded : count * bytesPerOffset ≤ data.size) :
-    concatParts ((readOffsets data count).map (uintBytes bytesPerOffset)) =
+    concatParts ((readOffsets data count bounded).map (uintBytes bytesPerOffset)) =
       data.extract 0 (count * bytesPerOffset) := by
-  -- View the header as consecutive four-byte integer encodings.
-  simp only [readOffsets, List.map_map, Function.comp_def]
-  have parts : (List.range count).map (fun index =>
-      uintBytes bytesPerOffset (readUint data (index * bytesPerOffset) bytesPerOffset)) =
-      (List.range count).map (fun index =>
-        data.extract (index * bytesPerOffset) ((index + 1) * bytesPerOffset)) := by
-    -- Reconstruct each entry from its original four-byte slice.
-    apply List.map_congr_left
-    intro index member
-    have less : index < count := List.mem_range.mp member
-    -- The table-size bound keeps every complete entry inside the input.
-    have last : index * bytesPerOffset + bytesPerOffset ≤ data.size := by
-      simpa only [Nat.add_mul, Nat.one_mul] using
-        Nat.le_trans (Nat.mul_le_mul_right bytesPerOffset (show index + 1 ≤ count by omega)) bounded
-    simpa only [Nat.add_mul, Nat.one_mul] using
-      uintBytes_readUint_slice data (index * bytesPerOffset) bytesPerOffset last
-  -- Those adjacent entries cover the entire header prefix.
-  rw [parts, concat_fixed_slices data bytesPerOffset count (by simpa [Nat.mul_comm] using bounded)]
+  -- The slices of the four-byte entries cover the table.
+  rw [← concat_fixed_slices data bytesPerOffset count (by simpa [Nat.mul_comm] using bounded)]
+  apply congrArg concatParts
+  apply List.ext_getElem
+  · simp [readOffsets]
+  · intro i inTable inRange
+    -- The table bound leaves room for the entire entry at this index.
+    simp only [List.length_map, List.length_range] at inRange
+    have last := Nat.le_trans (Nat.mul_le_mul_right bytesPerOffset inRange) bounded
+    rw [Nat.succ_mul] at last
+    simp only [readOffsets, List.getElem_map, List.getElem_ofFn, List.getElem_range,
+      Nat.succ_mul, uintBytes_readUint_slice data _ _ last]
 
 /-- Reconstructed parts are accepted when their combined encoding fits the offset range. -/
 theorem assemble_of_parts {inline : List Bool} {parts : List Bytes} {data : Bytes}
@@ -177,17 +161,17 @@ theorem assemble_offset_slices (data : Bytes) (count : Nat) (spans : List Nat)
     -- The data holds the table of `count` offsets, four bytes each.
     (room : count * bytesPerOffset ≤ data.size)
     -- The first offset read from the table is the size of the table.
-    (first : (readOffsets data count).headD 0 = count * bytesPerOffset)
+    (first : (readOffsets data count room).headD 0 = count * bytesPerOffset)
     -- The offsets never decrease, the last is at most the data size, and `spans` are the widths.
-    (read : offsetSpans (readOffsets data count) data.size = .ok spans)
+    (read : offsetSpans (readOffsets data count room) data.size = .ok spans)
     -- The data is shorter than 2^32 bytes, so each offset fits in four bytes.
     (bounded : data.size < 2 ^ (8 * bytesPerOffset)) :
     -- The parts `parts` pair each start offset with its span, to the next offset or the end.
-    let parts := ((readOffsets data count).zip spans).map fun (start, width) =>
+    let parts := ((readOffsets data count room).zip spans).map fun (start, width) =>
       data.extract start (start + width)
     -- Assembling the parts, each as a variable-size part with an offset, gives back `data`.
     assemble (parts.map fun _ => false) parts = .ok data := by
-  let parts := ((readOffsets data count).zip spans).map fun (start, width) =>
+  let parts := ((readOffsets data count room).zip spans).map fun (start, width) =>
     data.extract start (start + width)
   -- Every offset contributes exactly one element slice.
   have countIs : parts.length = count := by
@@ -195,9 +179,9 @@ theorem assemble_offset_slices (data : Bytes) (count : Nat) (spans : List Nat)
     simp [readOffsets] at sized
     simp [parts, readOffsets, sized]
   -- The slices recover both the original start offsets and the complete body suffix.
-  have partition : runningOffsets (count * bytesPerOffset) parts = readOffsets data count ∧
+  have partition : runningOffsets (count * bytesPerOffset) parts = readOffsets data count room ∧
       concatParts parts = data.extract (count * bytesPerOffset) data.size := by
-    cases offsets : readOffsets data count with
+    cases offsets : readOffsets data count room with
     | nil => have sized := congrArg List.length offsets; simp [readOffsets] at sized; omega
     | cons start rest =>
       rw [offsets] at read first
@@ -242,12 +226,14 @@ theorem vectorSlices_assemble {element : Desc} {count : Nat} {data : Bytes}
     -- Acceptance supplies the header boundary, monotonic offsets, and the final scope.
     apply assemble_offset_slices <;> first | assumption | omega | simp_all
 
-private theorem readOffsets_first (data : Bytes) (count : Nat) (positive : 0 < count) :
-    (readOffsets data count).headD 0 = readUint data 0 bytesPerOffset := by
+private theorem readOffsets_first (data : Bytes) (count : Nat) (positive : 0 < count)
+    (room : count * bytesPerOffset ≤ data.size) :
+    (readOffsets data count room).headD 0 =
+      readUint data 0 bytesPerOffset (by unfold bytesPerOffset at *; omega) := by
   -- A nonempty table starts with the four-byte integer at the beginning of the input.
   cases count with
   | zero => omega
-  | succ count => simp [readOffsets, List.range_succ_eq_map]
+  | succ count => simp [readOffsets, List.ofFn_succ]
 
 -- The proof reads offsets only through lemmas, and unfolding the reader would be slow.
 attribute [local irreducible] readUint in
@@ -274,7 +260,10 @@ theorem listSlices_assemble {element : Desc} {limit : Option Nat} {data : Bytes}
       · exact (Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero ‹_›)).symm
       · assumption
     | apply assemble_offset_slices
-      all_goals try rw [readOffsets_first data _ (by simp_all only [bytesPerOffset]; omega)]
-      all_goals first | assumption | (simp_all only [bytesPerOffset]; omega)
+      · exact Nat.div_pos (by assumption) (by decide)
+      · rw [readOffsets_first data _ (Nat.div_pos (by assumption) (by decide))]
+        exact (Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero ‹_›)).symm
+      · assumption
+      · assumption
 
 end EthLib.Serialization.Ssz
