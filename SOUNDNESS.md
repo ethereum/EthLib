@@ -13923,9 +13923,20 @@ The deadline is the one of the fork of the network model, which these theorems d
 
 `Execution.slotPaymentReleased_of_synchronous_proposal` (same file) uses `Execution.headAtDeadline_of_synchronous_proposal` to supply the head premise for the tracked voters.
 It needs the voter conditions of `Execution.headAtDeadline_of_synchronous_proposal`, listed with the synchronous head theorems, including processing strictly before the deadline.
-The run must still include their votes in time to set a flag.
+It takes a nonzero participation byte for each voter at the end of the run.
+
+`Execution.slotPaymentReleased_of_included_votes` (same file) derives those bytes from the blocks of the same run.
+Each voter must start with no flags for the proposal epoch.
+A block of the run must include that voter's attestation to the root that the last state reads for the proposal epoch.
+The authenticity and committee assumptions still apply to every vote of that epoch by a tracked voter in the run.
+`Run.targetFlag_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) gives the target flag on a run that stays on one fork from Altair on.
+The target epoch must still be current or previous at the last state.
+If the block includes the vote in the proposal epoch, the epoch step copies the flag to the previous epoch's list.
+If a block of the following epoch first includes the vote, the vote sets the flag in that list directly.
+The flag stays there until the step that ends that epoch.
+
 The initial weight plus the voters' stake must reach the quorum, even with full honest participation.
-No theorem yet derives these other premises from the network model, which #6515 tracks.
+No theorem yet derives inclusion or the quorum from the network model ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
 The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
 The payment must also stay open.
 When its payload is delivered, a block already queues the payment through the parent payload step instead.

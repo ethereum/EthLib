@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.HonestProposalHead
 public import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
 public import EthLib.Consensus.Proofs.ProposerPayment
+public import EthLib.Consensus.Proofs.Transition.IncludedJustification
 
 import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
 import EthLib.Consensus.Proofs.ForkChoice.ProposalRun
@@ -16,7 +17,7 @@ Honest committee members whose stores head a block at its attestation deadline v
 
 Along a run, their votes in the epoch of its slot are same-slot votes at that slot.
 
-From Gloas, once their stake reaches the quorum, the end of the next epoch releases its payment.
+From Gloas, a funded payment at quorum joins the builder withdrawal queue when the next epoch ends.
 
 A timely honest proposal gives that head under synchrony and assumptions on the fork choice.
 
@@ -378,8 +379,7 @@ theorem Execution.headAtDeadline_of_synchronous_proposal :
   rw [← same, status]
   exact payload parentHead extend chosen decision
 
-/-- The end of the next epoch queues the funded payment once its weight reaches the quorum. -/
-theorem Execution.slotPaymentReleased_of_synchronous_proposal
+variable
     -- The payment quorum is at least one gwei.
     (positive : preset.PaymentQuorumPositive)
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
@@ -409,6 +409,12 @@ theorem Execution.slotPaymentReleased_of_synchronous_proposal
     (flagged : ∀ i ∈ voters, ∃ flags,
       ({ fork := endFork, state := middle } : ForkedBeaconState preset).slotEpochFlags slot i =
         some flags ∧ flags ≠ 0)
+    -- The last state reads this root at the first slot of the proposal epoch.
+    {targetRoot : Root}
+    (target : getBlockRoot middle (computeEpochAtSlot preset slot) = .ok targetRoot)
+    -- Each voter attests to that checkpoint in a block of this run.
+    (included : ∀ i ∈ voters,
+      run.IncludesTargetVote { epoch := computeEpochAtSlot preset slot, root := targetRoot } i)
     -- Give each voter a lower bound on its effective balance.
     (balance : ValidatorIndex → Nat)
     -- The bound holds before each step of the run.
@@ -427,7 +433,14 @@ theorem Execution.slotPaymentReleased_of_synchronous_proposal
     (following : (computeEpochAtSlot preset slot).toNat + 1 = (getCurrentEpoch middle).toNat)
     -- The initial weight and the voters' stake reach the quorum read on `middle`.
     (reaches : ∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum →
-      quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters) :
+      quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters)
+
+include positive apart run gloasStart started funded atSlot assigned unflagged balance balanceLe
+  signedVotes holds computed ends following reaches
+
+include flagged in
+/-- The end of the next epoch queues the funded payment once its weight reaches the quorum. -/
+theorem Execution.slotPaymentReleased_of_synchronous_proposal :
     -- The step queues the withdrawals of the released slots.
     ∃ released, PaymentRelease middle next gloas released ∧
       -- Those slots include the proposal slot.
@@ -438,6 +451,42 @@ theorem Execution.slotPaymentReleased_of_synchronous_proposal
       nonzeroState window anchorEarly proposer proposal rooted nonzero uniqueSend unforged sync
       dueOk inSlot clear voters honest processed ancestry atDeadline)
     unflagged flagged balanceLe signedVotes holds computed ends following reaches
+
+include target included in
+/-- Votes included by the end of the next epoch suffice to queue the funded payment at quorum. -/
+theorem Execution.slotPaymentReleased_of_included_votes :
+    -- The step queues the withdrawals of the released slots, including the proposal slot.
+    ∃ released, PaymentRelease middle next gloas released ∧ slot ∈ released := by
+  refine e.slotPaymentReleased_of_synchronous_proposal network anchored start sound anchorSlot
+    nonzeroState window anchorEarly proposer proposal rooted nonzero uniqueSend unforged sync
+    dueOk inSlot clear voters honest processed ancestry atDeadline positive apart run gloasStart
+    started funded atSlot assigned unflagged ?_ balance balanceLe signedVotes holds computed ends
+    following reaches
+  intro i member
+  -- Gloas is the last fork, so no upgrade separates the vote from the end of the run.
+  have same : endFork = x.fork := Fork.ctorIdx_injective (Nat.le_antisymm
+    (Nat.le_trans (Fork.le_last endFork) gloasStart) (fork_le_of_chainSteps run.chainSteps))
+  have altair : .altair ≤ endFork := Nat.le_trans (by decide) gloas
+  -- Wherever the vote is included, its target flag is in the previous epoch's list at the end.
+  obtain ⟨active, flags, found, set⟩ := run.targetFlag_of_included apart same altair
+    following.symm.le target (included i member)
+  have inside := lt_size_of_mem_getActiveValidatorIndices active
+  have earlier : computeEpochAtSlot preset slot ≠ getCurrentEpoch middle :=
+    UInt64.ne_of_lt (UInt64.lt_iff_toNat_lt.mpr following.le)
+  have previous : computeEpochAtSlot preset slot = getPreviousEpoch middle := by
+    apply UInt64.toNat_inj.mp
+    rw [getPreviousEpoch_toNat]
+    omega
+  -- A byte with the target bit set is not zero.
+  refine ⟨flags, ?_, ?_⟩
+  · dsimp only at found inside
+    rw [beq_eq_false_iff_ne.mpr earlier] at found
+    simp only [ForkedBeaconState.slotEpochFlags, altair, inside, earlier, ↓reduceIte,
+      ite_eq_left previous]
+    exact found
+  · intro zero
+    subst flags
+    exact absurd set (by decide)
 
 end SynchronousProposal
 

@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Execution.slotPaymentReleased_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) proves that the end of the next epoch queues a funded Gloas proposer payment at quorum ([#7241](https://github.com/ethereum/EthLib/pull/7241)).
+  Callers can give the tracked voters' target votes in blocks of the same run in place of their final participation flags.
+  `Run.targetFlag_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) covers a vote included in its own epoch or in the following one.
+  In the same folder, `BlockCredits.FlagKeeps.of_below` and `BlockCredits.flagKeepsLaws` (was the private `BlockCredits.growsLaws`) (`BlockCredits.lean`) and `Run.last_mem` (`ChainRoots.lean`) are now public.
+  No existing public statement changes.
+
 - In Lean, `tracksPromise_of_receiveRpc` (new, `Networking/Proofs/Gossip/Promises.lean`) follows one IWANT promise across scored router calls, including disconnections and decay ([#7238](https://github.com/ethereum/EthLib/pull/7238)).
   `OneExtraPromise.tracksPromise` (new, same file) states the same for two scored routers with the same router state, whose scores differ by one promise occurrence.
   A first delivery fulfils the promise, and decay can erase it when the advertiser's retained score expires.
