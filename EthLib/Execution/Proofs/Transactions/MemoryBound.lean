@@ -7,15 +7,17 @@ import EthLib.Execution.Proofs.Evm.Logic.Region
 import EthLib.Execution.Proofs.Evm.Logic.Stack
 
 /-!
-# Proofs: from Fusaka, a frame of a transaction steps with at most 2,941,344 bytes of memory
+# Proofs: a frame of a transaction steps with memory bounded in bytes by the gas of its message
 
 The rules are the cap of `2^24` gas of [EIP-7825][eip7825] and the price `C_mem` of memory.
 
 That price is in Appendix H.1 of the [Yellow Paper][yp].
 
-Derived here: before each step, a frame has at most 2,941,344 bytes of memory.
+Derived here: from Fusaka, before each step, a frame has at most 2,941,344 bytes of memory.
 
 A frame with `2^24` gas reaches that size, and a frame of a valid transaction holds a little less.
+
+At every fork, with at most `G` execution gas, a frame steps with at most `32 * ⌊√(512 * G)⌋` bytes.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
@@ -74,6 +76,55 @@ theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork}
       -- The price of the memory of the frame is at most its potential, which is at most `2^24`.
       (size_le_of_memoryGasCost_le_txMax (Nat.le_trans (memoryGasCost_le_framePotential evm) held))
       (fun _ _ _ hr hne past => chargeGasAndMemory_eq_error_of_txMax hr hne held past) start)
+    ends env block included tx precompiles lifted authorize authorizes gas start run
+
+/-- At every fork, a run keeps an invariant that steps keep with at most `32 * ⌊√(512 * G)⌋` bytes.
+
+Here `G` bounds the execution gas of the message, and the bound grows with `G`.
+
+It serves where no cap applies: before Fusaka, and in runs that lift the cap of `2^24` gas. -/
+theorem processTransactionWith_inv_of_gas_le_memory {fork : Fork}
+    -- The bound `G` on the execution gas, and an invariant of the state that the run records.
+    {G : Nat} (inv : σ → Prop)
+    -- The change that each event of the run makes to that state.
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    -- A step keeps `inv` from a frame with at most `32 * ⌊√(512 * G)⌋` bytes of memory.
+    (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
+      result s, evm.memory.size ≤ 32 * Nat.sqrt (512 * G) →
+      -- There, a charge of gas and memory for a range past that, not empty, runs out of gas.
+      (∀ cost ranges r, r ∈ ranges → r.2 ≠ 0 → 32 * Nat.sqrt (512 * G) < r.1.toNat + r.2.toNat →
+        chargeGasAndMemory evm cost ranges = .error .outOfGas) →
+      inv s → inv (f (.step evm result) s))
+    -- The end of each child frame keeps `inv`.
+    (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
+      inv (f (.ended child) s))
+    -- The inputs of the run of the transaction.
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules)
+    -- The change that the refund of the authorizations makes to the recorded state.
+    (authorize : Nat → σ → σ)
+    -- That change keeps `inv` at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The message gets at most `G` execution gas.
+    (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ G)
+    -- The invariant holds at the state `s` where the run starts.
+    {s : σ} (start : inv s)
+    -- The output of the run and the recorded state at its end.
+    {r : TransactionOutput × σ}
+    -- The run that records each event and each refund succeeds from `s` with `r`.
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The invariant holds at the end.
+    inv r.2 :=
+  processTransactionWith_inv_of_gas_le inv f
+    (fun evm result s held start => keeps evm result s
+      -- The price of the memory of the frame is at most its potential, which is at most `G`.
+      (size_le_of_memoryGasCost_le (Nat.le_trans (memoryGasCost_le_framePotential evm) held))
+      -- The bound at the potential of the frame is at most the bound at `G`.
+      (fun _ _ _ hr hne past => chargeGasAndMemory_eq_error_of_lt hr hne (Nat.lt_of_le_of_lt
+        (Nat.mul_le_mul_left 32 (Nat.sqrt_le_sqrt (Nat.mul_le_mul_left 512 held))) past))
+      start)
     ends env block included tx precompiles lifted authorize authorizes gas start run
 
 /-! ## A frame that reaches the bound -/

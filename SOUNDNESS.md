@@ -13536,7 +13536,7 @@ A valid transaction first pays its base cost of 21000, or 12000 from Glamsterdam
 A frame with `2^24 - 21000` gas reaches 2,939,488 bytes (`runFrame_reaches_txMax_sub_TX_BASE_memory`).
 Both witnesses run with the meter of the forks before Glamsterdam, and no theorem builds a transaction that gives its message that gas.
 From Glamsterdam the bound is one way: no theorem shows that a frame reaches 2,940,256 bytes.
-A simulation that lifts the cap of `2^24` loses the bound in bytes, but each frame still holds at most the gas of its message with the price of its memory.
+A simulation that lifts the cap of `2^24` loses the bound of 2,941,344 bytes, but each frame still holds at most the gas of its message with the price of its memory.
 From Tangerine Whistle, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`).
 So the depth bound grows with that gas.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
@@ -13546,7 +13546,10 @@ A call first pays its extra price, which is positive and exceeds the stipend whe
 A creation first pays its base price.
 So at every fork each frame of a transaction holds at most the execution gas of the transaction with the price of its memory (`processTransactionWith_inv_of_gas_le`, `Proofs/Transactions/Depth.lean`).
 Before Tangerine Whistle no theorem bounds the depth of a frame beyond the limit of 1024.
-Before Fusaka no fixed number bounds the memory of a frame in bytes, because no rule caps the gas of a transaction.
+At every fork, in a run that succeeds, a frame of a transaction whose message gets at most `G` execution gas has at most `32 * ⌊√(512 * G)⌋` bytes of memory before each step (`processTransactionWith_inv_of_gas_le_memory`, `Proofs/Transactions/MemoryBound.lean`).
+There, a charge of gas and memory for a range past that, not empty, halts the frame out of gas.
+The bound leaves out the linear part of the price of memory, so it is not the least one: at `2^24` gas it is 2,965,792 bytes, not 2,941,344.
+Before Fusaka, or when a simulation lifts the cap of `2^24`, this bound grows with `G`, so no fixed number bounds the memory of a frame in bytes.
 
 A run of slots of the consensus state transition divides by constants of the preset and of the configuration, such as the slots of an epoch, the increment of an effective balance and the quotient of the churn limit.
 Python's integer division and remainder raise an error on a zero divisor, so the specification fails there.

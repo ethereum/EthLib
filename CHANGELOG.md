@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, at every fork, a frame of a transaction whose message gets at most `G` execution gas has at most `32 * ⌊√(512 * G)⌋` bytes of memory before each step of a run that succeeds ([#7250](https://github.com/ethereum/EthLib/pull/7250)).
+  `processTransactionWith_inv_of_gas_le_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) states it, with a charge of gas and memory for a range past that, not empty, halting the frame out of gas.
+  Before Fusaka no rule caps the execution gas of a message, only the gas limit of its block, so the bound grows with that gas.
+  No existing statement changes.
+
 - In Lean, `passPendingConsolidations_steps` (new, `Consensus/Proofs/Transition/Requests.lean`) states one step of a successful pass over the pending consolidations ([#7249](https://github.com/ethereum/EthLib/pull/7249)).
   The pass reads the source of the first entry and drops the entry when the source is slashed.
   Otherwise it stops at a source that cannot yet withdraw in the next epoch, or moves the smaller of the balance and the effective balance from the source to the target.
