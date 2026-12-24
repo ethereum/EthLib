@@ -10706,6 +10706,16 @@ The theorem states the purchase on that state; that the run of the transaction s
 From Glamsterdam, EIP-8037 makes the cumulative gas of a receipt the gas that the senders paid.
 As a choice of EthLib, the object copies it, so `gasUsed` is the gas that the sender paid, while the descriptions of `receipt.yaml` read "gas used".
 
+The receipt objects of any block report `GAS_PER_BLOB` of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`).
+That is `2^17`, from [Parameters](https://eips.ethereum.org/EIPS/eip-4844#parameters) in EIP-4844, which counts the hashes in [Gas accounting](https://eips.ethereum.org/EIPS/eip-4844#gas-accounting).
+Each of their blob fields carries the price per blob gas of the block, so their blob fees add up to their blob gas times that price (`sum_blobFee_receiptInfos`).
+The blob fee of an object is its `blobGasUsed` times its `blobGasPrice`, and the sums count an object without blob fields as zero.
+Blob fields do not depend on the status, so a failed blob transaction still counts; EIP-4844 does not refund its blob fee either (`Valid.buyGas_receiptInfos` states the purchase).
+From Dencun, in a valid view, take a canonical block after the lowest.
+Its transition checked the blob gas in the header against its versioned hashes (`blobGasUsed_eq_of_stateTransition`, `Proofs/Blocks/ExcessBlobGas.lean`).
+So the blob gas of its receipt objects adds up to that header field (`Valid.sum_blobGasUsed_eq_header`).
+Their blob fees add up to that gas times the price per blob gas of the block (`Valid.sum_blobFee_eq_header`).
+
 `eth_getLogs` reads the logs that a filter of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/filter.yaml) selects (`Execution/Rpc/Filter.lean`).
 A filter names one block by its hash, or a range of canonical blocks by its bounds, and then the addresses and the topics at each position that it takes.
 A range is valid exactly when its bounds resolve to numbers in order, the first at least the lowest block and the last at most the head (`filterBlocks_range_eq_ok_iff`).

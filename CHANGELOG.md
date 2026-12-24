@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the receipt objects of a block reconcile with its blob gas and blob fees ([#7293](https://github.com/ethereum/EthLib/pull/7293)).
+  For a canonical block after the lowest in a valid view, `Valid.sum_blobGasUsed_eq_header` (new, `Execution/Proofs/Rpc/Receipt.lean`) sums their blob gas to the header field.
+  `Valid.sum_blobFee_eq_header` (new, same file) sums their blob fees to that gas times the block's price per blob gas.
+  For any block, `BlockRecord.sum_blobGasUsed_receiptInfos` (new, same file) gives their blob gas as `GAS_PER_BLOB` per versioned hash, and `BlockRecord.sum_blobFee_receiptInfos` (new, same file) their blob fees as that gas times the price.
+  `sum_calculateTotalBlobGas` (new, `Execution/Proofs/Blocks/ExcessBlobGas.lean`) gives the blob gas of a block's transactions in the same form.
+
 - In Lean, a call from a sender at the nonce `2^64 - 1` makes the whole `eth_simulateV1` request return an error ([#7295](https://github.com/ethereum/EthLib/pull/7295)).
   This holds with validation or without, as the [notes of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) require.
   `ChainView.simulateCallState` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) gives the state just before a call of the request, after the earlier blocks, the gap blocks and the earlier calls.
