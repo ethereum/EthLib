@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Aes.Gcm.size_encrypt` (new, `Cryptography/Proofs/Aes/Gcm.lean`) states that a successful GCM encryption returns a ciphertext as long as the plaintext and a tag of `t` bytes, as SP 800-38D §7.1 gives ([#7242](https://github.com/ethereum/EthLib/pull/7242)).
+  `Aes.Gcm.size_gctr` (new, same file) states that GCTR keeps the length of its input.
+  No existing statement changes.
+
 - In Lean, `Execution.slotPaymentReleased_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) proves that the end of the next epoch queues a funded Gloas proposer payment at quorum ([#7241](https://github.com/ethereum/EthLib/pull/7241)).
   Callers can give the tracked voters' target votes in blocks of the same run in place of their final participation flags.
   `Run.targetFlag_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) covers a vote included in its own epoch or in the following one.
