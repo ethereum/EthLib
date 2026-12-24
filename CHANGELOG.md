@@ -80,7 +80,7 @@ Not yet released.
   `syncDuties_seats` follows from it.
   No existing public statement changes.
 
-- In Lean, `Store.getProposerHead` has no answer on a head whose parent the store does not hold, such as the anchor block at genesis ([#0000](https://github.com/ethereum/EthLib/pull/0000)).
+- In Lean, `Store.getProposerHead` has no answer on a head whose parent the store does not hold, such as the anchor block at genesis ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
   `Store.getProposerHead_ne_ok_of_parent_unknown` (new, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`) states it for any store.
   `Store.Reachable.getProposerHead_ne_ok_of_anchor` (new, same file) states it for the anchor block of a reachable store that lacks the parent of the anchor.
   `Store.Reachable.getProposerHead_ne_ok_of_size_eq_one` (new, same file) states it for every head while a reachable store holds one block.
