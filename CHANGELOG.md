@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Interchange.ofJson_data_getElem?` (new, `Consensus/Proofs/SlashingProtection.lean`) states that each row of the data array of an EIP-3076 document that EthLib reads successfully gives the entry at the same position of the record, whatever client wrote it ([#7248](https://github.com/ethereum/EthLib/pull/7248)).
+  `Interchange.ofJson_data_length` (new, same file) states that the record has one entry per row.
+  `Interchange.readArray_getElem?` and `Interchange.readArray_length` (new, same file) state the same two facts for each array that reads successfully.
+  `Interchange.field_eq_ok_of_eq_ok`, `Interchange.readBytes_eq_ok_of_eq_ok` and `Interchange.readUInt64_eq_ok_of_eq_ok` (new, same file) state that a successful read does not depend on its error path.
+  `lt_slot_of_importFile_ofJson` (new, same file) states that after one import an accepted block has a later slot than each block of its key in either input document.
+  `epochs_of_importFile_ofJson` (new, same file) states that an accepted vote has a source at least the source and a target after the target of each such vote.
+  No existing statement changes.
+
 - In Lean, `eth_call`, `eth_estimateGas`, `eth_createAccessList` and `debug_traceCall` give no answer for a sender whose nonce is `2^64 - 1` ([#7243](https://github.com/ethereum/EthLib/pull/7243)).
   This rejection is EthLib's, by the nonce bound of a transaction in [EIP-2681](https://eips.ethereum.org/EIPS/eip-2681#specification): the execution API text of the methods fixes no rule for it.
   `prepareCallIn_nonce_lt` (new, `Execution/Proofs/Rpc/Call.lean`) states that a call that is ready to run has a sender nonce below `MAX_NONCE` in the state it reads.

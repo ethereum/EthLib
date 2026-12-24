@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1487 | 99 |
-| altair | 1506 | 101 |
-| bellatrix | 1515 | 101 |
-| shapella | 1526 | 101 |
-| dencun | 1538 | 101 |
-| pectra | 1565 | 101 |
-| fusaka | 1572 | 101 |
-| glamsterdam | 1683 | 107 |
+| phase0 | 1488 | 99 |
+| altair | 1507 | 101 |
+| bellatrix | 1516 | 101 |
+| shapella | 1527 | 101 |
+| dencun | 1539 | 101 |
+| pectra | 1566 | 101 |
+| fusaka | 1573 | 101 |
+| glamsterdam | 1684 | 107 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -8158,7 +8158,17 @@ Since `importFile_of_data_eq_nil` makes a prune the import of an empty file, the
 
 `readUInt64_uint64Json` and `readBytes_bytesJson` show that each integer and each byte string of a file reads back as written.
 `ofJson_toJson` shows that a whole file reads back as itself from the document that `toJson` writes, whatever its records.
-No theorem says what `ofJson` does on a document that another client wrote.
+
+Take a document that `ofJson` reads, whatever client wrote it.
+`ofJson_data_getElem?` shows that each row of its data array gives the entry at the same position of the record.
+`ofJson_data_length` shows that the record has one entry per row, so the entries are the rows in order.
+A key can occur in several rows, and each row gives its own entry.
+`lt_slot_of_importFile_ofJson` shows that after one import an accepted block has a later slot than each block of the key in either input document that `ofJson` reads.
+`epochs_of_importFile_ofJson` shows that an accepted vote has a source epoch at least the source epoch of each such vote.
+Its target epoch is above the target epoch of each such vote.
+Conditions 2, 4 and 5 compare only with the least slot or epoch of a record.
+These bounds hold for each recorded message because the minimal import keeps only the maxima of each key.
+These results leave open which documents the reader accepts.
 
 The Python suite checks each condition and each malformed field against cases worked out from the EIP.
 With release archives enabled, it runs the 38 interchange tests of `eth-clients/slashing-protection-interchange-tests` against their flags for the minimal strategy.
