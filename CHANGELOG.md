@@ -14,12 +14,7 @@ Not yet released.
   `Valid.sum_blobFee_eq_header` (new, same file) sums their blob fees to that gas times the block's price per blob gas.
   For any block, `BlockRecord.sum_blobGasUsed_receiptInfos` (new, same file) gives their blob gas as `GAS_PER_BLOB` per versioned hash, and `BlockRecord.sum_blobFee_receiptInfos` (new, same file) their blob fees as that gas times the price.
   `sum_calculateTotalBlobGas` (new, `Execution/Proofs/Blocks/ExcessBlobGas.lean`) gives the blob gas of a block's transactions in the same form.
-  `Valid.sum_blobGasUsed_and_blobFee_eq_header` (new, `Execution/Proofs/Rpc/Receipt.lean`) covers a canonical block after the lowest in a valid view.
-  The reported blob gas sums to the header field, and the blob fees to that gas times the block's price per blob gas, even when transactions fail.
-- In Lean, callers of `eth_getBlockReceipts` can now check the block's blob gas and blob fees from Dencun.
-  `ChainView.Valid.exists_blockReceipts_blobGas` (new, `Execution/Proofs/Rpc/Receipt.lean`) gives the returned list for a parameter that resolves to a canonical block after the lowest in a valid view.
-  The reported blob gas sums to the header field.
-  The blob fees sum to that gas times the block's price per blob gas, even when transactions fail.
+
 - In Lean, a call from a sender at the nonce `2^64 - 1` makes the whole `eth_simulateV1` request return an error ([#7295](https://github.com/ethereum/EthLib/pull/7295)).
   This holds with validation or without, as the [notes of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) require.
   `ChainView.simulateCallState` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) gives the state just before a call of the request, after the earlier blocks, the gap blocks and the earlier calls.
