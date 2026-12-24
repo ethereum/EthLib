@@ -9,13 +9,13 @@ import EthLib.Execution.Proofs.Transactions.BlobGas
 
 From Dencun, each block of a run that passes its transition has a blob base fee below `2^256`.
 
-It needs a first block with such a fee, and the blob schedule of each fork.
+It needs a first block with such a fee, and each block at the blob schedule of its fork.
 
-Only a block with a blob raises the fee, and the sender of the blob holds its price in a balance.
+Only a block with a blob raises the excess, and the sender of the blob holds its price in a balance.
 
-Source: [EIP-4844][eip4844], the blob base fee of a block from its excess blob gas.
+Source: [EIP-4844][eip-4844], §Gas accounting, the blob base fee of a block from its excess.
 
-[eip4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
 -/
 
 public section
@@ -29,7 +29,7 @@ open EthLib.Execution.Transactions (Transaction)
 
 /-! ## The excess of the next block -/
 
-/-- The threshold does not fall from one fork to a later one. -/
+/-- The excess at which the fee reaches `2^256` does not fall from one fork to a later one. -/
 private theorem overflowExcess_mono {fork next : Fork} (h : .dencun ≤ fork) (hn : .dencun ≤ next)
     (le : fork ≤ next) :
     blobBaseFeeOverflowExcess fork h ≤ blobBaseFeeOverflowExcess next hn := by
@@ -46,11 +46,13 @@ private theorem blobSchedule_max_le {fork : Fork} (h : .dencun ≤ fork) :
   unfold blobSchedule
   split_ifs <;> decide
 
-/-- A fee whose blob costs less than `2^256` leaves room for a full block below the threshold. -/
+/-- A fee whose blob costs less than `2^256` leaves room for 21 blobs below the threshold. -/
 private theorem add_lt_overflowExcess_of_paid {fork : Fork} (h : .dencun ≤ fork) {e : Nat}
     (paid : GAS_PER_BLOB * getBaseFeePerBlobGas (blobSchedule fork h) e < 2 ^ 256) :
     e + GAS_PER_BLOB * 21 < blobBaseFeeOverflowExcess fork h := by
-  -- From `threshold - GAS_PER_BLOB * 21` on, the fee is at least `2^239`, so a blob costs `2^256`.
+  -- From 21 blobs below the threshold on, the fee is at least `2^239`.
+  --
+  -- So a blob costs at least `2^256`.
   have key (s : BlobSchedule) (t : Nat)
       (reach : 2 ^ 239 ≤ getBaseFeePerBlobGas s (t - GAS_PER_BLOB * 21))
       (ht : GAS_PER_BLOB * 21 ≤ t)
@@ -93,7 +95,7 @@ theorem stateTransition_gasPerBlob_mul_blobBaseFee_lt_two_pow_256 {fork : Fork} 
     (ht : stateTransition chain block checkSeal = .ok post)
     -- It uses blob gas.
     (pos : 0 < (block.header.blobGasUsed h).toNat) :
-    -- The fee is the one at the blob schedule that the chain gives the block.
+    -- One blob costs less than `2^256`, at the blob schedule that the chain gives the block.
     GAS_PER_BLOB * getBaseFeePerBlobGas
         (chainBlobSchedule chain.config fork block.header.number block.header.timestamp.toNat h)
         (block.header.excessBlobGas h).toNat < 2 ^ 256 := by
@@ -140,7 +142,9 @@ private theorem expectedExcessBlobGas_of_before {parentFork fork : Fork}
   rw [he, hu] at hc ⊢
   exact Nat.le_zero.mp hc
 
-/-- A block of a run passes on an excess below the threshold of any later fork. -/
+/-- A block that passes its transition gives the next block a fee below `2^256`.
+
+The next block is at the same fork or a later one. -/
 private theorem stateTransition_expectedBlobBaseFee_lt {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The block passes its transition.
@@ -179,7 +183,7 @@ private theorem stateTransition_expectedBlobBaseFee_lt {fork : Fork} {chain : Bl
     rcases Nat.eq_zero_or_pos (block.header.blobGasUsed hd).toNat with hz | hpos
     · rw [hz] at hc ⊢
       omega
-    · -- A block that uses blob gas paid for it, so its excess is a full block below the threshold.
+    · -- A block that uses blob gas paid for it, so its excess is 21 blobs below the threshold.
       have hp := stateTransition_gasPerBlob_mul_blobBaseFee_lt_two_pow_256 hd ht hpos
       rw [forkBlobSchedule] at hp
       have hm := add_lt_overflowExcess_of_paid hd hp
@@ -187,7 +191,8 @@ private theorem stateTransition_expectedBlobBaseFee_lt {fork : Fork} {chain : Bl
       rw [forkBlobSchedule] at hused
       have hmax := Nat.mul_le_mul_left GAS_PER_BLOB (blobSchedule_max_le hd)
       omega
-  · rw [expectedExcessBlobGas_of_before hLondon hn block.header _ hd]
+  · -- A parent before Dencun gives an excess of 0, below the threshold of every fork.
+    rw [expectedExcessBlobGas_of_before hLondon hn block.header _ hd]
     have hmono := overflowExcess_mono (fork := .dencun) (Nat.le_refl _) hn hn
     have h0 : blobBaseFeeOverflowExcess .dencun (Nat.le_refl _) = 592398316 := rfl
     omega
@@ -198,7 +203,9 @@ The first block must have one, and a genesis can set any excess, so that stays a
 
 Each block must have the blob schedule of its fork: another one can move the excess faster.
 
-A run whose first block is before Dencun meets it, as only a block from Dencun has the fee. -/
+A run whose first block is before Dencun meets the premise on the first block.
+
+That premise reads a fee only from Dencun. -/
 theorem ChainRun.blobBaseFee_lt_two_pow_256 {chain : BlockChain}
     -- A run of blocks on the chain, each of which passes its transition.
     {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
@@ -251,7 +258,8 @@ theorem ChainRun.blobBaseFee_lt_two_pow_256 {chain : BlockChain}
         have hLondon := (checkHeaderWithoutSeal_eq_ok_iff.mp hc).1 hParis
         rw [excessBlobGas_of_checkHeaderWithoutSeal hLondon hd hc,
           getBaseFeePerBlobGas_blobSchedule_lt_iff]
-        have hs := stateTransition_expectedBlobBaseFee_lt transition forkBlobSchedule0 fee0 hLondon hd hFork
+        have hs :=
+          stateTransition_expectedBlobBaseFee_lt transition forkBlobSchedule0 fee0 hLondon hd hFork
         rw [getBaseFeePerBlobGas_blobSchedule_lt_iff] at hs
         rw [show (chain.addBlock b0 post).config = chain.config from rfl,
           forkBlobSchedule1]
