@@ -3,26 +3,20 @@ module
 public import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 import EthLib.Consensus.Proofs.Transition.BlockLedger
 import EthLib.Consensus.Proofs.Transition.ChainRoots
-import EthLib.Consensus.Proofs.Transition.EpochPending
-import EthLib.Consensus.Proofs.Transition.Requests
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 
 /-!
 # Proofs: two branches of a chain register validators in one order
 
-From Electra a new validator comes from the queue of pending deposits, as EIP-7251 specifies.
+From Electra until Gloas, two branches from a common state register validators in one order.
 
-An epoch applies a queued deposit only once the slot of the deposit is finalized.
+Without old Eth1 deposits, new validators come in order from the queue of pending deposits.
 
-Take the keys of a registry, then add the new keys of the queue in order.
+[EIP-7251] specifies that queue.
 
-An epoch does not change that list, whatever part of the queue it applies or postpones.
+At least one branch must have finalized no epoch that starts at or after the slot of that state.
 
-A block only adds keys at its end.
-
-So two branches register keys of one list, each at its own pace.
-
-At least one branch must have finalized no epoch from the slot of the common state on.
+[EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
 
 @[expose] public section
@@ -36,8 +30,8 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 /-! ## The keys that a queue registers -/
 
 /-- Whether the deposit check accepts the signature of a pending deposit. -/
-private def accepts (config : Config) (checks : SignatureChecks) (deposit : PendingDeposit) :
-    Prop :=
+private def DepositSignatureValid (config : Config) (checks : SignatureChecks)
+    (deposit : PendingDeposit) : Prop :=
   isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
     deposit.amount deposit.signature = .ok true
 
@@ -45,7 +39,9 @@ open scoped Classical in
 /-- The keys after one deposit: a new key with a valid signature goes at the end. -/
 private noncomputable def registerKey (config : Config) (checks : SignatureChecks)
     (keys : List BLSPubkey) (deposit : PendingDeposit) : List BLSPubkey :=
-  if deposit.pubkey ∉ keys ∧ accepts config checks deposit then keys ++ [deposit.pubkey] else keys
+  if deposit.pubkey ∉ keys ∧ DepositSignatureValid config checks deposit then
+    keys ++ [deposit.pubkey]
+  else keys
 
 /-- The keys after the deposits of a queue, in order. -/
 private noncomputable def registerKeys (config : Config) (checks : SignatureChecks)
@@ -100,7 +96,7 @@ private theorem registerKeys_of_known {queue : List PendingDeposit} {keys : List
   rw [List.filter_eq_nil_iff.mpr (by simp)] at dropped
   exact dropped.symm
 
-/-- Applying a deposit registers its key as `registerKey` does. -/
+/-- Applying a deposit adds its key at the end when the key is new and its signature is valid. -/
 private theorem validatorKeys_applyPendingDeposit {state after : BeaconState preset fork}
     {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
@@ -257,201 +253,91 @@ private theorem queuedKeys_processPendingDeposits
   rw [keys]
   exact (registerKeys_prefix _ _).subset (known deposit member.1 (by simpa using member.2))
 
-/-! ## The steps that keep the start of the deposit requests -/
+/-! ## KeysQueueKept steps -/
 
-/-- A step that keeps the index of the first deposit request. -/
-private def StartKept (state after : BeaconState preset fork) : Prop :=
-  after.depositRequestsStartIndex = state.depositRequestsStartIndex
-
-private theorem StartKept.refl (state : BeaconState preset fork) : StartKept state state := rfl
-
-private theorem StartKept.trans {first second third : BeaconState preset fork}
-    (one : StartKept first second) (two : StartKept second third) : StartKept first third :=
-  Eq.trans two one
-
-private theorem startKept_setBalance {index : ValidatorIndex} {balance : Gwei}
-    (set : state.setBalance index balance = .ok after) : StartKept state after := by
-  obtain ⟨_, rfl⟩ := setBalance_ok set
-  rfl
-
-private theorem startKept_increaseBalance {index : ValidatorIndex} {delta : Gwei}
-    (computed : increaseBalance state index delta = .ok after) : StartKept state after := by
-  obtain ⟨_, set⟩ := increaseBalance_ok computed
-  exact startKept_setBalance set
-
-private theorem startKept_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
-    (computed : decreaseBalance state index delta = .ok after) : StartKept state after := by
-  obtain ⟨_, set⟩ := decreaseBalance_ok computed
-  exact startKept_setBalance set
-
-private theorem startKept_setValidatorAt {position : Nat} {validator : Validator}
-    (set : state.setValidatorAt position validator = .ok after) : StartKept state after := by
-  obtain ⟨_, rfl⟩ := setValidatorAt_ok set
-  rfl
-
-private theorem startKept_setValidator {index : ValidatorIndex} {validator : Validator}
-    (set : state.setValidator index validator = .ok after) : StartKept state after :=
-  startKept_setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])
-
-private theorem startKept_initiateValidatorExit {index : ValidatorIndex}
-    (computed : initiateValidatorExit config state index = .ok after) : StartKept state after := by
-  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
-  · exact .refl _
-  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
-    obtain ⟨_, rfl⟩ := setValidator_ok set
-    rfl
-
-/-- The ordinary steps of an epoch keep the start of the deposit requests. -/
-private theorem startKeptLaws : EpochStepLaws (@StartKept preset fork) where
-  refl := .refl
-  trans := .trans
-  setValidatorAt set _ _ _ _ _ := startKept_setValidatorAt set
-  increaseBalance := startKept_increaseBalance
-  decreaseBalance := startKept_decreaseBalance
-  initiateValidatorExit := startKept_initiateValidatorExit
-  eth1DataVotes _ _ := rfl
-  inactivityScores _ _ := rfl
-  slashings _ _ := rfl
-  randaoMixes _ _ := rfl
-  historicalRoots _ _ := rfl
-  historicalSummaries _ _ := rfl
-  participationRecords _ := rfl
-  pendingConsolidations _ _ := rfl
-  syncCommittees _ _ _ := rfl
-  proposerLookahead _ _ := rfl
-  ptcWindow _ _ := rfl
-
-private theorem startKept_slashValidator {slashedIndex : ValidatorIndex}
-    {whistleblowerIndex : Option ValidatorIndex}
-    (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
-    StartKept state after := by
-  obtain ⟨run, rfl⟩ := slashValidator_ok computed
-  have marked : StartKept run.marked { run.marked with slashings := run.slashings } := rfl
-  rw [run.result_writes]
-  exact (startKept_initiateValidatorExit run.exitedOk).trans <|
-    (startKept_setValidator run.markedOk).trans <| marked.trans <|
-    (startKept_decreaseBalance run.loweredOk).trans <|
-    (startKept_increaseBalance run.raisedOk).trans <|
-    (startKept_increaseBalance run.whistleblowerPaidOk).trans rfl
-
-private theorem startKept_processAttestation {attestation : Attestation preset fork}
-    {parentSlot : Slot}
-    (computed : processAttestation config checks state parentSlot attestation = .ok after) :
-    StartKept state after := by
-  by_cases altair : Fork.altair ≤ fork
-  · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
-    have last : StartKept run.raised run.result := by
-      rw [run.result_writes]
-      rfl
-    refine StartKept.trans ?_ ((startKept_increaseBalance run.raisedOk).trans last)
-    rw [setEpochParticipation_eq]
-    rfl
-  obtain ⟨_, _, _, _, _, recorded, _⟩ :=
-    processAttestation_records (Nat.lt_of_not_le altair) computed
-  have kept := recordPendingAttestation_ok recorded
-  split at kept <;>
-  · obtain ⟨_, rest⟩ := kept
-    rw [← rest]
-    rfl
-
-private theorem startKept_processBlockExecution {engine : ExecutionEngine preset fork}
-    {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
-    (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
-    StartKept state after := by
-  refine processBlockExecution_of_writes StartKept (.refl _) .trans (fun withdrawn => ?_)
-    (fun _ _ => rfl) computed
-  refine processWithdrawals_of StartKept (.refl _) (fun _ applied => ?_) withdrawn
-  refine applyExpectedWithdrawals_of_setters StartKept .refl .trans (fun ok => ?_)
-    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
-    (fun _ _ => rfl) applied
-  rw [applyWithdrawal_eq ok]
-  rfl
-
-/-! ## Quiet steps -/
-
-/-- A step that keeps the slot, the keys, the queue and both indices of the old deposits. -/
-private structure Quiet (state after : BeaconState preset fork) : Prop where
+/-- A step that keeps the slot, the keys, the queue, the deposit index and the start of requests. -/
+private structure KeysQueueKept (state after : BeaconState preset fork) : Prop where
   slot : after.slot = state.slot
   keys : validatorKeys after = validatorKeys state
   queue : after.pendingDeposits = state.pendingDeposits
   index : IndexKept state after
   start : StartKept state after
 
-private theorem Quiet.refl (state : BeaconState preset fork) : Quiet state state :=
+private theorem KeysQueueKept.refl (state : BeaconState preset fork) : KeysQueueKept state state :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem Quiet.trans {first second third : BeaconState preset fork}
-    (one : Quiet first second) (two : Quiet second third) : Quiet first third :=
+private theorem KeysQueueKept.trans {first second third : BeaconState preset fork}
+    (one : KeysQueueKept first second) (two : KeysQueueKept second third) :
+    KeysQueueKept first third :=
   ⟨two.slot.trans one.slot, two.keys.trans one.keys, two.queue.trans one.queue,
     one.index.trans two.index, one.start.trans two.start⟩
 
-private theorem Quiet.of_frame (frame : Frame state after) (load : LoadKept state after)
-    (index : IndexKept state after) (start : StartKept state after) : Quiet state after :=
+private theorem KeysQueueKept.of_frame (frame : Frame state after) (load : LoadKept state after)
+    (index : IndexKept state after) (start : StartKept state after) : KeysQueueKept state after :=
   ⟨frame.slot, validatorKeys_eq_of_prefix_size frame.pubkeysPrefix load.1, load.2, index, start⟩
 
-private theorem Quiet.foldlM {α : Type}
+private theorem KeysQueueKept.foldlM {α : Type}
     {step : BeaconState preset fork → α → Except TransitionError _} {items : List α}
-    (each : ∀ s x t, step s x = .ok t → Quiet s t)
-    (computed : items.foldlM step state = .ok after) : Quiet state after :=
-  foldlM_ok_rel Quiet .refl .trans each computed
+    (each : ∀ s x t, step s x = .ok t → KeysQueueKept s t)
+    (computed : items.foldlM step state = .ok after) : KeysQueueKept state after :=
+  foldlM_ok_rel KeysQueueKept .refl .trans each computed
 
 /-- The laws that make the ordinary steps of an epoch and of a block quiet. -/
-private theorem quietLaws : EpochStepLaws (fun s t : BeaconState preset fork =>
+private theorem keysQueueKeptLaws : EpochStepLaws (fun s t : BeaconState preset fork =>
     BlockFrame s t ∧ LoadKept s t ∧ IndexKept s t ∧ StartKept s t) :=
   blockEpochFrameLaws.toEpochStepLaws.and
-    (loadKeptLaws.and (indexKeptLaws.toEpochStepLaws.and startKeptLaws))
+    (loadKeptLaws.and (indexKeptLaws.toEpochStepLaws.and startKeptLaws.toEpochStepLaws))
 
-private theorem Quiet.of_laws
+private theorem KeysQueueKept.of_laws
     (kept : BlockFrame state after ∧ LoadKept state after ∧ IndexKept state after ∧
-      StartKept state after) : Quiet state after :=
+      StartKept state after) : KeysQueueKept state after :=
   .of_frame kept.1.toFrame kept.2.1 kept.2.2.1 kept.2.2.2
 
 /-- A quiet step keeps whether deposits of the old mechanism remain. -/
-private theorem Quiet.bridge (quiet : Quiet state after) :
+private theorem KeysQueueKept.bridge (quiet : KeysQueueKept state after) :
     bridgeDepositsPending after = bridgeDepositsPending state := by
   have index : after.eth1DepositIndex = state.eth1DepositIndex := quiet.index
   have start : after.depositRequestsStartIndex = state.depositRequestsStartIndex := quiet.start
   simp only [bridgeDepositsPending, index, start]
 
-private theorem Quiet.queuedKeys (quiet : Quiet state after) :
-    Consensus.queuedKeys config checks ready electra after =
-      Consensus.queuedKeys config checks ready electra state := by
+private theorem KeysQueueKept.queuedKeys_eq (quiet : KeysQueueKept state after) :
+    queuedKeys config checks ready electra after =
+      queuedKeys config checks ready electra state := by
   unfold Consensus.queuedKeys
   rw [quiet.keys, quiet.queue]
 
-private theorem quiet_processProposerSlashing {slashing : ProposerSlashing}
+private theorem keysQueueKept_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
-    Quiet state after :=
+    KeysQueueKept state after :=
   .of_frame (frame_processProposerSlashing computed).toFrame
     (loadKept_processProposerSlashing computed) (indexKept_processProposerSlashing computed)
     (startKept_slashValidator (slashValidator_of_processProposerSlashing computed))
 
-private theorem quiet_processAttesterSlashing {slashing : AttesterSlashing preset fork}
+private theorem keysQueueKept_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
-    Quiet state after :=
+    KeysQueueKept state after :=
   .of_frame (frame_processAttesterSlashing computed).toFrame
     (loadKept_processAttesterSlashing computed) (indexKept_processAttesterSlashing computed)
     (foldlM_slashIfSlashable_rel StartKept .refl .trans
       (fun _ _ slashed => startKept_slashValidator slashed)
       (foldlM_slashIfSlashable_of_processAttesterSlashing computed))
 
-private theorem quiet_processAttestation {attestation : Attestation preset fork}
+private theorem keysQueueKept_processAttestation {attestation : Attestation preset fork}
     {parentSlot : Slot}
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
-    Quiet state after :=
+    KeysQueueKept state after :=
   .of_frame (frame_processAttestation computed) (loadKept_processAttestation computed)
     (indexKept_processAttestation computed) (startKept_processAttestation computed)
 
-private theorem quiet_processWithdrawalRequest {request : WithdrawalRequest}
+private theorem keysQueueKept_processWithdrawalRequest {request : WithdrawalRequest}
     (computed : processWithdrawalRequest config state electra request = .ok after) :
-    Quiet state after := by
+    KeysQueueKept state after := by
   suffices indices : IndexKept state after ∧ StartKept state after from
     .of_frame (frame_processWithdrawalRequest computed).toFrame
       (loadKept_processWithdrawalRequest computed) indices.1 indices.2
   rcases withdrawalRequest_cases computed with rfl | ⟨_, _, _, exited⟩ | ⟨_, _, _, _, withdrawn⟩
   · exact ⟨rfl, rfl⟩
-  · exact ⟨indexKeptLaws.initiateValidatorExit exited, startKept_initiateValidatorExit exited⟩
+  · exact ⟨indexKeptLaws.initiateValidatorExit exited, startKeptLaws.initiateValidatorExit exited⟩
   · simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure]
       at withdrawn
     obtain ⟨_, _, _, _, withdrawn⟩ := withdrawn
@@ -464,10 +350,10 @@ private theorem quiet_processWithdrawalRequest {request : WithdrawalRequest}
     · cases withdrawn
       exact ⟨rfl, rfl⟩
 
-private theorem quiet_queueConsolidation {sourceIndex targetIndex : ValidatorIndex}
+private theorem keysQueueKept_queueConsolidation {sourceIndex targetIndex : ValidatorIndex}
     {source : Validator} (found : state.validators.data[sourceIndex.toNat]? = some source)
     (computed : queueConsolidation config state electra sourceIndex source targetIndex =
-      .ok after) : Quiet state after := by
+      .ok after) : KeysQueueKept state after := by
   suffices indices : IndexKept state after ∧ StartKept state after from
     .of_frame (frame_queueConsolidation found computed).toFrame
       (loadKept_queueConsolidation computed) indices.1 indices.2
@@ -489,8 +375,8 @@ None remains after it.
 
 The queued keys only grow at the end.
 
-They stay when a deposit of the slot of the state is not ready. -/
-private structure Extends (config : Config) (checks : SignatureChecks)
+They stay when no deposit of the slot of the state is ready. -/
+private structure QueuedKeysGrow (config : Config) (checks : SignatureChecks)
     (ready : PendingDeposit → Bool) (electra : .pectra ≤ fork)
     (state after : BeaconState preset fork) : Prop where
   slot : after.slot = state.slot
@@ -500,36 +386,36 @@ private structure Extends (config : Config) (checks : SignatureChecks)
   same : (∀ deposit : PendingDeposit, deposit.slot = state.slot → ready deposit = false) →
     queuedKeys config checks ready electra after = queuedKeys config checks ready electra state
 
-private theorem Quiet.extends (quiet : Quiet state after) :
-    Extends config checks ready electra state after :=
-  ⟨quiet.slot, fun done => quiet.bridge.trans done, by rw [quiet.queuedKeys],
-    fun _ => quiet.queuedKeys⟩
+private theorem KeysQueueKept.queuedKeysGrow (quiet : KeysQueueKept state after) :
+    QueuedKeysGrow config checks ready electra state after :=
+  ⟨quiet.slot, fun done => quiet.bridge.trans done, by rw [quiet.queuedKeys_eq],
+    fun _ => quiet.queuedKeys_eq⟩
 
-private theorem Extends.trans {first second third : BeaconState preset fork}
-    (one : Extends config checks ready electra first second)
-    (two : Extends config checks ready electra second third) :
-    Extends config checks ready electra first third :=
+private theorem QueuedKeysGrow.trans {first second third : BeaconState preset fork}
+    (one : QueuedKeysGrow config checks ready electra first second)
+    (two : QueuedKeysGrow config checks ready electra second third) :
+    QueuedKeysGrow config checks ready electra first third :=
   ⟨two.slot.trans one.slot, two.bridge ∘ one.bridge, one.grows.trans two.grows,
     fun late => (two.same (one.slot ▸ late)).trans (one.same late)⟩
 
-private theorem Extends.foldlM {α : Type}
+private theorem QueuedKeysGrow.foldlM {α : Type}
     {step : BeaconState preset fork → α → Except TransitionError _} {items : List α}
-    (each : ∀ s x t, step s x = .ok t → Extends config checks ready electra s t)
+    (each : ∀ s x t, step s x = .ok t → QueuedKeysGrow config checks ready electra s t)
     (computed : items.foldlM step state = .ok after) :
-    Extends config checks ready electra state after :=
-  foldlM_ok_rel (Extends config checks ready electra) (fun s => (Quiet.refl s).extends)
-    .trans each computed
+    QueuedKeysGrow config checks ready electra state after :=
+  foldlM_ok_rel (QueuedKeysGrow config checks ready electra)
+    (fun s => (KeysQueueKept.refl s).queuedKeysGrow) .trans each computed
 
 /-- A deposit request puts a deposit of the current slot at the end of the queue. -/
-private theorem extends_processDepositRequest {request : DepositRequest}
+private theorem queuedKeysGrow_processDepositRequest {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
-    Extends config checks ready electra state after := by
+    QueuedKeysGrow config checks ready electra state after := by
   obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
   have queue : (run.result.pendingDeposits electra).data.toList =
       (state.pendingDeposits electra).data.toList ++ [_] :=
     (congrArg Array.toList run.pendingOk).trans Array.toList_push
   refine ⟨rfl, fun done => ?_, ?_, fun late => ?_⟩
-  · -- A start index still unset is `2^64 - 1`, so the deposit index is then at least any index.
+  · -- A start index still unset is `2^64 - 1`, so the deposit index is at least the request index.
     unfold bridgeDepositsPending at done ⊢
     split
     · rename_i during
@@ -555,20 +441,20 @@ private theorem extends_processDepositRequest {request : DepositRequest}
     cases isReady
 
 /-- A switch to compounding credentials queues only a deposit for a key of the registry. -/
-private theorem extends_switchToCompoundingValidator {index : ValidatorIndex}
+private theorem queuedKeysGrow_switchToCompoundingValidator {index : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra index = .ok after) :
-    Extends config checks ready electra state after := by
+    QueuedKeysGrow config checks ready electra state after := by
   obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
-  have switched : Quiet state run.switched := by
+  have switched : KeysQueueKept state run.switched := by
     have keys := validatorKeys_setValidator run.switchedOk run.validatorOk rfl
     obtain ⟨_, written⟩ := setValidator_ok run.switchedOk
     refine ⟨?_, keys, ?_, ?_, ?_⟩
     all_goals
       rw [written]
       rfl
-  refine switched.extends.trans ?_
+  refine switched.queuedKeysGrow.trans ?_
   obtain ⟨queued, queuedEq⟩ := queueExcessActiveBalance_steps run.queuedOk
-  change Extends config checks ready electra run.switched run.queued
+  change QueuedKeysGrow config checks ready electra run.switched run.queued
   rw [queuedEq]
   have keys : validatorKeys queued.result = validatorKeys run.switched := by
     unfold validatorKeys
@@ -590,16 +476,16 @@ private theorem extends_switchToCompoundingValidator {index : ValidatorIndex}
     · rw [ite_eq_right above]
   exact ⟨slot, fun done => bridge.trans done, by rw [same], fun _ => same⟩
 
-private theorem extends_processConsolidationRequest {request : ConsolidationRequest}
+private theorem queuedKeysGrow_processConsolidationRequest {request : ConsolidationRequest}
     (computed : processConsolidationRequest config state electra request = .ok after) :
-    Extends config checks ready electra state after := by
+    QueuedKeysGrow config checks ready electra state after := by
   rcases consolidationRequest_cases computed with
     rfl | ⟨_, _, _, switched⟩ | ⟨_, _, _, _, accepted, queued⟩
-  · exact (Quiet.refl _).extends
-  · exact extends_switchToCompoundingValidator switched
-  · exact (quiet_queueConsolidation accepted.sourceAt queued).extends
+  · exact (KeysQueueKept.refl _).queuedKeysGrow
+  · exact queuedKeysGrow_switchToCompoundingValidator switched
+  · exact (keysQueueKept_queueConsolidation accepted.sourceAt queued).queuedKeysGrow
 
-/-- Before Gloas, a block holds no deposit of the old mechanism when none remains. -/
+/-- From Electra, a block holds no deposit of the old mechanism when none remains. -/
 private theorem expectedDepositCount_of_not_bridgeDepositsPending
     (electra : .pectra ≤ fork) (done : bridgeDepositsPending state = false) :
     expectedDepositCount state = .ok 0 := by
@@ -620,16 +506,16 @@ private theorem expectedDepositCount_of_not_bridgeDepositsPending
   simp only [expectedDepositCount, fulu, electra, ↓reduceIte, ↓reduceDIte, reached]
   rfl
 
-private theorem extends_processBlock {engine : ExecutionEngine preset fork}
+private theorem queuedKeysGrow_processBlock {engine : ExecutionEngine preset fork}
     {block : BeaconBlock preset fork} (early : fork < .glamsterdam)
     (done : bridgeDepositsPending state = false)
     (computed : processBlock config checks engine state block = .ok after) :
-    Extends config checks ready electra state after := by
+    QueuedKeysGrow config checks ready electra state after := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- The steps before the operations are quiet.
-  have head : Quiet state run.input.result :=
-    (OperationsInput.of_run run.input).step_of Quiet .refl .trans
+  have head : KeysQueueKept state run.input.result :=
+    (OperationsInput.of_run run.input).step_of KeysQueueKept .refl .trans
       (fun gloas => absurd gloas notGloas)
       (fun headed => by
         have index := indexKept_processBlockHeader headed
@@ -654,27 +540,33 @@ private theorem extends_processBlock {engine : ExecutionEngine preset fork}
   cases expected
   rw [Array.eq_empty_of_size_eq_zero count] at depositedOk
   cases depositedOk
-  have votes := (Quiet.foldlM (fun _ _ _ ok => quiet_processProposerSlashing ok) proposersOk).trans
-    ((Quiet.foldlM (fun _ _ _ ok => quiet_processAttesterSlashing ok) slashingsOk).trans
-      (Quiet.foldlM (fun _ _ _ ok => quiet_processAttestation ok) attestedOk))
-  have exits := Quiet.foldlM (fun _ _ _ ok => .of_laws (quietLaws.processVoluntaryExit ok)) exitsOk
-  have changes := processBlsToExecutionChanges_step_of Quiet .refl .trans
-    (fun ok => .of_laws (quietLaws.processBlsToExecutionChange ok)) changesOk
+  have votes :=
+    (KeysQueueKept.foldlM (fun _ _ _ ok => keysQueueKept_processProposerSlashing ok)
+      proposersOk).trans
+    ((KeysQueueKept.foldlM (fun _ _ _ ok => keysQueueKept_processAttesterSlashing ok)
+      slashingsOk).trans
+      (KeysQueueKept.foldlM (fun _ _ _ ok => keysQueueKept_processAttestation ok) attestedOk))
+  have exits := KeysQueueKept.foldlM
+    (fun _ _ _ ok => .of_laws (keysQueueKeptLaws.processVoluntaryExit ok)) exitsOk
+  have changes := processBlsToExecutionChanges_step_of KeysQueueKept .refl .trans
+    (fun ok => .of_laws (keysQueueKeptLaws.processBlsToExecutionChange ok)) changesOk
   -- The requests extend the queue.
   rw [dite_eq_left electra] at requestsOk
   simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at requestsOk
   obtain ⟨_, depositsOk, _, withdrawalsOk, consolidationsOk⟩ := requestsOk
-  have requests := (Extends.foldlM (config := config) (checks := checks) (ready := ready)
-      (fun _ _ _ ok => extends_processDepositRequest ok) depositsOk).trans
-    ((Quiet.foldlM (fun _ _ _ ok => quiet_processWithdrawalRequest ok) withdrawalsOk).extends.trans
-      (Extends.foldlM (fun _ _ _ ok => extends_processConsolidationRequest ok) consolidationsOk))
+  have requests := (QueuedKeysGrow.foldlM (config := config) (checks := checks) (ready := ready)
+      (fun _ _ _ ok => queuedKeysGrow_processDepositRequest ok) depositsOk).trans
+    ((KeysQueueKept.foldlM (fun _ _ _ ok => keysQueueKept_processWithdrawalRequest ok)
+      withdrawalsOk).queuedKeysGrow.trans
+      (QueuedKeysGrow.foldlM (fun _ _ _ ok => queuedKeysGrow_processConsolidationRequest ok)
+        consolidationsOk))
   -- The sync aggregate writes only balances.
-  have sync : Quiet run.operated run.result :=
-    run.syncedStep_of Quiet .refl fun _ synced => by
+  have sync : KeysQueueKept run.operated run.result :=
+    run.syncedStep_of KeysQueueKept .refl fun _ synced => by
       obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  exact (head.trans (votes.trans (exits.trans changes))).extends.trans
-    (requests.trans sync.extends)
+  exact (head.trans (votes.trans (exits.trans changes))).queuedKeysGrow.trans
+    (requests.trans sync.queuedKeysGrow)
 
 /-! ## Slots -/
 
@@ -693,7 +585,7 @@ private theorem queuedKeys_processEpoch (early : fork < .glamsterdam)
   | cons first rest =>
   rename_i justified
   -- Justification writes neither the registry nor the queue.
-  have quiet : Quiet state justified := by
+  have quiet : KeysQueueKept state justified := by
     have edge := EpochStage.action_cases.mp first
     simp only [EpochStage.Edge] at edge
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
@@ -701,15 +593,15 @@ private theorem queuedKeys_processEpoch (early : fork < .glamsterdam)
     · have kept := weighJustificationAndFinalization_frame weighed
       rw [← kept]
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  -- Each later stage keeps the finalized checkpoint, and keeps the queued keys below its bound.
+  -- Each later stage keeps the finalized checkpoint, and the queued keys when its front is ready.
   let Kept := fun s t : BeaconState preset fork =>
     t.finalizedCheckpoint = s.finalizedCheckpoint ∧
       bridgeDepositsPending t = bridgeDepositsPending s ∧
       ((∀ deposit : PendingDeposit, deposit.slot.toNat ≤
         s.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat → ready deposit = true) →
         queuedKeys config checks ready electra t = queuedKeys config checks ready electra s)
-  have ofQuiet {s t : BeaconState preset fork} (frame : Frame s t) (quiet : Quiet s t) :
-      Kept s t := ⟨frame.finalized, quiet.bridge, fun _ => quiet.queuedKeys⟩
+  have ofQuiet {s t : BeaconState preset fork} (frame : Frame s t) (quiet : KeysQueueKept s t) :
+      Kept s t := ⟨frame.finalized, quiet.bridge, fun _ => quiet.queuedKeys_eq⟩
   have kept : Kept justified after := by
     refine rest.transport Kept (fun s => ofQuiet (.refl s) (.refl s))
       (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1,
@@ -730,10 +622,9 @@ private theorem queuedKeys_processEpoch (early : fork < .glamsterdam)
           (fun _ _ _ applied => by
             rcases applyPendingDeposit_cases applied with rfl | ⟨_, raised⟩ | ⟨_, added⟩
             · exact ⟨rfl, rfl⟩
-            · exact ⟨indexKeptLaws.increaseBalance raised, startKept_increaseBalance raised⟩
-            · refine ⟨(addValidatorToRegistry_eth1 added).1, ?_⟩
-              obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok added
-              rfl) run.applies
+            · exact ⟨indexKeptLaws.increaseBalance raised, startKeptLaws.increaseBalance raised⟩
+            · exact ⟨(addValidatorToRegistry_eth1 added).1,
+                startKept_addValidatorToRegistry added⟩) run.applies
       have index : run.next.eth1DepositIndex = s.eth1DepositIndex := indices.1
       have start : run.next.depositRequestsStartIndex = s.depositRequestsStartIndex := indices.2
       simp only [bridgeDepositsPending, index, start]
@@ -746,12 +637,12 @@ private theorem queuedKeys_processEpoch (early : fork < .glamsterdam)
       · subst edge
         exact ofQuiet (frame_processParticipationFlagUpdates _ _).toFrame
           ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · have laws := quietLaws.processParticipationRecordUpdates edge
+      · have laws := keysQueueKeptLaws.processParticipationRecordUpdates edge
         exact ofQuiet laws.1.toFrame (.of_laws laws)
     all_goals
-      have laws := quietLaws.epochEdge (by simp) ok
+      have laws := keysQueueKeptLaws.epochEdge (by simp) ok
       exact ofQuiet laws.1.toFrame (.of_laws laws)
-  exact ⟨(kept.2.2 (kept.1 ▸ finalized)).trans quiet.queuedKeys, kept.2.1.trans quiet.bridge⟩
+  exact ⟨(kept.2.2 (kept.1 ▸ finalized)).trans quiet.queuedKeys_eq, kept.2.1.trans quiet.bridge⟩
 
 private theorem queuedKeys_advanceSlot (early : fork < .glamsterdam)
     (computed : advanceSlot config checks state = .ok after)
@@ -761,7 +652,7 @@ private theorem queuedKeys_advanceSlot (early : fork < .glamsterdam)
     queuedKeys config checks ready electra after = queuedKeys config checks ready electra state ∧
       bridgeDepositsPending after = bridgeDepositsPending state := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
-  have cached : Quiet state run.cached := by
+  have cached : KeysQueueKept state run.cached := by
     obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     rw [cachedEq]
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -772,12 +663,12 @@ private theorem queuedKeys_advanceSlot (early : fork < .glamsterdam)
     · exact queuedKeys_processEpoch early epochedOk finalized
     · rw [same]
       exact ⟨rfl, rfl⟩
-  exact ⟨epoched.1.trans cached.queuedKeys, epoched.2.trans cached.bridge⟩
+  exact ⟨epoched.1.trans cached.queuedKeys_eq, epoched.2.trans cached.bridge⟩
 
 /-! ## Chains -/
 
 /-- What a chain keeps from a state `x` to a later state before Gloas. -/
-private structure Reached (config : Config) (checks : SignatureChecks)
+private structure QueuedKeysReached (config : Config) (checks : SignatureChecks)
     (ready : PendingDeposit → Bool) (x : ForkedBeaconState preset) (electra : .pectra ≤ x.fork)
     (last : ForkedBeaconState preset) : Prop where
   late : .pectra ≤ last.fork
@@ -817,10 +708,10 @@ private theorem queuedKeys_upgradeNext {pre : ForkedBeaconState preset}
     obtain ⟨_, _, rfl⟩ := computed
     exact absurd early (Nat.lt_irrefl _)
 
-/-- Each chain before Gloas keeps the queued keys as a prefix.
+/-- A chain from `x` keeps the invariant, and before Gloas keeps the queued keys of `x` as a prefix.
 
-It keeps them exactly when no deposit from the slot of `x` on is ready. -/
-private theorem reached_of_chainSteps {x last : ForkedBeaconState preset}
+It keeps them unchanged when no deposit from the slot of `x` on is ready. -/
+private theorem queuedKeysReached_of_chainSteps {x last : ForkedBeaconState preset}
     -- Steps of a chain lead from `x` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x last)
     -- The state `x` has the properties that every step of a chain keeps.
@@ -837,7 +728,7 @@ private theorem reached_of_chainSteps {x last : ForkedBeaconState preset}
         last.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat →
           ready deposit = true) →
       -- Then the chain keeps the queued keys of `x` as a prefix.
-      Reached config checks ready x electra last) := by
+      QueuedKeysReached config checks ready x electra last) := by
   induction steps with
   | refl => exact ⟨invariant, fun _ _ =>
       ⟨electra, Nat.le_refl _, bridgeDone, List.prefix_refl _, fun _ => rfl⟩⟩
@@ -880,14 +771,14 @@ private theorem reached_of_chainSteps {x last : ForkedBeaconState preset}
       have frame := frame_processBlock blockOk
       refine ⟨frame.invariant holds, fun early finalized => ?_⟩
       have before := reached early (by simpa only [frame.finalized] using finalized)
-      have kept := extends_processBlock (config := config) (checks := checks) (ready := ready)
-        (electra := before.late) early before.bridge blockOk
+      have kept := queuedKeysGrow_processBlock (config := config) (checks := checks)
+        (ready := ready) (electra := before.late) early before.bridge blockOk
       refine ⟨before.late, ?_, kept.bridge before.bridge, before.grows.trans kept.grows,
         fun idle => (kept.same fun deposit same => ?_).trans (before.same idle)⟩
       · simpa only [kept.slot] using before.slot
       · exact idle deposit (by rw [same]; exact before.slot)
 
-/-- The form of the theorem for the branch with the earlier finalized checkpoint on the right. -/
+/-- The theorem when the right branch has finalized no epoch from the slot of `x` on. -/
 private theorem validatorKeys_prefix_or_prefix_of_finalized_right
     {x left right : ForkedBeaconState preset}
     -- Steps of a chain lead from `x` to the last state of the left branch.
@@ -911,14 +802,14 @@ private theorem validatorKeys_prefix_or_prefix_of_finalized_right
     validatorKeys left.state <+: validatorKeys right.state ∨
       validatorKeys right.state <+: validatorKeys left.state := by
   -- On the left every deposit counts as ready, so the queued keys at `x` only grow.
-  have onLeft := (reached_of_chainSteps (ready := fun _ => true) toLeft invariant electra
+  have onLeft := (queuedKeysReached_of_chainSteps (ready := fun _ => true) toLeft invariant electra
     bridgeDone).2 leftEarly fun _ _ => rfl
   -- On the right only a deposit up to the finalized slot is ready.
   --
   -- That slot is before `x`, so no deposit of the branch itself is ready.
   let ready : PendingDeposit → Bool := fun deposit => decide (deposit.slot.toNat ≤
     right.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
-  have onRight := (reached_of_chainSteps (ready := ready) toRight invariant electra
+  have onRight := (queuedKeysReached_of_chainSteps (ready := ready) toRight invariant electra
     bridgeDone).2 rightEarly fun _ bound => decide_eq_true bound
   have fixed := onRight.same fun _ late => decide_eq_false (by omega)
   -- Both registries are then prefixes of the queued keys of the left branch.
@@ -934,7 +825,10 @@ The branches may cross the upgrade to Fulu, and may apply pending deposits at di
 
 At least one branch has finalized no epoch that starts at or after the slot of the common state.
 
-At Gloas a pending deposit can become a builder, which breaks the order (EIP-7732). -/
+At the upgrade to Gloas a pending deposit can become a builder and break the order ([EIP-8282]).
+
+[EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#fork-transition-onboarding
+-/
 theorem validatorKeys_prefix_or_prefix_of_branches {x left right : ForkedBeaconState preset}
     -- Steps of a chain lead from a common state `x` to the last state of the left branch.
     (toLeft : Relation.ReflTransGen (ChainStep config checks) x left)
@@ -944,7 +838,7 @@ theorem validatorKeys_prefix_or_prefix_of_branches {x left right : ForkedBeaconS
     (invariant : Invariant x.state)
     -- The common state is at Electra or later.
     (electra : .pectra ≤ x.fork)
-    -- No deposit of the old mechanism (EIP-6110) can follow the common state.
+    -- No deposit of the old Eth1 mechanism, which EIP-6110 ends, can follow the common state.
     --
     -- In Electra, the deposit index has reached the start index of the deposit requests.
     --
@@ -982,9 +876,9 @@ theorem validatorKeys_prefix_or_prefix_of_branches {x left right : ForkedBeaconS
 
 The two states can be inside a block of their branches.
 
-The other premises are those of `validatorKeys_prefix_or_prefix_of_branches`. -/
-theorem pubkey_eq_of_branches {f g : Fork} {one : BeaconState preset f}
-    {other : BeaconState preset g} {x left right : ForkedBeaconState preset}
+The other premises are those of the theorem on the order of the two registries. -/
+theorem pubkey_eq_of_branches {oneFork otherFork : Fork} {one : BeaconState preset oneFork}
+    {other : BeaconState preset otherFork} {x left right : ForkedBeaconState preset}
     -- Steps of a chain lead from a common state `x` to the last state of the left branch.
     (toLeft : Relation.ReflTransGen (ChainStep config checks) x left)
     -- Steps of a chain lead from `x` to the last state of the right branch.
@@ -1007,12 +901,13 @@ theorem pubkey_eq_of_branches {f g : Fork} {one : BeaconState preset f}
     (finalizedShared :
       min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat *
         preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
-    -- The registry of `one` holds `v` at the index.
-    {i : Nat} {v w : Validator} (foundOne : one.validators.data[i]? = some v)
-    -- The registry of `other` holds `w` there.
-    (foundOther : other.validators.data[i]? = some w) :
+    {position : Nat} {atOne atOther : Validator}
+    -- The registry of `one` holds `atOne` at the position.
+    (foundOne : one.validators.data[position]? = some atOne)
+    -- The registry of `other` holds `atOther` there.
+    (foundOther : other.validators.data[position]? = some atOther) :
     -- The two validators have one key.
-    v.pubkey = w.pubkey := by
+    atOne.pubkey = atOther.pubkey := by
   obtain ⟨atLeft, foundLeft, keyLeft⟩ :=
     validators_getElem?_of_validatorKeys_prefix oneKeys foundOne
   obtain ⟨atRight, foundRight, keyRight⟩ :=

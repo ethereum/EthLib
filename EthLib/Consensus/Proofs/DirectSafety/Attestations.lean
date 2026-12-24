@@ -88,7 +88,9 @@ structure AttestationCheck {g a : ForkedBeaconState preset} (run : Run config ch
 
 /-- A check of an indexed attestation reads the keys of the state before its block.
 
-The steps before it in the block are slashings and attestations, which add no validator. -/
+No step of the block before the check adds a validator.
+
+Those steps come before the operations, or are slashings and earlier attestations. -/
 theorem AttestationCheck.validatorKeys_eq {g a : ForkedBeaconState preset}
     -- A block of the run accepted a check of an indexed attestation with an index holding `key`.
     {run : Run config checks g a} {key : BLSPubkey} (c : AttestationCheck run key) :

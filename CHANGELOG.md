@@ -14,10 +14,13 @@ Not yet released.
   The branches may process pending deposits at different paces.
   They split from a common state at Electra or later, and may cross the upgrade to Fulu.
   At least one branch must have finalized no epoch that starts at or after the slot of that state.
-  No deposit of the old Eth1 mechanism may remain at that state.
+  At that state, the deposit index of the old Eth1 mechanism has reached the start index of the deposit requests, which always holds from Fulu.
   `validatorKeys_prefix_or_prefix_of_branches` and `pubkey_eq_of_branches` (new, `Consensus/Proofs/Transition/BranchKeys.lean`) prove it.
   So an attester slashing can use two aggregates that other branches accepted, when their signers are inside the registry of the slashing state.
   `processAttesterSlashing_eq_noneSlashed_iff_of_branches` and `processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) prove when such a slashing fails at its last check.
+  `AttestationCheck.validatorKeys_eq` (new, `Consensus/Proofs/DirectSafety/Attestations.lean`) and `SlashingTurn.validatorKeys_eq` (new, `Consensus/Proofs/Transition/Totality/SlashValidator.lean`) show that the checks and the attester slashings of a block read the keys of the state before the block.
+  `AttestationCheck.validatorKeys_prefix` (new, same file as the first) shows that those keys are a prefix of the keys of the last state of the run.
+  `BlockLedger.StartKept` and `BlockLedger.startKeptLaws` (new, `Consensus/Proofs/Transition/BlockLedger.lean`) show that the steps of an epoch and the slashings, attestations and payload of a block keep the start index of the deposit requests.
   `AttestationCheck.validatorKeys_eq`, `AttestationCheck.validatorKeys_prefix` (new, `Consensus/Proofs/DirectSafety/Attestations.lean`) and `SlashingTurn.validatorKeys_eq` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) show that the checks and the attester slashings of a block read the keys of the state before the block.
 - In Lean, `Store.getProposerHead` fails with the unknown block error on a head whose parent the store does not hold ([#7279](https://github.com/ethereum/EthLib/pull/7279)).
   So it has no answer while a reachable store holds only its anchor block, as at genesis, if that block is not its own parent.

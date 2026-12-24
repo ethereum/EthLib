@@ -27,11 +27,9 @@ When the validator of the key is already slashed, that slashing fails, and so do
 
 Two aggregates that runs accepted can serve too, where their signers keep their keys.
 
-From Electra until Gloas, signers can keep their keys on another branch from a common state.
-
-At least one branch must have finalized no epoch from the slot of that state on.
-
 Their slashing fails at its last check exactly when none in both is slashable.
+
+From Electra until Gloas, the aggregates can also come from another branch of a common state.
 -/
 
 @[expose] public section
@@ -262,7 +260,9 @@ Take the branch of each check with the branch of the slashing.
 
 At least one of the two has finalized no epoch that starts at or after the slot of `x`.
 
-Then a signer inside the registry of that state has the key there that it had in the check. -/
+Then a signer inside the registry of the slashing state has there the key that it had in the check.
+
+The slashing fails at its last check exactly when no validator in both is slashable. -/
 theorem processAttesterSlashing_eq_noneSlashed_iff_of_branches {config : Config}
     {checks : SignatureChecks} {fork1 fork2 post : Base.Fork} {one : BeaconState preset fork1}
     {two : BeaconState preset fork2} {state : BeaconState preset post}
@@ -291,11 +291,11 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_branches {config : Config}
     (early2 : left2.fork < .glamsterdam)
     -- The branch of the slashing ends before Gloas.
     (early : right.fork < .glamsterdam)
-    -- The earlier finalized epoch of the first and the last branch starts before the slot of `x`.
+    -- The branch of the first check or of the slashing finalized no epoch from the slot of `x` on.
     (shared1 :
       min left1.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat *
         preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
-    -- So does that of the second and the last branch.
+    -- So did the branch of the second check or of the slashing.
     (shared2 :
       min left2.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat *
         preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
@@ -358,28 +358,6 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_branches {config : Config}
     (fun index member => read toLeft2 keys2 early2 shared2 index (inside2 index member)) version1
     version2 root1 root2
 
-/-- The state that a block reaches among its attester slashings has the keys before the block. -/
-theorem _root_.EthLib.Consensus.SlashingTurn.validatorKeys_eq {config : Config}
-    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
-    {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
-    -- The block reaches `turn` from `state` after its first `j` slashings, or all if it has fewer.
-    (turned : SlashingTurn config checks engine state block j turn) :
-    -- `turn` has the keys of `state`.
-    validatorKeys turn = validatorKeys state := by
-  obtain ⟨input, proposed, started, proposersOk, slashingsOk⟩ := turned
-  rw [← Array.foldlM_toList] at proposersOk
-  have frame := (BlockFrame.foldlM (fun _ _ _ ok => frame_processProposerSlashing ok)
-    proposersOk).trans
-      (BlockFrame.foldlM (fun _ _ _ ok => frame_processAttesterSlashing ok) slashingsOk)
-  have sizes := SameSizes.trans
-    (foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
-      (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk)
-    (foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
-      (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) slashingsOk)
-  exact (validatorKeys_eq_of_prefix_size frame.pubkeysPrefix sizes.1).trans
-    (validatorKeys_eq_of_prefix_size (frame_operationsInput started).pubkeysPrefix
-      started.validators_size_eq)
-
 /-- A slashing by two aggregates that blocks of other branches accepted, tested inside a block.
 
 The state `turn` is the one that the block reaches after its first `j` attester slashings.
@@ -413,11 +391,11 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_attestationChecks {config 
     (early2 : left2.fork < .glamsterdam)
     -- The block is before Gloas.
     (early : fork < .glamsterdam)
-    -- The earlier finalized epoch of the first and the last branch starts before the slot of `x`.
+    -- The branch of the first check or of the slashing finalized no epoch from the slot of `x` on.
     (shared1 :
       min left1.state.finalizedCheckpoint.epoch.toNat state.finalizedCheckpoint.epoch.toNat *
         preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
-    -- So does that of the second and the last branch.
+    -- So did the branch of the second check or of the slashing.
     (shared2 :
       min left2.state.finalizedCheckpoint.epoch.toNat state.finalizedCheckpoint.epoch.toNat *
         preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat)
