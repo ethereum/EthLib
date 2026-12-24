@@ -7067,8 +7067,7 @@ Not yet released.
   The other lemmas that state a read now carry its bound in their statement, with the same arguments.
   The SSZ, E2store and history decoders give the same results and errors.
   `Ssz.readOffsets`, `E2store.readIndex` and `History.readDynamicIndex` now build their lists with `List.ofFn`, so a proof that unfolds them uses `List.mem_ofFn` and `List.length_ofFn`.
-  `Ssz.readOffsets`, `E2store.readIndex` and `readDynamicIndex` now build their lists with `List.ofFn`, so a proof that unfolds them uses `List.mem_ofFn` and `List.length_ofFn`.
-  The SSZ and history decoders keep their interfaces and errors.
+
 - In Lean, `BeaconRoots.queryResult` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) is removed ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
   Use `SystemContract.readResult` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`), which has the same body.
 
