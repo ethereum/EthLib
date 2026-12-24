@@ -925,6 +925,36 @@ theorem price_short_of_callStep {kind : CallKind} {byte : UInt8} {op : Op}
         state substate) :=
   (price_shortG_of_callStep hlt hbyte hop hnone hrun hfork hgas).toSpec
 
+/-- From Glamsterdam, SELFDESTRUCT with less gas than its known price fails.
+
+It fails before it reads the beneficiary. -/
+theorem selfdestructStep_eq_error_of_gas_lt {evm : Evm fork Nat} {b : U256} {rest : List U256}
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The stack holds the beneficiary `b` on top of `rest`.
+    (hst : evm.stack.val = b :: rest)
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
+    (hgas : evm.gas < selfdestructCost fork
+      (AccessKind.of (toAddressMasked b) evm.substate.accessedAddresses) false) :
+    -- A static frame fails on the write, and any other out of gas.
+    selfdestructStep fork evm =
+      .error (if evm.message.isStatic then .writeInStaticContext else .outOfGas) := by
+  cases hs : evm.message.isStatic
+  -- Any other frame fails on the check of the price, before the read of the beneficiary.
+  · -- The stack below the beneficiary is a stack too.
+    have hrest : rest.length ≤ STACK_LIMIT := by
+      have := hst ▸ evm.stack.property
+      simp only [List.length_cons] at this
+      omega
+    refine selfdestructStep_eq_error_of_gasLeft_lt evm b ⟨rest, hrest⟩ hst hfork hs ?_
+    -- The access keeps the gas, and its kind is that of the starting substate.
+    obtain ⟨_, hacc⟩ := accessAddress_snd { evm with stack := ⟨rest, hrest⟩ } (toAddressMasked b)
+    dsimp only
+    rw [accessAddress_fst (Nat.le_trans (by decide) hfork), hacc]
+    exact hgas
+  -- A static frame fails before the pop.
+  · exact selfdestructStep_eq_error_of_isStatic evm hfork hs
+
 /-- With the one-counter meter, from Glamsterdam SELFDESTRUCT short of its price halts the frame.
 
 The price is the one that it checks before it reads the beneficiary.
@@ -939,7 +969,7 @@ theorem price_shortG_of_selfdestruct {b : U256} {rest : List U256}
     (hbyte : code[pc] = 0xff)
     -- The fork is Glamsterdam or later, which checks the price first (EIP-7928, Gas Validation).
     (hfork : .glamsterdam ≤ fork)
-    -- The frame holds less gas than the price for a beneficiary with an account, cold or warm.
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
     (hgas : gas < selfdestructCost fork
       (AccessKind.of (toAddressMasked b) substate.accessedAddresses) false) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
@@ -950,32 +980,12 @@ theorem price_shortG_of_selfdestruct {b : U256} {rest : List U256}
       (Faulted (if message.isStatic then .writeInStaticContext else .outOfGas) state substate) :=
   (At.faultG_of_fails_le_allowed
       (allowed := (· = if message.isStatic then .writeInStaticContext else .outOfGas))
-    fun evm hcode hm hpc hst hmem hss hle => by
-    subst hcode hm hpc hmem hss
-    rw [step_of_instruction hlt
-      (by rw [hbyte]; exact ofByte_of_decode (op := .selfdestruct) rfl (Fork.frontier_le _)) rfl]
-    have h : selfdestructStep fork evm =
-        .error (if evm.message.isStatic then .writeInStaticContext else .outOfGas) := by
-      by_cases hs : evm.message.isStatic = true
-      -- A static frame fails before the pop.
-      · rw [ite_eq_left hs]
-        exact selfdestructStep_eq_error_of_isStatic evm hfork hs
-      -- Any other frame fails on the check of the price, before the read of the beneficiary.
-      · rw [ite_eq_right hs]
-        -- The stack below the beneficiary is a stack too.
-        have hrest : rest.length ≤ STACK_LIMIT := by
-          have h := evm.stack.property
-          rw [hst] at h
-          simp only [List.length_cons] at h
-          omega
-        refine selfdestructStep_eq_error_of_gasLeft_lt evm b ⟨rest, hrest⟩ hst hfork
-          (by simpa using hs) ?_
-        -- The access keeps the gas, and its kind is that of the starting substate.
-        obtain ⟨_, hacc⟩ :=
-          accessAddress_snd { evm with stack := ⟨rest, hrest⟩ } (toAddressMasked b)
-        dsimp only
-        rw [accessAddress_fst (Nat.le_trans (by decide) hfork), hacc]
-        exact Nat.lt_of_le_of_lt hle hgas
+    fun evm hcode hm hpc hst _ hss hle => by
+    subst hcode hm hpc hss
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
+      rfl]
+    -- The check fails with the gas of the frame, or with less.
+    have h := selfdestructStep_eq_error_of_gas_lt hfork hst (Nat.lt_of_le_of_lt hle hgas)
     -- Neither error aborts the run.
     refine ⟨_, rfl, by split <;> rfl, by rw [h]; rfl⟩).consequence (fun _ h => h)
     -- The only admitted error is the one of the conclusion.
@@ -989,7 +999,7 @@ theorem price_short_of_selfdestruct {b : U256} {rest : List U256}
     (hbyte : code[pc] = 0xff)
     -- The fork is Glamsterdam or later, which checks the price first (EIP-7928, Gas Validation).
     (hfork : .glamsterdam ≤ fork)
-    -- The frame holds less gas than the price for a beneficiary with an account, cold or warm.
+    -- The frame holds less gas than the price for a beneficiary that gets no new account.
     (hgas : gas < selfdestructCost fork
       (AccessKind.of (toAddressMasked b) substate.accessedAddresses) false) :
     -- The frame at `pc` stops.

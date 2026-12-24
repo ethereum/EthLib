@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, SELFDESTRUCT with less gas than the price that it checks before it reads the beneficiary halts the frame.
+- In Lean, from Glamsterdam, SELFDESTRUCT with less gas than the price that it checks before it reads the beneficiary halts the frame ([#7236](https://github.com/ethereum/EthLib/pull/7236)).
   `price_shortG_of_selfdestruct` and `price_short_of_selfdestruct` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas, or in a static frame on the write, and keeps its starting state and substate.
-  Besides the opcode, the premises are that the fork is Glamsterdam or later and that the gas is below the price for a beneficiary with an account: 5000, plus 3000 when the beneficiary is cold.
+  Besides the opcode, the premises are that the fork is Glamsterdam or later and that the gas is below the price for a beneficiary that gets no new account: 5000, plus 3000 when the beneficiary is cold.
+  `selfdestructStep_eq_error_of_gas_lt` (new, same file) states the failure of the step that both rules use.
+  No existing statement changes.
 
 - In Lean, two lists of light client update candidates from one consensus run with the same members keep the same best update for each sync committee period ([#7235](https://github.com/ethereum/EthLib/pull/7235)).
   `bestUpdatesByPeriod_eq_of_mem_iff_of_run` (new, `Consensus/Proofs/BeaconApi/LightClientRun.lean`) proves it, for candidates derived from block steps of the run (`AnyLightClientUpdate.OfRun`, new, same file).

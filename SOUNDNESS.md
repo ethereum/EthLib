@@ -2588,15 +2588,20 @@ Each asks for less gas than the price of the call before the gas it passes on.
 A call pops six or seven words and pushes one, so it cannot overflow the stack.
 `Logic.price_short_of_selfdestruct` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for SELFDESTRUCT from Glamsterdam with less gas than the price it knows before it reads the beneficiary, with the one-counter meter.
 That price is the base `G_selfdestruct` of 5000 (EIP-150 §Specification), plus 3000 when the beneficiary is cold, the cold price of EIP-8038 (§Parameters).
-The beneficiary is cold or warm by EIP-2929 §Specification, and a warm one adds nothing.
+The beneficiary is cold or warm by EIP-2929 §SELFDESTRUCT changes, and a warm one adds nothing.
 The frame checks that price before it reads the beneficiary (EIP-7928, Gas Validation Before State Access).
 The frame halts out of gas, or in a static frame on the error of a write in a static context, and keeps its starting state and substate.
-`selfdestructStep_eq_error_of_isStatic` and `selfdestructStep_eq_error_of_gasLeft_lt` (`Proofs/Evm/Instructions/SelfDestruct.lean`) state that the step fails with that error, and neither error aborts the run.
+`Logic.selfdestructStep_eq_error_of_gas_lt` (same file) states that the step fails with that error, from `selfdestructStep_eq_error_of_isStatic` and `selfdestructStep_eq_error_of_gasLeft_lt` (`Proofs/Evm/Instructions/SelfDestruct.lean`).
+Neither error aborts the run.
 The halt keeps the frame from before the step, so it keeps the substate without the access to the beneficiary.
-Before Glamsterdam the check passes, and a later halt keeps the access and the read of the beneficiary, so no rule that keeps the starting state and substate holds there.
-The rule leaves out a beneficiary that gets an account, whose price the frame pays after it reads the beneficiary.
+Before Glamsterdam no check comes before the access to the beneficiary and its read, and a later halt keeps both.
+That state differs from the starting one when the beneficiary was cold or not read before, so no rule of this kind covers it.
+The halt tactic does not apply this rule, since its premise on the gas reads the substate.
+The rule leaves out a step that passes that check and then fails on the charge for a beneficiary that gets an account.
+That charge adds 9000 for the write of the account (EIP-8038 §SELFDESTRUCT) and its state gas (EIP-8037), after the read of the beneficiary.
 SELFDESTRUCT pops one word and pushes none, so it cannot overflow the stack.
-No rule covers too little gas at SELFDESTRUCT or at a call before Glamsterdam.
+At the other instructions, no rule covers too little gas above the constant price.
+Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.
