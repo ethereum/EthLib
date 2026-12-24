@@ -4953,10 +4953,9 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
   It compares the same calls with and without that occurrence, even when two promises have the same peer, ID and deadline.
   `OneExtraPromise.tracksPromise` states the same comparison from any two scores that differ by one promise occurrence.
   The promise stays pending until one of three events occurs.
-  A first delivery of the ID from any peer or a decay that forgets the advertiser makes the two states equal.
+  A first delivery of the ID from any peer or a decay that forgets the advertiser makes the two routers equal.
   The first heartbeat strictly past the deadline removes the promise if it is still pending.
   At that heartbeat the advertiser's behaviour penalty counter is one higher than in the run without that occurrence, and nothing else differs.
-  Later decay can lower the counter.
 - `P₆` counts the connected peers of the table on the IP address of the peer (`countersWithColocation_ipColocated`).
 - A peer that reconnects within `RetainScore` of its disconnection gets its counters back (`connect_disconnect`, `connect_retained`), and one after it starts from the default counters (`connect_expired`).
 - A decay keeps the counters of each peer still remembered, each decayed (`decay_entry`).

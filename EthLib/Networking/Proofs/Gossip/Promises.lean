@@ -3,11 +3,13 @@ module
 public import EthLib.Networking.Proofs.Gossip.Scoring
 
 /-!
-# One IWANT promise along a run of the scored router
+# Proofs: one IWANT promise along a run of the scored router
 
-Compare calls with and without one promise from [Spam Protection Measures][spam].
+A peer that advertises an ID must deliver it in time ([Spam Protection Measures][spam]).
 
-The first delivery, expiry at decay or overdue heartbeat settles the comparison.
+This module compares runs of the scored router with and without one such promise.
+
+A first delivery, a decay that forgets the advertiser or an overdue heartbeat ends the comparison.
 
 [spam]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures
 -/
@@ -48,23 +50,23 @@ def ScoredCall.run (r : ScoredRouter) : ScoredCall → ScoredRouter × RouterOut
   | .heartbeat p cc c pick sel now => r.heartbeat p cc c pick sel now
   | .decay c now => (r.decay c now, {})
 
-/-- The first score state has one more promise occurrence, even among identical entries. -/
+/-- The first score is the second with one promise inserted at one position, maybe a repeat. -/
 def OneExtraPromise (q : PeerId) (id : MessageId) (d : Nat) (s t : ScoreState) : Prop :=
   ∃ left right, t.promises = left ++ right ∧
     s = { t with promises := left ++ (q, id, d) :: right }
 
-/-- A first delivery from any peer, whatever the topic or validation result. -/
+/-- A first delivery of the ID from any peer, whatever the topic or validation result. -/
 def FirstDelivered (id : MessageId) (events : List (PeerId × ScoreEvent)) : Prop :=
   ∃ peer topic result, (peer, .firstDelivery topic id result) ∈ events
 
 open scoped Classical in
-/-- Follow one promise occurrence until its first delivery, expiry at decay or overdue heartbeat.
+/-- Follow one promise until a first delivery, a decay that forgets its peer, or a late heartbeat.
 
 At each earlier step the routers differ only by that occurrence.
 
-A delivery or expiry makes them equal.
+A first delivery of the ID, or a decay that forgets the advertiser, makes them equal.
 
-A break leaves them equal except for one more penalty of the peer of the promise. -/
+An overdue heartbeat leaves them equal, except for one more behaviour penalty of the advertiser. -/
 def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRouter) :
     List ScoredCall → Prop
   | [] => r.router = without.router ∧ OneExtraPromise q id d r.scoreState without.scoreState
@@ -80,6 +82,7 @@ def TracksPromise (q : PeerId) (id : MessageId) (d : Nat) (r without : ScoredRou
         if (r.scoreState.entry q).expires.all (now < ·) then later else next = other
       | .heartbeat _ _ _ _ _ now =>
         if d < now then
+          -- The routers, the deliveries and the remaining promises agree, and this one is gone.
           next.router = other.router ∧
           next.scoreState.deliveries = other.scoreState.deliveries ∧
           next.scoreState.promises = other.scoreState.promises ∧
@@ -204,7 +207,7 @@ private theorem OneExtraPromise.penalize (h : OneExtraPromise q id d s t)
 private theorem OneExtraPromise.breakPromises (h : OneExtraPromise q id d s t) (now : Nat)
     (hd : ¬d < now) :
     OneExtraPromise q id d (s.breakPromises now) (t.breakPromises now) := by
-  -- Both runs penalize the same other promises, including at the deadline itself.
+  -- This promise is not overdue, even at its deadline, so both runs penalize the same promises.
   have same : s.promises.filter (·.2.2 < now) = t.promises.filter (·.2.2 < now) := by
     obtain ⟨l, r, ht, rfl⟩ := h
     simp [ht, List.filter_append, hd]
@@ -265,7 +268,7 @@ private theorem OneExtraPromise.disconnected (h : OneExtraPromise q id d s t) (c
   obtain ⟨l, r, ht, rfl⟩ := h
   exact ⟨l, r, ht, rfl⟩
 
-/-- Two routers whose scores differ by one promise occurrence follow it along any calls. -/
+/-- Two routers with one state, and scores one promise apart, stay related along any calls. -/
 theorem OneExtraPromise.tracksPromise (h : OneExtraPromise q id d s t) (router : RouterState)
     (calls : List ScoredCall) :
     TracksPromise q id d { router, scoreState := s } { router, scoreState := t } calls := by
@@ -327,7 +330,9 @@ theorem OneExtraPromise.tracksPromise (h : OneExtraPromise q id d s t) (router :
 
 /-- A promise opened by a scored RPC belongs to the sender, and is followed along later calls.
 
-The run with it differs from the run without it until a delivery, an expiry or a break. -/
+The two runs differ only by this promise until a delivery or a decay makes them equal.
+
+An overdue heartbeat turns it into one more behaviour penalty of the sender. -/
 theorem tracksPromise_of_receiveRpc
     -- The router and its choices for the RPC.
     (r : ScoredRouter) (p : GossipsubParameters) (cc : ClientChoices) (c : ScoringChoices)
@@ -338,14 +343,14 @@ theorem tracksPromise_of_receiveRpc
     -- The RPC returns this state and output.
     (step : r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src rpc =
       (next, out))
-    -- On an empty score the same output opens just the new promises.
+    -- The output opens these new promises, with the chosen one between the left and right lists.
     --
-    -- Select one by its position, even if another has the same peer, ID and deadline.
+    -- Its position picks one occurrence, even if another has the same peer, ID and deadline.
     (opened : (({} : ScoreState).promise c pick now out).promises =
       left ++ (q, id, d) :: right) :
     -- The promise belongs to the sender of the advertisement.
     q = src ∧
-    -- Its deadline starts at this RPC.
+    -- Its deadline is the IWANT follow-up time after this RPC.
     d = now + c.iwantFollowupMs ∧
     -- The old promises that survived the events of the RPC precede the new ones.
     next.scoreState.promises =
