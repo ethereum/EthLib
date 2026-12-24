@@ -946,13 +946,13 @@ theorem onboardBuildersFromPendingDeposits_spec
 
 /-- The upgrade to Gloas carries the fields, sets the window, and then onboards the builders.
 
-The builder balances and the queue after it hold at most the pending deposits before it. -/
+The builder balances and the queue after the upgrade hold at most the pending deposits before it. -/
 theorem upgradeToGloas_steps
     -- The Fulu state before and the Gloas state after.
     {pre : BeaconState preset .fusaka} {after : BeaconState preset .glamsterdam}
     -- The upgrade to Gloas takes `pre` to `after`.
     (computed : upgradeToGloas config checks pre = .ok after) :
-    -- There are a root of empty requests, a window, builders and a queue of pending deposits.
+    -- There is a root, a window, builders and a queue of pending deposits.
     ∃ root window builders pending,
       -- The upgrade carries the fields with that root and window, and those builders and queue.
       after = { upgradeGloasFields config pre root with

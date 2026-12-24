@@ -617,7 +617,7 @@ private theorem upgrades_departureQueues {s t : ForkedBeaconState preset}
       obtain ⟨_, upgraded, rfl⟩ := nextOk
       refine ⟨?_, (upgradeToGloas_spec upgraded).1, (upgradeToGloas_spec upgraded).2.1,
         (upgradeToGloas_kept upgraded).2.1⟩
-      -- Onboarding the builders changes only the builders and the pending deposits.
+      -- The upgrade carries the departure queues of the Fulu state.
       obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps upgraded
       rfl
   | case2 s notDue => cases ok; exact ⟨rfl, rfl, rfl, rfl⟩

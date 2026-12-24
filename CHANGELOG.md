@@ -10,6 +10,12 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `upgradeToGloas_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the result of a successful upgrade to Gloas ([#7278](https://github.com/ethereum/EthLib/pull/7278)).
+  It gives the upgraded state as the carried fields with a root and a window.
+  It adds the builders and the queue of pending deposits that the onboarding returns.
+  The builder balances and the queue after the upgrade hold at most the pending deposits before it.
+  The lemma does not pin the root or the window.
+  21 proofs in 15 files that unfolded the upgrade now read the upgraded state from the lemma.
+  No existing statement changes.
   The upgrade carries the fields with a root of empty requests and a window of payload committees, and then onboards the builders.
   The builder balances and the queue after it hold at most the pending deposits before it.
   The 19 proofs in 13 files that unfolded the upgrade only to reach this fact now read it from the lemma.
