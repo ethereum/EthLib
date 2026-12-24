@@ -14,6 +14,7 @@ Not yet released.
   `applyTransactions_last_cumulativeGasUsed` (new, `Execution/Proofs/Blocks/BodyGas.lean`) states that at every fork the last receipt records the cumulative gas of the run.
   `applyTransactions_gasUsed_of_lt` (new, same file) states that before Glamsterdam the gas used of the block is that cumulative gas.
   No public statement changes.
+
 - In Lean, `queuePreActivation_steps` (new, `Consensus/Proofs/Transition/Upgrade.lean`) states the steps of queueing a validator that is not yet active, at the Electra upgrade ([#7272](https://github.com/ethereum/EthLib/pull/7272)).
   It reads the validator and its balance, appends one pending deposit of that balance and sets the balance and the effective balance to 0.
   The eligibility epoch of the validator becomes `FAR_FUTURE_EPOCH`.
