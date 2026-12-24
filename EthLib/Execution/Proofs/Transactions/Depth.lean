@@ -78,10 +78,11 @@ private theorem runTransactionWith_inv [LawfulGasMeter Meter] {fork : Fork}
       framePotential evm ≤ evm.message.gas → inv s → inv (f (.step evm result) s))
     -- The end of every message keeps the invariant.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    -- Each message that such a frame sends has `P`.
+    -- Each message that such a running frame sends has `P`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume,
       P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
-      step fork evm = .ok (.child caller message resume) → P message.depth message.gas)
+      evm.running = true → step fork evm = .ok (.child caller message resume) →
+      P message.depth message.gas)
     -- Fix the environment, the block state, the transaction, the precompiles and the lifted rules.
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules)
@@ -158,14 +159,14 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork}
   rcases h with h | h
   · exact processMessageWith_inv_of (fun m => m.depth ≤ STACK_DEPTH_LIMIT) inv f
       (fun evm result s depth _ => keeps evm result s depth) ends
-      (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
+      (fun _ _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
   · exact processCreateMessageWith_inv_of (fun m => m.depth ≤ STACK_DEPTH_LIMIT) inv f
       (fun evm result s depth _ => keeps evm result s depth) ends
-      (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
+      (fun _ _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
 
-/-- At every fork, each frame of a transaction holds at most its message gas `G`, memory included.
+/-- At every fork, each frame of a transaction holds at most its execution gas `G`, memory included.
 
-Each message that a frame sends gets less gas than that frame holds, so no frame exceeds the first.
+A running frame gives the message it sends less gas than it holds, so no frame exceeds the first.
 
 This holds before Tangerine Whistle too, where a call passes on all the gas it asks for. -/
 theorem processTransactionWith_inv_of_gas_le {fork : Fork}
@@ -198,26 +199,23 @@ theorem processTransactionWith_inv_of_gas_le {fork : Fork}
     inv r.2 := by
   -- A message has at most `G` gas, at every depth.
   let P : Nat → Nat → Prop := fun _ gas => gas ≤ G
-  have mono : ∀ {depth gas gas' : Nat}, gas' ≤ gas → P depth gas → P depth gas' :=
-    fun hle h => Nat.le_trans hle h
-  -- Each message that a frame with the property sends has it, at either meter.
+  -- A running frame gives the message it sends less gas than it holds, which is at most `G`.
   have closed : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
       (evm caller : Evm fork Meter) message resume,
         P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
-        step fork evm = .ok (.child caller message resume) → P message.depth message.gas := by
-    intro Meter _ _ evm caller message resume hp held h
-    have hframe := Nat.le_trans (gasHeld_le_framePotential evm) (Nat.le_trans held hp)
-    exact Nat.le_of_lt (Nat.lt_of_lt_of_le (gas_lt_of_step_eq_child h) hframe)
+        evm.running = true → step fork evm = .ok (.child caller message resume) →
+        P message.depth message.gas :=
+    fun evm _ _ _ hp held running h => Nat.le_of_lt (Nat.lt_of_lt_of_le
+      (step_decreases fork running h).1
+      (Nat.le_trans (gasHeld_le_framePotential evm) (Nat.le_trans held hp)))
   -- Each fork runs the transaction with one meter, and the observer keeps the invariant at it.
   refine processTransactionWith_inv_of_runTransactionWith inv f env block included tx precompiles
     lifted authorize (fun start run => ?_) (fun start run => ?_) start run
-  · exact runTransactionWith_inv P (fun {_ _ _} hle h => mono (depth := 0) hle h)
-      gasHeld_commit_nat inv f
+  · exact runTransactionWith_inv P (fun hle h => Nat.le_trans hle h) gasHeld_commit_nat inv f
       (fun evm result s hp held => keeps evm result s (Nat.le_trans held hp)) ends closed
       env block included tx precompiles lifted authorize authorizes gas start run
-  · exact runTransactionWith_inv P (fun {_ _ _} hle h => mono (depth := 0) hle h)
-      gasHeld_commit_stateGas inv f
-      (fun evm result s hp held => keeps evm result s (Nat.le_trans held hp)) ends closed
+  · exact runTransactionWith_inv P (fun hle h => Nat.le_trans hle h) gasHeld_commit_stateGas inv
+      f (fun evm result s hp held => keeps evm result s (Nat.le_trans held hp)) ends closed
       env block included tx precompiles lifted authorize authorizes gas start run
 
 /-! ## The gas and the depth of the frames from Tangerine Whistle -/
@@ -377,8 +375,9 @@ theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork}
         amount ≤ GasMeter.gasLeft meter) →
       ∀ (evm caller : Evm fork Meter) message resume,
         P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
-        step fork evm = .ok (.child caller message resume) → P message.depth message.gas := by
-    intro Meter _ _ charge evm caller message resume hp held h
+        evm.running = true → step fork evm = .ok (.child caller message resume) →
+        P message.depth message.gas := by
+    intro Meter _ _ charge evm caller message resume hp held _ h
     obtain ⟨hundred, hgas⟩ := gas_le_of_step_eq_child hfork charge h
     have hframe := Nat.le_trans (gasHeld_le_framePotential evm) (Nat.le_trans held hp.1)
     rw [depth_of_step_eq_child h]

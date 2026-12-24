@@ -13511,7 +13511,7 @@ From Tangerine Whistle, the same frame bound holds with the gas of the transacti
 So the depth bound grows with that gas.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
 Before Tangerine Whistle a call passes on all the gas it asks for, with the stipend if it sends value, and a creation all the gas it has left.
-At every fork, a step still gives the message it sends less gas than its frame holds (`gas_lt_of_step_eq_child`, `Proofs/Evm/Call/ChildGas.lean`).
+At every fork, a step of a running frame still gives the message it sends less gas than the frame holds (`step_decreases`, `Evm/Interpreter.lean`).
 A call first pays its extra price, which exceeds the stipend, and a creation first pays its base price.
 So at every fork each frame of a transaction holds at most the execution gas of the transaction with the price of its memory (`processTransactionWith_inv_of_gas_le`, `Proofs/Transactions/Depth.lean`).
 Before Tangerine Whistle no theorem bounds the depth of a frame beyond the limit of 1024, or the memory of a frame in bytes.

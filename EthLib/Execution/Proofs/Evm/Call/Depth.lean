@@ -74,9 +74,9 @@ private theorem process_inv
       inv s → inv (f (.step evm result) s))
     -- The record of the end of a message keeps `inv`.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    -- Each message that such a frame sends has `Q`.
+    -- Each message that such a running frame sends has `Q`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
-      framePotential evm ≤ evm.message.gas →
+      framePotential evm ≤ evm.message.gas → evm.running = true →
       step fork evm = .ok (.child caller message resume) → Q message) :
     -- Take a message with `Q`.
     ∀ message : Message fork, Q message →
@@ -111,8 +111,9 @@ private theorem process_inv
         exact (stepRules_messageCode.step hs).1.1
       have k := (potentialKept_step running hs).2 child after hres ended g.2.1
       exact ⟨kept ▸ g.1, k.1, kept ▸ Nat.le_trans k.2 g.2.2⟩)
-    (fun g _ hs _ => ⟨closed _ _ _ _ g.1 g.2.2 hs, Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)⟩)
-    (fun g _ hs _ _ => ⟨closed _ _ _ _ g.1 g.2.2 hs,
+    (fun g running hs _ => ⟨closed _ _ _ _ g.1 g.2.2 running hs,
+      Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)⟩)
+    (fun g running hs _ _ => ⟨closed _ _ _ _ g.1 g.2.2 running hs,
       Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)⟩)
     (fun _ _ _ _ h => framePotential_processMessageWith h)
     (fun _ _ _ _ h => framePotential_processCreateMessageWith h) message
@@ -150,7 +151,7 @@ theorem processMessageWith_inv_of_depth_le
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
     (fun evm result s depth _ start => keeps evm result s depth start) ends
-    (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) message within).1
+    (fun _ _ _ _ _ _ _ h => depth_le_of_step_eq_child h) message within).1
     state substate meter held s r start run
 
 /-- From a creation within the depth limit, a run that succeeds keeps an invariant of its record. -/
@@ -183,7 +184,7 @@ theorem processCreateMessageWith_inv_of_depth_le
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
     (fun evm result s depth _ start => keeps evm result s depth start) ends
-    (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) message within).2
+    (fun _ _ _ _ _ _ _ h => depth_le_of_step_eq_child h) message within).2
     state substate meter held s r start run
 
 /-- From a message with a property `Q`, a run that succeeds keeps an invariant of its record. -/
@@ -197,9 +198,9 @@ theorem processMessageWith_inv_of
       inv s → inv (f (.step evm result) s))
     -- The record of the end of a message keeps `inv`.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    -- Each message that such a frame sends has `Q`.
+    -- Each message that such a running frame sends has `Q`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
-      framePotential evm ≤ evm.message.gas →
+      framePotential evm ≤ evm.message.gas → evm.running = true →
       step fork evm = .ok (.child caller message resume) → Q message)
     -- The call message.
     {message : Message fork}
@@ -232,9 +233,9 @@ theorem processCreateMessageWith_inv_of
       inv s → inv (f (.step evm result) s))
     -- The record of the end of a message keeps `inv`.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    -- Each message that such a frame sends has `Q`.
+    -- Each message that such a running frame sends has `Q`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
-      framePotential evm ≤ evm.message.gas →
+      framePotential evm ≤ evm.message.gas → evm.running = true →
       step fork evm = .ok (.child caller message resume) → Q message)
     -- The creation message.
     {message : Message fork}
