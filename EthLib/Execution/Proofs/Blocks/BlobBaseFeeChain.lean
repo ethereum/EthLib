@@ -203,22 +203,22 @@ private theorem stateTransition_expectedBlobBaseFee_lt {fork : Fork} {chain : Bl
 
 /-- From Dencun, every block of a run that passes its transition has a blob base fee below `2^256`.
 
-The first block must have one, and a genesis can set any excess, so that stays a premise.
-
-Each block must have the blob schedule of its fork, as on mainnet, Hoodi and Sepolia.
-
-Another one can raise the excess faster, or lower the excess at which the fee reaches `2^256`.
-
-A first block before Dencun meets that premise, which reads a fee only from Dencun. -/
+The first block must have one, and each block the blob schedule of its fork. -/
 theorem ChainRun.blobBaseFee_lt_two_pow_256 {chain : BlockChain}
     -- A run of blocks on the chain, each of which passes its transition.
     {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
-    -- Each block of the run has the blob schedule of its fork, as every block of mainnet does.
+    -- Each block of the run has the blob schedule of its fork, as on mainnet, Hoodi and Sepolia.
+    --
+    -- Another one can raise the excess faster.
+    --
+    -- It can also lower the excess at which the fee reaches `2^256`.
     (forkBlobSchedule : ∀ (i : Nat) (fork : Fork) (block : Block fork Transaction),
       blocks[i]? = some ⟨fork, block⟩ →
       chainBlobSchedule chain.config fork block.header.number block.header.timestamp.toNat =
         blobSchedule fork)
     -- The first block has a blob base fee below `2^256`, when it is from Dencun.
+    --
+    -- A genesis can set any excess, so this stays a premise; a first block before Dencun meets it.
     (first : ∀ (fork : Fork) (block : Block fork Transaction), blocks[0]? = some ⟨fork, block⟩ →
       ∀ h : .dencun ≤ fork,
         getBaseFeePerBlobGas (blobSchedule fork h) (block.header.excessBlobGas h).toNat < 2 ^ 256)
