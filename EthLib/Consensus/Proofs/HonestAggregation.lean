@@ -329,9 +329,7 @@ theorem fastAggregateVerify_getAggregateSignature
 theorem committeeAttesters_ok {bits : Array Bool} {committee : Array ValidatorIndex}
     (sized : bits.size = committee.size) :
     ∃ attesters, committeeAttesters bits 0 committee = .ok attesters := by
-  unfold committeeAttesters
-  rw [ite_eq_right_iff.mpr (fun h => absurd h (by omega))]
-  exact ⟨_, rfl⟩
+  exact ⟨_, committeeAttesters_eq_ok_iff.mpr ⟨by omega, rfl⟩⟩
 
 /-- A strictly increasing list whose only member is an index is that index alone. -/
 theorem eq_singleton_of_pairwise_lt {indices : List ValidatorIndex} {only : ValidatorIndex}
