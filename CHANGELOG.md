@@ -514,6 +514,11 @@ Not yet released.
 - In Lean, on a reachable fork-choice store, the same-slot check of block processing agrees with the comparison of the voted block's slot to the attestation slot that fork choice and gossip make ([#7139](https://github.com/ethereum/EthLib/pull/7139)).
   `Store.Reachable.isAttestationSameSlot_eq` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) proves `isAttestationSameSlot state data = .ok (votedBlock.slot == data.slot)` on the state of a block, for a vote for its ancestor at a slot after the slot of the anchor state, with both that slot and the slot before it in the window of roots.
 
+- In Lean, `checkHeaders_of_chainRun` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves that the encoded headers selected from a validated run answer an eth GetBlockHeaders request in either direction, with any skip.
+  `HeaderRequest.Selects` (new, same file) describes the selected positions, the start by number or hash and the limit.
+  `checkHeaders_of_chainRun_with_parent` (new, same file) also allows the last block of the initial chain, so the answer can reach genesis.
+  The statement of `checkHeaders_complete` stays the same.
+
 - In Lean, the encoded headers of a validated chain segment answer an eth GetBlockHeaders request that rises and skips no block, across fork changes ([#7138](https://github.com/ethereum/EthLib/pull/7138)).
   `checkHeaders_complete` (new, `Execution/Proofs/Network/ChainHeaders.lean`) proves it for a request that starts at the first block, by number or by hash, and asks for at least as many headers.
   `encodedBlockHeader` (new, same file) gives the wire form of a header: its RLP item and the bytes that encode it.
