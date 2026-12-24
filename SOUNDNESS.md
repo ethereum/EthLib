@@ -13549,8 +13549,8 @@ From Glamsterdam the bound is one way: no theorem shows that a frame reaches 2,9
 A simulation that lifts the cap of `2^24` loses the bound of 2,941,344 bytes, but each frame still holds at most the gas of its message with the price of its memory.
 From Tangerine Whistle, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`).
 So the depth bound grows with that gas.
-Up to 63,200,327,684 execution gas it is still at most 1023, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_tangerineWhistle_depth`, `Proofs/Transactions/DepthLimit.lean`).
-The same bound gives depth 538 at 30 million gas and 582 at 60 million, the range of block gas limits that mainnet has used, though no theorem states those two numbers.
+Up to 63,200,327,684 execution gas it is still at most 1023, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_tangerineWhistle_depth`).
+The same bound gives depth 538 at 30 million execution gas and 582 at 60 million, though no theorem states those two numbers.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
 Before Tangerine Whistle a call passes on all the gas it asks for, with the stipend if it sends value, and a creation all the gas it has left.
 At every fork, a step of a running frame still gives the message it sends less gas than the frame holds (`step_decreases`, `Evm/Interpreter.lean`).

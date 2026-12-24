@@ -25,7 +25,6 @@ public import EthLib.Execution.Proofs.Transactions.NoEmptyAccount
 public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Transactions.NoninterferenceRun
 public import EthLib.Execution.Proofs.Transactions.Depth
-public import EthLib.Execution.Proofs.Transactions.DepthLimit
 public import EthLib.Execution.Proofs.Transactions.MemoryBound
 public import EthLib.Execution.Proofs.Transactions.Observe
 public import EthLib.Execution.Proofs.Transactions.Overflow
