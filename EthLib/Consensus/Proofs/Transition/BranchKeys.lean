@@ -14,7 +14,7 @@ Without old Eth1 deposits, new validators come in order from the queue of pendin
 
 [EIP-7251] specifies that queue.
 
-At least one branch must have finalized no epoch that starts at or after the slot of that state.
+At least one branch must have finalized no epoch from the slot of the common state on.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
@@ -844,7 +844,9 @@ theorem validatorKeys_prefix_or_prefix_of_branches {x left right : ForkedBeaconS
     --
     -- Reaching the deposit count of the last vote is not enough, since a vote can raise that count.
     --
-    -- An unset start index is `2^64 - 1`, so an index below that does not meet the premise.
+    -- While unset, the start index is `2^64 - 1` (Electra beacon chain, §Constants, Misc).
+    --
+    -- A deposit index below that value then fails the premise.
     --
     -- From Fulu a block holds no such deposit, and the premise always holds.
     (bridgeDone : bridgeDepositsPending x.state = false)
