@@ -35,6 +35,18 @@ Not yet released.
   That theorem moves from `Call/CreatesPlain.lean` to `Call/StepRules.lean`, which both files already import, as on `pq`.
   No existing statement changes.
 
+- In Lean, `ChainRunTo.agreesOn_foldl_applyAccessList` (new, `Execution/Proofs/Blocks/AccessListChain.lean`) is about the block access lists of a run of blocks from Glamsterdam.
+  A node on snap/2 applies the lists of the blocks that it missed, in block order.
+  The part of the state that it holds then agrees with the state after the run.
+  The only other case is a Keccak-256 collision of one list with the one that its block built.
+  That case can fail: it does when each list is the one that its block builds (`not_exists_collidesWithBuilt_build`, new, same file).
+  Each list must have the hash in the header of its block.
+  Each block may wipe storage only at an account that had a nonce, a code or no storage before it.
+  The other premises on the state are on the state before the run alone, since a block keeps each of them.
+  `rebuildReady_stateTransition` (new, `Execution/Proofs/Blocks/BodyFollow.lean`) shows it for the hashes of codes and for delegations, and `stateTransition_noEmptyAccount` for empty accounts.
+  `emptyAccountsHoldNoStorage_stateTransition` (new, `Execution/Proofs/Blocks/EmptyStorage.lean`) shows it for storage: if no empty or absent account holds a word other than 0 before a block, none does after it.
+  No existing statement changes.
+
 - In Lean, `eq_of_mem_beaconCommittees` (new, `Consensus/Proofs/Accessors.lean`) states that no validator is in two beacon committees of one epoch, without the registry limit ([#7299](https://github.com/ethereum/EthLib/pull/7299)).
   It still needs the active count times the committee count of the epoch to fit in 64 bits.
   `eq_of_mem_getBeaconCommittee` now follows from it and keeps its statement.

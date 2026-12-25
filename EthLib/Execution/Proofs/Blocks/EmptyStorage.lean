@@ -22,7 +22,7 @@ namespace EthLib.Execution.Blocks
 
 open EthLib.Base
 open EthLib.Execution.Evm
-open EthLib.Execution.State (BlockState TransactionState)
+open EthLib.Execution.State (BlockState State TransactionState)
 open EthLib.Execution.State.TransactionState (emptyAccountsHoldNoStorage_modifyState
   emptyAccountsHoldNoStorage_moveEther emptyAccountsHoldNoStorage_ofBlock_incorporateTxIntoBlock)
 open EthLib.Execution.Transactions (EmptyAccountsHoldNoStorage Transaction
@@ -123,5 +123,29 @@ theorem emptyAccountsHoldNoStorage_applyBody {config : ChainConfig}
     (h : applyBody config env block start = .ok output) :
     EmptyAccountsHoldNoStorage output.block :=
   (bodyInvariant_emptyAccountsHoldNoStorage hfork).applyBody empty h
+
+/-- From Paris, a block keeps every empty or absent account free of storage words other than 0. -/
+theorem emptyAccountsHoldNoStorage_stateTransition {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
+    -- No empty or absent account holds a word of storage other than 0 before the block.
+    (empty : EmptyAccountsHoldNoStorage
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- Nor does one after the block.
+    EmptyAccountsHoldNoStorage
+      { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } := by
+  obtain ⟨-, -, _, _, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  intro address hempty key
+  -- The state after the block gives the accounts and the words that the body left.
+  unfold TransactionState.EmptyAt at hempty
+  rw [BlockState.getAccount_applyChanges] at hempty
+  rw [← BlockState.getStorage_applyChanges, BlockState.applyChanges_ofPreState,
+    BlockState.getStorage_applyChanges]
+  exact emptyAccountsHoldNoStorage_applyBody hfork empty hbody address hempty key
 
 end EthLib.Execution.Blocks

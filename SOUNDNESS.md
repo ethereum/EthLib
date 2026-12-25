@@ -14694,6 +14694,18 @@ These theorems are about one block.
 They do not cover the download itself.
 Nor do they cover the switch of the pivot block after a reorganization, where a node deletes entries and fetches them again.
 
+A node applies the lists of all the blocks that it missed, in block order.
+Take a run of blocks from Glamsterdam that each pass their transition, and for each block a list with the hash in its header.
+After the lists, the held part agrees with the state after the run (`ChainRunTo.agreesOn_foldl_applyAccessList`, `Execution/Proofs/Blocks/AccessListChain.lean`).
+The only other case is a collision of one of the lists with the one that its block built.
+The hypotheses on the state are on the state before the run alone, since a block keeps each of them.
+Each code still matches its hash, and still no account with nonce 0 has the code hash of a delegation indicator (`rebuildReady_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
+If no account is empty before a block, none is after it (`stateTransition_noEmptyAccount`, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
+If no empty or absent account holds a word of storage other than 0 before a block, none does after it (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+The hypothesis on wiped storage is on each block.
+The held part is fixed during a run.
+EIP-8189 repeats the update at each new pivot (step 6), so a node that has downloaded more starts a new run with a larger part.
+
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 
 ### A3. Side channels
