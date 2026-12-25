@@ -9,6 +9,25 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a block that a client accepts from its block access list passes the state transition, unless two codes collide (`stateTransition_of_stateTransitionFromAccessList`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`) ([#7321](https://github.com/ethereum/EthLib/pull/7321)).
+  The two states after the block have the same accounts and words.
+  `stateTransitionFromAccessList` (new, same file) is a model of such a client.
+  Each transaction runs alone on the list, and the withdrawals and the requests run on the state that the list gives after the last one.
+  At the end, the client compares the list that it built with the claimed one.
+  EIP-7928 gives no algorithm for parallel runs, so this definition is a model in the proofs.
+  Its other steps are those of `stateTransitionBy` (new, same file), which gets the run of the transactions as an argument.
+  With the run in order, that gives the same result or the same error as the state transition (`stateTransitionWith_eq_stateTransitionBy`, new, same file).
+  The client also accepts each block that passes the state transition, from a list with the hash in the header (`stateTransitionFromAccessList_of_stateTransition`, new, same file).
+  The only other cases are a Keccak-256 collision of two codes (`CodesCollideInBlock`, new, same file) and, in the second theorem, one of two lists.
+  Both theorems make the assumptions of `applyTransactions_of_applyTransactionsFromAccessList` on the state before the block.
+  Both exclude a wipe of storage at an account with nonce 0 and no code, since the list does not show that wipe.
+  They are about one block, and do not say that the state of the client holds the codes that the next block needs.
+  No existing public statement changes.
+  The proofs add these declarations or make them public:
+  - `applyAfterTransactions` and `runTransactionsFromAccessList` (new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`): the other parts of the model.
+  - `AccessListBuilder.recordCall_restart` (now public, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
+  - `BodyState.joinCall_sameChangesThrough` and `readRequests_sameChangesThrough` (now public, `Execution/Proofs/Blocks/AccessListRebuild.lean`).
+
 - In Lean, from Dencun, transactions that run alone on a block access list and record its changes give the same output in order (`applyTransactions_of_applyTransactionsFromAccessList`, new, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`) ([#7318](https://github.com/ethereum/EthLib/pull/7318)).
   `applyTransactionsFromAccessList` (new, same file) runs each transaction alone, on the state before the block with the changes that the list has at earlier positions.
   EIP-7928 says that such a list enables parallel transaction validation, and a block has one from Glamsterdam.

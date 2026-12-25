@@ -92,7 +92,7 @@ private theorem recordAccountWrite_restart {b : AccessListBuilder} {start : Bloc
 /-- Two calls with the same reads and writes give the same record, from states that read alike.
 
 They must also find the same code for each account that they wrote. -/
-private theorem recordCall_restart {b c : AccessListBuilder} {start : BlockState}
+theorem recordCall_restart {b c : AccessListBuilder} {start : BlockState}
     {tx tx' : TransactionState}
     -- The two start states have the same accounts.
     (account : ∀ address,
