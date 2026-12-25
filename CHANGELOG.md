@@ -7247,6 +7247,14 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `serveBlocksByHead` (new, `Consensus/ReqResp/Serving.lean`) answers a request for blocks by head, a protocol of Fulu, with the held blocks along the ancestry of the requested root ([#7322](https://github.com/ethereum/EthLib/pull/7322)).
+  It stops at the count, the Deneb request limit, a block the node lacks, a block whose root or slot breaks the chain, or an ancestor below the epochs of block requests.
+  `blockRequestWindowStart` (new, same file) gives the first slot of those epochs, and `requiredEarliestSlot` now uses it, with the same answers.
+  `isValidBlocksByHeadResponse_of_serveBlocksByHead` (new, `Consensus/Proofs/ReqResp/Serving.lean`) shows that the answer passes the response check.
+  `lookup_eq_some_of_mem_serveBlocksByHead` and `windowStart_le_slot_of_mem_serveBlocksByHead` (new, same file) show that each served block is held under its root and lies in those epochs.
+  `head?_serveBlocksByHead_eq_some_of_lookup` (new, same file) shows that a held head in those epochs comes first when the request takes a block, and `serveBlocksByHead_eq_nil_of_slot_lt` (new, same file) that a head below them gets no blocks.
+  `slot_lt_windowStart_of_length_serveBlocksByHead_lt` (new, same file) shows that a short answer whose last block has a held parent stopped because that parent lies below those epochs.
+
 - In Lean, `serveColumnsByRoot` (new, `Consensus/ReqResp/ColumnServing.lean`) serves held Fulu data column sidecars by block root and column index ([#7323](https://github.com/ethereum/EthLib/pull/7323)).
   It serves the first held match for each pair in request order and skips missing pairs.
   `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) proves that the response passes the check.

@@ -8,11 +8,11 @@ public import EthLib.Consensus.Transition.Basic
 /-!
 # `Consensus.ReqResp.Serving`
 
-What a node serves to a request for blocks by range, and how it backfills the blocks it serves.
+What a node serves to requests for blocks by range or by head, and how it backfills blocks.
 
 A node holds the blocks of its chain from its earliest available slot.
 
-It answers a request that starts below that slot with the error ResourceUnavailable.
+A range request that starts below that slot gets ResourceUnavailable.
 
 It must hold the blocks of the recent epochs of block requests, and those from its finalized epoch.
 
@@ -79,6 +79,19 @@ def serveBlocksByRange (config : Config) (fork : Base.Fork) (history : BlockHist
   else .blocks (itemsInRange ResponseBlock.slot request.startSlot request.count
     (config.maxRequestBlocks fork).toNat history.blocks)
 
+/-- The first slot of the epochs of block requests; the caller passes the fork of the current epoch.
+
+It is the first slot of epoch `max(0, e - m)`, for the current epoch `e` and `m` epochs of requests.
+
+It fails when the epochs of block requests or the first slot have no 64-bit value. -/
+def blockRequestWindowStart (config : Config) (fork : Base.Fork) (currentEpoch : Epoch) :
+    Except ArithError Slot := do
+  -- `max(GENESIS_EPOCH, e - m)`, for the current epoch `e` and the epochs `m` of block requests.
+  --
+  -- The genesis epoch is 0, so this is `e - m`, stopping at 0.
+  let minEpochs ← config.computeMinEpochsForBlockRequests fork
+  computeStartSlotAtEpoch preset (saturatingSub currentEpoch minEpochs)
+
 /-- The first slot whose block a node must serve; the caller passes the fork of the current epoch.
 
 It is the first slot of epoch `max(0, e - m)`, for the current epoch `e` and `m` epochs of requests.
@@ -88,15 +101,52 @@ It is the first slot of the finalized epoch when that slot is lower.
 It fails when the epochs of block requests or a first slot have no 64-bit value. -/
 def requiredEarliestSlot (config : Config) (fork : Base.Fork)
     (currentEpoch finalizedEpoch : Epoch) : Except ArithError Slot := do
-  -- `max(GENESIS_EPOCH, e - m)`, for the current epoch `e` and the epochs `m` of block requests.
-  --
-  -- The genesis epoch is 0, so this is `e - m`, stopping at 0.
-  let minEpochs ← config.computeMinEpochsForBlockRequests fork
-  let windowStart ← computeStartSlotAtEpoch preset (saturatingSub currentEpoch minEpochs)
+  -- The first slot of the epochs of block requests.
+  let windowStart ← blockRequestWindowStart (preset := preset) config fork currentEpoch
   -- The blocks after the finalized checkpoint are those after the first slot of its epoch.
   let finalizedStart ← computeStartSlotAtEpoch preset finalizedEpoch
   -- The lower of the two first slots.
   return if windowStart ≤ finalizedStart then windowStart else finalizedStart
+
+/-! ## Serving blocks by head -/
+
+/-- The held blocks along the ancestry of a root, newest first, at most `remaining` of them.
+
+The walk stops at a block it does not hold or that lies below the given first slot.
+
+The optional slot is that of the child; each block must lie below it. -/
+def blocksByHeadFrom (lookup : Root → Option ResponseBlock) (earliestSlot : Slot) :
+    (remaining : Nat) → (root : Root) → (childSlot : Option Slot) → List ResponseBlock
+  | 0, _, _ => []
+  | remaining + 1, root, childSlot =>
+    -- A missing block ends the response.
+    match lookup root with
+    | none => []
+    | some block =>
+      -- The block must have the root it is held under, and lie at or after the first slot.
+      --
+      -- A parent must be below its child.
+      if block.root = root ∧ earliestSlot ≤ block.slot ∧
+          childSlot.all (fun slot => block.slot < slot) = true then
+        -- The next block is the parent of this one.
+        block :: blocksByHeadFrom lookup earliestSlot remaining block.parentRoot (some block.slot)
+      else []
+
+/-- The answer of a node to a request for blocks by head, a protocol of Fulu.
+
+The caller passes the fork of the current epoch, and the blocks that the node holds by root.
+
+It fails when the first slot of the epochs of block requests has no 64-bit value. -/
+def serveBlocksByHead (config : Config) (fork : Base.Fork) (lookup : Root → Option ResponseBlock)
+    (currentEpoch : Epoch) (request : BeaconBlocksByHeadRequest) :
+    Except ArithError (List ResponseBlock) := do
+  -- The first slot of the epochs that clients must serve.
+  --
+  -- The walk stops before an ancestor below it, and a head below it gets no blocks.
+  let windowStart ← blockRequestWindowStart (preset := preset) config fork currentEpoch
+  -- Start at the requested root and serve at most the count and the Deneb request limit.
+  return blocksByHeadFrom lookup windowStart
+    (min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) request.beaconRoot none
 
 /-! ## Backfill -/
 

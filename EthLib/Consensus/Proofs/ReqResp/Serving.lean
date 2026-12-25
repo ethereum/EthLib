@@ -18,6 +18,8 @@ When they also form a chain, its answer is a valid response.
 
 A request from the slot that its status gives never gets ResourceUnavailable.
 
+Its answer to a request for blocks by head is valid, and stops short only where the source allows.
+
 A backfill forms a chain in increasing order of slot up to the anchor block.
 
 Each of its blocks but the genesis block carries the signature of its proposer.
@@ -423,9 +425,9 @@ theorem requiredEarliestSlot_toNat {config : Config} {fork : Base.Fork}
     ∃ minEpochs, config.computeMinEpochsForBlockRequests fork = .ok minEpochs ∧
       required.toNat = min ((currentEpoch.toNat - minEpochs.toNat) * preset.SLOTS_PER_EPOCH.toNat)
         (finalizedEpoch.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
-  unfold requiredEarliestSlot at computed
+  unfold requiredEarliestSlot blockRequestWindowStart at computed
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨minEpochs, minOk, windowStart, windowOk, finalizedStart, finalizedOk, rfl⟩ := computed
+  obtain ⟨windowStart, ⟨minEpochs, minOk, windowOk⟩, finalizedStart, finalizedOk, rfl⟩ := computed
   refine ⟨minEpochs, minOk, ?_⟩
   have window := (computeStartSlotAtEpoch_ok_iff.mp windowOk).2
   have finalized := (computeStartSlotAtEpoch_ok_iff.mp finalizedOk).2
@@ -437,6 +439,224 @@ theorem requiredEarliestSlot_toNat {config : Config} {fork : Base.Fork}
   · rename_i lt
     have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp lt)
     omega
+
+/-! ## Serving blocks by head -/
+
+private theorem blocksByHeadFrom_spec (lookup : Root → Option ResponseBlock) (earliestSlot : Slot)
+    (remaining : Nat) (root : Root) (childSlot : Option Slot) :
+    -- The response below the optional child slot.
+    let blocks := blocksByHeadFrom lookup earliestSlot remaining root childSlot
+    -- The walk stays within its budget.
+    blocks.length ≤ remaining ∧
+    -- It serves held blocks at or after the first slot of the window.
+    (∀ block ∈ blocks, lookup block.root = some block ∧ earliestSlot ≤ block.slot) ∧
+    -- It starts at the requested root, below the child slot if there is one.
+    (∀ block ∈ blocks.head?, block.root = root ∧
+      childSlot.all (fun slot => block.slot < slot) = true) ∧
+    -- Each next block has a lower slot and is the parent of the block before it.
+    blocks.IsChain
+      (fun child parent => parent.slot < child.slot ∧ child.parentRoot = parent.root) := by
+  induction remaining generalizing root childSlot with
+  | zero => simp [blocksByHeadFrom]
+  | succ remaining ih =>
+    cases found : lookup root with
+    | none => simp [blocksByHeadFrom, found]
+    | some block =>
+      simp only [blocksByHeadFrom, found]
+      split
+      · rename_i eligible
+        obtain ⟨short, held, first, linked⟩ := ih block.parentRoot (some block.slot)
+        refine ⟨Nat.succ_le_succ short, ?_, ?_, linked.cons ?_⟩
+        · intro entry mem
+          rcases List.mem_cons.mp mem with rfl | later
+          · exact ⟨eligible.1.symm ▸ found, eligible.2.1⟩
+          · exact held entry later
+        · intro entry mem
+          have same : block = entry := Option.some.inj (Option.mem_def.mp mem)
+          subst entry
+          exact ⟨eligible.1, eligible.2.2⟩
+        · intro parent mem
+          obtain ⟨parentRoot, below⟩ := first parent mem
+          exact ⟨by simpa using below, parentRoot.symm⟩
+      · simp
+
+/-- A walk shorter than its budget stopped at a parent below the first slot, or at no parent. -/
+private theorem lt_earliest_of_length_blocksByHeadFrom_lt (lookup : Root → Option ResponseBlock)
+    (earliestSlot : Slot) (remaining : Nat) (root : Root) (childSlot : Option Slot)
+    {last parent : ResponseBlock}
+    -- The walk took fewer blocks than its budget.
+    (short : (blocksByHeadFrom lookup earliestSlot remaining root childSlot).length < remaining)
+    -- The walk ends with `last`.
+    (ends : (blocksByHeadFrom lookup earliestSlot remaining root childSlot).getLast? = some last)
+    -- The node holds a block under the parent root of `last`.
+    (found : lookup last.parentRoot = some parent)
+    -- That block has the root it is held under.
+    (named : parent.root = last.parentRoot)
+    -- That block lies below `last`.
+    (below : parent.slot < last.slot) :
+    -- That parent lies below the first slot.
+    parent.slot < earliestSlot := by
+  induction remaining generalizing root childSlot with
+  | zero => simp at short
+  | succ remaining ih =>
+    cases held : lookup root with
+    | none => simp [blocksByHeadFrom, held] at ends
+    | some block =>
+      simp only [blocksByHeadFrom, held] at short ends
+      by_cases eligible : block.root = root ∧ earliestSlot ≤ block.slot ∧
+          childSlot.all (fun slot => block.slot < slot) = true
+      · simp only [eligible, and_self, ↓reduceIte] at short ends
+        simp only [List.length_cons, Nat.add_lt_add_iff_right] at short
+        cases rest : blocksByHeadFrom lookup earliestSlot remaining block.parentRoot
+            (some block.slot) with
+        | nil =>
+          rw [rest] at ends
+          simp only [List.getLast?_singleton, Option.some.injEq] at ends
+          subst ends
+          cases remaining with
+          | zero => simp at short
+          | succ remaining =>
+            simp only [blocksByHeadFrom, found] at rest
+            split at rest
+            · simp at rest
+            · rename_i ineligible
+              simp only [named, Option.all_some, decide_eq_true_eq, below, and_true,
+                true_and] at ineligible
+              exact UInt64.not_le.mp ineligible
+        | cons next later =>
+          rw [rest, List.getLast?_cons_cons] at ends
+          exact ih block.parentRoot (some block.slot) (rest ▸ short) (rest ▸ ends)
+      · simp only [eligible, ↓reduceIte] at ends
+        simp at ends
+
+/-- A response to a request for blocks by head is valid. -/
+theorem isValidBlocksByHeadResponse_of_serveBlocksByHead {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock}
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks) :
+    isValidBlocksByHeadResponse config request blocks = true := by
+  simp only [serveBlocksByHead, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at served
+  obtain ⟨windowStart, -, rfl⟩ := served
+  obtain ⟨short, _, first, linked⟩ :=
+    blocksByHeadFrom_spec lookup windowStart
+      (min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) request.beaconRoot none
+  have limits := Nat.le_min.mp short
+  refine (Validity.isValidBlocksByHeadResponse_iff _ _ _).mpr
+    ⟨limits.1, limits.2, ?_, List.isChain_iff_getElem.mp linked⟩
+  intro positive
+  apply (first _ ?_).1
+  simpa only [Option.mem_def, List.head?_eq_getElem?] using (List.getElem?_eq_getElem positive)
+
+/-- A served block is one that the node holds under its root. -/
+theorem lookup_eq_some_of_mem_serveBlocksByHead {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock} {block : ResponseBlock}
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks)
+    (mem : block ∈ blocks) :
+    lookup block.root = some block := by
+  simp only [serveBlocksByHead, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at served
+  obtain ⟨windowStart, -, rfl⟩ := served
+  exact ((blocksByHeadFrom_spec lookup windowStart _ request.beaconRoot none).2.1 block mem).1
+
+/-- A served block lies at or after the first slot of the epochs of block requests. -/
+theorem windowStart_le_slot_of_mem_serveBlocksByHead {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock} {block : ResponseBlock}
+    {windowStart : Slot}
+    -- The first slot of the epochs of block requests.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch =
+      .ok windowStart)
+    -- The response.
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks)
+    -- A block of the response.
+    (mem : block ∈ blocks) :
+    -- The block lies at or after the first slot.
+    windowStart ≤ block.slot := by
+  simp only [serveBlocksByHead, window, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at served
+  subst served
+  exact ((blocksByHeadFrom_spec lookup windowStart _ request.beaconRoot none).2.1 block mem).2
+
+/-- A held head in the epochs of block requests comes first, when the request takes a block. -/
+theorem head?_serveBlocksByHead_eq_some_of_lookup {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock} {block : ResponseBlock}
+    {windowStart : Slot}
+    -- The first slot of the epochs of block requests.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch =
+      .ok windowStart)
+    -- The response.
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks)
+    -- The node holds the block under the requested root.
+    (found : lookup request.beaconRoot = some block)
+    -- The requested root is the root of the block.
+    (root : block.root = request.beaconRoot)
+    -- The block lies at or after the first slot.
+    (inWindow : windowStart ≤ block.slot)
+    -- The request can take at least one block.
+    (positive : 0 < min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) :
+    -- The block is first in the response.
+    blocks.head? = some block := by
+  simp only [serveBlocksByHead, window, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at served
+  subst served
+  cases budget : min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat with
+  | zero => simp [budget] at positive
+  | succ remaining => simp [blocksByHeadFrom, found, root, inWindow]
+
+/-- A held head below the epochs of block requests gets no blocks, which the source allows. -/
+theorem serveBlocksByHead_eq_nil_of_slot_lt {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {block : ResponseBlock} {windowStart : Slot}
+    -- The first slot of the epochs of block requests.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch =
+      .ok windowStart)
+    -- The node holds the block under the requested root.
+    (found : lookup request.beaconRoot = some block)
+    -- The block lies below the first slot.
+    (below : block.slot < windowStart) :
+    -- The response is empty.
+    serveBlocksByHead (preset := preset) config fork lookup currentEpoch request = .ok [] := by
+  have outside : ¬ windowStart ≤ block.slot := UInt64.not_le.mpr below
+  simp only [serveBlocksByHead, window, bind, Except.bind, pure, Except.pure]
+  cases min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat with
+  | zero => rfl
+  | succ remaining => simp [blocksByHeadFrom, found, outside]
+
+/-- A response shorter than its budget stops at a parent below the epochs of block requests.
+
+It can also stop short at a parent that the node lacks, held under another root, or not below. -/
+theorem slot_lt_windowStart_of_length_serveBlocksByHead_lt {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock}
+    {windowStart : Slot} {last parent : ResponseBlock}
+    -- The first slot of the epochs of block requests.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch =
+      .ok windowStart)
+    -- The response.
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks)
+    -- The response has fewer blocks than the request allows.
+    (short : blocks.length < min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat)
+    -- The response ends with `last`.
+    (ends : blocks.getLast? = some last)
+    -- The node holds a block under the parent root of `last`.
+    (found : lookup last.parentRoot = some parent)
+    -- That block has the root it is held under.
+    (named : parent.root = last.parentRoot)
+    -- That block lies below `last`.
+    (below : parent.slot < last.slot) :
+    -- That parent lies below the first slot.
+    parent.slot < windowStart := by
+  simp only [serveBlocksByHead, window, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at served
+  subst served
+  exact lt_earliest_of_length_blocksByHeadFrom_lt lookup windowStart _ request.beaconRoot none
+    short ends found named below
 
 /-! ## Backfill -/
 
