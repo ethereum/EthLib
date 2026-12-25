@@ -13626,12 +13626,24 @@ So from London to before Glamsterdam, the base fee that a block passes on is at 
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target, its gas limit over 2.
 It stays below `2^64` while `S / (t + 1)` stays below `2^63` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
-With a mainnet supply near `1.2 · 10^26` wei, about `2^86.6`, `S / (t + 1)` is below `2^63` from a target of about 13 million gas, below the mainnet target.
+On mainnet that sum is more than the ether in circulation.
+The deposit contract keeps the ether of each deposit, and each withdrawal credits new ether to an account ([EIP-4895](https://eips.ethereum.org/EIPS/eip-4895#specification)), so that ether counts twice.
+At block 26,700,000, on 24 December 2026, it was about `1.72 · 10^26` wei, about `2^87.2`.
+That is about the 122.37 million ether of the genesis and the mining rewards, less the 4.65 million burned, plus the 54.72 million withdrawn from the beacon chain.
+The first number is the `EthSupply` field of [Etherscan's `ethsupply2`](https://docs.etherscan.io/api-reference/endpoint/ethsupply2), fixed since the Merge.
+The burn is the sum of `base_fee_per_gas · gas_used` over the table [`canonical_execution_block`](https://github.com/ethpandaops/xatu-data/blob/ce82fa6c7c1d01682f793c42d81e7b2cbbeeea19/SCHEMA.md#canonical_execution_block) of the Xatu data, up to that block.
+The withdrawals are the sum of `withdrawal_amount`, in Gwei, over the table [`canonical_beacon_block_withdrawal`](https://github.com/ethpandaops/xatu-data/blob/ce82fa6c7c1d01682f793c42d81e7b2cbbeeea19/SCHEMA.md#canonical_beacon_block_withdrawal), up to that block.
+With this `S`, `S / (t + 1)` is below `2^63` from a target of about 18.7 million gas.
+The gas limit of that block is 60 million, a target of 30 million.
+The sum was smaller in the past, and mainnet has not always met this premise.
+With a target of about 15 million, most blocks from early November 2024 to 3 February 2025 did not, by their gas limits and the sums over the same tables.
+So the `2^64` bound says nothing about them.
 From Glamsterdam, the gas used of the header counts the gas before the refunds, by EIP-7778, and the burn counts the gas after them.
 A refund is at most a fifth of the gas that a transaction uses before the refund, by EIP-3529.
 So the burn covers at least four fifths of the gas used of the header, and the same bounds hold with `5 S / 4` in place of `S` (`stateTransition_expectedBaseFee_le_five_fourths`, `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths`, same file).
 These forms hold from London, since before Glamsterdam the burn covers all the gas used of the header.
-With the same supply, `5 S / 4 / (t + 1)` is below `2^63` from a target of about 16 million gas, below the mainnet target.
+With the same `S`, `5 S / 4 / (t + 1)` is below `2^63` from a target of about 23.4 million gas, also below that target of 30 million.
+Almost no mainnet block from London, on 5 August 2021, to 21 July 2025 met the premise of this form, by the same data.
 A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
 From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
 A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
