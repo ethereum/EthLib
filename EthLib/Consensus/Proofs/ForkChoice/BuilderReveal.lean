@@ -44,7 +44,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     genesisTimeMs) J}
 
 /-- The proposer's store is at the slot of the proposal when it chooses the parent. -/
-private theorem ProposalAt.currentSlot {v : ValidatorIndex} {next : Slot} {time n : ℕ}
+theorem ProposalAt.currentSlot {v : ValidatorIndex} {next : Slot} {time n : ℕ}
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v next time n signed) :
     ((e.world n).state v).getCurrentSlot config = .ok next := by
   -- The store accepted the block under a fresh root, so its clock gave a current slot.
@@ -181,7 +181,7 @@ The delay bound follows [arXiv 2405.00549v4, Sections 2 and 3.1][fcr].
 -/
 
 /-- A slot before the slot after a vote is in no later epoch than the vote. -/
-private theorem not_epoch_lt_of_lt_next {slot next s : Slot}
+theorem not_epoch_lt_of_lt_next {slot next s : Slot}
     -- The slot `next` follows the slot `slot`.
     (nextOk : Uint64.addChecked slot 1 = .ok next)
     -- The slot `s` is before `next`.
@@ -195,7 +195,7 @@ private theorem not_epoch_lt_of_lt_next {slot next s : Slot}
     Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat) (by omega : s.toNat ≤ slot.toNat)
 
 /-- A proposer counts a delivered vote if the voter has no duty in a later epoch before it. -/
-private theorem VoteAt.latestNode_at_proposal {anchor : Store preset fork}
+theorem VoteAt.latestNode_at_proposal {anchor : Store preset fork}
     -- The anchor state and block give the anchor store.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- All honest validators start there.

@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a timely payload stays in the chain of an honest proposal two slots after its block, whatever the proposer of the slot between does (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `ProposalAt.payload_included_of_next_slot_votes` (new, `Consensus/Proofs/ForkChoice/BuilderRevealNextSlot.lean`) says that the proposal builds on the block and its payload, or on a block of the slot between that does.
+  It assumes that the heads of the honest voters of the slot between, and the head of the proposer, go through the block.
+  EthLib does not derive these heads.
+  If the block's empty node is viable, the stake of these voters must cover its weight, including any proposer boost it receives.
+  `ProposalAt.latestNode_full_of_next_slot_votes` (new, same file) shows that the proposer counts each of these votes for the full node or for a node below it.
+  `ProposalAt.currentSlot`, `VoteAt.latestNode_at_proposal` and `not_epoch_lt_of_lt_next` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) are now public.
+  No existing statement changes.
+
 - In Lean, callers can tell when any fork choice store computes a head and which error it returns on failure ([#7374](https://github.com/ethereum/EthLib/pull/7374)).
   `Store.getHead_ok_iff` and `Store.getHead_eq_error_iff` (new, `Consensus/Proofs/ForkChoice/HeadFailure.lean`) hold at every fork.
   They require weights and tiebreakers only for the viable children that the walk compares.
