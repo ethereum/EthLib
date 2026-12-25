@@ -40,6 +40,18 @@ theorem precompileOverDelegation_of_flag {txEnv : TransactionEnvironment fork}
     precompileOverDelegation txEnv address = false := by
   simp [precompileOverDelegation, h]
 
+/-- An address that the transaction does not map to itself runs no precompile over a delegation.
+
+So a call to the address that a move takes a precompile to follows its delegate, whatever the flag.
+-/
+theorem precompileOverDelegation_of_moved {txEnv : TransactionEnvironment fork}
+    {address : Base.Address}
+    -- The transaction maps `address` to no precompile, or to the precompile of another address.
+    (h : txEnv.precompiles address ≠ some address) :
+    -- The check is false at `address`.
+    precompileOverDelegation txEnv address = false := by
+  simp [precompileOverDelegation, h]
+
 /-- Where no precompile runs over the delegation, a message follows the delegate the code names.
 
 This is the delegate of EIP-7702 from Pectra, which a block always follows. -/

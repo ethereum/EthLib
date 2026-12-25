@@ -417,6 +417,26 @@ def test_precompile_runs_again_after_delegation() -> None:
     assert data == [f"0x{hashlib.sha256(i).hexdigest()}" for i in (b"\x22" * 32, b"")]
 
 
+def test_moved_precompile_follows_delegation() -> None:
+    """A call to the address that a move takes a precompile to follows the delegation there.
+
+    An earlier block sets code at another precompile address, which leaves the result unchanged.
+    """
+    target, delegate = f"0x{0xC5:040x}", f"0x{0xC6:040x}"
+    earlier = {
+        f"0x{5:040x}": {"code": RETURN_42},
+        target: {"code": "0xef0100" + delegate[2:]},
+        delegate: {"code": RETURN_42},
+    }
+    later = {
+        "stateOverrides": {SHA256: {"movePrecompileToAddress": target}},
+        "calls": [{"from": CALLER, "to": target, "input": "0x1234"}],
+    }
+    request = _request({"blockStateCalls": [{"stateOverrides": earlier}, later]})
+    results = as_list(answers_of([request])[request], "result", 1, "calls")
+    assert [as_str(call, "returnData") for call in results] == [WORD_42]
+
+
 # Requests that pass every check before the execution, and requests that fail one.
 CHECKS = [
     pytest.param({"blockStateCalls": [{}]}, RESULT, id="one-empty-block"),

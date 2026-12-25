@@ -71,12 +71,13 @@ structure Callee where
 
 Only a simulation asks for it, after an earlier block set code at a precompile address.
 
-It holds at an address that runs a precompile of the fork; a block always follows the delegation.
+It holds only at an address that keeps its own precompile of the fork, so a move leaves it false.
+
+A block always follows the delegation.
 -/
 def precompileOverDelegation (txEnv : TransactionEnvironment fork) (address : Address) : Bool :=
-  txEnv.precompilesOverDelegations &&
-    (txEnv.precompiles address).any fun moved =>
-      Precompiles.isPrecompile fork moved.toU256.toNat
+  txEnv.precompilesOverDelegations && txEnv.precompiles address == some address &&
+    Precompiles.isPrecompile fork address.toU256.toNat
 
 /-- The delegate that a message follows at `address`, whose code is `code`, if any.
 
