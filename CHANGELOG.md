@@ -7184,8 +7184,8 @@ Not yet released.
   A range that starts below the earliest available slot gets ResourceUnavailable, a choice of EthLib, as for blocks.
   `ColumnHistory` and `ColumnsByRangeAnswer` (new, same file) are the columns that a node holds and the answer of the node.
   `serveColumnsByRange_eq_sidecars_iff` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) states the served sidecars for held blocks whose slots increase, and `serveColumnsByRange_eq_resourceUnavailable_iff` (new, same file) states when a node answers ResourceUnavailable.
-  `isValidDataColumnSidecarsByRangeResponse_iff_of_serveColumnsByRange` (new, same file) proves, for such blocks and columns below `NUMBER_OF_COLUMNS`, that a nonempty answer passes the check exactly when the node holds every requested column.
-  `DataColumnSidecarsByRangeRequest.sortedColumns` and `DataColumnSidecarsByRangeRequest.columnRow` (new, `Consensus/ReqResp/Validity.lean`) give the sorted requested columns and the sidecars of one block, and `joinColumnSidecars` now uses both, with the same values.
+  `isValidDataColumnSidecarsByRangeResponse_iff_of_serveColumnsByRange` (new, same file) proves, for such blocks and requested held columns below `NUMBER_OF_COLUMNS`, that a nonempty answer passes the check exactly when the node holds every requested column.
+  `DataColumnSidecarsByRangeRequest.sortedColumns` and `DataColumnSidecarsByRangeRequest.columnRow` (new, `Consensus/ReqResp/Validity.lean`) give the sorted requested columns and the sidecars of one block, and `joinColumnSidecars` is now the join of `columnRow`, with the same values.
   Shared lemmas support these theorems: `mem_joinColumnSidecars`, `joinColumnSidecars_pairwise`, `isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars` and `eq_of_pairwise_before` (now public, `Consensus/Proofs/ReqResp/ColumnJoin.lean`), and `length_joinColumnSidecars_le` (new, same file).
   No existing public statement changes.
 

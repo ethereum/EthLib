@@ -26,7 +26,7 @@ namespace EthLib.Consensus
 
 The theorems on the served sidecars assume that the slots of the blocks increase.
 
-The theorem on validity also assumes that each held column is below the number of columns. -/
+The validity theorem also assumes that each requested column it holds is below the column count. -/
 structure ColumnHistory where
   /-- The slot from which the node holds its columns of every block of its chain that has columns.
 

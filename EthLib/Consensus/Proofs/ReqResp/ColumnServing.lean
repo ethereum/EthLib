@@ -16,7 +16,7 @@ The exact answer has one premise: the slots of the held blocks increase.
 
 That answer passes its check exactly when it is empty or the node holds each requested column.
 
-The fact on the check has one more premise: each held column is below the number of columns.
+The fact on the check has one more premise: each requested held column is below the column count.
 -/
 
 @[expose] public section
@@ -95,12 +95,13 @@ An empty answer passes the check too.
 
 So a node should ask a peer only for columns that the peer holds.
 
-The theorem needs held blocks whose slots increase, and held columns below the number of columns. -/
+It needs held blocks whose slots increase, and requested held columns below the column count. -/
 theorem isValidDataColumnSidecarsByRangeResponse_iff_of_serveColumnsByRange
     -- The slots increase along the blocks that the node holds, so no two blocks share a slot.
     (ascending : history.blocks.Pairwise fun a b => a.1 < b.1)
-    -- Each column that the node holds is below the number of columns.
-    (bounded : ∀ column ∈ history.columns, column < preset.NUMBER_OF_COLUMNS)
+    -- Each requested column that the node holds is below the number of columns.
+    (bounded : ∀ column ∈ request.columns.data, column ∈ history.columns →
+      column < preset.NUMBER_OF_COLUMNS)
     -- The node serves these sidecars for the request.
     (served : serveColumnsByRange config history request = .sidecars sidecars) :
     -- They are a valid response to the request exactly in two cases.
@@ -129,7 +130,7 @@ theorem isValidDataColumnSidecarsByRangeResponse_iff_of_serveColumnsByRange
       exact ColumnJoin.isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars
         (ascending.sublist Serving.itemsInRange_sublist)
         (fun _ mem => Serving.inCountRange_of_mem_itemsInRange mem)
-        (fun _ _ column requested => bounded column (held column requested))
+        (fun _ _ column requested => bounded column requested (held column requested))
         (Nat.le_trans (ColumnJoin.length_joinColumnSidecars_le request _)
           (Nat.mul_le_mul_right _ (Nat.le_trans short (Nat.min_le_right _ _))))
     -- The empty response is the join of no block.

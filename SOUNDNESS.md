@@ -5775,7 +5775,7 @@ Such blocks never share a slot, so the count of the request never cuts the answe
 The answer passes when the node holds every requested column, or when the answer is empty, and in no other case.
 So the serving rule and the check read "all" in two ways that clash when the node lacks a requested column.
 Under either reading, a node should ask a peer only for columns that the peer holds.
-That theorem also assumes that each held column is below `NUMBER_OF_COLUMNS`, since the type of a `ColumnHistory` allows higher ones.
+That theorem also assumes that each requested column that the node holds is below `NUMBER_OF_COLUMNS`, since the types allow higher ones.
 The custody columns of a node are below `NUMBER_OF_COLUMNS`, by `mem_getCustodyColumns` and `mem_computeColumnsForCustodyGroup` (`Consensus/Proofs/DataAvailability/Custody.lean`).
 
 `selectColumns` (`Consensus/BeaconApi/Blocks.lean`) also picks the requested sidecars among those that a node holds, for the Beacon API.
