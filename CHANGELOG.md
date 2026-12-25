@@ -7156,7 +7156,7 @@ Not yet released.
 
 ### Additions
 
-- In C and Python, `apply_block_access_list` (new, `ethlib.execution.blocks`) applies a block access list to a state, as `applyAccessList` does in Lean.
+- In C and Python, `apply_block_access_list` (new, `ethlib.execution.blocks`) applies a block access list to a state, as `applyAccessList` does in Lean ([#7310](https://github.com/ethereum/EthLib/pull/7310)).
   Blocks have such a list from Glamsterdam, by EIP-7928.
   The list is in RLP form, and the state has the form that `state_transition` takes and returns.
   The result is the state root and the state after the list.
