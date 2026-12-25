@@ -5834,11 +5834,13 @@ No theorem says either that the envelope served is the one that the store holds.
 
 ### Serving payload envelopes by root
 
-The [Gloas request by root](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/p2p-interface.md#executionpayloadenvelopesbyroot-v1) names the beacon block roots of held payload envelopes.
+The [Gloas request by root](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/p2p-interface.md#executionpayloadenvelopesbyroot-v1) names the beacon block roots of the payload envelopes that it asks for.
 `serveEnvelopesByRoot` (`Consensus/ReqResp/EnvelopeServing.lean`) takes metadata for the envelopes the node holds.
 For each requested root in order, it serves the first held match if there is one.
 If the request repeats a root with a held match, the answer repeats that match.
 The caller supplies the available envelopes and applies the retention rules.
+The rule serves every match, the largest answer: the specification lets a node send fewer, but at least one if it holds one.
+It never answers ResourceUnavailable, which the specification allows for a block older than the retention range.
 `mem_held_and_requested_of_mem_serveEnvelopesByRoot` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) shows that each served envelope is held and has a requested root.
 `isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot` shows that the answer passes the existing check.
 `exists_mem_serveEnvelopesByRoot_iff` shows that a root occurs in the response exactly when the request names it and the node holds an envelope for it.

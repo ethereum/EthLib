@@ -7228,6 +7228,12 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `serveEnvelopesByRoot` (new, `Consensus/ReqResp/EnvelopeServing.lean`) serves held Gloas payload envelopes in request order by beacon block root, skipping missing ones ([#7324](https://github.com/ethereum/EthLib/pull/7324)).
+  `isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) proves that the response passes the check.
+  Each served envelope is held and has a requested root (`mem_held_and_requested_of_mem_serveEnvelopesByRoot`, new, same file).
+  A root occurs in the response exactly when the request names it and the node holds an envelope for it (`exists_mem_serveEnvelopesByRoot_iff`, new, same file).
+  No existing statement changes.
+
 - In Lean, `snapSync` (new, `Execution/Network/SnapSync.lean`) gives the state of a node on snap/2 that downloads the state while its pivot block moves ([#7319](https://github.com/ethereum/EthLib/pull/7319)).
   For each new block, it applies the block access list, and then writes what the node downloads there (`writePart`, new, same file).
   EthLib chooses that a download only adds: an account or a word that the part lacks stays as it is.
@@ -7332,10 +7338,6 @@ Not yet released.
   `itemsInRange` (new, `Consensus/ReqResp/Serving.lean`) cuts a list to a range of slots, and `serveBlocksByRange` now uses it, with the same answers.
   Shared lemmas support them: `itemsInRange_eq_filter`, `itemsInRange_eq_filter_take_limit`, `itemsInRange_sublist`, `length_itemsInRange_le`, `inCountRange_of_mem_itemsInRange` and `isChain_itemsInRange` (new, `Consensus/Proofs/ReqResp/Serving.lean`), and `ResponseEnvelope.ofBlock_eq_ok_iff` (new, `Consensus/Proofs/ReqResp/ResponseReads.lean`).
   No existing public statement changes.
-
-- In Lean, `serveEnvelopesByRoot` (new, `Consensus/ReqResp/EnvelopeServing.lean`) serves held Gloas payload envelopes in request order by beacon block root, skipping missing ones.
-  `isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) proves that the response passes the check.
-  A root occurs in the response exactly when the request names it and the node holds an envelope for it (`exists_mem_serveEnvelopesByRoot_iff`, new, same file).
 
 - In Lean, `updateV4` (new, `Networking/Enr/V4.lean`) builds the next v4 node record: new pairs, signed at the next sequence number ([#7252](https://github.com/ethereum/EthLib/pull/7252)).
   EIP-778 says that nodes should increase the sequence number whenever the record changes.

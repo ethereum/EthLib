@@ -20,6 +20,8 @@ A node serves the payloads of its chain in the requested slots, up to the limits
 That answer is a valid response when two facts hold of the chain.
 
 Its slots increase, and each bid builds on the payload of the block before it, or on what it does.
+
+A node that serves by root answers with held envelopes at requested roots, and passes the check.
 -/
 
 @[expose] public section
