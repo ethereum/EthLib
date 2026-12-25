@@ -7167,7 +7167,7 @@ Not yet released.
   The exports `eth_state_test` and `eth_t8n` (new, `Execution/Exports/StateTest.lean` and `Execution/Exports/T8n.lean`) read them in Lean.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
-- In a checkout of the repository, three script tests now pass with Lake's artifact cache on.
+- In a checkout of the repository, three script tests now pass with Lake's artifact cache on ([#7302](https://github.com/ethereum/EthLib/pull/7302)).
   `scripts/test_module_system.sh` and `scripts/build_pipeline_regressions.py` build their small projects with `LAKE_ARTIFACT_CACHE=false`.
   `scripts/test_export_proofs.sh` sets `LAKE_RESTORE_ARTIFACTS=true`.
 
