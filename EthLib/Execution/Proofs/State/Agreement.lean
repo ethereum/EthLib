@@ -9,6 +9,8 @@ public import EthLib.Execution.Proofs.State.Tracker
 The theorems say when two transaction states agree.
 
 They also say which lookups and updates keep them in agreement.
+
+Two plain states can agree too, on a set of addresses and a set of slots.
 -/
 
 @[expose] public section
@@ -16,6 +18,20 @@ They also say which lookups and updates keep them in agreement.
 namespace EthLib.Execution.State
 
 open EthLib.Base
+
+/-! ## Agreement of two states -/
+
+/-- Two states agree on two sets: of addresses and of slots.
+
+Their codes may differ. -/
+structure State.AgreesOn (account : Address → Prop) (slot : Address → Bytes32 → Prop)
+    (state other : State) : Prop where
+  /-- Each address of the first set has the same optional account in both states. -/
+  account : ∀ address, account address →
+    other.getAccountOptional address = state.getAccountOptional address
+  /-- Each slot of the second set has the same storage word in both states. -/
+  slot : ∀ address key, slot address key →
+    other.getStorage address key = state.getStorage address key
 
 /-! ## Agreement of two block states -/
 

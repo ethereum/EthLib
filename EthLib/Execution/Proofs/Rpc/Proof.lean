@@ -27,7 +27,7 @@ namespace EthLib.Execution.Rpc
 
 open EthLib.Base
 open EthLib.Serialization.JsonRpc
-open EthLib.Execution.State (AccountProof StorageKey StorageProof State StorageMap EMPTY_ACCOUNT)
+open EthLib.Execution.State (AccountProof StorageKey StorageProof State EMPTY_ACCOUNT getD_storage)
 open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
@@ -202,13 +202,6 @@ theorem accountProofOfJson_unknown_key {kvs : Std.TreeMap.Raw String Lean.Json c
   obtain ⟨e, he⟩ := onlyKeys_rejects "answer" hmem hk
   intro hp
   simp [accountProofOfJson, he, bind, Except.bind] at hp
-
-/-- The word of the storage map that the state gives is the word that the proof reads. -/
-private theorem getD_storage (state : State) (a : Address) (key : Bytes32) :
-    (state.storage.getD a ∅).getD key 0 = state.getStorage a key := by
-  unfold State.getStorage StorageMap.slot
-  rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getD_eq_getD_getElem?]
-  cases state.storage[a]? <;> simp
 
 /-- The fields of a built answer: the address, the account fields and the keys in order. -/
 private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : Address}

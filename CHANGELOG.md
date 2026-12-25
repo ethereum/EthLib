@@ -7145,6 +7145,16 @@ Not yet released.
   `bucketIndex_eq_none_iff`, `bucketIndex_eq_some_iff`, `Bucket.insert_eq_full_iff`, `Bucket.entries_insert_of_forall_ne`, `Bucket.entries_insert_of_mem`, `Bucket.nodup_of_insert_eq_updated`, `Bucket.entries_evict_of_mem`, `Bucket.entries_evict_of_insert_eq_full`, `Bucket.nodup_evict`, `Table.bucketIndex_of_mem_insert` and `Table.bucketIndex_of_mem_evict` (new, `Networking/Proofs/Discv5/Table.lean`) state its properties.
   The Python function `discv5.bucket_index` (new) gives the bucket of a node ID.
 
+- In Lean, `applyAccessList` (new, `Execution/Blocks/ApplyAccessList.lean`) applies the block access list of EIP-7928 to a state, as a node on snap/2 does by EIP-8189.
+  An entry that leaves its account empty deletes it with its storage.
+  Take a block from Glamsterdam that passes its transition, and any list with the hash in its header.
+  Take a state that agrees with the state before the block on some accounts, and on some of their slots (`State.AgreesOn`, new, `Execution/Proofs/State/Agreement.lean`).
+  After the list, it agrees with the state after the block on the same part (`agreesOn_applyAccessList_of_stateTransition`, new, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
+  From the whole state before the block, the list gives the state root in the header (`stateRoot_applyAccessList_of_stateTransition`, new, same file).
+  The only other case is a Keccak-256 collision with the list that the block built (`CollidesWithBuilt`, new, same file), by `BlockAccessList.hash_binding` (new, `Execution/Proofs/Blocks/BlockAccessList.lean`).
+  The premises are those of `stateTransition_rebuild_of_wipeAllowed` and no empty account before the block, and for a part also no storage without an account.
+  No existing public statement changes.
+
 - In Lean, `servesAccountRange` (new, `Execution/Network/Snap.lean`) says whether an AccountRange answer follows GetAccountRange (0x00) of snap.md, for the accounts that a node holds under each state root ([#7182](https://github.com/ethereum/EthLib/pull/7182)).
   It wants the accounts from the starting hash up to the limit hash, then the first account after the limit hash, and it accepts any prefix of them, with at least one account when one is wanted.
   Unlike the rule for storage, it reads the limit hash: an answer holds one account past it at most.
