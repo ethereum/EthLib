@@ -289,6 +289,8 @@ theorem valueOfFields_missing {name : String} {document : Json}
   | cons field rest ih =>
     intro names spelling start ordinal named after inside
     rw [valueOfFields]
+    -- The equation keeps the `let` of the name as a `have`, so `dsimp only` substitutes it.
+    dsimp only
     cases lookup : (document.getObjVal? (names.getD start "")).toOption with
     | none => exact ⟨_, rfl⟩
     | some part =>
@@ -381,7 +383,10 @@ theorem valueOfFields_obj_of_equiv {first second : TreeMap.Raw String Json} (wf�
   | nil => intro names spelling start; simp [valueOfFields]
   | cons field rest ih =>
     intro names spelling start
-    rw [valueOfFields, valueOfFields, getObjVal?_obj_of_equiv wf₁ wf₂ same, ih]
+    rw [valueOfFields, valueOfFields]
+    -- The equation keeps the `let` of the name as a `have`, so `dsimp only` substitutes it.
+    dsimp only
+    rw [getObjVal?_obj_of_equiv wf₁ wf₂ same, ih]
 
 /-- Two objects with the same fields read alike against any declaration.
 

@@ -7558,6 +7558,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- EthLib builds with Lean v4.37.0, Mathlib `v4.37.0` and VCVio commit `72d5a06`, which pins PolyFun commit `82cc20d` ([#6778](https://github.com/ethereum/EthLib/issues/6778)).
+  A Lean package that depends on EthLib moves to the same toolchain, Mathlib and VCVio.
+  In this VCVio, `QueryImpl` is a structure with the one field `toFun`.
+  A handler is written `⟨f⟩` or with `where toFun`, and two handlers are equal by `QueryImpl.ext`.
+  `IsQueryBoundP` is now a charge bound; `isQueryBoundP_pure` and `isQueryBoundP_query_bind_iff` replace the steps that unfolded it.
+  PolyFun and VCVio now declare `PFunctor.FreeM.IsChargeBound.of_bind_left`, `PFunctor.FreeM.IsChargeBound.of_bind_right_of_mem_support`, `OracleComp.liftComp_eq_liftM_add_add` and `OracleComp.isChargeBound_run_run_simulateQ`.
+  So these four leave `Cryptography/Proofs/ChargeBound.lean`; read the hypotheses of the upstream statements, which differ in places.
+  In Lean v4.37.0, an unfolded definition keeps its `let`s as `have`s, so a proof that rewrote under them runs `dsimp only` first.
+- In Lean, `nodup_eraseDups` and `eraseDupsBy_sublist` leave `Base/Proofs/List.lean` for `List.nodup_eraseDups` and `List.eraseDupsBy_sublist` of Batteries, whose list argument is implicit ([#5288](https://github.com/ethereum/EthLib/issues/5288)).
+  The proofs of `rotateLeft_rotateLeft_sub` and `rotateRight_rotateRight_sub` (`Base/Proofs/BitVec.lean`) now use the rotation lemmas of Batteries; their statements stay.
 - In Lean and in the Python bindings, the merge check of the fork choice accepts a terminal block of proof of work whose parent hash is zero, as the [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/bellatrix/fork-choice.md#validate_merge_block) does from consensus-specs PR 5952 ([#7331](https://github.com/ethereum/EthLib/pull/7331), [#6978](https://github.com/ethereum/EthLib/issues/6978)).
   Without a configured terminal block hash, `validateMergeBlock` (`Consensus/ForkChoice/Handlers.lean`) still looks up the block that the payload follows first, and fails with `unknownPowBlock` when it is missing.
   When that block's parent hash is zero, it then checks only the terminal total difficulty and fails with `notTerminalPowBlock` below it.

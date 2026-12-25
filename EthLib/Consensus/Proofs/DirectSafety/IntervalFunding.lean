@@ -1260,13 +1260,13 @@ def _root_.EthLib.Consensus.Step.balanceEvents {x y : ForkedBeaconState preset}
     (step : Step config checks x y) :
     Except TransitionError (List (BalanceEvent preset)) :=
   match step with
-  | .block engine signed _ _ => do
-    if early : x.fork < .glamsterdam then
+  | .block (fork := fork) (before := before) engine signed _ _ => do
+    if early : fork < .glamsterdam then
       return (← blockBalanceReplay (config := config) (checks := checks)
-        early engine x.state signed.message).2
+        early engine before signed.message).2
     else
       return (← gloasBlockBalanceReplay (config := config) (checks := checks)
-        (Nat.le_of_not_lt early) engine x.state signed.message).2
+        (Nat.le_of_not_lt early) engine before signed.message).2
   | .slot _ => do
     let cached ← processSlot x.state
     let next ← liftAccessor (liftArith (Uint64.addChecked x.state.slot 1))

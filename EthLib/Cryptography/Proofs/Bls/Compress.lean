@@ -722,11 +722,13 @@ theorem uncompress_ok_cases
                 y := if (Fp.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos
                 z := Fp.one })) := by
   rw [uncompress] at h
+  -- Name the first byte, its flags and the bytes of x, which `split` cannot see through.
+  extract_lets head isCompressed isInfinity ySign xb at h
   -- A cleared compression flag is rejected.
   split at h
   · cases h
   rename_i hcomp
-  refine ⟨fun h0 => hcomp (by simp [h0]), ?_⟩
+  refine ⟨fun h0 => hcomp (by simp [isCompressed, head, h0]), ?_⟩
   -- Infinity flag set: only the canonical encoding gives the identity.
   split at h
   · split at h
@@ -740,8 +742,7 @@ theorem uncompress_ok_cases
   rename_i hinf
   refine Or.inr ⟨?_, ?_⟩
   · exact not_ne_iff.mp hinf
-  · -- Infinity flag clear: name the decoded x, then select its branch by rewriting.
-    extract_lets xb at h
+  · -- Infinity flag clear: select the branch of the decoded x by rewriting.
     generalize hd : Fp.fromBytesBE (bytesOfVector xb) = d at h
     cases d with
     | error e =>
@@ -767,7 +768,7 @@ theorem uncompress_ok_cases
         refine ⟨x, yPos, ?_, ?_, ?_⟩
         · rfl
         · exact hs
-        · simp only [y]
+        · simp only [y, ySign, head]
 
 /-- The cases of a successful decompression, read on the bytes `b` of the input. -/
 theorem uncompress_ok_cases_bytes

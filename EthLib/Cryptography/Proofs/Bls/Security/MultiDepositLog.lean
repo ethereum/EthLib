@@ -219,18 +219,19 @@ theorem run_simulateQ_depQuery
       (fun σ => (G2Sub.encode σ, c)) <$>
         (query (spec := Deposit.MultiGroupSpec n D) (.inr (.inl (.inr (P, d)))) :
           OracleComp (Deposit.MultiGroupSpec n D) G2Sub) := by
-  have hdec := decodeKey_encode P
-  generalize G1Sub.encode P = b at hdec ⊢
+  -- Prove it for any pair whose key decodes to `P`, so the kernel never evaluates the encoding.
+  suffices key : ∀ p : ByteArray × D, decodeKey p.1 = some P →
+      (simulateQ (Deposit.multiEncodingImpl n D)
+        (query (spec := Deposit.MultiByteSpec n D) (.inr (.inl (.inr p))))).run c =
+      (fun σ => (G2Sub.encode σ, c)) <$>
+        (query (spec := Deposit.MultiGroupSpec n D) (.inr (.inl (.inr (P, p.2)))) :
+          OracleComp (Deposit.MultiGroupSpec n D) G2Sub) from key _ (decodeKey_encode P)
+  intro p hdec
   rw [simulateQ_HasQuery_query]
-  rw [Deposit.multiEncodingImpl.eq_3, StateT.run]
-  split
-  · rename_i P' hP'
-    rw [hdec] at hP'
-    cases hP'
-    rfl
-  · rename_i hnone
-    rw [hdec] at hnone
-    cases hnone
+  unfold Deposit.multiEncodingImpl
+  rw [QueryImpl.mk_apply]
+  dsimp only [StateT.run]
+  rw [hdec]
 
 /-- The byte deposit hash calls of encoded keys pass to the group game and keep the cache. -/
 theorem run_simulateQ_depQueries (l : List (G1Sub × D × G2Sub))
@@ -255,7 +256,9 @@ theorem run_simulateQ_msgQuery (m : ByteArray)
       (fun h => (G2Sub.encode h, c)) <$>
         (query (spec := Deposit.MultiGroupSpec n D) (.inr (.inl (.inl m))) :
           OracleComp (Deposit.MultiGroupSpec n D) G2Sub) := by
-  rw [simulateQ_HasQuery_query, Deposit.multiEncodingImpl.eq_2]
+  rw [simulateQ_HasQuery_query]
+  unfold Deposit.multiEncodingImpl
+  rw [QueryImpl.mk_apply]
   change StateT.run (StateT.lift _) c = _
   rw [StateT.run_lift, bind_pure_comp, monadLift_self, Functor.map_map]
 
@@ -279,7 +282,7 @@ theorem mem_support_msgQuery
       w.2.msg.calls = st.msg.calls + 1 ∧
       -- The deposit part of the state stays.
       w.2.dep = st.dep := by
-  rw [simulateQ_HasQuery_query, Deposit.multiImpl.eq_2] at hw
+  rw [simulateQ_HasQuery_query] at hw
   change w ∈ support ((fun z => (z.1, { st with msg := z.2 })) <$>
     ((fun z => (z.1, { st.msg with table := z.2.table, calls := z.2.calls })) <$>
       hash g2 m ⟨st.msg.table, [], st.msg.calls⟩)) at hw
@@ -319,7 +322,7 @@ theorem mem_support_depQueries
       query (spec := Deposit.MultiGroupSpec n D) (.inr (.inl (.inr (k.1, k.2.1)))))
     (fun k : G1Sub × D × G2Sub => (k.1, k.2.1)) g2 (fun st => st.dep) (fun st => st.msg)
     (fun k st w hw => by
-      rw [simulateQ_HasQuery_query, Deposit.multiImpl.eq_3] at hw
+      rw [simulateQ_HasQuery_query] at hw
       change w ∈ support ((fun z => (z.1, { st with dep := z.2 })) <$>
         hash g2 (k.1, k.2.1) st.dep) at hw
       simp only [support_map, Set.mem_image] at hw

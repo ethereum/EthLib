@@ -128,7 +128,7 @@ private theorem selectIndices_nodup (size : Nat) (resolve : ValidatorId → Opti
     have := congrArg UInt64.toNat h
     rw [UInt64.toNat_ofNat_of_lt' (by omega), UInt64.toNat_ofNat_of_lt' (by omega)] at this
     omega
-  · exact (List.mergeSort_perm _ _).nodup_iff.mpr (nodup_eraseDups _)
+  · exact (List.mergeSort_perm _ _).nodup_iff.mpr List.nodup_eraseDups
 
 /-- The selection of one identifier is the index that it names, or nothing. -/
 private theorem selectIndices_single (size : Nat) (resolve : ValidatorId → Option UInt64)

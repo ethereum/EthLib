@@ -190,7 +190,7 @@ theorem processBlock_slashed_of_slashed {fork : Fork} {state after : BeaconState
 def Step.SlashingNames {x y : ForkedBeaconState preset} :
     Step config checks x y → Nat → Prop
   | .slot _, _ => False
-  | .block _ signed _ _, position => signed.message.SlashingNames position
+  | .block (fork := fork) _ signed _ _, position => signed.message.SlashingNames position
 
 /-- A step sets a slashed flag only at a position that the slashings of its block name. -/
 theorem Step.slashed_of_slashed {x y : ForkedBeaconState preset}

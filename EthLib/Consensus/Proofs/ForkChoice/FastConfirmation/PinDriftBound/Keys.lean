@@ -37,7 +37,8 @@ def stepCredit (blockP slotP : BalanceSource → Bool) (v : ℕ)
   let events := step.balanceEvents.toOption.getD []
   match step with
   | .slot _ => ((events.filter (slotP ·.source)).map (PinDrift.Internal.keyCredit v)).sum
-  | .block .. => ((events.filter (blockP ·.source)).map (PinDrift.Internal.keyCredit v)).sum
+  | .block (fork := fork) .. =>
+    ((events.filter (blockP ·.source)).map (PinDrift.Internal.keyCredit v)).sum
 
 /-- The credits to the key over a run.
 
@@ -256,7 +257,7 @@ theorem creditScan_sum_le {ι : Type} (S : Finset ι) (key : ι → ℕ)
 A block step counts the rise of the key's balance across it, and a slot step counts nothing. -/
 def stepNet (v : ℕ) {x y : ForkedBeaconState preset} (step : Step config checks x y) : ℕ :=
   match step with
-  | .block .. => actualBalanceAt y v - actualBalanceAt x v
+  | .block (fork := fork) .. => actualBalanceAt y v - actualBalanceAt x v
   | .slot _ => 0
 
 /-- The net credits to the key in the block steps of a run.
@@ -532,7 +533,7 @@ def epochRewards (v : ℕ) {x y : ForkedBeaconState preset}
   | .slot ok =>
     ((((Step.slot (config := config) (checks := checks) ok).balanceEvents.toOption.getD []).filter
       (·.source = .rewards)).map (PinDrift.Internal.keyCredit v)).sum
-  | .block .. => 0
+  | .block (fork := fork) .. => 0
 
 /-- A flag pays a key at most its base reward times the flag's weight, over the active stake. -/
 private theorem flagReward_le {f : Fork}

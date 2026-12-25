@@ -70,11 +70,12 @@ def multiSign (g₂ : G₂) (a : Fin n → F) (request : Fin n × M) :
 
 /-- The oracles of the game under the secret keys `a`. -/
 def multiImpl (g₂ : G₂) (a : Fin n → F) :
-    QueryImpl (MultiSpec n M G₂) (StateT (MultiState n F M) ProbComp)
+    QueryImpl (MultiSpec n M G₂) (StateT (MultiState n F M) ProbComp) where
   -- Coins pass through, and the state is unchanged by them.
-  | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
-  | .inr (.inl m) => (multiHash g₂ m : StateT (MultiState n F M) ProbComp G₂)
-  | .inr (.inr request) => (multiSign g₂ a request : StateT (MultiState n F M) ProbComp G₂)
+  toFun
+    | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
+    | .inr (.inl m) => (multiHash g₂ m : StateT (MultiState n F M) ProbComp G₂)
+    | .inr (.inr request) => (multiSign g₂ a request : StateT (MultiState n F M) ProbComp G₂)
 
 /-- A hash call of the game is the hash call of the game against one key, on no signed message. -/
 theorem multiHash_run (g₂ : G₂) (m : M) (st : MultiState n F M) :
@@ -157,13 +158,14 @@ variable {F}
 
 /-- Answer the oracles of the game against `n` keys with those of key `i` alone. -/
 def guessImpl (i : Fin n) (b : Fin n → F) :
-    QueryImpl (MultiSpec n M G₂) (OracleComp (Spec M G₂))
-  | .inl k => query (spec := Spec M G₂) (.inl k)
-  | .inr (.inl m) => query (spec := Spec M G₂) (.inr (.inl m))
-  | .inr (.inr (j, m)) =>
-    -- Key `i` asks the signing oracle; another key `j` signs as `b j • H(m)`, from one hash call.
-    if j = i then query (spec := Spec M G₂) (.inr (.inr m))
-    else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₂) (.inr (.inl m))
+    QueryImpl (MultiSpec n M G₂) (OracleComp (Spec M G₂)) where
+  toFun
+    | .inl k => query (spec := Spec M G₂) (.inl k)
+    | .inr (.inl m) => query (spec := Spec M G₂) (.inr (.inl m))
+    | .inr (.inr (j, m)) =>
+      -- Key `i` asks the signing oracle; another key `j` signs as `b j • H(m)`, from one hash call.
+      if j = i then query (spec := Spec M G₂) (.inr (.inr m))
+      else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₂) (.inr (.inl m))
 
 variable (F) [NeZero n]
 

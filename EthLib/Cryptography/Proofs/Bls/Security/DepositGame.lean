@@ -73,12 +73,13 @@ def depSign (g₂ : G₂) (a : F) (pk : G₁) (d : D) : StateT (State F G₁ D M
 
 /-- The oracles of the deposit-signature game under secret key `a` and public key `pk`. -/
 def impl (g₂ : G₂) (a : F) (pk : G₁) :
-    QueryImpl (Spec M G₁ D G₂) (StateT (State F G₁ D M) ProbComp)
-  | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
-  | .inr (.inl (.inl m)) => (onMsg (hash g₂ m) : StateT (State F G₁ D M) ProbComp G₂)
-  | .inr (.inl (.inr p)) => (depHash g₂ p : StateT (State F G₁ D M) ProbComp G₂)
-  | .inr (.inr (.inl m)) => (onMsg (sign g₂ a m) : StateT (State F G₁ D M) ProbComp G₂)
-  | .inr (.inr (.inr d)) => (depSign g₂ a pk d : StateT (State F G₁ D M) ProbComp G₂)
+    QueryImpl (Spec M G₁ D G₂) (StateT (State F G₁ D M) ProbComp) where
+  toFun
+    | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
+    | .inr (.inl (.inl m)) => (onMsg (hash g₂ m) : StateT (State F G₁ D M) ProbComp G₂)
+    | .inr (.inl (.inr p)) => (depHash g₂ p : StateT (State F G₁ D M) ProbComp G₂)
+    | .inr (.inr (.inl m)) => (onMsg (sign g₂ a m) : StateT (State F G₁ D M) ProbComp G₂)
+    | .inr (.inr (.inr d)) => (depSign g₂ a pk d : StateT (State F G₁ D M) ProbComp G₂)
 
 /-- The adversary's run, then the hash calls that verification makes.
 

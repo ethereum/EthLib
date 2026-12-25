@@ -2,7 +2,7 @@ module
 
 public import Batteries.Data.List.Basic
 public import EthLib.Base.List
-import Batteries.Data.List.Lemmas
+public import Batteries.Data.List.Lemmas
 import Std.Data.TreeMap.Lemmas
 import Std.Data.TreeSet.Lemmas
 
@@ -75,42 +75,11 @@ theorem isSuffixOf?_append {α : Type} [BEq α] [LawfulBEq α] (start suf : List
     suf.isSuffixOf? (start ++ suf) = some start :=
   List.isSuffixOf?_eq_some_iff_append_eq.mpr rfl
 
-/-- Removing the duplicates of a list leaves a list in which each element comes once. -/
-theorem nodup_eraseDups {α : Type} [BEq α] [LawfulBEq α] (l : List α) : l.eraseDups.Nodup := by
-  -- The recursion removes the head from the tail, so it runs on the length.
-  suffices ∀ n, ∀ l : List α, l.length ≤ n → l.eraseDups.Nodup from this _ l (Nat.le_refl _)
-  intro n
-  induction n with
-  | zero =>
-    intro l short
-    rw [List.eq_nil_of_length_eq_zero (Nat.le_zero.mp short)]
-    exact List.nodup_nil
-  | succ n ih =>
-    intro l short
-    cases l with
-    | nil => exact List.nodup_nil
-    | cons head tail =>
-      rw [List.eraseDups_cons]
-      refine List.nodup_cons.mpr ⟨fun mem => ?_, ih _ ?_⟩
-      · rw [List.mem_eraseDups, List.mem_filter] at mem
-        simp at mem
-      · exact Nat.le_trans (List.length_filter_le _ _) (by simpa using short)
-
 /-- Removing the duplicates of a list with one more last element adds it at the end if it is new. -/
 theorem eraseDups_append_singleton {α : Type} [BEq α] [LawfulBEq α] (l : List α) (a : α) :
     (l ++ [a]).eraseDups = if a ∈ l then l.eraseDups else l.eraseDups ++ [a] := by
   rw [List.eraseDups_append]
   by_cases mem : a ∈ l <;> simp [List.removeAll, mem, List.eraseDups_cons]
-
-/-- Removing the duplicates of a list by a test keeps a part of it, in order. -/
-theorem eraseDupsBy_sublist {α : Type} (r : α → α → Bool) :
-    ∀ l : List α, (l.eraseDupsBy r).Sublist l
-  | [] => List.Sublist.slnil
-  | head :: tail => by
-    rw [List.eraseDupsBy_cons]
-    exact ((eraseDupsBy_sublist r _).trans List.filter_sublist).cons_cons head
-termination_by l => l.length
-decreasing_by exact Nat.lt_succ_of_le (List.length_filter_le _ _)
 
 /-- Two lists related item by item have the same length. -/
 theorem length_eq_of_forall₂ {α β : Type} {R : α → β → Prop} :

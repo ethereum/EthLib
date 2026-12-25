@@ -572,7 +572,7 @@ theorem pairwise_sharedCapabilities (ours theirs : List Capability) :
       (fun a b => by
         simpa [Capability.nameLe] using List.le_total a.name.data.toList b.name.data.toList) _
   have nodup : (sharedCapabilities ours theirs).Nodup :=
-    ((Base.nodup_eraseDups _).filter _).perm (List.mergeSort_perm _ _).symm
+    (List.nodup_eraseDups.filter _).perm (List.mergeSort_perm _ _).symm
   refine (sorted.and nodup).imp_of_mem fun {a b} ha hb ⟨hle, hne⟩ => ?_
   simp only [Capability.nameLe, decide_eq_true_eq] at hle
   refine (List.le_iff_lt_or_eq.mp hle).resolve_right fun heq => hne ?_

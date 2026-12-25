@@ -266,11 +266,13 @@ private theorem uncompress_ok_cases
                 y := if (Fp2.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos
                 z := Fp2.one })) := by
   rw [uncompress] at h
+  -- Name the first byte, its flags and the cleared bytes, which `split` cannot see through.
+  extract_lets head isCompressed isInfinity ySign cleared c1Bytes c0Bytes at h
   -- A cleared compression flag is rejected.
   split at h
   · cases h
   rename_i hcomp
-  refine ⟨fun h0 => hcomp (by simp [h0]), ?_⟩
+  refine ⟨fun h0 => hcomp (by simp [isCompressed, head, h0]), ?_⟩
   -- Infinity flag set: only the canonical encoding gives the identity.
   split at h
   · split at h
@@ -284,8 +286,7 @@ private theorem uncompress_ok_cases
   rename_i hinf
   refine Or.inr ⟨?_, ?_⟩
   · exact not_ne_iff.mp hinf
-  · -- Infinity flag clear: name the two decoded halves, then select the branch by rewriting.
-    extract_lets cleared c1Bytes c0Bytes at h
+  · -- Infinity flag clear: select the branch of the two decoded halves by rewriting.
     generalize hd1 : Fp.fromBytesBE c1Bytes = d1 at h
     generalize hd0 : Fp.fromBytesBE c0Bytes = d0 at h
     cases d1
@@ -311,7 +312,7 @@ private theorem uncompress_ok_cases
     extract_lets yNeg y at h
     cases h
     refine ⟨c1, c0, yPos, rfl, rfl, hs, ?_⟩
-    simp only [x, y, yNeg]
+    simp only [x, y, yNeg, ySign, head]
 
 /-- A decoded point is either infinity or a point on the twist with `z = 1`.
 

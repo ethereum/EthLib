@@ -413,7 +413,9 @@ theorem digest_eq_bytes
         byteAt H.h 24, byteAt H.h 16, byteAt H.h 8, byteAt H.h 0]⟩ := by
   apply ByteArray.ext
   apply Array.toList_inj.mp
-  simp [digest, ByteArray.push, ByteArray.emptyWithCapacity]
+  -- `simp` runs out of heartbeats when it unfolds `digest` itself, so `unfold` does it first.
+  unfold digest
+  simp [ByteArray.push, ByteArray.emptyWithCapacity]
   rfl
 
 /-- The digest of a hash value is 32 bytes long. -/

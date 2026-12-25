@@ -2317,8 +2317,8 @@ From Gloas they are the input states of the parent payload's requests that queue
     (step : Step config checks x y) : List (ForkedBeaconState preset) :=
   match step with
   | .slot _ => []
-  | .block engine signed _ _ =>
-    ((blockConsolidationSites config checks engine x.state signed.message).toOption).getD []
+  | .block (fork := fork) (before := before) engine signed _ _ =>
+    ((blockConsolidationSites config checks engine before signed.message).toOption).getD []
 
 /-- The input states of requests that queue a consolidation, in run order. -/
 def _root_.EthLib.Consensus.Run.consolidationSites {x : ForkedBeaconState preset} :
@@ -2331,7 +2331,8 @@ private def _root_.EthLib.Consensus.Step.partialsTaken {x y : ForkedBeaconState 
     (step : Step config checks x y) : Nat :=
   match step with
   | .slot _ => 0
-  | .block _ signed _ _ => blockPartialsTaken config checks x.state signed.message
+  | .block (fork := fork) (before := before) _ signed _ _ =>
+    blockPartialsTaken config checks before signed.message
 
 /-- The number of queued partial withdrawals that the steps of a run read. -/
 private def _root_.EthLib.Consensus.Run.partialsTaken {x : ForkedBeaconState preset} :

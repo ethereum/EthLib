@@ -72,16 +72,17 @@ private def dummyDepHash (g₂ : G₂) (p : G₁ × D) :
 
 /-- Deposit-game oracles carrying the dummy key table. -/
 private def dummyImpl (g₂ : G₂) (a : F) (pk : G₁) :
-    QueryImpl (Spec M G₁ D G₂) (StateT (DummyState F G₁ D M) ProbComp)
-  | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
-  | .inr (.inl (.inl m)) => fun st =>
-      (fun z => (z.1, { st with dep := { st.dep with msg := z.2 } })) <$> hash g₂ m st.dep.msg
-  | .inr (.inl (.inr p)) => (dummyDepHash g₂ p : StateT (DummyState F G₁ D M) ProbComp G₂)
-  | .inr (.inr (.inl m)) => fun st =>
-      (fun z => (z.1, { st with dep := { st.dep with msg := z.2 } })) <$> sign g₂ a m st.dep.msg
-  | .inr (.inr (.inr d)) => (fun st =>
-      (fun z => (a • z.1, z.2)) <$> dummyDepHash g₂ (pk, d) st :
-      StateT (DummyState F G₁ D M) ProbComp G₂)
+    QueryImpl (Spec M G₁ D G₂) (StateT (DummyState F G₁ D M) ProbComp) where
+  toFun
+    | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
+    | .inr (.inl (.inl m)) => fun st =>
+        (fun z => (z.1, { st with dep := { st.dep with msg := z.2 } })) <$> hash g₂ m st.dep.msg
+    | .inr (.inl (.inr p)) => (dummyDepHash g₂ p : StateT (DummyState F G₁ D M) ProbComp G₂)
+    | .inr (.inr (.inl m)) => fun st =>
+        (fun z => (z.1, { st with dep := { st.dep with msg := z.2 } })) <$> sign g₂ a m st.dep.msg
+    | .inr (.inr (.inr d)) => (fun st =>
+        (fun z => (a • z.1, z.2)) <$> dummyDepHash g₂ (pk, d) st :
+        StateT (DummyState F G₁ D M) ProbComp G₂)
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Erasing the extra key table keeps the distribution of the deposit-game oracles. -/

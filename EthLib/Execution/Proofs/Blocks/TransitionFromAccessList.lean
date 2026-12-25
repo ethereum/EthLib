@@ -350,6 +350,8 @@ theorem stateTransitionBy_steps {result : BodyResult fork}
           -- The two states after the block read alike.
           result.postState.ReadsAlike result'.postState := by
   rw [stateTransitionBy] at h
+  -- The equation keeps the `let`s of the fork and environment as `have`s; `dsimp only` drops them.
+  dsimp only at h
   split at h
   swap
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h

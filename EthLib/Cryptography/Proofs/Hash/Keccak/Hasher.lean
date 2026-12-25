@@ -107,7 +107,8 @@ theorem absorb_absorb (h : Hasher256) (a b : ByteArray) :
     rw [← hn, hsize, ← hq, ByteArray.size_append, e1, e2, Nat.add_mul_div_left _ _ (by decide),
       Nat.add_comm]
   rw [hcount]
-  congr 1
+  -- `congr 1` runs out of heartbeats here, so the two fields are split by hand.
+  refine congrArg₂ Hasher256.mk ?_ ?_
   · -- The first `q` blocks lie inside the first piece, and the next `n` follow them.
     have hfirst : Id.run (absorbBlocks (fun S => pure (keccakF S)) RATE_256 (laneAt bytes) q 0
           h.state)

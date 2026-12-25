@@ -105,7 +105,7 @@ private theorem senderAndNonce_eq_iff {t u : PoolTransaction} :
 /-- Each listed transaction is a transaction of the pool. -/
 theorem mem_of_mem_keepFirst {pool : List PoolTransaction} {t : PoolTransaction}
     (h : t ∈ keepFirst pool) : t ∈ pool :=
-  (eraseDupsBy_sublist _ pool).subset h
+  (List.eraseDupsBy_sublist (l := pool)).subset h
 
 /-- Each transaction of the pool has a listed transaction with its sender and its nonce. -/
 theorem exists_mem_keepFirst {pool : List PoolTransaction} {u : PoolTransaction} (h : u ∈ pool) :
@@ -121,7 +121,7 @@ theorem exists_mem_keepFirst {pool : List PoolTransaction} {u : PoolTransaction}
 theorem pairwise_keepFirst (pool : List PoolTransaction) :
     (keepFirst pool).Pairwise fun t u => ¬(t.sender = u.sender ∧ t.nonce = u.nonce) := by
   -- The senders and nonces of the listed transactions come once each.
-  have := nodup_eraseDups (pool.map (·.senderAndNonce))
+  have := List.nodup_eraseDups (l := pool.map (·.senderAndNonce))
   rw [← map_eraseDupsBy] at this
   exact (List.pairwise_map.mp this).imp fun hne he => hne (senderAndNonce_eq_iff.mpr he)
 

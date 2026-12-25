@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.LazyGame
+import EthLib.Cryptography.Proofs.ChargeBound
 
 /-!
 # Proofs: how often the ECDSA game asks for `Π`
@@ -54,20 +55,16 @@ theorem isQueryBoundP_simulateQ_run_of_weighted_step
     -- A starting state.
     (s : σ) :
     -- The simulation of the program makes at most `n + w k` target queries.
-    IsQueryBoundP ((simulateQ impl oa).run s) q (n + w * k) :=
-  -- The bound is the framework's bound on the queries of a program to some of its oracles.
-  IsQueryBound.simulateQ_run_of_step (hp.and_isQueryBound_pair hr)
-    (combine := (· + ·)) (mapBudget := fun b : ℕ × ℕ => b.1 + w * b.2) (B := ℕ × ℕ) (B' := ℕ)
-    (stepBudget := fun t _ => (if p t then 1 else 0) + (if r t then w else 0))
-    (fun h h' => isQueryBoundP_bind h fun x _ => h' x)
-    (fun t _ s _ => hstep t s)
-    (fun t b hb => by
-      obtain ⟨h1, h2⟩ := hb
-      by_cases hpt : p t <;> by_cases hrt : r t <;> simp_all
-      all_goals
-        obtain ⟨b1, b2⟩ := b
-        cases b2 <;> simp_all [Nat.mul_succ] <;> omega)
-    s
+    IsQueryBoundP ((simulateQ impl oa).run s) q (n + w * k) := by
+  rw [isQueryBoundP_iff_isChargeBound] at hp hr ⊢
+  -- The program stays within `n + k w` when a query costs 1 if of the first kind, plus `w` if of
+  -- the second.
+  have both := hp.add_mul hr w
+  rw [zero_mul, add_zero, Nat.mul_comm k w] at both
+  -- Each step of the simulation stays within the cost of its query.
+  refine isChargeBound_run_simulateQ (fun t s => ?_) both s
+  rw [← isQueryBoundP_iff_isChargeBound]
+  by_cases hrt : r t <;> simpa [hrt] using hstep t s
 
 variable [Field F] [DecidableEq F] [AddCommGroup G] [Module F G] [DecidableEq G]
 

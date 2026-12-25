@@ -49,30 +49,31 @@ A decodable deposit key uses the group oracle, and other pairs get fresh cached 
 -/
 noncomputable def multiEncodingImpl (n : ℕ) (D : Type) [DecidableEq D] :
     QueryImpl (MultiByteSpec n D)
-      (StateT (List ((ByteArray × D) × Scalar)) (OracleComp (MultiGroupSpec n D)))
-  | .inl k => liftM (query (spec := MultiGroupSpec n D) (.inl k) :
-      OracleComp (MultiGroupSpec n D) (Fin (k + 1)))
-  | .inr (.inl (.inl m)) => liftM (G2Sub.encode <$>
-      (query (spec := MultiGroupSpec n D) (.inr (.inl (.inl m))) :
-        OracleComp (MultiGroupSpec n D) G2Sub))
-  | .inr (.inl (.inr p)) => fun cache =>
-    match decodeKey p.1 with
-    -- Key bytes that decode to a multiple of `g1` get the game's deposit hash of that element.
-    --
-    -- Distinct such bytes decode to distinct elements, so this is a random oracle on them.
-    | some P => (fun σ => (G2Sub.encode σ, cache)) <$>
-        (query (spec := MultiGroupSpec n D) (.inr (.inl (.inr (P, p.2)))) :
-          OracleComp (MultiGroupSpec n D) G2Sub)
-    -- Other pairs get their own lazily drawn uniform answers, from the coins of the game.
-    | none =>
-      match cache.lookup p with
-      | some t => pure (G2Sub.encode (t • g2), cache)
+      (StateT (List ((ByteArray × D) × Scalar)) (OracleComp (MultiGroupSpec n D))) where
+  toFun
+    | .inl k => liftM (query (spec := MultiGroupSpec n D) (.inl k) :
+        OracleComp (MultiGroupSpec n D) (Fin (k + 1)))
+    | .inr (.inl (.inl m)) => liftM (G2Sub.encode <$>
+        (query (spec := MultiGroupSpec n D) (.inr (.inl (.inl m))) :
+          OracleComp (MultiGroupSpec n D) G2Sub))
+    | .inr (.inl (.inr p)) => fun cache =>
+      match decodeKey p.1 with
+      -- Key bytes that decode to a multiple of `g1` get the game's deposit hash of that element.
+      --
+      -- Distinct such bytes decode to distinct elements, so this is a random oracle on them.
+      | some P => (fun σ => (G2Sub.encode σ, cache)) <$>
+          (query (spec := MultiGroupSpec n D) (.inr (.inl (.inr (P, p.2)))) :
+            OracleComp (MultiGroupSpec n D) G2Sub)
+      -- Other pairs get their own lazily drawn uniform answers, from the coins of the game.
       | none =>
-        (fun t => (G2Sub.encode (t • g2), cache ++ [(p, t)])) <$>
-          (liftM ($ᵗ Scalar : ProbComp Scalar) : OracleComp (MultiGroupSpec n D) Scalar)
-  | .inr (.inr r) => liftM (G2Sub.encode <$>
-      (query (spec := MultiGroupSpec n D) (.inr (.inr r)) :
-        OracleComp (MultiGroupSpec n D) G2Sub))
+        match cache.lookup p with
+        | some t => pure (G2Sub.encode (t • g2), cache)
+        | none =>
+          (fun t => (G2Sub.encode (t • g2), cache ++ [(p, t)])) <$>
+            (liftM ($ᵗ Scalar : ProbComp Scalar) : OracleComp (MultiGroupSpec n D) Scalar)
+    | .inr (.inr r) => liftM (G2Sub.encode <$>
+        (query (spec := MultiGroupSpec n D) (.inr (.inr r)) :
+          OracleComp (MultiGroupSpec n D) G2Sub))
 
 variable [DecidableEq D]
 

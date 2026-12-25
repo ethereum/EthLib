@@ -55,13 +55,13 @@ def _collect_lean_objects() -> list[str]:
             raise RuntimeError(f"runtime Lean source is missing: {source}")
         ilean = LAKE_IR.parent / "lib" / "lean" / module_path.with_suffix(".ilean")
         metadata = json.loads(ilean.read_text())
-        if metadata.get("version") != 5 or metadata.get("module") != module:
+        if metadata.get("version") != 6 or metadata.get("module") != module:
             raise RuntimeError(f"unsupported or mismatched Lean import metadata: {ilean}")
         obj = LAKE_IR / module_path.with_suffix(".c.o.export")
         if not obj.is_file():
             raise RuntimeError(f"runtime Lean object is missing: {obj}")
         objects.append(str(obj))
-        # Lean v4.36.0, Lean/Data/Lsp/Internal.lean, `ImportInfo.toJson`.
+        # Lean v4.37.0, Lean/Data/Lsp/Internal.lean, `ImportInfo.toJson`.
         for imported, _private, _all, meta in metadata["directImports"]:
             if not meta and (imported == "EthLib" or imported.startswith("EthLib.")):
                 pending.append(imported)

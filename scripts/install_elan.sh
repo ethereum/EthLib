@@ -7,36 +7,36 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 toolchain_file="$script_dir/../lean-toolchain"
 toolchain="$(tr -d '[:space:]' < "$toolchain_file")"
-if [[ "$toolchain" != "leanprover/lean4:v4.36.0" ]]; then
+if [[ "$toolchain" != "leanprover/lean4:v4.37.0" ]]; then
   echo "no pinned Lean release for $toolchain" >&2
   exit 1
 fi
 
-lean_version="4.36.0"
+lean_version="4.37.0"
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)
     elan_target="x86_64-unknown-linux-gnu"
     elan_asset_id="529114798"
     elan_digest="42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63"
     lean_target="linux"
-    lean_asset_id="755416458"
-    lean_digest="2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb"
+    lean_asset_id="881831258"
+    lean_digest="7b808df6098591a7f3ce1d473e7a6d55043683fc9fb35242db744ce871f25a43"
     ;;
   Linux-aarch64)
     elan_target="aarch64-unknown-linux-gnu"
     elan_asset_id="529114794"
     elan_digest="05febd124d84ebf994b2e7479922a5650b1e950c17ae3bd1ddd776b65bb72bf9"
     lean_target="linux_aarch64"
-    lean_asset_id="755416453"
-    lean_digest="35471998152191ef809418ce5bf61f8fc5f209e5e3be05b48bdc4949fdb3e726"
+    lean_asset_id="881831255"
+    lean_digest="fa099aaa5180a3fe5ee9765eacab0db88f4c7c510b39fe01d03095643fef0483"
     ;;
   Darwin-arm64)
     elan_target="aarch64-apple-darwin"
     elan_asset_id="529120756"
     elan_digest="7ad829861392c718dfebde3a83b5c8508df47be02af68894b094b0b3952616e5"
     lean_target="darwin_aarch64"
-    lean_asset_id="755416456"
-    lean_digest="49acada8749ad1343eff1224a3d2510ac61ed53363d37b5e738e8c587e7deabd"
+    lean_asset_id="881831253"
+    lean_digest="c2873ef9f2c3432ce57ae33a5a177cc5bb3a1e7d566c154ba3af5b85f0c68676"
     ;;
   *)
     echo "no pinned release for $(uname -s) $(uname -m)" >&2

@@ -1,5 +1,7 @@
 module
 
+import Batteries.Data.BitVec.Lemmas
+
 /-!
 # `Base.Proofs.BitVec`
 
@@ -19,36 +21,32 @@ theorem rotateLeft_rotateLeft_sub {w n : Nat} (x : BitVec w) (hw : n < w) :
     (x.rotateLeft n).rotateLeft (w - n) = x := by
   -- A rotation by 0 and then by `w` moves no bit.
   rcases Nat.eq_zero_or_pos n with rfl | h0
-  · refine BitVec.eq_of_getLsbD_eq fun i hi => ?_
-    simp [Nat.mod_self, hi]
-  refine BitVec.eq_of_getLsbD_eq fun i hi => ?_
-  simp only [BitVec.getLsbD_rotateLeft, Nat.mod_eq_of_lt (by omega : w - n < w),
-    Nat.mod_eq_of_lt hw, hi, decide_true, Bool.true_and]
-  rw [show w - (w - n) = n by omega]
-  by_cases hlt : i < w - n
-  · have hlt2 : n + i < w := by omega
-    have hge2 : ¬ (n + i < n) := by omega
-    simp [hlt, hlt2, hge2, show n + i - n = i by omega]
-  · have hlt3 : i - (w - n) < n := by omega
-    simp [hlt, hlt3, show w - n + (i - (w - n)) = i by omega]
+  · ext i hi
+    simp [BitVec.getElem_rotateLeft, Nat.mod_self]
+  -- For `0 < n`, a left rotation by `w - n` is a right rotation by `n`, which Batteries cancels.
+  have left_eq_right : ∀ y : BitVec w, y.rotateLeft (w - n) = y.rotateRight n := by
+    intro y
+    ext i hi
+    simp only [BitVec.getElem_rotateRight, BitVec.getElem_rotateLeft,
+      Nat.mod_eq_of_lt hw, Nat.mod_eq_of_lt (by omega : w - n < w)]
+    grind
+  rw [left_eq_right, BitVec.rotateRight_rotateLeft]
 
 /-- Rotating right by `n`, then by `w - n`, gives the vector back, for `n < w`. -/
 theorem rotateRight_rotateRight_sub {w n : Nat} (x : BitVec w) (hw : n < w) :
     (x.rotateRight n).rotateRight (w - n) = x := by
   -- A rotation by 0 and then by `w` moves no bit.
   rcases Nat.eq_zero_or_pos n with rfl | h0
-  · refine BitVec.eq_of_getLsbD_eq fun i hi => ?_
-    simp [Nat.mod_self, hi]
-  refine BitVec.eq_of_getLsbD_eq fun i hi => ?_
-  simp only [BitVec.getLsbD_rotateRight, Nat.mod_eq_of_lt (by omega : w - n < w),
-    Nat.mod_eq_of_lt hw, hi, decide_true, Bool.true_and]
-  rw [show w - (w - n) = n by omega]
-  by_cases hlt : i < n
-  · have hlt2 : w - n + i < w := by omega
-    have hge2 : ¬ (w - n + i < w - n) := by omega
-    simp [hlt, hlt2, hge2, show w - n + i - (w - n) = i by omega]
-  · have hlt3 : i - n < w - n := by omega
-    simp [hlt, hlt3, show n + (i - n) = i by omega]
+  · ext i hi
+    simp [BitVec.getElem_rotateRight, Nat.mod_self, hi]
+  -- For `0 < n`, a right rotation by `w - n` is a left rotation by `n`, which Batteries cancels.
+  have right_eq_left : ∀ y : BitVec w, y.rotateRight (w - n) = y.rotateLeft n := by
+    intro y
+    ext i hi
+    simp only [BitVec.getElem_rotateRight, BitVec.getElem_rotateLeft,
+      Nat.mod_eq_of_lt hw, Nat.mod_eq_of_lt (by omega : w - n < w)]
+    grind
+  rw [right_eq_left, BitVec.rotateLeft_rotateRight]
 
 /-- Two concatenations of bit vectors of the same widths are equal exactly when their parts are. -/
 theorem BitVec.append_inj_iff {w v : Nat} {a c : BitVec w} {b d : BitVec v} :

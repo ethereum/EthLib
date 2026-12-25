@@ -193,7 +193,7 @@ private theorem getBlobParameters_eq_of_sameSide {first second : Epoch}
   have fuluMember := (Config.forkEpochs_mem_digestEpochs (config := config)).2.2.2.2.2.1
   have fulu' := (sameSide _ fuluMember).mp fulu
   unfold Config.getBlobParameters latestStarted
-  rw [List.find?_congr fun entry member => ?_]
+  rw [List.find?_congr rfl fun entry member => ?_]
   by_cases early : entry.EPOCH < config.FULU_FORK_EPOCH
   · simp only [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt] at *
     simp only [decide_eq_decide]

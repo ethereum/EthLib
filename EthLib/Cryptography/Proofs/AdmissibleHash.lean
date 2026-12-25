@@ -45,8 +45,8 @@ On a new message `m` it asks the random oracle onto `R` for `r`, and returns a p
 
 When the sampler fails, Brier et al. return a failure, and this simulator a uniform element. -/
 noncomputable def samplerSim [DecidableEq Msg] [SampleableType S] (I : R → ProbComp (Option S)) :
-    QueryImpl (Msg →ₒ S) (StateT (Msg →ₒ S).QueryCache (OracleComp (RomSpec Msg R))) :=
-  fun m => do
+    QueryImpl (Msg →ₒ S) (StateT (Msg →ₒ S).QueryCache (OracleComp (RomSpec Msg R))) where
+  toFun m := do
     match (← get) m with
     | some s => pure s
     | none =>
@@ -147,11 +147,12 @@ private noncomputable def eagerLook [DecidableEq Msg] (pair : ProbComp (S × R))
 
 /-- The world that draws each message's pair from `pair` on first touch. -/
 private noncomputable def eagerImpl [DecidableEq Msg] (pair : ProbComp (S × R)) :
-    QueryImpl (RoGameSpec Msg S R) (StateT (Msg → Option (S × R)) ProbComp)
-  | .inl (.inl n) => StateT.mk fun e =>
-    (·, e) <$> (liftM (unifSpec.query n) : ProbComp (Fin (n + 1)))
-  | .inl (.inr m) => StateT.mk fun e => (fun z => (z.1.1, z.2)) <$> eagerLook pair m e
-  | .inr m => StateT.mk fun e => (fun z => (z.1.2, z.2)) <$> eagerLook pair m e
+    QueryImpl (RoGameSpec Msg S R) (StateT (Msg → Option (S × R)) ProbComp) where
+  toFun
+    | .inl (.inl n) => StateT.mk fun e =>
+      (·, e) <$> (liftM (unifSpec.query n) : ProbComp (Fin (n + 1)))
+    | .inl (.inr m) => StateT.mk fun e => (fun z => (z.1.1, z.2)) <$> eagerLook pair m e
+    | .inr m => StateT.mk fun e => (fun z => (z.1.2, z.2)) <$> eagerLook pair m e
 
 /-- A look at one message moves no further apart than the two laws of pairs. -/
 private theorem measureETVDist_eagerLook_le [DecidableEq Msg] (pair₁ pair₂ : ProbComp (S × R))
@@ -299,7 +300,7 @@ private theorem realProbRo_eq_eager [DecidableEq Msg] [SampleableType S] (F : S 
   rw [← QueryImpl.simulateQ_compose]
   have h0 : toCacheS (fun _ => none : Msg → Option (S × R)) = ∅ := rfl
   simp only [h0, pure_bind] at key
-  change 𝒟[_] {True} = 𝒟[_] {True}
+  rw [prEvent_def, prEvent_def]
   simp only [StateT.run'_eq, map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
   rw [key]
 
@@ -325,28 +326,29 @@ private def lazySet [DecidableEq Msg] (m : Msg) (v : R × Option S) :
 /-- The ideal world on a list: `r` on first touch, and `s` on the first call to the primitive. -/
 private noncomputable def lazyImpl [DecidableEq Msg] [SampleableType S] [SampleableType R]
     (I : R → ProbComp (Option S)) :
-    QueryImpl (RoGameSpec Msg S R) (StateT (List (Msg × R × Option S)) ProbComp)
-  | .inl (.inl n) => StateT.mk fun L =>
-    (·, L) <$> (liftM (unifSpec.query n) : ProbComp (Fin (n + 1)))
-  | .inl (.inr m) => StateT.mk fun L =>
-    match lazyFind m L with
-    | some (_, some s) => pure (s, L)
-    | some (r, none) => (fun s => (s, lazySet m (r, some s) L)) <$> samplerDraw I r
-    | none => do
-      let r ← $ᵗ R
-      let s ← samplerDraw I r
-      pure (s, (m, r, some s) :: L)
-  | .inr m => StateT.mk fun L =>
-    match lazyFind m L with
-    | some (r, _) => pure (r, L)
-    | none => (fun r => (r, (m, r, none) :: L)) <$> ($ᵗ R)
+    QueryImpl (RoGameSpec Msg S R) (StateT (List (Msg × R × Option S)) ProbComp) where
+  toFun
+    | .inl (.inl n) => StateT.mk fun L =>
+      (·, L) <$> (liftM (unifSpec.query n) : ProbComp (Fin (n + 1)))
+    | .inl (.inr m) => StateT.mk fun L =>
+      match lazyFind m L with
+      | some (_, some s) => pure (s, L)
+      | some (r, none) => (fun s => (s, lazySet m (r, some s) L)) <$> samplerDraw I r
+      | none => do
+        let r ← $ᵗ R
+        let s ← samplerDraw I r
+        pure (s, (m, r, some s) :: L)
+    | .inr m => StateT.mk fun L =>
+      match lazyFind m L with
+      | some (r, _) => pure (r, L)
+      | none => (fun r => (r, (m, r, none) :: L)) <$> ($ᵗ R)
 
 /-- The ideal world as one handler on the pair of caches. -/
 private noncomputable def flatImpl [DecidableEq Msg] [SampleableType S] [SampleableType R]
     (I : R → ProbComp (Option S)) :
     QueryImpl (RoGameSpec Msg S R)
-      (StateT ((Msg →ₒ R).QueryCache × (Msg →ₒ S).QueryCache) ProbComp) :=
-  fun t => StateT.mk fun qs => (fun z => (z.1.1, (z.2, z.1.2))) <$>
+      (StateT ((Msg →ₒ R).QueryCache × (Msg →ₒ S).QueryCache) ProbComp) where
+  toFun t := StateT.mk fun qs => (fun z => (z.1.1, (z.2, z.1.2))) <$>
     (simulateQ (Msg →ₒ R).romImpl ((idealImpl (samplerSim I) t).run qs.2)).run qs.1
 
 /-- The cache of the random oracle onto `R` and the simulator's cache that a list gives. -/
@@ -650,8 +652,7 @@ private theorem romProb_romGame_eq_eager [DecidableEq Msg] [SampleableType S] [S
   have h5 := hflat.prEvent_eq (fun z => z.1.1 = true)
   unfold romProb romGame
   simp only [StateT.run'_eq, simulateQ_map, StateT.run_map, Functor.map_map] at h5 ⊢
-  rw [h5]
-  change 𝒟[_] {True} = 𝒟[_] {True}
+  rw [h5, prEvent_def, prEvent_def]
   simp only [map_eq_bind_pure_comp, Function.comp_def]
   rw [← h3, h4, h2]
 

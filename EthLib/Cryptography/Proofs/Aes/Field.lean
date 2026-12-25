@@ -63,7 +63,8 @@ theorem residue_uBlock : residue uBlock = AdjoinRoot.root modulus := by
   have hX : polyOfNat (2 ^ 126) = X := by
     ext k
     rw [coeff_polyOfNat, coeff_X, Nat.testBit_two_pow]
-    split_ifs <;> simp_all <;> omega
+    split_ifs <;> simp_all
+    omega
   rw [residue, uBlock, blockToNat_blockOfNat (by norm_num), hX, AdjoinRoot.mk_X]
 
 /-- The residue of the block of `1` is 1. -/

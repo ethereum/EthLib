@@ -54,13 +54,12 @@ private theorem ι_ofNat (n : ℕ) : ι (Fin.ofNat Fp.modulus n) = n := by
     apply ZMod.val_injective
     rw [ZMod.val_natCast]
     rfl
-  rw [ι, RingHom.comp_apply, RingEquiv.toRingHom_eq_coe, RingEquiv.coe_toRingHom, h,
-    map_natCast]
+  rw [ι, RingHom.comp_apply, RingEquiv.coe_toRingHom, h, map_natCast]
 
 /-- The value of an element of `Fp`, as a number, is its value at the root. -/
 private theorem natCast_val (x : Fp) : ((x.val : ℕ) : AdjoinRoot poly) = ι x := by
-  rw [ι, RingHom.comp_apply, ← map_natCast (AdjoinRoot.of poly), RingEquiv.toRingHom_eq_coe,
-    RingEquiv.coe_toRingHom, ← ZMod.natCast_zmod_val (Fp.toZMod x)]
+  rw [ι, RingHom.comp_apply, ← map_natCast (AdjoinRoot.of poly), RingEquiv.coe_toRingHom,
+    ← ZMod.natCast_zmod_val (Fp.toZMod x)]
   rfl
 
 /-- The product of the specification is the product in the quotient.

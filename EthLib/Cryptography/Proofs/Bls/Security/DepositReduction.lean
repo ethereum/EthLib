@@ -86,19 +86,20 @@ def simDepHash (p : G₁ × D) :
 A deposit hash `(x, d)` returns `u • H'(x)`, and a deposit signature on `d` returns `u • proof`. -/
 def simImpl (pk : G₁) (proof : G₂) :
     QueryImpl (Spec M G₁ D G₂)
-      (StateT (List ((G₁ × D) × F × G₂)) (OracleComp (Pop.Spec M G₁ G₂)))
-  | .inl n => liftM (query (spec := Pop.Spec M G₁ G₂) (.inl n) :
-      OracleComp (Pop.Spec M G₁ G₂) (Fin (n + 1)))
-  | .inr (.inl (.inl m)) => liftM (query (spec := Pop.Spec M G₁ G₂) (.inr (.inl (.inl m))) :
-      OracleComp (Pop.Spec M G₁ G₂) G₂)
-  | .inr (.inl (.inr p)) => fun cache =>
-      (fun (z : (F × G₂) × List ((G₁ × D) × F × G₂)) => (z.1.1 • z.1.2, z.2)) <$>
-        simDepHash p cache
-  | .inr (.inr (.inl m)) => liftM (query (spec := Pop.Spec M G₁ G₂) (.inr (.inl (.inr m))) :
-      OracleComp (Pop.Spec M G₁ G₂) G₂)
-  | .inr (.inr (.inr d)) => fun cache =>
-      (fun (z : (F × G₂) × List ((G₁ × D) × F × G₂)) => (z.1.1 • proof, z.2)) <$>
-        simDepHash (pk, d) cache
+      (StateT (List ((G₁ × D) × F × G₂)) (OracleComp (Pop.Spec M G₁ G₂))) where
+  toFun
+    | .inl n => liftM (query (spec := Pop.Spec M G₁ G₂) (.inl n) :
+        OracleComp (Pop.Spec M G₁ G₂) (Fin (n + 1)))
+    | .inr (.inl (.inl m)) => liftM (query (spec := Pop.Spec M G₁ G₂) (.inr (.inl (.inl m))) :
+        OracleComp (Pop.Spec M G₁ G₂) G₂)
+    | .inr (.inl (.inr p)) => fun cache =>
+        (fun (z : (F × G₂) × List ((G₁ × D) × F × G₂)) => (z.1.1 • z.1.2, z.2)) <$>
+          simDepHash p cache
+    | .inr (.inr (.inl m)) => liftM (query (spec := Pop.Spec M G₁ G₂) (.inr (.inl (.inr m))) :
+        OracleComp (Pop.Spec M G₁ G₂) G₂)
+    | .inr (.inr (.inr d)) => fun cache =>
+        (fun (z : (F × G₂) × List ((G₁ × D) × F × G₂)) => (z.1.1 • proof, z.2)) <$>
+          simDepHash (pk, d) cache
 
 /-- Scale each deposit signature `π` by `u⁻¹` to obtain a proof of possession under `H'(x)`. -/
 def scaleProofs {F : Type} [Field F] [Module F G₂] (cache : List ((G₁ × D) × F × G₂))
@@ -191,8 +192,8 @@ abbrev SimState (F G₁ G₂ D M : Type) := List ((G₁ × D) × F × G₂) × P
 
 /-- Simulate one deposit oracle query directly in the proof-of-possession state. -/
 def popSimImpl (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂) :
-    QueryImpl (Spec M G₁ D G₂) (StateT (SimState F G₁ G₂ D M) ProbComp) :=
-  fun q st =>
+    QueryImpl (Spec M G₁ D G₂) (StateT (SimState F G₁ G₂ D M) ProbComp) where
+  toFun q st :=
     (fun z => (z.1.1, (z.1.2, z.2))) <$>
       (simulateQ (Pop.impl g₂ a) ((simImpl (F := F) pk proof q).run st.1)).run st.2
 

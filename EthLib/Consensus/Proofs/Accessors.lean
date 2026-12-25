@@ -2742,7 +2742,10 @@ theorem proposerSearch_eq_error_of_size_le
       .error (if order (i % indices.size) < 2 ^ 64 then
         .shuffle (.indexOutOfRange (order (i % indices.size)).toUInt64 indices.size.toUInt64)
       else .arith .overflow) := by
-  rw [proposerSearch, Array.getElem?_eq_none outside]
+  rw [proposerSearch]
+  -- The equation keeps the `let` of the position as a `have`, so `dsimp only` substitutes it.
+  dsimp only
+  rw [Array.getElem?_eq_none outside]
   rfl
 
 /-- Every successful search returns a supplied candidate, for any order. -/

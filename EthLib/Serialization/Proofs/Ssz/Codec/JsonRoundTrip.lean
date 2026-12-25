@@ -123,7 +123,10 @@ theorem valueOfFields_jsonOfFields (names : List String) (document : Json) (spel
         (fun offset part held => by
           simpa [Nat.add_assoc, Nat.add_comm 1 offset] using
             reads (offset + 1) part (by simpa using held))
-    rw [valueOfFields, here]
+    rw [valueOfFields]
+    -- The equation keeps the `let` of the name as a `have`, so `dsimp only` substitutes it.
+    dsimp only
+    rw [here]
     simp only [Except.toOption, Bind.bind, Except.bind, pure, Except.pure, inner, shorter]
 
 /-- The option a selector names is the one the reader walks to. -/

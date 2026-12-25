@@ -246,7 +246,7 @@ unsafe def run (args : List String) : IO UInt32 := do
     IO.eprintln s!"proof-coverage: {forkType} lacks a beacon fork of {columns}"
     return 3
   let colName (i : Nat) : String := (fork.ctors[i]?.map (·.getString!)).getD "?"
-  let decls := env.constants.map₁.toList
+  let decls := env.constants.map₁.foldl (fun acc n info => (n, info) :: acc) []
   let rules := decls.filter (isRule env c.scope ·.1)
   if rules.isEmpty then
     IO.eprintln s!"proof-coverage: no rule under {c.scope} in the loaded modules"

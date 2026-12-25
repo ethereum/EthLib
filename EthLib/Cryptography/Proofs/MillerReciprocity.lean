@@ -50,12 +50,10 @@ def lineZeros (l : W.Point × W.Point) : Multiset W.Point := {l.1, l.2, -(l.1 + 
 It is the count of the point among the zeros of the line, less 3 at `O`. -/
 theorem lineDivisor_apply (T S R : W.Point) :
     lineDivisor W T S R = ((lineZeros (T, S)).count R : ℤ) - if R = 0 then 3 else 0 := by
-  rw [lineDivisor, Finsupp.sub_apply, Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_apply,
+  rw [lineDivisor, sub_apply, add_apply, add_apply, Finsupp.single_apply,
     Finsupp.single_apply, Finsupp.single_apply, Finsupp.single_apply, lineZeros,
     Multiset.insert_eq_cons, Multiset.insert_eq_cons, Multiset.count_cons, Multiset.count_cons,
     Multiset.count_singleton]
-  simp only [eq_comm (a := T), eq_comm (a := S), eq_comm (a := -(T + S)),
-    eq_comm (a := (0 : W.Point))]
   split_ifs <;> omega
 
 /-! ## The three kinds of line -/
@@ -332,7 +330,7 @@ theorem linesDivisor_apply (M : Multiset (W.Point × W.Point)) (R : W.Point) :
   induction M using Multiset.induction with
   | empty => simp [linesDivisor, linesZeros]
   | cons l M ih =>
-    rw [← Multiset.insert_eq_cons, linesDivisor_insert, Finsupp.add_apply, ih, lineDivisor_apply,
+    rw [← Multiset.insert_eq_cons, linesDivisor_insert, add_apply, ih, lineDivisor_apply,
       Multiset.insert_eq_cons, linesZeros_cons, Multiset.count_add, Multiset.card_cons]
     split_ifs <;> push_cast <;> ring
 
@@ -352,7 +350,7 @@ private theorem prod_lineAt_linesZeros (m : W.Point × W.Point) (N : Multiset (W
   | cons n N ih =>
     have e : linesAt (n ::ₘ N) = fun R => lineAt n R * linesAt N R := funext (linesAt_cons n N)
     rw [linesZeros_cons, Multiset.map_add, Multiset.prod_add, ih, prod_lineAt_lineZeros, e,
-      Multiset.prod_map_mul, ← Multiset.insert_eq_cons, linesDivisor_insert, Finsupp.add_apply,
+      Multiset.prod_map_mul, ← Multiset.insert_eq_cons, linesDivisor_insert, add_apply,
       mul_add, zpow_add₀ (by norm_num)]
     ring
 
@@ -368,7 +366,7 @@ theorem prod_linesAt_linesZeros (M N : Multiset (W.Point × W.Point)) :
   | cons m M ih =>
     have e : linesAt (m ::ₘ M) = fun R => lineAt m R * linesAt M R := funext (linesAt_cons m M)
     rw [e, Multiset.prod_map_mul, ih, prod_lineAt_linesZeros, linesZeros_cons, Multiset.map_add,
-      Multiset.prod_add, ← Multiset.insert_eq_cons, linesDivisor_insert, Finsupp.add_apply,
+      Multiset.prod_add, ← Multiset.insert_eq_cons, linesDivisor_insert, add_apply,
       add_mul, zpow_add₀ (by norm_num)]
     ring
 
@@ -395,7 +393,7 @@ theorem evalDivisor_sub_linesDivisor {φ : W.Point → F} (h0 : φ 0 = 1)
   set s := (linesZeros N + linesZeros D).toFinset ∪ {0}
   have hs : (linesDivisor W N - linesDivisor W D).support ⊆ s := by
     intro R hR
-    rw [Finsupp.mem_support_iff, Finsupp.sub_apply, linesDivisor_apply, linesDivisor_apply] at hR
+    rw [Finsupp.mem_support_iff, sub_apply, linesDivisor_apply, linesDivisor_apply] at hR
     simp only [s, Finset.mem_union, Multiset.mem_toFinset, Finset.mem_singleton, Multiset.mem_add]
     by_contra hc
     simp only [not_or] at hc
@@ -412,7 +410,7 @@ theorem evalDivisor_sub_linesDivisor {φ : W.Point → F} (h0 : φ 0 = 1)
     hcount (linesZeros N) (fun R hR => by simp_all [s]),
     hcount (linesZeros D) (fun R hR => by simp_all [s]), ← Finset.prod_div_distrib]
   refine Finset.prod_congr rfl fun R hR => ?_
-  rw [Finsupp.sub_apply, linesDivisor_apply, linesDivisor_apply]
+  rw [sub_apply, linesDivisor_apply, linesDivisor_apply]
   by_cases hR0 : R = 0
   · simp [hR0, h0]
   · have hRs : R ∈ linesZeros N + linesZeros D := by
@@ -477,7 +475,7 @@ theorem weil_reciprocity {N₁ D₁ N₂ D₂ : Multiset (W.Point × W.Point)}
   have a₄ := hp (M := D₂) (Z := linesZeros D₁) fun R hR => (h₂ R (by simp [hR])).2
   have hm1 : (-1 : F) ≠ 0 := by norm_num
   have hε : ∀ k : ℤ, (-1 : F) ^ k ≠ 0 := fun k => zpow_ne_zero k hm1
-  rw [Finsupp.sub_apply, Finsupp.sub_apply,
+  rw [sub_apply, sub_apply,
     show (linesDivisor W N₁ 0 - linesDivisor W D₁ 0) * (linesDivisor W N₂ 0 - linesDivisor W D₂ 0) =
       linesDivisor W N₁ 0 * linesDivisor W N₂ 0 + linesDivisor W D₁ 0 * linesDivisor W D₂ 0 -
         (linesDivisor W D₁ 0 * linesDivisor W N₂ 0 + linesDivisor W N₁ 0 * linesDivisor W D₂ 0)

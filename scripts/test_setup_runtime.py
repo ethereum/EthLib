@@ -69,7 +69,7 @@ class SetupRuntimeTests(unittest.TestCase):
         metadata = self.lean / path.with_suffix(".ilean")
         metadata.parent.mkdir(parents=True, exist_ok=True)
         metadata.write_text(
-            json.dumps({"version": 5, "module": module, "directImports": imports}), encoding="utf-8"
+            json.dumps({"version": 6, "module": module, "directImports": imports}), encoding="utf-8"
         )
         obj = self.ir / path.with_suffix(".c.o.export")
         obj.parent.mkdir(parents=True, exist_ok=True)
@@ -170,9 +170,9 @@ class SetupRuntimeTests(unittest.TestCase):
     def test_metadata_must_match_the_module_and_supported_schema(self) -> None:
         self.write_module("EthLib.Exports")
         metadata = self.lean / "EthLib/Exports.ilean"
-        for changes in [{"version": 4}, {"module": "EthLib.Other"}]:
+        for changes in [{"version": 5}, {"module": "EthLib.Other"}]:
             with self.subTest(changes=changes):
-                data = {"version": 5, "module": "EthLib.Exports", "directImports": []}
+                data = {"version": 6, "module": "EthLib.Exports", "directImports": []}
                 metadata.write_text(json.dumps(data | changes), encoding="utf-8")
                 message = f"unsupported or mismatched Lean import metadata: {metadata}"
                 with self.assertRaisesRegex(RuntimeError, rf"\A{re.escape(message)}\Z"):

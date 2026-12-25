@@ -256,7 +256,7 @@ private theorem lineDivisor_sub_double (T : W.Point) :
       (2 : ℤ) • Finsupp.single T 1 - Finsupp.single (T + T) 1 - Finsupp.single 0 1 := by
   simp only [lineDivisor, add_neg_cancel, neg_zero, two_smul]
   ext P
-  simp only [Finsupp.coe_add, Finsupp.coe_sub, Pi.add_apply, Pi.sub_apply, Finsupp.single_apply]
+  simp only [FunLike.coe_add, FunLike.coe_sub, Pi.add_apply, Pi.sub_apply, Finsupp.single_apply]
   split_ifs <;> omega
 
 /-- The addition step adds the divisor `(T) + (Q) - (T + Q) - (O)` of `g_{T,Q}`. -/
@@ -266,7 +266,7 @@ theorem lineDivisor_sub_add (T Q : W.Point) :
         Finsupp.single 0 1 := by
   simp only [lineDivisor, add_neg_cancel, neg_zero]
   ext P
-  simp only [Finsupp.coe_add, Finsupp.coe_sub, Pi.add_apply, Pi.sub_apply, Finsupp.single_apply]
+  simp only [FunLike.coe_add, FunLike.coe_sub, Pi.add_apply, Pi.sub_apply, Finsupp.single_apply]
   split_ifs <;> omega
 
 /-- The divisor of the lines after the steps, when `T = k Q` and `k` is the part of `s` read. -/

@@ -212,11 +212,12 @@ theorem mem_support_keyHash {g₂ : G₂} {x : G₁} {st : State F G₁ M} {w : 
 
 /-- The oracles of the aggregate game, with the message hash scalar at `j` fixed to `z`. -/
 def implAt (g₂ : G₂) (a : F) (j : ℕ) (z : F) :
-    QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp)
-  | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
-  | .inr (.inl (.inl m)) => (onMsg (hashAt g₂ j z m) : StateT (State F G₁ M) ProbComp G₂)
-  | .inr (.inl (.inr m)) => (onMsg (signAt g₂ a j z m) : StateT (State F G₁ M) ProbComp G₂)
-  | .inr (.inr x) => (keyHash g₂ x : StateT (State F G₁ M) ProbComp G₂)
+    QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp) where
+  toFun
+    | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
+    | .inr (.inl (.inl m)) => (onMsg (hashAt g₂ j z m) : StateT (State F G₁ M) ProbComp G₂)
+    | .inr (.inl (.inr m)) => (onMsg (signAt g₂ a j z m) : StateT (State F G₁ M) ProbComp G₂)
+    | .inr (.inr x) => (keyHash g₂ x : StateT (State F G₁ M) ProbComp G₂)
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- The oracles with the message scalar at `j` fixed draw it early, compared with the game's.

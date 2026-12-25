@@ -30,7 +30,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 def Step.randaoReveals {x y : ForkedBeaconState preset} :
     Step config checks x y → List (Epoch × Bytes32)
   | .slot _ => []
-  | .block (before := before) (signed := signed) .. =>
+  | .block (fork := fork) (before := before) (signed := signed) .. =>
     [(getCurrentEpoch before,
       Cryptography.Hash.Sha256.hash32 (bytesOfVector signed.message.body.randaoReveal))]
 

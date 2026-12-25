@@ -1673,7 +1673,7 @@ private theorem sum_filter_map_eq_sum_range {α : Type} (p : α → Bool) (f : �
 /-- What the queued partial withdrawals of one step pay a validator. -/
 private def stepQueuePaid {x y : ForkedBeaconState preset} :
     Step config checks x y → ValidatorIndex → ℕ
-  | .block (before := before) _ signed _ _, v =>
+  | .block (fork := fork) (before := before) _ signed _ _, v =>
     blockQueuePaid (config := config) (checks := checks) before signed.message v
   | .slot _, _ => 0
 

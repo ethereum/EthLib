@@ -2137,7 +2137,7 @@ theorem receiveRpc_answer_mem
   obtain ⟨-, -, -, i4, -⟩ := ihave_fold p now src c s3 s3.counts a2.2 rpc.control.ihave
   rw [hw, List.foldl_cons, List.foldl_nil]
   unfold receiveIWant
-  refine answer_fold_mem src c s3 hm _ _ (EthLib.Base.nodup_eraseDups _) ?_ ?_
+  refine answer_fold_mem src c s3 hm _ _ List.nodup_eraseDups ?_ ?_
   · rw [List.mem_eraseDups, List.mem_filterMap]
     exact ⟨b, hb, hid⟩
   · rw [i4, hc3]

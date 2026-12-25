@@ -182,7 +182,7 @@ theorem keepPeers_outbound (hsel : sel.Lawful) (o m : List PeerId) (hnd : m.Nodu
 
 /-- The mesh peers without a negative score appear once each. -/
 private theorem nonNegativeMesh_nodup (t : String) : (nonNegativeMesh standing s t).Nodup :=
-  (EthLib.Base.nodup_eraseDups _).filter _
+  List.nodup_eraseDups.filter _
 
 /-- The members of the mesh peers without a negative score. -/
 private theorem mem_nonNegativeMesh {t : String} {q : PeerId} :
@@ -199,7 +199,7 @@ theorem mem_graftCandidates {t : String} {m : List PeerId} {q : PeerId} :
 /-- The GRAFT candidates appear once each. -/
 private theorem graftCandidates_nodup (t : String) (m : List PeerId) :
     (graftCandidates standing now s t m).Nodup :=
-  EthLib.Base.nodup_eraseDups _
+  List.nodup_eraseDups
 
 /-- A pruned mesh without repeated peers keeps no peer twice. -/
 theorem keepPeers_nodup (hsel : sel.Lawful) (o m : List PeerId) (hnd : m.Nodup) :
@@ -987,7 +987,7 @@ theorem heartbeat_fanout_nodup (hsel : sel.Lawful) (h : ∀ t, (peersOf s.fanout
       simp only [Option.map_some, Option.getD_some]
       split
       · rw [List.nodup_append]
-        refine ⟨(hwn.filter _).filter _, (hsel _ _).1.nodup (EthLib.Base.nodup_eraseDups _),
+        refine ⟨(hwn.filter _).filter _, (hsel _ _).1.nodup List.nodup_eraseDups,
           fun a ha b hb hab => ?_⟩
         subst hab
         have := (List.mem_filter.1 (List.mem_eraseDups.1 ((hsel _ _).1.subset hb))).2

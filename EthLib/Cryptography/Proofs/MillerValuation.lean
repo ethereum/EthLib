@@ -143,7 +143,7 @@ private theorem leadPoly_ne_zero {f : W.CoordinateRing} (hf : f ≠ 0) : leadPol
 
 private theorem leadPoly_add (f g : W.CoordinateRing) :
     leadPoly (f + g) = leadPoly f + leadPoly g := by
-  simp only [leadPoly, map_add, Finsupp.add_apply, leadForm, mul_add]
+  simp only [leadPoly, map_add, add_apply, leadForm, mul_add]
   exact add_sub_add_comm ..
 
 /-- The order of a sum is at least the smaller order, and equals it when the orders differ.

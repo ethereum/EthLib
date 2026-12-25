@@ -138,7 +138,7 @@ theorem ChainHolds.of_chainReaches
 def Step.spent {before after : ForkedBeaconState preset} :
     Step config checks before after → ChainSpend
   | .slot _ => 0
-  | .block _ signed _ _ => blockSpend signed.message.body
+  | .block (fork := fork) _ signed _ _ => blockSpend signed.message.body
 
 /-- What the blocks of a run spend, added up. -/
 def Run.spent {first : ForkedBeaconState preset} :
@@ -162,7 +162,7 @@ theorem Run.spent_eq_zero {first last : ForkedBeaconState preset}
 def Step.BlockBounded (limits : BlockLimits) {before after : ForkedBeaconState preset} :
     Step config checks before after → Prop
   | .slot _ => True
-  | .block _ signed _ _ => EthLib.Consensus.BlockBounded limits signed.message.body
+  | .block (fork := fork) _ signed _ _ => EthLib.Consensus.BlockBounded limits signed.message.body
 
 /-- A run whose blocks all stay within the limits. -/
 def Run.BlocksBounded (limits : BlockLimits) {first last : ForkedBeaconState preset}
@@ -179,7 +179,7 @@ def Step.SignersAtEnd {before after : ForkedBeaconState preset} :
     Step config checks before after → Prop
   | .slot _ => (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
     ∀ cached, processSlot before.state = .ok cached → SignersWithinActive cached
-  | .block .. => True
+  | .block (fork := fork) .. => True
 
 /-- A run whose signers hold at most the active balance at each slot step that ends an epoch. -/
 def Run.SignersAtEnds {first last : ForkedBeaconState preset}

@@ -49,19 +49,20 @@ abbrev GameSpec (A Msg Dg : Type) := PrimGameSpec (PermSpec A) Msg Dg
 /-- The real world: the permutation `π` in both directions, and the hash `H` built on `π`. -/
 def realImpl (H : (A → A) → Msg → Dg) (π : Equiv.Perm A) :
     QueryImpl (GameSpec A Msg Dg) ProbComp :=
-  permImpl π + fun m => (pure (H π m) : ProbComp Dg)
+  permImpl π + (⟨fun m => pure (H π m)⟩ : QueryImpl (Msg →ₒ Dg) ProbComp)
 
 /-- The ideal world: coins and hash calls go to the random oracle.
 
 The simulator answers the primitive. -/
 def idealImpl {κ : Type} {P : OracleSpec κ}
     (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))) :
-    QueryImpl (PrimGameSpec P Msg Dg) (StateT σ (OracleComp (RomSpec Msg Dg)))
-  | .inl (.inl n) =>
-    (liftM ((RomSpec Msg Dg).query (.inl n)) : OracleComp (RomSpec Msg Dg) (Fin (n + 1)))
-  -- The simulator keeps a state, flips coins and asks the random oracle, but sees no hash call.
-  | .inl (.inr q) => S q
-  | .inr m => (liftM ((RomSpec Msg Dg).query (.inr m)) : OracleComp (RomSpec Msg Dg) Dg)
+    QueryImpl (PrimGameSpec P Msg Dg) (StateT σ (OracleComp (RomSpec Msg Dg))) where
+  toFun
+    | .inl (.inl n) =>
+      (liftM ((RomSpec Msg Dg).query (.inl n)) : OracleComp (RomSpec Msg Dg) (Fin (n + 1)))
+    -- The simulator keeps a state, flips coins and asks the random oracle, but sees no hash call.
+    | .inl (.inr q) => S q
+    | .inr m => (liftM ((RomSpec Msg Dg).query (.inr m)) : OracleComp (RomSpec Msg Dg) Dg)
 
 /-- The game in the random-oracle model whose primitive calls the simulator answers.
 
@@ -476,12 +477,12 @@ theorem Indifferentiable.prEvent_le_add
     (p : α → Prop) :
     -- With `H` on a uniform permutation, the event is at most `ε N` above its random-oracle chance.
     Pr{let π ← $ᵗ (Equiv.Perm A)
-       let a ← simulateQ (fun m => pure (H π m) : QueryImpl (Msg →ₒ Dg) ProbComp) oa}[p a] ≤
+       let a ← simulateQ (⟨fun m => pure (H π m)⟩ : QueryImpl (Msg →ₒ Dg) ProbComp) oa}[p a] ≤
         Pr{let a ← (simulateQ (Msg →ₒ Dg).randomOracle oa).run' ∅}[p a] + ε N ∧
       -- With a random oracle from an empty cache, it is at most `ε N` above its chance with `H`.
       Pr{let a ← (simulateQ (Msg →ₒ Dg).randomOracle oa).run' ∅}[p a] ≤
         Pr{let π ← $ᵗ (Equiv.Perm A)
-           let a ← simulateQ (fun m => pure (H π m) : QueryImpl (Msg →ₒ Dg) ProbComp) oa}[p a] +
+           let a ← simulateQ (⟨fun m => pure (H π m)⟩ : QueryImpl (Msg →ₒ Dg) ProbComp) oa}[p a] +
           ε N := by
   classical
   obtain ⟨σ, s₀, S, -, hgame⟩ := h
@@ -492,8 +493,8 @@ theorem Indifferentiable.prEvent_le_add
   have hrun : ∀ π : Equiv.Perm A,
       simulateQ (realImpl H π) (liftComp ((fun a => decide (p a)) <$> oa) (GameSpec A Msg Dg)) =
         (fun a => decide (p a)) <$>
-          simulateQ (fun m => pure (H π m) : QueryImpl (Msg →ₒ Dg) ProbComp) oa := fun π => by
-    rw [QueryImpl.simulateQ_liftComp_right_eq_of_apply (realImpl H π) (fun m => pure (H π m))
+          simulateQ (⟨fun m => pure (H π m)⟩ : QueryImpl (Msg →ₒ Dg) ProbComp) oa := fun π => by
+    rw [QueryImpl.simulateQ_liftComp_right_eq_of_apply (realImpl H π) ⟨fun m => pure (H π m)⟩
       fun _ => rfl, simulateQ_map]
   simp only [realProb, hrun, romGame_liftComp, romProb, OracleSpec.romImpl,
     QueryImpl.simulateQ_add_liftComp_right, simulateQ_map, StateT.run'_eq, StateT.run_map,
@@ -555,9 +556,10 @@ theorem isQueryBoundP_mapLens_inl_isRight {γ : Type} (oa : OracleComp (unifSpec
 
 /-- A simulator over the states `A`, run over the states `A'` through the bijection `e`. -/
 private def stateSim {M : Type → Type} [Functor M] (e : A ≃ A') (S : QueryImpl (PermSpec A) M) :
-    QueryImpl (PermSpec A') M
-  | .inl x => e <$> S (.inl (e.symm x))
-  | .inr y => e <$> S (.inr (e.symm y))
+    QueryImpl (PermSpec A') M where
+  toFun
+    | .inl x => e <$> S (.inl (e.symm x))
+    | .inr y => e <$> S (.inr (e.symm y))
 
 /-- The relabelled simulator asks the random oracle at most once per call. -/
 private theorem asksOnce_stateSim {σ : Type} (e : A ≃ A')
@@ -575,7 +577,7 @@ private theorem romGame_stateSim {σ : Type} (e : A ≃ A')
       romGame S s₀ (game.mapLens (gameRelabelLens e (Equiv.refl _))) := by
   rw [romGame, romGame, OracleComp.simulateQ_mapLens]
   congr 2
-  funext t
+  refine QueryImpl.ext fun t => ?_
   rcases t with ((n | x | y) | m) <;> simp [gameRelabelLens, idealImpl, stateSim]
 
 /-- The real world of the relabelled hash is the real world of the relabelled game. -/
@@ -592,7 +594,7 @@ private theorem realProb_gameRelabelLens [FinEnum A] [FinEnum A'] (e : A ≃ A')
       simp [Equiv.permCongr_apply]
     rw [OracleComp.simulateQ_mapLens]
     congr 1
-    funext t
+    refine QueryImpl.ext fun t => ?_
     rcases t with ((n | x | y) | m)
     · exact (id_map _).symm
     · change (pure _ : ProbComp A') = e <$> (pure _ : ProbComp A)
@@ -646,7 +648,7 @@ private theorem romGame_romLens {σ : Type} (e : Msg' ≃ Msg) (g : Dg ≃ Dg')
   rw [romGame, romGame, StateT.run'_eq, StateT.run'_eq, mapLens_map, mapLens_eq_simulateQ,
     QueryImpl.simulateQ_mapStateTBase_run, OracleComp.simulateQ_mapLens]
   congr 3
-  funext t
+  refine QueryImpl.ext fun t => ?_
   rcases t with ((n | q) | m) <;> apply StateT.ext <;> intro s
   · simp [oracleLens, idealImpl, romLens, relabelLens, QueryImpl.mapStateTBase]
   · simp [oracleLens, idealImpl, QueryImpl.mapStateTBase]
@@ -662,7 +664,7 @@ private theorem realProb_oracleLens [FinEnum A] (e : Msg' ≃ Msg) (g : Dg ≃ D
     intro π
     rw [OracleComp.simulateQ_mapLens]
     congr 1
-    funext t
+    refine QueryImpl.ext fun t => ?_
     rcases t with t | m
     · exact (id_map _).symm
     · change (pure (g (H π (e m))) : ProbComp Dg') = g <$> pure (H π (e m))
@@ -748,12 +750,13 @@ def isOracleCall {κ : Type} : (ℕ ⊕ κ) ⊕ Msg → Bool
   | _ => true
 
 /-- The real world: the random oracle `h` onto `S`, and the hash `F (h m)`. -/
-def realImplRo (F : S → R) : QueryImpl (RoGameSpec Msg S R) (OracleComp (RomSpec Msg S))
-  | .inl (.inl n) =>
-    (liftM ((RomSpec Msg S).query (.inl n)) : OracleComp (RomSpec Msg S) (Fin (n + 1)))
-  | .inl (.inr m) => (liftM ((RomSpec Msg S).query (.inr m)) : OracleComp (RomSpec Msg S) S)
-  -- The hash asks the same random oracle, so it agrees with the primitive on every message.
-  | .inr m => F <$> (liftM ((RomSpec Msg S).query (.inr m)) : OracleComp (RomSpec Msg S) S)
+def realImplRo (F : S → R) : QueryImpl (RoGameSpec Msg S R) (OracleComp (RomSpec Msg S)) where
+  toFun
+    | .inl (.inl n) =>
+      (liftM ((RomSpec Msg S).query (.inl n)) : OracleComp (RomSpec Msg S) (Fin (n + 1)))
+    | .inl (.inr m) => (liftM ((RomSpec Msg S).query (.inr m)) : OracleComp (RomSpec Msg S) S)
+    -- The hash asks the same random oracle, so it agrees with the primitive on every message.
+    | .inr m => F <$> (liftM ((RomSpec Msg S).query (.inr m)) : OracleComp (RomSpec Msg S) S)
 
 /-- The chance that a game returns `true` in the real world.
 

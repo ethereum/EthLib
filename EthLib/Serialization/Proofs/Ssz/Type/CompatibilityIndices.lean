@@ -192,6 +192,8 @@ theorem progressiveChunkGindex_pos (chunk : Nat) :
   | _ chunk ih =>
     intro depth spine named
     rw [progressiveChunkGindex]
+    -- The equation keeps the `let` of the width as a `have`, so `dsimp only` substitutes it first.
+    dsimp only
     have wide : 0 < 2 ^ depth := Nat.pos_of_neZero (2 ^ depth)
     split
     · -- The chunk sits on this level, below a spine node that is already past the root.

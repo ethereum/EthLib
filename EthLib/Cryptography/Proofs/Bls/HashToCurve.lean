@@ -250,6 +250,8 @@ private theorem simpleSwu_ok_of_sqrt {F : Type} [BaseField F] (u : Fp2 F)
     ∃ p, Affine.simpleSwu u = .ok p := by
   revert hor
   rw [Affine.simpleSwu]
+  -- The equation keeps the `let`s of the map as `have`s, so `dsimp only` substitutes them.
+  dsimp only
   unfold swuG swuX2 swuX1
   generalize (Fp2.sqrt : Fp2 F → Option (Fp2 F)) = sqrtFn
   rintro (⟨y1, hy1⟩ | ⟨y2, hy2⟩)
@@ -272,6 +274,8 @@ private theorem exists_sqrt_of_affine_simpleSwu_eq_ok {F : Type} [BaseField F] {
     ∃ y, Fp2.sqrt (swuG p.1) = some y ∧ p.2 = if Fp2.sgn0 u = Fp2.sgn0 y then y else -y := by
   revert h
   rw [Affine.simpleSwu]
+  -- The equation keeps the `let`s of the map as `have`s, so `dsimp only` substitutes them.
+  dsimp only
   unfold swuG
   cases h1 : Fp2.sqrt (F := F) _ with
   | some y1 =>

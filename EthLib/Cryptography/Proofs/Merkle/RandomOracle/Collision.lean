@@ -316,13 +316,14 @@ theorem prEvent_collision_le_total [SampleableType R]
   have hb : IsQueryBoundP (liftComp oa (unifSpec + (D →ₒ R)))
       (fun t => t.isRight = true) q := by
     induction oa using OracleComp.inductionOn generalizing q with
-    | pure x => trivial
+    | pure x => exact isQueryBoundP_pure _ _ _
     | query_bind t k ih =>
       rw [liftComp_bind, liftComp_query]
       change IsQueryBoundP
         (liftM ((unifSpec + (D →ₒ R)).query (.inr t)) >>= fun u =>
           liftComp (k u) (unifSpec + (D →ₒ R))) _ q
-      exact ⟨Or.inr hq.1, fun u => ih u (hq.2 u)⟩
+      exact (isQueryBoundP_query_bind_iff _ _ _ _).2
+        ⟨Or.inr hq.1, fun u => by simpa using ih u (hq.2 u)⟩
   -- Apply the general bound, then drop the unused source of randomness.
   have h := prEvent_collision_le (liftComp oa (unifSpec + (D →ₒ R))) hb
   simpa only [OracleSpec.romImpl, QueryImpl.simulateQ_add_liftComp_right] using h

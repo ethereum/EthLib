@@ -92,14 +92,14 @@ The list must hold every address with a nonzero balance. -/
 theorem supply_eq_sum {tx : TransactionState} {addresses : List Address} (d : addresses.Nodup)
     (cover : ∀ address, tx.balanceOf address ≠ 0 → address ∈ addresses) :
     tx.supply = (addresses.map tx.balanceOf).sum :=
-  sum_map_eq_of_nodup (nodup_eraseDups _) d (fun _ => mem_addresses_of_balanceOf_ne_zero) cover
+  sum_map_eq_of_nodup List.nodup_eraseDups d (fun _ => mem_addresses_of_balanceOf_ne_zero) cover
 
 /-- Two states with the same balance at every address have the same supply. -/
 theorem supply_eq_of_balanceOf {tx tx' : TransactionState}
     (h : ∀ address, tx'.balanceOf address = tx.balanceOf address) : tx'.supply = tx.supply := by
   unfold supply
   rw [funext h]
-  exact sum_map_eq_of_nodup (nodup_eraseDups _) (nodup_eraseDups _)
+  exact sum_map_eq_of_nodup List.nodup_eraseDups List.nodup_eraseDups
     (fun _ hne => mem_addresses_of_balanceOf_ne_zero (by rwa [← h] at hne))
     (fun _ => mem_addresses_of_balanceOf_ne_zero)
 
@@ -128,7 +128,7 @@ theorem supply_update {tx tx' : TransactionState} {address : Address}
     (h : ∀ other, other ≠ address → tx'.balanceOf other = tx.balanceOf other) :
     tx'.supply + tx.balanceOf address = tx.supply + tx'.balanceOf address := by
   let all := (address :: (tx.addresses ++ tx'.addresses)).eraseDups
-  have d : all.Nodup := nodup_eraseDups _
+  have d : all.Nodup := List.nodup_eraseDups
   have mem : ∀ a, a ∈ tx.addresses ∨ a ∈ tx'.addresses ∨ a = address → a ∈ all := by
     intro a ha
     simp only [all, List.mem_eraseDups, List.mem_cons, List.mem_append]
@@ -144,7 +144,7 @@ theorem supply_update {tx tx' : TransactionState} {address : Address}
 private theorem sum_balanceOf_le_supply (tx : TransactionState) {xs : List Address}
     (d : xs.Nodup) : (xs.map tx.balanceOf).sum ≤ tx.supply := by
   have d' : (xs ++ tx.addresses.filter fun x => decide (x ∉ xs)).Nodup := by
-    refine List.nodup_append.mpr ⟨d, (nodup_eraseDups _).filter _, fun a ha b hb => ?_⟩
+    refine List.nodup_append.mpr ⟨d, List.nodup_eraseDups.filter _, fun a ha b hb => ?_⟩
     rintro rfl
     simp only [List.mem_filter, decide_eq_true_eq] at hb
     exact hb.2 ha

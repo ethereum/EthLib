@@ -64,7 +64,7 @@ private theorem nonNegativeMesh_eq (hnodup : (peersOf s.mesh t).Nodup)
     (hpositive : ∀ q ∈ peersOf s.mesh t, (standing q).negative = false) :
     nonNegativeMesh standing s t = peersOf s.mesh t := by
   have hsub : (peersOf s.mesh t).eraseDups.Sublist (peersOf s.mesh t) :=
-    EthLib.Base.eraseDupsBy_sublist (· == ·) _
+    List.eraseDupsBy_sublist (r := (· == ·))
   have hlength := hnodup.length_le_of_subset
     (l₂ := (peersOf s.mesh t).eraseDups) (fun _ h => List.mem_eraseDups.mpr h)
   rw [nonNegativeMesh, hsub.eq_of_length_le hlength]
@@ -210,7 +210,7 @@ private theorem meshAfter_ready (hDlow : p.D_low ≤ p.D) (hD : p.D ≤ p.D_high
     (hc : c.dOut ≤ p.D) (hsel : sel.Lawful) :
     Ready p c s.outbound (Eligible standing now s t) (meshAfter p c sel rank standing now s t) := by
   have hnodup : (nonNegativeMesh standing s t).Nodup :=
-    (EthLib.Base.nodup_eraseDups _).filter _
+    List.nodup_eraseDups.filter _
   unfold meshAfter
   exact ready_quota hsel _ fun _ heligible => fill_low_le hDlow hD hc hsel rank hnodup heligible
 

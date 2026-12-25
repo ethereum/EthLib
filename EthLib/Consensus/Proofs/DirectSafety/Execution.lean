@@ -44,7 +44,7 @@ def _root_.EthLib.Consensus.Step.headers {before after : ForkedBeaconState prese
     (step : Step config checks before after) : List BeaconBlockHeader :=
   match step with
   | .slot _ => []
-  | .block _ signed _ _ => (blockHeader signed.message).toList
+  | .block (fork := fork) _ signed _ _ => (blockHeader signed.message).toList
 
 /-- The headers of the blocks of a run, in order. -/
 def _root_.EthLib.Consensus.Run.headers {first last : ForkedBeaconState preset}

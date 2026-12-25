@@ -70,16 +70,17 @@ def multiDepSign (g₂ : G₂) (a : Fin n → F) (pks : Fin n → G₁) (j : Fin
 
 /-- The oracles of the deposit-signature game under secret keys `a` and public keys `pks`. -/
 def multiImpl (g₂ : G₂) (a : Fin n → F) (pks : Fin n → G₁) :
-    QueryImpl (MultiSpec n M G₁ D G₂) (StateT (MultiState n F G₁ D M) ProbComp)
-  | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
-  | .inr (.inl (.inl m)) =>
-      (multiOnMsg (multiHash g₂ m) : StateT (MultiState n F G₁ D M) ProbComp G₂)
-  | .inr (.inl (.inr p)) =>
-      (multiDepHash g₂ p : StateT (MultiState n F G₁ D M) ProbComp G₂)
-  | .inr (.inr (j, .inl m)) =>
-      (multiOnMsg (multiSign g₂ a (j, m)) : StateT (MultiState n F G₁ D M) ProbComp G₂)
-  | .inr (.inr (j, .inr d)) =>
-      (multiDepSign g₂ a pks j d : StateT (MultiState n F G₁ D M) ProbComp G₂)
+    QueryImpl (MultiSpec n M G₁ D G₂) (StateT (MultiState n F G₁ D M) ProbComp) where
+  toFun
+    | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
+    | .inr (.inl (.inl m)) =>
+        (multiOnMsg (multiHash g₂ m) : StateT (MultiState n F G₁ D M) ProbComp G₂)
+    | .inr (.inl (.inr p)) =>
+        (multiDepHash g₂ p : StateT (MultiState n F G₁ D M) ProbComp G₂)
+    | .inr (.inr (j, .inl m)) =>
+        (multiOnMsg (multiSign g₂ a (j, m)) : StateT (MultiState n F G₁ D M) ProbComp G₂)
+    | .inr (.inr (j, .inr d)) =>
+        (multiDepSign g₂ a pks j d : StateT (MultiState n F G₁ D M) ProbComp G₂)
 
 /-- The deposit hash calls of verification, one for the pair of each listed key. -/
 def depQueries (l : List (G₁ × D × G₂)) : OracleComp (MultiSpec n M G₁ D G₂) (List G₂) :=
@@ -134,15 +135,16 @@ variable {F}
 
 /-- Answer the `n`-key deposit oracles using the one-key oracles for key `i` and known keys `b`. -/
 def guessImpl (g₁ : G₁) (i : Fin n) (b : Fin n → F) :
-    QueryImpl (MultiSpec n M G₁ D G₂) (OracleComp (Spec M G₁ D G₂))
-  | .inl k => query (spec := Spec M G₁ D G₂) (.inl k)
-  | .inr (.inl p) => query (spec := Spec M G₁ D G₂) (.inr (.inl p))
-  | .inr (.inr (j, .inl m)) =>
-    if j = i then query (spec := Spec M G₁ D G₂) (.inr (.inr (.inl m)))
-    else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₁ D G₂) (.inr (.inl (.inl m)))
-  | .inr (.inr (j, .inr d)) =>
-    if j = i then query (spec := Spec M G₁ D G₂) (.inr (.inr (.inr d)))
-    else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₁ D G₂) (.inr (.inl (.inr (b j • g₁, d))))
+    QueryImpl (MultiSpec n M G₁ D G₂) (OracleComp (Spec M G₁ D G₂)) where
+  toFun
+    | .inl k => query (spec := Spec M G₁ D G₂) (.inl k)
+    | .inr (.inl p) => query (spec := Spec M G₁ D G₂) (.inr (.inl p))
+    | .inr (.inr (j, .inl m)) =>
+      if j = i then query (spec := Spec M G₁ D G₂) (.inr (.inr (.inl m)))
+      else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₁ D G₂) (.inr (.inl (.inl m)))
+    | .inr (.inr (j, .inr d)) =>
+      if j = i then query (spec := Spec M G₁ D G₂) (.inr (.inr (.inr d)))
+      else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₁ D G₂) (.inr (.inl (.inr (b j • g₁, d))))
 
 variable (F) [NeZero n]
 

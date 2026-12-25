@@ -111,10 +111,10 @@ theorem polyOfNat_R : polyOfNat R = X ^ 7 + X ^ 2 + X + 1 := by
     · simp
     · simp
     · simp
-    · simp [h0, h1, h2, h7, Ne.symm h1]
+    · simp [h0, h1, h2, h7]
   · simp only [hk, false_and, ↓reduceIte, coeff_add, coeff_X_pow, coeff_X, coeff_one]
     simp [show k ≠ 7 by omega, show k ≠ 2 by omega, show k ≠ 0 by omega,
-      show (1 : Nat) ≠ k by omega]
+      show k ≠ 1 by omega]
 
 /-- The polynomial of an integer has degree below 128. -/
 theorem degree_polyOfNat_lt (n : Nat) : (polyOfNat n).degree < 128 := by

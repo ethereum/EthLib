@@ -63,7 +63,7 @@ unsafe def run (args : List String) : IO UInt32 := do
   let modules := if args.isEmpty then [`EthLib, `EthLib.Proofs, `EthLib.Exports]
     else args.map String.toName
   initSearchPath (← findSysroot)
-  -- Lean v4.36.0 `Lean.importModules`: `.private` loads the private declarations too.
+  -- Lean v4.37.0 `Lean.importModules`: `.private` loads the private declarations too.
   --
   -- A document can name one.
   let env ← importModules (modules.toArray.map fun m => { module := m }) {} (level := .private)

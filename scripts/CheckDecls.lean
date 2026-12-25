@@ -42,7 +42,7 @@ def nativeOwner? (env : Environment) (a : Name) : Option Name := do
   guard (cs.length > owner.components.length + 1 && owner != a)
   -- Module proof bodies give generated axioms a private prefix even for public theorems.
   --
-  -- Lean v4.36.0, `Lean.Meta.nativeEqTrue` in Lean/Meta/Native.lean.
+  -- Lean v4.37.0, `Lean.Meta.nativeEqTrue` in Lean/Meta/Native.lean.
   --
   -- Prefer an existing private owner before resolving the corresponding public name.
   let owner := if env.contains owner then owner else privateToUserName owner
@@ -58,7 +58,7 @@ def isNativeAxiom (env : Environment) (n : Name) : Bool :=
 /-- The module that defines `n`. -/
 def moduleOf? (env : Environment) (n : Name) : Option Name := do
   let idx ← env.getModuleIdxFor? n
-  -- Lean v4.36.0 `EnvironmentHeader.moduleNames` maps this array on every call.
+  -- Lean v4.37.0 `EnvironmentHeader.moduleNames` maps this array on every call.
   return (← env.header.modules[idx.toNat]?).module
 
 /-- Whether `n` is defined in a module under `scope`. -/
@@ -133,7 +133,7 @@ def inductiveGroup (env : Environment) (c : ConstantInfo) : Array Name :=
 
 /-- Every axiom that `n` depends on, memoized.
 
-`Lean.collectAxioms` of Lean v4.36.0 is not used: it can lose the axioms of a constructor. -/
+`Lean.collectAxioms` of Lean v4.37.0 is not used: it can lose the axioms of a constructor. -/
 partial def axiomsOf (env : Environment) (n : Name) : StateM (NameMap NameSet) NameSet := do
   if let some s := (← get).find? n then return s
   let some c := env.find? n | return {}
@@ -258,7 +258,7 @@ def check (env : Environment) (scope : Name) : Array Finding := Id.run do
         out := out.push ⟨"axiom", n, "an axiom declaration"⟩
     -- An `unsafe` constant, which the kernel cannot unfold.
     --
-    -- Lean v4.36.0 compiles the constructor index `T.ctorIdx` of a type through `T.ctorIdx._impl`.
+    -- Lean v4.37.0 compiles the constructor index `T.ctorIdx` of a type through `T.ctorIdx._impl`.
     --
     -- That unsafe constant reads the runtime tag, and the kernel still checks `T.ctorIdx` itself.
     --
@@ -395,7 +395,7 @@ unsafe def run (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   -- `loadExts := true` is essential: without it the `@[csimp]` table, among others, stays empty.
   --
-  -- Lean v4.36.0 `Lean.importModules`: `.private` loads every private proof body.
+  -- Lean v4.37.0 `Lean.importModules`: `.private` loads every private proof body.
   --
   -- Exported artifacts alone cannot reveal a theorem's full dependencies.
   enableInitializersExecution

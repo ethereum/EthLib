@@ -297,13 +297,13 @@ theorem verifyOpening_queryBound [DecidableEq R] (h : Nat) (r : R) (o : Opening 
   · rename_i hs
     rw [isQueryBoundP_map_iff, ← hs.1]
     exact (climb_queryBound _ _ _).isQueryBoundP
-  · trivial
+  · exact isQueryBoundP_pure _ _ _
 
 /-- Verifying `n` openings makes at most `n * h` oracle calls. -/
 theorem verifyOpenings_queryBound [DecidableEq R] (h : Nat) (r : R) :
     ∀ os : List (Opening R),
       IsQueryBoundP (verifyOpenings h r os) (fun _ => True) (os.length * h)
-  | [] => trivial
+  | [] => isQueryBoundP_pure _ _ _
   | o :: os => by
     simp only [verifyOpenings, List.mapM_cons]
     refine (isQueryBoundP_bind (n := h) (m := os.length * h + 0) ?_ fun _ _ =>

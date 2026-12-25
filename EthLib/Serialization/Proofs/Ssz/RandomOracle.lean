@@ -100,8 +100,8 @@ theorem tableHash_size (f : QueryImpl HashOracle Id) (x : ByteArray) : (tableHas
   (f x).size_toArray
 
 /-- The answers of SHA-256, as a full table of the oracle. -/
-def sha256Answers : QueryImpl HashOracle Id :=
-  fun x => ⟨(Cryptography.Hash.Sha256.hash x).data, Cryptography.Hash.Sha256.hash_size x⟩
+def sha256Answers : QueryImpl HashOracle Id where
+  toFun x := ⟨(Cryptography.Hash.Sha256.hash x).data, Cryptography.Hash.Sha256.hash_size x⟩
 
 /-- The node hash of the SHA-256 table is SHA-256. -/
 theorem tableHash_sha256Answers : tableHash sha256Answers = Cryptography.Hash.Sha256.hash :=
@@ -311,7 +311,7 @@ theorem combineM_queryBound (left right : Bytes) :
 theorem zeroRootM_queryBound (depth : Nat) :
     IsQueryBoundP (zeroRootM (combineM queryHash) zeroChunk depth) (fun _ => True) depth := by
   induction depth with
-  | zero => trivial
+  | zero => exact isQueryBoundP_pure _ _ _
   | succ depth ih => exact isQueryBoundP_bind ih fun below _ => combineM_queryBound below below
 
 /-- The root of a perfect subtree makes at most one oracle call per inner node.
@@ -325,7 +325,7 @@ theorem subtreeAtM_queryBound (chunks : Array Bytes) (depth start : Nat) :
     unfold subtreeAtM
     split
     · exact zeroRootM_queryBound 0
-    · trivial
+    · exact isQueryBoundP_pure _ _ _
   | succ depth ih =>
     have below : depth + 1 < 2 ^ (depth + 1) := Nat.lt_two_pow_self
     have half : 1 ≤ 2 ^ depth := Nat.one_le_two_pow

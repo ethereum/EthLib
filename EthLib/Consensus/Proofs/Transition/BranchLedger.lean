@@ -544,7 +544,7 @@ private theorem Tally.block {a s t : BeaconState preset fork} {engine : Executio
       right; right
       have : 0 < whistle := by omega
       obtain ⟨v, member⟩ : slashed.Nonempty := by
-        rw [Finset.nonempty_iff_ne_empty]
+        rw [← Finset.ne_empty_iff_nonempty]
         intro empty
         rw [whistleEq, empty, Finset.sum_empty] at this
         exact Nat.lt_irrefl 0 this
@@ -923,7 +923,7 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
       obtain ⟨credit0, -, slash0⟩ := zero
       suffices empty : props = ∅ by rw [empty]; rfl
       by_contra nonempty
-      rcases tally.propsPos (Finset.nonempty_iff_ne_empty.mpr nonempty) with
+      rcases tally.propsPos (Finset.ne_empty_iff_nonempty.mp nonempty) with
         positive | positive | ⟨v, member⟩
       · omega
       · omega

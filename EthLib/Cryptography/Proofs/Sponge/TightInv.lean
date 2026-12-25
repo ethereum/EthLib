@@ -620,7 +620,7 @@ theorem not_visCons_or_usedCollision_of_diff (sel : Selector Dg E C Msg) {α : T
     {z} (hz : z ∈ support ((simulateQ (foldComb P iv sel) oa).run
       ((CState.init iv : CState Dg E C Msg), ∅))) :
     z.2.1.diff = true → ¬ VisCons z.2.1.sim ∨ UsedCollision P z.2.1.vis z.2.2 := by
-  have hI := simulateQ_run_preserves_inv_of_query (spec' := unifSpec) _
+  have hI := simulateQ_run_preserves_inv_of_query (m := OracleComp unifSpec) _
     (fun s => CombInvUsed P iv s.1 s.2)
     (fun t s hs z hz => combInvUsed_foldComb_step sel t s hs hz) oa _
     combInvUsed_init z hz

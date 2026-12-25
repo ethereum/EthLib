@@ -41,7 +41,8 @@ def blockSyncAggregateCalls {fork : Fork} (config : Config) (checks : SignatureC
 def _root_.EthLib.Consensus.Step.syncAggregateCallList {x y : ForkedBeaconState preset} :
     Step config checks x y → List (Array BLSPubkey × ByteArray × BLSSignature)
   | .slot _ => []
-  | .block engine signed _ _ => blockSyncAggregateCalls config checks engine x.state signed.message
+  | .block (fork := fork) (before := before) engine signed _ _ =>
+    blockSyncAggregateCalls config checks engine before signed.message
 
 /-- The sync aggregate calls of the steps of a run, in order. -/
 def _root_.EthLib.Consensus.Run.syncAggregateCallList {first last : ForkedBeaconState preset}

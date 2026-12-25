@@ -103,7 +103,7 @@ theorem nextDigestEpoch_eq_of_lt {config : Config} {epoch later next : Epoch}
     config.nextDigestEpoch later = some next := by
   obtain ⟨found, _, _⟩ := nextDigestEpoch_spec hnext
   unfold Config.nextDigestEpoch
-  rw [List.find?_congr (p₂ := fun start => decide (epoch < start)) fun start member => ?_]
+  rw [List.find?_congr (p₂ := fun start => decide (epoch < start)) rfl fun start member => ?_]
   · exact hnext
   · simp only [decide_eq_decide]
     refine ⟨UInt64.lt_of_le_of_lt from_, fun after => ?_⟩
@@ -248,7 +248,7 @@ theorem nextDigestEpoch_eq_none_of_le {config : Config} {epoch later : Epoch}
     omega
   have sameSide := sameSide_of_nextDigestEpoch_eq_none hnone from_ before
   unfold Config.nextDigestEpoch at hnone ⊢
-  rw [List.find?_congr (p₂ := fun start => decide (epoch < start)) fun start member => ?_]
+  rw [List.find?_congr (p₂ := fun start => decide (epoch < start)) rfl fun start member => ?_]
   · exact hnone
   · simp only [decide_eq_decide]
     refine ⟨UInt64.lt_of_le_of_lt from_, fun after => UInt64.not_le.mp fun early => ?_⟩
