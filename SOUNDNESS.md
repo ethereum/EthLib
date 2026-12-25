@@ -15188,7 +15188,7 @@ A reorganization during the download is not covered.
 An accepted answer of a snap peer gives a part of the state whose root was checked, as `State.PartOf` asks.
 At each address that an accepted AccountRange answer covers, it has the account of the state with its storage root, or neither has one (`accountAt?_of_verifyAccountRange`, `Execution/Proofs/Network/SnapRangePart.lean`).
 So the accounts that a node takes from it are a part of the state, and no covered account is missing (`partOf_of_verifyAccountRange`, same file).
-The part is on the addresses that the node reads, in a finite list.
+The part and the covered accounts are those of the addresses that the node reads, in a finite list.
 That part also has all slots of each listed address that the answer proves absent.
 This assumes that the state holds no word at an address without an account.
 The same holds for the words that a node takes from a StorageRanges answer, checked against the storage root of the account (`partOf_of_verifyStorageRanges`, same file).
@@ -15199,11 +15199,12 @@ The lists matter, since a node keeps its entries under hashes.
 A slot key has 32 bytes, as its hash has, so another key with the same hash likely exists.
 The node reads the word of the first key at the second one, where the state has none.
 No search finds such a key, so the theorems speak only of the keys that the node reads.
+The list of addresses keeps the search for two addresses with one hash on the objects at hand too.
 These facts hold at every fork, since they read no rule of a fork.
 An answer covers the hashes from the requested one to its last entry (`RangeAnswer.Covers`, same file).
 If the check shows that no key follows, it covers every hash from the requested one on.
 By the specification of snap, a proof of the starting hash prevents a reply that skips ahead ([GetAccountRange (0x00)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getaccountrange-0x00), Caveats).
-By the same section, a proof shows that no key follows the last entry, since the nodes to the right of its path are empty.
+By the same section, when no key follows the last entry, the proof shows it: the nodes to the right of its path are empty.
 The check proves this.
 So an accepted answer with a proof and no entry shows that the trie has no key from the requested hash on.
 An answer with no proof and no entry is the empty reply of a peer without the state, and it covers nothing.
@@ -15215,10 +15216,11 @@ Such an answer has the first entries from the requested hash on, with the proofs
 If no key follows, it has only the proof of the requested hash (`verifyAccountRange_complete_nil` and `verifyStorageRanges_complete_nil`, same file).
 It can also be a whole trie with no proof (`verifyAccountRange_whole` and `verifyStorageRanges_whole`, same file).
 The parts of several answers at one pivot, written one over the other, are one part of the state (`partOf_writePart`, `Execution/Proofs/Network/SnapSync.lean`).
-So if no answer gives a collision, the answers that a node accepts at a pivot meet the hypothesis of `agreesOn_snapSync` on its part there.
-No single theorem joins them.
+So if no answer gives a collision, the answers that a node accepts at a pivot should meet the hypothesis of `agreesOn_snapSync` on its part there.
+No theorem joins them.
+That join needs the root of the pivot header as the state root, and the assumption below in the form that these theorems take.
 `partOf_of_verifyAccountRange` assumes that the state holds no word at an address without an account.
-`agreesOn_snapSync` assumes this of the state of the first pivot, and each block keeps it (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+`agreesOn_snapSync` assumes this of the state of the first pivot, in another form (`EmptyAccountsHoldNoStorage`), and each block from Paris keeps it (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
 The transition of the pivot block checks the root in its header, against which the node checks its AccountRange answers.
 At the first pivot, a caller has to know the root.
 The storage root of an account must be the one at the block of the slots.

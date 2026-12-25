@@ -261,7 +261,7 @@ theorem partOf_of_verifyStorageRanges
     {answer : RangeAnswer} {index : Nat} {range : List (RangeEntry ByteArray)}
     -- The storage trie of the address has the entries `data`.
     (hdata : storageEntries (state.storage.getD address ∅) = .ok data)
-    -- The storage of the address has the root `root'`, which an accepted AccountRange answer gives.
+    -- The storage of the address has the root `root'`.
     (hroot : storageRoot keccak256 (state.storage.getD address ∅) = .ok root')
     -- The check accepts the answer against the requested roots.
     (hverify : verifyStorageRanges roots start slots proof = .ok answer)

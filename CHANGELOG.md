@@ -13,14 +13,14 @@ Not yet released.
   The only other case is a Keccak-256 collision at an address or a slot key that the answer covers.
   It is one of two trie nodes, of two addresses or of two slot keys (`CollidesInRange`, new, `Execution/Proofs/Network/SnapRangePart.lean`).
   At each covered address, the answer has the account of the state with its storage root, or neither has one (`accountAt?_of_verifyAccountRange`, new, same file).
-  So the accounts that the node takes are a part of the state, and no covered account is missing (`partOf_of_verifyAccountRange`, new, same file).
+  So the accounts that the node takes are a part of the state, and no listed account that the answer covers is missing (`partOf_of_verifyAccountRange`, new, same file).
   The part is on the addresses that the node reads, in a finite list, and the collision is at one of them.
   That part also has all slots of each listed address that the answer proves absent.
   This assumes that the state holds no word at an address without an account.
   `partOf_of_verifyStorageRanges` (new, same file) says the same of the words of one account on a finite list of slot keys, checked against its storage root.
   An answer covers the hashes from the requested one to its last entry, or every hash from the requested one on if no key follows (`RangeAnswer.Covers`, new, same file).
   In a StorageRanges answer, each range but the last covers every slot key, and the last one starts at 0 when the request names several accounts (`RangeAnswer.CoversSlot`, new, same file).
-  So an accepted answer with a proof and no entry shows that the trie has no key from the requested hash on.
+  So an accepted answer with a proof and no entry shows that the trie has no key from the requested hash on, up to a collision.
   The empty reply of a peer without the state covers nothing.
   `accountAt?` and `wordAt?` (new, same file) read an answer at an address and at a slot key.
   Two parts of one state, written one over the other, are a part of it that covers both (`partOf_writePart`, new, `Execution/Proofs/Network/SnapSync.lean`).
