@@ -125,6 +125,7 @@ public import EthLib.Consensus.RemoteSigningApi.Endpoints
 public import EthLib.Consensus.RemoteSigningApi.SigningRoot
 public import EthLib.Consensus.ReqResp.Bounds
 public import EthLib.Consensus.ReqResp.Chunk
+public import EthLib.Consensus.ReqResp.ColumnServing
 public import EthLib.Consensus.ReqResp.Concurrency
 public import EthLib.Consensus.ReqResp.EnvelopeServing
 public import EthLib.Consensus.ReqResp.Handshake
