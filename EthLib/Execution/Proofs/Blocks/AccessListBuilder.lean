@@ -121,6 +121,20 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
       (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : CodeChange)) (·.blockAccessIndex)
         fun _ _ => rfl)
 
+/-! ## The entries of the list -/
+
+/-- An entry is in the built list exactly when it is that of a record. -/
+theorem AccessListBuilder.mem_build_iff {b : AccessListBuilder} {entry : AccountChanges} :
+    entry ∈ b.build ↔ ∃ (address : Address) (r : AccountRecord),
+      b.accounts[address]? = some r ∧ r.toChanges address = entry := by
+  simp only [build, List.mem_mergeSort, List.mem_map, Prod.exists,
+    Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some]
+
+/-- The entry of each record is in the list. -/
+theorem AccessListBuilder.toChanges_mem_build {b : AccessListBuilder} {address : Address}
+    {r : AccountRecord} (h : b.accounts[address]? = some r) : r.toChanges address ∈ b.build :=
+  mem_build_iff.mpr ⟨address, r, h, rfl⟩
+
 /-! ## The order of the accounts -/
 
 /-- The accounts of every built list ascend by address. -/
@@ -144,7 +158,7 @@ theorem acceptsToken_build (b : AccessListBuilder) (gasLimit : Nat) :
     check b.build gasLimit = .ok () ↔ itemCount b.build ≤ gasLimit / ITEM_COST := by
   rw [check_eq_ok_iff, ← checkAddresses_eq_ok_iff]
   refine ⟨fun h => h.2.2, fun h => ⟨fun a ha => ?_, checkAddresses_build b, h⟩⟩
-  obtain ⟨⟨address, r⟩, -, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp ha)
+  obtain ⟨address, r, -, rfl⟩ := AccessListBuilder.mem_build_iff.mp ha
   exact checkAccount_toChanges address r
 
 /-! ## Changes and writes that change nothing -/
