@@ -232,8 +232,9 @@ theorem nonce_gt_of_mem_build
     (hfork : .dencun ≤ fork)
     -- The body of the block runs from the block state `start` and gives `output`.
     (h : applyBody config env block start = .ok output)
-    -- Take an entry of the list that its builder gives, and a nonce that the entry records.
+    -- Take an entry of the list that its builder gives.
     {changes : AccountChanges} (listed : changes ∈ output.body.accessListBuilder.build)
+    -- Take a nonce that the entry records.
     {change : NonceChange} (recorded : change ∈ changes.nonceChanges) :
     -- The nonce is above the nonce of the account before the block.
     ((TransactionState.ofBlock start).getAccount changes.address).nonce < change.nonce := by

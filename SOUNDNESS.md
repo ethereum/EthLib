@@ -3560,8 +3560,10 @@ Each of them is above the nonce that the account had before the block (`nonce_gt
 Only the rise needs a body with fewer than `2^32 - 1` transactions, so that its positions ascend.
 A list records the nonce after a position only when it differs from the nonce before the position ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#nonce)).
 No step of a block from Dencun lowers a nonce, so a recorded nonce is above each one before it.
-From Glamsterdam, a header holds the hash of its list, and a received header may hold the hash of a list that the body does not build.
-A list with a nonce of 0, or with two nonces of one entry that do not rise, is never the list that a body builds, and this shows without a run of the block.
+From Glamsterdam, a header holds the hash of its list.
+A received header may hold the hash of a list that the body does not build.
+No body from Dencun builds a list with a nonce of 0, or with two nonces of one entry that do not rise.
+Such a list is wrong, and this shows without a run of the block.
 It shows only some wrong lists: an entry with the nonces 1 and then 3 rises, even where the block gives 1 and then 2.
 EIP-7928 asks for no such check, and the checks of a list alone (`BlockAccessList.check`, `Execution/Blocks/BlockAccessList.lean`) do not make it.
 
