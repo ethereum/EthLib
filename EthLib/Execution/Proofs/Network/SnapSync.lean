@@ -63,6 +63,75 @@ theorem getCode_writePart (state part : State) (hash : Hash32) :
   simp only [TransactionState.getCode, TransactionState.ofBlock, Std.ExtTreeMap.getElem?_empty]
   rfl
 
+/-- A word that a node stores after a download comes from the part, or the node stored it before. -/
+private theorem slot_writePart {state part : State} {address : Address} {key : Bytes32}
+    {word : U256} (held : StorageMap.slot (writePart state part).storage address key = some word) :
+    StorageMap.slot part.storage address key = some word ∨
+      StorageMap.slot state.storage address key = some word := by
+  simp only [writePart, BlockState.applyChanges, StorageMap.slot] at held ⊢
+  rw [getElem?_foldl_of_step (F := fun _ slots old =>
+    let merged := BlockState.applySlots (old.getD ∅) slots
+    if merged.isEmpty then none else some merged)] at held
+  · simp only [getElem?_foldl_erase, Std.ExtTreeSet.not_mem_empty, ↓reduceIte] at held
+    cases new : part.storage[address]? with
+    | none => exact .inr (by simpa [new] using held)
+    | some slots =>
+      have merged : (BlockState.applySlots (state.storage[address]?.getD ∅) slots)[key]? =
+          some word := by
+        simp only [new] at held
+        split at held
+        · cases held
+        · exact held
+      rw [BlockState.getElem?_applySlots] at merged
+      cases written : slots[key]? with
+      | some value =>
+        by_cases zero : value = 0 <;> simp [written, zero] at merged
+        exact .inl (by simp [written, merged])
+      | none =>
+        refine .inr ?_
+        cases old : state.storage[address]? <;> simp_all
+  · intro acc k v k'
+    by_cases hk : k = k' <;> split <;> simp_all [Std.ExtTreeMap.getElem?_erase,
+      Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getD_eq_getD_getElem?]
+
+/-- Two parts of one state, written one over the other, are a part of it on both sets.
+
+So a node can take in several answers at one block. -/
+theorem partOf_writePart {part other whole : State} {account more : Address → Prop}
+    {slot moreSlots : Address → Bytes32 → Prop} (first : part.PartOf account slot whole)
+    (second : other.PartOf more moreSlots whole) :
+    (writePart part other).PartOf (fun address => account address ∨ more address)
+      (fun address key => slot address key ∨ moreSlots address key) whole := by
+  refine ⟨fun address found held => ?_, fun address key word held => ?_,
+    ⟨fun address asked => ?_, fun address key asked => ?_⟩⟩
+  · rw [getAccountOptional_writePart] at held
+    cases new : other.getAccountOptional address with
+    | some account => exact second.accounts address found (by simpa [new] using held)
+    | none => exact first.accounts address found (by simpa [new] using held)
+  · exact (slot_writePart held).elim (second.words address key word) (first.words address key word)
+  · rw [getAccountOptional_writePart]
+    cases new : other.getAccountOptional address with
+    | some account => exact second.accounts address account new
+    | none =>
+      refine asked.elim (first.complete.account address) fun asked => ?_
+      -- The state has no account there, so the first part has none.
+      have missing := (second.complete.account address asked).trans new
+      cases old : part.getAccountOptional address with
+      | none => exact missing
+      | some account => cases missing.symm.trans (first.accounts address account old)
+  · rw [getStorage_writePart]
+    cases new : StorageMap.slot other.storage address key with
+    | some word => exact second.words address key word new
+    | none =>
+      refine asked.elim (first.complete.slot address key) fun asked => ?_
+      -- The state has the word 0 there, and so has the first part.
+      have zero : whole.getStorage address key = 0 :=
+        (second.complete.slot address key asked).trans (by simp [State.getStorage, new])
+      cases old : StorageMap.slot part.storage address key with
+      | none => exact zero.trans (by simp [State.getStorage, old])
+      | some word =>
+        exact (first.words address key word old).trans (by simp [State.getStorage, old])
+
 /-! ## What the node holds at a block -/
 
 /-- The account at an address, or the empty account. -/
