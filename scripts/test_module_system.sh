@@ -62,6 +62,9 @@ module
 public import Provider
 public theorem consumer : True := proofOnly
 EOF
+# The checks below read what Lake compiles.
+# With the artifact cache on, Lake can restore a module from an earlier run instead of compiling it.
+export LAKE_ARTIFACT_CACHE=false
 (cd "$module_test_dir" && lake build --wfail) > "$module_test_dir/first.log" 2>&1
 cp "$module_test_dir/.lake/build/lib/lean/Provider.olean" "$module_test_dir/public-before.olean"
 cp "$module_test_dir/.lake/build/lib/lean/Provider.olean.private" "$module_test_dir/private-before.olean"
