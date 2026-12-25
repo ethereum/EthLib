@@ -1561,12 +1561,12 @@ theorem mem_getActiveValidatorIndices_of_getBeaconCommittee {state : BeaconState
   obtain ⟨_, _, _, _, _, _, committeeOk⟩ := getBeaconCommittee_ok computed
   simpa using mem_of_computeCommittee committeeOk mem
 
-/-- No validator is in two beacon committees of one epoch, for a registry of any size. -/
+/-- No validator is in two beacon committees of one epoch, without the registry limit. -/
 theorem eq_of_mem_beaconCommittees {state : BeaconState preset fork}
     {firstSlot secondSlot : Slot} {firstIndex secondIndex : CommitteeIndex}
     -- The two slots are in one epoch.
     (sameEpoch : computeEpochAtSlot preset firstSlot = computeEpochAtSlot preset secondSlot)
-    -- The first index is below the count of committees per slot of the epoch.
+    -- The first index is below the count of committees per slot of the epoch of its slot.
     (firstLt : firstIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot))
     -- The second index is below the count of committees per slot of the epoch of its slot.
     (secondLt :
@@ -1588,7 +1588,7 @@ theorem eq_of_mem_beaconCommittees {state : BeaconState preset fork}
     firstSlot = secondSlot ∧
       -- The indices are equal.
       firstIndex = secondIndex := by
-  -- A committee with a value read the active indices with the check, so none repeats.
+  -- A committee with a value comes from the checked read, so no active index repeats.
   have nodup : (getActiveValidatorIndices state
       (computeEpochAtSlot preset firstSlot)).toArray.toList.Nodup := by
     have checked := getActiveValidatorIndicesChecked_of_getBeaconCommittee first
@@ -1658,7 +1658,7 @@ theorem eq_of_mem_beaconCommittees {state : BeaconState preset fork}
   rw [← Nat.div_add_mod firstSlot.toNat length, ← Nat.div_add_mod secondSlot.toNat length,
     epochNat, sameMod]
 
-/-- No validator is in two committees of one epoch, for a registry within its limit. -/
+/-- No validator is in two committees of one epoch; the registry limit is kept for its callers. -/
 theorem eq_of_mem_getBeaconCommittee {state : BeaconState preset fork}
     -- The registry must stay within its limit.
     (within : state.RegistryWithinLimit) {firstSlot secondSlot : Slot}
