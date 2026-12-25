@@ -12,9 +12,12 @@ From Dencun, no step of a block lowers a nonce, so a recorded nonce is above the
 
 Before Dencun, a SELFDESTRUCT deletes its account, whose nonce then goes back to 0.
 
+From Dencun, it deletes only an account created in the same transaction ([EIP-6780][eip6780]).
+
 Source: [EIP-7928, Nonce][eip7928].
 
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#nonce
+[eip6780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6780.md#specification
 -/
 
 @[expose] public section
@@ -159,7 +162,7 @@ private theorem applyTransactions_rises (hfork : .dencun ≤ fork) {env : BlockE
 variable {config : ChainConfig} {env : BlockEnvironment fork} {block : Block fork Transaction}
   {start : BlockState} {output : BlockOutput fork}
 
-/-- From Dencun, the nonces that the builder holds after a body are above those before it.
+/-- From Dencun, the nonces that the builder holds after a body are above the nonce before it.
 
 They rise if the block has fewer than 2^32 - 1 transactions. -/
 private theorem applyBody_noncesRise (hfork : .dencun ≤ fork)
@@ -190,7 +193,7 @@ private theorem applyBody_noncesRise (hfork : .dencun ≤ fork)
       obtain ⟨history, same⟩ := beacon.join (nonceLe_systemCall hfork ran) joined
       exact ⟨history, same.trans zero⟩
     · exact noSecond pectra ▸ ⟨beacon, zero⟩
-  -- The transactions run at the positions 1 to n.
+  -- The `n` transactions run at the positions 1 to n.
   obtain ⟨txs, last⟩ := applyTransactions_rises hfork block.transactions 0
     ⟨run.started, .zero, 0, [], [], []⟩ run.txs calls
     (fun _ => by rw [zero]; exact Nat.le_refl _) (fun fit => by omega) run.txsOk
@@ -215,7 +218,11 @@ private theorem applyBody_noncesRise (hfork : .dencun ≤ fork)
 
 /-- From Dencun, the nonces of an entry rise from above the nonce of its account before the block.
 
-Only the rise needs fewer than 2^32 - 1 transactions, which each valid block from Fusaka has. -/
+Only the rise needs fewer than 2^32 - 1 transactions.
+
+From Fusaka, the block size cap of [EIP-7934][eip7934] gives that bound to each valid block.
+
+[eip7934]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7934.md#block-size-cap -/
 theorem nonces_rise_of_mem_build
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)

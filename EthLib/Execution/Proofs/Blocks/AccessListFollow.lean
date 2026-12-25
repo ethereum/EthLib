@@ -579,11 +579,19 @@ theorem recordCall_nonces {b b' : AccessListBuilder} {tx : TransactionState}
 
 It keeps every other balance change. -/
 private theorem recordCall_balances {b b' : AccessListBuilder} {tx : TransactionState}
-    (hrecord : b.recordCall tx = .ok b') (a : Address) (j : BlockAccessIndex) :
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
+    (hrecord : b.recordCall tx = .ok b')
+    -- An address and a position.
+    (a : Address) (j : BlockAccessIndex) :
+    -- The balance change of `a` at `j` in `b'` depends on what the call wrote at `a`.
     (b'.balances a)[j]? = match tx.accountWrites[a]? with
+      -- With a write, the position of `b` holds the balance written, if it differs from the start.
       | some w => if j = b.blockAccessIndex then
           (if (b.positionStartAccount a).balance ≠ (w.getD EMPTY_ACCOUNT).balance then
-            some (w.getD EMPTY_ACCOUNT).balance else none) else (b.balances a)[j]?
+            some (w.getD EMPTY_ACCOUNT).balance else none)
+          -- At any other position it is the change in `b`.
+          else (b.balances a)[j]?
+      -- With no write of `a`, it is the change in `b`.
       | none => (b.balances a)[j]? :=
   recordCall_field hrecord (·.balanceChanges) rfl (fun _ _ _ => rfl)
     (fun a w => if (b.positionStartAccount a).balance ≠ (w.getD EMPTY_ACCOUNT).balance then
@@ -599,11 +607,19 @@ It keeps every other code change.
 
 The code has changed when its hash differs from the hash at the start of the position. -/
 private theorem recordCall_codes {b b' : AccessListBuilder} {tx : TransactionState}
-    (hrecord : b.recordCall tx = .ok b') (a : Address) (j : BlockAccessIndex) :
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
+    (hrecord : b.recordCall tx = .ok b')
+    -- An address and a position.
+    (a : Address) (j : BlockAccessIndex) :
+    -- The code change of `a` at `j` in `b'` depends on what the call wrote at `a`.
     (b'.codes a)[j]? = match tx.accountWrites[a]? with
+      -- With a write whose code hash differs from the start, the position of `b` holds its code.
       | some w => if j = b.blockAccessIndex then
           (if (b.positionStartAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash then
-            (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption else none) else (b.codes a)[j]?
+            (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption else none)
+          -- At any other position it is the change in `b`.
+          else (b.codes a)[j]?
+      -- With no write of `a`, it is the change in `b`.
       | none => (b.codes a)[j]? :=
   recordCall_field hrecord (·.codeChanges) rfl (fun _ _ _ => rfl)
     (fun a w => if (b.positionStartAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash then
