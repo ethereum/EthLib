@@ -360,7 +360,7 @@ private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex} {payloadV
   rw [epochs, count] at below₂
   rw [← slot₁] at below₁ room
   rw [← slot₂] at below₂
-  obtain ⟨sameSlot, sameIndex⟩ := eq_of_mem_committees (slot₁.trans slot₂.symm) below₁ below₂
+  obtain ⟨sameSlot, sameIndex⟩ := eq_of_mem_beaconCommittees (slot₁.trans slot₂.symm) below₁ below₂
     room committee₁ committee₂ in₁ in₂
   -- The vote reads the target, the source and the head that the epoch fixes.
   --
