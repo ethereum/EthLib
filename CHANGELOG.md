@@ -9,10 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `eq_of_mem_beaconCommittees` (`Consensus/Proofs/Accessors.lean`) states that no validator is in two beacon committees of one epoch, without the registry limit ([#7299](https://github.com/ethereum/EthLib/pull/7299)).
-  It is the private theorem of `Consensus/Proofs/LivenessVotes.lean`, made public and moved.
+- In Lean, `eq_of_mem_beaconCommittees` (new, `Consensus/Proofs/Accessors.lean`) states that no validator is in two beacon committees of one epoch, without the registry limit ([#7299](https://github.com/ethereum/EthLib/pull/7299)).
   It still needs the active count times the committee count of the epoch to fit in 64 bits.
-  A committee with a value comes from a checked read of the active indices, so no index is active twice.
   `eq_of_mem_getBeaconCommittee` now follows from it and keeps its statement.
 
 - In Lean, from Gloas, a payment whose votes reach the quorum is released once, or a slashing of its proposer cancels it ([#7297](https://github.com/ethereum/EthLib/pull/7297), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
