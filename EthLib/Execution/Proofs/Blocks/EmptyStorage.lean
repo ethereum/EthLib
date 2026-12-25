@@ -11,6 +11,8 @@ Each step of the body of a block keeps every empty account free of storage, from
 
 So the block state before each transaction has it, as the refund of a transaction needs.
 
+So does a whole block, from the state before it to the state after it.
+
 Source: [EIP-7523][eip7523], which allows no empty account from Paris.
 
 [eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification
@@ -124,7 +126,9 @@ theorem emptyAccountsHoldNoStorage_applyBody {config : ChainConfig}
     EmptyAccountsHoldNoStorage output.block :=
   (bodyInvariant_emptyAccountsHoldNoStorage hfork).applyBody empty h
 
-/-- From Paris, a block keeps every empty or absent account free of storage words other than 0. -/
+/-- From Paris, a block keeps every empty or absent account free of storage words other than 0.
+
+Those after the block may be other accounts than those before it. -/
 theorem emptyAccountsHoldNoStorage_stateTransition {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The fork is Paris or later.
@@ -135,7 +139,7 @@ theorem emptyAccountsHoldNoStorage_stateTransition {chain : BlockChain}
         storageClears := ∅ })
     -- The block passes the transition, with the state `post` after it.
     (h : stateTransition chain block checkSeal = .ok post) :
-    -- Nor does one after the block.
+    -- After the block, no empty or absent account holds such a word either.
     EmptyAccountsHoldNoStorage
       { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ } := by

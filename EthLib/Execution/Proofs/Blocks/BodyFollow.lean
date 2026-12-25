@@ -264,7 +264,7 @@ theorem stateTransition_rebuild_upTo_of_wipeAllowed
 
 /-! ## The next block -/
 
-/-- Each code read has its hash, and no account with nonce 0 has that of a delegation indicator. -/
+/-- Each code read has its hash, and no account with nonce 0 has a delegation indicator's hash. -/
 private def CodesFit (tx : TransactionState) : Prop :=
   (∀ hash code, tx.getCode hash = .ok code → keccak256 code = hash) ∧ DelegationsHaveNonce tx
 
@@ -283,7 +283,9 @@ private theorem CodesFit.incorporate {tx : TransactionState} (fits : CodesFit tx
   fits.of_same (TransactionState.getCode_incorporateTxIntoBlock tx) fun address => by
     rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]; exact ⟨rfl, rfl⟩
 
-/-- From Dencun, the steps of a block body keep the property. -/
+/-- From Dencun, the steps of a block body keep the property.
+
+The tracking of the builder drops its property after the requests, so this pass is separate. -/
 private theorem bodyInvariant_codesFit {fork : Fork} (hfork : .dencun ≤ fork) :
     BodyInvariant fork (fun b => CodesFit (.ofBlock b.blockState))
       (fun before after => CodesFit before → CodesFit after) where

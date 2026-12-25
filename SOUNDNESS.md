@@ -14690,21 +14690,24 @@ This needs no hypothesis on storage without an account, since the root reads non
 The root covers the hash of each code, and not the code that a node stores under it.
 After any list, the state holds the code of the account at an address, if it held the code of the account there before (`exists_getCode_applyAccessList`, same file).
 Each code read still has the hash that it is read under, if that held before (`keccak256_eq_of_getCode_applyAccessList`, same file).
-These theorems are about one block.
-They do not cover the download itself.
-Nor do they cover the switch of the pivot block after a reorganization, where a node deletes entries and fetches them again.
 
 A node applies the lists of all the blocks that it missed, in block order.
 Take a run of blocks from Glamsterdam that each pass their transition, and for each block a list with the hash in its header.
 After the lists, the held part agrees with the state after the run (`ChainRunTo.agreesOn_foldl_applyAccessList`, `Execution/Proofs/Blocks/AccessListChain.lean`).
 The only other case is a collision of one of the lists with the one that its block built.
 The hypotheses on the state are on the state before the run alone, since a block keeps each of them.
-Each code still matches its hash, and still no account with nonce 0 has the code hash of a delegation indicator (`rebuildReady_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
-If no account is empty before a block, none is after it (`stateTransition_noEmptyAccount`, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
-If no empty or absent account holds a word of storage other than 0 before a block, none does after it (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+From Dencun, a block keeps each code matching its hash (`rebuildReady_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
+It also keeps every account with nonce 0 free of the code hash of a delegation indicator (same theorem).
+From Paris, if no account is empty before a block, none is after it (`stateTransition_noEmptyAccount`, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
+From Paris, if no empty or absent account holds a word of storage other than 0 before a block, none does after it (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
 The hypothesis on wiped storage is on each block.
 The held part is fixed during a run.
-EIP-8189 repeats the update at each new pivot (step 6), so a node that has downloaded more starts a new run with a larger part.
+EIP-8189 repeats the update for the blocks produced after a new pivot (step 6).
+The theorem applies again to that run, from the new pivot, with any held part that agrees with the state at that pivot.
+Its hypotheses on the state hold there, by the three theorems above, block by block.
+
+The theorems above, for one block or a run, do not cover the download itself.
+Nor do they cover the switch of the pivot block after a reorganization, where a node deletes entries and fetches them again.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 

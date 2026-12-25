@@ -10,7 +10,9 @@ From Glamsterdam, the lists of a run update the part of the state that a node ho
 
 The premises on the state are on the state before the run, since each block keeps them.
 
-Two premises are on each block: the hash of its list, and the storage that it wipes.
+Each block passes its transition, and three more premises are on it.
+
+They are its fork, the hash of its list, and the storage that it wipes.
 
 Source: [EIP-8189, Synchronization Algorithm][eip8189], steps 4 and 5.
 
@@ -29,9 +31,9 @@ open EthLib.Execution.Transactions
 
 /-- From Glamsterdam, the lists of a run of blocks update the part of the state that a node holds.
 
-After the lists, in block order, that part reads as in the state after the run.
+After the lists, in block order, that part agrees with the state after the run.
 
-Else the list given for some block collides with the one that the block built. -/
+Or the list given for some block collides with the one that the block built. -/
 theorem ChainRunTo.agreesOn_foldl_applyAccessList
     -- The chains before and after the run, its blocks, their lists and a state.
     {chain last : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}
