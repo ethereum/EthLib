@@ -14183,7 +14183,7 @@ The premise reads the quorum on the state before the slot step.
 `getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments` shows that this quorum equals the quorum read before the step of the payments, as `ReachesQuorum` reads it.
 That quorum must be at most the weight at the start of the run plus the stake of the voters.
 Then the slot step that ends that epoch releases the payment: it appends the payment to the builder pending withdrawals.
-A later payload then pays that withdrawal; no theorem here states that the queue drains.
+`Run.chargedWithdrawals_of_queued` below states when a run charges a queued withdrawal.
 The theorem assumes the facts on the payments at the last state.
 `PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
 
@@ -14213,10 +14213,32 @@ A block can slash its own proposer, which cancels the payment of that block.
 A first child that builds on its payload two or more epochs later still queues the value of the bid.
 That path reads only the latest bid, as noted above for the late path of the bid; no theorem here states this case.
 
+`Run.chargedWithdrawals_of_queued` (`Consensus/Proofs/Transition/WithdrawalRun.lean`) states when a run charges an entry that is in the queue of builder withdrawals at its start.
+Charged means that the block lists it among the withdrawals that the next payload must carry.
+Each block that builds on a full parent charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries of the queue, or all entries if there are fewer.
+The Gloas beacon chain specification sets that limit in `get_builder_withdrawals`.
+The Capella beacon chain specification sets `MAX_WITHDRAWALS_PER_PAYLOAD` to `2^4` on mainnet (§Presets, Execution), so such a block charges up to 15 entries.
+So on mainnet the first `n` entries of the queue are charged once `n / 15` such blocks follow, with the quotient rounded up.
+The run then charges one withdrawal for each of these entries, in the order of the queue, and no withdrawal answers for two entries.
+Each names the builder, the recipient and the amount of its entry.
+The match is by these values only.
+A withdrawal of the sweep of builders that names the same values can stand for an entry.
+Equal entries are told apart by their order.
+The theorem does not name the block or the withdrawal index that answers for an entry, or the slot that an entry comes from.
+`Run.builderPendingWithdrawals_drop_fullParentCount` (same file) shows that these entries leave the queue.
+The final queue is the original queue less its first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries for each such block, or less all of them, followed by later entries.
+The run stays within one fork, Gloas or later, so the theorems give no bound across a fork upgrade.
+They assume nothing on the votes or on dishonest validators, but they take the number of such blocks as given.
+They do not show that the balance of the builder covers the amount, that the next payload is delivered, or that the execution layer credits the recipient.
+For a payment released during the run, split the run at the release with `Run.append`.
+The number of blocks needed then depends on how many entries precede the payment, and no theorem here bounds that number.
+The queue itself need never become empty, since new entries can join its end.
+While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
+
 `Execution.sameSlot_of_headAtDeadline` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) derives the same-slot vote premise in the network model.
 Take honest validators assigned to a committee of the slot, whose up-to-date stores head the block at the attestation deadline of the slot.
 Each of their votes for a slot of that epoch that a block of the run carries is a same-slot vote for the block at the slot.
-`Execution.slotPaymentReleased_of_headAtDeadline` (same file) puts it into the release theorem above.
+`Execution.slotPaymentReleased_of_headAtDeadline` (same file) puts it into `Run.slotPaymentReleased_of_quorum`.
 Both assume `HonestEpochVotesSent`: every vote of one of these validators for a slot of the epoch of the slot that a block of the run carries is a statement of a message sent in the execution.
 It bundles the same four facts as `HonestVotesSent`, for every vote of that epoch rather than the votes for one block.
 They also assume that, when the slot is not 0, the state before each block of the run reads the block at the slot and another block at the slot before, so the slot is not empty.
