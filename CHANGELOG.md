@@ -27,7 +27,7 @@ Not yet released.
   Each of them is above the nonce that the account had before the block, so none is 0 (`nonce_ne_zero_of_mem_build`, new, same file).
   The theorems are about the list that a body builds.
   Only the rise needs a block with fewer than `2^32 - 1` transactions, as each valid block from Fusaka has.
-  A client can check on a list alone, without running the block, that the nonces rise and that none is 0.
+  So a list with a nonce of 0, or with two nonces of one entry that do not rise, belongs to no valid block.
   `AccessListBuilder.recordCall_nonces` (new, `Execution/Proofs/Blocks/AccessListFollow.lean`) gives the nonce changes that a builder holds after it records a call.
   `AccessListBuilder.mem_build_iff` (new, `Execution/Proofs/Blocks/AccessListBuilder.lean`) says that an entry is in the built list exactly when it is that of a record.
   `AccessListBuilder.toChanges_mem_build` follows from it, and moves there from `Execution/Proofs/Blocks/AccessListCoverage.lean`.

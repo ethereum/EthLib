@@ -2,7 +2,6 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.AccessListFollow
 public import EthLib.Execution.Proofs.Blocks.Replay
-public import EthLib.Execution.Proofs.Transactions.Inclusion
 
 /-!
 # Proofs: the nonces of an access list entry rise from above the nonce before the block
@@ -10,6 +9,8 @@ public import EthLib.Execution.Proofs.Transactions.Inclusion
 A list records the nonce after a position when it differs from the nonce before the position.
 
 From Dencun, no step of a block lowers a nonce, so a recorded nonce is above the one before.
+
+Before Dencun, a SELFDESTRUCT deletes its account, whose nonce then goes back to 0.
 
 Source: [EIP-7928, Nonce][eip7928].
 

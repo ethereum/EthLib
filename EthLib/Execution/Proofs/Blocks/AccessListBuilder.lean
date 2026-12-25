@@ -158,7 +158,7 @@ theorem acceptsToken_build (b : AccessListBuilder) (gasLimit : Nat) :
     check b.build gasLimit = .ok () ↔ itemCount b.build ≤ gasLimit / ITEM_COST := by
   rw [check_eq_ok_iff, ← checkAddresses_eq_ok_iff]
   refine ⟨fun h => h.2.2, fun h => ⟨fun a ha => ?_, checkAddresses_build b, h⟩⟩
-  obtain ⟨address, r, -, rfl⟩ := AccessListBuilder.mem_build_iff.mp ha
+  obtain ⟨⟨address, r⟩, -, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp ha)
   exact checkAccount_toChanges address r
 
 /-! ## Changes and writes that change nothing -/
