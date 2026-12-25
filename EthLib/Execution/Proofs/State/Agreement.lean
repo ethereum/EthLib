@@ -90,6 +90,22 @@ theorem mono {account account' : Address → Prop}
 
 end BlockState.AgreesOn
 
+/-- Two block states have the same accounts and words, and the same code of each account. -/
+abbrev BlockState.ReadsAlike (block other : BlockState) : Prop :=
+  BlockState.AgreesOn (fun _ => True) (fun _ _ => True)
+    -- The code hashes are those of the accounts, so a code that no account has may differ.
+    (fun codeHash => ∃ address,
+      ((TransactionState.ofBlock block).getAccount address).codeHash = codeHash) block other
+
+/-- Reading alike is symmetric. -/
+theorem BlockState.ReadsAlike.symm {block other : BlockState} (h : block.ReadsAlike other) :
+    other.ReadsAlike block := by
+  refine ⟨fun address _ => (h.account address trivial).symm,
+    fun address key _ => (h.slot address key trivial).symm, ?_⟩
+  rintro _ ⟨address, rfl⟩
+  refine (h.code _ ⟨address, ?_⟩).symm
+  simp only [TransactionState.getAccount, h.account address trivial]
+
 namespace TransactionState
 
 /-! ## Two states with the same tracker overlay -/

@@ -7246,6 +7246,32 @@ Not yet released.
   `flatten_splitRecords`, `length_le_of_mem_splitRecords`, `length_eq_of_mem_dropLast_splitRecords`, `length_splitNodes`, `mem_splitNodes_iff`, `valid_of_mem_splitNodes` and `acceptNodes_splitNodes` (new, `Networking/Proofs/Discv5/Exchange.lean`) state that the groups join back to the records, the size of each group, the number of messages, the form and validity of each message, and that a requester whose limit covers that number keeps every message.
   The Python function `discv5.split_nodes` (new) gives the encoded messages.
 
+- In Lean, from Dencun, transactions that run alone on a block access list and record its changes give the same output in order (`applyTransactions_of_applyTransactionsFromAccessList`, new, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
+  `applyTransactionsFromAccessList` (new, `Execution/Blocks/TransactionsFromAccessList.lean`) runs each transaction alone, on the state before the block with the changes that the list has at earlier positions.
+  EIP-7928 says that such a list enables parallel transaction validation, and a block has one from Glamsterdam.
+  The EIP gives no algorithm for parallel runs, so EthLib chooses this model.
+  On a list with the changes that the run in order records, the runs alone give the same output (`applyTransactionsFromAccessList_of_applyTransactions`, new, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
+  The only other case of both theorems is a Keccak-256 collision of two codes (`CodesCollide`, new, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
+  That case can fail: a state and the block state with no write on it have no such collision (`not_codesCollide_self`, new, same file).
+  Both theorems assume that, before the block, codes match hashes and no account with nonce 0 has a delegation.
+  They also assume that no account is empty, and that no empty or absent account holds a word of storage other than 0.
+  The state must hold the code of each account too.
+  Both exclude a creation at an account that holds storage with nonce 0 and no code.
+  Such a creation wipes the storage, and the list does not show it.
+  They cover the transactions, and neither the withdrawals nor the requests after them.
+  `BlockAccessList.upTo` moves to `Execution/Blocks/ApplyAccessList.lean` from `Execution/Proofs/Blocks/AccessListFollow.lean`, with the same full name.
+  No existing public statement changes.
+  The proofs add these declarations or make them public:
+  - `readsAlike_applyAccessList_of_applyTransactions` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`): a list with the changes of some transactions gives the state after them, or two codes collide.
+  - `BlockState.ReadsAlike` and `BlockState.ReadsAlike.symm` (new, `Execution/Proofs/State/Agreement.lean`): two block states have the same accounts, words and codes of accounts.
+  - `AccessListBuilder.SameChangesThrough.mono` and `AccessListBuilder.SameChangesThrough.of_accounts` (new, `Execution/Proofs/Blocks/AccessListFollow.lean`).
+  - `ExceptRel.foldlM` (new, `Base/Proofs/ExceptRel.lean`).
+  - `WipesIn`, `ClearsLe`, `WipesIn.of_clearsLe`, `mem_storageClears_incorporateTxIntoBlock`, `startSystemCalls_tracks`, `applyTransactions_tracks` and `applyTransactions_sameChangesThrough` (now public, `Execution/Proofs/Blocks/AccessListRebuild.lean`).
+  - `bodyInvariant_addsNoEmptyAccount` (now public, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
+  - `bodyInvariant_emptyAccountsHoldNoStorage` (now public, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+  - `bodyInvariant_hasCodes` (now public, `Execution/Proofs/Blocks/Codes.lean`).
+  - `checkInclusion_of_sender` (now public, `Execution/Proofs/Blocks/AccessListAgrees.lean`).
+
 - In Lean, from Fulu, `serveColumnsByRange` (new, `Consensus/ReqResp/ColumnServing.lean`) gives the answer of a node to a request for data column sidecars by range ([#7311](https://github.com/ethereum/EthLib/pull/7311)).
   For each of its first blocks in the range, the node serves every requested column that it holds, once, in increasing order of index.
   The node skips a requested column that it does not hold, a choice of EthLib, since the source does not name such a column.

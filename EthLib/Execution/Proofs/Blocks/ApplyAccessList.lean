@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Blocks.ApplyAccessList
 public import EthLib.Execution.Proofs.Blocks.BodyFollow
+public import EthLib.Execution.Proofs.Blocks.Codes
 public import EthLib.Execution.Proofs.Blocks.EmptyStorage
 public import EthLib.Execution.Proofs.State.Agreement
 import EthLib.Base.Proofs.ExtTreeMap
@@ -33,7 +34,7 @@ open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Evm
 open EthLib.Execution.State
-open EthLib.Execution.Transactions (EmptyAccountsHoldNoStorage Transaction)
+open EthLib.Execution.Transactions (EmptyAccountsHoldNoStorage HasCodes Transaction)
 open EthLib.Serialization.Rlp
 
 /-! ## One entry -/
@@ -372,52 +373,61 @@ private theorem eq_of_getD_eq {first second : Option Account}
     (same : first.getD EMPTY_ACCOUNT = second.getD EMPTY_ACCOUNT) : first = second := by
   cases first <;> cases second <;> simp_all
 
-/-- Take a list that a block builds and that rebuilds `post` from `pre` at an address.
+/-- The list of a builder names each address once, and writes each slot of an address once. -/
+private theorem nodup_build (builder : AccessListBuilder) :
+    (builder.build.map (·.address)).Nodup ∧
+      ∀ changes ∈ builder.build, (changes.storageChanges.map (·.slot)).Nodup := by
+  -- A built list passes the checks of EIP-7928, so its addresses and slots are distinct.
+  have checked := (acceptsToken_build builder
+    (BlockAccessList.itemCount builder.build * BlockAccessList.ITEM_COST)
+    ).mpr (Nat.le_of_eq (Nat.mul_div_cancel _ (by decide)).symm)
+  exact ⟨BlockAccessList.nodup_addresses_of_check checked, fun changes member =>
+    BlockAccessList.nodup_slots_of_checkAccount
+      (((BlockAccessList.check_eq_ok_iff _ _).mp checked).1 changes member)⟩
+
+/-- Take a list with distinct addresses and slots that rebuilds `post` from `pre` at an address.
 
 Applied to a state with the account of `pre` there, the list gives the account of `post` there.
 
 It turns a word of `pre` into that of `post`, or into 0 when `post` has no account there. -/
-private theorem reads_applyAccessList {pre post state : State} (builder : AccessListBuilder)
+private theorem reads_applyAccessList {pre post state : State} {bal : BlockAccessList}
     {address : Address}
+    -- The list names each address at most once, and writes each slot of an address at most once.
+    (distinct : (bal.map (·.address)).Nodup ∧
+      ∀ changes ∈ bal, (changes.storageChanges.map (·.slot)).Nodup)
     -- The state `pre` has no empty account there.
     (noEmpty : pre.getAccountOptional address ≠ some EMPTY_ACCOUNT)
     -- Nor does the state `post`.
     (noEmptyPost : post.getAccountOptional address ≠ some EMPTY_ACCOUNT)
     -- The list rebuilds the balance, the nonce, the code hash and the words there.
     (rebuilt : ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
-        builder.build.balanceAfter address
+        bal.balanceAfter address
           ((pre.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
       ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
-        builder.build.nonceAfter address
+        bal.nonceAfter address
           ((pre.getAccountOptional address).getD EMPTY_ACCOUNT).nonce ∧
       ((post.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
-        builder.build.codeHashAfter address
+        bal.codeHashAfter address
           ((pre.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash ∧
       ∀ key, post.getStorage address key =
-        builder.build.storageAfter address key (pre.getStorage address key))
+        bal.storageAfter address key (pre.getStorage address key))
     -- The state `state` has the account of `pre` there.
     (same : pre.getAccountOptional address = state.getAccountOptional address) :
     -- After the list, it has the account of `post` there.
     post.getAccountOptional address =
-        (applyAccessList state builder.build).getAccountOptional address ∧
+        (applyAccessList state bal).getAccountOptional address ∧
       -- Take a key that has the same word in `pre` and in `state`.
       ∀ key, pre.getStorage address key = state.getStorage address key →
         -- After the list, its word is that of `post`.
         post.getStorage address key =
-            (applyAccessList state builder.build).getStorage address key ∨
+            (applyAccessList state bal).getStorage address key ∨
           -- Else there is no account there, and its word is 0 after the list.
           post.getAccountOptional address = none ∧
-            (applyAccessList state builder.build).getStorage address key = 0 := by
+            (applyAccessList state bal).getStorage address key = 0 := by
   obtain ⟨balance, nonce, codeHash, words⟩ := rebuilt
-  -- A built list passes the checks of EIP-7928, so its addresses and slots are distinct.
-  have checked := (acceptsToken_build builder
-    (BlockAccessList.itemCount builder.build * BlockAccessList.ITEM_COST)
-    ).mpr (Nat.le_of_eq (Nat.mul_div_cancel _ (by decide)).symm)
-  have addresses := BlockAccessList.nodup_addresses_of_check checked
-  have slots := fun changes member => BlockAccessList.nodup_slots_of_checkAccount
-    (((BlockAccessList.check_eq_ok_iff _ _).mp checked).1 changes member)
+  obtain ⟨addresses, slots⟩ := distinct
   have account : post.getAccountOptional address =
-      (applyAccessList state builder.build).getAccountOptional address := by
+      (applyAccessList state bal).getAccountOptional address := by
     refine eq_of_getD_eq noEmptyPost
       (getAccountOptional_applyAccessList_ne_empty _ (same ▸ noEmpty)) ?_
     rw [getD_getAccountOptional_applyAccessList addresses, ← same, ← balance, ← nonce, ← codeHash]
@@ -496,7 +506,7 @@ theorem agreesOn_applyAccessList_of_stateTransition
   obtain ⟨hashes, output, hhashes, hbody, hhash, rebuilt⟩ :=
     stateTransition_rebuild_of_wipeAllowed hFork hcode hdelegations hwipes h
   rcases BlockAccessList.hash_binding hbal hhash with rfl | ⟨bytes, built, hbytes, hbuilt, hcollide⟩
-  · have reads := fun address held => reads_applyAccessList _ (noEmpty address)
+  · have reads := fun address held => reads_applyAccessList (nodup_build _) (noEmpty address)
       (stateTransition_noEmptyAccount paris noEmpty h address) (rebuilt address)
       (agrees.account address held)
     refine .inl ⟨fun address held => (reads address held).1, fun address key held => ?_⟩
@@ -550,7 +560,7 @@ theorem stateRoot_applyAccessList_of_stateTransition
   obtain ⟨hashes, output, hhashes, hbody, hhash, rebuilt⟩ :=
     stateTransition_rebuild_of_wipeAllowed hFork hcode hdelegations hwipes h
   rcases BlockAccessList.hash_binding hbal hhash with rfl | ⟨bytes, built, hbytes, hbuilt, hcollide⟩
-  · have reads := fun address => reads_applyAccessList _ (noEmpty address)
+  · have reads := fun address => reads_applyAccessList (nodup_build _) (noEmpty address)
       (stateTransition_noEmptyAccount (Nat.le_trans (by decide) hFork) noEmpty h address)
       (rebuilt address) rfl
     -- The transition checked the root of the state after the block against the header.
@@ -562,5 +572,154 @@ theorem stateRoot_applyAccessList_of_stateTransition
     simpa [show post.accounts[address]? = none from deleted.1] using
       Std.ExtTreeMap.mem_iff_isSome_getElem?.mp held
   · exact .inr ⟨hashes, output, bytes, built, hhashes, hbody, hbytes, hbuilt, hcollide⟩
+
+/-! ## The transactions of a block
+
+From Dencun, the changes of a list up to `n` give the state after the first `n` transactions. -/
+
+/-- The part of a built list up to a position names each address and each of its slots once too. -/
+private theorem nodup_build_upTo (builder : AccessListBuilder) (j : BlockAccessIndex) :
+    ((builder.build.upTo j).map (·.address)).Nodup ∧
+      ∀ changes ∈ builder.build.upTo j, (changes.storageChanges.map (·.slot)).Nodup := by
+  refine ⟨by simpa [BlockAccessList.upTo, Function.comp_def] using (nodup_build builder).1,
+    fun changes member => ?_⟩
+  obtain ⟨entry, listed, rfl⟩ := List.mem_map.mp member
+  simpa [Function.comp_def] using (nodup_build builder).2 entry listed
+
+/-- A block state and a state hold two codes under one hash, which are a Keccak-256 collision. -/
+def CodesCollide (block : BlockState) (state : State) : Prop :=
+  ∃ codeHash first second,
+    -- The block state holds `first` under the code hash.
+    (TransactionState.ofBlock block).getCode codeHash = .ok first ∧
+    -- The state holds `second` under it.
+    state.getCode codeHash = .ok second ∧
+    -- The two codes differ, and Keccak-256 gives them the same hash.
+    IsCollision keccak256 (first, second)
+
+/-- A state and the block state with no write on it hold the same codes, so the case can fail. -/
+theorem not_codesCollide_self (state : State) :
+    ¬CodesCollide
+      { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } state := by
+  rintro ⟨codeHash, first, second, held, claimed, distinct, -⟩
+  rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState, claimed] at held
+  exact distinct (Except.ok.inj held).symm
+
+/-- From Dencun, a list with the changes of some transactions gives the state after them.
+
+The transactions run in order, after the system calls at the start of a block.
+
+The only other case is a Keccak-256 collision of two codes. -/
+theorem readsAlike_applyAccessList_of_applyTransactions
+    -- The fork, the environment, the state before the block, the parent hash and the transactions.
+    {fork : Fork} {env : BlockEnvironment fork} {pre : State} {parentHash : Hash32}
+    {transactions : List Transaction}
+    -- The body after the system calls, the output of the transactions, and a builder.
+    {started : BodyState} {output : BodyOutput fork} {last : AccessListBuilder}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- Assumed of the state before, as on mainnet: no account is empty.
+    (noEmpty : pre.NoEmptyAccount)
+    -- Assumed of it too: no empty or absent account holds a word of storage other than 0.
+    (noStorage : EmptyAccountsHoldNoStorage
+      { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- Assumed of it too: it holds the code of each account.
+    (available : pre.HasCodes)
+    -- Assumed of it too: codes match hashes, no delegation at nonce 0.
+    (ready : RebuildReady pre
+      { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- There are fewer than 2^32 transactions, so each position fits in 32 bits.
+    (hlength : transactions.length < 2 ^ 32)
+    -- The system calls at the start run on that state, and give `started`.
+    (hstart : startSystemCalls env parentHash
+      (.init { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+               storageClears := ∅ }) = .ok started)
+    -- The transactions run in order, and give `output`.
+    (h : applyTransactions env started transactions = .ok output)
+    -- Each account whose storage they wipe had a nonzero nonce or code, or no storage, in `pre`.
+    --
+    -- At any other account, the list does not show that the storage is gone.
+    (hwipes : ∀ address ∈ output.block.storageClears, WipeAllowed pre address)
+    -- The builder `last` holds the changes that they record.
+    (same : last.SameChangesThrough (UInt32.ofNat transactions.length)
+      output.body.accessListBuilder) :
+    -- Case 1: the block state reads as the list gives it.
+    output.block.ReadsAlike
+        { preState := applyAccessList pre (last.build.upTo (UInt32.ofNat transactions.length))
+          accountWrites := ∅, storageWrites := ∅, codeWrites := ∅, storageClears := ∅ } ∨
+      -- Case 2: two codes are a Keccak-256 collision.
+      CodesCollide output.block
+        (applyAccessList pre (last.build.upTo (UInt32.ofNat transactions.length))) := by
+  refine Classical.or_iff_not_imp_right.mpr fun free => ?_
+  have paris : .paris ≤ fork := Nat.le_trans (by decide) hfork
+  -- The builder follows the block through the system calls and the transactions.
+  have keeps := keepsFollowable_rebuildReady hfork pre env
+  obtain ⟨startReady, -, startTracks, startIndex⟩ :=
+    startSystemCalls_tracks (base := ⟨pre, ∅, ∅, ∅, ∅⟩) keeps ready hstart
+  obtain ⟨after, later, tracks, index⟩ := applyTransactions_tracks (base := ⟨pre, ∅, ∅, ∅, ∅⟩)
+    keeps transactions 0 ⟨started, .zero, 0, [], [], []⟩ output startReady
+    (by rw [startIndex]; exact Nat.le_refl _) (by omega) h
+  have follows := tracks hwipes
+    (startTracks (WipesIn.of_clearsLe hwipes later) (AccessListBuilder.Tracks.init _))
+  have hindex : output.body.accessListBuilder.blockAccessIndex ≤
+      UInt32.ofNat transactions.length := by
+    rw [UInt32.le_iff_toNat_le, UInt32.toNat_ofNat_of_lt' hlength]
+    omega
+  -- The calls keep the other properties that are assumed of the state before.
+  have noEmptyAfter : output.block.applyChanges.NoEmptyAccount := fun address empty => by
+    have adds := bodyInvariant_addsNoEmptyAccount paris (.ofBlock ⟨pre, ∅, ∅, ∅, ∅⟩)
+    rw [BlockState.getAccountOptional_applyChanges] at empty
+    have held := adds.applyTransactions (adds.startSystemCalls (.refl _) hstart) h address empty
+    rw [← BlockState.getAccountOptional_applyChanges, BlockState.applyChanges_ofPreState] at held
+    exact noEmpty address held
+  have noStorageAfter : EmptyAccountsHoldNoStorage output.block :=
+    emptyAccountsHoldNoStorage_applyTransactions paris
+      ((bodyInvariant_emptyAccountsHoldNoStorage paris).startSystemCalls noStorage hstart) h
+  have availableAfter : HasCodes (.ofBlock output.block) := bodyInvariant_hasCodes.applyTransactions
+    (bodyInvariant_hasCodes.startSystemCalls
+      ((State.hasCodes_ofState_iff pre).mpr available) hstart) h
+  -- So the list turns the accounts and words of `pre` into those of the block state.
+  have reads := fun address => reads_applyAccessList (pre := pre) (state := pre)
+    (post := output.block.applyChanges)
+    (nodup_build_upTo last (UInt32.ofNat transactions.length)) (noEmpty address)
+    (noEmptyAfter address) (by
+      rw [BlockState.getAccountOptional_applyChanges]
+      refine ⟨follows.balance_build_upTo hindex same address,
+        follows.nonce_build_upTo hindex same address,
+        follows.codeHash_build_upTo hindex same address, fun key => ?_⟩
+      rw [BlockState.getStorage_applyChanges]
+      exact follows.storage_build_upTo hindex same address key) rfl
+  refine ⟨fun address _ => ?_, fun address key _ => ?_, ?_⟩
+  · rw [← BlockState.getAccountOptional_applyChanges, BlockState.applyChanges_ofPreState,
+      ← BlockState.getAccountOptional_applyChanges, (reads address).1]
+  · rw [← BlockState.getStorage_applyChanges, BlockState.applyChanges_ofPreState,
+      ← BlockState.getStorage_applyChanges]
+    refine ((reads address).2 key rfl).elim Eq.symm fun ⟨absent, word⟩ => ?_
+    -- The transactions leave no word at an address without an account, so the word is 0 there too.
+    rw [BlockState.getAccountOptional_applyChanges] at absent
+    rw [word, BlockState.getStorage_applyChanges]
+    exact (noStorageAfter address
+      (by simp [TransactionState.EmptyAt, TransactionState.getAccount, absent, EMPTY_ACCOUNT])
+      key).symm
+  · rintro _ ⟨address, rfl⟩
+    obtain ⟨first, held⟩ := availableAfter address
+    obtain ⟨second, claimed⟩ : ∃ code,
+        (applyAccessList pre (last.build.upTo (UInt32.ofNat transactions.length))).getCode
+          ((TransactionState.ofBlock output.block).getAccount address).codeHash = .ok code := by
+      rw [TransactionState.getAccount, ← BlockState.getAccountOptional_applyChanges,
+        (reads address).1]
+      cases read : (applyAccessList pre
+          (last.build.upTo (UInt32.ofNat transactions.length))).getAccountOptional address with
+      | none => exact ⟨.empty, by simp [State.getCode, EMPTY_ACCOUNT]⟩
+      | some account => exact exists_getCode_applyAccessList _ (available address) read
+    rw [held, ← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState, claimed]
+    -- Both codes have the code hash of the account, so they are equal or collide.
+    refine congrArg Except.ok (Classical.byContradiction fun distinct => free
+      ⟨_, first, second, held, claimed, Ne.symm distinct, (after.code _ _ held).trans
+        (keccak256_eq_of_getCode_applyAccessList _ (fun codeHash code read => ?_) claimed).symm⟩)
+    exact ready.code codeHash code (by
+      rwa [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState])
 
 end EthLib.Execution.Blocks

@@ -80,6 +80,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.LowGas
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests
 public import EthLib.Execution.Proofs.Blocks.SystemCallFollow
+public import EthLib.Execution.Proofs.Blocks.TransactionsFromAccessList
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.TypedRoots
 public import EthLib.Execution.Proofs.Blocks.Unfold
