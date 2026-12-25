@@ -14135,9 +14135,10 @@ The theorem assumes the facts on the payments at the last state.
 
 `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum` (same file) drops the assumption that the payment is still open at the last state.
 It takes a positive amount at the start of the run, which is after the slot, and the facts on the payments there.
-The run stays in one fork from Gloas on, and each registry of its last state holds at most `2^40` entries.
+The run stays in one fork from Gloas on, an epoch has at least two slots, and each registry of its last state holds at most `2^40` entries.
 It gives the lists of the steps as a `PaymentChain` and the release of the last slot step.
-Each release in them appends its withdrawals to the queue exactly, so the outcome below is about the withdrawals that the steps append.
+Each release in them appends to the builder pending withdrawals exactly the withdrawals of the payments it releases, in order.
+So the outcome below is about the withdrawals that the steps append.
 Exactly one of two outcomes then holds at the end of the epoch after the slot.
 
 - The payment is released once.
@@ -14145,7 +14146,7 @@ Exactly one of two outcomes then holds at the end of the epoch after the slot.
   The withdrawal read at the start of the run joins the builder pending withdrawals.
 - No step releases the payment, and its proposer is slashed at the last state before that end.
   A proposer slashing or an attester slashing in a block of the run names the proposer.
-  Slashing a validator cancels each pending payment that names it, as EIP-7732 specifies.
+  Slashing a validator cancels each pending payment that names it, as [EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-payments) specifies.
   A slashing after the release changes nothing, since the withdrawal is already in the queue.
 
 In both cases the payment is closed at the end, so no later step releases it (`PaymentStep.keepsClosed`).
@@ -14154,7 +14155,8 @@ It does not derive that an honest proposer is not slashed.
 
 One case lies outside the theorem, since the payment then has no amount at the start of the run.
 A block can slash its own proposer, which cancels the payment of that block.
-A first child that builds on its payload two or more epochs later still queues the value of the bid, because that path reads only the latest bid.
+A first child that builds on its payload two or more epochs later still queues the value of the bid.
+That path reads only the latest bid, as noted above for the late path of the bid.
 
 `Execution.sameSlot_of_headAtDeadline` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) derives the same-slot vote premise in the network model.
 Take honest validators assigned to a committee of the slot, whose up-to-date stores head the block at the attestation deadline of the slot.
@@ -14179,12 +14181,9 @@ If the block includes the vote in the proposal epoch, the epoch step copies the 
 If a block of the following epoch first includes the vote, the vote sets the flag in that list directly.
 The flag stays there until the step that ends that epoch.
 
-`Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` (same file) has the network premises of that theorem.
-Its payment premises are those of `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum`.
-The amount and the facts on the payments hold at the start of the run, and the run stays in one fork.
-An epoch has two slots or more, and each registry holds at most `2^40` entries.
-It puts the votes into that theorem.
-So the payment of a proposer that no block slashes is released once, and its withdrawal is queued.
+`Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` (same file) has the network premises of `Execution.slotPaymentReleased_of_included_votes`.
+Its payment premises are those of `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum`, and it derives that theorem's flag and same-slot premises from the included votes.
+So the payment of a proposer that no block of the run slashes is released once, and its withdrawal is queued.
 This holds whether or not its payload is delivered, under the quorum premises in both cases.
 It assumes that the payment names the proposer of the proposal.
 

@@ -1,10 +1,11 @@
 module
 
 public import EthLib.Consensus.Proofs.PaymentWeight
-public import EthLib.Consensus.Proofs.Transition.PaymentFactsRun
+public import EthLib.Consensus.Proofs.Transition.PaymentReleaseRun
 public import EthLib.Consensus.Proofs.Transition.SlashedNames
 import EthLib.Consensus.Proofs.Preset
 import EthLib.Consensus.Proofs.Transition.EffectiveKept
+import EthLib.Consensus.Proofs.Transition.PaymentFactsRun
 import EthLib.Consensus.Proofs.Transition.RootLinks
 import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 
@@ -29,7 +30,7 @@ open Base
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- At the end of an epoch, a slot of the previous epoch reaches the quorum iff its weight does. -/
-private theorem reachesQuorum_iff {fork : Fork} {state after : BeaconState preset fork}
+private theorem advanceSlot_reachesQuorum_iff {fork : Fork} {state after : BeaconState preset fork}
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     -- The slot step takes `state` to `after`.
@@ -110,7 +111,8 @@ theorem advanceSlot_paymentRelease_iff {fork : Fork} {state after : BeaconState 
       (slot ∈ released ↔
         quorum.toNat ≤ (⟨fork, state⟩ : ForkedBeaconState preset).slotPaymentWeight slot) := by
   obtain ⟨released, release, -, -, pays⟩ := advanceSlot_release positive fresh paid genesis computed
-  obtain ⟨quorum, quorumOk, reaches⟩ := reachesQuorum_iff (gloas := gloas) computed ends following
+  obtain ⟨quorum, quorumOk, reaches⟩ :=
+    advanceSlot_reachesQuorum_iff (gloas := gloas) computed ends following
   exact ⟨quorum, released, quorumOk, release, (pays ends slot).trans reaches⟩
 
 /-- From Gloas, a payment that its new same-slot voters bring to the quorum is released.
@@ -149,7 +151,7 @@ theorem Run.slotPaymentReleased_of_quorum
         computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
         -- It is at the slot, and for the block of the slot, read before the block.
         data.slot = slot ∧ isAttestationSameSlot u.state data = .ok true)
-    -- Before each step of the run, each voter has an effective balance at least its balance.
+    -- Before each step of the run, each voter's effective balance is at least its given bound.
     (balanceLe : ∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
       ∀ validator, u.state.validators.data[i.toNat]? = some validator →
         balance i ≤ validator.effectiveBalance.toNat)
@@ -181,7 +183,8 @@ section Settlement
 variable {fork : Fork} {gloas : .glamsterdam ≤ fork}
 
 /-- The window holds the payment of a slot, with this withdrawal and this proposer. -/
-private def Owes (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) (slot : Slot)
+private def PaymentOwed (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (slot : Slot)
     (withdrawal : BuilderPendingWithdrawal) (proposer : ValidatorIndex) : Prop :=
   ∃ position, slotPaymentPosition state slot = some position ∧
     (paymentAt state gloas position.toNat).withdrawal = withdrawal ∧
@@ -189,10 +192,10 @@ private def Owes (state : BeaconState preset fork) (gloas : .glamsterdam ≤ for
 
 variable {slot : Slot} {withdrawal : BuilderPendingWithdrawal} {proposer : ValidatorIndex}
 
-/-- A step that keeps the slot and the read fields of the payment keeps it owed. -/
-private theorem Owes.of_read {state after : BeaconState preset fork}
+/-- A step that keeps the slot, and the withdrawal and proposer of the payment, keeps it owed. -/
+private theorem PaymentOwed.of_read {state after : BeaconState preset fork}
     -- The payment is owed at `state`.
-    (owed : Owes state gloas slot withdrawal proposer)
+    (owed : PaymentOwed state gloas slot withdrawal proposer)
     -- The slot stays.
     (slotEq : after.slot = state.slot)
     -- At the position of the slot, the withdrawal stays.
@@ -203,27 +206,27 @@ private theorem Owes.of_read {state after : BeaconState preset fork}
         (paymentAt after gloas position.toNat).proposerIndex =
           (paymentAt state gloas position.toNat).proposerIndex) :
     -- The payment is owed at `after`.
-    Owes after gloas slot withdrawal proposer := by
+    PaymentOwed after gloas slot withdrawal proposer := by
   obtain ⟨position, located, paid, named⟩ := owed
   obtain ⟨samePaid, sameNamed⟩ := read position located
   exact ⟨position, (slotPaymentPosition_congr slotEq slot).trans located, samePaid.trans paid,
     sameNamed.trans named⟩
 
 /-- A step that keeps the builder fields keeps the payment owed. -/
-private theorem Owes.of_frame {state after : BeaconState preset fork}
-    (owed : Owes state gloas slot withdrawal proposer) (frame : BuilderFrame state after) :
-    Owes after gloas slot withdrawal proposer :=
+private theorem PaymentOwed.of_frame {state after : BeaconState preset fork}
+    (owed : PaymentOwed state gloas slot withdrawal proposer) (frame : BuilderFrame state after) :
+    PaymentOwed after gloas slot withdrawal proposer :=
   owed.of_read frame.slot fun position _ => by simp only [frame.paymentAt, and_self]
 
 /-- An owed payment with an amount is in the window, and its withdrawal pays the slot. -/
-private theorem Owes.inWindow {state : BeaconState preset fork}
-    (owed : Owes state gloas slot withdrawal proposer) (amount : 0 < withdrawal.amount) :
+private theorem PaymentOwed.inWindow {state : BeaconState preset fork}
+    (owed : PaymentOwed state gloas slot withdrawal proposer) (amount : 0 < withdrawal.amount) :
     PaymentInWindow state gloas slot ∧ openWithdrawal state gloas slot = withdrawal := by
   obtain ⟨position, located, rfl, -⟩ := owed
   exact ⟨⟨position, located, amount⟩, by simp only [openWithdrawal, located, amount, ↓reduceIte]⟩
 
 /-- Steps inside a block that keep a payment owed, unless they slash its proposer. -/
-private structure Settles (gloas : .glamsterdam ≤ fork) (slot : Slot)
+private structure KeepsOwed (gloas : .glamsterdam ≤ fork) (slot : Slot)
     (withdrawal : BuilderPendingWithdrawal) (proposer : ValidatorIndex)
     (state after : BeaconState preset fork) : Prop where
   -- No step clears a slashed flag.
@@ -231,40 +234,33 @@ private structure Settles (gloas : .glamsterdam ≤ fork) (slot : Slot)
   -- No step brings the payment back into the window.
   window : PaymentInWindow after gloas slot → PaymentInWindow state gloas slot
   -- The payment stays owed.
-  owes : Owes state gloas slot withdrawal proposer → Owes after gloas slot withdrawal proposer ∨
+  owes : PaymentOwed state gloas slot withdrawal proposer →
+    PaymentOwed after gloas slot withdrawal proposer ∨
     -- Otherwise the steps slash the proposer, and the payment leaves the window.
     (slashedFlagAt after proposer.toNat = some true ∧
       slashedFlagAt state proposer.toNat ≠ some true ∧ ¬ PaymentInWindow after gloas slot)
 
-/-- A slashed flag set before a persistent step is set after it. -/
-private theorem slashedFlagAt_of_persistence {state after : BeaconState preset fork}
-    (kept : SlashedPersistence state after) {position : Nat}
-    (marked : slashedFlagAt state position = some true) :
-    slashedFlagAt after position = some true := by
-  obtain ⟨validator, found, flag⟩ := Option.map_eq_some_iff.mp marked
-  obtain ⟨later, read, set⟩ := kept position validator found flag
-  exact Option.map_eq_some_iff.mpr ⟨later, read, set⟩
-
-private theorem Settles.trans {first second third : BeaconState preset fork}
-    (one : Settles gloas slot withdrawal proposer first second)
-    (two : Settles gloas slot withdrawal proposer second third) :
-    Settles gloas slot withdrawal proposer first third where
+/-- Two runs of steps that each keep a payment owed, or cancel it, compose. -/
+private theorem KeepsOwed.trans {first second third : BeaconState preset fork}
+    (one : KeepsOwed gloas slot withdrawal proposer first second)
+    (two : KeepsOwed gloas slot withdrawal proposer second third) :
+    KeepsOwed gloas slot withdrawal proposer first third where
   slashed := one.slashed.trans two.slashed
   window := one.window ∘ two.window
   owes owed := by
     rcases one.owes owed with kept | ⟨marked, fresh, gone⟩
     · exact (two.owes kept).imp_right fun ⟨marked, fresh, gone⟩ =>
-        ⟨marked, fresh ∘ slashedFlagAt_of_persistence one.slashed, gone⟩
-    · exact .inr ⟨slashedFlagAt_of_persistence two.slashed marked, fresh, gone ∘ two.window⟩
+        ⟨marked, fresh ∘ one.slashed.slashedFlagAt_true, gone⟩
+    · exact .inr ⟨two.slashed.slashedFlagAt_true marked, fresh, gone ∘ two.window⟩
 
-/-- A step that keeps the slot and the read fields of each payment settles nothing. -/
-private theorem Settles.of_read {state after : BeaconState preset fork}
+/-- Keeping the slot, the slashed flags and each payment's withdrawal and proposer keeps it owed. -/
+private theorem KeepsOwed.of_read {state after : BeaconState preset fork}
     (slashed : SlashedPersistence state after) (slotEq : after.slot = state.slot)
     (read : ∀ position, (paymentAt after gloas position).withdrawal =
         (paymentAt state gloas position).withdrawal ∧
       (paymentAt after gloas position).proposerIndex =
         (paymentAt state gloas position).proposerIndex) :
-    Settles gloas slot withdrawal proposer state after where
+    KeepsOwed gloas slot withdrawal proposer state after where
   slashed := slashed
   window := by
     rintro ⟨position, located, amount⟩
@@ -272,22 +268,24 @@ private theorem Settles.of_read {state after : BeaconState preset fork}
       (read position.toNat).1 ▸ amount⟩
   owes owed := .inl (owed.of_read slotEq fun position _ => read position.toNat)
 
-private theorem Settles.refl (state : BeaconState preset fork) :
-    Settles gloas slot withdrawal proposer state state :=
+/-- No step keeps every payment owed. -/
+private theorem KeepsOwed.refl (state : BeaconState preset fork) :
+    KeepsOwed gloas slot withdrawal proposer state state :=
   .of_read (.refl state) rfl fun _ => ⟨rfl, rfl⟩
 
-private theorem Settles.of_frame {state after : BeaconState preset fork}
+/-- A step that keeps the builder fields and every slashed flag keeps each payment owed. -/
+private theorem KeepsOwed.of_frame {state after : BeaconState preset fork}
     (slashed : SlashedPersistence state after) (frame : BuilderFrame state after) :
-    Settles gloas slot withdrawal proposer state after :=
+    KeepsOwed gloas slot withdrawal proposer state after :=
   .of_read slashed frame.slot fun position => by simp only [frame.paymentAt, and_self]
 
 /-- Slashing a slashable validator keeps a payment owed, unless it is the proposer. -/
-private theorem Settles.of_slashValidator {state after : BeaconState preset fork}
+private theorem KeepsOwed.of_slashValidator {state after : BeaconState preset fork}
     {index : ValidatorIndex} {validator : Validator}
     (found : getValidator state index = .ok validator)
     (slashable : isSlashableValidator validator (getCurrentEpoch state) = true)
     (computed : slashValidator config state index = .ok after) :
-    Settles gloas slot withdrawal proposer state after := by
+    KeepsOwed gloas slot withdrawal proposer state after := by
   have frame := frame_slashValidator computed
   have persists : SlashedPersistence state after := .of_frame frame.toBlockFrame.toFrame
   have slotEq := (payloadInputs_slashValidator computed).slot
@@ -333,17 +331,17 @@ private theorem Settles.of_slashValidator {state after : BeaconState preset fork
       exact ⟨paid, named⟩
 
 /-- From Gloas, the operations of a block keep a payment owed, unless they slash its proposer. -/
-private theorem Settles.of_operations {state after : BeaconState preset fork}
+private theorem KeepsOwed.of_operations {state after : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     (computed : processOperations config checks state body parentSlot = .ok after) :
-    Settles gloas slot withdrawal proposer state after := by
+    KeepsOwed gloas slot withdrawal proposer state after := by
   obtain ⟨ops, rfl⟩ := processOperations_steps_of_gloas gloas computed
   rw [ops.result_eq_changed]
   have fold := fun {α : Type} {step : BeaconState preset fork → α → Except TransitionError _}
       {items : List α} {first last : BeaconState preset fork}
-      (each : ∀ s x t, step s x = .ok t → Settles gloas slot withdrawal proposer s t)
+      (each : ∀ s x t, step s x = .ok t → KeepsOwed gloas slot withdrawal proposer s t)
       (ok : items.foldlM step first = .ok last) =>
-    foldlM_ok_rel (Settles gloas slot withdrawal proposer) Settles.refl Settles.trans each ok
+    foldlM_ok_rel (KeepsOwed gloas slot withdrawal proposer) KeepsOwed.refl KeepsOwed.trans each ok
   refine (fold (fun _ _ _ ok => ?_) ops.proposerSlashedOk).trans <|
     (fold (fun _ _ _ ok => ?_) ops.attesterSlashedOk).trans <|
     (fold (fun _ _ _ ok => ?_) ops.attestedOk).trans <|
@@ -351,8 +349,9 @@ private theorem Settles.of_operations {state after : BeaconState preset fork}
     fold (fun _ _ _ ok => ?_) ops.changedOk
   · obtain ⟨run, rfl⟩ := processProposerSlashing_steps ok
     exact .of_slashValidator run.proposerOk run.slashable run.nextOk
-  · exact foldlM_slashIfSlashable_rel (Settles gloas slot withdrawal proposer) Settles.refl
-      Settles.trans (fun found slashable slashedOk => .of_slashValidator found slashable slashedOk)
+  · exact foldlM_slashIfSlashable_rel (KeepsOwed gloas slot withdrawal proposer) KeepsOwed.refl
+      KeepsOwed.trans
+      (fun found slashable slashedOk => .of_slashValidator found slashable slashedOk)
       (foldlM_slashIfSlashable_of_processAttesterSlashing ok)
   · exact .of_read (.of_frame (frame_processAttestation ok)) (frame_processAttestation ok).slot
       fun position => ⟨paymentAt_processAttestation_withdrawal ok position,
@@ -364,20 +363,20 @@ private theorem Settles.of_operations {state after : BeaconState preset fork}
     exact .of_frame persists (builderFrame_setValidator run.nextOk)
 
 /-- From Gloas, the parent payload keeps a payment owed, or queues its withdrawal. -/
-private theorem Owes.processParentExecutionPayload {state after : BeaconState preset fork}
+private theorem PaymentOwed.processParentExecutionPayload {state after : BeaconState preset fork}
     {body : BeaconBlockBody preset fork}
     -- The withdrawal has a positive amount.
     (amount : 0 < withdrawal.amount)
     -- The epoch has one slot or more, and the window of two epochs fits in 64 bits.
     (bounds : 1 ≤ preset.SLOTS_PER_EPOCH.toNat ∧ 2 * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The payment is owed at `state`.
-    (owed : Owes state gloas slot withdrawal proposer)
+    (owed : PaymentOwed state gloas slot withdrawal proposer)
     -- The step of the parent payload takes `state` to `after`.
     (computed : Consensus.processParentExecutionPayload config checks state gloas body =
       .ok after) :
     -- Either the payment stays owed.
-    Owes after gloas slot withdrawal proposer ∨
-      -- The payment is then that of the parent, and the payload queues its withdrawal alone.
+    PaymentOwed after gloas slot withdrawal proposer ∨
+      -- Or the payment is that of the parent, and the payload queues its withdrawal alone.
       (slot = state.latestBlockHeader.slot ∧
         (after.builderPendingWithdrawals gloas).data.toList =
           (state.builderPendingWithdrawals gloas).data.toList ++ [withdrawal]) := by
@@ -389,8 +388,8 @@ private theorem Owes.processParentExecutionPayload {state after : BeaconState pr
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
   obtain ⟨slotEq, payments, withdrawals, -⟩ := builderRequests_paymentFields buildersOk exitsOk
   have settledSlot : settled.slot = state.slot := by rw [settleParentPayment_eq settledOk]
-  have keep : Owes settled gloas slot withdrawal proposer →
-      Owes exited gloas slot withdrawal proposer := fun held =>
+  have keep : PaymentOwed settled gloas slot withdrawal proposer →
+      PaymentOwed exited gloas slot withdrawal proposer := fun held =>
     held.of_read (slotEq.trans frame.slot) fun position _ => by
       simp only [paymentAt, payments, frame.payments, and_self]
   have queue : exited.builderPendingWithdrawals = settled.builderPendingWithdrawals :=
@@ -415,14 +414,14 @@ private theorem Owes.processParentExecutionPayload {state after : BeaconState pr
     split at settledOk <;> cases settledOk <;> exact .inl (keep ⟨position, located, paid, named⟩)
 
 /-- From Gloas, a block after the slot keeps a payment owed, unless it queues or cancels it. -/
-private theorem Owes.processBlock {engine : ExecutionEngine preset fork}
+private theorem PaymentOwed.processBlock {engine : ExecutionEngine preset fork}
     {state after parented : BeaconState preset fork} {block : BeaconBlock preset fork}
     -- The withdrawal has a positive amount.
     (amount : 0 < withdrawal.amount)
     -- The epoch has one slot or more, and the window of two epochs fits in 64 bits.
     (bounds : 1 ≤ preset.SLOTS_PER_EPOCH.toNat ∧ 2 * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The payment is owed at `state`.
-    (owed : Owes state gloas slot withdrawal proposer)
+    (owed : PaymentOwed state gloas slot withdrawal proposer)
     -- The block is after the slot of the payment.
     (started : slot < state.slot)
     -- The block takes `state` to `after`.
@@ -431,8 +430,8 @@ private theorem Owes.processBlock {engine : ExecutionEngine preset fork}
     (parentOk : Consensus.processParentExecutionPayload config checks state gloas block.body =
       .ok parented) :
     -- Either the payment stays owed.
-    Owes after gloas slot withdrawal proposer ∨
-      -- The payload of the parent queues the withdrawal.
+    PaymentOwed after gloas slot withdrawal proposer ∨
+      -- Or the payment is that of the parent, and the parent payload queues its withdrawal.
       (slot = state.latestBlockHeader.slot ∧
         (parented.builderPendingWithdrawals gloas).data.toList =
           (state.builderPendingWithdrawals gloas).data.toList ++ [withdrawal]) ∨
@@ -453,24 +452,24 @@ private theorem Owes.processBlock {engine : ExecutionEngine preset fork}
   have withdrawnOk := execution.withdrawnOk (Nat.le_trans (by decide) gloas)
   have parentSlot := (payloadInputs_processParentExecutionPayload parentOk).slot
   -- The header, the withdrawals and the bid keep the payment of each older slot.
-  have headed : Owes run.input.headed gloas slot withdrawal proposer ∧
+  have headed : PaymentOwed run.input.headed gloas slot withdrawal proposer ∧
       run.input.headed.slot = state.slot := by
     obtain ⟨_, _, same⟩ := processBlockHeader_eq run.input.headedOk
     rw [same]
     exact ⟨kept, parentSlot⟩
   have withdrawnSlot := (payloadInputs_processWithdrawals withdrawnOk).slot
-  have withdrawn : Owes execution.withdrawn gloas slot withdrawal proposer :=
+  have withdrawn : PaymentOwed execution.withdrawn gloas slot withdrawal proposer :=
     headed.1.of_read withdrawnSlot fun position _ => by
       simp only [paymentAt, processWithdrawals_payments gloas withdrawnOk, and_self]
   have other : slot ≠ execution.withdrawn.slot := by
     rw [withdrawnSlot, headed.2]
     exact UInt64.ne_of_lt started
-  have bidded : Owes execution.result gloas slot withdrawal proposer :=
+  have bidded : PaymentOwed execution.result gloas slot withdrawal proposer :=
     withdrawn.of_read (payloadInputs_processExecutionPayloadBid (execution.bidOk gloas)).slot
       fun position located => by
         simp only [paymentAt_processExecutionPayloadBid_of_ne (execution.bidOk gloas) other located,
           and_self]
-  have voted : Owes run.input.voted gloas slot withdrawal proposer := by
+  have voted : PaymentOwed run.input.voted gloas slot withdrawal proposer := by
     have revealed : BuilderFrame execution.result run.input.revealed := by
       obtain ⟨_, same⟩ := processRandao_eq revealedOk
       rw [same]
@@ -483,20 +482,20 @@ private theorem Owes.processBlock {engine : ExecutionEngine preset fork}
   have synced := run.syncedOk altair
   have first : SlashedPersistence state run.input.voted :=
     .of_frame (frame_operationsInput (.of_run run.input)).toFrame
-  have last : Settles gloas slot withdrawal proposer run.input.voted run.result :=
-    (Settles.of_operations run.operatedOk).trans
+  have last : KeepsOwed gloas slot withdrawal proposer run.input.voted run.result :=
+    (KeepsOwed.of_operations run.operatedOk).trans
       (.of_frame (.of_frame (frame_processSyncAggregate synced).toFrame)
         (builderFrame_processSyncAggregate synced))
   exact (last.owes voted).imp_right fun ⟨marked, fresh, gone⟩ =>
-    .inr ⟨marked, fresh ∘ slashedFlagAt_of_persistence first, gone⟩
+    .inr ⟨marked, fresh ∘ first.slashedFlagAt_true, gone⟩
 
 /-- From Gloas, a slot step keeps a payment owed while its epoch is in the window. -/
-private theorem Owes.advanceSlot {state after : BeaconState preset fork}
+private theorem PaymentOwed.advanceSlot {state after : BeaconState preset fork}
     (bounds : 1 ≤ preset.SLOTS_PER_EPOCH.toNat ∧ 2 * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    (owed : Owes state gloas slot withdrawal proposer) (started : slot < state.slot)
+    (owed : PaymentOwed state gloas slot withdrawal proposer) (started : slot < state.slot)
     (computed : Consensus.advanceSlot config checks state = .ok after)
     (recent : (getCurrentEpoch after).toNat ≤ (computeEpochAtSlot preset slot).toNat + 1) :
-    Owes after gloas slot withdrawal proposer := by
+    PaymentOwed after gloas slot withdrawal proposer := by
   obtain ⟨next, cached, sum, -, cachedFrame, ⟨inside, rfl⟩ |
     ⟨boundary, pending, paid, -, before, paidOk, tail⟩⟩ :=
       advanceSlot_builderSplit (gloas := gloas) computed
@@ -510,7 +509,7 @@ private theorem Owes.advanceSlot {state after : BeaconState preset fork}
   obtain ⟨-, -, -, shifted⟩ := processBuilderPendingPayments_spec paidOk
   obtain ⟨position, located, read⟩ := (owed.of_frame cachedFrame).of_frame before
   have pendingSlot : pending.slot = state.slot := before.slot.trans cachedFrame.slot
-  refine Owes.of_frame ?_ tail
+  refine PaymentOwed.of_frame ?_ tail
   have moved := nextSlot_epoch_of_boundary sum boundary
   have afterSlot : after.slot = next := tail.slot
   rw [getCurrentEpoch_toNat, afterSlot, moved] at recent
@@ -536,21 +535,21 @@ private theorem Owes.advanceSlot {state after : BeaconState preset fork}
   exact read
 
 /-- What steps from `first` to `last` do to a payment owed at `first`, by their lists. -/
-private inductive Outcome (gloas : .glamsterdam ≤ fork) (slot : Slot)
+private inductive PaymentOutcome (gloas : .glamsterdam ≤ fork) (slot : Slot)
     (withdrawal : BuilderPendingWithdrawal) (proposer : ValidatorIndex)
     (first last : BeaconState preset fork) (released : List Slot)
     (queued : List BuilderPendingWithdrawal) : Prop
   /-- They release the payment and queue its withdrawal. -/
   | paid (member : slot ∈ released) (listed : withdrawal ∈ queued)
   /-- They keep it owed. -/
-  | owed (held : Owes last gloas slot withdrawal proposer)
+  | owed (held : PaymentOwed last gloas slot withdrawal proposer)
   /-- They slash its proposer, and the payment closes with no release. -/
   | cancelled (marked : slashedFlagAt last proposer.toNat = some true)
       (fresh : slashedFlagAt first proposer.toNat ≠ some true) (unpaid : slot ∉ released)
       (closed : ¬ PaymentOpen last gloas slot)
 
 /-- One more step extends the outcome, by what it does to a payment that it does not release. -/
-private theorem Outcome.step {first second after : BeaconState preset fork}
+private theorem PaymentOutcome.step {first second after : BeaconState preset fork}
     {released more : List Slot} {queued : List BuilderPendingWithdrawal}
     -- The withdrawal has a positive amount.
     (amount : 0 < withdrawal.amount)
@@ -565,15 +564,15 @@ private theorem Outcome.step {first second after : BeaconState preset fork}
     -- Neither does the last one.
     (later : SlashedPersistence second after)
     -- The outcome of the steps to `second` is known.
-    (known : Outcome gloas slot withdrawal proposer first second released queued)
+    (known : PaymentOutcome gloas slot withdrawal proposer first second released queued)
     -- An owed payment that the last step does not release stays owed.
-    (effect : Owes second gloas slot withdrawal proposer → slot ∉ more →
-      Owes after gloas slot withdrawal proposer ∨
+    (effect : PaymentOwed second gloas slot withdrawal proposer → slot ∉ more →
+      PaymentOwed after gloas slot withdrawal proposer ∨
         -- Otherwise the last step slashes the proposer, and the payment closes.
         (slashedFlagAt after proposer.toNat = some true ∧
           slashedFlagAt second proposer.toNat ≠ some true ∧ ¬ PaymentOpen after gloas slot)) :
     -- The outcome holds for all the steps, with both lists extended.
-    Outcome gloas slot withdrawal proposer first after (released ++ more)
+    PaymentOutcome gloas slot withdrawal proposer first after (released ++ more)
       (queued ++ more.map (openWithdrawal second gloas)) := by
   rcases known with ⟨paid, listed⟩ | held | ⟨marked, fresh, unpaid, closed⟩
   · exact .paid (List.mem_append_left _ paid) (List.mem_append_left _ listed)
@@ -583,24 +582,25 @@ private theorem Outcome.step {first second after : BeaconState preset fork}
         (List.mem_append_right _ (List.mem_map.mpr ⟨slot, now, pays⟩))
     rcases effect held now with kept | ⟨marked, fresh, closed⟩
     · exact .owed kept
-    refine .cancelled marked (fresh ∘ slashedFlagAt_of_persistence before) ?_ closed
+    refine .cancelled marked (fresh ∘ before.slashedFlagAt_true) ?_ closed
     -- A payment that an earlier step released is closed, so the owed one is not released.
     exact fun member => (List.mem_append.mp member).elim
       (fun old => run.closed slot old (.inl window)) now
-  · refine .cancelled (slashedFlagAt_of_persistence later marked) fresh ?_
+  · refine .cancelled (later.slashedFlagAt_true marked) fresh ?_
       (step.keepsClosed closed started)
     exact fun member => (List.mem_append.mp member).elim unpaid
       fun now => closed (step.opened slot now)
 
 /-- Slots and blocks after the slot, up to the end of the next epoch, have one of the outcomes. -/
-private theorem Owes.paymentChain {first last : BeaconState preset fork} {released : List Slot}
+private theorem PaymentOwed.paymentChain {first last : BeaconState preset fork}
+    {released : List Slot}
     {queued : List BuilderPendingWithdrawal}
     -- The withdrawal has a positive amount.
     (amount : 0 < withdrawal.amount)
     -- The epoch has one slot or more, and the window of two epochs fits in 64 bits.
     (bounds : 1 ≤ preset.SLOTS_PER_EPOCH.toNat ∧ 2 * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The payment is owed at `first`.
-    (owed : Owes first gloas slot withdrawal proposer)
+    (owed : PaymentOwed first gloas slot withdrawal proposer)
     -- The run starts after the slot of the payment.
     (started : slot < first.slot)
     -- Slots and blocks lead from `first` to `last`.
@@ -608,14 +608,14 @@ private theorem Owes.paymentChain {first last : BeaconState preset fork} {releas
     -- The run ends at most one epoch after the slot.
     (recent : (getCurrentEpoch last).toNat ≤ (computeEpochAtSlot preset slot).toNat + 1) :
     -- The payment is released, stays owed, or is cancelled by a slashing.
-    Outcome gloas slot withdrawal proposer first last released queued := by
+    PaymentOutcome gloas slot withdrawal proposer first last released queued := by
   suffices holds : ∀ {last : ForkedBeaconState preset} {released : List Slot}
       {queued : List BuilderPendingWithdrawal},
       PaymentChain config checks ⟨fork, first⟩ last released queued →
       ∀ {after : BeaconState preset fork}, last = ⟨fork, after⟩ →
         SlashedPersistence first after ∧ first.slot ≤ after.slot ∧
           ((getCurrentEpoch after).toNat ≤ (computeEpochAtSlot preset slot).toNat + 1 →
-            Outcome gloas slot withdrawal proposer first after released queued) from
+            PaymentOutcome gloas slot withdrawal proposer first after released queued) from
     (holds chain rfl).2.2 recent
   intro last released queued chain
   induction chain with
@@ -674,9 +674,7 @@ private theorem Owes.paymentChain {first last : BeaconState preset fork} {releas
 
 end Settlement
 
-/-- From Gloas, a payment whose voters can bring it to the quorum is released once, or cancelled.
-
-A step up to the end of the next epoch releases it, unless a slashing of its proposer cancels it. -/
+/-- From Gloas, a payment at quorum is released once, or a slashing of its proposer cancels it. -/
 theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
     -- The preset has a payment quorum of at least one gwei.
     (positive : preset.PaymentQuorumPositive)
@@ -710,7 +708,7 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
         computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
         -- It is at the slot, and for the block of the slot, read before the block.
         data.slot = slot ∧ isAttestationSameSlot u.state data = .ok true)
-    -- Before each step of the run, each voter has an effective balance at least its balance.
+    -- Before each step of the run, each voter's effective balance is at least its given bound.
     (balanceLe : ∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
       ∀ validator, u.state.validators.data[i.toNat]? = some validator →
         balance i ≤ validator.effectiveBalance.toNat)
@@ -757,7 +755,8 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
   have step := PaymentStep.of_release release closes
   have whole := (chain.paymentRun gloas).step step
   obtain ⟨position, located, amount⟩ := funded
-  have owed : Owes first gloas slot (paymentAt first gloas position.toNat).withdrawal proposer :=
+  have owed :
+      PaymentOwed first gloas slot (paymentAt first gloas position.toNat).withdrawal proposer :=
     ⟨position, located, rfl, named position located⟩
   rw [(owed.inWindow amount).2]
   refine ⟨released, queued, more, chain, release, pays ends, ?_⟩
@@ -776,7 +775,8 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
       exact UInt64.lt_iff_toNat_lt.mp stays
     have bound := run.slotPaymentWeight_ge slot apart gloas started still voters balance
       unflagged flagged sameSlot balanceLe
-    obtain ⟨quorum, quorumOk, enough⟩ := reachesQuorum_iff (gloas := gloas) computed ends following
+    obtain ⟨quorum, quorumOk, enough⟩ :=
+      advanceSlot_reachesQuorum_iff (gloas := gloas) computed ends following
     have now : slot ∈ more :=
       (pays ends slot).mpr (enough.mpr (Nat.le_trans (reaches quorum quorumOk) bound))
     obtain ⟨shut, count⟩ := once (List.mem_append_right _ now)

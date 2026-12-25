@@ -180,7 +180,7 @@ theorem Execution.slotPaymentReleased_of_headAtDeadline
       ⟨voted.1, voted.2.2⟩)
     balanceLe holds computed ends following reaches
 
-/-- A target vote that a run includes leaves a nonzero flag to the end of the next epoch. -/
+/-- A target vote that a run includes leaves a nonzero flag at a last state in the next epoch. -/
 private theorem _root_.EthLib.Consensus.Run.slotEpochFlags_of_included
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -422,9 +422,7 @@ theorem Execution.headAtDeadline_of_synchronous_proposal :
   rw [← same, status]
   exact payload parentHead extend chosen decision
 
-/-- With votes at quorum included in time, a timely proposal has its payment released once.
-
-This holds whether or not the payload is delivered, unless a block slashes the proposer first. -/
+/-- With votes at quorum included, a timely proposal's payment is released once, or cancelled. -/
 theorem Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes
     -- The payment quorum is at least one gwei.
     (positive : preset.PaymentQuorumPositive)

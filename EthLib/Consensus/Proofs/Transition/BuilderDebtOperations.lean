@@ -293,6 +293,28 @@ theorem paymentAt_recordPaymentWeight_withdrawal {gloas : .glamsterdam ≤ fork}
   cases (after.builderPendingPayments gloas).elements[position]? <;>
     cases (state.builderPendingPayments gloas).elements[position]? <;> simp
 
+/-- Weighing a payment keeps the proposer that each payment names. -/
+theorem paymentAt_recordPaymentWeight_proposerIndex {gloas : .glamsterdam ≤ fork}
+    {data : AttestationData} {current : Bool} {before updated : EpochParticipation preset fork}
+    {attesters : List ValidatorIndex}
+    (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after)
+    (position : Nat) :
+    (paymentAt after gloas position).proposerIndex =
+      (paymentAt state gloas position).proposerIndex := by
+  unfold recordPaymentWeight at computed
+  dsimp only at computed
+  split at computed
+  rotate_left
+  · cases computed
+  rename_i inside
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, _, _, _, rfl⟩ := computed
+  rw [paymentAt_set (state := state) rfl]
+  split
+  · rename_i same
+    rw [same, paymentAt_of_lt inside]
+  · rfl
+
 /-- Weighing a payment keeps each payment at another position. -/
 theorem paymentAt_recordPaymentWeight_other {gloas : .glamsterdam ≤ fork}
     {data : AttestationData} {current : Bool} {before updated : EpochParticipation preset fork}
@@ -478,19 +500,7 @@ theorem paymentAt_processAttestation_proposerIndex {gloas : .glamsterdam ≤ for
   obtain ⟨raised, _, _, _, _, _, frame, -, -, weighed⟩ :=
     processAttestation_eq_recordPaymentWeight (gloas := gloas) computed
   rw [← frame.paymentAt gloas position]
-  unfold recordPaymentWeight at weighed
-  dsimp only at weighed
-  split at weighed
-  rotate_left
-  · cases weighed
-  rename_i inside
-  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at weighed
-  obtain ⟨_, _, _, _, rfl⟩ := weighed
-  rw [paymentAt_set (state := raised) rfl]
-  split
-  · rename_i same
-    rw [same, paymentAt_of_lt inside]
-  · rfl
+  exact paymentAt_recordPaymentWeight_proposerIndex weighed position
 
 /-- From Gloas, an attestation keeps the builder debt invariant once a block has run its header.
 
