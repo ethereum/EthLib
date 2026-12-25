@@ -4,7 +4,7 @@
 # An optional lakefile argument checks another configuration without editing this tree.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# The checks below read object files in the build directory.
+# The checks below read object and .olean files in the build directory.
 # With the artifact cache on, Lake can leave them in the cache unless it restores artifacts.
 export LAKE_RESTORE_ARTIFACTS=true
 export_proofs_dir=$(mktemp -d)
