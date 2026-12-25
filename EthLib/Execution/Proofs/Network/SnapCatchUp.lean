@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Network.SnapCatchUp
 public import EthLib.Execution.Proofs.Blocks.AccessListChain
+import EthLib.Base.Proofs.CodeInjective
 import EthLib.Base.Proofs.Forall2
 import EthLib.Execution.Proofs.Blocks.AccessListComplete
 import EthLib.Execution.Proofs.Network.Snap
@@ -34,6 +35,15 @@ open EthLib.Execution.Evm
 open EthLib.Execution.State
 open EthLib.Execution.Transactions
 open EthLib.Serialization.Rlp
+
+/-- Two errors with one code come from one constructor. -/
+theorem CatchUpError.code_injective (e₁ e₂ : CatchUpError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective CatchUpError.code
+
+/-- An error of an answer with access lists never has the code of a snap message error. -/
+theorem CatchUpError.code_ne_snap (e : CatchUpError) (r : SnapError) : e.code ≠ r.code := by
+  cases e <;> cases r <;> simp only [CatchUpError.code, SnapError.code] <;> decide
 
 /-- An entry of an answer is a Keccak-256 collision with the list that its block builds.
 

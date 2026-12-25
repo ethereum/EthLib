@@ -36,6 +36,18 @@ def access_lists_answer(request: bytes, response: bytes, expected: Sequence[byte
     return _native.snap_access_lists_answer(request, response, expected)
 
 
+def catch_up(state: bytes, response: bytes, expected: Sequence[bytes]) -> tuple[bytes, bytes, int]:
+    """Apply the lists of a BlockAccessLists `response` to a state, up to the first absent one."""
+    # The state is the one before the first requested block, with no empty account.
+    # Any other state passes every check, and can give a wrong root with no error.
+    # On a part of the state, the root is that of the part, and not the one in a header.
+    # The result is the state root, the state after these lists, and their number.
+    # Ask again from the block after the last list applied.
+    # The caller checks the headers that hold the `expected` hashes, and the request ID.
+    # An answer with a wrong list raises SnapError, and none of its lists is applied.
+    return _native.snap_catch_up(state, response, list(expected))
+
+
 def trie_nodes_answer(request: bytes, response: bytes) -> bool:
     """Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`."""
     return _native.snap_trie_nodes_answer(request, response)
@@ -90,6 +102,7 @@ __all__ = [
     "TRIE_NODES",
     "SnapError",
     "access_lists_answer",
+    "catch_up",
     "codes_answer",
     "decode_message",
     "full_account",

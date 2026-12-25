@@ -15359,6 +15359,29 @@
    "docstring":
    "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash.\n\nThe request is GetBlockAccessLists data, and the response BlockAccessLists data."},
   {"summary":
+   "Apply the block access lists of a snap/2 answer to a state, up to the first absent one.",
+   "signature":
+   "(state: bytes, response: bytes, expected: list[bytes] | tuple[bytes, ...]) -> tuple[bytes, bytes, int]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.Network.Snap.Exports.catchUpExport",
+   "method": "snap_catch_up",
+   "errors":
+   [{"type": "EthLib.Execution.Network.SnapError",
+     "codes":
+     [{"constructor": "unknownId", "code": 1},
+      {"constructor": "rlp", "code": 2},
+      {"constructor": "pathLength", "code": 5},
+      {"constructor": "compactPath", "code": 6},
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]},
+    {"type": "EthLib.Execution.Network.CatchUpError",
+     "codes":
+     [{"constructor": "wrongAnswer", "code": 9},
+      {"constructor": "decoding", "code": 10}]}],
+   "error_class": "SnapError",
+   "docstring":
+   "Apply the block access lists of a snap/2 answer to a state, up to the first absent one.\n\nIt takes the state before the first requested block, the BlockAccessLists data, and the list hashes.\n\nA part of that state gives its own root, and any other state can give a wrong root with no error.\n\nIt returns the state root, the accounts of the state as RLP, and the number of lists applied."},
+  {"summary":
    "Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`.",
    "signature": "(request: bytes, response: bytes) -> bool",
    "sequence_reader": null,
