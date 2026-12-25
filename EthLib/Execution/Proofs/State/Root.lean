@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.State.Root
+public import EthLib.Execution.State.Tracker
 public import EthLib.Execution.Proofs.Trie.Binding
 import EthLib.Execution.Proofs.State.Account
 
@@ -15,6 +16,8 @@ They also show that each root binds the words or the accounts under it.
 A 32-byte hash of byte strings has collisions, so no theorem can rule one out.
 
 The theorems give no bound on the cost of finding one.
+
+Two states with the same accounts and words have the same root, whatever codes they hold.
 -/
 
 @[expose] public section
@@ -58,21 +61,60 @@ theorem stateRoot_eq (hash : ByteArray → Hash32) (state : State) :
   simp only [stateRoot, stateRootM, stateEntries, ExceptT.run, exceptT_id_bind, except_bind_eq]
   rfl
 
+/-! ## States that read the same -/
+
+/-- The storage map of an address, read at a key with 0 for no entry, gives the state's word. -/
+theorem getD_storage (state : State) (address : Address) (key : Bytes32) :
+    (state.storage.getD address ∅).getD key 0 = state.getStorage address key := by
+  unfold State.getStorage StorageMap.slot
+  rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getD_eq_getD_getElem?]
+  cases state.storage[address]? <;> simp
+
+/-- Two storages with the same word at every key have the same storage root.
+
+A key that is not set has the word 0. -/
+theorem storageRoot_congr (hash : ByteArray → Hash32)
+    {storage1 storage2 : Std.ExtTreeMap Bytes32 U256}
+    (words : ∀ key : Bytes32, storage1.getD key 0 = storage2.getD key 0) :
+    storageRoot hash storage1 = storageRoot hash storage2 := by
+  -- The trie leaves a zero word out, and the two storages hold the same nonzero words.
+  have nonzero : storage1.filter (fun _ value => value != 0) =
+      storage2.filter (fun _ value => value != 0) := by
+    apply Std.ExtTreeMap.ext_getElem?
+    intro key
+    have word := words key
+    simp only [Std.ExtTreeMap.getD_eq_getD_getElem?] at word
+    simp only [Std.ExtTreeMap.getElem?_filter]
+    cases h1 : storage1[key]? <;> cases h2 : storage2[key]? <;> simp_all [Option.filter_some]
+  simp only [storageRoot_eq, storageEntries, nonzero]
+
+/-- Two states with the same accounts and the same words at each of them have the same state root.
+
+Their codes may differ, and so may their words at an address with no account. -/
+theorem stateRoot_congr (hash : ByteArray → Hash32) {state1 state2 : State}
+    -- Each address has the same account in both states, or none in both.
+    (accounts : ∀ address : Address, state1.accounts[address]? = state2.accounts[address]?)
+    -- At each address with an account, every key has the same word in both, 0 when it is not set.
+    (words : ∀ address ∈ state1.accounts, ∀ key : Bytes32,
+      (state1.storage.getD address ∅).getD key 0 = (state2.storage.getD address ∅).getD key 0) :
+    -- The two computations give the same root, or fail with the same error.
+    stateRoot hash state1 = stateRoot hash state2 := by
+  have entries : stateEntries hash state1 = stateEntries hash state2 := by
+    rw [stateEntries_eq, stateEntries_eq, ← Std.ExtTreeMap.ext_getElem? accounts]
+    refine mapM_congr fun entry member => ?_
+    have held : entry.1 ∈ state1.accounts := Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr
+      (Option.isSome_of_mem (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member))
+    rw [storageRoot_congr hash (words entry.1 held)]
+  rw [stateRoot_eq, stateRoot_eq, entries]
+
 /-! ## Zero words and the empty state -/
 
 /-- Setting a key to the word zero gives the storage root of removing the key. -/
 theorem storageRoot_insert_zero (hash : ByteArray → Hash32)
     (storage : Std.ExtTreeMap Bytes32 U256) (key : Bytes32) :
-    storageRoot hash (storage.insert key 0) = storageRoot hash (storage.erase key) := by
-  -- The trie leaves a zero word out, and the two storages hold the same nonzero words.
-  have hfilter : (storage.insert key 0).filter (fun _ value => value != 0) =
-      (storage.erase key).filter (fun _ value => value != 0) := by
-    apply Std.ExtTreeMap.ext_getElem?
-    intro other
-    simp only [Std.ExtTreeMap.getElem?_filter, Std.ExtTreeMap.getElem?_insert,
-      Std.ExtTreeMap.getElem?_erase]
-    split <;> simp [Option.filter_some]
-  simp only [storageRoot_eq, storageEntries, hfilter]
+    storageRoot hash (storage.insert key 0) = storageRoot hash (storage.erase key) :=
+  storageRoot_congr hash fun other => by
+    simp only [Std.ExtTreeMap.getD_insert, Std.ExtTreeMap.getD_erase]
 
 /-- The empty storage has the root of the empty trie, the hash of `0x80`. -/
 theorem storageRoot_empty (hash : ByteArray → Hash32) :
