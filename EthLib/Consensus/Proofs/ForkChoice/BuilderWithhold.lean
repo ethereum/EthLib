@@ -20,7 +20,7 @@ A block withheld from up-to-date honest stores at its deadline gets no honest vo
 
 If the dishonest stake of the slot is below the quorum, the next epoch's end does not pay it.
 
-No accepted child pays for it either, unless an envelope with its builder's valid signature arrived.
+Through then, no accepted child pays for it, unless an envelope with a valid builder signature came.
 
 [EIP-7732] states builder withhold safety under "Fork choice".
 
@@ -543,8 +543,9 @@ private def Spares (slot : Slot) {x y : ForkedBeaconState preset} : Step config 
   -- A slot step within the fork releases the payments of a list without the slot.
   | .slot _ => ∀ gloas : .glamsterdam ≤ x.fork, ∀ after : BeaconState preset x.fork,
     y = ⟨x.fork, after⟩ → ∃ released, PaymentRelease x.state after gloas released ∧
-      -- Each listed payment reaches the quorum.
-      (∀ other ∈ released, ReachesQuorum config checks x.state gloas other) ∧ slot ∉ released
+      -- An epoch end lists exactly the payments that reach the quorum, another slot none.
+      (∀ other, other ∈ released ↔ after.slot % preset.SLOTS_PER_EPOCH = 0 ∧
+        ReachesQuorum config checks x.state gloas other) ∧ slot ∉ released
   -- A block releases at most the payment of its parent, and not that of the slot.
   | .block (fork := fork) (before := before) (after := after) _ signed _ _ =>
     ∀ gloas : .glamsterdam ≤ fork, ∃ parented released,
@@ -625,9 +626,9 @@ private theorem paymentRun_of_emptyChild
           by_cases ends : state.slot % preset.SLOTS_PER_EPOCH = 0
           swap
           · rw [inside ends] at release
-            exact ⟨[], release, nofun, nofun⟩
-          refine ⟨released, release, fun other member => (atEnd ends other).mp member,
-            fun now => ?_⟩
+            exact ⟨[], release, fun _ => ⟨nofun, fun ⟨now, _⟩ => absurd now ends⟩, nofun⟩
+          refine ⟨released, release,
+            fun other => (atEnd ends other).trans (and_iff_right ends).symm, fun now => ?_⟩
           -- An epoch end that pays the slot is the second one after it, past the end of the run.
           obtain ⟨_, _, _, position, -, -, -, located, early, -⟩ := (atEnd ends _).mp now
           have mapped := slotPaymentPosition_map_toNat positive.slotsPerEpoch_bounds before
@@ -683,7 +684,7 @@ private theorem paymentRun_of_emptyChild
 
 Withheld means that one honest store got no envelope for it with a valid builder signature.
 
-That store must hold each block of the run built on the late block.
+That store must hold each block of the run whose parent is the late block.
 
 The dishonest stake of the slot must be below the quorum. -/
 theorem Execution.paymentNotReleased_of_withheld
@@ -702,7 +703,7 @@ theorem Execution.paymentNotReleased_of_withheld
     (found : ((e.world k).state follower).blocks[root]? = some block)
     -- It holds the state after that block.
     (stored : ((e.world k).state follower).blockStates[root]? = some post)
-    -- The late block comes after the anchor block.
+    -- The late block is not the anchor block, and comes after it.
     (afterAnchor : anchorBlock.slot < block.slot)
     -- Assume its state root is not zero, so the chain records `root` for it.
     --
@@ -761,8 +762,11 @@ theorem Execution.paymentNotReleased_of_withheld
     (∀ (u w : BeaconState preset fork) ok,
       run.Contains (.slot (before := ⟨fork, u⟩) (after := ⟨fork, w⟩) ok) →
         ∃ released, PaymentRelease u w gloas released ∧
-          -- Each listed payment reaches the quorum, and the list does not hold the late block.
-          (∀ slot ∈ released, ReachesQuorum config checks u gloas slot) ∧ block.slot ∉ released) ∧
+          -- An epoch end lists exactly the payments that reach the quorum, another slot none.
+          (∀ slot, slot ∈ released ↔ w.slot % preset.SLOTS_PER_EPOCH = 0 ∧
+            ReachesQuorum config checks u gloas slot) ∧
+          -- The list does not hold the late block.
+          block.slot ∉ released) ∧
       -- Each block of the run releases the payments of a list, by the payload of its parent.
       (∀ (u w : BeaconState preset fork) engine signed due ok,
         run.Contains (.block (before := u) (after := w) engine signed due ok) →
