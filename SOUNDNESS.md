@@ -14821,6 +14821,57 @@ Between Spurious Dragon and Dencun, the count of 28 rests on the argument of EIP
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
 
+A block access list also enables parallel transaction validation ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#abstract)).
+The EIP gives no algorithm for parallel runs, and each client chooses its own, so the proofs state a model (`applyTransactionsFromAccessList`, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
+Each transaction runs alone, on the state before the block with the changes that the list has at earlier positions.
+The system calls at the start have position 0, and the transactions have the positions from 1 ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment)).
+No run reads a write of another one, so a client can run them at the same time.
+The check of the gas that the block has left goes from run to run, in the order of the block.
+The model also passes one builder of the list from run to run.
+A client can give each run a builder of its own and join the records, since each run writes only at its own position.
+No theorem says that the joined records are those of the model.
+
+The list is a claim, so these runs can start from wrong values.
+The type of a list allows any claim, and the protocol gives a client a list whose hash is in the header ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-structure-modification)).
+A header can hold the hash of a wrong list, so that hash alone does not make the runs right.
+From Dencun, runs alone that record the changes of their list match the run in order (`applyTransactions_of_applyTransactionsFromAccessList`, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
+In order, the transactions then give the same gas, receipts, logs and results, and their builder holds the same records.
+The state after them reads as the state before the block with the changes of the list up to the last transaction.
+The theorem compares only changes up to the last transaction, so it says nothing of the reads that the list claims.
+The converse holds too (`applyTransactionsFromAccessList_of_applyTransactions`, same file).
+On a list with the changes that the run in order records, the runs alone give the same output.
+The only other case of both theorems is a Keccak-256 collision of two codes (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
+
+A client that processes a block builds the actual list, and compares it with the claimed one ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#engine-api)).
+The actual list also holds the changes of the withdrawals and the requests, which come after the transactions.
+Those steps change nothing that the builder holds at earlier positions (`recordCall_sameChangesThrough`, `Execution/Proofs/Blocks/AccessListFollow.lean`).
+So when the lists are equal, the runs alone recorded the changes that the claimed list has.
+Both theorems stop at the last transaction, so neither says that the block is valid.
+The withdrawals and each call to a request contract run alike on two block states that agree on what they read.
+`withdrawalState_agrees` and `checkedSystemCall_agrees` (`Execution/Proofs/Blocks/CallsAgree.lean`) prove that for each step alone, and no theorem joins them for the rest of the block.
+
+Both theorems assume that no account of the state before the block is empty.
+An entry of the list that leaves an account empty deletes it (`applyAccessList`, below), so a run alone finds no account there.
+If such an account signs an authorization, the two runs charge it differently.
+Up to BPO5, only the run in order refunds the authority, which has an account ([EIP-7702](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior)).
+From Glamsterdam, only the run alone pays the state gas of a new account ([EIP-2780](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing)).
+EIP-7523 states that no chain past Paris has an empty account ([EIP-7523](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification)).
+Both theorems also assume that no empty or absent account holds a word of storage other than 0.
+Such an entry also deletes the words at an address without an account.
+If such an address delegates to code that reads one of these words, the run alone reads 0.
+A state trie holds storage only under an account, so the state of a chain has no such word.
+Both theorems also assume that the state holds the code of each account (`State.HasCodes`, `Execution/Proofs/Blocks/Codes.lean`), which a block keeps (`stateTransition_hasCodes`, same file).
+The type of a state allows a missing code, and then a run alone can fail on a valid block.
+Both theorems need fewer than `2^32` transactions, as each block from Fusaka that passes its checks has (`length_transactions_lt_of_checkBlock`, `Execution/Proofs/Blocks/Transition.lean`).
+The other hypotheses are those of the rebuild above.
+
+One of them is the hypothesis on wiped storage (`WipeAllowed`).
+A creation at an account that holds storage with nonce 0 and no code wipes that storage, and the list does not show it.
+A later transaction that runs alone then still reads the old words.
+So runs alone can confirm a wrong list there, and refuse the right one.
+The first theorem takes the hypothesis on the runs alone, so a client can check it on its own runs.
+On mainnet, only the 28 accounts above have that shape, and no creation reaches one of them without a spent nonce or a Keccak-256 preimage.
+
 A node that syncs over snap/2 does not run the blocks that it missed ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
 It checks the list of each block against its header, and applies the list while it still downloads the state.
 So it applies the list to the part of the state that it holds, and it verifies the state root at the end.

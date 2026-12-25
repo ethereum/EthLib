@@ -131,7 +131,7 @@ theorem systemCall_ne_missingCode (env : BlockEnvironment fork) {block : BlockSt
 /-- The steps of a block body keep the code of each account available.
 
 A step relates a transaction state that holds every code to one that holds every code. -/
-private theorem bodyInvariant_hasCodes :
+theorem bodyInvariant_hasCodes :
     BodyInvariant fork (fun b => HasCodes (.ofBlock b.blockState))
       (fun a t => HasCodes a → HasCodes t) where
   refl _ := id

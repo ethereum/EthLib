@@ -48,7 +48,7 @@ theorem addsNoEmptyAccount_systemCall {env : BlockEnvironment fork} {block : Blo
     exact addsNoEmptyAccount_processMessageCall hfork hcall
 
 /-- From Paris, the steps of a block body add no empty account to the state `start`. -/
-private theorem bodyInvariant_addsNoEmptyAccount (hfork : .paris ≤ fork)
+theorem bodyInvariant_addsNoEmptyAccount (hfork : .paris ≤ fork)
     (start : TransactionState) :
     BodyInvariant fork (fun b => start.AddsNoEmptyAccount (.ofBlock b.blockState))
       TransactionState.AddsNoEmptyAccount where

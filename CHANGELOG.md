@@ -9,6 +9,31 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Dencun, transactions that run alone on a block access list and record its changes give the same output in order (`applyTransactions_of_applyTransactionsFromAccessList`, new, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`) ([#7318](https://github.com/ethereum/EthLib/pull/7318)).
+  `applyTransactionsFromAccessList` (new, same file) runs each transaction alone, on the state before the block with the changes that the list has at earlier positions.
+  EIP-7928 says that such a list enables parallel transaction validation, and a block has one from Glamsterdam.
+  The EIP gives no algorithm for parallel runs, and each client chooses its own, so this definition is a model in the proofs.
+  On a list with the changes that the run in order records, the runs alone give the same output (`applyTransactionsFromAccessList_of_applyTransactions`, new, same file).
+  The only other case of both theorems is a Keccak-256 collision of two codes (`CodesCollide`, new, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
+  Both theorems assume that, before the block, codes match hashes and no account with nonce 0 has a delegation.
+  They also assume that no account is empty, and that no empty or absent account holds a word of storage other than 0.
+  The state must hold the code of each account too.
+  Both exclude a creation at an account that holds storage with nonce 0 and no code.
+  Such a creation wipes the storage, and the list does not show it.
+  They cover the transactions, and neither the withdrawals nor the requests after them.
+  No existing public statement changes.
+  The proofs add these declarations or make them public:
+  - `readsAlike_applyAccessList_of_applyTransactions` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`): a list with the changes of some transactions gives the state after them, or two codes collide.
+  - `BlockState.ReadsAlike` and `BlockState.ReadsAlike.symm` (new, `Execution/Proofs/State/Agreement.lean`): two block states have the same accounts, words and codes of accounts.
+  - `AccessListBuilder.SameChangesThrough.mono` and `AccessListBuilder.SameChangesThrough.of_accounts` (new, `Execution/Proofs/Blocks/AccessListFollow.lean`).
+  - `ExceptRel.foldlM` (new, `Base/Proofs/ExceptRel.lean`).
+  - `WipesIn`, `ClearsLe`, `ClearsLe.trans`, `WipesIn.of_clearsLe`, `mem_storageClears_incorporateTxIntoBlock`, `startSystemCalls_tracks` and `applyTransactions_tracks` (now public, `Execution/Proofs/Blocks/AccessListRebuild.lean`).
+  - `applyTransactions_sameChangesThrough` (now public, same file): it also takes the block state of each run.
+  - `bodyInvariant_addsNoEmptyAccount` (now public, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
+  - `bodyInvariant_emptyAccountsHoldNoStorage` (now public, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+  - `bodyInvariant_hasCodes` (now public, `Execution/Proofs/Blocks/Codes.lean`).
+  - `checkInclusion_of_sender` (now public, `Execution/Proofs/Blocks/AccessListAgrees.lean`).
+
 - In Lean, LOG0 to LOG4, RETURN, and REVERT from Byzantium with less gas than their price with the growth of memory halt the frame ([#7315](https://github.com/ethereum/EthLib/pull/7315)).
   `price_shortG_of_log`, `price_shortG_of_return`, `price_shortG_of_revert` and their `Spec` forms `price_short_of_log`, `price_short_of_return` and `price_short_of_revert` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
   The premises are the opcode at a program counter inside the code, the words on top of the stack, gas below a price, and for REVERT the fork, Byzantium or later (EIP-140).

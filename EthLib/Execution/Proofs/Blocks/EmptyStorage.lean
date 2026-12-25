@@ -52,7 +52,7 @@ theorem emptyAccountsHoldNoStorage_systemCall {env : BlockEnvironment fork} {blo
 /-- From Paris, the steps of a block body keep every empty account free of storage.
 
 A step relates a transaction state with no storage at an empty account to one with none. -/
-private theorem bodyInvariant_emptyAccountsHoldNoStorage (hfork : .paris ≤ fork) :
+theorem bodyInvariant_emptyAccountsHoldNoStorage (hfork : .paris ≤ fork) :
     BodyInvariant fork (fun b => EmptyAccountsHoldNoStorage b.blockState)
       (fun a t => a.EmptyAccountsHoldNoStorage → t.EmptyAccountsHoldNoStorage) where
   refl _ := id

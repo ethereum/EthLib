@@ -810,6 +810,19 @@ theorem SameChangesThrough.trans {j : BlockAccessIndex} {b c d : AccessListBuild
     fun a k hk => (hbc.code a k hk).trans (hcd.code a k hk),
     fun a key k hk => (hbc.storage a key k hk).trans (hcd.storage a key k hk)⟩
 
+/-- Builders with the same changes up to `j` have the same changes up to an earlier position. -/
+theorem SameChangesThrough.mono {i j : BlockAccessIndex} {b c : AccessListBuilder}
+    (h : SameChangesThrough j b c) (hij : i ≤ j) : SameChangesThrough i b c :=
+  ⟨fun a k hk => h.balance a k (UInt32.le_trans hk hij),
+    fun a k hk => h.nonce a k (UInt32.le_trans hk hij),
+    fun a k hk => h.code a k (UInt32.le_trans hk hij),
+    fun a key k hk => h.storage a key k (UInt32.le_trans hk hij)⟩
+
+/-- Builders with the same records hold the same changes. -/
+theorem SameChangesThrough.of_accounts {b c : AccessListBuilder} (h : c.accounts = b.accounts)
+    (j : BlockAccessIndex) : SameChangesThrough j b c := by
+  constructor <;> intros <;> simp only [balances, nonces, codes, slotChanges, h]
+
 /-- Recording a call at a position past `j` keeps every change at a position of at most `j`. -/
 theorem recordCall_sameChangesThrough {b b' : AccessListBuilder} {tx : TransactionState}
     {j : BlockAccessIndex} (hrecord : b.recordCall tx = .ok b') (hj : j < b.blockAccessIndex) :

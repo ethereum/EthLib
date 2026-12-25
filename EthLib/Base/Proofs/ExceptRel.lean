@@ -9,7 +9,7 @@ A relation on values, lifted to two computations that can fail.
 
 The two are related when both fail with the same error, or both succeed with related values.
 
-A map, a change of the error and a sequence of two steps keep the lifted relation.
+A map, a change of the error, a sequence of two steps and a fold over a list keep it.
 
 Proofs that run the same step on two related inputs use it to compare the two runs.
 -/
@@ -72,6 +72,16 @@ theorem bind {s : γ → γ' → Prop} {x : Except ε α} {y : Except ε β}
     cases y with
     | error _ => exact absurd h id
     | ok b => exact hk h rfl rfl
+
+/-- Folding a list from two related values, with steps that keep the relation, keeps it. -/
+theorem foldlM {g : α → γ → Except ε α} {g' : β → γ → Except ε β} :
+    ∀ {l : List γ}, (∀ x ∈ l, ∀ {a b}, r a b → ExceptRel r (g a x) (g' b x)) →
+      ∀ {a b}, r a b → ExceptRel r (l.foldlM g a) (l.foldlM g' b)
+  | [], _, _, _, h => h
+  | x :: _, step, _, _, h => by
+    rw [List.foldlM_cons, List.foldlM_cons]
+    exact (step x List.mem_cons_self h).bind fun next _ _ =>
+      foldlM (fun y member => step y (List.mem_cons_of_mem x member)) next
 
 end ExceptRel
 
