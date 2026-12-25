@@ -20,7 +20,7 @@ Not yet released.
   The client also accepts each block that passes the state transition, from a list with the hash in the header (`stateTransitionFromAccessList_of_stateTransition`, new, same file).
   The only other cases are a Keccak-256 collision of two codes (`CodesCollideInBlock`, new, same file) and, in the second theorem, one of two lists.
   Both theorems make the assumptions of `applyTransactions_of_applyTransactionsFromAccessList` on the state before the block.
-  Both exclude a creation at an account that holds storage with nonce 0 and no code, since the list does not show that wipe.
+  Both exclude a wipe of storage at an account with nonce 0 and no code, since the list does not show that wipe.
   They are about one block, and do not say that the state of the client holds the codes that the next block needs.
   No existing public statement changes.
   The proofs add these declarations or make them public:

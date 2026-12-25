@@ -10,7 +10,9 @@ A model of such a client, and two theorems on what it accepts.
 
 It accepts only blocks that pass the transition, for any claimed list, unless two codes collide.
 
-It accepts each block that passes, from any list with the hash in the header, unless lists collide.
+It accepts each block that passes, from any list with the hash in the header.
+
+The only other cases there are collisions of two lists or of two codes.
 
 The theorems exclude a block that wipes storage which the list does not show.
 
@@ -410,11 +412,9 @@ def CodesCollideInBlock (chain : BlockChain) (block : Block fork Transaction)
 
 /-- From Glamsterdam, a block that a client accepts passes the transition, under these hypotheses.
 
-The list can be any claim.
+For any claimed list, the other case is a collision of a code in order and a code of the list.
 
-The only other case is a Keccak-256 collision of two codes, of the state in order and of the list.
-
-A client can check the hypothesis on wiped storage on its own runs, and run a block in order. -/
+A client can check the hypothesis on wiped storage on its own runs; no theorem covers the rest. -/
 theorem stateTransition_of_stateTransitionFromAccessList {post : State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)

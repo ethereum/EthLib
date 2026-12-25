@@ -14949,7 +14949,7 @@ Two theorems say what this client accepts, under the hypotheses that the next pa
 A block that it accepts passes the state transition, with the same accounts and words after it (`stateTransition_of_stateTransitionFromAccessList`, same file).
 The theorem holds for any claimed list, right or wrong.
 The only other case is a Keccak-256 collision of two codes after some transactions of the block (`CodesCollideInBlock`, same file).
-The converse holds too (`stateTransitionFromAccessList_of_stateTransition`, same file).
+A converse holds, under its own hypothesis on wiped storage (`stateTransitionFromAccessList_of_stateTransition`, same file).
 The client accepts each block that passes the state transition, from any list with the hash in the header.
 There, the encodings of the claimed list and of the built one can be a collision too (`CollidesWithBuilt`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 Both runs check the state root in the header, so the two states after the block have the same root.
