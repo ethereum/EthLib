@@ -5704,7 +5704,7 @@ For each block of that chain, it holds what a response check reads from its enve
 These are the slot and the root of the block, and the two hashes of its bid.
 The model assumes that the node has the envelope of every payload of its chain from that slot.
 As for blocks, nothing in the type ties the earliest slot to the list.
-The chain and the status of its head are inputs, and no theorem ties them to a fork choice store.
+The chain and the status of its head are inputs, and the end of this section ties them to a fork choice store.
 EthLib does not model that this chain leads to the finalized block of the Status message, nor which epochs of envelopes a node must keep.
 No envelope exists before Gloas, so a node that holds every envelope from Gloas on may give an earliest slot before Gloas.
 With the slot of Gloas instead, a range that starts before Gloas gets ResourceUnavailable.
@@ -5718,7 +5718,13 @@ It keeps the payload of the head when the head is full.
 `mem_chainPayloads_iff` states that rule, and `chainPayloads_sublist` that the payloads keep the order of the blocks.
 `OptimisticStore.payloadsOnChain` (`Consensus/ForkChoice/OptimisticSync.lean`) picks the payloads of a chain too.
 It reads the roots of blocks in an optimistic store, newest first, and takes an expected hash in place of the status of the head.
-No theorem relates the two.
+`payloadsOnChain_eq_chainPayloads` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) shows that both functions pick the same payloads of a chain whose bids link above the oldest block.
+The optimistic store must know each block of that chain.
+With no expected hash, the head counts as full.
+With an expected hash, the head counts as full exactly when that hash is the block hash of its bid.
+The expected hash decides, since a bid can name one hash as its parent hash and as its block hash.
+When a block is below the head, the theorem leaves out a hash that the bid of the head does not name.
+With such a hash, the optimistic store can miss a payload of the chain.
 
 `serveEnvelopesByRange` answers ResourceUnavailable when the range starts below the earliest slot, as for blocks.
 Otherwise it answers the payloads of the chain in the range, up to the count and the request limit of blocks.
@@ -5733,6 +5739,30 @@ The slots increase, and each bid builds on the payload of the block before it, o
 The check does not find every wrong answer.
 It can accept the payload of an empty head after the others, or a skipped payload at the end of a response.
 EthLib has no serving rule for a request for envelopes by root, only the check of its response.
+
+`Store.Reachable.getAncestorRoots_committed` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) reads such a chain from a fork choice store that the handlers build, from Gloas.
+The chain goes from the anchor block to any fork choice node: a known block with a status of its payload, such as the head.
+Its slots increase, and a payload is part of the chain exactly when its block is a full ancestor of that fork choice node.
+A full node counts as its own ancestor, so the payload of a full head is part of its chain.
+The source also states the rule by the fork choice: clients MUST NOT include envelopes for blocks whose node in the chain is empty.
+By the same theorem, `chainPayloads` never picks the payload of such a block.
+Every other block of the chain of a head is full, since a head is never pending (`getHead_ne_pending`, `Consensus/Proofs/ForkChoice/Head.lean`).
+`Store.Reachable.isPayloadVerified_of_isAncestor_full` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) shows that the store has verified the payload of each full ancestor below a fork choice node.
+`isPayloadVerified_of_getHead` (`Consensus/Proofs/ForkChoice/Head.lean`) shows the same for a full head.
+The store can also verify a payload that the chain skipped, when that payload comes late.
+`Store.Reachable.getAncestorRoots_committed` and `Store.Reachable.isPayloadVerified_of_isAncestor_full` need an anchor block that is not after the anchor state.
+
+The bids of that chain link when each state of the store names hashes of the bid of its block.
+Then the theorems on the serving rule above apply to the chain.
+`Store.Reachable.statesKeepBidHashes` (`Consensus/Proofs/ForkChoice/Reachable.lean`) gives this property when the anchor state names hashes of the bid of the anchor block.
+The state after a block of Gloas names hashes of the bid of that block.
+The Gloas genesis state of the [tests of the source](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/tests/core/pyspec/eth_consensus_specs/test/helpers/genesis.py) names hashes of the bid of the genesis block of those tests.
+That bid is the latest bid of the genesis state, and its parent hash is the latest block hash of the genesis state.
+The bid of `BeaconBlock.genesis` (`Consensus/Containers/Block.lean`) names the zero hash twice.
+So a genesis state whose latest block hash is not zero does not name hashes of that bid.
+A store holds the blocks of one fork, so no theorem covers a chain that crosses into Gloas.
+A node that backfills also serves payloads of blocks below the anchor block, which no theorem covers.
+No theorem says either that the envelope served is the one that the store holds.
 
 ### Serving data columns by range
 

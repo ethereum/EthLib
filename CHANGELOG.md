@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, each payload that a node serves by range belongs to a full ancestor of its head, or to a full head ([#7314](https://github.com/ethereum/EthLib/pull/7314)).
+  `Store.Reachable.getAncestorRoots_committed` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) gives the chain from the anchor block to any fork choice node of a reachable store, in the form that `chainPayloads` takes.
+  The slots of that chain increase, and a payload is part of the chain exactly when its block is a full ancestor of that node.
+  The bids of the chain link when each state of the store names hashes of the bid of its block.
+  `Store.Reachable.isPayloadVerified_of_isAncestor_full` (new, same file) proves that the store has verified the payload of each full ancestor below a fork choice node.
+  Both theorems need an anchor block that is not after the anchor state.
+  `payloadsOnChain_eq_chainPayloads` (new, same file) is about an optimistic store that knows the blocks of the chain.
+  It picks the same payloads, if the bids link and the last bid names any expected hash.
+  `bidParentHash_of_stateTransition` (now public, `Consensus/Proofs/ForkChoice/Reachable.lean`) states that a block builds on a hash of its parent's bid, if the state before the block names such hashes.
+  No existing statement changes.
+
 - In Lean, from Dencun, the nonces of an entry of a block access list rise strictly from one position to the next (`nonces_rise_of_mem_build`, new, `Execution/Proofs/Blocks/AccessListNonces.lean`) ([#7313](https://github.com/ethereum/EthLib/pull/7313)).
   Each of them is above the nonce that the account had before the block (`nonce_gt_of_mem_build`, new, same file), so none is 0 (`nonce_ne_zero_of_mem_build`, new, same file).
   The theorems are about the list that a body builds.
