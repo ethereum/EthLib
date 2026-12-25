@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, builder withhold safety of EIP-7732 now covers both ways to pay for a late block (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, builder withhold safety of EIP-7732 now covers both ways to pay for a late block ([#7303](https://github.com/ethereum/EthLib/pull/7303), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Execution.paymentNotReleased_of_withheld` (new, `Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) covers a run within one fork, from the late block through the end of the next epoch.
   The payment reaches the quorum at no epoch end, and no block of the run releases it.
   One honest store must hold the late block and each block of the run built directly on it, and must have received no envelope for the late block with a valid signature of the builder.
