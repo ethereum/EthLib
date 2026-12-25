@@ -273,7 +273,7 @@ private theorem runAsTransaction_pure {block block' : BlockState}
 /-! ## The changes at earlier positions -/
 
 /-- Joining a call at a position past `j` keeps every change at a position of at most `j`. -/
-private theorem BodyState.joinCall_sameChangesThrough {body body' : BodyState}
+theorem BodyState.joinCall_sameChangesThrough {body body' : BodyState}
     {tx : TransactionState}
     {j : BlockAccessIndex} (hjoin : body.joinCall tx = .ok body')
     (hj : j < body.accessListBuilder.blockAccessIndex) :
@@ -318,7 +318,7 @@ theorem applyTransactions_sameChangesThrough {env : BlockEnvironment fork}
         (AccessListBuilder.sameChangesThrough_beginBlockAccessIndex _ _ _ _))
 
 /-- The calls to the request contracts, past `j`, keep every change at a position of at most `j`. -/
-private theorem readRequests_sameChangesThrough {env : BlockEnvironment fork}
+theorem readRequests_sameChangesThrough {env : BlockEnvironment fork}
     {body body' : BodyState}
     {requests : List ByteArray} {j : BlockAccessIndex}
     (hread : readRequests env body = .ok { body := body', requestLists := requests })

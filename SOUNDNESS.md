@@ -14915,7 +14915,7 @@ Those steps change nothing that the builder holds at earlier positions (`recordC
 So when the lists are equal, the runs alone recorded the changes that the claimed list has.
 Both theorems stop at the last transaction, so neither says that the block is valid.
 The withdrawals and each call to a request contract run alike on two block states that agree on what they read.
-`withdrawalState_agrees` and `checkedSystemCall_agrees` (`Execution/Proofs/Blocks/CallsAgree.lean`) prove that for each step alone, and no theorem joins them for the rest of the block.
+`withdrawalState_agrees` and `checkedSystemCall_agrees` (`Execution/Proofs/Blocks/CallsAgree.lean`) prove that for each step alone, and the two theorems on whole blocks below join them.
 
 Both theorems assume that no account of the state before the block is empty.
 An entry of the list that leaves an account empty deletes it (`applyAccessList`, below), so a run alone finds no account there.
@@ -14938,6 +14938,37 @@ A later transaction that runs alone then still reads the old words.
 So runs alone can confirm a wrong list there, and refuse the right one.
 The first theorem takes the hypothesis on the runs alone, so a client can check it on its own runs.
 On mainnet, only the 28 accounts above have that shape, and no creation reaches one of them without a spent nonce or a Keccak-256 preimage.
+
+From Glamsterdam, the proofs also have a model of a client that validates a whole block from its list (`stateTransitionFromAccessList`, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
+The transactions run alone as above, and the withdrawals and the requests run on the state that the list gives after the last one.
+At the end, the client compares the list that it built with the claimed one, as the EIP requires ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#state-transition-function)).
+The other steps are those of `stateTransitionBy` (same file), which gets the run of the transactions as an argument.
+With the run in order, it gives the same result or the same error as the state transition (`stateTransitionWith_eq_stateTransitionBy`, same file).
+
+Two theorems say what this client accepts, under the hypotheses that the next paragraph names.
+A block that it accepts passes the state transition, with the same accounts and words after it (`stateTransition_of_stateTransitionFromAccessList`, same file).
+The theorem holds for any claimed list, right or wrong.
+The only other case is a Keccak-256 collision of two codes after some transactions of the block (`CodesCollideInBlock`, same file).
+The converse holds too (`stateTransitionFromAccessList_of_stateTransition`, same file).
+The client accepts each block that passes the state transition, from any list with the hash in the header.
+There, the encodings of the claimed list and of the built one can be a collision too (`CollidesWithBuilt`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
+Both runs check the state root in the header, so the two states after the block have the same root.
+
+Both theorems on whole blocks take the hypotheses on the state that `applyTransactions_of_applyTransactionsFromAccessList` takes.
+The checks of the block bound the number of its transactions (`length_transactions_lt_of_checkBlock`, above), so no hypothesis does.
+The hypothesis on wiped storage stays: one theorem takes it on the runs alone, and the converse on the transactions in order.
+On mainnet, it fails only for a creation at one of the 28 accounts that EIP-8253 lists.
+A client sees what its own runs wipe, so it can run such a block in order.
+No theorem is about a client that does so.
+
+The two theorems on whole blocks cover one block, and not a chain of blocks.
+After a block that passes the state transition, the state in order meets the hypotheses on the state again.
+No account is empty (`stateTransition_noEmptyAccount`, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
+No empty or absent account holds a word of storage other than 0 (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+The state holds the code of each account (`stateTransition_hasCodes`, `Execution/Proofs/Blocks/Codes.lean`).
+Codes match hashes, and no account with nonce 0 has a delegation (`rebuildReady_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
+The state of the client has the same accounts and words.
+No theorem says that it holds the codes that the next block needs.
 
 A node that syncs over snap/2 does not run the blocks that it missed ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
 It checks the list of each block against its header, and applies the list while it still downloads the state.
