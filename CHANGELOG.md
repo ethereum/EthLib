@@ -9,6 +9,22 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a payment whose votes reach the quorum is released once, or a slashing of its proposer cancels it ([#7297](https://github.com/ethereum/EthLib/pull/7297), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  Take a run that starts after the slot of the block, with the payment funded at its start.
+  The payment is released exactly once and the withdrawal read at the start is queued, unless a block first slashes the proposer that the payment names.
+  `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum` (new, `Consensus/Proofs/ProposerPayment.lean`) covers the steps from after the slot to the end of the next epoch.
+  A block that settles the payload of the slot can release the payment, and otherwise the end of that epoch releases it.
+  The statement does not say which step does.
+  A slashing of that proposer before the release cancels the payment, and then no step releases it.
+  `Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) states it for a timely honest proposal and its included votes.
+  Unlike the theorems that release the payment by the quorum, neither assumes that the payment is still open at the end of that epoch.
+  `paymentAt_processAttestation_withdrawal` and `paymentAt_processAttestation_proposerIndex` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) state that an attestation keeps the withdrawal and the proposer of each payment.
+  `paymentAt_recordPaymentWeight_proposerIndex` (new, same file) states the second for the step that weighs a payment.
+  `SlashedPersistence.slashedFlagAt_true` (new, `Consensus/Proofs/Transition/SlashedPersistence.lean`) reads a kept slashed flag at a registry position.
+  `paymentAt_processExecutionPayloadBid_of_ne` (new, `Consensus/Proofs/PaymentWeight.lean`) states that a bid keeps the payment of each other slot.
+  `PaymentChain.fork_le` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) is now public.
+  No existing statement changes.
+
 - In Lean, the receipt objects of a block reconcile with its blob gas and blob fees ([#7293](https://github.com/ethereum/EthLib/pull/7293)).
   For a canonical block after the lowest in a valid view, `Valid.sum_blobGasUsed_eq_header` (new, `Execution/Proofs/Rpc/Receipt.lean`) sums their blob gas to the header field.
   `Valid.sum_blobFee_eq_header` (new, same file) sums their blob fees to that gas times the block's price per blob gas.

@@ -1492,6 +1492,45 @@ private theorem KeepStep.of_each {fork : Fork} {gloas : .glamsterdam ≤ fork} {
   · exact each _
   · exact .inl rfl
 
+/-- The bid of a block keeps the payment in the window of each other slot. -/
+theorem paymentAt_processExecutionPayloadBid_of_ne {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} {signed : SignedExecutionPayloadBid preset fork}
+    -- The bid takes `state` to `after`.
+    (computed : processExecutionPayloadBid config checks state gloas signed = .ok after)
+    -- The slot is not the slot of the state, which is the slot of the bid.
+    {slot : Slot} (other : slot ≠ state.slot) {position : UInt64}
+    -- The window holds the payment of that slot at `position`.
+    (located : slotPaymentPosition state slot = some position) :
+    -- The bid leaves the payment at that position as it was.
+    paymentAt after gloas position.toNat = paymentAt state gloas position.toNat := by
+  obtain ⟨checked, recorded, recordOk, rfl⟩ := processExecutionPayloadBid_ok computed
+  have bidSlot : signed.message.slot = state.slot :=
+    (checkExecutionPayloadBid_ok_iff.mp checked).2.2.1
+  change paymentAt recorded gloas position.toNat = _
+  by_cases paid : 0 < signed.message.value
+  · obtain ⟨_, written, -, placed, rfl⟩ := recordBidPayment_of_pos paid recordOk
+    rw [paymentAt_set (state := state) rfl, ite_eq_right]
+    -- The bid writes the payment of the slot of the state, which is another slot.
+    intro same
+    apply other
+    have atState : slotPaymentPosition state state.slot =
+        some (preset.SLOTS_PER_EPOCH + state.slot % preset.SLOTS_PER_EPOCH) := by
+      unfold slotPaymentPosition
+      simp [getCurrentEpoch]
+    refine slot_eq_of_slotPaymentPosition located (atState.trans (congrArg some ?_))
+    apply UInt64.toNat_inj.mp
+    have small := position.toNat_lt
+    have atPosition : position.toNat =
+        preset.SLOTS_PER_EPOCH.toNat + (state.slot % preset.SLOTS_PER_EPOCH).toNat := by
+      rw [same, placed, bidSlot]
+    rw [UInt64.toNat_add]
+    omega
+  · rw [recordBidPayment_of_value_eq_zero
+      (Classical.byContradiction fun nonzero => paid (UInt64.pos_iff_ne_zero.mpr nonzero)),
+      Except.ok.injEq] at recordOk
+    subst recordOk
+    rfl
+
 /-- The bid of a block keeps the payment of each other slot. -/
 private theorem keepStep_bid {fork : Fork} {gloas : .glamsterdam ≤ fork}
     {state after : BeaconState preset fork} {signed : SignedExecutionPayloadBid preset fork}
@@ -1503,34 +1542,7 @@ private theorem keepStep_bid {fork : Fork} {gloas : .glamsterdam ≤ fork}
   unfold slotPayment
   rw [slotPaymentPosition_congr slotEq]
   split
-  · rename_i position located
-    obtain ⟨checked, recorded, recordOk, rfl⟩ := processExecutionPayloadBid_ok computed
-    have bidSlot : signed.message.slot = state.slot :=
-      (checkExecutionPayloadBid_ok_iff.mp checked).2.2.1
-    change paymentAt recorded gloas position.toNat = _
-    by_cases paid : 0 < signed.message.value
-    · obtain ⟨_, written, -, placed, rfl⟩ := recordBidPayment_of_pos paid recordOk
-      rw [paymentAt_set (state := state) rfl, ite_eq_right]
-      -- The bid writes the payment of the slot of the state, which is another slot.
-      intro same
-      apply other
-      have atState : slotPaymentPosition state state.slot =
-          some (preset.SLOTS_PER_EPOCH + state.slot % preset.SLOTS_PER_EPOCH) := by
-        unfold slotPaymentPosition
-        simp [getCurrentEpoch]
-      refine slot_eq_of_slotPaymentPosition located (atState.trans (congrArg some ?_))
-      apply UInt64.toNat_inj.mp
-      have small := position.toNat_lt
-      have atPosition : position.toNat =
-          preset.SLOTS_PER_EPOCH.toNat + (state.slot % preset.SLOTS_PER_EPOCH).toNat := by
-        rw [same, placed, bidSlot]
-      rw [UInt64.toNat_add]
-      omega
-    · rw [recordBidPayment_of_value_eq_zero
-        (Classical.byContradiction fun nonzero => paid (UInt64.pos_iff_ne_zero.mpr nonzero)),
-        Except.ok.injEq] at recordOk
-      subst recordOk
-      rfl
+  · exact paymentAt_processExecutionPayloadBid_of_ne computed other ‹_›
   · rfl
 
 /-- From Gloas, the steps of a block before its operations keep the payment of each other slot. -/
