@@ -5451,6 +5451,9 @@ A peer sends the RLP empty string for a list that it does not have ([GetBlockAcc
 `catchUp` applies the lists before the first absent one, and returns their number, so the node knows from which block to ask again.
 EIP-8189 does not say what to do with the other lists of an answer when one is wrong or absent.
 EthLib chooses to refuse an answer with a wrong list, and to leave out every list after an absent one.
+The check still covers the entries after an absent list, but `catchUp` never decodes them.
+The snap/2 spec says that a peer that sends a list with another hash is misbehaving ([BlockAccessLists](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09), Caveats).
+It says nothing on the other lists of its answer either.
 A node can also keep the other lists of such an answer, and apply them in block order later.
 `ChainRunTo.agreesOn_foldl_applyAccessList` (`Execution/Proofs/Blocks/AccessListChain.lean`) covers that node, since it takes any lists with the hashes in the headers.
 
@@ -5462,18 +5465,21 @@ If that part is right before these blocks, it is right after them (`ChainRunTo.a
 The theorem also takes the hypotheses of `ChainRunTo.agreesOn_foldl_applyAccessList` on the state and on wiped storage.
 The only other case is a Keccak-256 collision of an entry with the list that its block built (`AnswerCollides`, same file).
 So whatever a peer sends for these blocks, that part stays right, the node refuses the answer, or an entry collides in this way.
-The collision case fails when each entry encodes the list that its block built (`not_answerCollides_of_built`, same file).
+The collision case fails when each entry other than the empty string encodes the list that its block built (`not_answerCollides_of_built`, same file).
 `catchUp` accepts an answer exactly when it passes the check and each entry before the first absent list encodes a list (`catchUp_eq_ok_iff`, same file).
 So it refuses every answer with a list that has another hash.
 It also refuses an answer that passes the check when an entry before the first absent list encodes no list.
 For valid blocks with the checked hashes in their headers, such an answer holds a collision too (`ChainRunTo.answerCollides_of_catchUp`, same file).
+So `catchUp` accepts the answer of an honest peer for these blocks (`ChainRunTo.exists_catchUp_eq_ok_of_built`, same file).
+Each entry of such an answer is the empty string or encodes the list that its block built, with at most one entry for each block.
 No theorem says that a peer sends a list: `catchUp` accepts an answer without one, and changes nothing.
 Nor does one cover the choice of the next peer, or step 7 of EIP-8189, the check of the state root at the end.
+Nor does one cover a reorganization past the pivot, which EIP-8189 handles after its steps.
 
 A peer can also leave out entries at the end of an answer, so the blocks that a node missed can take several answers.
 `ChainRunTo.agreesOn_of_catchUp` applies to each answer in turn, from the state after the answer before it.
-Its four hypotheses on the state before the blocks hold there too, since a block from Glamsterdam keeps each of them.
-Three theorems show this: `stateTransition_noEmptyAccount` (`Execution/Proofs/Blocks/NoEmptyAccount.lean`), `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) and `rebuildReady_stateTransition` (`Execution/Proofs/Blocks/BodyFollow.lean`).
+Its four hypotheses on the state before the blocks hold there too, since a block from Glamsterdam keeps each of them, so by induction a run of such blocks keeps them.
+Three theorems show this for one block: `stateTransition_noEmptyAccount` (`Execution/Proofs/Blocks/NoEmptyAccount.lean`), `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) and `rebuildReady_stateTransition` (`Execution/Proofs/Blocks/BodyFollow.lean`).
 The hypothesis on wiped storage is on each block, so it stays an assumption on the blocks of the next answer.
 After an answer that holds a collision, no theorem speaks of the part that the node holds.
 The paragraphs on snap/2 under A2 explain the hypotheses on the state and on wiped storage.

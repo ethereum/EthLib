@@ -7275,8 +7275,9 @@ Not yet released.
   The new state agrees with the state after these blocks on the part that the node holds (`ChainRunTo.agreesOn_of_catchUp`, new, same file).
   The other premises are those of `ChainRunTo.agreesOn_foldl_applyAccessList`.
   The only other case is a Keccak-256 collision of an entry with the list that its block built (`AnswerCollides`, new, same file).
-  That case fails when each entry encodes the list that its block built (`not_answerCollides_of_built`, new, same file).
+  That case fails when each entry other than the empty string encodes the list that its block built (`not_answerCollides_of_built`, new, same file).
   An answer for such blocks that passes the check and is refused holds a collision too (`ChainRunTo.answerCollides_of_catchUp`, new, same file).
+  So `catchUp` accepts the answer of an honest peer for such blocks (`ChainRunTo.exists_catchUp_eq_ok_of_built`, new, same file).
   No existing statement changes.
 
 - In Lean, `splitNodes` (new, `Networking/Discv5/Exchange.lean`) gives the NODES messages that carry the records of a FINDNODE answer, a given number of records in each ([#7258](https://github.com/ethereum/EthLib/pull/7258)).
