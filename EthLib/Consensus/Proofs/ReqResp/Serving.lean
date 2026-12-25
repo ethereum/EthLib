@@ -286,8 +286,10 @@ theorem serveBlocksByRange_eq_filter_take_maxRequestBlocks {config : Config} {fo
     serveBlocksByRange config fork history request =
       .blocks ((history.blocks.filter (fun block => request.containsSlot block.slot)).take
         (config.maxRequestBlocks fork).toNat) := by
-  rw [serveBlocksByRange_eq_filter ascending notBelow, Nat.min_comm, ← List.take_take,
-    List.take_of_length_le (length_filter_containsSlot_le ascending)]
+  have below : ¬ request.startSlot < history.earliestAvailableSlot := UInt64.not_lt.mpr notBelow
+  simp only [serveBlocksByRange, below, ↓reduceIte,
+    itemsInRange_eq_filter_take_limit (Validity.pairwise_of_slotsAscending ascending)]
+  rfl
 
 /-- A range request within the request limit returns every held block in the range. -/
 theorem serveBlocksByRange_eq_filter_of_le_maxRequestBlocks {config : Config} {fork : Base.Fork}

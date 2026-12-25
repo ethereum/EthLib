@@ -5681,7 +5681,7 @@ For a node that lacks blocks of that period the source sets no rule, and EthLib 
 ### Serving payload envelopes by range
 
 From Gloas, a block carries only a bid, and its payload follows in an envelope.
-`Consensus/ReqResp/EnvelopeServing.lean` models what a node serves for a request for these envelopes by range, from the networking specification of Gloas.
+`Consensus/ReqResp/EnvelopeServing.lean` models what a node serves for a request for these envelopes by range, from the [Gloas networking text, ExecutionPayloadEnvelopesByRange v1](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/p2p-interface.md#executionpayloadenvelopesbyrange-v1).
 The source says that the envelopes of an answer MUST be those of payloads that are part of the chain of the current head.
 They MUST NOT be those of payloads that this chain skipped.
 For the rest, the source refers to the rule on blocks.
@@ -5691,9 +5691,11 @@ An `EnvelopeHistory` holds an earliest slot, and the status that the fork choice
 For each block of that chain, it holds what a response check reads from its envelope.
 These are the slot and the root of the block, and the two hashes of its bid.
 The model assumes that the node has the envelope of every payload of its chain from that slot.
-As for blocks, nothing in the type ties the two.
+As for blocks, nothing in the type ties the earliest slot to the list.
 The chain and the status of its head are inputs, and no theorem ties them to a fork choice store.
 EthLib does not model that this chain leads to the finalized block of the Status message, nor which epochs of envelopes a node must keep.
+No envelope exists before Gloas, so a node that holds every envelope from Gloas on may give an earliest slot before Gloas.
+With the slot of Gloas instead, a range that starts before Gloas gets ResourceUnavailable.
 
 `ResponseEnvelope.ofBlock` (`Consensus/ReqResp/Validity.lean`) reads these values from a block.
 EthLib reads the block and not the envelope, since the builder of a skipped payload may never reveal it.
@@ -5707,10 +5709,11 @@ It reads the roots of blocks in an optimistic store, newest first, and takes an 
 No theorem relates the two.
 
 `serveEnvelopesByRange` answers ResourceUnavailable when the range starts below the earliest slot, as for blocks.
-Otherwise it answers the payloads of the chain in the range, up to the count, the request limit of blocks and `MAX_REQUEST_PAYLOADS`.
+Otherwise it answers the payloads of the chain in the range, up to the count and the request limit of blocks.
+It also stops at `MAX_REQUEST_PAYLOADS`, the limit of the [list of the response](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/p2p-interface.md#new-signedexecutionpayloadenvelopes).
 `serveEnvelopesByRange_eq_resourceUnavailable_iff` states the first case.
 `serveEnvelopesByRange_eq_filter` states the second for a chain whose slots increase, and that the count never cuts the answer.
-`mem_chainPayloads_of_serveEnvelopesByRange` draws that a node serves no payload that the chain skipped.
+`mem_chainPayloads_of_serveEnvelopesByRange` shows that a node serves no payload that the chain skipped.
 
 `isValidExecutionPayloadEnvelopesByRangeResponse_of_serveEnvelopesByRange` shows that the answer passes the response check of `Consensus/ReqResp/Validity.lean`.
 It takes two facts of the chain.

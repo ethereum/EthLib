@@ -7149,7 +7149,7 @@ Not yet released.
   The Python function `discv5.findnode_result` (new) computes it from the nodes that a node has seen.
 
 - In Lean, from Gloas, `serveEnvelopesByRange` (new, `Consensus/ReqResp/EnvelopeServing.lean`) gives the answer of a node to a request for payload envelopes by range ([#7306](https://github.com/ethereum/EthLib/pull/7306)).
-  As the networking specification of Gloas says, it holds only payloads that are part of the chain of the current head.
+  As the networking specification of Gloas says, the answer has only payloads that are part of the chain of the current head.
   `chainPayloads` (new, same file) picks them: the payloads that the next block builds on, and the payload of a full head.
   `EnvelopeHistory` and `EnvelopesByRangeAnswer` (new, same file) are the chain of a node and its answer.
   `mem_chainPayloads_iff`, `chainPayloads_sublist`, `mem_chainPayloads_of_serveEnvelopesByRange`, `serveEnvelopesByRange_eq_filter` and `serveEnvelopesByRange_eq_resourceUnavailable_iff` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) state the answer exactly.

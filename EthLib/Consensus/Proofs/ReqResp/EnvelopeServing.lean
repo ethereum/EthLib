@@ -15,11 +15,11 @@ A block fixes what a response check reads from its envelope: a slot, a root and 
 
 An envelope that passes its check after the block has those values.
 
-A node serves the payloads that its chain builds on, in the requested slots, up to the limits.
+A node serves the payloads of its chain in the requested slots, up to the limits.
 
 That answer is a valid response when two facts hold of the chain.
 
-Its slots increase, and each bid builds on the last payload of the chain before it.
+Its slots increase, and each bid builds on the payload of the block before it, or on what it does.
 -/
 
 @[expose] public section
@@ -81,8 +81,7 @@ theorem chainPayloads_sublist (headStatus : PayloadStatus) :
     · exact later.cons_cons _
     · exact later.cons _
 
-/-- The payloads of a chain are those that the next block builds on, and the payload of a full head.
--/
+/-- The payloads of a chain are those that the next block builds on, and that of a full head. -/
 theorem mem_chainPayloads_iff {headStatus : PayloadStatus} {payload : ResponseEnvelope} :
     ∀ {committed : List ResponseEnvelope},
       payload ∈ chainPayloads headStatus committed ↔
@@ -184,7 +183,7 @@ theorem mem_chainPayloads_of_serveEnvelopesByRange {config : Config} {fork : Bas
 
 A payload of the range is left out only when the chain skipped it, or when a limit cuts the answer.
 
-It serves at least the first payload of the range, when both limits are positive. -/
+So it serves at least the first payload of the range, when both limits are positive. -/
 theorem serveEnvelopesByRange_eq_filter {config : Config} {fork : Base.Fork}
     {history : EnvelopeHistory} {request : ExecutionPayloadEnvelopesByRangeRequest}
     -- The slots increase along the blocks of the chain.
