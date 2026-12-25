@@ -9,6 +9,8 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Bytes
 public import Std.Data.TreeMap.Raw.WF
 public import Std.Data.TreeMap.Raw.Lemmas
+public import Batteries.Data.List.Basic
+import Batteries.Data.List.Lemmas
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Base.Proofs.Nat
 import EthLib.Base.Proofs.List
@@ -457,7 +459,7 @@ theorem hexNumber_eq_of_isSome {upper : Bool} {digits : ByteArray}
     simp only [List.foldl_cons, hv, asciiHexValue_true_of_asciiHexValue hv]
     exact ih _ fun x hx => hall x (by simp [hx])
 
-/-- Each digit that Lean core writes for a value below 16 reads as its value, in either case. -/
+/-- Each digit that Lean core writes for a value below 16 reads as its value, uppercase or not. -/
 private theorem asciiHexValue_upper_digitChar (upper : Bool) (n : Nat) (hn : n < 16) :
     asciiHexValue upper (Nat.digitChar n).val.toUInt8 = some n.toUInt8 := by
   rw [digitChar_eq_hexDigitChar n hn]
@@ -534,7 +536,9 @@ The text is `0x` and the digits of the number, without leading zeros, and `0x0` 
 
 It reads back whether or not it accepts uppercase digits.
 
-The converse, that no other text decodes to the number, is proved below. -/
+Without uppercase, no other text decodes to the number, as proved below.
+
+With uppercase allowed, exactly the texts that lowercase to it do. -/
 theorem uint_quantityJson {upper : Bool} (what : String) (v : Nat) :
     uint what (quantityJson v) upper = .ok v := by
   unfold uint
@@ -550,7 +554,7 @@ theorem uint_quantityJson {upper : Bool} (what : String) (v : Nat) :
     rw [(asciiHexValue_digitChar d hd).1]
     rfl
 
-/-! ## Only the canonical text decodes, with lowercase only -/
+/-! ## Without uppercase, only the canonical text decodes -/
 
 /-- The fact below, checked by the kernel on each of the 256 codes. -/
 private theorem digitChar_digitValue_lt : ∀ n, n < 256 →
@@ -663,7 +667,7 @@ theorem eq_of_hexDigits {what s t : String} {digits : ByteArray}
   rw [← String.toUTF8_eq_toByteArray, ← String.toUTF8_eq_toByteArray]
   exact ByteArray.ext (Array.ext' es)
 
-/-- With lowercase only, the unbounded decoder reads a number exactly from its canonical text.
+/-- Without uppercase, the unbounded decoder reads a number exactly from its canonical text.
 
 That text is `0x` and the lowercase hex digits of the number, without leading zeros.
 
@@ -777,7 +781,8 @@ theorem quantity_eq {upper : Bool} (what : String) (bits : Nat) (j : Lean.Json) 
 
 It reads back whether or not it accepts uppercase digits.
 
-The converse also holds: no other text decodes to the number. -/
+Without uppercase, no other text decodes to the number; with it, exactly those that lowercase to it.
+-/
 theorem quantity_toDigits {upper : Bool} (what : String) {bits v : Nat} (hv : v < 2 ^ bits) :
     quantity what bits (quantityJson v) upper = .ok v := by
   rw [quantity_eq, uint_quantityJson]
@@ -790,7 +795,7 @@ theorem uint64_toDigits {upper : Bool} (what : String) (x : UInt64) :
     uint64 what (quantityJson x.toNat) upper = .ok x :=
   uint64_eq_ok_iff.mpr (quantity_toDigits what x.toNat_lt)
 
-/-- With lowercase only, the bounded decoder reads a number exactly from its canonical text.
+/-- Without uppercase, the bounded decoder reads a number exactly from its canonical text.
 
 That text is `0x` and the lowercase hex digits of the number, without leading zeros.
 
@@ -819,7 +824,7 @@ theorem uint64_eq_ok_iff_quantityJson {what : String} {j : Lean.Json} {x : UInt6
   rw [uint64_eq_ok_iff, quantity_eq_ok_iff]
   exact and_iff_right x.toNat_lt
 
-/-! ## Only the canonical text decodes to bytes, with lowercase only -/
+/-! ## Without uppercase, only the canonical text decodes to bytes -/
 
 /-- A code that the decoder reads as a lowercase hex digit is the code of the digit of its value.
 
@@ -1165,7 +1170,7 @@ theorem address_eq_ok_iff_map_toLower {what : String} {j : Lean.Json} {a : Addre
 
 /-! ## Hex in either case, as the Engine API reads it -/
 
-/-- Whether a JSON value is the second one with the characters after `0x` in either case.
+/-- Whether the second JSON value is the first with every character after `0x` lowercased.
 
 Both are strings that start with the marker `0x`, which stays lowercase.
 
@@ -1196,7 +1201,7 @@ theorem bytesOf_true_eq_ok_iff_caseFoldsTo {what : String} {j : Lean.Json} {b : 
   refine exists_congr fun ds => and_congr_right fun _ => ?_
   rw [Lean.Json.str.injEq, marked_inj, eq_comm]
 
-/-- A byte string of a fixed size, with uppercase digits, decodes exactly from such a text.
+/-- With uppercase allowed, a byte string of a fixed size decodes exactly from such a text.
 
 That text is `0x` and two hex digits per byte, in either case, whose lowercase forms encode it. -/
 theorem fixedBytes_true_eq_ok_iff {what : String} {n : Nat} {j : Lean.Json} {v : Vector UInt8 n} :
@@ -1204,37 +1209,17 @@ theorem fixedBytes_true_eq_ok_iff {what : String} {n : Nat} {j : Lean.Json} {v :
   rw [fixedBytes_eq_ok_iff, bytesOf_true_eq_ok_iff_caseFoldsTo]
   exact Iff.rfl
 
-/-- A map succeeds exactly on a list of the same length whose items relate to the outputs. -/
-private theorem mapM_eq_ok_iff_zip {α : Type} {f : Lean.Json → Read α} {R : Lean.Json → α → Prop}
-    (hf : ∀ j a, f j = .ok a ↔ R j a) :
-    ∀ {xs : List Lean.Json} {l : List α},
-      xs.mapM f = .ok l ↔ xs.length = l.length ∧ ∀ p ∈ xs.zip l, R p.1 p.2
-  | [], [] => by simp [pure, Except.pure]
-  | [], _ :: _ => by simp [pure, Except.pure]
-  | x :: xs, [] => by rw [mapM_cons_ok]; simp
-  | x :: xs, v :: l => by
-    rw [mapM_cons_ok, List.length_cons, List.length_cons, List.zip_cons_cons]
-    simp only [List.mem_cons, forall_eq_or_imp, hf]
-    constructor
-    · rintro ⟨y, rest, hy, hrest, h⟩
-      obtain ⟨rfl, rfl⟩ := List.cons.inj h
-      obtain ⟨hlen, hall⟩ := (mapM_eq_ok_iff_zip hf).mp hrest
-      exact ⟨by omega, hy, hall⟩
-    · rintro ⟨hlen, hy, hall⟩
-      exact ⟨v, l, hy, (mapM_eq_ok_iff_zip hf).mpr ⟨by omega, hall⟩, rfl⟩
-
 /-- A list decodes exactly from an array whose items relate to its items, in order.
 
 This holds for every reader of items that decodes a value exactly from the related JSON values. -/
 theorem array_eq_ok_iff_of_rel {α : Type} {what : String} {f : Lean.Json → Read α}
     {R : Lean.Json → α → Prop} (hf : ∀ j a, f j = .ok a ↔ R j a) {j : Lean.Json} {l : List α} :
-    array what f j = .ok l ↔ ∃ items : List Lean.Json, j = .arr items.toArray ∧
-      items.length = l.length ∧ ∀ p ∈ items.zip l, R p.1 p.2 := by
+    array what f j = .ok l ↔
+      ∃ items : List Lean.Json, j = .arr items.toArray ∧ List.Forall₂ R items l := by
   cases j with
   | arr items =>
     obtain ⟨xs⟩ := items
-    simp only [array]
-    rw [mapM_eq_ok_iff_zip hf]
+    simp only [array, List.mapM_eq_ok_iff_forall₂, hf]
     constructor
     · intro h
       exact ⟨xs, rfl, h⟩
@@ -1246,14 +1231,14 @@ theorem array_eq_ok_iff_of_rel {α : Type} {what : String} {f : Lean.Json → Re
   -- Any other JSON value is not an array, so the read fails at once.
   | _ => simp [array]
 
-/-- A list of fixed-size byte strings with uppercase digits decodes exactly from such an array.
+/-- With uppercase allowed, a list of fixed-size byte strings decodes exactly from such an array.
 
 The array has one item per item of the list, in order, that lowercases to its encoding. -/
 theorem array_fixedBytes_true_eq_ok_iff {what w : String} {n : Nat} {j : Lean.Json}
     {l : List (Vector UInt8 n)} :
     array what (fixedBytes w n · true) j = .ok l ↔ ∃ items : List Lean.Json,
-      j = .arr items.toArray ∧ items.length = l.length ∧
-        ∀ p ∈ items.zip l, CaseFoldsTo p.1 (.str (hexString p.2.toList)) :=
+      j = .arr items.toArray ∧
+        List.Forall₂ (fun i v => CaseFoldsTo i (.str (hexString v.toList))) items l :=
   array_eq_ok_iff_of_rel fun _ _ => fixedBytes_true_eq_ok_iff
 
 /-- The fact below, checked by the kernel on each of the 256 codes, with and without uppercase. -/
@@ -1343,7 +1328,7 @@ private theorem uint_true_toLower (what : String) {ds : List Char}
   obtain ⟨n, hn⟩ := h c hc
   exact asciiHexValue_true_toLower hn
 
-/-- A number decodes with uppercase digits exactly from a text that lowercases to its quantity.
+/-- With uppercase allowed, a number decodes exactly from a text whose digits encode it.
 
 That text is `0x` and the digits of the number in either case, without leading zeros. -/
 theorem uint_true_eq_ok_iff {what : String} {j : Lean.Json} {v : Nat} :
@@ -1405,7 +1390,7 @@ theorem uint_true_eq_ok_iff {what : String} {j : Lean.Json} {v : Nat} :
     rw [uint_true_toLower what hdig, ← hq]
     exact uint_quantityJson what v
 
-/-- A number below a bound decodes with uppercase digits exactly from such a text.
+/-- With uppercase allowed, a number below a bound decodes exactly from such a text.
 
 That text is `0x` and the digits of the number in either case, without leading zeros. -/
 theorem quantity_true_eq_ok_iff {what : String} {bits : Nat} {j : Lean.Json} {v : Nat} :
@@ -1422,7 +1407,7 @@ theorem quantity_true_eq_ok_iff {what : String} {bits : Nat} {j : Lean.Json} {v 
     rw [uint_true_eq_ok_iff.mpr hc]
     simp [hv, bind, Except.bind, pure, Except.pure]
 
-/-- With uppercase allowed, a 64-bit number decodes exactly from text that lowercases to it. -/
+/-- With uppercase allowed, a 64-bit number decodes exactly from a text whose digits encode it. -/
 theorem uint64_true_eq_ok_iff {what : String} {j : Lean.Json} {x : UInt64} :
     uint64 what j true = .ok x ↔ CaseFoldsTo j (quantityJson x.toNat) := by
   rw [uint64_eq_ok_iff, quantity_true_eq_ok_iff]
@@ -1434,13 +1419,13 @@ theorem caseFoldsTo_hexString (data : List UInt8) :
   have h := bytesOf_true_eq_ok_iff_caseFoldsTo.mp (bytesOf_hexString "" true data)
   simpa using h
 
-/-- The quantity of a number is already lowercase. -/
+/-- The hex encoding of a number is already lowercase. -/
 theorem caseFoldsTo_quantityJson (n : Nat) : CaseFoldsTo (quantityJson n) (quantityJson n) :=
   uint_true_eq_ok_iff.mp (uint_quantityJson "" n)
 
 /-! ## The encoders
 
-With lowercase only, the number decoder takes only the encoder text, at any bound above the number.
+Without uppercase, the decoder of numbers takes only the text that the encoder writes.
 
 So two numbers never share a text, however large they are.
 

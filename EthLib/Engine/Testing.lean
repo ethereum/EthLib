@@ -57,7 +57,10 @@ So a build before Dencun is refused.
 With both new fields, the attributes are those of Glamsterdam. -/
 def buildBlockAttributes (j : Json) : Except RpcError (Nat × (Σ fork, PayloadAttributes fork)) :=
   -- The fields of version 4 of the structure, else those of version 3.
-  match payloadAttributesOfJson 4 j, payloadAttributesOfJson 3 j with
+  --
+  -- Its base types are those of the JSON-RPC API, not the Engine API, so hex digits are lowercase.
+  match payloadAttributesOfJson 4 j (upper := false),
+      payloadAttributesOfJson 3 j (upper := false) with
   | .ok a, _ => .ok (4, ⟨_, a⟩)
   | _, .ok a => .ok (3, ⟨_, a⟩)
   | .error e4, .error e3 =>

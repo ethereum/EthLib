@@ -15,7 +15,7 @@ Sources, at commit `074c220` of execution-apis:
 - the JSON-RPC schema [`Withdrawal`][wrpc]: the same fields, with a 64-bit amount in Gwei
 - the pattern of [`hash32`][types], which a versioned hash has in the [transaction][tx] schema
 - the same pattern in the [Engine schema][payload] of the parameters of `engine_newPayload`
-- the [encoding][encoding] of the Engine API, which also allows uppercase digits
+- the [encoding][encoding] of the Engine API, which allows uppercase digits, unlike that schema
 
 [wv1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#withdrawalv1
 [wrpc]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/withdrawal.yaml

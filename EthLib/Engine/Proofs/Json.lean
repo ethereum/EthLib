@@ -529,20 +529,6 @@ theorem statusOfName_eq_some_iff {name : String} {s : Status} :
   · rintro rfl
     exact statusOfName_name s
 
-/-- An optional value decodes exactly from the JSON of its value, and an absent value as absent.
-
-This holds for every reader that decodes a value exactly from one JSON form of it. -/
-theorem lift_mapM_eq_ok_iff {α : Type} {f : Lean.Json → Read α} {g : α → Lean.Json}
-    (hf : ∀ j a, f j = .ok a ↔ j = g a) {o : Option Lean.Json} {r : Option α} :
-    lift (o.mapM f) = .ok r ↔ o = r.map g := by
-  cases o with
-  | none => cases r <;> simp [lift, Option.mapM, Except.mapError, pure, Except.pure]
-  | some x =>
-    have e : lift (Option.mapM f (some x)) = (some <$> f x : Read _).mapError .invalidParams :=
-      rfl
-    rw [e]
-    cases h : f x <;> cases r <;> simp [Functor.map, Except.map, Except.mapError, ← hf, h]
-
 /-- An optional value decodes exactly from a related JSON value, and an absent value as absent.
 
 This holds for every reader that decodes a value exactly from the related JSON values. -/
@@ -558,6 +544,15 @@ theorem lift_mapM_eq_ok_iff_rel {α : Type} {f : Lean.Json → Read α} {R : Lea
     rw [e]
     cases h : f x <;> cases r <;> simp [Functor.map, Except.map, Except.mapError, ← hf, h]
 
+/-- An optional value decodes exactly from the JSON of its value, and an absent value as absent.
+
+This holds for every reader that decodes a value exactly from one JSON form of it. -/
+theorem lift_mapM_eq_ok_iff {α : Type} {f : Lean.Json → Read α} {g : α → Lean.Json}
+    (hf : ∀ j a, f j = .ok a ↔ j = g a) {o : Option Lean.Json} {r : Option α} :
+    lift (o.mapM f) = .ok r ↔ o = r.map g := by
+  rw [lift_mapM_eq_ok_iff_rel hf]
+  cases o <;> cases r <;> simp
+
 /-- A JSON value reads as a payload status exactly when it is an object of the form below.
 
 A member whose value is `null` counts as absent.
@@ -569,7 +564,7 @@ theorem payloadStatusOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadStatus} {e : O
       ∃ fs, fields "payloadStatus" j = .ok fs ∧
         -- Each member is one of the three fields.
         (∀ f ∈ fs, f.1 = "status" ∨ f.1 = "latestValidHash" ∨ f.1 = "validationError") ∧
-        -- The status is the name of `s.status`.
+        -- The status is the name of the status of `s`.
         fs.lookup "status" = some (.str s.status.name) ∧
         -- The hash is absent exactly when `s` has none, and lowercases to its hex otherwise.
         Option.Rel (fun j h => CaseFoldsTo j (.str (hexString h.toList)))

@@ -16,7 +16,7 @@ The Engine API is a JSON-RPC interface, with the encodings of the Ethereum JSON-
 
 The module reads the base types with the readers that the execution JSON-RPC API shares.
 
-By the Engine encoding, its reads take hex digits in either case, and its writers write lowercase.
+Its readers take hex digits in either case, as the Engine encoding allows.
 
 Sources, at commit `074c220` of execution-apis:
 

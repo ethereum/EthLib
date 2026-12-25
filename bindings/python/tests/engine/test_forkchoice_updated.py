@@ -453,6 +453,8 @@ def test_custody_columns_with_build() -> None:
         ("ff" * 16, "custodyColumns: no 0x marker"),
         (16, "custodyColumns: not a string"),
         ("0x" + "zz" * 16, "custodyColumns: not a hex digit"),
+        # The Engine encoding allows uppercase digits, but its marker is a lowercase `0x`.
+        ("0X" + "ff" * 16, "custodyColumns: no 0x marker"),
     ],
 )
 def test_custody_columns_malformed(custody: object, reason: str) -> None:

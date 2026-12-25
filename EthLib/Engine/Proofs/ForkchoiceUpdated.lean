@@ -1759,7 +1759,7 @@ theorem forkchoiceUpdatedResponseOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadSt
           Json.payloadStatusOfJson status = .ok (s, e)) ∧
         -- The status is valid, invalid or syncing.
         (s.status = .valid ∨ s.status = .invalid ∨ s.status = .syncing) ∧
-        -- The payload ID is absent for none, else it lowercases to `0x` and the 16 digits of `id`.
+        -- The payload ID is absent for none, else `0x` and 16 digits that lowercase to `id` in hex.
         Option.Rel (fun j i => Serialization.JsonRpc.CaseFoldsTo j (.str (hexString i.toList)))
           (fs.lookup "payloadId") id := by
   unfold forkchoiceUpdatedResponseOfJson

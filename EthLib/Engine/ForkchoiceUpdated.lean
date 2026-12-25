@@ -376,7 +376,9 @@ def optionalField {α : Type} (fs : List (String × Json)) (name : String)
 
 The attributes are those of the fork of that version.
 
-Outside the fee recipient, an address, hex digits may be uppercase only when `upper` allows it. -/
+Its hex digits may be uppercase only when `upper` allows it.
+
+An address, such as the fee recipient, always allows them. -/
 def payloadAttributesOfJson (version : Nat) (j : Json) (upper : Bool := false) :
     Decode (PayloadAttributes (attributesForkOfVersion version)) := do
   -- A field whose value is `null` counts as absent.

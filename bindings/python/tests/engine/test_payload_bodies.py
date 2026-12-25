@@ -114,7 +114,7 @@ def test_uppercase_hex() -> None:
         None,
         B3,
     ]
-    # A count of 0xA, which is 10, past the latest block 5.
+    # A count of 0xA, which is 10; the answer stops at the latest block 5.
     by_range = ["0x1", "0xA"]
     assert engine.get_payload_bodies(
         STORE, LATEST, "engine_getPayloadBodiesByRangeV1", by_range

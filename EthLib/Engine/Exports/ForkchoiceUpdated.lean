@@ -35,6 +35,8 @@ def knownOfJson (j : Json) : Result (Hash32 × KnownPayload) := do
   let some valid := (j.getObjValAs? Bool "valid").toOption
     | rejectArgument none "tree: no validity"
   -- The tree is an input that the export reads itself, so its errors have code 0.
+  --
+  -- It is not Engine API data, so its hex digits are lowercase, as the writers write them.
   let unread (e : String) : UnreadArgument :=
     ⟨s!"tree: {reprStr (EngineError.invalidParams e)}"⟩
   let hash (name : String) : Result Hash32 :=

@@ -13,7 +13,7 @@ The writer of withdrawals writes what the reader reads back, alone or in a list.
 
 A versioned hash reads exactly from the hex string of its bytes, which its writer writes.
 
-With uppercase allowed, as in the Engine API, it reads from any text that lowercases to its hex.
+With uppercase allowed, as in the Engine API, it reads from `0x` and any case of those digits.
 -/
 
 public section
@@ -109,7 +109,7 @@ theorem array_versionedHash_eq_ok_iff {what w : String} {j : Lean.Json}
       j = .arr (l.map fun h => .str (hexString h.bytes.toList)).toArray :=
   array_eq_ok_iff_of fun _ _ => versionedHash_eq_ok_iff
 
-/-- A versioned hash decodes with uppercase digits exactly from a text that lowercases to its hex.
+/-- With uppercase allowed, a versioned hash decodes exactly from a text whose digits encode it.
 
 That text is `0x` and 64 hex digits in either case, whose lowercase forms encode its bytes. -/
 theorem versionedHash_true_eq_ok_iff {what : String} {j : Lean.Json}
@@ -120,14 +120,14 @@ theorem versionedHash_true_eq_ok_iff {what : String} {j : Lean.Json}
   cases fixedBytes what 32 j true <;>
     simp [Functor.map, Except.map, Cryptography.Kzg.VersionedHash.mk.injEq]
 
-/-- A list of versioned hashes decodes with uppercase digits exactly from such an array.
+/-- With uppercase allowed, a list of versioned hashes decodes exactly from such an array.
 
 The array has one item per hash, in order, that lowercases to the hex of the hash. -/
 theorem array_versionedHash_true_eq_ok_iff {what w : String} {j : Lean.Json}
     {l : List Cryptography.Kzg.VersionedHash} :
     array what (versionedHash w · true) j = .ok l ↔ ∃ items : List Lean.Json,
-      j = .arr items.toArray ∧ items.length = l.length ∧
-        ∀ p ∈ items.zip l, CaseFoldsTo p.1 (.str (hexString p.2.bytes.toList)) :=
+      j = .arr items.toArray ∧
+        List.Forall₂ (fun i h => CaseFoldsTo i (.str (hexString h.bytes.toList))) items l :=
   array_eq_ok_iff_of_rel fun _ _ => versionedHash_true_eq_ok_iff
 
 /-- The decoder of lists of versioned hashes reads back the encoding of any list of them. -/

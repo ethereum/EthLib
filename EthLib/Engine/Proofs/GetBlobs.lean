@@ -600,17 +600,19 @@ theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : 
           -- The value holds one item `hs`.
           (∃ hs, params = .arr #[hs] ∧
             -- That item is an array of one value per hash, in order.
-            ∃ items : List Lean.Json, hs = .arr items.toArray ∧ items.length = hashes.length ∧
-              -- Each is `0x` and 64 hex digits in either case, whose lowercase forms are the hash.
-              ∀ p ∈ items.zip hashes, CaseFoldsTo p.1 (.str (hexString p.2.bytes.toList))) ∨
+            ∃ items : List Lean.Json, hs = .arr items.toArray ∧
+              -- Each is `0x` and 64 hex digits in either case, whose lowercase forms encode a hash.
+              List.Forall₂ (fun i h => CaseFoldsTo i (.str (hexString h.bytes.toList))) items
+                hashes) ∨
         -- Or the version is at least 4, and a bitarray `b` is returned.
         4 ≤ version ∧ ∃ b, bits = some b ∧
           -- The value holds two items: `hs`, then `bj`.
           ∃ hs bj, params = .arr #[hs, bj] ∧
             -- The item `hs` is an array of the hashes, written as above.
-            (∃ items : List Lean.Json, hs = .arr items.toArray ∧ items.length = hashes.length ∧
-              ∀ p ∈ items.zip hashes, CaseFoldsTo p.1 (.str (hexString p.2.bytes.toList))) ∧
-            -- The item `bj` is `0x` and 32 hex digits in either case, which lowercase to `b`.
+            (∃ items : List Lean.Json, hs = .arr items.toArray ∧
+              List.Forall₂ (fun i h => CaseFoldsTo i (.str (hexString h.bytes.toList))) items
+                hashes) ∧
+            -- The item `bj` is `0x` and 32 hex digits in either case, which encode `b`.
             CaseFoldsTo bj (.str (hexString b.toList)) := by
   simp only [← Execution.Rpc.array_versionedHash_true_eq_ok_iff (what := "hashes")
       (w := "versioned hash"),
@@ -775,10 +777,9 @@ theorem blobAndProofV2OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV2} :
         -- The proofs are an array of one item per cell proof.
         ∃ proofs, fs.lookup "proofs" = some proofs ∧
           ∃ items : List Lean.Json, proofs = .arr items.toArray ∧
-            items.length = x.proofs.toList.length ∧
             -- Each item lowercases to the hex of its proof.
-            ∀ p ∈ items.zip x.proofs.toList,
-              CaseFoldsTo p.1 (.str (hexString p.2.bytes.toList)) := by
+            List.Forall₂ (fun i p => CaseFoldsTo i (.str (hexString p.bytes.toList))) items
+              x.proofs.toList := by
   unfold blobAndProofV2OfJson
   simp only [bind_ok_iff]
   refine exists_congr fun fs => and_congr_right fun _ => ?_
@@ -789,16 +790,16 @@ theorem blobAndProofV2OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV2} :
       Serialization.JsonRpc.array_eq_ok_iff_of_rel fun _ _ => proofOfJson_eq_ok_iff]
     obtain ⟨blob, proofs⟩ := x
     constructor
-    · rintro ⟨jb, hb, blob, hcb, jp, hp, l, ⟨items, rfl, hlen, hall⟩, v, made, h⟩
+    · rintro ⟨jb, hb, blob, hcb, jp, hp, l, ⟨items, rfl, hrel⟩, v, made, h⟩
       simp only [pure, Except.pure, Except.ok.injEq, BlobAndProofV2.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       -- Only a count of one proof per cell reads, and it keeps the proofs.
       have same : l = v.toArray.toList := by
         simpa using congrArg Array.toList (exactArray_eq_ok_iff.mp made).symm
       subst same
-      exact ⟨⟨jb, hb, hcb⟩, _, hp, items, rfl, hlen, hall⟩
-    · rintro ⟨⟨jb, hb, hcb⟩, jp, hp, items, rfl, hlen, hall⟩
-      refine ⟨jb, hb, blob, hcb, _, hp, proofs.toList, ⟨items, rfl, hlen, hall⟩, proofs, ?_, rfl⟩
+      exact ⟨⟨jb, hb, hcb⟩, _, hp, items, rfl, hrel⟩
+    · rintro ⟨⟨jb, hb, hcb⟩, jp, hp, items, rfl, hrel⟩
+      refine ⟨jb, hb, blob, hcb, _, hp, proofs.toList, ⟨items, rfl, hrel⟩, proofs, ?_, rfl⟩
       rw [Vector.toArray_toList]
       exact exactArray_toArray proofs _
   -- Any other set of members fails, never with a blob.

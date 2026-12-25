@@ -10440,11 +10440,14 @@ The Engine API reads its base types with the readers that it shares with the exe
 The readers live below the Execution layer, in `Serialization/JsonRpc.lean`, and their proofs in `Serialization/Proofs/JsonRpc.lean`.
 The readers read back the hex encoding of any bytes (`bytesOf_hexString`).
 The patterns of [`base-types.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml) ask for lowercase hex digits, but the [encoding](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#encoding) of the Engine API also allows `A-F`.
-EthLib reads the values of the Engine API by that encoding, with hex digits in either case, and writes them in lowercase.
+The two sources conflict for the Engine API: its OpenRPC schemas, such as [`forkchoice.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/openrpc/schemas/forkchoice.yaml), use those lowercase base types.
+EthLib reads the values of the Engine API by the text of the encoding, with hex digits in either case, and writes them in lowercase.
+The marker `0x` stays lowercase; only the digits may be uppercase.
 The shared readers have a switch that allows uppercase digits, and the Engine API turns it on for every value that it reads.
 The execution JSON-RPC API leaves it off, so it refuses uppercase digits outside addresses and the slot keys of `eth_simulateV1`.
+So does `testing_buildBlockV1`, whose parameters have those base types.
 With the switch on, a string decodes as bytes exactly when its lowercase form is their hex (`bytesOf_true_eq_ok_iff_caseFoldsTo`).
-A string decodes as a number exactly when its lowercase form is the encoding of the number (`uint_true_eq_ok_iff`, `quantity_true_eq_ok_iff`, `uint64_true_eq_ok_iff`).
+A string decodes as a number below its bound exactly when its lowercase form is the encoding of the number (`uint_true_eq_ok_iff`, `quantity_true_eq_ok_iff`, `uint64_true_eq_ok_iff`).
 So a number with a leading zero, such as `0x0A`, is refused in either case.
 An address decodes exactly from `0x` and two hex digits for each byte, in either case, whose lowercase forms encode the address (`address_eq_ok_iff_map_toLower`).
 A 64-bit number decodes to `x` exactly when the number read with the bound `2^64` is `x` (`uint64_eq_ok_iff`).

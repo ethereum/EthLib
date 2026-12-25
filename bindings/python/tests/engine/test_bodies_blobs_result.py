@@ -76,7 +76,7 @@ def test_blobs_v4_example_nulls() -> None:
 
 
 def test_blobs_uppercase_hex() -> None:
-    """A blob and a proof in uppercase hex decode, and the writer writes them in lowercase."""
+    """A blob and a proof in uppercase hex decode as in lowercase."""
     result = _blobs("engine_getBlobsV1")
     result[0]["blob"] = "0x" + result[0]["blob"][2:].upper()
     result[0]["proof"] = "0x" + result[0]["proof"][2:].upper()
