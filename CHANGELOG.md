@@ -7307,7 +7307,7 @@ Not yet released.
 
 ### Additions
 
-- In C and Python, `entries_to_fetch` (new, `ethlib.execution.network.snap`) gives what a node on snap/2 fetches again after a reorganization past its pivot block.
+- In C and Python, `entries_to_fetch` (new, `ethlib.execution.network.snap`) gives what a node on snap/2 fetches again after a reorganization past its pivot block ([#7330](https://github.com/ethereum/EthLib/pull/7330)).
   It takes the block access lists of the old fork and of the new fork, which blocks have from Glamsterdam.
   The lists of each fork start after the common ancestor, and end at the pivot of that fork.
   The result is the addresses of the accounts, then each slot as its address and its key.
