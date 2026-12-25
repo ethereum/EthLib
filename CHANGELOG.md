@@ -7539,15 +7539,16 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean and in the Python bindings, the merge check of the fork choice accepts a terminal block of proof of work whose parent hash is zero, as consensus-specs PR 5952 (ce7e716e50) does ([#7331](https://github.com/ethereum/EthLib/pull/7331), [#6978](https://github.com/ethereum/EthLib/issues/6978)).
+- In Lean and in the Python bindings, the merge check of the fork choice accepts a terminal block of proof of work whose parent hash is zero, as the [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/bellatrix/fork-choice.md#validate_merge_block) does from consensus-specs PR 5952 ([#7331](https://github.com/ethereum/EthLib/pull/7331), [#6978](https://github.com/ethereum/EthLib/issues/6978)).
   Without a configured terminal block hash, `validateMergeBlock` (`Consensus/ForkChoice/Handlers.lean`) still looks up the block that the payload follows first, and fails with `unknownPowBlock` when it is missing.
-  When that block's parent hash is zero, it then checks only the terminal total difficulty and fails with `notTerminalPowBlock` below it, where it failed with `unknownPowBlock` on the missing parent before.
+  When that block's parent hash is zero, it then checks only the terminal total difficulty and fails with `notTerminalPowBlock` below it.
+  Before, it looked up a block of the zero hash as that parent, and failed with `unknownPowBlock` when none was known.
   No shipped network reaches this path: Holesky and Hoodi start merged at slot 0, and mainnet and Sepolia never offer a terminal block at execution genesis.
   This removes the mismatch with `Engine/PreparePayload.lean`, which already treats a block whose parent hash is zero as terminal, so the fork choice now accepts the terminal block that the proposer picks.
   `validateMergeBlock_ok` (`Consensus/Proofs/ForkChoice/Handlers.lean`) now gives one block of proof of work: with a zero parent hash it must reach the terminal total difficulty, and otherwise it must have a known parent and be terminal with it.
   A caller that destructured the old `∃ terminal parent, …` case splits on `terminal.parentHash = ZERO_HASH`; in the other case the old conjuncts follow, with the parent under its own existential.
   `validateMergeBlock_of_payloadHeadBlockHash_of_difficulty` (`Engine/Proofs/PreparePayload.lean`) drops its hypothesis that no block of the chain names the zero hash as its parent; a caller drops that argument.
-  `test_merge_block_on_genesis` (`bindings/python/tests/consensus/test_fork_choice.py`) checks such a block at the terminal total difficulty and below it.
+  `test_merge_block_on_genesis` (`bindings/python/tests/consensus/test_fork_choice.py`) checks such a block below, at and above the terminal total difficulty.
 
 - In Lean and in the Python bindings, the readers of the Engine API take hex digits in either case, as the [encoding](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#encoding) of the Engine API allows ([#7329](https://github.com/ethereum/EthLib/pull/7329)).
   The marker `0x` stays lowercase, the writers still write lowercase, and a number with a leading zero is still refused.

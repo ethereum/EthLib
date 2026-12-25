@@ -115,7 +115,7 @@ def validateMergeBlock (config : Config) (powBlock : Hash32 → Option PowBlock)
     return
   -- Any other block has its own parent known.
   let some parent := powBlock terminal.parentHash | throw (.unknownPowBlock terminal.parentHash)
-  -- The first of them is terminal.
+  -- The block is terminal with that parent.
   unless isValidTerminalPowBlock config terminal parent do throw (.notTerminalPowBlock parentHash)
 
 /-- From Fulu: whether each of some columns of a block is valid.
