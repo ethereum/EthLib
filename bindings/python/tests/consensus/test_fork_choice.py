@@ -421,6 +421,46 @@ def test_archive_case(preset, fork, case):
     run_case(preset, fork, case)
 
 
+# The case whose block is the first with a payload, on a terminal block of proof of work.
+_MERGE = FILES / "minimal/bellatrix/fork_choice/on_merge_block/pyspec_tests/all_valid"
+_TERMINAL = "pow_block_0xc20f913a5015f57e35aa110a9f30f9f90b51adf9402dba131518c4a6c61305f7"
+_MERGE_BLOCK = "block_0x6ec5ad13d2bf5a7d927b2e731692ecd2a42a7942b9e21aacc8589583e23288d4"
+
+
+@pytest.mark.parametrize(("difficulty", "valid"), [(0, True), (-1, False)])
+def test_merge_block_on_genesis(difficulty: int, valid: bool) -> None:
+    """A terminal block whose parent hash is zero needs only the terminal total difficulty.
+
+    The case's terminal block loses its parent, and its total difficulty becomes the terminal one
+    plus `difficulty`, as consensus-specs PR 5952 (ce7e716e50) checks.
+    """
+    config = _load(_MERGE / "config.yaml")
+    total = int(config["TERMINAL_TOTAL_DIFFICULTY"]) + difficulty
+    terminal = _read(_MERGE, _TERMINAL)
+    genesis = terminal[:32] + bytes(32) + total.to_bytes(32, "little")
+    steps: list[consensus.ForkChoiceStep] = [
+        ("tick", 0),
+        ("pow_block", genesis),
+        ("tick", 6),
+        ("block", _read(_MERGE, _MERGE_BLOCK)),
+    ]
+    outcomes = consensus.fork_choice(
+        "minimal",
+        FORKS["bellatrix"],
+        _read(_MERGE, "anchor_state"),
+        _read(_MERGE, "anchor_block"),
+        steps,
+        True,
+        replacements(config, "minimal"),
+    )
+    block = outcomes[-1][0]
+    if valid:
+        assert block is None
+    else:
+        assert isinstance(block, consensus.ForkChoiceError)
+        assert "is not terminal" in str(block)
+
+
 # A leaf of the store, which gives its payload status at every fork.
 _LEAF: consensus.LeafRead = {"root": bytes([1]) * 32, "weight": 32_000_000_000, "payload_status": 0}
 

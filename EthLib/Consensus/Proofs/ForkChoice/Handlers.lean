@@ -1823,14 +1823,15 @@ theorem validateMergeBlock_ok {powBlock : Hash32 → Option PowBlock}
         config.TERMINAL_BLOCK_HASH_ACTIVATION_EPOCH ≤ computeEpochAtSlot preset block.slot ∧
           -- The payload must then follow that hash.
           (block.body.executionPayload bellatrix).parentHash = config.TERMINAL_BLOCK_HASH
-      -- Otherwise the node must know two blocks of proof of work.
-      else ∃ terminal parent,
-        -- The first is the parent of the payload.
+      -- Otherwise the node must know the block of proof of work that the payload follows.
+      else ∃ terminal,
         powBlock (block.body.executionPayload bellatrix).parentHash = some terminal ∧
-          -- The second is the parent of the first.
-          powBlock terminal.parentHash = some parent ∧
-          -- The first of the two must then be terminal.
-          isValidTerminalPowBlock config terminal parent = true := by
+          -- A block whose parent hash is zero must reach the terminal total difficulty.
+          if terminal.parentHash = ZERO_HASH then
+            config.TERMINAL_TOTAL_DIFFICULTY ≤ terminal.totalDifficulty
+          -- Any other block must have its parent known, and be terminal with that parent.
+          else ∃ parent, powBlock terminal.parentHash = some parent ∧
+            isValidTerminalPowBlock config terminal parent = true := by
   unfold validateMergeBlock
   dsimp only
   by_cases hash : config.TERMINAL_BLOCK_HASH ≠ Vector.replicate 32 0
@@ -1847,11 +1848,16 @@ theorem validateMergeBlock_ok {powBlock : Hash32 → Option PowBlock}
     cases found : powBlock (block.body.executionPayload bellatrix).parentHash with
     | none => simp [throw, throwThe, MonadExceptOf.throw]
     | some terminal =>
+      by_cases genesis : terminal.parentHash = ZERO_HASH
+      · by_cases reached : config.TERMINAL_TOTAL_DIFFICULTY ≤ terminal.totalDifficulty <;>
+          simp [genesis, reached, throw, throwThe, MonadExceptOf.throw, pure, Except.pure, bind,
+            Except.bind]
       cases foundParent : powBlock terminal.parentHash with
-      | none => simp [foundParent, throw, throwThe, MonadExceptOf.throw]
+      | none => simp [genesis, foundParent, throw, throwThe, MonadExceptOf.throw]
       | some parent =>
         cases valid : isValidTerminalPowBlock config terminal parent <;>
-          simp [foundParent, valid, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
+          simp [genesis, foundParent, valid, throw, throwThe, MonadExceptOf.throw, pure,
+            Except.pure]
 
 /-- At Bellatrix, a new block with the first payload of its chain passed the merge check. -/
 theorem validateOnBlock_merge {checks : SignatureChecks} {sources : BlockSources preset fork}

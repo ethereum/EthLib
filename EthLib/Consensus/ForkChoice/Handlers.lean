@@ -104,8 +104,16 @@ def validateMergeBlock (config : Config) (powBlock : Hash32 → Option PowBlock)
       throw (.terminalBlockHashNotActive epoch config.TERMINAL_BLOCK_HASH_ACTIVATION_EPOCH)
     if parentHash ≠ config.TERMINAL_BLOCK_HASH then throw (.notTerminalBlockHash parentHash)
     return
-  -- Otherwise the block of the parent hash and its own parent are known.
+  -- Otherwise the block of the parent hash is known.
   let some terminal := powBlock parentHash | throw (.unknownPowBlock parentHash)
+  -- A block whose parent hash is zero is the genesis of its chain, and has no parent.
+  --
+  -- It is terminal when it reaches the terminal total difficulty.
+  if terminal.parentHash = ZERO_HASH then
+    unless decide (config.TERMINAL_TOTAL_DIFFICULTY ≤ terminal.totalDifficulty) do
+      throw (.notTerminalPowBlock parentHash)
+    return
+  -- Any other block has its own parent known.
   let some parent := powBlock terminal.parentHash | throw (.unknownPowBlock terminal.parentHash)
   -- The first of them is terminal.
   unless isValidTerminalPowBlock config terminal parent do throw (.notTerminalPowBlock parentHash)

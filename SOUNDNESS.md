@@ -8369,8 +8369,11 @@ From Deneb, `parentBeaconBlockRoot_newPayloadRequest_of_prepareExecutionPayload`
 
 Before the merge, `validateMergeBlock_of_payloadHeadBlockHash_of_configured` and `validateMergeBlock_of_payloadHeadBlockHash_of_difficulty` show that the fork choice accepts a first payload on the head.
 With a configured terminal block hash, the block must be of the slot of the state.
-Without one, the fork choice must look blocks up in the same chain, its hashes must differ, and no block may name the zero hash as its parent.
-The search of the guide accepts a terminal block whose parent is the zero hash, while the merge check of the fork choice looks that parent up, so the theorem leaves such blocks out.
+Without one, the fork choice must look blocks up in the same chain, and its hashes must differ.
+`validateMergeBlock_ok` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the merge check of the fork choice.
+Without a configured terminal block hash, a terminal block whose parent hash is zero needs only the terminal total difficulty, as in consensus-specs PR 5952 (ce7e716e50), so the fork choice accepts each terminal block that the search of the guide returns.
+No shipped network reaches this path: Holesky and Hoodi start merged at slot 0, and mainnet and Sepolia never offer a terminal block at execution genesis.
+`test_merge_block_on_genesis` checks such a block, at the terminal total difficulty and below it.
 No theorem covers the payload that the execution layer builds, or the safe and finalized blocks, which come from the fork choice.
 
 The Python suite checks each case of the terminal block search, the configured terminal block hash, the withdrawals and the parent root against values worked out in the test from the guides.
