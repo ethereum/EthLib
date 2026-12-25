@@ -16,6 +16,8 @@ Here an entry at an address with no account starts from the empty account.
 
 The result there need not be the account after the block.
 
+After a reorganization past its pivot, the node fetches again some fields that the old fork wrote.
+
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
 -/
@@ -111,5 +113,46 @@ def applyAccountChanges (state : State) (changes : AccountChanges) : State :=
 It takes one pass over the list, and does not check the list. -/
 def applyAccessList (state : State) (bal : BlockAccessList) : State :=
   bal.foldl applyAccountChanges state
+
+/-- One field of a state, as the changes of a block access list name it. -/
+inductive StateField where
+  /-- The nonce of an account. -/
+  | nonce (address : Address)
+  /-- The balance of an account. -/
+  | balance (address : Address)
+  /-- The code of an account. -/
+  | code (address : Address)
+  /-- The word at a key of the storage of an account. -/
+  | slot (address : Address) (key : Bytes32)
+  deriving DecidableEq, Repr
+
+/-- Whether a list writes a field, so that the first entry of its address holds a change of it.
+
+A key that the entry only reads is not written. -/
+def BlockAccessList.writes (bal : BlockAccessList) : StateField → Bool
+  | .nonce address => (bal.find? (·.address = address)).any (!·.nonceChanges.isEmpty)
+  | .balance address => (bal.find? (·.address = address)).any (!·.balanceChanges.isEmpty)
+  | .code address => (bal.find? (·.address = address)).any (!·.codeChanges.isEmpty)
+  -- The key is a number in the list, and its 32 big-endian bytes in the state.
+  | .slot address key => ((bal.find? (·.address = address)).bind fun changes =>
+      changes.storageChanges.find? (·.slot = U256.fromBeBytes key)).any (!·.changes.isEmpty)
+
+/-- Whether EthLib has a node on snap/2 fetch a field again after a reorganization past its pivot.
+
+The lists of each fork start after the common ancestor, and those of the old fork end at the pivot.
+
+[EIP-8189][eip8189] fetches the entries that the old fork mutated and the new one did not.
+
+[snap][snap] takes accounts and slots as those entries, and EthLib takes one field instead.
+
+[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#reorg-past-the-current-pivot -/
+def needsFetch (old new : List BlockAccessList) (field : StateField) : Bool :=
+  -- With a whole account as the entry, an account that both forks write is not fetched.
+  --
+  -- A field there that only the old fork writes then keeps its value at the old pivot.
+  --
+  -- The node fetches the account of a named nonce, balance or code, and a named slot.
+  old.any (·.writes field) && !new.any (·.writes field)
 
 end EthLib.Execution.Blocks
