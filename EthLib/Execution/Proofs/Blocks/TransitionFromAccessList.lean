@@ -8,7 +8,9 @@ import EthLib.Execution.Proofs.State.Root
 
 A model of such a client, and two theorems on what it accepts.
 
-Given a list with the hash in the header, it accepts a block if the transition does, and only then.
+It accepts only blocks that pass the transition, for any claimed list, unless two codes collide.
+
+It accepts each block that passes, from any list with the hash in the header, unless lists collide.
 
 The theorems exclude a block that wipes storage which the list does not show.
 
@@ -36,7 +38,7 @@ EIP-7928 gives no algorithm for parallel runs, and a client chooses its own, so 
 
 /-- The steps of a body from Glamsterdam after its transactions, whose output is `output`.
 
-They are the withdrawals, the requests and the hash of the list, as in `applyBody`. -/
+They are the withdrawals, the requests and the hash of the list, as in the specification. -/
 def applyAfterTransactions (hFork : .glamsterdam ≤ fork) (config : ChainConfig)
     (env : BlockEnvironment fork) (block : Block fork Transaction) (output : BodyOutput fork) :
     Except BlockError (BlockOutput fork) := do
@@ -51,7 +53,7 @@ def applyAfterTransactions (hFork : .glamsterdam ≤ fork) (config : ChainConfig
 
 /-- The transition of a block from Glamsterdam, whose transactions `run` runs.
 
-With the run in order it is `stateTransition`, by `stateTransitionWith_eq_stateTransitionBy`. -/
+With the transactions run in order, it is the transition of the specification. -/
 def stateTransitionBy (hFork : .glamsterdam ≤ fork) (chain : BlockChain)
     (block : Block fork Transaction) (checkSeal : Bool)
     (run : BlockEnvironment fork → BodyState → Except BlockError (BodyOutput fork)) :
@@ -84,7 +86,11 @@ def runTransactionsFromAccessList (pre : State) (bal : BlockAccessList)
 
 /-- Validate a block with the claimed list `bal`, and give the state after it.
 
-It differs from `stateTransition` in the run of the transactions and in the check of the list. -/
+The list is the decoded one, so the model compares lists where the EIP compares their encodings.
+
+It differs from the transition of the specification in the run of the transactions.
+
+It also compares the built list with the claimed one. -/
 def stateTransitionFromAccessList (hFork : .glamsterdam ≤ fork) (chain : BlockChain)
     (block : Block fork Transaction) (bal : BlockAccessList) (checkSeal : Bool := true) :
     Except BlockError State := do
@@ -93,6 +99,8 @@ def stateTransitionFromAccessList (hFork : .glamsterdam ≤ fork) (chain : Block
   -- EIP-7928: a block whose claimed list is not the one that its execution gives is invalid.
   --
   -- The header has the hash of that one, so an accepted list has the hash in the header.
+  --
+  -- The error reuses that of a wrong hash; with a collision, its two hashes can be equal.
   unless result.output.body.accessListBuilder.build = bal do
     throw (.wrongBlockAccessListHash (block.header.blockAccessListHash hFork)
       (BlockAccessList.hash bal).toOption)
@@ -106,7 +114,7 @@ private theorem runAsTransaction_ok (block : BlockState) :
     Std.ExtTreeMap.toList_eq_nil_iff.mpr, Std.ExtTreeSet.toList_eq_nil_iff.mpr,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- With the run in order, `stateTransitionBy` is the transition of the specification.
+/-- With the run in order, the transition with a given run is the transition of the specification.
 
 They give the same result or the same error, so the model has the steps of the specification. -/
 theorem stateTransitionWith_eq_stateTransitionBy (hFork : .glamsterdam ≤ fork) (chain : BlockChain)
@@ -137,7 +145,7 @@ private structure BodyState.ReadsAlike (body other : BodyState) : Prop where
   /-- The block states at the start of the position read alike. -/
   start : body.accessListBuilder.positionStartState.ReadsAlike
     other.accessListBuilder.positionStartState
-  /-- The builders differ in that block state alone. -/
+  /-- The builders differ in the block state at the start of the position alone. -/
   builder : other.accessListBuilder = { body.accessListBuilder with
     positionStartState := other.accessListBuilder.positionStartState }
 
@@ -146,7 +154,7 @@ private theorem BodyState.ReadsAlike.joinCall {body other next : BodyState}
     {tx tx' : TransactionState}
     -- The bodies before the calls read alike.
     (alike : body.ReadsAlike other)
-    -- Each code hash after the first call is one of its block state, or that of a code it wrote.
+    -- Each account after the first call has no code, a written code, or its code hash before.
     (origin : KeepsCodeOrigin (.ofBlock body.blockState) tx)
     -- The calls agree on every account and word, and on the code of each account before them.
     (agrees : tx.AgreesOn (fun _ => True) (fun _ _ => True) (fun codeHash => ∃ address,
@@ -187,7 +195,7 @@ private theorem keepsCodeOrigin_withdrawalState {block : BlockState}
   foldlM_ok_rel KeepsCodeOrigin .refl .trans
     (fun _ _ _ step => .modifyState_of_keeps (fun _ _ credit => codeHash_credit credit) step) h
 
-/-- Each code hash after a system call is one of its block state, or that of a code it wrote. -/
+/-- Each account after a system call has no code, a written code, or its code hash before. -/
 private theorem keepsCodeOrigin_systemCall {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out) :
@@ -266,7 +274,7 @@ private theorem applyAfterTransactions_of_readsAlike {config : ChainConfig}
     (alike : txs.block.ReadsAlike body.blockState)
     -- The steps run from the first body, and give `output`.
     (h : applyAfterTransactions hFork config env block txs = .ok output) :
-    -- They run from the other body too, with the same output but the body.
+    -- They run from the other body too, with the same output except the body.
     ∃ after : BodyState, applyAfterTransactions hFork config env block { txs with body } =
         .ok { output with body := after } ∧
       -- The two builders at the end hold the same records.
@@ -304,7 +312,9 @@ private theorem applyAfterTransactions_of_readsAlike {config : ChainConfig}
 
 /-- The steps of a block that passes when `run` runs its transactions.
 
-It also passes with each run that gives the same output there, but for a body that reads alike. -/
+It also passes with each run that gives the same output there, but for a body that reads alike.
+
+That body must hold the same records. -/
 private theorem stateTransitionBy_steps {result : BodyResult fork}
     {run : BlockEnvironment fork → BodyState → Except BlockError (BodyOutput fork)}
     -- The block passes when `run` runs its transactions, and gives `result`.
@@ -373,7 +383,7 @@ private theorem stateTransitionBy_steps {result : BodyResult fork}
     exact rootsOk
   have outputChecksOk' : firstFailure (outputChecks block.header { output with body := after }
       roots) = .ok () := outputChecksOk
-  refine ⟨⟨{ output with body := after }, roots⟩, ?_, records', agrees⟩
+  refine ⟨{ output := { output with body := after }, roots }, ?_, records', agrees⟩
   simp only [stateTransitionBy, activeOk, ↓reduceIte, checksOk, hashesOk, startedOk, ran',
     outputOk', BodyOutput.block, rootsOk', outputChecksOk', bind, Except.bind, pure, Except.pure]
 
@@ -398,11 +408,13 @@ def CodesCollideInBlock (chain : BlockChain) (block : Block fork Transaction)
       -- The two states hold codes that collide.
       CodesCollide before.block (applyAccessList chain.state (bal.upTo (UInt32.ofNat i)))
 
-/-- From Glamsterdam, a block that a client accepts passes the transition, if `hwipes` holds.
+/-- From Glamsterdam, a block that a client accepts passes the transition, under these hypotheses.
 
-The list can be any claim, and the only other case is a Keccak-256 collision of two codes.
+The list can be any claim.
 
-A client can check `hwipes` on its own runs, and run a block that fails it in order. -/
+The only other case is a Keccak-256 collision of two codes, of the state in order and of the list.
+
+A client can check the hypothesis on wiped storage on its own runs, and run a block in order. -/
 theorem stateTransition_of_stateTransitionFromAccessList {post : State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
@@ -465,7 +477,7 @@ theorem stateTransition_of_stateTransitionFromAccessList {post : State}
     rfl
   · exact .inr ⟨hashes, started, hashesOk, startedOk, collide⟩
 
-/-- From Glamsterdam, a client accepts a block that passes the transition, if `hwipes` holds.
+/-- From Glamsterdam, a client accepts a block that passes the transition, under these hypotheses.
 
 It accepts the block from any list with the hash in the header.
 
@@ -514,6 +526,8 @@ theorem stateTransitionFromAccessList_of_stateTransition {ordered : State}
       CodesCollideInBlock chain block bal := by
   obtain ⟨result, passed, rfl⟩ := map_ok_iff.mp h
   -- The header has the hash of the list that the block built, so the list is that one.
+  --
+  -- Otherwise the encodings of the two lists collide.
   obtain ⟨-, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp passed
   obtain ⟨hashes, hashesOk, applied, -⟩ := runBody_eq_ok.mp bodyOk
   obtain ⟨_, valueOk, built⟩ := applyBody_accessListHash applied hFork
@@ -539,7 +553,9 @@ theorem stateTransitionFromAccessList_of_stateTransition {ordered : State}
   · exact .inr (.inr ⟨hashes, started, hashesOk, startedOk, collide⟩)
   obtain ⟨result', passed', records', agrees⟩ :=
     passes (runTransactionsFromAccessList chain.state _ block.transactions)
-      ⟨⟨_, ∅, ∅, ∅, ∅⟩, body.accessListBuilder⟩
+      { blockState := { preState := _, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅
+                        storageClears := ∅ }
+        accessListBuilder := body.accessListBuilder }
       (by rw [runTransactionsFromAccessList, aloneOk]; rfl) records same
   have same' : result'.output.body.accessListBuilder.build =
       result.output.body.accessListBuilder.build := by

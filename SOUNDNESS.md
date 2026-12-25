@@ -14941,7 +14941,7 @@ On mainnet, only the 28 accounts above have that shape, and no creation reaches 
 
 From Glamsterdam, the proofs also have a model of a client that validates a whole block from its list (`stateTransitionFromAccessList`, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
 The transactions run alone as above, and the withdrawals and the requests run on the state that the list gives after the last one.
-At the end, the client compares the list that it built with the claimed one, as the EIP requires ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#state-transition-function)).
+At the end, the client compares the list that it built with the claimed one, decoded, where the EIP compares their encodings ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#state-transition-function)).
 The other steps are those of `stateTransitionBy` (same file), which gets the run of the transactions as an argument.
 With the run in order, it gives the same result or the same error as the state transition (`stateTransitionWith_eq_stateTransitionBy`, same file).
 
@@ -14953,11 +14953,12 @@ The converse holds too (`stateTransitionFromAccessList_of_stateTransition`, same
 The client accepts each block that passes the state transition, from any list with the hash in the header.
 There, the encodings of the claimed list and of the built one can be a collision too (`CollidesWithBuilt`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 Both runs check the state root in the header, so the two states after the block have the same root.
+The theorems state only that the two states have the same accounts and words.
 
 Both theorems on whole blocks take the hypotheses on the state that `applyTransactions_of_applyTransactionsFromAccessList` takes.
 The checks of the block bound the number of its transactions (`length_transactions_lt_of_checkBlock`, above), so no hypothesis does.
 The hypothesis on wiped storage stays: one theorem takes it on the runs alone, and the converse on the transactions in order.
-On mainnet, it fails only for a creation at one of the 28 accounts that EIP-8253 lists.
+On mainnet, it can fail only for a creation at one of the 28 accounts above.
 A client sees what its own runs wipe, so it can run such a block in order.
 No theorem is about a client that does so.
 
