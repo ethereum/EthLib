@@ -21,7 +21,7 @@ That answer is a valid response when two facts hold of the chain.
 
 Its slots increase, and each bid builds on the payload of the block before it, or on what it does.
 
-A node that serves by root answers with held envelopes at requested roots, and passes the check.
+By root, a node answers with held envelopes at requested roots, which passes the check by root.
 -/
 
 @[expose] public section
@@ -254,7 +254,7 @@ theorem mem_held_and_requested_of_mem_serveEnvelopesByRoot {config : Config}
   have sameRoot : envelope.beaconBlockRoot = root := by simpa using List.find?_some found
   exact ⟨List.mem_of_find?_eq_some found, sameRoot.symm ▸ Array.mem_toList_iff.mp requested⟩
 
-/-- The response by root has at most as many envelopes as requested roots, all for those roots. -/
+/-- The answer by root passes the response check: at most one envelope per requested root. -/
 theorem isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot {config : Config}
     (held : List ResponseEnvelope) (request : ExecutionPayloadEnvelopesByRootRequest config) :
     isValidExecutionPayloadEnvelopesByRootResponse request

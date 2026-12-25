@@ -93,9 +93,9 @@ def serveEnvelopesByRange (config : Config) (fork : Base.Fork) (history : Envelo
     let limit := min (config.maxRequestBlocks fork).toNat config.MAX_REQUEST_PAYLOADS.toNat
     .envelopes (itemsInRange ResponseEnvelope.slot request.startSlot request.count limit payloads)
 
-/-- The payload envelopes that a node serves by beacon block root, with no limit on their number.
+/-- The payload envelopes that a node serves by beacon block root, at most one per requested root.
 
-A node may send fewer, but at least one if it holds one.
+It serves every match; a node may send fewer, but at least one if it holds one.
 
 The list held must contain every envelope that the node has to keep, as the retention rule says.
 
