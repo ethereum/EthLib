@@ -145,7 +145,7 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {roo
         obtain ⟨sidecars, returned, all⟩ := onBlock_sampled fulu (Nat.lt_of_not_le gloas) rooted
           (by simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh])
           (by simpa [BeaconApi.blockCommitments, gloas, deneb] using blobs) added
-        exact ⟨_, allow, sidecars, returned, fun column sampled =>
+        exact ⟨_, allow (Nat.lt_of_not_le gloas), sidecars, returned, fun column sampled =>
           (all column sampled).imp fun _ ⟨member, same, checks⟩ =>
             ⟨member, same, valid (funext fun after => absurd after gloas) checks⟩⟩
     · simp only [same, ↓reduceIte] at found
@@ -181,7 +181,7 @@ Each listed block in the range must be a known block at its slot, with blobs, no
 
 From Gloas the store must also have verified its payload.
 
-The sources that return columns for it must sample each requested column that the node holds. -/
+Each allowed source with columns for it must sample each requested column that the node holds. -/
 theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_serveColumnsByRange
     {history : ColumnHistory} {request : DataColumnSidecarsByRangeRequest preset}
     {items : List ResponseSidecar}

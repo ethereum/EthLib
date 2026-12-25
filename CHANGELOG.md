@@ -13,11 +13,12 @@ Not yet released.
   `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states it for the items that `serveColumnsByRange` names.
   Each listed block in the range of the request must be a block of the fork choice store with blobs, at its slot.
   It must not be the anchor block, and from Gloas the store must have verified its payload.
-  The sources that returned columns for that block must sample each requested column that the node holds.
+  Each allowed source with columns for that block must sample each requested column that the node holds.
   `Store.Reachable.getAncestorRoots_columnBlocks` (new, same file) gives such a list for the chain of a fork choice node.
   It needs an anchor block that is not after the anchor state.
   From Gloas, a fork choice node with a full payload needs that payload verified.
-  `Store.ReachableWithSources` (new, `Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a store that the handlers build, where each block and envelope has allowed sources.
+  `Store.ReachableWithSources` (new, `Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a store that the handlers build with allowed sources for each data check.
+  These are the sources of each block before Gloas, and those of each envelope.
   Such a store is reachable (`Store.ReachableWithSources.reachable`, new, same file).
   `Store.ReachableWithSources.sampled_of_block` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about each block of the store with blobs, but the anchor block, and from Gloas with a verified payload.
   Some allowed sources returned a valid sidecar of each column that they sample for it.

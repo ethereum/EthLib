@@ -5935,7 +5935,9 @@ The response follows request order, and a repeated pair can produce a repeated s
 `exists_mem_serveColumnsByRoot_of_held` shows the converse: for each requested pair that the node holds, it serves a sidecar with that root and index.
 `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` proves that the response passes the existing check, and `serveColumnsByRoot_ne_nil_iff` that it is nonempty exactly when the node holds a requested sidecar.
 
-`Store.ReachableWithSources` (`Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a fork choice store that the handlers build from an anchor, where each block and each envelope has allowed sources.
+`Store.ReachableWithSources` (`Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a fork choice store that the handlers build from an anchor, with allowed sources for each data check.
+These are the sources of each block before Gloas, and those of each envelope.
+From Gloas the handler of blocks reads no column, so its sources need not be allowed.
 The allowed sources are those that the node used, so they give the columns that it got and those that it sampled.
 At Fulu the handler of blocks runs the data check on the sampled columns, and from Gloas the handler of envelopes runs it.
 So at Fulu each block of the store but the anchor block has passed that check.
@@ -5949,7 +5951,7 @@ For each item, some allowed sources returned a valid sidecar of that block, with
 The premises read only the listed blocks in the range of the request.
 Each of them must be a block of the store with blobs, at the listed slot, and not the anchor block.
 From Gloas the store must also have verified its payload.
-The allowed sources that returned columns for such a block must sample each requested column that the node holds.
+Each allowed source with columns for such a block must sample each requested column that the node holds.
 Sources with `BlockSources.withSampling` do so for the custody columns of the node.
 Two theorems show this: `BlockSources.mem_sampled_of_withSampling` (`Consensus/Proofs/ForkChoice/Sampling.lean`) and `custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`).
 A node that starts from a recent weak subjectivity checkpoint MUST backfill its columns to at least the range that it serves ([Fulu networking text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyrange-v1)).

@@ -218,7 +218,7 @@ inductive ForwardReachableWith (config : Config) (checks : SignatureChecks)
       store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
 
-/-- A store that the handlers build from an anchor, each block and envelope with allowed sources.
+/-- A store that the handlers build from an anchor, with allowed sources for each data check.
 
 The allowed sources are those that a node used: the columns that it got, and those it sampled.
 
@@ -239,8 +239,11 @@ inductive ReachableWithSources (config : Config) (allowed : BlockSources preset 
   | block {store after : Store preset fork} {checks : SignatureChecks}
       {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} :
     ReachableWithSources config allowed anchorState anchorBlock store →
-      -- At Fulu, the node takes the columns of the block from these sources.
-      allowed sources → store.onBlock config checks sources signed = .ok after →
+      -- Before Gloas, the node takes the columns of the block from these sources.
+      --
+      -- From Gloas the handler of blocks reads no column, so its sources need not be allowed.
+      (fork < .glamsterdam → allowed sources) →
+      store.onBlock config checks sources signed = .ok after →
       ReachableWithSources config allowed anchorState anchorBlock after
   /-- The store after an attestation, from the wire or from a block. -/
   | attestation {store after : Store preset fork} {checks : SignatureChecks}
