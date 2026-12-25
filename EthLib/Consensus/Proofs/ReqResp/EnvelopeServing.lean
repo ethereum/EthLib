@@ -20,6 +20,8 @@ A node serves the payloads of its chain in the requested slots, up to the limits
 That answer is a valid response when two facts hold of the chain.
 
 Its slots increase, and each bid builds on the payload of the block before it, or on what it does.
+
+By root, a node answers with held envelopes at requested roots, which passes the check by root.
 -/
 
 @[expose] public section
@@ -240,5 +242,42 @@ theorem isValidExecutionPayloadEnvelopesByRangeResponse_of_serveEnvelopesByRange
     List.all_eq_true]
   exact ⟨⟨⟨⟨by omega, by omega⟩, by omega⟩,
     fun _ mem => Serving.inCountRange_of_mem_itemsInRange mem⟩, Serving.isChain_itemsInRange chain⟩
+
+/-! ## Serving payload envelopes by root -/
+
+/-- Each envelope served by root is held by the node and has a requested beacon block root. -/
+theorem mem_held_and_requested_of_mem_serveEnvelopesByRoot {config : Config}
+    {held : List ResponseEnvelope} {request : ExecutionPayloadEnvelopesByRootRequest config}
+    {envelope : ResponseEnvelope} (served : envelope ∈ serveEnvelopesByRoot held request) :
+    envelope ∈ held ∧ envelope.beaconBlockRoot ∈ request.data := by
+  obtain ⟨root, requested, found⟩ := List.mem_filterMap.mp served
+  have sameRoot : envelope.beaconBlockRoot = root := by simpa using List.find?_some found
+  exact ⟨List.mem_of_find?_eq_some found, sameRoot.symm ▸ Array.mem_toList_iff.mp requested⟩
+
+/-- The answer by root passes the response check: at most one envelope per requested root. -/
+theorem isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot {config : Config}
+    (held : List ResponseEnvelope) (request : ExecutionPayloadEnvelopesByRootRequest config) :
+    isValidExecutionPayloadEnvelopesByRootResponse request
+      (serveEnvelopesByRoot held request) = true := by
+  refine (Validity.isValidExecutionPayloadEnvelopesByRootResponse_iff _ _).mpr ⟨?_, ?_⟩
+  · exact List.length_filterMap_le _ _
+  · exact fun _ served => (mem_held_and_requested_of_mem_serveEnvelopesByRoot served).2
+
+/-- A root occurs in the answer exactly when it was requested and the node holds its envelope. -/
+theorem exists_mem_serveEnvelopesByRoot_iff {config : Config} {root : Root}
+    {held : List ResponseEnvelope} {request : ExecutionPayloadEnvelopesByRootRequest config} :
+    (∃ envelope ∈ serveEnvelopesByRoot held request, envelope.beaconBlockRoot = root) ↔
+      root ∈ request.data ∧ ∃ envelope ∈ held, envelope.beaconBlockRoot = root := by
+  constructor
+  · rintro ⟨envelope, served, rfl⟩
+    obtain ⟨heldMem, requested⟩ := mem_held_and_requested_of_mem_serveEnvelopesByRoot served
+    exact ⟨requested, envelope, heldMem, rfl⟩
+  · rintro ⟨requested, envelope, heldMem, sameRoot⟩
+    have available : (held.find? fun item => item.beaconBlockRoot == root).isSome :=
+      List.find?_isSome.mpr ⟨envelope, heldMem, beq_iff_eq.mpr sameRoot⟩
+    obtain ⟨first, found⟩ := Option.isSome_iff_exists.mp available
+    have firstMatches : first.beaconBlockRoot = root := by simpa using List.find?_some found
+    exact ⟨first, List.mem_filterMap.mpr ⟨root, Array.mem_toList_iff.mpr requested, found⟩,
+      firstMatches⟩
 
 end EthLib.Consensus.Proofs.ReqResp.EnvelopeServing

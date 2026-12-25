@@ -7228,6 +7228,12 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `serveEnvelopesByRoot` (new, `Consensus/ReqResp/EnvelopeServing.lean`) serves held Gloas payload envelopes in request order by beacon block root, skipping missing ones ([#7324](https://github.com/ethereum/EthLib/pull/7324)).
+  `isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) proves that the response passes the check.
+  Each served envelope is held and has a requested root (`mem_held_and_requested_of_mem_serveEnvelopesByRoot`, new, same file).
+  A root occurs in the response exactly when the request names it and the node holds an envelope for it (`exists_mem_serveEnvelopesByRoot_iff`, new, same file).
+  No existing statement changes.
+
 - In Lean, `snapSync` (new, `Execution/Network/SnapSync.lean`) gives the state of a node on snap/2 that downloads the state while its pivot block moves ([#7319](https://github.com/ethereum/EthLib/pull/7319)).
   For each new block, it applies the block access list, and then writes what the node downloads there (`writePart`, new, same file).
   EthLib chooses that a download only adds: an account or a word that the part lacks stays as it is.

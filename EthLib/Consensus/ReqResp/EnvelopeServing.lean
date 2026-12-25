@@ -6,19 +6,23 @@ public import EthLib.Consensus.ReqResp.Serving
 /-!
 # `Consensus.ReqResp.EnvelopeServing`
 
-What a node serves to a request for payload envelopes by range, from Gloas.
+What a node serves to a request for payload envelopes by range or by root, from Gloas.
 
 A block carries only a bid, and its payload comes later, in an envelope.
 
 The block fixes what a response check reads from the envelope: a slot, a root and two hashes.
 
-A node serves the payloads that the next block builds on, and that of a full head.
+By range, a node serves the payloads that its chain builds on and that of a full head.
 
 It serves none that the chain skipped.
 
+By root, a node serves any envelope it holds at a requested root, on its chain or not.
+
 [EIP-7732] adds the payload envelopes.
 
-The Gloas networking specification gives this rule, §ExecutionPayloadEnvelopesByRange v1.
+The Gloas networking specification gives these rules in two sections.
+
+They are §ExecutionPayloadEnvelopesByRange v1 and §ExecutionPayloadEnvelopesByRoot v1.
 
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
 -/
@@ -88,5 +92,19 @@ def serveEnvelopesByRange (config : Config) (fork : Base.Fork) (history : Envelo
     -- At most `MAX_REQUEST_PAYLOADS` too, the limit of the list of the response.
     let limit := min (config.maxRequestBlocks fork).toNat config.MAX_REQUEST_PAYLOADS.toNat
     .envelopes (itemsInRange ResponseEnvelope.slot request.startSlot request.count limit payloads)
+
+/-- The payload envelopes that a node serves by beacon block root, at most one per requested root.
+
+It serves every match; a node may send fewer, but at least one if it holds one.
+
+The list held must contain every envelope that the node has to keep, as the retention rule says.
+
+A root that the node does not hold gets no envelope; the node never answers ResourceUnavailable. -/
+def serveEnvelopesByRoot {config : Config} (held : List ResponseEnvelope)
+    (request : ExecutionPayloadEnvelopesByRootRequest config) : List ResponseEnvelope :=
+  -- Read the requested roots in order, with a separate lookup for each occurrence.
+  request.data.toList.filterMap fun root =>
+    -- Serve the first held envelope at this root, if any.
+    held.find? fun envelope => envelope.beaconBlockRoot == root
 
 end EthLib.Consensus
