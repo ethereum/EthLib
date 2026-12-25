@@ -119,23 +119,9 @@ def state_transition(
 
 
 def apply_block_access_list(state: bytes, block_access_list: bytes) -> tuple[bytes, bytes]:
-    """
-    Apply a block access list to a state, and return the state root and the state after the list.
-
-    The state is the one before a block from Glamsterdam, and the list is that of the block.
-    The list is not checked, so the list of another block gives a wrong state and no error.
-    `block_access_list_hash` gives the hash to compare with the header of the block.
-    `check_block_access_list` checks the order and the size of the list.
-
-    The state must hold no empty account, by EIP-7523.
-    The list can delete such an account where the block keeps it, and the root is then wrong.
-    So compare the root with the state root in the header of the block.
-
-    On a part of the state, the root need not be the one in the header.
-    The result need not be right at an account or a slot that the part lacks.
-    At an address with no account, an entry starts from the empty account.
-    So a balance change makes an account with nonce 0, and a slot write alone changes nothing.
-    """
+    """Apply a block access list to a state, and return the state root and the state after it."""
+    # The list is not checked: `block_access_list_hash` gives the hash to compare with the header.
+    # The state must hold no empty account, by EIP-7523, so compare the root with the header.
     return _native.apply_block_access_list(state, block_access_list)
 
 
