@@ -164,6 +164,23 @@ end AccessListBuilder
 
 A transaction reads only accounts, words and codes of accounts from its block state. -/
 
+/-- Two runs that agree on every account and word, and on the code of each account before them.
+
+If the first keeps the code origin, the block states after them read alike. -/
+theorem readsAlike_incorporateTxIntoBlock {block : BlockState} {tx tx' : TransactionState}
+    -- Each account after the first run has no code, a written code, or its code hash before.
+    (origin : KeepsCodeOrigin (.ofBlock block) tx)
+    -- The runs agree on every account and word, and on the code of each account before them.
+    (agrees : tx.AgreesOn (fun _ => True) (fun _ _ => True) (fun codeHash => ∃ address,
+      ((TransactionState.ofBlock block).getAccount address).codeHash = codeHash) tx') :
+    -- The block states after the two runs read alike.
+    tx.incorporateTxIntoBlock.blockState.ReadsAlike tx'.incorporateTxIntoBlock.blockState := by
+  refine agrees.incorporateTxIntoBlock.blockState.mono (fun _ _ => .inr trivial)
+    (fun _ _ _ => .inr (.inr trivial)) ?_
+  rintro _ ⟨address, rfl⟩
+  rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
+  exact (origin.2.2 address).imp_right (.imp_right fun kept => ⟨address, kept.symm⟩)
+
 /-- From Paris, a transaction enters the body alike on two block states that read alike. -/
 theorem applyTransaction_of_readsAlike {env : BlockEnvironment fork} {index : Nat}
     {before next : BodyOutput fork} {tx : Transaction} {body : BodyState}
@@ -235,12 +252,7 @@ theorem applyTransaction_of_readsAlike {env : BlockEnvironment fork} {index : Na
       ⟨fun address _ => ⟨address, rfl⟩⟩ alike run.outOk ⟨fun _ _ => trivial, fun _ _ _ => trivial⟩
     obtain rfl := Except.ok.inj (outOk.symm.trans outOk')
     rw [show run.result.block = run.body.blockState from rfl, joined]
-    refine agrees.incorporateTxIntoBlock.blockState.mono (fun _ _ => .inr trivial)
-      (fun _ _ _ => .inr (.inr trivial)) ?_
-    rintro _ ⟨address, rfl⟩
-    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-    exact ((keepsCodeOrigin_processTransaction run.outOk).2.2 address).imp_right
-      (.imp_right fun kept => ⟨address, kept.symm⟩)
+    exact readsAlike_incorporateTxIntoBlock (keepsCodeOrigin_processTransaction run.outOk) agrees
   -- The two runs wipe the same storage.
   rw [show run.result.block = run.body.blockState from rfl, joined]
   refine (mem_storageClears_incorporateTxIntoBlock.mp member).imp

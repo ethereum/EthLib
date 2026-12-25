@@ -6,9 +6,9 @@ public import EthLib.Execution.Proofs.Blocks.TransitionFromAccessList
 /-!
 # Proofs: two states that read alike pass the same blocks
 
-From Glamsterdam, a block reads only the accounts, the words and the code of each account.
+A block reads only the accounts, the words and the code of each account.
 
-So a node can go on from a state that lacks each code that no account has any more.
+So, from Glamsterdam, a node can go on from a state that lacks each code that no account has.
 
 Source: Synchronization Algorithm of [EIP-8189][eip8189], whose nodes go on from such a state.
 
@@ -48,8 +48,14 @@ private theorem joinSystemCall_of_readsAlike {env : BlockEnvironment fork}
 
 /-- From Pectra, the system calls at the start run alike on two bodies that read alike. -/
 private theorem startSystemCalls_of_readsAlike {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body other next : BodyState} (hPectra : .pectra ≤ fork) (alike : body.ReadsAlike other)
+    {body other next : BodyState}
+    -- The fork is Pectra or later.
+    (hPectra : .pectra ≤ fork)
+    -- The two bodies read alike.
+    (alike : body.ReadsAlike other)
+    -- The calls run on the first body, and give `next`.
     (h : startSystemCalls env parentHash body = .ok next) :
+    -- They run on the other body too, and the body after them reads as `next`.
     ∃ next', startSystemCalls env parentHash other = .ok next' ∧ next.ReadsAlike next' := by
   have hDencun : Fork.dencun ≤ fork := Nat.le_trans (by decide) hPectra
   obtain ⟨_, first, -, second, -⟩ := startSystemCalls_eq_ok h
@@ -139,7 +145,9 @@ theorem stateTransition_of_readsAlike {block : Block fork Transaction} {checkSea
 
 variable {blocks : List ((fork : Fork) × Block fork Transaction)}
 
-/-- From Glamsterdam, a run of blocks goes alike from two states that read alike. -/
+/-- From Glamsterdam, a run of blocks from a state also runs from each state that reads alike.
+
+The two states at the end read alike again. -/
 theorem ChainRunTo.of_readsAlike {last : BlockChain}
     -- Each block is from Glamsterdam or later.
     (forks : ∀ block ∈ blocks, .glamsterdam ≤ block.1)
@@ -176,9 +184,11 @@ theorem chainRun_iff_of_readsAlike
 
 /-! ## What a node can check -/
 
-/-- From Glamsterdam, a node with the right accounts, words and codes passes the same runs.
+/-- From Glamsterdam, two states with the same accounts and words pass the same runs.
 
-It can lack each code that no account has, and hold other ones.
+Each must hold the code of each account, and each of its codes must match its hash.
+
+A state can lack each code that no account has, or hold extra ones.
 
 The only other case is a Keccak-256 collision of two codes. -/
 theorem chainRun_iff_of_agreesOn

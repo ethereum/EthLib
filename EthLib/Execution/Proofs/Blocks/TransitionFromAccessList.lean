@@ -182,11 +182,7 @@ theorem BodyState.ReadsAlike.joinCall {body other next : BodyState}
       exact agrees.getCode_eq (account ▸ code address)) record
   rw [← alike.builder] at record'
   refine ⟨_, by unfold BodyState.joinCall; rw [record']; rfl, ?_, ?_, rfl⟩
-  · refine agrees.incorporateTxIntoBlock.blockState.mono (fun _ _ => .inr trivial)
-      (fun _ _ _ => .inr (.inr trivial)) ?_
-    rintro _ ⟨address, rfl⟩
-    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-    exact code address
+  · exact readsAlike_incorporateTxIntoBlock origin agrees
   · rw [(AccessListBuilder.recordCall_position record).2]
     exact alike.start
 
@@ -314,7 +310,7 @@ private theorem applyAfterTransactions_of_readsAlike {config : ChainConfig}
 
 /-- The steps of a block that passes when `run` runs its transactions.
 
-On another state it passes too, with a run of the same output but for a body that reads alike.
+On any other state it passes too, with a run that gives the same output on a body that reads alike.
 
 That body must hold the same records. -/
 theorem stateTransitionBy_steps {result : BodyResult fork}

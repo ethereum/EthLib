@@ -14,7 +14,7 @@ Two plain states can agree too, on a set of addresses and a set of slots.
 
 A plain state can also be a part of another one.
 
-Two plain states read alike if they agree on all of that, and on the code of each account.
+Two plain states read alike if they have the same accounts, words and code of each account.
 -/
 
 @[expose] public section
@@ -36,6 +36,13 @@ structure State.AgreesOn (account : Address → Prop) (slot : Address → Bytes3
   /-- Each slot of the second set has the same storage word in both states. -/
   slot : ∀ address key, slot address key →
     other.getStorage address key = state.getStorage address key
+
+/-- Agreement of two states is symmetric. -/
+theorem State.AgreesOn.symm {account : Address → Prop} {slot : Address → Bytes32 → Prop}
+    {state other : State} (h : State.AgreesOn account slot state other) :
+    State.AgreesOn account slot other state where
+  account address held := (h.account address held).symm
+  slot address key held := (h.slot address key held).symm
 
 /-- A state is a part of another one, and it misses nothing on two sets: of addresses and of slots.
 
@@ -133,15 +140,14 @@ theorem BlockState.ReadsAlike.symm {block other : BlockState} (h : block.ReadsAl
 A code that no account has may still differ. -/
 structure State.ReadsAlike (state other : State) : Prop
     extends State.AgreesOn (fun _ => True) (fun _ _ => True) state other where
-  /-- The code hash of each account fetches the same code in both states. -/
+  /-- The code hash of each account gives the same code, or the same error, in both states. -/
   code : ∀ address account, state.getAccountOptional address = some account →
     other.getCode account.codeHash = state.getCode account.codeHash
 
 /-- Reading alike is symmetric. -/
 theorem State.ReadsAlike.symm {state other : State} (h : state.ReadsAlike other) :
     other.ReadsAlike state where
-  account address _ := (h.account address trivial).symm
-  slot address key _ := (h.slot address key trivial).symm
+  toAgreesOn := h.toAgreesOn.symm
   code address account held :=
     (h.code address account ((h.account address trivial).symm.trans held)).symm
 
