@@ -18,10 +18,6 @@ Take a simulation whose blocks are each from Glamsterdam or without transactions
 It gives the same answer with transfers traced or not.
 
 Before Glamsterdam, tracing can insert transfer logs from `0xee…ee` among the logs of each call.
-
-If no receipt log comes from `0xee…ee`, a block's traced answer less those logs is its untraced one.
-
-The logs left are numbered again.
 -/
 
 @[expose] public section
@@ -291,7 +287,11 @@ theorem simulate_traceTransfers_of_first_calls {v : ChainView} {payload : Simula
   simulate_traceTransfers_of_plan (fun plan h =>
     (planSimulate_glamsterdam_le_or_nil_iff_first h).mpr (firstCalls plan h)) trace
 
-/-! ## Traced and untraced answers of a block, less the logs from `0xee…ee` -/
+/-! ## Traced and untraced answers of a block, less the logs from `0xee…ee`
+
+Suppose that no receipt log comes from `0xee…ee`.
+
+Then a block's traced answer less those logs, with the rest numbered again, is its untraced one. -/
 
 /-- The block with the logs from `0xee…ee` dropped from the simulated logs of each result. -/
 def SimulatedBlock.dropTransferLogs (b : SimulatedBlock) : SimulatedBlock :=
@@ -299,7 +299,7 @@ def SimulatedBlock.dropTransferLogs (b : SimulatedBlock) : SimulatedBlock :=
       { result with simulatedLogs := result.simulatedLogs.filter fun log =>
           log.address != Evm.SIMULATED_TRANSFER_ADDRESS } }
 
-/-- Without traced transfers, the call results do not read the logs from `0xee…ee`. -/
+/-- Without traced transfers, dropping the logs from `0xee…ee` changes no call result. -/
 theorem callsJson_false_dropTransferLogs (b : SimulatedBlock) :
     b.dropTransferLogs.callsJson false = b.callsJson false := by
   have first : ∀ index, b.dropTransferLogs.firstLog false index = b.firstLog false index := by
@@ -313,11 +313,11 @@ theorem callsJson_false_dropTransferLogs (b : SimulatedBlock) :
 
 /-- Without traced transfers, a simulated block answers as with them, less the transfer logs.
 
-The logs from `0xee…ee` leave each call, and the logs left are numbered again.
+The logs from `0xee…ee` are dropped from each call, and the logs left are numbered again.
 
 It assumes that no receipt log of the block comes from `0xee…ee`.
 
-Code at that address, from the chain or from a state override, can break this. -/
+Code at that address, from the chain or from a state override, can emit such a log. -/
 theorem simulateBlock_json_dropTransferLogs {chain chain' : BlockChain} {base : RecentBlock}
     {fork : Fork} {number time : Nat} {request : BlockStateCall} {validation : Bool}
     {budget budget' : Nat} {b : SimulatedBlock}
