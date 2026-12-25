@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Exports.ChainConfig
+public import EthLib.Execution.Blocks.ApplyAccessList
 public import EthLib.Execution.Blocks.GenesisFile
 public import EthLib.Execution.Exports.Blocks
 public import EthLib.Execution.Exports.Transactions
@@ -76,6 +77,15 @@ def blockOf (config : ChainConfig) (fork : String) (block : ByteArray) :
       (BlockError.undecodableTransaction index))
   return ⟨fork, { raw with transactions }⟩
 
+/-- The state root of a state, and the RLP list of its accounts, as the chain takes it. -/
+def encodeState (state : Execution.State.State) : Result (ByteArray × ByteArray) := do
+  let root ← State.Exports.rootOf state
+  -- An account whose code the state lacks fails with the code of its state error.
+  let accounts ← toResult none (accountsItem state)
+  let accounts ← toResult none ((encode accounts).mapError
+    fun e => UnreadArgument.mk s!"result: {reprStr e}")
+  return (root, accounts)
+
 /-- Run the state transition of a block on a chain, and give the state after it.
 
 Without the seal check, the proof of work is left out, as for test chains that run without one.
@@ -89,12 +99,7 @@ def stateTransitionOf
   let ⟨_, block⟩ ← blockOf chain.config fork block
   -- A block that fails a check comes back as the code and the message of its block error.
   let post ← toResult none (stateTransition chain block checkSeal)
-  let root ← State.Exports.rootOf post
-  -- An account whose code the state after the block lacks fails with the code of its state error.
-  let accounts ← toResult none (accountsItem post)
-  let accounts ← toResult none ((encode accounts).mapError
-    fun e => UnreadArgument.mk s!"result: {reprStr e}")
-  return (root, accounts)
+  encodeState post
 
 /-- Run the state transition of a block on a chain, and give the state after it.
 
@@ -106,6 +111,37 @@ It returns the state root, and the RLP list of the accounts of the state, as the
 @[export eth_state_transition]
 def stateTransitionExport (args : PyValue) : Result PyValue :=
   pyExport stateTransitionOf args
+
+/-- Apply a block access list to a state, and give the state after the list.
+
+The state must hold no empty account ([EIP-7523][eip7523]): a list can delete one its block keeps.
+
+On a part of the state, the result need not be right at an account or a slot that the part lacks.
+
+At an address with no account, an entry starts from the empty account.
+
+[eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification -/
+def applyBlockAccessListOf (args : ByteArray × ByteArray) : Result (ByteArray × ByteArray) := do
+  let (state, bal) := args
+  -- A state that does not read has code 0, since the export reads it itself.
+  let pre ← toResult none
+    ((State.Exports.ofInput state).mapError fun e => UnreadArgument.mk e.message)
+  -- A list that does not decode has the code of its RLP error.
+  let bal : BlockAccessList ← toResult "block access list rejected" (Codec.decode bal)
+  encodeState (applyAccessList pre bal)
+
+/-- Apply the block access list of a block from Glamsterdam to the state before the block.
+
+The arguments are the state before the block, with no empty account, and the list in RLP form.
+
+The list is not checked: other exports give its hash, and check its order and its size.
+
+On a part of the state, the result need not be right at an account or a slot that the part lacks.
+
+It returns the state root, to compare with the header, and the accounts of the state as RLP. -/
+@[export eth_apply_block_access_list]
+def applyBlockAccessListExport (args : PyValue) : Result PyValue :=
+  pyExport applyBlockAccessListOf args
 
 /-- The fields of a genesis header that a chain chooses, in the order of the header.
 
