@@ -16,6 +16,8 @@ It needs codes that match their hashes and no delegation at nonce 0.
 
 It also needs that the block wipes no storage of an account that had nonce 0, no code and storage.
 
+From Dencun, each block keeps such codes and delegations for the next one.
+
 Source: [EIP-7928, Recording Semantics by Change Type][eip7928].
 
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
@@ -259,5 +261,78 @@ theorem stateTransition_rebuild_upTo_of_wipeAllowed
   stateTransition_rebuild_upTo hFork
     (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _)
     (RebuildReady.start hcode hdelegations) hwipes h
+
+/-! ## The next block -/
+
+/-- Each code read has its hash, and no account with nonce 0 has a delegation indicator's hash. -/
+private def CodesFit (tx : TransactionState) : Prop :=
+  (∀ hash code, tx.getCode hash = .ok code → keccak256 code = hash) ∧ DelegationsHaveNonce tx
+
+/-- A state with the same codes, nonces and code hashes keeps the property. -/
+private theorem CodesFit.of_same {tx tx' : TransactionState} (fits : CodesFit tx)
+    (codes : ∀ hash, tx'.getCode hash = tx.getCode hash)
+    (accounts : ∀ address, (tx'.getAccount address).nonce = (tx.getAccount address).nonce ∧
+      (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash) : CodesFit tx' := by
+  refine ⟨fun hash code read => fits.1 hash code (codes hash ▸ read), fun address code zero => ?_⟩
+  rw [(accounts address).1] at zero
+  exact (accounts address).2 ▸ fits.2 address code zero
+
+/-- The writes of a transaction state, put into its block state, keep the property. -/
+private theorem CodesFit.incorporate {tx : TransactionState} (fits : CodesFit tx) :
+    CodesFit (.ofBlock tx.incorporateTxIntoBlock.blockState) :=
+  fits.of_same (TransactionState.getCode_incorporateTxIntoBlock tx) fun address => by
+    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]; exact ⟨rfl, rfl⟩
+
+/-- From Dencun, the steps of a block body keep the property.
+
+The tracking of the builder drops its property after the requests, so this pass is separate. -/
+private theorem bodyInvariant_codesFit {fork : Fork} (hfork : .dencun ≤ fork) :
+    BodyInvariant fork (fun b => CodesFit (.ofBlock b.blockState))
+      (fun before after => CodesFit before → CodesFit after) where
+  refl _ := id
+  trans first second fits := second (first fits)
+  -- A move or a creation of ether changes only balances.
+  move moved fits := fits.of_same (fun _ => by rw [TransactionState.getCode_moveEther moved])
+    (TransactionState.moveEther_nonce_codeHash moved)
+  create created fits := fits.of_same
+    (fun _ => by rw [TransactionState.getCode_modifyState created])
+    fun address => (TransactionState.getAccount_createEther created address).2
+  reset _ fits := fits
+  index _ _ fits := fits
+  incorporate fits step := (step fits).incorporate
+  join fits step joined := by
+    obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok joined
+    exact (step fits).incorporate
+  system called fits :=
+    let kept := systemCall_rebuildState (Nat.le_trans (by decide) hfork) fits.1 fits.2 called
+    ⟨kept.code, kept.delegations⟩
+  transaction checked ran fits :=
+    let kept := processTransaction_rebuildEnd hfork fits.1 fits.2 ran
+      (checkInclusion_sender_nonce_ne checked)
+    ⟨kept.code, kept.delegations⟩
+
+/-- From Dencun, a block keeps the state of its chain ready for the rebuild of the next block. -/
+theorem rebuildReady_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- The state before the block is ready for the rebuild of the block.
+    (ready : RebuildReady chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The state after the block is ready for the rebuild of a block on it.
+    RebuildReady post
+      { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } := by
+  obtain ⟨-, -, _, _, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  have fits := (bodyInvariant_codesFit hfork).applyBody ⟨ready.code, ready.delegations⟩ hbody
+  -- The state after the block gives the codes and the accounts that the body left.
+  have kept := fits.of_same (tx' := .ofBlock ⟨BlockState.applyChanges _, ∅, ∅, ∅, ∅⟩)
+    (fun _ => by rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState,
+      BlockState.getCode_applyChanges])
+    fun address => by rw [BlockState.getAccount_applyChanges]; exact ⟨rfl, rfl⟩
+  exact .start kept.1 kept.2
 
 end EthLib.Execution.Blocks
