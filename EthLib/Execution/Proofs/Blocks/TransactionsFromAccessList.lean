@@ -8,9 +8,10 @@ public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
 
 A model of parallel transaction validation, and when its runs match the run in order.
 
-Source: [EIP-7928, Abstract][eip7928], which names parallel transaction validation.
+Sources: [EIP-7928, Abstract][eip7928], and [BlockAccessIndex Assignment][bai] for positions.
 
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#abstract
+[bai]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment
 -/
 
 @[expose] public section
@@ -241,7 +242,7 @@ The two runs agree after each transaction, by the runs before it and step 2. -/
 /-- Run each transaction on the block state that `state` gives for its index and the output so far.
 
 The runs in order and the runs alone on a list are two choices of `state`. -/
-private def applyTransactionsOnStates (env : BlockEnvironment fork)
+private def applyTransactionsOn (env : BlockEnvironment fork)
     (state : Nat → BodyOutput fork → BlockState) (body : BodyState)
     (transactions : List Transaction) : Except BlockError (BodyOutput fork) :=
   transactions.zipIdx.foldlM
@@ -254,43 +255,43 @@ variable {env : BlockEnvironment fork} {state state' : Nat → BodyOutput fork �
   {started : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
 
 /-- The runs in order take each block state from the output so far. -/
-private theorem applyTransactions_eq_applyTransactionsOnStates (env : BlockEnvironment fork)
+private theorem applyTransactions_eq_applyTransactionsOn (env : BlockEnvironment fork)
     (body : BodyState) (transactions : List Transaction) :
     applyTransactions env body transactions =
-      applyTransactionsOnStates env (fun _ before => before.block) body transactions :=
+      applyTransactionsOn env (fun _ before => before.block) body transactions :=
   applyTransactions_unfold env body transactions {}
 
 /-- The runs of the first `i + 1` transactions are those of the first `i`, and then one more. -/
-private theorem applyTransactionsOnStates_take_succ {i : Nat}
+private theorem applyTransactionsOn_take_succ {i : Nat}
     -- There is a transaction at the index `i`.
     (hi : i < transactions.length) :
     -- The runs of the first `i + 1` transactions give `output` exactly when the following holds.
-    applyTransactionsOnStates env state started (transactions.take (i + 1)) = .ok output ↔
+    applyTransactionsOn env state started (transactions.take (i + 1)) = .ok output ↔
       -- The runs of the first `i` transactions give some output `before`.
-      ∃ before, applyTransactionsOnStates env state started (transactions.take i) = .ok before ∧
+      ∃ before, applyTransactionsOn env state started (transactions.take i) = .ok before ∧
         -- The transaction at the index `i` runs on its state after `before`, and gives `output`.
         applyTransaction env i
           { before with body := { before.body with blockState := state i before } }
           transactions[i] = .ok output := by
-  unfold applyTransactionsOnStates
+  unfold applyTransactionsOn
   rw [List.take_succ_eq_append_getElem hi, List.zipIdx_append, List.foldlM_append, bind_ok_iff,
     List.length_take, Nat.min_eq_left (Nat.le_of_lt hi), Nat.zero_add]
   simp only [List.zipIdx_cons, List.zipIdx_nil, List.foldlM_cons, List.foldlM_nil, bind_pure]
 
 /-- The runs of all transactions go on from the output of the first `i` with the others. -/
-private theorem applyTransactionsOnStates_drop {i : Nat} {before : BodyOutput fork}
+private theorem applyTransactionsOn_drop {i : Nat} {before : BodyOutput fork}
     -- The number `i` is at most that of the transactions.
     (hi : i ≤ transactions.length)
     -- The runs of all transactions give `output`.
-    (h : applyTransactionsOnStates env state started transactions = .ok output)
+    (h : applyTransactionsOn env state started transactions = .ok output)
     -- The runs of the first `i` give `before`.
-    (ran : applyTransactionsOnStates env state started (transactions.take i) = .ok before) :
+    (ran : applyTransactionsOn env state started (transactions.take i) = .ok before) :
     -- The runs of the others, from `before`, give `output`.
     ((transactions.drop i).zipIdx i).foldlM
       (fun before (tx, index) => applyTransaction env index
         { before with body := { before.body with blockState := state index before } } tx)
       before = .ok output := by
-  unfold applyTransactionsOnStates at h
+  unfold applyTransactionsOn at h
   rw [← List.take_append_drop i transactions, List.zipIdx_append, List.foldlM_append, bind_ok_iff,
     List.length_take, Nat.min_eq_left hi, Nat.zero_add] at h
   obtain ⟨before', ran', rest⟩ := h
@@ -300,19 +301,19 @@ private theorem applyTransactionsOnStates_drop {i : Nat} {before : BodyOutput fo
 /-- From Paris, runs on two choices of states that read alike give the same output but the body.
 
 If `W` holds at each address whose storage the first runs wipe, it holds for the second runs. -/
-private theorem applyTransactionsOnStates_of_readsAlike {W : Address → Prop}
+private theorem applyTransactionsOn_of_readsAlike {W : Address → Prop}
     -- The fork is Paris or later.
     (hfork : .paris ≤ fork)
     -- Each state of the second choice has its wipes among those of the output so far.
     (clears : ∀ i output, ClearsLe (state' i output) output.block)
     -- `W` holds at each address whose storage the first runs wipe.
     (allowed : ∀ i output,
-      applyTransactionsOnStates env state started (transactions.take i) = .ok output →
+      applyTransactionsOn env state started (transactions.take i) = .ok output →
         WipesIn W output.block)
     -- Take runs of the first `i` transactions, with the same output but the body.
     (alike : ∀ i ≤ transactions.length, ∀ output body,
-      applyTransactionsOnStates env state started (transactions.take i) = .ok output →
-      applyTransactionsOnStates env state' started (transactions.take i) = .ok { output with body } →
+      applyTransactionsOn env state started (transactions.take i) = .ok output →
+      applyTransactionsOn env state' started (transactions.take i) = .ok { output with body } →
       -- Their builders hold the same records, and `W` holds at each wipe.
       body.accessListBuilder.accounts = output.body.accessListBuilder.accounts →
       WipesIn W body.blockState →
@@ -320,9 +321,9 @@ private theorem applyTransactionsOnStates_of_readsAlike {W : Address → Prop}
       (state i output).ReadsAlike (state' i { output with body })) :
     -- Take the output of the first runs, for the first `i` transactions.
     ∀ i ≤ transactions.length, ∀ output,
-      applyTransactionsOnStates env state started (transactions.take i) = .ok output → ∃ body,
+      applyTransactionsOn env state started (transactions.take i) = .ok output → ∃ body,
         -- The second runs give the same output with another body.
-        applyTransactionsOnStates env state' started (transactions.take i) = .ok { output with body } ∧
+        applyTransactionsOn env state' started (transactions.take i) = .ok { output with body } ∧
         -- The builder of that body holds the same records.
         body.accessListBuilder.accounts = output.body.accessListBuilder.accounts ∧
         -- `W` holds at each address whose storage it wiped.
@@ -334,7 +335,7 @@ private theorem applyTransactionsOnStates_of_readsAlike {W : Address → Prop}
   | zero =>
     intro hi output h
     have start : ∀ choice : Nat → BodyOutput fork → BlockState,
-        applyTransactionsOnStates env choice started (transactions.take 0) =
+        applyTransactionsOn env choice started (transactions.take 0) =
           .ok { body := started, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
                 transactionResults := [] } := fun _ => rfl
     obtain rfl := Except.ok.inj ((start state).symm.trans h)
@@ -342,36 +343,36 @@ private theorem applyTransactionsOnStates_of_readsAlike {W : Address → Prop}
     exact ⟨started, start state', rfl, wipes, alike 0 hi _ started h (start state') rfl wipes⟩
   | succ i ih =>
     intro hi output h
-    obtain ⟨before, ran, step⟩ := (applyTransactionsOnStates_take_succ hi).mp h
+    obtain ⟨before, ran, step⟩ := (applyTransactionsOn_take_succ hi).mp h
     obtain ⟨body, ran', records, wipes, same⟩ := ih (Nat.le_of_lt hi) before ran
     obtain ⟨after, step', records', wipes'⟩ := applyTransaction_of_readsAlike
       (before := { before with body := { before.body with blockState := state i before } })
       (body := { body with blockState := state' i { before with body } }) hfork same records step
-    have ran := (applyTransactionsOnStates_take_succ hi).mpr ⟨_, ran', step'⟩
+    have ran := (applyTransactionsOn_take_succ hi).mpr ⟨_, ran', step'⟩
     have wipes : WipesIn W after.blockState := fun address member =>
       (wipes' address member).elim (allowed _ output h address) fun wiped =>
         wipes address (clears i _ address wiped)
     exact ⟨after, ran, records', wipes, alike _ hi output after h ran records' wipes⟩
 
 /-- A builder with the changes that all runs record has those that the first `i` runs record. -/
-private theorem sameChangesThrough_applyTransactionsOnStates_take {last : AccessListBuilder} {i : Nat}
+private theorem sameChangesThrough_applyTransactionsOn_take {last : AccessListBuilder} {i : Nat}
     {before : BodyOutput fork}
     -- The number `i` is at most that of the transactions.
     (hi : i ≤ transactions.length)
     -- There are fewer than 2^32 transactions, so each position fits in 32 bits.
     (hlength : transactions.length < 2 ^ 32)
     -- The runs of all transactions give `output`.
-    (h : applyTransactionsOnStates env state started transactions = .ok output)
+    (h : applyTransactionsOn env state started transactions = .ok output)
     -- The builder `last` holds the changes that they record.
     (same : last.SameChangesThrough (UInt32.ofNat transactions.length)
       output.body.accessListBuilder)
     -- The runs of the first `i` give `before`.
-    (ran : applyTransactionsOnStates env state started (transactions.take i) = .ok before) :
+    (ran : applyTransactionsOn env state started (transactions.take i) = .ok before) :
     -- The builder `last` holds the changes that those runs record.
     last.SameChangesThrough (UInt32.ofNat i) before.body.accessListBuilder := by
   have hi' : (UInt32.ofNat i).toNat = i := UInt32.toNat_ofNat_of_lt' (show i < 2 ^ 32 by omega)
   refine (same.mono ?_).trans (applyTransactions_sameChangesThrough (state := state) _ i before
-    output (Nat.le_of_eq hi') (by rw [List.length_drop]; omega) (applyTransactionsOnStates_drop hi h ran))
+    output (Nat.le_of_eq hi') (by rw [List.length_drop]; omega) (applyTransactionsOn_drop hi h ran))
   rw [UInt32.le_iff_toNat_le, hi', UInt32.toNat_ofNat_of_lt' hlength]
   exact hi
 
@@ -385,10 +386,10 @@ private theorem clearsLe_applyTransactions_take {i : Nat} {before : BodyOutput f
     (ran : applyTransactions env started (transactions.take i) = .ok before) :
     -- Each wipe in the block state of `before` is one in that of `output`.
     ClearsLe before.block output.block := by
-  rw [applyTransactions_eq_applyTransactionsOnStates] at h ran
+  rw [applyTransactions_eq_applyTransactionsOn] at h ran
   refine foldlM_ok_rel (fun a b : BodyOutput fork => ClearsLe a.block b.block)
     (fun _ _ member => member) ClearsLe.trans
-    (fun _ _ _ step address member => ?_) (applyTransactionsOnStates_drop hi h ran)
+    (fun _ _ _ step address member => ?_) (applyTransactionsOn_drop hi h ran)
   obtain ⟨run, rfl⟩ := applyTransaction_steps step
   obtain ⟨_, -, joined⟩ := BodyState.joinCall_eq_ok run.bodyOk
   rw [show run.result.block = run.body.blockState from rfl, joined]
@@ -403,9 +404,9 @@ The runs alone and the run in order are two choices of block states, so step 3 j
 variable {pre : State} {parentHash : Hash32} {last : AccessListBuilder}
 
 /-- The runs alone take each block state from the list. -/
-private theorem applyTransactionsFromAccessList_eq_applyTransactionsOnStates (l : List Transaction) :
+private theorem applyTransactionsFromAccessList_eq_applyTransactionsOn (l : List Transaction) :
     applyTransactionsFromAccessList env pre last.build started l =
-      applyTransactionsOnStates env (fun index _ =>
+      applyTransactionsOn env (fun index _ =>
         { preState := applyAccessList pre (last.build.upTo (UInt32.ofNat index))
           accountWrites := ∅, storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
         started l :=
@@ -423,11 +424,11 @@ theorem applyTransactions_of_applyTransactionsFromAccessList
     (hfork : .dencun ≤ fork)
     -- Assumed of the state before, as on mainnet: no account is empty.
     --
-    -- An entry of the list deletes an empty account, so a run alone finds none there.
+    -- An entry that leaves an account empty deletes it, so a run alone finds no account there.
     (noEmpty : pre.NoEmptyAccount)
-    -- Assumed of the state before, as on mainnet: no empty or absent account holds a word.
+    -- Assumed of the state before, as on mainnet: no empty or absent account holds a nonzero word.
     --
-    -- An entry of the list deletes such a word, so a run alone reads 0 there.
+    -- An entry that leaves an address without an account deletes its words, so a run alone reads 0.
     (noStorage : EmptyAccountsHoldNoStorage
       { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ })
@@ -441,7 +442,7 @@ theorem applyTransactions_of_applyTransactionsFromAccessList
         { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
           storageClears := ∅ }).getCode hash = .ok code →
         keccak256 code = hash)
-    -- Assumed of the state before, as on mainnet: no account with nonce 0 has the code hash of a delegation indicator.
+    -- Assumed of the state before, as on mainnet: no account with nonce 0 has a delegation.
     (hdelegations : DelegationsHaveNonce (.ofBlock
       { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ }))
@@ -479,22 +480,23 @@ theorem applyTransactions_of_applyTransactionsFromAccessList
           CodesCollide before.block
             (applyAccessList pre (last.build.upTo (UInt32.ofNat i))) := by
   refine Classical.or_iff_not_imp_right.mpr fun noCollision => ?_
-  simp only [applyTransactionsFromAccessList_eq_applyTransactionsOnStates] at h hwipes
-  obtain ⟨body, ran, records, -, alike⟩ := applyTransactionsOnStates_of_readsAlike
+  simp only [applyTransactionsFromAccessList_eq_applyTransactionsOn] at h hwipes
+  obtain ⟨body, ran, records, -, alike⟩ := applyTransactionsOn_of_readsAlike
     (W := WipeAllowed pre) (state' := fun _ before => before.block)
     (Nat.le_trans (by decide) hfork) (fun _ _ _ member => member) hwipes
     (fun i hi output body ran ran' records wipes => by
       -- The list holds the changes so far, so it gives the state in order.
       have length : (transactions.take i).length = i := List.length_take_of_le hi
-      rw [← applyTransactions_eq_applyTransactionsOnStates] at ran'
-      have same := (sameChangesThrough_applyTransactionsOnStates_take hi hlength h confirmed ran).trans
+      rw [← applyTransactions_eq_applyTransactionsOn] at ran'
+      have same := (sameChangesThrough_applyTransactionsOn_take hi hlength h confirmed ran).trans
         (.of_accounts records _)
       have reads := readsAlike_applyAccessList_of_applyTransactions hfork noEmpty noStorage
-        available hcode hdelegations (by rw [length]; omega) hstart ran' wipes (by rw [length]; exact same)
+        available hcode hdelegations (by rw [length]; omega) hstart ran' wipes
+        (by rw [length]; exact same)
       rw [length] at reads
       exact (reads.resolve_right fun collide => noCollision ⟨i, hi, _, ran', collide⟩).symm)
     transactions.length (Nat.le_refl _) alone (by rw [List.take_length]; exact h)
-  rw [List.take_length, ← applyTransactions_eq_applyTransactionsOnStates] at ran
+  rw [List.take_length, ← applyTransactions_eq_applyTransactionsOn] at ran
   exact ⟨body, ran, records, alike.symm⟩
 
 /-- From Dencun, transactions that run in order run alone with the same output on their list.
@@ -507,11 +509,11 @@ theorem applyTransactionsFromAccessList_of_applyTransactions
     (hfork : .dencun ≤ fork)
     -- Assumed of the state before, as on mainnet: no account is empty.
     --
-    -- An entry of the list deletes an empty account, so a run alone finds none there.
+    -- An entry that leaves an account empty deletes it, so a run alone finds no account there.
     (noEmpty : pre.NoEmptyAccount)
-    -- Assumed of the state before, as on mainnet: no empty or absent account holds a word.
+    -- Assumed of the state before, as on mainnet: no empty or absent account holds a nonzero word.
     --
-    -- An entry of the list deletes such a word, so a run alone reads 0 there.
+    -- An entry that leaves an address without an account deletes its words, so a run alone reads 0.
     (noStorage : EmptyAccountsHoldNoStorage
       { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ })
@@ -525,7 +527,7 @@ theorem applyTransactionsFromAccessList_of_applyTransactions
         { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
           storageClears := ∅ }).getCode hash = .ok code →
         keccak256 code = hash)
-    -- Assumed of the state before, as on mainnet: no account with nonce 0 has the code hash of a delegation indicator.
+    -- Assumed of the state before, as on mainnet: no account with nonce 0 has a delegation.
     (hdelegations : DelegationsHaveNonce (.ofBlock
       { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ }))
@@ -555,8 +557,8 @@ theorem applyTransactionsFromAccessList_of_applyTransactions
           CodesCollide before.block
             (applyAccessList pre (last.build.upTo (UInt32.ofNat i))) := by
   refine Classical.or_iff_not_imp_right.mpr fun noCollision => ?_
-  rw [applyTransactions_eq_applyTransactionsOnStates] at h
-  obtain ⟨body, ran, records, -, -⟩ := applyTransactionsOnStates_of_readsAlike (W := fun _ => True)
+  rw [applyTransactions_eq_applyTransactionsOn] at h
+  obtain ⟨body, ran, records, -, -⟩ := applyTransactionsOn_of_readsAlike (W := fun _ => True)
     (state' := fun index _ =>
       { preState := applyAccessList pre (last.build.upTo (UInt32.ofNat index))
         accountWrites := ∅, storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
@@ -564,8 +566,8 @@ theorem applyTransactionsFromAccessList_of_applyTransactions
     (fun _ _ _ member => absurd member Std.ExtTreeSet.not_mem_empty) (fun _ _ _ _ _ => trivial)
     (fun i hi output _ ran _ _ _ => by
       have length : (transactions.take i).length = i := List.length_take_of_le hi
-      have same := sameChangesThrough_applyTransactionsOnStates_take hi hlength h built ran
-      rw [← applyTransactions_eq_applyTransactionsOnStates] at h ran
+      have same := sameChangesThrough_applyTransactionsOn_take hi hlength h built ran
+      rw [← applyTransactions_eq_applyTransactionsOn] at h ran
       have reads := readsAlike_applyAccessList_of_applyTransactions hfork noEmpty noStorage
         available hcode hdelegations (by rw [length]; omega) hstart ran
         (WipesIn.of_clearsLe hwipes (clearsLe_applyTransactions_take hi h ran))
@@ -573,7 +575,7 @@ theorem applyTransactionsFromAccessList_of_applyTransactions
       rw [length] at reads
       exact reads.resolve_right fun collide => noCollision ⟨i, hi, _, ran, collide⟩)
     transactions.length (Nat.le_refl _) ordered (by rw [List.take_length]; exact h)
-  rw [List.take_length, ← applyTransactionsFromAccessList_eq_applyTransactionsOnStates] at ran
+  rw [List.take_length, ← applyTransactionsFromAccessList_eq_applyTransactionsOn] at ran
   exact ⟨body, ran, records⟩
 
 end EthLib.Execution.Blocks

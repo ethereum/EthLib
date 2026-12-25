@@ -7250,7 +7250,7 @@ Not yet released.
   `applyTransactionsFromAccessList` (new, same file) runs each transaction alone, on the state before the block with the changes that the list has at earlier positions.
   EIP-7928 says that such a list enables parallel transaction validation, and a block has one from Glamsterdam.
   The EIP gives no algorithm for parallel runs, and each client chooses its own, so this definition is a model in the proofs.
-  On a list with the changes that the run in order records, the runs alone give the same output (`applyTransactionsFromAccessList_of_applyTransactions`, new, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
+  On a list with the changes that the run in order records, the runs alone give the same output (`applyTransactionsFromAccessList_of_applyTransactions`, new, same file).
   The only other case of both theorems is a Keccak-256 collision of two codes (`CodesCollide`, new, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
   Both theorems assume that, before the block, codes match hashes and no account with nonce 0 has a delegation.
   They also assume that no account is empty, and that no empty or absent account holds a word of storage other than 0.
@@ -7264,7 +7264,8 @@ Not yet released.
   - `BlockState.ReadsAlike` and `BlockState.ReadsAlike.symm` (new, `Execution/Proofs/State/Agreement.lean`): two block states have the same accounts, words and codes of accounts.
   - `AccessListBuilder.SameChangesThrough.mono` and `AccessListBuilder.SameChangesThrough.of_accounts` (new, `Execution/Proofs/Blocks/AccessListFollow.lean`).
   - `ExceptRel.foldlM` (new, `Base/Proofs/ExceptRel.lean`).
-  - `WipesIn`, `ClearsLe`, `ClearsLe.trans`, `WipesIn.of_clearsLe`, `mem_storageClears_incorporateTxIntoBlock`, `startSystemCalls_tracks`, `applyTransactions_tracks` and `applyTransactions_sameChangesThrough` (now public, `Execution/Proofs/Blocks/AccessListRebuild.lean`).
+  - `WipesIn`, `ClearsLe`, `ClearsLe.trans`, `WipesIn.of_clearsLe`, `mem_storageClears_incorporateTxIntoBlock`, `startSystemCalls_tracks` and `applyTransactions_tracks` (now public, `Execution/Proofs/Blocks/AccessListRebuild.lean`).
+  - `applyTransactions_sameChangesThrough` (now public, same file): it also takes the block state of each run.
   - `bodyInvariant_addsNoEmptyAccount` (now public, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
   - `bodyInvariant_emptyAccountsHoldNoStorage` (now public, `Execution/Proofs/Blocks/EmptyStorage.lean`).
   - `bodyInvariant_hasCodes` (now public, `Execution/Proofs/Blocks/Codes.lean`).

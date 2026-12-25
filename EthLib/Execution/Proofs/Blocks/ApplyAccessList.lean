@@ -575,7 +575,7 @@ theorem stateRoot_applyAccessList_of_stateTransition
 
 /-! ## The transactions of a block
 
-From Dencun, the changes of a list up to `n` give the state after the first `n` transactions. -/
+From Dencun, the changes of a list up to the last transaction give the state after them. -/
 
 /-- The part of a built list up to a position names each address and each of its slots once too. -/
 private theorem nodup_build_upTo (builder : AccessListBuilder) (j : BlockAccessIndex) :

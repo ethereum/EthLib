@@ -14851,13 +14851,13 @@ The withdrawals and each call to a request contract run alike on two block state
 `withdrawalState_agrees` and `checkedSystemCall_agrees` (`Execution/Proofs/Blocks/CallsAgree.lean`) prove that for each step alone, and no theorem joins them for the rest of the block.
 
 Both theorems assume that no account of the state before the block is empty.
-An entry of the list without a change deletes an empty account (see A1), so a run alone finds no account there.
+An entry of the list that leaves an account empty deletes it (`applyAccessList`, below), so a run alone finds no account there.
 If such an account signs an authorization, the two runs charge it differently.
 Up to BPO5, only the run in order refunds the authority, which has an account ([EIP-7702](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior)).
 From Glamsterdam, only the run alone pays the state gas of a new account ([EIP-2780](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing)).
 EIP-7523 states that no chain past Paris has an empty account ([EIP-7523](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification)).
 Both theorems also assume that no empty or absent account holds a word of storage other than 0.
-An entry without a change also deletes the words at an address without an account.
+Such an entry also deletes the words at an address without an account.
 If such an address delegates to code that reads one of these words, the run alone reads 0.
 A state trie holds storage only under an account, so the state of a chain has no such word.
 Both theorems also assume that the state holds the code of each account (`State.HasCodes`, `Execution/Proofs/Blocks/Codes.lean`), which a block keeps (`stateTransition_hasCodes`, same file).
