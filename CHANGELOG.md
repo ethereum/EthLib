@@ -7157,17 +7157,17 @@ Not yet released.
 ### Additions
 
 - In C and Python, `apply_block_access_list` (new, `ethlib.execution.blocks`) applies a block access list to a state, as `applyAccessList` does in Lean ([#7310](https://github.com/ethereum/EthLib/pull/7310)).
-  Blocks have such a list from Glamsterdam, by EIP-7928.
+  From Glamsterdam, a header commits to such a list, by EIP-7928.
   The list is in RLP form, and the state has the form that `state_transition` takes and returns.
   The result is the state root and the state after the list.
   A state that does not read raises `BlockError` with code 0.
   A list that does not decode raises `BlockError` with the code of its RLP error.
   The C symbol is `eth_apply_block_access_list`, from `applyBlockAccessListExport` over `applyBlockAccessListOf` (new, `Execution/Exports/Transition.lean`).
   `encodeState` (new, same file) gives the root and the accounts of a state, for this export and that of the state transition.
-  The list is not checked, so the list of another block gives a wrong state and no error.
   `block_access_list_hash` gives the hash to compare with the header, and `check_block_access_list` checks the order and the size of the list.
+  The list is not checked here, so the list of another block gives a wrong state and no error.
   The state must hold no empty account, by EIP-7523 from Paris, since the list can delete one that the block keeps.
-  So a caller compares the root with the one in the header.
+  In both cases a caller sees the error only by comparing the root with the one in the header.
   On a part of the state, the result need not be right at an account or a slot that the part lacks.
 
 - In Lean, `splitNodes` (new, `Networking/Discv5/Exchange.lean`) gives the NODES messages that carry the records of a FINDNODE answer, a given number of records in each ([#7258](https://github.com/ethereum/EthLib/pull/7258)).

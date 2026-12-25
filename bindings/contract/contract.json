@@ -18037,7 +18037,7 @@
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
    "docstring":
-   "Apply the block access list of a block from Glamsterdam to the state before the block.\n\nThe arguments are the state before the block, with no empty account, and the list in RLP form.\n\nThe list is not checked: other exports give its hash, and check its order and its size.\n\nIt returns the state root, to compare with the header, and the accounts of the state as RLP."},
+   "Apply the block access list of a block from Glamsterdam to the state before the block.\n\nThe arguments are the state before the block, with no empty account, and the list in RLP form.\n\nThe list is not checked: other exports give its hash, and check its order and its size.\n\nOn a part of the state, the result need not be right at an account or a slot that the part lacks.\n\nIt returns the state root, to compare with the header, and the accounts of the state as RLP."},
   {"summary": "The genesis block at a fork, in RLP form.",
    "signature":
    "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], state: bytes) -> bytes",

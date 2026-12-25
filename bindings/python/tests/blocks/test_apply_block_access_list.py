@@ -53,7 +53,7 @@ def test_lists_of_a_chain() -> None:
     recent: list[blocks.RecentBlock] = [("glamsterdam", genesis, [])]
     for (fork, raw), bal in zip(CHAIN[1:], _lists(chain_config, accounts), strict=True):
         header = as_list(rlp.decode(raw), 0)
-        # The header is that of the release, with the hash of the list and the state root.
+        # The header is that of the fixture, with the hash of the list and the state root.
         assert blocks.block_access_list_hash(bal) == as_bytes(header[ACCESS_LIST_HASH])
         assert state.state_root(accounts) != as_bytes(header[STATE_ROOT])
         ran = blocks.state_transition(chain_config, accounts, recent, fork, raw, check_seal=False)

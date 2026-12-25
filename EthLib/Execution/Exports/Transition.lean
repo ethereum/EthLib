@@ -114,11 +114,13 @@ def stateTransitionExport (args : PyValue) : Result PyValue :=
 
 /-- Apply a block access list to a state, and give the state after the list.
 
-The state must hold no empty account, by EIP-7523: a list can delete one that its block keeps.
+The state must hold no empty account ([EIP-7523][eip7523]): a list can delete one its block keeps.
 
 On a part of the state, the result need not be right at an account or a slot that the part lacks.
 
-At an address with no account, an entry starts from the empty account. -/
+At an address with no account, an entry starts from the empty account.
+
+[eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification -/
 def applyBlockAccessListOf (args : ByteArray × ByteArray) : Result (ByteArray × ByteArray) := do
   let (state, bal) := args
   -- A state that does not read has code 0, since the export reads it itself.
@@ -133,6 +135,8 @@ def applyBlockAccessListOf (args : ByteArray × ByteArray) : Result (ByteArray �
 The arguments are the state before the block, with no empty account, and the list in RLP form.
 
 The list is not checked: other exports give its hash, and check its order and its size.
+
+On a part of the state, the result need not be right at an account or a slot that the part lacks.
 
 It returns the state root, to compare with the header, and the accounts of the state as RLP. -/
 @[export eth_apply_block_access_list]
