@@ -534,13 +534,26 @@ private theorem PaymentOwed.advanceSlot {state after : BeaconState preset fork}
   rw [shift, source]
   exact read
 
+/-- One step lists each payment that it releases at the same place as its withdrawal. -/
+private theorem mem_zip_append_map {released more : List Slot}
+    {queued : List BuilderPendingWithdrawal} {pays : Slot → BuilderPendingWithdrawal}
+    -- The lists before the step have the same length.
+    (same : released.length = queued.length) (now : slot ∈ more) :
+    (slot, pays slot) ∈ (released ++ more).zip (queued ++ more.map pays) := by
+  rw [List.zip_append same]
+  refine List.mem_append_right _ ?_
+  have pairs := List.zip_map' (f := id) (g := pays) (l := more)
+  rw [List.map_id] at pairs
+  rw [pairs]
+  exact List.mem_map.mpr ⟨slot, now, rfl⟩
+
 /-- What steps from `first` to `last` do to a payment owed at `first`, by their lists. -/
 private inductive PaymentOutcome (gloas : .glamsterdam ≤ fork) (slot : Slot)
     (withdrawal : BuilderPendingWithdrawal) (proposer : ValidatorIndex)
     (first last : BeaconState preset fork) (released : List Slot)
     (queued : List BuilderPendingWithdrawal) : Prop
-  /-- They release the payment and queue its withdrawal. -/
-  | paid (member : slot ∈ released) (listed : withdrawal ∈ queued)
+  /-- They release the payment and queue its withdrawal, at the same place of the two lists. -/
+  | paid (paired : (slot, withdrawal) ∈ released.zip queued)
   /-- They keep it owed. -/
   | owed (held : PaymentOwed last gloas slot withdrawal proposer)
   /-- They slash its proposer, and the payment closes with no release. -/
@@ -574,12 +587,11 @@ private theorem PaymentOutcome.step {first second after : BeaconState preset for
     -- The outcome holds for all the steps, with both lists extended.
     PaymentOutcome gloas slot withdrawal proposer first after (released ++ more)
       (queued ++ more.map (openWithdrawal second gloas)) := by
-  rcases known with ⟨paid, listed⟩ | held | ⟨marked, fresh, unpaid, closed⟩
-  · exact .paid (List.mem_append_left _ paid) (List.mem_append_left _ listed)
+  rcases known with paired | held | ⟨marked, fresh, unpaid, closed⟩
+  · exact .paid (by rw [List.zip_append run.length_eq]; exact List.mem_append_left _ paired)
   · obtain ⟨window, pays⟩ := held.inWindow amount
     by_cases now : slot ∈ more
-    · exact .paid (List.mem_append_right _ now)
-        (List.mem_append_right _ (List.mem_map.mpr ⟨slot, now, pays⟩))
+    · exact .paid (pays ▸ mem_zip_append_map run.length_eq now)
     rcases effect held now with kept | ⟨marked, fresh, closed⟩
     · exact .owed kept
     refine .cancelled marked (fresh ∘ before.slashedFlagAt_true) ?_ closed
@@ -737,8 +749,11 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
       -- The payment is closed at `next`, so no later step releases it.
       ¬ PaymentOpen next gloas slot ∧
       -- Either the steps release the payment once, and queue the withdrawal read at `first`.
+      --
+      -- The slot and that withdrawal are at the same place of the two lists.
       (((released ++ more).count slot = 1 ∧
-          openWithdrawal first gloas slot ∈ queued ++ more.map (openWithdrawal middle gloas)) ∨
+          (slot, openWithdrawal first gloas slot) ∈
+            (released ++ more).zip (queued ++ more.map (openWithdrawal middle gloas))) ∨
       -- Or no step releases it, and the proposer is slashed at `middle`.
         (slot ∉ released ++ more ∧ slashedFlagAt middle proposer.toNat = some true ∧
           -- A proposer slashing or an attester slashing in a block of the run names the proposer.
@@ -763,9 +778,11 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
       (released ++ more).count slot = 1 := fun member =>
     ⟨whole.closed slot member, List.count_eq_one_of_mem whole.nodup member⟩
   rcases owed.paymentChain amount bounds started chain following.ge with
-    ⟨paid, listed⟩ | held | ⟨marked, fresh, unpaid, closed⟩
-  · obtain ⟨shut, count⟩ := once (List.mem_append_left _ paid)
-    exact ⟨shut, .inl ⟨count, List.mem_append_left _ listed⟩⟩
+    paired | held | ⟨marked, fresh, unpaid, closed⟩
+  · obtain ⟨shut, count⟩ := once (List.mem_append_left _ (List.of_mem_zip paired).1)
+    refine ⟨shut, .inl ⟨count, ?_⟩⟩
+    rw [List.zip_append (chain.paymentRun gloas).length_eq]
+    exact List.mem_append_left _ paired
   · -- No block settled the payment, so the votes bring its weight to the quorum.
     obtain ⟨⟨atMiddle, found, stays⟩, withdraws⟩ := held.inWindow amount
     have still : 0 < (⟨fork, middle⟩ : ForkedBeaconState preset).slotPaymentAmount slot := by
@@ -778,7 +795,8 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
     have now : slot ∈ more :=
       (pays ends slot).mpr (enough.mpr (Nat.le_trans (reaches quorum quorumOk) bound))
     obtain ⟨shut, count⟩ := once (List.mem_append_right _ now)
-    exact ⟨shut, .inl ⟨count, List.mem_append_right _ (List.mem_map.mpr ⟨slot, now, withdraws⟩)⟩⟩
+    exact ⟨shut, .inl ⟨count,
+      withdraws ▸ mem_zip_append_map (chain.paymentRun gloas).length_eq now⟩⟩
   · have forward := UInt64.le_iff_toNat_le.mpr (slot_le_of_chainSteps run.chainSteps)
     have later : slot < middle.slot := UInt64.lt_of_lt_of_le started forward
     refine ⟨step.keepsClosed closed later, .inr ⟨?_, marked, ?_⟩⟩

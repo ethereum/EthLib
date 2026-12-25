@@ -7883,6 +7883,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the exact-once release of a funded slot payment now pairs the slot with its own queued withdrawal (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  The conclusions of `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) and `Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) change, and their premises stay.
+  Where the payment is released, they gave `openWithdrawal first gloas slot ∈ queued ++ more.map (openWithdrawal middle gloas)`.
+  They now give `(slot, openWithdrawal first gloas slot) ∈ (released ++ more).zip (queued ++ more.map (openWithdrawal middle gloas))`.
+  So the slot and its withdrawal stand at the same place of the two lists.
+  For a proof `paired` of the new form, `(List.of_mem_zip paired).2` proves the earlier one.
+  `PaymentRun.length_eq` (new, `Consensus/Proofs/Transition/PaymentReleaseRun.lean`) states that a run queues one withdrawal for each payment that it releases.
+
 - In Lean, the call invariant of fast confirmation assumes less about justified checkpoints of the call's epoch ([#7408](https://github.com/ethereum/EthLib/pull/7408), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
   `EarlyJustifiedReadsSource` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) now covers only justified epochs before the target's, and drops the clause that the checkpoint is not the target.
   `MemberObligations` includes it, so each theorem that takes `CallObligations` assumes less; the segment forms below gain a premise.

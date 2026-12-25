@@ -15063,6 +15063,9 @@ With the quorum premises of the theorem above, exactly one of two outcomes then 
 - The payment is released once.
   Either a block settles the delivered payload of the block of the slot, or the end of that epoch releases the payment by the quorum.
   The withdrawal read at the start of the run joins the builder pending withdrawals.
+  The slot and this withdrawal stand at the same place of the list of released slots and the list of queued withdrawals.
+  In the release case this slot has exactly one position.
+  Two slots that one epoch end releases with equal withdrawals can stand in either order, since a release fixes the withdrawals but not the order of such slots.
 - No step releases the payment, and its proposer is slashed at the last state before that end.
   A proposer slashing or an attester slashing in a block of the run names the proposer.
   Slashing a validator cancels each pending payment that names it, as [EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-payments) specifies.

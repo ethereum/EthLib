@@ -491,8 +491,11 @@ theorem Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes
       -- The payment is closed at `next`, so no later step releases it.
       ¬ PaymentOpen next gloas slot ∧
       -- Either the steps release the payment once, and queue the withdrawal read at `first`.
+      --
+      -- The slot and that withdrawal are at the same place of the two lists.
       (((released ++ more).count slot = 1 ∧
-          openWithdrawal first gloas slot ∈ queued ++ more.map (openWithdrawal middle gloas)) ∨
+          (slot, openWithdrawal first gloas slot) ∈
+            (released ++ more).zip (queued ++ more.map (openWithdrawal middle gloas))) ∨
       -- Or no step releases it, and the proposer is slashed at `middle`.
         (slot ∉ released ++ more ∧ slashedFlagAt middle v.toNat = some true ∧
           -- A slashing in a block of the run names the proposer.
