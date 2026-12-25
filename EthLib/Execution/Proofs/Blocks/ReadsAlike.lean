@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.Replay
 public import EthLib.Execution.Proofs.Blocks.TransitionFromAccessList
+public import EthLib.Execution.Proofs.State.Root
 
 /-!
 # Proofs: two states that read alike pass the same blocks
@@ -9,6 +10,8 @@ public import EthLib.Execution.Proofs.Blocks.TransitionFromAccessList
 A block reads only the accounts, the words and the code of each account.
 
 So, from Glamsterdam, a node can go on from a state that lacks each code that no account has.
+
+The state root shows neither a missing code nor a word at an address without an account.
 
 Source: Synchronization Algorithm of [EIP-8189][eip8189], whose nodes go on from such a state.
 
@@ -20,6 +23,7 @@ Source: Synchronization Algorithm of [EIP-8189][eip8189], whose nodes go on from
 namespace EthLib.Execution.Blocks
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Evm
 open EthLib.Execution.State
@@ -226,5 +230,65 @@ theorem chainRun_iff_of_agreesOn
   refine congrArg Except.ok (Classical.byContradiction fun distinct => noCollision
     ⟨_, first, second, ?_, read', Ne.symm distinct, (hcode _ _ read).trans (hcode' _ _ read').symm⟩)
   rwa [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState]
+
+/-- From Glamsterdam, a node passes the same runs as a full node after three checks on its state.
+
+They are the state root, the codes with their hashes, and no word at an address without an account.
+
+The full node has the same configuration and recent blocks, and its state the same three facts.
+
+The other cases are Keccak-256 collisions of two trie nodes, two keys or two codes of the states. -/
+theorem chainRun_iff_of_stateRoot {root : Hash32}
+    -- Each block is from Glamsterdam or later.
+    (forks : ∀ block ∈ blocks, .glamsterdam ≤ block.1)
+    -- The state of the chain has the state root `root`.
+    (hroot : stateRoot keccak256 chain.state = .ok root)
+    -- So has the state of the node.
+    (hroot' : stateRoot keccak256 other = .ok root)
+    -- Assumed of the state of the chain: no address without an account has a word other than 0.
+    (noStorage : ∀ address key, chain.state.getAccountOptional address = none →
+      chain.state.getStorage address key = 0)
+    -- Nor has such an address a word in the state of the node, where the root does not show it.
+    (noStorage' : ∀ address key, other.getAccountOptional address = none →
+      other.getStorage address key = 0)
+    -- Each of the two states holds the code of each account.
+    (available : chain.state.HasCodes) (available' : other.HasCodes)
+    -- Assumed of the state of the chain: each code read in it has its hash.
+    (hcode : ∀ hash code,
+      (TransactionState.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }).getCode hash = .ok code →
+        keccak256 code = hash)
+    -- So has each code read in the state of the node, which checks it.
+    (hcode' : ∀ hash code,
+      (TransactionState.ofBlock
+        { preState := other, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }).getCode hash = .ok code →
+        keccak256 code = hash) :
+    -- Case 1: a run passes on one state exactly when it passes on the other.
+    (ChainRun chain blocks ↔ ChainRun { chain with state := other } blocks) ∨
+      -- Case 2: the search over the two states returns a Keccak-256 collision.
+      (∃ pair, findStateCollision keccak256 chain.state other = some pair ∧
+        IsCollision keccak256 pair) ∨
+      -- Case 3: two codes of the two states are a Keccak-256 collision.
+      CodesCollide
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ } other := by
+  obtain same | collided := stateRoot_binding keccak256 hroot hroot'
+  swap
+  · exact .inr (.inl collided)
+  have agrees : chain.state.AgreesOn (fun _ => True) (fun _ _ => True) other :=
+    { account := fun address _ => (same address).1.symm
+      slot := fun address key _ => by
+        cases held : chain.state.getAccountOptional address with
+        | none =>
+          -- Neither state has an account there, so both words are 0.
+          exact (noStorage' address key ((same address).1.symm.trans held)).trans
+            (noStorage address key held).symm
+        | some account =>
+          simpa only [getD_storage] using
+            ((same address).2 (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr
+              (Option.isSome_of_eq_some held)) key).symm }
+  exact (chainRun_iff_of_agreesOn forks agrees available available' hcode hcode').imp_right .inr
 
 end EthLib.Execution.Blocks

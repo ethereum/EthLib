@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a node passes the same runs of blocks as a full node after three checks on its state (`chainRun_iff_of_stateRoot`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7328](https://github.com/ethereum/EthLib/pull/7328)).
+  Both must have the same configuration and the same recent blocks.
+  The state root must be that of the full node.
+  The node must hold the code of each account, and each of its codes must match its hash.
+  No word other than 0 may stand at an address without an account, since the root does not show it.
+  The only other cases are Keccak-256 collisions: `findStateCollision` returns one for the two states, or two different codes of the two states have one hash (`CodesCollide`).
+  The theorem assumes the same of the state of the full node, and nothing of how the node got its state.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, two states with the same accounts and words pass the same runs of blocks (`chainRun_iff_of_agreesOn`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7326](https://github.com/ethereum/EthLib/pull/7326)).
   Each state must hold the code of each account, and each of its codes must match its hash.
   The only other case is a Keccak-256 collision of two codes.
